@@ -169,6 +169,7 @@ impl Shell {
         let Some(host) = &mut self.panes[side] else {
             return;
         };
+        host.cancel_pending_input();
         // Membership sees every phase event, a refused one included, so a lift a busy pane drops still closes the stroke.
         let in_stroke = host.input.stroke || event.touch_phase != TouchPhase::Moved;
         host.input.stroke = match event.touch_phase {

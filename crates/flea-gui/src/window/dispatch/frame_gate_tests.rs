@@ -21,6 +21,9 @@ fn check(cx: &mut TestAppContext, name: &str, file: &str) {
         shell.update(cx, |shell, cx| shell.apply_corner(8., window, cx));
     });
     open_kind(&shell, cx, file);
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
+    draw(cx);
     for radius in [8., 0., 13.] {
         cx.update(|window, cx| {
             shell.update(cx, |shell, cx| shell.apply_corner(radius, window, cx))
@@ -28,10 +31,15 @@ fn check(cx: &mut TestAppContext, name: &str, file: &str) {
         draw(cx);
         cx.executor().advance_clock(SETTLE);
         draw(cx);
-        let bounds = cx
-            .debug_bounds("pv1-card")
-            .expect("real Quick Look card mounted");
-        if let Some((_, board)) = FRAMELESS_READERS.iter().find(|(reader, _)| *reader == file) {
+        let waiting = cx.debug_bounds("pv1-waiting");
+        let bounds = waiting
+            .or_else(|| cx.debug_bounds("pv1-card"))
+            .expect("the ready or waiting Quick Look card is mounted");
+        if waiting.is_some() {
+            frame_gate::assert_frame(name, cx, bounds, radius, theme);
+        } else if let Some((_, board)) =
+            FRAMELESS_READERS.iter().find(|(reader, _)| *reader == file)
+        {
             frame_gate::assert_unframed(name, cx, bounds, board);
         } else {
             frame_gate::assert_frame(name, cx, bounds, radius, theme);
@@ -66,7 +74,7 @@ fn vf_frames_ql_first_open_takes_the_live_corner(cx: &mut TestAppContext) {
         preview_tests::{file, opened},
         test_shell::{land, set_cursor},
     };
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, cx, mut requests) = opened(cx);
     land(
         &shell,
         cx,
@@ -86,6 +94,13 @@ fn vf_frames_ql_first_open_takes_the_live_corner(cx: &mut TestAppContext) {
     // The compositor says 8 but this window's scene says 13, and only the open path hands the new card 13.
     cx.simulate_keystrokes("space");
     draw(cx);
+    let ask = super::preview_tests::sent(&mut requests, "code");
+    let token = super::preview_tests::token(&ask[0]);
+    super::preview_tests::answer(
+        &shell,
+        cx,
+        super::preview_tests::code_reply(token, &["notes"], 1),
+    );
     cx.executor().advance_clock(SETTLE);
     draw(cx);
     let bounds = cx

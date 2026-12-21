@@ -16,7 +16,7 @@ pub(in crate::g2::quick_look_overlay) fn accessible_control(
     state: &QuickLook,
     cx: &Context<QuickLook>,
 ) -> Stateful<Div> {
-    if !state.is_revealed() {
+    if !state.is_revealed() && !hit.is_some_and(|hit| state.chrome_visible(hit)) {
         return control;
     }
     let mut control = control.role(Role::Button).aria_label(label.clone());
@@ -36,6 +36,10 @@ pub(in crate::g2::quick_look_overlay) fn accessible_control(
 }
 
 impl QuickLook {
+    pub(in crate::g2::quick_look_overlay) fn chrome_visible(&self, hit: Hit) -> bool {
+        self.is_revealed() || (hit == Hit::Close && self.waiting_due)
+    }
+
     fn activate_accessible_chrome(
         &mut self,
         generation: u64,
@@ -43,7 +47,7 @@ impl QuickLook {
         label: &str,
         cx: &mut Context<Self>,
     ) {
-        if generation != self.chrome_generation || !self.is_revealed() {
+        if generation != self.chrome_generation {
             return;
         }
         let chrome = if matches!(hit, Hit::Strip(_) | Hit::Word(_)) {
@@ -64,7 +68,7 @@ impl QuickLook {
         label: &str,
         chrome: Option<&Chrome>,
     ) -> bool {
-        if !self.is_revealed() {
+        if !self.chrome_visible(hit) {
             return false;
         }
         let Some(subject) = self.subject() else {

@@ -177,6 +177,9 @@ impl Shell {
                 } else if self.menu.flyout == Some("tags") {
                     self.menu.tags_reading = true;
                 }
+                if self.menu.presentation.pointer_menu {
+                    self.refresh_menu(window, cx);
+                }
                 if self.menu.pending.is_some() {
                     self.activate_menu(window, cx);
                 } else if first {

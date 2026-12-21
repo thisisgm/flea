@@ -32,6 +32,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.receive_one(side, event, window, cx);
+        self.cancel_covered_input(cx);
         cx.notify();
     }
 
@@ -45,7 +46,7 @@ impl Shell {
         let Some((event, identity)) = self.routed_backend_event(side, event, window, cx) else {
             return;
         };
-        let event = self.filesystem_flags(side, event);
+        let (event, system) = self.filesystem_flags(side, event);
         let paths_reply = match &event {
             BackendEvent::Paths(_) => true,
             BackendEvent::Refused {
@@ -188,7 +189,17 @@ impl Shell {
         let Some(host) = &mut self.panes[side] else {
             return;
         };
-        host.grid_refusal(&event);
+        match host.refuse_jump(&event) {
+            crate::input::jump::JumpRefusal::Retired => {
+                self.finish_jump(side, cx);
+                return;
+            }
+            crate::input::jump::JumpRefusal::Active => {}
+            crate::input::jump::JumpRefusal::None => {
+                host.grid_refusal(&event);
+            }
+        }
+        host.prune_jump();
         let before = host.pane.path().to_owned();
         let event = match event {
             BackendEvent::Plugins(_) => unreachable!("plugins handled above"),
@@ -219,7 +230,7 @@ impl Shell {
             }
             BackendEvent::Filesystem(facts) => {
                 let supported = self.can_tag(side);
-                self.filesystem_answer(side, facts, cx);
+                self.filesystem_answer(side, facts, system, cx);
                 if supported != self.can_tag(side) {
                     self.refresh_tag_capability(side, window, cx);
                 }
@@ -334,6 +345,10 @@ impl Shell {
                 let received = host
                     .pane
                     .receive_listing_reply(reply, identity, host.pane.now());
+                host.prune_jump();
+                if received.is_err() || (failure.is_some() && matches!(received, Ok(true))) {
+                    host.cancel_pending_input();
+                }
                 if host.pane.swap.has_ready() || !host.pane.busy() {
                     host.garbled_wait = None;
                 }

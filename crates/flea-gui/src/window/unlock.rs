@@ -34,6 +34,7 @@ impl Shell {
         let Some(view) = self.ensure_unlock(side, window, cx) else {
             return;
         };
+        self.cancel_pending_input();
         view.update(cx, |view, cx| {
             view.open_for(device, label, size, fstype, window, cx)
         });
@@ -50,6 +51,7 @@ impl Shell {
         let Some(view) = self.ensure_unlock(self.focus_side, window, cx) else {
             return;
         };
+        self.cancel_pending_input();
         view.update(cx, |view, cx| view.open_for_device(device, window, cx));
         cx.notify();
     }

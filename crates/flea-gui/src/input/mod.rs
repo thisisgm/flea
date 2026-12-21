@@ -5,6 +5,7 @@ pub(crate) use actions::follow_cursor;
 mod band;
 mod element;
 pub mod focus;
+pub(crate) mod jump;
 pub(crate) mod pacing;
 mod pointer;
 mod pointer_press;
@@ -126,6 +127,9 @@ pub struct PaneInput {
     pub(crate) motion_at: Option<std::time::Instant>,
     clock: pacing::EventClock,
     pub(crate) queued: Option<actions::Queued>,
+    jump: Option<jump::Jump>,
+    pub(crate) owner_tab: Option<u64>,
+    owner_epoch: u64,
     pub(crate) cursor_settle: cursor_settle::CursorSettle,
     pub(crate) scroll_cursor: ScrollCursor,
 }

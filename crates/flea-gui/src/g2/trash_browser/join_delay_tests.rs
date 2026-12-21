@@ -3,7 +3,7 @@ use super::{
     join_tests::{answer, call, draw, root, shell},
     presentation::Stage,
 };
-use crate::{feedback::delay::SHOW_AFTER_MS, list::bench::real_cx, pane::swap::CAP_MS};
+use crate::{feedback::delay::SHOW_AFTER_MS, list::bench::real_cx};
 use gpui::{TestAppContext, WindowHandle};
 use std::time::Duration;
 
@@ -45,10 +45,8 @@ fn seen(cx: &mut TestAppContext, window: WindowHandle<crate::window::root::Root>
 fn a_trash_that_answers_inside_the_delay_never_draws_reading_trash() {
     let mut cx = real_cx();
     let window = open(&mut cx);
-    step(&mut cx, window, CAP_MS);
-    assert_eq!(seen(&mut cx, window), (Stage::Loading, false));
     step(&mut cx, window, 200);
-    assert_eq!(seen(&mut cx, window), (Stage::Loading, false));
+    assert_eq!(seen(&mut cx, window), (Stage::Holding, false));
     answer(&mut cx, window, "list", ROW);
     answer(&mut cx, window, "summary", r#", "bytes":6,"partial":false"#);
     draw(&mut cx, window);
@@ -64,7 +62,7 @@ fn reading_trash_draws_at_the_delay_and_never_before() {
     let mut cx = real_cx();
     let window = open(&mut cx);
     step(&mut cx, window, SHOW_AFTER_MS - 1);
-    assert_eq!(seen(&mut cx, window), (Stage::Loading, false));
+    assert_eq!(seen(&mut cx, window), (Stage::Holding, false));
     step(&mut cx, window, 1);
     assert_eq!(seen(&mut cx, window), (Stage::Loading, true));
 }

@@ -102,7 +102,21 @@ impl Shell {
         if grid.next_view.is_some() {
             return true;
         }
+        let jump = next.filter(|_| step.is_none()).map(|view| {
+            let scroll = if action == "cursorFirst" {
+                0.
+            } else {
+                layout.reveal(grid.view.drawn_scroll(), view)
+            };
+            (scroll, shown.at(view))
+        });
         let next = next.and_then(|view| shown.at(view));
+        if let Some((scroll, cursor)) = jump
+            && host.hold_jump(scroll, cursor, true, &self.locale)
+        {
+            cx.notify();
+            return true;
+        }
         if next.is_some_and(|to| crate::input::actions::defer_move(host, action, to)) {
             return true;
         }
@@ -211,6 +225,7 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
+        host.cancel_pending_input();
         if host.pane.busy() || host.stopped {
             return;
         }

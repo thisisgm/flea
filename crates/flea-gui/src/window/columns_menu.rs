@@ -12,11 +12,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.begin_menu(
+        self.begin_menu_kept(
             side,
             target.row.as_ref().map(|_| 0),
             at,
-            (false, Some(target)),
+            (false, Some(target), false, true),
             window,
             cx,
         );

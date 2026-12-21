@@ -20,7 +20,16 @@ use gpui::{
 use std::{sync::Arc, time::Duration};
 
 fn load(shell: &Entity<Shell>, cx: &mut VisualTestContext, name: &str, icon: &str, kind: &str) {
-    // Mounted PDF and Office views spawn a real flea-pdf worker thread whose reply channel wakes GPUI.
+    crate::g2::doc_preview::render::without_threads(|| load_fixture(shell, cx, name, icon, kind));
+}
+
+fn load_fixture(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    name: &str,
+    icon: &str,
+    kind: &str,
+) {
     cx.executor().allow_parking();
     land(
         shell,

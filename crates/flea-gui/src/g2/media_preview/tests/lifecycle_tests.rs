@@ -165,6 +165,7 @@ impl Render for Host {
         };
         let known = Facts::default();
         let quick = QuickLook {
+            poster: None,
             player: &player,
             known: &known,
             catalog: &self.catalog,

@@ -2,7 +2,7 @@
 use crate::{
     backend::Backend,
     feedback::delay::SHOW_AFTER_MS,
-    pane::swap::{Options, CAP_MS},
+    pane::swap::Options,
     state::{tests::shell_with, Shell},
     window::root::Root,
 };
@@ -100,24 +100,27 @@ fn assert_no_mark(cx: &mut TestAppContext, handle: WindowHandle<Root>, when: &st
 #[gpui::test]
 fn a_listing_that_lands_inside_the_delay_never_draws_its_mark(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
-    let (since, listing) = navigate(cx, handle);
-    assert!(tick(cx, handle, since + CAP_MS), "the cap falls back");
-    frames(cx, handle, 10);
-    assert_no_mark(cx, handle, "after the cap");
     shell(cx, handle, |shell, _, _| {
-        let swap = &shell.panes[0].as_ref().unwrap().pane.swap;
-        assert!(swap.fell_back && !swap.revealed);
-        // The one wake still owed is the reveal at the delay, never a frame loop.
-        let at = since + CAP_MS;
-        assert_eq!(
-            swap.deadline(at),
-            Some(Duration::from_millis(SHOW_AFTER_MS - CAP_MS))
-        );
+        let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
+        let mut rows = held.rows.clone();
+        rows[0].name = "held".into();
+        *held = std::rc::Rc::new(crate::pane::Held {
+            listing: held.listing,
+            start: held.start,
+            total: held.total,
+            rows,
+        });
     });
-    assert!(
-        !tick(cx, handle, since + SHOW_AFTER_MS - 1),
-        "nothing is due before the delay"
-    );
+    let (since, listing) = navigate(cx, handle);
+    frames(cx, handle, 12);
+    assert!(!tick(cx, handle, since + 200));
+    assert_no_mark(cx, handle, "while the 200 ms listing waits");
+    shell(cx, handle, |shell, _, _| {
+        let pane = shell.pane(0).unwrap();
+        assert!(pane.swap.holding && !pane.swap.fell_back);
+        assert_eq!(pane.held.row(0).unwrap().name, "held");
+        assert_eq!(pane.swap.frames.blank.get(), 0);
+    });
     land(cx, handle, listing);
     frames(cx, handle, 10);
     assert_no_mark(cx, handle, "after landing");
@@ -134,7 +137,6 @@ fn a_listing_that_lands_inside_the_delay_never_draws_its_mark(cx: &mut TestAppCo
 fn a_wait_whose_mark_is_drawn_keeps_it_across_a_superseding_place(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
     let (since, _) = navigate(cx, handle);
-    assert!(tick(cx, handle, since + CAP_MS));
     assert!(tick(cx, handle, since + SHOW_AFTER_MS));
     let next = shell(cx, handle, |shell, window, cx| {
         let host = shell.panes[0].as_ref().unwrap();
@@ -146,7 +148,7 @@ fn a_wait_whose_mark_is_drawn_keeps_it_across_a_superseding_place(cx: &mut TestA
         assert!(shell.navigate(0, "/slower".into(), None, options, window, cx));
         shell.panes[0].as_ref().unwrap().pane.swap.since
     });
-    assert!(tick(cx, handle, next + CAP_MS), "the new cap falls back");
+    tick(cx, handle, next);
     frames(cx, handle, 2);
     shell(cx, handle, |shell, _, _| {
         assert!(
@@ -162,7 +164,6 @@ fn a_wait_whose_mark_is_drawn_keeps_it_across_a_superseding_place(cx: &mut TestA
 fn a_listing_still_out_at_the_delay_draws_its_mark_then_and_never_before(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
     let (since, listing) = navigate(cx, handle);
-    assert!(tick(cx, handle, since + CAP_MS));
     frames(cx, handle, 4);
     assert!(!tick(cx, handle, since + SHOW_AFTER_MS - 1));
     frames(cx, handle, 4);
@@ -218,7 +219,6 @@ fn glass_p1_loading_hero_uses_the_listing_muted_ink(cx: &mut TestAppContext) {
     let muted = theme.glass.chrome_inks.expect("glass inks")[2];
     assert_ne!(theme.muted, muted);
     let (since, _) = navigate(cx, handle);
-    assert!(tick(cx, handle, since + CAP_MS));
     assert!(tick(cx, handle, since + SHOW_AFTER_MS));
     for (appearance, expected) in [
         (Appearance::Transparent, muted),

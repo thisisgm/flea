@@ -54,10 +54,57 @@ impl Shell {
         if host.row != Some(cursor) {
             return;
         }
-        let paths = [cursor.checked_add(1), cursor.checked_sub(1)]
-            .into_iter()
-            .flatten()
-            .filter_map(|index| pane.pane.held.row(index))
+        let shown = &pane.input.shown;
+        let grid = if self.view == crate::window::startup::View::Grid {
+            let Some(grid) = pane
+                .grid
+                .as_ref()
+                .filter(|grid| grid.view.visible && !grid.view.hidden_held)
+            else {
+                return;
+            };
+            let drawn = grid.state.borrow();
+            if drawn
+                .frame_held
+                .as_ref()
+                .is_none_or(|frame| !std::rc::Rc::ptr_eq(frame, &pane.pane.held))
+            {
+                return;
+            }
+            Some(drawn)
+        } else {
+            None
+        };
+        let (current, stride) = if let Some(frame) = &grid {
+            let Some(tile) = frame.drawn().iter().find(|tile| tile.listing == cursor) else {
+                return;
+            };
+            let Some(layout) = frame.layout.as_ref() else {
+                return;
+            };
+            (tile.view, layout.columns)
+        } else {
+            let Some(current) = shown.view_of(cursor) else {
+                return;
+            };
+            (current, 1)
+        };
+        let direction = host.follow.last.map_or(1, |(_, step)| step.signum()) as isize;
+        let paths = adjacent(current, stride, direction)
+            .filter_map(|index| {
+                let row = if let Some(frame) = &grid {
+                    frame
+                        .drawn()
+                        .iter()
+                        .find(|tile| tile.view == index)?
+                        .listing
+                } else {
+                    shown
+                        .as_ref()
+                        .map_or(Some(index), |rows| rows.get(index).copied())?
+                };
+                pane.pane.held.row(row)
+            })
             .filter(|row| {
                 !row.dir
                     && row.link.is_none()
@@ -81,3 +128,24 @@ impl Shell {
         });
     }
 }
+
+fn adjacent(current: usize, stride: usize, direction: isize) -> impl Iterator<Item = usize> {
+    let vertical = direction * stride as isize;
+    [direction, vertical, -direction, -vertical]
+        .into_iter()
+        .enumerate()
+        .filter(move |(position, _)| stride != 1 || position % 2 == 0)
+        .filter_map(move |(_, step)| current.checked_add_signed(step))
+}
+
+#[cfg(test)]
+#[test]
+fn adjacent_prefetch_uses_the_grid_stride_and_travel_direction() {
+    assert_eq!(adjacent(20, 4, 1).collect::<Vec<_>>(), [21, 24, 19, 16]);
+    assert_eq!(adjacent(20, 4, -1).collect::<Vec<_>>(), [19, 16, 21, 24]);
+    assert_eq!(adjacent(0, 1, -1).collect::<Vec<_>>(), [1]);
+}
+
+#[cfg(test)]
+#[path = "quick_look_prefetch_tests.rs"]
+mod tests;

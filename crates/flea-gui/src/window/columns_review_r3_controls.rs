@@ -57,12 +57,7 @@ fn entry_retargets_without_restarting_its_original_cap() {
     );
     change(&mut cx, window, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();
-        let columns = host.columns.as_ref().unwrap();
         assert!(host.pane.now() >= original.unwrap());
-        assert!(
-            host.pane.now() < columns.area.host.fallback_at.unwrap(),
-            "proof invalid: the separate child fallback already elapsed"
-        );
         tick(shell);
     });
     frame(&mut cx, window);

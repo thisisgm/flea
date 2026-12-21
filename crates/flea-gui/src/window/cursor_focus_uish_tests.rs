@@ -149,3 +149,31 @@ fn uishlist_cursor_focus_grid_paints_menu_settings_and_rail_handoffs() {
 fn uishlist_cursor_focus_columns_paints_menu_settings_and_rail_handoffs() {
     focus_handoffs(View::Columns);
 }
+
+#[test]
+fn columns_paints_the_active_cursor_while_navigation_holds_its_rows() {
+    let mut cx = host::context();
+    let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
+    host::change(&mut cx, handle, |shell, window, cx| {
+        host::settle(shell, window, cx);
+        shell.mount_rail(cx);
+        shell.set_view(View::Columns, window, cx);
+        window.focus(&shell.focus, cx);
+        window.activate_window();
+    });
+    cx.run_until_parked();
+    cursor_paint(&mut cx, handle, View::Columns, true);
+    host::change(&mut cx, handle, |shell, window, cx| {
+        assert!(shell
+            .step(
+                0,
+                crate::window::navigate::Step::Open("/other".into()),
+                window,
+                cx
+            )
+            .unwrap());
+        assert!(shell.pane(0).unwrap().swap.holding);
+    });
+    cx.run_until_parked();
+    cursor_paint(&mut cx, handle, View::Columns, true);
+}

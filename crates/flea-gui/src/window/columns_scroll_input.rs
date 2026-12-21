@@ -76,6 +76,7 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
+        host.cancel_pending_input();
         let Some(columns) = &mut host.columns else {
             return;
         };
@@ -129,6 +130,7 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut().filter(|host| !host.pane.busy()) else {
             return;
         };
+        host.cancel_pending_input();
         let Some(columns) = &mut host.columns else {
             return;
         };
@@ -151,6 +153,21 @@ impl Shell {
         state.input.grab = Some(grab);
         state.input.moved(cx.background_executor().now());
         let to = bar.position(frame, y - grab);
+        if slot == Slot::Active
+            && to != frame.scroll
+            && host.hold_jump(to, None, false, &self.locale)
+        {
+            if let Some(columns) = &mut host.columns {
+                columns.scroll[slot.index()].input.grab = None;
+            }
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
+        let Some(columns) = host.columns.as_mut() else {
+            return;
+        };
+        let state = &mut columns.scroll[slot.index()];
         state.input.wrote = Some(to);
         state.input.frame.as_mut().unwrap().scroll = to;
         write(host, slot, to);

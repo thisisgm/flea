@@ -1,7 +1,15 @@
 //! What each re-read that does not navigate does to the user's place, deep in a long folder after a file above the cursor left.
-use super::{deep, finish, lists, name, place, receive, serve, without, Place, DONE, WATCH};
-use crate::{backend::Event as BackendEvent, state::Shell, window::navigate::Step};
+use super::{
+    asked_on, deep, finish, folder, lists, name, place, receive, row, serve, without, Place, DONE,
+    TOTAL, WATCH,
+};
+use crate::{
+    backend::{Backend, Event as BackendEvent},
+    state::Shell,
+    window::{navigate::Step, startup::View},
+};
 use gpui::{Entity, TestAppContext, VisualTestContext};
+use std::time::Duration;
 
 #[path = "delete_slot_tests.rs"]
 mod delete_slot;
@@ -133,3 +141,43 @@ fn a_transfer_ending_during_a_reread_is_read_after_it(cx: &mut TestAppContext) {
 
 #[path = "sizeblink_reread_tests.rs"]
 mod sizeblink;
+
+#[gpui::test]
+fn both_shown_folders_keep_their_place_after_a_move_between_them(cx: &mut TestAppContext) {
+    let (shell, cx, source) = deep(cx, "list");
+    cx.update(|window, _| window.activate_window());
+    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Dual, window, cx)));
+    let right = asked_on(&shell, cx, 1);
+    serve(&shell, cx, 1, &right, &folder());
+    cx.simulate_keystrokes("tab end up up");
+    serve(&shell, cx, 1, &right, &folder());
+    assert_eq!(shell.read_with(cx, |shell, _| shell.focus_side), 1);
+    let destination = place(&shell, cx, 1);
+    assert_eq!(destination.cursor, name(TOTAL - 3));
+    let source_now = place(&shell, cx, 0);
+    assert_eq!(source_now.cursor, source.cursor);
+    let mut arrived = folder();
+    arrived.insert(0, row("a-moved", false));
+    receive(
+        &shell,
+        cx,
+        0,
+        Backend::test_reply_line(r#"{"t":"changed","path":"/files"}"#),
+    );
+    finish(&shell, cx, 1, &arrived);
+    cx.executor()
+        .advance_clock(WATCH + Duration::from_millis(1));
+    cx.run_until_parked();
+    serve(&shell, cx, 0, "/files", &without(&[name(100)]));
+    assert_eq!(
+        place(&shell, cx, 1),
+        destination,
+        "the destination pane kept its place"
+    );
+    assert_eq!(
+        place(&shell, cx, 0),
+        source_now,
+        "the source pane kept its place"
+    );
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

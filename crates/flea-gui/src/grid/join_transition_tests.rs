@@ -1,5 +1,5 @@
 //! A deferred Grid switch preserves a full frame through bounded fetching and failure.
-use super::join_tests::{frame, key, named_shell};
+use super::join_tests::{frame, named_shell};
 use crate::{
     backend::{Backend, Event},
     window::startup::View,
@@ -45,7 +45,12 @@ fn u10_grid_view_switch_waits_for_complete_rows_and_keeps_a_complete_failure_fra
             .unwrap();
         frame(cx, handle);
         while requests().is_some() {}
-        key(cx, handle, "end");
+        handle
+            .update(cx, |shell, _, _| {
+                shell.panes[0].as_mut().unwrap().pane.cursor = 999;
+            })
+            .unwrap();
+        frame(cx, handle);
         assert!(requests().is_some());
         handle
             .update(cx, |shell, window, cx| {
@@ -263,7 +268,12 @@ fn u10_grid_switch_coalesced_with_rows_keeps_the_last_drawn_window(cx: &mut Test
         })
         .unwrap();
     frame(cx, handle);
-    key(cx, handle, "end");
+    handle
+        .update(cx, |shell, _, _| {
+            shell.panes[0].as_mut().unwrap().pane.cursor = 999;
+        })
+        .unwrap();
+    frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
             shell.receive(

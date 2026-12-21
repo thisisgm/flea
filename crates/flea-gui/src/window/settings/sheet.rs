@@ -59,6 +59,7 @@ impl Shell {
     }
 
     pub(crate) fn open_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_pending_input();
         self.resample_shortcuts(window, cx);
         self.user_keys.goto.cancel();
         self.settings.opened = false;

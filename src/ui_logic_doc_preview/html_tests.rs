@@ -33,14 +33,9 @@ fn ask_now(html: &mut Html, now: u64, token: u64) -> Command {
 
 // tests/html-preview.qml: the rendered frame uses the device width, and Quick Look asks the viewport's height too.
 #[test]
-fn html_asks_at_the_settle_with_the_device_size() {
+fn html_quick_look_asks_at_the_leading_edge_with_the_device_size() {
     let mut html = look("/w/index.html");
-    html.tick(SETTLE_MS - 1);
-    assert!(
-        html.take_commands().is_empty(),
-        "nothing is asked before the frame settles"
-    );
-    let ask = ask_now(&mut html, SETTLE_MS, 1);
+    let ask = ask_now(&mut html, 0, 1);
     assert_eq!(
         ask,
         Command::Ask {
@@ -291,4 +286,16 @@ fn the_column_ask_leaves_the_height_to_the_helper_and_quick_look_names_its_own()
         ask_line(5, "look", "/a/x \"y\".html", 984, 625),
         r#"{"c":"html","token":5,"slot":"look","path":"/a/x \"y\".html","width":984,"height":625}"#
     );
+}
+
+#[test]
+fn resizing_a_drawn_html_document_preserves_first_screen_readiness() {
+    let mut html = look("/w/a.html");
+    html.has_drawn = true;
+    html.picture = Picture::Ready;
+    html.ask();
+    assert!(html.pending);
+    assert!(html.first_screen(Answer::default(), false));
+    html.set_path("/w/b.html", 10, 200);
+    assert!(!html.first_screen(Answer::default(), false));
 }

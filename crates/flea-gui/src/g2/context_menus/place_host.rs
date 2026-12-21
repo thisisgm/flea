@@ -158,6 +158,7 @@ impl Shell {
             background: true,
             target: None,
         });
+        self.cancel_pending_input();
         self.menu.place = Some(Place {
             key: key.clone(),
             entry: entry.clone(),

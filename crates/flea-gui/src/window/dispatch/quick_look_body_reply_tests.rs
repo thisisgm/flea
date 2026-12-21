@@ -150,6 +150,19 @@ fn an_unrevealed_card_does_not_accept_an_invisible_close_click(cx: &mut TestAppC
         .view
         .read(cx)
         .is_open()));
+    let view = shell.read_with(cx, |shell, _| {
+        shell.quick_look.as_ref().unwrap().view.clone()
+    });
+    view.update(cx, |view, cx| {
+        let subject = view.subject.as_mut().unwrap();
+        subject.body = Body::CannotShow {
+            sentence: "Cannot preview".into(),
+            error: true,
+            controls: Vec::new(),
+        };
+        view.reveal(cx);
+    });
+    draw(cx);
     let at = cx
         .debug_bounds("pv1-close")
         .expect("revealed control")
@@ -269,6 +282,7 @@ fn quick_look_video_strip_opens_rearms_and_hides_after_contact(cx: &mut TestAppC
     ] {
         assert!(script.feeds.borrow()[0].event(event));
     }
+    script.frame();
     draw(cx);
     let visible = |cx: &mut VisualTestContext| {
         read(&shell, cx, "previewStrip", &[]).starts_with(r#"{"visible":true,"#)

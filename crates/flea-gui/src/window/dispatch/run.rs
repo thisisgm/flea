@@ -23,6 +23,7 @@ impl Shell {
             .iter()
             .any(|family| family(self, &order, window, cx))
         {
+            self.cancel_covered_input(cx);
             return true;
         }
         match order {

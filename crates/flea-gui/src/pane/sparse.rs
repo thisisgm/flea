@@ -82,7 +82,7 @@ impl Pane {
                 Some(facts)
             })
             .collect();
-        self.requests.cancel();
+        self.requests.complete();
         self.held = Rc::new(Held {
             listing,
             total: self.held.total,
@@ -98,5 +98,62 @@ impl Requests {
         if self.sparse.is_some() {
             self.sparse = Some((first..first.saturating_add(visible).min(held.total)).collect());
         }
+    }
+
+    pub(crate) fn retired_full(&mut self, listing: usize) -> bool {
+        self.retired.retain(|(old, _)| old.listing == listing);
+        self.retired.len() >= 64
+    }
+
+    pub(crate) fn clear_retired(&mut self) {
+        self.retired.clear();
+    }
+
+    pub(crate) fn retire(&mut self, request: WindowRequest) {
+        if self.outstanding != Some(request) {
+            return;
+        }
+        self.cancel();
+        self.retired
+            .retain(|(old, _)| old.listing == request.listing);
+        if let Some((last, count)) = self.retired.last_mut()
+            && *last == request
+        {
+            *count = count.saturating_add(1);
+            return;
+        }
+        self.retired.push((request, 1));
+    }
+
+    pub(crate) fn take_retired(
+        &mut self,
+        start: usize,
+        count: usize,
+        total: usize,
+        listing: usize,
+    ) -> Option<WindowRequest> {
+        self.retired.retain(|(old, _)| old.listing == listing);
+        let at = self.retired.iter().position(|(old, _)| {
+            old.start == start && count == total.saturating_sub(start).min(old.count)
+        })?;
+        let (request, left) = &mut self.retired[at];
+        let request = *request;
+        *left -= 1;
+        if *left == 0 {
+            self.retired.remove(at);
+        }
+        Some(request)
+    }
+
+    pub(crate) fn drop_retired_refusal(&mut self, listing: usize) -> bool {
+        self.retired.retain(|(old, _)| old.listing == listing);
+        let Some((_, left)) = self.retired.first_mut() else {
+            return false;
+        };
+        *left -= 1;
+        if *left == 0 {
+            self.retired.remove(0);
+        }
+        true
     }
 }

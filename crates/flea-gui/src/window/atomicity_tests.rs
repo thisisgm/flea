@@ -31,6 +31,22 @@ fn atomicity_tab_switch_from_grid_retires_stale_hit_boxes(cx: &mut TestAppContex
             shell.strip.tabs[0].tabs = Some(pack(vec![Tab::at("/files"), destination], 0, None));
             stale_frame(shell);
             assert!(shell.tab_action("tabNext", window, cx));
+            assert_eq!(shell.view, View::Grid);
+            assert!(shell.panes[0].as_ref().unwrap().pane.swap.holding);
+            let listing = shell.pane(0).unwrap().held.listing + 1;
+            for reply in [
+                flea::protocol::Reply::Listed {
+                    path: "/other".into(),
+                    total: 1,
+                },
+                flea::protocol::Reply::Rows {
+                    start: 0,
+                    rows: vec![flea::protocol::RowFacts::default()],
+                    listing,
+                },
+            ] {
+                shell.receive(0, crate::backend::Event::Reply(reply), window, cx);
+            }
             assert_eq!(shell.view, view);
             assert!(shell.panes[0].as_ref().unwrap().input.frame.is_none());
         });

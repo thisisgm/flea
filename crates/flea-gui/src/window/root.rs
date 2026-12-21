@@ -1,5 +1,5 @@
 //! The window root with independent overlays and viewport frame notifications.
-use crate::{feedback::spinner::Arm, palette::Theme, pane::states::Kind, state::Shell};
+use crate::{feedback::spinner::Arm, palette::Theme, state::Shell};
 use gpui::{
     deferred, div, point, prelude::*, relative, size, App, Bounds, ContentMask, Context, Element,
     ElementId, Entity, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels,
@@ -339,11 +339,8 @@ impl Overlay {
                 };
                 let pane = &host.pane;
                 let swap = &pane.swap;
-                swap.frames.record(
-                    pane.busy(),
-                    pane.state.kind == Kind::Loading,
-                    swap.fell_back,
-                );
+                let loading = shell.mark_drawn(side) && arm != Arm::Hidden;
+                swap.frames.record(pane.blank_frame(loading), loading);
                 if arm != Arm::Hidden {
                     swap.mark.paint(window);
                 }

@@ -24,6 +24,10 @@ fn hover_through(cx: &mut TestAppContext, view: View) {
             shell.set_view(view, window, cx);
         })
     });
+    if view == View::Dual {
+        let path = shell.read_with(cx, |shell, _| shell.pane(1).unwrap().place().to_owned());
+        super::super::test_shell::land_on(&shell, cx, 1, &path, Vec::new(), 0, 2);
+    }
     settle(cx);
     assert_eq!(shell.read_with(cx, |shell, _| shell.view), view);
     // rowCentre answers "x y" in window pixels, for example "412.5 118"; the second field is y.

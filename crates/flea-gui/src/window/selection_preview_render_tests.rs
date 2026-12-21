@@ -107,6 +107,7 @@ fn render_in(cx: &mut TestAppContext, state: PreviewState) {
                     let host = shell.panes[0].as_mut().unwrap();
                     host.input.cursor_settle.step(&host.pane);
                     host.input.cursor_settle.step(&host.pane);
+                    host.input.cursor_settle.step(&host.pane);
                     assert!(host.input.cursor_settle.waiting(&host.pane));
                 }
                 PreviewState::Active => (),

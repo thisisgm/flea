@@ -345,7 +345,6 @@ impl SwapState {
     }
 }
 
-/// Both Columns ports borrow this same retained state, so a hold survives every Area call.
 #[derive(Clone, Default)]
 pub(crate) struct Port(pub Rc<RefCell<SwapState>>);
 impl ThirdSwap for Port {
@@ -364,7 +363,10 @@ impl ThirdSwap for Port {
     }
     fn start(&mut self, _: bool) {
         let mut state = self.0.borrow_mut();
-        state.cap = Some(state.time() + crate::pane::swap::CAP_MS);
+        let now = state.time();
+        state.wait = Default::default();
+        state.wait.observe(true, now);
+        state.cap = state.wait.held_until(now);
     }
     fn stop_cap(&mut self) {
         let mut state = self.0.borrow_mut();

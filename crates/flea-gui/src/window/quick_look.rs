@@ -87,7 +87,6 @@ pub(crate) struct Host {
     pub backend: Option<std::rc::Rc<dyn crate::g2::media_preview::engine::Backend>>,
     /// Preview.qml markdownSource lasts until the card closes, including moves through other kinds.
     markdown_view: crate::g2::doc_preview::markdown::View,
-    cap: Option<Task<()>>,
     /// The previewer plugin ask for the shown subject; once the card exists, a newer subject or a close drops it.
     previewer: Option<Task<()>>,
     follow: keys::Follow,
@@ -147,7 +146,6 @@ impl Shell {
                 meta: 0,
                 backend: None,
                 markdown_view: Default::default(),
-                cap: None,
                 previewer: None,
                 follow: Default::default(),
                 _events: events,
@@ -240,6 +238,10 @@ impl Shell {
             return;
         }
         let token = token();
+        let host = self.quick_look_host(side, window, cx);
+        host.token = token;
+        host.row = Some(index);
+        host.previewer = None;
         let (subject, revealed, line, ask) = match state {
             State::Text => {
                 let state = if kinds::is_code(&row.name) {
@@ -255,14 +257,23 @@ impl Shell {
                 (subject(state, body), false, Some(line), Ask::Code { path })
             }
             _ => {
-                let body = self.quick_look_unsupported(row, &path, token, window, cx);
-                (subject(State::Unsupported, body), true, None, Ask::Nothing)
+                let pending = matches!(sniff, Some((_, None)))
+                    || self.quick_look_previewer(row, &path, token, window, cx);
+                let body = if pending {
+                    Body::Pending
+                } else {
+                    self.quick_look_refusal()
+                };
+                (
+                    subject(State::Unsupported, body),
+                    !pending,
+                    None,
+                    Ask::Nothing,
+                )
             }
         };
         let early = replies::header_path(&ask, &subject.body);
         let host = self.quick_look_host(side, window, cx);
-        host.token = token;
-        host.row = Some(index);
         host.ask = ask;
         self.show(subject, revealed, line, window, cx);
         self.quick_look_header(token, early, cx);
@@ -289,27 +300,14 @@ impl Shell {
             self.user_keys.goto.cancel();
             host.follow = Default::default();
             host.prior = self.keyboard.context;
+            for pane in self.panes.iter_mut().flatten() {
+                pane.cancel_pending_input();
+            }
         }
         let context = keys::context(&subject);
         let side = host.side;
         host.view
             .update(cx, |view, cx| view.open(subject, revealed, cx));
-        // PreviewSwap's cap: a card still waiting on its answer shows what it has, never a ground with nothing on it.
-        let view = host.view.clone();
-        let generation = view.read(cx).observations.borrow().shown_seq;
-        host.cap = (!revealed && !view.read(cx).defers_picture_swap()).then(|| {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(crate::pane::swap::CAP_MS))
-                    .await;
-                let _ = this.update(cx, |_, cx| {
-                    let current = view.read(cx).observations.borrow().shown_seq == generation;
-                    if current && view.read(cx).is_open() && !view.read(cx).is_revealed() {
-                        view.update(cx, |view, cx| view.reveal_cap(cx));
-                    }
-                });
-            })
-        });
         self.keyboard.context = context;
         self.keyboard.disarm();
         window.focus(&self.focus, cx);

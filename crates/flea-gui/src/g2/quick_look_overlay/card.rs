@@ -1,10 +1,11 @@
 //! The Quick Look card: the ground, then each kind's surface as its board draws it.
 use super::{
-    bar::{self, mark, Name},
+    bar::{self, Name},
     glyph::Glyph,
     look::{self, Look},
     shield::{OnPointer, Shield},
     viewport::pane,
+    waiting::recipe,
     Body, QuickLook, RasterRefusal,
 };
 use crate::row::marks::Mark;
@@ -52,10 +53,15 @@ impl Render for QuickLook {
                 cx,
             );
         }
+        let ready = self.content_ready(cx);
+        if active && ready && !self.revealed && self.has_doc() {
+            self.doc_changed(cx);
+        }
+        let waiting = self.waiting_due && self.waiting(cx);
+        let holding = self.held.is_some() && !self.revealed && !waiting;
+        let show_subject = self.kept_shown || self.revealed && ready;
         let motion = self.motion.sample(
-            active
-                && (self.kept_shown
-                    || self.revealed && (!picture || self.content_ready(cx) || self.waiting_due)),
+            active && (holding || show_subject || waiting),
             window.frame_time(),
             cx.reduce_motion(),
         );
@@ -91,20 +97,31 @@ impl Render for QuickLook {
             )
         });
         // A mounted view lays out unseen while held back, so it can ask for its first screen before the reveal.
-        let holding = self.held.is_some() && !self.revealed;
-        if self.revealed || self.has_doc() || !holding && (picture || !active || self.kept_shown) {
-            let shown = if holding { 0. } else { motion.opacity };
+        if show_subject || self.has_doc() || !active {
+            let shown = if !active || show_subject && !waiting {
+                motion.opacity
+            } else {
+                0.
+            };
             let surface = self.surface(card, None, &look, window, cx);
-            overlay = overlay.child(div().absolute().size_full().opacity(shown).child(surface));
+            overlay = overlay.child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .opacity(shown)
+                    .when(waiting, |layer| layer.invisible())
+                    .child(surface),
+            );
         }
         if holding {
             overlay = overlay.children(self.held_layer(motion, &look, window, cx));
-            overlay = overlay.children(active.then(|| self.waiting_mark(&look, cx)).flatten());
+        }
+        if waiting {
+            overlay = overlay.children(self.waiting_card(card, &look, cx));
         }
         if !active {
             self.closing = self.subject.take();
         }
-        let ready = self.content_ready(cx);
         let landed = self.observations.borrow().landed();
         if self.revealed && self.content_landed(cx) && !landed {
             self.observe_reveal(false, cx);
@@ -115,14 +132,11 @@ impl Render for QuickLook {
         }
         let full = trace.is_some() && self.full_quality(cx);
         let frames = self.observation_frames.clone();
-        let stamp = {
-            let observed = self.observations.borrow();
-            super::observed_frames::Stamp {
-                visible: self.revealed,
-                ready,
-                holding: observed.swap.holding,
-                loading: self.revealed && !ready && observed.revealed_early(),
-            }
+        let stamp = super::observed_frames::Stamp {
+            visible: active && motion.visible,
+            ready: ready || self.kept_shown,
+            holding,
+            loading: waiting,
         };
         overlay = overlay.child(
             gpui::canvas(
@@ -340,6 +354,7 @@ impl QuickLook {
                 }
                 parts
             }
+            Body::Pending => Vec::new(),
             Body::Doc(doc) => self.doc_parts(subject, doc, look, is_held, window, cx),
             // A Compare whose diff is still out draws its bar alone, and the waiting mark after the hold.
             Body::Refused { title, sentence } if sentence.is_empty() => {
@@ -358,39 +373,6 @@ impl QuickLook {
                 ),
             ],
         };
-        surface
-            .children(children)
-            .children(self.waiting_mark(look, cx))
-            .into_any_element()
+        surface.children(children).into_any_element()
     }
-}
-
-/// The can't-show recipe: the 40 px mark, the 14 px sentence 9 px under it, and the button 9 px more down.
-pub(super) fn recipe(
-    s: crate::g2::type_scale::TypeScale,
-    glyph: Glyph,
-    mark_ink: Hsla,
-    sentence: &str,
-    ink: Hsla,
-    button: Option<AnyElement>,
-    top: f32,
-) -> AnyElement {
-    div()
-        .id("pv1-recipe")
-        .debug_selector(|| "pv1-recipe".into())
-        .absolute()
-        .left_0()
-        .right_0()
-        .top(px(top))
-        .bottom_0()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .line_height(gpui::relative(1.2))
-        .gap(s.px(look::GAP))
-        .child(mark(glyph, s.of(look::MARK), mark_ink))
-        .child(text(sentence, s.body, ink))
-        .children(button)
-        .into_any_element()
 }

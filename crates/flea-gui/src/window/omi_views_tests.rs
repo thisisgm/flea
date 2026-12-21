@@ -1,7 +1,6 @@
 //! A held listing draws Omi in List, Grid and both Dual panes (ruling 145); past its wait the pane yields it to the alert sentence.
 use crate::{
     backend::Backend,
-    feedback::delay::SHOW_AFTER_MS,
     ipc::{pane::PaneAdapter, Adapter},
     pane::swap::{Options, CAP_MS},
     state::{tests::shell_with, Shell},
@@ -54,7 +53,7 @@ fn hold(cx: &mut TestAppContext, handle: WindowHandle<Root>, side: usize) {
         assert!(shell.navigate(side, "/slow".into(), None, Options::default(), window, cx));
         let host = shell.panes[side].as_mut().unwrap();
         assert!(host.pane.tick(host.pane.now() + CAP_MS));
-        assert!(host.pane.tick(host.pane.swap.since + SHOW_AFTER_MS));
+        assert!(host.pane.swap.revealed);
         host.changed(&shell.locale);
         cx.notify();
     });

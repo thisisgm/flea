@@ -7,7 +7,7 @@ use crate::{
     g2::media_preview::player::MediaPlayer,
     state::Shell,
     window::{
-        selection_preview::{host, Mounted, RefinementMode},
+        selection_preview::{host, Mounted},
         startup::View,
     },
 };
@@ -269,7 +269,8 @@ fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns
     submit(cx);
     assert!(view.read_with(cx, |view, _| view.visible && view.frame_feedback.is_some()));
     assert!(scans(cx) > hidden_scans);
-    ask(&sent(), "fsinfo");
+    let previous = sent();
+    assert!(!previous.iter().any(|line| line.contains(r#""c":"fsinfo""#)));
 
     edit(&shell, cx, |shell, _, cx| {
         shell.filter_update(
@@ -293,9 +294,9 @@ fn hidden_list_preview_skips_work_and_resubscribes_after_collapse_and_in_columns
         assert_eq!(view.mode, View::Columns);
         assert!(view.visible && view.frame_feedback.is_some());
     });
-    answer(&shell, cx, LOCAL_FILESYSTEM);
     draw(cx);
-    let lines = sent();
+    let mut lines = previous;
+    lines.extend(sent());
     meta(&shell, cx, &lines, r#","w":2,"h":2,"ms":4000"#);
     thumbed(&shell, cx, &lines, 0, "");
     draw(cx);
@@ -341,45 +342,6 @@ pub(super) fn play_video(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> E
         );
         player.clone()
     })
-}
-
-#[gpui::test]
-fn slow_list_tab_switch_stops_media_and_retires_the_outgoing_frame(cx: &mut TestAppContext) {
-    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
-    let player = play_video(&shell, cx);
-    let prior = shown(&shell, cx);
-    assert!(cx.debug_bounds("column-preview-transport").is_some());
-
-    edit(&shell, cx, |shell, window, cx| {
-        shell.open_tab(0, "/next".into(), window, cx)
-    });
-    draw(cx);
-    let view = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.refinement_mode, RefinementMode::Navigating);
-        assert!(view.drawn.as_ref().unwrap().image.is_some());
-    });
-    assert_eq!(shown(&shell, cx), prior);
-    assert!(player.read_with(cx, |player, _| player.subject.is_none()));
-    cx.update(|window, cx| view.update(cx, |view, cx| view.play_pause(window, cx)));
-    assert!(view.read_with(cx, |view, _| matches!(
-        view.mounted_kind(),
-        Some((_, Mounted::Media(None)))
-    )));
-
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS + 1));
-    draw(cx);
-    shell.read_with(cx, |shell, _| {
-        let host = shell.panes[0].as_ref().unwrap();
-        assert!(host.pane.busy() && host.pane.held.rows.is_empty());
-    });
-    assert!(view.read_with(cx, |view, _| view.drawn.is_none()
-        && view.play_rect.borrow().is_none()));
-    assert!(cx.debug_bounds("column-preview-name").is_none());
-    assert!(cx.debug_bounds("column-preview-transport").is_none());
-    land(&shell, cx, "/next", vec![folder("destination")], 2);
-    assert_eq!(shown(&shell, cx).1, "destination");
 }
 
 pub(super) fn assert_inside(cx: &mut VisualTestContext, items: &[&'static str]) {

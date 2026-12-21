@@ -49,6 +49,7 @@ impl Shell {
             return None;
         }
         let (sender, receiver) = async_channel::bounded(1);
+        self.cancel_pending_input();
         self.plugins.input = Some(Open {
             descriptor: descriptor.clone(),
             value: String::new(),

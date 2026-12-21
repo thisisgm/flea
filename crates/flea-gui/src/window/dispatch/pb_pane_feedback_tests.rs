@@ -51,16 +51,18 @@ fn pb_pane_unhandled_action_reports_unavailable(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn pb_pane_busy_key_says_loading_and_keeps_the_request(cx: &mut TestAppContext) {
+fn pb_pane_busy_key_queues_open_and_keeps_the_request(cx: &mut TestAppContext) {
     let (shell, cx) = open_root_with(cx, r#""view":"list""#, None);
     land(&shell, cx, "/files", vec![row("folder", true)], 1);
     cx.simulate_keystrokes("enter");
     let count = lists(&shell, cx);
     cx.simulate_keystrokes("enter");
-    assert_eq!(
-        read(&shell, cx, "lastMessage", &[]),
-        "A directory is already loading."
-    );
+    assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
+    assert!(shell.read_with(cx, |shell, _| shell.panes[0]
+        .as_ref()
+        .unwrap()
+        .input
+        .has_queued()));
     assert_eq!(asked(&shell, cx), "/files/folder");
     assert_eq!(lists(&shell, cx), count);
     shell.update(cx, |shell, _| shell.stop_for_app_quit());

@@ -215,18 +215,11 @@ fn pane_menu_arm_preserves_marks_with_queued_input_or_a_pending_clicked_mark(
                 assert!(shell.menu.captured.is_none());
                 assert_eq!(host.selected, [1]);
                 assert!(host.nav.has_locating_size_marks());
-                assert_eq!(host.input.has_queued(), queued);
+                assert!(!host.input.has_queued());
                 shell.receive(0, locate(id, "/files/outside", OUTSIDE), window, cx);
                 let host = shell.panes[0].as_ref().unwrap();
                 assert!(!host.row_targets_pending());
-                if queued {
-                    let expected: Vec<_> = (0..1000)
-                        .filter(|row| ![1, OUTSIDE].contains(row))
-                        .collect();
-                    assert_eq!(host.selected, expected);
-                } else {
-                    assert_eq!(host.selected, [1, OUTSIDE]);
-                }
+                assert_eq!(host.selected, [1, OUTSIDE]);
             });
         });
     }

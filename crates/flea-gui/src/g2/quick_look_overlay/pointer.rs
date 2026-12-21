@@ -69,7 +69,10 @@ impl QuickLook {
             }
             _ => {}
         }
-        match self.ground.handle(pointer, inside, self.revealed) {
+        match self
+            .ground
+            .handle(pointer, inside, self.revealed || self.waiting_due)
+        {
             Effect::Swallow => {}
             Effect::Reveal => self.reveal(cx),
             Effect::RevealStrip => self.reveal_strip(cx),

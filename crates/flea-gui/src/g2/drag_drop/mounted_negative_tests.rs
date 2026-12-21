@@ -44,6 +44,7 @@ fn m9_dg2_mounted_a_blank_press_never_lifts_an_earlier_press() {
                 },
                 dragged: true,
                 selected_on_press: false,
+                queued_at_press: false,
             });
         })
         .unwrap();

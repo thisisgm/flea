@@ -79,6 +79,7 @@ impl Shell {
             pending: None,
             line: Default::default(),
         });
+        self.cancel_pending_input();
         if let Some(host) = self.panes[side].as_mut()
             && host.input.scroll_cursor == crate::input::ScrollCursor::Keep
             && let Some(view) = host.input.shown.view_of(index)
@@ -123,6 +124,7 @@ impl Shell {
             pending: None,
             line: Default::default(),
         });
+        self.cancel_pending_input();
         self.focus_pane(capture.side, cx);
         window.focus(&self.focus, cx);
         self.rename_sync_gate(window, cx);

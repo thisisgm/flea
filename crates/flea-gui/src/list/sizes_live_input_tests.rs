@@ -176,6 +176,8 @@ fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppCo
     for action in ["invertSelection", "extendDown", "cursorLast"] {
         let (backend, mut lines) = Backend::test_lines();
         let cx = cx.add_empty_window();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
         let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {

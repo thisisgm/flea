@@ -54,7 +54,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.begin_menu_kept(side, Some(row), at, (false, None, true), window, cx);
+        self.begin_menu_kept(side, Some(row), at, (false, None, true, true), window, cx);
     }
 
     pub(crate) fn begin_menu(
@@ -66,6 +66,6 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.begin_menu_kept(side, row, at, (header, target, false), window, cx);
+        self.begin_menu_kept(side, row, at, (header, target, false, false), window, cx);
     }
 }

@@ -11,8 +11,8 @@ use flea::ui_logic_media_preview::{
     player::{column_duration, Media, Status},
     sample_rate_khz,
 };
-use gpui::{div, prelude::*, px, App, ClickEvent, Entity, Window};
-use std::{cell::RefCell, rc::Rc};
+use gpui::{div, prelude::*, px, App, ClickEvent, Entity, RenderImage, Window};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// The facts a host knows about an audio subject before the player does.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -122,6 +122,7 @@ pub fn strip_input(
 /// The Quick Look card's content: the picture over the whole card and the unframed strip along its foot.
 pub struct QuickLook<'a> {
     pub player: &'a Entity<MediaPlayer>,
+    pub poster: Option<&'a Arc<RenderImage>>,
     pub known: &'a Facts,
     pub catalog: &'a I18n,
     pub ink: MediaInk,
@@ -157,7 +158,13 @@ pub fn look_view(
 impl QuickLook<'_> {
     pub fn build(self, cx: &mut App) -> impl IntoElement + use<> {
         let state = self.player.read(cx);
-        let (picture, view) = look_view(state, self.known, self.catalog, cx);
+        let (mut picture, view) = look_view(state, self.known, self.catalog, cx);
+        if state.frame.is_none()
+            && state.state.media != Media::Ended
+            && let Picture::Video { frame, .. } = &mut picture
+        {
+            *frame = self.poster.cloned();
+        }
         let audio = matches!(picture, Picture::Audio { .. });
         let shown = state.subject.is_some() && (audio || self.strip_shown);
         state.track_transport(shown.then_some(&self.caches.strip));

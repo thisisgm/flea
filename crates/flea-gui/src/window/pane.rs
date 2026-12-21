@@ -120,7 +120,10 @@ impl PaneHost {
     }
 
     pub(crate) fn row_targets_pending(&self) -> bool {
-        self.nav.has_pending_locate() || self.input.has_queued()
+        self.nav.has_pending_locate()
+            || (self.nav.has_size_sort() && !self.pane.swap.sorts_out.is_empty())
+            || self.input.has_queued()
+            || self.input.has_jump()
     }
 
     pub(crate) fn menu_row_selected(&self, row: usize) -> bool {
@@ -261,7 +264,8 @@ impl PaneHost {
             && let Some(request) = self.pane.reread_held()
             && let Err(error) = backend.window(request.start, request.count)
         {
-            self.pane.requests.outstanding = None;
+            self.pane.requests.cancel();
+            self.prune_jump();
             self.record_error(error, locale);
         }
     }

@@ -125,7 +125,7 @@ impl Html {
         }
     }
 
-    /// A new subject drops the old page, its line count and zoom; the column's next ask waits for the settle.
+    /// A new subject drops the old page, its line count and zoom.
     pub fn set_path(&mut self, path: &str, size: u64, now: u64) {
         self.cancel();
         self.path = path.to_string();
@@ -174,7 +174,8 @@ impl Html {
             self.cancel();
             return;
         }
-        self.settle_at = Some(now + SETTLE_MS);
+        let leading = self.slot == "look" && !self.has_drawn && !self.pending;
+        self.settle_at = Some(if leading { now } else { now + SETTLE_MS });
     }
 
     pub fn deadline(&self) -> Option<u64> {
@@ -280,7 +281,7 @@ impl Html {
             || if self.source_view() {
                 source_first_screen
             } else {
-                self.content_ready(false)
+                self.has_drawn || self.content_ready(false)
             }
     }
 

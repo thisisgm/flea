@@ -88,29 +88,6 @@ impl ProfileSource {
 }
 
 impl QuickLook {
-    pub(super) fn profile_interim(&self, image: Arc<RenderImage>, cx: &mut Context<Self>) {
-        let id = image.id;
-        let work = cx
-            .background_executor()
-            .spawn(async move { analyze(&image) });
-        cx.spawn(async move |this, cx| {
-            let profile = work.await;
-            let _ = this.update(cx, |look, cx| {
-                let pictures = look
-                    .svg
-                    .iter_mut()
-                    .chain(look.held.iter_mut().filter_map(|held| held.svg.as_mut()));
-                for svg in pictures {
-                    if svg.interim && svg.image.as_ref().is_some_and(|image| image.id == id) {
-                        svg.profile = Some(profile);
-                        cx.notify();
-                    }
-                }
-            });
-        })
-        .detach();
-    }
-
     pub(super) fn land_refinement(
         &mut self,
         image: Arc<RenderImage>,

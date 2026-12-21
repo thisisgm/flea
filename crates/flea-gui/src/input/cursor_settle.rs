@@ -7,7 +7,7 @@ pub(crate) const SETTLE_MS: u64 = 80;
 
 #[derive(Default)]
 pub(crate) struct CursorSettle {
-    last: Option<(usize, u64)>,
+    last: Option<(usize, u64, bool)>,
     target: Option<(usize, usize, u64)>,
     task: Option<(u64, Task<()>)>,
 }
@@ -18,13 +18,13 @@ impl CursorSettle {
     }
 
     fn record(&mut self, listing: usize, row: usize, now: u64) {
-        self.target = self
-            .last
-            .filter(|&(old_listing, at)| {
-                listing == old_listing && now.saturating_sub(at) <= RAPID_MS
-            })
+        let rapid = self.last.filter(|&(old_listing, at, _)| {
+            listing == old_listing && now.saturating_sub(at) <= RAPID_MS
+        });
+        self.target = rapid
+            .filter(|&(_, _, consecutive)| consecutive)
             .map(|_| (listing, row, now.saturating_add(SETTLE_MS)));
-        self.last = Some((listing, now));
+        self.last = Some((listing, now, rapid.is_some()));
     }
 
     fn due(&self, listing: usize, row: usize, now: u64) -> Option<u64> {
@@ -81,7 +81,9 @@ mod tests {
         let mut settle = CursorSettle::default();
         settle.record(1, 1, 0);
         assert_eq!(settle.due(1, 1, 0), None);
-        for (row, at) in [(2, 120), (3, 139), (4, 158)] {
+        settle.record(1, 2, 120);
+        assert_eq!(settle.due(1, 2, 120), None);
+        for (row, at) in [(3, 139), (4, 158)] {
             settle.record(1, row, at);
             assert_eq!(settle.due(1, row - 1, at), None);
             assert_eq!(settle.due(1, row, at + 79), Some(at + 80));
@@ -108,6 +110,8 @@ mod tests {
                     shell.set_view(view, window, cx);
                     let host = shell.panes[side].as_mut().unwrap();
                     host.input.cursor_settle.step(&host.pane);
+                    host.input.cursor_settle.step(&host.pane);
+                    assert!(!host.input.cursor_settle.waiting(&host.pane));
                     host.input.cursor_settle.step(&host.pane);
                     assert!(host.input.cursor_settle.waiting(&host.pane));
                     shell.arm_cursor_settle(window, cx);

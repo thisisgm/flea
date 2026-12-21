@@ -67,15 +67,14 @@ impl Shell {
         } else {
             bar.offset
         };
+        host.cancel_pending_input();
         host.input.halt();
         host.input.press = None;
-        host.input.grab = Some(y - start);
-        scroll_to(
-            host,
-            frame,
-            bar.position(frame, start),
-            cx.background_executor().now(),
-        );
+        let position = bar.position(frame, start);
+        if start == bar.offset || !host.hold_jump(position, None, true, &self.locale) {
+            host.input.grab = Some(y - start);
+            scroll_to(host, frame, position, cx.background_executor().now());
+        }
         self.hold_pointer(side, true, window, cx);
         self.focus_pane(side, cx);
         window.focus(&self.focus, cx);

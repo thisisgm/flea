@@ -1,9 +1,9 @@
 //! The card's surface for a mounted view: media fills the card under its strip; every other kind sits under the chrome bar.
 use super::{
-    card::recipe,
     chrome,
     doc::{Doc, View},
     look::Look,
+    waiting::recipe,
     Body, Outcome, QuickLook, Subject,
 };
 use crate::g2::media_preview::{self, ink::MediaInk};
@@ -11,7 +11,31 @@ use flea::ui_logic_media_preview::player::Playback;
 use flea::ui_logic_preview_core::keys::Command;
 use gpui::{div, prelude::*, AnyElement, App, Context, Window};
 
+impl super::doc::Media {
+    pub(super) fn ready(&self, cx: &App) -> bool {
+        use flea::ui_logic_media_preview::player::{Media, Status};
+        let player = self.player.read(cx);
+        !self.video
+            || player.frame.is_some()
+            || self.poster.is_some()
+            || player.status() == Status::Failed
+            || (!player.state.has_video
+                && matches!(
+                    player.state.media,
+                    Media::Loaded | Media::Buffered | Media::Ended
+                ))
+    }
+}
+
 impl Doc {
+    fn page_waiting(&self, cx: &App) -> bool {
+        match &self.view {
+            View::Pdf(pdf) => pdf.read(cx).surface.cap.fell_back,
+            View::Office(office) => office.read(cx).pdf.read(cx).surface.cap.fell_back,
+            _ => false,
+        }
+    }
+
     pub fn element(&self) -> AnyElement {
         match &self.view {
             View::Code(v) => v.clone().into_any_element(),
@@ -141,11 +165,7 @@ impl QuickLook {
         let i18n = self.i18n.clone();
         if let View::Media(media) = &doc.view {
             let frame = self.card(window.viewport_size());
-            let (w, h) = crate::preview_quality::physical(
-                f64::from(frame.size.width),
-                f64::from(frame.size.height) - f64::from(media_preview::ink::size::STRIP),
-                f64::from(window.scale_factor()),
-            );
+            let (w, h) = super::geometry::media_pixels(frame, f64::from(window.scale_factor()));
             media.player.update(cx, |player, _| player.resize(w, h));
             let theme = cx
                 .try_global::<crate::palette::Theme>()
@@ -157,6 +177,7 @@ impl QuickLook {
             let weak = cx.entity().downgrade();
             let card = media_preview::surface::QuickLook {
                 player: &media.player,
+                poster: media.poster.as_ref(),
                 known: &media.known,
                 catalog: &i18n,
                 ink: MediaInk::inherited(&window.text_style(), theme),
@@ -203,6 +224,21 @@ impl QuickLook {
                     .w_full()
                     .overflow_hidden()
                     .child(doc.element())
+                    .when(doc.page_waiting(cx), |surface| {
+                        surface.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(super::card::text(
+                                    &i18n.tr("pane.reading"),
+                                    self.scale.caption,
+                                    look.muted,
+                                )),
+                        )
+                    })
                     .children(
                         self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)),
                     ),

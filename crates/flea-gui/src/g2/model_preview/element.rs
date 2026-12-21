@@ -43,6 +43,7 @@ pub struct Viewport {
     pub presented: Rc<RefCell<Presented>>,
     pub host: seam::Host,
     pub epoch: Instant,
+    pub owner: gpui::WeakEntity<super::view::Model3dView>,
 }
 
 fn seconds(epoch: Instant, cx: &App) -> f64 {
@@ -106,18 +107,32 @@ impl Element for Viewport {
                 let picture = drawn.picture();
                 (drawn, picture)
             });
-            let (live, presented) = (self.live.clone(), self.presented.clone());
+            let (live, presented, owner) = (
+                self.live.clone(),
+                self.presented.clone(),
+                self.owner.clone(),
+            );
             window
                 .spawn(cx, async move |cx| {
                     let (drawn, image) = work.await;
                     let mut live = live.borrow_mut();
+                    let mut first = false;
                     match (live.finish(drawn), image) {
-                        (true, Some(image)) => presented.borrow_mut().present(image),
+                        (true, Some(image)) => {
+                            let mut presented = presented.borrow_mut();
+                            first = presented.image.is_none();
+                            presented.present(image);
+                        }
                         (false, Some(image)) => live.recycle(image),
                         (_, None) => {}
                     }
                     drop(live);
-                    let _ = cx.update(|window, _| window.refresh());
+                    let _ = cx.update(|window, cx| {
+                        if first {
+                            let _ = owner.update(cx, |_, cx| cx.notify());
+                        }
+                        window.refresh();
+                    });
                 })
                 .detach();
         }

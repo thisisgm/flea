@@ -161,7 +161,14 @@ impl Shell {
         strip.bar.set_pane(&mut world, Some(self.focus_side));
         let value = f(&mut strip.bar, &mut world);
         for (side, previous) in active.into_iter().enumerate() {
-            if self.active_tab_identity(side) != previous {
+            let tab = self.active_tab_identity(side);
+            if let Some(host) = &mut self.panes[side] {
+                if tab != previous {
+                    host.cancel_pending_input();
+                }
+                host.input.owner_tab = tab;
+            }
+            if tab != previous {
                 self.user_keys.goto.cancel_side(side);
             }
         }

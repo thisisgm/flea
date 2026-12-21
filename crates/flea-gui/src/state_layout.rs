@@ -54,8 +54,11 @@ impl Shell {
     }
 
     pub(crate) fn set_focus_side(&mut self, side: usize) {
-        if self.view == View::Dual && self.focus_side != side {
-            self.user_keys.goto.cancel();
+        if self.focus_side != side {
+            self.cancel_pending_input();
+            if self.view == View::Dual {
+                self.user_keys.goto.cancel();
+            }
         }
         self.focus_side = side;
     }

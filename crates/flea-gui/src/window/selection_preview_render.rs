@@ -57,12 +57,14 @@ impl Render for SelectionPreview {
         let roles =
             crate::list::Palette::inherited(&window.text_style(), theme).text_inks(window, cx);
         self.sync_document_inks(theme, roles.muted, window, cx);
-        let loading = self.loading();
         let due = self.reveal(cx);
-        self.loading_mark.show(
-            due && self.visible && exposed && (loading || self.drawn.is_none()),
-            theme.accent,
-        );
+        let replacing = self.loading();
+        let navigation_mark = navigating && due;
+        let loading = due
+            && self.visible
+            && exposed
+            && (replacing || navigation_mark || self.drawn.is_none());
+        self.loading_mark.show(loading, theme.accent);
         let ink = media_preview::ink::MediaInk::inherited(&window.text_style(), theme);
         let metrics = crate::list::Metrics::for_typeface(&self.face);
         let trace = self.drawn.as_ref().and_then(|frame| frame.trace.clone());
@@ -148,7 +150,7 @@ impl Render for SelectionPreview {
         } else {
             self.gif_frame(cx)
         };
-        let Some(frame) = self.presented() else {
+        let Some(frame) = self.presented().filter(|_| !navigation_mark) else {
             *self.frame_rect.borrow_mut() = None;
             *self.play_rect.borrow_mut() = None;
             return root.child(
@@ -203,7 +205,7 @@ impl Render for SelectionPreview {
                 .children(note.map(|note| div().text_color(roles.metadata).child(note)))
         };
         let failure = self.failure(frame, cx);
-        if loading {
+        if replacing {
             media = media.child(self.loading_view(roles.muted));
         } else if empty {
             media = media.child(

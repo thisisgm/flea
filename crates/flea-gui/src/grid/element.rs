@@ -283,6 +283,13 @@ impl GridState {
         self.layout = None;
         self.ink = None;
     }
+    pub(crate) fn drawn_picture(&self, held: &Held, index: usize) -> Option<Arc<RenderImage>> {
+        let drawn = self.frame_held.as_ref()?;
+        if drawn.listing != held.listing || drawn.row(index)? != held.row(index)? {
+            return None;
+        }
+        self.drawn_row(index)?.image.clone()
+    }
     pub fn drawn_row(&self, listing: usize) -> Option<&Drawn> {
         self.drawn.iter().find(|drawn| drawn.listing == listing)
     }

@@ -318,6 +318,12 @@ impl Shell {
 
     /// Pane.qml adoptView: a tab that brings back a view the folder does not own makes it the standing view.
     pub(crate) fn adopt_tab_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.strip.next_view.is_some()
+            && self.view != View::Dual
+            && self.pane(self.focus_side).is_some_and(|pane| pane.busy())
+        {
+            return;
+        }
         let next = self.strip.next_view.take();
         let saved = self.strip.adopted_view.take();
         if self.view == View::Dual {
