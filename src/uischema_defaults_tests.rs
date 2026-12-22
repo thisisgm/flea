@@ -61,6 +61,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "menu",
             "updates",
             "plugins",
+            "emptyVersion",
             "menuVersion",
             "stateVersion"
         ]
@@ -75,6 +76,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         Some(2.0),
         "and carries the menu stamp beside it"
     );
+    assert_eq!(d.get(EMPTY_VERSION).and_then(Json::as_f64), Some(1.0));
     assert_eq!(d.get("view").and_then(Json::as_str), Some("list"));
     assert_eq!(d.get("pickerView").and_then(Json::as_str), Some("list"));
     assert_eq!(
@@ -100,7 +102,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
     assert_eq!(d.get("emptyFolderOmi").and_then(Json::as_bool), Some(false));
     assert_eq!(
         d.get("emptyFolderRotate").and_then(Json::as_bool),
-        Some(true)
+        Some(false)
     );
     assert_eq!(d.get("wrapAtEnds").and_then(Json::as_bool), Some(false));
     // Escape stays put and a double click opens as in 0.3.4; slow click renames, on by the defaults ledger.

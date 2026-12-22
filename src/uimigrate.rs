@@ -1,6 +1,6 @@
-// The one-time changes a stored ui.json is owed, applied on read and recorded by its stateVersion and menuVersion stamps.
+// The one-time changes a stored ui.json is owed, applied on read and recorded by its stateVersion, menuVersion and emptyVersion stamps.
 use crate::jsondoc::Json;
-use crate::uischema::{MENU_VERSION, STATE_VERSION};
+use crate::uischema::{EMPTY_VERSION, MENU_VERSION, STATE_VERSION};
 use flea::ui_logic_context_menus::rows::canonical_hidden_id;
 use flea::ui_logic_custom_actions::rows::ID as ACTIONS;
 use flea::ui_logic_settings_pages::menus::{has_switch, SHIPPED_HIDDEN};
@@ -17,6 +17,9 @@ const STEPS: &[(f64, Step)] = &[
 // Menu versions for the 0.4.1 row swap and the Places menu default.
 const MENU_0_4_1: f64 = 1.0;
 const MENU_PLACES_DEFAULT: f64 = 2.0;
+
+// The empty folder version for the still 0.6.0 screen.
+const EMPTY_STILL: f64 = 1.0;
 
 // The untouched menu layout before 0.4.1, with or without the older Show Thumbnails default.
 const UNTOUCHED_0_4_0: &[&str] = &[
@@ -78,6 +81,17 @@ pub fn migrated(found: &Json, merged: Json) -> Json {
             MENU_VERSION,
             Json::Num(MENU_PLACES_DEFAULT.to_string()),
         );
+    }
+    // The stamp makes this once: a switch turned back on afterwards is the operator's and stays.
+    let empty_version = found
+        .get(EMPTY_VERSION)
+        .and_then(Json::as_f64)
+        .unwrap_or(0.0);
+    if empty_version < EMPTY_STILL {
+        for key in ["emptyFolderOmi", "emptyFolderRotate"] {
+            state = with_key(state, key, Json::Bool(false));
+        }
+        state = with_key(state, EMPTY_VERSION, Json::Num(EMPTY_STILL.to_string()));
     }
     state
 }
@@ -263,6 +277,9 @@ fn with_key(object: Json, key: &str, value: Json) -> Json {
     Json::Obj(pairs)
 }
 
+#[cfg(test)]
+#[path = "uimigrate_empty_tests.rs"]
+mod empty_tests;
 #[cfg(test)]
 #[path = "uimigrate_tests.rs"]
 mod tests;

@@ -18,6 +18,8 @@ pub mod hero;
 #[cfg(test)]
 mod hero_look_tests;
 #[cfg(test)]
+mod hero_still_tests;
+#[cfg(test)]
 pub(crate) mod hero_tests;
 pub mod line;
 #[cfg(test)]

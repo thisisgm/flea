@@ -1,5 +1,5 @@
-//! The two marks a pane state draws: the brand spiral drawing itself in, and a 40 px state glyph from the monochrome atlas.
-use super::brand::{self, GRID};
+//! The two marks a pane state draws: the still brand spiral, and a 40 px state glyph from the monochrome atlas.
+use super::brand::{self, LENGTH};
 use gpui::{
     fill, point, px, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, LayoutId, Pixels, SharedString, Style, TransformationMatrix, Window,
@@ -9,8 +9,14 @@ use gpui::{
 pub const HERO: f32 = 66.;
 /// A failure or no-match mark's side, board States at 40.
 pub const STATE: f32 = 40.;
-/// The spiral's centreline length in grid units.
-pub const LENGTH: f32 = 114.;
+/// The spiral's slot in bands: nine of ink and one and a half of space on each side.
+const BANDS: f32 = 12.;
+const INK_BANDS: f32 = 9.;
+
+/// The still mark's slot beside a `body` text size: 48 at 12, 60 at 14, 84 at 20, always whole bands.
+pub fn still_side(body: f32) -> f32 {
+    BANDS * (body / 3.).round().max(3.)
+}
 
 /// The spiral with `drawn` of its length painted, at `opacity`, as quads like the loading mark.
 pub struct Spiral {
@@ -126,16 +132,24 @@ leaf!(Spiral, side, |this, bounds, window, _cx| {
     }
     let scale = window.scale_factor();
     let side = bounds.size.width.min(bounds.size.height);
-    let unit = f32::from(side) * scale / GRID;
-    let left = (f32::from(bounds.origin.x + (bounds.size.width - side) / 2.) * scale).round();
-    let top = (f32::from(bounds.origin.y + (bounds.size.height - side) / 2.) * scale).round();
+    // The band and the ink's corner are whole device pixels, so every edge is sharp at every scale.
+    let band = (f32::from(side) * scale / BANDS).round().max(1.);
+    let corner = |center: Pixels| (f32::from(center) * scale - INK_BANDS * band / 2.).round();
+    let (left, top) = (corner(bounds.center().x), corner(bounds.center().y));
     let (ink, opacity) = (this.ink, this.opacity);
-    brand::drawn(LENGTH * this.drawn, unit, |[x0, y0, x1, y1], coverage| {
-        let quad = Bounds::from_corners(
-            point(px((left + x0) / scale), px((top + y0) / scale)),
-            point(px((left + x1) / scale), px((top + y1) / scale)),
+    // The brand mark keeps its hand in a mirrored window.
+    window.with_unmirrored(bounds, |window| {
+        brand::drawn(
+            LENGTH * this.drawn,
+            band / 2.,
+            |[x0, y0, x1, y1], coverage| {
+                let quad = Bounds::from_corners(
+                    point(px((left + x0) / scale), px((top + y0) / scale)),
+                    point(px((left + x1) / scale), px((top + y1) / scale)),
+                );
+                window.paint_quad(fill(quad, ink.opacity(coverage * opacity)));
+            },
         );
-        window.paint_quad(fill(quad, ink.opacity(coverage * opacity)));
     });
 });
 

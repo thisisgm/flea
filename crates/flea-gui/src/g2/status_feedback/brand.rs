@@ -1,39 +1,45 @@
-//! FleaMark.qml's draw-on path, independent of the Omi loading animation.
+//! The nine-band brand spiral of packaging/com.thisisgm.flea-logo.svg, independent of the Omi loading animation.
 const SPIRAL: [(f32, f32); 10] = [
-    (21., 21.),
-    (3., 21.),
-    (3., 3.),
-    (21., 3.),
-    (21., 17.),
-    (7., 17.),
-    (7., 7.),
-    (17., 7.),
-    (17., 13.),
-    (11., 13.),
+    (20., 20.),
+    (4., 20.),
+    (4., 4.),
+    (20., 4.),
+    (20., 16.),
+    (8., 16.),
+    (8., 8.),
+    (16., 8.),
+    (16., 12.),
+    (12., 12.),
 ];
-/// Distance along the centreline to each vertex; the whole spiral is 114 units.
-const AT: [f32; 10] = [0., 18., 36., 54., 68., 82., 92., 102., 108., 114.];
+/// Distance along the centreline to each vertex.
+const AT: [f32; 10] = [0., 16., 32., 48., 60., 72., 80., 88., 92., 96.];
 pub(crate) const GRID: f32 = 24.;
-const LENGTH: f32 = 114.;
+/// The spiral's centreline length in grid units.
+pub(super) const LENGTH: f32 = 96.;
+/// The dash is 52% of the length, the share the crawl has always lit.
+const DASH: f32 = 50.;
 const HALF: f32 = 1.;
+/// Blank grid units before the ink on every side, a band and a half.
+const INSET: f32 = 3.;
 const QUANTUM: f32 = 256.;
 
+/// The spiral from its ink's own corner, so whole-pixel bands stay whole wherever the grid's margin falls.
 pub(super) fn drawn(length: f32, unit: f32, mut emit: impl FnMut([f32; 4], f32)) {
-    run(0., length.clamp(0., LENGTH), unit, &mut emit);
+    run(0., length.clamp(0., LENGTH), INSET, unit, &mut emit);
 }
 
-/// Spinner.qml's crawl: a 30 on, 27 off dash in stroke units, so one 60 unit dash per 114 unit period, `phase` stroke units along.
+/// The crawl: a 25 on, 23 off dash in stroke units, so one 50 unit dash per 96 unit period, `phase` stroke units along.
 pub(crate) fn dashed(phase: f32, unit: f32, mut emit: impl FnMut([f32; 4], f32)) {
     let start = (2. * phase).rem_euclid(LENGTH);
-    let end = start + 60.;
-    run(start, end.min(LENGTH), unit, &mut emit);
+    let end = start + DASH;
+    run(start, end.min(LENGTH), 0., unit, &mut emit);
     if end > LENGTH {
-        run(0., end - LENGTH, unit, &mut emit);
+        run(0., end - LENGTH, 0., unit, &mut emit);
     }
 }
 
 // Square caps and miter corners are one more half stroke at each end; a run carried over a corner starts past the square its predecessor drew.
-fn run(from: f32, to: f32, unit: f32, emit: &mut impl FnMut([f32; 4], f32)) {
+fn run(from: f32, to: f32, inset: f32, unit: f32, emit: &mut impl FnMut([f32; 4], f32)) {
     for at in 0..SPIRAL.len() - 1 {
         let (near, far) = (from.max(AT[at]), to.min(AT[at + 1]));
         if near >= far {
@@ -47,10 +53,10 @@ fn run(from: f32, to: f32, unit: f32, emit: &mut impl FnMut([f32; 4], f32)) {
         let (px0, py0, px1, py1) = (ax + dx * low, ay + dy * low, ax + dx * high, ay + dy * high);
         let (wide, tall) = (HALF * dy.abs(), HALF * dx.abs());
         let rect = [
-            (px0.min(px1) - wide) * unit,
-            (py0.min(py1) - tall) * unit,
-            (px0.max(px1) + wide) * unit,
-            (py0.max(py1) + tall) * unit,
+            (px0.min(px1) - wide - inset) * unit,
+            (py0.min(py1) - tall - inset) * unit,
+            (px0.max(px1) + wide - inset) * unit,
+            (py0.max(py1) + tall - inset) * unit,
         ];
         cover(rect, emit);
     }

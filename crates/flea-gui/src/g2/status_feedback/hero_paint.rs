@@ -4,8 +4,11 @@ use super::super::now_ms;
 use super::EmptyHero;
 use gpui::{
     point, size, App, Bounds, Context, Element, ElementId, Entity, Font, GlobalElementId, Hsla,
-    InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
+    InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextRun, TruncateFrom,
+    Window,
 };
+
+const ELLIPSIS: &str = "\u{2026}";
 
 /// The caption's face as the last render resolved it; the painter shapes the current phrase with it.
 #[derive(Clone, PartialEq)]
@@ -15,6 +18,49 @@ pub(super) struct Face {
     pub line: Pixels,
     pub tracking: Pixels,
     pub color: Hsla,
+}
+
+/// One phrase shaped for the slot it was placed in.
+pub(super) struct Shaped {
+    phrase: usize,
+    room: Pixels,
+    tracking: Pixels,
+    line: ShapedLine,
+}
+
+impl Face {
+    /// A pane too narrow for the tracked phrase drops the tracking first, then shortens the words.
+    fn shape(&self, phrase: usize, text: SharedString, room: Pixels, window: &Window) -> Shaped {
+        let run = TextRun {
+            len: text.len(),
+            font: self.font.clone(),
+            color: self.color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let system = window.text_system();
+        let runs = [run];
+        let mut line = system.shape_line(text.clone(), self.size, &runs, None);
+        let mut tracking = self.tracking;
+        // Layout snaps the slot to device pixels, which may take up to one pixel off its measured width.
+        let limit = room + gpui::px(1.);
+        if width(&line, tracking) > limit {
+            tracking = Pixels::ZERO;
+        }
+        if width(&line, tracking) > limit {
+            let (text, runs) = system
+                .line_wrapper(self.font.clone(), self.size)
+                .truncate_line(text, room, ELLIPSIS, &runs, TruncateFrom::End);
+            line = system.shape_line(text, self.size, &runs, None);
+        }
+        Shaped {
+            phrase,
+            room,
+            tracking,
+            line,
+        }
+    }
 }
 
 impl EmptyHero {
@@ -32,29 +78,20 @@ impl EmptyHero {
         if let Some(deadline) = self.rotation.next_deadline() {
             self.arm(deadline, now, window.current_view(), cx);
         }
-        let Some(face) = self.face.as_ref() else {
+        let (Some(face), Some((slot, _))) = (self.face.as_ref(), self.place.get()) else {
             return;
         };
-        if self.shaped.as_ref().map(|(phrase, _)| *phrase) != Some(frame.phrase) {
+        let room = slot.size.width;
+        let current = |shaped: &Shaped| shaped.phrase == frame.phrase && shaped.room == room;
+        if !self.shaped.as_ref().is_some_and(current) {
             let text = self.phrases.get(frame.phrase).cloned().unwrap_or_default();
-            let run = TextRun {
-                len: text.len(),
-                font: face.font.clone(),
-                color: face.color,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let line = window
-                .text_system()
-                .shape_line(text, face.size, &[run], None);
-            self.shaped = Some((frame.phrase, line));
+            self.shaped = Some(face.shape(frame.phrase, text, room, window));
         }
     }
 
     /// Paints the prepared caption centred in its slot, inside the pane's clip, and records what it drew.
     pub(crate) fn paint_caption(&self, window: &mut Window) {
-        let (Some((slot, mask)), Some(face), Some((phrase, line))) =
+        let (Some((slot, mask)), Some(face), Some(shaped)) =
             (self.place.get(), self.face.as_ref(), self.shaped.as_ref())
         else {
             return;
@@ -62,7 +99,8 @@ impl EmptyHero {
         if !window.is_visible() || !self.rotation.visible() {
             return;
         }
-        let wide = width(line, face.tracking);
+        let (line, tracking) = (&shaped.line, shaped.tracking);
+        let wide = width(line, tracking);
         let origin = point(
             window.pixel_snap(slot.center().x - wide / 2.),
             slot.origin.y,
@@ -80,14 +118,14 @@ impl EmptyHero {
                         color,
                     ));
                 }
-                paint_line(line, origin, face.line, face.tracking, color, window);
+                paint_line(line, origin, face.line, tracking, color, window);
             });
         });
         self.painted.set(
             "caption",
             super::super::observe::Text {
                 bounds,
-                text: self.phrases.get(*phrase).cloned().unwrap_or_default(),
+                text: self.phrases.get(shaped.phrase).cloned().unwrap_or_default(),
                 implicit_width: f32::from(wide),
                 color: face.color,
                 font_size: f32::from(face.size),

@@ -173,3 +173,34 @@ fn an_unfocused_window_rests_omi_and_the_focus_back_finishes_the_welcome(cx: &mu
     assert_eq!(beats(cx, handle), [PHRASES.len() - 1; 2]);
     assert_idle(cx, handle, "settled after the return");
 }
+
+#[gpui::test]
+fn the_shipped_still_folder_schedules_nothing_from_its_first_frame(cx: &mut TestAppContext) {
+    cx.update(Shell::observe_empty_omi_shell_renders);
+    cx.update(|cx| cx.set_global(EmptyLook::default()));
+    let handle = open(cx, true);
+    let parts = ["fb1-hero-mark", "fb1-hero-caption"];
+    super::hero_tests::bounds(cx, handle, &parts);
+    assert_idle(cx, handle, "fresh profile");
+    let set = |cx: &mut TestAppContext, look| {
+        cx.update(|cx| cx.set_global(look));
+        frame(cx, handle);
+    };
+    set(cx, EmptyLook::with_omi());
+    assert!(run(cx, handle, 1024) > 0, "the opt-ins still play");
+    set(cx, EmptyLook::default());
+    // The one frame Omi had already asked for is delivered; nothing asks for another.
+    frame(cx, handle);
+    assert_idle(cx, handle, "both rows off again in the middle of a welcome");
+    gpui::VisualTestContext::from_window(handle.into(), cx).deactivate_window();
+    frame(cx, handle);
+    focus(cx, handle);
+    frame(cx, handle);
+    assert_idle(cx, handle, "after the focus left and came back");
+    for (_, timers, requests, writes) in work(cx, handle) {
+        assert!(
+            timers <= 1 && requests > 0 && writes > 0,
+            "only the opt-in worked"
+        );
+    }
+}

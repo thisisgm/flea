@@ -1,6 +1,6 @@
 use super::caption::{origins, tracking_for, Tracked, TRACKING};
 use super::caption_tests::{painted, shaped};
-use super::hero::EmptyHero;
+use super::hero::{EmptyHero, EmptyLook};
 use super::hero_tests::frame;
 use super::test_root::{caseless, fallback, root};
 use crate::list::{bench::allocations, Typeface};
@@ -10,6 +10,17 @@ use gpui::{
     TestAppContext, Window,
 };
 use std::cell::Cell;
+
+/// Reduced motion holds the first rotating phrase, the one these catalogs translate.
+fn rotating(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        cx.set_global(EmptyLook {
+            omi: false,
+            rotate: true,
+        });
+    });
+}
 
 thread_local! {
     static SPENT: Cell<u64> = const { Cell::new(0) };
@@ -142,7 +153,7 @@ fn a_caseless_language_draws_the_caption_untracked(cx: &mut TestAppContext) {
     let root = root();
     let catalog = caseless(&root);
     assert_eq!(catalog.language(), "ja");
-    cx.update(|cx| cx.set_reduce_motion(true));
+    rotating(cx);
     let handle = cx.add_window(|window, cx| {
         window.set_rem_size(px(14.));
         EmptyHero::new(&catalog, cx)
@@ -180,7 +191,7 @@ fn an_indic_language_draws_the_caption_untracked(cx: &mut TestAppContext) {
     let catalog = fallback(&root, "hi");
     assert_eq!(catalog.language(), "hi");
     assert_eq!(catalog.tr("pane.empty.initial"), "Nothing here yet");
-    cx.update(|cx| cx.set_reduce_motion(true));
+    rotating(cx);
     let handle = cx.add_window(|window, cx| {
         window.set_rem_size(px(14.));
         EmptyHero::new(&catalog, cx)

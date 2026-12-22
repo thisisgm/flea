@@ -131,7 +131,7 @@ impl StatusAdapter<'_> {
             ("visible", Json::Bool(hero.rotation().visible())),
             (
                 "settled",
-                Json::Bool(hero.rotation().mark_settled() && frame.opacity == 1.),
+                Json::Bool(hero.mark_settled() && frame.opacity == 1.),
             ),
             ("opacity", number(frame.opacity)),
             ("offset", number(frame.offset)),
@@ -153,7 +153,7 @@ impl StatusAdapter<'_> {
                 "captionColor",
                 Json::Str(colour(caption.map_or(ink.foreground, |t| t.color))),
             ),
-            ("markColor", Json::Str(colour(hero.omi.ink()))),
+            ("markColor", Json::Str(colour(hero.mark_ink()?))),
             ("foreground", Json::Str(colour(ink.foreground))),
             ("muted", Json::Str(colour(ink.muted))),
             // Omi draws in the theme accent (GM 2026-11-07, HIG CHANGES empty folder).

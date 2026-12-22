@@ -1,22 +1,25 @@
 //! The empty folder's hero view: captions play once per appearance, a beat repaints only the caption, and a timer waits between beats.
-use super::caption::{Place, Slot, TRACKING};
-use super::{bump, empty_omi, now_ms, Counters, Ink};
+use super::caption::{Place, TRACKING};
+use super::{bump, mark, now_ms, Counters, Ink};
 use crate::feedback::spinner::Crawl;
 use crate::list::{Palette, Typeface};
 use flea::i18n::I18n;
 use flea::ui_logic_status_feedback::empty::Rotation;
 use gpui::{
-    div, prelude::*, px, App, Context, EntityId, FontWeight, IntoElement, Render, ShapedLine,
+    container_query, div, prelude::*, px, App, Context, EntityId, FontWeight, IntoElement, Render,
     SharedString, Subscription, Task, Window,
 };
 use std::{rc::Rc, time::Instant};
 
 #[path = "hero_paint.rs"]
 mod paint;
-use paint::{Face, Layer};
+use paint::{Face, Layer, Shaped};
 #[path = "hero_look.rs"]
 mod look;
 pub use look::EmptyLook;
+#[path = "hero_stack.rs"]
+mod stack;
+use stack::{Hint, Mark, Stack};
 
 /// The gap from the mark to its caption and the caption's line box, which each hero board states on its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,7 +64,7 @@ pub struct EmptyHero {
     overlaid: bool,
     place: Place,
     face: Option<Face>,
-    shaped: Option<(usize, ShapedLine)>,
+    shaped: Option<Shaped>,
     pub counters: Rc<Counters>,
     pub painted: super::observe::Paint,
     pub shown_frame: Option<flea::ui_logic_status_feedback::empty::Frame>,
@@ -152,12 +155,28 @@ impl EmptyHero {
                     window,
                 )
             }))
-            .fold(if self.look.omi { super::mark::HERO } else { 0. }, f32::max)
+            .fold(self.mark_side(), f32::max)
+    }
+
+    fn mark_side(&self) -> f32 {
+        if self.look.omi {
+            mark::HERO
+        } else {
+            mark::still_side(f32::from(self.typeface.body))
+        }
     }
 
     /// Every view and every beat draws one caption line, so a rotation never moves the caption.
     pub fn metrics(&self) -> HeroMetrics {
-        BOARDS.at(&self.typeface)
+        let boards = BOARDS.at(&self.typeface);
+        if self.look.omi {
+            return boards;
+        }
+        // The still slot already holds a band and a half of space under its ink.
+        HeroMetrics {
+            gap: (f32::from(self.typeface.body) / 2.).round(),
+            ..boards
+        }
     }
 
     /// A pane's hero: under the window root its overlay paints this caption above the cached pane, so a fade never renders the hero.
@@ -178,7 +197,7 @@ impl EmptyHero {
     pub fn show(&mut self, animate_entrance: bool, cx: &mut Context<Self>) {
         let now = now_ms(self.base, cx);
         self.timer = None;
-        self.rotation.show(now, animate_entrance);
+        self.rotation.show(now, animate_entrance && self.look.omi);
         cx.notify();
     }
 
@@ -269,7 +288,7 @@ impl Render for EmptyHero {
             .unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
         let ink = Ink::interim(&palette.text_inks(window, cx));
-        // Show Omi in empty folders unticked draws no mark at all; the headline alone stays centred.
+        // Show Omi in empty folders unticked draws the still spiral, which no player ever samples.
         let omi = self.look.omi;
         let accent = crate::palette::control_ink(palette.background, palette.accent);
         self.omi.show(self.rotation.visible() && omi, accent);
@@ -308,75 +327,38 @@ impl Render for EmptyHero {
                 )
             })
             .fold(0., f32::max);
-        let mark_room = if omi {
-            super::mark::HERO + metrics.gap
-        } else {
-            0.
-        };
-        let hint_line = if self.hint.is_empty() {
-            0.
-        } else {
-            metrics.gap + metrics.caption_line
+        let stack = Stack {
+            mark: if omi {
+                Mark::Omi(Rc::clone(&self.omi), accent)
+            } else {
+                Mark::Still {
+                    side: self.mark_side(),
+                    ink: ink.muted_frame,
+                }
+            },
+            gap: metrics.gap,
+            line: face.line,
+            widest,
+            place: Rc::clone(&self.place),
+            hint: (!self.hint.is_empty()).then(|| Hint {
+                text: self.hint.clone(),
+                width: super::caption::measure(
+                    self.hint.clone(),
+                    self.typeface.font.clone(),
+                    face.size,
+                    px(0.),
+                    window,
+                ),
+                size: face.size,
+                color: ink.metadata,
+            }),
+            painted: self.painted.clone(),
         };
         let root = div()
             .relative()
             .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
             .when(self.rotation.visible(), |root| {
-                root.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .h(px(mark_room + metrics.caption_line + hint_line))
-                        .flex_shrink_0()
-                        .gap(px(metrics.gap))
-                        .when(omi, |column| {
-                            column.child(
-                                self.painted.watch(
-                                    div()
-                                        .text_color(accent)
-                                        .relative()
-                                        .debug_selector(|| "fb1-hero-mark".into())
-                                        .child(empty_omi::Slot {
-                                            mark: Rc::clone(&self.omi),
-                                            side: super::mark::HERO,
-                                        }),
-                                    "mark",
-                                    SharedString::default(),
-                                ),
-                            )
-                        })
-                        .child(
-                            div()
-                                .relative()
-                                .debug_selector(|| "fb1-hero-caption".into())
-                                .child(Slot {
-                                    place: Rc::clone(&self.place),
-                                    width: widest,
-                                    line: face.line,
-                                }),
-                        )
-                        .when(!self.hint.is_empty(), |column| {
-                            column.child(
-                                self.painted.watch(
-                                    div()
-                                        .relative()
-                                        .debug_selector(|| "fb1-empty-key-hint".into())
-                                        .h(face.line)
-                                        .text_size(self.typeface.caption)
-                                        .text_color(ink.metadata)
-                                        .whitespace_nowrap()
-                                        .child(self.hint.clone()),
-                                    "hint",
-                                    self.hint.clone(),
-                                ),
-                            )
-                        }),
-                )
+                root.child(container_query(move |pane, _, _| stack.render(pane)))
             })
             .when(!overlay, |root| root.child(Layer(cx.entity())));
         self.painted.watch(root, "frame", SharedString::default())

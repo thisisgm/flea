@@ -90,12 +90,12 @@ fn frames(cx: &mut VisualTestContext, count: usize) -> usize {
 
 #[test]
 fn the_crawl_clock_is_spinner_qml() {
-    // Still for its first second, then one 57 stroke unit period per 1.6 s, linear, looping on the period.
+    // Still for its first second, then one 48 stroke unit period per 1.6 s, linear, looping on the period.
     assert_eq!(spiral_phase(0.5), 0.);
-    assert!(near(spiral_phase(1.4), 14.25));
-    assert!(near(spiral_phase(1.8), 28.5));
-    assert!(near(spiral_phase(2.6 + 1.6), 0.) || near(spiral_phase(2.6 + 1.6), 57.));
-    for phase in [0., 13.5, 27., 56.] {
+    assert!(near(spiral_phase(1.4), 12.));
+    assert!(near(spiral_phase(1.8), 24.));
+    assert!(near(spiral_phase(2.6 + 1.6), 0.) || near(spiral_phase(2.6 + 1.6), 48.));
+    for phase in [0., 11.5, 23., 47.] {
         assert!(near(spiral_phase(spiral_seconds(phase)), phase), "{phase}");
     }
 }
@@ -120,7 +120,7 @@ fn the_copy_card_draws_spinner_qml_in_the_muted_frame(cx: &mut TestAppContext) {
     // Still through the first second.
     assert_eq!(frames(vcx, 62), 62);
     assert!(painted_matches(vcx, "op1-job-12-mark", 0., muted_frame));
-    // 1.8 s in, half a period along: the 0.8 s of crawl moved the dash 57 grid units.
+    // 1.8 s in, half a period along: the 0.8 s of crawl moved the dash 48 grid units.
     vcx.executor()
         .advance_clock(Duration::from_millis(1800 - 62 * 16 - 16));
     assert_eq!(frames(vcx, 1), 1);
@@ -135,7 +135,7 @@ fn a_waiting_job_holds_a_still_contrasting_frame(cx: &mut TestAppContext) {
         o.model.line(&cat, &job(13, "waiting"), 0);
     });
     let ink = overlay.read_with(vcx, |o, _| o.palette.controls.off);
-    let board = spiral_seconds(27.);
+    let board = spiral_seconds(23.);
     assert!(painted_matches(vcx, "op1-job-13-mark", board, ink));
     // A still mark asks for no frame, so the card idles.
     vcx.executor().advance_clock(FRAME);
@@ -166,7 +166,7 @@ fn the_card_spiral_keeps_its_16_px_dash_at_fractional_scales(cx: &mut TestAppCon
             "{scale}"
         );
         assert!(
-            painted_matches(vcx, "op1-job-15-mark", spiral_seconds(27.), ink),
+            painted_matches(vcx, "op1-job-15-mark", spiral_seconds(23.), ink),
             "{scale}"
         );
     }

@@ -5,23 +5,22 @@ use flea::{jsondoc::Json, ui_logic_settings_pages::rows::Role};
 use gpui::{Modifiers, TestAppContext};
 
 #[test]
-fn the_empty_folder_checkbox_only_writes_omi_visibility() {
-    let mut panel = panel(r#"{"emptyFolderRotate":false}"#);
-    panel.cursor = panel
-        .rows
-        .iter()
-        .position(|row| row.id == "emptyFolderOmi")
-        .unwrap();
-
-    for on in [true, false] {
-        panel.key("space", "", false);
-        let data = panel.document();
-        assert_eq!(data.get("emptyFolderOmi").and_then(Json::as_bool), Some(on));
-        assert_eq!(
-            data.get("emptyFolderRotate").and_then(Json::as_bool),
-            Some(false)
-        );
-        assert_eq!(panel.rows[panel.cursor].on, on);
+fn each_empty_folder_checkbox_only_writes_its_own_key() {
+    for (key, other) in [
+        ("emptyFolderOmi", "emptyFolderRotate"),
+        ("emptyFolderRotate", "emptyFolderOmi"),
+    ] {
+        for held in [false, true] {
+            let mut panel = panel(&format!(r#"{{"{other}":{held}}}"#));
+            panel.cursor = panel.rows.iter().position(|row| row.id == key).unwrap();
+            for on in [true, false] {
+                panel.key("space", "", false);
+                let data = panel.document();
+                assert_eq!(data.get(key).and_then(Json::as_bool), Some(on));
+                assert_eq!(data.get(other).and_then(Json::as_bool), Some(held));
+                assert_eq!(panel.rows[panel.cursor].on, on);
+            }
+        }
     }
 }
 

@@ -283,6 +283,9 @@ list an untouched file holds after steps 2 to 4; the background menu keeps both 
 list says. 0.4.0 keeps the key as an unknown one, so a downgrade and an upgrade again do not run the
 step twice. 0.4.0 reads a listed Hide Code Icons as hidden from both its menus, so after a downgrade
 that row is back only through its Settings > Menus switch.
+0.6.0's still empty folder has a third stamp for the same reason: `emptyVersion` 1 turns
+`emptyFolderOmi` and `emptyFolderRotate` off once in a file without the stamp, whatever it held, and a
+switch turned on afterwards stays on.
 `src/uimigrate.rs`'s own tests drive a 0.3.2 file through a read, a write and two settles, a
 stamped file switched off, a fresh install switched off, unknown keys, a patch onto an old file, and
 six threads writing one old file under the lock; `tests/uistate.sh` drives the same through the binary,

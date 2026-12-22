@@ -12,6 +12,7 @@ pub(super) const VIEW: &[&str] = &[
     "Columns",
     "Address bar",
     "Show Omi in empty folders",
+    "Rotate empty folder messages",
     "Hidden files",
     "Navigation",
     "Wrap cursor",

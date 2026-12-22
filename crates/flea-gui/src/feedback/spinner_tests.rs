@@ -355,20 +355,20 @@ fn inside(bounds: Bounds<ScaledPixels>, pane: Bounds<ScaledPixels>) -> bool {
 #[path = "spinner_surface_tests.rs"]
 mod surfaces;
 
-// EY-354: Spinner.qml holds its first second, then walks one 57 unit dash period per 1.6 s, and the dash covers 60 of 114 units.
+// EY-354: Spinner.qml holds its first second, then walks one 48 unit dash period per 1.6 s, and the dash covers 50 of 96 units.
 #[test]
 fn ey354_spiral_crawl_matches_spinner_qml() {
     use super::spinner::spiral_phase;
     assert_eq!(spiral_phase(0.), 0.);
     assert_eq!(spiral_phase(1.), 0.);
-    assert!((spiral_phase(1.8) - 28.5).abs() < 1e-3);
-    assert!(spiral_phase(2.6).abs() < 1e-3 || (spiral_phase(2.6) - 57.).abs() < 1e-3);
-    for phase in [0., 20., 40., 56.] {
+    assert!((spiral_phase(1.8) - 24.).abs() < 1e-3);
+    assert!(spiral_phase(2.6).abs() < 1e-3 || (spiral_phase(2.6) - 48.).abs() < 1e-3);
+    for phase in [0., 17., 34., 47.] {
         let mut area = 0.;
         crate::g2::status_feedback::brand::dashed(phase, 1., |[x0, y0, x1, y1], coverage| {
             area += (x1 - x0) * (y1 - y0) * coverage;
         });
-        // A 2 unit stroke 60 units long, plus square caps, give or take the corners it turns.
-        assert!(area > 100. && area < 140., "phase {phase}: {area}");
+        // A 2 unit stroke 50 units long, plus square caps, give or take the corners it turns.
+        assert!(area > 84. && area < 118., "phase {phase}: {area}");
     }
 }

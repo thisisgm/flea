@@ -31,6 +31,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "[off]",
             "Show Omi in empty folders",
             "[off]",
+            "Rotate empty folder messages",
+            "[off]",
             "Sorting",
             "Sort by",
             "Name",

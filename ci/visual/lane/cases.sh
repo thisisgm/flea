@@ -277,24 +277,31 @@ case_cols_density_pictures_end() (
     snap
 )
 
-# Boards 0401-empty-omi-off, -fixed and -both-off, and 0401-tabs-icons-a: Settings > View's three rows, each off its default.
-CASES+=("empty-omi-off 1100x700 state:empty surface:EmptyState"
+# The 0.6.0 still screen a fresh profile draws, its two opt-ins (boards 0401-empty-omi-off, -fixed and -stock) and 0401-tabs-icons-a.
+# launch sends LAUNCH_STATE as a settings patch, so an opt-in lands after the emptyVersion stamp and is kept.
+CASES+=("empty-default 1100x700 state:empty surface:EmptyState"
+        "empty-omi-off 1100x700 state:empty surface:EmptyState"
         "empty-fixed 1100x700 state:empty surface:EmptyState"
-        "empty-both-off 1100x700 state:empty surface:EmptyState"
+        "empty-both-on 1100x700 state:empty surface:EmptyState"
         "tabs-icons 1100x700 surface:TabBar key:tabNew")
+case_empty_default() (
+    [ "$VISUAL_FRONTEND" = gpui ] || return 77
+    launch list "$W/Empty" || return 1
+    snap
+)
 case_empty_omi_off() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    LAUNCH_STATE=',"emptyFolderOmi":false' launch list "$W/Empty" || return 1
+    LAUNCH_STATE=',"emptyFolderOmi":false,"emptyFolderRotate":true' launch list "$W/Empty" || return 1
     snap
 )
 case_empty_fixed() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    LAUNCH_STATE=',"emptyFolderRotate":false' launch list "$W/Empty" || return 1
+    LAUNCH_STATE=',"emptyFolderOmi":true,"emptyFolderRotate":false' launch list "$W/Empty" || return 1
     snap
 )
-case_empty_both_off() (
+case_empty_both_on() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    LAUNCH_STATE=',"emptyFolderOmi":false,"emptyFolderRotate":false' launch list "$W/Empty" || return 1
+    LAUNCH_STATE=',"emptyFolderOmi":true,"emptyFolderRotate":true' launch list "$W/Empty" || return 1
     snap
 )
 case_tabs_icons() (
