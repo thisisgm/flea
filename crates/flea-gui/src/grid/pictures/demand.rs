@@ -17,6 +17,7 @@ pub(crate) struct Demand<'a> {
     pub want: Option<Want>,
     pub policy: Policy,
     pub target: Option<u32>,
+    pub list: bool,
 }
 
 // One request line naming rows, the way Backend.qml writes thumb and thumbcancel: {"c":"thumb","rows":[4,5],"cacheOnly":false}.
@@ -54,6 +55,7 @@ impl Pictures {
             want,
             policy,
             target,
+            list,
         } = input;
         self.attach(window, cx);
         let mut map = self.map.borrow_mut();
@@ -66,8 +68,9 @@ impl Pictures {
                 lines.push(rows_line("thumbcancel", &pending, None, false));
             }
         } else if !busy {
-            let target_changed = map.target != target;
+            let target_changed = map.target != target || map.list != list;
             map.target = target;
+            map.list = list;
             if map.listing != held.listing {
                 map.follow(held, path);
             }
@@ -134,7 +137,6 @@ impl Pictures {
                         *redecoding = None;
                     }
                 }
-                map.trim();
                 map.key = key;
                 // The filesystem answer can change the plan without moving the viewport or restarting its timer.
                 if !same_view {
@@ -156,18 +158,14 @@ impl Pictures {
                     }));
                 }
             }
-            if target_changed {
-                if let Some(edge) = target {
-                    map.retire_oversized(edge);
+            if target_changed && let Some(edge) = target {
+                map.retire_oversized(edge);
+                if list {
                     map.bases.clear();
                 }
-                map.trim();
             }
             self.reconcile_targets(&mut map, target, cx);
-            if target.is_some() {
-                let budget = super::quality::pixel_budget(&map);
-                super::quality::evict(&mut map, &[], budget);
-            }
+            map.trim();
         }
         drop(map);
         self.flush_retired(window, cx);
@@ -176,9 +174,13 @@ impl Pictures {
 
     pub(crate) fn flush_retired<T: 'static>(&self, window: &mut Window, cx: &mut Context<T>) {
         let retired = std::mem::take(&mut self.map.borrow_mut().retired);
+        if retired.is_empty() {
+            return;
+        }
         for image in retired {
             cx.drop_image(image, Some(window));
         }
+        crate::heap_trim::give_back_when_quiet(cx);
     }
 
     pub(crate) fn class(&self, path: &str, class: &str) {

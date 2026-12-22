@@ -170,6 +170,7 @@ fn fx477b_an_answer_for_a_row_the_viewport_left_is_asked_again_on_return(cx: &mu
                     want: Some(want),
                     policy,
                     target: None,
+                    list: false,
                 };
                 pictures.sync(demand, window, cx, |_, _, _| {})
             })

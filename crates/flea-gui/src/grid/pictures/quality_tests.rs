@@ -1,7 +1,8 @@
 //! Grid refinement keeps drawn rows within the pixel budget and draws on whole device pixels.
 use super::{
     policy::{Mode, Policy},
-    quality::{bounds, evict},
+    quality::bounds,
+    retain::evict,
     Map, Pictures, Slot,
 };
 use crate::grid::{
@@ -269,17 +270,18 @@ fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
         });
         assert_eq!(map.slot_cap(), expected);
     }
-    map.target = Some(32);
+    (map.target, map.list) = (Some(32), true);
     assert_eq!(map.slot_cap(), LIST_CAP);
 }
 
 #[test]
 fn perf_list_grid_proportional_eviction_keeps_drawn_pictures() {
-    use super::{quality::pixel_budget, surface::Want, LIST_CAP};
+    use super::{retain::pixel_budget, surface::Want, LIST_CAP};
 
     let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32 / 2;
     let mut map = Map {
         target: Some(edge),
+        list: true,
         drawn: Some(Want {
             span: (0, 1),
             only: None,
@@ -291,9 +293,8 @@ fn perf_list_grid_proportional_eviction_keeps_drawn_pictures() {
     for row in 0..9 {
         map.remember(row, ready(row, 4 * edge, 4 * edge));
     }
-    evict(&mut map, &[], expected);
     assert_eq!(map.retained_pixels(), expected);
-    assert!(map.order.iter().copied().eq([0, 1].into_iter().chain(3..9)));
+    assert!(map.order.iter().copied().eq(0..8));
 }
 
 #[test]
@@ -334,15 +335,16 @@ fn perf_list_grid_retarget_accepts_inverted_filtered_positions(cx: &mut TestAppC
 #[test]
 fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
     use super::{
-        quality::{pixel_budget, PIXELS},
+        retain::{pixel_budget, PIXELS},
         surface::Want,
     };
 
     let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32;
     let side = 2 * edge;
     let mut map = Map {
+        target: Some(side),
         drawn: Some(Want {
-            span: (4, 15),
+            span: (4, 19),
             only: None,
         }),
         ..Map::default()
@@ -350,15 +352,13 @@ fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
     let budget = pixel_budget(&map);
     assert_eq!(budget, PIXELS);
     let fills_budget = (budget / u64::from(side).pow(2)) as usize;
-    for row in (4..=15)
+    for row in (4..=19)
         .chain(fills_budget..fills_budget + 2)
         .chain(0..4)
-        .chain(16..fills_budget)
+        .chain(20..fills_budget)
     {
         map.remember(row, ready(row, side, side));
     }
-    assert!(map.retained_pixels() > budget);
-    evict(&mut map, &[], budget);
     assert_eq!(map.retained_pixels(), budget);
     assert!((0..fills_budget).all(|row| map.slots.contains_key(&row)));
     assert!((fills_budget..fills_budget + 2).all(|row| !map.slots.contains_key(&row)));

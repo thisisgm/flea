@@ -1,4 +1,4 @@
-//! View and scale target changes: upgrade capped slots for Grid/HiDPI and shrink or retire oversized List textures.
+//! View, zoom and scale target changes: upgrade capped slots for larger tiles and shrink or retire oversized textures.
 use super::{decode, surface::Want, Map, Pictures, Slot};
 use crate::grid::element::Thumbnail;
 use gpui::Context;
@@ -114,6 +114,7 @@ impl Pictures {
                     refinement.cancel();
                 }
                 map.retire(&old);
+                map.trim();
             }
             Outcome::Forget => {
                 map.forget(row);

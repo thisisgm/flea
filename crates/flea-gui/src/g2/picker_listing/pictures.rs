@@ -1,7 +1,7 @@
 //! The picker Grid borrows the browser's Pictures demand owner and backend thumbnail pool.
 use super::view::ListingView;
 use crate::grid::{
-    element::pictures::{demand::Demand, surface::Want, Key},
+    element::pictures::{demand::Demand, device_edge, surface::Want, Key},
     Shown,
 };
 use flea::jsondoc::Json;
@@ -41,6 +41,7 @@ impl ListingView {
         let pictures = self.state.borrow().pictures.clone();
         let held = self.listing().held();
         let path = self.listing().row_base().to_owned();
+        let tile = self.grid_view().thumb.pixels();
         let lines = pictures.sync(
             Demand {
                 held: &held,
@@ -49,7 +50,8 @@ impl ListingView {
                 busy: self.listing().is_pending(),
                 want: self.picture_want(),
                 policy: self.picture_policy,
-                target: None,
+                target: Some(device_edge(tile, window.scale_factor())),
+                list: false,
             },
             window,
             cx,

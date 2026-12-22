@@ -1,6 +1,7 @@
 //! Slot-sized off-thread List/Columns decode, List->Grid/HiDPI upgrades, and Grid->List eviction.
 use super::{
     decode::{decode_png, fit_edge},
+    retain_tests::tile_px,
     Pictures, Slot, LIST_CAP,
 };
 use crate::{backend::Backend, grid::join_tests::named_shell, state::Shell, window::startup::View};
@@ -233,7 +234,8 @@ fn list_decodes_at_slot_size_and_list_to_grid_upgrades_cleanly(cx: &mut TestAppC
             (size_of(0), size_of(1), map.counters.retired)
         })
         .unwrap();
-    assert_eq!(grid_big, Some(((256, 256), None)));
+    let edge = tile_px(cx, handle);
+    assert_eq!(grid_big, Some(((edge, edge), Some(edge))));
     assert_eq!(grid_tiny, Some(((16, 12), None)));
     assert!(retired >= 1);
 }
@@ -292,7 +294,8 @@ fn grid_to_list_retires_oversized_textures_and_rebounds_memory(cx: &mut TestAppC
     let grid_pixels = handle
         .update(cx, |shell, _, _| pictures(shell).retained_pixels())
         .unwrap();
-    assert_eq!(grid_pixels, 8 * 256 * 256);
+    let tile = u64::from(tile_px(cx, handle)).pow(2);
+    assert_eq!(grid_pixels, 8 * tile);
 
     switch(cx, handle, View::List);
     let spx = slot_px(cx, handle);
@@ -304,13 +307,13 @@ fn grid_to_list_retires_oversized_textures_and_rebounds_memory(cx: &mut TestAppC
         .unwrap();
     assert!(retired >= 8);
     assert!(list_pixels <= 8 * u64::from(spx) * u64::from(spx));
-    assert!(grid_pixels / list_pixels.max(1) >= 20);
+    assert!(list_pixels < grid_pixels);
 
     switch(cx, handle, View::Grid);
     let restored = handle
         .update(cx, |shell, _, _| pictures(shell).retained_pixels())
         .unwrap();
-    assert_eq!(restored, 8 * 256 * 256);
+    assert_eq!(restored, 8 * tile);
 }
 
 #[test]
@@ -335,6 +338,7 @@ fn list_mode_tightens_slot_cap_and_immediately_retires_oversized_offscreen() {
     };
     let mut map = super::Map {
         target: Some(24),
+        list: true,
         ..Default::default()
     };
     for row in 0..LIST_CAP + 20 {

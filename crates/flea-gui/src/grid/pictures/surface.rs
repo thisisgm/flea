@@ -1,6 +1,7 @@
 //! Which surface draws a pane's rows, the Grid, the List or the active Columns track, and the rows its last frame drew.
 use crate::columns::{geometry::Slot as Track, TrackRows};
 use crate::{state::Shell, window::pane::PaneHost, window::startup::View};
+use foldhash::HashMap;
 use std::rc::Rc;
 
 // The surface that draws a pane's rows this frame, whose viewport its pictures follow.
@@ -22,6 +23,25 @@ impl Want {
         match &self.only {
             Some((shown, first, end)) => Self::shown_slice(shown, *first, *end).contains(&row),
             None => (self.span.0..=self.span.1).contains(&row),
+        }
+    }
+
+    /// How many places a row sits from the drawn ones; a filtered row past `reach` places, or hidden, is farthest.
+    pub(super) fn away(&self, reach: usize) -> impl Fn(usize) -> usize + use<> {
+        let (top, bottom) = self.span;
+        let near = self.only.as_ref().map(|(shown, first, end)| {
+            let end = (*end).min(shown.len());
+            let first = (*first).min(end);
+            let from = first.saturating_sub(reach);
+            let to = end.saturating_add(reach).min(shown.len());
+            let place = |at: usize| first.saturating_sub(at).max((at + 1).saturating_sub(end));
+            (from..to)
+                .map(|at| (shown[at], place(at)))
+                .collect::<HashMap<_, _>>()
+        });
+        move |row| match &near {
+            Some(near) => near.get(&row).copied().unwrap_or(usize::MAX),
+            None => top.saturating_sub(row).max(row.saturating_sub(bottom)),
         }
     }
 

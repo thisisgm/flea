@@ -27,6 +27,11 @@ mod quality;
 mod quality_tests;
 #[path = "pictures/readers.rs"]
 mod readers;
+#[path = "pictures/retain.rs"]
+mod retain;
+#[cfg(test)]
+#[path = "pictures/retain_tests.rs"]
+mod retain_tests;
 #[path = "pictures/retarget.rs"]
 mod retarget;
 #[cfg(test)]
@@ -51,7 +56,7 @@ mod wire;
 
 pub use decor::{paint_in_slot, Counters};
 pub use policy::{Mode, Policy};
-pub(crate) use quality::picture_bounds;
+pub(crate) use quality::{device_edge, picture_bounds};
 
 use super::{Decor, Identity, Thumbnail};
 use crate::{list::pane::Held, row::marks::Language};
@@ -182,8 +187,10 @@ struct Map {
     bases: HashMap<usize, crate::preview_quality::Basis>,
     // A cut row's faded copy of each picture at one level, keyed by the source image it holds, so the key is never reused while kept.
     faded: HashMap<usize, Faded>,
-    // Physical pixel ceiling for the active surface: Some(slot_pixels) in List/Dual/Columns, None in Grid.
+    // Physical pixel ceiling for the active surface: its tile or mark slot times the window scale; None keeps full thumbnails.
     target: Option<u32>,
+    // List, Dual and Columns draw row marks; otherwise the surface is a Grid of tiles.
+    list: bool,
     // Rows whose capped upgrade failed once: drained into one backend refresh ask without looping.
     refresh: HashSet<usize>,
 }
@@ -266,18 +273,6 @@ impl Map {
         self.trim();
     }
 
-    fn slot_cap(&self) -> usize {
-        if self.target.is_some() {
-            LIST_CAP
-        } else {
-            let drawn = self.drawn.as_ref().map_or(0, surface::Want::count);
-            drawn
-                .saturating_mul(2)
-                .saturating_add(GRID_CUSHION)
-                .min(CAP)
-        }
-    }
-
     pub(super) fn retained_pixels(&self) -> u64 {
         self.slots
             .values()
@@ -286,7 +281,7 @@ impl Map {
             .sum()
     }
 
-    // Switching from Grid to List/Columns immediately retires offscreen and carried textures above the slot ceiling.
+    // A smaller slot or tile immediately retires offscreen and carried textures above its ceiling.
     pub(super) fn retire_oversized(&mut self, edge: u32) {
         let kept = std::mem::take(&mut self.carried);
         for slot in kept {
@@ -312,22 +307,6 @@ impl Map {
             })
             .collect();
         for row in oversized {
-            self.forget(row);
-        }
-    }
-
-    fn trim(&mut self) {
-        let cap = self.slot_cap();
-        while self.order.len() + self.carried.len() > cap {
-            if self.evict_carried() {
-                continue;
-            }
-            let Some(row) = self.order.iter().copied().find(|row| {
-                !self.drawn.as_ref().is_some_and(|want| want.contains(*row))
-                    && !matches!(self.slots.get(row), Some(Slot::Asked { .. }))
-            }) else {
-                break;
-            };
             self.forget(row);
         }
     }

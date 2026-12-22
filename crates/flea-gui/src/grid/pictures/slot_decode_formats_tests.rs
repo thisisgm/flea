@@ -1,6 +1,7 @@
 //! Coverage for RGB/Grey/GreyAlpha PNG decode, non-PNG fallback, Dual/Columns targets, and HiDPI upgrade failure.
 use super::{
     decode::{decode_png, fit_edge},
+    retain_tests::tile_px,
     slot_decode_tests::{
         deliver, open, pictures, settle_local, slot_px, step, switch, thumbed, Sandbox,
     },
@@ -174,7 +175,8 @@ fn non_png_fallback_decodes_slot_sized_upgrades_and_rejects_invalid(cx: &mut Tes
             }
         })
         .unwrap();
-    assert_eq!(upgraded, Some(((256, 128), None)));
+    let edge = tile_px(cx, handle);
+    assert_eq!(upgraded, Some(((edge, edge / 2), Some(edge))));
 }
 
 #[gpui::test]
@@ -195,7 +197,8 @@ fn decode_target_uses_dual_mark_and_columns_picture_box(cx: &mut TestAppContext)
                     let list = decode_target(host, Surface::List, View::List, scale);
                     let dual = decode_target(host, Surface::List, View::Dual, scale);
                     let cols = decode_target(host, Surface::Columns, View::Columns, scale);
-                    assert_eq!(grid, None);
+                    let tile = host.grid.as_ref().map(|grid| grid.view.thumb.pixels());
+                    assert_eq!(grid, tile.and_then(want));
                     assert_eq!(list, want(metrics.slot));
                     assert_eq!(dual, want(metrics.mark));
                     assert_eq!(cols, want(col_side));
