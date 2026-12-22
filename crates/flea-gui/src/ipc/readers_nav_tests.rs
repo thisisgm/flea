@@ -210,7 +210,7 @@ fn readers_nav_drag_state_answers_the_drag_in_flight(cx: &mut TestAppContext) {
         jsondoc::parse("{\"active\":false}").unwrap()
     );
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0]
     });
     let rect: Vec<f32> = read(&shell, cx, "rowNameRect", &["0"])
         .split_whitespace()

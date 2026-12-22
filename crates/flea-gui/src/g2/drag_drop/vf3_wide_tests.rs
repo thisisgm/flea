@@ -28,7 +28,7 @@ fn dual(
                 rows: rows.clone(),
                 total: WIDE,
             });
-            source.selected = (0..WIDE).collect();
+            *source.selected = (0..WIDE).collect();
             let mut right =
                 crate::window::pane::PaneHost::new(target.src(), None, 646., &shell.locale);
             right.backend = Some(backend);
@@ -59,7 +59,7 @@ fn dual(
             right
                 .nav
                 .after_reply(&mut right.pane, &target.src(), &mut right.selected);
-            right.selected = (0..WIDE).collect();
+            *right.selected = (0..WIDE).collect();
             right.list.borrow_mut().typeface = bench::bench_typeface();
             shell.panes[1] = Some(right);
             shell.launch.paths[1] = target.src();
@@ -109,7 +109,7 @@ fn vf3_wide_selection_drags_by_index_into_the_owned_parent() {
                 start: held.start,
                 rows: held.rows.clone(),
             });
-            host.selected = (0..WIDE).collect();
+            *host.selected = (0..WIDE).collect();
             host.input.selection.sync(&host.selected);
         })
         .unwrap();

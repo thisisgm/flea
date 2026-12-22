@@ -26,7 +26,7 @@ pub fn source() -> Option<PathBuf> {
 }
 
 fn source_for(exe: Option<&Path>, manual: Option<&str>, system: [&Path; 2]) -> Option<PathBuf> {
-    crate::paths::data_dir_for(exe, manual, system, "shelf", "manifest.json")
+    flea::install_paths::data_dir_for(exe, manual, system, "shelf", "manifest.json")
 }
 
 // Where Omarchy looks for a user's own plugins, one folder per id.
@@ -126,6 +126,29 @@ fn rescan() {
     let _ = Command::new("omarchy-shell")
         .args(["shell", "rescanPlugins"])
         .output();
+}
+
+// The shelf ships off, so anything but a stored true is off.
+pub fn enabled(state: &crate::jsondoc::Json) -> bool {
+    state
+        .get("shelf")
+        .and_then(|s| s.get("enabled"))
+        .and_then(|v| v.as_bool())
+        == Some(true)
+}
+
+// The bar follows the Settings switch: a preference write that turned it installs or removes the plugin.
+pub fn changed(before: bool, state: &crate::jsondoc::Json) {
+    let now = enabled(state);
+    if now != before
+        && let Err(error) = sync(now)
+    {
+        if now {
+            eprintln!("flea: the shelf plugin was not installed ({})", error);
+        } else {
+            eprintln!("flea: the shelf plugin was not removed ({})", error);
+        }
+    }
 }
 
 // The switch itself, both ways.

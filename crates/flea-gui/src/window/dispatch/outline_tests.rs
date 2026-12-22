@@ -149,7 +149,7 @@ fn tree_outline_marks_follow_file_identity_when_rows_are_inserted(cx: &mut TestA
         1,
     );
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     key(cx, "ctrl-right");
     let mut folder = row("A", true);
@@ -281,7 +281,7 @@ fn tree_outline_drag_payload_uses_the_nested_file_path(cx: &mut TestAppContext) 
     child.depth = 1;
     land(&shell, cx, "/files", vec![folder, child], 1);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     let rect = read(&shell, cx, "rowNameRect", &["1"]);
     let values: Vec<f32> = rect

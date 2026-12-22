@@ -178,7 +178,7 @@ fn ranked_filter_painted_grid_keeps_cursor_and_selected_tiles(cx: &mut TestAppCo
         edit(cx, handle, |shell, _, _| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = row;
-            host.selected = vec![60, 300, 1500, 2880];
+            *host.selected = vec![60, 300, 1500, 2880];
         });
         frame(cx, handle);
         edit(cx, handle, |shell, _, _| {

@@ -334,7 +334,7 @@ fn g1_05_a_release_a_busy_pane_refuses_still_returns_the_overscroll(cx: &mut Tes
         let host = shell.panes[0].as_mut().unwrap();
         let row = host.input.press.as_ref().unwrap().row;
         // A release would reduce this wider selection to the pressed row and move the cursor.
-        host.selected = vec![row, row + 1];
+        *host.selected = vec![row, row + 1];
         host.pane.cursor = row + 1;
         let now = host.pane.now();
         assert!(host.pane.begin("/next".into(), Default::default(), now));

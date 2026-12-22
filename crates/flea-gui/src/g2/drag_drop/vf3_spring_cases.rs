@@ -82,7 +82,7 @@ fn run(view: View, native: bool, action: &str) {
             shell.set_view(view, window, cx);
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 1;
-            host.selected = vec![1];
+            *host.selected = vec![1];
             shell.launch.settings.data = flea::jsondoc::parse(if action == "default" {
                 "{}"
             } else if action == "off" {

@@ -101,7 +101,7 @@ fn followup_provider_state_reports_selection_identity_and_idle_services(cx: &mut
     let (shell, cx) = cx.add_window_view(|_, cx| {
         let mut shell = shell_with(backend, cx);
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![0, 99999];
+        *host.selected = vec![0, 99999];
         let mut rows = host.pane.held.rows.clone();
         rows[0].name = "a.txt".into();
         host.pane.held = Rc::new(crate::list::pane::Held {

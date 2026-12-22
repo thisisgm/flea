@@ -12,6 +12,11 @@
   "blocking_helpers": [],
   "blocking_exceptions": [
     {
+      "caller": "flea_gui::window::settings::Shell::stop_settings",
+      "symbol": "wait",
+      "reason": "Window close and app quit wait at most two seconds, shared with the folder writer, for the settings writes already queued"
+    },
+    {
       "caller": "flea_gui::g2::print_convert::convert::Model::probe",
       "symbol": "flea_gui::g2::print_convert::combine::Combine::output",
       "reason": "Combine::output validates composition settings and builds an output path string without I/O"

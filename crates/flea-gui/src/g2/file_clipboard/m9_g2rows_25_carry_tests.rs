@@ -293,7 +293,7 @@ fn m9_g2rows_25_favorites_and_cross_window_drop_preserve_source(cx: &mut TestApp
     // The other window's own cursor and selection never reach the carry.
     edit(cx, to, |shell, _, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1];
+        *host.selected = vec![1];
         host.pane.cursor = 1;
     });
     let rail = edit(cx, to, |shell, _, _| shell.rail.is_some());

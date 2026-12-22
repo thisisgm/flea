@@ -7,6 +7,8 @@ use crate::{
 };
 use gpui::{SharedString, Task};
 use std::{cell::RefCell, rc::Rc};
+#[path = "pane_marks.rs"]
+mod marks;
 
 pub(crate) struct PaneHost {
     pub outline_request: Option<super::outline::Request>,
@@ -34,8 +36,7 @@ pub(crate) struct PaneHost {
     pub transition: Option<Task<()>>,
     pub transition_at: Option<std::time::Instant>,
     /// Ascending, unique row indices; producers normalize once when the selection changes.
-    pub selected: Vec<usize>,
-    shown_selection: RefCell<Rc<[usize]>>,
+    pub selected: marks::Marks,
     icon_base: RefCell<Rc<str>>,
     pub sizes: crate::list::sizes::State,
     pub input: crate::input::PaneInput,
@@ -105,18 +106,7 @@ impl PaneHost {
     }
 
     pub(crate) fn shared_selection(&self) -> Rc<[usize]> {
-        let mut shown = self.shown_selection.borrow_mut();
-        if shown.as_ref() != self.selected.as_slice() {
-            *shown = self
-                .input
-                .selection
-                .snapshot
-                .as_ref()
-                .filter(|rows| rows.as_ref() == self.selected.as_slice())
-                .cloned()
-                .unwrap_or_else(|| Rc::from(self.selected.as_slice()));
-        }
-        Rc::clone(&shown)
+        self.selected.shared(self.input.selection.snapshot.as_ref())
     }
 
     pub(crate) fn row_targets_pending(&self) -> bool {
@@ -204,8 +194,7 @@ impl PaneHost {
             backend_reader_token: None,
             transition: None,
             transition_at: None,
-            selected: Vec::new(),
-            shown_selection: Default::default(),
+            selected: Default::default(),
             icon_base: Default::default(),
             sizes: Default::default(),
             input: Default::default(),
@@ -380,7 +369,7 @@ mod shared_selection_tests {
             let shell = cx.new(|cx| shell_with(backend, cx));
             shell.update(cx, |shell, _| {
                 let host = shell.panes[0].as_mut().unwrap();
-                host.selected = (0..100_000).collect();
+                *host.selected = (0..100_000).collect();
                 let first = host.shared_selection();
                 for frame in 1..=16 {
                     host.pane.scroll_y = frame as f32 * 28.;

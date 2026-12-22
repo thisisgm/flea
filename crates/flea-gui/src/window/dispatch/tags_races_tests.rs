@@ -165,7 +165,7 @@ fn pb_tag_old_selection_reads_cannot_reopen_or_rewrite_a_new_menu(cx: &mut TestA
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 2;
-        host.selected = vec![2, 900];
+        *host.selected = vec![2, 900];
     });
     cx.simulate_keystrokes("T");
     answer(&shell, cx, &[FILE, FILE]);

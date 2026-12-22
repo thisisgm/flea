@@ -2,7 +2,7 @@
 use super::{
     demand::Demand,
     surface::{drawn_rows, estimated_rows, Surface},
-    Key, Pictures, Policy,
+    Key, Pictures,
 };
 use crate::{
     backend::Event,
@@ -44,7 +44,7 @@ impl Shell {
 
     /// Every frame: the shown surface of each pane follows its listing and settles its asks; a hidden pane lets every picture go.
     pub fn sync_grid_pictures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let policy = Policy::read(&self.launch.settings.data);
+        let policy = self.launch.settings.render().pictures;
         let view = self.shown_view();
         for side in 0..2 {
             let surface = self.picture_surface(side);
@@ -165,7 +165,7 @@ impl Shell {
                 (path, class)
             }
             // {"t":"thumbed","row":2,"file":"/home/u/.cache/thumbnails/large/b98fa408.png","ms":75.823}
-            Event::Producer(line) => {
+            Event::Producer(line) if line.starts_with(r#"{"t":"thumbed","#) => {
                 let Ok(document) = flea::jsondoc::parse(line) else {
                     return false;
                 };

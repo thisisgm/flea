@@ -238,7 +238,7 @@ fn kept_cursor_page_forward_shares_large_marks_and_fetches_by_indexed_match_posi
             let host = shell.panes[0].as_mut().unwrap();
             host.filter.shown = Some(matches.into());
             host.input.set_shown(host.filter.shown.clone());
-            host.selected = (0..marks).collect();
+            *host.selected = (0..marks).collect();
             host.input.selection.changed(&host.selected);
             host.pane.cursor = cursor;
             let selection = host.input.selection.snapshot.clone().unwrap();

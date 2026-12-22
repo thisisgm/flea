@@ -71,7 +71,11 @@ fn issue_434_each_pane_uses_its_own_columns_and_cursor(cx: &mut TestAppContext) 
         .update(cx, |shell, _, cx| {
             let mut right = PaneHost::new("/right".into(), None, 620., &shell.locale);
             right.pane.held = Rc::clone(&shell.panes[0].as_ref().unwrap().pane.held);
-            right.settle_grid((300., 400.), &shell.launch.settings.data, &shell.locale);
+            right.settle_grid(
+                (300., 400.),
+                shell.launch.settings.render().grid,
+                &shell.locale,
+            );
             shell.panes[1] = Some(right);
             for side in 0..2 {
                 shell.focus_side = side;

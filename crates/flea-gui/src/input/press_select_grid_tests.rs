@@ -179,7 +179,7 @@ fn gh512_clipped_grid_tile_at_cursor_reveals_after_release(cx: &mut TestAppConte
         let host = shell.panes[0].as_mut().unwrap();
         assert_ne!(host.pane.cursor, row);
         host.pane.cursor = row;
-        host.selected = vec![row];
+        *host.selected = vec![row];
         cx.notify();
         host.grid.as_ref().unwrap().view.counters.reveals
     });

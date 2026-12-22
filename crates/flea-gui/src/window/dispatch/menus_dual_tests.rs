@@ -45,7 +45,7 @@ fn a_right_click_in_the_unfocused_pane_keeps_the_focus_and_its_menu_acts_on_that
     let right = asked_on(&shell, cx, 1);
     land_on(&shell, cx, 1, &right, home(), 4, 1);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     settle(cx);
     assert_eq!(

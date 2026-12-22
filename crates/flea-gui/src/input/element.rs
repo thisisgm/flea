@@ -73,8 +73,7 @@ fn viewport(
                         return None;
                     };
                     if grid {
-                        host.input
-                            .prepare(frame, &mut host.selected, &mut host.pane.cursor);
+                        host.prepare_input(frame);
                         if host.input.frame.is_some_and(|old| {
                             old.listing == frame.listing
                                 && old.total == frame.total

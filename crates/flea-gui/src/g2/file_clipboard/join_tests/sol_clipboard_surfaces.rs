@@ -182,7 +182,7 @@ fn sol_clipboard_disconnect_reconciles_the_other_panes_deferred_offer(cx: &mut T
 fn sol_clipboard_open_menu_tracks_foreign_changes(cx: &mut TestAppContext) {
     let (handle, mut lines) = open(cx);
     edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
         shell.launch.settings.data =
             flea::jsondoc::parse(r#"{"keys":"default","menu":{"hidden":[]}}"#).unwrap();
     });

@@ -229,7 +229,7 @@ fn plugin_menu_runtime_send_targets_mount_and_dispatch_to_the_real_executable(
         .choose(cx, "plugin-send:example.send-target", "receiver")
         .unwrap();
     update(cx, fixture.handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     fixture.validated(cx, &moved, &[root.join("notes.txt")]);
     assert_eq!(

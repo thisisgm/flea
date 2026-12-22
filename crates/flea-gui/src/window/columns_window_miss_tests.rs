@@ -159,7 +159,7 @@ fn blank_child_background_drops_resolve_to_active() {
             start: 0,
             rows: vec![host::row("file.txt", false), host::row("d02", true)],
         });
-        host.selected = vec![0];
+        *host.selected = vec![0];
         host.changed(&shell.locale);
         shell.sync_columns(window, cx);
         host::settle(shell, window, cx);

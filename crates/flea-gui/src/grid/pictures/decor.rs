@@ -31,6 +31,8 @@ pub fn paint_in_slot(picture: &Thumbnail, slot: Bounds<Pixels>, window: &mut Win
         0,
         false,
     );
+    #[cfg(test)]
+    super::opacity_probe::mark(fit, window);
 }
 
 /// A raster that fits keeps one texel per device pixel on the device grid, never enlarged (GM 2026-10-31); a larger one fits whole.
@@ -188,18 +190,10 @@ impl Pictures {
     pub fn waiting(&self) -> Vec<usize> {
         self.map.borrow().pending().collect()
     }
-    /// List prepaint keeps a faded picture available while its exact slot raster is prepared.
+    /// List keeps the existing picture while its dimmed slot raster is prepared.
     pub fn slotted(&self, picture: Arc<Thumbnail>, side: u32, level: f32) -> Arc<Thumbnail> {
-        self.slot_mark(Arc::clone(&picture), side, level, true)
-            .unwrap_or_else(|| {
-                Arc::new(Thumbnail {
-                    identity: picture.identity.clone(),
-                    kind: picture.kind,
-                    image: Arc::new(RenderImage::new(vec![image::Frame::new(
-                        image::RgbaImage::new(1, 1),
-                    )])),
-                })
-            })
+        self.slot_mark(Arc::clone(&picture), side, level)
+            .unwrap_or(picture)
     }
 
     /// Columns can draw its dimmed file icon while the cut thumbnail is being prepared.
@@ -209,37 +203,20 @@ impl Pictures {
         side: u32,
         level: f32,
     ) -> Option<Arc<Thumbnail>> {
-        self.slot_mark(picture, side, level, false)
+        self.slot_mark(picture, side, level)
     }
 
-    fn slot_mark(
-        &self,
-        picture: Arc<Thumbnail>,
-        side: u32,
-        level: f32,
-        fade_now: bool,
-    ) -> Option<Arc<Thumbnail>> {
+    fn slot_mark(&self, picture: Arc<Thumbnail>, side: u32, level: f32) -> Option<Arc<Thumbnail>> {
         if !needs_mark(&picture, side, level) {
             return Some(picture);
         }
         let mut map = self.map.borrow_mut();
         let key = image_key(&picture.image);
         let old = map.faded.get_mut(&key);
-        let existing = old
+        let fallback = old
             .as_ref()
             .filter(|mark| mark.level == level.to_bits())
             .and_then(|mark| mark.copy.clone());
-        let fallback = existing.or_else(|| {
-            if level >= 1. || !fade_now {
-                return None;
-            }
-            let image = fade(&picture.image, level)?;
-            Some(Arc::new(Thumbnail {
-                identity: picture.identity.clone(),
-                kind: picture.kind,
-                image,
-            }))
-        });
         if let Some(mark) = old.filter(|mark| mark.matches(side, level)) {
             if mark.copy.is_none() {
                 mark.copy = fallback.clone();

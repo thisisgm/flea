@@ -174,7 +174,17 @@ fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppCont
         cache.begin(&shaping, 2);
         assert!(!cache.entries.contains_key(&1));
         assert_eq!(
-            cache.order.iter().map(|(_, row)| *row).collect::<Vec<_>>(),
+            cache
+                .order
+                .iter()
+                .filter_map(|&(row, stamp)| {
+                    cache
+                        .entries
+                        .get(&row)
+                        .filter(|entry| entry.used == stamp)
+                        .map(|_| row)
+                })
+                .collect::<Vec<_>>(),
             [0, 2]
         );
     });

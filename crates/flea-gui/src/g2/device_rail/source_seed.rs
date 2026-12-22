@@ -1,4 +1,4 @@
-//! The launch's lsblk answer and hostname, read beside the settings so DEVICES draws in the first frame.
+//! The launch's lsblk answer and hostname, read during window setup so DEVICES can draw in frame one.
 use crate::g2::device_rail::process::{Event, Handle, Job, Runner, ThreadRunner};
 use async_io::Timer;
 use flea::ui_logic_device_rail::devices::LSBLK_ARGV;
@@ -8,6 +8,13 @@ use std::time::{Duration, Instant};
 
 /// lsblk answers in about 5 ms; one that is slower is killed and the rail's own poll lists instead.
 const WAIT: Duration = Duration::from_millis(60);
+/// Linux HOST_NAME_MAX is 64 bytes (POSIX 255); bound /etc/hostname to a small regular file.
+const HOSTNAME_LIMIT: u64 = 1024;
+
+pub(crate) fn read_hostname() -> String {
+    flea::userfile::read_text(std::path::Path::new("/etc/hostname"), HOSTNAME_LIMIT)
+        .unwrap_or_default()
+}
 
 pub struct Seed {
     pub listing: String,
@@ -29,6 +36,15 @@ impl Drop for Probe {
 
 impl Probe {
     fn listing(self, deadline: Instant) -> Option<String> {
+        let (_keep, never) = async_channel::bounded::<()>(1);
+        self.listing_until(deadline, never)
+    }
+
+    fn listing_until(
+        self,
+        deadline: Instant,
+        cancel: async_channel::Receiver<()>,
+    ) -> Option<String> {
         let outcome = async {
             loop {
                 if let Event::Exited(outcome) = self.0.events.recv().await.ok()? {
@@ -36,14 +52,92 @@ impl Probe {
                 }
             }
         };
-        future::block_on(future::or(outcome, async {
-            Timer::at(deadline).await;
+        let stop = async {
+            future::or(
+                async {
+                    Timer::at(deadline).await;
+                },
+                async {
+                    let _ = cancel.recv().await;
+                },
+            )
+            .await;
             None
-        }))
+        };
+        future::block_on(future::or(outcome, stop))
     }
 }
 
-/// Starts lsblk before the settings load, so its few milliseconds overlap that read.
+/// Off-thread startup probe whose wait, hostname read, and timeout reap never run on GUI callbacks.
+pub struct ReadyProbe {
+    ready: async_channel::Receiver<Seed>,
+    _cancel: async_channel::Sender<()>,
+    #[cfg(test)]
+    done: async_channel::Receiver<()>,
+}
+
+impl ReadyProbe {
+    pub(crate) fn from_handle(handle: Handle, wait: Duration) -> Self {
+        Self::spawn_with(handle, wait, |work| {
+            std::thread::Builder::new()
+                .name("flea-rail-seed".into())
+                .spawn(work)
+                .map(|_| ())
+        })
+    }
+
+    fn spawn_with<F>(handle: Handle, wait: Duration, spawn: F) -> Self
+    where
+        F: FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
+    {
+        let (seed_tx, ready) = async_channel::bounded(1);
+        let (_cancel, cancel_rx) = async_channel::bounded::<()>(1);
+        #[cfg(test)]
+        let (done_tx, done) = async_channel::bounded::<()>(1);
+        let guard = handle.cancel();
+        let started = Instant::now();
+        let spawned = spawn(Box::new(move || {
+            #[cfg(test)]
+            let _done = done_tx;
+            let probe = Probe(handle);
+            if let Some(listing) = probe.listing_until(started + wait, cancel_rx) {
+                let _ = seed_tx.try_send(Seed {
+                    listing,
+                    hostname: read_hostname(),
+                });
+            }
+        }));
+        if spawned.is_err() {
+            // Nonblocking kill so a failed thread spawn never leaves an unbounded lsblk job running.
+            guard.kill();
+        }
+        Self {
+            ready,
+            _cancel,
+            #[cfg(test)]
+            done,
+        }
+    }
+
+    /// Takes a completed seed without blocking; any unfinished probe is cancelled and reaped off-thread.
+    pub fn mount_ready(self) {
+        if let Ok(seed) = self.ready.try_recv() {
+            *SEED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(seed);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn drained(&self) -> async_channel::Receiver<()> {
+        self.done.clone()
+    }
+}
+
+/// Starts lsblk off-thread before opening the window so its wait and cleanup never block GUI callbacks.
+pub fn start_ready() -> ReadyProbe {
+    ReadyProbe::from_handle(ThreadRunner.start(Job::plain(LSBLK_ARGV)), WAIT)
+}
+
+/// Starts lsblk before opening the window so its work overlaps renderer setup.
 pub fn start() -> Probe {
     Probe(ThreadRunner.start(Job::plain(LSBLK_ARGV)))
 }
@@ -51,7 +145,7 @@ pub fn start() -> Probe {
 /// Waits a bounded time for the started lsblk and keeps a clean answer for the window's rail.
 pub fn finish(probe: Probe, started: Instant) {
     if let Some(listing) = probe.listing(started + WAIT) {
-        let hostname = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+        let hostname = read_hostname();
         *SEED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
             Some(Seed { listing, hostname });
     }
@@ -91,6 +185,26 @@ mod tests {
                 "sleep was killed before its normal exit"
             );
         }
+    }
+
+    #[test]
+    fn ready_probe_kills_handle_when_worker_thread_fails_to_start() {
+        let (handle, _held_events, kill_probe) = Handle::probed();
+        let probe = ReadyProbe::spawn_with(handle, WAIT, |_| {
+            Err(std::io::Error::other("injected spawn failure"))
+        });
+        assert!(
+            kill_probe.killed(),
+            "abandoned handle must be cancelled nonblockingly"
+        );
+        assert!(
+            matches!(
+                probe.drained().try_recv(),
+                Err(async_channel::TryRecvError::Closed)
+            ),
+            "done channel closes immediately when no worker started"
+        );
+        probe.mount_ready();
     }
 }
 

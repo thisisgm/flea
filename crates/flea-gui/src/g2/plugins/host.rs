@@ -53,10 +53,23 @@ impl EventEmitter<WireLine> for Host {}
 impl EventEmitter<Closed> for Host {}
 
 pub(crate) fn service(cx: &mut App) -> Entity<Host> {
+    service_seeded(None, cx)
+}
+
+pub(super) fn service_seeded(_settings: Option<&Json>, cx: &mut App) -> Entity<Host> {
     if let Some(service) = cx.try_global::<Service>() {
         return service.0.clone();
     }
-    let host = cx.new(Host::new);
+    let host = cx.new(|cx| {
+        let host = Host::new(cx);
+        #[cfg(not(test))]
+        let host = {
+            let mut host = host;
+            host.startup(_settings.cloned(), cx);
+            host
+        };
+        host
+    });
     cx.set_global(Service(host.clone()));
     host
 }
@@ -84,8 +97,6 @@ impl Host {
             }
             std::future::ready(())
         }));
-        #[cfg(not(test))]
-        host.startup(cx);
         host
     }
 

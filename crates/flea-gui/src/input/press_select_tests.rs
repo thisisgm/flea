@@ -101,7 +101,7 @@ fn gh506_a_press_inside_the_selection_waits_for_release(cx: &mut TestAppContext)
     let (shell, cx) = mounted(cx);
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![2, 4];
+        *host.selected = vec![2, 4];
         host.pane.cursor = 4;
     });
     let at = row_at(&shell, cx, 2.);
@@ -188,7 +188,7 @@ fn gh506_a_slow_tap_that_selects_its_row_arms_no_rename(cx: &mut TestAppContext)
     // The selection moves away from the tapped row, so it is no longer the sole marked row.
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![4];
+        *host.selected = vec![4];
         host.pane.cursor = 4;
     });
     cx.executor().advance_clock(Duration::from_millis(500));

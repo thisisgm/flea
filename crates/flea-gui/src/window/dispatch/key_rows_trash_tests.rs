@@ -44,7 +44,7 @@ fn a_trash_of_the_last_row_selects_the_row_above(cx: &mut TestAppContext) {
     let (shell, cx) = launched(cx, "list");
     let mut sent = wire(&shell, cx);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = Vec::new()
+        *shell.panes[0].as_mut().unwrap().selected = Vec::new()
     });
     set_cursor(&shell, cx, 3);
     cx.simulate_keystrokes("delete");
@@ -73,7 +73,7 @@ fn a_multi_row_trash_selects_the_row_landing_on_the_first_trashed_index(cx: &mut
     let (shell, cx) = launched(cx, "list");
     let mut sent = wire(&shell, cx);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
     });
     cx.simulate_keystrokes("delete");
     settle(cx);
@@ -103,7 +103,7 @@ fn a_failed_trash_keeps_the_cursor_row_and_selects_it(cx: &mut TestAppContext) {
     let (shell, cx) = launched(cx, "list");
     let mut sent = wire(&shell, cx);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
     });
     cx.simulate_keystrokes("delete");
     settle(cx);
@@ -161,7 +161,7 @@ fn a_reply_naming_no_rows_keeps_the_marks(cx: &mut TestAppContext) {
     let (shell, cx) = launched(cx, "list");
     let _sent = wire(&shell, cx);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
     });
     reply(&shell, cx, r#"{"t":"trashed","ok":0,"failed":0}"#);
     assert_eq!(

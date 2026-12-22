@@ -99,7 +99,7 @@ fn bulk_send(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, pat
     shell.update(cx, |shell, cx| {
         shell.focus_pane(side, cx);
         let host = shell.panes[side].as_mut().unwrap();
-        host.selected = vec![1, 2];
+        *host.selected = vec![1, 2];
         host.input.selection.changed(&host.selected);
     });
     cx.simulate_keystrokes("f2");

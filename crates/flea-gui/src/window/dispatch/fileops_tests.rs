@@ -121,7 +121,7 @@ fn new_folder_and_trash_keys_send_their_requests_and_the_replies_land(cx: &mut T
     land(&shell, cx, "/files", home(), 2);
     // Ops.js trash: the marked rows, cleared once the backend answers.
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
     });
     cx.simulate_keystrokes("delete");
     assert_eq!(

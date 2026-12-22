@@ -9,6 +9,7 @@ use gpui::{
 use std::{cell::RefCell, rc::Rc};
 
 mod accessibility;
+mod cut_picture;
 mod paint;
 mod prepaint;
 
@@ -98,8 +99,8 @@ impl ListElement {
 }
 
 /// What prepaint resolved for paint: the palette, text inks, geometry and drawn columns.
-#[derive(Clone, Copy)]
 pub struct Frame {
+    cut_pictures: foldhash::HashMap<usize, gpui::AnyElement>,
     palette: Palette,
     text: Palette,
     metrics: Metrics,
@@ -229,7 +230,7 @@ impl Element for ListElement {
     ) {
         self.accessible_actions(accessible, window);
         if !self.covered {
-            self.paint_rows(bounds, *frame, window, cx);
+            self.paint_rows(bounds, frame, window, cx);
         }
     }
 }

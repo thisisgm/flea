@@ -1,18 +1,29 @@
 //! The folder-state writer: one worker sends patches in order and acknowledges each one it finishes.
 use flea::jsondoc::Json;
 use std::{
-    process::Command,
     sync::{
         atomic::{AtomicUsize, Ordering},
         mpsc, Arc,
     },
     thread,
+    time::{Duration, Instant},
 };
+
+#[path = "writer_work.rs"]
+mod work;
+
+/// A closing window waits this long at most, for all its state writes together, on a lock another process keeps.
+pub(crate) const CLOSE_WRITES: Duration = Duration::from_secs(2);
+
+enum Message {
+    Patch(Option<Json>, String),
+    Flush(mpsc::Sender<()>),
+}
 
 // A default writer only counts, so no test reaches the real state file.
 #[derive(Default)]
 pub struct Writer {
-    queue: Option<mpsc::Sender<(String, String)>>,
+    queue: Option<mpsc::Sender<Message>>,
     live: bool,
     pub sent: usize,
     // Patches handed to the current worker, the same set its `done` counts as it finishes them.
@@ -25,7 +36,7 @@ pub struct Writer {
     pub patches: Vec<String>,
     // A held writer keeps its worker's end open, so its sends succeed without a worker.
     #[cfg(test)]
-    held: Option<mpsc::Receiver<(String, String)>>,
+    held: Option<mpsc::Receiver<Message>>,
     // A held writer's replacement worker is another held channel, never the real binary.
     #[cfg(test)]
     hold: bool,
@@ -35,7 +46,6 @@ pub struct Writer {
 struct Owed {
     seq: usize,
     json: Option<Json>,
-    patch: String,
     failure: String,
 }
 
@@ -61,6 +71,15 @@ impl Writer {
         }
     }
 
+    // A live writer whose worker never answers a flush, as one waiting on a lock another process keeps.
+    #[cfg(test)]
+    pub fn stuck() -> Self {
+        Self {
+            hold: false,
+            ..Self::held(Arc::default())
+        }
+    }
+
     // The current worker's count; a restart replaces it, so a test takes it again after each write.
     #[cfg(test)]
     pub fn done(&self) -> Arc<AtomicUsize> {
@@ -78,7 +97,6 @@ impl Writer {
         self.owed.push(Owed {
             seq: 0,
             json: flea::jsondoc::parse(&patch).ok(),
-            patch,
             failure,
         });
         if self.queue.is_some() {
@@ -118,22 +136,11 @@ impl Writer {
             self.held = Some(patches);
             return true;
         }
-        let (queue, patches) = mpsc::channel::<(String, String)>();
+        let (queue, patches) = mpsc::channel();
         let done = self.done.clone();
         let spawned = thread::Builder::new()
             .name("flea-folder-state".into())
-            .spawn(move || {
-                for (patch, failure) in patches {
-                    let ok = Command::new(crate::window::startup::binary())
-                        .args(["--ui-state", &patch])
-                        .output()
-                        .is_ok_and(|output| output.status.success());
-                    if !ok {
-                        eprintln!("flea-gui: {failure}");
-                    }
-                    done.fetch_add(1, Ordering::Release);
-                }
-            });
+            .spawn(move || work::run(patches, &done, flea::uistore::Store::user));
         match spawned {
             Ok(_) => self.queue = Some(queue),
             Err(error) => eprintln!("flea-gui: folder state worker did not start: {error}"),
@@ -148,7 +155,7 @@ impl Writer {
         };
         let owed = &mut self.owed[index];
         if queue
-            .send((owed.patch.clone(), owed.failure.clone()))
+            .send(Message::Patch(owed.json.clone(), owed.failure.clone()))
             .is_err()
         {
             return false;
@@ -156,6 +163,20 @@ impl Writer {
         self.queued += 1;
         owed.seq = self.queued;
         true
+    }
+
+    /// Writes what is queued before the window goes, waiting no later than `until`.
+    pub(crate) fn flush(&mut self, until: Instant) {
+        #[cfg(test)]
+        if self.hold {
+            return;
+        }
+        let Some(queue) = &self.queue else { return };
+        let (written, wait) = mpsc::channel();
+        if queue.send(Message::Flush(written)).is_ok() {
+            let _ = wait.recv_timeout(until.saturating_duration_since(Instant::now()));
+        }
+        self.retire();
     }
 
     // A finished patch drops, because the file now holds its outcome.
@@ -180,6 +201,14 @@ impl Writer {
             .iter()
             .filter_map(|owed| owed.json.clone())
             .collect()
+    }
+}
+
+impl crate::state::Shell {
+    pub(crate) fn flush_folder_state(&mut self, until: Instant) {
+        if let Some(host) = self.panes.iter().flatten().next() {
+            host.nav.writer.borrow_mut().flush(until);
+        }
     }
 }
 
@@ -227,19 +256,19 @@ mod tests {
             parse(r#"{"folderSorts":{"/C":null}}"#),
         );
         assert_eq!(writer.owed(), vec![b.clone(), c.clone()]);
-        let received: Vec<String> = writer
+        let received: Vec<Json> = writer
             .held
             .as_ref()
             .unwrap()
             .try_iter()
-            .map(|(p, _)| p)
+            .filter_map(|message| match message {
+                Message::Patch(Some(patch), _) => Some(patch),
+                _ => None,
+            })
             .collect();
         assert_eq!(
             received,
-            [
-                r#"{"folderSorts":{"/B":null}}"#,
-                r#"{"folderSorts":{"/C":null}}"#
-            ],
+            [b.clone(), c.clone()],
             "the new worker gets the unfinished patch, then the new one"
         );
         first.fetch_add(2, Ordering::Release);

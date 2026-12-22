@@ -126,7 +126,7 @@ impl Shell {
             return;
         }
         let total = host.pane.held.total;
-        host.selected = json::field_usize_array(line, "rows")
+        *host.selected = json::field_usize_array(line, "rows")
             .into_iter()
             .filter(|&at| at < total)
             .collect();

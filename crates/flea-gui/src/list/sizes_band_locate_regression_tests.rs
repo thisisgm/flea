@@ -191,7 +191,7 @@ fn with_refresh(
             let host = shell.panes[0].as_mut().unwrap();
             let count = host.pane.first_count();
             set_total(&mut host.pane, 1000);
-            host.selected = vec![0, OUTSIDE];
+            *host.selected = vec![0, OUTSIDE];
             assert_eq!(shell.step(0, Step::Reload, window, cx), Ok(true));
             assert_eq!(commands(&mut lines, "paths").len(), 1);
             shell.receive(0, Event::Paths(vec!["/files/outside".into()]), window, cx);

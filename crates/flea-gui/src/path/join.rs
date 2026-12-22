@@ -57,8 +57,7 @@ impl Shell {
         };
         let inputs = Inputs {
             view: self.view,
-            preview: crate::window::list_preview::toggle(&self.launch.settings.data, self.view)
-                .map(|(_, on)| on),
+            preview: self.launch.settings.render().preview(self.view),
             sidebar: self
                 .rail
                 .as_ref()
@@ -107,13 +106,7 @@ impl Shell {
         let host = self.panes[side].as_ref().expect("focused pane");
         let face = self.active_typeface();
         let shown = path.read(cx);
-        let address_path = self
-            .launch
-            .settings
-            .data
-            .get("addressBar")
-            .and_then(flea::jsondoc::Json::as_str)
-            == Some("path");
+        let address_path = self.launch.settings.render().address_path;
         let dual = self.view == View::Dual;
         let failed = host.nav.path_failed(&host.pane);
         let show_hidden = host.nav.folders.borrow().hidden;

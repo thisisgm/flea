@@ -64,7 +64,7 @@ fn plugin_menu_runtime_input_changed_selection_is_never_replaced_with_current_fi
 ) {
     let (mut fixture, runtime, requests, _) = prompt(cx);
     update(cx, fixture.handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     assert!(fixture.submit_input(cx, CHECKSUM).is_none());
     assert!(requests.borrow().is_empty());

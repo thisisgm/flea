@@ -110,7 +110,7 @@ fn ey379_neighbour_row_and_background_keep_listing_cursor_marks_and_tracks() {
                 cx,
             );
             host::settle(shell, window, cx);
-            shell.panes[0].as_mut().unwrap().selected = vec![1, 2];
+            *shell.panes[0].as_mut().unwrap().selected = vec![1, 2];
         });
         host::frame(&mut cx, window);
         host::change(&mut cx, window, |shell, window, cx| {

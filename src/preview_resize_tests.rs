@@ -1,5 +1,5 @@
-//! The streamed reduction is image's Catmull-Rom, byte for byte, for every channel layout it reads.
-use super::{reduce, reduce_in, reduce_with_alpha, Kernel};
+//! The streamed reduction is image's Catmull-Rom byte for byte; only fused math may round one code value away.
+use super::{reduce, reduce_with, reduce_with_alpha, Kernel};
 use image::{imageops, Rgba, RgbaImage};
 
 fn noise(w: u32, h: u32, seed: u32) -> RgbaImage {
@@ -26,12 +26,12 @@ const SIZES: [((u32, u32), (u32, u32)); 7] = [
 ];
 
 #[test]
-fn preview_quality_reduce_matches_image_catmull_rom_exactly() {
+fn preview_quality_reduce_matches_image_catmull_rom() {
     for (index, (source, target)) in SIZES.into_iter().enumerate() {
         let image = noise(source.0, source.1, index as u32 + 1);
         let want = imageops::resize(&image, target.0, target.1, imageops::FilterType::CatmullRom);
         let got = reduce::<4>(image.as_raw(), source, target, [0, 1, 2, 3]);
-        assert_eq!(got, want.into_raw(), "{source:?} to {target:?}");
+        assert_matches(detected(), &got, want.as_raw(), (source, target));
     }
 }
 
@@ -51,7 +51,7 @@ fn preview_quality_reduce_reads_opaque_rgb_and_grey_as_their_rgba_copy() {
             .pixels()
             .flat_map(|p| [p[2], p[1], p[0], p[3]])
             .collect();
-        assert_eq!(got, bgra, "rgb {source:?} to {target:?}");
+        assert_matches(detected(), &got, &bgra, (source, target));
         let grey = image::DynamicImage::ImageRgb8(rgb).into_luma8();
         let want = imageops::resize(
             &image::DynamicImage::ImageLuma8(grey.clone()).into_rgba8(),
@@ -60,7 +60,8 @@ fn preview_quality_reduce_reads_opaque_rgb_and_grey_as_their_rgba_copy() {
             imageops::FilterType::CatmullRom,
         );
         let got = reduce::<1>(grey.as_raw(), source, target, [0, 1, 2, 3]);
-        assert_eq!(got, want.into_raw(), "grey {source:?} to {target:?}");
+        assert_matches(detected(), &got, want.as_raw(), (source, target));
+        assert!(got.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255));
     }
 }
 
@@ -68,13 +69,43 @@ fn preview_quality_reduce_reads_opaque_rgb_and_grey_as_their_rgba_copy() {
 fn preview_quality_reduce_bands_sum_every_row_as_one_pass() {
     for (index, (source, target)) in SIZES.into_iter().enumerate() {
         let image = noise(source.0, source.1, index as u32 + 21);
+        let rgb = image::DynamicImage::ImageRgba8(image.clone()).into_rgb8();
         let want = imageops::resize(&image, target.0, target.1, imageops::FilterType::CatmullRom);
-        let want = want.into_raw();
-        for bands in 1..=5 {
-            let got = reduce_in::<4>(image.as_raw(), source, target, [0, 1, 2, 3], bands);
-            assert_eq!(got, want, "{source:?} to {target:?} in {bands} bands");
+        let order = [0, 1, 2, 3];
+        for (name, kernel) in Kernel::available() {
+            let four =
+                |bands| reduce_with::<4>(image.as_raw(), source, target, order, bands, kernel);
+            let three =
+                |bands| reduce_with::<3>(rgb.as_raw(), source, target, order, bands, kernel);
+            let (whole, opaque) = (four(1), three(1));
+            assert_matches(name, &whole, want.as_raw(), (source, target));
+            // A band split changes no arithmetic, so even the fused kernel repeats its own bytes.
+            for bands in 2..=5 {
+                assert!(
+                    four(bands) == whole && three(bands) == opaque,
+                    "{name} {bands} bands: {source:?} to {target:?}"
+                );
+            }
         }
     }
+}
+
+fn tolerance(kernel: &str) -> u8 {
+    u8::from(kernel == "avx2-fma")
+}
+
+// The kernel `reduce` picks on this machine, the last one it can run.
+fn detected() -> &'static str {
+    Kernel::available().pop().unwrap().0
+}
+
+fn assert_matches(kernel: &str, got: &[u8], expected: &[u8], sizes: ((u32, u32), (u32, u32))) {
+    assert_eq!(got.len(), expected.len());
+    let error = got.iter().zip(expected).map(|(a, b)| a.abs_diff(*b)).max();
+    assert!(
+        error.unwrap_or(0) <= tolerance(kernel),
+        "{kernel} {sizes:?}: {error:?}"
+    );
 }
 
 fn assert_kernels<const N: usize>(
@@ -107,13 +138,17 @@ fn assert_kernels<const N: usize>(
     }
     for (name, kernel) in super::Kernel::available() {
         let actual = super::reduce_with::<N>(source, size, target, order, 3, kernel);
-        let diff = actual
+        let max_error = actual
             .iter()
             .zip(expected.as_raw())
-            .filter(|(a, b)| a != b)
-            .count();
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0);
         assert_eq!(actual.len(), expected.as_raw().len());
-        assert_eq!(diff, 0, "{name} N={N} {size:?} to {target:?}");
+        assert!(
+            max_error <= tolerance(name),
+            "{name} N={N} {size:?} to {target:?}: {max_error}"
+        );
     }
 }
 

@@ -289,7 +289,7 @@ fn dual_keyboard_edges_and_selection_follow_the_actual_focus_owner(cx: &mut Test
                     places.key_action("cursorFirst", cx);
                 });
             for pane in shell.panes.iter_mut().flatten() {
-                pane.selected = vec![0];
+                *pane.selected = vec![0];
                 pane.input.selection.sync(&pane.selected);
             }
         })

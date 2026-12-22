@@ -51,7 +51,7 @@ fn menu(
 fn copy_as(cx: &mut TestAppContext, pointer: bool, shown: bool) {
     let (handle, mut lines) = open(cx);
     edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
         shell.launch.settings.data = flea::jsondoc::parse(if shown {
             r#"{"keys":"default","menu":{"hidden":[]}}"#
         } else {
@@ -139,7 +139,7 @@ fn keep_both_completes(
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 1;
-        host.selected = vec![1];
+        *host.selected = vec![1];
     });
     reply(
         cx,

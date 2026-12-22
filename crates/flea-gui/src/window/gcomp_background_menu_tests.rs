@@ -145,7 +145,7 @@ fn bgmenu_below_rows_preserves_marks_and_row_targets_in_every_view() {
         let mut cx = crate::list::bench::real_cx();
         let handle = listing(&mut cx, view, false);
         edit(&mut cx, handle, |shell, _, _| {
-            shell.panes[0].as_mut().unwrap().selected = vec![1]
+            *shell.panes[0].as_mut().unwrap().selected = vec![1]
         });
         frame(&mut cx, handle);
         let at = ground(&mut cx, handle, true);

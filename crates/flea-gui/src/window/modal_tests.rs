@@ -52,7 +52,7 @@ fn open(cx: &mut TestAppContext, backend: Backend, menu: bool) -> WindowHandle<W
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 1;
-            host.selected = vec![1, 3];
+            *host.selected = vec![1, 3];
             window.focus(&shell.focus, cx);
         });
         let root = cx.new(|_| Root {

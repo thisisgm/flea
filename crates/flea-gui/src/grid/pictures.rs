@@ -10,6 +10,9 @@ pub(crate) mod demand;
 #[cfg(test)]
 #[path = "pictures/faded_tests.rs"]
 pub(super) mod faded_tests;
+#[cfg(test)]
+#[path = "pictures/opacity_probe.rs"]
+pub(crate) mod opacity_probe;
 #[path = "pictures/policy.rs"]
 pub(crate) mod policy;
 #[cfg(test)]

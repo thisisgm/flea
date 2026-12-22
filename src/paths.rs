@@ -1,4 +1,6 @@
-use flea::install_paths::install_share_dir_from;
+pub(crate) use flea::install_paths::data_dir_for;
+#[cfg(test)]
+use flea::install_paths::data_dir_with;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -39,45 +41,6 @@ fn ui_dir_for(
     data_dir_for(exe, manual, [packaged, local], "ui", ENTRY)
 }
 
-pub(crate) fn data_dir_for(
-    exe: Option<&Path>,
-    manual: Option<&str>,
-    system: [&Path; 2],
-    sub: &str,
-    entry: &str,
-) -> Option<PathBuf> {
-    data_dir_with(exe, manual, system, sub, |path| path.join(entry).is_file())
-}
-
-fn data_dir_with(
-    exe: Option<&Path>,
-    manual: Option<&str>,
-    system: [&Path; 2],
-    sub: &str,
-    has_entry: impl Fn(&Path) -> bool,
-) -> Option<PathBuf> {
-    // An empty override would resolve the entry against the working directory.
-    manual
-        .filter(|value| !value.is_empty() && has_entry(Path::new(value)))
-        .map(PathBuf::from)
-        .or_else(|| install_share_dir_from(exe?, sub).filter(|path| has_entry(path)))
-        .or_else(|| {
-            let adjacent = exe?.parent()?.join(sub);
-            has_entry(&adjacent).then_some(adjacent)
-        })
-        .or_else(|| {
-            system
-                .into_iter()
-                .map(|dir| dir.join(sub))
-                .find(|path| has_entry(path))
-        })
-        .or_else(|| {
-            // The dev tree keeps data beside target/, so walk up from the binary.
-            let dev = exe?.parent()?.parent()?.parent()?.join(sub);
-            has_entry(&dev).then_some(dev)
-        })
-}
-
 pub fn has_display() -> bool {
     ["WAYLAND_DISPLAY", "DISPLAY"]
         .iter()
@@ -95,12 +58,14 @@ pub fn percent_decode_bytes(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len()
-            && let (Some(hi), Some(lo)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2])) {
-                out.push(hi << 4 | lo);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2]))
+        {
+            out.push(hi << 4 | lo);
+            i += 3;
+            continue;
+        }
         out.push(bytes[i]);
         i += 1;
     }

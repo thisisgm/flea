@@ -19,7 +19,7 @@ mod tests {
         let mut left = host();
         let mut right = host();
         assert_eq!(left.input.selection.snapshot.clone(), None);
-        left.selected = vec![1, 2, 3];
+        *left.selected = vec![1, 2, 3];
         left.input.selection.sync(&left.selected);
         assert_eq!(
             left.input.selection.snapshot.clone(),
@@ -32,7 +32,7 @@ mod tests {
         assert!(Rc::ptr_eq(&a, &b), "a live selection keeps one snapshot");
         // The other side paints its own marks, never its sibling's.
         assert_eq!(right.input.selection.snapshot.clone(), None);
-        right.selected = vec![7];
+        *right.selected = vec![7];
         right.input.selection.sync(&right.selected);
         assert_eq!(right.input.selection.snapshot.clone(), Some(Rc::from([7])));
         assert_eq!(
@@ -40,7 +40,7 @@ mod tests {
             Some(Rc::from([1, 2, 3]))
         );
         // Rebuild on change, drop on clear.
-        left.selected = vec![5];
+        *left.selected = vec![5];
         left.input.selection.sync(&left.selected);
         assert_eq!(left.input.selection.snapshot.clone(), Some(Rc::from([5])));
         left.selected.clear();

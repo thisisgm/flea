@@ -32,7 +32,7 @@ pub(super) fn pair(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 fn select(shell: &Entity<Shell>, cx: &mut VisualTestContext, rows: &[usize]) {
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = rows.to_vec();
+        *host.selected = rows.to_vec();
         host.pane.cursor = rows[rows.len() - 1];
     });
 }

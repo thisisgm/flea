@@ -19,7 +19,7 @@ fn fixlist_ey532_a_right_click_on_the_divider_is_blank_space() {
                 cx,
             );
             host::settle(shell, window, cx);
-            shell.panes[0].as_mut().unwrap().selected = vec![0];
+            *shell.panes[0].as_mut().unwrap().selected = vec![0];
         });
         host::frame(&mut cx, handle);
         host::change(&mut cx, handle, |shell, window, cx| {

@@ -156,7 +156,7 @@ fn validated(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: &str) ->
 fn keymap_sheet_menu_enter_dispatches_the_current_selection(cx: &mut TestAppContext) {
     let (shell, cx, mut sent) = opened(cx);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![2]
+        *shell.panes[0].as_mut().unwrap().selected = vec![2]
     });
     shell.update(cx, |shell, _| {
         shell.launch.settings.data =

@@ -233,7 +233,7 @@ fn gh350_menu_open_keeps_its_single_validated_target_when_cursor_is_an_archive(
     let (shell, cx, (actions, _), _keep) = shell(cx);
     set_cursor(&shell, cx, 2);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     assert!(menu_open_on(
         &shell,
@@ -334,7 +334,7 @@ fn ey379_neighbour_image_open_launches_only_its_target(cx: &mut TestAppContext) 
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 1;
-            host.selected = vec![1];
+            *host.selected = vec![1];
             shell.menu.context.row_is_file = true;
             shell.dispatch(Order::Menu(chosen), window, cx);
         })

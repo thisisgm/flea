@@ -34,7 +34,7 @@ fn g70_dual_escape_returns_from_tabbed_chrome(cx: &mut TestAppContext) {
                     flea::uistate::patched(&shell.launch.settings.data, &patch).unwrap();
                 for host in shell.panes.iter_mut().flatten() {
                     host.pane.cursor = 0;
-                    host.selected = vec![0, 2];
+                    *host.selected = vec![0, 2];
                 }
                 shell.focus_pane(side, cx);
                 window.focus(&shell.focus, cx);
@@ -110,7 +110,7 @@ fn g70_dual_escape_returns_from_tabbed_chrome(cx: &mut TestAppContext) {
 fn g70_dual_escape_preserves_path_and_modal_owners(cx: &mut TestAppContext) {
     let handle = open(cx);
     edit(cx, handle, |shell, window, cx| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 2];
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 2];
         shell.chrome_action("pathBar", window, cx);
     });
     frame(cx, handle);
@@ -316,7 +316,7 @@ fn g70_grid_menu_wheel_and_escape_keep_their_owners(cx: &mut TestAppContext) {
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.backend = Some(backend);
-        host.selected = vec![0];
+        *host.selected = vec![0];
     });
     key(cx, handle, "m");
     let id = loop {

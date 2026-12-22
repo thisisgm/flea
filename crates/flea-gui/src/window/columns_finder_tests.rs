@@ -43,7 +43,7 @@ fn finder_active_right_click_keeps_cursor_and_selection_and_targets_its_row_or_s
         let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
         host::change(&mut cx, handle, |shell, window, cx| {
             host::settle(shell, window, cx);
-            shell.panes[0].as_mut().unwrap().selected = selected.clone();
+            *shell.panes[0].as_mut().unwrap().selected = selected.clone();
         });
         host::frame(&mut cx, handle);
         host::change(&mut cx, handle, |shell, window, cx| {
@@ -112,7 +112,7 @@ fn finder_menu_row_actions_adopt_the_right_clicked_target() {
                     rows: vec![host::row("a.txt", false), host::row("b.txt", false)],
                 })
                 .unwrap();
-            host.selected = vec![0];
+            *host.selected = vec![0];
         });
         host::frame(&mut cx, handle);
         host::change(&mut cx, handle, |shell, window, cx| {

@@ -102,23 +102,25 @@ impl Selection {
             self.shift = Some((self.anchor, from, rows.clone()));
         }
         let (anchor, last, base) = self.shift.as_mut().expect("range began");
-        rows.clone_from(base);
         let range = (*anchor).min(to)..=(*anchor).max(to);
         if let Some(list) = shown.as_deref() {
             if shown.ascending() {
                 let first = list.partition_point(|row| *row < *range.start());
                 let end = list.partition_point(|row| *row <= *range.end());
-                rows.extend_from_slice(&list[first..end]);
-            } else if let Some(end) = shown.view_of(to) {
-                // A ranked range runs in drawn order; a hidden anchor stands before view 0, as the arrows treat it.
-                let first = shown.view_of(*anchor).unwrap_or(0);
-                rows.extend_from_slice(&list[first.min(end)..=first.max(end)]);
+                merge(rows, base, list[first..end].iter().copied());
+            } else {
+                // Ranked ranges have to follow visual order before their marks are sorted.
+                rows.clone_from(base);
+                if let Some(end) = shown.view_of(to) {
+                    let first = shown.view_of(*anchor).unwrap_or(0);
+                    rows.extend_from_slice(&list[first.min(end)..=first.max(end)]);
+                }
+                rows.sort_unstable();
+                rows.dedup();
             }
         } else {
-            rows.extend(range);
+            merge(rows, base, range);
         }
-        rows.sort_unstable();
-        rows.dedup();
         *last = to;
         self.lone = false;
         self.changed(rows);
@@ -151,6 +153,19 @@ impl Selection {
         self.shift = None;
         self.changed(rows);
     }
+}
+
+fn merge(rows: &mut Vec<usize>, base: &[usize], range: impl Iterator<Item = usize>) {
+    rows.clear();
+    let mut previous = base.iter().copied().peekable();
+    for row in range {
+        while let Some(earlier) = previous.next_if(|earlier| *earlier < row) {
+            rows.push(earlier);
+        }
+        previous.next_if_eq(&row);
+        rows.push(row);
+    }
+    rows.extend(previous);
 }
 
 #[cfg(test)]

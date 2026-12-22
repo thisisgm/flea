@@ -127,7 +127,7 @@ fn m9_permissions_state_reads_the_open_card_and_where_tab_lands(cx: &mut TestApp
 fn m9_permissions_apply_rereads_keeping_the_cursor_row_and_marks(cx: &mut TestAppContext) {
     let (handle, mut requests) = setup(cx);
     edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0];
+        *shell.panes[0].as_mut().unwrap().selected = vec![0];
     });
     choose(cx, handle, &mut requests);
     next(&mut requests, "permissions", "inspect");

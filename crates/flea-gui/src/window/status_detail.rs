@@ -1,10 +1,54 @@
 //! The footer detail line's height: its text wrapped at the window width, capped at a third of the window.
 use crate::state::Shell;
-use gpui::{px, Context, Window};
+use gpui::{px, Context, Font, Pixels, SharedString, Window};
+
+#[derive(Default)]
+pub(in crate::window) struct DetailLayout {
+    key: Option<Key>,
+    height: f32,
+}
+
+#[derive(PartialEq)]
+struct Key {
+    text: SharedString,
+    font: Font,
+    size: Pixels,
+    width: Pixels,
+    scale: f32,
+}
+
+impl DetailLayout {
+    fn height(&mut self, key: Key, window: &Window) -> f32 {
+        use crate::g2::status_feedback::line::{DETAIL_LINE, DETAIL_PAD_Y};
+        if self.key.as_ref() != Some(&key) {
+            let run = gpui::TextRun {
+                len: key.text.len(),
+                font: key.font.clone(),
+                color: Default::default(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let lines: usize = window
+                .text_system()
+                .shape_text(key.text.clone(), key.size, &[run], Some(key.width), None)
+                .map_or(1, |lines| {
+                    lines
+                        .iter()
+                        .map(|line| line.wrap_boundaries().len() + 1)
+                        .sum()
+                });
+            self.height = lines as f32 * DETAIL_LINE + 2. * DETAIL_PAD_Y;
+            self.key = Some(key);
+        }
+        self.height
+            .min(f32::from(window.viewport_size().height) / 3.)
+    }
+}
 
 impl Shell {
     pub(crate) fn sync_footer_height(&mut self, window: &Window, cx: &mut Context<Self>) {
-        use crate::g2::status_feedback::line::{DETAIL_LINE, DETAIL_PAD_X, DETAIL_PAD_Y};
+        use crate::g2::status_feedback::line::DETAIL_PAD_X;
         let detail = self.surfaces[0]
             .footer
             .as_ref()
@@ -17,29 +61,18 @@ impl Shell {
             })
             .unwrap_or_default();
         let height = if detail.is_empty() {
+            self.surfaces[0].detail_layout = DetailLayout::default();
             0.
         } else {
             let typeface = self.active_typeface();
-            let run = gpui::TextRun {
-                len: detail.len(),
+            let key = Key {
+                text: detail,
                 font: typeface.font,
-                color: Default::default(),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
+                size: typeface.caption,
+                width: (window.viewport_size().width - px(2. * DETAIL_PAD_X)).max(px(1.)),
+                scale: window.scale_factor(),
             };
-            let width = (window.viewport_size().width - px(2. * DETAIL_PAD_X)).max(px(1.));
-            let lines: usize = window
-                .text_system()
-                .shape_text(detail, typeface.caption, &[run], Some(width), None)
-                .map_or(1, |lines| {
-                    lines
-                        .iter()
-                        .map(|line| line.wrap_boundaries().len() + 1)
-                        .sum()
-                });
-            (lines as f32 * DETAIL_LINE + 2. * DETAIL_PAD_Y)
-                .min(f32::from(window.viewport_size().height) / 3.)
+            self.surfaces[0].detail_layout.height(key, window)
         };
         self.surfaces[0].detail_height = height;
     }

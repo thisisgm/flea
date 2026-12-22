@@ -56,8 +56,7 @@ pub(super) fn surface(
             grow,
             cell_origin: (0., 0.),
         };
-        host.input
-            .prepare(frame, &mut host.selected, &mut host.pane.cursor);
+        host.prepare_input(frame);
         host.input.set_shown(host.filter.shown.clone());
         host.input.hit_boxes = None;
         Some((frame, palette))

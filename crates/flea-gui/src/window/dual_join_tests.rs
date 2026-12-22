@@ -14,7 +14,7 @@ fn u26_dual_reader_observes_retained_sessions_and_refuses_unknown_calls(cx: &mut
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
             shell.panes[0].as_mut().unwrap().pane.cursor = 4;
-            shell.panes[0].as_mut().unwrap().selected = vec![2, 4];
+            *shell.panes[0].as_mut().unwrap().selected = vec![2, 4];
             let (answer, receive) = std::sync::mpsc::sync_channel(1);
             shell.ipc(
                 Event::Call {

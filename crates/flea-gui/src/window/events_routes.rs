@@ -10,6 +10,31 @@ fn accepts_line(line: &str) -> bool {
 }
 
 impl Shell {
+    /// A line no earlier surface took. The open menu hears it last, unless its own reply was read here.
+    pub(super) fn receive_producer(
+        &mut self,
+        side: usize,
+        line: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.slow_line(&line, cx);
+        if self.open_with_line(side, &line, cx) || self.fileops_line(side, &line, window, cx) {
+            return;
+        }
+        let menu_taken = self.menu_reply(side, &line, window, cx);
+        if let Some(parsed) = flea::ui_logic_file_ops::parse(&line) {
+            self.operation_line(side, &line, window, cx);
+            if let flea::ui_logic_file_ops::Event::TransferDone(done) = parsed {
+                self.transfer_refresh(side, window, cx);
+                self.retry_failed(side, &done.retry_paths, window, cx);
+            }
+        }
+        if !menu_taken {
+            cx.emit(crate::g2::context_menus::join::ProducerReply { side, line });
+        }
+    }
+
     pub(super) fn route_surface_event(
         &mut self,
         side: usize,

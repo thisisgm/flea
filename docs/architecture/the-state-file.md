@@ -17,6 +17,10 @@ the terminal interface (`flea --tui`, `src/tui`) holds a `uistore::Store` of its
 file under the same lock, patching its own keys only, because menus and places are the window's.
 Scale is on neither list: `src/uischema.rs` has no `scale` key at all, it stores an Omarchy text-size
 stop under `display.textSize.mode`, and the multiplier `ui/js/Scale.js` applies is a session value.
+The GPUI window reads and writes through `uistore::Store` in process, under the same lock. Its folder writer
+joins patches that only the next one would replace (`lastPath`, `lastTabs`, `columnWidths`) into one write, and
+closing the window waits at most two seconds, shared with the settings writer, for the writes already queued.
+The settings worker keeps taking queued writes after the window stops listening; only the closed queue ends it.
 **The streams and the status are the contract**, because
 that `Process` reads the status alone: either shape prints the whole document on stdout and exits 0,
 and every refusal, a patch that is not JSON, a key or value this Flea does not take, a state file it

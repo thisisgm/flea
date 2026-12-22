@@ -152,7 +152,7 @@ fn marked_folder_walked_at(
     handle
         .update(cx, |shell, _, _| {
             let host = shell.panes[0].as_mut().unwrap();
-            host.selected = vec![0];
+            *host.selected = vec![0];
             if let Some(size) = walk {
                 let held = std::rc::Rc::new(crate::list::pane::Held {
                     listing: host.pane.held.listing - behind,
@@ -221,7 +221,7 @@ fn fx477_sparse_selection_keeps_the_selected_files_size(cx: &mut TestAppContext)
                     selected,
                 ],
             });
-            host.selected = vec![60];
+            *host.selected = vec![60];
         })
         .unwrap();
     assert_eq!(counts(cx, handle), "1 of 3,000 selected · 243 B");

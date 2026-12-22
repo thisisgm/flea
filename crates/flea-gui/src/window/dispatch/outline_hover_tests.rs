@@ -153,7 +153,7 @@ fn tree_mark_greater_and_less_act_on_every_marked_folder(cx: &mut TestAppContext
     land(&shell, cx, "/files", rows.clone(), 1);
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1, 3, 4, 900];
+        *host.selected = vec![1, 3, 4, 900];
         host.pane.cursor = 5;
     });
     sent();
@@ -170,7 +170,7 @@ fn tree_mark_greater_and_less_act_on_every_marked_folder(cx: &mut TestAppContext
     land(&shell, cx, "/files", rows, 2);
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1, 3];
+        *host.selected = vec![1, 3];
         host.pane.cursor = 0;
     });
     cx.simulate_keystrokes("<");
@@ -209,7 +209,7 @@ fn tree_mark_marked_folders_alone_decide_and_an_unseen_mark_reaches_the_backend(
     land(&shell, cx, "/files", rows, 1);
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1, 3];
+        *host.selected = vec![1, 3];
         host.pane.cursor = 2;
     });
     sent();
@@ -221,7 +221,7 @@ fn tree_mark_marked_folders_alone_decide_and_an_unseen_mark_reaches_the_backend(
     );
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![4, 900];
+        *host.selected = vec![4, 900];
         host.pane.cursor = 3;
     });
     cx.simulate_keystrokes(">");

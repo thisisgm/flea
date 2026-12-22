@@ -4,7 +4,19 @@ use crate::{
     state::Shell,
 };
 use gpui::Context;
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    rc::{Rc, Weak},
+    sync::Arc,
+};
+
+#[derive(Default)]
+pub(super) struct Matches {
+    generation: u64,
+    window: Weak<crate::list::pane::Held>,
+    path: String,
+    indices: Vec<(String, Option<usize>)>,
+}
 
 impl Shell {
     pub(crate) fn sync_output_thumbnails(&mut self, cx: &mut Context<Self>) {
@@ -13,6 +25,7 @@ impl Shell {
         };
         let current = view.read(cx);
         if !matches!(current.model.card, Some(Card::Combine(_))) {
+            self.output.matched_thumbnails = Matches::default();
             return;
         }
         let Some(selection) = current.model.selection.as_ref() else {
@@ -22,14 +35,51 @@ impl Shell {
         let Some(host) = self.panes[self.output.owner].as_ref() else {
             return;
         };
+        let matches = &mut self.output.matched_thumbnails;
+        let window = Rc::downgrade(&host.pane.held);
+        let order_matches = matches.indices.len() == selection.files.len()
+            && matches
+                .indices
+                .iter()
+                .zip(&selection.files)
+                .all(|((cached, _), source)| cached == &source.path);
+        if matches.generation != generation
+            || !matches.window.ptr_eq(&window)
+            || matches.path != host.path
+            || !order_matches
+        {
+            let parent = Path::new(&host.path);
+            let names: foldhash::HashMap<_, _> = host
+                .pane
+                .held
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(at, row)| (row.name.as_str(), at))
+                .collect();
+            matches.indices = selection
+                .files
+                .iter()
+                .map(|source| {
+                    let path = Path::new(&source.path);
+                    let index = (path.parent() == Some(parent))
+                        .then(|| path.file_name()?.to_str())
+                        .flatten()
+                        .and_then(|name| names.get(name).copied());
+                    (source.path.clone(), index)
+                })
+                .collect();
+            matches.window = window;
+            matches.generation = generation;
+            matches.path.clone_from(&host.path);
+        }
         let list = host.list.borrow();
         let pictures = selection
             .files
             .iter()
-            .map(|source| {
-                let index = host.pane.held.rows.iter().position(|row| {
-                    Path::new(&host.path).join(&row.name) == Path::new(&source.path)
-                })?;
+            .zip(&matches.indices)
+            .map(|(source, (_, index))| {
+                let index = (*index)?;
                 let row = &host.pane.held.rows[index];
                 let picture = list.pictures.lend(host.pane.held.index_at(index), row)?;
                 Some(Thumbnail {

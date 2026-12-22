@@ -7,7 +7,10 @@ use std::{
     rc::{Rc, Weak},
 };
 
+/// Uploads a moving Grid can take without costing its frame.
 pub(in crate::grid) const PER_FRAME: usize = 4;
+/// A Grid at rest shows a screen of cached pictures in two or three steps instead of ten.
+const REST_PER_FRAME: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Payload(RefCell<Option<Option<decode::Decoded>>>);
@@ -169,7 +172,14 @@ impl Pictures {
     }
 
     fn presentation_frame(self: &Rc<Self>, window: &Window, cx: &mut App, owner: EntityId) {
-        let grid = self.map.borrow().target.is_none();
+        let limit = {
+            let map = self.map.borrow();
+            match map.target {
+                Some(_) => usize::MAX,
+                None if map.motion.moving(cx.background_executor().now()) => PER_FRAME,
+                None => REST_PER_FRAME,
+            }
+        };
         let mut count = 0;
         loop {
             let next = self.presentation.borrow_mut().pending.pop_front();
@@ -179,7 +189,7 @@ impl Pictures {
                 .is_some_and(|payload| self.promote(row, &payload))
             {
                 count += 1;
-                if grid && count == PER_FRAME {
+                if count == limit {
                     break;
                 }
             }

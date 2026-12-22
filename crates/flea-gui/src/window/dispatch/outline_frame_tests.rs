@@ -133,7 +133,7 @@ fn outline_frames_reuse_unchanged_rows_and_keep_fractional_scroll(cx: &mut TestA
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 20;
         host.pane.scroll_to(17. * host.pane.row_height() + 0.5);
-        host.selected = vec![19, 24];
+        *host.selected = vec![19, 24];
     });
     let before = frame(&shell, cx);
     let retained = shell.read_with(cx, |shell, _| {
@@ -241,7 +241,7 @@ fn outline_frames_land_a_bounded_window_at_a_deep_cursor(cx: &mut TestAppContext
         });
         host.pane.cursor = 500;
         host.pane.scroll_to(497. * host.pane.row_height() + 0.5);
-        host.selected = vec![499, 510];
+        *host.selected = vec![499, 510];
     });
     let before = frame(&shell, cx);
     sent();

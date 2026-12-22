@@ -77,7 +77,7 @@ fn cursor_and_marks_changed_during_sort_win_on_landing(cx: &mut TestAppContext) 
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
             mount_listing(shell, window, cx);
-            shell.panes[0].as_mut().unwrap().selected = vec![0];
+            *shell.panes[0].as_mut().unwrap().selected = vec![0];
             invert(shell, 3, window, cx);
             let sort = sorts(&mut lines);
             assert_eq!(sort.len(), 1);
@@ -87,7 +87,7 @@ fn cursor_and_marks_changed_during_sort_win_on_landing(cx: &mut TestAppContext) 
             );
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 1;
-            host.selected = vec![1];
+            *host.selected = vec![1];
             landed(shell, 4, 2, ordered(), window, cx);
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.pane.held.row(host.pane.cursor).unwrap().name, "large");
@@ -104,7 +104,7 @@ fn user_sort_discards_marks_captured_by_the_silent_sort(cx: &mut TestAppContext)
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
             mount_listing(shell, window, cx);
-            shell.panes[0].as_mut().unwrap().selected = vec![0];
+            *shell.panes[0].as_mut().unwrap().selected = vec![0];
             invert(shell, 3, window, cx);
             assert_eq!(sorts(&mut lines).len(), 1);
             assert_eq!(
@@ -134,7 +134,7 @@ fn failed_user_sort_leaves_no_paths_gate_after_the_stale_answer(cx: &mut TestApp
             mount_listing(shell, window, cx);
             let host = shell.panes[0].as_mut().unwrap();
             set_total(&mut host.pane, 20);
-            host.selected = vec![9];
+            *host.selected = vec![9];
             invert(shell, 3, window, cx);
             assert_eq!(paths_before_sort(&mut lines).len(), 1);
             assert!(shell.panes[0].as_ref().unwrap().nav.gate.paths_pending);
@@ -175,7 +175,7 @@ fn off_window_outline_paths_keep_each_current_mark_by_identity(cx: &mut TestAppC
             let total = count + 3;
             set_total(&mut host.pane, total);
             host.pane.cursor = 0;
-            host.selected = vec![0, count];
+            *host.selected = vec![0, count];
             invert(shell, 3, window, cx);
             let requests = paths_before_sort(&mut lines);
             assert_eq!(requests.len(), 1);
@@ -185,7 +185,7 @@ fn off_window_outline_paths_keep_each_current_mark_by_identity(cx: &mut TestAppC
             );
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = count;
-            host.selected = vec![1, count];
+            *host.selected = vec![1, count];
             shell.receive(
                 0,
                 Event::Paths(vec!["/files/outer/leaf".into()]),
@@ -251,7 +251,7 @@ fn select_all_during_size_sort_needs_no_paths_or_locate(cx: &mut TestAppContext)
                 let host = shell.panes[0].as_mut().unwrap();
                 set_total(&mut host.pane, total);
                 if !during_sort {
-                    host.selected = (0..total).collect();
+                    *host.selected = (0..total).collect();
                 }
                 invert(shell, 3, window, cx);
                 let wire: Vec<_> = std::iter::from_fn(&mut lines).collect();

@@ -74,6 +74,75 @@ fn an_edit_right_after_start_reaches_the_settings_worker() {
 }
 
 #[test]
+fn a_seeded_worker_reads_only_a_file_that_changed_and_lands_every_queued_write_on_close() {
+    let root = crate::dirwake::tests::scratch("settings-seeded");
+    let store =
+        || flea::uistore::Store::at(&root.path().join("state"), &root.path().join("config"));
+    let patch = |text: &str| flea::jsondoc::parse(text).unwrap();
+    store().update(&patch(r#"{"density":"tight"}"#)).unwrap();
+    let (document, initial) = super::super::initial::Initial::read(&store());
+    let density = |document: &flea::jsondoc::Json| {
+        document
+            .get("density")
+            .and_then(|value| value.as_str())
+            .map(str::to_owned)
+    };
+    assert_eq!(density(&document).as_deref(), Some("tight"));
+
+    let stale = initial.clone();
+    let (worker, landed) = Worker::seeded(store(), Some(initial)).unwrap();
+    for (id, text) in [
+        r#"{"density":"normal"}"#,
+        r#"{"showGitStatus":true}"#,
+        r#"{"addressBar":"path"}"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        worker
+            .writes
+            .send((id as u64 + 1, patch(text), None))
+            .unwrap();
+    }
+    // The window opened on this document, so the first word back is the first write's answer.
+    let Update::Loaded {
+        document,
+        saved: true,
+        through: 1,
+    } = next(&worker)
+    else {
+        panic!("an unchanged seed must not be loaded again");
+    };
+    assert_eq!(density(&document).as_deref(), Some("normal"));
+    // A closing window drops its reader before it waits, and the writes still queued land.
+    let Worker { writes, updates } = worker;
+    drop(updates);
+    drop(writes);
+    assert!(landed.wait(Instant::now() + Duration::from_secs(5)));
+    let landed = store().read();
+    assert_eq!(
+        landed.get("showGitStatus"),
+        Some(&flea::jsondoc::Json::Bool(true))
+    );
+    assert_eq!(
+        landed.get("addressBar").and_then(|value| value.as_str()),
+        Some("path")
+    );
+
+    // A file saved between the first read and the watch is loaded once.
+    let (worker, _landed) = Worker::seeded(store(), Some(stale)).unwrap();
+    let Update::Loaded {
+        document,
+        saved: false,
+        ..
+    } = next(&worker)
+    else {
+        panic!("a changed seed must be read again");
+    };
+    assert_eq!(density(&document).as_deref(), Some("normal"));
+}
+
+#[test]
 fn fxuish2b_live_store_removal_reports_once_and_distinct_bad_bytes_report_then_recover() {
     let root = Root::new();
     let path = root.0.join("ui.json");

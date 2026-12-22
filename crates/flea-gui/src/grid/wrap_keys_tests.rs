@@ -67,7 +67,7 @@ fn issue_434_shift_never_wraps_at_either_folder_end(cx: &mut TestAppContext) {
             );
             handle
                 .update(cx, |shell, _, _| {
-                    shell.panes[0].as_mut().unwrap().selected = vec![2];
+                    *shell.panes[0].as_mut().unwrap().selected = vec![2];
                 })
                 .unwrap();
             key(cx, handle, "shift-left");
@@ -78,7 +78,7 @@ fn issue_434_shift_never_wraps_at_either_folder_end(cx: &mut TestAppContext) {
                     assert_eq!(host.selected, vec![2]);
                     let last = host.pane.held.total - 1;
                     host.pane.cursor = last;
-                    host.selected = vec![last - 2];
+                    *host.selected = vec![last - 2];
                     last
                 })
                 .unwrap();
@@ -125,7 +125,7 @@ fn issue_434_horizontal_extension_keeps_list_and_columns_unchanged(cx: &mut Test
             .update(cx, |shell, _, _| {
                 let host = shell.panes[0].as_mut().unwrap();
                 host.pane.cursor = 3;
-                host.selected = vec![0, 5];
+                *host.selected = vec![0, 5];
                 host.pane.path().to_owned()
             })
             .unwrap();

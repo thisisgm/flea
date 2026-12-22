@@ -9,7 +9,7 @@ fn several_marked_rows_open_the_bulk_card_and_its_done_line_refreshes(cx: &mut T
     let (shell, cx, mut lines) = ready_root(cx, "default");
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1, 2];
+        *host.selected = vec![1, 2];
         host.input.selection.changed(&host.selected);
     });
     cx.simulate_keystrokes("f2");
@@ -77,7 +77,7 @@ fn several_marked_rows_open_the_bulk_card_and_its_done_line_refreshes(cx: &mut T
 fn escape_closes_the_bulk_card_and_sends_nothing(cx: &mut TestAppContext) {
     let (shell, cx, mut lines) = ready(cx, "default");
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
     });
     cx.simulate_keystrokes("f2");
     assert_eq!(

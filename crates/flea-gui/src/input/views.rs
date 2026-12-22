@@ -18,7 +18,7 @@ pub(crate) fn prepare(host: &mut PaneHost, view: View, now: Instant) {
     };
     host.pane.scroll_extent = Some(frame.content);
     host.pane.scroll_to(frame.scroll);
-    host.input.advance(now, &mut host.pane, &mut host.selected);
+    host.advance_input(now);
     frame.scroll = host.pane.scroll_y;
     host.input.frame = Some(frame);
     if view == View::Grid

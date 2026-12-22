@@ -147,7 +147,7 @@ fn pb_rest_only_a_rested_image_cursor_warms_the_worker(cx: &mut TestAppContext) 
 
     cx.simulate_keystrokes("down");
     super::preview_tests::draw(cx);
-    cx.executor().advance_clock(rest(999));
+    cx.executor().advance_clock(rest(199));
     assert_eq!(jail::warm_calls(), before, "image before the rest deadline");
 
     cx.simulate_keystrokes("down");
@@ -158,7 +158,7 @@ fn pb_rest_only_a_rested_image_cursor_warms_the_worker(cx: &mut TestAppContext) 
 
     cx.simulate_keystrokes("up");
     super::preview_tests::draw(cx);
-    cx.executor().advance_clock(rest(1000));
+    cx.executor().advance_clock(rest(200));
     cx.run_until_parked();
     assert_eq!(jail::warm_calls(), before + 1, "rested image");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());

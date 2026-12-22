@@ -176,7 +176,7 @@ fn sort0400_scrolled_sort_keeps_complete_old_frames_until_atomic_top_replacement
                 .skip(request.start)
                 .take(request.count)
                 .collect();
-            host.selected = vec![1998, 1999];
+            *host.selected = vec![1998, 1999];
             shell.receive(
                 0,
                 Event::Reply(Reply::Rows {

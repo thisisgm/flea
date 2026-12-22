@@ -190,7 +190,7 @@ fn shell_releases_settings_properties_bulk_rename_and_modal(cx: &mut TestAppCont
 
     shell.update(window, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![0, 1];
+        *host.selected = vec![0, 1];
         host.input.selection.changed(&host.selected);
     });
     window.simulate_keystrokes("f2");

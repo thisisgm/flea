@@ -482,7 +482,7 @@ fn manifest_cursor_and_selection_reach_the_focused_pane(cx: &mut TestAppContext)
         entity.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 5;
-            host.selected = vec![1, 2];
+            *host.selected = vec![1, 2];
             shell.ipc(event, window, cx);
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!((host.pane.cursor, host.selected.as_slice()), (0, &[][..]));

@@ -136,7 +136,7 @@ impl Fixture {
         selection: Vec<usize>,
     ) -> Option<Json> {
         update(cx, self.handle, |shell, window, cx| {
-            shell.panes[0].as_mut().unwrap().selected = selection;
+            *shell.panes[0].as_mut().unwrap().selected = selection;
             shell.open_menu(0, Some(row), (40., 40.), window, cx);
         });
         let requests = self.drain();

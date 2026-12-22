@@ -54,7 +54,7 @@ fn marked(
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
-            host.selected = rows.clone();
+            *host.selected = rows.clone();
             host.input.selection.sync(&host.selected);
         })
     });
@@ -264,7 +264,7 @@ fn gh476_list_delete_of_the_last_rows_lands_on_the_new_last_row(cx: &mut TestApp
                 TOTAL - 5,
                 "the cursor stands above the marks"
             );
-            host.selected = rows.clone();
+            *host.selected = rows.clone();
             host.input.selection.sync(&host.selected);
         })
     });

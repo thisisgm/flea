@@ -106,7 +106,7 @@ impl Render for Shell {
             if let Some(host) = self.panes[0].as_mut() {
                 host.settle_grid(
                     (pane_width(0), heights[0]),
-                    &self.launch.settings.data,
+                    self.launch.settings.render().grid,
                     &self.locale,
                 );
             }
@@ -191,7 +191,7 @@ impl Render for Shell {
             if !host.stopped && !host.input.has_jump() {
                 let wanted = match host.filter.shown.clone() {
                     Some(shown) => host.pane.wanted_filtered_window(&shown),
-                    None => host.pane.wanted_window(),
+                    None => host.pane.wanted_scroll_window(host.input.moving()),
                 };
                 if let (Some((start, count)), Some(backend)) = (wanted, &host.backend)
                     && let Err(error) = backend.window(start, count)

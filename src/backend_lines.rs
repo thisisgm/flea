@@ -1,4 +1,5 @@
 // Bound the temporary allocation for a normal reply.
+const RETAINED_LINE_BYTES: usize = 64 * 1024;
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 // One path-list reply can carry the selection from a million-row listing.
 const MAX_BULK_LINE_BYTES: usize = 256 * 1024 * 1024;
@@ -70,7 +71,7 @@ impl Lines {
     }
 
     fn reset(&mut self, ordinary: usize) {
-        if self.bytes.len() > ordinary || self.bytes.capacity() > ordinary {
+        if self.bytes.capacity() > ordinary.min(RETAINED_LINE_BYTES) {
             self.bytes = Vec::new();
         } else {
             self.bytes.clear();
@@ -81,6 +82,20 @@ impl Lines {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_ordinary_reply_releases_capacity_and_next_reply_lands() {
+        let mut lines = Lines::default();
+        let reply = vec![b'x'; RETAINED_LINE_BYTES + 1];
+        lines.push(&reply, false, |_| panic!("incomplete reply"));
+        lines.push(b"\n", false, |line| {
+            assert_eq!(line, Some(reply.as_slice()))
+        });
+        assert_eq!(lines.bytes.capacity(), 0);
+        lines.push(b"next\n", false, |line| {
+            assert_eq!(line, Some(b"next".as_slice()))
+        });
+    }
 
     #[test]
     fn atomicity_bulk_path_replies_land_intact_and_release_the_buffer() {

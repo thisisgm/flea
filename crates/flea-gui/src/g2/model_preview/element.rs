@@ -116,23 +116,20 @@ impl Element for Viewport {
                 .spawn(cx, async move |cx| {
                     let (drawn, image) = work.await;
                     let mut live = live.borrow_mut();
-                    let mut first = false;
+                    let mut changed = false;
                     match (live.finish(drawn), image) {
                         (true, Some(image)) => {
                             let mut presented = presented.borrow_mut();
-                            first = presented.image.is_none();
+                            changed = true;
                             presented.present(image);
                         }
                         (false, Some(image)) => live.recycle(image),
                         (_, None) => {}
                     }
                     drop(live);
-                    let _ = cx.update(|window, cx| {
-                        if first {
-                            let _ = owner.update(cx, |_, cx| cx.notify());
-                        }
-                        window.refresh();
-                    });
+                    if changed {
+                        let _ = cx.update(|_, cx| owner.update(cx, |_, cx| cx.notify()));
+                    }
                 })
                 .detach();
         }

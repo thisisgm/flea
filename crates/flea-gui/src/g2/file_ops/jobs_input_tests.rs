@@ -144,7 +144,7 @@ fn reset(cx: &mut TestAppContext, handle: Handle) {
         shell.retire_menu(window, cx);
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 0;
-        host.selected = vec![0];
+        *host.selected = vec![0];
         host.pane.scroll_to(0.);
         cx.notify();
     });

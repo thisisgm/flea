@@ -307,7 +307,7 @@ fn invert_selection_flips_the_marks_when_settings_shows_it(cx: &mut gpui::TestAp
     land(&shell, cx, "/files", home(), 1);
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
-            shell.panes[0].as_mut().unwrap().selected = vec![1]
+            *shell.panes[0].as_mut().unwrap().selected = vec![1]
         })
     });
     right_click(cx, 600., 500.);

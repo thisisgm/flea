@@ -46,8 +46,8 @@ pub(super) struct Snapshot {
     pub kind: crate::pane::states::Kind,
     pub total: usize,
     pub selected: usize,
-    pub counts: String,
-    pub filesystem: String,
+    pub counts: gpui::SharedString,
+    pub filesystem: gpui::SharedString,
     pub width: f32,
     pub revision: u64,
     pub catalog: std::sync::Arc<flea::i18n::I18n>,
@@ -73,8 +73,8 @@ pub(super) fn sync(
         || drawn.total != next.total
         || drawn.selected != next.selected
         || drawn.kind != next.kind
-        || drawn.counts.as_ref() != next.counts
-        || drawn.filesystem.as_ref() != next.filesystem
+        || drawn.counts != next.counts
+        || drawn.filesystem != next.filesystem
         || drawn.width != next.width
         || drawn.revision != next.revision;
     let search = drawn.search != next.search;
@@ -106,9 +106,9 @@ pub(super) fn sync(
         footer.total = next.total;
         footer.selected = next.selected;
         footer.kind = next.kind;
-        footer.counts = next.counts.into();
+        footer.counts = next.counts;
         footer.width = next.width;
-        footer.filesystem = next.filesystem.into();
+        footer.filesystem = next.filesystem;
         footer.probe = next.probe;
         footer.zone_width = ((next.width - 28.).max(0.) / 3.).round();
         footer.search = next.search;

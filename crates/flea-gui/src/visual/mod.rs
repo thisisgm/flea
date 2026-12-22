@@ -176,7 +176,7 @@ impl Shell {
         let live = self.visual_live(window, cx);
         let focused = self.panes[self.focus_side].as_ref();
         // The cursor and selection this render built the rows with, applied before the build by visual_marks.
-        let built = focused.map(|host| (host.pane.cursor, &host.selected));
+        let built = focused.map(|host| (host.pane.cursor, &*host.selected));
         let eligible = answered
             && self.visual.pending.as_ref().is_some_and(|pending| {
                 let size = window.viewport_size();
@@ -294,7 +294,7 @@ pub(crate) fn apply_marks(
         host.pane.reveal_cursor();
     }
     if host.selected != selection {
-        host.selected = selection.to_vec();
+        *host.selected = selection.to_vec();
         host.input.selection.sync(&host.selected);
     }
 }

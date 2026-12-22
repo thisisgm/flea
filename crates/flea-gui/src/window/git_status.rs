@@ -99,13 +99,7 @@ fn build_gitrows_line(rows_id: usize, folder: &str, paths: &[String]) -> String 
 
 impl Shell {
     pub(crate) fn sync_git(&mut self) {
-        let enabled = self
-            .launch
-            .settings
-            .data
-            .get("showGitStatus")
-            .and_then(Json::as_bool)
-            == Some(true);
+        let enabled = self.launch.settings.render().git;
         for host in self.panes.iter_mut().flatten() {
             let on = enabled && !host.pane.state.search && !host.recent.on;
             if host.pane.busy() {

@@ -27,6 +27,7 @@ pub(crate) struct Surfaces {
     pub(crate) footer_watch: Option<gpui::Subscription>,
     pub(crate) notice_watch: Option<gpui::Subscription>,
     pub(crate) detail_height: f32,
+    pub(super) detail_layout: super::status::DetailLayout,
     pub(crate) detail_text: gpui::SharedString,
     pub(crate) filesystem: super::status::Filesystem,
     pub(crate) hero: Option<Entity<EmptyHero>>,

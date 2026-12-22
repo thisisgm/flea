@@ -117,7 +117,7 @@ fn m9_permissions_mixed_selection_applies_one_batch_and_closes_all_inspects(
 ) {
     let (handle, mut requests) = setup(cx);
     edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
     });
     choose(cx, handle, &mut requests);
     assert!(next(&mut requests, "permissions", "inspect").contains(r#""id":1000"#));

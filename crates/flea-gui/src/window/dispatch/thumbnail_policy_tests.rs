@@ -126,7 +126,7 @@ fn policy_reader_column_raw_empty_and_failed_decode_stay_distinct(cx: &mut TestA
     let lines = host::local(&shell, cx, directory);
     assert_eq!(
         state(&shell, cx).get("files").unwrap().get("0"),
-        Some(&Json::Null)
+        Some(&Json::Str("cache-asked".into()))
     );
     host::meta(&shell, cx, &lines, r#","w":2,"h":2"#);
     host::answer(&shell, cx, &reply(tagged_request(&lines), &picture));
@@ -317,7 +317,7 @@ fn policy_reader_replaced_preview_owner_cannot_reuse_live_request_token(cx: &mut
     });
     assert_eq!(
         state(&shell, cx).get("files").unwrap().get("0"),
-        Some(&Json::Null)
+        Some(&Json::Str("cache-asked".into()))
     );
     cx.update(|window, cx| old_owner.update(cx, |view, cx| view.hide(window, cx)));
 }

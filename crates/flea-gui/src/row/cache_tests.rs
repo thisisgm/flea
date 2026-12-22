@@ -1,5 +1,6 @@
 use super::*;
 use crate::list::pane::Held;
+use gpui::GlyphRun;
 use gpui::{font, px};
 
 fn shaping(listing: usize) -> Shaping {
@@ -356,6 +357,7 @@ fn row_width_reuse_accounts_for_clip_indent_and_missing_glyph_advance() {
         }),
         used: 0,
         revision: (1, 1, 1),
+        window: 0,
         clip: None,
     };
     assert!(!entry.fits(&shaping));

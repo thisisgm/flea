@@ -320,7 +320,7 @@ fn pb_rest_2_enter_opens_reverse_order_marks(cx: &mut TestAppContext) {
     let (shell, cx) = start(cx, false, false);
     cx.simulate_keystrokes("down v up v");
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1, 0]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1, 0]
     });
     shell.read_with(cx, |shell, _| {
         assert_eq!(shell.panes[0].as_ref().unwrap().selected, vec![1, 0]);

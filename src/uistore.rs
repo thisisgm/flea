@@ -93,7 +93,6 @@ impl Store {
         }
     }
 
-    #[cfg(test)]
     pub fn file(&self) -> &Path {
         &self.file
     }
@@ -115,7 +114,7 @@ impl Store {
 
     // The same read, and whether a ui.json that is there was read as the defaults because it could not be.
     pub fn read_checked(&self) -> (Json, bool) {
-        if let Ok(text) = read_state(&self.file) {
+        if let Ok(text) = read_state(self.file()) {
             return match crate::persistdoc::parse(&text, crate::persistdoc::ui) {
                 Ok(found) => (uistate::from_document(&found), false),
                 Err(_) => (uischema::defaults(), true),
@@ -141,6 +140,17 @@ impl Store {
     // so a second Flea cannot land between this one's read and its write.
     pub fn update(&self, patch: &Json) -> Result<Json, String> {
         self.transform(|state| uistate::patched(state, patch))
+    }
+
+    /// GUI preference writes preserve the CLI shelf switch's side effect.
+    pub fn update_preferences(&self, patch: &Json) -> Result<Json, String> {
+        let mut shelf_enabled = false;
+        let state = self.transform(|state| {
+            shelf_enabled = crate::shelfplugin::enabled(state);
+            uistate::patched(state, patch)
+        })?;
+        crate::shelfplugin::changed(shelf_enabled, &state);
+        Ok(state)
     }
 
     pub fn transform(
@@ -215,7 +225,7 @@ impl Store {
     // Reuse the parsed state when launch can skip the lock, sync and rename.
     fn unchanged_state(&self) -> Option<Json> {
         // Failed reads retain defaults and leave the file in place for the first save.
-        let Ok(text) = read_state(&self.file) else {
+        let Ok(text) = read_state(self.file()) else {
             return Some(uischema::defaults());
         };
         let Ok(doc) = crate::persistdoc::parse(&text, crate::persistdoc::ui) else {

@@ -10,9 +10,59 @@ pub(crate) struct Filesystem {
     early: Option<(crate::backend::status::Filesystem, bool)>,
     /// Retained across a folder change; only an accepted answer for the shown folder replaces it.
     pub facts: Option<crate::backend::status::Filesystem>,
+    label: Option<Label>,
+}
+
+struct Label {
+    facts: Option<crate::backend::status::Filesystem>,
+    recent: bool,
+    pending: bool,
+    locale: u64,
+    text: gpui::SharedString,
 }
 
 impl Filesystem {
+    pub(super) fn label(
+        &mut self,
+        recent: bool,
+        kind: crate::pane::Kind,
+        locale: &super::super::locale::Snapshot,
+    ) -> gpui::SharedString {
+        use crate::strips::status_host;
+        let pending = self.pending(kind);
+        if let Some(label) = &self.label
+            && label.facts == self.facts
+            && label.recent == recent
+            && label.pending == pending
+            && label.locale == locale.revision
+        {
+            return label.text.clone();
+        }
+        let catalog = &locale.catalog;
+        let text: gpui::SharedString = if recent {
+            status_host::disk(catalog, "", None, false)
+        } else {
+            let free = self
+                .facts
+                .as_ref()
+                .and_then(|facts| facts.free)
+                .map(|free| catalog.locale().format_size(free));
+            let name = self.facts.as_ref().map_or_else(String::new, |facts| {
+                status_host::place_name(catalog, &facts.name, &facts.class, free.is_some())
+            });
+            status_host::disk(catalog, &name, free.as_deref(), pending)
+        }
+        .into();
+        self.label = Some(Label {
+            facts: self.facts.clone(),
+            recent,
+            pending,
+            locale: locale.revision,
+            text: text.clone(),
+        });
+        text
+    }
+
     pub(crate) fn can_tag(&self) -> bool {
         self.facts
             .as_ref()
@@ -109,6 +159,7 @@ impl Filesystem {
             requested: None,
             early: None,
             facts: Some(facts),
+            label: None,
         }
     }
 }

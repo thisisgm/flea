@@ -144,7 +144,7 @@ fn u03_release_never_retargets_a_reordered_row_in_the_same_listing(cx: &mut Test
     // A press inside the selection decides on release, so only that release could retarget.
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![2, 4];
+        *host.selected = vec![2, 4];
         host.pane.cursor = 4;
     });
     cx.simulate_mouse_move(at, None, Modifiers::none());

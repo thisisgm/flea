@@ -114,7 +114,7 @@ fn rail_user_keys_sidebar_replacement_only_cuts_with_listing_focus(cx: &mut Test
     shell.update_in(cx, |shell, window, cx| {
         let host = shell.panes[0].as_mut().unwrap();
         assert!(!host.pane.busy());
-        host.selected = vec![0];
+        *host.selected = vec![0];
         crate::window::user_keys::test_fixture::seed(shell, cx);
         shell.user_keys.facts.keys =
             parse("[[ctrl]]\nkey = \"B\"\naction = \"cut\"\nreplaces = \"sidebar\"\n");

@@ -45,7 +45,7 @@ fn band_swallows_keys(cx: &mut TestAppContext, view: View) {
     // A mark the band replaces, so a rollback differs from a cleared selection.
     let before = vec![1];
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = before.clone()
+        *shell.panes[0].as_mut().unwrap().selected = before.clone()
     });
     cx.simulate_mouse_move(ground, None, Modifiers::none());
     cx.simulate_mouse_down(ground, MouseButton::Left, Modifiers::none());

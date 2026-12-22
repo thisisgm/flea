@@ -31,7 +31,7 @@ fn u06_live_menu_pointer_mount_paint_hover_disabled_and_outside_press(cx: &mut T
     handle
         .update(cx, |root, _, cx| {
             root.shell.update(cx, |shell, _| {
-                shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+                *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
             })
         })
         .unwrap();

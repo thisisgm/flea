@@ -46,7 +46,7 @@ fn compare_shows_only_for_two_regular_files_and_routes_both_paths(cx: &mut gpui:
             shell.update(cx, |shell, _| {
                 let host = shell.panes[0].as_mut().unwrap();
                 host.pane.cursor = rows[0];
-                host.selected = rows;
+                *host.selected = rows;
             })
         });
     };

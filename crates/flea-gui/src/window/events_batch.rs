@@ -97,8 +97,8 @@ impl Shell {
                 .and_then(|host| host.backend_reader_token.as_ref())
                 .is_some_and(|current| Rc::ptr_eq(current, token));
             if current {
-                self.receive_one(side, event, window, cx);
-                received = true;
+                let terminal = matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained);
+                received |= self.receive_one(side, event, window, cx) || terminal;
             }
             current
         });
@@ -194,6 +194,38 @@ mod tests {
             notifications.get(),
             1,
             "per-event notification would be {REPLIES}"
+        );
+    }
+
+    #[gpui::test]
+    fn a_burst_of_stale_answers_leaves_the_shell_still(cx: &mut gpui::TestAppContext) {
+        use crate::list::sizes::Reply;
+        use std::cell::Cell;
+        let (shell, cx, send) = installed_reader(cx);
+        let notifications = Rc::new(Cell::new(0));
+        let heard = Rc::clone(&notifications);
+        let _subscription =
+            cx.update(|_, app| app.observe(&shell, move |_, _| heard.set(heard.get() + 1)));
+        for row in 0..MAX_BATCH / 2 {
+            send.try_send(BackendEvent::ListDetails(Reply::Sized {
+                listing: Some(usize::MAX),
+                row,
+                size: crate::navigation::sort::Size {
+                    bytes: 1,
+                    partial: false,
+                },
+            }))
+            .unwrap();
+            send.try_send(BackendEvent::Paths(Vec::new())).unwrap();
+        }
+        cx.run_until_parked();
+        assert_eq!(send.len(), 0);
+        assert_eq!(notifications.get(), 0, "nothing on screen changed");
+        send.try_send(failed()).unwrap();
+        cx.run_until_parked();
+        assert!(
+            notifications.get() > 0,
+            "a failure always reaches the window"
         );
     }
 

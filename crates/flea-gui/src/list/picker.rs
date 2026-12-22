@@ -214,12 +214,34 @@ pub(super) fn mark_ink(
     icons.on(ink, wash, None)
 }
 
+pub(super) fn picture_slot(
+    view: &ListView,
+    metrics: Metrics,
+    (left, top, row): (Pixels, Pixels, Option<&flea::protocol::RowFacts>),
+) -> Bounds<Pixels> {
+    let offset =
+        leading(view, &metrics) + row.map_or(0., |row| super::outline::indent(row, &metrics));
+    let side = if view.dual {
+        metrics.mark
+    } else {
+        metrics.slot
+    };
+    Bounds::new(
+        point(
+            left + px(metrics.pad + offset + (metrics.slot - side) / 2.),
+            top + px((metrics.row - side) / 2.),
+        ),
+        size(px(side), px(side)),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn paint_icon(
     shown: &Shown,
     layout: (&ListView, Metrics),
     ink: Hsla,
     cut_ground: Option<Hsla>,
+    cut_picture: Option<&mut gpui::AnyElement>,
     origin: (Pixels, Pixels, Option<&flea::protocol::RowFacts>),
     label_x: f32,
     window: &mut Window,
@@ -248,19 +270,11 @@ pub(super) fn paint_icon(
         return (1, 0);
     }
     if let Some(picture) = &shown.picture {
-        let side = if view.dual {
-            metrics.mark
+        if let Some(element) = cut_picture {
+            element.paint(window, cx);
         } else {
-            metrics.slot
-        };
-        let slot = Bounds::new(
-            point(
-                left + px(metrics.pad + offset + (metrics.slot - side) / 2.),
-                top + px((metrics.row - side) / 2.),
-            ),
-            size(px(side), px(side)),
-        );
-        paint_in_slot(picture, slot, window);
+            paint_in_slot(picture, picture_slot(view, metrics, origin), window);
+        }
         return (1, 1);
     }
     let mark = row

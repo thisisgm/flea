@@ -10,7 +10,7 @@ fn cohort(name: &str, selected: &[usize], modifiers: Modifiers, expected: &str) 
     handle
         .update(&mut cx, |shell, _, cx| {
             let host = shell.panes[0].as_mut().unwrap();
-            host.selected = selected.to_vec();
+            *host.selected = selected.to_vec();
             host.input.selection.sync(&host.selected);
             host.pane.cursor = selected.first().copied().unwrap_or(0);
             cx.notify();

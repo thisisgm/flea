@@ -192,6 +192,6 @@ pub(super) fn click(
 
 pub(super) fn mark(cx: &mut TestAppContext, handle: Handle, rows: Vec<usize>) {
     edit(cx, handle, move |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = rows
+        *shell.panes[0].as_mut().unwrap().selected = rows
     });
 }

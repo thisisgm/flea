@@ -71,7 +71,7 @@ fn notice_layout_long_counts_and_utf8_errors_keep_their_own_space(cx: &mut TestA
                 start: held.start,
                 rows: held.rows.clone(),
             });
-            pane.selected = (0..1000).collect();
+            *pane.selected = (0..1000).collect();
             shell.status_messages(cx, |messages, now| {
                 messages.say(
                     &sentence,

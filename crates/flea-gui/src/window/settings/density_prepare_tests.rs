@@ -91,7 +91,7 @@ fn open(cx: &mut TestAppContext, view: View, density: &str) -> WindowHandle<Rend
                     start: 0,
                     rows: bench::fixture("2k").into_iter().take(8).collect(),
                 });
-                host.selected = vec![1];
+                *host.selected = vec![1];
                 host.pane.cursor = 2;
                 host.input.selection.changed(&host.selected);
                 assert!(!host.pane.busy());

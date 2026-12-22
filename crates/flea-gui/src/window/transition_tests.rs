@@ -15,7 +15,7 @@ fn navigation_commits_host_path_selection_and_count_only_with_rows(cx: &mut Test
         entity.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             host.changed(&shell.locale);
-            host.selected = vec![2, 4];
+            *host.selected = vec![2, 4];
             host.pane.cursor = 4;
             assert!(shell.navigate(
                 0,

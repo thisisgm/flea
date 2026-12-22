@@ -41,6 +41,7 @@ toml_edit = { version = "=0.25.17", default-features = false, features = ["parse
 libc = "=0.2.191"
 
 [dev-dependencies]
+image = { version = "=0.25.10", default-features = false }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [features]

@@ -242,7 +242,7 @@ fn u04_search_and_padding_do_not_sort_and_view_changes_cancel_the_grab() {
         .update(&mut vcx, |shell, _, _| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.state.search = true;
-            host.selected = vec![1, 2];
+            *host.selected = vec![1, 2];
         })
         .unwrap();
     frame(&mut vcx, handle);

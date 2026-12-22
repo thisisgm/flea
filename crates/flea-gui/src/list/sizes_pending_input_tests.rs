@@ -17,7 +17,7 @@ pub(super) fn land_with_pending_mark(
     let host = shell.panes[0].as_mut().unwrap();
     let count = host.pane.first_count();
     set_total(&mut host.pane, 1000);
-    host.selected = selected;
+    *host.selected = selected;
     invert(shell, 3, window, cx);
     assert_eq!(paths_before_sort(lines).len(), 1);
     shell.receive(0, Event::Paths(vec!["/files/outside".into()]), window, cx);
@@ -232,7 +232,7 @@ fn reload_waits_for_bulk_rename_to_release_paths(cx: &mut TestAppContext) {
                 let host = shell.panes[0].as_mut().unwrap();
                 let count = host.pane.first_count();
                 set_total(&mut host.pane, 1000);
-                host.selected = vec![0, OUTSIDE];
+                *host.selected = vec![0, OUTSIDE];
                 assert!(shell.rename_open(0, 0, window, cx));
                 assert_eq!(shell.rename.paths, Some(0));
                 assert_eq!(commands(&mut lines, "paths").len(), 1);
@@ -276,7 +276,7 @@ fn bulk_rename_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
                 mount_listing(shell, window, cx);
-                shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+                *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
                 assert!(shell.rename_open(0, 0, window, cx));
                 assert_eq!(shell.rename.paths, Some(0));
                 assert_eq!(commands(&mut lines, "paths").len(), 1);

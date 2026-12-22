@@ -89,7 +89,7 @@ fn u06_live_menu_skips_actions_above_the_selection_limit(cx: &mut TestAppContext
                 start: held.start,
                 rows: held.rows.clone(),
             });
-            host.selected = (0..total).collect();
+            *host.selected = (0..total).collect();
         });
         key(cx, handle, "m");
         let snapshot = (fixture.requests)().unwrap();
@@ -296,7 +296,7 @@ fn u06_live_menu_keyboard_keeps_marks_outside_cursor_and_refuses_changed_availab
     let mut fixture = open(cx);
     let handle = fixture.handle;
     update(cx, handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![2, 4]
+        *shell.panes[0].as_mut().unwrap().selected = vec![2, 4]
     });
     key(cx, handle, "m");
     let id = snapshot(&mut fixture);

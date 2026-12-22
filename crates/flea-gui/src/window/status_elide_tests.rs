@@ -17,7 +17,7 @@ fn ey425_a_narrow_footer_elides_the_selection_size(cx: &mut TestAppContext) {
     frame(cx, handle);
     handle
         .update(cx, |shell, _, cx| {
-            shell.panes[0].as_mut().unwrap().selected = vec![1];
+            *shell.panes[0].as_mut().unwrap().selected = vec![1];
             cx.notify();
         })
         .unwrap();
@@ -46,7 +46,7 @@ fn fix_views_2_ey425_the_ellipsis_follows_the_longest_head_that_fits(cx: &mut Te
     let handle = open(cx);
     handle
         .update(cx, |shell, _, cx| {
-            shell.panes[0].as_mut().unwrap().selected = vec![1];
+            *shell.panes[0].as_mut().unwrap().selected = vec![1];
             cx.notify();
         })
         .unwrap();

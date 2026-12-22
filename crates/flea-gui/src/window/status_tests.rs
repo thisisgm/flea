@@ -241,7 +241,7 @@ fn u05_footer_reports_painted_counts_filesystem_and_real_activity_owner(cx: &mut
     frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
-            shell.panes[0].as_mut().unwrap().selected = vec![1, 3];
+            *shell.panes[0].as_mut().unwrap().selected = vec![1, 3];
             shell.receive(
                 0,
                 crate::backend::Event::Filesystem(crate::backend::status::Filesystem {

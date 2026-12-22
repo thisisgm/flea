@@ -55,7 +55,7 @@ fn open(
                 host::row("item-02.txt", false),
             ],
         });
-        host.selected = vec![1];
+        *host.selected = vec![1];
         host.pane.cursor = 1;
         host.changed(&shell.locale);
         host::peek(
