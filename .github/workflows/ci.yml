@@ -173,6 +173,7 @@ jobs:
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
+      CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       FLEA_CARGO: mbx
     steps:
@@ -189,7 +190,7 @@ jobs:
         with:
           backend: github
           version: "2.2.0"
-          cache-generation: clippy-v1
+          cache-generation: clippy-v2
           cache-key-suffix: clippy
           raise-dirty-page-limits: "false"
           save-on-pull-request: "false"
@@ -215,6 +216,7 @@ jobs:
     runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || matrix.runner }}
     timeout-minutes: 55
     env:
+      CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       FLEA_CARGO: mbx
       ARCH: ${{ matrix.arch }}
@@ -231,7 +233,7 @@ jobs:
         with:
           backend: github
           version: "2.2.0"
-          cache-generation: build-v1
+          cache-generation: build-v2
           cache-key-suffix: build-${{ matrix.arch }}
           raise-dirty-page-limits: "false"
           save-on-pull-request: "false"
