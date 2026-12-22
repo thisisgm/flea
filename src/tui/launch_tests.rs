@@ -167,10 +167,14 @@ fn terminal_probe_child() {
             "child {pid} was not reaped"
         );
     }
-    assert!(fs::read_dir("/proc/self/task")
-        .unwrap()
-        .filter_map(|task| fs::read_to_string(task.unwrap().path().join("comm")).ok())
-        .all(|name| name.trim() != "flea-launch"));
+    // Linux pthread_join returns on CLONE_CHILD_CLEARTID before release_task unlinks /proc/self/task/<tid>.
+    wait_until(|| {
+        fs::read_dir("/proc/self/task")
+            .unwrap()
+            .filter_map(|task| fs::read_to_string(task.unwrap().path().join("comm")).ok())
+            .all(|name| name.trim() != "flea-launch")
+            .then_some(())
+    });
     let mut expected = b"--dir=".to_vec();
     expected.extend_from_slice(folder.as_os_str().as_bytes());
     expected.push(0);
