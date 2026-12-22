@@ -24,7 +24,7 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
     }
     let spec = match tables.specs.for_mime(&job.mime, &tables.aliases) {
         Some(s) => s,
-        None => return handoff::run_fallback(tables, job),
+        None => return handoff::run_fallback(tables, job, raw_dir),
     };
     if appicon::is_route(spec) {
         return appicon::run(tables, job);

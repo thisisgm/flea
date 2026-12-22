@@ -32,7 +32,8 @@ fn native_dxf_priority_matches_all_spellings_and_names() {
 fn listing_mime_prefers_native_dxf_over_an_external_thumbnailer() {
     let a = aliases();
     let body = "[Thumbnailer Entry]\nTryExec=/bin/sh\nExec=/bin/sh -i %i -o %o -s %s\nMimeType=image/vnd.dxf;\n";
-    let table = Thumbnailers::from_entries(&[("dxf.thumbnailer".to_string(), body.to_string())], &a);
+    let table =
+        Thumbnailers::from_entries(&[("dxf.thumbnailer".to_string(), body.to_string())], &a);
     assert!(table.for_mime("image/vnd.dxf", &a).is_some());
     assert_eq!(
         table.listing_mime("plan.dxf", Some("image/vnd.dxf"), &a),

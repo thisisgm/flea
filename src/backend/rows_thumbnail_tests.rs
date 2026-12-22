@@ -246,3 +246,54 @@ fn model3d_rows_advertise_all_native_thumbnail_formats() {
         assert!(crate::backend::model3d::supported(name).is_some());
     }
 }
+
+#[test]
+fn photo_rows_stay_thumbnailable_with_no_thumbnailer_installed() {
+    let aliases = Aliases::from_str("");
+    let bare = Thumbnailers::from_entries(&[], &aliases);
+    let mime = Db::from_str(
+        "50:image/jpeg:*.jpg\n50:image/jpeg:*.jpeg\n50:image/png:*.png\n50:image/tiff:*.tiff\n",
+    );
+    let icons = Names::from_str("");
+    let mut kinds = Kinds::from_pairs(&[]);
+    for (name, expected) in [
+        ("photo.jpg", true),
+        ("photo.JPEG", true),
+        ("photo.png", true),
+        ("photo.cr2", true),
+        ("photo.NEF", true),
+        ("photo.arw", true),
+        ("photo.dng", true),
+        ("photo.iiq", false),
+        ("photo.tiff", false),
+    ] {
+        let mut listing = Listing::new();
+        listing.push(name, false);
+        let meta = [Meta {
+            ino: None,
+            birth: None,
+            size: 1,
+            mtime: 2,
+            mode: 0o100644,
+            target_is_dir: false,
+            target: String::new(),
+            dev: 0,
+        }];
+        let line = rows_line_in(
+            Path::new("/nonexistent"),
+            "",
+            &listing,
+            &meta,
+            crate::backend::rows::Window { start: 0, ms: 0. },
+            crate::backend::rows::Services {
+                mime: &mime,
+                icons: &icons,
+                aliases: &aliases,
+                thumbs: &bare,
+                kinds: &mut kinds,
+            },
+        );
+        let offered = format!(r#""t":{expected},"#);
+        assert!(line.contains(&offered), "{name}: {line}");
+    }
+}
