@@ -14,6 +14,7 @@ import time
 import unicodedata
 import unittest
 from unittest import mock
+from xml.etree import ElementTree
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -757,10 +758,16 @@ class Papercraft(unittest.TestCase):
             mode.write_text("")
             self.assertEqual(papercraft.palette("default", "auto")["icon_body"], "#f5f5f7")
             colors = papercraft.palette("purple", "dark")
-            for template in (ROOT / "packaging/omarchy-icons/papercraft").glob("*.svg.tpl"):
-                made = papercraft.render(template.read_text(), colors)
-                self.assertIsNotNone(made, template.name)
-                self.assertNotIn("{{", made)
+            templates = sorted((ROOT / "packaging/omarchy-icons/papercraft").glob("*.svg.tpl"))
+            self.assertEqual(len(templates), 2)
+            for variant, ink in (("dark", "#e6e8ec"), ("light", "#2b2d31")):
+                filled = papercraft.palette("purple", variant)
+                for template in templates:
+                    made = papercraft.render(template.read_text(), filled)
+                    self.assertIsNotNone(made, f"{template.name} {variant}")
+                    self.assertNotIn("{{", made)
+                    self.assertIn(f'<path fill="{ink}"', made, f"{template.name} {variant}")
+                    ElementTree.fromstring(made)
             self.assertNotEqual(papercraft.palette_key(colors), papercraft.palette_key(papercraft.palette("red", "dark")))
 
 

@@ -1,8 +1,8 @@
 """Omarchy's Papercraft icons where no Papercraft freedesktop theme is installed.
 
 Omarchy keeps them in its own folders, read in this order: the icons it rendered for the current theme, the user's
-overlay, then its stock set. A folder holds <name>.svg files and <name>.svg.tpl templates whose {{ icon_* }} colors
-Omarchy fills in; a template with no rendered SVG is filled here from the accent and variant, into the plugin's cache.
+overlay, then its stock set. A folder holds <name>.svg files and <name>.svg.tpl templates whose {{ icon_* }} and
+{{ foreground }} colors Omarchy fills in; a template with no rendered SVG is filled here from the accent and variant, into the plugin's cache.
 """
 import hashlib
 import os
@@ -62,14 +62,14 @@ def _luminance(hex_text):
 
 
 def palette(color, variant):
-    """Every {{ icon_* }} color a Papercraft template uses, from the accent and the dark or light variant."""
+    """Every {{ icon_* }} color and the {{ foreground }} a Papercraft template uses, from the accent and the dark or light variant."""
     accent = iconsets.COLORS.get(color, DEFAULT_ACCENT)
     ground = GROUNDS[variant_of(variant)]
     light = ground is GROUNDS["light"]
     pole = "#000000" if light else "#ffffff"
     dark_ink, light_ink = GROUNDS["dark"]["icon_shadow"], "#ffffff"
     contrast = dark_ink if _luminance(accent) > 0.18 else light_ink
-    return dict(ground, icon_main=accent, icon_main_end=_mix(accent, pole, 0.25),
+    return dict(ground, foreground=ground["icon_paper"], icon_main=accent, icon_main_end=_mix(accent, pole, 0.25),
                 icon_mark=_mix(accent, ground["icon_paper"], 0.45), icon_contrast=contrast,
                 icon_red=iconsets.COLORS["red"], icon_orange=iconsets.COLORS["orange"])
 
@@ -81,7 +81,7 @@ def palette_key(colors):
 
 
 def render(text, colors):
-    """The template with every {{ icon_* }} filled; None when it names a color the palette lacks."""
+    """The template with every color filled; None when it names a color the palette lacks."""
     unknown = []
 
     def fill(match):

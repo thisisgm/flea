@@ -74,7 +74,7 @@ class UsageSpecParityTests(unittest.TestCase):
                     f'optional-value flag "{spec}" must set value_optional=#true in flea.usage.kdl',
                 )
                 optional_flags.update(flags)
-        expected = {"--default", "--picker", "--ui-state", "--channel", "--update"}
+        expected = {"--default", "--icons", "--picker", "--ui-state", "--channel", "--update"}
         self.assertTrue(
             expected.issubset(optional_flags),
             f"missing value_optional=#true flags: {sorted(expected - optional_flags)}",
@@ -92,7 +92,7 @@ class UsageSpecParityTests(unittest.TestCase):
                 f"public flag {flag} missing as a standalone option heading in packaging/flea.1",
             )
         # Optional value flags must render with brackets [...] rather than required <...>.
-        for opt_flag in (r"\-\-default", r"\-\-picker", r"\-\-ui\-state", r"\-\-channel", r"\-\-update"):
+        for opt_flag in (r"\-\-default", r"\-\-icons", r"\-\-picker", r"\-\-ui\-state", r"\-\-channel", r"\-\-update"):
             self.assertRegex(
                 man_text,
                 rf"(?m)^\\fB{re.escape(opt_flag)}\\fR \\fI\[[^\]]+\]\\fR$",

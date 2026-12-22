@@ -1,3 +1,4 @@
+use super::templates::template_hash;
 use super::*;
 use crate::backend::fifotest::{mkfifo, within};
 use crate::backend::testdir::TestDir;
@@ -28,6 +29,16 @@ impl Fixture {
         Self { root, program }
     }
 
+    fn site(&self) -> Site {
+        Site {
+            program: self.program.clone(),
+            omarchy_root: self.system(),
+            user_root: self.user(),
+            state_dir: self.state(),
+            set_name: self.root.join("icons.name"),
+        }
+    }
+
     fn system(&self) -> PathBuf {
         self.root.join("system")
     }
@@ -45,16 +56,19 @@ impl Fixture {
     }
 
     fn claim(&self) -> Result<String, String> {
-        claim_with(
-            &self.program,
-            &self.system(),
-            || Ok(self.user()),
-            || Ok(self.state()),
-        )
+        claim_with(&self.site(), Mode::Explicit)
+    }
+
+    fn sync(&self) -> Result<String, String> {
+        sync_if_needed(&self.site())
     }
 
     fn release(&self) -> Result<String, String> {
-        release_with(&self.program, &self.system(), &self.user(), &self.state())
+        release_with(&self.site())
+    }
+
+    fn opt_out(&self) -> PathBuf {
+        self.state().join(OPT_OUT)
     }
 
     fn calls(&self) -> usize {
@@ -125,17 +139,11 @@ fn skips_absent_sets_and_never_creates_phantom_set_directories() {
     assert!(!empty.user().exists());
     assert!(!empty.state().exists());
 
-    let missing = fx.root.join("missing-helper");
-    assert_eq!(
-        claim_with(
-            &missing,
-            &fx.system(),
-            || panic!("unused"),
-            || panic!("unused")
-        )
-        .unwrap(),
-        SKIPPED
-    );
+    let mut absent = Fixture::new(&["papercraft"]);
+    absent.program = absent.root.join("missing-helper");
+    assert_eq!(absent.claim().unwrap(), SKIPPED);
+    assert!(!absent.user().exists());
+    assert!(!absent.state().exists());
 }
 
 #[test]
@@ -268,14 +276,9 @@ fn refuses_symlink_fifo_and_directory_traps_without_writes() {
     fs::create_dir_all(fx_fifo.user().join("papercraft")).unwrap();
     let fifo = fx_fifo.user().join("papercraft").join(ICON_FILE);
     mkfifo(&fifo);
-    let (prog, sys, usr, st) = (
-        fx_fifo.program.clone(),
-        fx_fifo.system(),
-        fx_fifo.user(),
-        fx_fifo.state(),
-    );
+    let site = fx_fifo.site();
     let err = within("claim with FIFO template", move || {
-        claim_with(&prog, &sys, || Ok(usr), || Ok(st)).unwrap_err()
+        claim_with(&site, Mode::Explicit).unwrap_err()
     });
     assert!(err.contains("not a regular file"));
     assert_eq!(fx_fifo.calls(), 0);
@@ -310,89 +313,14 @@ fn refuses_foreign_or_corrupt_undo_records_without_side_effects() {
     }
 }
 
-#[test]
-fn all_embedded_templates_and_static_svgs_render_to_valid_svg() {
-    let palette = [
-        ("{{ icon_main }}", "#7aa2f7"),
-        ("{{ icon_main_end }}", "#9ab8f9"),
-        ("{{ icon_mark }}", "#bb9af7"),
-        ("{{ icon_paper }}", "#c0caf5"),
-        ("{{ icon_body }}", "#1a1b26"),
-        ("{{ icon_edge }}", "#414868"),
-        ("{{ icon_ink }}", "#565f89"),
-        ("{{ icon_shadow }}", "#101119"),
-        ("{{ icon_contrast }}", "#101119"),
-        ("{{ icon_red }}", "#f7768e"),
-        ("{{ icon_orange }}", "#ff9e64"),
-    ];
-    for (set, file, tpl) in TEMPLATES {
-        assert!(
-            tpl.contains("{{ icon_main }}"),
-            "{set}/{file} must use icon_main"
-        );
-        let mut rendered = tpl.to_string();
-        for (token, hex) in palette {
-            rendered = rendered.replace(token, hex);
-        }
-        assert!(
-            !rendered.contains("{{"),
-            "{set}/{file} left unsubstituted token: {rendered}"
-        );
-        assert!(
-            !rendered.contains("}}"),
-            "{set}/{file} left stray braces: {rendered}"
-        );
-        assert_well_formed_svg(&format!("{set}/{file}"), &rendered);
-    }
-    assert_well_formed_svg(
-        "static/flea.svg",
-        include_str!("../packaging/com.thisisgm.flea.svg"),
-    );
-    assert_well_formed_svg(
-        "static/flea-logo.svg",
-        include_str!("../packaging/com.thisisgm.flea-logo.svg"),
-    );
-}
-
-fn assert_well_formed_svg(label: &str, text: &str) {
-    let trimmed = text.trim();
-    assert!(
-        trimmed.starts_with("<svg ") && trimmed.ends_with("</svg>"),
-        "{label} missing svg root"
-    );
-    assert!(
-        trimmed.contains("xmlns=\"http://www.w3.org/2000/svg\""),
-        "{label} missing xmlns"
-    );
-    assert!(trimmed.contains("viewBox=\""), "{label} missing viewBox");
-    let mut stack: Vec<String> = Vec::new();
-    let bytes = trimmed.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] != b'<' {
-            i += 1;
-            continue;
-        }
-        if trimmed[i..].starts_with("<!--") {
-            let end = trimmed[i + 4..].find("-->").expect("closed xml comment");
-            i += 4 + end + 3;
-            continue;
-        }
-        let end = trimmed[i..].find('>').expect("closed xml tag");
-        let inner = trimmed[i + 1..i + end].trim();
-        if let Some(closing) = inner.strip_prefix('/') {
-            let open = stack.pop().expect("matching open tag");
-            assert_eq!(open, closing.trim(), "{label} mismatched closing tag");
-        } else if !inner.ends_with('/') {
-            let tag = inner.split_whitespace().next().expect("tag name");
-            stack.push(tag.to_string());
-        }
-        i += end + 1;
-    }
-    assert!(stack.is_empty(), "{label} unclosed tags: {stack:?}");
-}
-
 #[path = "omarchyicons_hardening_tests.rs"]
 mod hardening;
+#[path = "omarchyicons_recovery_tests.rs"]
+mod recovery;
+#[path = "omarchyicons_svg_tests.rs"]
+mod svg;
+#[path = "omarchyicons_sync_tests.rs"]
+mod sync;
 
 pub(super) use hardening::run_before_apply;
+pub(super) use recovery::run_after_writes;

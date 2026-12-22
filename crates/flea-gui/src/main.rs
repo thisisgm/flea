@@ -188,6 +188,7 @@ fn main() {
                 move |shell, window, cx| {
                     shell.follow_locale(&service, cx);
                     shell.follow_presentation(&presentation_service, window, cx);
+                    window::icon_sync::after_first_frame(window, cx);
                 },
                 cx,
             );

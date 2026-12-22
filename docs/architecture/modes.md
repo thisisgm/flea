@@ -123,6 +123,28 @@ The `undo both with:` line
 belongs to the invocation and not to a step, so `main.rs` prints it once, after the steps it ran,
 and `--default off` prints none at all.
 
+**`--icons` is the icon step alone, and `--icons sync` is the only part of `--default` that runs
+unasked.** `claims::icons` takes nothing, `sync` or `off`; anything else is a usage error and exits 2.
+The ordinary GPUI window starts `flea --icons sync` once, detached and in its own process group, after
+its first presented frame (`crates/flea-gui/src/window/icon_sync.rs`). The picker, the TUI and the
+backend never do. The sync writes only the icon overlay, never a default. It also writes nothing when
+`XDG_STATE_HOME` is outside the home, because the record of a sandboxed run would not reach that home;
+links and `..` in either path are resolved first (`inside_home`). It stops before taking the
+icon lock when Flea's icons are opted out, the Omarchy helper is missing, the set in use is not one
+Flea has templates for, or nothing is left to do: no `default-icons.pending`, and every template either
+matches both its record and the bytes this Flea ships, or is one the sync leaves to the user or to
+Omarchy. Anything else, a record it cannot read included, is checked again under the lock.
+A sync differs from an explicit run in two ways:
+it never recreates a recorded template the user deleted, and it treats a link or an unreadable file in
+the overlay as the user's instead of failing. `--icons off` and `--default off` write
+`default-icons.off` before they remove anything, so a sync that is already waiting for the lock stops too.
+Templates Omarchy itself ships for `com.thisisgm.flea` replace Flea's unchanged ones.
+
+Before its first template write a run stores the path and SHA-256 of everything it is about to write in
+`default-icons.pending`, and it removes that file only after the record is stored and Omarchy has
+redrawn. A run cut off in between is taken over by the next one, `off` included: a template whose bytes
+match the hash announced for it joins the record, and any other file stays the user's (`recover_record`).
+
 `--youleftmeforstrata` is a second, undocumented spelling of `--default off`, matched in its own
 exact shape and dispatching to the same `release_both()`. It is deliberately kept out of `usage()`,
 `README.md` and `docs/install.md`, and it is written down here because this file is the internal

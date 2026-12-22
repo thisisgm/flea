@@ -5,6 +5,7 @@ const LINES: &[&str] = &[
     "usage: flea [--tui|--gui] [--select <uri|path>] [path]",
     "       flea --tui [--cwd-file PATH] [--chooser-file PATH] [--tui-keymap PRESET] [path]",
     "       flea --default [off]",
+    "       flea --icons [sync|off]",
     "       flea --picker [off]",
     "       flea --ui-state [<json patch>]",
     "       flea --channel [stable|nightly]",

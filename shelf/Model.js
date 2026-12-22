@@ -102,7 +102,7 @@ function tooltip(state) {
 
 // The two marks a row can take, on the Omarchy cut, the same paths ui/js/Icons.js draws them from.
 // Flea's own mark, which is what an empty shelf draws rather than a stand-in for one.
-var SHELF_GLYPH = "M21 21H3V3h18v14H7V7h10v6h-6"
+var SHELF_GLYPH = "M20 20H4V4h16v12H8V8h8v4h-4"
 // The strip's ink, at the names Flea's own menu rows use, copied here because a plugin cannot import
 // the app's Icons.js. Send has no path: it carries Tailscale's own mark, which ShelfActionButton draws.
 var ACTION_GLYPHS = {

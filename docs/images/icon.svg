@@ -1,5 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24">
-  <!-- The canvas's own mark, BrandMoments.dc.html: the Omarchy spiral recut on the 24 grid, drawn by ui/FleaMark.qml and ui/Spinner.qml with the same path. A static file cannot read the live palette, so it takes the palette every artboard is drawn in. -->
-  <rect width="24" height="24" fill="#1a1b26"/>
-  <path d="M21 21H3V3h18v14H7V7h10v6h-6" fill="none" stroke="#9ece6a" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Flea</title>
+  <desc>Flea's nine-band spiral on a neutral graphite tile, for any light or dark panel.</desc>
+  <!-- One band is 32 units: a 13 band tile, 2 bands of space, a 9 band mark. Three opaque shapes and nothing else, so every renderer agrees. -->
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#868d98"/>
+      <stop offset="1" stop-color="#6c727d"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#343841"/>
+      <stop offset="1" stop-color="#22252b"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6f7f9"/>
+      <stop offset="1" stop-color="#dde1e8"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#rim)" d="M172 48H340C432 48 464 80 464 172V340C464 432 432 464 340 464H172C80 464 48 432 48 340V172C48 80 80 48 172 48Z"/>
+  <path fill="url(#body)" d="M172 56H340C426 56 456 86 456 172V340C456 426 426 456 340 456H172C86 456 56 426 56 340V172C56 86 86 56 172 56Z"/>
+  <path fill="url(#mark)" d="M400 400H112V112H400V336H176V176H336V272H240V240H304V208H208V304H368V144H144V368H400Z"/>
 </svg>

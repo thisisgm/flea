@@ -115,6 +115,27 @@ rc=$?
 check "--default bogus is a usage error" "2" "$rc"
 check "and names the accepted shape" "1" "$(echo "$out" | grep -c -- '--default takes nothing, or off')"
 
+out=$($BIN --icons bogus 2>&1 >/dev/null </dev/null)
+rc=$?
+check "--icons bogus is a usage error" "2" "$rc"
+check "and names the accepted shapes" "1" "$(echo "$out" | grep -c -- '--icons takes nothing, sync, or off')"
+
+# A launch syncs the icons of its own home, and a run whose state lives elsewhere writes none.
+D="$FIXTURE_ROOT/flea-icons-sync-test-$$"
+sandbox_make "$D"
+mkdir -p "$D/home" "$D/bin" "$D/omarchy/icons/papercraft"
+printf '#!/bin/sh\nexit 0\n' > "$D/bin/omarchy-theme-set-icons"
+chmod +x "$D/bin/omarchy-theme-set-icons"
+icons() { env HOME="$D/home" XDG_STATE_HOME="$1" OMARCHY_PATH="$D/omarchy" PATH="$D/bin:$PATH" "$BIN" --icons "${@:2}" 2>&1; }
+check "a run with its state outside the home syncs no icons" "icons: skipped, XDG_STATE_HOME is outside this home" "$(icons "$D/state" sync)"
+check "and writes no overlay" "0" "$([ -e "$D/home/.config" ] && echo 1 || echo 0)"
+check "a first sync installs the icons" "icons: installed 2 templates (papercraft)" "$(icons "$D/home/.local/state" sync)"
+check "a second sync changes nothing" "icons: up to date" "$(icons "$D/home/.local/state" sync)"
+check "--icons off removes them" "icons: removed 2 templates" "$(icons "$D/home/.local/state" off)"
+check "and a later sync leaves them off" "icons: off, run flea --icons to turn them on" "$(icons "$D/home/.local/state" sync)"
+check "--icons turns them back on" "icons: installed 2 templates (papercraft)" "$(icons "$D/home/.local/state")"
+sandbox_remove "$D"
+
 # With no desktop entry installed, --default must refuse and touch nothing: pointing
 # xdg-mime or Hyprland's bindings at an uninstalled binary would be a claim on nothing.
 D="$FIXTURE_ROOT/flea-default-missing-test-$$"

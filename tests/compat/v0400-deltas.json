@@ -301,6 +301,11 @@
   ],
   "cli-usage:actions": [
     {
+      "from": "       flea --picker [off]\n",
+      "to": "       flea --icons [sync|off]\n       flea --picker [off]\n",
+      "reason": "The Omarchy icon templates have a command of their own beside --default, which a window also runs after its first frame."
+    },
+    {
       "from": "       flea --update [check]\n",
       "to": "       flea --channel [stable|nightly]\n       flea --update [check [--channel stable|nightly] [--json] | relaunch]\n",
       "reason": "The updater advertises channel selection, check options and standalone relaunch."
