@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 36 36" shape-rendering="crispEdges">
   <title>Flea</title>
-  <desc>Flea's spiral mark in pixels, inside a framed window in the theme's colors.</desc>
-  <!-- A 16 by 16 grid of 28 unit pixels. Each color is one path of rectangles, with a hairline stroke of its own so no seam shows between neighbors. -->
-  <path fill="{{ icon_main }}" stroke="{{ icon_main }}" d="M116 116h280v28h-280zM116 144h28v28h-28zM368 144h28v28h-28zM116 172h28v28h-28zM172 172h168v28h-168zM368 172h28v28h-28zM116 200h28v28h-28zM172 200h28v28h-28zM312 200h28v28h-28zM368 200h28v28h-28zM116 228h28v28h-28zM172 228h28v28h-28zM312 228h28v28h-28zM368 228h28v28h-28zM116 256h28v28h-28zM172 256h28v28h-28zM228 256h112v28h-112zM368 256h28v28h-28zM116 284h28v28h-28zM172 284h28v28h-28zM368 284h28v28h-28zM116 312h28v28h-28zM172 312h224v28h-224zM116 340h28v28h-28zM116 368h280v28h-280z"/>
-  <path fill="{{ icon_body }}" stroke="{{ icon_body }}" d="M60 88h392v28h-392zM60 116h56v28h-56zM396 116h56v28h-56zM60 144h56v28h-56zM144 144h224v28h-224zM396 144h56v28h-56zM60 172h56v28h-56zM144 172h28v28h-28zM340 172h28v28h-28zM396 172h56v28h-56zM60 200h56v28h-56zM144 200h28v28h-28zM200 200h112v28h-112zM340 200h28v28h-28zM396 200h56v28h-56zM60 228h56v28h-56zM144 228h28v28h-28zM200 228h112v28h-112zM340 228h28v28h-28zM396 228h56v28h-56zM60 256h56v28h-56zM144 256h28v28h-28zM200 256h28v28h-28zM340 256h28v28h-28zM396 256h56v28h-56zM60 284h56v28h-56zM144 284h28v28h-28zM200 284h168v28h-168zM396 284h56v28h-56zM60 312h56v28h-56zM144 312h28v28h-28zM396 312h56v28h-56zM60 340h56v28h-56zM144 340h308v28h-308zM60 368h56v28h-56zM396 368h56v28h-56zM60 396h392v28h-392z"/>
-  <path fill="{{ icon_edge }}" stroke="{{ icon_edge }}" d="M32 60h448v28h-448zM32 88h28v28h-28zM452 88h28v28h-28zM32 116h28v28h-28zM452 116h28v28h-28zM32 144h28v28h-28zM452 144h28v28h-28zM32 172h28v28h-28zM452 172h28v28h-28zM32 200h28v28h-28zM452 200h28v28h-28zM32 228h28v28h-28zM452 228h28v28h-28zM32 256h28v28h-28zM452 256h28v28h-28zM32 284h28v28h-28zM452 284h28v28h-28zM32 312h28v28h-28zM452 312h28v28h-28zM32 340h28v28h-28zM452 340h28v28h-28zM32 368h28v28h-28zM452 368h28v28h-28zM32 396h28v28h-28zM452 396h28v28h-28zM32 424h448v28h-448z"/>
+  <desc>Flea's nine-band spiral in pixels on a framed square tile in the theme's colors.</desc>
+  <!-- 15 by 15 pixels of 2 units: a frame, 2 of space, the 9 pixel mark. One unit is 1 px in the dock's 36 px slot. -->
+  <path fill="{{ icon_edge }}" d="M3 3H33V33H3Z"/>
+  <path fill="{{ icon_body }}" d="M5 5H31V31H5Z"/>
+  <g fill="{{ icon_main }}">
+    <path fill="{{ foreground }}" d="M27 27H9V9H27V23H13V13H23V19H17V17H21V15H15V21H25V11H11V25H27Z"/>
+  </g>
 </svg>

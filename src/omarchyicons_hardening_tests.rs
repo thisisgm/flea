@@ -1,3 +1,4 @@
+use super::templates::{inspect_regular_hash, TemplateHash};
 use super::*;
 use std::cell::RefCell;
 use std::io::Cursor;

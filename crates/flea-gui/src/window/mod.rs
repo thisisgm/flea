@@ -20,6 +20,7 @@ mod frame_style;
 pub(crate) mod glass;
 pub mod glass_tag;
 mod gpu_report;
+pub mod icon_sync;
 pub mod input;
 pub(crate) mod key_delivery;
 #[cfg(test)]

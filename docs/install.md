@@ -5,10 +5,10 @@ script (Arch, Debian, Fedora, openSUSE, Ubuntu, and other Linux distros), the Om
 Repository, `mise`, and the NixOS flake. Source builds also run on any Wayland or X11 Linux
 desktop.
 
-Per-user preferences live outside the package and are managed by two flags: `flea --default` makes
+Per-user preferences live outside the package and are managed by three flags: `flea --default` makes
 Flea your default file manager, puts it in front of other file managers for "Show in folder", and
-routes the desktop's file chooser to it; `flea --picker` switches the file chooser alone. Both are
-described below.
+routes the desktop's file chooser to it; `flea --picker` switches the file chooser alone; `flea --icons`
+switches the theme-matched Omarchy icons alone. All three are described below.
 
 ## Standalone Linux installer
 
@@ -369,8 +369,10 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
 6. **Omarchy themeable icons.** For each built-in set present under `$OMARCHY_PATH/icons/`
    (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (dock and launcher) and
    `com.thisisgm.flea-logo.svg.tpl` (floating titlebar, named by `X-Omarchy-Titlebar-Icon`) under
-   `~/.config/omarchy/icons/<set>/` and runs `omarchy-theme-set-icons`. Existing user-customized
-   templates are left untouched. The undo record is `$XDG_STATE_HOME/flea/default-icons.txt`.
+   `~/.config/omarchy/icons/<set>/` and runs `omarchy-theme-set-icons`. A template you customized, or
+   a plain `com.thisisgm.flea.svg` of your own, is left untouched and is never covered. A set for which
+   Omarchy ships its own Flea icon is left to Omarchy. The undo record is
+   `$XDG_STATE_HOME/flea/default-icons.txt`. See "Theme-matched icons" below for this step alone.
    This step skips if `omarchy-theme-set-icons` or the built-in icon sets are unavailable.
 
 7. **The file chooser.** Everything `flea --picker` does, described in the next section. Older
@@ -405,6 +407,27 @@ On a build with no Flea desktop entry installed the switch is grayed and asks yo
 package first, which is step 1's refusal said before you press it. It stores nothing in Flea's
 settings.
 
+### Theme-matched icons
+
+On Omarchy 4.6 the dock, launcher and titlebar icons follow the theme without any command. The first
+time a Flea window has drawn, Flea runs `flea --icons sync` in the background. That writes the icon
+templates from step 6 into your own `~/.config/omarchy/icons/` and changes nothing else: Flea does not
+become the default for anything. Later launches compare the files with the record and stop there. After
+an upgrade the same run refreshes a template you have not edited. It does nothing when
+`omarchy-theme-set-icons` is absent, when the icon set in use is `original` or one of your own, or
+when `XDG_STATE_HOME` points outside your home, and it does not bring back a template you deleted.
+
+```bash
+flea --icons
+flea --icons sync
+flea --icons off
+```
+
+`flea --icons` installs the templates now, including any you deleted. `flea --icons sync` is the
+background run by hand. `flea --icons off` removes the templates you have not edited and writes
+`$XDG_STATE_HOME/flea/default-icons.off`, so no later launch installs them again; `flea --default off`
+does the same. `flea --icons` or `flea --default` turns them back on.
+
 ### Undo
 
 ```bash
@@ -431,7 +454,8 @@ you put it. If you already unpinned Flea, undo clears the record and keeps your 
 If Flea installed Omarchy icon templates, undo removes only the templates whose contents still match
 the SHA-256 hashes recorded in `$XDG_STATE_HOME/flea/default-icons.txt`, prunes empty overlay
 folders, removes the record, and runs `omarchy-theme-set-icons` so Omarchy falls back to the
-packaged static icons. User-edited templates are left untouched.
+packaged static icons. User-edited templates are left untouched. The icons then stay off until you run
+`flea --icons` or `flea --default`.
 
 ### What `pacman -Rns flea` leaves behind
 
@@ -463,8 +487,9 @@ the next section:
   `flea --default off` before removing the package to restore the previous app.
 
 - The Omarchy icon templates under `~/.config/omarchy/icons/` and
-  `$XDG_STATE_HOME/flea/default-icons.txt`, if Flea installed them. Run `flea --default off` before
-  removing the package so Omarchy drops the rendered icons cleanly.
+  `$XDG_STATE_HOME/flea/default-icons.txt`. The first launch on Omarchy 4.6 installs them even if you
+  never ran `flea --default`. Run `flea --icons off` or `flea --default off` before removing the
+  package so Omarchy drops the rendered icons cleanly.
 
 The clean order is `flea --default off` before `sudo pacman -Rns flea`, after which there is nothing
 to do by hand. `flea --default off` leaves `~/.config/mimeapps.list` in place even when it was the
@@ -582,9 +607,9 @@ created. The package carries no `.INSTALL` scriptlet, so nothing is created outs
 pacman tracks, and the desktop and icon caches are re-indexed by Arch's own
 `update-desktop-database` and `gtk-update-icon-cache` hooks on both Install and Remove.
 
-Removal also runs Flea's own `flea.hook` before any file goes. It prints `flea --default off` and
-`flea --picker off`, because what those two commands undo lives in each user's home, where pacman
-never reaches. Run them before removal; once Flea is gone, the two "What `pacman -Rns flea`
+Removal also runs Flea's own `flea.hook` before any file goes. It prints `flea --default off`,
+`flea --icons off` and `flea --picker off`, because what those commands undo lives in each user's
+home, where pacman never reaches. Run them before removal; once Flea is gone, the two "What `pacman -Rns flea`
 leaves behind" sections above name each file to delete by hand. Moving from an AUR package to
 `flea` removes one package too, so the note appears then as well; its first line says it only
 matters when Flea is leaving for good.

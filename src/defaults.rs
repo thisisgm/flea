@@ -12,7 +12,7 @@ mod bus;
 #[path = "omarchydock.rs"]
 mod omarchydock;
 #[path = "omarchyicons.rs"]
-mod omarchyicons;
+pub(crate) mod omarchyicons;
 
 const MIMEAPPS_MAX: u64 = 1024 * 1024;
 

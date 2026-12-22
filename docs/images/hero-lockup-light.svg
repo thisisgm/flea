@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="202" height="48" viewBox="0 0 202 48" role="img" aria-label="Flea">
   <g transform="scale(2)">
-    <path d="M21 21H3V3h18v14H7V7h10v6h-6" fill="none" stroke="#4a7c2c" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path fill="#1f2328" d="M21 21H3V3H21V17H7V7H17V13H11V11H15V9H9V15H19V5H5V19H21Z"/>
   </g>
   <g transform="translate(66 2) scale(0.897959)" fill="#1f2328" shape-rendering="crispEdges">
     <rect x="0" y="0" width="9" height="9"/>

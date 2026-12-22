@@ -85,7 +85,7 @@ mod userfile;
 mod vulkan;
 
 use crate::backend::proto::error_line;
-use claims::{claim_both, claim_picker, release_both};
+use claims::{claim_both, claim_picker, icons, release_both};
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::exit;
@@ -242,6 +242,11 @@ fn main() {
     }
     if args.get(1).map(String::as_str) == Some("--youleftmeforstrata") {
         usage("--youleftmeforstrata takes nothing");
+    }
+
+    // flea --icons [sync|off]: the Omarchy dock and titlebar icons alone, see docs/install.md.
+    if args.get(1).map(String::as_str) == Some("--icons") {
+        exit(icons(&args[2..]));
     }
 
     // flea --picker [off]: the chooser routing, the other per-user step, see docs/install.md.

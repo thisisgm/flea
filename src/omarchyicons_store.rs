@@ -1,8 +1,7 @@
 // Low-level file safety, undo record persistence, locking and helper invocation for omarchyicons.
-use super::templates::{
-    change_owned, inspect_regular_hash, write_new, OwnedChange, Scratch, TemplateHash,
-};
-use super::{FILE_MODE, HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD, RECORD_MAX, SETS};
+use super::state::PENDING_MARK;
+use super::templates::{write_new, Scratch};
+use super::{FILE_MODE, HELPER, ICON_FILE, LOGO_FILE, MARK, RECORD_MAX, SETS};
 use crate::backend::locale::command;
 use crate::backend::regfile::open_if_regular_with_meta;
 use crate::error::io_message;
@@ -15,19 +14,6 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-pub(super) enum ClaimPlan {
-    Create(String, &'static [u8], String),
-    Update(String, &'static [u8], String, String),
-    Same(String, String),
-    KeepCustom,
-}
-
-pub(super) struct WrittenOp {
-    pub(super) path: PathBuf,
-    pub(super) written_hash: String,
-    pub(super) old_bytes: Option<Vec<u8>>,
-}
-
 pub(super) fn check_existing_dir(dir: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(dir) {
         Ok(meta) if meta.file_type().is_dir() => Ok(true),
@@ -37,74 +23,6 @@ pub(super) fn check_existing_dir(dir: &Path) -> Result<bool, String> {
     }
 }
 
-pub(super) fn ensure_real_dir(dir: &Path, created: &mut Vec<PathBuf>) -> Result<(), String> {
-    if check_existing_dir(dir)? {
-        return Ok(());
-    }
-    if let Some(parent) = dir.parent() {
-        fs::create_dir_all(parent).map_err(|e| icon_err(parent, "created", &e))?;
-    }
-    fs::create_dir(dir).map_err(|e| icon_err(dir, "created", &e))?;
-    created.push(dir.to_path_buf());
-    Ok(())
-}
-
-pub(super) fn apply_claim_writes(
-    user_root: &Path,
-    plans: Vec<ClaimPlan>,
-    next_record: &mut BTreeMap<String, String>,
-    created_dirs: &mut Vec<PathBuf>,
-    applied: &mut Vec<WrittenOp>,
-) -> Result<usize, String> {
-    let mut custom = 0;
-    for plan in plans {
-        match plan {
-            ClaimPlan::Create(rel, bytes, hash) => {
-                let path = user_root.join(&rel);
-                ensure_real_dir(user_root, created_dirs)?;
-                if let Some(parent) = path.parent() {
-                    ensure_real_dir(parent, created_dirs)?;
-                }
-                if write_new(&path, bytes)? {
-                    next_record.insert(rel, hash.clone());
-                    applied.push(WrittenOp {
-                        path,
-                        written_hash: hash,
-                        old_bytes: None,
-                    });
-                } else {
-                    custom += 1;
-                }
-            }
-            ClaimPlan::Update(rel, bytes, hash, expected) => {
-                let path = user_root.join(&rel);
-                if let OwnedChange::Applied(old_bytes) =
-                    change_owned(&path, &expected, Some(bytes))?
-                {
-                    next_record.insert(rel, hash.clone());
-                    applied.push(WrittenOp {
-                        path,
-                        written_hash: hash,
-                        old_bytes: Some(old_bytes),
-                    });
-                } else {
-                    custom += 1;
-                }
-            }
-            ClaimPlan::Same(rel, hash) => {
-                if matches!(inspect_regular_hash(&user_root.join(&rel))?, TemplateHash::Regular(actual) if actual == hash)
-                {
-                    next_record.insert(rel, hash);
-                } else {
-                    custom += 1;
-                }
-            }
-            ClaimPlan::KeepCustom => custom += 1,
-        }
-    }
-    Ok(custom)
-}
-
 pub(super) fn prune_empty_dirs(user_root: &Path, sets: &[&str]) {
     for set in sets {
         let _ = fs::remove_dir(user_root.join(set));
@@ -112,13 +30,34 @@ pub(super) fn prune_empty_dirs(user_root: &Path, sets: &[&str]) {
     let _ = fs::remove_dir(user_root);
 }
 
-pub(super) struct RecordPath {
+pub(super) struct StatePath {
     pub(super) anchored: PathBuf,
     pub(super) shown: PathBuf,
 }
 
 // Sample input: papercraft/com.thisisgm.flea.svg.tpl e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-pub(super) fn read_record(record: &RecordPath) -> Result<Option<BTreeMap<String, String>>, String> {
+pub(super) fn read_record(record: &StatePath) -> Result<Option<BTreeMap<String, String>>, String> {
+    match read_entries(record, MARK)? {
+        Some(entries) if entries.is_empty() => Err(format!(
+            "icons: {} contains no recorded templates",
+            record.shown.display()
+        )),
+        entries => Ok(entries),
+    }
+}
+
+// The templates a cut-off run announced; a marker Flea cannot read announces none, so it claims no file.
+pub(super) fn read_intent(pending: &StatePath) -> BTreeMap<String, String> {
+    read_entries(pending, PENDING_MARK)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+fn read_entries(
+    record: &StatePath,
+    mark: &str,
+) -> Result<Option<BTreeMap<String, String>>, String> {
     let shown = &record.shown;
     let invalid = |reason| format!("icons: {} {reason}", shown.display());
     match record.anchored.symlink_metadata() {
@@ -140,7 +79,7 @@ pub(super) fn read_record(record: &RecordPath) -> Result<Option<BTreeMap<String,
         return Err(invalid("is larger than the icon record size limit"));
     }
     let mut lines = text.split_terminator('\n');
-    if lines.next() != Some(MARK) {
+    if lines.next() != Some(mark) {
         return Err(invalid("was not written by flea --default"));
     }
     let mut map = BTreeMap::new();
@@ -155,18 +94,35 @@ pub(super) fn read_record(record: &RecordPath) -> Result<Option<BTreeMap<String,
             return Err(invalid("contains an invalid icon record entry"));
         }
     }
-    if map.is_empty() {
-        return Err(invalid("contains no recorded templates"));
-    }
     Ok(Some(map))
 }
 
 pub(super) fn store_record(
-    record: &RecordPath,
+    record: &StatePath,
     entries: &BTreeMap<String, String>,
     exists: bool,
 ) -> Result<(), String> {
-    let mut text = String::from(MARK);
+    if entries.is_empty() {
+        return record.clear();
+    }
+    store_entries(record, MARK, entries, exists)
+}
+
+pub(super) fn store_intent(
+    pending: &StatePath,
+    entries: &BTreeMap<String, String>,
+    exists: bool,
+) -> Result<(), String> {
+    store_entries(pending, PENDING_MARK, entries, exists)
+}
+
+fn store_entries(
+    record: &StatePath,
+    mark: &str,
+    entries: &BTreeMap<String, String>,
+    exists: bool,
+) -> Result<(), String> {
+    let mut text = String::from(mark);
     text.push('\n');
     for (rel, hash) in entries {
         text.push_str(rel);
@@ -196,47 +152,15 @@ pub(super) fn store_record(
     result.map_err(|e| icon_err(shown, "written", &e))
 }
 
-pub(super) fn rollback_claim(
-    applied: &[WrittenOp],
-    created_dirs: &[PathBuf],
-    record: &RecordPath,
-    previous: Option<&BTreeMap<String, String>>,
-) -> Result<(), String> {
-    let mut errs = Vec::new();
-    for op in applied.iter().rev() {
-        if let Err(e) = change_owned(&op.path, &op.written_hash, op.old_bytes.as_deref()) {
-            errs.push(e);
-        }
-    }
-    for dir in created_dirs.iter().rev() {
-        let _ = fs::remove_dir(dir);
-    }
-    let rec_restore = match previous {
-        Some(prev) => store_record(record, prev, record.anchored.symlink_metadata().is_ok()),
-        None => match fs::remove_file(&record.anchored) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(icon_err(&record.shown, "removed", &e)),
-        },
-    };
-    if let Err(e) = rec_restore {
-        errs.push(e);
-    }
-    if errs.is_empty() {
-        Ok(())
-    } else {
-        Err(errs.join("; "))
-    }
-}
-
 pub(super) fn rollback_release(removed: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     let mut errs = Vec::new();
     for (path, bytes) in removed.iter().rev() {
         if let Some(parent) = path.parent()
-            && let Err(e) = fs::create_dir_all(parent) {
-                errs.push(icon_err(parent, "created", &e));
-                continue;
-            }
+            && let Err(e) = fs::create_dir_all(parent)
+        {
+            errs.push(icon_err(parent, "created", &e));
+            continue;
+        }
         if let Err(e) = write_new(path, bytes) {
             errs.push(e);
         }
@@ -308,10 +232,10 @@ fn dir_fd_path(dir: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()))
 }
 
-pub(super) fn state_record(lock: &File, dir: &Path) -> RecordPath {
-    RecordPath {
-        anchored: dir_fd_path(lock).join(RECORD),
-        shown: dir.join(RECORD),
+pub(super) fn state_file(lock: &File, dir: &Path, name: &str) -> StatePath {
+    StatePath {
+        anchored: dir_fd_path(lock).join(name),
+        shown: dir.join(name),
     }
 }
 

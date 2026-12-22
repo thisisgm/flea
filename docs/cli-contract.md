@@ -35,6 +35,10 @@ public `flea` argv remain unchanged.
   builds perform no update and make no network requests.
 - `flea --update relaunch` starts the current managed standalone version in a
   detached process. The caller can close its old window after a successful handoff.
+- `flea --icons` installs the theme-matched Omarchy icons, `flea --icons sync` does what a
+  launch does (installs or refreshes them unless they are off), and `flea --icons off` removes them and
+  keeps them off. Each prints one line, starting with
+  `icons:`. Any other argument is a usage error and exits 2.
 
 ## Compatibility cases
 

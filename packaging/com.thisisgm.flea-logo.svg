@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
   <title>Flea</title>
-  <desc>Flea's spiral mark on its own, for the titlebar of a Flea window.</desc>
-  <path d="M21 21H3V3h18v14H7V7h10v6h-6" fill="none" stroke="#9ece6a" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/>
+  <desc>Flea's nine-band spiral on its own, in one neutral grey that reads on light and dark titlebars.</desc>
+  <path fill="#7c828c" d="M21 21H3V3H21V17H7V7H17V13H11V11H15V9H9V15H19V5H5V19H21Z"/>
 </svg>

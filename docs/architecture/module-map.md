@@ -47,6 +47,10 @@
 - `update.rs` `flea --update [check]`: the install kind, the source's answer, and Omarchy's updater, see "Updates".
 - `defaults.rs` claims or releases the OS-level default: the desktop-entry install check,
   the `inode/directory` MIME default via `xdg-mime`, and reporting each half, see "Modes".
+- `omarchyicons.rs` installs, syncs or removes the Omarchy icon templates for `flea --icons` and `flea --default`;
+  `omarchyicons_plan.rs` decides and applies each file, `omarchyicons_store.rs` holds the lock and the record, and
+  `omarchyicons_state.rs` the opt-out, the interrupted-run marker, the home check and the set in use, see "Modes".
+- `crates/flea-gui/src/window/icon_sync.rs` starts one detached `flea --icons sync` after the window's first presented frame.
 - `hyprkeys.rs` adds or removes the additive, markered block in Omarchy's
   `~/.config/hypr/bindings.lua` that binds the two file-manager chords to Flea, see "Modes".
 - `userfile.rs` resolves `$HOME`, `$XDG_CONFIG_HOME` and `$XDG_DATA_HOME`, walks the XDG data

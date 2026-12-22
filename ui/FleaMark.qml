@@ -13,8 +13,8 @@ Item {
     // The mark draws on the same 24 unit grid as every Glyph, scaled to the slot.
     readonly property real grid: 24
     readonly property real markScale: Math.min(root.width, root.height) / root.grid
-    // The path below sums to this along its centreline: 18+18+18+14+14+10+10+6+6.
-    readonly property real markUnits: 114
+    // The path below sums to this along its centreline: 16+16+16+12+12+8+8+4+4.
+    readonly property real markUnits: 96
     // A brand mark, not a cut glyph: the spiral keeps the brand's 2 and is exempt from Theme.strokeWidth on purpose.
     readonly property real brandStroke: 2
     // QML dash units are strokeWidth multiples, so the whole mark is this many dashes long.
@@ -54,7 +54,7 @@ Item {
             dashPattern: [root.markDashes, root.markDashes]
             // A whole mark of offset draws nothing; the animation walks that back to zero.
             dashOffset: root.markDashes
-            PathSvg { path: "M21 21H3V3h18v14H7V7h10v6h-6" }
+            PathSvg { path: "M20 20H4V4h16v12H8V8h8v4h-4" }
         }
     }
 

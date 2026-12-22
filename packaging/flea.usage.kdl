@@ -17,6 +17,11 @@ flag "--default [mode]" value_optional=#true help="Claim Flea as default file ma
     choices "off"
   }
 }
+flag "--icons [mode]" value_optional=#true help="Install Flea's themed Omarchy dock and titlebar icons, or pass optional 'sync' to refresh or 'off' to remove them" {
+  arg "[mode]" required=#false {
+    choices "sync" "off"
+  }
+}
 flag "--picker [mode]" value_optional=#true help="Claim Flea as xdg-desktop-portal file chooser, or pass optional 'off' to release" {
   arg "[mode]" required=#false {
     choices "off"

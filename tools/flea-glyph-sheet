@@ -23,12 +23,12 @@ PANEL = "#1a1b26"
 LINE = "#262b40"
 INK = "#c0caf5"
 DIM = "#565f89"
-BRAND = "#9ece6a"
+BRAND = "#e2e6ee"
 FONT = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 
 # The brand spiral is the header's mark and is deliberately not in PATHS: rows and menus never
 # draw it, so ui/Spinner.qml and ui/FleaMark.qml own it instead of the glyph table.
-SPIRAL = "M21 21H3V3h18v14H7V7h10v6h-6"
+SPIRAL = "M20 20H4V4h16v12H8V8h8v4h-4"
 
 # Tile field geometry, unchanged from the sheet this replaces.
 COLS = 8
