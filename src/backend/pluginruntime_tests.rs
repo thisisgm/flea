@@ -259,7 +259,13 @@ done
     ask(&env, &wire::request_line(3, "list", "", Vec::new()));
     assert!(!std::path::Path::new(&pid).exists());
     assert_eq!(run(), "B");
-    assert_eq!(running(&dir, "A.requests"), a_calls);
+    // The retired worker may read the best-effort cancel before its group is killed.
+    let a_after = running(&dir, "A.requests");
+    let a_after: Vec<_> = a_after
+        .lines()
+        .filter(|line| *line != r#"{"op":"cancel"}"#)
+        .collect();
+    assert_eq!(a_after, [a_calls.as_str()]);
     assert_eq!(running(&dir, "B.requests").lines().count(), 1);
     super::pluginruntime::stop(&env, id);
 }
