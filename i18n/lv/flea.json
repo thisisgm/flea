@@ -1025,6 +1025,7 @@
   "keys.action.filter": "Filtrēt",
   "keys.action.focusNext": "Nākamā zona",
   "keys.action.focusPreview": "Fokusēt priekšskatījumu",
+  "keys.action.swapPanes": "Samainīt paneļus",
   "keys.action.focusPrevious": "Iepriekšējā zona",
   "keys.action.historyBack": "Atpakaļ",
   "keys.action.historyForward": "Uz priekšu",

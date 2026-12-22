@@ -1043,6 +1043,7 @@
   "keys.action.filter": "Filtrovať",
   "keys.action.focusNext": "Ďalšia oblasť",
   "keys.action.focusPreview": "Zamerať náhľad",
+  "keys.action.swapPanes": "Vymeniť panely",
   "keys.action.focusPrevious": "Predchádzajúca oblasť",
   "keys.action.historyBack": "Späť",
   "keys.action.historyForward": "Dopredu",

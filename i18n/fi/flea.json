@@ -976,6 +976,7 @@
   "keys.action.filter": "Suodata",
   "keys.action.focusNext": "Seuraava alue",
   "keys.action.focusPreview": "Kohdista esikatseluun",
+  "keys.action.swapPanes": "Vaihda paneelit",
   "keys.action.focusPrevious": "Edellinen alue",
   "keys.action.historyBack": "Takaisin",
   "keys.action.historyForward": "Eteenpäin",

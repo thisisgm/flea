@@ -54,6 +54,8 @@ The picker drops any reply whose `pickerGen` is not its current generation: a su
 remote scan can finish without answering, so counting outstanding replies cannot identify
 the current list. Replies without the field, such as `window` rows, are handled as before.
 Requests without `pickerGen` retain their existing reply format.
+The main window sends the same field on its lists of `/` and on `listpaths`, which answers
+over `/` too, and drops a reply to any request but its newest.
 
 `{"c":"list","path":"<string>","first":<uint>,"hidden":<bool>}`
 

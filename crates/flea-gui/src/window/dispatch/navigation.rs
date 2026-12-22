@@ -26,6 +26,10 @@ pub(super) fn run(
         shell.reload_folder(side, window, cx);
         return true;
     }
+    if event.action == "swapPanes" {
+        shell.swap_panes(window, cx);
+        return true;
+    }
     // Focus.js pageForward: a symlink drawn as a folder browses in like one.
     let folder = host
         .pane

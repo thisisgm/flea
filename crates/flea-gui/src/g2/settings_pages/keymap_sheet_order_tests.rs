@@ -34,6 +34,7 @@ const MOVE: &[&str] = &[
     "tab|Next area",
     "shift-tab|Previous area",
     "ctrl-tab|Focus the preview",
+    "shift-f3|Swap panes",
     "t|New tab",
     "ctrl-enter|Open in new tab",
     "w / ctrl-w|Close tab",

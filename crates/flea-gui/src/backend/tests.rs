@@ -353,3 +353,20 @@ fn atomicity_backend_drop_releases_a_full_reply_channel_with_a_live_receiver() {
     assert!(replies.is_closed());
     assert_eq!(replies.len(), super::start::REPLY_CHANNEL_CAP);
 }
+
+#[test]
+fn a_numbered_answer_keeps_the_request_it_names() {
+    for line in [
+        r#"{"t":"listed","path":"/","n":1,"pickerGen":3}"#,
+        r#"{"t":"rows","start":0,"listing":2,"rows":[{"n":"a","d":false,"s":0,"m":0,"p":33188,"i":"file"}],"pickerGen":3}"#,
+        r#"{"t":"error","where":"scan","path":"/","msg":"denied","pickerGen":3}"#,
+    ] {
+        let event = transport::parse(line).unwrap();
+        assert!(
+            matches!(event, Event::Numbered { request: 3, .. }),
+            "{line}"
+        );
+    }
+    let nested = r#"{"t":"rows","start":0,"listing":2,"rows":[{"n":"a","pickerGen":3,"d":false,"s":0,"m":0,"p":33188,"i":"file"}]}"#;
+    assert!(matches!(transport::parse(nested), Ok(Event::Reply(_))));
+}

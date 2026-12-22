@@ -1025,6 +1025,7 @@
   "keys.action.filter": "Filtrer",
   "keys.action.focusNext": "Zone suivante",
   "keys.action.focusPreview": "Activer l’aperçu",
+  "keys.action.swapPanes": "Permuter les volets",
   "keys.action.focusPrevious": "Zone précédente",
   "keys.action.historyBack": "Précédent",
   "keys.action.historyForward": "Suivant",

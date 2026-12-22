@@ -117,6 +117,8 @@ pub struct ReplyEnvelope<'a> {
     pub writable: bool,
     /// The root `"changed"` field when present as a valid `usize`.
     pub changed: Option<usize>,
+    /// The root `"pickerGen"` field: the number of the listing request this line answers.
+    pub request: Option<usize>,
     /// Device and inode from the directory handle that produced a folder listing.
     pub folder_identity: Option<(u64, u64)>,
 }

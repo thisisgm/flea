@@ -1025,6 +1025,7 @@
   "keys.action.filter": "Filtrează",
   "keys.action.focusNext": "Zona următoare",
   "keys.action.focusPreview": "Focalizare previzualiz.",
+  "keys.action.swapPanes": "Schimbă panourile",
   "keys.action.focusPrevious": "Zona precedentă",
   "keys.action.historyBack": "Înapoi",
   "keys.action.historyForward": "Înainte",

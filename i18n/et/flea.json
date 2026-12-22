@@ -2343,6 +2343,7 @@
   "keys.action.focusNext": "Järgmine ala",
   "keys.action.focusPrevious": "Eelmine ala",
   "keys.action.focusPreview": "Vii fookus eelvaatele",
+  "keys.action.swapPanes": "Vaheta paanid",
   "keys.action.tabNew": "Uus vahekaart",
   "keys.action.openTab": "Ava uuel vahekaardil",
   "keys.action.tabClose": "Sulge vahekaart",

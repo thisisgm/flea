@@ -30,6 +30,7 @@ pub fn swallows(busy: bool, action: &str) -> bool {
                 | "historyBack"
                 | "historyForward"
                 | "goHome"
+                | "swapPanes"
                 | "escape"
                 | "viewList"
                 | "viewColumns"

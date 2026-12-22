@@ -2577,6 +2577,7 @@
   "keys.action.focusNext": "Next area",
   "keys.action.focusPrevious": "Previous area",
   "keys.action.focusPreview": "Focus the preview",
+  "keys.action.swapPanes": "Swap panes",
   "keys.action.tabNew": "New tab",
   "keys.action.openTab": "Open in new tab",
   "keys.action.tabClose": "Close tab",

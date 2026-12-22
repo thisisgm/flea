@@ -1092,6 +1092,7 @@
   "keys.action.filter": "Filter",
   "keys.action.focusNext": "Naslednje območje",
   "keys.action.focusPreview": "Fokus na predogled",
+  "keys.action.swapPanes": "Zamenjaj podokni",
   "keys.action.focusPrevious": "Prejšnje območje",
   "keys.action.historyBack": "Nazaj",
   "keys.action.historyForward": "Naprej",

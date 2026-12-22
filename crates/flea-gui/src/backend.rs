@@ -49,6 +49,11 @@ pub enum Event {
         reply: Reply,
         identity: (u64, u64),
     },
+    /// The answer to a numbered listing request, which only the pane's newest request may take.
+    Numbered {
+        request: usize,
+        event: Box<Event>,
+    },
     Session {
         generation: usize,
         reply: Reply,
@@ -75,6 +80,18 @@ pub enum Event {
     Peeked(flea::jsondoc::Json),
     TrashLine(String),
     Producer(String),
+}
+
+impl Event {
+    fn numbered(self, request: Option<usize>) -> Self {
+        match request {
+            Some(request) => Self::Numbered {
+                request,
+                event: Box::new(self),
+            },
+            None => self,
+        }
+    }
 }
 
 // Both locate forms: the single path with its index, and the batch with its id and matches.

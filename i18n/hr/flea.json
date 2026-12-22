@@ -1025,6 +1025,7 @@
   "keys.action.filter": "Filtar",
   "keys.action.focusNext": "Sljedeće područje",
   "keys.action.focusPreview": "Fokusiraj pretpregled",
+  "keys.action.swapPanes": "Zamijeni okna",
   "keys.action.focusPrevious": "Prethodno područje",
   "keys.action.historyBack": "Natrag",
   "keys.action.historyForward": "Naprijed",

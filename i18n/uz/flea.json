@@ -993,6 +993,7 @@
   "keys.action.filter": "Filtr",
   "keys.action.focusNext": "Keyingi soha",
   "keys.action.focusPreview": "Koʻrishga fokuslash",
+  "keys.action.swapPanes": "Panellarni almashtirish",
   "keys.action.focusPrevious": "Oldingi soha",
   "keys.action.historyBack": "Orqaga",
   "keys.action.historyForward": "Oldinga",

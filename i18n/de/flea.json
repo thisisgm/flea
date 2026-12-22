@@ -2343,6 +2343,7 @@
   "keys.action.focusNext": "Nächster Bereich",
   "keys.action.focusPrevious": "Vorheriger Bereich",
   "keys.action.focusPreview": "Vorschau fokussieren",
+  "keys.action.swapPanes": "Bereiche tauschen",
   "keys.action.tabNew": "Neuer Tab",
   "keys.action.openTab": "In neuem Tab öffnen",
   "keys.action.tabClose": "Tab schließen",

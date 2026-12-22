@@ -310,7 +310,12 @@ impl<'a> Worker<'a> {
                 .record(folder, writable);
         }
         if let Some(changed) = parsed.reload_changed {
-            let _ = self.output.send_blocking(Event::ReloadChanged(changed));
+            let request = match &parsed.event {
+                Event::Numbered { request, .. } => Some(*request),
+                _ => None,
+            };
+            let changed = Event::ReloadChanged(changed).numbered(request);
+            let _ = self.output.send_blocking(changed);
         }
         let _ = self.output.send_blocking(parsed.event);
     }

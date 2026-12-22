@@ -129,6 +129,7 @@ fn the_pa_query_lists_the_dead_key_board_in_its_order() {
         [
             "ctrl-4 / f3|Dual pane",
             "alt-p|Preview pane",
+            "shift-f3|Swap panes",
             "F|Page preview forward",
             "B|Page preview back",
             "ctrl-shift-c|Copy path",

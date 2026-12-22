@@ -976,6 +976,7 @@
   "keys.action.filter": "Filter",
   "keys.action.focusNext": "Neste område",
   "keys.action.focusPreview": "Fokuser forhåndsvisning",
+  "keys.action.swapPanes": "Bytt om ruter",
   "keys.action.focusPrevious": "Forrige område",
   "keys.action.historyBack": "Tilbake",
   "keys.action.historyForward": "Fremover",

@@ -2207,6 +2207,7 @@
   "keys.action.focusNext": "下一个区域",
   "keys.action.focusPrevious": "上一个区域",
   "keys.action.focusPreview": "聚焦预览",
+  "keys.action.swapPanes": "交换窗格",
   "keys.action.tabNew": "新建标签页",
   "keys.action.openTab": "在新标签页中打开",
   "keys.action.tabClose": "关闭标签页",

@@ -1091,6 +1091,7 @@
   "keys.action.filter": "Фільтр",
   "keys.action.focusNext": "Наступна область",
   "keys.action.focusPreview": "Фокус на перегляд",
+  "keys.action.swapPanes": "Поміняти панелі",
   "keys.action.focusPrevious": "Попередня область",
   "keys.action.historyBack": "Назад",
   "keys.action.historyForward": "Уперед",

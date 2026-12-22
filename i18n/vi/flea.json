@@ -944,6 +944,7 @@
   "keys.action.filter": "Lọc",
   "keys.action.focusNext": "Vùng tiếp theo",
   "keys.action.focusPreview": "Chọn bản xem trước",
+  "keys.action.swapPanes": "Hoán đổi hai ngăn",
   "keys.action.focusPrevious": "Vùng trước",
   "keys.action.historyBack": "Quay lại",
   "keys.action.historyForward": "Tiến tới",

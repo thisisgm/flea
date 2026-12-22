@@ -976,6 +976,7 @@
   "keys.action.filter": "Φίλτρο",
   "keys.action.focusNext": "Επόμενη περιοχή",
   "keys.action.focusPreview": "Εστίαση στην προεπισκ.",
+  "keys.action.swapPanes": "Εναλλαγή τμημάτων",
   "keys.action.focusPrevious": "Προηγούμενη περιοχή",
   "keys.action.historyBack": "Πίσω",
   "keys.action.historyForward": "Μπροστά",

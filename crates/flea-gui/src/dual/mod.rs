@@ -44,6 +44,10 @@ mod retire_keep_tests;
 #[cfg(test)]
 mod retire_tests;
 
+mod swap;
+#[cfg(test)]
+mod swap_tests;
+
 #[cfg(test)]
 mod review_tests;
 

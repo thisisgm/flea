@@ -4,6 +4,9 @@ use super::test_shell::{asked_on, land, land_on, open_with};
 use crate::{state::Shell, window::u07_tests::read};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
+#[path = "dual_swap_tests.rs"]
+mod swap;
+
 // The sweep's key.dual rows: a Dual launch selecting notes.txt, both panes listed.
 fn dual(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
     let (shell, cx) = open_with(

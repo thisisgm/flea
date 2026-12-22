@@ -2447,6 +2447,7 @@
   "keys.action.focusNext": "Área seguinte",
   "keys.action.focusPrevious": "Área anterior",
   "keys.action.focusPreview": "Focar pré-visualização",
+  "keys.action.swapPanes": "Trocar painéis",
   "keys.action.tabNew": "Novo separador",
   "keys.action.openTab": "Abrir em novo separador",
   "keys.action.tabClose": "Fechar separador",

@@ -994,6 +994,7 @@
   "keys.action.filter": "Filtrera",
   "keys.action.focusNext": "Nästa område",
   "keys.action.focusPreview": "Fokusera förhandsvisn.",
+  "keys.action.swapPanes": "Byt plats på paneler",
   "keys.action.focusPrevious": "Föregående område",
   "keys.action.historyBack": "Tillbaka",
   "keys.action.historyForward": "Framåt",

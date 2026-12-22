@@ -37,6 +37,8 @@ pub struct Listing {
     pub group_by_kind: bool,
     pub hidden_last: bool,
     pub select: Option<String>,
+    /// Recent lists over "/" too, so a list there carries the pane's request number and a late answer names its own.
+    pub request: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -281,6 +283,7 @@ impl Navigator {
                         .filter(|anchor| anchor.path == path)
                         .and_then(Anchor::target)
                 }),
+            request: None,
         }
     }
 
@@ -341,7 +344,8 @@ impl Navigator {
         self.relisting = relisting;
         self.restore = restore;
         self.pending_sort = None;
-        let listing = self.listing(pane, path, want_changed);
+        let mut listing = self.listing(pane, path, want_changed);
+        listing.request = (path == "/").then_some(pane.list_requests);
         self.emit(Command::List(listing));
         Ok(true)
     }
