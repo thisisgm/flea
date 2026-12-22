@@ -5,6 +5,9 @@ use std::cmp::Ordering;
 use std::path::Path;
 use std::time::Instant;
 
+#[path = "sortkeys.rs"]
+pub(in crate::backend) mod sortkeys;
+
 #[derive(Clone, Copy, Debug)]
 pub enum SortBy {
     Name,
@@ -154,6 +157,33 @@ pub fn cmp_extension(a: &str, b: &str) -> Ordering {
 
 pub fn sort_by_name(l: &mut Listing, desc: bool, hidden_last: bool) -> f64 {
     let t = Instant::now();
+    if l.len() < sortkeys::KEYED_ROWS {
+        sort_compared(l, desc, hidden_last);
+    } else {
+        let bytes = |row: usize| l.name(row).as_bytes();
+        let shared = sortkeys::shared_prefix((0..l.len()).map(bytes));
+        let order = sortkeys::order(
+            l.len(),
+            |row| {
+                let rank = sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
+                sortkeys::name_key(&bytes(row)[shared..], rank, desc)
+            },
+            |a, b| directed(name_order(bytes(a), bytes(b)), desc),
+        );
+        l.spans = order.iter().map(|&row| l.spans[row as usize]).collect();
+    }
+    t.elapsed().as_secs_f64() * 1000.0
+}
+
+pub(in crate::backend) fn directed(order: Ordering, desc: bool) -> Ordering {
+    if desc {
+        order.reverse()
+    } else {
+        order
+    }
+}
+
+fn sort_compared(l: &mut Listing, desc: bool, hidden_last: bool) {
     // Take the buffer out so the comparator can borrow it while spans are moved.
     let names = std::mem::take(&mut l.names);
     let compare = |a: &Span, b: &Span| {
@@ -185,7 +215,6 @@ pub fn sort_by_name(l: &mut Listing, desc: bool, hidden_last: bool) -> f64 {
     // Stable: GIO lossy names can tie, and btrfs's few ascending runs make sort_by faster (2.09 vs 14.50 ms at 100k).
     l.spans.sort_by(compare);
     l.names = names;
-    t.elapsed().as_secs_f64() * 1000.0
 }
 
 #[cfg(test)]

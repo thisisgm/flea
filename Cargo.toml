@@ -25,6 +25,8 @@ path = "src/lib.rs"
 [dependencies]
 # Seeded per process and per table; already in the lock through hashbrown, so no new crate version.
 foldhash = "0.2.0"
+# Finds a filter's first letter in vector registers; already in the lock through regex.
+memchr = "2.8.3"
 regex = "1.13.1"
 regex-syntax = "0.8.11"
 sha2 = "0.10"

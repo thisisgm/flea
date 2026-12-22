@@ -1,27 +1,27 @@
 //! Filter040, the name filter: its matcher and the listing-row and view-position spaces it joins (only `at` and `view_of` convert), shared by the window, the picker and the TUI.
+mod counted;
 pub mod matcher;
 pub mod narrow;
-mod counted;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_cursor;
-#[cfg(test)]
-mod tests_matcher;
+mod tests_bound;
 #[cfg(test)]
 mod tests_cost;
 #[cfg(test)]
-mod tests_bound;
+mod tests_cursor;
 #[cfg(test)]
 mod tests_fixture;
 #[cfg(test)]
+mod tests_matcher;
+#[cfg(test)]
 mod tests_same;
 
-pub use matcher::{Close, Matcher, Run};
-pub use narrow::{fuzzy_score, longest_run, narrow, runs_of, Narrowed};
+use counted::{pass, recorded, steps, Name};
 #[cfg(test)]
 use counted::{PASSES, RECORDED, STEPS};
-use counted::{pass, recorded, steps, Name};
+pub use matcher::{Close, Matcher, Run};
+pub use narrow::{fuzzy_score, longest_run, narrow, runs_of, Narrowed};
 
 /// The rows of one match list as a bitset, built once per answer so each test of a row is one step.
 struct Members(Vec<u64>);
@@ -44,7 +44,9 @@ impl Members {
 
     fn has(&self, row: usize) -> bool {
         steps(1);
-        self.0.get(row / 64).is_some_and(|word| word & (1 << (row % 64)) != 0)
+        self.0
+            .get(row / 64)
+            .is_some_and(|word| word & (1 << (row % 64)) != 0)
     }
 }
 
@@ -60,7 +62,11 @@ pub fn at(list: Option<&[usize]>, view: usize) -> Option<usize> {
 pub fn view_of(list: Option<&[usize]>, row: usize) -> Option<usize> {
     match list {
         None => Some(row),
-        Some(list) => list.iter().position(|&shown| shown == row),
+        // Exact rows ascend, so a drawn row is found by halving; ranked close rows and a hidden row take the walk.
+        Some(list) => list
+            .binary_search(&row)
+            .ok()
+            .or_else(|| list.iter().position(|&shown| shown == row)),
     }
 }
 
@@ -72,7 +78,8 @@ pub fn shown_total(list: Option<&[usize]>, total: usize) -> usize {
 /// The rows drawn between two view positions, inclusive either way round and in drawn order, never a row the filter hid.
 pub fn between(list: &[usize], a: usize, b: usize) -> Vec<usize> {
     let (lo, hi) = (a.min(b), a.max(b));
-    list.get(lo..=hi.min(list.len().saturating_sub(1))).map_or_else(Vec::new, <[usize]>::to_vec)
+    list.get(lo..=hi.min(list.len().saturating_sub(1)))
+        .map_or_else(Vec::new, <[usize]>::to_vec)
 }
 
 /// A request cut back to the rows still drawn, since a filtered viewport covers a set and not a run.
@@ -81,13 +88,22 @@ pub fn keep(asked: &[usize], list: Option<&[usize]>) -> Vec<usize> {
         None => asked.to_vec(),
         Some(list) => {
             let drawn = Members::of(list);
-            asked.iter().copied().filter(|&row| drawn.has(row)).collect()
+            asked
+                .iter()
+                .copied()
+                .filter(|&row| drawn.has(row))
+                .collect()
         }
     }
 }
 
 /// A thumbnail plan cut to drawn rows, dropping every pending row the filter hides that is not already being dropped.
-pub fn cut(ask: &[usize], drop: &[usize], list: Option<&[usize]>, pending: &[usize]) -> (Vec<usize>, Vec<usize>) {
+pub fn cut(
+    ask: &[usize],
+    drop: &[usize],
+    list: Option<&[usize]>,
+    pending: &[usize],
+) -> (Vec<usize>, Vec<usize>) {
     let mut dropped = drop.to_vec();
     if let Some(list) = list {
         let (drawn, mut dropping) = (Members::of(list), Members::of(drop));
@@ -103,7 +119,9 @@ pub fn cut(ask: &[usize], drop: &[usize], list: Option<&[usize]>, pending: &[usi
 
 /// The listing rows a view range covers, for planners that take a first and a last; None when the view draws nothing.
 pub fn span(list: Option<&[usize]>, first: usize, last: usize) -> Option<(usize, usize)> {
-    let Some(list) = list else { return Some((first, last)) };
+    let Some(list) = list else {
+        return Some((first, last));
+    };
     if list.is_empty() {
         return None;
     }
@@ -155,14 +173,18 @@ pub fn targets(
 pub fn pruned(selected: &[usize], list: Option<&[usize]>) -> Vec<usize> {
     list.map_or_else(Vec::new, |list| {
         let drawn = Members::of(list);
-        selected.iter().copied().filter(|&row| !drawn.has(row)).collect()
+        selected
+            .iter()
+            .copied()
+            .filter(|&row| !drawn.has(row))
+            .collect()
     })
 }
 
 /// Where a cursor goes when the list changes: kept while drawn, else onto the first row left standing.
 pub fn cursor_after(list: Option<&[usize]>, cursor: usize) -> Option<usize> {
     match list {
-        Some(list) if !list.is_empty() && !list.contains(&cursor) => Some(list[0]),
+        Some(list) if !list.is_empty() && view_of(Some(list), cursor).is_none() => Some(list[0]),
         _ => None,
     }
 }
@@ -178,7 +200,12 @@ pub fn cursor_at_view(list: Option<&[usize]>, total: usize, view: isize) -> Opti
 }
 
 /// One step through the drawn rows, which is not one step through the listing.
-pub fn step(list: Option<&[usize]>, total: usize, cursor: usize, delta: isize) -> Option<(usize, usize)> {
+pub fn step(
+    list: Option<&[usize]>,
+    total: usize,
+    cursor: usize,
+    delta: isize,
+) -> Option<(usize, usize)> {
     let from = view_of(list, cursor).map_or(-1, |view| view as isize);
     cursor_at_view(list, total, from + delta)
 }
@@ -229,7 +256,12 @@ pub struct Counts {
 
 impl Counts {
     pub fn of(narrowed: &Narrowed, tested: usize, scope: Scope) -> Self {
-        Self { shown: narrowed.exact.len(), tested, close: narrowed.close.len(), scope }
+        Self {
+            shown: narrowed.exact.len(),
+            tested,
+            close: narrowed.close.len(),
+            scope,
+        }
     }
 
     /// Nothing exact and nothing close: the pane shows the no-match state with the query as typed.

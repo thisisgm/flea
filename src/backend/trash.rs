@@ -1,8 +1,9 @@
 // gio trash is the freedesktop trash this box already shares with every GTK app; nothing about the spec is written here, only an argv and a result.
-use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::os::unix::process::ExitStatusExt;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 
 // gio trash --list prints one entry per line as "<uri>\t<original path>".
 const LIST_SEP: char = '\t';
@@ -12,7 +13,12 @@ pub(crate) const TRASH_KILL_AFTER: &str = "1s";
 
 // The bound every gio call runs under, shared with trashbrowse so the two never drift.
 pub(crate) fn gio_prefix() -> [String; 4] {
-    ["timeout".to_string(), format!("--kill-after={TRASH_KILL_AFTER}"), TRASH_TIMEOUT.to_string(), "gio".to_string()]
+    [
+        "timeout".to_string(),
+        format!("--kill-after={TRASH_KILL_AFTER}"),
+        TRASH_TIMEOUT.to_string(),
+        "gio".to_string(),
+    ]
 }
 
 // What a successful trash recorded, which is the only thing that can reverse it.
@@ -29,7 +35,12 @@ pub struct Entry {
 impl Entry {
     // A settle the list never answered keeps the path and the time, so undo resolves it then.
     pub fn unresolved(original: PathBuf, before: Vec<String>, trashed_at: String) -> Entry {
-        Entry { original, uri: String::new(), before, trashed_at }
+        Entry {
+            original,
+            uri: String::new(),
+            before,
+            trashed_at,
+        }
     }
 }
 
@@ -74,10 +85,23 @@ pub(crate) fn failure_reason(output: &Option<std::process::Output>, moved: bool)
         None if moved => "the Trash could not be reached, so the rest were not moved".to_string(),
         None => "the Trash could not be reached, so nothing was moved".to_string(),
         // timeout kills its own group on the kill-after, so a gio that outlived the first signal ends the wait as signal 9, with no exit code.
-        Some(o) if matches!(o.status.code(), Some(124 | 137)) || o.status.signal() == Some(9) => "The Trash took too long to answer".to_string(),
+        Some(o) if matches!(o.status.code(), Some(124 | 137)) || o.status.signal() == Some(9) => {
+            "The Trash took too long to answer".to_string()
+        }
         Some(o) => {
-            let line = String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("").trim().to_string();
-            if !line.is_empty() { line } else if moved { "the rest could not be moved to the Trash".to_string() } else { "the items could not be moved to the Trash".to_string() }
+            let line = String::from_utf8_lossy(&o.stderr)
+                .lines()
+                .last()
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !line.is_empty() {
+                line
+            } else if moved {
+                "the rest could not be moved to the Trash".to_string()
+            } else {
+                "the items could not be moved to the Trash".to_string()
+            }
         }
     }
 }
@@ -92,9 +116,15 @@ fn parse_list(stdout: &str) -> Vec<Entry> {
             _ => continue,
         };
         if let Some(original) = parts.next()
-            && !original.is_empty() {
-                out.push(Entry { original: PathBuf::from(original), uri: uri.to_string(), before: Vec::new(), trashed_at: String::new() });
-            }
+            && !original.is_empty()
+        {
+            out.push(Entry {
+                original: PathBuf::from(original),
+                uri: uri.to_string(),
+                before: Vec::new(),
+                trashed_at: String::new(),
+            });
+        }
     }
     out
 }
@@ -127,16 +157,26 @@ pub fn list() -> Option<Vec<Entry>> {
 pub fn trash(paths: &[PathBuf]) -> (Vec<Entry>, usize, String) {
     match trash_checked(paths, None) {
         Ok(result) => result,
-        Err(error) => { eprintln!("flea: {}", error); (Vec::new(), paths.len(), error) }
+        Err(error) => {
+            eprintln!("flea: {}", error);
+            (Vec::new(), paths.len(), error)
+        }
     }
 }
 
-pub(crate) fn trash_checked(paths: &[PathBuf], selection: Option<&[super::menu_actions::Selected]>) -> Result<(Vec<Entry>, usize, String), String> {
+pub(crate) fn trash_checked(
+    paths: &[PathBuf],
+    selection: Option<&[super::menu_actions::Selected]>,
+) -> Result<(Vec<Entry>, usize, String), String> {
     trash_announcing(paths, selection, &mut |_, _, _| {})
 }
 
 // announce(moved, failed, reason) fires once gio has returned and the disk shows the outcome, before the settle list that only names the journal's URIs.
-pub(crate) fn trash_announcing(paths: &[PathBuf], selection: Option<&[super::menu_actions::Selected]>, announce: &mut dyn FnMut(&[PathBuf], usize, &str)) -> Result<(Vec<Entry>, usize, String), String> {
+pub(crate) fn trash_announcing(
+    paths: &[PathBuf],
+    selection: Option<&[super::menu_actions::Selected]>,
+    announce: &mut dyn FnMut(&[PathBuf], usize, &str),
+) -> Result<(Vec<Entry>, usize, String), String> {
     // A leading empty path is a drag that left this window. The receiver may already have moved
     // the file and still accepted a move; a path that is gone is then nothing left to delete.
     let (quiet_gone, paths) = match paths.first() {
@@ -152,8 +192,16 @@ pub(crate) fn trash_announcing(paths: &[PathBuf], selection: Option<&[super::men
     let (present, missing): (Vec<&PathBuf>, Vec<&PathBuf>) =
         paths.iter().partition(|p| p.symlink_metadata().is_ok());
     if present.is_empty() {
-        let reason = if quiet_gone || missing.is_empty() { String::new() } else { "those items are already gone".to_string() };
-        return Ok((Vec::new(), if quiet_gone { 0 } else { missing.len() }, reason));
+        let reason = if quiet_gone || missing.is_empty() {
+            String::new()
+        } else {
+            "those items are already gone".to_string()
+        };
+        return Ok((
+            Vec::new(),
+            if quiet_gone { 0 } else { missing.len() },
+            reason,
+        ));
     }
     // Home renames win; subvolume and bind mounts gio refuses use their own topdir Trash.
     let mut topdir = super::topdirtrash::Batch::read();
@@ -182,8 +230,17 @@ pub(crate) fn trash_announcing(paths: &[PathBuf], selection: Option<&[super::men
     }
     // A batch renamed whole already shows its outcome on disk, so its line goes before the folder syncs, as gio's goes before its settle list.
     if rest.is_empty() {
-        let moved: Vec<PathBuf> = present.iter().zip(&entries).filter(|(_, entry)| entry.is_some()).map(|(path, _)| path.to_path_buf()).collect();
-        announce(&moved, failed, &trash_reason(failed, false, 0, &None, !moved.is_empty()));
+        let moved: Vec<PathBuf> = present
+            .iter()
+            .zip(&entries)
+            .filter(|(_, entry)| entry.is_some())
+            .map(|(path, _)| path.to_path_buf())
+            .collect();
+        announce(
+            &moved,
+            failed,
+            &trash_reason(failed, false, 0, &None, !moved.is_empty()),
+        );
     }
     super::hometrash::sync_folders(&mut unsynced);
     let mut output: Option<std::process::Output> = None;
@@ -210,38 +267,72 @@ pub(crate) fn trash_announcing(paths: &[PathBuf], selection: Option<&[super::men
             }
         }
         // The disk answers whether each path went, so the outcome is known before the settle list is read.
-        let gone: Vec<bool> = rest.iter().map(|&i| present[i].symlink_metadata().is_err()).collect();
+        let gone: Vec<bool> = rest
+            .iter()
+            .map(|&i| present[i].symlink_metadata().is_err())
+            .collect();
         still_here = gone.iter().filter(|g| !**g).count();
         failed += still_here;
         let gio_failed = !matches!(&output, Some(o) if o.status.success());
-        let moved: Vec<PathBuf> = entries.iter().enumerate().filter(|(_, entry)| entry.is_some()).map(|(i, _)| present[i].to_path_buf()).chain(rest.iter().zip(&gone).filter(|(_, gone)| **gone).map(|(&i, _)| present[i].to_path_buf())).collect();
+        let moved: Vec<PathBuf> = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.is_some())
+            .map(|(i, _)| present[i].to_path_buf())
+            .chain(
+                rest.iter()
+                    .zip(&gone)
+                    .filter(|(_, gone)| **gone)
+                    .map(|(&i, _)| present[i].to_path_buf()),
+            )
+            .collect();
         let reason = trash_reason(failed, gio_failed, still_here, &output, !moved.is_empty());
         announce(&moved, failed, &reason);
         let after = list();
+        let listed = before
+            .as_ref()
+            .zip(after.as_ref())
+            .map(|(b, a)| NewEntries::between(b, a));
         for (pos, i) in rest.into_iter().enumerate() {
             if !gone[pos] {
                 continue;
             }
             let p = present[i];
-            entries[i] = Some(match before.as_ref().zip(after.as_ref()).and_then(|(b, a)| newest_entry_for(b, a, p)) {
-                Some(e) => e,
-                // A list that failed, or listed nothing new, still leaves the path, what the Trash held before and the time, so undo resolves the entry from a fresh list.
-                None => {
-                    let at = stamps.get(pos / TRASH_CHUNK).cloned().unwrap_or_default();
-                    Entry::unresolved(p.clone(), uris_at(before.as_deref().unwrap_or_default(), p), at)
-                }
-            });
+            entries[i] = Some(
+                match listed.as_ref().and_then(|new| new.first(p)).cloned() {
+                    Some(e) => e,
+                    // A list that failed, or listed nothing new, still leaves the path, what the Trash held before and the time, so undo resolves the entry from a fresh list.
+                    None => {
+                        let at = stamps.get(pos / TRASH_CHUNK).cloned().unwrap_or_default();
+                        Entry::unresolved(
+                            p.clone(),
+                            uris_at(before.as_deref().unwrap_or_default(), p),
+                            at,
+                        )
+                    }
+                },
+            );
         }
     }
     let ok: Vec<Entry> = entries.into_iter().flatten().collect();
     // A batch renamed whole ran no gio, so its silence is not a gio failure.
     let gio_failed = gio_ran && !matches!(&output, Some(o) if o.status.success());
     let moved = !ok.is_empty();
-    Ok((ok, failed, trash_reason(failed, gio_failed, still_here, &output, moved)))
+    Ok((
+        ok,
+        failed,
+        trash_reason(failed, gio_failed, still_here, &output, moved),
+    ))
 }
 
 // The one sentence a batch's failures share, so the early announce and the final result never word it differently.
-fn trash_reason(failed: usize, gio_failed: bool, still_here: usize, output: &Option<std::process::Output>, moved: bool) -> String {
+fn trash_reason(
+    failed: usize,
+    gio_failed: bool,
+    still_here: usize,
+    output: &Option<std::process::Output>,
+    moved: bool,
+) -> String {
     if failed == 0 {
         String::new()
     } else if gio_failed {
@@ -253,172 +344,29 @@ fn trash_reason(failed: usize, gio_failed: bool, still_here: usize, output: &Opt
     }
 }
 
-// The URIs a list held for one original path, which is what tells a later list's new entry from the old ones.
-pub(crate) fn uris_at(list: &[Entry], path: &Path) -> Vec<String> {
-    list.iter().filter(|e| e.original == path).map(|e| e.uri.clone()).collect()
-}
+#[path = "trashentries.rs"]
+mod entries;
+#[cfg(test)]
+pub(crate) use entries::newest_entry_for;
+pub(crate) use entries::{uris_at, NewEntries};
+#[path = "trashrestore.rs"]
+mod restoring;
+pub use restoring::restore;
+#[cfg(test)]
+use restoring::{stamp_secs, CHUNK_SECS, SECS_PER_DAY};
+#[path = "trashstep.rs"]
+mod step;
+pub(crate) use step::{decode_step, encode_step};
 
-// Only an entry that was not already in the trash before this call can be one this call put there.
-pub(crate) fn newest_entry_for(before: &[Entry], after: &[Entry], path: &Path) -> Option<Entry> {
-    after
-        .iter()
-        .find(|e| e.original == path && !before.iter().any(|b| b.uri == e.uri))
-        .cloned()
-}
-
-pub fn restore(entry: &Entry) -> Result<(), FleaError> {
-    if !entry.uri.is_empty() {
-        // A home Trash entry whose own record names this path goes back in-process, so undo spawns no gio for it.
-        if let Some(done) = super::homerestore::restore_from_home(entry) {
-            return done.map_err(|msg| err(&msg));
-        }
-        // A topdir Trash entry on a mount gio refuses to name restores in-process the same way, on its own record's proof.
-        if let Some(done) = super::topdirtrash::restore_from_topdir(entry) {
-            return done.map_err(|msg| err(&msg));
-        }
-        return restore_uri(entry);
-    }
-    // A step with no time (a record from before the time was kept) cannot be told from another item of the same path.
-    if entry.trashed_at.is_empty() {
-        return Err(err("this item was trashed without a Trash entry, so it cannot be restored"));
-    }
-    // A list that fails says so, never that the item is gone from a Trash nobody could read.
-    let Some(after) = list() else {
-        return Err(err("the Trash could not be listed, so that item cannot be restored yet"));
-    };
-    let fresh: Vec<&Entry> = after.iter().filter(|e| e.original == entry.original && !entry.before.contains(&e.uri)).collect();
-    // Two new entries for one path cannot be told apart, so undo refuses rather than guess.
-    if fresh.len() > 1 {
-        return Err(err(&format!(
-            "that item was trashed at {} but the Trash holds more than one new item from that place, so it cannot be restored",
-            shown(&entry.trashed_at)
-        )));
-    }
-    let [one] = fresh.as_slice() else {
-        return Err(err(&format!("that item was trashed at {} but is no longer listed, so it cannot be restored", shown(&entry.trashed_at))));
-    };
-    // Only the item trashed at this step's own time is this step's; a later item from the same place is refused.
-    if !matches_time(&entry.trashed_at, one) {
-        return Err(err(&format!("that item was trashed at {} but the Trash holds no item from that time, so it cannot be restored", shown(&entry.trashed_at))));
-    }
-    restore_uri(one)
-}
-
-// The app's one date form, YYYY-MM-DD HH:MM, cut from a DeletionDate stamp; a stamp of another shape prints as it is.
-fn shown(stamp: &str) -> String {
-    match stamp_secs(stamp) {
-        Some(_) => format!("{} {}", &stamp[..10], &stamp[11..16]),
-        None => stamp.to_string(),
-    }
-}
-
-// Both stamps keep whole seconds from the same trash event, so a few seconds cover truncation and scheduling.
-const DELETION_SKEW_SECS: i64 = 5;
-// A chunk's stamp is taken as its gio call begins, and that call ends within TRASH_TIMEOUT plus TRASH_KILL_AFTER.
-const CHUNK_SECS: i64 = 11;
-
-// True when the candidate's own deletion date falls in this step's chunk; an unreadable date is not evidence of another item.
-fn matches_time(trashed_at: &str, candidate: &Entry) -> bool {
-    let Some(date) = deletion_date(&candidate.uri) else { return true; };
-    let (Some(was), Some(now)) = (stamp_secs(trashed_at), stamp_secs(&date)) else { return true; };
-    (-DELETION_SKEW_SECS..=CHUNK_SECS + DELETION_SKEW_SECS).contains(&(now - was))
-}
-
-// The Trash's own deletion date for one listed URI, in DeletionDate form.
-fn deletion_date(uri: &str) -> Option<String> {
-    let out = gio(&["info", "--attributes=trash::deletion-date", uri])?;
-    if !out.status.success() {
-        return None;
-    }
-    String::from_utf8_lossy(&out.stdout).lines()
-        .find_map(|line| line.trim_start().strip_prefix("trash::deletion-date: "))
-        .map(str::to_string)
-}
-
-// The civil-date arithmetic counts days in 400-year eras from 0000-03-01, then shifts to 1970-01-01.
-const YEARS_PER_ERA: i64 = 400;
-const DAYS_PER_YEAR: i64 = 365;
-const DAYS_PER_ERA: i64 = 146097;
-// From March, every five months span 153 days, so a month's first day is (153 * month + 2) / 5.
-const DAYS_PER_FIVE_MONTHS: i64 = 153;
-const EPOCH_SHIFT_DAYS: i64 = 719468;
-const SECS_PER_DAY: i64 = 86400;
-const SECS_PER_HOUR: i64 = 3600;
-const SECS_PER_MINUTE: i64 = 60;
-
-// Days since the Unix epoch for a civil date, so a DeletionDate becomes comparable seconds.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let shifted = if month <= 2 { year - 1 } else { year };
-    let month_of_year = if month <= 2 { month + 9 } else { month - 3 };
-    let era = shifted.div_euclid(YEARS_PER_ERA);
-    let year_of_era = shifted - era * YEARS_PER_ERA;
-    let day_of_year = (DAYS_PER_FIVE_MONTHS * month_of_year + 2) / 5 + day - 1;
-    era * DAYS_PER_ERA + (year_of_era * DAYS_PER_YEAR + year_of_era / 4 - year_of_era / 100 + day_of_year) - EPOCH_SHIFT_DAYS
-}
-
-// Seconds since the epoch for a "YYYY-MM-DDTHH:MM:SS" stamp, in the local time both writers keep.
-fn stamp_secs(stamp: &str) -> Option<i64> {
-    let bytes = stamp.as_bytes();
-    if bytes.len() != 19 || bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b'T' || bytes[13] != b':' || bytes[16] != b':' {
-        return None;
-    }
-    let num = |from: usize, to: usize| stamp[from..to].parse::<i64>().ok();
-    let date = days_from_civil(num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    Some(date * SECS_PER_DAY + num(11, 13)? * SECS_PER_HOUR + num(14, 16)? * SECS_PER_MINUTE + num(17, 19)?)
-}
-
-fn restore_uri(entry: &Entry) -> Result<(), FleaError> {
-    match gio(&["trash", "--restore", &entry.uri]) {
-        Some(o) if o.status.success() => Ok(()),
-        Some(o) => {
-            let msg = String::from_utf8_lossy(&o.stderr);
-            Err(err(msg.lines().last().unwrap_or("the item could not be restored from the Trash")))
-        }
-        None => Err(err("gio is not installed, so nothing can be restored from the Trash")),
-    }
-}
-
-fn err(msg: &str) -> FleaError {
-    FleaError { where_: "undo".to_string(), path: String::new(), msg: msg.to_string() }
-}
-
-// The journal's "t" record: an ordinary entry encodes as before, an unattributed settle adds its resolution data.
-pub(crate) fn encode_step(entry: &Entry) -> crate::jsondoc::Json {
-    use super::undocodec::{arr, obj, s};
-    let mut fields = vec![("k", s("t")), ("path", s(&entry.original.exact_text())), ("uri", s(&entry.uri))];
-    if !entry.before.is_empty() {
-        fields.push(("before", arr(entry.before.iter().map(|uri| s(uri)).collect())));
-    }
-    if !entry.trashed_at.is_empty() {
-        fields.push(("time", s(&entry.trashed_at)));
-    }
-    obj(fields)
-}
-
-// A record from before settle-time resolution data was kept has neither "before" nor "time", and decodes empty.
-pub(crate) fn decode_step(pairs: &[(String, crate::jsondoc::Json)]) -> Option<super::undo::Step> {
-    use super::undocodec::{checked_path, checked_text, checked_uri, get};
-    let before = match get(pairs, "before") {
-        Some(crate::jsondoc::Json::Arr(items)) => items.iter().filter_map(checked_text).collect(),
-        _ => Vec::new(),
-    };
-    Some(super::undo::Step::Trashed(Entry {
-        original: checked_path(get(pairs, "path")?)?,
-        uri: checked_uri(get(pairs, "uri")?)?,
-        before,
-        trashed_at: get(pairs, "time").and_then(checked_text).unwrap_or_default(),
-    }))
-}
-
+#[cfg(test)]
+#[path = "trashfast_tests.rs"]
+mod fast;
 #[cfg(test)]
 #[path = "trash_tests.rs"]
 mod tests;
 #[cfg(test)]
 #[path = "trashundo_tests.rs"]
 mod undo_tests;
-#[cfg(test)]
-#[path = "trashfast_tests.rs"]
-mod fast;
 #[cfg(test)]
 #[path = "trashwording_tests.rs"]
 mod wording;

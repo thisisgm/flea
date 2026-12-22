@@ -1,5 +1,9 @@
 use super::*;
 
+#[path = "retire.rs"]
+mod retire;
+pub(in crate::backend::run) use retire::trim_after;
+
 // Appends held rest rows in the answer's order and never renumbers; true when rows joined, so a miss can retry.
 pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
     let adopted = st.listing.len();
@@ -66,6 +70,7 @@ pub(in crate::backend::run) fn on_search_walked(
 // A new row order invalidates every outstanding index, so the queue goes and no result can be reported against the new listing.
 pub fn forget_rows(st: &mut State, pool: &Pool) {
     st.contents.clear();
+    st.filter_memo.clear();
     st.generation += 1;
     cancel_all(st, pool);
     st.asked.clear();
@@ -140,10 +145,11 @@ fn adopt_listed_as(
         0
     };
     st.base = exact.into_owned();
-    st.settled.listed(&st.base, |parent| {
+    let retired_sizes = st.settled.listed(&st.base, |parent| {
         !st.outline.disabled && st.outline.open.contains(parent)
     });
-    st.listing = done.listing;
+    let replaced = std::mem::replace(&mut st.listing, done.listing);
+    let retired = retire::Retired::new(retired_sizes, replaced);
     // A list holds a directory now, so only its own re-read counts.
     st.held = Held::List;
     forget_rows(st, pool);
@@ -188,6 +194,7 @@ fn adopt_listed_as(
         listed
     };
     writeln!(out, "{}", listed).ok();
+    tb.kinds.borrow_mut().recheck();
     let line = tb.rows_line(
         &st.base,
         &st.listing,
@@ -201,6 +208,9 @@ fn adopt_listed_as(
     };
     let line = crate::backend::answersizes::with_sizes(line, &st.dirsizes, rows);
     writeln!(out, "{}", line).ok();
+    // The client has its rows before one retired watch is removed.
+    out.flush().ok();
+    retired.tear_down();
 }
 
 // Search advances only when the request channel is idle.

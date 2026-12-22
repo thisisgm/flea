@@ -174,3 +174,25 @@ fn compact_escapes_every_c0_character_in_keys_and_values() {
     assert!(compact.bytes().all(|byte| byte >= b' '));
     assert_eq!(parse(&compact).unwrap(), value);
 }
+
+#[test]
+fn a_repeated_key_replaces_the_earlier_one_on_both_sides_of_the_index() {
+    for members in [2, 15, 16, 17, 40] {
+        for repeated in [0, members / 2, members - 1] {
+            let pairs: Vec<String> = (0..members)
+                .chain([repeated])
+                .enumerate()
+                .map(|(at, name)| format!(r#""k{name}":{at}"#))
+                .collect();
+            let Json::Obj(read) = parse(&format!("{{{}}}", pairs.join(","))).unwrap() else {
+                panic!("an object was written")
+            };
+            let mut want: Vec<(String, Json)> = (0..members)
+                .filter(|&name| name != repeated)
+                .map(|name| (format!("k{name}"), Json::Num(name.to_string())))
+                .collect();
+            want.push((format!("k{repeated}"), Json::Num(members.to_string())));
+            assert_eq!(read, want, "{members} members, k{repeated} twice");
+        }
+    }
+}

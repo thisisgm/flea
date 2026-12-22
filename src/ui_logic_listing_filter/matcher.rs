@@ -42,11 +42,22 @@ struct Folded {
 // ui/js/Fuzzy.js fold: a char whose lowercase form is longer keeps its first char, so the scorer's positions stay one to one.
 fn fold(c: char) -> Folded {
     let lower = c.to_lowercase().next().unwrap_or(c);
-    Folded { lower, upper: lower != c }
+    Folded {
+        lower,
+        upper: lower != c,
+    }
 }
 
 fn is_separator(c: char) -> bool {
     matches!(c, '/' | '-' | '_' | '.' | ' ')
+}
+
+// The first case-blind occurrence of a lowercase ASCII needle; only where its first letter stands is the rest compared.
+fn find_ascii(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    let first = *needle.first()?;
+    let starts = hay.get(..=hay.len().checked_sub(needle.len())?)?;
+    memchr::memchr2_iter(first, first.to_ascii_uppercase(), starts)
+        .find(|&at| hay[at..at + needle.len()].eq_ignore_ascii_case(needle))
 }
 
 /// The query folded once, with buffers a whole-listing scan reuses, so a scan allocates per match and not per name.
@@ -95,7 +106,8 @@ impl Matcher {
             4..=7 => 1,
             _ => 2,
         };
-        let ascii = (!wildcard && query.is_ascii()).then(|| needle.iter().map(|&c| c as u8).collect());
+        let ascii =
+            (!wildcard && query.is_ascii()).then(|| needle.iter().map(|&c| c as u8).collect());
         let mut need: Vec<(u8, u16)> = Vec::new();
         for c in needle.iter().filter(|c| c.is_ascii()).map(|&c| c as u8) {
             match need.iter_mut().find(|(have, _)| *have == c) {
@@ -103,13 +115,41 @@ impl Matcher {
                 None => need.push((c, 1)),
             }
         }
-        let starred = if wildcard { std::iter::once('*').chain(needle.iter().copied()).collect() } else { Vec::new() };
+        let starred = if wildcard {
+            std::iter::once('*').chain(needle.iter().copied()).collect()
+        } else {
+            Vec::new()
+        };
         let (pieces, bound) = (typo::pieces(&needle, budget), bound::Bound::new(&needle));
-        let slots = screen::Slots::new(ascii.as_deref(), &need, pieces.iter().filter_map(|piece| piece.first(&needle)));
+        let slots = screen::Slots::new(
+            ascii.as_deref(),
+            &need,
+            pieces.iter().filter_map(|piece| piece.first(&needle)),
+        );
         let letters = needle.len() <= 64 && needle.iter().all(char::is_ascii_alphabetic);
         let (hay, lowered, origin, diags) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let (rows, starts) = (Default::default(), Default::default());
-        Some(Self { needle, ascii, need, slots, wildcard, starred, budget, letters, pieces, bound, hay, lowered, origin, rows, starts, diags, cells: 0, scans: 0, typos: 0 })
+        Some(Self {
+            needle,
+            ascii,
+            need,
+            slots,
+            wildcard,
+            starred,
+            budget,
+            letters,
+            pieces,
+            bound,
+            hay,
+            lowered,
+            origin,
+            rows,
+            starts,
+            diags,
+            cells: 0,
+            scans: 0,
+            typos: 0,
+        })
     }
 
     /// Distance table cells filled so far, the close pass's cost.
@@ -136,7 +176,10 @@ impl Matcher {
         self.hay.clear();
         let ascii = name.is_ascii();
         if ascii {
-            self.hay.extend(name.bytes().map(|b| Folded { lower: char::from(b.to_ascii_lowercase()), upper: b.is_ascii_uppercase() }));
+            self.hay.extend(name.bytes().map(|b| Folded {
+                lower: char::from(b.to_ascii_lowercase()),
+                upper: b.is_ascii_uppercase(),
+            }));
         } else {
             self.hay.extend(name.chars().map(fold));
         }
@@ -147,14 +190,16 @@ impl Matcher {
     pub fn holds(&mut self, name: &str) -> bool {
         let name = Name::of(name);
         if let (Some(needle), true) = (&self.ascii, name.is_ascii()) {
-            return name.as_bytes().windows(needle.len()).any(|part| part.eq_ignore_ascii_case(needle));
+            return find_ascii(&name.as_bytes(), needle).is_some();
         }
         self.lower(name);
         pass();
         if self.wildcard {
             glob_prefix(&self.lowered, &self.starred).is_some()
         } else {
-            self.lowered.windows(self.needle.len()).any(|part| part == self.needle.as_slice())
+            self.lowered
+                .windows(self.needle.len())
+                .any(|part| part == self.needle.as_slice())
         }
     }
 
@@ -163,16 +208,22 @@ impl Matcher {
         let name = Name::of(name);
         if let (Some(needle), true) = (&self.ascii, name.is_ascii()) {
             // src/backend/filter.rs matches an ASCII pair byte for byte, so this does too.
-            let found = name.as_bytes().windows(needle.len()).position(|part| part.eq_ignore_ascii_case(needle));
-            return found.map(|start| Run { start, len: needle.len() });
+            let found = find_ascii(&name.as_bytes(), needle);
+            return found.map(|start| Run {
+                start,
+                len: needle.len(),
+            });
         }
         self.lower(name);
         pass();
         let (hay, needle) = (&self.lowered, &self.needle);
         let found = if self.wildcard {
-            (0..=hay.len()).find_map(|start| glob_prefix(&hay[start..], needle).map(|len| (start, len)))
+            (0..=hay.len())
+                .find_map(|start| glob_prefix(&hay[start..], needle).map(|len| (start, len)))
         } else {
-            hay.windows(needle.len()).position(|part| part == needle.as_slice()).map(|start| (start, needle.len()))
+            hay.windows(needle.len())
+                .position(|part| part == needle.as_slice())
+                .map(|start| (start, needle.len()))
         };
         found.map(|(start, len)| self.span(start, len))
     }
@@ -195,7 +246,8 @@ impl Matcher {
 
     /// The edits and score of a name by the route `screen` gave it, all a narrow needs, with no runs built.
     pub fn rank_fitting(&mut self, name: &str, fit: Fit) -> Option<(u8, i32)> {
-        self.weigh(Name::of(name), fit, false).map(|close| (close.edits, close.score))
+        self.weigh(Name::of(name), fit, false)
+            .map(|close| (close.edits, close.score))
     }
 
     // A name with other chars is counted once it is folded; `runs` false leaves the runs empty and allocates nothing.
@@ -206,8 +258,14 @@ impl Matcher {
             Fit::Typo | Fit::Crowded => {
                 // Ranking needs only the edits, which the bound counts exactly for a query of letters, so the band runs only for drawn rows.
                 if fit == Fit::Typo && self.letters && !runs {
-                    let edits = self.bound.least_in_words(&name.as_bytes(), u32::from(self.budget))?;
-                    return Some(Close { edits: edits as u8, score: 0, runs: Vec::new() });
+                    let edits = self
+                        .bound
+                        .least_in_words(&name.as_bytes(), u32::from(self.budget))?;
+                    return Some(Close {
+                        edits: edits as u8,
+                        score: 0,
+                        runs: Vec::new(),
+                    });
                 }
                 if !self.admits_typo(name) {
                     return None;
@@ -220,29 +278,50 @@ impl Matcher {
         let ascii = self.load(name);
         if !ascii && fit == Fit::Folded {
             pass();
-            if !self.can_fit(self.hay.len(), self.hay.iter().map(|c| c.lower).filter(char::is_ascii).map(|c| c as u8)) {
+            if !self.can_fit(
+                self.hay.len(),
+                self.hay
+                    .iter()
+                    .map(|c| c.lower)
+                    .filter(char::is_ascii)
+                    .map(|c| c as u8),
+            ) {
                 return None;
             }
         }
         if !runs {
             if let Some((score, _, _)) = self.best() {
-                return Some(Close { edits: 0, score, runs: Vec::new() });
+                return Some(Close {
+                    edits: 0,
+                    score,
+                    runs: Vec::new(),
+                });
             }
         } else if let Some((score, positions)) = self.align() {
-            return Some(Close { edits: 0, score, runs: runs_of(&positions) });
+            return Some(Close {
+                edits: 0,
+                score,
+                runs: runs_of(&positions),
+            });
         }
         if self.budget == 0 {
             return None;
         }
         pass();
-        if !self.bound.admits(self.hay.iter().map(|c| c.lower), u32::from(self.budget)) {
+        if !self
+            .bound
+            .admits(self.hay.iter().map(|c| c.lower), u32::from(self.budget))
+        {
             return None;
         }
         self.typo_close(runs)
     }
 
-
     fn typo_close(&mut self, runs: bool) -> Option<Close> {
-        self.typo().map(|(edits, run)| Close { edits, score: 0, runs: if runs { vec![run] } else { Vec::new() } })
+        self.typo().map(|(edits, run)| Close {
+            edits,
+            score: 0,
+            runs: if runs { vec![run] } else { Vec::new() },
+        })
     }
 }

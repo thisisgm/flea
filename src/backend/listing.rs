@@ -56,6 +56,8 @@ pub struct Listing {
     pub outline_watches: Vec<i32>,
     pub(super) search_reset: Option<super::listwork::folder::Stamp>,
     pub(super) search_links: bool,
+    // The figures the last size or date sort read, kept while the folder stays unchanged.
+    pub(super) sort_stats: Option<std::sync::Arc<super::meta::SortStats>>,
     pub names: String,
     pub spans: Vec<Span>,
     // Empty for readdir listings; the gvfs path fills it, so local rows pay no store.
@@ -80,6 +82,7 @@ impl Listing {
             outline_watches: Vec::new(),
             search_reset: None,
             search_links: false,
+            sort_stats: None,
             names: String::with_capacity(names),
             spans: Vec::with_capacity(rows),
             gio_meta: Vec::new(),
@@ -88,6 +91,11 @@ impl Listing {
             base_ino: None,
             thread_hint: OnceLock::new(),
         }
+    }
+
+    // Whether dropping this listing closes an inotify descriptor.
+    pub(in crate::backend) fn guarded(&self) -> bool {
+        self.search_reset.is_some() || self.sort_stats.is_some()
     }
 
     // corner: u32 offsets cap the arena at 4 GiB of names, see AGENTS.md.
@@ -267,22 +275,9 @@ impl Listing {
     }
 }
 
-// Added plus removed names between two listings of one path, so a reload names rows changed rather than net delta.
-pub fn changed_count(old: &Listing, new: &Listing) -> usize {
-    use foldhash::quality::RandomState;
-    use std::collections::HashSet;
-    let mut missing = HashSet::with_capacity_and_hasher(old.len(), RandomState::default());
-    for i in 0..old.len() {
-        missing.insert(old.name(i));
-    }
-    let mut added = 0;
-    for i in 0..new.len() {
-        if !missing.remove(new.name(i)) {
-            added += 1;
-        }
-    }
-    added + missing.len()
-}
+#[path = "listingdiff.rs"]
+mod diff;
+pub use diff::changed_count;
 
 // vfat and exfat stay serial; a device mountinfo does not name threads as today.
 fn decide(dev: u64, body: &str) -> bool {

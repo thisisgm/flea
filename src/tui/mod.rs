@@ -110,6 +110,7 @@ mod words;
 // src/gui.rs reads the background hex from here, so the OEM key precedence has one parser.
 pub(crate) mod theme;
 mod warm;
+mod winsize;
 mod wire;
 pub(crate) use run::run;
 #[cfg(test)]

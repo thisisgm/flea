@@ -209,6 +209,7 @@ mod tests {
             metadata: Default::default(),
             peeks_out: 0,
             listing,
+            filter_memo: Default::default(),
             base,
             asked: Vec::new(),
             thumb_mtimes: HashMap::new(),

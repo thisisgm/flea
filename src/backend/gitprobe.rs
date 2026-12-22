@@ -1,15 +1,20 @@
 // Repository discovery never starts Git, and the status process sees only read-only mounts.
+use super::child::{wait_for_exit, Woke};
 use super::gitstatus::budget::Budget;
 use super::{jail, regfile, sandbox};
 use flea::bytename::ExactText as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 pub const DEADLINE: Duration = Duration::from_secs(5);
 const OUTPUT_LIMIT: usize = 32 * 1024 * 1024;
+// How long a cancelled or expired status can go unnoticed while Git is quiet.
+const CHECK_EVERY: Duration = Duration::from_millis(10);
+// Only without a pidfd, where the exit has no event to wait for.
+const EXIT_RETRY: Duration = Duration::from_millis(2);
 const STDERR_LIMIT: usize = 64 * 1024;
 const METADATA_LIMIT_BYTES: usize = 4096;
 const READ_CHUNK_BYTES: usize = 8192;
@@ -24,6 +29,11 @@ pub struct Repository {
 }
 
 impl Repository {
+    // Whether another folder's discovery found this same worktree, so one status answers for both.
+    pub fn is_same_worktree(&self, other: &Repository) -> bool {
+        self.root == other.root && self.git == other.git && self.common == other.common
+    }
+
     // The folders whose entries Git replaces when the index, HEAD or the current branch move.
     pub fn metadata_dirs(&self) -> Vec<PathBuf> {
         let mut dirs = vec![self.git.clone()];
@@ -202,38 +212,48 @@ pub(super) fn status_with(
     super::gitstatus::parse_with(&bytes, &budget)
 }
 
-fn drain(reader: impl Read + Send + 'static, limit: usize) -> Receiver<Result<Vec<u8>, String>> {
-    let (tx, rx) = mpsc::channel();
+type Drained = (Pipe, Result<Vec<u8>, String>);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Pipe {
+    Out,
+    Err,
+}
+
+fn drain(reader: impl Read + Send + 'static, limit: usize, pipe: Pipe, tx: Sender<Drained>) {
     std::thread::spawn(move || {
-        let result = (|| {
-            let mut bytes = Vec::new();
+        let _ = tx.send((pipe, read_bounded(reader, limit)));
+    });
+}
+
+// The buffer doubles as output arrives, so a clean repository costs one chunk and never the whole limit.
+fn read_bounded(mut reader: impl Read, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    let mut chunk = [0; READ_CHUNK_BYTES];
+    loop {
+        let remaining = (limit + 1 - bytes.len()).min(chunk.len());
+        let count = match reader.read(&mut chunk[..remaining]) {
+            Ok(count) => count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(format!("Git status: {error}")),
+        };
+        if count == 0 {
+            return Ok(bytes);
+        }
+        if bytes.capacity() - bytes.len() < count {
+            let grown = (bytes.capacity() * 2).clamp(READ_CHUNK_BYTES, limit + 1);
             bytes
-                .try_reserve_exact(limit + 1)
+                .try_reserve_exact(grown - bytes.len())
                 .map_err(|_| "Git status could not allocate its snapshot.")?;
             if bytes.capacity() > limit + 1 {
                 return Err("Git status could not allocate its snapshot.".into());
             }
-            let mut reader = reader;
-            let mut chunk = [0; READ_CHUNK_BYTES];
-            loop {
-                let remaining = (limit + 1 - bytes.len()).min(chunk.len());
-                let count = match reader.read(&mut chunk[..remaining]) {
-                    Ok(count) => count,
-                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                    Err(error) => return Err(format!("Git status: {error}")),
-                };
-                if count == 0 {
-                    return Ok(bytes);
-                }
-                bytes.extend_from_slice(&chunk[..count]);
-                if bytes.len() > limit {
-                    return Err("Git status output is too large.".into());
-                }
-            }
-        })();
-        let _ = tx.send(result);
-    });
-    rx
+        }
+        bytes.extend_from_slice(&chunk[..count]);
+        if bytes.len() > limit {
+            return Err("Git status output is too large.".into());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -260,45 +280,59 @@ fn capture_budget(full: &[String], budget: &Budget<'_>) -> Result<Vec<u8>, Strin
             .stderr(Stdio::piped());
     })
     .map_err(|error| format!("Git status: {error}"))?;
-    let stdout = drain(child.child.stdout.take().unwrap(), OUTPUT_LIMIT);
-    let stderr = drain(child.child.stderr.take().unwrap(), STDERR_LIMIT);
-    let (mut out, mut err, mut exit) = (None, None, None);
+    let (tx, drained) = mpsc::channel();
+    drain(
+        child.child.stdout.take().unwrap(),
+        OUTPUT_LIMIT,
+        Pipe::Out,
+        tx.clone(),
+    );
+    drain(
+        child.child.stderr.take().unwrap(),
+        STDERR_LIMIT,
+        Pipe::Err,
+        tx,
+    );
+    let (mut out, mut err) = (None, None);
     let failure = loop {
         if let Err(error) = budget.check() {
             break error;
         }
-        if out.is_none() {
-            out = stdout.try_recv().ok();
-        }
-        if err.is_none() {
-            err = stderr.try_recv().ok();
-        }
-        if let Some(Err(error)) = out
-            .as_ref()
-            .filter(|value| value.is_err())
-            .or_else(|| err.as_ref().filter(|value| value.is_err()))
-        {
-            break error.clone();
-        }
-        match child.child.try_wait() {
-            Ok(Some(status)) => exit = Some(status),
-            Ok(None) => {}
-            Err(error) => break format!("Git status: {error}"),
-        }
-        if let (Some(Ok(_)), Some(Ok(message)), Some(status)) = (&out, &err, exit) {
-            if status.success() {
-                budget.check()?;
-                return out.take().unwrap();
+        // Each wait ends on the event it waits for, or after one step to look at the deadline and cancellation again.
+        if out.is_none() || err.is_none() {
+            match drained.recv_timeout(CHECK_EVERY) {
+                Ok((_, Err(error))) => break error,
+                Ok((Pipe::Out, bytes)) => out = Some(bytes),
+                Ok((Pipe::Err, bytes)) => err = Some(bytes),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break "Git status lost its output.".into(),
             }
-            return Err(format!(
-                "Git status failed ({status}): {}",
-                String::from_utf8_lossy(message).trim()
-            ));
+            continue;
         }
-        std::thread::sleep(Duration::from_millis(2));
+        if let Woke::Failed(_) = wait_for_exit(&child.child, Instant::now() + CHECK_EVERY) {
+            std::thread::sleep(EXIT_RETRY);
+        }
+        let status = match child.child.try_wait() {
+            Ok(Some(status)) => status,
+            Ok(None) => continue,
+            Err(error) => break format!("Git status: {error}"),
+        };
+        if status.success() {
+            budget.check()?;
+            return out.unwrap_or_else(|| Ok(Vec::new()));
+        }
+        let message = err.and_then(Result::ok).unwrap_or_default();
+        return Err(format!(
+            "Git status failed ({status}): {}",
+            String::from_utf8_lossy(&message).trim()
+        ));
     };
     jail::kill_tree(&mut child);
-    let message = err.or_else(|| stderr.recv_timeout(Duration::from_millis(100)).ok());
+    let message = err.or_else(|| {
+        let mut late = std::iter::from_fn(|| drained.recv_timeout(Duration::from_millis(100)).ok());
+        late.find(|(pipe, _)| *pipe == Pipe::Err)
+            .map(|(_, bytes)| bytes)
+    });
     match message {
         Some(Ok(bytes)) if !bytes.is_empty() => Err(format!(
             "{failure} {}",

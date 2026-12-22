@@ -25,9 +25,11 @@ impl<T> Cache<T> {
         reload: impl FnOnce() -> io::Result<(T, String)>,
     ) -> io::Result<Arc<str>> {
         if let Some((at, source, body)) = &self.snapshot
-            && now.duration_since(*at) < MOUNTINFO_TTL && unchanged(source) {
-                return Ok(body.clone());
-            }
+            && now.duration_since(*at) < MOUNTINFO_TTL
+            && unchanged(source)
+        {
+            return Ok(body.clone());
+        }
         self.snapshot = None;
         let (source, body) = reload()?;
         if body.is_empty() {
@@ -69,6 +71,8 @@ fn unchanged(source: &File) -> bool {
 }
 
 fn load() -> io::Result<(File, String)> {
+    #[cfg(test)]
+    crate::backend::mountinfo::count_read();
     let mut source = File::open(MOUNTINFO)?;
     let mut body = String::new();
     source.read_to_string(&mut body)?;
@@ -257,5 +261,18 @@ mod tests {
                 .unwrap(),
             "new"
         );
+    }
+
+    // A scroll asks for several windows a second, and they share one read of the table.
+    #[test]
+    fn reads_within_a_second_count_once() {
+        // A thread of its own has neither a cached table nor a count yet.
+        let reads = std::thread::spawn(|| {
+            for _ in 0..3 {
+                super::mountinfo().unwrap();
+            }
+            crate::backend::mountinfo::test_reads()
+        });
+        assert_eq!(reads.join().unwrap(), 1);
     }
 }

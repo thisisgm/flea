@@ -1,7 +1,7 @@
 use super::{
     actions, combine, completion, convert, cwd, detail, drain_wire_events, external_editor,
     frame_image, graphics, hold, keycaps, keymap, launch_notice, layout, media, model, preview,
-    render, settings, stage, taildrop, terminal, tmux, wait, warm, wire,
+    render, settings, stage, taildrop, terminal, tmux, wait, warm, winsize, wire,
 };
 use std::io;
 use std::path::PathBuf;
@@ -30,8 +30,11 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let gvfs = warm::start(&path.to_string_lossy());
         let store = crate::uistore::Store::user().map_err(io::Error::other)?;
         // A refused settle (a lock another process keeps, a linked file) opens on what the file reads as and says why.
-        let settled = store.settle();
-        let (settings, unreadable) = store.read_checked();
+        let (settings, refused) = store.settle_and_read();
+        let settled = refused.map_or(Ok(()), Err);
+        // A file that settles but does not parse reads as the defaults, so only those are read again to tell the two apart.
+        let unreadable =
+            settled.is_ok() && settings == crate::uischema::defaults() && store.read_checked().1;
         // Only after a settle that did not need the lock, so a stuck holder costs one LOCK_WAIT, not two.
         let held = settled.is_ok() && !unreadable && store.held_elsewhere();
         let mut wire = wire::Wire::start(gvfs.as_ref())?;
@@ -59,6 +62,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let map = keymap::Map::load();
         model.hints = keymap::Hints::new(&map, &model.preset);
         keycaps.settle(&mut model, &map, keycaps::FIRST_WAIT);
+        let mut window = winsize::Window::follow();
         let mut style = layout::Live::new(&mut model)?;
         let mut locale = settings::Live::new(&model);
         let started = std::time::Instant::now();
@@ -95,6 +99,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     }
                 }
                 model.refresh(&mut wire)?;
+                window.changed();
                 frame.clear();
                 shown.forget();
                 model.capabilities = terminal.decoder.negotiation.detected;
@@ -126,6 +131,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                         ])?;
                     }
                 }
+                window.changed();
                 frame.clear();
                 shown.forget();
                 model.capabilities = terminal.decoder.negotiation.detected;
@@ -188,7 +194,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                 );
                 std::io::Write::flush(&mut std::io::stdout())?;
             }
-            let cell_pixels = terminal::cell_pixels();
+            window.refresh();
+            let cell_pixels = window.cell_pixels;
             model.preview_state.cell = cell_pixels;
             if sixel_playing && model.player.as_ref().is_none_or(media::Player::at_rest) {
                 frame.invalidate();
@@ -274,6 +281,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
             let bytes = terminal.read_with_config(wire.wake_fd(), locale.fd(), budget.ms)?;
             if terminal.take_resumed() {
+                window.changed();
                 frame.clear();
                 keycaps.resume();
             }
@@ -306,7 +314,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                 graphics.protocol = protocol;
                 shown.forget();
             }
-            let next = terminal::size();
+            window.refresh();
+            let next = window.cells;
             if next != size {
                 size = next;
                 model.resize_body(render::body_height(size.1));

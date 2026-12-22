@@ -1,8 +1,9 @@
 use super::dirsize::{sort_walk_known, walked_bytes, Known, SortSizes, SORT_BUDGET_MS};
 use super::extclass::classify;
 use super::listing::Listing;
-use super::meta::{stat_all, stat_all_btime};
+use super::meta::{stat_all_btime, stats_for};
 use super::mime::Db;
+use super::mimelookups::Lookups;
 use super::sort::{cmp_extension, name_order, parse_sort_by, sort_listing};
 use super::sortkey::SortKey;
 use std::cmp::Ordering;
@@ -120,7 +121,7 @@ fn ordered_known(
         ));
     }
     let (stats, born, mut pass_ms) = if by == "size" || by == "mtime" {
-        let (stats, pass_ms) = stat_all(base, l);
+        let (stats, pass_ms) = stats_for(base, l);
         (stats, Vec::new(), pass_ms)
     } else if by == "btime" {
         let (born, pass_ms) = stat_all_btime(base, l);
@@ -145,13 +146,16 @@ fn ordered_known(
         Vec::new()
     };
     let start = Instant::now();
+    let mut types = Lookups::new(mime);
     let kinds: Vec<&str> = if by == "kind" || groups {
         (0..l.len())
             .map(|i| {
                 if l.is_dir(i) {
                     "inode/directory"
                 } else {
-                    mime.lookup(l.name(i)).unwrap_or("application/octet-stream")
+                    types
+                        .lookup(l.name(i))
+                        .unwrap_or("application/octet-stream")
                 }
             })
             .collect()
@@ -162,7 +166,10 @@ fn ordered_known(
     indices.sort_by(|&a, &b| {
         // Hidden entries follow every visible one in both directions, outside every other grouping, and no partition here reverses.
         if hidden_last {
-            match (super::sort::is_hidden(l.name(a)), super::sort::is_hidden(l.name(b))) {
+            match (
+                super::sort::is_hidden(l.name(a)),
+                super::sort::is_hidden(l.name(b)),
+            ) {
                 (true, false) => return Ordering::Greater,
                 (false, true) => return Ordering::Less,
                 _ => {}
@@ -182,22 +189,32 @@ fn ordered_known(
             "kind" => kinds[a].cmp(kinds[b]),
             "size" => {
                 // A folder orders by its walked recursive size, the same number dirsized reports.
-                let sa = if l.is_dir(a) { walked_bytes(&walked, a) } else { stats[a].size };
-                let sb = if l.is_dir(b) { walked_bytes(&walked, b) } else { stats[b].size };
+                let sa = if l.is_dir(a) {
+                    walked_bytes(&walked, a)
+                } else {
+                    stats[a].size
+                };
+                let sb = if l.is_dir(b) {
+                    walked_bytes(&walked, b)
+                } else {
+                    stats[b].size
+                };
                 sa.cmp(&sb)
             }
             "mtime" => stats[a].mtime.cmp(&stats[b].mtime),
             "btime" => born[a].cmp(&born[b]),
             _ => Ordering::Equal,
         };
-        let order = key.then_with(|| {
-            // Directories keep name order so folders are unaffected; files break a kind tie by extension first.
-            if by == "kind" && !l.is_dir(a) && !l.is_dir(b) {
-                cmp_extension(l.name(a), l.name(b))
-            } else {
-                Ordering::Equal
-            }
-        }).then_with(|| name_order(l.name(a).as_bytes(), l.name(b).as_bytes()));
+        let order = key
+            .then_with(|| {
+                // Directories keep name order so folders are unaffected; files break a kind tie by extension first.
+                if by == "kind" && !l.is_dir(a) && !l.is_dir(b) {
+                    cmp_extension(l.name(a), l.name(b))
+                } else {
+                    Ordering::Equal
+                }
+            })
+            .then_with(|| name_order(l.name(a).as_bytes(), l.name(b).as_bytes()));
         if desc {
             order.reverse()
         } else {

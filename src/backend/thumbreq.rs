@@ -36,7 +36,6 @@ pub(crate) fn thumb_rows(
 ) {
     let options = options.into();
     let cache_only = options.cache_only;
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     for &row in rows {
         if row >= st.listing.len() {
             continue;
@@ -104,6 +103,7 @@ pub(crate) fn thumb_rows(
         }
         // corner: only a regular file is queued, so a fifo or a device node named like a video cannot block a worker; see AGENTS.md "Thumbnail requests".
         let owned = path.clone();
+        let body = super::iomount::mountinfo().unwrap_or_default();
         let meta = match super::iomount::call(&path, &body, "thumb", move || {
             std::fs::metadata(&owned).ok()
         }) {

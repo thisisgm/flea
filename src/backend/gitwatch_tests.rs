@@ -352,3 +352,44 @@ fn an_orphan_branch_first_commit_arms_its_new_ref_directory() {
         "the ref-only move signals a refresh"
     );
 }
+
+#[test]
+fn freshness_never_sees_a_drained_burst_before_changes_updates() {
+    let mut ends = [0 as c_int; 2];
+    // SAFETY: ends is a valid 2-element c_int array for pipe(2).
+    assert_eq!(unsafe { pipe(ends.as_mut_ptr()) }, 0);
+    let bytes = event(3, IN_MOVED_TO, b"index\0\0\0");
+    // SAFETY: ends[1] is an open pipe write end and bytes is valid for bytes.len().
+    assert_eq!(
+        unsafe { write(ends[1], bytes.as_ptr().cast(), bytes.len()) },
+        bytes.len() as isize
+    );
+    let shared = Arc::new(Mutex::new(Shared {
+        wds: vec![3],
+        path: "/repo".into(),
+        ..Shared::default()
+    }));
+    let guard = shared.lock().unwrap();
+    let worker_shared = Arc::clone(&shared);
+    let read_fd = ends[0];
+    let handle = std::thread::spawn(move || {
+        let mut buf = [0u8; BUF];
+        drain_and_record(read_fd, &mut buf, &worker_shared)
+    });
+    // While shared is held by the freshness check, drain_and_record cannot drain the fd.
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(wake::wait(&mut [wake::watch(ends[0])], 0));
+    assert_eq!(guard.changes, 0);
+    drop(guard);
+    assert_eq!(handle.join().unwrap(), Some(true));
+    // Once drained, shared.changes is already updated under the same lock.
+    let after = shared.lock().unwrap();
+    assert!(!wake::wait(&mut [wake::watch(ends[0])], 0));
+    assert_eq!(after.changes, 1);
+    drop(after);
+    // SAFETY: both ends are open fds owned by this test and no worker thread uses them now.
+    unsafe {
+        close(ends[0]);
+        close(ends[1]);
+    }
+}

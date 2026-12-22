@@ -1,12 +1,14 @@
 // The listed directory, watched so an outside change reaches the client; see docs/protocol.md.
 use crate::backend::events::Event;
+use crate::backend::events::Sender;
 use crate::backend::inotifyburst::each_event;
+use crate::backend::wake::{wait, watch};
 use crate::json::escape;
 use flea::bytename::ExactText as _;
-use std::io;
+use std::collections::{hash_map::Entry, HashMap};
 use std::ffi::{c_char, c_int, c_void, CString};
+use std::io;
 use std::path::Path;
-use crate::backend::events::Sender;
 use std::thread;
 use std::time::Duration;
 
@@ -26,13 +28,8 @@ pub(crate) const IN_UNMOUNT: u32 = 0x0000_2000;
 pub(crate) const IN_Q_OVERFLOW: u32 = 0x0000_4000;
 pub(crate) const IN_MODIFY: u32 = 0x0000_0002;
 pub(crate) const IN_IGNORED: u32 = 0x0000_8000;
-const MASK: u32 = IN_ATTRIB
-    | IN_CLOSE_WRITE
-    | IN_MOVED_FROM
-    | IN_MOVED_TO
-    | IN_CREATE
-    | IN_DELETE
-    | IN_MOVE_SELF;
+const MASK: u32 =
+    IN_ATTRIB | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_MOVE_SELF;
 
 // IN_CLOEXEC is O_CLOEXEC, so no thumbnailer child inherits this descriptor.
 pub(crate) const IN_CLOEXEC: c_int = 0x0008_0000;
@@ -43,6 +40,8 @@ pub(crate) const IN_ONLYDIR: u32 = 0x0100_0000;
 pub(crate) const COALESCE: Duration = Duration::from_millis(100);
 // A batch size and not a limit: the kernel's own drop is at max_queued_events, which this misses.
 pub(crate) const BUF: usize = 8192;
+// Half a megabyte of events, about 16,000 of them, so a folder written without end is still answered every pause.
+const BURST_READS: usize = 64;
 
 unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
@@ -76,7 +75,16 @@ impl Watch {
     // A box with no inotify still gets a file manager, as live as 0.1.4's was, and is told once.
     pub fn start(tx: Sender<Event>) -> Watch {
         let ancestry = ancestry::Ancestry::new(tx.clone());
-        Watch { outline: Vec::new(), fd: std::sync::OnceLock::new(), events: tx, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry }
+        Watch {
+            outline: Vec::new(),
+            fd: std::sync::OnceLock::new(),
+            events: tx,
+            wd: -1,
+            incoming: -1,
+            mount: std::path::PathBuf::new(),
+            incoming_mount: std::path::PathBuf::new(),
+            ancestry,
+        }
     }
 
     // Armed beside the current watch once a pending one goes, so a scan that fails costs the open folder nothing.
@@ -88,7 +96,9 @@ impl Watch {
 
     // The folder and its expanded children land together, so going up or in keeps a descriptor the new listing reuses.
     pub fn commit(&mut self, outline: Vec<i32>) {
-        let retired: Vec<c_int> = std::iter::once(self.wd).chain(std::mem::replace(&mut self.outline, outline)).collect();
+        let retired: Vec<c_int> = std::iter::once(self.wd)
+            .chain(std::mem::replace(&mut self.outline, outline))
+            .collect();
         self.wd = self.incoming;
         self.incoming = -1;
         if !self.incoming_mount.as_os_str().is_empty() {
@@ -120,11 +130,15 @@ impl Watch {
 
     // Sample input: open "/media/stick/photos" with mount "/media/stick" starts "/media".
     pub fn unmount_start(&self, open: &Path) -> std::path::PathBuf {
-        if !self.mount.as_os_str().is_empty() && open.starts_with(&self.mount)
-            && let Some(p) = self.mount.parent() {
-                return p.to_path_buf();
-            }
-        open.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| std::path::PathBuf::from("/"))
+        if !self.mount.as_os_str().is_empty()
+            && open.starts_with(&self.mount)
+            && let Some(p) = self.mount.parent()
+        {
+            return p.to_path_buf();
+        }
+        open.parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| std::path::PathBuf::from("/"))
     }
 
     // A directory that cannot be watched is not an error the client can act on: it listed fine.
@@ -143,7 +157,9 @@ impl Watch {
         *self.fd.get_or_init(|| {
             let fd = unsafe { inotify_init1(IN_CLOEXEC) };
             if fd < 0 {
-                eprintln!("flea: the open folder will not follow outside changes, inotify is unavailable");
+                eprintln!(
+                    "flea: the open folder will not follow outside changes, inotify is unavailable"
+                );
             } else {
                 let tx = self.events.clone();
                 thread::spawn(move || pump(fd, tx));
@@ -215,8 +231,26 @@ fn pump(fd: c_int, tx: Sender<Event>) {
         if n == 0 {
             return;
         }
-        let (changed, unmounted, vanished) = classify_burst(&buf[..n as usize]);
-        let events = changed.into_iter().map(Event::Changed)
+        let mut burst = Burst::default();
+        burst.add(&buf[..n as usize]);
+        // A copy into the folder queues many buffers during the pause below, and one answer covers them all.
+        for _ in 1..BURST_READS {
+            let waiting = wait(&mut [watch(fd)], 0);
+            let more = if waiting {
+                // SAFETY: buf outlives the call and holds BUF bytes; wait said this read will not block.
+                unsafe { read(fd, buf.as_mut_ptr().cast(), BUF) }
+            } else {
+                0
+            };
+            if more <= 0 {
+                break;
+            }
+            burst.add(&buf[..more as usize]);
+        }
+        let (changed, unmounted, vanished) = burst.settled();
+        let events = changed
+            .into_iter()
+            .map(Event::Changed)
             .chain(unmounted.into_iter().map(Event::Unmounted))
             .chain(vanished.into_iter().map(Event::Vanished));
         for event in events {
@@ -228,28 +262,69 @@ fn pump(fd: c_int, tx: Sender<Event>) {
     }
 }
 
-// Sample input: IN_CREATE on wd 3, IN_UNMOUNT on wd 4 and IN_DELETE_SELF on wd 5 answer ([3], [4], [5]).
-pub(crate) fn classify_burst(buf: &[u8]) -> (Vec<i32>, Vec<i32>, Vec<i32>) {
-    let (mut changed, mut unmounted, mut vanished) = (Vec::new(), Vec::new(), Vec::new());
-    each_event(buf, |wd, mask| {
-        let into = if mask & IN_UNMOUNT != 0 {
-            &mut unmounted
-        } else if mask & (IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED) != 0 {
-            // The watched folder itself went or moved, which the loop answers by its path and not by a re-list.
-            &mut vanished
-        } else if mask & (MASK | IN_Q_OVERFLOW) != 0 {
-            &mut changed
-        } else {
-            return;
-        };
-        if !into.contains(&wd) {
+// What one or more reads said of a watch; the later kind outranks the earlier, as IN_IGNORED follows IN_UNMOUNT on the same wd.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Said {
+    Changed,
+    Vanished,
+    Unmounted,
+}
+
+// The watches a round touched, each once in the order first named, however many events named it.
+#[derive(Default)]
+struct Burst {
+    said: Vec<(i32, Said)>,
+    at: HashMap<i32, usize>,
+}
+
+impl Burst {
+    fn add(&mut self, buf: &[u8]) {
+        each_event(buf, |wd, mask| {
+            let said = if mask & IN_UNMOUNT != 0 {
+                Said::Unmounted
+            } else if mask & (IN_DELETE_SELF | IN_MOVE_SELF | IN_IGNORED) != 0 {
+                // The watched folder itself went or moved, which the loop answers by its path and not by a re-list.
+                Said::Vanished
+            } else if mask & (MASK | IN_Q_OVERFLOW) != 0 {
+                Said::Changed
+            } else {
+                return;
+            };
+            match self.at.entry(wd) {
+                Entry::Occupied(at) => {
+                    let held = &mut self.said[*at.get()].1;
+                    if said > *held {
+                        *held = said;
+                    }
+                }
+                Entry::Vacant(at) => {
+                    at.insert(self.said.len());
+                    self.said.push((wd, said));
+                }
+            }
+        });
+    }
+
+    // Changed, unmounted and vanished; each watch answers only the strongest thing said of it.
+    fn settled(self) -> (Vec<i32>, Vec<i32>, Vec<i32>) {
+        let (mut changed, mut unmounted, mut vanished) = Default::default();
+        for (wd, said) in self.said {
+            let into: &mut Vec<i32> = match said {
+                Said::Changed => &mut changed,
+                Said::Unmounted => &mut unmounted,
+                Said::Vanished => &mut vanished,
+            };
             into.push(wd);
         }
-    });
-    // A vanished path never answers changed: IN_IGNORED follows IN_UNMOUNT on the same wd.
-    vanished.retain(|wd| !unmounted.contains(wd));
-    changed.retain(|wd| !unmounted.contains(wd) && !vanished.contains(wd));
-    (changed, unmounted, vanished)
+        (changed, unmounted, vanished)
+    }
+}
+
+// Sample input: IN_CREATE on wd 3, IN_UNMOUNT on wd 4 and IN_DELETE_SELF on wd 5 answer ([3], [4], [5]).
+pub(crate) fn classify_burst(buf: &[u8]) -> (Vec<i32>, Vec<i32>, Vec<i32>) {
+    let mut burst = Burst::default();
+    burst.add(buf);
+    burst.settled()
 }
 
 // Which watches this burst touched, each once; nothing past the descriptor is ever read.
@@ -260,17 +335,28 @@ fn descriptors(buf: &[u8]) -> Vec<i32> {
 
 // The one unsolicited line: the listed directory is no longer what the listing answered with.
 pub fn changed_line(path: &Path) -> String {
-    format!(r#"{{"t":"changed","path":"{}"}}"#, escape(&path.exact_text()))
+    format!(
+        r#"{{"t":"changed","path":"{}"}}"#,
+        escape(&path.exact_text())
+    )
 }
 
 // Sample output: {"t":"unmounted","path":"/media/stick","parent":"/media"}; parent is nearest existing.
 pub fn unmounted_line(path: &Path, parent: &Path) -> String {
-    format!(r#"{{"t":"unmounted","path":"{}","parent":"{}"}}"#, escape(&path.exact_text()), escape(&parent.exact_text()))
+    format!(
+        r#"{{"t":"unmounted","path":"{}","parent":"{}"}}"#,
+        escape(&path.exact_text()),
+        escape(&parent.exact_text())
+    )
 }
 
 // Sample output: {"t":"gone","path":"/w/p/open-me","parent":"/w"}; the folder was deleted or moved away, parent is nearest existing.
 pub fn gone_line(path: &Path, parent: &Path) -> String {
-    format!(r#"{{"t":"gone","path":"{}","parent":"{}"}}"#, escape(&path.exact_text()), escape(&parent.exact_text()))
+    format!(
+        r#"{{"t":"gone","path":"{}","parent":"{}"}}"#,
+        escape(&path.exact_text()),
+        escape(&parent.exact_text())
+    )
 }
 
 // Climbs until exists() holds, so an ejected stick lands on its mountpoint's parent, never /.
@@ -287,6 +373,9 @@ pub fn nearest_parent(path: &Path, exists: impl Fn(&Path) -> bool) -> std::path:
     }
 }
 
+#[cfg(test)]
+#[path = "watch_burst_tests.rs"]
+mod burst_tests;
 #[cfg(test)]
 #[path = "watch_tests.rs"]
 mod tests;

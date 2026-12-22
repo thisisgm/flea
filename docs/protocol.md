@@ -249,9 +249,13 @@ defaults to false and `refresh` to false; `id` defaults to 0 and is echoed on ev
 The shared Boolean setting is `showGitStatus`, off by default. Its window control is
 `Show Git status` in Settings, View, immediately before `Highlight today's dates`.
 
-An enabled directory change discovers the worktree and runs one read-only Git status. The same
-directory reuses a successful cached snapshot until `refresh:true`; failed loads retry on the next
-enabled status request, with the existing mount quarantine still throttling remote discovery.
+An enabled directory change discovers the worktree. `refresh:true` always runs one read-only Git
+status and answers from it alone; a status that fails or times out answers `ok:false` and drops the
+snapshot before it. Without `refresh`, the same directory reuses a successful cached snapshot, and
+so does another directory of the same worktree while the metadata watch below has counted no change
+since that snapshot; such an answer can miss an unstaged edit, so a client that navigates sends
+`refresh:true`. Failed loads retry on the next enabled status request, with the existing mount
+quarantine still throttling remote discovery.
 Outside a repository no Git process starts. Disabling clears the cache and cancels active or queued
 older work without discovery or process launch. Navigation also cancels the old directory's work.
 Replies may interleave other backend replies, so clients match both `path` and their current `id`
@@ -271,7 +275,7 @@ only takes and drops `index.lock` answers nothing. Flea's own status cannot trig
 mounts the metadata read-only and `GIT_OPTIONAL_LOCKS=0` keeps Git from refreshing the index.
 An unstaged worktree edit that touches no Git metadata is picked up by the directory watch only
 for entries in the displayed directory itself. Edits elsewhere in the repository show up on the
-next metadata change, directory change or navigation.
+next metadata change, directory change or navigation, which sends `refresh:true`.
 Outside a repository, or with the setting off, nothing is watched and no thread runs.
 
 The argv is `/usr/bin/git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.untrackedCache=false
@@ -438,7 +442,12 @@ aliases. The orders are:
 
 - `"name"` works on phase-1 data alone: `read` is `0.0` and `sort` is the sort.
 - `"size"`, `"mtime"` and `"btime"` pay the metadata pass first, one no-follow stat per row of the
-  whole listing split across the cores, then sort. A size sort reuses fresh watched sizes and worker
+  whole listing split across the cores, then sort. The `"size"` and `"mtime"` pass is kept with an
+  unchanged local listing for up to 30 s, so a flipped direction or a return to either order stats only
+  the folders and the files with more than one hard link again; a change in the folder, a new listing
+  or a navigation drops it. No pass is kept where inotify misses writes (network, FUSE, VM and cluster
+  filesystems) or where more than 4,096 rows would need that second stat. A `"btime"` sort reads every
+  row each time. A size sort reuses fresh watched sizes and worker
   floors from the current listing. Optional `"settle":true` lets a silent size correction also
   reuse complete worker answers that could not be watched. These answers remain unwatched.
   Explicit user sorts omit `settle`. Workers pull the remaining folders
@@ -3143,7 +3152,8 @@ rather than the writer writing to it.
 
 **One burst is one line.** The event payload is read only far enough to name its watch descriptor,
 never for which file moved, and the reader then pauses 100 ms before reading again, so a directory
-being rewritten costs one `changed` line per 100 ms rather than one per file. Anything the kernel
+being rewritten costs one `changed` line per 100 ms rather than one per file. The read after a pause
+takes up to 64 buffers of events at once, so a large copy is one line a pause and not one a buffer. Anything the kernel
 drops in that window costs nothing, because every event in a burst says the same thing to a client
 that re-reads the whole directory anyway.
 

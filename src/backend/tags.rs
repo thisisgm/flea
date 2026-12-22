@@ -1,14 +1,20 @@
 // Dolphin-compatible file tags in user.xdg.tags, read per viewport row and never swept.
 use crate::error::FleaError;
-use std::ffi::{c_char, c_int, c_void, CString};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 
 // The attribute Dolphin reads and writes; a comma separated list of names.
 pub(super) const ATTR_NAME: &str = "user.xdg.tags";
+const ATTR: &CStr = c"user.xdg.tags";
 // ENOTSUP on Linux; EOPNOTSUPP shares this value, so one constant refuses either spelling.
-const ENOTSUP: i32 = 95;
+pub(super) const ENOTSUP: i32 = 95;
 // ENODATA: the filesystem answers tags, this file just has none.
 const ENODATA: i32 = 61;
+// ERANGE: the stored value is longer than the buffer handed over.
+const ERANGE: i32 = 34;
+// All seven names with separators take 40 bytes, so a longer value is a foreign one.
+const STACK_VALUE: usize = 256;
+const STACK_PATH: usize = 512;
 // A hostile value cannot exceed the filesystem's own limit; this caps the read, never the write.
 pub(crate) const MAX_VALUE: usize = 65536;
 
@@ -16,16 +22,35 @@ pub(crate) const MAX_VALUE: usize = 65536;
 pub const NAMES: [&str; 7] = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"];
 
 unsafe extern "C" {
-    fn lgetxattr(path: *const c_char, name: *const c_char, value: *mut c_void, size: usize) -> isize;
-    fn lsetxattr(path: *const c_char, name: *const c_char, value: *const c_void, size: usize, flags: c_int)
-        -> c_int;
+    fn lgetxattr(
+        path: *const c_char,
+        name: *const c_char,
+        value: *mut c_void,
+        size: usize,
+    ) -> isize;
+    fn lsetxattr(
+        path: *const c_char,
+        name: *const c_char,
+        value: *const c_void,
+        size: usize,
+        flags: c_int,
+    ) -> c_int;
     fn lremovexattr(path: *const c_char, name: *const c_char) -> c_int;
-    fn fsetxattr(fd: c_int, name: *const c_char, value: *const c_void, size: usize, flags: c_int) -> c_int;
+    fn fsetxattr(
+        fd: c_int,
+        name: *const c_char,
+        value: *const c_void,
+        size: usize,
+        flags: c_int,
+    ) -> c_int;
 }
 
 // Sample input: "red" answers Some("Red"), "Custom" answers None.
 pub fn known(name: &str) -> Option<&'static str> {
-    NAMES.iter().find(|known| known.eq_ignore_ascii_case(name)).copied()
+    NAMES
+        .iter()
+        .find(|known| known.eq_ignore_ascii_case(name))
+        .copied()
 }
 
 // One stored name answers a lowercased want, so foreign names match in any case.
@@ -47,15 +72,15 @@ pub fn join(names: &[String]) -> Vec<u8> {
 
 // A name no caller can produce still refuses here rather than truncating at the syscall.
 fn cpath(path: &Path) -> Result<CString, FleaError> {
-    CString::new(path.as_os_str().as_encoded_bytes()).map_err(|_| FleaError {
+    CString::new(path.as_os_str().as_encoded_bytes()).map_err(|_| unnameable(path))
+}
+
+fn unnameable(path: &Path) -> FleaError {
+    FleaError {
         where_: "tags".into(),
         path: path.to_string_lossy().into(),
         msg: "the file name cannot be represented".into(),
-    })
-}
-
-fn attr() -> CString {
-    CString::new(ATTR_NAME).expect("the attribute name holds no NUL")
+    }
 }
 
 fn errno() -> i32 {
@@ -63,40 +88,116 @@ fn errno() -> i32 {
 }
 
 fn io_err(where_: &str, path: &Path, code: i32) -> FleaError {
-    crate::error::from_io(where_, &path.to_string_lossy(), &std::io::Error::from_raw_os_error(code))
+    crate::error::from_io(
+        where_,
+        &path.to_string_lossy(),
+        &std::io::Error::from_raw_os_error(code),
+    )
 }
 
 #[cfg(test)]
 thread_local! { pub(crate) static SEARCH_TAG_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
-// Sample input: a file Dolphin tagged "Red,Blue" answers Some of those bytes; untagged answers None.
-pub fn read_raw(path: &Path) -> Result<Option<Vec<u8>>, FleaError> {
+// Why a stored value could not be read: a name no syscall takes, a value past MAX_VALUE, or the kernel's own code.
+enum Unread {
+    Name,
+    TooLarge,
+    Code(i32),
+}
+
+// Hands the stored value to `read`, or answers None for an untagged file. One syscall answers any value that fits the stack.
+fn with_value<T>(path: &Path, read: impl FnOnce(&[u8]) -> T) -> Result<Option<T>, Unread> {
     #[cfg(test)]
     SEARCH_TAG_CALLS.with(|calls| calls.set(calls.get() + 1));
-    let cpath = cpath(path)?;
-    let name = attr();
-    let size = unsafe { lgetxattr(cpath.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0) };
-    if size < 0 {
-        return match errno() {
-            ENODATA => Ok(None),
-            code => Err(io_err("tags", path, code)),
-        };
+    let bytes = path.as_os_str().as_encoded_bytes();
+    let mut stack = [0; STACK_PATH];
+    let owned;
+    let path = match stack.get_mut(..=bytes.len()) {
+        Some(held) => {
+            held[..bytes.len()].copy_from_slice(bytes);
+            CStr::from_bytes_with_nul(held).map_err(|_| Unread::Name)?
+        }
+        None => {
+            owned = CString::new(bytes).map_err(|_| Unread::Name)?;
+            owned.as_c_str()
+        }
+    };
+    read_value(|value| get(path, value), read)
+}
+
+// `get` stores the value and answers its size, or answers the size alone for an empty buffer.
+fn read_value<T>(
+    mut get: impl FnMut(&mut [u8]) -> Result<usize, i32>,
+    read: impl FnOnce(&[u8]) -> T,
+) -> Result<Option<T>, Unread> {
+    let mut value = [0; STACK_VALUE];
+    match get(&mut value) {
+        Ok(size) => return Ok(Some(read(&value[..size]))),
+        Err(ENODATA) => return Ok(None),
+        Err(ERANGE) => {}
+        Err(code) => return Err(Unread::Code(code)),
     }
-    if size as usize > MAX_VALUE {
-        return Err(FleaError {
+    // Sized by a probe; a concurrent write growing the value past that fails ERANGE, one shrinking it answers short.
+    let size = match get(&mut []) {
+        // Emptied since the first read; an empty buffer would only ask for the size again.
+        Ok(0) => return Ok(Some(read(&[]))),
+        Ok(size) if size > MAX_VALUE => return Err(Unread::TooLarge),
+        Ok(size) => size,
+        Err(ENODATA) => return Ok(None),
+        Err(code) => return Err(Unread::Code(code)),
+    };
+    let mut value = vec![0; size];
+    let size = get(&mut value).map_err(Unread::Code)?.min(value.len());
+    Ok(Some(read(&value[..size])))
+}
+
+// The stored size, never past a non-empty buffer; an empty buffer only asks for the size.
+fn get(path: &CStr, value: &mut [u8]) -> Result<usize, i32> {
+    // SAFETY: both names are NUL-terminated and the kernel writes at most value.len() bytes; a zero length writes nothing.
+    let size = unsafe {
+        lgetxattr(
+            path.as_ptr(),
+            ATTR.as_ptr(),
+            value.as_mut_ptr().cast(),
+            value.len(),
+        )
+    };
+    usize::try_from(size).map_err(|_| errno())
+}
+
+// Sample input: a file Dolphin tagged "Red,Blue" answers Some of those bytes; untagged answers None.
+pub fn read_raw(path: &Path) -> Result<Option<Vec<u8>>, FleaError> {
+    with_value(path, <[u8]>::to_vec).map_err(|why| match why {
+        Unread::Code(code) => io_err("tags", path, code),
+        Unread::Name => unnameable(path),
+        Unread::TooLarge => FleaError {
             where_: "tags".into(),
             path: path.to_string_lossy().into(),
             msg: "the stored tags are too large to read".into(),
-        });
+        },
+    })
+}
+
+// The names of NAMES one row shows, in stored order without repeats, or the code of a read the kernel refused.
+pub(super) fn known_names(path: &Path) -> Result<Vec<&'static str>, i32> {
+    #[cfg(test)]
+    super::tagreadprobe::observe(path);
+    let names = with_value(path, |raw| {
+        let mut names = Vec::new();
+        for part in raw.split(|byte| *byte == b',') {
+            if let Some(name) = known(String::from_utf8_lossy(part).trim())
+                && !names.contains(&name)
+            {
+                names.push(name);
+            }
+        }
+        names
+    });
+    match names {
+        Ok(names) => Ok(names.unwrap_or_default()),
+        Err(Unread::Code(code)) => Err(code),
+        Err(Unread::Name | Unread::TooLarge) => Ok(Vec::new()),
     }
-    // Sized by the probe above; a concurrent write growing it past that fails ERANGE below, one shrinking it answers short.
-    let mut buf = vec![0u8; size as usize];
-    let got = unsafe { lgetxattr(cpath.as_ptr(), name.as_ptr(), buf.as_mut_ptr() as *mut c_void, buf.len()) };
-    if got < 0 {
-        return Err(io_err("tags", path, errno()));
-    }
-    buf.truncate((got as usize).min(buf.len()));
-    Ok(Some(buf))
 }
 
 pub fn read(path: &Path) -> Result<Vec<String>, FleaError> {
@@ -133,8 +234,8 @@ fn probe_code(path: &Path) -> Result<(), i32> {
         // A name that cannot be represented fails later with its own sentence, not here.
         Err(_) => return Ok(()),
     };
-    let name = attr();
-    let size = unsafe { lgetxattr(cpath.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0) };
+    // SAFETY: both names are NUL-terminated, and a null buffer of length 0 only asks for the size.
+    let size = unsafe { lgetxattr(cpath.as_ptr(), ATTR.as_ptr(), std::ptr::null_mut(), 0) };
     if size >= 0 {
         return Ok(());
     }
@@ -167,7 +268,9 @@ pub fn dir_supports(path: &Path) -> bool {
 
 // Sample refusal: where "settags", naming the filesystem that cannot hold the attribute.
 fn refusal(path: &Path) -> FleaError {
-    let fs = crate::backend::fsinfo::read(path).map(|info| info.name).unwrap_or_else(|| "unknown".into());
+    let fs = crate::backend::fsinfo::read(path)
+        .map(|info| info.name)
+        .unwrap_or_else(|| "unknown".into());
     FleaError {
         where_: "settags".into(),
         path: path.to_string_lossy().into(),
@@ -177,9 +280,16 @@ fn refusal(path: &Path) -> FleaError {
 
 fn write_raw(path: &Path, value: &[u8]) -> Result<(), FleaError> {
     let cpath = cpath(path)?;
-    let name = attr();
-    let done =
-        unsafe { lsetxattr(cpath.as_ptr(), name.as_ptr(), value.as_ptr() as *const c_void, value.len(), 0) };
+    // SAFETY: both names are NUL-terminated and value is readable for value.len() bytes.
+    let done = unsafe {
+        lsetxattr(
+            cpath.as_ptr(),
+            ATTR.as_ptr(),
+            value.as_ptr() as *const c_void,
+            value.len(),
+            0,
+        )
+    };
     if done == 0 {
         Ok(())
     } else {
@@ -189,8 +299,8 @@ fn write_raw(path: &Path, value: &[u8]) -> Result<(), FleaError> {
 
 fn remove(path: &Path) -> Result<(), FleaError> {
     let cpath = cpath(path)?;
-    let name = attr();
-    let done = unsafe { lremovexattr(cpath.as_ptr(), name.as_ptr()) };
+    // SAFETY: both names are NUL-terminated and alive for the call.
+    let done = unsafe { lremovexattr(cpath.as_ptr(), ATTR.as_ptr()) };
     if done == 0 {
         return Ok(());
     }
@@ -221,7 +331,14 @@ pub fn restore(path: &Path, before: &Option<Vec<u8>>) -> Result<(), FleaError> {
 // Sample output: a file tagged Red and Custom answers ["Red","Custom"], so Properties shows a foreign word too.
 pub fn names_json(path: &Path) -> String {
     let names = read(path).unwrap_or_default();
-    format!("[{}]", names.iter().map(|name| format!("\"{}\"", crate::json::escape(name))).collect::<Vec<_>>().join(","))
+    format!(
+        "[{}]",
+        names
+            .iter()
+            .map(|name| format!("\"{}\"", crate::json::escape(name)))
+            .collect::<Vec<_>>()
+            .join(",")
+    )
 }
 
 // A cross-device copy carries the tags onto the new item; a destination without user xattrs keeps it and hears nothing.
@@ -239,8 +356,16 @@ pub fn copy_tags_onto(src: &Path, dst: &std::fs::File) {
     #[cfg(test)]
     COPIES.with(|calls| calls.set(calls.get() + 1));
     if let Ok(Some(bytes)) = read_raw(src) {
-        let name = attr();
-        unsafe { fsetxattr(dst.as_raw_fd(), name.as_ptr(), bytes.as_ptr() as *const c_void, bytes.len(), 0) };
+        // SAFETY: dst holds the descriptor open, the name is NUL-terminated and bytes is readable for its length.
+        unsafe {
+            fsetxattr(
+                dst.as_raw_fd(),
+                ATTR.as_ptr(),
+                bytes.as_ptr() as *const c_void,
+                bytes.len(),
+                0,
+            )
+        };
     }
 }
 
@@ -256,130 +381,5 @@ pub use super::tagsedit::apply;
 pub(crate) static SEAM: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::testdir::TestDir;
-
-    #[test]
-    fn names_are_canonical_whatever_case_the_caller_uses() {
-        assert_eq!(known("red"), Some("Red"));
-        assert_eq!(known("GRAY"), Some("Gray"));
-        assert_eq!(known("Custom"), None);
-    }
-
-    #[test]
-    fn a_tag_the_wire_cannot_hold_is_refused_in_a_sentence_that_names_why() {
-        assert_eq!(apply(&[], "add", "a,b").unwrap_err().msg, "a tag cannot contain a comma");
-        assert_eq!(apply(&[], "add", "  ").unwrap_err().msg, "a tag name cannot be empty or hold control characters");
-        assert_eq!(apply(&[], "add", "a\nb").unwrap_err().msg, "a tag name cannot be empty or hold control characters");
-    }
-
-    #[test]
-    fn parsing_keeps_foreign_names_and_drops_only_empties() {
-        assert_eq!(parse(b"Red, Custom ,,Blue"), vec!["Red", "Custom", "Blue"]);
-        assert!(parse(b"").is_empty());
-        assert!(parse(b",,,").is_empty());
-    }
-
-    #[test]
-    fn read_and_write_round_trip_in_a_testdir() {
-        let d = TestDir::new("tagsround");
-        let file = d.file("a.txt", "body");
-        assert_eq!(read(&file).unwrap(), Vec::<String>::new());
-        write_names(&file, &["Red".to_string(), "Blue".to_string()]).unwrap();
-        assert_eq!(read(&file).unwrap(), vec!["Red", "Blue"]);
-    }
-
-    #[test]
-    fn a_foreign_name_survives_a_toggle_of_a_flea_one() {
-        let d = TestDir::new("tagsforeign");
-        let file = d.file("a.txt", "body");
-        write_names(&file, &["Custom".to_string(), "Red".to_string()]).unwrap();
-        let toggled = apply(&read(&file).unwrap(), "toggle", "Red").unwrap();
-        assert_eq!(toggled, vec!["Custom"]);
-        write_names(&file, &toggled).unwrap();
-        assert_eq!(read(&file).unwrap(), vec!["Custom"]);
-    }
-
-    #[test]
-    fn add_is_case_insensitive_and_remove_is_quiet_when_absent() {
-        assert_eq!(apply(&[], "add", "BLUE").unwrap(), vec!["Blue"]);
-        assert_eq!(apply(&["Red".to_string()], "add", "red").unwrap(), vec!["Red"]);
-        assert_eq!(apply(&["Red".to_string()], "remove", "Blue").unwrap(), vec!["Red"]);
-        assert!(apply(&["Red".to_string()], "clear", "Red").unwrap().is_empty());
-    }
-
-    #[test]
-    fn remove_drops_only_the_named_tag() {
-        assert_eq!(
-            apply(&["Custom".to_string(), "Red".to_string()], "remove", "Red").unwrap(),
-            vec!["Custom"]
-        );
-    }
-
-    #[test]
-    fn a_bad_operation_or_tag_refuses_before_any_syscall() {
-        assert!(apply(&[], "paint", "Red").is_err());
-        assert!(apply(&[], "add", "").is_err());
-        assert!(apply(&[], "add", "a,b").is_err());
-    }
-
-    #[test]
-    fn copy_keeps_tags_and_an_untagged_source_leaves_the_destination_alone() {
-        let d = TestDir::new("tagscopy");
-        let src = d.file("src.txt", "body");
-        let dst = d.join("dst.txt");
-        std::fs::write(&dst, "body").unwrap();
-        write_names(&src, &["Green".to_string()]).unwrap();
-        copy_tags(&src, &dst);
-        assert_eq!(read(&dst).unwrap(), vec!["Green"]);
-        let plain = d.file("plain.txt", "body");
-        let plain_dst = d.join("plain-dst.txt");
-        std::fs::write(&plain_dst, "body").unwrap();
-        copy_tags(&plain, &plain_dst);
-        assert_eq!(read(&plain_dst).unwrap(), Vec::<String>::new());
-    }
-
-    #[test]
-    fn restore_puts_back_present_and_absent_alike() {
-        let d = TestDir::new("tagsrestore");
-        let file = d.file("a.txt", "body");
-        write_names(&file, &["Red".to_string()]).unwrap();
-        restore(&file, &None).unwrap();
-        assert_eq!(read(&file).unwrap(), Vec::<String>::new());
-        restore(&file, &Some(b"Blue".to_vec())).unwrap();
-        assert_eq!(read(&file).unwrap(), vec!["Blue"]);
-    }
-
-    #[test]
-    fn a_forced_unsupported_filesystem_refuses_naming_itself() {
-        let _guard = SEAM.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let d = TestDir::new("tagsrefuse");
-        let file = d.file("a.txt", "body");
-        FORCE_UNSUPPORTED.with(|f| f.set(true));
-        let err = support_error(&file).expect("the forced seam refuses");
-        FORCE_UNSUPPORTED.with(|f| f.set(false));
-        assert_eq!(err.where_, "settags");
-        assert!(err.msg.contains("does not support file tags"), "{}", err.msg);
-        assert!(err.msg.contains("nothing was changed"), "{}", err.msg);
-        assert_eq!(read(&file).unwrap(), Vec::<String>::new(), "the refusal wrote nothing");
-    }
-
-    #[test]
-    fn a_supported_filesystem_answers_no_refusal() {
-        let _guard = SEAM.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let d = TestDir::new("tagssupport");
-        let file = d.file("a.txt", "body");
-        assert!(support_error(&file).is_none());
-    }
-
-    // The real probe with no forced seam: procfs answers ENOTSUP, so the row hides there.
-    #[test]
-    fn the_real_probe_refuses_procfs_without_the_forced_seam() {
-        let dir = Path::new("/proc");
-        assert!(!dir_supports(dir), "lgetxattr user xattrs on procfs answers ENOTSUP");
-        let err = support_error(dir).expect("procfs cannot store tags");
-        assert_eq!(err.where_, "settags");
-        assert!(err.msg.contains("does not support file tags"), "{}", err.msg);
-    }
-}
+#[path = "tags_tests.rs"]
+mod tests;

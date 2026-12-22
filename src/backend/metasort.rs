@@ -4,8 +4,8 @@ use crate::backend::dirsize::{
 };
 use crate::backend::extclass::classify;
 use crate::backend::listing::{Listing, Span};
-use crate::backend::meta::{stat_all, stat_all_btime, Stat};
-use crate::backend::sort::{name_order, SortBy};
+use crate::backend::meta::{stat_all_btime, stats_for, Stat};
+use crate::backend::sort::{directed, name_order, sortkeys, SortBy};
 use std::cmp::Ordering;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -52,7 +52,7 @@ fn sort_by_stat_as(
         let (born, pass_ms) = stat_all_btime(base, l);
         (Vec::new(), born, pass_ms)
     } else {
-        let (stats, pass_ms) = stat_all(base, l);
+        let (stats, pass_ms) = stats_for(base, l);
         (stats, Vec::new(), pass_ms)
     };
     let walked = match by {
@@ -73,28 +73,11 @@ fn sort_by_stat_as(
     };
     let t = Instant::now();
     // An index is sorted and the spans gathered after it, so Span stays the 8 bytes every listing pays.
-    let mut order: Vec<u32> = (0..l.len() as u32).collect();
-    order.sort_by(|&a, &b| {
-        let (a, b) = (a as usize, b as usize);
-        // Hidden entries follow every visible one in both directions, outside the folder grouping, and no partition here reverses.
-        if hidden_last {
-            match (
-                super::sort::is_hidden(l.name(a)),
-                super::sort::is_hidden(l.name(b)),
-            ) {
-                (true, false) => return Ordering::Greater,
-                (false, true) => return Ordering::Less,
-                _ => {}
-            }
-        }
-        match (l.is_dir(a), l.is_dir(b)) {
-            (true, false) => Ordering::Less,
-            (false, true) => Ordering::Greater,
-            // desc is the exact reverse of asc inside each group, tie-break included, as name's is.
-            _ if desc => key_order(l, &stats, &born, &walked, by, b, a),
-            _ => key_order(l, &stats, &born, &walked, by, a, b),
-        }
-    });
+    let order = if l.len() < sortkeys::KEYED_ROWS {
+        compared(l, &stats, &born, &walked, by, desc, hidden_last)
+    } else {
+        keyed(l, &stats, &born, &walked, by, desc, hidden_last)
+    };
     let seed: SortSizes = match by {
         SortBy::Size => order.iter().map(|&i| walked[i as usize]).collect(),
         _ => Vec::new(),
@@ -102,6 +85,71 @@ fn sort_by_stat_as(
     let spans: Vec<Span> = order.iter().map(|&i| l.spans[i as usize]).collect();
     l.spans = spans;
     (pass_ms, t.elapsed().as_secs_f64() * 1000.0, seed)
+}
+
+// The rank, then the figure itself, so only equal figures read a name.
+fn keyed(
+    l: &Listing,
+    stats: &[Stat],
+    born: &[Option<(i64, u32)>],
+    walked: &[Option<SortSize>],
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+) -> Vec<u32> {
+    // Flipping the sign bit orders dates before 1970 below the later ones.
+    const SIGN: u64 = 1 << 63;
+    // A birth time is the widest figure: one bit for known, 64 of seconds and 32 of nanoseconds.
+    const FIGURE_BITS: u32 = 97;
+    sortkeys::order(
+        l.len(),
+        |row| {
+            let figure: u128 = match by {
+                SortBy::Size if l.is_dir(row) => walked_bytes(walked, row).into(),
+                SortBy::Size => stats[row].size.into(),
+                SortBy::Mtime => (stats[row].mtime as u64 ^ SIGN).into(),
+                // An unavailable birth time is 0, below every known one, as Option orders it.
+                SortBy::Btime => born[row].map_or(0, |(secs, nanos)| {
+                    (1 << 96) | (u128::from(secs as u64 ^ SIGN) << 32) | u128::from(nanos)
+                }),
+                SortBy::Name => 0,
+            };
+            let figure = if desc {
+                !figure & ((1 << FIGURE_BITS) - 1)
+            } else {
+                figure
+            };
+            let rank = sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
+            let key = (u128::from(rank) << FIGURE_BITS) | figure;
+            ((key >> 64) as u64, key as u64)
+        },
+        |a, b| {
+            let names = name_order(l.name(a).as_bytes(), l.name(b).as_bytes());
+            directed(names, desc)
+        },
+    )
+}
+
+fn compared(
+    l: &Listing,
+    stats: &[Stat],
+    born: &[Option<(i64, u32)>],
+    walked: &[Option<SortSize>],
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..l.len() as u32).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (a as usize, b as usize);
+        // Neither the hidden nor the folder partition reverses; desc is the exact reverse of asc inside each, tie-break included.
+        let rank = |row: usize| sortkeys::rank(l.name(row), l.is_dir(row), hidden_last);
+        rank(a).cmp(&rank(b)).then_with(|| match desc {
+            true => key_order(l, stats, born, walked, by, b, a),
+            false => key_order(l, stats, born, walked, by, a, b),
+        })
+    });
+    order
 }
 
 // Inside one group: the key, then the name, so two equal sizes list the same way every run.

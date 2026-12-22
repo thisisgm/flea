@@ -1,27 +1,16 @@
 // Reuse the sorted local folder across search answers while its scan is still current.
 use super::Job;
 use crate::backend::{
-    child::{poll, PollFd},
     iomount::ListOut,
     listing::Listing,
     state::{Held, State},
-    statx,
-    watch::{
-        IN_ATTRIB, IN_CLOEXEC, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_MODIFY,
-        IN_MOVED_FROM, IN_MOVED_TO, IN_MOVE_SELF, IN_NONBLOCK, IN_ONLYDIR,
-    },
 };
-use std::ffi::CString;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::Arc;
 
-const POLLIN: i16 = 1;
-
-unsafe extern "C" {
-    fn inotify_init1(flags: i32) -> i32;
-    fn inotify_add_watch(fd: i32, path: *const std::ffi::c_char, mask: u32) -> i32;
-}
+#[path = "folderwatch.rs"]
+mod folderwatch;
+pub(in crate::backend) use folderwatch::FolderWatch;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Options {
@@ -71,8 +60,7 @@ impl Options {
 #[derive(Debug)]
 struct Guard {
     options: Options,
-    events: OwnedFd,
-    identity: (u64, u64),
+    folder: FolderWatch,
 }
 
 #[derive(Clone, Debug)]
@@ -85,40 +73,9 @@ pub(in crate::backend) struct Stamp {
 impl Stamp {
     pub(super) fn arm(job: &Job) -> Option<Self> {
         let options = Options::from_job(job)?;
-        let path = flea::bytename::view(&job.path);
-        if crate::backend::gvfslist::is_gvfs(&path) {
-            return None;
-        }
-        let identity = identity(&path)?;
-        // SAFETY: Both flags are valid Linux inotify flags. The negative return value is checked below.
-        let fd = unsafe { inotify_init1(IN_CLOEXEC | IN_NONBLOCK) };
-        if fd < 0 {
-            return None;
-        }
-        // SAFETY: inotify_init1 returned this open fd (fd >= 0). OwnedFd takes sole ownership.
-        let events = unsafe { OwnedFd::from_raw_fd(fd) };
-        let path = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
-        // Keep events queued, including overflow, so an unread change cannot race the pane's watch pump.
-        let mask = IN_ATTRIB
-            | IN_MODIFY
-            | IN_CLOSE_WRITE
-            | IN_CREATE
-            | IN_DELETE
-            | IN_DELETE_SELF
-            | IN_MOVED_FROM
-            | IN_MOVED_TO
-            | IN_MOVE_SELF
-            | IN_ONLYDIR;
-        // SAFETY: events owns the open fd and path is a NUL-terminated C string alive for the call.
-        if unsafe { inotify_add_watch(events.as_raw_fd(), path.as_ptr(), mask) } < 0 {
-            return None;
-        }
+        let folder = FolderWatch::arm(&flea::bytename::view(&job.path))?;
         Some(Self {
-            guard: Arc::new(Guard {
-                options,
-                events,
-                identity,
-            }),
+            guard: Arc::new(Guard { options, folder }),
             writable: false,
             generation: 0,
         })
@@ -132,21 +89,8 @@ impl Stamp {
     }
 
     fn fresh(&self, path: &Path) -> bool {
-        if identity(path) != Some(self.guard.identity) {
-            return false;
-        }
-        let mut watch = PollFd {
-            fd: self.guard.events.as_raw_fd(),
-            events: POLLIN,
-            revents: 0,
-        };
-        // SAFETY: &mut watch points to one initialized PollFd that poll may read and write (nfds = 1).
-        unsafe { poll(&mut watch, 1, 0) == 0 }
+        self.guard.folder.unchanged(path)
     }
-}
-
-fn identity(path: &Path) -> Option<(u64, u64)> {
-    statx::target(path).map(|stat| (stat.dev, stat.ino))
 }
 
 // While the folder is visible, the arena lives in State. A result list moves it here until reset.
@@ -224,7 +168,7 @@ pub(super) fn restore(st: &mut State, job: &Job) -> Option<ListOut> {
         .listing
         .take()
         .unwrap_or_else(|| std::mem::replace(&mut st.listing, Listing::with_reserve(0, 0)));
-    let (dev, writable) = (stamp.guard.identity.0, stamp.writable);
+    let (dev, writable) = (stamp.guard.folder.device(), stamp.writable);
     listing.search_reset = Some(folder.stamp);
     Some(ListOut {
         listing,

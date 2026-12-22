@@ -44,6 +44,7 @@ pub struct State {
     pub(super) metadata: super::metareq::Workers,
     pub(super) peeks_out: usize,
     pub listing: Listing,
+    pub filter_memo: super::filter::Memo,
     pub base: PathBuf,
     // Only the rows a client named, so this never grows with the directory; see AGENTS.md "Thumbnail requests".
     pub asked: Vec<(PathBuf, usize)>,
@@ -163,6 +164,7 @@ impl State {
             metadata: Default::default(),
             peeks_out: 0,
             listing: Listing::new(),
+            filter_memo: Default::default(),
             base: PathBuf::new(),
             asked: Vec::new(),
             outstanding: 0,

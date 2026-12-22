@@ -77,14 +77,6 @@ mod tests {
     }
 }
 
-pub fn requested(listing: &Listing, query: &str, id: usize, request: &str) -> String {
-    if crate::json::field_bool(request, "traverse") {
-        line(listing, query, id)
-    } else {
-        super::filter::filtered_line(listing, query, id)
-    }
-}
-
 #[cfg(test)]
 mod normalization_tests {
     use super::*;

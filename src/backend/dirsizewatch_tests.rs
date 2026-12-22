@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::dirsize::{CachedSize, Known};
 use crate::backend::dirsizereq::{queue_dirsizes, report_done, start_next};
 use crate::backend::events::{channel, Event};
 use crate::backend::iomount::ListOut;
@@ -8,6 +9,7 @@ use crate::backend::state::{State, Tables};
 use crate::backend::testdir::TestDir;
 use crate::backend::thumbs::Pool;
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -351,6 +353,45 @@ fn a_path_that_comes_to_name_another_folder_is_walked_again() {
         None,
         "the new folder at that path is walked again"
     );
+}
+
+#[test]
+fn retired_pins_count_until_removed_and_make_room_for_a_new_walk() {
+    let d = TestDir::new("dirsize-retired");
+    let tree = d.dir("tree");
+    let watch = TreeWatch::new();
+    {
+        let mut inner = lock(&watch.0);
+        for wd in 0..CAP as c_int {
+            let (pins, changed) = (1, true);
+            inner.folders.insert(-1000 - wd, Folder { pins, changed });
+            inner.retired.push(-1000 - wd);
+        }
+    }
+    assert_eq!(watch.held(), CAP, "a retired watch still fills the cap");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let (_, pins) = walk_watched(&tree, deadline, &|| false, &watch);
+    assert!(pins.fresh(), "the walk takes the room of retired watches");
+    assert!(watch.held() <= CAP);
+    drop(pins);
+    assert_eq!(watch.held(), 0);
+}
+
+#[test]
+fn a_folder_pinned_again_survives_its_retired_pin() {
+    let d = TestDir::new("dirsize-repin");
+    let tree = d.dir("tree");
+    let watch = TreeWatch::new();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let (_, first) = walk_watched(&tree, deadline, &|| false, &watch);
+    lock(&watch.0).retired.push(first.wds[0]);
+    let (_, second) = walk_watched(&tree, deadline, &|| false, &watch);
+    lock(&watch.0).release(RELEASE_BATCH);
+    assert!(second.fresh(), "the new pin keeps the shared watch");
+    let mut first = first;
+    first.wds.clear();
+    drop((first, second));
+    assert_eq!(watch.held(), 0);
 }
 
 #[path = "dirsizewatch_link_tests.rs"]

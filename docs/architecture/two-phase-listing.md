@@ -9,9 +9,13 @@ Phase 2 (`meta.rs`) calls
 `stat_all()`. Sorting by name and directory-first works entirely on phase-1 data;
 sorting by size or modification time runs `stat_all()`, one `lstat` per row split across
 `available_parallelism()` scoped threads, and `metasort.rs` then orders an index against
-the result and gathers the spans behind it. Those stats live for the one request and are
-dropped with it, so a listing in name order carries nothing extra and `Span` stays 8
-bytes. `kind` orders by MIME group after phase 1, `date` is an alias for `mtime`, and any
+the result and gathers the spans behind it. Those stats are kept per listing for up to 30
+seconds by `sortstats.rs` on local inotify-capable mounts (skipping `netfs::inotify_blind`
+mounts and folders with more than 4,096 subdirectories) so flipping or switching between
+size and modification time skips re-statting unchanged regular files; directories and
+`nlink > 1` hard-linked files are re-statted on hit, any watched directory change drops the
+cache, leaving the folder frees it, and `btime` (`created`) always reads fresh birth times.
+A listing in name order carries nothing extra and `Span` stays 8 bytes. `kind` orders by MIME group after phase 1, `date` is an alias for `mtime`, and any
 other key, `mode` included, reaches neither phase: `ordering.rs` refuses it with the one
 sentence that names the four it accepts. A size sort on a listing
 `extclass::refuses_folder_sizes` names (network or phone, the classes `DirSizes.js` refuses) walks no folder: `dirsize::sort_walk`

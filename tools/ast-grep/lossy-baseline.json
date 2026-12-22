@@ -201,7 +201,7 @@
   "src/backend/trashdelete/recovery.rs": [
     "quarantine_path.file_name().changed(\"Missing quarantine name.\")?.to_string_lossy()"
   ],
-  "src/backend/undo.rs": [
+  "src/backend/undoreverse.rs": [
     "path.to_string_lossy()",
     "path.to_string_lossy()",
     "path.to_string_lossy()",
