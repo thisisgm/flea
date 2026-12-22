@@ -94,12 +94,15 @@ pub fn decode(value: &Json) -> Result<Vec<Identity>, String> {
         })
         .collect()
 }
-pub fn matches(held: Option<&[Identity]>, source: &std::path::Path) -> bool {
-    held.is_none_or(|held| {
-        held.iter()
-            .find(|h| h.path == source)
-            .is_some_and(|h| ItemIdentity::inspect(source).is_ok_and(|now| h.item.same_item(&now)))
-    })
+// The recorded source at this path, which the link made of it must turn out to be.
+pub fn recorded<'a>(
+    held: Option<&'a [Identity]>,
+    source: &std::path::Path,
+) -> Option<&'a ItemIdentity> {
+    Some(&held?.iter().find(|h| h.path == source)?.item)
+}
+pub fn is_at(item: &ItemIdentity, source: &std::path::Path) -> bool {
+    ItemIdentity::inspect(source).is_ok_and(|now| item.same_item(&now))
 }
 pub fn paths(replies: Sender<OpMsg>, paths: Vec<String>, generation: u64, id: usize) {
     std::thread::spawn(move || {
@@ -151,21 +154,18 @@ pub fn start(
     held: Option<Json>,
     op: &str,
     paths: Vec<String>,
-    dest: &str,
+    dest: (&str, Option<(u64, u64)>),
     collide: super::collide::Ask,
 ) {
     match held.as_ref().map(decode).transpose() {
-        Ok(None) => super::opsdispatch::start_link(out, ops, op, paths, dest, collide),
-        Ok(Some(held)) => {
-            super::opsdispatch::start_link_held(out, ops, op, paths, dest, collide, Some(held))
-        }
+        Ok(held) => super::opsdispatch::start_link_held(out, ops, op, paths, dest, collide, held),
         Err(msg) => {
             let _ = writeln!(
                 out,
                 "{}",
                 super::proto::error_line(&crate::error::FleaError {
                     where_: "link".into(),
-                    path: dest.into(),
+                    path: dest.0.into(),
                     msg
                 })
             );

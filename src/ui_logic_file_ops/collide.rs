@@ -300,8 +300,10 @@ pub fn link(request: &Request, choice: Choice, id: u64) -> String {
     if request.named("rows") {
         out.set("rows", request.get("rows").unwrap_or("[]"));
     }
-    if let Some(listing) = request.get("listing") {
-        out.set("listing", listing);
+    for key in ["listing", "destDev", "destIno"] {
+        if let Some(value) = request.get(key) {
+            out.set(key, value);
+        }
     }
     out.json()
 }

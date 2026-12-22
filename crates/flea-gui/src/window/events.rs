@@ -43,7 +43,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some((event, identity)) = self.routed_backend_event(side, event, window, cx) else {
+        let Some((event, folder)) = self.routed_backend_event(side, event, window, cx) else {
             return true;
         };
         let (event, system) = self.filesystem_flags(side, event);
@@ -329,7 +329,7 @@ impl Shell {
                 }
                 let received = host
                     .pane
-                    .receive_listing_reply(reply, identity, host.pane.now());
+                    .receive_listing_reply(reply, folder, host.pane.now());
                 host.prune_jump();
                 if received.is_err() || (failure.is_some() && matches!(received, Ok(true))) {
                     host.cancel_pending_input();

@@ -140,6 +140,19 @@ fn stranded_link_is_named_on_the_linked_line() {
 }
 
 #[test]
+fn a_redo_that_left_something_behind_is_an_error_line_that_keeps_it_whole() {
+    let cat = Catalog::english();
+    let line = |note| lines::redone_line(&cat.i18n, "default", "link", note);
+    let (plain, error) = line("");
+    assert!(plain.ends_with(" \u{b7} z undoes") && !error, "{plain}");
+    let (noted, error) = line("it was kept as /d/a");
+    assert!(
+        noted.ends_with(" \u{b7} it was kept as /d/a") && error,
+        "{noted}"
+    );
+}
+
+#[test]
 fn no_stranded_note_leaves_the_linked_line_alone() {
     let cat = Catalog::english();
     // oracle tests/js/ops.js:508

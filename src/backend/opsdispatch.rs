@@ -3,9 +3,10 @@ use crate::backend::iomount::{mount_body, mount_key, CALL_DEADLINE};
 use crate::backend::ops;
 use crate::backend::opsreq::{
     duplicated_line, made_line, op_err, run_trash,
-    transferdone_line, transferitem_line, transferprogress_line, transferstarted_line, undone_line, usable_dest,
+    transferdone_line, transferitem_line, transferprogress_line, transferstarted_line, undone_line,
     LinkOutcome, OpMsg,
 };
+use crate::backend::opsreq::destdir::{checked_dest, DestDir};
 use crate::backend::listing::Listing;
 use crate::backend::proto::error_line;
 use crate::backend::undo::{Entry, ItemIdentity, Journal, Step};
@@ -129,6 +130,7 @@ pub(crate) fn resolve_rows(paths: Vec<String>, rows: &[usize], base: &Path, list
         .collect()
 }
 
+#[cfg(test)]
 pub(crate) fn start_transfer(out: &mut impl Write, ops: &mut Ops, op: &str, paths: Vec<String>, dest: &str, collide: super::collide::Ask) {
     start_transfer_checked(out, ops, op, paths, dest, crate::backend::opsreq::TransferChecks { selection: None, destination: None, collision: collide })
 }
@@ -169,6 +171,7 @@ pub(crate) fn start_menu_transfer(out: &mut impl Write, ops: &mut Ops, op: &str,
 #[path = "transferstart.rs"]
 mod transferstart;
 use transferstart::start_transfer_checked;
+pub(crate) use transferstart::start_transfer_into;
 
 // A cancel reaches the matching slot operation or detached job without changing other flags.
 pub(crate) fn cancel_transfer(out: &mut impl Write, ops: &mut Ops, id: usize) {
@@ -353,21 +356,39 @@ pub(crate) fn do_undo_matching(
     ops.journal.take_last_touched()
 }
 
-// A link the journal cannot identify is removed at once, so only a named leftover stays.
-fn remove_made_link(to: &Path) -> std::io::Result<()> {
+fn add_note(note: &mut String, sentence: &str) {
+    if !note.is_empty() { note.push_str("; "); }
+    note.push_str(sentence);
+}
+
+// Takes back the link just made, never what holds its name since nor the last name of the file it links.
+pub(super) fn remove_made_link(to: &Path, made: &ItemIdentity, source: &Path, kind: &super::link::LinkKind) -> Result<(), String> {
+    use super::{link::Unlike, undo::leafclaim::Refused};
     if fail_link_verify() {
-        return Err(std::io::Error::from_raw_os_error(super::movebatch::ESTALE));
+        return Err(crate::error::io_message(&std::io::Error::from_raw_os_error(super::movebatch::ESTALE)));
     }
-    std::fs::remove_file(to)
+    super::link::take_back(to, made, source, kind).map(drop).map_err(|(refused, why)| match refused {
+        Refused::Replaced if why != Unlike::Changed => {
+            // Its folder may have been renamed, and this name is all that is left of the file.
+            let at = to.parent().and_then(|dir| Some(dir.canonicalize().ok()?.join(to.file_name()?)));
+            let at = at.filter(|at| at.symlink_metadata().is_ok()).unwrap_or_else(|| to.to_path_buf());
+            format!("{}, so its last name was left at {}", why.why(), at.display())
+        }
+        Refused::Kept(kept) if why != Unlike::Changed => format!("{}, and its last name was {kept}", why.why()),
+        refused => refused.to_string(),
+    })
 }
 
 // The identity read beside that cleanup, failing together on a flaky mount.
-fn inspect_made_link(to: &Path) -> Result<ItemIdentity, crate::error::FleaError> {
+pub(super) fn inspect_made_link(to: &Path) -> Result<ItemIdentity, crate::error::FleaError> {
     if fail_link_verify() {
         let stale = std::io::Error::from_raw_os_error(super::movebatch::ESTALE);
         return Err(crate::error::from_io("journal", &to.to_string_lossy(), &stale));
     }
-    ItemIdentity::inspect(to)
+    let there = ItemIdentity::inspect(to);
+    #[cfg(test)]
+    super::opsreq::destdir::test_hook::passed(to);
+    there
 }
 
 #[cfg(test)]
@@ -393,6 +414,7 @@ fn fail_link_verify() -> bool {
 }
 
 // Paste as links: the slot and the collide answer are decided here, the links land beside the loop.
+#[cfg(test)]
 pub(crate) fn start_link(
     out: &mut impl Write,
     ops: &mut Ops,
@@ -401,15 +423,15 @@ pub(crate) fn start_link(
     dest: &str,
     collide: super::collide::Ask,
 ) {
-    start_link_held(out, ops, op, paths, dest, collide, None);
+    start_link_held(out, ops, op, paths, (dest, None), collide, None);
 }
-pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, paths: Vec<String>, dest: &str,
-    collide: super::collide::Ask, held: Option<Vec<super::linkheld::Identity>>) {
+pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, paths: Vec<String>,
+    (dest, dest_held): (&str, Option<(u64, u64)>), collide: super::collide::Ask, held: Option<Vec<super::linkheld::Identity>>) {
     if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
         busy(out, "link");
         return;
     }
-    let dest_path = match usable_dest(dest) {
+    let dest_path = match checked_dest(dest, true, dest_held) {
         Ok(d) => d,
         Err(mut e) => {
             e.where_ = "link".to_string();
@@ -429,8 +451,9 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
     let tx = ops.tx.clone();
     let owned_op = op.to_string();
     let owned_dest = dest.to_string();
+    let shown = dest_held.map(|held| super::menu_actions::Selected::opened(dest, held));
     thread::spawn(move || {
-        let done = run_link_held(&owned_op, paths, dest_path, policy, held.as_deref());
+        let done = run_link_held(&owned_op, paths, dest_path, policy, held.as_deref(), shown);
         let entry = Entry { op: "link".to_string(), steps: done.steps };
         let _ = tx.send(OpMsg::Linked { ok: done.ok, failed: done.failed, skipped: done.skipped,
             entry, note: done.note, first_err: done.first_err, dest: owned_dest });
@@ -445,33 +468,48 @@ struct HeldLink {
     release: std::sync::mpsc::Receiver<()>,
 }
 #[cfg(test)]
-static HELD_LINK: std::sync::Mutex<Option<HeldLink>> = std::sync::Mutex::new(None);
+static HELD_LINK: std::sync::Mutex<Vec<HeldLink>> = std::sync::Mutex::new(Vec::new());
 #[cfg(test)]
 pub(crate) fn test_hold_link(dest: &Path) -> (Sender<()>, std::sync::mpsc::Receiver<()>) {
     let (release, wait) = std::sync::mpsc::channel();
     let (entered, started) = std::sync::mpsc::channel();
-    *HELD_LINK.lock().unwrap() = Some(HeldLink { dest: dest.to_path_buf(), entered, release: wait });
+    HELD_LINK.lock().unwrap().push(HeldLink { dest: dest.to_path_buf(), entered, release: wait });
     (release, started)
+}
+
+// Puts back what a failed link was to replace while its name is free. What stays in the Trash has no link beside it, so
+// its step names its folder: undo returns it there or not at all, and no redo trashes it again.
+fn not_returned(replaced: Vec<super::trash::Entry>, origin: Option<ItemIdentity>, to: &Path) -> Vec<Step> {
+    let folder = origin.map(Box::new);
+    let stays = |entry: &super::trash::Entry| to.symlink_metadata().is_ok() || super::trash::restore(entry).is_err();
+    replaced.into_iter().filter(stays).map(|entry| Step::Trashed(super::trash::Entry { folder: folder.clone(), ..entry })).collect()
 }
 
 // One exclusive link per source, replacing through the trash when the card chose it.
 #[cfg(test)]
 pub(crate) fn run_link(op: &str, paths: Vec<String>, dest: PathBuf, policy: super::collide::Policy) -> LinkOutcome {
-    run_link_held(op, paths, dest, policy, None)
+    run_link_held(op, paths, dest, policy, None, None)
 }
-fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy: super::collide::Policy,
-    held: Option<&[super::linkheld::Identity]>) -> LinkOutcome {
+pub(crate) fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy: super::collide::Policy,
+    held: Option<&[super::linkheld::Identity]>, shown: Option<super::menu_actions::Selected>) -> LinkOutcome {
     #[cfg(test)]
     {
         let held = {
             let mut hook = HELD_LINK.lock().unwrap();
-            if hook.as_ref().is_some_and(|held| held.dest == dest) { hook.take() } else { None }
+            hook.iter().position(|held| held.dest == dest).map(|at| hook.remove(at))
         };
         if let Some(held) = held {
             let _ = held.entered.send(());
             let _ = held.release.recv();
         }
     }
+    // Opened once the worker runs, so every name below is looked up, made and removed in the folder that was shown.
+    let folder = match shown.map(DestDir::open).transpose() {
+        Ok(folder) => folder,
+        Err(gone) => return LinkOutcome { ok: 0, failed: paths.len(), skipped: 0, steps: Vec::new(), first_err: gone.into(), note: String::new() },
+    };
+    let stands = || folder.as_ref().map_or(Ok(()), DestDir::stands);
+    let into = folder.as_ref().map_or(dest.as_path(), DestDir::at);
     let kind = match op {
         "absolute" => super::link::LinkKind::Absolute,
         "hard" => super::link::LinkKind::Hard,
@@ -487,12 +525,20 @@ fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy: super::col
     for source in &paths {
         let src = flea::bytename::view(source); let src = &*src;
         let shown = flea::bytename::display(source);
-        if !super::linkheld::matches(held, src) || src.symlink_metadata().is_err() {
+        if let Err(gone) = stands() {
+            failed += 1;
+            if first_err.is_empty() { first_err = gone.into(); }
+            continue;
+        }
+        // The held list is searched once for each source, and the record found is what every later look compares with.
+        let asked = super::linkheld::recorded(held, src);
+        let same = || asked.map_or(held.is_none(), |item| super::linkheld::is_at(item, src));
+        if !same() || src.symlink_metadata().is_err() {
             failed += 1;
             if first_err.is_empty() { first_err = format!("the link source {shown} changed or no longer exists"); }
             continue;
         }
-        let Some(dst) = super::link::dest_path(&dest, src) else {
+        let Some(dst) = super::link::dest_path(into, src) else {
             failed += 1;
             if first_err.is_empty() { first_err = format!("{shown} has no file name"); }
             continue;
@@ -506,9 +552,16 @@ fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy: super::col
             }
             super::collide::Place::Land { to, replace } => {
                 let mut replaced: Vec<super::trash::Entry> = Vec::new();
+                // Read before the item goes, through a link at the folder's name, so undo knows the folder it was in.
+                let origin = replace.then(|| ItemIdentity::inspect(&into.join(".")).ok()).flatten();
                 if replace {
-                    match super::trash::trash(std::slice::from_ref(&to)) {
-                        (trashed, 0, _) => replaced = trashed,
+                    let trashed = match &folder {
+                        _ if origin.is_none() => None,
+                        Some(_) => super::opsreq::destdir::trash_one_held(&to).map(|entry| vec![entry]).ok(),
+                        None => Some(super::trash::trash(std::slice::from_ref(&to))).filter(|(_, left, _)| *left == 0).map(|(trashed, ..)| trashed),
+                    };
+                    match trashed {
+                        Some(trashed) => replaced = trashed,
                         _ => {
                             failed += 1;
                             if first_err.is_empty() { first_err = format!("{shown}: {}", super::collide::TRASH_REFUSED); }
@@ -516,16 +569,20 @@ fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy: super::col
                         }
                     }
                 }
-                let made = if !super::linkheld::matches(held, src) {
-                    Err(op_err("link", source, "the held link source changed before creation"))
-                } else { match &kind {
-                    super::link::LinkKind::Absolute => super::link::create_absolute(src, &to),
-                    super::link::LinkKind::Hard => super::link::create_hard(src, &to),
-                    super::link::LinkKind::Relative => super::link::create_relative(src, &to),
-                }};
+                let made = if !same() {
+                    Err(op_err("link", source, "the held link source changed before creation").into())
+                } else { super::link::place(&kind, src, &to, asked.map(super::link::Asked::Item)) };
                 match made {
-                    Ok(()) => {
-                        match inspect_made_link(&to) {
+                    Ok((made, left)) => {
+                        if let Some(left) = left { add_note(&mut note, &format!("{shown}: {left}")); }
+                        // A folder swapped while its link was made gets that link taken back, so no step names a path that is gone.
+                        // Only the link as it was before it had this name is journaled or taken back, never what holds the name now.
+                        let kept = inspect_made_link(&to).and_then(|there| match stands() {
+                            _ if !made.same_item(&there) => Err(op_err("link", source, super::link::TAKEN)),
+                            Ok(()) => Ok(there),
+                            Err(gone) => Err(op_err("link", source, gone)),
+                        });
+                        match kept {
                             Ok(identity) => {
                                 for entry in replaced {
                                     steps.push(Step::Trashed(entry));
@@ -536,47 +593,36 @@ fn run_link_held(op: &str, paths: Vec<String>, dest: PathBuf, policy: super::col
                             }
                             Err(e) => {
                                 // A failed cleanup leaves the link behind, so its result is reported, never ignored.
-                                if let Err(remove) = remove_made_link(&to) {
+                                if let Err(remove) = remove_made_link(&to, &made, src, &kind) {
                                     // The link holds their name, so restoring them can only fail and they stay in the Trash.
-                                    let sentence = format!("{}; the link at {} could not be removed: {}", e.msg, to.to_string_lossy(), crate::error::io_message(&remove));
+                                    let sentence = format!("{}; the link at {} could not be removed: {}", e.msg, to.to_string_lossy(), remove);
                                     // The sentence lives in note, so a landed batch still reports it.
                                     let sentence = if replaced.is_empty() { sentence } else { super::collide::kept_in_trash(&sentence) };
-                                    if note.is_empty() {
-                                        note = sentence;
-                                    } else {
-                                        note.push_str("; ");
-                                        note.push_str(&sentence);
-                                    }
+                                    add_note(&mut note, &sentence);
                                     failed += 1;
                                     continue;
                                 }
-                                for entry in replaced {
-                                    if to.symlink_metadata().is_err()
-                                        && super::trash::restore(&entry).is_ok() {
-                                        continue;
-                                    }
-                                    steps.push(Step::Trashed(entry));
-                                }
+                                steps.extend(not_returned(replaced, origin, &to));
                                 failed += 1;
                                 if first_err.is_empty() { first_err = format!("{shown}: {}", e.msg); }
                             }
                         }
                     }
-                    Err(e) => {
+                    Err(super::link::Unplaced { error: e, kept }) => {
+                        // Its place is said whatever failed before it.
+                        if let Some(kept) = kept { add_note(&mut note, &format!("{shown}: {kept}")); }
                         // Put the trashed item back when the link left its name free.
-                        for entry in replaced {
-                            if to.symlink_metadata().is_err()
-                                && super::trash::restore(&entry).is_ok() {
-                                continue;
-                            }
-                            steps.push(Step::Trashed(entry));
-                        }
+                        steps.extend(not_returned(replaced, origin, &to));
                         failed += 1;
                         if first_err.is_empty() { first_err = format!("{shown}: {}", e.msg); }
                     }
                 }
             }
         }
+    }
+    if let Some(folder) = &folder {
+        folder.respell(&mut steps);
+        (first_err, note) = (folder.say(first_err), folder.say(note));
     }
     LinkOutcome { ok, failed, skipped, steps, first_err, note }
 }
@@ -909,11 +955,11 @@ pub(crate) fn report_op(out: &mut impl Write, ops: &mut Ops, mut msg: OpMsg) {
                 writeln!(out, "{}", error_line(&op_err("duplicate", "", &err))).ok();
             }
         }
-        OpMsg::RedoDone { journal, result, .. } => {
+        OpMsg::RedoDone { journal, result, touched } => {
             ops.journal = (*journal).into();
             ops.live.finished();
             match result {
-                Ok(op) => writeln!(out, r#"{{"t":"redone","op":"{}","ok":true}}"#, crate::json::escape(&op)).ok(),
+                Ok(op) => writeln!(out, "{}", super::opsreq::redone_line(&op, &touched.left)).ok(),
                 Err(error) => writeln!(out, "{}", error_line(&error)).ok(),
             };
         }

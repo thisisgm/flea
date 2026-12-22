@@ -268,12 +268,14 @@ pub fn drop_into(
                 kind: LinkKind::Relative,
                 paths,
                 dest: dest.to_owned(),
+                held: None,
             },
             verb => PasteAsk::Transfer {
                 op: if verb == Verb::Move { "move" } else { "copy" }.to_owned(),
                 paths,
                 dest: dest.to_owned(),
                 spends_cut: false,
+                held: None,
             },
         },
     )

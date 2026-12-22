@@ -42,6 +42,8 @@ fn held(shell: &Entity<Shell>, cx: &mut VisualTestContext, result: io::Result<bo
         let ask = PasteAsk::Image {
             dest: shell.panes[0].as_ref().unwrap().path.clone(),
             name: "image.png".into(),
+            held: None,
+            path_only: false,
         };
         let probe = move |_: &Path| {
             let _ = started.send(());
@@ -203,6 +205,8 @@ fn an_image_gpui_could_not_read_is_refused_and_never_named(cx: &mut TestAppConte
             let ask = PasteAsk::Image {
                 dest: shell.panes[0].as_ref().unwrap().path.clone(),
                 name: "image.png".into(),
+                held: None,
+                path_only: false,
             };
             shell.look_up_pasted(ask, armed, is_folder, window, cx);
         });

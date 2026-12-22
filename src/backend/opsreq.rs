@@ -4,7 +4,7 @@ use crate::backend::collide::{
 };
 use crate::backend::ops;
 use crate::backend::undo::{Entry, ItemIdentity, Step};
-use crate::error::{from_io, io_message, FleaError};
+use crate::error::{io_message, FleaError};
 use crate::json::escape;
 use flea::bytename::ExactText as _;
 use std::collections::HashMap;
@@ -55,6 +55,9 @@ fn cancel_at_fires(index: usize) -> bool {
 #[path = "opmsg.rs"]
 mod opmsg;
 pub use opmsg::OpMsg;
+#[path = "destdir.rs"]
+pub(crate) mod destdir;
+use destdir::{checked_dest, DestDir};
 
 // A transfer's three tallies, named so the done line cannot take one for another.
 pub(crate) struct TransferCounts {
@@ -167,34 +170,35 @@ pub fn made_line(ok: bool, path: &str) -> String {
     format!(r#"{{"t":"made","ok":{},"path":"{}"}}"#, ok, escape(path))
 }
 
+// Sample output: {"t":"made","ok":true,"path":"/d/a.png","note":"a second name for the item could not be removed"}
+pub(crate) fn made_note_line(path: &str, note: Option<&str>) -> String {
+    noted(made_line(true, path), note)
+}
+
+fn noted(mut line: String, note: Option<&str>) -> String {
+    if let Some(note) = note {
+        line.insert_str(line.len() - 1, &format!(r#","note":"{}""#, escape(note)));
+    }
+    line
+}
+
+// Sample output: {"t":"redone","op":"link","ok":true}, with a `note` when what landed left something behind.
+pub(crate) fn redone_line(op: &str, left: &str) -> String {
+    let line = format!(r#"{{"t":"redone","op":"{}","ok":true}}"#, escape(op));
+    noted(line, (!left.is_empty()).then_some(left))
+}
+
 pub fn undone_line(op: &str, ok: bool) -> String {
     format!(r#"{{"t":"undone","op":"{}","ok":{}}}"#, escape(op), ok)
 }
 
 // A destination Flea will not create as a side effect, checked once before any item is touched.
 pub fn usable_dest(dest: &str) -> Result<PathBuf, FleaError> {
-    checked_dest(dest, true)
+    checked_dest(dest, true, None)
 }
 
 pub(crate) fn directory_dest(dest: &str) -> Result<PathBuf, FleaError> {
-    checked_dest(dest, false)
-}
-
-fn checked_dest(dest: &str, require_writable: bool) -> Result<PathBuf, FleaError> {
-    let p = flea::bytename::exact(dest);
-    if !p.is_absolute() {
-        return Err(op_err("transfer", dest, "a destination must be an absolute path"));
-    }
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-    let owned = p.clone();
-    let dest_owned = dest.to_string();
-    super::iomount::call(&p, &body, "transfer", move || match owned.metadata() {
-        Ok(m) if m.is_dir() && (!require_writable || crate::backend::ops::dir_writable(&owned)) => Ok(owned),
-        Ok(m) if m.is_dir() => Err(op_err("transfer", &dest_owned, "that folder cannot be written")),
-        Ok(_) => Err(op_err("transfer", &dest_owned, "the destination is not a folder")),
-        Err(e) => Err(from_io("transfer", &dest_owned, &e)),
-    })
-    .unwrap_or_else(Err)
+    checked_dest(dest, false, None)
 }
 
 pub fn op_err(where_: &str, path: &str, msg: &str) -> FleaError {
@@ -289,6 +293,19 @@ pub(crate) fn run_transfer_checked(
     id: usize, moving: bool, paths: Vec<String>, dest: PathBuf,
     cancel: Arc<AtomicBool>, tx: Sender<OpMsg>, checks: TransferChecks<Policy>,
 ) {
+    // A shown destination is held open here, once its turn comes, and every write below it goes through that handle.
+    match checks.destination.clone().filter(|shown| shown.path == dest).map(DestDir::open) {
+        Some(Ok(folder)) => folder.relay(&tx, |folder, tx| run_transfer_into(id, moving, paths, folder.at().to_path_buf(), cancel, tx, checks, Some(folder))),
+        _ => run_transfer_into(id, moving, paths, dest, cancel, tx, checks, None),
+    }
+}
+
+// folder is the destination held open; a checked destination without one refuses every item.
+#[allow(clippy::too_many_arguments)]
+fn run_transfer_into(
+    id: usize, moving: bool, paths: Vec<String>, dest: PathBuf,
+    cancel: Arc<AtomicBool>, tx: Sender<OpMsg>, checks: TransferChecks<Policy>, folder: Option<&DestDir>,
+) {
     let TransferChecks { selection, destination, collision: policy } = checks;
     // Directive 45: a batch gets a time left once it knows what it is copying, and a tree's size is
     // not known without a walk. This is that walk, beside the copy rather than before it.
@@ -301,7 +318,9 @@ pub(crate) fn run_transfer_checked(
     let mut durability = crate::backend::durable::Durability::begin(&dest);
     durability.rename_fat = policy.renames_inside();
     // The hidden files of copies that died into this folder go before this one lands there; see copystage.rs.
-    crate::backend::copysweep::sweep(&dest, &cancel);
+    if destination.is_none() || folder.is_some() {
+        crate::backend::copysweep::sweep(&dest, &cancel);
+    }
     let pace = Pace::new();
     let mut steps: Vec<Step> = Vec::new();
     // One deferred trash session for every Replace in the batch, begun only by the first one.
@@ -373,11 +392,11 @@ pub(crate) fn run_transfer_checked(
         };
         let source = ItemIdentity::record(&metadata);
         if let Some(destination) = &destination
-            && (destination.path != dest || destination.current().is_err()) {
+            && folder.is_none_or(|folder| folder.stands().is_err()) {
                 failed += 1;
                 retry.push((src, source));
                 let _ = tx.send(OpMsg::Item { id, index, name, ok: false,
-                    err: "Dropbox account folder changed or disappeared; this item was not moved.".into() });
+                    err: destination.gone.into() });
                 continue;
             }
         // A symlink is copied or moved as the link itself (copy_any, move_any), so it holds nothing and its target's tree is not its own; only a real directory can contain the destination.

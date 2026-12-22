@@ -1,4 +1,5 @@
 // A transfer's deferred Replace session: trash each replaced item now, attribute every one to its gio entry at settle.
+use crate::backend::opsreq::destdir;
 use crate::backend::trash::NewEntries;
 use crate::backend::undo::Step;
 use crate::error::FleaError;
@@ -39,6 +40,10 @@ impl Deferred {
         // A refusal for any other reason keeps today's message, whatever gio answered.
         if dst.symlink_metadata().is_err() {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
+        }
+        if destdir::is_held(dst) {
+            return destdir::trash_held(dst, cancel, &mut self.unsynced, &mut self.trash_durable)
+                .map(|entry| self.keep_home(dst, entry));
         }
         // A location with no Trash of its own keeps the old item in the home Trash, which names its own entry, so it needs no list.
         if !crate::backend::hometrash::trashable(dst) {
@@ -87,6 +92,7 @@ impl Deferred {
                 uri: uri.clone(),
                 before: Vec::new(),
                 trashed_at: String::new(),
+                folder: None,
             };
         }
         let after = crate::backend::trash::list();

@@ -213,6 +213,8 @@ fn m9_g2rows_25_failed_image_paste_is_said(cx: &mut TestAppContext) {
         let ask = flea::ui_logic_file_clipboard::PasteAsk::Image {
             dest: "/files".into(),
             name: "image.png".into(),
+            held: None,
+            path_only: false,
         };
         shell.clipboard_image(0, &ask, "", cx);
     });

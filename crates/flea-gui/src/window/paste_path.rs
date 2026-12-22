@@ -1,7 +1,11 @@
 //! A paste that finds no files reads the clipboard's text as one path: a folder opens, and a file or a link opens its folder with that row selected.
 use super::{navigate::Step, paste_image::Bound, paste_offer::Armed};
 use crate::{navigation::history::parent_of, path::pasted, state::Shell};
-use flea::{bytename, ui_logic_file_clipboard::PasteAsk, ui_logic_status_feedback::status::Hint};
+use flea::{
+    bytename,
+    ui_logic_file_clipboard::{PasteAsk, DEST_CHANGED},
+    ui_logic_status_feedback::status::Hint,
+};
 use gpui::{ClipboardReadError, Context, Window};
 use std::{io, path::Path, time::Duration};
 
@@ -44,6 +48,10 @@ impl Shell {
         // An image the backend named since the gesture only words a failed read; nothing is asked of it.
         let board = &self.clipboard.board;
         let named = image || (board.image_available() && board.revision() != revision);
+        // A relative path starts where Copy As Relative Path wrote it from, never in a folder opened in place.
+        let Some(listed) = self.panes[side].as_ref().map(|host| host.path.clone()) else {
+            return;
+        };
         let task = cx.spawn_in(window, async move |this, cx| {
             let (item, failed) = match read {
                 Some(read) => match read.await {
@@ -56,7 +64,7 @@ impl Shell {
             let path = match &offer {
                 pasted::Offer::Text(text) if plain && !image => {
                     let home = std::env::var("HOME").unwrap_or_default();
-                    pasted::target(text, ask.dest(), &home)
+                    pasted::target(text, &listed, &home)
                 }
                 _ => None,
             };
@@ -134,7 +142,16 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let unproven = matches!(
+            ask,
+            PasteAsk::Image {
+                path_only: true,
+                ..
+            }
+        );
         match found {
+            // The cursor's folder could not be proven, so only a path had leave to open.
+            Found::Image(_) if unproven => say(self, side, DEST_CHANGED, cx),
             Found::Image(bound) if self.still_offered(&bound, cx) => {
                 self.clipboard_image(side, ask, &bound.hash, cx)
             }

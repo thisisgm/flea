@@ -374,9 +374,9 @@ impl Operations {
                 let line = lines::undone(catalog, &op);
                 self.say(line, false);
             }
-            Event::Redone { op, ok } if ok => {
-                let line = lines::with_undo(catalog, &self.preset, lines::redone(catalog, &op));
-                self.say(line, false);
+            Event::Redone { op, ok, note } if ok => {
+                let (line, error) = lines::redone_line(catalog, &self.preset, &op, &note);
+                self.say(line, error);
             }
             Event::Undone { .. } | Event::Redone { .. } => {}
         }

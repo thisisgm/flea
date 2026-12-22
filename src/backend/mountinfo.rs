@@ -138,6 +138,7 @@ pub(crate) struct MountEntry {
 
 // Sample: the line above answers mount "/home/pi/My Drive", fstype "fuse.rclone" and majmin "0:9".
 pub(crate) fn mount_entry_in(path: &Path, body: &str) -> Option<MountEntry> {
+    let path = &*crate::backend::opsreq::destdir::spelled(path);
     let mut best: Option<(usize, MountEntry)> = None;
     for (mount, fstype, majmin, source) in body.lines().filter_map(parse_line) {
         if !path.starts_with(&mount) {
@@ -169,6 +170,7 @@ pub(crate) fn wedge_points_in(body: &str) -> std::collections::HashMap<PathBuf, 
 
 // The super options of the deepest mount owning path, so a caller can read windows_names off ntfs3.
 pub(crate) fn mount_options_in(path: &Path, body: &str) -> Option<String> {
+    let path = &*crate::backend::opsreq::destdir::spelled(path);
     let mut best: Option<(usize, String)> = None;
     for line in body.lines() {
         let Some((mount, _, _, _)) = parse_line(line) else {

@@ -1,4 +1,5 @@
 // gio trash is the freedesktop trash this box already shares with every GTK app; nothing about the spec is written here, only an argv and a result.
+use super::undo::ItemIdentity;
 use flea::bytename::ExactText as _;
 use std::os::unix::process::ExitStatusExt;
 #[cfg(test)]
@@ -30,6 +31,9 @@ pub struct Entry {
     pub before: Vec<String>,
     // When the chunk holding a step the settle lists never attributed began, in .trashinfo DeletionDate form, else empty.
     pub trashed_at: String,
+    // Set only on an item a failed link or redo could not put back: the folder it came from. Undo returns it there and nowhere
+    // else, and no redo follows. Boxed, since a list holds one entry for each item in the Trash.
+    pub folder: Option<Box<ItemIdentity>>,
 }
 
 impl Entry {
@@ -40,6 +44,7 @@ impl Entry {
             uri: String::new(),
             before,
             trashed_at,
+            folder: None,
         }
     }
 }
@@ -123,6 +128,7 @@ fn parse_list(stdout: &str) -> Vec<Entry> {
                 uri: uri.to_string(),
                 before: Vec::new(),
                 trashed_at: String::new(),
+                folder: None,
             });
         }
     }

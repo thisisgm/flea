@@ -111,6 +111,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let side = self.focus_side;
+        // The paste keys' own rule: a cursor row not read yet names no folder, so it never falls back to the pane's.
+        if action == "pasteAs" && self.cursor_paste_folder(side).is_none() {
+            return self.paste_waits(side, cx);
+        }
         let background = action == "pasteAs"
             && self.locked_folder(side).is_none()
             && self.panes[side]

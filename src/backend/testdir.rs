@@ -1,6 +1,6 @@
 // Hard rule 9's sandbox, in code: every destructive test writes inside one of these and nowhere else.
 use std::io::Write;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -18,6 +18,13 @@ const MIN_COMPONENTS: usize = 3;
 
 // Two tests in one process must not collide, and this crate takes no dependency that would generate a suffix.
 static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+// The mode a home folder has, whatever umask the runner has: a group-writable folder is a shared one to the product.
+fn owner_writable() -> std::fs::DirBuilder {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.mode(0o755);
+    builder
+}
 
 fn canonical_temp_root_allowed(root: &Path, home: &Path) -> bool {
     root.is_absolute()
@@ -63,7 +70,9 @@ impl TestDir {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("{}{}-{}-{}", PREFIX, tag, std::process::id(), n);
         let path = root.join(name);
-        std::fs::create_dir(&path).expect("test sandbox could not be created");
+        owner_writable()
+            .create(&path)
+            .expect("test sandbox could not be created");
         let rollback = UnmarkedDir::new(&path)
             .inspect_err(|_| {
                 if path.is_absolute() && !path.as_os_str().is_empty()
@@ -138,7 +147,10 @@ impl TestDir {
 
     pub fn dir(&self, name: &str) -> PathBuf {
         let p = self.join(name);
-        std::fs::create_dir_all(&p).expect("test sandbox dir");
+        owner_writable()
+            .recursive(true)
+            .create(&p)
+            .expect("test sandbox dir");
         p
     }
 

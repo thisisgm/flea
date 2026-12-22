@@ -18,6 +18,15 @@ impl Event {
     pub(crate) fn test_answer(reply: flea::protocol::Reply, pane: &crate::pane::Pane) -> Self {
         Self::Reply(reply).numbered(pane.test_request())
     }
+
+    /// The listed line of that answer, with what it says of the folder.
+    pub(crate) fn test_listed(
+        reply: flea::protocol::Reply,
+        folder: flea::protocol::FolderFacts,
+        pane: &crate::pane::Pane,
+    ) -> Self {
+        Self::FolderListed { reply, folder }.numbered(pane.test_request())
+    }
 }
 
 impl Backend {

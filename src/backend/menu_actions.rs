@@ -128,8 +128,17 @@ pub(crate) struct Selected {
     kind: u32,
     mode: u32,
     retry: Option<super::undo::ItemIdentity>,
+    /// What an item says when this is its destination and no longer stands.
+    pub gone: &'static str,
 }
+const PROVIDER_GONE: &str = "Dropbox account folder changed or disappeared; this item was not moved.";
 impl Selected {
+    /// The directory a listing read for a folder open in place; a link or another folder at its name is not it.
+    pub(crate) fn opened(path: &str, (dev, ino): (u64, u64)) -> Self {
+        let kind = 0o040000;
+        let gone = super::opsreq::destdir::DEST_REPLACED;
+        Self { path: flea::bytename::exact(path), dev, ino, kind, mode: kind, retry: None, gone }
+    }
     pub(crate) fn inspect(path: &str) -> Result<Self, String> {
         let path = flea::bytename::exact(path);
         if !path.is_absolute() || path.file_name().is_none() {
@@ -149,6 +158,7 @@ impl Selected {
             kind: meta.mode() & 0o170000,
             mode: meta.mode(),
             retry: None,
+            gone: PROVIDER_GONE,
         })
     }
     pub(crate) fn retry_item(path: PathBuf, identity: super::undo::ItemIdentity) -> Self {
@@ -160,19 +170,22 @@ impl Selected {
             kind,
             mode: kind,
             retry: Some(identity),
+            gone: PROVIDER_GONE,
         }
     }
     pub(crate) fn retry_identity(&self) -> Option<super::undo::ItemIdentity> {
         self.retry.clone()
+    }
+    /// Whether opened metadata is this very item, whatever name reached it.
+    pub(crate) fn is(&self, meta: &Metadata) -> bool {
+        (meta.dev(), meta.ino(), meta.mode() & 0o170000) == (self.dev, self.ino, self.kind)
     }
     pub(crate) fn current(&self) -> Result<Metadata, String> {
         let meta = self
             .path
             .symlink_metadata()
             .map_err(|_| "Selected item moved or disappeared; reopen the menu.")?;
-        if meta.dev() != self.dev
-            || meta.ino() != self.ino
-            || meta.mode() & 0o170000 != self.kind
+        if !self.is(&meta)
             || self.retry.as_ref().is_some_and(|expected| {
                 !expected.same_item(&super::undo::ItemIdentity::record(&meta))
             })

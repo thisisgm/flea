@@ -75,15 +75,7 @@ impl Clipboard {
                 let (_, pendings) = self.session.on_get(backend, ok, &clip, paths, token);
                 let mut said = Vec::new();
                 for pending in &pendings {
-                    let outs = core::plan(
-                        self.session.current(),
-                        i18n,
-                        pending,
-                        landing.path,
-                        landing.list_in_flight,
-                        landing.recent,
-                        landing.stamp,
-                    );
+                    let outs = self.session.plan(i18n, pending, landing.showing());
                     said.extend(self.drain(outs, wire, sink, owner));
                 }
                 said
@@ -230,18 +222,11 @@ impl Clipboard {
         sink: &mut dyn Sink,
         owner: &mut dyn Owner,
     ) -> Vec<core::Said> {
+        let pending = pending.into_folder(landing.dest, landing.opened);
         let (outs, read) = self.session.read_for_paste(i18n, backend, pending.clone());
         let mut said = self.drain(outs, wire, sink, owner);
         if read == core::ReadOut::Now {
-            let outs = core::plan(
-                self.session.current(),
-                i18n,
-                &pending,
-                landing.path,
-                landing.list_in_flight,
-                landing.recent,
-                landing.stamp,
-            );
+            let outs = self.session.plan(i18n, &pending, landing.showing());
             said.extend(self.drain(outs, wire, sink, owner));
         }
         said

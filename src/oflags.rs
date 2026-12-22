@@ -29,6 +29,12 @@ pub const O_NONBLOCK: i32 = 0o4000;
 #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
 compile_error!("O_NONBLOCK needs a verified value for this architecture");
 
+// open(2) O_PATH, 0o10000000 on both Linux architectures flea is built for: it holds a folder that may be entered and not read.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+pub const O_PATH: i32 = 0o10000000;
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+compile_error!("O_PATH needs a verified value for this architecture");
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -39,6 +45,7 @@ mod tests {
         assert!(O_DIRECTORY == libc::O_DIRECTORY);
         assert!(O_DIRECT == libc::O_DIRECT);
         assert!(O_NONBLOCK == libc::O_NONBLOCK);
+        assert!(O_PATH == libc::O_PATH);
     };
 
     #[test]
@@ -47,5 +54,6 @@ mod tests {
         assert_eq!(O_DIRECTORY, libc::O_DIRECTORY);
         assert_eq!(O_DIRECT, libc::O_DIRECT);
         assert_eq!(O_NONBLOCK, libc::O_NONBLOCK);
+        assert_eq!(O_PATH, libc::O_PATH);
     }
 }

@@ -65,30 +65,45 @@ pub fn request(ask: &PasteAsk) -> Option<(Request, bool)> {
     fn refs(paths: &[String]) -> Vec<&str> {
         paths.iter().map(String::as_str).collect()
     }
-    Some(match ask {
+    let (request, held, spends_cut) = match ask {
         PasteAsk::Transfer {
             op,
             paths,
             dest,
             spends_cut,
+            held,
         } => (
             Request::new()
                 .with("c", &text("transfer"))
                 .with("op", &text(op))
                 .with("paths", &texts(&refs(paths)))
                 .with("dest", &text(dest)),
+            held,
             *spends_cut,
         ),
-        PasteAsk::Link { kind, paths, dest } => (
+        PasteAsk::Link {
+            kind,
+            paths,
+            dest,
+            held,
+        } => (
             Request::new()
                 .with("c", &text("link"))
                 .with("op", &text(kind.op()))
                 .with("paths", &texts(&refs(paths)))
                 .with("dest", &text(dest)),
+            held,
             false,
         ),
         PasteAsk::Image { .. } => return None,
-    })
+    };
+    let request = match held {
+        Some((dev, ino)) => request
+            .with("destDev", &dev.to_string())
+            .with("destIno", &ino.to_string()),
+        None => request,
+    };
+    Some((request, spends_cut))
 }
 
 type Step<'a, R> = dyn FnOnce(
@@ -128,6 +143,9 @@ impl Shell {
             .map_or(0, |since| since.as_secs() as i64);
         let landing = Landing {
             path: &host.path,
+            dest: &host.path,
+            opened: None,
+            listing: host.pane.held.listing,
             list_in_flight: busy,
             recent: host.recent.on || flea::ui_logic_picker_portal::is_recent(host.pane.place()),
             stamp: core::stamp_at(now).unwrap_or(core::Stamp {
@@ -214,48 +232,6 @@ impl Shell {
         result
     }
 
-    /// A key verb: copy, cut, paste, forced move and the link pastes call the Clipboard here, never through an emitted action.
-    pub(crate) fn clipboard_action(
-        &mut self,
-        action: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if action == "carry" {
-            return self.carry_lift(window, cx);
-        }
-        let Some(verb) = Verb::parse(action) else {
-            return false;
-        };
-        let side = self.focus_side;
-        if self.panes[side].is_none() {
-            return false;
-        }
-        let rows = if matches!(verb, Verb::Copy | Verb::Cut) {
-            let Some(rows) = self.pick_rows(side, cx) else {
-                return true;
-            };
-            rows
-        } else {
-            self.arm_paste(side, verb == Verb::Paste, None, cx);
-            Vec::new()
-        };
-        self.clipboard_run(
-            side,
-            Box::new(
-                move |board, i18n, backend, take, landing, wire, sink, owner| {
-                    let said = board.act(
-                        i18n, backend, verb, None, rows, take, landing, wire, sink, owner,
-                    );
-                    ((), said.unwrap_or_default())
-                },
-            ),
-            window,
-            cx,
-        );
-        true
-    }
-
     /// A rows-menu pick the Clipboard owns: Copy, Cut, Paste, Copy As and Paste As over the validated snapshot.
     pub(crate) fn clipboard_menu(
         &mut self,
@@ -277,8 +253,13 @@ impl Shell {
             return false;
         }
         let made = self.menu.paste.take();
-        self.retire_menu(window, cx);
         let side = capture.side;
+        let dest = self.menu_paste_folder(capture, action);
+        self.retire_menu(window, cx);
+        let Some(dest) = dest else {
+            self.paste_waits(side, cx);
+            return true;
+        };
         if matches!(picked, MenuAction::PasteAs(_))
             || verb.is_some_and(|verb| !matches!(verb, Verb::Copy | Verb::Cut))
         {
@@ -301,6 +282,8 @@ impl Shell {
                     };
                     let landing = Landing {
                         path: &base,
+                        dest: &dest.path,
+                        opened: dest.opened,
                         ..landing
                     };
                     let said = match verb {

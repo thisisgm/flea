@@ -1,6 +1,27 @@
 // Transfer submission validates sources and queues work on the loop-owned job list.
 use super::*;
 
+/// A transfer into the exact directory its asker was shown, checked here and again before each item.
+pub(crate) fn start_transfer_into(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    op: &str,
+    paths: Vec<String>,
+    (dest, held): (&str, Option<(u64, u64)>),
+    collision: crate::backend::collide::Ask,
+) {
+    if held.is_some()
+        && let Err(e) = crate::backend::opsreq::destdir::checked_dest(dest, false, held)
+    {
+        writeln!(out, "{}", error_line(&e)).ok();
+        out.flush().ok();
+        return;
+    }
+    let destination = held.map(|held| crate::backend::menu_actions::Selected::opened(dest, held));
+    let checks = crate::backend::opsreq::TransferChecks { selection: None, destination, collision };
+    start_transfer_checked(out, ops, op, paths, dest, checks);
+}
+
 pub(super) fn start_transfer_checked(out: &mut impl Write, ops: &mut Ops, op: &str, paths: Vec<String>, dest: &str,
                           checks: crate::backend::opsreq::TransferChecks<crate::backend::collide::Ask>) {
     let crate::backend::opsreq::TransferChecks { selection, destination, collision: collide } = checks;
@@ -92,7 +113,7 @@ mod tests {
         let dest = root.dir("readonly");
         root.assert_contains(&dest);
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o500)).unwrap();
-        assert!(usable_dest(dest.to_str().unwrap()).is_err());
+        assert!(crate::backend::opsreq::usable_dest(dest.to_str().unwrap()).is_err());
         let (tx, rx) = channel();
         let mut ops = Ops::new(tx);
         let mut out = Vec::new();

@@ -2,6 +2,7 @@ use crate::{
     backend::{Event as BackendEvent, Failure},
     state::Shell,
 };
+use flea::protocol::FolderFacts;
 use gpui::{Context, Window};
 use std::io::Write;
 
@@ -12,7 +13,7 @@ impl Shell {
         event: BackendEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<(BackendEvent, Option<(u64, u64)>)> {
+    ) -> Option<(BackendEvent, FolderFacts)> {
         if self.outline_undo_event(side, &event) {
             return None;
         }
@@ -25,13 +26,11 @@ impl Shell {
             event => event,
         };
         let event = self.backend_line(side, event, window, cx)?;
-        let (event, identity) = match event {
-            BackendEvent::FolderListed { reply, identity } => {
-                (BackendEvent::Reply(reply), Some(identity))
-            }
-            event => (event, None),
+        let (event, folder) = match event {
+            BackendEvent::FolderListed { reply, folder } => (BackendEvent::Reply(reply), folder),
+            event => (event, FolderFacts::default()),
         };
-        Some((self.plugin_place_event(side, event)?, identity))
+        Some((self.plugin_place_event(side, event)?, folder))
     }
 
     fn backend_line(

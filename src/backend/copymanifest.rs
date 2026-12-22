@@ -44,6 +44,11 @@ impl PartialEq for Handle {
 }
 
 impl Handle {
+    // The records name items relative to the root, so a root spelled another way moves the whole manifest.
+    pub(crate) fn respell(&mut self, respell: impl FnOnce(&mut PathBuf)) {
+        respell(&mut self.root);
+    }
+
     #[cfg(test)]
     pub fn fd_raw(&self) -> i32 {
         self.records.file_raw()

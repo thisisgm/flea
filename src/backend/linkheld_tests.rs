@@ -77,7 +77,7 @@ fn tui17_link_journal_child() {
             &mut ops,
             op,
             paths.clone(),
-            &dest.to_string_lossy(),
+            (&dest.to_string_lossy(), None),
             Ask::parse(r#"{"c":"link"}"#),
             Some(held.clone()),
         );
@@ -122,7 +122,7 @@ fn tui17_link_journal_child() {
         &mut ops,
         "hard",
         paths,
-        &dest.to_string_lossy(),
+        (&dest.to_string_lossy(), None),
         Ask::parse(r#"{"c":"link"}"#),
         Some(held),
     );

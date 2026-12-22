@@ -182,12 +182,26 @@ pub fn redone(catalog: &I18n, op: &str) -> String {
     }
 }
 
+/// A redo's whole line, and whether it is an error line: one that carries a note is, and keeps it whole.
+pub fn redone_line(catalog: &I18n, preset: &str, op: &str, text: &str) -> (String, bool) {
+    let line = redone(catalog, op);
+    if text.is_empty() {
+        return (with_undo(catalog, preset, line), false);
+    }
+    (line + &note(catalog, text), true)
+}
+
 pub fn created_line(catalog: &I18n, path: &str) -> String {
     catalog.tr_args("jobs.done.created", &[leaf(path)])
 }
 
 pub fn made(catalog: &I18n, preset: &str, path: &str) -> String {
     with_undo(catalog, preset, created_line(catalog, path))
+}
+
+/// A made item whose reply carries a note, which an error line keeps whole.
+pub fn made_noted(catalog: &I18n, path: &str, text: &str) -> String {
+    created_line(catalog, path) + &note(catalog, text)
 }
 
 pub fn copied(catalog: &I18n, preset: &str, value: u64, moving: bool) -> String {

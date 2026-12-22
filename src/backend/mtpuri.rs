@@ -17,6 +17,7 @@ fn standard_root() -> &'static Path {
 fn relative(path: &Path) -> Option<PathBuf> {
     use flea::bytename::ExactText as _;
 
+    let path = &*crate::backend::opsreq::destdir::spelled(path);
     if let Ok(relative) = path.strip_prefix(standard_root()) {
         return Some(relative.to_owned());
     }

@@ -1265,7 +1265,11 @@ destination takes where it takes no hard link, so a name that appeared meanwhile
 A name already taken lands beside it as `stem (n).ext`; a clipboard holding no image answers an
 `error` line carrying `"code":"emptyclipboard"`, which the UI words itself; a name that is empty, `.` or `..`, or carries `/`, is refused before anything runs. The answer
 is the same `made` line a new file gets, and one journal entry named `paste`, so z undoes it; redo
-refuses it, because a clipboard has no recorded source to replay.
+refuses it, because a clipboard has no recorded source to replay. The entry records the image's own identity, so
+undo leaves the name alone once another item holds it or the image was edited, from the moment it was published.
+On a drive without the no-replace rename the image takes its name by a hard link instead. When its private name then
+cannot be removed, the image is still made and journaled, and the `made` line carries a `note` saying why and where that
+second name is. An `error` line for an image that did not land names the unfinished one the same way when it had to stay.
 
 `sha256` is optional: the lowercase hex SHA-256 of the one PNG this paste means. The backend reads
 the clipboard after the request arrives, so a newer image may have replaced the one the user pasted.
@@ -1273,6 +1277,26 @@ When the bytes it reads hash to anything else it answers an `error` line, `the c
 changed before it was pasted`, writes nothing and journals nothing. An emptied clipboard still
 answers `emptyclipboard`. Without the field the backend writes whatever image it reads, as before.
 A client hashes the PNG bytes it holds, or asks `clipImage` where it holds none.
+
+#### Destination identity: `destDev` and `destIno`
+
+`transfer`, `link` and `pasteimage` take optional `destDev` and `destIno`, the `dev` and `ino` a `listed`
+line's `open` gave for `dest`. No other command reads them. Both are whole unsigned numbers, sent together or not at
+all: a request with neither is checked by name alone, as before. One without the other, or a value that is negative,
+fractional, quoted, `null` or past 64 bits, answers an `error` line and writes nothing. So does a pair on a `transfer`
+that names a `shelf` or a `menuId`, whose sources carry their own checks. The fields are read from the whole JSON line,
+so spacing and escapes in a key change nothing, and a `shelf` that is not a string or a `menuId` that is not a whole
+number, `null` included, is refused the same way.
+
+With the pair, the backend opens `dest` once without following a link, compares the open directory with the pair, and
+does all its work in `dest` through that open directory: the collision check, the staging, the landing, a Replace's
+Trash move and its return, and the cleanup. When `dest` is no longer that directory, or is a link now, the request is
+refused and nothing is written there. A swap after the check cannot move a write into whatever took the name: the item
+already checked lands in the directory that was shown, wherever that went, and each later item is refused and keeps its
+source. A `link` made while the folder was swapped is taken back and counted as failed.
+
+An MTP phone is the exception: `gio` addresses its copy by URI, so there the identity is checked before and after
+the copy and not held through it.
 
 ### link
 
@@ -1314,7 +1338,10 @@ answers an `error` line carrying `an operation is already running` and journals 
 entry, so one undo removes every link this request created. `note` rides on that line whenever a link this request
 made could be neither verified nor removed, plain or replacing, naming each leftover link and its cleanup error as `the link at <path> could not be removed: <reason>`, followed by
 `; the item it replaced is still in the Trash` where a replaced item was kept, and ahead of that a mixed batch's first
-failure, so a batch that lands some links still names what the rest failed with. An all-failed batch answers an `error` line with `where` of `link` carrying the first
+failure, so a batch that lands some links still names what the rest failed with. It also names, as `<source>: <message>`, a link that
+landed and is journaled while its private name could not be removed, and where that name is, and one that did not land and had
+to stay as `the unfinished link was kept as <path>`, whatever failed before it. A hard link whose source is gone by the time
+it is taken back is the file's last name, so it stays and the note says where. An all-failed batch answers an `error` line with `where` of `link` carrying the first
 failure with that note appended, naming the failing source as `<source>: <message>`. A source that no longer exists is refused
 for that item and counts in `failed`, so one missing source never stops the rest. A name that
 already exists is refused for that item unless the request carries the
@@ -2393,6 +2420,12 @@ every file in the directory shares it. A client compares it against the `v` of t
 being dropped on: equal is one volume and the drag moves, different is two and it copies. `v` is 0
 when the directory could not be stat'd, and a client reads 0 as unknown and copies, because copying
 where a move was meant is an annoyance and moving where a copy was meant loses the original.
+
+While folders are open in place, `open` lists each one:
+`"open":[{"n":"A","w":false,"dev":56,"ino":12}]`. `n` is its row name under `path`, `w` is whether this
+user can create entries in it, and `dev` with `ino` is the directory that was read. It is absent when no
+folder is open.
+
 `w` is whether this user can create or delete entries in that directory. A drag from a directory
 with `w` false copies, because a move would have to delete the originals and cannot. A reply that
 omits `w` is an older backend, and a client reads that the same as true.
@@ -3108,6 +3141,16 @@ Example: `{"t":"undone","op":"move","ok":true}`
 `move` or `merge`, which is what lets the status bar say what it just put back. A copy merge journals
 `merge`, and the bar words its undo whole: "Undid the merge." Its redo refuses instead, since the
 pre-existing folder is still there. A move merge journals `move`, so its redo reads as a move.
+
+### redone
+
+`{"t":"redone","op":"<string>","ok":<bool>}`
+
+Example: `{"t":"redone","op":"link","ok":true}`
+
+`op` is the kind of operation that was done again. The line carries a `note` when a link landed and is journaled while
+its private name could not be removed, saying why and where that name is: the redo is done, and older redos stay. A redo
+that did not finish answers an `error` line with `where` of `redo` instead.
 
 ### jumped
 

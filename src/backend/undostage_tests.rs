@@ -55,12 +55,12 @@ pub(super) fn fixture_doc() -> Doc {
         Step::Copied { from: path("/a/c"), to: path("/b/c"), source: identity(3, 1), created: plain.clone(), manifest: None, manifest_nonce: Some(7), merge: false, rename_fat: false },
         Step::MadeDir { path: path("/a/dir"), identity: identity(4, 2) },
         Step::MadeFile { path: path("/a/file"), identity: plain.clone() },
-        Step::Trashed(crate::backend::trash::Entry { original: path("/a/gone"), uri: "trash:///gone\n2".to_string(), before: Vec::new(), trashed_at: String::new() }),
+        Step::Trashed(crate::backend::trash::Entry { original: path("/a/gone"), uri: "trash:///gone\n2".to_string(), before: Vec::new(), trashed_at: String::new(), folder: None }),
         Step::Mode { path: path("/a/mode"), before: 0o644, after: 0o600, dev: 9, ino: 10, born: Some((11, 12)), generation: None },
     ];
     let replay = Replay::from_steps("copy".to_string(), vec![
-        (steps[3].clone(), Some(identity(3, 1)), Some((path("/b"), identity(5, 1)))),
-        (steps[1].clone(), None, None),
+        (steps[3].clone(), Some(identity(3, 1)), Some((path("/b"), identity(5, 1))), None),
+        (steps[1].clone(), None, None, None),
     ]);
     Doc {
         undo: vec![
@@ -185,7 +185,7 @@ fn one_batched_rebase_equals_one_rebase_per_pair() {
         let mut doc = empty();
         for _ in 0..ENTRIES_PER_DOC {
             doc.undo.push(Entry { op: "op".to_string(), steps: (0..STEPS_PER_ENTRY).map(|_| small_step(&mut state)).collect() });
-            let saved = (0..REDO_STEPS).map(|_| (small_step(&mut state), Some(small_identity(&mut state)), Some((path("/p"), small_identity(&mut state))))).collect();
+            let saved = (0..REDO_STEPS).map(|_| (small_step(&mut state), Some(small_identity(&mut state)), Some((path("/p"), small_identity(&mut state))), Some(small_identity(&mut state)))).collect();
             doc.redo.push(StoredRedo::Ok(Replay::from_steps("op".to_string(), saved)));
         }
         let pairs: Vec<_> = (0..1 + round % MAX_PAIRS_PER_BATCH).map(|_| (small_identity(&mut state), small_identity(&mut state))).collect();

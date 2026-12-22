@@ -18,6 +18,17 @@ pub fn mark_target(view: &ListView, row: &RowFacts, metrics: &Metrics) -> Option
         .then(|| metrics.pad + indent(row, metrics) + metrics.slot)
 }
 
+/// The folder a paste from this row lands in, under the listed one: an open folder itself, else the folder the row is nested in.
+pub fn paste_folder(row: &RowFacts) -> Option<&str> {
+    if row.dir && row.open {
+        return Some(&row.name);
+    }
+    (row.depth > 0)
+        .then(|| row.name.rsplit_once('/'))
+        .flatten()
+        .map(|(folder, _)| folder)
+}
+
 pub fn name_slot(
     mut bounds: gpui::Bounds<gpui::Pixels>,
     row: Option<&RowFacts>,
@@ -91,6 +102,26 @@ mod tests {
             mark_target(&view, &row, &metrics).is_none(),
             "a symlinked folder never opens in place"
         );
+    }
+
+    #[test]
+    fn tree_outline_paste_folder_is_the_innermost_open_one() {
+        let mut row = RowFacts {
+            name: "A/B".into(),
+            dir: true,
+            depth: 1,
+            ..Default::default()
+        };
+        assert_eq!(paste_folder(&row), Some("A"), "a closed folder's parent");
+        row.open = true;
+        assert_eq!(paste_folder(&row), Some("A/B"));
+        // A name that is not UTF-8 keeps the exact tail its path is built from.
+        row.name = "A/col\u{fffd}\u{0}636f6cff/x".into();
+        (row.dir, row.open, row.depth) = (false, false, 2);
+        assert_eq!(paste_folder(&row), Some("A/col\u{fffd}\u{0}636f6cff"));
+        row.name = "sub/hit.txt".into();
+        row.depth = 0;
+        assert_eq!(paste_folder(&row), None, "a search hit is not an outline");
     }
 
     #[test]

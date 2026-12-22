@@ -128,7 +128,12 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
     }
     // Pasted text only opens the path it names, so a folder nobody can write still takes it.
     let opens = action == "paste" && p.clipboard_text_available;
-    if !p.dir_writable
+    // Paste may land in a folder opened in place, whose own answer then stands.
+    let writable = match action {
+        "paste" | "pasteAs" => p.paste_writable.unwrap_or(p.dir_writable),
+        _ => p.dir_writable,
+    };
+    if !writable
         && !opens
         && [
             "newFolder",

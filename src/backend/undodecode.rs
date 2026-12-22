@@ -19,7 +19,7 @@ const KNOWN_KINDS: [u32; 7] = [
     0o140000, 0o120000, 0o100000, 0o060000, 0o040000, 0o020000, 0o010000,
 ];
 
-fn decode_identity(value: &Json) -> Option<ItemIdentity> {
+pub(crate) fn decode_identity(value: &Json) -> Option<ItemIdentity> {
     let pairs = value.as_object()?;
     shape::fields(pairs, &["d", "i", "k", "l", "m", "c", "b"])?;
     let kind = get(pairs, "k").and_then(parse_u32)?;
@@ -145,7 +145,7 @@ fn decode_entry(value: &Json) -> Option<Entry> {
 
 fn decode_replay_step(value: &Json) -> Option<redo::SavedStep> {
     let pairs = value.as_object()?;
-    shape::fields(pairs, &["s", "in", "parent"])?;
+    shape::fields(pairs, &["s", "in", "parent", "dir"])?;
     let step = decode_step(get(pairs, "s")?)?;
     let input = match get(pairs, "in")? {
         Json::Null => None,
@@ -158,7 +158,12 @@ fn decode_replay_step(value: &Json) -> Option<redo::SavedStep> {
         }
         _ => return None,
     };
-    Some((step, input, parent))
+    // Only a link's record has it, and one from before it was kept does not.
+    let folder = match get(pairs, "dir") {
+        None => None,
+        Some(id) => Some(decode_identity(id)?),
+    };
+    Some((step, input, parent, folder))
 }
 
 fn decode_redo(value: &Json) -> Option<StoredRedo> {

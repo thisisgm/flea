@@ -188,6 +188,7 @@ fn adopt_listed_as(
         Some(ino) => crate::backend::proto::with_folder_identity(&listed, st.listing.base_dev, ino),
         None => listed,
     };
+    let listed = crate::backend::outline::with_open(listed, &st.listing);
     let listed = if same && want_changed {
         crate::backend::proto::with_changed(&listed, changed)
     } else {

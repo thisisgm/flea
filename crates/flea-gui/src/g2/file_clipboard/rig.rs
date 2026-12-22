@@ -139,6 +139,9 @@ impl Rig {
     pub(super) fn landing(path: &str) -> Landing<'_> {
         Landing {
             path,
+            dest: path,
+            opened: None,
+            listing: 11,
             list_in_flight: false,
             recent: false,
             stamp: Stamp {

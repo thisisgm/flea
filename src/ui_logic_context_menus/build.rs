@@ -115,6 +115,7 @@ pub struct Context {
     pub can_trash: bool,
     pub can_link: bool,
     pub dir_writable: bool,
+    pub paste_writable: Option<bool>,
     pub archive_formats: Vec<String>,
     pub can_extract: bool,
     pub can_convert: bool,

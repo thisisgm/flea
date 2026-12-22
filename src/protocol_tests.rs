@@ -263,3 +263,25 @@ fn issue_535_row_birth_time_decodes_integer_null_absent_and_refuses_bad() {
         Err("b must be an integer or null".to_string())
     );
 }
+
+#[test]
+fn a_listed_line_names_the_folders_open_in_place() {
+    let open = |line: &str| parse_reply_envelope(line).unwrap().folder.open;
+    let listed = r#"{"t":"listed","n":2,"path":"/d","folderDev":7,"folderIno":9,"open":[{"n":"A","w":true,"dev":7,"ino":18446744073709551615},{"n":"A/b\"c","w":false},{"n":"D"}]}"#;
+    let folder = |name: &str, writable, identity| OpenFolder {
+        name: name.into(),
+        writable,
+        identity,
+    };
+    assert_eq!(
+        open(listed),
+        [
+            folder("A", true, Some((7, u64::MAX))),
+            folder("A/b\"c", false, None),
+            folder("D", false, None),
+        ],
+        "a folder whose answer is missing is never writable"
+    );
+    assert!(open(r#"{"t":"listed","n":2,"path":"/d"}"#).is_empty());
+    assert!(open(r#"{"t":"listed","n":2,"path":"/d","open":true}"#).is_empty());
+}

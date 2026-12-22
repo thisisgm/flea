@@ -161,6 +161,8 @@ pub enum Event {
     Redone {
         op: String,
         ok: bool,
+        // What the redone operation could not clean up; empty when there is nothing to say.
+        note: String,
     },
     TrashBrowse(Reply),
     MenuAction(Reply),
@@ -386,6 +388,7 @@ pub fn parse(line: &str) -> Option<Event> {
         "redone" => Event::Redone {
             op: text(&doc, "op"),
             ok: flag(&doc, "ok"),
+            note: text(&doc, "note"),
         },
         "trashbrowse" => Event::TrashBrowse(reply(&doc)?),
         "menuaction" => Event::MenuAction(reply(&doc)?),

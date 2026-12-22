@@ -212,6 +212,7 @@ fn a_drop_becomes_one_transfer_or_one_link_into_the_folder() {
             paths: s(&["/home/u/a b/x"]),
             dest: "/home/u/c".into(),
             spends_cut: false,
+            held: None,
         }
     );
     let linked = Dropped {

@@ -22,10 +22,10 @@ const EIO: i32 = 5;
 // The error a copy-fallback rename answers when its folder would not confirm and the copy went back.
 pub const RENAME_UNCONFIRMED: &str = "the drive did not confirm the folder, so the rename was undone";
 const EXDEV: i32 = 18;
-const EPERM: i32 = 1;
-const ENOSYS: i32 = 38;
+pub(crate) const EPERM: i32 = 1;
+pub(crate) const ENOSYS: i32 = 38;
 const EMLINK: i32 = 31;
-const EOPNOTSUPP: i32 = 95;
+pub(crate) const EOPNOTSUPP: i32 = 95;
 const EEXIST: i32 = 17;
 // The kinds a half-succeeded rename answers; ui/js/Errors.js words each and ui/PaneWire.qml refreshes on both.
 pub(crate) const KEPT: &str = "rename-kept";
@@ -60,32 +60,34 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     })
 }
 
+// The atomic step alone: a mount without the flag answers its errno here, and nothing weaker is tried in its place.
+pub(crate) fn rename_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    let c_from = path_c(from)?;
+    let c_to = path_c(to)?;
+    if let Some(code) = take_forced_rename_error() {
+        return Err(io::Error::from_raw_os_error(code));
+    }
+    #[cfg(test)]
+    super::renametiming::mark("syscall_begin");
+    // SAFETY: both CStrings outlive the call, so each pointer is valid and NUL-terminated, and the kernel keeps neither.
+    let rc = unsafe {
+        renameat2(
+            AT_FDCWD,
+            c_from.as_ptr(),
+            AT_FDCWD,
+            c_to.as_ptr(),
+            RENAME_NOREPLACE,
+        )
+    };
+    let done = if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) };
+    #[cfg(test)]
+    super::renametiming::mark("syscall_end");
+    done
+}
+
 pub(crate) fn try_rename_noreplace(from: &Path, to: &Path) -> Result<(), RenameFail> {
-    let c_from = path_c(from).map_err(RenameFail::Hard)?;
-    let c_to = path_c(to).map_err(RenameFail::Hard)?;
-    let error = if let Some(code) = take_forced_rename_error() {
-        io::Error::from_raw_os_error(code)
-    } else {
-        #[cfg(test)]
-        super::renametiming::mark("syscall_begin");
-        let rc = unsafe {
-            renameat2(
-                AT_FDCWD,
-                c_from.as_ptr(),
-                AT_FDCWD,
-                c_to.as_ptr(),
-                RENAME_NOREPLACE,
-            )
-        };
-        if rc == 0 {
-            #[cfg(test)]
-            super::renametiming::mark("syscall_end");
-            return Ok(());
-        }
-        let error = io::Error::last_os_error();
-        #[cfg(test)]
-        super::renametiming::mark("syscall_end");
-        error
+    let Err(error) = rename_exclusive(from, to) else {
+        return Ok(());
     };
     match error.raw_os_error() {
         Some(EINVAL | EOPNOTSUPP) if is_self_descendant(from, to) => {
@@ -213,7 +215,7 @@ pub(crate) fn test_fail_hard_link(errno: Option<i32>) {
 }
 
 // A test hook answers first when armed, so a linkless filesystem is reachable without one.
-fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(test)]
     if let Some(code) = FAIL_HARD_LINK.with(|fail| fail.replace(None)) {
         return Err(io::Error::from_raw_os_error(code));

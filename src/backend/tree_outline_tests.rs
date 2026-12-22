@@ -211,7 +211,7 @@ fn tree_outline_children_follow_hidden_filter_and_symlinks_never_expand() {
     let done = listed(&dir, &["A", "link"], "");
     assert_eq!(done.listing.len(), 3);
     assert_eq!(done.listing.name(1), "A/visible");
-    assert!(!done.listing.outline_open.contains("link"));
+    assert!(!done.listing.outline_open.contains_key("link"));
 }
 
 #[test]
@@ -232,8 +232,8 @@ fn tree_outline_unreadable_child_stays_closed_and_the_listing_still_lands() {
     }
     let names: Vec<_> = (0..done.listing.len()).map(|i| done.listing.name(i).to_owned()).collect();
     assert_eq!(names, ["A", "B", "B/visible"]);
-    assert!(!done.listing.outline_open.contains("A"));
-    assert!(done.listing.outline_open.contains("B"));
+    assert!(!done.listing.outline_open.contains_key("A"));
+    assert!(done.listing.outline_open.contains_key("B"));
 }
 
 #[test]
@@ -324,7 +324,7 @@ fn tree_outline_refused_child_watch_is_detected_and_the_folder_still_opens() {
     )
     .unwrap();
     assert_eq!(done.listing.outline_watches, [-1]);
-    assert!(done.listing.outline_open.contains("A"));
+    assert!(done.listing.outline_open.contains_key("A"));
     assert_eq!(done.listing.name(1), "A/inside");
     assert!(crate::backend::outline::watch_refused(plain.as_raw_fd(), -1));
     assert!(!crate::backend::outline::watch_refused(-1, -1));

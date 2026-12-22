@@ -92,10 +92,10 @@ fn tree_outline_mode_switch_reaches_the_backend_before_a_list_elsewhere(cx: &mut
     assert!(outline.is_some() && outline < list, "{commands:?}");
 }
 
-const OFF: &str = r#""keys":"default","view":"list","outline":false"#;
+pub(super) const OFF: &str = r#""keys":"default","view":"list","outline":false"#;
 
 /// Settings > View "Open folders in place", as the panel's switch hands it to an open window.
-fn set_in_place(shell: &Entity<Shell>, cx: &mut VisualTestContext, on: bool) {
+pub(super) fn set_in_place(shell: &Entity<Shell>, cx: &mut VisualTestContext, on: bool) {
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let mut data = shell.launch.settings.data.clone();

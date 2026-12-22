@@ -13,6 +13,9 @@ mod identity;
 pub(crate) use identity::born_differs;
 pub use identity::ItemIdentity;
 
+// The entry a pasted image journals under: undo and redo judge its MadeFile unlike New File's.
+pub(crate) const PASTE_OP: &str = "paste";
+
 // One reversible step. An operation is a list of these, reversed newest first.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
@@ -58,7 +61,7 @@ pub enum Step {
         path: PathBuf,
         mode: u32,
     },
-    // New File is removable only while it remains the same untouched empty regular file.
+    // New File is removable only while it stays empty, a pasted image only while the name holds it untouched.
     MadeFile {
         path: PathBuf,
         identity: ItemIdentity,
@@ -137,6 +140,8 @@ pub(crate) const DEPTH: usize = 50;
 pub(crate) struct Reached {
     pub dirs: Vec<std::path::PathBuf>,
     pub tags: Vec<std::path::PathBuf>,
+    // What a finished redo could not clean up, said beside its success; empty when there is nothing to say.
+    pub left: String,
 }
 
 impl Reached {
@@ -154,6 +159,7 @@ impl Reached {
         Reached {
             dirs: Journal::touched_paths(steps),
             tags,
+            left: String::new(),
         }
     }
 }
@@ -365,6 +371,12 @@ fn err(msg: &str) -> FleaError {
 mod filing;
 #[path = "undopass.rs"]
 mod pass;
+#[path = "leafclaim.rs"]
+pub(crate) mod leafclaim;
+#[path = "privatedir.rs"]
+pub(crate) mod privatedir;
+#[path = "undopair.rs"]
+mod pair;
 #[path = "undoreverse.rs"]
 mod reversal;
 pub(crate) use reversal::restore_mode;

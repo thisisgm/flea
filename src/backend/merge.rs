@@ -264,8 +264,11 @@ pub(crate) fn merge_place(policy: &Policy, src: &Path, dst: PathBuf, moving: boo
 pub(crate) fn merge_into_name(merged: &[String], dest: &Path) -> String {
     match merged {
         [one] => one.clone(),
-        _ => dest.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty())
-            .unwrap_or_else(|| dest.to_string_lossy().into_owned()),
+        _ => {
+            let dest = crate::backend::opsreq::destdir::spelled(dest);
+            dest.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty())
+                .unwrap_or_else(|| dest.to_string_lossy().into_owned())
+        }
     }
 }
 

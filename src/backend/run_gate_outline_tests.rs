@@ -284,7 +284,7 @@ fn headers(said: &str) -> Vec<(Option<usize>, bool)> {
     said.lines()
         .filter(|line| field_str(line, "t").as_deref() == Some("listed"))
         .map(|line| flea::protocol::parse_reply_envelope(line).unwrap())
-        .map(|header| (header.request, header.folder_identity.is_some()))
+        .map(|header| (header.request, header.folder.identity.is_some()))
         .collect()
 }
 

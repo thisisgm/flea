@@ -66,7 +66,7 @@ pub enum Request {
     },
     // The five write operations and their cancel, per the operations design's own wire.
     Transfer { op: String, paths: Vec<String>, rows: Vec<usize>, dest: String, menu_id: usize, shelf: String,
-               collide: super::collide::Ask },
+               into: super::opsreq::destdir::Asked, collide: super::collide::Ask },
     // Which incoming names dest already holds, asked before a transfer, or after Merge for the folders it merges; see docs/protocol.md "collisions".
     Collisions { id: usize, paths: Vec<String>, rows: Vec<usize>, dest: String, menu_id: usize, merge: bool, fat: Option<super::fatnames::Choice> },
     // A clipboard image as a named file; see docs/protocol.md "pasteimage".
@@ -122,7 +122,7 @@ pub enum Request {
     Permissions { line: String },
     // Paste as links: one symlink or hard link per source inside dest; see docs/protocol.md "link".
     Link { held: Option<crate::jsondoc::Json>, op: String, paths: Vec<String>, rows: Vec<usize>, dest: String,
-           collide: super::collide::Ask },
+           into: super::opsreq::destdir::Asked, collide: super::collide::Ask },
     // Show original resolves the symlink target for Show in folder (see docs/protocol.md "linktarget").
     LinkTarget { path: String, id: usize, expected: Option<String> },
     // One Entry tracks every path changed by Apply so undo restores the whole selection (see docs/protocol.md "permissionsBatch").

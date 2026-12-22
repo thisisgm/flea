@@ -237,23 +237,33 @@ pub(super) fn land_on(
     total: usize,
     listing: usize,
 ) {
+    let rows = Reply::Rows {
+        start: 0,
+        rows,
+        listing,
+    };
+    land_window(shell, cx, side, (path, total), Default::default(), rows);
+}
+
+// One side's answer with what its listed line says of the folder, and any window of its rows.
+pub(super) fn land_window(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    side: usize,
+    (path, total): (&str, usize),
+    folder: flea::protocol::FolderFacts,
+    rows: Reply,
+) {
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            for reply in [
-                Reply::Listed {
-                    path: path.into(),
-                    total,
-                },
-                Reply::Rows {
-                    start: 0,
-                    rows,
-                    listing,
-                },
-            ] {
-                let pane = &shell.panes[side].as_ref().unwrap().pane;
-                let event = BackendEvent::test_answer(reply, pane);
-                shell.receive(side, event, window, cx);
-            }
+            let path = path.into();
+            let reply = Reply::Listed { path, total };
+            let pane = &shell.panes[side].as_ref().unwrap().pane;
+            let listed = BackendEvent::test_listed(reply, folder, pane);
+            shell.receive(side, listed, window, cx);
+            let pane = &shell.panes[side].as_ref().unwrap().pane;
+            let rows = BackendEvent::test_answer(rows, pane);
+            shell.receive(side, rows, window, cx);
         })
     });
     for _ in 0..4 {

@@ -37,7 +37,7 @@ impl Session {
             // A folder that could not be read is absent from outline_open, so its open stays unsettled.
             let open = path
                 .strip_prefix(base)
-                .is_ok_and(|name| listing.outline_open.contains(&*path_text(name)));
+                .is_ok_and(|name| listing.outline_open.contains_key(&*path_text(name)));
             if open {
                 drawn.push(asked.id.to_string());
             } else {

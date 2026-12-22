@@ -88,16 +88,18 @@ fn step() -> impl Strategy<Value = Step> {
             path(),
             "trash:///[a-z]{1,16}",
             proptest::collection::vec("trash:///[a-z]{1,16}", 0..4),
-            "[0-9T:-]{0,24}"
+            "[0-9T:-]{0,24}",
+            proptest::option::of(identity().prop_map(Box::new))
         )
-            .prop_map(
-                |(original, uri, before, trashed_at)| Step::Trashed(trash::Entry {
+            .prop_map(|(original, uri, before, trashed_at, folder)| Step::Trashed(
+                trash::Entry {
                     original,
                     uri,
                     before,
                     trashed_at,
-                })
-            ),
+                    folder,
+                }
+            )),
         (
             path(),
             any::<u32>(),
@@ -164,6 +166,7 @@ proptest! {
         redo_step in step(),
         parent in path(),
         id in identity(),
+        folder in proptest::option::of(identity()),
         error in "[a-z0-9 ]{1,40}",
         push_gen in any::<u64>(),
         job_gen in any::<u64>(),
@@ -171,7 +174,7 @@ proptest! {
         let redo = vec![
             StoredRedo::Ok(Replay::from_steps(
                 "redo".into(),
-                vec![(redo_step, Some(id.clone()), Some((parent, id)))],
+                vec![(redo_step, Some(id.clone()), Some((parent, id)), folder)],
             )),
             StoredRedo::Err(FleaError { where_: "redo".into(), path: "/journal".into(), msg: error }),
         ];

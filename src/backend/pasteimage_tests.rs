@@ -2,32 +2,63 @@ use super::*;
 use crate::backend::testdir::TestDir;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
 
 const UMASK_CHILD_TEST: &str = "backend::pasteimage::paste_tests::a_paste_under_umask_077_child";
 const UMASK_CHILD_DEST: &str = "FLEA_PASTE_UMASK_DEST";
 
-// A paste never touches another paste's temp: the old per-process name holding "other" survives a paste.
+const STAGE_CHILD_TEST: &str = "backend::pasteimage::paste_tests::a_taken_staging_name_child";
+const STAGE_CHILD_DEST: &str = "FLEA_PASTE_STAGE_DEST";
+
+// Runs one test of this file in a process of its own, and gives back whether it passed there.
+fn child_test(name: &str, dest_key: &str, dest: &Path) -> std::process::Command {
+    let mut child = std::process::Command::new(std::env::current_exe().expect("the test binary"));
+    child
+        .args(["--exact", name, "--nocapture"])
+        .env(dest_key, dest);
+    child
+}
+
+fn assert_child_passed(name: &str, mut child: std::process::Command) {
+    let result = child.output().expect("the child test runs");
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        result.status.success() && stdout.contains(&format!("test {name} ... ok")),
+        "child test: {stdout}"
+    );
+}
+
+// The child half: this process has pasted nothing yet, so its first staging names are known and taken.
 #[test]
-fn a_paste_leaves_another_pastes_temp_alone() {
-    let d = TestDir::new("pasteimage-othertemp");
-    let dest = d.dir("dest");
-    let old = dest.join(format!(".flea-paste-{}.tmp", std::process::id()));
-    std::fs::write(&old, "other").unwrap();
-    let argv = [
-        "sh".to_string(),
-        "-c".to_string(),
-        "printf 'PNGDATA'".to_string(),
-    ];
+fn a_taken_staging_name_child() {
+    let Some(dest) = std::env::var_os(STAGE_CHILD_DEST).map(PathBuf::from) else {
+        return;
+    };
+    let taken = |n: u32| dest.join(format!(".flea-private-{}-{n}", std::process::id()));
+    std::fs::write(taken(0), "sentinel").unwrap();
+    std::os::unix::fs::symlink("nowhere", taken(1)).unwrap();
+    let argv = ["sh", "-c", "printf 'PNGDATA'"].map(str::to_string);
     let (line, _) = execute(&dest, "a.png", &argv);
     assert!(
         line.contains(r#""t":"made""#),
-        "a paste answers made, got {}",
-        line
+        "a paste answers made, got {line}"
     );
-    assert_eq!(
-        std::fs::read(&old).unwrap(),
-        b"other",
-        "the other paste's temp was clobbered"
+    assert_eq!(std::fs::read(dest.join("a.png")).unwrap(), b"PNGDATA");
+    assert_eq!(std::fs::read(taken(0)).unwrap(), b"sentinel");
+    assert_eq!(std::fs::read_link(taken(1)).unwrap(), Path::new("nowhere"));
+    assert!(
+        taken(2).symlink_metadata().is_err(),
+        "the paste's own temp is gone"
+    );
+}
+
+#[test]
+fn a_paste_steps_over_a_staging_name_it_did_not_create() {
+    let d = TestDir::new("pasteimage-othertemp");
+    let dest = d.dir("dest");
+    assert_child_passed(
+        STAGE_CHILD_TEST,
+        child_test(STAGE_CHILD_TEST, STAGE_CHILD_DEST, &dest),
     );
 }
 
@@ -55,12 +86,7 @@ fn a_paste_under_umask_077_child() {
 fn a_paste_takes_the_umask_mode() {
     let d = TestDir::new("pasteimage-umask");
     let dest = d.dir("dest");
-    let mut child = std::process::Command::new(std::env::current_exe().expect("the test binary"));
-    child
-        .arg("--exact")
-        .arg(UMASK_CHILD_TEST)
-        .arg("--nocapture")
-        .env(UMASK_CHILD_DEST, &dest);
+    let mut child = child_test(UMASK_CHILD_TEST, UMASK_CHILD_DEST, &dest);
     // SAFETY: the pre-exec hook only sets the child process's umask.
     unsafe {
         child.pre_exec(|| {
@@ -68,13 +94,7 @@ fn a_paste_takes_the_umask_mode() {
             Ok(())
         });
     }
-    let result = child.output().expect("the child test runs");
-    let stdout = String::from_utf8_lossy(&result.stdout);
-    assert!(
-        result.status.success() && stdout.contains(&format!("test {} ... ok", UMASK_CHILD_TEST)),
-        "child test: {}",
-        stdout
-    );
+    assert_child_passed(UMASK_CHILD_TEST, child);
     let mode = dest
         .join("a.png")
         .symlink_metadata()
@@ -186,15 +206,8 @@ fn an_image_on_the_clipboard_lands_as_a_named_file() {
     );
     assert_eq!(std::fs::read(dest.join(&leaf)).unwrap(), png);
     assert!(entry.is_some(), "a paste journals its file so z undoes it");
-    // The per-paste temp is renamed away, so no .flea-paste- leftover stays behind.
-    assert!(
-        std::fs::read_dir(&dest).unwrap().all(|e| !e
-            .unwrap()
-            .file_name()
-            .to_string_lossy()
-            .starts_with(".flea-paste-")),
-        "the temp is gone"
-    );
+    let left = std::fs::read_dir(&dest).unwrap().count();
+    assert_eq!(left, 1, "the staging folder is gone");
 }
 
 #[test]

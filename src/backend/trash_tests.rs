@@ -172,7 +172,7 @@ fn a_chunk_that_cannot_reach_the_trash_after_one_that_moved_does_not_say_nothing
 
 #[test]
 fn a_gio_that_cannot_restore_says_what_could_not_be_done() {
-    let entry = Entry { original: PathBuf::from("/a/x"), uri: "trash:///d/x".into(), before: Vec::new(), trashed_at: String::new() };
+    let entry = Entry { original: PathBuf::from("/a/x"), uri: "trash:///d/x".into(), before: Vec::new(), trashed_at: String::new(), folder: None };
     let _stand = StandIn::hold(Rc::new(|_args: &[&str]| {
         Some(std::process::Output { status: std::process::ExitStatus::from_raw(256), stdout: Vec::new(), stderr: Vec::new() })
     }));
@@ -201,10 +201,10 @@ fn a_malformed_list_line_is_skipped_rather_than_panicking() {
 #[test]
 fn only_an_entry_absent_before_the_call_is_taken_as_ours() {
     let p = PathBuf::from("/home/gm/dup.txt");
-    let before = vec![Entry { original: p.clone(), uri: "trash:///dup.txt".to_string(), before: Vec::new(), trashed_at: String::new() }];
+    let before = vec![Entry { original: p.clone(), uri: "trash:///dup.txt".to_string(), before: Vec::new(), trashed_at: String::new(), folder: None }];
     let after = vec![
-        Entry { original: p.clone(), uri: "trash:///dup.txt".to_string(), before: Vec::new(), trashed_at: String::new() },
-        Entry { original: p.clone(), uri: "trash:///dup.2.txt".to_string(), before: Vec::new(), trashed_at: String::new() },
+        Entry { original: p.clone(), uri: "trash:///dup.txt".to_string(), before: Vec::new(), trashed_at: String::new(), folder: None },
+        Entry { original: p.clone(), uri: "trash:///dup.2.txt".to_string(), before: Vec::new(), trashed_at: String::new(), folder: None },
     ];
     // Both entries name the same original, which is exactly why the URI is captured at trash time.
     let got = newest_entry_for(&before, &after, &p).expect("the new one");
@@ -356,7 +356,7 @@ fn an_unattributed_settle_round_trips_its_path_before_list_and_time() {
 
 #[test]
 fn an_ordinary_entry_encodes_with_no_resolution_keys() {
-    let e = Entry { original: PathBuf::from("/a/j"), uri: "trash:///j".to_string(), before: Vec::new(), trashed_at: String::new() };
+    let e = Entry { original: PathBuf::from("/a/j"), uri: "trash:///j".to_string(), before: Vec::new(), trashed_at: String::new(), folder: None };
     let crate::jsondoc::Json::Obj(pairs) = encode_step(&e) else { panic!("a Trashed step encodes as an object") };
     let keys: Vec<&str> = pairs.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(keys, ["k", "path", "uri"], "an ordinary entry writes the same record as before");

@@ -14,8 +14,8 @@ pub use clipboard::{Clip, GetWait, PasteWait, ReadOut, Session, SetEntry};
 pub use entry::EntryHandle;
 pub use marks::{row_path, row_path_into, spent as marks_spent, Marks};
 pub use paste::{
-    copy_as_resolved, copy_as_text, image_name, plan, stamp_at, CopyAsOut, LinkKind, PendingPaste,
-    Stamp,
+    copy_as_resolved, copy_as_text, image_name, plan, stamp_at, CopyAsOut, Folder, LinkKind,
+    Opened, PendingPaste, Showing, Stamp,
 };
 pub use payload::{
     build_flea, build_gnome, build_kde_cut, build_plain, build_urilist, choose, is_op, is_token,
@@ -79,7 +79,7 @@ pub struct Said {
     pub paste_hint: bool,
 }
 
-/// A paste the transfer authority owns from here: transfer, link or image.
+/// A paste the transfer authority owns from here: transfer, link or image. `held` is the device and inode of a folder open in place, which `dest` must still be.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PasteAsk {
     Transfer {
@@ -87,24 +87,19 @@ pub enum PasteAsk {
         paths: Vec<String>,
         dest: String,
         spends_cut: bool,
+        held: Option<(u64, u64)>,
     },
     Link {
         kind: LinkKind,
         paths: Vec<String>,
         dest: String,
+        held: Option<(u64, u64)>,
     },
     Image {
         dest: String,
         name: String,
+        held: Option<(u64, u64)>,
+        /// `dest` was not proven to be the folder shown, so the ask may open a pasted path and never writes an image.
+        path_only: bool,
     },
-}
-
-impl PasteAsk {
-    pub fn dest(&self) -> &str {
-        match self {
-            Self::Transfer { dest, .. } | Self::Link { dest, .. } | Self::Image { dest, .. } => {
-                dest
-            }
-        }
-    }
 }
