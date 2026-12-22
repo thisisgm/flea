@@ -87,13 +87,15 @@ impl Shell {
                         drop(strip);
                         shell.focus_pane(side, cx);
                         if scope {
-                            shell.search_update(
-                                side,
-                                None,
-                                |search, host| search.click_scope(host),
-                                window,
-                                cx,
-                            );
+                            shell.as_user_input(cx, |shell, cx| {
+                                shell.search_update(
+                                    side,
+                                    None,
+                                    |search, host| search.click_scope(host),
+                                    window,
+                                    cx,
+                                )
+                            });
                         }
                         window.focus(&shell.focus, cx);
                     }),

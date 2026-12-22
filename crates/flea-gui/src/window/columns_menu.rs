@@ -33,7 +33,7 @@ impl Shell {
             return;
         };
         host.nav.pending_select = Some(tap.path.clone());
-        if self.step(side, Step::OpenPlace(tap.base.clone()), window, cx) != Ok(true) {
+        if self.user_step(side, Step::OpenPlace(tap.base.clone()), window, cx) != Ok(true) {
             if let Some(host) = self.panes[side].as_mut() {
                 host.nav.pending_select = None;
             }

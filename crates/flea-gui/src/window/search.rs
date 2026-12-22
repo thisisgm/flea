@@ -70,6 +70,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.search_update_from(side, clipboard, true, change, window, cx);
+    }
+
+    pub(super) fn search_update_from(
+        &mut self,
+        side: usize,
+        clipboard: Option<String>,
+        from_user: bool,
+        change: impl FnOnce(&mut Search, &mut dyn Host),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return;
         };
@@ -98,8 +110,9 @@ impl Shell {
             effects: Vec::new(),
             session: None,
         };
-        let previous_mode = host.search.owner.session.mode;
-        let was = (host.search.owner.active(), host.search.owner.session.kind);
+        let session = &host.search.owner.session;
+        let before = (session.mode, session.scope, session.kind, session.leaving);
+        let was = (host.search.owner.active(), session.kind);
         change(&mut host.search.owner, &mut pending);
         if let Some(session) = pending.session {
             if session.drops(host.search.rows_generation) {
@@ -181,7 +194,10 @@ impl Shell {
                 next = Some(view);
             }
         }
-        if host.search.owner.session.mode != previous_mode {
+        let session = &host.search.owner.session;
+        // A user's search change or exit outranks earlier opens and shortcuts; its listing landing never counts again.
+        if from_user && (session.mode, session.scope, session.kind, session.leaving) != before {
+            host.pane.moves += 1;
             self.user_keys.goto.cancel_side(side);
         }
         if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {
@@ -245,15 +261,12 @@ impl Shell {
             host.search.origin = Some(self.view);
             host.search.scroll = host.pane.scroll_y;
         }
-        self.search_update(
-            side,
-            None,
-            |search, host| {
+        self.as_user_input(cx, |shell, cx| {
+            let act = |search: &mut Search, host: &mut dyn Host| {
                 search.action(action, host);
-            },
-            window,
-            cx,
-        );
+            };
+            shell.search_update(side, None, act, window, cx)
+        });
         window.focus(&self.focus, cx);
         true
     }
@@ -318,12 +331,26 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.search_leave_from(side, true, window, cx);
+    }
+
+    pub(super) fn search_leave_from(
+        &mut self,
+        side: usize,
+        from_user: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.panes[side]
             .as_ref()
             .is_some_and(|host| host.search.owner.active() && !host.search.owner.session.leaving)
         {
             return;
         }
-        self.search_update(side, None, |search, host| search.leave(host), window, cx);
+        if from_user {
+            self.search_update(side, None, |search, host| search.leave(host), window, cx);
+        } else {
+            self.search_update_async(side, None, |search, host| search.leave(host), window, cx);
+        }
     }
 }

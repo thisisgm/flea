@@ -1,4 +1,6 @@
 //! pl4's places producer in the live rail: saved places become the drawn rows, and activation, menus and renaming leave as requests.
+#[path = "producer_choice.rs"]
+mod producer_choice;
 #[path = "producer_eject.rs"]
 mod producer_eject;
 #[path = "producer_ime.rs"]
@@ -11,6 +13,8 @@ mod producer_reorder;
 mod producer_sources;
 #[path = "producer_view.rs"]
 mod producer_view;
+
+pub(crate) use producer_choice::{Choice, PlaceChosen, Ranks};
 
 use super::content::{theme_tags, Provider};
 use super::rows::{Laid, RailElement, RowsModel};
@@ -54,6 +58,7 @@ pub enum Event {
 pub struct Request {
     pub side: usize,
     pub id: u64,
+    pub choice: Choice,
     pub event: Event,
 }
 
@@ -72,6 +77,7 @@ pub struct Producer {
     history_seen: u64,
     pub(crate) side: usize,
     request_id: u64,
+    pub(crate) ranks: Ranks,
     editor_dragging: bool,
     ime_session: Option<u64>,
     ime_focus: Option<gpui::FocusHandle>,
@@ -167,6 +173,7 @@ impl Producer {
             history_seen: 0,
             side: 0,
             request_id: 0,
+            ranks: Default::default(),
             editor_dragging: false,
             ime_session: None,
             ime_focus: None,
@@ -289,20 +296,6 @@ impl Producer {
 
     pub fn drain_events(&self) -> Vec<Request> {
         std::mem::take(&mut *self.events.borrow_mut())
-    }
-
-    fn request(&mut self, event: Event) -> Request {
-        self.request_id += 1;
-        Request {
-            side: self.side,
-            id: self.request_id,
-            event,
-        }
-    }
-
-    fn queue(&mut self, event: Event) {
-        let request = self.request(event);
-        self.events.borrow_mut().push(request);
     }
 
     pub(crate) fn entry(&self, index: usize) -> Option<RailEntry> {

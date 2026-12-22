@@ -27,11 +27,11 @@ impl Producer {
         }
         self.retry_availability(&entry, cx);
         self.model.borrow_mut().cursor = Some(index);
+        if !entry.cannot_unlock {
+            self.choose(entry.kind == Kind::Recent, cx);
+        }
         match entry.kind {
-            Kind::Recent => {
-                let path = self.history_file();
-                self.read_recent(path, cx);
-            }
+            Kind::Recent => self.ask_recent(self.choice(), self.history_file(), cx),
             Kind::Trash => self.queue(Event::Trash),
             Kind::Share | Kind::Volume | Kind::Disk | Kind::Phone | Kind::Tag | Kind::PluginRow => {
                 self.queue(Event::Activate(entry))

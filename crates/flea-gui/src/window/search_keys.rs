@@ -75,13 +75,15 @@ impl Shell {
             && matches!(key, StripKey::Enter)
             && crate::window::input::modifiers(event.keystroke.modifiers) == 0
             && host.search.owner.entry.borrow().marked.is_none();
-        self.search_update(
-            side,
-            clipboard,
-            |search, host| search.key_event(event, host),
-            window,
-            cx,
-        );
+        self.as_user_input(cx, |shell, cx| {
+            shell.search_update(
+                side,
+                clipboard,
+                |search, host| search.key_event(event, host),
+                window,
+                cx,
+            )
+        });
         // A strip closed before any query lists nothing, so a view switch it put off goes now.
         self.settle_outline_mode(side, window, cx);
         if enter {
@@ -100,7 +102,9 @@ impl Shell {
             .as_ref()
             .is_some_and(|host| host.pane.state.search && host.search.owner.typing())
         {
-            self.search_update(side, None, Search::commit_result_press, window, cx);
+            self.as_user_input(cx, |shell, cx| {
+                shell.search_update(side, None, Search::commit_result_press, window, cx)
+            });
         }
     }
 }

@@ -69,6 +69,7 @@ impl Shell {
             )
         }) {
             join.focus_on_open = None;
+            join.ranks.keep_keyboard();
             return Some(true);
         }
         let context = flea::keys::Context::Rail;
@@ -117,9 +118,10 @@ impl Shell {
             // U03/U26 retain the registered stop order and consecutive dual pane stops.
             return None;
         }
-        // RailKeys.act: any other rail key ends a device open's claim on focus.
+        // RailKeys.act: any other rail key ends an earlier open's claim on focus, even one not routed yet.
         if let Some(join) = &mut self.rail {
             join.focus_on_open = None;
+            join.ranks.keep_keyboard();
         }
         let seat = Seat {
             focus: 2,

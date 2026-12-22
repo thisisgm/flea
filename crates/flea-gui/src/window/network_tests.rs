@@ -379,3 +379,6 @@ mod s3_tests;
 
 #[path = "network_navigation_tests.rs"]
 mod navigation_tests;
+
+#[path = "network_seat_tests.rs"]
+mod seat_tests;

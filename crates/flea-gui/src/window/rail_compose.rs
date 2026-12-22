@@ -43,6 +43,9 @@ pub(crate) fn mount_with_source(
         producer.a11y_owner = Some(a11y_owner);
     });
     let observe = cx.observe(&producer, |_, _, cx| cx.notify());
+    let chosen = cx.subscribe(&producer, |shell, _, chosen: &PlaceChosen, _| {
+        shell.place_chosen(chosen.side, chosen.recent)
+    });
     let device_runner = runner.clone();
     let devices = cx.new(|_| {
         let mut source = Source::new(runner, hostname, state);
@@ -81,15 +84,19 @@ pub(crate) fn mount_with_source(
             }
         },
     );
+    let ranks = producer.read(cx).ranks.clone();
     Join {
         host,
         places: producer,
         devices,
         _devices: device_observe,
         _observe: observe,
+        _chosen: chosen,
         _host: host_subscription,
         focus_pending: None,
         focus_on_open: None,
+        focus_choice: Choice::default(),
+        ranks,
         _trash: trash_subscription,
         network: None,
         network_runner: crate::window::network::default_runner(),

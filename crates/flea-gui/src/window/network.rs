@@ -23,13 +23,6 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 
-/// The pane a request came from: its side and that pane's own list, so a reply never lands on a pane opened later in its place.
-struct Origin {
-    token: u64,
-    side: usize,
-    list: Weak<RefCell<ListState>>,
-}
-
 pub struct Network {
     pub(crate) sources: cloud::Sources,
     pub service: Entity<Service>,
@@ -50,7 +43,7 @@ pub struct Network {
     pub(crate) nearby: Option<nearby::Nearby>,
     pub(crate) nearby_serial: usize,
     pub(crate) bookmarks: PathBuf,
-    origins: Vec<Origin>,
+    origins: Vec<seat::Origin>,
     next_origin: u64,
     return_focus: Option<(usize, bool)>,
     connect_errors: [Vec<String>; 2],
@@ -155,6 +148,7 @@ impl Shell {
                 };
                 let service = network.service.clone();
                 let (uri, label, origin) = (chosen.0.clone(), chosen.1.clone(), chosen.2);
+                shell.network_reseat(origin);
                 service.update(cx, |service, cx| {
                     service.open_child_share(uri, label, origin, cx)
                 });
@@ -208,24 +202,6 @@ impl Shell {
 
     pub(crate) fn network(&mut self) -> Option<&mut Network> {
         self.rail.as_mut().and_then(|join| join.network.as_mut())
-    }
-
-    /// A new token for the pane on this side; the eight newest stay answerable.
-    pub(crate) fn network_origin(&mut self, side: usize) -> u64 {
-        let list = self.panes[side]
-            .as_ref()
-            .map(|host| Rc::downgrade(&host.list))
-            .unwrap_or_default();
-        let Some(network) = self.network() else {
-            return 0;
-        };
-        network.next_origin += 1;
-        let token = network.next_origin;
-        network.origins.push(Origin { token, side, list });
-        if network.origins.len() > 8 {
-            network.origins.remove(0);
-        }
-        token
     }
 
     /// The side a token still names: the same pane, alive and shown; anything else is a stale reply.
@@ -310,7 +286,7 @@ impl Shell {
         self.bind_rail_network_open(Some(origin), None);
         match menus::activate(&row, origin) {
             menus::Open::Direct { path, .. } => {
-                let opened = self.open_rail_place(side, &path, window, cx);
+                let opened = self.open_network_place(side, &path, window, cx);
                 self.land_rail_network_open(origin, side, opened, window, cx);
             }
             menus::Open::Remote(request) => {
@@ -351,10 +327,12 @@ impl Shell {
             authenticated: false,
             password: crate::g2::device_rail::secret::Secret::new(),
         };
-        service.update(cx, |service, cx| {
+        let generation = service.update(cx, |service, cx| {
             let now = service.now(cx);
-            service.open_share(request, now, cx)
+            service.open_share(request, now, cx);
+            service.mounts.generation
         });
+        self.bind_rail_network_open(Some(origin), Some(generation));
     }
 
     /// Window close stops every child and timer the network join started.
@@ -382,6 +360,8 @@ pub(crate) mod nearby;
 mod path;
 #[path = "network_rows.rs"]
 mod rows;
+#[path = "network_seat.rs"]
+mod seat;
 
 #[path = "network_cloud.rs"]
 mod cloud;

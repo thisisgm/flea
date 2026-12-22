@@ -144,6 +144,18 @@ impl Shell {
         }
     }
 
+    /// A newer row was chosen or the keyboard is the user's again: the mount still opens, but the keyboard stays where the user put it.
+    pub(crate) fn drop_rail_network_claim(&mut self) {
+        if let Some(join) = &mut self.rail
+            && matches!(
+                join.focus_on_open,
+                Some(OpenClaim::NetworkPending | OpenClaim::Network { .. })
+            )
+        {
+            join.focus_on_open = None;
+        }
+    }
+
     pub(crate) fn land_rail_network_open(
         &mut self,
         origin: u64,
@@ -164,7 +176,10 @@ impl Shell {
                 generation: expected,
             }) if current == origin => {
                 self.drop_rail_network_open(origin);
+                let choice = self.rail.as_ref().map(|join| join.focus_choice);
                 expected.is_none_or(|expected| generation == Some(expected))
+                    && choice
+                        .is_some_and(|choice| self.rail_hands_keyboard(side, choice, window, cx))
             }
             _ => false,
         };

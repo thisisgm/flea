@@ -1,4 +1,5 @@
 //! Trash owns one raw arm key per press and returns all other native keys through the shipped table.
+use super::presentation::Stage;
 use crate::{
     state::Shell,
     window::{
@@ -18,6 +19,17 @@ impl Shell {
             });
             self.flush_trash(window, cx);
         }
+    }
+
+    /// The pane changed on its own. Closed while still presented, it was its strip's back button, which is the user leaving this side's place.
+    pub(super) fn trash_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let left = self.trash.as_ref().filter(|host| {
+            host.presentation.stage != Stage::Closed && !host.pane.read(cx).view().opened
+        });
+        if let Some(side) = left.map(|host| host.side) {
+            self.leave_place(side, cx);
+        }
+        self.flush_trash(window, cx);
     }
 
     /// Enter Trash at the first live strip action going forward, or the list going back.

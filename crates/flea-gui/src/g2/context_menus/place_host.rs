@@ -303,6 +303,7 @@ impl Shell {
         }
         match action {
             "open" | "mountVolume" | "unlockVolume" | "mountPhone" => {
+                self.place_chosen(side, false);
                 let owned = source.update(cx, |source, cx| source.activate(row, side, cx));
                 if let crate::g2::device_rail::source::Activation::Phone(phone) = owned {
                     self.open_phone(side, &phone, window, cx);

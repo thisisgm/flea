@@ -17,6 +17,10 @@ impl Shell {
             pane.paint.borrow_mut().invalidate_surface();
         });
         host.presentation.begin(held, now);
+        // Trash covers the folder without listing it, so a network open asked for earlier sees the move here.
+        if let Some(under) = self.panes[host.side].as_mut() {
+            under.pane.moves += 1;
+        }
         if host.presentation.feedback.is_none() {
             // Wayland holds its callback borrow through draw; a foreground task runs after that dispatch returns.
             cx.spawn_in(window, async move |shell, cx| {
@@ -79,6 +83,12 @@ impl Shell {
         let now = host.presentation.now(cx.background_executor().now());
         let view = pane.read(cx).view();
         if !view.opened {
+            // The folder underneath shows again without being listed, so a network open asked for over Trash sees the move here.
+            if host.presentation.stage != Stage::Closed
+                && let Some(under) = self.panes[host.side].as_mut()
+            {
+                under.pane.moves += 1;
+            }
             host.presentation.close(now);
             self.slots.covers[host.side] = None;
             pane.update(cx, |pane, _| {

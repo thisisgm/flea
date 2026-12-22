@@ -1,5 +1,5 @@
 //! Find's mounted platform adapter: the shared query input routed to this pane's search.
-use super::Search;
+use super::{Host, Search};
 use crate::{path::entry::Entry, state::Shell, strips::query_input};
 use gpui::{Context, Window};
 use std::{cell::RefCell, rc::Rc};
@@ -37,13 +37,12 @@ impl query_input::Route for FindRoute {
         window: &mut Window,
         cx: &mut Context<Shell>,
     ) {
-        shell.search_update(
-            side,
-            None,
-            |search: &mut Search, host| search.commit_query(generation, host),
-            window,
-            cx,
-        );
+        let commit = |search: &mut Search, host: &mut dyn Host| {
+            search.commit_query(generation, host);
+        };
+        shell.as_user_input(cx, |shell, cx| {
+            shell.search_update(side, None, commit, window, cx)
+        });
     }
 
     fn redraw(_: &mut Shell, _: usize, cx: &mut Context<Shell>) {

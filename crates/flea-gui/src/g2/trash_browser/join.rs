@@ -160,7 +160,7 @@ impl Shell {
             });
         }
         let watch = cx.observe_in(&pane, window, |shell, _, window, cx| {
-            shell.flush_trash(window, cx)
+            shell.trash_changed(window, cx)
         });
         let focus = pane.read(cx).focus.clone();
         let focused_pane = pane.clone();

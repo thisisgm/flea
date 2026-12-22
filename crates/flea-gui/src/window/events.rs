@@ -111,7 +111,7 @@ impl Shell {
         }
         if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained) {
             self.swap_dying(side, cx);
-            self.search_leave(side, window, cx);
+            self.search_leave_async(side, window, cx);
             self.search_landed(side, true, window, cx);
         }
         let event = match event {

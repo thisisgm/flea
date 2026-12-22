@@ -48,7 +48,14 @@ impl Shell {
                 } else {
                     path.clone()
                 };
-                let opened = self.open_rail_place(side, &folder, window, cx);
+                // A newer place, tab or search in this pane outranks the open, and its keyboard claim goes too.
+                if self.network_open_side(*origin).is_none() {
+                    self.drop_rail_network_open(*origin);
+                    return;
+                }
+                let opened = self.network_landing(side, |shell| {
+                    shell.open_network_place(side, &folder, window, cx)
+                });
                 let landed = opened && matches!(effect, Effect::Open { .. });
                 self.land_rail_network_open(*origin, side, landed, window, cx);
                 // A completed card whose Closed event is still queued returns the keyboard to the opened list.
@@ -78,7 +85,7 @@ impl Shell {
                 names,
                 origin,
             } => {
-                if let Some(side) = self.network_side(*origin) {
+                if let Some(side) = self.network_open_side(*origin) {
                     self.network_connected(side, cx);
                     self.network_remember_focus();
                     self.user_keys.goto.cancel_side(side);
@@ -96,6 +103,7 @@ impl Shell {
                     }
                     cx.notify();
                 } else {
+                    self.drop_rail_network_open(*origin);
                     service.update(cx, |service, _| service.close_browser(*origin));
                 }
             }
@@ -292,6 +300,7 @@ impl Shell {
                     origin: *origin,
                     password: Secret::from_bytes(password.expose()),
                 };
+                self.network_reseat(*origin);
                 service.update(cx, |service, cx| service.dialog_effect(mount, cx));
             }
             dialog::Effect::Cancel(id) => {

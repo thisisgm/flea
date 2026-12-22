@@ -53,6 +53,8 @@ impl Shell {
             window,
             cx,
         );
+        // A tag lists no folder, so a Recent chosen before it ends here instead.
+        self.cancel_recent_ask(side, cx);
         window.focus(&self.focus, cx);
     }
 }

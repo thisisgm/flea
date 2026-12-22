@@ -161,6 +161,8 @@ pub struct Pane {
     pub swap: Swap,
     pub requests: Requests,
     pub list_requests: usize,
+    /// Counts the times this pane was sent to another place, to Recent or into or out of search; a re-read of the same folder is not one.
+    pub(crate) moves: usize,
     /// Backend.qml firstRowsAt: wall-clock ms when this pane's backend first delivered rows, 0 before.
     pub first_rows_at: u64,
     pub(crate) greatest_listing: usize,
@@ -190,6 +192,7 @@ impl Pane {
             swap: Swap::default(),
             requests: Requests::default(),
             list_requests: 0,
+            moves: 0,
             first_rows_at: 0,
             greatest_listing: 0,
             named: false,
@@ -261,6 +264,7 @@ impl Pane {
         }
         let crossing = path.starts_with("plugin://") != self.path.starts_with("plugin://");
         options.in_place &= path == self.path && !self.state.search;
+        let moved = path != self.place();
         if !self
             .swap
             .begin(path, self.first_count(), &self.state, options, now)
@@ -272,6 +276,7 @@ impl Pane {
             self.greatest_listing = 0;
         }
         self.list_requests += 1;
+        self.moves += usize::from(moved);
         self.requests.cancel();
         if !self.swap.holding {
             self.clear_rows(self.listed.as_deref() != Some(self.place()));
