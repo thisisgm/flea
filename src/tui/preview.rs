@@ -40,7 +40,8 @@ impl Reader {
         let cancel = Arc::new(AtomicBool::new(false));
         let stopped = cancel.clone();
         let (tx, receiver) = mpsc::channel();
-        std::thread::spawn(move || { let _ = tx.send(read_text(&path, &stopped)); });
+        // The ring lands the body at once; without it the held first frame waits out the loop's 100 ms poll.
+        std::thread::spawn(move || if tx.send(read_text(&path, &stopped)).is_ok() { super::wake::ring(); });
         self.running = Some((generation, cancel, receiver));
     }
     fn poll(&mut self) -> Option<(usize, Result<String, &'static str>)> {

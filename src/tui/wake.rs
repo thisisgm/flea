@@ -58,3 +58,45 @@ pub(super) fn drain() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::{model, preview, terminal};
+    use crate::{backend::testdir::TestDir, jsondoc};
+    use std::{env, process::Command};
+
+    const CHILD_ENV: &str = "FLEA_TUI_PREVIEW_WAKE_CHILD";
+    const TEST_NAME: &str = "tui::wake::tests::a_text_preview_rings_the_loop_when_its_body_lands";
+
+    // The first frame is held for this body, so a read that lands without a ring costs it the loop's 100 ms poll.
+    #[test]
+    fn a_text_preview_rings_the_loop_when_its_body_lands() {
+        if env::var_os(CHILD_ENV).is_none() {
+            let output = Command::new(env::current_exe().unwrap())
+                .args(["--exact", TEST_NAME, "--nocapture"])
+                .env(CHILD_ENV, "1")
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "isolated wake check failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+            );
+            return;
+        }
+        super::enable().unwrap();
+        let folder = TestDir::new("tui-preview-wake");
+        folder.file("note.txt", "body");
+        let mut m = model::Model::new(folder.path().into(), &jsondoc::Json::Null);
+        let row = jsondoc::parse(r#"{"n":"note.txt","s":4,"i":"text-plain"}"#).unwrap();
+        m.rows.insert(0, model::Row::parse(&row, &[]));
+        m.total = 1;
+        super::drain();
+        preview::load(&mut m, true);
+        let ready = terminal::wait_fds([super::fd()], 2_000).unwrap();
+        assert_ne!(ready, 0, "the body landed and nothing woke the loop");
+        preview::poll(&mut m);
+        assert_eq!(m.preview_body, "body");
+    }
+}

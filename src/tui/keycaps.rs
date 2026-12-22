@@ -13,8 +13,6 @@ use std::time::Duration;
 // The first wait before a lost or missing socket2 subscription is retried, and the longest.
 const RECONNECT_FIRST: Duration = Duration::from_millis(50);
 const RECONNECT_CAP: Duration = Duration::from_secs(1);
-// How long start waits for the first readback, so the first key sheet and hints draw the active group.
-pub(super) const FIRST_WAIT: Duration = Duration::from_millis(50);
 // A hung compositor ends the readback here; a devices answer is a few KB, so the cap only stops a runaway.
 const QUERY_TIMEOUT: Duration = Duration::from_millis(500);
 const QUERY_BYTES: u64 = 1 << 20;
@@ -297,23 +295,6 @@ impl Keycaps {
         if spawned.is_err() {
             self.asking.store(false, Ordering::Relaxed);
         }
-    }
-
-    // Waits up to limit for the first readback, then applies whatever has arrived.
-    pub(super) fn settle(
-        &mut self,
-        model: &mut super::model::Model,
-        map: &super::keymap::Map,
-        limit: Duration,
-    ) {
-        let first = self
-            .readings
-            .as_ref()
-            .and_then(|readings| readings.recv_timeout(limit).ok());
-        if let Some(reading) = first {
-            self.take(reading, model, map);
-        }
-        self.apply(model, map);
     }
 
     // Publishes each complete snapshot through the model's setter; a failure keeps the last valid epoch.

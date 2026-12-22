@@ -2134,7 +2134,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "&self",
-      "line": 150,
+      "line": 154,
       "path": "src/i18n/mod.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2144,7 +2144,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "&self",
-      "line": 191,
+      "line": 195,
       "path": "src/i18n/mod.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2154,27 +2154,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 192,
-      "path": "src/i18n/mod.rs",
-      "pattern": null,
-      "possible_keys": [],
-      "surface": "core/backend"
-    },
-    {
-      "blocks_removals": true,
-      "coverage": "unresolved-key-expression",
-      "expression": "&self",
-      "line": 205,
-      "path": "src/i18n/mod.rs",
-      "pattern": null,
-      "possible_keys": [],
-      "surface": "core/backend"
-    },
-    {
-      "blocks_removals": true,
-      "coverage": "unresolved-key-expression",
-      "expression": "key",
-      "line": 206,
+      "line": 196,
       "path": "src/i18n/mod.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2185,6 +2165,26 @@
       "coverage": "unresolved-key-expression",
       "expression": "&self",
       "line": 209,
+      "path": "src/i18n/mod.rs",
+      "pattern": null,
+      "possible_keys": [],
+      "surface": "core/backend"
+    },
+    {
+      "blocks_removals": true,
+      "coverage": "unresolved-key-expression",
+      "expression": "key",
+      "line": 210,
+      "path": "src/i18n/mod.rs",
+      "pattern": null,
+      "possible_keys": [],
+      "surface": "core/backend"
+    },
+    {
+      "blocks_removals": true,
+      "coverage": "unresolved-key-expression",
+      "expression": "&self",
+      "line": 213,
       "path": "src/i18n/mod.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2857,7 +2857,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 382,
+      "line": 383,
       "path": "src/tui/preview.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2867,7 +2867,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 385,
+      "line": 386,
       "path": "src/tui/preview.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2877,7 +2877,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 402,
+      "line": 403,
       "path": "src/tui/preview.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2927,7 +2927,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "match editor.kind {\n        \"rename\" => \"prompt.rename\", \"mkdir\" => \"prompt.folder\", \"newfile\" => \"prompt.file\", \"path\" => \"prompt.path\", \"filter\" => \"prompt.filter\", _ => \"prompt.find\",\n    }",
-      "line": 60,
+      "line": 58,
       "path": "src/tui/prompts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2937,7 +2937,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "if editor.kind == \"rename\" { \"prompt.renaming\" } else { \"prompt.working\" }",
-      "line": 88,
+      "line": 86,
       "path": "src/tui/prompts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2947,7 +2947,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "if m.cut { \"clipboard.cut\" } else { \"clipboard.copied\" }",
-      "line": 171,
+      "line": 169,
       "path": "src/tui/prompts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2957,7 +2957,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "if undone { \"receipt.undid\" } else { \"receipt.redid\" }",
-      "line": 216,
+      "line": 214,
       "path": "src/tui/prompts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2967,7 +2967,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "step",
-      "line": 216,
+      "line": 214,
       "path": "src/tui/prompts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2977,7 +2977,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "if undone { \"receipt.undidLast\" } else { \"receipt.redidLast\" }",
-      "line": 217,
+      "line": 215,
       "path": "src/tui/prompts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2987,7 +2987,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "if m.transfer_moving { \"receipt.moved\" } else { \"receipt.copied\" }",
-      "line": 246,
+      "line": 244,
       "path": "src/tui/prompts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -23279,14 +23279,14 @@
       "call_sites": [
         {
           "excerpt": "m.prompts.i18n.trn(if m.cut { \"clipboard.cut\" } else { \"clipboard.copied\" }, m.clipboard.len() as i64)",
-          "line": 171,
+          "line": 169,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "super::words::Text::Plural(if m.cut { \"clipboard.cut\" } else { \"clipboard.copied\" }, m.clipboard.len(), vec![])",
-          "line": 262,
+          "line": 260,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -23326,14 +23326,14 @@
       "call_sites": [
         {
           "excerpt": "m.prompts.i18n.trn(if m.cut { \"clipboard.cut\" } else { \"clipboard.copied\" }, m.clipboard.len() as i64)",
-          "line": 171,
+          "line": 169,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "super::words::Text::Plural(if m.cut { \"clipboard.cut\" } else { \"clipboard.copied\" }, m.clipboard.len(), vec![])",
-          "line": 262,
+          "line": 260,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -23514,7 +23514,7 @@
       "call_sites": [
         {
           "excerpt": "self.fail_key(\"clipboard.stale\");",
-          "line": 461,
+          "line": 450,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -70504,7 +70504,7 @@
         },
         {
           "excerpt": "m.prompts.i18n.tr_args(\"filter.shown\", &[&m.i18n.locale().format_count(m.filter_count() as i64), &m.i18n.locale().format_count(m.total as i64)])",
-          "line": 104,
+          "line": 102,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -70626,7 +70626,7 @@
       "call_sites": [
         {
           "excerpt": "else { m.prompts.i18n.tr_args(\"find.found\", &[&m.i18n.locale().format_count(m.total as i64)]) }",
-          "line": 148,
+          "line": 146,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -70650,7 +70650,7 @@
       "call_sites": [
         {
           "excerpt": "if m.searching { m.prompts.i18n.tr_args(\"find.scanning\", &[&m.i18n.locale().format_count(m.total as i64), &m.i18n.locale().format_count(scanned as i64)]) }",
-          "line": 147,
+          "line": 145,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -70682,7 +70682,7 @@
         },
         {
           "excerpt": "self.search = self.prompts.i18n.tr(\"find.starting\");",
-          "line": 543,
+          "line": 532,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -71988,7 +71988,7 @@
         },
         {
           "excerpt": "let count = self.i18n.trn(\"jobs.count\", self.count as i64);",
-          "line": 209,
+          "line": 207,
           "path": "src/tui/jobstatus.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -74763,7 +74763,7 @@
         },
         {
           "excerpt": "self.i18n.tr_args(\"jobs.suffix\", &[&count])",
-          "line": 210,
+          "line": 208,
           "path": "src/tui/jobstatus.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -74982,14 +74982,14 @@
       "call_sites": [
         {
           "excerpt": "self.transfer_text(super::words::args(if self.transfer_moving { \"jobs.transfer.moving\" } else { \"jobs.transfer.copying\" }, vec![super::words::Text::Count(0), super::words::Text::Count(self.transfer_total)]));",
-          "line": 1031,
+          "line": 1020,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "self.transfer_text(super::words::args(if self.transfer_moving { \"jobs.transfer.moving\" } else { \"jobs.transfer.copying\" }, vec![super::words::Text::Count(count(&value, \"index\") + 1), super::words::Text::Count(self.transfer_total)]));",
-          "line": 1041,
+          "line": 1030,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -75082,14 +75082,14 @@
       "call_sites": [
         {
           "excerpt": "self.transfer_text(super::words::args(if self.transfer_moving { \"jobs.transfer.moving\" } else { \"jobs.transfer.copying\" }, vec![super::words::Text::Count(0), super::words::Text::Count(self.transfer_total)]));",
-          "line": 1031,
+          "line": 1020,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "self.transfer_text(super::words::args(if self.transfer_moving { \"jobs.transfer.moving\" } else { \"jobs.transfer.copying\" }, vec![super::words::Text::Count(count(&value, \"index\") + 1), super::words::Text::Count(self.transfer_total)]));",
-          "line": 1041,
+          "line": 1030,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -101675,7 +101675,7 @@
       "call_sites": [
         {
           "excerpt": "\"text/markdown\" => \"mime.markdown\",",
-          "line": 181,
+          "line": 185,
           "path": "src/i18n/mod.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -101726,7 +101726,7 @@
       "call_sites": [
         {
           "excerpt": "\"image/png\" => \"mime.png\",",
-          "line": 182,
+          "line": 186,
           "path": "src/i18n/mod.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -105012,14 +105012,14 @@
         },
         {
           "excerpt": "self.fail_key(\"pane.locked\");",
-          "line": 1223,
+          "line": 1212,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "else if super::wire::count(value, \"mode\") > 0 && super::wire::count(value, \"mode\") & 0o444 == 0 { Some(\"pane.locked\") }",
-          "line": 400,
+          "line": 401,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -105279,14 +105279,14 @@
         },
         {
           "excerpt": "let key = self.preview_state.refusal.unwrap_or(\"pane.unread\");",
-          "line": 927,
+          "line": 916,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "else { Some(\"pane.unread\") };",
-          "line": 401,
+          "line": 402,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -114946,14 +114946,14 @@
         },
         {
           "excerpt": "m.preview_state.unshown_key = Some(\"preview.archiveUnreadable\");",
-          "line": 189,
+          "line": 187,
           "path": "src/tui/pane_state.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "m.preview_state.unshown = Some(Unshown { sentence: m.preview_state.i18n.tr(\"preview.archiveUnreadable\"), open_with: false });",
-          "line": 190,
+          "line": 188,
           "path": "src/tui/pane_state.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -115508,7 +115508,7 @@
         },
         {
           "excerpt": "let count = state.i18n.trn(\"preview.entries\", archive.entries as i64);",
-          "line": 221,
+          "line": 219,
           "path": "src/tui/pane_state.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -116675,14 +116675,14 @@
         },
         {
           "excerpt": "set_text(m, Text::Args(\"preview.loadHint\", vec![Text::Data(super::cells::clean(&m.hints.load_preview))]));",
-          "line": 126,
+          "line": 127,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "if let Some(Text::Args(\"preview.loadHint\", values)) = &mut m.preview_state.text {",
-          "line": 377,
+          "line": 378,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -116706,14 +116706,14 @@
       "call_sites": [
         {
           "excerpt": "set_text(m, Text::Key(\"preview.loading\"));",
-          "line": 147,
+          "line": 148,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(m.preview[2], m.preview_state.i18n.tr(\"preview.loading\"), \"Quick Look asked the reader for the document\");",
-          "line": 357,
+          "line": 358,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -117155,7 +117155,7 @@
         },
         {
           "excerpt": "set_text(m, Text::Key(\"preview.points.folder\"));",
-          "line": 131,
+          "line": 132,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -117514,14 +117514,14 @@
       "call_sites": [
         {
           "excerpt": "if bytes.len() as u64 + count as u64 > TEXT_BYTES { return Err(\"preview.tooLarge\"); }",
-          "line": 78,
+          "line": 79,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "if text { set_text(m, Text::Key(\"preview.tooLarge\")); }",
-          "line": 144,
+          "line": 145,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -117600,7 +117600,7 @@
       "call_sites": [
         {
           "excerpt": "Some(state.i18n.tr_args(\"preview.unpacked\", &[&count, &state.i18n.locale().format_size(archive.unpacked as u64)]))",
-          "line": 222,
+          "line": 220,
           "path": "src/tui/pane_state.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -117649,14 +117649,14 @@
       "call_sites": [
         {
           "excerpt": "const READ_FAILED: &str = \"preview.unreadable\";",
-          "line": 64,
+          "line": 65,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(read_text(&d.join(\"link\"), &AtomicBool::new(false)).unwrap_err(), \"preview.unreadable\");",
-          "line": 262,
+          "line": 263,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -117860,7 +117860,7 @@
       "call_sites": [
         {
           "excerpt": "\"rename\" => \"prompt.rename\", \"mkdir\" => \"prompt.folder\", \"newfile\" => \"prompt.file\", \"path\" => \"prompt.path\", \"filter\" => \"prompt.filter\", _ => \"prompt.find\",",
-          "line": 61,
+          "line": 59,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -117882,14 +117882,14 @@
       "call_sites": [
         {
           "excerpt": "\"rename\" => \"prompt.rename\", \"mkdir\" => \"prompt.folder\", \"newfile\" => \"prompt.file\", \"path\" => \"prompt.path\", \"filter\" => \"prompt.filter\", _ => \"prompt.find\",",
-          "line": 61,
+          "line": 59,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "return vec![(theme.muted.as_str(), format!(\"{} {}\", i18n.tr(\"prompt.filter\"), m.filter), 0), (theme.foreground.as_str(), shown(m), 2)];",
-          "line": 137,
+          "line": 135,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -117911,7 +117911,7 @@
       "call_sites": [
         {
           "excerpt": "\"rename\" => \"prompt.rename\", \"mkdir\" => \"prompt.folder\", \"newfile\" => \"prompt.file\", \"path\" => \"prompt.path\", \"filter\" => \"prompt.filter\", _ => \"prompt.find\",",
-          "line": 61,
+          "line": 59,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -117940,7 +117940,7 @@
         },
         {
           "excerpt": "\"rename\" => \"prompt.rename\", \"mkdir\" => \"prompt.folder\", \"newfile\" => \"prompt.file\", \"path\" => \"prompt.path\", \"filter\" => \"prompt.filter\", _ => \"prompt.find\",",
-          "line": 61,
+          "line": 59,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -118034,7 +118034,7 @@
       "call_sites": [
         {
           "excerpt": "\"rename\" => \"prompt.rename\", \"mkdir\" => \"prompt.folder\", \"newfile\" => \"prompt.file\", \"path\" => \"prompt.path\", \"filter\" => \"prompt.filter\", _ => \"prompt.find\",",
-          "line": 61,
+          "line": 59,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -118056,7 +118056,7 @@
       "call_sites": [
         {
           "excerpt": "\"rename\" => \"prompt.rename\", \"mkdir\" => \"prompt.folder\", \"newfile\" => \"prompt.file\", \"path\" => \"prompt.path\", \"filter\" => \"prompt.filter\", _ => \"prompt.find\",",
-          "line": 61,
+          "line": 59,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -118078,7 +118078,7 @@
       "call_sites": [
         {
           "excerpt": "\"rename\" => (i18n.tr(\"prompt.renameHint\"), &theme.muted, true),",
-          "line": 90,
+          "line": 88,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -118100,7 +118100,7 @@
       "call_sites": [
         {
           "excerpt": "if editor.pending { return (i18n.tr(if editor.kind == \"rename\" { \"prompt.renaming\" } else { \"prompt.working\" }), &theme.muted, false); }",
-          "line": 88,
+          "line": 86,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -118138,7 +118138,7 @@
       "call_sites": [
         {
           "excerpt": "if editor.pending { return (i18n.tr(if editor.kind == \"rename\" { \"prompt.renaming\" } else { \"prompt.working\" }), &theme.muted, false); }",
-          "line": 88,
+          "line": 86,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -118608,14 +118608,14 @@
       "call_sites": [
         {
           "excerpt": "if flag(value, \"cancelled\") { line.push_str(&format!(\" {}\", i18n.tr(\"receipt.cancelled\"))); }",
-          "line": 249,
+          "line": 247,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "if flag(value, \"cancelled\") { parts.extend([Text::from(\" \"), Text::Key(\"receipt.cancelled\")]); }",
-          "line": 285,
+          "line": 283,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118637,14 +118637,14 @@
       "call_sites": [
         {
           "excerpt": "let mut line = i18n.trn(if m.transfer_moving { \"receipt.moved\" } else { \"receipt.copied\" }, ok as i64);",
-          "line": 246,
+          "line": 244,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "let mut parts = vec![Text::Plural(if m.transfer_moving { \"receipt.moved\" } else { \"receipt.copied\" }, ok, vec![])];",
-          "line": 281,
+          "line": 279,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118677,14 +118677,14 @@
       "call_sites": [
         {
           "excerpt": "\"duplicated\" => { record(m, \"duplicate\", vec![path]); undoable(m, m.prompts.i18n.tr(\"receipt.duplicated\")) }",
-          "line": 212,
+          "line": 210,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"duplicated\" => Text::Key(\"receipt.duplicated\"),",
-          "line": 270,
+          "line": 268,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118706,14 +118706,14 @@
       "call_sites": [
         {
           "excerpt": "if failed > 0 { line.push_str(&format!(\" {}\", i18n.tr_args(\"receipt.failed\", &[&i18n.locale().format_count(failed as i64)]))); }",
-          "line": 248,
+          "line": 246,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "for (key, count) in [(\"receipt.skipped\", skipped), (\"receipt.failed\", failed)] {",
-          "line": 282,
+          "line": 280,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118737,7 +118737,7 @@
       "call_sites": [
         {
           "excerpt": "self.say_text(super::prompts::undoable_text(self, super::words::Text::Key(\"receipt.fileCreated\")));",
-          "line": 1100,
+          "line": 1089,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118759,14 +118759,14 @@
       "call_sites": [
         {
           "excerpt": "\"made\" => { record(m, \"mkdir\", vec![path]); undoable(m, m.prompts.i18n.tr(\"receipt.made\")) }",
-          "line": 211,
+          "line": 209,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"made\" => Text::Key(\"receipt.made\"),",
-          "line": 269,
+          "line": 267,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118788,14 +118788,14 @@
       "call_sites": [
         {
           "excerpt": "let mut line = i18n.trn(if m.transfer_moving { \"receipt.moved\" } else { \"receipt.copied\" }, ok as i64);",
-          "line": 246,
+          "line": 244,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "let mut parts = vec![Text::Plural(if m.transfer_moving { \"receipt.moved\" } else { \"receipt.copied\" }, ok, vec![])];",
-          "line": 281,
+          "line": 279,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118828,14 +118828,14 @@
       "call_sites": [
         {
           "excerpt": "Some(step) => i18n.tr_args(if undone { \"receipt.undid\" } else { \"receipt.redid\" }, &[&i18n.tr(step)]),",
-          "line": 216,
+          "line": 214,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "Some(step) => args(if undone { \"receipt.undid\" } else { \"receipt.redid\" }, vec![Text::Key(step)]),",
-          "line": 275,
+          "line": 273,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118859,14 +118859,14 @@
       "call_sites": [
         {
           "excerpt": "None => i18n.tr(if undone { \"receipt.undidLast\" } else { \"receipt.redidLast\" }),",
-          "line": 217,
+          "line": 215,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "None => Text::Key(if undone { \"receipt.undidLast\" } else { \"receipt.redidLast\" }),",
-          "line": 276,
+          "line": 274,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118888,14 +118888,14 @@
       "call_sites": [
         {
           "excerpt": "\"renamed\" => { record(m, \"rename\", vec![path]); undoable(m, m.prompts.i18n.tr(\"receipt.renamed\")) }",
-          "line": 210,
+          "line": 208,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"renamed\" => Text::Key(\"receipt.renamed\"),",
-          "line": 268,
+          "line": 266,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118917,14 +118917,14 @@
       "call_sites": [
         {
           "excerpt": "if skipped > 0 { line.push_str(&format!(\" {}\", i18n.tr_args(\"receipt.skipped\", &[&i18n.locale().format_count(skipped as i64)]))); }",
-          "line": 247,
+          "line": 245,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "for (key, count) in [(\"receipt.skipped\", skipped), (\"receipt.failed\", failed)] {",
-          "line": 282,
+          "line": 280,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118948,14 +118948,14 @@
       "call_sites": [
         {
           "excerpt": "let line = m.prompts.i18n.trn(\"receipt.trashed\", ok as i64);",
-          "line": 241,
+          "line": 239,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"trashed\" => Text::Plural(\"receipt.trashed\", ok, vec![]),",
-          "line": 271,
+          "line": 269,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -118988,14 +118988,14 @@
       "call_sites": [
         {
           "excerpt": "Some(step) => i18n.tr_args(if undone { \"receipt.undid\" } else { \"receipt.redid\" }, &[&i18n.tr(step)]),",
-          "line": 216,
+          "line": 214,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "Some(step) => args(if undone { \"receipt.undid\" } else { \"receipt.redid\" }, vec![Text::Key(step)]),",
-          "line": 275,
+          "line": 273,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -119019,14 +119019,14 @@
       "call_sites": [
         {
           "excerpt": "None => i18n.tr(if undone { \"receipt.undidLast\" } else { \"receipt.redidLast\" }),",
-          "line": 217,
+          "line": 215,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "None => Text::Key(if undone { \"receipt.undidLast\" } else { \"receipt.redidLast\" }),",
-          "line": 276,
+          "line": 274,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -119048,14 +119048,14 @@
       "call_sites": [
         {
           "excerpt": "if m.hints.undo.is_empty() { String::new() } else { format!(\" {}\", m.prompts.i18n.tr_args(\"receipt.undoes\", &[&m.hints.undo])) }",
-          "line": 151,
+          "line": 149,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "if m.hints.undo.is_empty() { line } else { Text::Joined(vec![line, Text::from(\" \"), args(\"receipt.undoes\", vec![Text::from(m.hints.undo.clone())])]) }",
-          "line": 259,
+          "line": 257,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -128989,7 +128989,7 @@
       "call_sites": [
         {
           "excerpt": "\"permissions\" => \"step.permissions\", \"convert\" => \"step.convert\", _ => return None,",
-          "line": 196,
+          "line": 194,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129011,7 +129011,7 @@
       "call_sites": [
         {
           "excerpt": "\"newfile\" => \"step.newfile\", \"copy\" => \"step.copy\", \"move\" => \"step.move\", \"merge\" => \"step.merge\", \"link\" => \"step.link\",",
-          "line": 195,
+          "line": 193,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129033,7 +129033,7 @@
       "call_sites": [
         {
           "excerpt": "\"trash\" => \"step.trash\", \"rename\" | \"bulkrename\" => \"step.rename\", \"duplicate\" => \"step.duplicate\", \"mkdir\" => \"step.mkdir\",",
-          "line": 194,
+          "line": 192,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129062,7 +129062,7 @@
         },
         {
           "excerpt": "\"newfile\" => \"step.newfile\", \"copy\" => \"step.copy\", \"move\" => \"step.move\", \"merge\" => \"step.merge\", \"link\" => \"step.link\",",
-          "line": 195,
+          "line": 193,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129084,7 +129084,7 @@
       "call_sites": [
         {
           "excerpt": "\"newfile\" => \"step.newfile\", \"copy\" => \"step.copy\", \"move\" => \"step.move\", \"merge\" => \"step.merge\", \"link\" => \"step.link\",",
-          "line": 195,
+          "line": 193,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129106,7 +129106,7 @@
       "call_sites": [
         {
           "excerpt": "\"trash\" => \"step.trash\", \"rename\" | \"bulkrename\" => \"step.rename\", \"duplicate\" => \"step.duplicate\", \"mkdir\" => \"step.mkdir\",",
-          "line": 194,
+          "line": 192,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129128,7 +129128,7 @@
       "call_sites": [
         {
           "excerpt": "\"newfile\" => \"step.newfile\", \"copy\" => \"step.copy\", \"move\" => \"step.move\", \"merge\" => \"step.merge\", \"link\" => \"step.link\",",
-          "line": 195,
+          "line": 193,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129150,7 +129150,7 @@
       "call_sites": [
         {
           "excerpt": "\"newfile\" => \"step.newfile\", \"copy\" => \"step.copy\", \"move\" => \"step.move\", \"merge\" => \"step.merge\", \"link\" => \"step.link\",",
-          "line": 195,
+          "line": 193,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129172,7 +129172,7 @@
       "call_sites": [
         {
           "excerpt": "\"permissions\" => \"step.permissions\", \"convert\" => \"step.convert\", _ => return None,",
-          "line": 196,
+          "line": 194,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129194,7 +129194,7 @@
       "call_sites": [
         {
           "excerpt": "\"trash\" => \"step.trash\", \"rename\" | \"bulkrename\" => \"step.rename\", \"duplicate\" => \"step.duplicate\", \"mkdir\" => \"step.mkdir\",",
-          "line": 194,
+          "line": 192,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129216,7 +129216,7 @@
       "call_sites": [
         {
           "excerpt": "\"trash\" => \"step.trash\", \"rename\" | \"bulkrename\" => \"step.rename\", \"duplicate\" => \"step.duplicate\", \"mkdir\" => \"step.mkdir\",",
-          "line": 194,
+          "line": 192,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129561,7 +129561,7 @@
       "call_sites": [
         {
           "excerpt": "if failed > 0 { m.fail_text(super::words::Text::Plural(\"transfer.failed\", failed, vec![])); }",
-          "line": 250,
+          "line": 248,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129741,7 +129741,7 @@
       "call_sites": [
         {
           "excerpt": "(false, false) => \"trash.armOne\", (true, false) => \"trash.armMany\", (false, true) => \"trash.armOneAlone\", (true, true) => \"trash.armManyAlone\",",
-          "line": 179,
+          "line": 177,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129766,7 +129766,7 @@
       "call_sites": [
         {
           "excerpt": "(false, false) => \"trash.armOne\", (true, false) => \"trash.armMany\", (false, true) => \"trash.armOneAlone\", (true, true) => \"trash.armManyAlone\",",
-          "line": 179,
+          "line": 177,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129790,7 +129790,7 @@
       "call_sites": [
         {
           "excerpt": "(false, false) => \"trash.armOne\", (true, false) => \"trash.armMany\", (false, true) => \"trash.armOneAlone\", (true, true) => \"trash.armManyAlone\",",
-          "line": 179,
+          "line": 177,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -129815,7 +129815,7 @@
       "call_sites": [
         {
           "excerpt": "(false, false) => \"trash.armOne\", (true, false) => \"trash.armMany\", (false, true) => \"trash.armOneAlone\", (true, true) => \"trash.armManyAlone\",",
-          "line": 179,
+          "line": 177,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -130352,14 +130352,14 @@
       "call_sites": [
         {
           "excerpt": "let sentence = if why.is_empty() { i18n.trn(\"trash.failed\", failed as i64) } else { i18n.trn_args(\"trash.failedWhy\", failed as i64, &[why]) };",
-          "line": 234,
+          "line": 232,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "m.fail_text(super::words::Text::Plural(if why.is_empty() { \"trash.failed\" } else { \"trash.failedWhy\" }, failed, if why.is_empty() { vec![] } else { vec![super::words::Text::Cause(why.into())] }));",
-          "line": 236,
+          "line": 234,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -130392,14 +130392,14 @@
       "call_sites": [
         {
           "excerpt": "let sentence = if why.is_empty() { i18n.trn(\"trash.failed\", failed as i64) } else { i18n.trn_args(\"trash.failedWhy\", failed as i64, &[why]) };",
-          "line": 234,
+          "line": 232,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "m.fail_text(super::words::Text::Plural(if why.is_empty() { \"trash.failed\" } else { \"trash.failedWhy\" }, failed, if why.is_empty() { vec![] } else { vec![super::words::Text::Cause(why.into())] }));",
-          "line": 236,
+          "line": 234,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -132577,7 +132577,7 @@
       "call_sites": [
         {
           "excerpt": "i18n.tr_args(\"tui.find.scope_hint\", &[&scope(m, m.find.mode)]),",
-          "line": 96,
+          "line": 94,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -132601,7 +132601,7 @@
       "call_sites": [
         {
           "excerpt": "parts.push((&theme.muted, i18n.tr_args(\"tui.find.status\", &[&m.search_query, &scope(m, m.find.active.as_ref().is_some_and(|q| q.contents))]), 2));",
-          "line": 142,
+          "line": 140,
           "path": "src/tui/prompts.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -132917,7 +132917,7 @@
         },
         {
           "excerpt": "else { super::words::Text::Plural(if batch.cancelled { \"tui.model.bulk_stopped\" } else { \"tui.model.bulk_done\" }, batch.completed, vec![]) });",
-          "line": 595,
+          "line": 584,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -132950,7 +132950,7 @@
       "call_sites": [
         {
           "excerpt": "self.fail_key(\"tui.model.bulk_rename_selection_is_incomplete_select_the_items_again\");",
-          "line": 1170,
+          "line": 1159,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -132972,7 +132972,7 @@
       "call_sites": [
         {
           "excerpt": "else { Err(super::words::error(\"tui.model.bulk_rename_stopped_a_rename_could_not_finish\")) };",
-          "line": 1051,
+          "line": 1040,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133001,7 +133001,7 @@
         },
         {
           "excerpt": "else { super::words::Text::Plural(if batch.cancelled { \"tui.model.bulk_stopped\" } else { \"tui.model.bulk_done\" }, batch.completed, vec![]) });",
-          "line": 595,
+          "line": 584,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133041,7 +133041,7 @@
         },
         {
           "excerpt": "self.fail_key(\"tui.model.could_not_open_selected_file\");",
-          "line": 1182,
+          "line": 1171,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133063,7 +133063,7 @@
       "call_sites": [
         {
           "excerpt": "let mut line = vec![super::words::Text::Plural(\"tui.model.deleted\", self.menu_count, vec![super::words::Text::Count(count(&value, \"deleted\"))])];",
-          "line": 1123,
+          "line": 1112,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133097,7 +133097,7 @@
       "call_sites": [
         {
           "excerpt": "if flag(&value, \"cancelled\") { line.push(super::words::Text::Key(\"tui.model.deleted_cancelled\")); }",
-          "line": 1124,
+          "line": 1113,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133119,7 +133119,7 @@
       "call_sites": [
         {
           "excerpt": "if count(&value, \"failed\") > 0 { self.fail_text(super::words::args(\"tui.model.deleted_failed\", vec![super::words::Text::Count(count(&value, \"failed\")), text(&value, \"error\").into()])); }",
-          "line": 1126,
+          "line": 1115,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133144,14 +133144,14 @@
       "call_sites": [
         {
           "excerpt": "if flag(&value, \"cancelled\") { self.say_key(\"tui.model.deletion_cancelled\"); }",
-          "line": 1118,
+          "line": 1107,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "self.say_key(\"tui.model.deletion_cancelled\");",
-          "line": 1121,
+          "line": 1110,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133173,7 +133173,7 @@
       "call_sites": [
         {
           "excerpt": "if token == 0 { return Err(super::words::error(\"tui.model.deletion_could_not_be_confirmed_try_again\")); }",
-          "line": 1158,
+          "line": 1147,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133195,7 +133195,7 @@
       "call_sites": [
         {
           "excerpt": "super::preview::set_text(self, super::words::Text::Key(\"tui.model.empty_folder\"));",
-          "line": 938,
+          "line": 927,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133217,7 +133217,7 @@
       "call_sites": [
         {
           "excerpt": "self.say_text(if batch.completed == 0 { super::words::Text::Key(if batch.cancelled { \"tui.model.rename_cancelled\" } else { \"tui.model.no_names_changed\" }) }",
-          "line": 594,
+          "line": 583,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133239,7 +133239,7 @@
       "call_sites": [
         {
           "excerpt": "self.say_text(if batch.completed == 0 { super::words::Text::Key(if batch.cancelled { \"tui.model.rename_cancelled\" } else { \"tui.model.no_names_changed\" }) }",
-          "line": 594,
+          "line": 583,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133261,7 +133261,7 @@
       "call_sites": [
         {
           "excerpt": "self.transfer_text(super::words::args(\"tui.model.renaming\", vec![super::words::Text::Count(batch.completed + 1), super::words::Text::Count(batch.total)]));",
-          "line": 588,
+          "line": 577,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133286,7 +133286,7 @@
       "call_sites": [
         {
           "excerpt": "} else { self.fail_text(super::words::args(\"tui.model.restore_deletion\", vec![text(value, \"error\").into()])); }",
-          "line": 620,
+          "line": 609,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133310,7 +133310,7 @@
       "call_sites": [
         {
           "excerpt": "self.say_key(\"tui.model.selection_changed_confirm_again\");",
-          "line": 1111,
+          "line": 1100,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133332,7 +133332,7 @@
       "call_sites": [
         {
           "excerpt": "Ok(()) => self.say_text(super::words::args(\"tui.model.sending\", vec![peer.label.clone().into()])),",
-          "line": 1199,
+          "line": 1188,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133356,7 +133356,7 @@
       "call_sites": [
         {
           "excerpt": "self.fail_key(\"tui.model.taildrop_cancelled_selection_changed\");",
-          "line": 637,
+          "line": 626,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133378,7 +133378,7 @@
       "call_sites": [
         {
           "excerpt": "let reason = if self.taildrop.error.is_empty() { super::words::Text::Key(\"tui.model.taildrop_device_is_unreachable\") }",
-          "line": 644,
+          "line": 633,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133400,7 +133400,7 @@
       "call_sites": [
         {
           "excerpt": "self.fail_key(\"tui.model.taildrop_selection_is_incomplete\");",
-          "line": 1196,
+          "line": 1185,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133422,7 +133422,7 @@
       "call_sites": [
         {
           "excerpt": "self.fail_key(\"tui.model.the_selection_changed_or_cannot_be_written_one_path_per_line_choose_it\");",
-          "line": 992,
+          "line": 981,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133817,7 +133817,7 @@
       "call_sites": [
         {
           "excerpt": "if cancel.load(Ordering::Relaxed) { return Err(\"tui.preview.cancelled\"); }",
-          "line": 73,
+          "line": 74,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -133860,7 +133860,7 @@
         },
         {
           "excerpt": "return Err(\"tui.preview.changed\");",
-          "line": 68,
+          "line": 69,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -134082,7 +134082,7 @@
       "call_sites": [
         {
           "excerpt": "Err(mpsc::TryRecvError::Disconnected) => Err(\"tui.preview.text_reader_stopped\"),",
-          "line": 51,
+          "line": 52,
           "path": "src/tui/preview.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -202046,7 +202046,7 @@
     },
     {
       "excerpt": "(\"shell.common.cancel\", \"Cancel\"),",
-      "line": 31,
+      "line": 32,
       "literal": "Cancel",
       "owner": "controller",
       "path": "src/i18n/mod.rs",
@@ -202055,7 +202055,7 @@
     },
     {
       "excerpt": "(\"shell.common.apply\", \"Apply\"),",
-      "line": 32,
+      "line": 33,
       "literal": "Apply",
       "owner": "controller",
       "path": "src/i18n/mod.rs",
@@ -202064,7 +202064,7 @@
     },
     {
       "excerpt": "(\"shell.network.passphrase\", \"Passphrase\"),",
-      "line": 33,
+      "line": 34,
       "literal": "Passphrase",
       "owner": "controller",
       "path": "src/i18n/mod.rs",
@@ -202073,7 +202073,7 @@
     },
     {
       "excerpt": "(\"shell.dock.open\", \"Open\"),",
-      "line": 34,
+      "line": 35,
       "literal": "Open",
       "owner": "controller",
       "path": "src/i18n/mod.rs",
@@ -202082,7 +202082,7 @@
     },
     {
       "excerpt": "(\"keybindings.Network\", \"Network\"),",
-      "line": 35,
+      "line": 36,
       "literal": "Network",
       "owner": "controller",
       "path": "src/i18n/mod.rs",
@@ -202091,7 +202091,7 @@
     },
     {
       "excerpt": "(\"keybindings.Mute\", \"Mute\"),",
-      "line": 36,
+      "line": 37,
       "literal": "Mute",
       "owner": "controller",
       "path": "src/i18n/mod.rs",
@@ -211298,7 +211298,7 @@
     },
     {
       "excerpt": "Self::Remote => write!(f, \"ssh session, the client's keyboard is not readable here\"),",
-      "line": 46,
+      "line": 44,
       "literal": "ssh session, the client's keyboard is not readable here",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211307,7 +211307,7 @@
     },
     {
       "excerpt": "Self::NoCompositor => write!(f, \"no Hyprland session\"),",
-      "line": 47,
+      "line": 45,
       "literal": "no Hyprland session",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211316,7 +211316,7 @@
     },
     {
       "excerpt": "Self::Query(error) => write!(f, \"devices readback failed: {error}\"),",
-      "line": 48,
+      "line": 46,
       "literal": "devices readback failed: {error}",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211325,7 +211325,7 @@
     },
     {
       "excerpt": "Self::Disconnected => write!(f, \"Hyprland event socket closed\"),",
-      "line": 51,
+      "line": 49,
       "literal": "Hyprland event socket closed",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211334,7 +211334,7 @@
     },
     {
       "excerpt": "std::str::from_utf8(answer).map_err(|_| Fault::Malformed(\"devices answer is not UTF-8\"))?;",
-      "line": 116,
+      "line": 114,
       "literal": "devices answer is not UTF-8",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211343,7 +211343,7 @@
     },
     {
       "excerpt": "let value = jsondoc::parse(text).map_err(|_| Fault::Malformed(\"devices answer is not JSON\"))?;",
-      "line": 117,
+      "line": 115,
       "literal": "devices answer is not JSON",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211352,7 +211352,7 @@
     },
     {
       "excerpt": ".ok_or(Fault::Malformed(\"devices answer has no keyboards\"))?;",
-      "line": 121,
+      "line": 119,
       "literal": "devices answer has no keyboards",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211361,7 +211361,7 @@
     },
     {
       "excerpt": ".ok_or(Fault::Malformed(\"devices answer has no keyboards\"))?;",
-      "line": 126,
+      "line": 124,
       "literal": "devices answer has no keyboards",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211370,7 +211370,7 @@
     },
     {
       "excerpt": ".ok_or(Fault::Malformed(\"keyboard has no layout\"))?;",
-      "line": 130,
+      "line": 128,
       "literal": "keyboard has no layout",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211379,7 +211379,7 @@
     },
     {
       "excerpt": "\"keyboard has an invalid active_layout_index\",",
-      "line": 136,
+      "line": 134,
       "literal": "keyboard has an invalid active_layout_index",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211388,7 +211388,7 @@
     },
     {
       "excerpt": ".ok_or(Fault::Malformed(\"keyboard has no active keymap\"))?;",
-      "line": 144,
+      "line": 142,
       "literal": "keyboard has no active keymap",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211397,7 +211397,7 @@
     },
     {
       "excerpt": "\"could not start the keyboard layout reader\".into(),",
-      "line": 275,
+      "line": 273,
       "literal": "could not start the keyboard layout reader",
       "owner": "t11",
       "path": "src/tui/keycaps.rs",
@@ -211406,7 +211406,7 @@
     },
     {
       "excerpt": "&& get(block, \"action\") == \"unsupported:Content search is unavailable; s opens built-in filename search\" {",
-      "line": 60,
+      "line": 62,
       "literal": "unsupported:Content search is unavailable; s opens built-in filename search",
       "owner": "t11",
       "path": "src/tui/keymap.rs",
@@ -211415,7 +211415,7 @@
     },
     {
       "excerpt": "&& get(block, \"key\") == \"Return\" && get(block, \"context\") == \"listing\"",
-      "line": 64,
+      "line": 66,
       "literal": "Return",
       "owner": "t11",
       "path": "src/tui/keymap.rs",
@@ -211424,7 +211424,7 @@
     },
     {
       "excerpt": "&& get(block, \"action\") == \"unsupported:Interactive application picking is unavailable in this terminal build; O opens a folder tab\" {",
-      "line": 65,
+      "line": 67,
       "literal": "unsupported:Interactive application picking is unavailable in this terminal build; O opens a folder tab",
       "owner": "t11",
       "path": "src/tui/keymap.rs",
@@ -211433,7 +211433,7 @@
     },
     {
       "excerpt": "if context == \"listing\" && key.name == \"Insert\" && key.mods == \"ctrl\" {",
-      "line": 75,
+      "line": 77,
       "literal": "Insert",
       "owner": "t11",
       "path": "src/tui/keymap.rs",
@@ -211442,7 +211442,7 @@
     },
     {
       "excerpt": "if context == \"listing\" && key.name == \"Insert\" && key.mods == \"shift\" {",
-      "line": 78,
+      "line": 80,
       "literal": "Insert",
       "owner": "t11",
       "path": "src/tui/keymap.rs",
@@ -211451,7 +211451,7 @@
     },
     {
       "excerpt": "&& action == \"unsupported:Specific detail modes are unavailable in this terminal build\" {",
-      "line": 144,
+      "line": 146,
       "literal": "unsupported:Specific detail modes are unavailable in this terminal build",
       "owner": "t11",
       "path": "src/tui/keymap.rs",
@@ -211541,7 +211541,7 @@
     },
     {
       "excerpt": "if flag(&value, \"cancelled\") { self.say_key(\"tui.model.deletion_cancelled\"); }",
-      "line": 1118,
+      "line": 1107,
       "literal": "cancelled",
       "owner": "t11",
       "path": "src/tui/model.rs",
@@ -211550,7 +211550,7 @@
     },
     {
       "excerpt": "if flag(&value, \"cancelled\") { line.push(super::words::Text::Key(\"tui.model.deleted_cancelled\")); }",
-      "line": 1124,
+      "line": 1113,
       "literal": "cancelled",
       "owner": "t11",
       "path": "src/tui/model.rs",
@@ -211559,7 +211559,7 @@
     },
     {
       "excerpt": "if !flag(&value, \"cancelled\") { self.fail(text(&value, \"error\").into()); }",
-      "line": 1144,
+      "line": 1133,
       "literal": "cancelled",
       "owner": "t11",
       "path": "src/tui/model.rs",
@@ -211568,7 +211568,7 @@
     },
     {
       "excerpt": "if text(&value, \"where\") == \"scan\" && text(&value, \"msg\") == \"permission denied\" {",
-      "line": 1222,
+      "line": 1211,
       "literal": "permission denied",
       "owner": "t11",
       "path": "src/tui/model.rs",
@@ -211775,7 +211775,7 @@
     },
     {
       "excerpt": "kind: \"Plain text document\".into(),",
-      "line": 230,
+      "line": 231,
       "literal": "Plain text document",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211784,7 +211784,7 @@
     },
     {
       "excerpt": "d.file(\"next.txt\", \"next body\");",
-      "line": 242,
+      "line": 243,
       "literal": "next body",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211793,7 +211793,7 @@
     },
     {
       "excerpt": "assert_eq!(read_text(&d.join(\"next.txt\"), &AtomicBool::new(false)).unwrap(), \"next body\");",
-      "line": 250,
+      "line": 251,
       "literal": "next body",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211802,15 +211802,6 @@
     },
     {
       "excerpt": "std::os::unix::fs::symlink(d.join(\"note.txt\"), d.join(\"link\")).unwrap();",
-      "line": 259,
-      "literal": "link",
-      "owner": "t11",
-      "path": "src/tui/preview.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "tui"
-    },
-    {
-      "excerpt": "m.rows.get_mut(&0).unwrap().name = \"link\".into();",
       "line": 260,
       "literal": "link",
       "owner": "t11",
@@ -211819,8 +211810,17 @@
       "surface": "tui"
     },
     {
+      "excerpt": "m.rows.get_mut(&0).unwrap().name = \"link\".into();",
+      "line": 261,
+      "literal": "link",
+      "owner": "t11",
+      "path": "src/tui/preview.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "tui"
+    },
+    {
       "excerpt": "assert_eq!(read_text(&d.join(\"link\"), &AtomicBool::new(false)).unwrap_err(), \"preview.unreadable\");",
-      "line": 262,
+      "line": 263,
       "literal": "link",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211829,7 +211829,7 @@
     },
     {
       "excerpt": "let row = Row { name: \"note.txt\".into(), directory: false, size: 4, mode: 0o100644, link: String::new(), kind: \"Plain text document\".into(), thumbnail: false, modified: 0, birth: None, icon: \"text-x-generic\".into() };",
-      "line": 278,
+      "line": 279,
       "literal": "Plain text document",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211838,7 +211838,7 @@
     },
     {
       "excerpt": "m.hints = crate::tui::keymap::Hints::new(&crate::tui::keymap::Map::load(), \"default\");",
-      "line": 282,
+      "line": 283,
       "literal": "default",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211847,7 +211847,7 @@
     },
     {
       "excerpt": "assert_eq!(m.preview.last().unwrap(), \"Ctrl+Space loads it\");",
-      "line": 284,
+      "line": 285,
       "literal": "Ctrl+Space loads it",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211856,7 +211856,7 @@
     },
     {
       "excerpt": "m.hints = crate::tui::keymap::Hints::new(&rebound, \"default\");",
-      "line": 285,
+      "line": 286,
       "literal": "default",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211865,7 +211865,7 @@
     },
     {
       "excerpt": "assert_eq!(m.preview.last().unwrap(), \"Ctrl+P loads it\");",
-      "line": 288,
+      "line": 289,
       "literal": "Ctrl+P loads it",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211874,7 +211874,7 @@
     },
     {
       "excerpt": "assert!(!m.preview.iter().any(|line| line.contains(\"load preview\")), \"{:?}\", m.preview);",
-      "line": 292,
+      "line": 293,
       "literal": "load preview",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211883,7 +211883,7 @@
     },
     {
       "excerpt": "d.file(\"real.txt\", \"target body\");",
-      "line": 299,
+      "line": 300,
       "literal": "target body",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211892,7 +211892,7 @@
     },
     {
       "excerpt": "std::os::unix::fs::symlink(d.join(\"real.txt\"), d.join(\"link\")).unwrap();",
-      "line": 300,
+      "line": 301,
       "literal": "link",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211901,7 +211901,7 @@
     },
     {
       "excerpt": "let row = |name: &str, icon: &str, link: &str| Row { name: name.into(), directory: false, size: 11, mode: 0o100644, link: link.into(), kind: \"Data\".into(), thumbnail: false, modified: 0, birth: None, icon: icon.into() };",
-      "line": 303,
+      "line": 304,
       "literal": "Data",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211910,7 +211910,7 @@
     },
     {
       "excerpt": "assert!(started.elapsed() < std::time::Duration::from_secs(5), \"the text read did not finish\");",
-      "line": 308,
+      "line": 309,
       "literal": "the text read did not finish",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211919,7 +211919,7 @@
     },
     {
       "excerpt": "assert!(m.preview_reader.outstanding(m.preview_generation), \"data was not read as text\");",
-      "line": 315,
+      "line": 316,
       "literal": "data was not read as text",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211928,7 +211928,7 @@
     },
     {
       "excerpt": "assert!(!m.preview_reader.outstanding(m.preview_generation), \"a picture was read as text\");",
-      "line": 320,
+      "line": 321,
       "literal": "a picture was read as text",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211937,7 +211937,7 @@
     },
     {
       "excerpt": "m.rows.insert(0, row(\"link\", \"text-plain\", \"real.txt\"));",
-      "line": 321,
+      "line": 322,
       "literal": "link",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211946,7 +211946,7 @@
     },
     {
       "excerpt": "assert_eq!(m.preview_body, \"target body\", \"{:?}\", m.preview);",
-      "line": 324,
+      "line": 325,
       "literal": "target body",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211955,7 +211955,7 @@
     },
     {
       "excerpt": "let path = sandbox.file(\"next.txt\", \"current body\");",
-      "line": 329,
+      "line": 330,
       "literal": "current body",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211964,7 +211964,7 @@
     },
     {
       "excerpt": "tx.send(Ok(\"stale body\".into())).unwrap();",
-      "line": 336,
+      "line": 337,
       "literal": "stale body",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211973,7 +211973,7 @@
     },
     {
       "excerpt": "assert_eq!(receiver.recv_timeout(std::time::Duration::from_secs(5)).unwrap().unwrap(), \"current body\");",
-      "line": 340,
+      "line": 341,
       "literal": "current body",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211982,7 +211982,7 @@
     },
     {
       "excerpt": "(row.name, row.icon, row.kind, row.size) = (\"todo.md\".into(), \"text-markdown\".into(), \"Markdown document\".into(), 48);",
-      "line": 350,
+      "line": 351,
       "literal": "Markdown document",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -211991,7 +211991,7 @@
     },
     {
       "excerpt": "let head = vec![\"todo.md\".to_string(), \"Markdown document · 48 B\".to_string()];",
-      "line": 351,
+      "line": 352,
       "literal": "Markdown document · 48 B",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -212000,7 +212000,7 @@
     },
     {
       "excerpt": "assert_eq!(m.preview, head, \"the pane asked for the document's text\");",
-      "line": 353,
+      "line": 354,
       "literal": "the pane asked for the document's text",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -212009,7 +212009,7 @@
     },
     {
       "excerpt": "assert_eq!(m.preview[2], m.preview_state.i18n.tr(\"preview.loading\"), \"Quick Look asked the reader for the document\");",
-      "line": 357,
+      "line": 358,
       "literal": "Quick Look asked the reader for the document",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -212018,7 +212018,7 @@
     },
     {
       "excerpt": "assert!(started.elapsed() < std::time::Duration::from_secs(5), \"Quick Look's read did not finish\");",
-      "line": 361,
+      "line": 362,
       "literal": "Quick Look's read did not finish",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -212027,7 +212027,7 @@
     },
     {
       "excerpt": "assert_eq!((&m.preview, m.preview_body.as_str()), (&head, \"\"), \"Quick Look closed with its read answered: {answered}\");",
-      "line": 368,
+      "line": 369,
       "literal": "Quick Look closed with its read answered: {answered}",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -212036,7 +212036,7 @@
     },
     {
       "excerpt": "assert!(!m.preview_reader.outstanding(m.preview_generation), \"the pane kept Quick Look's read in flight\");",
-      "line": 369,
+      "line": 370,
       "literal": "the pane kept Quick Look's read in flight",
       "owner": "t11",
       "path": "src/tui/preview.rs",
@@ -212225,7 +212225,7 @@
     },
     {
       "excerpt": "\"newfile\" => \"step.newfile\", \"copy\" => \"step.copy\", \"move\" => \"step.move\", \"merge\" => \"step.merge\", \"link\" => \"step.link\",",
-      "line": 195,
+      "line": 193,
       "literal": "link",
       "owner": "t11",
       "path": "src/tui/prompts.rs",
@@ -212234,7 +212234,7 @@
     },
     {
       "excerpt": "if flag(value, \"cancelled\") { line.push_str(&format!(\" {}\", i18n.tr(\"receipt.cancelled\"))); }",
-      "line": 249,
+      "line": 247,
       "literal": "cancelled",
       "owner": "t11",
       "path": "src/tui/prompts.rs",
@@ -212243,7 +212243,7 @@
     },
     {
       "excerpt": "if flag(value, \"cancelled\") { parts.extend([Text::from(\" \"), Text::Key(\"receipt.cancelled\")]); }",
-      "line": 285,
+      "line": 283,
       "literal": "cancelled",
       "owner": "t11",
       "path": "src/tui/prompts.rs",
@@ -212360,7 +212360,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: terminal interface: {}\", crate::error::io_message(&e));",
-      "line": 335,
+      "line": 334,
       "literal": "flea: terminal interface: {}",
       "owner": "t11",
       "path": "src/tui/run.rs",
@@ -212605,6 +212605,24 @@
       "excerpt": "let (_, write) = SOCKETS.get().expect(\"wake sockets initialized\");",
       "line": 25,
       "literal": "wake sockets initialized",
+      "owner": "t11",
+      "path": "src/tui/wake.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "tui"
+    },
+    {
+      "excerpt": "\"isolated wake check failed:\\nstdout:\\n{stdout}\\nstderr:\\n{stderr}\"",
+      "line": 84,
+      "literal": "isolated wake check failed:\nstdout:\n{stdout}\nstderr:\n{stderr}",
+      "owner": "t11",
+      "path": "src/tui/wake.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "tui"
+    },
+    {
+      "excerpt": "assert_ne!(ready, 0, \"the body landed and nothing woke the loop\");",
+      "line": 98,
+      "literal": "the body landed and nothing woke the loop",
       "owner": "t11",
       "path": "src/tui/wake.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -290431,7 +290449,7 @@
     "src/i18n/document.rs": "ab0dbe4ae58e689cbebca9606fb6d83e60484fd75ded25027f618ce166800729",
     "src/i18n/format.rs": "9ceb1f984ff7480345379ea37dc161d1477ed5644b4f859340f321aa5147d99a",
     "src/i18n/locale.rs": "700272938fb048fe04aaa68755348876cb507ecd1d43d4d4499750b9669da9b0",
-    "src/i18n/mod.rs": "6e83cb32149243b005ce910cd45cd7a52bf1a2b785334d100077cb24058a1a96",
+    "src/i18n/mod.rs": "561bb8143c5cab399baa981dfeb090aeb465cb6ba242f1c47e5b66846bdd27b4",
     "src/i18n/paths.rs": "e5afc336ec0ead650944beea89705b9d4aa32728239b1576f8ae8cc8e9e4aaa1",
     "src/i18n/plural.rs": "693f22052e490b4b33b70482b6c788bead21f8aa271840c639a7cced40c06462",
     "src/i18n/preference.rs": "0483f1e613b316e4046b893eb9c918eea0b74121eca017d7300beac96a69704f",
@@ -290608,10 +290626,10 @@
     "src/tui/icons.rs": "c61d6d967b0432b1a77bc4a89bd3956e17c8648ae5dddff309b6b5b80485b80f",
     "src/tui/input.rs": "48e9b9a13653c7f63c8741e37ff7daf11a62ebcaeeb1a21765f2cdbb9ba8adc9",
     "src/tui/job.rs": "1ecf49a78aac6c17de569c799fdcf530c383dff74f42e7dbeb63a16c471e0cb2",
-    "src/tui/jobstatus.rs": "7f35b510acf6507bb6c59c2166ef53867abf8d56f2e1cc77d54530bb70cdf8ed",
+    "src/tui/jobstatus.rs": "df9bad90c05ed75a5997a5fa0f5d57edcc738061dc237077f59433409f545590",
     "src/tui/key_sheet.rs": "0210c5dbcc170de6a699a94293ba44990311a30cc38576dd694d70872876bef5",
-    "src/tui/keycaps.rs": "39e7edc1a054436546926ff7da1b2d63e9dbc1c3a797f3ffacf9e0762a16a729",
-    "src/tui/keymap.rs": "33ec062bbe582a9185b986f98f126e4bdea9a7325035135517dd085a954e4a95",
+    "src/tui/keycaps.rs": "1cf3b7905d1dba59a7f19762a41b92aadef3f4e4b96b8f53e30e420db8db282c",
+    "src/tui/keymap.rs": "22470df2d7b449b8c1020e78ed90accb89594cb79105af9543cc1a0f4064770f",
     "src/tui/launch.rs": "816a103e9de294f65094e0f92655104417e51c104cc9a699c882e4ec23bda297",
     "src/tui/layout.rs": "53a2ceb92e1e8c6fbc9aa2af6d7a85f79c4c04283e829019758a46032c2cb1e3",
     "src/tui/look.rs": "a0f83eba9605cc79db3a30a1d18e65e8c4c3035c4df0b263c6885ea4b5f6d354",
@@ -290619,7 +290637,7 @@
     "src/tui/menu_layout.rs": "edf782eeb0b6df786bd8357ac73773e483098fa908e3ad6086cacad97908c478",
     "src/tui/menu_run.rs": "d17a9c47d79be3b433987a49d30207875b62654bf20df7289f07012625c1dd32",
     "src/tui/mod.rs": "8050688980db7202bdc637d2a9eb7ead026c7532ba6500ecf1e9e92d3a0450c5",
-    "src/tui/model.rs": "99c04faa451644be59c8c7934b2b74c8d2365a6b6be4f8d9ee1705bbd2a09afd",
+    "src/tui/model.rs": "4ecb794db674837f976cb6b6aff2e091fd23e0317eb5a53f00380f21fde79c1d",
     "src/tui/model3d.rs": "803ce69127168650d7c0989a44be45af58b64de22979bfb7b83c876539383889",
     "src/tui/model3d_transport_fixture.rs": "0af0bc3e227543d46ba1e5ef8edaa04fe3a3acd4079861c956d0001e6e374121",
     "src/tui/model_sizes.rs": "8cff409892b33f03e4391bf02e44893f2a0c3e1cdfbe3e3fe5af625364cd0d75",
@@ -290628,24 +290646,24 @@
     "src/tui/office.rs": "d1a41cd710b50d5b89a87d58b06a5cb66d5c0f5a2bf0834c20c9d8fed0fe2f52",
     "src/tui/office_container.rs": "3e2ac8488ddd12d9e3529df9d76c03b476c875d8a6156c336476523ebba17953",
     "src/tui/pane.rs": "dd037dcdbc98039463b1b603dbf16beafb497923e616a482b13a86ae996039c6",
-    "src/tui/pane_state.rs": "a25c55812f31127a0eb175c4a9ac9f96c85eb299d930061820936e38b9644501",
+    "src/tui/pane_state.rs": "54388413b458ffb571558faec1419cce348bb09c7281828e22e1b3ff04c90d4e",
     "src/tui/parity.rs": "3a6c2832a39444a83453764ec501282095826a3c201c8a9b95184060ff8ccaa0",
     "src/tui/parity17.rs": "dd5564306a96dad3b071b9c24b80f53a1822dcb7b9a9e08c7dc9e56d25e69151",
     "src/tui/pdf.rs": "2ce71b31f1fff06c70e23cfe3dca9f5ed4239af61f6f0472c9196736a2bc78be",
     "src/tui/picture.rs": "f56a3fcc2aa7ee6515230b7e5eccf63cc4d4ae49e821e5d6d5f7a3c5e5743d18",
-    "src/tui/preview.rs": "be0dbc6094dfda96282d7cc3a6157ab26082c196605c895ebf1de1a7a7cb94ee",
+    "src/tui/preview.rs": "2d5da0ae16fc6d1d983c5e8178dc73de42bf0771a017fb238a5ff368688ee6a4",
     "src/tui/preview/words.rs": "febf0f81e7539408facb26b96817dba61a5baab0276f0d601f5dd01dc1b9427f",
     "src/tui/preview_keys.rs": "f168da485b74a5d92b6c8a06015dd7f849f4fe91faddd2030c0f086aecdcaff4",
     "src/tui/print.rs": "a98bf8fc90a9f16ccaee1cf9c683006487f14061a07fe5fc31c4a50868c4220c",
     "src/tui/print/card.rs": "d036ad0f891a4fabee342eff2f76f4d0c6a84f2bbab4b68dd6ece8f00bb39aa0",
     "src/tui/print/input.rs": "2feadebdca18d18e77e604d762044c371781dfc4c265662d47e8e71d8920cc98",
     "src/tui/print/replies.rs": "02b5a80fe69671d8c07e3695746f8e2dd0983c51085271f7fead1a6a7655f76b",
-    "src/tui/prompts.rs": "5c875461c2fd0d153629b2d3dac483282e4f62a6d72e270fd4bb29c28e1c0fc0",
+    "src/tui/prompts.rs": "c2cff8ec10759f5c9c58107599245767e377c2297ba6516aaa2a324ebc044c97",
     "src/tui/prompts/paste_question.rs": "5e1e6a4c4571dde6046ac93e66fadd3f0e1428a42e3c9f802124f1b5713eac65",
     "src/tui/render.rs": "670705bb323478656a1118a6bec551afe4c35c4dfef98944f53e007faf4bdeae",
     "src/tui/render_diff.rs": "ae108cf18afeefbdf8c6aada350ff6e931520a311cbe3c90b0666333648f514e",
     "src/tui/render_diff_terminal.rs": "00eae86e7c5b752a7d777c120a2c8028046f791e33529301bd08c6b982ce8717",
-    "src/tui/run.rs": "69350398bdddcb3647cea12232f7ce4e4c09d316adafe60e847891494d68d093",
+    "src/tui/run.rs": "1a9010dbf38e0b58fa9fa5ad58e6b78ac7b42066857f321e59628a4cbff19e30",
     "src/tui/settings.rs": "79f5834e8ac31c20b99f4f01e8090fe942189dcad0143e54ad6893d2c93a6c55",
     "src/tui/sort_actions.rs": "44578cacb33b66676ce258603b4f5dd18d251a8be6d1f32847a4ba9b06dcb0c5",
     "src/tui/stage.rs": "36adb33fee9bd409530ad0c2406ff62f9ac75cd2ef76effbe01f9c16182e8a1f",
@@ -290664,7 +290682,7 @@
     "src/tui/trashview.rs": "f5ce555bf50fe69794619344f5bf1ef4907cbc27db247f11686813979627bb72",
     "src/tui/visual.rs": "ee439c9793ee2ba8a72bc18fb9b7bd87675261bcd4c643c3c467cb09bce61bf6",
     "src/tui/wait.rs": "96266032cb70d13d3db2df1ede5d90ae01fbfaf70323dd2d8ad408e7e3920f44",
-    "src/tui/wake.rs": "dd6d2971806d4c409ed44f9a044a5371e32787138b5bfb9a5066f904b773414d",
+    "src/tui/wake.rs": "8dab4e6f7b4a3c902a27d7c8aa125e7b77caf41356d94411958641e888d78819",
     "src/tui/warm.rs": "570e7ede28f3d3acbec35de19986deb31a11f25ca5552e56ea608fb8b8c2da6c",
     "src/tui/winsize.rs": "9216f770670e80c82fd31ffcadeb5c98f465a3e33126014e4ea98e1ab75f109d",
     "src/tui/wire.rs": "73fb25bee261f76ef2ec18b669d3e677d3468f6800aacc237f8c0328f59ca5a9",
@@ -291663,8 +291681,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "4ee958a236d441141727174bd42a8835a3b46f94",
-  "source_sha": "4ee958a236d441141727174bd42a8835a3b46f94",
+  "source_ref_sha": "b5cdb2a7cac36cb6327950f050de7d675f0fead9",
+  "source_sha": "b5cdb2a7cac36cb6327950f050de7d675f0fead9",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1370,
@@ -291688,7 +291706,7 @@
     },
     "tui": {
       "keys_with_occurrences": 499,
-      "missing_literal_candidates": 384,
+      "missing_literal_candidates": 386,
       "source_files": 106
     }
   },

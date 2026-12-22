@@ -73,9 +73,7 @@ fn session(answer: Vec<u8>, preset: &str) -> Session {
         m,
         map,
     };
-    session
-        .keycaps
-        .settle(&mut session.m, &session.map, Duration::from_secs(2));
+    session.pump(|status, _| *status != Status::Waiting);
     session
 }
 
@@ -301,7 +299,6 @@ fn ey_tui_keycaps_an_unsupported_source_keeps_canonical_labels_without_claiming_
         let mut keycaps = Keycaps::unsupported(fault.clone());
         let mut m = model();
         let hints = m.hints.keys.clone();
-        keycaps.settle(&mut m, &map, Duration::from_secs(2));
         keycaps.resume();
         keycaps.apply(&mut m, &map);
         assert_eq!(

@@ -9,7 +9,6 @@ mod paste_question;
 use paste_question::ask;
 pub use paste_question::{answer, collided, paste};
 
-#[derive(Default)]
 pub struct Prompts {
     pub i18n: I18n,
     // The paste whose collisions question is out, then the question itself once names collide.
@@ -23,12 +22,11 @@ pub struct Prompts {
     redo: Vec<Step>,
     pub trash: Option<super::trashview::TrashView>,
 }
-#[cfg(test)]
 impl Prompts {
-    // Tests read English only; the fields are spelled out because Self::default() would still load the host's language.
-    pub fn english() -> Self {
+    // Takes the model's catalogs, so a launch parses them once.
+    pub fn new(i18n: I18n) -> Self {
         Self {
-            i18n: crate::i18n::test_catalogs::library_english(),
+            i18n,
             asked: None,
             question: None,
             id: 0,

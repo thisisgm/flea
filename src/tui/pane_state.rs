@@ -5,7 +5,6 @@ use flea::ui_logic_doc_preview::office::Group;
 use std::path::{Component, Path, PathBuf};
 
 // What the preview knows beyond its row: an archive's contents, a can't-show sentence, syntax runs and a half-block picture.
-#[derive(Default)]
 pub struct State {
     pub i18n: crate::i18n::I18n,
     pub text: Option<super::preview::words::Text>,
@@ -31,12 +30,11 @@ pub struct State {
     pub office: super::office::Preview,
 }
 
-#[cfg(test)]
 impl State {
-    // Tests read English only; the fields are spelled out because Self::default() would still load the host's language.
-    pub fn english() -> Self {
+    // Takes the model's catalogs, so a launch parses them once.
+    pub fn new(i18n: crate::i18n::I18n) -> Self {
         Self {
-            i18n: crate::i18n::test_catalogs::english(),
+            i18n,
             text: None,
             refusal: None,
             unshown_key: None,
