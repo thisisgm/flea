@@ -1,5 +1,6 @@
 use super::{
     devices::{Devices, Effect, Proc, POLL_MS},
+    listing::{self, Listing, MAX_RETRIES},
     process::{Event, Handle, Job, Outcome, Runner, MISSING},
     source::Source,
     watch::{WakeKind, WatchEvent},
@@ -30,6 +31,11 @@ impl HeldLists {
         self.0.borrow()[index]
             .try_send(Event::Exited(outcome))
             .unwrap();
+    }
+
+    fn answered(&self, index: usize) -> bool {
+        let sender = &self.0.borrow()[index];
+        sender.is_closed() || !sender.is_empty()
     }
 
     pub(super) fn starts(&self) -> usize {
@@ -147,5 +153,99 @@ fn a_missing_lsblk_stops_its_retries_until_a_window_returns(cx: &mut TestAppCont
             2,
             "armed {armed}: a returning window asks again"
         );
+    }
+}
+
+#[gpui::test]
+fn a_failing_lsblk_parks_after_its_retries_until_an_event_or_a_window_return(
+    cx: &mut TestAppContext,
+) {
+    for armed in [false, true] {
+        let calls = Rc::new(HeldLists::default());
+        let (send, wakes) = async_channel::unbounded();
+        let source = cx.new(|_| {
+            Source::new(calls.clone(), Some("testhost".into()), &Json::Null).with_watch_wakes(wakes)
+        });
+        source.update(cx, |source, cx| source.set_polling(true, cx));
+        cx.run_until_parked();
+        if armed {
+            send.try_send(WatchEvent::Armed).unwrap();
+            cx.run_until_parked();
+        }
+        let fail_until_parked = |cx: &mut TestAppContext| {
+            let first = calls.starts();
+            for _ in 0..=MAX_RETRIES + 5 {
+                let failed = Outcome {
+                    code: 1,
+                    ..Outcome::default()
+                };
+                let running = calls.starts() - 1;
+                if !calls.answered(running) {
+                    calls.answer(running, failed);
+                }
+                cx.run_until_parked();
+                cx.executor()
+                    .advance_clock(std::time::Duration::from_millis(POLL_MS));
+                cx.run_until_parked();
+            }
+            let parked = calls.starts();
+            assert_eq!(parked - first, MAX_RETRIES as usize, "armed {armed}");
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(RETRY_WAIT_MS));
+            cx.run_until_parked();
+            assert_eq!(calls.starts(), parked, "armed {armed}: parked");
+            source.update(cx, |source, _| {
+                assert_eq!(source.devices.deadline(), None, "armed {armed}: no timer");
+            });
+            parked
+        };
+        if armed {
+            // The ask queued while the first list ran starts the count over.
+            calls.answer(0, empty_devices());
+            cx.run_until_parked();
+        }
+        let parked = fail_until_parked(cx);
+        source.update(cx, |source, cx| source.on_window_activated(cx));
+        cx.run_until_parked();
+        assert_eq!(calls.starts(), parked + 1, "a returning window asks again");
+        let parked = fail_until_parked(cx);
+        send.try_send(WatchEvent::Wake(WakeKind::DEVICES)).unwrap();
+        cx.run_until_parked();
+        assert_eq!(calls.starts(), parked + 1, "a device event asks again");
+    }
+}
+
+#[test]
+fn a_first_listing_that_keeps_failing_parks_until_something_asks_again() {
+    for event_driven in [false, true] {
+        let mut listing = Listing::new();
+        listing.event_driven = event_driven;
+        let failed = Outcome {
+            code: 1,
+            ..Outcome::default()
+        };
+        // An asked listing gets the whole count again, whether a mount event or a window's return asked.
+        for asked in 0..3 {
+            let start = asked * RETRY_WAIT_MS;
+            let effects = match asked {
+                0 => listing.tick(start),
+                1 => listing.poll(start),
+                _ => listing.refresh_on_activation(start),
+            };
+            assert!(
+                matches!(&effects[..], [listing::Effect::Start(_)]),
+                "ask {asked}"
+            );
+            let mut at = start + 1;
+            listing.exited(&failed, at);
+            for retry in 1..=MAX_RETRIES {
+                assert_eq!(listing.due(at), Some(at + POLL_MS), "retry {retry}");
+                at += POLL_MS;
+                assert!(matches!(&listing.tick(at)[..], [listing::Effect::Start(_)]));
+                listing.exited(&failed, at);
+            }
+            assert_eq!(listing.due(at), None, "parked, so no timer is armed");
+            assert!(listing.tick(at + POLL_MS).is_empty());
+        }
     }
 }

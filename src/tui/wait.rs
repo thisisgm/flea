@@ -70,9 +70,14 @@ impl Wait {
             return;
         }
         let beat = super::empty::ROTATE_MS * 1_000_000;
+        let last = beat * (super::empty::PHRASES.len() as u128 - 1);
         let elapsed = frame_at
             .saturating_duration_since(model.empty_at)
             .as_nanos();
+        // The last caption stays, so a settled empty folder waits on input alone.
+        if elapsed >= last {
+            return;
+        }
         let left = Duration::from_nanos((beat - elapsed % beat) as u64);
         self.at(Some(frame_at + left));
     }

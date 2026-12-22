@@ -36,6 +36,10 @@ fn assert_received_surfaces(
         }
     });
     edit(cx, handle, |shell, window, cx| {
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        });
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;
         assert!(pane.begin("/empty".into(), Default::default(), pane.now()));
         for reply in [
@@ -82,6 +86,10 @@ fn assert_received_surfaces(
             .pixel_snap(px(caption_size * 4. / 3.)))
     );
     edit(cx, handle, |shell, window, cx| {
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        });
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;
         assert!(pane.begin("/locked".into(), Default::default(), pane.now()));
         shell.receive(

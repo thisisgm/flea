@@ -12,7 +12,6 @@ unsafe extern "C" {
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
 }
 
-const IN_MODIFY: u32 = 0x2;
 const IN_ATTRIB: u32 = 0x4;
 const IN_CLOSE_WRITE: u32 = 0x8;
 const IN_MOVED_FROM: u32 = 0x40;
@@ -32,9 +31,9 @@ const ANCESTOR_MASK: u32 = IN_MOVED_FROM
     | IN_MOVE_SELF
     | IN_ONLYDIR
     | IN_DONT_FOLLOW;
-const DIR_MASK: u32 = ANCESTOR_MASK | IN_ATTRIB | IN_MODIFY | IN_CLOSE_WRITE;
-const FILE_MASK: u32 =
-    IN_MODIFY | IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_DONT_FOLLOW;
+// Wait for IN_CLOSE_WRITE rather than IN_MODIFY so non-atomic O_TRUNC + write never wakes on a 0-byte file.
+const DIR_MASK: u32 = ANCESTOR_MASK | IN_ATTRIB | IN_CLOSE_WRITE;
+const FILE_MASK: u32 = IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_DONT_FOLLOW;
 // Linux resolves at most 40 symbolic links in a path lookup.
 const MAX_SYMLINK_HOPS: usize = 40;
 // Bound the number of ancestor watches in one directory lookup, including expanded links.

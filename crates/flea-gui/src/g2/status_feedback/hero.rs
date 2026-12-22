@@ -1,4 +1,4 @@
-//! The empty folder's hero view: captions loop while shown; a fade repaints only the caption, and a timer waits between beats.
+//! The empty folder's hero view: captions play once per appearance, a beat repaints only the caption, and a timer waits between beats.
 use super::caption::{Place, Slot, TRACKING};
 use super::{bump, empty_omi, now_ms, Counters, Ink};
 use crate::feedback::spinner::Crawl;
@@ -216,12 +216,23 @@ impl EmptyHero {
         self.timer = Some((deadline, task));
     }
 
-    fn sync_motion(&mut self, now: u64, cx: &mut Context<Self>) {
+    // GPUI redraws a window whose focus changes, so the pause lands on that frame and not on a timer.
+    fn sync_motion(&mut self, now: u64, window: &Window, cx: &mut Context<Self>) {
         if cx.reduce_motion() != self.reduced {
             self.reduced = cx.reduce_motion();
             self.timer = None;
             self.rotation.set_reduced(self.reduced, now);
         }
+        let paused = !window.is_window_active();
+        if self.rotation.paused() != paused {
+            self.timer = None;
+            self.rotation.set_paused(paused, now);
+        }
+    }
+
+    /// Omi asks for frames only through a focused welcome; after it the mark holds its rest pose.
+    pub(crate) fn omi_moves(&self, cx: &App) -> bool {
+        self.rotation.welcoming(now_ms(self.base, cx))
     }
 
     fn follow_visibility(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -246,7 +257,7 @@ impl Render for EmptyHero {
         bump(&self.counters.renders);
         self.follow_visibility(window, cx);
         let now = now_ms(self.base, cx);
-        self.sync_motion(now, cx);
+        self.sync_motion(now, window, cx);
         self.rotation.advance(now);
         let frame = self.rotation.frame(now);
         self.shown_frame = Some(frame);

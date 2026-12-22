@@ -1,4 +1,5 @@
 //! The DEVICES group's service: lsblk polled into rail rows, and the gio mount and unmount legs.
+use super::listing::MAX_RETRIES;
 use super::process::{Job, Outcome, MISSING};
 use flea::ui_logic_device_rail::devices::{host_label, parse_devices, LSBLK_ARGV};
 use flea::ui_logic_device_rail::mounts::same_entries;
@@ -84,6 +85,9 @@ pub struct Devices {
     poll_armed: bool,
     next_poll: u64,
     retry_at: Option<u64>,
+    retries: u32,
+    // lsblk kept failing past its retries: parked like a missing one until something asks again.
+    pub(super) parked: bool,
     // lsblk is not installed: only a device event or a window's return lists again.
     pub(super) missing: bool,
     list_deadline: Option<u64>,
@@ -147,7 +151,7 @@ impl Devices {
     }
 
     fn poll_wanted(&self) -> bool {
-        if self.missing {
+        if self.missing || self.parked {
             return self.active_operation();
         }
         if self.event_driven {
@@ -161,14 +165,24 @@ impl Devices {
         self.polling = active;
         if !active {
             self.retry_at = None;
+            self.retries = 0;
+            self.parked = false;
         }
     }
 
+    /// An ask from outside the retry timer: a device event, a window's return or an operation starts a fresh count.
     pub fn poll(&mut self, now: u64) -> Vec<Effect> {
         if self.running(Proc::List) || self.stream_pending {
             self.poll_again = true;
             return Vec::new();
         }
+        self.retries = 0;
+        self.parked = false;
+        self.list(now)
+    }
+
+    fn list(&mut self, now: u64) -> Vec<Effect> {
+        self.retry_at = None;
         self.poll_again = false;
         self.list_timed_out = false;
         self.stream_pending = true;
@@ -192,7 +206,16 @@ impl Devices {
 
     /// Run one refresh after the previous answer has been handed to its callers.
     pub(super) fn poll_after_exit(&mut self, now: u64, failed: bool) -> Vec<Effect> {
-        self.retry_at = (self.polling && failed && !self.missing).then_some(now + POLL_MS);
+        self.retry_at = None;
+        if !failed || self.missing {
+            self.retries = 0;
+            self.parked = false;
+        } else if self.retries < MAX_RETRIES {
+            self.retries += 1;
+            self.retry_at = self.polling.then_some(now + POLL_MS);
+        } else {
+            self.parked = true;
+        }
         if self.poll_again {
             self.poll(now)
         } else {
@@ -227,7 +250,7 @@ impl Devices {
         if !self.stream_pending
             && (initial || retry || (wanted && (!self.poll_armed || now >= self.next_poll)))
         {
-            out.extend(self.poll(now));
+            out.extend(self.list(now));
         }
         self.poll_armed = wanted || (self.event_driven && self.polling);
         if self.list_deadline.is_some_and(|at| now >= at) {

@@ -25,7 +25,7 @@ impl EmptyHero {
             return;
         }
         let now = now_ms(self.base, cx);
-        self.sync_motion(now, cx);
+        self.sync_motion(now, window, cx);
         self.rotation.advance(now);
         let frame = self.rotation.frame(now);
         self.shown_frame = Some(frame);

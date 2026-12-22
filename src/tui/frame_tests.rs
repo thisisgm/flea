@@ -155,42 +155,37 @@ fn t3_empty_and_locked_states_match_reference_cells_without_preview_side_effects
 }
 
 #[test]
-fn caption_loop_paints_three_cycles_and_writes_nothing_between_beats() {
+fn captions_paint_once_each_and_a_settled_folder_neither_wakes_nor_writes() {
     let mut m = model(); let theme = Theme::from_text(""); let map = Map::load();
     m.total = 0; m.rows.clear(); m.path.push("Empty");
     let start = std::time::Instant::now();
     m.empty_at = start;
-    let initial = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, start);
-    let mut last = initial.clone();
+    let mut last = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, start);
     let mut terminal = Vec::new();
     let beat = Duration::from_millis(crate::tui::empty::ROTATE_MS as u64);
     let phrases = crate::tui::empty::PHRASES.len();
-    let timeout = beat * (phrases as u32 * 2);
+    let timeout = super::super::wait::millis(beat * (phrases as u32 * 2));
     let mut now = start;
-    for cycle in 0..3 {
-        let mut paints = 0;
-        let mut idle_paints = 0;
-        let mut wakes = 0;
-        for _ in 0..phrases {
-            let mut budget = super::super::wait::Wait::new(super::super::wait::millis(timeout), now);
-            budget.caption(&m, (130, 31), now);
-            assert_eq!(budget.ms, beat.as_millis() as i32);
-            let idle = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, now + beat / 2);
-            idle_paints += usize::from(render::present(idle, &mut last, &mut terminal).unwrap());
-            now += Duration::from_millis(budget.ms as u64);
-            wakes += 1;
-            let out = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, now);
-            let before = terminal.len();
-            let painted = render::present(out, &mut last, &mut terminal).unwrap();
-            assert!(painted, "terminal paint at {:?}", now.duration_since(start));
-            assert_eq!(terminal.len() > before, painted);
-            paints += usize::from(painted);
-        }
-        assert_eq!(paints, phrases);
-        assert_eq!(wakes, phrases);
-        assert_eq!(idle_paints, 0);
-        assert_eq!(last, initial, "each cycle wraps to the first complete frame");
-        eprintln!("TUI_FRAME_CAPTION_CYCLE cycle={} wakes={wakes} paints={paints} idle_paints={idle_paints}", cycle + 1);
+    for _ in 1..phrases {
+        let mut budget = super::super::wait::Wait::new(timeout, now);
+        budget.caption(&m, (130, 31), now);
+        assert_eq!(budget.ms, beat.as_millis() as i32);
+        let idle = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, now + beat / 2);
+        assert!(!render::present(idle, &mut last, &mut terminal).unwrap());
+        now += Duration::from_millis(budget.ms as u64);
+        let out = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, now);
+        let before = terminal.len();
+        assert!(render::present(out, &mut last, &mut terminal).unwrap(), "terminal paint at {:?}", now.duration_since(start));
+        assert!(terminal.len() > before);
+    }
+    assert!(grid(&last, 130, 31)[15].contains("QUIET IN HERE"));
+    for later in 0..phrases as u32 * 3 {
+        let at = now + beat * later;
+        let mut budget = super::super::wait::Wait::new(-1, at);
+        budget.caption(&m, (130, 31), at);
+        assert_eq!(budget.ms, -1, "a settled caption arms no wake");
+        let out = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, at);
+        assert!(!render::present(out, &mut last, &mut terminal).unwrap());
     }
 }
 #[test]

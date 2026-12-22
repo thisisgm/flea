@@ -104,6 +104,7 @@ impl Shell {
                     .await;
                 let current = changed.as_ref().map_or(last, |(stamp, ..)| *stamp);
                 if let Some((stamp, keys, seen)) = changed {
+                    wake.iter().for_each(dirwake::DirWake::found_change);
                     let applied = this.update_in(cx, |shell, window, cx| {
                         if shell.user_keys.stamp != last {
                             return false;

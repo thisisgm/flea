@@ -62,8 +62,10 @@ fn layout_and_navigation_keep_their_control_count() {
 #[test]
 fn the_omi_checkbox_follows_visibility_independently_of_tip_rotation() {
     for (data, on) in [
-        ("{}", true),
-        (r#"{"emptyFolderRotate":false}"#, true),
+        ("{}", false),
+        (r#"{"emptyFolderRotate":false}"#, false),
+        (r#"{"emptyFolderOmi":true,"emptyFolderRotate":false}"#, true),
+        (r#"{"emptyFolderOmi":true}"#, true),
         (r#"{"emptyFolderOmi":false,"emptyFolderRotate":false}"#, false),
         (r#"{"emptyFolderOmi":false}"#, false),
     ] {
@@ -82,7 +84,7 @@ fn the_schema_ships_the_rows_as_041_draws_and_takes_only_booleans() {
     for (key, on) in [
         ("highlightHover", false),
         ("tabsAsIcons", false),
-        ("emptyFolderOmi", true),
+        ("emptyFolderOmi", false),
         ("emptyFolderRotate", true),
     ] {
         assert_eq!(

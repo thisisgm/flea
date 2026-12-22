@@ -329,3 +329,64 @@ fn portal_stops_during_retry_when_the_update_receiver_closes() {
         Err(mpsc::RecvTimeoutError::Disconnected)
     ));
 }
+
+#[test]
+fn a_missing_session_bus_ends_the_retries() {
+    let (sender, signals) = async_channel::unbounded();
+    let attempts = Arc::new(AtomicU32::new(0));
+    let counted = attempts.clone();
+    let (_worker, _answer) = start_with(
+        PathBuf::new(),
+        None,
+        sender,
+        move || {
+            counted.fetch_add(1, Ordering::Relaxed);
+            future::ready(Err(zbus::Error::Failure("no session bus".into())))
+        },
+        Duration::from_millis(1),
+    )
+    .unwrap();
+    // The worker holds the only sender, so the closed channel proves its thread ended.
+    assert!(receive(&signals, Instant::now() + Duration::from_secs(3)).is_err());
+    assert_eq!(attempts.load(Ordering::Relaxed), CONNECT_ATTEMPTS);
+}
+
+#[test]
+fn a_portal_that_starts_late_or_restarts_is_read_on_one_connection() {
+    let (_bus, address) = Bus::new();
+    let fixture = Fixture::new("portal-owner");
+    let (sender, signals) = async_channel::unbounded();
+    let connections = Arc::new(AtomicU32::new(0));
+    let (counted, bus) = (connections.clone(), address.clone());
+    let connect = move || {
+        counted.fetch_add(1, Ordering::Relaxed);
+        let bus = bus.clone();
+        async move { Builder::address(bus.as_str())?.build().await }
+    };
+    let cache = fixture.path().join(flea::desktop_theme::PORTAL_CACHE);
+    let (worker, answer) =
+        start_with(cache, None, sender, connect, Duration::from_millis(1)).unwrap();
+    let guard = Duration::from_secs(3);
+    // The first read over, with nobody on the bus to answer it.
+    assert_eq!(
+        answer.reply.recv_timeout(guard),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    );
+    for scheme in [2, 1] {
+        let reads = Arc::new(AtomicU32::new(0));
+        let portal = provider(&address, Arc::new(AtomicU32::new(scheme)), reads.clone());
+        match receive(&signals, Instant::now() + guard) {
+            Ok(Some(Signal::Portal(next))) => assert_eq!(next.scheme, scheme),
+            _ => panic!("the portal's start asks for a read"),
+        }
+        assert_eq!(reads.load(Ordering::Relaxed), 1);
+        future::block_on(portal.close()).unwrap();
+    }
+    assert_eq!(
+        connections.load(Ordering::Relaxed),
+        1,
+        "no polling reconnect"
+    );
+    drop(worker);
+    fixture.cleanup();
+}

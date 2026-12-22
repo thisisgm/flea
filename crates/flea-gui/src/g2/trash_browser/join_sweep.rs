@@ -1,4 +1,4 @@
-//! The opt-in expiry sweep starts after the first window has had two seconds to present.
+//! The opt-in expiry sweep starts after the first window has had two seconds to present; without the opt-in no timer runs.
 use crate::state::Shell;
 use flea::jsondoc::Json;
 use gpui::{Context, Window};
@@ -10,16 +10,25 @@ pub(super) fn wall_ms() -> i64 {
         .map_or(0, |time| time.as_millis().min(i64::MAX as u128) as i64)
 }
 
+fn enabled(data: &Json) -> bool {
+    data.get("trashAutoEmpty").and_then(Json::as_bool) == Some(true)
+}
+
 impl Shell {
+    // Turning the setting on later deletes nothing in this window; the next window's launch sweeps.
     pub(super) fn schedule_trash_sweep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !enabled(&self.launch.settings.data) {
+            return;
+        }
         let timer = cx.spawn_in(window, async move |shell, cx| {
             cx.background_executor().timer(Duration::from_secs(2)).await;
             let _ = shell.update_in(cx, |shell, window, cx| {
-                if shell.lifecycle.phase() != crate::window::lifecycle::Phase::Open {
+                let data = &shell.launch.settings.data;
+                if shell.lifecycle.phase() != crate::window::lifecycle::Phase::Open
+                    || !enabled(data)
+                {
                     return;
                 }
-                let data = &shell.launch.settings.data;
-                let enabled = data.get("trashAutoEmpty").and_then(Json::as_bool) == Some(true);
                 let day = data
                     .get("trashSweptOn")
                     .and_then(Json::as_f64)
@@ -29,7 +38,7 @@ impl Shell {
                         host.backend_side = 0;
                     }
                     host.pane.update(cx, |pane, cx| {
-                        pane.host.sweep(wall_ms(), enabled, day);
+                        pane.host.sweep(wall_ms(), true, day);
                         pane.pump(cx);
                     });
                 }

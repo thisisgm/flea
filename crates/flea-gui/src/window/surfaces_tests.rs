@@ -176,6 +176,12 @@ fn a_refused_reply_draws_the_directory_mode_from_the_backend(cx: &mut TestAppCon
 
 #[gpui::test]
 fn an_empty_pane_mounts_the_hero_and_its_quads_replace_the_list(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        })
+    });
     let (backend, _receiver) = Backend::test_channel();
     let handle = open(cx, backend);
     let listed = frame(cx, handle);

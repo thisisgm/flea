@@ -10,6 +10,12 @@ use gpui::VisualTestContext;
 fn empty_active_keeps_the_preview_edge_and_confines_its_hero() {
     for (width, count) in [(800., 2), (1400., 3), (2100., 4), (2700., 5)] {
         let mut cx = host::context();
+        cx.update(|cx| {
+            cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+                omi: true,
+                rotate: true,
+            })
+        });
         let (window, _requests) = host::open_at(&mut cx, "/srv/a/b/c", width, count);
         host::change(&mut cx, window, |shell, window, cx| {
             shell.receive(
@@ -180,6 +186,12 @@ fn m9_columns_rows_wear_language_marks_while_lang_marks_is_on() {
 fn wide_columns_confine_the_hero_to_active() {
     for count in [3, 4] {
         let mut cx = host::context();
+        cx.update(|cx| {
+            cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+                omi: true,
+                rotate: true,
+            })
+        });
         let (window, _requests) = host::open_at(&mut cx, "/srv/a/b/c", 2560., count);
         host::change(&mut cx, window, |shell, window, cx| {
             shell.receive(

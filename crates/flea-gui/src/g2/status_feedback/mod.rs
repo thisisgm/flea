@@ -18,7 +18,7 @@ pub mod hero;
 #[cfg(test)]
 mod hero_look_tests;
 #[cfg(test)]
-mod hero_tests;
+pub(crate) mod hero_tests;
 pub mod line;
 #[cfg(test)]
 mod line_busy_tests;

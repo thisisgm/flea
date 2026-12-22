@@ -211,6 +211,12 @@ fn ey314_g_g_and_the_page_keys_end_a_shift_range(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn ey313_the_hero_stands_over_an_empty_folder_and_leaves_with_it(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        })
+    });
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.listing.say(Line::Reply(
         r#"{"t":"listed","path":"/d","n":0,"v":1,"w":true}"#.into(),

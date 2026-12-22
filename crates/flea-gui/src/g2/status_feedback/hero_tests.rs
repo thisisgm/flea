@@ -38,12 +38,21 @@ pub(super) fn run<V: 'static>(cx: &mut TestAppContext, handle: WindowHandle<V>, 
     (0..ms / FRAME).map(|_| frame(cx, handle)).sum()
 }
 
+/// A test window opens without the focus, and captions and Omi move only in a focused one.
+pub(crate) fn focus<V: 'static>(cx: &mut TestAppContext, handle: WindowHandle<V>) {
+    handle
+        .update(cx, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+}
+
 pub(super) fn open(cx: &mut TestAppContext) -> WindowHandle<EmptyHero> {
     let catalog = english();
     let handle = cx.add_window(|window, cx| {
         window.set_rem_size(px(14.));
         EmptyHero::new(&catalog, cx)
     });
+    focus(cx, handle);
     handle
         .update(cx, |hero, _, cx| hero.show(true, cx))
         .unwrap();
@@ -150,7 +159,13 @@ pub(super) fn bounds<V: 'static>(
 /// empty-beat, empty-rest, grid-empty and the column boards: a 66px mark, 9px, a 16px caption line, centred in the pane.
 #[gpui::test]
 fn the_drawn_hero_has_the_boards_mark_gap_and_caption_line(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        cx.set_global(super::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        });
+    });
     let handle = open(cx);
     cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));
     frame(cx, handle);

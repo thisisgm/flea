@@ -356,6 +356,7 @@ impl Worker {
                                 continue;
                             }
                             last = body.clone();
+                            wake.iter().for_each(crate::dirwake::DirWake::found_change);
                             let Some(body) = body else { continue };
                             let document = flea::uistate::from_file(&body);
                             // Only Closed ends the queue: writes may still wait behind this read.

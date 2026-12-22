@@ -2,7 +2,7 @@
 use super::host::{advance, call, change, context, frame, open, peek, settle};
 use crate::{
     columns::{geometry::Slot, TrackRows, TrackState},
-    g2::status_feedback::state::Kind,
+    g2::status_feedback::{hero::EmptyLook, state::Kind},
     window::startup::View,
 };
 use gpui::{px, size, VisualTestContext};
@@ -287,6 +287,7 @@ fn u09_review_r1_peek_tiles_draw_inside_their_own_track() {
     let mut cx = context();
     let (window, _requests) = open(&mut cx, "/srv/a/b/c");
     change(&mut cx, window, |shell, window, cx| {
+        cx.set_global(EmptyLook::with_omi());
         peek(shell, "/srv/a/b", &[], true, window, cx);
         peek(shell, "/srv/a/b/c/d01", &[], false, window, cx);
     });

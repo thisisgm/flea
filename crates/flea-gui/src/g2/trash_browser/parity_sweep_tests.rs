@@ -48,6 +48,11 @@ fn pb_trash_delayed_sweep_honours_opt_in_day_guard_and_open_view() {
             if opened {
                 shell.trash_action("openTrash", window, cx);
             }
+            assert_eq!(
+                shell.trash.as_ref().unwrap().sweep_timer.is_some(),
+                enabled && !opened,
+                "no timer without the opt-in"
+            );
         });
         cx.run_until_parked();
         cx.executor().advance_clock(Duration::from_millis(1999));

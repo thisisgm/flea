@@ -1,6 +1,7 @@
 mod accessibility;
 pub(crate) mod agent;
 pub mod backend;
+pub(crate) mod backoff;
 mod bench_thumbs;
 mod capture;
 #[cfg(test)]

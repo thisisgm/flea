@@ -158,6 +158,12 @@ fn u09_live_columns_watch_refresh_retains_rows_and_refuses_undrawn_changes() {
 #[test]
 fn u09_live_columns_empty_denied_and_stale_order_replies_use_real_producers() {
     let mut cx = host::context();
+    cx.update(|cx| {
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        })
+    });
     let (window, _requests) = host::open(&mut cx, "/srv/a/b/c");
     host::change(&mut cx, window, |shell, window, cx| {
         let mut stale = host::document(shell, "/srv/a/b", &[("ghost", true)], false);

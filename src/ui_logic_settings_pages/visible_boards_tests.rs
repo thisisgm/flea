@@ -30,7 +30,7 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Highlight today's dates",
             "[off]",
             "Show Omi in empty folders",
-            "[on]",
+            "[off]",
             "Sorting",
             "Sort by",
             "Name",
