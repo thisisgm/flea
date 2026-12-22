@@ -29,7 +29,7 @@ impl<T: Host + EntityInputHandler> Field<T> {
             super::text_menu_answer::<T>,
         );
         let field = div()
-            .id("settings-text-input")
+            .id(("settings-text-input", host.editor().entry.generation))
             .flex_1()
             .min_w_0()
             .h_full()

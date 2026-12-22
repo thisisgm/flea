@@ -24,6 +24,8 @@ pub mod view;
 mod words;
 
 #[cfg(test)]
+mod accessible_entry_tests;
+#[cfg(test)]
 mod bfx_net_tests;
 #[cfg(test)]
 mod bridge_line_tests;

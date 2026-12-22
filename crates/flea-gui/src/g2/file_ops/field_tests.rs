@@ -167,3 +167,21 @@ fn accessibility_exposes_the_copy_destination_and_edited_value(cx: &mut TestAppC
     visual.simulate_input("/new");
     focused_entry(&mut visual, Some("/new"));
 }
+
+#[gpui::test]
+fn a_queued_edit_never_reaches_a_reopened_copy_card(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::{assert_replaced, editor_id};
+    let (handle, _, _received) = open(cx, "/first");
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_accessibility_activation();
+    let stale = editor_id(&mut visual);
+    visual.simulate_keystrokes("escape");
+    handle
+        .update(&mut visual, |root, window, cx| {
+            root.shell.update(cx, |shell, cx| {
+                shell.copy_to_operation(0, 71, false, "/second", window, cx)
+            });
+        })
+        .unwrap();
+    assert_replaced(&mut visual, stale, "/second");
+}

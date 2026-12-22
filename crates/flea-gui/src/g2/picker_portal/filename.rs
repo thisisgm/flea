@@ -276,14 +276,15 @@ impl Render for Filename {
         } else {
             px(WIDTH).into()
         };
+        let name = if stacked {
+            "picker-folder-name"
+        } else {
+            "picker-filename"
+        };
         let field = self
             .probe
             .attach(div().relative(), "field")
-            .id(if stacked {
-                "picker-folder-name"
-            } else {
-                "picker-filename"
-            })
+            .id((name, self.entry.generation))
             .debug_selector(move || {
                 if stacked {
                     "pk1-folder-name"

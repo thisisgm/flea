@@ -195,14 +195,15 @@ pub(crate) fn index<V: FieldView>(view: &V, x: gpui::Pixels) -> usize {
 #[derive(gpui::IntoElement)]
 pub(super) struct Accessible<V: FieldView> {
     pub owner: gpui::Entity<V>,
-    pub field: gpui::Stateful<gpui::Div>,
+    pub field: gpui::Div,
     pub label: Option<(String, bool)>,
 }
 
 impl<V: FieldView> gpui::RenderOnce for Accessible<V> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl gpui::IntoElement {
         use gpui::prelude::*;
-        let mut field = self.field;
+        let session = self.owner.read(cx).field_entry().generation;
+        let mut field = self.field.id(("op1-destination", session));
         if let Some((name, focused)) = self.label {
             if focused && V::DEFERRED_FROM_SHELL {
                 return field;

@@ -25,7 +25,9 @@ impl Render for Host {
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (Entity<NetworkView>, Rc<Cell<usize>>, &mut VisualTestContext) {
+pub(super) fn open(
+    cx: &mut TestAppContext,
+) -> (Entity<NetworkView>, Rc<Cell<usize>>, &mut VisualTestContext) {
     let (_root, catalog) = catalog();
     let bubbled = Rc::new(Cell::new(0));
     let (host, visual) = cx.add_window_view(|_, cx| Host {
@@ -38,7 +40,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<NetworkView>, Rc<Cell<usize>>, &mut 
     (card, bubbled, visual)
 }
 
-fn focus(visual: &mut VisualTestContext, card: &Entity<NetworkView>, field: Focus) {
+pub(super) fn focus(visual: &mut VisualTestContext, card: &Entity<NetworkView>, field: Focus) {
     visual.update(|_, cx| {
         card.update(cx, |view, cx| {
             view.model.focus = field;

@@ -53,7 +53,7 @@ impl Render for NetworkView {
             .child(NetworkElement(cx.entity()))
             .when(self.model.opened, |input| {
                 input
-                    .children(self.accessible_controls(cx))
+                    .children(self.accessible_controls(window, cx))
                     .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
                         cx.stop_propagation();
                         let height = this.body_height(this.dimensions.1);
@@ -213,7 +213,11 @@ impl NetworkView {
         }
     }
 
-    pub(super) fn accessible_controls(&self, cx: &Context<Self>) -> Vec<gpui::Stateful<gpui::Div>> {
+    pub(super) fn accessible_controls(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Vec<gpui::Stateful<gpui::Div>> {
         use flea::ui_logic_network_shares::form::Protocol;
         use gpui::accesskit::{Action, Toggled};
 
@@ -239,11 +243,14 @@ impl NetworkView {
                     _ => None,
                 };
                 if let Some(label) = field {
-                    let mut field = crate::controls::input_label(
-                        ("network-input", index),
-                        label.clone(),
-                        active,
-                    );
+                    let owns_entry = focus != Focus::Password && self.input_owner == Some(focus);
+                    // The fields share one entry, so the owner is named by its session.
+                    let id: gpui::ElementId = if owns_entry {
+                        ("network-entry", self.input.generation).into()
+                    } else {
+                        ("network-input", index).into()
+                    };
+                    let mut field = crate::controls::input_label(id, label.clone(), active);
                     let drawn = self.drawn.borrow();
                     if let Some((_, rect)) = drawn.hits.iter().find(|(key, _)| *key == focus) {
                         field = field
@@ -255,12 +262,22 @@ impl NetworkView {
                     if focus == Focus::Password {
                         return field.role(gpui::Role::PasswordInput);
                     }
-                    if active && self.input_owner == Some(focus) && !d.busy() && !d.committed {
+                    if window.is_a11y_active() && active && owns_entry && !d.busy() && !d.committed
+                    {
                         return crate::accessibility::text::bind(
                             field,
                             &self.input,
                             &cx.entity(),
-                            |view, request, _| request.apply(&mut view.input),
+                            |view, request, cx| {
+                                if !request.apply(&mut view.input) {
+                                    return false;
+                                }
+                                // The card keeps its drawing until the view's revision moves.
+                                if request.selecting() {
+                                    view.paint_changed(cx);
+                                }
+                                true
+                            },
                         );
                     }
                     return field;

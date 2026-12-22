@@ -51,7 +51,6 @@ fn mount_with_text_lift<V: FieldView>(
         owner: view.clone(),
         label,
         field: field
-            .id("op1-destination")
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 let _ = down.update(cx, |view, cx| view.field_press(event, window, cx));
             })

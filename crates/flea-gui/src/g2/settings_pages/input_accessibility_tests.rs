@@ -65,3 +65,19 @@ fn shortcuts_report_the_editor_only_while_it_owns_input(cx: &mut TestAppContext)
     cx.simulate_keystrokes("tab");
     check_editor(cx, true);
 }
+
+#[gpui::test]
+fn a_queued_edit_never_reaches_a_reopened_settings_search(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::{assert_replaced, editor_id};
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = SettingsView::new(panel("{}"), cx);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_accessibility_activation();
+    cx.simulate_keystrokes("/ v i e w");
+    let stale = editor_id(cx);
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("/ k e y");
+    assert_replaced(cx, stale, "key");
+}
