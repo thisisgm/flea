@@ -228,11 +228,14 @@ impl AirDrop {
             return (self.turn_on(&folder, i18n, seen), true);
         }
         if self.radio != Radio::Off {
-            let acts = if self.shared.stop_asked(seen) {
+            let mut acts = if self.shared.stop_asked(seen) {
                 self.turn_off()
             } else {
                 Vec::new()
             };
+            if self.radio != Radio::Off && std::mem::take(&mut self.queries.reconcile_saved) {
+                acts.push(Act::ReconcileFolder);
+            }
             return (acts, true);
         }
         let mut acts = self.look(seen);

@@ -1,5 +1,5 @@
 //! CLI status has one running read and one pending read; mutating commands run in request order.
-use super::airdrop::Act;
+use super::airdrop::{Act, Radio};
 use super::airdrop_run::capture;
 use super::airdrop_shared::{Probe, Seen};
 use crate::state::Shell;
@@ -279,7 +279,8 @@ impl Shell {
             || (save
                 && matches!(&update, StatusUpdate::Audience(_, Some(dir))
                 if dir != &air.queries.configured_dir));
-        let stopping = sample.after.stopping;
+        // An active owner holds the exclusive lock and is not stopping, even if a pre-claim probe saw the lock before state was written.
+        let stopping = sample.after.stopping && air.radio == Radio::Off;
         let mut acts = Vec::new();
         match reply {
             Ok(Some((0, text))) => {

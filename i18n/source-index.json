@@ -151729,7 +151729,7 @@
     },
     {
       "excerpt": "std::io::Error::new(std::io::ErrorKind::NotFound, \"flea-airdrop was not found\")",
-      "line": 362,
+      "line": 363,
       "literal": "flea-airdrop was not found",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_config.rs",
@@ -288843,11 +288843,11 @@
     "crates/flea-gui/src/g2/rclone_send/sweep.rs": "eda8cbe067e27bd3cfdefb725972e65e93b1e411a53fe7defa77029fea763a90",
     "crates/flea-gui/src/g2/send_share/activation.rs": "388112817d5c8acf94fc166034064e85e7975eb79b2262920a5c071f2ef63a87",
     "crates/flea-gui/src/g2/send_share/airdrop.rs": "2cdecb853429883115858d947313f15df290be57fd3103a1caaff991604530e2",
-    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "0995f6284c277c7e6cd49e44d4797c4f796312d48cf522b4ab6c6e1ec623cf9f",
+    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "c7e93e0f5ccfe69b166b7f74938edbbc5c26574097932ba3f91571a6b1e71d01",
     "crates/flea-gui/src/g2/send_share/airdrop_edit.rs": "a409dd745f5e30d6ffb3ee6bf72370d5c976bbc7d743959b5bdcf2cf02baafc7",
     "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "96caeb2505c94f60c4f53f2180f7d06bed0a9ec0418af239f5359b1a2b464b9f",
     "crates/flea-gui/src/g2/send_share/airdrop_lock.rs": "ed3700c35ca7ccdb4b359417f451d1da88d7e47df4a65f359902b06e6c030107",
-    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "486a4d605fb9af4e3d80a56a347cd60ce938da0c7bfca9505d6f0e1f9adafdc5",
+    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "163a900ce57ead37b73cfad20f2293a88829f026d115510950c1d67e33382dd0",
     "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "a6f340390aeb532f5c9342aba33593df4e56b2543b18c7474de25aef5e880167",
     "crates/flea-gui/src/g2/send_share/airdrop_receive_settings.rs": "b703d47a05082de3a76dfe496a5dd50ecbfddfb0561d0d321283e573ed892f2a",
     "crates/flea-gui/src/g2/send_share/airdrop_run.rs": "e391f5ef04cd1fe642ab218ff566c25d10783d96198befbe19e9322abee25bea",
@@ -291489,8 +291489,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "8b8c7d98508d690608cb902a1d573b227045160f",
-  "source_sha": "8b8c7d98508d690608cb902a1d573b227045160f",
+  "source_ref_sha": "120f6400fa2ce3d48b8a58d405871bf7ca6765b7",
+  "source_sha": "120f6400fa2ce3d48b8a58d405871bf7ca6765b7",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1370,
