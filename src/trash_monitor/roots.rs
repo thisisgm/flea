@@ -272,10 +272,16 @@ impl Watches {
     }
 
     pub fn read(&self) -> io::Result<Change> {
+        let mut change = Change::None;
+        self.drain(|wd, mask, name| change = change.max(self.event(wd, mask, name)))?;
+        Ok(change)
+    }
+
+    /// Passes each event of one read to `each` and returns the bytes read, 0 when none was queued.
+    fn drain(&self, mut each: impl FnMut(i32, u32, &[u8])) -> io::Result<usize> {
         let mut bytes = [0; INOTIFY_BUF_BYTES];
         let size = fd::events(&self.fd, &mut bytes)?;
         let mut input = &bytes[..size];
-        let mut change = Change::None;
         // The Linux inotify header is four native-endian 32-bit fields, followed by a padded name.
         while let Some((header, tail)) = input.split_first_chunk::<INOTIFY_HEADER_BYTES>() {
             let wd = i32::from_ne_bytes([header[0], header[1], header[2], header[3]]);
@@ -285,10 +291,10 @@ impl Watches {
                 .split_at_checked(len)
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "short inotify event"))?;
             let name = name.split(|byte| *byte == 0).next().unwrap_or_default();
-            change = change.max(self.event(wd, mask, name));
+            each(wd, mask, name);
             input = rest;
         }
-        Ok(change)
+        Ok(size)
     }
 }
 

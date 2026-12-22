@@ -115,6 +115,7 @@ pub(super) fn open_kind(shell: &Entity<Shell>, cx: &mut VisualTestContext, name:
             flea::ui_logic_doc_preview::html::SETTLE_MS,
         ));
     draw(cx);
+    super::live_md_chrome_tests::land_markdown(shell, cx);
 }
 
 pub(super) fn doc_kind(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<&'static str> {

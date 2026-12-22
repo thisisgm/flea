@@ -24,10 +24,24 @@ fn home_ancestor_attrib_stays_silent_while_topdir_sticky_attrib_scans() {
         .unwrap();
 
     fs::set_permissions(&sibling, fs::Permissions::from_mode(0o600)).unwrap();
-    let mut raw = [0u8; 256];
+    // The marker queues behind anything the touch queued, and names the fixture's own watch.
+    fs::write(fixture.join("marker"), "x").unwrap();
+    let mut events = Vec::new();
+    let fixture_wd = loop {
+        let size = scan
+            .watches
+            .drain(|wd, mask, name| events.push((wd, mask, name.to_vec())))
+            .unwrap();
+        assert_ne!(size, 0, "the home ancestor watch must report the marker");
+        if let Some((wd, ..)) = events.iter().find(|(.., name)| name == b"marker") {
+            break *wd;
+        }
+    };
+    // Directories above the fixture, /tmp among them, may only add other tests' entry events.
+    events.retain(|(wd, mask, _)| *wd == fixture_wd || mask & ENTRY == 0);
     assert_eq!(
-        fd::events(&scan.watches.fd, &mut raw).unwrap(),
-        0,
+        events,
+        [(fixture_wd, fd::IN_CREATE, b"marker".to_vec())],
         "sibling metadata touch in a home ancestor must not queue inotify events"
     );
 

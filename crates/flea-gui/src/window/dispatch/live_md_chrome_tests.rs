@@ -1,19 +1,28 @@
 //! A locale snapshot relabels the mounted preview without reopening or moving its document.
 use super::{
-    preview_tests::{body, close},
+    preview_tests::{body, close, draw},
     quick_look_body_tests::{mounted, open_kind},
 };
 use crate::{
     g2::{
         doc_preview::markdown::{Status, View},
-        quick_look_overlay::{doc::Chrome, Body},
+        quick_look_overlay::{
+            doc::{Chrome, View as Mounted},
+            Body,
+        },
     },
     state::Shell,
     window::locale::Snapshot,
 };
 use flea::i18n::{I18n, Paths};
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use std::{fs, path::PathBuf, process::Command, sync::Arc};
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 struct Catalogs(PathBuf);
 
@@ -119,6 +128,23 @@ fn apply(shell: &Entity<Shell>, cx: &mut VisualTestContext, catalog: &I18n) {
     cx.run_until_parked();
 }
 
+/// The Markdown load replies from its own thread, so its card reveals, and may be edited, only once that reply lands.
+pub(super) fn land_markdown(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    let Some(Body::Doc(doc)) = body(shell, cx) else {
+        return;
+    };
+    if !matches!(doc.view, Mounted::Markdown(_)) {
+        return;
+    }
+    let until = Instant::now() + Duration::from_secs(10);
+    while !cx.read(|cx| doc.ready(cx)) {
+        assert!(Instant::now() < until, "the Markdown load never landed");
+        std::thread::sleep(Duration::from_millis(5));
+        draw(cx);
+    }
+    draw(cx);
+}
+
 #[gpui::test]
 fn sol_live_md_chrome_markdown_relabels_without_reloading_or_scrolling(cx: &mut TestAppContext) {
     let catalogs = Catalogs::new();
@@ -132,16 +158,6 @@ fn sol_live_md_chrome_markdown_relabels_without_reloading_or_scrolling(cx: &mut 
         panic!("Markdown view")
     };
     let text: Arc<str> = "A document line\n".repeat(481).into();
-    // The real load replies from its own thread; one landing after the edit below would overwrite it.
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while markdown.read_with(cx, |view, _| view.doc.status == Status::Loading) {
-        assert!(
-            std::time::Instant::now() < until,
-            "the real load never landed"
-        );
-        super::preview_tests::draw(cx);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
     markdown.update(cx, |view, _| {
         view.doc.status = Status::Ready;
         view.doc.complete = true;
@@ -208,7 +224,6 @@ fn sol_live_md_chrome_markdown_relabels_without_reloading_or_scrolling(cx: &mut 
 
 #[gpui::test]
 fn sol_live_md_chrome_code_and_html_bars_follow_the_host_catalog(cx: &mut TestAppContext) {
-    use crate::g2::quick_look_overlay::doc::View as Mounted;
     use flea::ui_logic_doc_preview::{code_view::Answer, html::View as Html};
 
     let catalogs = Catalogs::new();
