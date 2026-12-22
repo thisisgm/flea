@@ -335,12 +335,15 @@ impl Render for SettingsView {
             gpui::size(px(card_w), px(card_h)),
         );
         self.cover.set(Some(card));
-        let plugin_card = self.plugin_card(window.is_window_active(), cx);
+        let plugin_card = self.plugin_card(window, cx);
         let dimmed = plugin_card.is_some();
         marks::ground(
             div()
                 .on_children_prepainted(self.probe.first_child("card"))
-                .id("settings-ground"),
+                // The main card and plugin dialogs share this focus handle.
+                .id("settings-ground")
+                .role(gpui::Role::Group)
+                .track_focus(&self.focus),
             cx.listener(|view, _, _, cx| {
                 view.panel.requests.push(Request::Close);
                 view.flush(cx);

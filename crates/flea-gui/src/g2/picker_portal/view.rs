@@ -352,6 +352,8 @@ impl Render for Picker {
             .flex_col()
             .bg(palette.background)
             .text_color(palette.foreground)
+            .id("picker-window")
+            .role(gpui::Role::Group)
             .track_focus(&self.focus)
             .key_context("Picker")
             .on_key_down(cx.listener(Self::key))
@@ -383,6 +385,7 @@ impl Render for Picker {
                     .child(menu)
             }))
             .children(self.drawn.probe(Slot::Window, [0.; 4]))
+            .children(self.accessible_line(window, cx))
             .map(|root| crate::name_tip::picker_keys(root, &self.browse.listing, cx))
     }
 }

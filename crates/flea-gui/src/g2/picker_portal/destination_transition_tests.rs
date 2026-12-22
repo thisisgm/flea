@@ -163,3 +163,15 @@ fn new_folder_waits_for_both_the_path_peek_and_destination_listing(cx: &mut Test
         [r#"{"c":"mkdir","path":"/other","name":"Trip"}"#]
     );
 }
+
+#[gpui::test]
+fn accessibility_tracks_the_picker_new_folder_name(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::focused_entry;
+    let mut fixture = empty(cx, DIRECTORY);
+    fixture.cx.simulate_accessibility_activation();
+    keys(&mut fixture, "ctrl-shift-n");
+    focused_entry(fixture.cx, Some("New Folder"));
+    fixture.cx.simulate_input("Résumé");
+    focused_entry(fixture.cx, Some("Résumé"));
+    assert!(fixture.checks.sent().is_empty());
+}

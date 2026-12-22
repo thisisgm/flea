@@ -14,17 +14,11 @@ pub(crate) struct Field<T>(Entity<T>, Typeface, bool);
 impl<T: Host + EntityInputHandler> Field<T> {
     pub fn mount(
         view: Entity<T>,
+        host: &T,
         typeface: &Typeface,
         visible: bool,
-    ) -> Painted<crate::locale_geometry::Unmirrored> {
-        Self::mount_named(view, typeface, visible, None)
-    }
-
-    pub fn mount_named(
-        view: Entity<T>,
-        typeface: &Typeface,
-        visible: bool,
-        label: Option<(String, bool)>,
+        window: &Window,
+        label: Option<&str>,
     ) -> Painted<crate::locale_geometry::Unmirrored> {
         let down = view.downgrade();
         let moved = view.downgrade();
@@ -39,11 +33,22 @@ impl<T: Host + EntityInputHandler> Field<T> {
             .flex_1()
             .min_w_0()
             .h_full()
-            .when_some(label, |field, (label, focused)| {
-                field
-                    .role(gpui::Role::TextInput)
-                    .aria_label(label)
-                    .when(focused, |field| field.aria_active_descendant())
+            .when(window.is_a11y_active(), |field| {
+                let name = label
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| host.input_catalog().tr("keys.search"));
+                let field = field.role(gpui::Role::TextInput).aria_label(name);
+                if host.draft().is_none() || host.editor().retired {
+                    return field.a11y_synthetic_children(|tree| tree.parent_node().set_disabled());
+                }
+                crate::accessibility::text::bind(
+                    field.when(host.live_input(window), |field| {
+                        field.aria_active_descendant()
+                    }),
+                    &host.editor().entry,
+                    &view,
+                    |host, request, _| request.apply(&mut host.editor_mut().entry),
+                )
             })
             .child(Painted(Self(view, typeface.clone(), visible)));
         let field = if visible {

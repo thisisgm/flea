@@ -15,13 +15,11 @@ use gpui::{
 };
 
 impl SettingsView {
-    // Set focus on the card so its active descendant is exposed to accessibility clients.
     pub(super) fn dialog(&self) -> gpui::Stateful<Div> {
         div()
             .id("settings-card")
             .role(gpui::Role::Dialog)
             .aria_label(self.panel.catalog.tr("settings.title"))
-            .track_focus(&self.focus)
     }
 
     /// The head: the title's sliders mark in its own ink, the pane's name, search toggle, esc and the close mark.
@@ -353,11 +351,11 @@ impl SettingsView {
     }
 
     /// Plugin dialogs center over the Settings window and retain the plugin keyboard owner.
-    pub(super) fn plugin_card(&self, window_active: bool, cx: &gpui::App) -> Option<Div> {
+    pub(super) fn plugin_card(&self, window: &Window, cx: &gpui::App) -> Option<Div> {
         self.plugins
             .as_ref()
             .filter(|_| self.panel.section == "plugins" && !self.panel.searching())
-            .and_then(|plugin| plugin.read(cx).card(plugin.clone(), window_active))
+            .and_then(|plugin| plugin.read(cx).card(plugin.clone(), window))
             .map(|card| {
                 div()
                     .absolute()

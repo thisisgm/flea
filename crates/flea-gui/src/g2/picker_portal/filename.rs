@@ -319,6 +319,8 @@ impl Render for Filename {
                 })
             })
             .track_focus(&self.focus)
+            .aria_label(self.label.clone())
+            .map(|field| super::text::accessible(field, self, window, cx))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pointer_press))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::text_menu_press))
             .child(Input::new(cx.entity(), face.clone()))

@@ -142,3 +142,20 @@ fn compact_hit_floor_plugin_add_and_remove_cards(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn add_plugin_dialog_keeps_focus_on_its_editor(cx: &mut TestAppContext) {
+    let (_settings, plugins, cx) = open(cx);
+    cx.simulate_accessibility_activation();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    crate::g2::settings_pages::input_accessibility_tests::check_editor(cx, true);
+    cx.simulate_keystrokes("escape");
+    cx.update(|window, cx| {
+        assert!(plugins.read(cx).focus_handle().is_focused(window));
+        assert!(matches!(
+            plugins.read(cx).page().card(),
+            crate::g2::plugin_settings::page::Card::None
+        ));
+    });
+}

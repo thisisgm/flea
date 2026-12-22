@@ -239,11 +239,31 @@ impl NetworkView {
                     _ => None,
                 };
                 if let Some(label) = field {
-                    return crate::controls::input_label(
+                    let mut field = crate::controls::input_label(
                         ("network-input", index),
                         label.clone(),
                         active,
                     );
+                    let drawn = self.drawn.borrow();
+                    if let Some((_, rect)) = drawn.hits.iter().find(|(key, _)| *key == focus) {
+                        field = field
+                            .left(px(drawn.origin.0 + rect.x))
+                            .top(px(drawn.origin.1 + rect.y))
+                            .w(px(rect.w))
+                            .h(px(rect.h));
+                    }
+                    if focus == Focus::Password {
+                        return field.role(gpui::Role::PasswordInput);
+                    }
+                    if active && self.input_owner == Some(focus) && !d.busy() && !d.committed {
+                        return crate::accessibility::text::bind(
+                            field,
+                            &self.input,
+                            &cx.entity(),
+                            |view, request, _| request.apply(&mut view.input),
+                        );
+                    }
+                    return field;
                 }
                 let control = div().id(("network-action", index)).absolute().size_0();
                 let enabled = !d.saving && (!d.connecting || focus == Focus::Cancel);

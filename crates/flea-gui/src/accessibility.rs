@@ -2,6 +2,8 @@
 mod button;
 pub(crate) use button::{button, checkbox};
 pub(crate) mod listing;
+pub(crate) mod query;
+pub(crate) mod text;
 
 use crate::state::Shell;
 use gpui::{

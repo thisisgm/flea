@@ -190,6 +190,9 @@ impl FieldView for OutputView {
     fn field_entry(&self) -> &Entry {
         &self.editor.entry
     }
+    fn field_entry_mut(&mut self) -> Option<&mut crate::path::entry::Entry> {
+        Some(&mut self.editor.entry)
+    }
     fn field_drawn(&self) -> &RefCell<Drawn> {
         &self.editor.drawn
     }

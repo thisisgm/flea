@@ -5,7 +5,12 @@ use gpui::{deferred, prelude::*, App, Context, Div, Entity, Window};
 use std::rc::Rc;
 
 impl Shell {
-    pub(crate) fn name_tips(&self, body: Div, cx: &Context<Self>) -> Div {
+    pub(crate) fn name_tips(
+        &self,
+        body: Div,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let shell = cx.entity().downgrade();
         let overlay = Overlay::new(self.name_tip.clone(), cx.entity_id(), move |window, cx| {
             shell.upgrade()?.read(cx).name_tip_candidate(window, cx)
@@ -15,6 +20,9 @@ impl Shell {
             self.name_tip.clone(),
             cx.entity_id(),
         )
+        .id("file-browser")
+        .role(gpui::Role::Group)
+        .children(self.accessible_line(window, cx))
     }
 
     pub(super) fn name_tip_candidate(&self, window: &Window, cx: &App) -> Option<Candidate> {

@@ -10,9 +10,20 @@ use gpui::{
 
 type Lines = Box<dyn FnMut() -> Option<String>>;
 fn ready(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
+    ready_with(cx, |_| {})
+}
+
+fn ready_with(
+    cx: &mut TestAppContext,
+    setup: fn(&mut Shell),
+) -> (Entity<Shell>, &mut VisualTestContext, Lines) {
     let (backend, lines) = Backend::test_operation_channel();
     let (root, cx) = cx.add_window_view(|window, cx| {
-        let shell = cx.new(|cx| shell_with(backend, cx));
+        let shell = cx.new(|cx| {
+            let mut shell = shell_with(backend, cx);
+            setup(&mut shell);
+            shell
+        });
         let focus = shell.read(cx).focus.clone();
         window.focus(&focus, cx);
         Root { shell }

@@ -228,7 +228,7 @@ pub fn field(
             cx.entity(),
             div().flex_1().min_w_0().h_full(),
             face,
-            None,
+            Some((label, focused)),
         );
         let field = field
             .relative()
@@ -246,11 +246,7 @@ pub fn field(
                 )
             })
             .child(input);
-        return wire(view, Control::Field(focus), enabled, field, cx)
-            .role(gpui::Role::TextInput)
-            .aria_label(label)
-            .aria_value(value)
-            .when(focused, |field| field.aria_active_descendant());
+        return wire(view, Control::Field(focus), enabled, field, cx);
     }
     let shown = if value.is_empty() {
         placeholder

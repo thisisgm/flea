@@ -26,12 +26,12 @@ impl SettingsView {
         if editor_open {
             let clear = self.search_clear(cx);
             let field = Self::field(
-                cx.entity(),
+                (self, cx.entity()),
                 ink,
                 self.panel.facts.corner,
                 &self.typeface,
                 s,
-                self.focus.is_focused(window) && window.is_window_active(),
+                window,
                 clear,
             );
             rail = rail.child(

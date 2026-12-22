@@ -9,7 +9,9 @@ use gpui::{
 use std::rc::Rc;
 
 mod mount;
-pub(crate) use mount::{mount, mount_centered, mount_named, slot, slot_with_lift};
+#[cfg(test)]
+pub(crate) use mount::mount;
+pub(crate) use mount::{mount_centered, mount_named, slot, slot_with_lift};
 
 use super::field_view::FieldView;
 

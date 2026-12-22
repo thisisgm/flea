@@ -338,12 +338,12 @@ impl Render for Shell {
                             .h(viewport.height)
                             .children(panes[0].take()),
                     ),
+                window,
                 cx,
             );
         }
         self.sync_footer(geometry.status.width, cx);
         self.sync_card_cover(cx);
-        let paths = self.path_labels.clone();
         let status = self
             .trash_message()
             .or_else(|| self.settings_message(cx))
@@ -353,13 +353,15 @@ impl Render for Shell {
                     .map(|host| host.status.clone())
             })
             .unwrap_or_default();
+        let visual = &self.visual;
         let body = Self::dual_events(
             composition::render(
                 &geometry,
                 &self.slots,
                 panes,
                 composition::Content {
-                    paths,
+                    paths: self.path_labels.clone(),
+                    rail_editor: self.rail_editor(&geometry, window, cx),
                     glass: super::glass::Grounds::for_window(window, self.focus_side, cx),
                     headers: lists.headers,
                     status,
@@ -370,10 +372,7 @@ impl Render for Shell {
                     list_preview: self.list_preview_elements(&geometry, palette, cx),
                 },
                 view,
-                self.visual
-                    .pending
-                    .as_ref()
-                    .map(|_| self.visual.probe.clone()),
+                visual.pending.as_ref().map(|_| visual.probe.clone()),
             )
             .children(self.dual_divider(&geometry, palette, cx))
             .children(self.sidebar_edge(&geometry, cx))
@@ -394,6 +393,7 @@ impl Render for Shell {
                 .children(self.network_layers(cx))
                 .children(self.carry_flock(window, cx))
                 .children(self.unlock_layer(cx)),
+            window,
             cx,
         )
     }

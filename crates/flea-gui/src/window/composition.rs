@@ -1,4 +1,5 @@
 //! Host geometry and typed producer slots; surfaces retain their own state and input handlers.
+mod rail;
 use super::startup::{Settings, View};
 use gpui::{div, prelude::*, px, AnyElement, AnyView, Div, SharedString};
 
@@ -198,6 +199,7 @@ pub(crate) struct Content<'a> {
     pub labels: &'a Labels,
     pub typeface: crate::list::Typeface,
     pub focus: &'a crate::dual::focus::Focus,
+    pub rail_editor: Option<gpui::Stateful<Div>>,
     pub pane_edge: Option<Div>,
     pub list_preview: [Option<AnyElement>; 2],
 }
@@ -225,6 +227,7 @@ pub(crate) fn render(
         labels,
         typeface,
         focus,
+        mut rail_editor,
         pane_edge,
         list_preview,
     } = content;
@@ -272,14 +275,12 @@ pub(crate) fn render(
         );
     }
     if let Some(view) = slots.rail.as_ref().filter(|_| !geometry.rail_overlay) {
-        root = root.child(
-            geometry
-                .rail
-                .element()
-                .track_focus(&focus.rail)
-                .on_any_mouse_down(keep_the_keys)
-                .child(cache(view)),
-        );
+        root = root.child(rail::place(
+            geometry,
+            &focus.rail,
+            cache(view),
+            rail_editor.take(),
+        ));
     }
     for (side, content) in panes.into_iter().enumerate() {
         if side == 1 && !dual {
@@ -370,14 +371,7 @@ pub(crate) fn render(
         .children(list_preview.into_iter().flatten())
         .children(pane_edge);
     if let Some(view) = slots.rail.as_ref().filter(|_| geometry.rail_overlay) {
-        // PaneRail.qml: the overlay owns only its edge and body (the host hears those presses), so its stop hangs on a zero-size node.
-        root = root.child(
-            geometry
-                .rail
-                .element()
-                .child(div().absolute().size_0().track_focus(&focus.rail))
-                .child(cache(view)),
-        );
+        root = root.child(rail::place(geometry, &focus.rail, cache(view), rail_editor));
     }
     let bar = surface(geometry.status.element(), "status", probe.clone())
         .when(glass.glassy && slots.status.is_none(), |div| {

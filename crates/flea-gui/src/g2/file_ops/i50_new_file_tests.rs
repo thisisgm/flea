@@ -1,6 +1,6 @@
 //! New File's name composes through the card's mounted entry: candidate Enter never creates, and the committed name is sent once.
 use super::{
-    atomic_tests::open_with,
+    atomic_tests::open_named,
     host::Overlay,
     model::{CopyFocus, Dialog},
 };
@@ -19,7 +19,7 @@ fn opened(
     impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, received) = Backend::test_operation_channel();
-    let handle = open_with(cx, backend);
+    let handle = open_named(cx, backend);
     let overlay = handle
         .update(cx, |root, window, cx| {
             root.shell.update(cx, |shell, cx| {
@@ -154,5 +154,18 @@ fn i50_new_file_late_callback_misses_a_closed_or_reopened_card(cx: &mut TestAppC
         named(&view, &visual).map(|(name, ..)| name),
         Some("a".into())
     );
+    assert!(created(&mut received).is_empty());
+}
+
+#[gpui::test]
+fn accessibility_exposes_new_file_name_but_does_not_submit_it(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::focused_entry;
+    let (handle, view, mut received) = opened(cx);
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_accessibility_activation();
+    let name = named(&view, &visual).unwrap().0;
+    focused_entry(&mut visual, Some(&name));
+    visual.simulate_input("résumé");
+    focused_entry(&mut visual, Some("résumé"));
     assert!(created(&mut received).is_empty());
 }

@@ -302,6 +302,8 @@ impl Render for OutputView {
         let room = window.viewport_size();
         self.body_scroll.prepare(&self.model);
         let mut root = div()
+            .id("output-dialog")
+            .role(gpui::Role::Group)
             .size_full()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|view, key, window, cx| view.key(key, window, cx)));

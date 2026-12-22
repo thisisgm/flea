@@ -242,12 +242,12 @@ impl SheetView {
 
     fn search_field(&self, window: &Window, ink: &Ink, cx: &Context<Self>) -> Div {
         SettingsView::field(
-            cx.entity(),
+            (self, cx.entity()),
             ink,
             self.corner,
             &self.typeface,
             super::geometry::Scale::default(),
-            self.focus.is_focused(window) && window.is_window_active(),
+            window,
             super::input_host::clear_button(
                 div()
                     .id("sheet-query-clear")
@@ -360,6 +360,7 @@ impl Render for SheetView {
             card.child(self.search_field(window, &ink, cx))
                 .child(self.results(&measured, &ink, window, cx))
         } else {
+            let input = Field::mount(cx.entity(), self, &self.typeface, false, window, None);
             card.child(self.columns(&measured, &ink, cx)).child(
                 div()
                     .absolute()
@@ -367,14 +368,16 @@ impl Render for SheetView {
                     .right(px(PAD + 30.))
                     .top(px(self.field_top(window)))
                     .h(px(FIELD_H))
-                    .child(Field::mount(cx.entity(), &self.typeface, false)),
+                    .child(input),
             )
         };
         let card = marks::card(card);
         marks::ground(
             div()
                 .on_children_prepainted(self.probe.first_child("card"))
-                .id("sheet-ground"),
+                .id("sheet-ground")
+                .role(gpui::Role::Dialog)
+                .aria_label(self.sheet.catalog.tr("keys.action.keymapSheet")),
             cx.listener(|view, _, _, cx| {
                 view.sheet.requests.push(Request::Close);
                 view.flush(cx);

@@ -300,6 +300,8 @@ impl Render for Overlay {
         let size = window.viewport_size();
         let window_size = (f32::from(size.width), f32::from(size.height));
         let mut root = div()
+            .id("operation-overlay")
+            .role(gpui::Role::Group)
             .size_full()
             .relative()
             .on_key_down(cx.listener(Self::key));

@@ -315,6 +315,7 @@ impl Render for UnlockView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = div()
             .id("g2-pl1-unlock")
+            .role(gpui::Role::Group)
             .absolute()
             .size_full()
             .track_focus(&self.focus)

@@ -329,3 +329,16 @@ fn network_assistive_eye_remasks_at_the_deadline_and_on_second_activation(cx: &m
     visual.run_until_parked();
     assert!(!revealed(visual));
 }
+
+#[gpui::test]
+fn accessibility_exposes_the_host_but_never_the_password(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::focused_entry;
+    let (card, _, visual) = open(cx);
+    visual.simulate_accessibility_activation();
+    focus(visual, &card, Focus::Host);
+    visual.simulate_input("server");
+    focused_entry(visual, Some("server"));
+    focus(visual, &card, Focus::Password);
+    visual.simulate_input("private-sentinel");
+    focused_entry(visual, None);
+}

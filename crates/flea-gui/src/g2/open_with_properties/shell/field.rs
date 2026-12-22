@@ -34,9 +34,14 @@ impl Draw<'_> {
             .text_color(t.fg)
             .whitespace_nowrap();
         let name = field.label.as_deref().unwrap_or(&field.placeholder);
-        line = crate::controls::text_field(line, t.controls, self.corner, field.focused).child(
-            crate::controls::input_label("op3-text-input", name.to_owned(), field.focused),
-        );
+        line = crate::controls::text_field(line, t.controls, self.corner, field.focused);
+        if field.input.is_none() && !(self.mount.is_some() && field.focused) {
+            line = line.child(crate::controls::input_label(
+                "op3-text-input",
+                name.to_owned(),
+                field.focused,
+            ));
+        }
         if let Some(mark) = field.glyph {
             line = line.child(glyph(mark, 14. * self.s, t.controls.control_ink));
         }
@@ -50,8 +55,13 @@ impl Draw<'_> {
         // A Shell card names its input; a live card's own entity mounts its focused field.
         let mounted = match (&field.input, self.mount) {
             (Some(input), _) => Some(
-                crate::g2::file_ops::field::mount(input.clone(), slot(), self.typeface)
-                    .into_any_element(),
+                crate::g2::file_ops::field::mount_named(
+                    input.clone(),
+                    slot(),
+                    self.typeface,
+                    Some((name.to_owned(), field.focused)),
+                )
+                .into_any_element(),
             ),
             (None, Some(mount)) if field.focused => Some(mount(slot())),
             _ => None,
