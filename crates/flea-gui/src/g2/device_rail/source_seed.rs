@@ -29,6 +29,15 @@ impl Drop for Probe {
 
 impl Probe {
     fn listing(self, deadline: Instant) -> Option<String> {
+        let (_keep, never) = async_channel::bounded::<()>(1);
+        self.listing_until(deadline, never)
+    }
+
+    fn listing_until(
+        self,
+        deadline: Instant,
+        cancel: async_channel::Receiver<()>,
+    ) -> Option<String> {
         let outcome = async {
             loop {
                 if let Event::Exited(outcome) = self.0.events.recv().await.ok()? {
@@ -36,11 +45,72 @@ impl Probe {
                 }
             }
         };
-        future::block_on(future::or(outcome, async {
-            Timer::at(deadline).await;
+        let stop = async {
+            future::or(
+                async {
+                    Timer::at(deadline).await;
+                },
+                async {
+                    let _ = cancel.recv().await;
+                },
+            )
+            .await;
             None
-        }))
+        };
+        future::block_on(future::or(outcome, stop))
     }
+}
+
+/// Off-thread startup probe whose wait, hostname read, and timeout reap never run on GUI callbacks.
+pub struct ReadyProbe {
+    ready: async_channel::Receiver<Seed>,
+    _cancel: async_channel::Sender<()>,
+    #[cfg(test)]
+    done: async_channel::Receiver<()>,
+}
+
+impl ReadyProbe {
+    pub(crate) fn from_handle(handle: Handle, wait: Duration) -> Self {
+        let (seed_tx, ready) = async_channel::bounded(1);
+        let (_cancel, cancel_rx) = async_channel::bounded::<()>(1);
+        #[cfg(test)]
+        let (done_tx, done) = async_channel::bounded::<()>(1);
+        let started = Instant::now();
+        let _ = std::thread::Builder::new()
+            .name("flea-rail-seed".into())
+            .spawn(move || {
+                #[cfg(test)]
+                let _done = done_tx;
+                let probe = Probe(handle);
+                if let Some(listing) = probe.listing_until(started + wait, cancel_rx) {
+                    let hostname = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+                    let _ = seed_tx.try_send(Seed { listing, hostname });
+                }
+            });
+        Self {
+            ready,
+            _cancel,
+            #[cfg(test)]
+            done,
+        }
+    }
+
+    /// Takes a completed seed without blocking; any unfinished probe is cancelled and reaped off-thread.
+    pub fn mount_ready(self) {
+        if let Ok(seed) = self.ready.try_recv() {
+            *SEED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(seed);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn drained(&self) -> async_channel::Receiver<()> {
+        self.done.clone()
+    }
+}
+
+/// Starts lsblk off-thread before opening the window so its wait and cleanup never block GUI callbacks.
+pub fn start_ready() -> ReadyProbe {
+    ReadyProbe::from_handle(ThreadRunner.start(Job::plain(LSBLK_ARGV)), WAIT)
 }
 
 /// Starts lsblk before opening the window so its work overlaps renderer setup.

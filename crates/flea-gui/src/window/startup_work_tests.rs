@@ -6,7 +6,7 @@ use std::{
     os::unix::{net::UnixStream, process::CommandExt},
     process::Command,
     sync::mpsc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const LONG: Duration = Duration::from_secs(5);
@@ -169,4 +169,81 @@ fn a_tear_off_with_a_cursor_or_order_starts_no_listing_for_its_own_pane() {
         assert_eq!(started(&single, &carried), [None, None]);
         assert_eq!(started(&dual, &carried), [Some("/left".into()), None]);
     }
+}
+
+#[gpui::test]
+fn a_stalled_rail_seed_probe_never_blocks_window_construction(cx: &mut gpui::TestAppContext) {
+    use crate::g2::device_rail::process::{Event, Handle, Outcome};
+    use crate::{state::Shell, window::locale::Snapshot};
+    use std::sync::Arc;
+
+    let (ready_handle, ready_events, _) = Handle::probed();
+    let ready_probe = seed::ReadyProbe::from_handle(ready_handle, LONG);
+    let ready_done = ready_probe.drained();
+    ready_events
+        .send_blocking(Event::Exited(Outcome {
+            code: 0,
+            stdout: r#"{"blockdevices":[]}"#.into(),
+            stderr: String::new(),
+        }))
+        .unwrap();
+    drop(ready_events);
+    let until = Instant::now() + LONG;
+    while matches!(
+        ready_done.try_recv(),
+        Err(async_channel::TryRecvError::Empty)
+    ) {
+        assert!(Instant::now() < until, "ready rail seed did not complete");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let mut ready_work = StartupWork {
+        panes: [None, None],
+        devices: Some(ready_probe),
+    };
+    ready_work.mount_rail_seed();
+    assert_eq!(
+        seed::take().map(|s| s.listing).as_deref(),
+        Some(r#"{"blockdevices":[]}"#)
+    );
+
+    let (handle, held_events, kill_probe) = Handle::probed();
+    let stalled = seed::ReadyProbe::from_handle(handle, Duration::from_secs(60));
+    let drained = stalled.drained();
+    let work = StartupWork {
+        panes: [None, None],
+        devices: Some(stalled),
+    };
+    let launch = Launch::resolve(
+        Settings::from_json(flea::jsondoc::Json::Null),
+        Arguments {
+            path: Some("/files".into()),
+            select: None,
+        },
+        "/files",
+    );
+    let locale = Snapshot {
+        revision: 1,
+        catalog: Arc::new(crate::test_catalogs::english()),
+    };
+    let (_ipc_tx, ipc_rx) = async_channel::bounded(1);
+    cx.executor().allow_parking();
+    Backend::test_scope(cx);
+    let _window =
+        cx.add_window(|window, cx| Shell::new_with_work(launch, work, locale, ipc_rx, window, cx));
+    assert!(
+        matches!(drained.try_recv(), Err(async_channel::TryRecvError::Empty)),
+        "window construction waited for a stalled rail seed probe"
+    );
+    let until = Instant::now() + LONG;
+    while !kill_probe.killed() {
+        assert!(Instant::now() < until, "stalled probe was never killed");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    drop(held_events);
+    let until = Instant::now() + LONG;
+    while matches!(drained.try_recv(), Err(async_channel::TryRecvError::Empty)) {
+        assert!(Instant::now() < until, "stalled probe never reaped");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    cx.run_until_parked();
 }

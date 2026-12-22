@@ -4,7 +4,7 @@ use crate::{
     backend::Backend, g2::device_rail::source::seed, navigation::folder_state::Folders,
     navigation::Listing, tabs::transfer,
 };
-use std::{io, time::Instant};
+use std::io;
 
 pub const WINDOW_HEIGHT: f32 = 600.;
 const ESTIMATED_ROW_HEIGHT: f32 = 16.;
@@ -12,7 +12,7 @@ const ESTIMATED_ROW_HEIGHT: f32 = 16.;
 #[derive(Default)]
 pub struct StartupWork {
     panes: [Option<StartingPane>; 2],
-    devices: Option<(seed::Probe, Instant)>,
+    devices: Option<seed::ReadyProbe>,
 }
 
 impl StartupWork {
@@ -25,8 +25,8 @@ impl StartupWork {
                 listing,
             })
         });
-        let devices = (launch.settings.rail_placement() == crate::rail::Mode::Docked)
-            .then(|| (seed::start(), Instant::now()));
+        let devices =
+            (launch.settings.rail_placement() == crate::rail::Mode::Docked).then(seed::start_ready);
         Self { panes, devices }
     }
 
@@ -57,8 +57,8 @@ impl StartupWork {
     }
 
     pub(crate) fn mount_rail_seed(&mut self) {
-        if let Some((probe, started)) = self.devices.take() {
-            seed::finish(probe, started);
+        if let Some(probe) = self.devices.take() {
+            probe.mount_ready();
         }
     }
 

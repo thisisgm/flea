@@ -145220,7 +145220,7 @@
     },
     {
       "excerpt": "assert!(Instant::now() < deadline, \"real child starts\");",
-      "line": 77,
+      "line": 147,
       "literal": "real child starts",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/device_rail/source_seed.rs",
@@ -145229,7 +145229,7 @@
     },
     {
       "excerpt": "\"runner ended after reaping the real child\"",
-      "line": 87,
+      "line": 157,
       "literal": "runner ended after reaping the real child",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/device_rail/source_seed.rs",
@@ -145238,7 +145238,7 @@
     },
     {
       "excerpt": "\"sleep was killed before its normal exit\"",
-      "line": 91,
+      "line": 161,
       "literal": "sleep was killed before its normal exit",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/device_rail/source_seed.rs",
@@ -288437,7 +288437,7 @@
     "crates/flea-gui/src/g2/device_rail/source_fixture.rs": "80ee480726d41cc9d6a5159e4de4f6a51bb41740df2199d85091022c2b8ffa61",
     "crates/flea-gui/src/g2/device_rail/source_jobs.rs": "43429237f0f7d05fb9951dcbed07e4ec70008d36e5354914de3a9eb64a78f063",
     "crates/flea-gui/src/g2/device_rail/source_release.rs": "5d142619f0f6389806714eac72117f57358584a19cc9f6a95109266d9aa11012",
-    "crates/flea-gui/src/g2/device_rail/source_seed.rs": "7ccf5e7bc6327fb18ad5b9133865f811882601128e66931c3b4cea15b29d1278",
+    "crates/flea-gui/src/g2/device_rail/source_seed.rs": "1f9d43e2872ad78df25dc59b0dd26255ddb5bf407d5a6aa801133814da18c90e",
     "crates/flea-gui/src/g2/device_rail/source_watch.rs": "b313e92eb9af88b0e5d3296ca26c6550d34eaef49d0b53532f0f942546bd5c24",
     "crates/flea-gui/src/g2/device_rail/unlock.rs": "8b542b35423974550c93a43d666861b5df7ceb6f6aabafb38aea5ac83b0f56c4",
     "crates/flea-gui/src/g2/device_rail/unlock_mount.rs": "eb27fdb410556f3d88c82c2d7bb4fb1e05d951cd6e8f492e1e765ba736fbf360",
@@ -289705,7 +289705,7 @@
     "crates/flea-gui/src/window/sidebar_edge.rs": "75f5f86e69ad02d466e9b0fd1d527efe09c99c15705b6e1e56a3db1342d60d37",
     "crates/flea-gui/src/window/sniff.rs": "84d04f4704d2651bdd0917c208832e414f2620bee2ff0d85deeabbc33fece0c0",
     "crates/flea-gui/src/window/startup.rs": "b4abb8dd20922d3418811156ce2d235847c33c2614af3768e733744b4cd62b51",
-    "crates/flea-gui/src/window/startup_work.rs": "9300b6e09e2cb3e7d57dfe505696e2c9d4e5715bcdac305f89ee01ab7259dcc0",
+    "crates/flea-gui/src/window/startup_work.rs": "b479eb8e5773f2d272a65a73e0b35e6b787123649c04db012e5597dde0d6b2aa",
     "crates/flea-gui/src/window/state_reload.rs": "0aa75703a1ebaae13eb77b6517179863b766fab354f3482ea23391756c0b764a",
     "crates/flea-gui/src/window/status.rs": "04b82b84721f82e77319aa692d30bb074a4d6237e914f89a76a42331c12bee48",
     "crates/flea-gui/src/window/status_counts.rs": "f559003490721b2266c3abb87faaf508c74dbe83fa7967de5e507dd3b0f46711",
@@ -291609,8 +291609,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "120f6400fa2ce3d48b8a58d405871bf7ca6765b7",
-  "source_sha": "120f6400fa2ce3d48b8a58d405871bf7ca6765b7",
+  "source_ref_sha": "237b67829c7c055e4f0a482eade611cf5123a538",
+  "source_sha": "237b67829c7c055e4f0a482eade611cf5123a538",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1370,
