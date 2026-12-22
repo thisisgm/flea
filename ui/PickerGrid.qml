@@ -4,7 +4,6 @@ import "js/Match.js" as Match
 import "js/Picker.js" as Picker
 import "js/Keymap.js" as Keymap
 import "js/GridGeometry.js" as GridGeometry
-import "js/Density.js" as Density
 import "js/Thumbs.js" as Thumbs
 import "js/ExtThumbs.js" as ExtThumbs
 import "js/Sort.js" as Sort
@@ -24,9 +23,9 @@ GridView {
     // The same tile maths the main grid lays out by, so a tile here is a tile there.
     readonly property int columns: GridGeometry.columnsFor(root.width, Theme.grid.minCellWidth,
         ViewState.thumbnailPixels, Theme.spacing.rowPaddingX, Theme.spacing.gap, Theme.spacing.rowPaddingX)
-    readonly property int cellHeightPx: GridGeometry.cellHeightFor(ViewState.thumbnailPixels, Theme.spacing.gap,
-                                        Math.ceil(Theme.grid.captionHeight),
-                                        Density.gridPadY(Theme.spacing.rowPaddingX, ViewState.density))
+    // Latched by the first tagged row a listing shows, as the main grid's folder is, until its rows are dropped.
+    property bool tagged: false
+    readonly property int cellHeightPx: Theme.grid.tileHeight(root.tagged)
     readonly property int visibleTileRows: Math.max(1, Math.ceil(root.height / root.cellHeightPx))
     onColumnsChanged: if (root.visible) settle.restart()
     onVisibleTileRowsChanged: if (root.visible) settle.restart()
@@ -260,10 +259,11 @@ GridView {
         root.restartSettle()
     }
 
+    // Taller tiles move originY, so a range counts from it, as the main grid's viewTop does.
     function requestIfDrifted() {
         if (!root.visible || root.picker.backendUnavailable || root.picker.total === 0 || root.picker.pendingListings > 0)
             return
-        var range = Picker.tileRange(root.contentY, root.cellHeightPx, root.visibleTileRows, root.columns, root.picker.total)
+        var range = Picker.tileRange(root.contentY - root.originY, root.cellHeightPx, root.visibleTileRows, root.columns, root.picker.total)
         var heldEnd = root.picker.held + root.picker.rows.length
         if (root.picker.rows.length === 0
                 || (range.first < root.picker.held && root.picker.held > 0)
@@ -279,7 +279,7 @@ GridView {
         if (!root.visible || root.picker.backendUnavailable || root.picker.total === 0
                 || root.picker.pendingListings > 0 || root.picker.recent || !root.picker.storageKnown)
             return
-        var range = Picker.tileRange(root.contentY, root.cellHeightPx, root.visibleTileRows, root.columns, root.picker.total)
+        var range = Picker.tileRange(root.contentY - root.originY, root.cellHeightPx, root.visibleTileRows, root.columns, root.picker.total)
         var work = Thumbs.plan(root.picker.thumbState, root.picker.rows, root.picker.held,
                                range.first, range.last, ViewState.thumbnailMode)
         root.backend.thumbcancel(work.drop)
@@ -295,7 +295,12 @@ GridView {
 
     Connections {
         target: root.picker
-        function onRowsChanged() { if (root.visible) settle.restart() }
+        function onRowsChanged() {
+            var rows = root.picker.rows
+            // The first tag grows every tile, so the turn keeps the top row in place.
+            GridGeometry.setTagged(root, rows.length > 0 && (root.tagged || rows.some(function (row) { return row.tg !== undefined })))
+            if (root.visible) settle.restart()
+        }
         function onTotalChanged() { if (root.visible) { root.primeSettle(); settle.restart() } }
     }
 

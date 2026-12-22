@@ -222,8 +222,10 @@ Item {
     property var tagItem: null
     onRowChanged: root.syncTags()
     onRenamingChanged: root.syncTags()
+    // A drop target's verb takes the line under its name, so its marks stand aside until the drag leaves.
+    onDropTargetChanged: root.syncTags()
     function syncTags() {
-        var names = root.row && !root.renaming ? root.row.tg : undefined
+        var names = root.row && !root.renaming && !root.dropTarget ? root.row.tg : undefined
         if (root.tagItem !== null) root.tagItem.tags = names || []
         else if (names !== undefined) root.tagItem = Qt.createComponent("TagSlot.qml").createObject(root, { tags: names, below: nameLabel })
     }

@@ -10,7 +10,9 @@ import "js/Buttons.js" as Buttons
 import "js/Columns.js" as Columns
 import "js/Contrast.js" as Contrast
 import "js/Density.js" as Density
+import "js/GridGeometry.js" as GridGeometry
 import "js/Palette.js" as Palette
+import "js/Tags.js" as Tags
 import "js/TextSize.js" as TextSize
 
 // Flea is its own process, so it plays the role shell.qml plays for the bar: it feeds Color and Style.
@@ -228,6 +230,13 @@ Singleton {
         // GridView.dc.html's own five-column reference viewport: 880 body less 2x40 board padding,
         // 2x1 window hairline, 2x18 grid padding and 4x8 gap, over five tiles, is 146 at base-size 14.
         readonly property int minCellWidth: root.space(125)
+        // Both grids' tile: mark, one gap, two caption lines and the density's pad above and below; a tagged folder adds its mark's room.
+        function tileHeight(tagged) {
+            var pad = Density.gridPadY(root.spacing.rowPaddingX, ViewState.density)
+            var mark = root.tag.fallback ? Tags.SWATCH_SIZE : Tags.DOT_SIZE
+            return GridGeometry.cellHeightFor(ViewState.thumbnailPixels, root.spacing.gap, Math.ceil(captionHeight), pad)
+                + (tagged ? Tags.tileMarkReserve(pad - root.spacing.hairline, captionLineHeight, mark) : 0)
+        }
     }
 
     // The September 8 sizing override gives dialog cards more room without enlarging context menus.

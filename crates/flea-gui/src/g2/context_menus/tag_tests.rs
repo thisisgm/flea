@@ -115,6 +115,12 @@ fn squares(cx: &mut TestAppContext, handle: WindowHandle<Host>) -> Vec<Quad> {
             && (quad.bounds.size.height.0 / scale - 14.).abs() < 0.01
     });
     squares.sort_by(|a, b| a.bounds.origin.y.0.total_cmp(&b.bounds.origin.y.0));
+    assert!(
+        squares
+            .iter()
+            .all(|quad| (quad.corner_radii.top_left.0 / scale - 7.).abs() < 0.01),
+        "every flyout tag mark is round"
+    );
     squares
 }
 

@@ -1,23 +1,29 @@
-//! GridTile's solid tag squares below the full caption box.
+//! GridTile's solid tag dots, below the full caption box and inside the tile's own plate.
 use super::Drawn;
+use crate::grid::layout::Layout;
 use flea::{
     protocol::RowFacts,
-    ui_logic_rail_places::tags::{swatches_that_fit, SWATCH_GAP, SWATCH_SIZE},
+    ui_logic_rail_places::tags::{dots_that_fit, dots_width, tile_mark_top, DOT_SIZE},
 };
 use gpui::{point, px, App, Pixels, Point, Window};
 
 pub(super) fn paint(
     row: Option<&RowFacts>,
-    drawn: &Drawn,
+    (layout, drawn): (&Layout, &Drawn),
     origin: Point<Pixels>,
     window: &mut Window,
     cx: &App,
 ) {
-    let Some(tags) = row.and_then(|row| row.tags.as_deref()) else {
+    // A drop target's verb takes the line under its name, so its dots stand aside until the drag leaves.
+    let Some(tags) = row
+        .filter(|_| drawn.drop.is_none())
+        .and_then(|row| row.tags.as_deref())
+    else {
         return;
     };
-    let count = swatches_that_fit(tags.len(), drawn.caption.width);
-    let width = (count as f32 * (SWATCH_SIZE + SWATCH_GAP) - SWATCH_GAP).max(0.);
+    let width = dots_width(dots_that_fit(tags.len(), drawn.caption.width));
+    let foot = drawn.caption.bottom();
+    let room = layout.frame(drawn.cell).bottom() - foot;
     let theme = cx
         .try_global::<crate::palette::Theme>()
         .copied()
@@ -26,7 +32,7 @@ pub(super) fn paint(
         tags,
         point(
             origin.x + px(drawn.caption.x + (drawn.caption.width - width) / 2.),
-            origin.y + px(drawn.caption.y + drawn.caption.height),
+            origin.y + px(foot + tile_mark_top(room, DOT_SIZE)),
         ),
         drawn.caption.width,
         &theme.tag_listing_inks,

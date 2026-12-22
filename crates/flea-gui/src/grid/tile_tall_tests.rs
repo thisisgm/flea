@@ -169,3 +169,6 @@ fn issue_805_drawn_khmer_tiles_grow_inside_their_cell_and_tagged_ones_keep_the_b
         assert_eq!(khmer.cell.height, latin.cell.height);
     }
 }
+
+#[path = "tile_tag_tests.rs"]
+mod tags;

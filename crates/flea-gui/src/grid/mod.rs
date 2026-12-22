@@ -40,6 +40,7 @@ mod rev_u10_r2_tests;
 #[cfg(test)]
 mod rev_u10_r3_tests;
 mod scrollbar;
+mod tag_room;
 mod tile;
 mod transition;
 #[cfg(test)]
@@ -126,6 +127,8 @@ pub struct GridView {
     /// A far landing's window, held while another window is out; the pane's one slot is never overwritten.
     pub landing_held: Option<(usize, usize)>,
     pub rename_extra: f32,
+    /// The tag mark every tile keeps room for, 0 until the folder shows a tagged row.
+    pub tag_mark: f32,
     pub hovered: Option<usize>,
     /// The live pointer in window pixels, so a scroll re-tests the freshly drawn tile mask.
     pub pointer: Option<(f32, f32)>,
@@ -149,6 +152,7 @@ impl GridView {
             landing_start: None,
             landing_held: None,
             rename_extra: 0.,
+            tag_mark: 0.,
             hovered: None,
             pointer: None,
             zoom_travel: 0.,
@@ -157,16 +161,6 @@ impl GridView {
         }
     }
 
-    pub fn layout(&self, shown: Shown) -> Layout {
-        Layout::new(
-            self.metrics,
-            self.size,
-            self.thumb,
-            self.density,
-            shown.total(),
-            self.rename_extra,
-        )
-    }
     /// GridArea.qml windowPlan: the list's 150-row buffer in pixels rebuilt in tile rows.
     pub fn plan(&self, layout: &Layout) -> WindowPlan {
         use crate::pane::requests::{BUFFER, MARGIN};

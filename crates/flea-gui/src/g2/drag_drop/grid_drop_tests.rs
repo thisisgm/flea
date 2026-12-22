@@ -131,3 +131,5 @@ fn ey445_griddrop_a_file_tile_dropped_on_a_folder_tile_moves_into_it() {
 
 #[path = "grid_press_tests.rs"]
 mod press;
+#[path = "grid_tag_drop_tests.rs"]
+mod tagged;

@@ -3,6 +3,8 @@ use super::geometry::{
     cell_height_for, cell_width_for, centred_x, columns_for, grid_pad_y, Density, Metrics, Rect,
     ThumbSize, GLYPH_CAP,
 };
+use super::{GridView, Shown};
+use flea::ui_logic_rail_places::tags::tile_mark_reserve;
 use std::ops::Range;
 
 #[test]
@@ -20,12 +22,29 @@ fn large_text_keeps_the_fourth_home_caption_above_the_footer() {
         ThumbSize::MEDIUM,
         Density::Compact,
         13,
-        0.,
+        (0., 0.),
     );
     assert_eq!(grid.columns, 3);
     for (view, scroll) in [(11, 0.), (12, grid.reveal(0., 12))] {
         let label = grid.caption(grid.cell(scroll, view), false, 2);
         assert!(label.y >= 0. && label.y + label.height <= grid.height);
+    }
+}
+
+impl GridView {
+    pub fn layout(&self, shown: Shown) -> Layout {
+        self.layout_in(self.size, shown.total())
+    }
+    /// The same tiles in the box a frame gives them.
+    pub(super) fn layout_in(&self, size: (f32, f32), total: usize) -> Layout {
+        Layout::new(
+            self.metrics,
+            size,
+            self.thumb,
+            self.density,
+            total,
+            (self.rename_extra, self.tag_mark),
+        )
     }
 }
 
@@ -44,17 +63,22 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// GridArea.qml's columns, cellWidth and cellHeightPx: the scroll lane is one row pad, and a rename grows every cell alike.
+    /// GridArea.qml's columns, cellWidth and cellHeightPx: the scroll lane is one row pad, and a rename or a tagged folder's mark grows every cell alike.
     pub fn new(
         metrics: Metrics,
         size: (f32, f32),
         thumb: ThumbSize,
         density: Density,
         total: usize,
-        rename_extra: f32,
+        (rename_extra, tag_mark): (f32, f32),
     ) -> Self {
         let (width, height) = size;
         let pad_y = grid_pad_y(metrics.pad_x, density);
+        let marks = if tag_mark > 0. {
+            tile_mark_reserve(pad_y - metrics.hairline, metrics.caption_line, tag_mark)
+        } else {
+            0.
+        };
         let thumb = thumb.pixels();
         let columns = columns_for(
             width,
@@ -77,7 +101,8 @@ impl Layout {
                 metrics.gap,
                 metrics.caption_height().ceil(),
                 pad_y,
-            ) + rename_extra.max(0.),
+            ) + rename_extra.max(0.)
+                + marks,
             total,
         }
     }

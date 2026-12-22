@@ -1,7 +1,7 @@
 import QtQuick
 import "js/Tags.js" as Tags
 
-// One tag swatch: the fill, the fallback border, the digit text.
+// One tag mark: a round fill, or the fallback's square frame around its digit.
 Rectangle {
     id: root
     property string swatch: ""
@@ -12,6 +12,7 @@ Rectangle {
     readonly property int fallbackBorder: 2
     width: root.size
     height: root.size
+    radius: root.fallback ? 0 : root.size / 2
     color: root.fallback ? "transparent" : root.tagColors[root.swatch] || "transparent"
     border.width: root.fallback ? root.fallbackBorder : 0
     border.color: root.tagColors[root.swatch] || "transparent"

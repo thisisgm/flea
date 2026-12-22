@@ -10,6 +10,7 @@ mod scrollbar;
 mod search;
 mod settings;
 pub mod surface;
+mod tag_room;
 pub mod view;
 
 pub use listing::{Cause, Escape, Facts, Filtered, Listing, NameMatcher, SubstringMatcher};

@@ -145,7 +145,8 @@ impl GridElement {
                 );
             }
         });
-        super::super::tags::paint(self.held.row(drawn.listing), drawn, origin, window, cx);
+        let row = self.held.row(drawn.listing);
+        super::super::tags::paint(row, (layout, drawn), origin, window, cx);
         if let (Some(clip), Some(mark)) = (&drawn.clip, drawn.clip_bounds(state)) {
             #[cfg(test)]
             crate::bfx_cols_tests::record_mark(&clip.key, bounds_of(origin, mark));

@@ -65,8 +65,9 @@ fn pb_tags_rail_missing_colour_paints_the_theme_tag_square(cx: &mut TestAppConte
                 (quad.bounds.size.width.as_f32() - 14. * scale).abs() < 0.1
                     && (quad.bounds.size.height.as_f32() - 14. * scale).abs() < 0.1
                     && quad.background.as_solid() == Some(orange)
+                    && (quad.corner_radii.top_left.as_f32() - 7. * scale).abs() < 0.1
             }),
-            "a missing desktop palette role paints the canonical Orange square"
+            "a missing desktop palette role paints the canonical Orange mark, round"
         );
     });
 }

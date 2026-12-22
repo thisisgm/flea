@@ -84,7 +84,7 @@ pub(super) fn paint_mark(
             // GM's tags ruling: always the tag's own solid colour, never the text ink or a digit.
             let mut colour = tag.fill.unwrap_or(palette.tags[tag.index]);
             colour.a = 1.;
-            window.paint_quad(fill(box_, colour));
+            window.paint_quad(fill(box_, colour).corner_radii(px(metrics.tag / 2.)));
         }
         RowMark::Square(square) => {
             use flea::ui_logic_rail_places::rail::Square;

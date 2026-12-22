@@ -133,7 +133,7 @@
         }
       },
       "assertions": [
-        "14px swatches gap 3px in the 97px slot",
+        "8px round dots gap 4px in the 97px slot",
         "notes.txt yellow green purple",
         "readme.md red blue",
         "report.pdf no marks",

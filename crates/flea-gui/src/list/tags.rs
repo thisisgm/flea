@@ -5,7 +5,7 @@ use super::{
     ListState, Metrics,
 };
 use crate::palette::Theme;
-use flea::ui_logic_rail_places::tags::{ROW_SLOT, SWATCH_SIZE};
+use flea::ui_logic_rail_places::tags::{DOT_SIZE, ROW_SLOT};
 use gpui::{point, px, Bounds, Pixels, Window};
 
 pub(super) fn reserve(mut layout: Layout, shown: bool, gap: f32) -> Layout {
@@ -60,7 +60,7 @@ pub(super) fn paint(
             tags,
             point(
                 bounds.origin.x + px(slot.x),
-                top + px((metrics.row - SWATCH_SIZE) / 2.),
+                top + px((metrics.row - DOT_SIZE) / 2.),
             ),
             slot.width,
             &theme.tag_listing_inks,

@@ -6,8 +6,18 @@
 // Flea's seven tag names in menu order, which is also the 1 to 7 key order; src/backend/tags.rs NAMES is the same list.
 var NAMES = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"]
 
-// The board's tag swatch square, in px.
+// The round tag mark a menu and the rail draw, and the framed digit's square with its gap, in px.
 var SWATCH_SIZE = 14
+var SWATCH_GAP = 3
+
+// The dot a listing row or a tile draws for each tag, the gap between two dots, and a tile's gap over them, in px.
+var DOT_SIZE = 8
+var DOT_GAP = 4
+var TILE_DOT_TOP = 6
+// A crowded tile's least gap over its marks, the plate kept clear under them, and a tall script's line box past one caption line, as a share.
+var TILE_MARK_GAP = 2
+var TILE_MARK_FOOT = 2
+var TILE_TALL_LEAD = 0.28
 
 // The smaller swatch Properties040's Tags pair draws beside its 14 px text, in px.
 var PAIR_SWATCH_SIZE = 10
@@ -16,6 +26,25 @@ var PAIR_SWATCH_SIZE = 10
 function keyFor(name) {
     var at = NAMES.indexOf(name)
     return at < 0 ? "" : String(at + 1)
+}
+
+// A listing row's or a tile's marks: the drawn size, the gap between two, and how many whole ones fit the room.
+function slotPlan(count, room, fallback) {
+    var size = fallback ? SWATCH_SIZE : DOT_SIZE
+    var gap = fallback ? SWATCH_GAP : DOT_GAP
+    var fit = Math.min(count, Math.max(0, Math.floor((room + gap) / (size + gap))))
+    return { size: size, gap: gap, count: fit, width: Math.max(0, fit * (size + gap) - gap) }
+}
+
+// The gap from a caption down to its marks; room runs to the foot of the tile's own plate, which no mark ever crosses.
+function tileMarkTop(room, mark) {
+    return Math.min(TILE_DOT_TOP, room - mark - TILE_MARK_FOOT)
+}
+
+// What a tagged folder adds to every tile, so a mark fits the plate under two caption lines in any script; room is the plate under them.
+// Sample input: tileMarkReserve(13, 16.36, 8) is 4, a Compact tile's dots, and tileMarkReserve(20, 16.36, 8) is 0.
+function tileMarkReserve(room, captionLine, mark) {
+    return Math.max(0, TILE_MARK_GAP + mark + TILE_MARK_FOOT + Math.ceil(TILE_TALL_LEAD * captionLine) - room)
 }
 
 var APPLIED = "applied"
