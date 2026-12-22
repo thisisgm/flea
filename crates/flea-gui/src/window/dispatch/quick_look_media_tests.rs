@@ -1,5 +1,5 @@
 //! Media kinds mount a player through the real Shell, and a click on a video's picture toggles it as p does (#424).
-use super::preview_tests::{close, context, draw, file, opened};
+use super::preview_tests::{close, context, draw, file};
 use super::previewtypes_tests as column;
 use super::quick_look_body_tests::{mounted, open_kind, Fake, Script};
 use super::test_shell::{land, set_cursor};
@@ -12,14 +12,13 @@ use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Point, TestAppC
 use std::rc::Rc;
 
 fn media(cx: &mut TestAppContext, name: &str, kind: &str) {
-    cx.executor().allow_parking();
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, cx, _requests, script) = mounted(cx);
     land(
         &shell,
         cx,
         "/files",
         vec![file(name, &format!("{kind}-generic"))],
-        1,
+        2,
     );
     set_cursor(&shell, cx, 0);
     cx.simulate_keystrokes("space");
@@ -30,6 +29,15 @@ fn media(cx: &mut TestAppContext, name: &str, kind: &str) {
         "{name} mounts media"
     );
     assert_eq!(context(&shell, cx), Context::Media);
+    assert_eq!(script.starts.borrow().len(), 1, "{name} starts its decoder");
+    assert!(script.feeds.borrow()[0].event(Event::Loaded {
+        video: kind == "video",
+        duration_ms: 20_000,
+    }));
+    if kind == "video" {
+        script.frame();
+    }
+    draw(cx);
     assert!(
         cx.debug_bounds("pv1-media").is_some(),
         "{name} draws its player"

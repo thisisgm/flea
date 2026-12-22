@@ -41,7 +41,7 @@ case "$1 $2" in
         fi
         wait_for_release hold
         printf '%s\n' "$reply"
-        touch "$root/probe-replied" ;;
+        echo replied >> "$root/probe-replied" ;;
     'status --json')
         if [ -e "$root/hold-status" ]; then
             reply=$(live_status "$(cat "$root/folder")")

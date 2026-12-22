@@ -80,7 +80,10 @@ impl Backend {
     }
 
     fn ask(&mut self, request: &str) -> String {
-        writeln!(self.input, "{request}").unwrap();
+        // Send the JSON line in one write(2) so the backend's reader loop never wakes twice per request.
+        self.input
+            .write_all(format!("{request}\n").as_bytes())
+            .unwrap();
         self.input.flush().unwrap();
         self.read()
     }
