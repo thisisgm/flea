@@ -264,6 +264,42 @@ fn ey313_the_hero_stands_over_an_empty_folder_and_leaves_with_it(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn ey313_picker_omi_pauses_when_unfocused_and_stops_after_welcome(cx: &mut TestAppContext) {
+    use flea::ui_logic_status_feedback::empty::{ROTATE_MS, WELCOME_MS};
+    use std::time::Duration;
+    cx.update(|cx| {
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook::with_omi());
+    });
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","path":"/d","n":0,"v":1,"w":true}"#.into(),
+    ));
+    f.cx.run_until_parked();
+    f.cx.update(|window, _| window.activate_window());
+    draw(&mut f);
+    let step = |f: &mut Fixture, ms: u64| -> usize {
+        (0..ms / 16)
+            .map(|_| {
+                f.cx.executor().advance_clock(Duration::from_millis(16));
+                f.cx.run_until_parked();
+                let asked = f.cx.update(|window, cx| window.simulate_next_frame(cx));
+                f.cx.run_until_parked();
+                asked
+            })
+            .sum()
+    };
+    assert!(step(&mut f, ROTATE_MS + 128) > 0, "focused welcome moves");
+    f.cx.deactivate_window();
+    step(&mut f, 32);
+    assert_eq!(step(&mut f, 2_000), 0, "unfocused picker schedules nothing");
+    f.cx.update(|window, _| window.activate_window());
+    f.cx.run_until_parked();
+    assert!(step(&mut f, 64) > 0, "focus return resumes the welcome");
+    step(&mut f, WELCOME_MS);
+    assert_eq!(step(&mut f, 60_000), 0, "settled picker schedules nothing");
+}
+
+#[gpui::test]
 fn ey303_page_down_after_home_goes_to_the_last_row_and_enables_open(cx: &mut TestAppContext) {
     let mut f = three(cx);
     f.cx.simulate_keystrokes("home");

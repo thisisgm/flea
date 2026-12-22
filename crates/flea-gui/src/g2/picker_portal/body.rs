@@ -75,6 +75,7 @@ impl Render for Body {
                             .children(hero.map(|hero| {
                                 let mark = hero.read(cx).omi.clone();
                                 let painted = mark.clone();
+                                let welcome = hero.downgrade();
                                 div()
                                     .debug_selector(|| "picker-empty-hero".into())
                                     .absolute()
@@ -86,7 +87,11 @@ impl Render for Body {
                                     .child(
                                         gpui::canvas(
                                             move |_, window, cx| {
-                                                mark.prepare(!cx.reduce_motion(), None, window, cx);
+                                                let moving =
+                                                    welcome.upgrade().is_some_and(|hero| {
+                                                        hero.read(cx).omi_moves(cx)
+                                                    });
+                                                mark.prepare(moving, None, window, cx);
                                             },
                                             move |_, _, window, _| painted.paint(window),
                                         )

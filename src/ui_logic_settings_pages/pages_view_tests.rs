@@ -53,28 +53,40 @@ fn layout_and_navigation_keep_their_control_count() {
         rows.iter()
             .filter(|row| matches!(row.kind, Kind::Check | Kind::Choice))
             .count(),
-        18
+        19
     );
     assert!(!row(&rows, "scrollKeepsCursor").on);
     assert!(row(&view(r#"{"scrollKeepsCursor":true}"#), "scrollKeepsCursor").on);
 }
 
 #[test]
-fn the_omi_checkbox_follows_visibility_independently_of_tip_rotation() {
+fn the_empty_folder_checkboxes_ship_off_and_follow_their_own_keys() {
     for (data, on) in [
-        ("{}", false),
-        (r#"{"emptyFolderRotate":false}"#, false),
-        (r#"{"emptyFolderOmi":true,"emptyFolderRotate":false}"#, true),
-        (r#"{"emptyFolderOmi":true}"#, true),
-        (r#"{"emptyFolderOmi":false,"emptyFolderRotate":false}"#, false),
-        (r#"{"emptyFolderOmi":false}"#, false),
+        ("{}", [false, false]),
+        (r#"{"emptyFolderRotate":true}"#, [false, true]),
+        (r#"{"emptyFolderOmi":true}"#, [true, false]),
+        (
+            r#"{"emptyFolderOmi":true,"emptyFolderRotate":true}"#,
+            [true, true],
+        ),
+        (
+            r#"{"emptyFolderOmi":false,"emptyFolderRotate":false}"#,
+            [false, false],
+        ),
     ] {
         let rows = view(data);
-        let omi = row(&rows, "emptyFolderOmi");
-        assert_eq!(omi.kind, Kind::Check);
-        assert_eq!(omi.on, on, "{data}");
-        assert_eq!(say(&omi.label), "Show Omi in empty folders");
-        assert_eq!(omi.glyph, "bot");
+        for ((id, label), on) in [
+            ("emptyFolderOmi", "Show Omi in empty folders"),
+            ("emptyFolderRotate", "Rotate empty folder messages"),
+        ]
+        .into_iter()
+        .zip(on)
+        {
+            let row = row(&rows, id);
+            assert_eq!(row.kind, Kind::Check);
+            assert_eq!(row.on, on, "{id} in {data}");
+            assert_eq!(say(&row.label), label);
+        }
     }
 }
 
@@ -85,7 +97,7 @@ fn the_schema_ships_the_rows_as_041_draws_and_takes_only_booleans() {
         ("highlightHover", false),
         ("tabsAsIcons", false),
         ("emptyFolderOmi", false),
-        ("emptyFolderRotate", true),
+        ("emptyFolderRotate", false),
     ] {
         assert_eq!(
             fresh.get(key).and_then(Json::as_bool),

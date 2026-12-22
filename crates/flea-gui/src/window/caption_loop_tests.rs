@@ -1,7 +1,7 @@
 //! Caption timers follow the pane the renderer draws, through the shipped root overlay.
 use crate::{
     backend::Backend,
-    g2::status_feedback::hero::EmptyHero,
+    g2::status_feedback::hero::{EmptyHero, EmptyLook},
     pane::states::Kind,
     state::{tests::shell_with, Shell},
     window::{root::Root, startup::View},
@@ -28,6 +28,12 @@ fn ticks(cx: &mut TestAppContext, handle: WindowHandle<Root>, ms: u64) -> usize 
 }
 
 fn open(cx: &mut TestAppContext, view: View, focus: usize, kinds: [Kind; 2]) -> WindowHandle<Root> {
+    cx.update(|cx| {
+        cx.set_global(EmptyLook {
+            omi: false,
+            rotate: true,
+        })
+    });
     let (backend, requests) = Backend::test_channel();
     let (spare, spare_requests) = Backend::test_channel();
     let handle = cx.add_window(|window, cx| {

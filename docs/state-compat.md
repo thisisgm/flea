@@ -20,7 +20,7 @@ Unsupported state reads as defaults in memory; writers refuse it with the path a
 
 | Path | Format/version | Owner and access | Coverage or GUI responsibility |
 | --- | --- | --- | --- |
-| STATE/flea/ui.json | JSON, `stateVersion` 4 and `menuVersion` 1 (migrates `stateVersion` 3 from 0.3.12 via `src/uimigrate.rs`) | Rust Store persists; GPUI and TUI consume | Fixture pins settings, keys preset, `favourites`, `lastPath`, `lastTabs`; 0.4.0+ additions are recorded in `tests/compat/v0400-deltas.json` |
+| STATE/flea/ui.json | JSON, `stateVersion` 4, `menuVersion` 2 and `emptyVersion` 1 (migrates `stateVersion` 3 from 0.3.12 via `src/uimigrate.rs`) | Rust Store persists; GPUI and TUI consume | Fixture pins settings, keys preset, `favourites`, `lastPath`, `lastTabs`; 0.4.0+ additions are recorded in `tests/compat/v0400-deltas.json` |
 | STATE/flea/ui.json.lock | flock, no schema | Rust synchronization | Captured and retained |
 | STATE/flea/ui.json.broken | legacy verbatim backup, no schema | Rust Store writes it as 0.3.12 did: a ui.json that is not a JSON object is copied here, synced, then replaced by the defaults plus the patch | uistate suite and Store tests pin the backup bytes; foreign or newer-version objects are still refused unchanged |
 | CONFIG/flea/view.json | legacy hiddenCols/uiScale JSON | Rust read-only fallback while ui.json is absent | Existing uistate migration suite; GPUI uses Store rather than a second migration |

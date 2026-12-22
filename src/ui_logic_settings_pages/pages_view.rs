@@ -79,6 +79,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "bot",
             is_true(data, &["emptyFolderOmi"]),
         ),
+        check(
+            "emptyFolderRotate",
+            "settings.row.empty_rotate",
+            "bot",
+            is_true(data, &["emptyFolderRotate"]),
+        ),
         Row::group("settings.group.sorting"),
         choice(
             "sort.key",

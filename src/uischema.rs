@@ -27,7 +27,7 @@ pub const DEFAULTS: &str = r#"{
   "highlightHover": false,
   "tabsAsIcons": false,
   "emptyFolderOmi": false,
-  "emptyFolderRotate": true,
+  "emptyFolderRotate": false,
   "wrapAtEnds": false,
   "gridWrapRows": false,
   "escapeUp": false,
@@ -69,6 +69,7 @@ pub const DEFAULTS: &str = r#"{
             "toggleHidden", "toggleLangMarks"] },
   "updates": { "autoCheck": true, "channel": "stable", "channelSetByUser": false },
   "plugins": {},
+  "emptyVersion": 1,
   "menuVersion": 2,
   "stateVersion": 4
 }"#;
@@ -120,6 +121,7 @@ pub enum Rule {
 // The top-level keys that record which of src/uimigrate.rs's one-time changes a file has had.
 pub const STATE_VERSION: &str = "stateVersion";
 pub const MENU_VERSION: &str = "menuVersion";
+pub const EMPTY_VERSION: &str = "emptyVersion";
 
 pub const COLUMN_KEYS: &[&str] = &["name", "mode", "size", "date", "created", "kind"];
 
@@ -292,6 +294,8 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("menu", Rule::Group(MENU)),
     ("updates", Rule::Group(UPDATES)),
     ("plugins", Rule::Plugins),
+    // Not a setting: 0.6.0's empty folder stamp, apart from stateVersion for the reason MENU_VERSION is.
+    (EMPTY_VERSION, Rule::Version),
     // Not a setting: 0.4.1's menu stamp, apart from stateVersion because 0.4.0 refuses a stateVersion above 4.
     (MENU_VERSION, Rule::Version),
     // Not a setting: the stamp that makes each migration once, for the window, the TUI and the CLI alike.

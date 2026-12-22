@@ -1,27 +1,17 @@
 //! Settings > View's two empty folder rows as one window-wide value, and how a hero follows it.
-use super::super::caption::{caseless, tracking_for};
+use super::super::caption::{heading_for, tracking_for};
 use super::super::now_ms;
 use super::EmptyHero;
 use flea::i18n::I18n;
 use flea::jsondoc::Json;
 use flea::ui_logic_status_feedback::empty::PHRASES;
-use gpui::{App, Context, Global, SharedString};
+use gpui::{App, Context, Global, Hsla, SharedString};
 
-/// Show Omi in empty folders and Rotate empty folder messages; each turns off alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Show Omi in empty folders and Rotate empty folder messages; each turns on alone, and both ship off so a fresh pane never wakes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EmptyLook {
     pub omi: bool,
     pub rotate: bool,
-}
-
-/// Empty-folder Omi defaults off to avoid idle wakeups; caption rotation defaults on (bounded to one cycle).
-impl Default for EmptyLook {
-    fn default() -> Self {
-        Self {
-            omi: false,
-            rotate: true,
-        }
-    }
 }
 
 impl Global for EmptyLook {}
@@ -35,11 +25,13 @@ impl EmptyLook {
         }
     }
 
-    /// Absent or unreadable keys leave empty-folder Omi off and caption rotation on.
+    /// Only a stored true turns either on; an absent or unreadable key stays off.
     pub fn read(data: &Json) -> Self {
-        let omi = data.get("emptyFolderOmi").and_then(Json::as_bool) == Some(true);
-        let rotate = data.get("emptyFolderRotate").and_then(Json::as_bool) != Some(false);
-        Self { omi, rotate }
+        let on = |key: &str| data.get(key).and_then(Json::as_bool) == Some(true);
+        Self {
+            omi: on("emptyFolderOmi"),
+            rotate: on("emptyFolderRotate"),
+        }
     }
 
     pub fn current(cx: &App) -> Self {
@@ -59,15 +51,9 @@ impl EmptyHero {
     /// Phrases are translated, raised and tracked once per language (caseless scripts neither), never in render or paint.
     pub fn translated(&mut self, catalog: &I18n) {
         self.shaped = None;
-        let raised = !caseless(catalog.language());
         self.tracking = tracking_for(catalog.language());
         let raise = |key: &str| -> SharedString {
-            let phrase = catalog.tr(key);
-            if raised {
-                phrase.to_uppercase().into()
-            } else {
-                phrase.into()
-            }
+            heading_for(&catalog.tr(key), catalog.language()).into()
         };
         self.rotating = PHRASES.iter().map(|key| raise(key)).collect();
         self.fixed = raise("pane.empty.fixed");
@@ -76,6 +62,20 @@ impl EmptyHero {
 
     pub fn look(&self) -> EmptyLook {
         self.look
+    }
+
+    /// The ink of the mark the pane shows: Omi's accent, or the still spiral's quiet frame.
+    pub(crate) fn mark_ink(&self) -> Option<Hsla> {
+        if self.look.omi {
+            Some(self.omi.ink())
+        } else {
+            self.painted_ink.map(|ink| ink.muted_frame)
+        }
+    }
+
+    /// The still spiral draws whole on its first frame, so only Omi has an entrance to wait for.
+    pub(crate) fn mark_settled(&self) -> bool {
+        !self.look.omi || self.rotation.mark_settled()
     }
 
     /// Unticked messages hold EMPTY FOLDER alone, so every width and every shaped beat reads one phrase.

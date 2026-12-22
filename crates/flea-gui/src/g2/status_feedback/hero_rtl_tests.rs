@@ -16,7 +16,13 @@ fn mirrored_empty_caption_keeps_the_shaped_arabic_line_in_order(cx: &mut TestApp
     )
     .unwrap();
     let catalog = fallback(&root, "ar");
-    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        cx.set_global(super::super::EmptyLook {
+            omi: false,
+            rotate: true,
+        });
+    });
     let handle = cx.add_window(|window, cx| {
         window.set_layout_mirrored(true);
         window.set_rem_size(px(14.));

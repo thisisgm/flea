@@ -148,8 +148,8 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode) -> Div {
     }
 }
 
-// The jobs board's still frame: the dash on the inner turns, units 54 to 114 of the spiral.
-const WAITING_PHASE: f32 = 27.;
+// The jobs board's still frame: the dash on the inner turns, units 46 to 96 of the spiral.
+const WAITING_PHASE: f32 = 23.;
 
 fn spiral(still: Option<f32>, id: u64, mode: Mode, ink: Hsla) -> Glyph {
     Glyph {

@@ -1,4 +1,4 @@
-use super::hero::{EmptyHero, BOARDS};
+use super::hero::{EmptyHero, EmptyLook, BOARDS};
 use super::mark::HERO;
 use super::state_tests::centred;
 use crate::list::Typeface;
@@ -46,7 +46,16 @@ pub(crate) fn focus<V: 'static>(cx: &mut TestAppContext, handle: WindowHandle<V>
     cx.run_until_parked();
 }
 
+/// Rotating captions over the still mark, unless the test chose its own look.
 pub(super) fn open(cx: &mut TestAppContext) -> WindowHandle<EmptyHero> {
+    cx.update(|cx| {
+        if cx.try_global::<EmptyLook>().is_none() {
+            cx.set_global(EmptyLook {
+                omi: false,
+                rotate: true,
+            });
+        }
+    });
     let catalog = english();
     let handle = cx.add_window(|window, cx| {
         window.set_rem_size(px(14.));
@@ -213,7 +222,13 @@ fn caption_observer_uses_the_painted_font_size_and_tracking(cx: &mut TestAppCont
     let root = super::test_root::root();
     let caseless = super::test_root::caseless(&root);
     assert_eq!(caseless.language(), "ja");
-    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        cx.set_global(EmptyLook {
+            omi: false,
+            rotate: true,
+        });
+    });
     let handle = cx.add_window(|window, cx| {
         window.set_rem_size(px(14.));
         let hero = cx.new(|cx| EmptyHero::new(&english(), cx));

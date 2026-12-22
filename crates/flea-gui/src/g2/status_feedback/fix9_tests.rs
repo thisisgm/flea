@@ -119,7 +119,7 @@ fn fix9_flea_mark_arrives_whole_without_the_loading_spinner() {
         f32::NEG_INFINITY,
         f32::NEG_INFINITY,
     ];
-    super::brand::drawn(114., 1., |[x0, y0, x1, y1], coverage| {
+    super::brand::drawn(96., 1., |[x0, y0, x1, y1], coverage| {
         area += (x1 - x0) * (y1 - y0) * coverage;
         bounds = [
             bounds[0].min(x0),
@@ -128,6 +128,7 @@ fn fix9_flea_mark_arrives_whole_without_the_loading_spinner() {
             bounds[3].max(y1),
         ];
     });
-    assert_eq!(bounds, [2., 2., 22., 22.]);
-    assert_eq!(area, 232.);
+    // Nine bands of two units, 49 of whose 81 cells are ink.
+    assert_eq!(bounds, [0., 0., 18., 18.]);
+    assert_eq!(area, 196.);
 }
