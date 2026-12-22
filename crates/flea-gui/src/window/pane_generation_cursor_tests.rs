@@ -1,5 +1,5 @@
 use super::*;
-use crate::input::{Band, Pull};
+use crate::input::{scroll::Grab, Band, Pull};
 use flea::protocol::{Reply, RowFacts};
 use gpui::{point, px, TestAppContext};
 use std::sync::Arc;
@@ -64,7 +64,7 @@ fn active_band(host: &mut PaneHost, saved_cursor: usize, cx: &mut TestAppContext
         basis: None,
         pointer: point(px(30.), px(40.)),
     });
-    host.input.grab = Some(2.);
+    host.input.grab = Some(Grab::new(2., 2., 0.));
     host.input.timer = Some(cx.executor().spawn(std::future::pending::<()>()));
     host.input.stepped_at = Some(cx.executor().now());
     host.input.pulled = Some(Pull {
@@ -162,7 +162,7 @@ fn same_generation_changed_preserves_active_band_and_selection(cx: &mut TestAppC
     assert_eq!(host.pane.cursor, 7);
     assert_eq!(host.selected, [7, 8]);
     assert_eq!(host.input.selection.snapshot.as_deref(), Some(&[7, 8][..]));
-    assert_eq!(host.input.grab, Some(2.));
+    assert_eq!(host.input.grab, Some(Grab::new(2., 2., 0.)));
     assert!(host.input.timer.is_some());
     assert!(host.input.stepped_at.is_some());
     assert!(host.input.pulled.is_some());

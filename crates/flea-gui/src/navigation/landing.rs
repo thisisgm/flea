@@ -1,6 +1,7 @@
 //! What a committed listing owes: the Back landing, the deep target, the anchor and the held sort.
 use super::{
     history::{join, select_match},
+    line::Landing,
     Command, Navigator,
 };
 use crate::{
@@ -105,6 +106,7 @@ impl Navigator {
             .unwrap_or_else(|| restore.entry.index.min(total - 1));
         pane.reveal_cursor();
         pane.requests.initial_first = Some((pane.scroll_y / pane.row_height()).floor() as usize);
+        self.owe_line(pane, restore.entry.line);
     }
 
     fn land_anchor(&mut self, pane: &mut Pane, selected: &mut Vec<usize>) {
@@ -120,9 +122,12 @@ impl Navigator {
             self.lone_mark = selected.first().copied();
         }
         if anchor.landed {
-            self.grid_landing = anchor
-                .grid_offset
-                .map(|offset| (pane.held.listing, pane.cursor, offset));
+            self.grid_landing = anchor.grid_offset.map(|offset| Landing {
+                listing: pane.held.listing,
+                cursor: pane.cursor,
+                offset,
+                whole: false,
+            });
         }
         if let Some(paths) = paths {
             let id = self.next_locate();
@@ -223,11 +228,14 @@ impl Navigator {
 
     // A listing that ended in a refusal owes no landing, and its anchor must not hold the watch forever.
     pub fn after_failure(&mut self, pane: &mut Pane, operation: &str) {
+        // A refused window never brings the row, so a later one must not move the Grid to its line.
+        if operation == "window" && pane.held.row(pane.cursor).is_none() {
+            self.grid_landing = None;
+        }
         if matches!(operation, "locate" | "window" | "backend" | "stale")
             && self.select_locate.is_some()
         {
-            self.pending_select = None;
-            self.select_locate = None;
+            self.drop_select();
         }
         if operation == "sort" {
             self.clear_size_sort();
@@ -267,7 +275,7 @@ impl Navigator {
             self.reload_changed = None;
             // Only a failed Esc relist drops the cursor file; any other ended listing keeps it armed (ui/js/Swap.js failListing).
             if std::mem::take(&mut self.relisting) {
-                self.pending_select = None;
+                self.drop_select();
             }
             self.deletion_anchor = None;
             if self

@@ -46,12 +46,13 @@ impl Navigator {
             .iter()
             .find(|(name, at)| ok && name == &path && *at < pane.held.total);
         let Some((_, at)) = found else {
-            self.pending_select = None;
-            self.select_locate = None;
+            self.drop_select();
             return true;
         };
+        let line = self.climb_line(target);
         pane.cursor = *at;
         pane.reveal_cursor();
+        self.owe_line(pane, line);
         selected.clear();
         selected.push(*at);
         self.landed = Some((pane.held.listing, *at));

@@ -1,5 +1,10 @@
 //! A same-query replacement resolves the source listing's full file identities in the backend.
-use crate::{backend::Failure, navigation::anchor::Anchor, pane::swap::Generation, state::Shell};
+use crate::{
+    backend::Failure,
+    navigation::{anchor::Anchor, line::Landing},
+    pane::swap::Generation,
+    state::Shell,
+};
 use flea::{json, protocol::Reply};
 use gpui::{Context, Window};
 
@@ -134,10 +139,12 @@ impl Shell {
         host.selected.dedup();
         let cursor = json::field_usize(line, "cursor").unwrap_or(kept.anchor.index);
         kept.anchor.land(&mut host.pane, cursor);
-        host.nav.grid_landing = kept
-            .anchor
-            .grid_offset
-            .map(|offset| (host.pane.held.listing, host.pane.cursor, offset));
+        host.nav.grid_landing = kept.anchor.grid_offset.map(|offset| Landing {
+            listing: host.pane.held.listing,
+            cursor: host.pane.cursor,
+            offset,
+            whole: false,
+        });
         if kept.lone && host.selected == [host.pane.cursor] {
             host.input
                 .selection

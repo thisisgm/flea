@@ -74,6 +74,9 @@ impl Shell {
                 host.pane.scroll_extent = Some(extent);
             }
             host.pane.set_height(height);
+            if view == self.view {
+                host.settle_line(view);
+            }
             if matches!(view, View::List | View::Dual) {
                 let metrics = host.list.borrow().file_metrics();
                 let bounds = viewport.map_or_else(

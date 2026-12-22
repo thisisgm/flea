@@ -22,6 +22,7 @@ impl PaneHost {
 
     pub(crate) fn prepare_grid_anchor(&mut self) {
         self.nav.viewport = self.grid_anchor_viewport();
+        self.nav.line = self.cursor_line();
     }
 
     /// A settings relist (hidden files, sort, grouping) holds the Grid cursor tile's viewport row, as a reload does.
@@ -45,9 +46,10 @@ impl PaneHost {
     }
 
     pub(super) fn restore_grid_anchor(&mut self) {
-        let Some((listing, cursor, offset)) = self.nav.grid_landing else {
+        let Some(landing) = self.nav.grid_landing else {
             return;
         };
+        let (listing, cursor) = (landing.listing, landing.cursor);
         if listing != self.pane.held.listing || cursor != self.pane.cursor {
             self.nav.grid_landing = None;
             return;
@@ -65,6 +67,7 @@ impl PaneHost {
             .map_or(Shown::All(self.pane.held.total), Shown::Only);
         let layout = grid.view.layout(shown);
         let view = shown.view_of(cursor).unwrap_or(0);
+        let offset = landing.offset_in(layout.height, layout.cell_height);
         grid.view.scroll = layout.clamp(layout.row_top(view / layout.columns) - offset);
         grid.view.glide = None;
         grid.view.landing_wait = false;

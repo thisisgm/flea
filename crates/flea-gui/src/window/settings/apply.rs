@@ -331,28 +331,33 @@ impl Shell {
         configure_pane(host, &self.launch.settings.data, self.settings_typeface(cx));
     }
 
+    /// The view a newly listed folder asks for, none once it has or while Dual is drawn or staged.
+    pub(crate) fn arriving_view(&self) -> Option<View> {
+        let data = &self.launch.settings.data;
+        let host = self.panes[self.focus_side].as_ref()?;
+        if self.view == View::Dual
+            || host.staged_view() == Some(View::Dual)
+            || self.settings.listed_paths[self.focus_side] == host.path
+            || !pages::is_true(data, &["rememberViewPerFolder"])
+        {
+            return None;
+        }
+        let fallback = view_name(view_kind(pages::word(data, &["view"], "list")));
+        let folders = host.nav.folders.borrow();
+        Some(view_kind(folders.view_for(&host.path, fallback)))
+    }
+
     pub(crate) fn settings_folder_arrived(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let next = self.arriving_view();
         if self.view == View::Dual {
             return;
         }
         let Some(host) = &self.panes[self.focus_side] else {
             return;
         };
-        if self.settings.listed_paths[self.focus_side] == host.path {
-            return;
-        }
-        self.settings.listed_paths[self.focus_side] = host.path.clone();
-        if !pages::is_true(&self.launch.settings.data, &["rememberViewPerFolder"]) {
-            return;
-        }
-        let fallback = view_name(view_kind(pages::word(
-            &self.launch.settings.data,
-            &["view"],
-            "list",
-        )));
-        let next = view_kind(host.nav.folders.borrow().view_for(&host.path, fallback));
-        // The full view change, so Grid parks, List outlines and input resets as a chosen view does.
-        if next != self.view {
+        self.settings.listed_paths[self.focus_side].clone_from(&host.path);
+        // The full view change, as a chosen view's; a folder's own Grid also ends an exit the last folder staged.
+        if let Some(next) = next.filter(|next| host.staged_view().is_some() || *next != self.view) {
             self.set_view(next, window, cx);
         }
     }

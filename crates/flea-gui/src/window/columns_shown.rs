@@ -1,7 +1,11 @@
 //! The Columns search strip height and the view a frame draws while an entry into Columns waits for its columns.
-use crate::{state::Shell, window::startup::View};
+use crate::{
+    columns::geometry::Slot,
+    state::Shell,
+    window::{pane::PaneHost, startup::View},
+};
 
-impl crate::window::pane::PaneHost {
+impl PaneHost {
     /// An entry into Columns held on the List keeps the List's rows height, so its asks and the held rows share one window size.
     pub(crate) fn landing_height(&self, view: View, list: f32, full: f32) -> f32 {
         if view == View::Columns
@@ -13,6 +17,23 @@ impl crate::window::pane::PaneHost {
             list
         } else {
             full
+        }
+    }
+
+    /// Where the list drawn now stands on screen, a wheel glide on its way to the pane's scroll included.
+    pub(crate) fn painted_y(&self) -> f32 {
+        let scroll = self.pane.scroll_y;
+        let input = match &self.columns {
+            Some(columns) if self.drawn_view == Some(View::Columns) => {
+                &columns.scroll[Slot::Active.index()].input
+            }
+            _ => &self.input,
+        };
+        // Any other write ends the motion, so what is left of it says nothing about this scroll.
+        if input.wrote == Some(scroll) {
+            input.drawn(scroll)
+        } else {
+            scroll
         }
     }
 }

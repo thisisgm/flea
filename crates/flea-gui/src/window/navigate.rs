@@ -81,11 +81,11 @@ impl Shell {
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return Ok(false);
         };
+        host.prepare_grid_anchor();
         if host.stopped {
             return self.respawn_pane_backend(side, step, window, cx);
         }
         let failure = self.locale.catalog.tr("navigation.save_failed");
-        host.prepare_grid_anchor();
         let (nav, pane, selected) = (&mut host.nav, &mut host.pane, &mut host.selected);
         let result = match step {
             Step::Open(path) => nav.open(pane, &path),
@@ -167,6 +167,10 @@ impl Shell {
         let landed = host.nav.landed;
         host.nav
             .after_reply(&mut host.pane, before, &mut host.selected);
+        self.land_line(side, window);
+        let Some(host) = self.panes[side].as_mut() else {
+            return;
+        };
         let sorted = host.nav.committed_sort.take();
         // Nav.js applyPendingSelect only(index, true): the landed row is a lone mark, so v keeps it and a move carries it.
         if let Some((listing, row)) = host.nav.landed.filter(|now| landed != Some(*now))
@@ -287,6 +291,10 @@ impl Shell {
         host.input.cancel(&mut host.selected, &mut host.pane.cursor);
         host.input.press = None;
         host.input.pulled = None;
+        // Each Columns track holds its own thumb; a Grid's is the pane input's, cancelled above.
+        for track in host.columns.iter_mut().flat_map(|c| &mut c.scroll) {
+            track.input.grab = None;
+        }
         self.hold_pointer(side, false, window, cx);
         cx.notify();
     }

@@ -93,7 +93,7 @@ impl crate::state::Shell {
             }
         }
         for (slot, y) in writes.into_iter().flatten() {
-            super::scroll_input::write(host, slot, y)
+            super::scroll_input::write(host, slot, y);
         }
         if released {
             self.hold_pointer(side, false, window, cx)

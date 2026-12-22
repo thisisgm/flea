@@ -3,11 +3,15 @@
 // Bounds a policy bug, not normal use, the same reason the folder maps carry a cap.
 pub const MAX: usize = 500;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
     pub path: String,
     pub name: String,
     pub index: usize,
+    /// How far below the viewport's top the row stood, in pixels; None lands by the ordinary reveal.
+    pub line: Option<f32>,
+    /// The folder was left again since, so Up no longer reads this visit; Back and Forward still return to it.
+    pub stale: bool,
 }
 
 impl Entry {
@@ -16,6 +20,8 @@ impl Entry {
             path: path.into(),
             name: name.into(),
             index,
+            line: None,
+            stale: false,
         }
     }
 }
@@ -27,7 +33,7 @@ pub enum Stack {
 }
 
 // The landing a Back or Forward owes its listing, and the stack it pushed the drawn place onto.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Restore {
     pub entry: Entry,
     pub pushed_onto: Stack,
@@ -55,6 +61,13 @@ impl History {
         stack.push(entry);
         if stack.len() > MAX {
             stack.remove(0);
+        }
+    }
+
+    // Back and Forward trade entries, so stack order cannot tell a folder's latest visit; each new one marks the rest.
+    pub(super) fn leave(&mut self, folder: &str) {
+        for entry in self.back.iter_mut().chain(&mut self.forward) {
+            entry.stale |= trim_slash(&entry.path) == trim_slash(folder);
         }
     }
 

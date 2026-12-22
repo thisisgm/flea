@@ -4,6 +4,7 @@ pub mod folder_state;
 mod fresh;
 pub mod history;
 mod landing;
+pub(crate) mod line;
 mod orders;
 mod paths;
 mod retry;
@@ -99,7 +100,12 @@ pub struct Navigator {
     reread_after_paths: Option<Anchor>,
     pub(crate) deletion_anchor: Option<Anchor>,
     pub(crate) viewport: Option<anchor::Viewport>,
-    pub(crate) grid_landing: Option<(usize, usize, f32)>,
+    pub(crate) grid_landing: Option<line::Landing>,
+    /// The cursor row's line as the step under way found it.
+    pub(crate) line: Option<f32>,
+    climb: Option<line::Climb>,
+    /// The row a return landed on, owed its line until the view it returns to is drawn.
+    pub(crate) landing: Option<line::Landing>,
     pub preference: Option<Preference>,
     pub watch: Watch,
     pub gate: Gate,
@@ -343,6 +349,7 @@ impl Navigator {
         self.select_locate = None;
         self.relisting = relisting;
         self.restore = restore;
+        self.retire_climb(path);
         self.pending_sort = None;
         let mut listing = self.listing(pane, path, want_changed);
         listing.request = (path == "/").then_some(pane.list_requests);

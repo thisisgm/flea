@@ -136,6 +136,10 @@ impl PaneHost {
             request: owned,
         };
         self.input.jump = Some(target);
+        // Only the scrollbar jumps without a cursor.
+        if cursor.is_none() {
+            self.nav.user_scrolled();
+        }
         if pane.requests.outstanding.is_some() || pane.requests.retired_full(pane.held.listing) {
             return true;
         }
