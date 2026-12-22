@@ -162373,6 +162373,33 @@
       "surface": "gui"
     },
     {
+      "excerpt": "\"distinct PNG inputs must produce distinct thumbnail images\"",
+      "line": 167,
+      "literal": "distinct PNG inputs must produce distinct thumbnail images",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/output_tests/combine_preview.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"first reordered slot must carry sunset.jpg's image\"",
+      "line": 186,
+      "literal": "first reordered slot must carry sunset.jpg's image",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/output_tests/combine_preview.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"second reordered slot must carry photo.png's image\"",
+      "line": 190,
+      "literal": "second reordered slot must carry photo.png's image",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/output_tests/combine_preview.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "eprintln!(\"flea: could not read {}: {error}\", file.display());",
       "line": 26,
       "literal": "flea: could not read {}: {error}",
@@ -289618,8 +289645,8 @@
     "crates/flea-gui/src/window/outline.rs": "f828feb35f479e79e93f3d588a97e6714fecd878a86050d1819b5c502813025e",
     "crates/flea-gui/src/window/output.rs": "544c7e2f72c6e51b59ca049011fa748676d13a0c805960d5b47e6eea0a454b7d",
     "crates/flea-gui/src/window/output_effects.rs": "22a675fe95d07a0a1194e5852943c897ca9647692073d003756ab4f0e78107ff",
-    "crates/flea-gui/src/window/output_tests/combine_preview.rs": "d3d4732971ce64e0af6bd4c6ff0b72605f22b5ee897dfb12cfaecaf09e6c590c",
-    "crates/flea-gui/src/window/output_thumbnails.rs": "b4815f22cd5afa9ab3d674f82bc8c0cb3d00722f94b36fe2bd29f7439631f5fa",
+    "crates/flea-gui/src/window/output_tests/combine_preview.rs": "8d2fc8bef15c6cd77ab7bf6aee6a31943a50b0283044015dee23eb876a6b4cbc",
+    "crates/flea-gui/src/window/output_thumbnails.rs": "a103f55cf959c512d5a4307efcf88d62f963258df17397abaf71bcfb7380a980",
     "crates/flea-gui/src/window/overlay.rs": "0e65a990fdb729f335c9d156b4c28c80d7c5c12cda2b913ac3b2e8356be00ce8",
     "crates/flea-gui/src/window/pane.rs": "f29f68bddbbdac36b6a32f79a972da70dff22600be1eb70caa5b9eeaf66480f2",
     "crates/flea-gui/src/window/pane_marks.rs": "5b3b538e849f8281a73d07f85fff9292b2f29ef1ab21e9916ff8490a1e3885dd",
@@ -291636,8 +291663,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "1fc57d10ea4f0eb0e3dffd3af55de2e9531f5dcc",
-  "source_sha": "1fc57d10ea4f0eb0e3dffd3af55de2e9531f5dcc",
+  "source_ref_sha": "4ee958a236d441141727174bd42a8835a3b46f94",
+  "source_sha": "4ee958a236d441141727174bd42a8835a3b46f94",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1370,
@@ -291651,7 +291678,7 @@
     },
     "gui": {
       "keys_with_occurrences": 754,
-      "missing_literal_candidates": 2538,
+      "missing_literal_candidates": 2541,
       "source_files": 1495
     },
     "qml-reference": {

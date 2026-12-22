@@ -15,7 +15,7 @@ pub(super) struct Matches {
     generation: u64,
     window: Weak<crate::list::pane::Held>,
     path: String,
-    indices: Vec<Option<usize>>,
+    indices: Vec<(String, Option<usize>)>,
 }
 
 impl Shell {
@@ -37,9 +37,16 @@ impl Shell {
         };
         let matches = &mut self.output.matched_thumbnails;
         let window = Rc::downgrade(&host.pane.held);
+        let order_matches = matches.indices.len() == selection.files.len()
+            && matches
+                .indices
+                .iter()
+                .zip(&selection.files)
+                .all(|((cached, _), source)| cached == &source.path);
         if matches.generation != generation
             || !matches.window.ptr_eq(&window)
             || matches.path != host.path
+            || !order_matches
         {
             let parent = Path::new(&host.path);
             let names: foldhash::HashMap<_, _> = host
@@ -55,10 +62,11 @@ impl Shell {
                 .iter()
                 .map(|source| {
                     let path = Path::new(&source.path);
-                    if path.parent()? != parent {
-                        return None;
-                    }
-                    names.get(path.file_name()?.to_str()?).copied()
+                    let index = (path.parent() == Some(parent))
+                        .then(|| path.file_name()?.to_str())
+                        .flatten()
+                        .and_then(|name| names.get(name).copied());
+                    (source.path.clone(), index)
                 })
                 .collect();
             matches.window = window;
@@ -70,7 +78,7 @@ impl Shell {
             .files
             .iter()
             .zip(&matches.indices)
-            .map(|(source, index)| {
+            .map(|(source, (_, index))| {
                 let index = (*index)?;
                 let row = &host.pane.held.rows[index];
                 let picture = list.pictures.lend(host.pane.held.index_at(index), row)?;
