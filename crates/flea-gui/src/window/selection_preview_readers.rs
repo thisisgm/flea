@@ -283,6 +283,10 @@ fn picture_rect(
         _ => None,
     };
     let image = player.or(frame.image.as_ref())?;
+    if frame.kind == Kind::Video {
+        let slot = bounds.inset(gpui::px(1.));
+        return Some(crate::g2::media_preview::view::placed(image, slot, device));
+    }
     let size = image.size(0);
     let (room_w, room_h) = (
         (f32::from(bounds.size.width) - 2.).max(1.),

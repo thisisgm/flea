@@ -42,7 +42,16 @@ impl PreviewState<'_> {
                         .and_then(|shown| shown.images.first().map(|(image, _)| image)),
                     _ => None,
                 };
-                return answer("look", doc.kind(), dimensions(image), None, scale, 0);
+                let target = match &doc.view {
+                    Document::Pdf(pdf) => {
+                        crate::preview_quality::pdf_target(&pdf.read(self.cx).surface)
+                    }
+                    Document::Media(media) => {
+                        crate::preview_quality::media_target(media.player.read(self.cx))
+                    }
+                    _ => None,
+                };
+                return answer("look", doc.kind(), dimensions(image), target, scale, 0);
             }
             if look.subject().is_some_and(|subject| {
                 matches!(
@@ -101,11 +110,19 @@ impl PreviewState<'_> {
             _ => frame.image.as_ref(),
         };
         let request = frame.quality.requested.as_ref();
+        let target = match &frame.mounted {
+            Mounted::Pdf(pdf) => crate::preview_quality::pdf_target(&pdf.read(self.cx).surface),
+            // The poster stands in until the player's own first frame.
+            Mounted::Media(Some(player)) if player.read(self.cx).frame.is_some() => {
+                crate::preview_quality::media_target(player.read(self.cx))
+            }
+            _ => request.map(|request| (request.size, frame.quality.ready)),
+        };
         answer(
             "column",
             frame.kind.name(),
             dimensions(image),
-            request.map(|request| (request.size, frame.quality.ready)),
+            target,
             scale,
             request.map_or(0, |request| {
                 crate::preview_quality::reuse::decodes(&request.path)

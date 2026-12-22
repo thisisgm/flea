@@ -108,7 +108,7 @@ pub struct QuickLook {
     pub(crate) i18n: Arc<I18n>,
     pub(crate) look: Option<Look>,
     scale: super::type_scale::TypeScale,
-    device_scale: f64,
+    pub(crate) device_scale: f64,
     pub(crate) subject: Option<Subject>,
     chrome_generation: u64,
     svg: Option<SvgPicture>,
