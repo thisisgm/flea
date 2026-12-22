@@ -13,7 +13,8 @@ pub fn cell_text(column: Column, held: &Held, index: usize, view: &ListView) -> 
     }
     let facts = held.row(index)?;
     // Before the catalog words a date and a link's size word print nothing, so a fit there has nothing to measure.
-    let worded = column == Column::Date || (column == Column::Size && is_symlink(facts.mode));
+    let worded = matches!(column, Column::Date | Column::Created)
+        || (column == Column::Size && is_symlink(facts.mode));
     if worded && !view.words.ready {
         return None;
     }
@@ -28,6 +29,10 @@ pub fn cell_text(column: Column, held: &Held, index: usize, view: &ListView) -> 
             format::size_text(facts, walked, &view.words)
         }
         Column::Date => view.date_stamp(facts).map_or_else(
+            || "--".into(),
+            |stamp| format::date_text(stamp, &view.words),
+        ),
+        Column::Created => facts.birth.map_or_else(
             || "--".into(),
             |stamp| format::date_text(stamp, &view.words),
         ),

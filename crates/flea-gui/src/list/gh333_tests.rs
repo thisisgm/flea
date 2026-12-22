@@ -71,7 +71,7 @@ fn check(shell: &Entity<Shell>, vcx: &mut VisualTestContext, width: f32, face: &
     );
     assert_eq!(
         d.stored,
-        [Some(480), Some(480), Some(480), Some(295)],
+        [Some(480), Some(480), Some(480), None, Some(295)],
         "{at}: a resize rewrote the stored widths"
     );
     assert_eq!(d.sent, 0, "{at}: a resize wrote preferences");
@@ -141,7 +141,7 @@ fn check(shell: &Entity<Shell>, vcx: &mut VisualTestContext, width: f32, face: &
     for index in ["0", "1", "10"] {
         assert_eq!(
             ask(shell, vcx, "rowCellOverflow", &[index]),
-            "0|0|0|0",
+            "0|0|0|0|0",
             "{at}: row {index} overflows"
         );
         assert!(
@@ -215,7 +215,7 @@ fn gh333_reported_widths_on_the_mounted_list_shrink_drop_restore_and_never_rewri
         let back = check(&shell, vcx, 3200., face);
         assert_eq!(
             back.cells.map(|cell| cell.map(|(_, w)| w)),
-            [None, Some(480.), Some(480.), Some(295.)],
+            [None, Some(480.), Some(480.), None, Some(295.)],
             "{face}: a wide window did not get every stored width back"
         );
         assert_eq!(bytes(&file), settled, "{face}: resizing changed ui.json");

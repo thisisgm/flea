@@ -36,6 +36,7 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Name",
             "Size",
             "Modified",
+            "Created",
             "Kind",
             "Folders first",
             "[on]",

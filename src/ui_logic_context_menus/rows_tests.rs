@@ -527,7 +527,7 @@ fn clamp_flyouts_and_steps() {
             .map(|r| r.action.to_string())
             .collect::<Vec<_>>()
             .join(","),
-        "col:mode,col:size,col:date,col:kind,toggleHidden".into(),
+        "col:mode,col:size,col:date,col:created,col:kind,toggleHidden".into(),
     );
     check(
         "cold header uses its hidden-column state",
@@ -544,7 +544,7 @@ fn clamp_flyouts_and_steps() {
             .map(|r| r.id.to_string())
             .collect::<Vec<_>>()
             .join(","),
-        "name,size,mtime,kind".into(),
+        "name,size,mtime,btime,kind".into(),
     );
     check(
         "Sort By checks the order in effect and no other",
@@ -552,7 +552,7 @@ fn clamp_flyouts_and_steps() {
             .iter()
             .map(|r| r.check == Some(true))
             .collect::<Vec<_>>(),
-        vec![false, true, false, false],
+        vec![false, true, false, false, false],
     );
     let hidden_rows = listing_entries(&st(|p| p.clipboard_available = true));
     check(

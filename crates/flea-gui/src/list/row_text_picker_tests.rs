@@ -17,11 +17,11 @@ fn picker_prepares_localized_day_or_full_stamp() {
     let facts = fixture("uniform").swap_remove(0);
     let stamp = format::date_text(facts.mtime, &view.words);
     let layout = Layout {
-        cells: [Some(Cell::default()); 4],
+        cells: [Some(Cell::default()); 5],
         ..Layout::default()
     };
     let shaping = Shaping {
-        cells: [20; 4],
+        cells: [20; 5],
         ..Shaping::default()
     };
     let blank = Arc::new(LineLayout::default());

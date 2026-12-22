@@ -239,14 +239,14 @@ fn sol_recent_tabs_remainder_sort_keeps_root_memory_and_existing_global_fallback
         let (shell, cx) = setup(cx, "/files", 2, remember);
         let before = shell.read_with(cx, |shell, _| shell.launch.settings.data.clone());
         recent(&shell, cx);
-        for (keys, mark) in [("s", "kind:asc"), ("shift-s", "kind:desc")] {
+        for (keys, mark) in [("s", "btime:desc"), ("shift-s", "btime:asc")] {
             cx.simulate_keystrokes(keys);
             assert_eq!(read(&shell, cx, "sortMark"), mark);
             assert!(sent().iter().any(|line| {
                 let command = flea::jsondoc::parse(line).unwrap();
                 command.get("c").and_then(Json::as_str) == Some("sort")
-                    && command.get("by").and_then(Json::as_str) == Some("kind")
-                    && command.get("desc").and_then(Json::as_bool) == Some(keys == "shift-s")
+                    && command.get("by").and_then(Json::as_str) == Some("btime")
+                    && command.get("desc").and_then(Json::as_bool) == Some(keys == "s")
             }));
             pair(&shell, cx, "/", true);
         }
@@ -314,7 +314,7 @@ fn sol_recent_tabs_remainder_late_recent_sort_keeps_root_memory_and_existing_fal
         });
         recent(&shell, cx);
         cx.simulate_keystrokes("s");
-        assert_eq!(read(&shell, cx, "sortMark"), "kind:asc");
+        assert_eq!(read(&shell, cx, "sortMark"), "btime:desc");
         click(&shell, cx, Hit::New);
         assert_eq!(read(&shell, cx, "tabCount"), "3");
         assert_eq!(read(&shell, cx, "recentMode"), "");
@@ -322,10 +322,10 @@ fn sol_recent_tabs_remainder_late_recent_sort_keeps_root_memory_and_existing_fal
         pair(&shell, cx, "/", true);
         pair(&shell, cx, "/", false);
         // With memory on the late Recent sort writes nothing; with it off only the global fallback.
-        let (global_key, writes, mark) = if remember {
-            ("name", 0, "size:desc")
+        let (global_key, global_desc, writes, mark) = if remember {
+            ("name", false, 0, "size:desc")
         } else {
-            ("kind", 1, "name:asc")
+            ("created", true, 1, "name:asc")
         };
         shell.read_with(cx, |shell, _| {
             let host = shell.panes[0].as_ref().unwrap();
@@ -336,7 +336,10 @@ fn sol_recent_tabs_remainder_late_recent_sort_keeps_root_memory_and_existing_fal
             assert_eq!(host.nav.folders.borrow().get("/").unwrap().key, "size");
             let global = shell.launch.settings.data.get("sort").unwrap();
             assert_eq!(global.get("key").and_then(Json::as_str), Some(global_key));
-            assert_eq!(global.get("reverse").and_then(Json::as_bool), Some(false));
+            assert_eq!(
+                global.get("reverse").and_then(Json::as_bool),
+                Some(global_desc)
+            );
             assert_eq!(host.nav.writer.borrow().sort_writes(), writes);
             assert_eq!(host.pane.held.rows[0].name, "A");
         });

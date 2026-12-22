@@ -193,15 +193,15 @@ pub(super) fn ask(
 pub(super) struct Drawn {
     pub(super) header_names: String,
     pub(super) row_names: String,
-    pub(super) cells: [Option<(f32, f32)>; 4],
+    pub(super) cells: [Option<(f32, f32)>; 5],
     pub(super) name: (f32, f32),
     pub(super) name_min: f32,
-    pub(super) least: [f32; 4],
+    pub(super) least: [f32; 5],
     pub(super) base: f32,
     pub(super) gap: f32,
     pub(super) row: f32,
     pub(super) base_size: f32,
-    pub(super) stored: [Option<u32>; 4],
+    pub(super) stored: [Option<u32>; 5],
     pub(super) sent: usize,
 }
 

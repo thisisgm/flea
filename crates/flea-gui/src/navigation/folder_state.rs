@@ -6,7 +6,7 @@ mod writer;
 pub use writer::Writer;
 
 pub const MAX: usize = 500;
-pub const ORDERS: [&str; 4] = ["name", "size", "mtime", "kind"];
+pub const ORDERS: [&str; 5] = ["name", "size", "mtime", "btime", "kind"];
 pub const VIEWS: [&str; 3] = ["list", "columns", "grid"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,17 +24,21 @@ impl Default for Order {
     }
 }
 
-// Settings stores Modified as "date" while the backend spells it "mtime".
+// Settings stores Modified as "date" and Created as "created" while the backend spells them "mtime" and "btime".
 pub fn live_key(key: &str) -> Option<&'static str> {
-    let key = if key == "date" { "mtime" } else { key };
+    let key = match key {
+        "date" => "mtime",
+        "created" => "btime",
+        other => other,
+    };
     ORDERS.iter().copied().find(|order| *order == key)
 }
 
 pub fn stored_key(key: &str) -> &str {
-    if key == "mtime" {
-        "date"
-    } else {
-        key
+    match key {
+        "mtime" => "date",
+        "btime" => "created",
+        other => other,
     }
 }
 

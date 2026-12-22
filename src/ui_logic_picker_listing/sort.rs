@@ -2,7 +2,7 @@
 pub const PICKER_ORDERS: [&str; 3] = ["name", "size", "mtime"];
 
 pub fn default_desc(key: &str) -> bool {
-    matches!(key, "size" | "mtime" | "date")
+    matches!(key, "size" | "mtime" | "date" | "btime" | "created")
 }
 
 // A click on the active column reverses its order.

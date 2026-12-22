@@ -34,6 +34,7 @@ impl Shell {
             switched
                 .with(Column::Mode, false)
                 .with(Column::Date, false)
+                .with(Column::Created, false)
                 .with(Column::Kind, false)
                 .with(Column::Size, true)
         } else {

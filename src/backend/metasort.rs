@@ -1,10 +1,10 @@
-// The two orders the metadata pass makes possible, size and date; see AGENTS.md "Two-phase listing".
+// The three orders the metadata pass makes possible, size, date and birth time; see AGENTS.md "Two-phase listing".
 use crate::backend::dirsize::{
     sort_walk_known, walked_bytes, Known, SortSize, SortSizes, SORT_BUDGET_MS,
 };
 use crate::backend::extclass::classify;
 use crate::backend::listing::{Listing, Span};
-use crate::backend::meta::{stat_all, Stat};
+use crate::backend::meta::{stat_all, stat_all_btime, Stat};
 use crate::backend::sort::{name_order, SortBy};
 use std::cmp::Ordering;
 use std::path::Path;
@@ -48,7 +48,13 @@ fn sort_by_stat_as(
     hidden_last: bool,
     known: &Known,
 ) -> (f64, f64, SortSizes) {
-    let (stats, mut pass_ms) = stat_all(base, l);
+    let (stats, born, mut pass_ms) = if matches!(by, SortBy::Btime) {
+        let (born, pass_ms) = stat_all_btime(base, l);
+        (Vec::new(), born, pass_ms)
+    } else {
+        let (stats, pass_ms) = stat_all(base, l);
+        (stats, Vec::new(), pass_ms)
+    };
     let walked = match by {
         SortBy::Size => {
             let t = Instant::now();
@@ -85,8 +91,8 @@ fn sort_by_stat_as(
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,
             // desc is the exact reverse of asc inside each group, tie-break included, as name's is.
-            _ if desc => key_order(l, &stats, &walked, by, b, a),
-            _ => key_order(l, &stats, &walked, by, a, b),
+            _ if desc => key_order(l, &stats, &born, &walked, by, b, a),
+            _ => key_order(l, &stats, &born, &walked, by, a, b),
         }
     });
     let seed: SortSizes = match by {
@@ -102,6 +108,7 @@ fn sort_by_stat_as(
 fn key_order(
     l: &Listing,
     stats: &[Stat],
+    born: &[Option<(i64, u32)>],
     walked: &[Option<SortSize>],
     by: SortBy,
     a: usize,
@@ -112,6 +119,7 @@ fn key_order(
         SortBy::Size if l.is_dir(a) => walked_bytes(walked, a).cmp(&walked_bytes(walked, b)),
         SortBy::Size => stats[a].size.cmp(&stats[b].size),
         SortBy::Mtime => stats[a].mtime.cmp(&stats[b].mtime),
+        SortBy::Btime => born[a].cmp(&born[b]),
         // sort_listing routes name to sort_by_name, so this arm never runs; Equal would still be name order.
         SortBy::Name => Ordering::Equal,
     };

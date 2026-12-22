@@ -152,7 +152,7 @@ impl Title {
 struct Titles {
     key: TitleKey,
     name: Title,
-    columns: [Title; 4],
+    columns: [Title; 5],
 }
 
 /// What the last header frame drew, read by IPC and tests.
@@ -277,7 +277,7 @@ impl ListState {
         if self.view.dual
             || self.view.searching
             || !self.view.switched.on(column)
-            || (self.view.recent && matches!(column, Column::Mode | Column::Kind))
+            || (self.view.recent && matches!(column, Column::Mode | Column::Created | Column::Kind))
         {
             return None;
         }
@@ -298,9 +298,12 @@ impl ListState {
     }
 }
 
-/// Size, Modified and Kind set their titles on the cell's right edge, the others on its left.
+/// Size, Modified, Created and Kind set their titles on the cell's right edge, the others on its left.
 pub fn right_aligned(column: Option<Column>) -> bool {
-    matches!(column, Some(Column::Size | Column::Date | Column::Kind))
+    matches!(
+        column,
+        Some(Column::Size | Column::Date | Column::Created | Column::Kind)
+    )
 }
 
 fn title_run(len: usize, font: &Font) -> TextRun {
@@ -320,6 +323,7 @@ fn sort_key(column: Option<Column>) -> Option<&'static str> {
         None => Some("name"),
         Some(Column::Size) => Some("size"),
         Some(Column::Date) => Some("mtime"),
+        Some(Column::Created) => Some("btime"),
         Some(Column::Kind) => Some("kind"),
         Some(Column::Mode) => None,
     }

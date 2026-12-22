@@ -417,9 +417,12 @@ requests only windows needed for the displayed matches and refills its viewport 
 `{"c":"sort","by":"<string>","desc":<bool>,"foldersFirst":<bool>,"groupByKind":<bool>,"hiddenLast":<bool>}`
 
 Example: `{"c":"sort","by":"size","desc":true}`
-The TUI retains creation-time, extension and random orders for the running session
-and navigation, without writing them into the shared four-sort settings schema.
-Re-sorts the current listing by `by` and answers a `listed` line. The orders are:
+The GUI persists `"name"`, `"size"`, `"date"` (`mtime`), `"created"` (`btime`), and `"kind"` in
+the shared settings schema (`sort` and `folderSorts`). The TUI retains `"btime"`, `"extension"`,
+and `"random"` for the running session without overwriting the shared sort preference.
+Re-sorts the current listing by `by` and answers a `listed` line. `"date"` aliases `"mtime"`,
+and `"created"` aliases `"btime"`; `peek` accepts `"btime"` and refuses both
+aliases. The orders are:
 
 - `"btime"` requests optional Linux `statx(STATX_BTIME)` for each entry without
   following symlinks. The returned mask must include `STATX_BTIME`. Unsupported,
@@ -434,8 +437,8 @@ Re-sorts the current listing by `by` and answers a `listed` line. The orders are
   `read:0.0`. Existing anchors and listing-generation replacement still apply.
 
 - `"name"` works on phase-1 data alone: `read` is `0.0` and `sort` is the sort.
-- `"size"` and `"mtime"` pay the metadata pass first, one `lstat` per row of the whole
-  listing split across the cores, then sort. A size sort reuses fresh watched sizes and worker
+- `"size"`, `"mtime"` and `"btime"` pay the metadata pass first, one no-follow stat per row of the
+  whole listing split across the cores, then sort. A size sort reuses fresh watched sizes and worker
   floors from the current listing. Optional `"settle":true` lets a silent size correction also
   reuse complete worker answers that could not be watched. These answers remain unwatched.
   Explicit user sorts omit `settle`. Workers pull the remaining folders
@@ -2345,8 +2348,8 @@ Example: `{"t":"listed","n":100000,"read":26.400,"sort":2.500,"v":56,"w":true,"p
 `n` is the row count. `read` and `sort` are milliseconds, formatted to three decimal
 places (`{:.3}`). Sent after a successful `list` and after a successful `sort`. `read` is
 the scan plus any requested metadata pass after `list`, the metadata pass after a
-`sort` by `size` or `mtime` (including its `date` alias), and `0.0` after a `sort` by
-`name` or `kind`, which needs no metadata pass.
+`sort` by `size`, `mtime` or `btime` (including the `date` and `created` aliases), and `0.0` after a `sort` by
+`name`, `kind`, `extension` or `random`, which needs no metadata pass.
 
 `v` is the listing directory's own filesystem id, sent once here rather than on every row because
 every file in the directory shares it. A client compares it against the `v` of the directory row
@@ -2386,10 +2389,10 @@ a creation-time fact report null. TUI Creation
 detail displays a localized date or the localized unavailable value. Properties'
 single-item `menuaction` payload carries the same optional value as `birth`.
 
-`{"t":"rows","start":<uint>,"rows":[{"n":<string>,"d":<bool>,"s":<uint>,"m":<int>,"p":<uint>,"i":<string>,"t":<bool>,"k":<uint>[,"l":<string>][,"v":<uint>][,"tg":[<string>,...]][,"a":true][,"x":false]},...],"kinds":[<string>,...],"ms":<float>,"listing":<uint>}`
+`{"t":"rows","start":<uint>,"rows":[{"n":<string>,"d":<bool>,"s":<uint>,"m":<int>,"b":<int|null>,"p":<uint>,"i":<string>,"t":<bool>,"k":<uint>[,"l":<string>][,"v":<uint>][,"tg":[<string>,...]][,"a":true][,"x":false]},...],"kinds":[<string>,...],"ms":<float>,"listing":<uint>}`
 
 Example:
-`{"t":"rows","start":0,"rows":[{"n":"say \"hi\".txt","d":false,"s":12,"m":1787790423,"p":33188,"i":"text-x-generic","t":false,"k":0},{"n":"photos","d":true,"s":4096,"m":1787790424,"p":16877,"i":"folder","t":false,"k":1,"v":56}],"kinds":["Plain text document","Folder"],"ms":1.250,"listing":1}`
+`{"t":"rows","start":0,"rows":[{"n":"say \"hi\".txt","d":false,"s":12,"m":1787790423,"b":1787790401,"p":33188,"i":"text-x-generic","t":false,"k":0},{"n":"photos","d":true,"s":4096,"m":1787790424,"b":null,"p":16877,"i":"folder","t":false,"k":1,"v":56}],"kinds":["Plain text document","Folder"],"ms":1.250,"listing":1}`
 
 `start` echoes the requested start, clamped to the listing's length: a `window`
 whose `start` lands past the end of the listing answers with `start` equal to the
@@ -3388,7 +3391,7 @@ plus `hidden` plus `hiddenLast` plus `first` can, which is all the correlation a
 so no request id has to be threaded through. A client that ignores the fields reads the line exactly
 as it did before. A `peeked` line echoes `by` and `desc` only when its request carried `by`, so a column re-asked after its folder's remembered order changed tells a reply sorted under the old order from the one it waits for, and a request without `by` gets the line it always got. A `peek` request carries optional `hiddenLast`, `false` unless `true`: with
 it on the peek sorts dotfiles last the way the listing does, so the columns beside a hidden-last
-listing draw the same order instead of today's dotfiles-first one. A `peek` request carries optional `by` (name, size or mtime) and `desc`, sent only by the columns view for a folder with its own remembered order while remembering is on; absent is name order, a key the wire never defined answers the same `"where":"sort"` error a `sort` does and no `peeked`, and only size and mtime pay a stat per entry. A `peek` request carries optional `watch`,
+listing draw the same order instead of today's dotfiles-first one. A `peek` request carries optional `by` (name, size, mtime or btime) and `desc`, sent only by the columns view for a folder with its own remembered order while remembering is on; absent is name order, a key the wire never defined, and the `sort` aliases `created` and `date`, answer the same `"where":"sort"` error a `sort` does and no `peeked`, and only size, mtime and btime pay a stat per entry. A `peek` request carries optional `watch`,
 `false` unless `true`, and `keep`, a list of paths: the columns view sets both so the backend arms a watch on that
 directory, see "A column's directory is watched too" above; the `peeked` reply is the same either way. A `peeked` line also carries `v`, the directory's device, and `w`, whether it can be written, the
 same two fields a `listed` line carries, read once per peek so a drag from a column takes the verb a drag from the

@@ -1,26 +1,40 @@
 //! Which list columns a pane of a given width draws and where, after ui/js/Columns.js: oversized stored widths shrink before a switched-on column drops.
 use flea::jsondoc::Json;
 
-/// The four optional columns; the name is the one column that never drops.
+/// The five optional columns; the name is the one column that never drops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Column {
     Mode,
     Size,
     Date,
+    Created,
     Kind,
 }
 
 impl Column {
     /// Left to right, the order a row draws them in.
-    pub const ALL: [Column; 4] = [Column::Mode, Column::Size, Column::Date, Column::Kind];
-    /// Widest first, the order they drop in: kind repeats the mark and the extension, mode is the permanent column.
-    pub const DROP_ORDER: [Column; 4] = [Column::Kind, Column::Date, Column::Size, Column::Mode];
+    pub const ALL: [Column; 5] = [
+        Column::Mode,
+        Column::Size,
+        Column::Date,
+        Column::Created,
+        Column::Kind,
+    ];
+    /// Widest first, the order they drop in: kind repeats the mark and the extension, created drops before modified, mode is the permanent column.
+    pub const DROP_ORDER: [Column; 5] = [
+        Column::Kind,
+        Column::Created,
+        Column::Date,
+        Column::Size,
+        Column::Mode,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
             Column::Mode => "mode",
             Column::Size => "size",
             Column::Date => "date",
+            Column::Created => "created",
             Column::Kind => "kind",
         }
     }
@@ -37,11 +51,11 @@ impl Column {
 
 /// The columns the user switched on, ui.json "columns"; a fresh install shows the name, size and date.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Switched([bool; 4]);
+pub struct Switched([bool; 5]);
 
 impl Default for Switched {
     fn default() -> Self {
-        Self([false, true, true, false])
+        Self([false, true, true, false, false])
     }
 }
 
@@ -51,7 +65,7 @@ impl Switched {
         let Some(names) = data.get("columns").and_then(Json::as_array) else {
             return Self::default();
         };
-        let mut on = [false; 4];
+        let mut on = [false; 5];
         for column in names
             .iter()
             .filter_map(Json::as_str)
@@ -71,10 +85,12 @@ impl Switched {
         self.0[column.slot()]
     }
 
-    /// Columns.dualSet: a Dual pane never draws Mode or Kind, whatever the List shows.
+    /// Columns.dualSet: a Dual pane never draws Mode, Created or Kind, whatever the List shows.
     pub fn for_dual(self, dual: bool) -> Self {
         if dual {
-            self.with(Column::Mode, false).with(Column::Kind, false)
+            self.with(Column::Mode, false)
+                .with(Column::Created, false)
+                .with(Column::Kind, false)
         } else {
             self
         }
@@ -110,11 +126,11 @@ pub fn autofit_width(widths: &[f32], fallback: f64) -> u32 {
 
 /// ui.json "columnWidths": a finite number at or above zero, rounded and clamped; any other value reads as the measured width.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct StoredWidths([Option<u32>; 4]);
+pub struct StoredWidths([Option<u32>; 5]);
 
 impl StoredWidths {
     pub fn from_settings(data: &Json) -> Self {
-        let mut widths = [None; 4];
+        let mut widths = [None; 5];
         if let Some(Json::Obj(pairs)) = data.get("columnWidths") {
             for column in Column::ALL {
                 let stored = pairs
@@ -147,7 +163,7 @@ pub struct Tokens {
     pub icon: f32,
     pub gap: f32,
     pub name_min: f32,
-    pub measured: [f32; 4],
+    pub measured: [f32; 5],
     /// Row.qml in Dual: Size sits flush against Modified, with no gap between them.
     pub flush_size: bool,
 }
@@ -173,6 +189,7 @@ impl Tokens {
             measured: [
                 chars(MODE_CHARS),
                 chars(SIZE_CHARS),
+                chars(DATE_CHARS),
                 chars(DATE_CHARS),
                 (KIND_BASE * body_small / KIND_BASE_SIZE).round(),
             ],
@@ -219,7 +236,7 @@ impl Cell {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Layout {
     pub name: Cell,
-    pub cells: [Option<Cell>; 4],
+    pub cells: [Option<Cell>; 5],
     /// Recent uses the Mode geometry for the fixed Location column.
     pub recent_location: bool,
 }
@@ -249,7 +266,7 @@ impl Layout {
 
     /// The same set with one column drawn at a drag's preview width, so the header follows the pointer and the rows do not.
     pub fn previewing(&self, column: Column, width: f32, tokens: &Tokens, row: f32) -> Self {
-        let mut widths = [0.; 4];
+        let mut widths = [0.; 5];
         for each in Column::ALL {
             widths[each.slot()] = self.cell(each).map_or(0., |cell| cell.width);
         }
@@ -271,7 +288,7 @@ pub fn resolve(row: f32, tokens: &Tokens, switched: Switched, stored: StoredWidt
     let wanted = Column::ALL.map(|column| tokens.wanted(column, stored));
     let least = Column::ALL.map(|column| wanted[column.slot()].min(tokens.measured[column.slot()]));
     let mut on = Column::ALL.map(|column| switched.on(column));
-    let need = |on: &[bool; 4], widths: &[f32; 4]| {
+    let need = |on: &[bool; 5], widths: &[f32; 5]| {
         tokens.base()
             + Column::ALL
                 .iter()
@@ -320,8 +337,8 @@ pub fn resolve(row: f32, tokens: &Tokens, switched: Switched, stored: StoredWidt
 }
 
 // Lays the chain from the right edge: each drawn column takes its width and the gap before it, and the name keeps the rest.
-pub(super) fn chain(row: f32, tokens: &Tokens, on: [bool; 4], widths: [f32; 4]) -> Layout {
-    let mut cells = [None; 4];
+pub(super) fn chain(row: f32, tokens: &Tokens, on: [bool; 5], widths: [f32; 5]) -> Layout {
+    let mut cells = [None; 5];
     let mut right = row - tokens.pad;
     for column in Column::DROP_ORDER {
         if on[column.slot()] {

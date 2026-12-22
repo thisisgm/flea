@@ -148,10 +148,12 @@ fn cancellation_interrupts_the_cli_and_reaps_it() {
         "localsend-cli",
         r#"#!/bin/sh
 trap ': > "$0.interrupted"; exit 130' INT
+sleep 30 &
 echo "$$" > "$0.pid"
-while :; do sleep 1; done
+wait
 "#,
     );
+    // The script forks before the marker and then only waits, so the interrupt reaches its trap at once.
     let cancel = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let send = scope.spawn(|| {

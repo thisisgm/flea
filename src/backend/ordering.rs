@@ -1,7 +1,7 @@
 use super::dirsize::{sort_walk_known, walked_bytes, Known, SortSizes, SORT_BUDGET_MS};
 use super::extclass::classify;
 use super::listing::Listing;
-use super::meta::stat_all;
+use super::meta::{stat_all, stat_all_btime};
 use super::mime::Db;
 use super::sort::{cmp_extension, name_order, parse_sort_by, sort_listing};
 use super::sortkey::SortKey;
@@ -96,13 +96,18 @@ fn ordered_known(
     known: &Known,
 ) -> Result<(f64, f64, SortSizes), &'static str> {
     let SortKey { by, desc } = key;
-    let by = if by == "date" { "mtime" } else { by };
-    if matches!(by, "btime" | "extension" | "random") {
-        let (pass, sort) = super::paritysort::sort(l, base, by, desc, folders, hidden_last);
-        return Ok((pass, sort, Vec::new()));
+    let by = match by {
+        "date" => "mtime",
+        "created" => "btime",
+        other => other,
+    };
+    if matches!(by, "extension" | "random") {
+        // Both orders read names alone, so no metadata pass is reported.
+        let sort = super::paritysort::sort(l, by, desc, folders, hidden_last);
+        return Ok((0.0, sort, Vec::new()));
     }
-    if !["name", "size", "mtime", "kind"].contains(&by) {
-        return Err("no such sort key; send name, size, mtime or kind");
+    if !["name", "size", "mtime", "btime", "kind"].contains(&by) {
+        return Err("no such sort key; send name, size, mtime, btime or kind");
     }
     if by != "kind" && folders && !groups {
         return Ok(sort_listing(
@@ -114,10 +119,14 @@ fn ordered_known(
             known,
         ));
     }
-    let (stats, mut pass_ms) = if by == "size" || by == "mtime" {
-        stat_all(base, l)
+    let (stats, born, mut pass_ms) = if by == "size" || by == "mtime" {
+        let (stats, pass_ms) = stat_all(base, l);
+        (stats, Vec::new(), pass_ms)
+    } else if by == "btime" {
+        let (born, pass_ms) = stat_all_btime(base, l);
+        (Vec::new(), born, pass_ms)
     } else {
-        (Vec::new(), 0.0)
+        (Vec::new(), Vec::new(), 0.0)
     };
     // One shared deadline bounds the whole folder pass, so a size sort costs about one slow row.
     let walked: SortSizes = if by == "size" {
@@ -178,6 +187,7 @@ fn ordered_known(
                 sa.cmp(&sb)
             }
             "mtime" => stats[a].mtime.cmp(&stats[b].mtime),
+            "btime" => born[a].cmp(&born[b]),
             _ => Ordering::Equal,
         };
         let order = key.then_with(|| {

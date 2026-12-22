@@ -24,6 +24,7 @@ fn row(name: &str, dir: bool) -> RowFacts {
         dir,
         size: 0,
         mtime: 0,
+        birth: None,
         mode: 0o644,
         icon: String::new(),
         link: None,

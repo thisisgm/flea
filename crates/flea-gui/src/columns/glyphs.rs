@@ -17,7 +17,7 @@ pub(super) fn paint_line(
     let scale = window.scale_factor();
     let baseline = px((f32::from(baseline) * scale).floor() / scale);
     #[cfg(test)]
-    crate::bfx_cols_tests::record_line(run, x, baseline);
+    crate::bfx_cols_tests::record_line(run, x, baseline, color);
     let _ = window.paint_glyph_run(point(x, baseline), run, color);
 }
 

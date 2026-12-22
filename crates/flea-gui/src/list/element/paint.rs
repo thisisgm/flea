@@ -195,28 +195,43 @@ impl ListElement {
                         if shown.state.drop_target {
                             continue;
                         }
-                        let recent = view.today.zip(self.held.row(shown.index)).is_some_and(
-                            |(today, facts)| {
-                                view.date_stamp(facts)
-                                    .is_some_and(|stamp| format::is_recent(stamp, today))
-                            },
-                        );
+                        let (recent, created_recent) = view
+                            .today
+                            .and_then(|today| {
+                                self.held.row(shown.index).map(|facts| (today, facts))
+                            })
+                            .map_or((false, false), |(today, facts)| {
+                                (
+                                    layout.shown(Column::Date)
+                                        && view
+                                            .date_stamp(facts)
+                                            .is_some_and(|stamp| format::is_recent(stamp, today)),
+                                    layout.shown(Column::Created)
+                                        && facts
+                                            .birth
+                                            .is_some_and(|stamp| format::is_recent(stamp, today)),
+                                )
+                            });
                         for (column, line) in [
                             (Column::Mode, &prepared.mode),
                             (Column::Size, &prepared.size),
                             (Column::Date, &prepared.date),
+                            (Column::Created, &prepared.created),
                             (Column::Kind, &prepared.kind),
                         ] {
                             let Some(cell) = layout.cell(column) else {
                                 continue;
                             };
                             let x = match column {
-                                Column::Size | Column::Date | Column::Kind => {
+                                Column::Size | Column::Date | Column::Created | Column::Kind => {
                                     left + px(cell.right()) - line.line().width
                                 }
                                 Column::Mode => left + px(cell.x),
                             };
-                            let ink = if column == Column::Date && recent && !lifted {
+                            let ink = if !lifted
+                                && ((column == Column::Date && recent)
+                                    || (column == Column::Created && created_recent))
+                            {
                                 text.foreground
                             } else {
                                 meta

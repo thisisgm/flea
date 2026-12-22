@@ -83,7 +83,7 @@ fn u04_one_f4_persists_its_fitted_columns_in_one_write() {
     handle
         .update(&mut cx, |shell, _, _| {
             shell.launch.settings.data = flea::jsondoc::parse(
-                r#"{"columns":["mode","size","date","kind"],"columnWidths":{"mode":300,"size":300,"date":300,"kind":300}}"#,
+                r#"{"columns":["mode","size","date","created","kind"],"columnWidths":{"mode":300,"size":300,"date":300,"created":300,"kind":300}}"#,
             )
             .unwrap();
         })

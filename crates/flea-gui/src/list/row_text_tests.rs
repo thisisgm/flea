@@ -89,6 +89,13 @@ fn reference(
         rtl,
         size_text: format::size_text(facts, extra.walked, words),
         date_text: date(),
+        created_text: if layout.shown(Column::Created) {
+            facts
+                .birth
+                .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words))
+        } else {
+            String::new()
+        },
         location: if location.is_empty() {
             GlyphRun::new(Arc::clone(blank))
         } else {
@@ -99,6 +106,11 @@ fn reference(
             format::size_text(facts, extra.walked, words)
         }),
         date: cell(Column::Date, &date),
+        created: cell(Column::Created, &|| {
+            facts
+                .birth
+                .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words))
+        }),
         mode: cell(Column::Mode, &|| {
             if view.place_recent.is_some() {
                 row::left_elide(
@@ -207,7 +219,7 @@ fn preparation_preserves_the_original_labels_matches_and_shaped_glyphs() {
                 ..ListView::default()
             };
             let mut layout = Layout {
-                cells: [Some(Cell::default()); 4],
+                cells: [Some(Cell::default()); 5],
                 ..Layout::default()
             };
             for (index, case) in cases.into_iter().enumerate() {
@@ -223,7 +235,7 @@ fn preparation_preserves_the_original_labels_matches_and_shaped_glyphs() {
                     name_cells: case.cells,
                     clip_cells: case.cells.saturating_sub(2),
                     advance: 8.43,
-                    cells: [7, 10, 20, 8],
+                    cells: [7, 10, 20, 20, 8],
                     ..Shaping::default()
                 };
                 let extra = Extra {

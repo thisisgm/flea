@@ -79,11 +79,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "sort.key",
             "settings.row.sort_by",
             "sort",
-            &["name", "size", "date", "kind"],
+            &["name", "size", "date", "created", "kind"],
             &[
                 "settings.column.name",
                 "settings.column.size",
                 "settings.column.date",
+                "settings.column.created",
                 "settings.column.kind",
             ],
             word(data, &["sort", "key"], "name"),

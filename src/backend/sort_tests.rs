@@ -43,12 +43,13 @@ fn the_three_orders_parse_and_every_other_key_is_refused_by_one_sentence() {
     assert!(matches!(parse_sort_by("name"), Ok(SortBy::Name)));
     assert!(matches!(parse_sort_by("size"), Ok(SortBy::Size)));
     assert!(matches!(parse_sort_by("mtime"), Ok(SortBy::Mtime)));
+    assert!(matches!(parse_sort_by("btime"), Ok(SortBy::Btime)));
     // The two header columns that are not orders, the empty key a missing by parses to, and the
     // wrong case, because the key is the wire's own spelling.
     for key in ["kind", "mode", "", "Name"] {
         assert_eq!(
             parse_sort_by(key).err(),
-            Some("no such sort key; send name, size or mtime"),
+            Some("no such sort key; send name, size, mtime or btime"),
             "key {:?}",
             key
         );

@@ -199,6 +199,7 @@ pub fn column_label(key: &str) -> Text {
         "mode" => Text::Key("settings.column.mode"),
         "size" => Text::Key("settings.column.size"),
         "date" => Text::Key("settings.column.date"),
+        "created" => Text::Key("settings.column.created"),
         "kind" => Text::Key("settings.column.kind"),
         other => {
             let mut chars = other.chars();
@@ -218,7 +219,7 @@ pub fn column_rows(data: &Json) -> Vec<Row> {
             ..Row::new(Kind::Lock, column_label("name"))
         },
     ];
-    for id in ["mode", "size", "date", "kind"] {
+    for id in ["mode", "size", "date", "created", "kind"] {
         out.push(Row {
             id: format!("column:{id}"),
             on: shown.iter().any(|c| c == id),

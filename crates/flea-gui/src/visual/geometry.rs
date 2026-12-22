@@ -194,6 +194,14 @@ pub(crate) fn rows(
                 &prepared.date,
                 prepared.date_text.as_str(),
             ),
+            (
+                "value",
+                layout
+                    .cell(list::columns::Column::Created)
+                    .map(|cell| cell.right() - f32::from(prepared.created.line().width)),
+                &prepared.created,
+                prepared.created_text.as_str(),
+            ),
         ] {
             let Some(x) = x else {
                 continue;

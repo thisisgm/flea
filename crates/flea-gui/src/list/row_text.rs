@@ -221,6 +221,13 @@ fn prepare_with(
     if view.picker.is_some() && !view.picker_modified_time {
         date_text.truncate(date_text.find(' ').unwrap_or(date_text.len()));
     }
+    let created_text = if layout.shown(Column::Created) {
+        facts
+            .birth
+            .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words))
+    } else {
+        String::new()
+    };
     let location = if location.is_empty() {
         GlyphRun::new(Arc::clone(blank))
     } else {
@@ -236,6 +243,7 @@ fn prepare_with(
     };
     let size = cell(Column::Size, &size_text);
     let date = cell(Column::Date, &date_text);
+    let created = cell(Column::Created, &created_text);
     let mode = if layout.shown(Column::Mode) {
         if view.place_recent.is_some() {
             let recent = view.recent_location(&facts.name);
@@ -265,10 +273,12 @@ fn prepare_with(
         rtl,
         size_text,
         date_text,
+        created_text,
         location,
         name: GlyphRun::new(name),
         size,
         date,
+        created,
         mode,
         kind: cell(Column::Kind, &facts.kind),
         mark: Mark::for_facts(facts, shaping.languages),

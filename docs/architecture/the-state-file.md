@@ -155,12 +155,12 @@ not hex names the first of its four digits.
 messages this branch added, because byte 0 is what a hardcoded format string would print too.
 
 **`columns` names what the list row SHOWS, and it is a set that always holds `name`.** Every entry
-is one of the five column keys, no key appears twice, and `name` is among them, because
+is one of the six column keys (`name`, `mode`, `size`, `date`, `created`, `kind`), no key appears twice, and `name` is among them, because
 `src/uischema.rs`'s own row says name is never optional and `ui/js/Columns.js` draws it whatever the
 file holds. A duplicate is not harmless: measured through the real `ui/ViewState.qml` singleton, a
 stored `["name","size","size","date"]` left one header-menu "Hide Size" click still drawing
 `name,size,date`, because `toggleColumn` splices the first match and the second still shows the
-column. The header menu offers only the four optional keys onto an array that already carries
+column. The header menu offers only the five optional keys onto an array that already carries
 `name`, so no click this window can produce is refused by the rule.
 
 **`wrapAtEnds` is read by the window and by nothing else.** `ui/Pane.qml` exposes it off the

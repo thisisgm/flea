@@ -318,7 +318,7 @@ check "Kind is a supported sort and answers a listing" \
 check "Kind orders image/png before text/plain rather than sorting their names" \
   "z.png a.txt" "$(echo "$out" | sed -n 4p | row_names)"
 
-# Sample input: {"t":"error","where":"sort","path":"mode","msg":"no such sort key; send name, size, mtime or kind"}
+# Sample input: {"t":"error","where":"sort","path":"mode","msg":"no such sort key; send name, size, mtime, btime or kind"}
 sort_reply() {
   printf '{"c":"list","path":"%s","first":0}\n%s\n{"c":"quit"}\n' "$GR" "$1" | $BIN --backend | sed -n 3p
 }
@@ -329,18 +329,18 @@ check "a header column that is no sort key is refused, not answered as name orde
 check "and the refusal names the key it refused" \
   "mode" "$(echo "$unknown_reply" | grep -oE '"path":"[a-z]*"' | cut -d'"' -f4)"
 check "and the refusal names every supported sort key" \
-  "no such sort key; send name, size, mtime or kind" "$(echo "$unknown_reply" | grep -oE '"msg":"[^"]+"' | cut -d'"' -f4)"
+  "no such sort key; send name, size, mtime, btime or kind" "$(echo "$unknown_reply" | grep -oE '"msg":"[^"]+"' | cut -d'"' -f4)"
 
 nokey_reply=$(sort_reply '{"c":"sort","desc":false}')
 check "a sort with no by at all is refused by the same sentence" \
-  "no such sort key; send name, size, mtime or kind" "$(echo "$nokey_reply" | grep -oE '"msg":"[^"]+"' | cut -d'"' -f4)"
+  "no such sort key; send name, size, mtime, btime or kind" "$(echo "$nokey_reply" | grep -oE '"msg":"[^"]+"' | cut -d'"' -f4)"
 check "and its refusal carries back the empty key it was sent" \
   '"path":""' "$(echo "$nokey_reply" | grep -o '"path":""')"
 
 # Sample input: {"c":"peek","path":"/fixture/tree","first":10,"by":"kind","desc":false}
 peek_refused=$(printf '{"c":"peek","path":"%s","first":10,"by":"kind","desc":false}\n{"c":"quit"}\n' "$GR" | "$BIN" --backend)
 check "a column peek under a key the peek has no order for is refused by the sort's own sentence" \
-  "no such sort key; send name, size or mtime" "$(echo "$peek_refused" | grep '"where":"sort"' | grep -oE '"msg":"[^"]+"' | cut -d'"' -f4)"
+  "no such sort key; send name, size, mtime or btime" "$(echo "$peek_refused" | grep '"where":"sort"' | grep -oE '"msg":"[^"]+"' | cut -d'"' -f4)"
 check "and that refusal names the key it refused" \
   "kind" "$(echo "$peek_refused" | grep '"where":"sort"' | grep -oE '"path":"[a-z]*"' | cut -d'"' -f4)"
 check "and no name-order column answers in its place" \

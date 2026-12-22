@@ -34,9 +34,9 @@ pub(super) fn short_path(path: &std::path::Path) -> String {
         if tail.as_os_str().is_empty() { "~".into() } else { format!("~/{}", tail.to_string_lossy()) }
     } else { path.to_string_lossy().into_owned() }
 }
-fn sort_label(m: &Model) -> String {
+pub(super) fn sort_label(m: &Model) -> String {
     if let Some(sort) = super::trashview::sort(m) { return sort; }
-    let name = match m.sort.as_str() { "size" => "window.column_size", "mtime" | "date" => "window.column_modified", "kind" => "list.column_kind", "btime" => "properties.birth", "extension" => "tui.sort.extension", "random" => "tui.sort.random", _ => "window.column_name" };
+    let name = match m.sort.as_str() { "size" => "window.column_size", "mtime" | "date" => "window.column_modified", "kind" => "list.column_kind", "btime" | "created" => "window.column_created", "extension" => "tui.sort.extension", "random" => "tui.sort.random", _ => "window.column_name" };
     format!("{} {}", m.i18n.tr(name), if m.reverse { "▾" } else { "▴" })
 }
 // The arrow owns its cell after the isolated label, even when the label reads right to left.

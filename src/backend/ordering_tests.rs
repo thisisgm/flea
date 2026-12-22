@@ -19,7 +19,7 @@ fn sort_requires_a_key_while_list_keeps_its_default() {
     ] {
         assert_eq!(
             request(&mut listing, d.path(), &db, line).unwrap_err(),
-            "no such sort key; send name, size, mtime or kind"
+            "no such sort key; send name, size, mtime, btime or kind"
         );
         assert_eq!(
             (listing.name(0), listing.name(1)),
@@ -307,7 +307,7 @@ fn an_anchor_answers_its_index_in_every_order() {
     );
     assert_eq!(
         request(&mut l, d.path(), &db, &line).unwrap_err(),
-        "no such sort key; send name, size, mtime or kind"
+        "no such sort key; send name, size, mtime, btime or kind"
     );
     assert_eq!(l.name(0), before);
 }
@@ -355,4 +355,31 @@ fn size_without_folders_first_interleaves_by_walked_size() {
         !mid.partial && mid.bytes > 100,
         "the seed is the whole walk, not a floor"
     );
+}
+
+#[test]
+fn issue_535_btime_and_created_sort_respect_groups_and_keep_missing_explicit() {
+    let d = TestDir::new("ordering-btime");
+    d.dir("z-folder");
+    d.file("b-photo.jpg", "photo");
+    d.file("a-note.txt", "note");
+    let mut l = Listing::new();
+    l.push("z-folder", true);
+    l.push("a-note.txt", false);
+    l.push("b-photo.jpg", false);
+    l.push("absent.txt", false);
+    let db = Db::from_str("50:image/jpeg:*.jpg\n50:text/plain:*.txt\n");
+    request(
+        &mut l,
+        d.path(),
+        &db,
+        r#"{"c":"sort","by":"created","desc":true,"foldersFirst":true,"groupByKind":true}"#,
+    )
+    .unwrap();
+    // Folders stay first, images second, other files third; inside other files, present precedes absent when descending.
+    assert_eq!(l.name(0), "z-folder");
+    assert_eq!(l.name(1), "b-photo.jpg");
+    if crate::backend::birthtime::get(&d.join("a-note.txt")).is_some() {
+        assert_eq!((l.name(2), l.name(3)), ("a-note.txt", "absent.txt"));
+    }
 }

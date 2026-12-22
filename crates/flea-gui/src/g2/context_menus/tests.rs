@@ -343,7 +343,7 @@ fn marks_and_a_trimmed_flyout_follow_the_boards(cx: &mut TestAppContext) {
     });
     assert_eq!(
         read(&menu.borrow(), "contextMenuSubmenuGlyphs", &[]),
-        "checkmark|||",
+        "checkmark||||",
         "Sort By checks the order in effect with the menus' checkmark"
     );
     with(cx, handle, |menu, env, window| {

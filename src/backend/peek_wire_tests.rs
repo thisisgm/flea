@@ -288,9 +288,16 @@ fn the_wire_order_maps_by_and_desc_and_refuses_a_key_it_never_defined() {
             by: None
         })
     ));
+    assert!(matches!(
+        Order::wire(false, Some("btime"), true),
+        Ok(Order {
+            hidden_last: false,
+            by: Some((SortBy::Btime, true))
+        })
+    ));
     assert_eq!(
         Order::wire(false, Some("kind"), false).err(),
-        Some("no such sort key; send name, size or mtime")
+        Some("no such sort key; send name, size, mtime or btime")
     );
 }
 
