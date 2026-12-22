@@ -1,5 +1,5 @@
 //! An operation result takes ownership of its folder's unfinished reread.
-use super::{Navigator, Refusal};
+use super::{Command, Navigator, Refusal};
 use crate::pane::{swap::Options, Pane};
 
 impl Navigator {
@@ -25,5 +25,37 @@ impl Navigator {
             ..Options::default()
         };
         self.open_without_history(pane, &path, options, None, false)
+    }
+
+    /// Asks the listing still out again with what it owes unchanged, dropping any answer it already took.
+    pub(crate) fn ask_again(&mut self, pane: &mut Pane) {
+        let Some(pending) = pane.swap.pending.as_mut() else {
+            return;
+        };
+        pending.total = None;
+        pending.folder_identity = None;
+        pending.ready = None;
+        pending.following = None;
+        pending.parked_until = None;
+        pending.retained_start = None;
+        pending.retained_cursor = None;
+        let path = pending.path.clone();
+        pane.requests.cancel();
+        if let Some(restore) = self.restore.as_mut() {
+            restore.locate = None;
+            restore.total = 0;
+            restore.fetched = false;
+        }
+        // A retained landing had moved the anchor to its row in the numbering dropped here.
+        if let Some(anchor) = self.anchor.as_mut().filter(|anchor| anchor.path == path) {
+            anchor.index = pane.cursor;
+        }
+        let reload = self
+            .reload_from
+            .as_ref()
+            .is_some_and(|(folder, _)| *folder == path);
+        let mut listing = self.listing(pane, &path, reload);
+        listing.request = (path == "/").then_some(pane.list_requests);
+        self.emit(Command::List(listing));
     }
 }

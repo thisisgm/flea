@@ -745,6 +745,7 @@
   "settings.row.empty_omi": "Näita Omi tühjades kaustades",
   "settings.row.empty_rotate": "Vaheta tühja kausta teateid",
   "settings.row.open_while_dragging": "Ava kaustad lohistamise ajal",
+  "settings.row.outline": "Laienda kaustu otse loendis",
   "settings.row.sort_by": "Sortimise alus",
   "settings.row.folders_first": "Kaustad eespool",
   "settings.row.group_by_kind": "Rühmita tüübi järgi",

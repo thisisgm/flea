@@ -115,6 +115,8 @@ impl Shell {
             }
         }
         self.run_navigation(side, window, cx);
+        // The step closed a strip and then listed nothing, so nothing lands to send the mode that strip put off.
+        self.settle_outline_mode(side, window, cx);
         cx.notify();
         result
     }
@@ -148,6 +150,7 @@ impl Shell {
         self.arm_watch(side, window, cx);
         self.columns_landed(side, window, cx);
         self.settle_settings(window, cx);
+        self.settle_outline_mode(side, window, cx);
     }
 
     pub(crate) fn after_navigation(
@@ -176,7 +179,10 @@ impl Shell {
             host.input.selection.only(&mut host.selected, row);
         }
         host.take_lone_mark();
-        super::outline::keep_lone(host);
+        if let Err(error) = super::outline::landed(host) {
+            host.stopped = true;
+            host.record_error(error, &self.locale);
+        }
         // An order the folder took in another pane while this listing was out applies once it lands.
         let failure = self.locale.catalog.tr("navigation.save_failed");
         let _ = host
@@ -215,6 +221,7 @@ impl Shell {
         self.columns_landed(side, window, cx);
         self.settle_settings(window, cx);
         self.settle_swap(window, cx);
+        self.settle_outline_mode(side, window, cx);
     }
 
     // PaneSwap.qml: a completed user sort becomes the window's fallback while folder memory is off.

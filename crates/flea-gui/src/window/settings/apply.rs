@@ -2,10 +2,7 @@ use super::{store, SessionStore};
 use crate::{
     navigation::folder_state::Folders, state::Shell, visual::view_name, window::startup::View,
 };
-use flea::{
-    jsondoc::Json,
-    ui_logic_settings_pages::{pages, Text},
-};
+use flea::{jsondoc::Json, ui_logic_settings_pages::pages};
 use gpui::{Context, Window};
 
 #[cfg(test)]
@@ -203,21 +200,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn settings_save_error(&mut self, cx: &mut Context<Self>) {
-        self.settings_error("settings.error.not_saved", cx);
-        if let Some(view) = &self.settings.panel {
-            view.update(cx, |view, cx| {
-                view.panel.save_error = Some(Text::Key("settings.error.not_saved"));
-                view.panel.rebuild();
-                cx.notify();
-            });
-        }
-        if let Some(host) = &mut self.panes[self.focus_side] {
-            host.status = self.locale.catalog.tr("settings.error.not_saved").into();
-        }
-        cx.notify();
-    }
-
     pub(crate) fn apply_settings(
         &mut self,
         data: Json,
@@ -295,6 +277,7 @@ impl Shell {
             self.user_keys_changed(window, cx);
         }
         self.sync_trash_sheet(cx);
+        self.undo_outline_opens(window, cx);
         if relist {
             self.settings.relist = [true, true];
             if hidden_changed {

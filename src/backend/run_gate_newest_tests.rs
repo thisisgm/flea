@@ -94,3 +94,6 @@ fn a_list_behind_a_search_sessions_scan_waits_for_its_answer() {
     let listed: Vec<Option<String>> = said.lines().filter(|line| field_str(line, "t").as_deref() == Some("listed")).map(|line| field_str(line, "path")).collect();
     assert_eq!(listed, vec![Some(text(&folder)), Some(text(&other))], "the session's folder answers first, then the list: {said}");
 }
+
+#[path = "run_gate_outline_tests.rs"]
+mod outline;

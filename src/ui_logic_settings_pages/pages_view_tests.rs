@@ -53,10 +53,20 @@ fn layout_and_navigation_keep_their_control_count() {
         rows.iter()
             .filter(|row| matches!(row.kind, Kind::Check | Kind::Choice))
             .count(),
-        19
+        20
     );
     assert!(!row(&rows, "scrollKeepsCursor").on);
     assert!(row(&view(r#"{"scrollKeepsCursor":true}"#), "scrollKeepsCursor").on);
+}
+
+#[test]
+fn open_folders_in_place_follows_open_folders_while_dragging_and_ships_on() {
+    let rows = view("{}");
+    let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
+    assert_eq!(at("outline"), at("openFoldersWhileDragging") + 1);
+    assert!(row(&rows, "outline").on);
+    assert!(row(&view(r#"{"outline":true}"#), "outline").on);
+    assert!(!row(&view(r#"{"outline":false}"#), "outline").on);
 }
 
 #[test]

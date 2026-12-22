@@ -157,7 +157,9 @@ impl Route {
             "clipGet" | "clipSet" | "clipClear" | "clipWatch" | "plugins"
         ) || (!next.active
             && command == "menuaction"
-            && doc.get("op").and_then(Json::as_str) == Some("validate"));
+            && doc.get("op").and_then(Json::as_str) == Some("validate"))
+            // Only the pane's own backend opened the folders an undo or a settle is about.
+            || (command == "outline" && (doc.get("undo").is_some() || doc.get("settle").is_some()));
         if passthrough
             || (!next.active && !virtual_path("path") && !virtual_path("dest") && !virtual_paths)
         {

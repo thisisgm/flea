@@ -27,13 +27,29 @@ pub(in crate::backend::run) fn route(
             open,
             enabled,
             first,
+            undo,
+            settle,
         } => {
+            if !settle.is_empty() {
+                st.outline.settle(&settle);
+                return Control::Continue;
+            }
+            if undo {
+                st.outline.undo();
+                say(out, crate::backend::outline::UNDONE);
+                return Control::Continue;
+            }
             if let Some(enabled) = enabled.filter(|_| st.held != Held::List) {
                 st.outline.disabled = !enabled;
                 return Control::Continue;
             }
             match crate::backend::outline::request(st, &rows, anchor, open, enabled, first) {
-                Ok(line) => return requests::read(&line, out, st, services, gate),
+                // The strip opening behind this line lists the folder once it closes, and that list draws the change.
+                Ok(_) if crate::json::field_bool(line, "defer") => {}
+                Ok(relist) => {
+                    let relist = crate::backend::outline::numbered(relist, line);
+                    return requests::read(&relist, out, st, services, gate);
+                }
                 Err(msg) => say(
                     out,
                     &error_line(&FleaError {

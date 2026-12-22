@@ -82,6 +82,8 @@ impl Shell {
             window,
             cx,
         );
+        // A strip closed before any query lists nothing, so a view switch it put off goes now.
+        self.settle_outline_mode(side, window, cx);
         if enter {
             self.search_enter_row(side, event, window, cx);
         }

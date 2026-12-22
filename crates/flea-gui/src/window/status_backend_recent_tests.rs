@@ -29,20 +29,20 @@ fn stopped_recent_back_restarts_in_the_previous_folder(cx: &mut TestAppContext) 
     recover(cx, Step::Back, false);
 }
 
-fn listing_replies(path: &str, name: &str, listing: usize) -> [Event; 2] {
+fn listing_replies(path: &str, name: &str, listing: usize) -> [Reply; 2] {
     [
-        Event::Reply(Reply::Listed {
+        Reply::Listed {
             path: path.into(),
             total: 1,
-        }),
-        Event::Reply(Reply::Rows {
+        },
+        Reply::Rows {
             start: 0,
             rows: vec![RowFacts {
                 name: name.into(),
                 ..Default::default()
             }],
             listing,
-        }),
+        },
     ]
 }
 
@@ -78,7 +78,8 @@ fn recover(cx: &mut TestAppContext, step: Step, stays_in_recent: bool) {
                 window,
                 cx,
             );
-            for event in listing_replies("/", "old-recent-file.txt", 3) {
+            for reply in listing_replies("/", "old-recent-file.txt", 3) {
+                let event = Event::test_answer(reply, &shell.panes[0].as_ref().unwrap().pane);
                 shell.receive(0, event, window, cx);
             }
         })
@@ -123,8 +124,10 @@ fn recover(cx: &mut TestAppContext, step: Step, stays_in_recent: bool) {
 
             let path = if stays_in_recent { "/" } else { "/files" };
             let output = host.backend.as_ref().unwrap().test_output();
-            for event in listing_replies(path, "recent-file.txt", 1) {
-                output.try_send(event).unwrap();
+            for reply in listing_replies(path, "recent-file.txt", 1) {
+                output
+                    .try_send(Event::test_answer(reply, &host.pane))
+                    .unwrap();
             }
         })
         .unwrap();

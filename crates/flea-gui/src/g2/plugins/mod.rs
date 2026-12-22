@@ -17,6 +17,8 @@ mod place_ops;
 pub(crate) mod rail;
 
 #[cfg(test)]
+mod outline_undo_route_tests;
+#[cfg(test)]
 mod place_validation_tests;
 #[cfg(test)]
 mod plugin_place_paste_tests;

@@ -12,6 +12,8 @@ mod marks;
 
 pub(crate) struct PaneHost {
     pub outline_request: Option<super::outline::Request>,
+    pub outline_opening: super::outline::Opening,
+    pub outline_mode: super::outline::Mode,
     pub outline_used: bool,
     /// The listing an in-place open or close left while its one mark was a lone mark the cursor carries.
     pub outline_lone: Option<usize>,
@@ -164,6 +166,8 @@ impl PaneHost {
     ) -> Self {
         Self {
             outline_request: None,
+            outline_opening: Default::default(),
+            outline_mode: Default::default(),
             outline_used: false,
             outline_lone: None,
             git: Default::default(),

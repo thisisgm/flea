@@ -215,7 +215,8 @@ fn recent_on_the_right_outlives_dual_until_it_is_closed(cx: &mut gpui::TestAppCo
                 listing: 3,
             },
         ] {
-            shell.receive(1, Event::Reply(reply), window, cx);
+            let event = Event::test_answer(reply, &shell.panes[1].as_ref().unwrap().pane);
+            shell.receive(1, event, window, cx);
         }
         let host = shell.panes[1].as_mut().unwrap();
         assert!(host.recent.on);

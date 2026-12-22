@@ -13,6 +13,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(BackendEvent, Option<(u64, u64)>)> {
+        if self.outline_undo_event(side, &event) {
+            return None;
+        }
         let event = match event {
             // A late answer to a request the pane has replaced can name the same path as the newest one.
             BackendEvent::Numbered { request, event } => {
@@ -230,6 +233,8 @@ impl Shell {
             if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
                 self.status_refused(&operation, &message, &named, cx);
             }
+            // No landing follows a refused sort or locate, so a view switch that waited for it goes now.
+            self.settle_outline_mode(side, window, cx);
             return false;
         }
         if operation == "scan" {

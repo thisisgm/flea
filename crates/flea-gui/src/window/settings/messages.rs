@@ -1,5 +1,8 @@
 use crate::state::Shell;
-use flea::ui_logic_status_feedback::{messages::Escape, status::Hint};
+use flea::{
+    ui_logic_settings_pages::Text,
+    ui_logic_status_feedback::{messages::Escape, status::Hint},
+};
 use gpui::{Context, KeyDownEvent, SharedString};
 
 impl Shell {
@@ -16,6 +19,21 @@ impl Shell {
                     messages.say(&text, true, "", Hint::None, now)
                 });
             });
+        cx.notify();
+    }
+
+    pub(super) fn settings_save_error(&mut self, cx: &mut Context<Self>) {
+        self.settings_error("settings.error.not_saved", cx);
+        if let Some(view) = &self.settings.panel {
+            view.update(cx, |view, cx| {
+                view.panel.save_error = Some(Text::Key("settings.error.not_saved"));
+                view.panel.rebuild();
+                cx.notify();
+            });
+        }
+        if let Some(host) = &mut self.panes[self.focus_side] {
+            host.status = self.locale.catalog.tr("settings.error.not_saved").into();
+        }
         cx.notify();
     }
 

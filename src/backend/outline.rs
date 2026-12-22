@@ -7,14 +7,21 @@ use super::{
 use crate::jsondoc::Json;
 use flea::bytename::ExactText as _;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
 
+#[path = "outline_undo.rs"]
+mod undo;
+pub use undo::UNDONE;
+
 #[derive(Default)]
 pub struct Session {
     pub open: BTreeSet<PathBuf>,
+    // Opens no adopted listing has drawn yet; an undo closes exactly these.
+    asked: BTreeMap<PathBuf, undo::Asked>,
+    asks: u64,
     pub disabled: bool,
     pub last: String,
 }
@@ -95,9 +102,10 @@ pub fn request(
         for &row in &folders {
             let path = st.listing.path(&st.base, row);
             if open {
-                st.outline.open.insert(path);
+                st.outline.ask(path, st.generation);
             } else {
                 st.outline.open.remove(&path);
+                st.outline.asked.remove(&path);
             }
         }
         let at = st
@@ -131,8 +139,8 @@ pub fn request(
         Json::Str(st.base.exact_text().into_owned()),
     );
     set(&mut fields, "first", Json::Num(first.to_string()));
-    // The last listing's select is stale here, and a select starts the first window at its row.
-    fields.retain(|(name, _)| name != "select");
+    // The last listing's select is stale here, and a select starts the first window at its row; its request number names an answer already given.
+    fields.retain(|(name, _)| !matches!(name.as_str(), "select" | "pickerGen"));
     if let Some(anchor) = anchor {
         set(
             &mut fields,
@@ -141,6 +149,14 @@ pub fn request(
         );
     }
     Ok(encode(fields))
+}
+
+// The re-list answers the outline line itself, so it echoes that line's own number when it names one.
+pub fn numbered(mut relist: String, line: &str) -> String {
+    if let Some(number) = crate::json::field_usize(line, "pickerGen") {
+        relist.insert_str(relist.len() - 1, &format!(",\"pickerGen\":{number}"));
+    }
+    relist
 }
 
 fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Option<usize> {

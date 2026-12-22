@@ -91,6 +91,11 @@
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
     },
     {
+      "from": "  \"scrollKeepsCursor\": false,\n",
+      "to": "  \"scrollKeepsCursor\": false,\n  \"outline\": true,\n",
+      "reason": "Settings > View > Opening adds Open folders in place with its fresh-install default on, the in-place tree 0.4.0 to 0.6.0 always offered."
+    },
+    {
       "from": "      \"placeMenu\",\n",
       "to": "",
       "reason": "8cfdaeeb9 drops the placeMenu switch when it groups Settings > Menus."
@@ -208,6 +213,11 @@
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
     },
     {
+      "from": "  \"scrollKeepsCursor\": false,\n",
+      "to": "  \"scrollKeepsCursor\": false,\n  \"outline\": true,\n",
+      "reason": "Settings > View > Opening adds Open folders in place with its fresh-install default on, the in-place tree 0.4.0 to 0.6.0 always offered."
+    },
+    {
       "from": "      \"placeMenu\",\n",
       "to": "",
       "reason": "8cfdaeeb9 drops the placeMenu switch when it groups Settings > Menus."
@@ -323,6 +333,11 @@
       "from": "  \"openFoldersWhileDragging\": false,\n",
       "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
+    },
+    {
+      "from": "  \"scrollKeepsCursor\": false,\n",
+      "to": "  \"scrollKeepsCursor\": false,\n  \"outline\": true,\n",
+      "reason": "Settings > View > Opening adds Open folders in place with its fresh-install default on, the in-place tree 0.4.0 to 0.6.0 always offered."
     },
     {
       "from": "      \"placeMenu\",\n",

@@ -5,6 +5,7 @@ use crate::pane::Pane;
 impl Navigator {
     pub(crate) fn discard_anchor(&mut self) {
         self.reread_after_paths = None;
+        self.outline_reread = false;
         if self
             .anchor
             .take()
@@ -12,6 +13,30 @@ impl Navigator {
         {
             self.gate.paths_orphans += 1;
         }
+    }
+
+    /// The re-read an outline line rides on, which leaves with that line for as long as it waits for names.
+    pub(crate) fn outline_reread(&mut self, pane: &mut Pane, selected: &[usize]) -> bool {
+        let asked = self.reread(pane, selected, false, false);
+        self.outline_reread = asked && self.awaits_names();
+        asked
+    }
+
+    /// Drops the re-read an outline line asked for; one that anything else asked for stays, and answers false.
+    pub(crate) fn discard_outline_reread(&mut self) -> bool {
+        let own = self.outline_reread && self.awaits_names();
+        if own {
+            self.discard_anchor();
+        }
+        own
+    }
+
+    pub(crate) fn awaits_names(&self) -> bool {
+        self.reread_after_paths.is_some()
+            || self
+                .anchor
+                .as_ref()
+                .is_some_and(|anchor| anchor.need_paths.is_some())
     }
 
     pub(crate) fn reset_paths(&mut self) {
