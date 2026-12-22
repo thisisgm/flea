@@ -178,22 +178,25 @@ impl Thumbnailers {
         let inferred = handoff::fallback_mime(name);
         if let Some(inferred) = inferred
             && let Some(installed) = std::iter::once(inferred)
-                .chain(super::imgthumb::routes::fallback_aliases(inferred).iter().copied())
+                .chain(
+                    super::imgthumb::routes::fallback_aliases(inferred)
+                        .iter()
+                        .copied(),
+                )
                 .find(|m| self.for_mime(m, aliases).is_some())
         {
             return Some(installed);
         }
-        mime.filter(|m| handoff::fallback_format(aliases.canonical(m)).is_some())
-            .or(inferred)
+        mime.filter(|m| {
+            handoff::fallback_format(aliases.canonical(m)).is_some() || embeds_jpeg(m, aliases)
+        })
+        .or(inferred)
     }
 
     // A camera RAW no thumbnailer declares is thumbnailed by the image/jpeg spec on the JPEG it embeds; none when the type is not a RAW, a thumbnailer declares it, or no image/jpeg thumbnailer is installed.
     pub fn raw_route(&self, mime: &str, aliases: &Aliases) -> Option<&Spec> {
         let canonical = aliases.canonical(mime);
-        let raw = flea::rawname::FORMATS
-            .iter()
-            .any(|(_, mime)| aliases.canonical(mime) == canonical);
-        if raw && !self.by_mime.contains_key(canonical) {
+        if camera_raw(canonical, aliases) && !self.by_mime.contains_key(canonical) {
             self.by_mime.get(if canonical == IIQ_MIME {
                 "image/tiff"
             } else {
@@ -205,6 +208,18 @@ impl Thumbnailers {
     }
 }
 
+fn camera_raw(canonical: &str, aliases: &Aliases) -> bool {
+    flea::rawname::FORMATS
+        .iter()
+        .any(|(_, mime)| aliases.canonical(mime) == canonical)
+}
+
+// The native JPEG worker draws these RAW types from the JPEG they embed; IIQ is handed over as a TIFF, so it still needs a thumbnailer.
+pub(crate) fn embeds_jpeg(mime: &str, aliases: &Aliases) -> bool {
+    let canonical = aliases.canonical(mime);
+    canonical != IIQ_MIME && camera_raw(canonical, aliases)
+}
+
 // Sample output, 16 lowercase hex characters over every (MIME type, resolved program, arguments) entry; the entries are sorted so the map's order never reaches the hash.
 fn fingerprint_of(by_mime: &HashMap<String, Spec>) -> String {
     let mut entries: Vec<String> = by_mime
@@ -214,7 +229,8 @@ fn fingerprint_of(by_mime: &HashMap<String, Spec>) -> String {
     entries.sort();
     entries.insert(
         0,
-        "embedded-field-codes-v1\nliteral-imagemagick-paths-v1\ntier2-native-v1\nnative-dxf-v1".to_string(),
+        "embedded-field-codes-v1\nliteral-imagemagick-paths-v1\ntier2-native-v1\nnative-dxf-v1"
+            .to_string(),
     ); // Retry failures made before literal ImageMagick paths.
     format!(
         "{:016x}",

@@ -1,12 +1,13 @@
 use super::link::{image_worker_shape, ImageWorkerLink};
 use super::{ImageFormat, PackReply, RAW_PACK_FLAG};
 use crate::backend::child::Ran;
+use crate::backend::rawpreview;
 use crate::backend::thumbcache::uri_for;
 use crate::backend::thumbs::{
     discard, publish_if, record_failure_if, source::Source, Job, Outcome, Tables, JOB_TIMEOUT,
     THUMB_SIZE,
 };
-use crate::backend::thumbspec::{Spec, IIQ_MIME};
+use crate::backend::thumbspec::{embeds_jpeg, Spec, IIQ_MIME};
 use crate::backend::thumbwrite::{exclusive_temp, write_stamped_png};
 use flea::rawthumb;
 use std::fs;
@@ -65,11 +66,17 @@ pub(in crate::backend) fn fallback_mime(name: &str) -> Option<&'static str> {
     super::routes::fallback_mime(name)
 }
 
-pub(in crate::backend) fn run_fallback(tables: &Tables, job: &mut Job) -> Outcome {
-    let Some(format) = fallback_format(tables.aliases.canonical(&job.mime)) else {
+// A camera RAW no installed thumbnailer takes is decoded from the JPEG copied into raw_dir.
+pub(in crate::backend) fn run_fallback(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outcome {
+    if let Some(format) = fallback_format(tables.aliases.canonical(&job.mime)) {
+        return run_native(tables, job, format);
+    }
+    if !embeds_jpeg(&job.mime, &tables.aliases) {
         return Outcome::Failed;
-    };
-    run_native(tables, job, format)
+    }
+    with_worker(tables, |worker| {
+        run_native_with(tables, job, ImageFormat::Jpeg, worker, Some(raw_dir))
+    })
 }
 
 pub(in crate::backend) fn run_native(
@@ -77,15 +84,16 @@ pub(in crate::backend) fn run_native(
     job: &mut Job,
     format: ImageFormat,
 ) -> Outcome {
-    let local;
-    let worker = match &tables.worker {
-        Some(link) => link.image(),
-        None => {
-            local = ImageWorkerLink::new();
-            &local
-        }
-    };
-    run_native_with(tables, job, format, worker)
+    with_worker(tables, |worker| {
+        run_native_with(tables, job, format, worker, None)
+    })
+}
+
+fn with_worker(tables: &Tables, run: impl FnOnce(&ImageWorkerLink) -> Outcome) -> Outcome {
+    match &tables.worker {
+        Some(link) => run(link.image()),
+        None => run(&ImageWorkerLink::new()),
+    }
 }
 
 #[cfg(test)]
@@ -93,7 +101,7 @@ fn run_fallback_with(tables: &Tables, job: &mut Job, worker: &ImageWorkerLink) -
     let Some(format) = fallback_format(tables.aliases.canonical(&job.mime)) else {
         return Outcome::Failed;
     };
-    run_native_with(tables, job, format, worker)
+    run_native_with(tables, job, format, worker, None)
 }
 
 fn run_native_with(
@@ -101,6 +109,7 @@ fn run_native_with(
     job: &mut Job,
     format: ImageFormat,
     worker: &ImageWorkerLink,
+    raw_dir: Option<&Path>,
 ) -> Outcome {
     let Some(source) = Source::capture(&job.path, job.mtime) else {
         return Outcome::Failed;
@@ -115,11 +124,19 @@ fn run_native_with(
     if !crate::cachewrite::allowed(&dest) || fs::create_dir_all(dir).is_err() {
         return Outcome::Failed;
     }
+    // A RAW with no preview fails unmarked, as it does with a thumbnailer installed.
+    let embedded = match raw_dir {
+        Some(raw_dir) => match rawpreview::ensure_in(raw_dir, &job.path) {
+            Some(copy) => Some(copy.file),
+            None => return Outcome::Failed,
+        },
+        None => None,
+    };
     let Some(temp) = exclusive_temp(dir) else {
         return Outcome::Failed;
     };
     let request = Request {
-        abs: &source.abs,
+        abs: embedded.as_deref().unwrap_or(&source.abs),
         temp: &temp,
         key_uri: &uri,
         mtime: job.mtime,
@@ -175,7 +192,8 @@ impl Request<'_> {
             THUMB_SIZE,
             format,
             JOB_TIMEOUT,
-            self.source,
+            // An extracted JPEG is not the named file; current() still guards the RAW before publishing.
+            self.source.filter(|source| source.abs == self.abs),
         )
     }
 
@@ -239,3 +257,7 @@ mod tests;
 #[cfg(test)]
 #[path = "fallback_tests.rs"]
 mod fallback_tests;
+
+#[cfg(test)]
+#[path = "native_image_tests.rs"]
+mod native_image_tests;

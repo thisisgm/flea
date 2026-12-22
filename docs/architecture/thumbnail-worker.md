@@ -179,6 +179,9 @@ The worker handles JPEG EXIF orientation directly. Embedded container art uses t
 codecs, applies EXIF orientation for JPEG, PNG and WebP, and accepts ICC profiles without
 applying a profile transform.
 
+With no JPEG or PNG thumbnailer installed, those files and the JPEG embedded in a non-IIQ camera RAW
+use the worker alone. There is no exec fallback then, so an image the worker refuses keeps its icon.
+
 **Native fallback routes.** The image request carries a little-endian size (1 to 1024 pixels)
 and a format byte. Bit `0x80` requests a packed PNG and BGRA result. IDs 1 to 4 are JPEG, PNG,
 WebP and QOI. DXF uses ID 5 and runs before any installed DXF thumbnailer.
