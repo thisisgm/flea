@@ -88,6 +88,8 @@ fn fb1_a_hidden_dual_pane_stops_its_caption_and_reappears_on_the_first_phrase(
     let hero = hero(cx, handle, 1);
     assert_eq!(hero.read_with(cx, |hero, _| hero.rotation().index()), 1);
     edit(cx, handle, |shell, window, cx| {
+        // An answer still out keeps the hidden pane past its retirement grace.
+        shell.rename.sent[1] = true;
         shell.set_view(View::List, window, cx)
     });
     tick(cx, handle);

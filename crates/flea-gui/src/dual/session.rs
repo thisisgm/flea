@@ -1,4 +1,4 @@
-//! The second pane's session: focus, settings patches, lazy start (no second backend or Element before Dual); leaving Dual keeps the host unrendered.
+//! The second pane's session: focus, settings patches, lazy start (no second backend or Element before Dual); leaving Dual keeps the host unrendered until retire.rs lets it go.
 
 use flea::{json::escape, jsondoc::Json};
 

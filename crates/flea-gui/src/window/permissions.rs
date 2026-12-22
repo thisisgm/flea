@@ -23,7 +23,7 @@ use gpui::{App, AppContext, Context, Entity, FocusHandle, Subscription, Window};
 #[derive(Default)]
 pub(crate) struct Join {
     pub view: Option<Entity<View>>,
-    owner: usize,
+    pub(crate) owner: usize,
     generation: u64,
     origin: Option<FocusHandle>,
     events: Option<Subscription>,

@@ -21,7 +21,7 @@ pub(crate) struct Held {
     pub(super) creations: super::fileops_created::Targets,
     arm: trash::Arm,
     seat: Option<Seat>,
-    pub(super) deleting: [Option<u64>; 2],
+    pub(crate) deleting: [Option<u64>; 2],
     /// The folder New Folder made on each side, renamed once its row lands.
     pub(super) arrival: [Option<String>; 2],
     pub(super) trash_anchors:

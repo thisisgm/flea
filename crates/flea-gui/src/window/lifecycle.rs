@@ -44,6 +44,12 @@ impl Lifecycle {
         self.drained[side] = false;
     }
 
+    /// A side let go while the window stays open: a later attach takes it again, and a close never waits for it.
+    pub(crate) fn retire(&mut self, side: usize) {
+        self.live[side] = false;
+        self.drained[side] = false;
+    }
+
     pub fn drained(&mut self, side: usize) {
         if side < 2 {
             self.drained[side] = true;

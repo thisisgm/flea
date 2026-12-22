@@ -3,6 +3,7 @@ use super::Backend;
 use flea::json::{field_bool, field_str, field_str_array, field_usize};
 use flea::ui_logic_device_rail::mounts::inside;
 use std::sync::PoisonError;
+mod merges;
 
 /// What a transfer does, which an eject it refuses names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +71,8 @@ pub(crate) struct Transfers {
     held: Vec<Held>,
     seq: u64,
     stopped: bool,
+    pub(super) writes: super::writes::Writes,
+    merges: usize,
 }
 
 impl Transfers {
@@ -129,6 +132,8 @@ impl Transfers {
     pub(crate) fn answered(&mut self, line: &str) -> bool {
         let id = field_usize(line, "id");
         let path = field_str(line, "path").unwrap_or_default();
+        self.writes.answered(line);
+        self.merged(line, id);
         match field_str(line, "t").as_deref() {
             Some("roots") => {
                 self.roots(line, id);
@@ -194,6 +199,8 @@ impl Transfers {
         self.stopped = true;
         self.sent.clear();
         self.held.clear();
+        self.writes.clear();
+        self.merges = 0;
     }
 
     /// The backend's own names for what a job or a shelf drop reads and writes replace the client's guess.
@@ -295,6 +302,10 @@ impl Transfers {
         !volume.is_empty() && self.touch_where(&|path| inside(path, volume)).is_some()
     }
 
+    fn working(&self) -> bool {
+        !self.sent.is_empty() || self.held.iter().any(|held| held.live) || self.writes.any()
+    }
+
     /// The kind of the oldest transfer that names a path `on` accepts.
     fn touch_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
         let sent = self
@@ -341,10 +352,15 @@ impl Backend {
         let folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
         let seq = self.lock().sent(&line, folders.newest());
         drop(folders);
+        let write = self.lock().writes.sent(&line);
         let placed = self.place(super::Control::Line(line));
         if let Some(seq) = seq {
             let routed = placed.as_ref().map(|routed| *routed).map_err(drop);
             self.lock().placed(seq, routed);
+        }
+        // A plugin place or a stopped backend leaves the child nothing to answer.
+        if let Some(command) = write.filter(|_| !matches!(placed, Ok(false))) {
+            self.lock().writes.withdraw(command);
         }
         placed.map(drop)
     }
@@ -357,6 +373,11 @@ impl Backend {
     /// The kind of a transfer sent here and not yet refused or ended that names a path `on` accepts.
     pub(crate) fn transfers_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
         self.lock().touch_where(on)
+    }
+
+    /// Whether anything sent here still transfers, archives, sends or writes.
+    pub(crate) fn working(&self) -> bool {
+        self.lock().working()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Transfers> {

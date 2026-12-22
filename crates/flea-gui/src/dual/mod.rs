@@ -38,6 +38,12 @@ mod activation;
 #[cfg(test)]
 mod activation_tests;
 
+mod retire;
+#[cfg(test)]
+mod retire_keep_tests;
+#[cfg(test)]
+mod retire_tests;
+
 #[cfg(test)]
 mod review_tests;
 

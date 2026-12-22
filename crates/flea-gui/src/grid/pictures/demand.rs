@@ -183,6 +183,16 @@ impl Pictures {
         crate::heap_trim::give_back_when_quiet(cx);
     }
 
+    /// The pane is going: every texture leaves the atlas, which drops none of them with the map.
+    pub(crate) fn release<T: 'static>(&self, window: &mut Window, cx: &mut Context<T>) {
+        {
+            let mut map = self.map.borrow_mut();
+            map.clear();
+            map.sweep_faded();
+        }
+        self.flush_retired(window, cx);
+    }
+
     pub(crate) fn class(&self, path: &str, class: &str) {
         self.map.borrow_mut().class = Some((path.into(), class.into()));
     }

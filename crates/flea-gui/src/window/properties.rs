@@ -18,7 +18,7 @@ use gpui::{div, prelude::*, AnyElement, Context, KeyDownEvent, MouseButton, Subs
 
 /// The open card, the side whose rows it inspects, and the reply subscription held while it shows.
 pub(crate) struct Open {
-    side: usize,
+    pub(crate) side: usize,
     pub(crate) card: Properties,
     pub(crate) probe: crate::ipc::card_geometry::CardGeometry,
     _reply: Subscription,

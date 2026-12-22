@@ -45,6 +45,13 @@ impl Carrying {
         self.carry.active() || self.riding().is_some() || self.ipc.pending.is_some()
     }
 
+    /// Whether the carry was lifted from `side` of `window` and has not landed or been dropped.
+    pub(crate) fn lifted_from(&self, window: u64, side: usize) -> bool {
+        let riding = self.carry.riding().map(|lifted| &lifted.source);
+        self.carry.pending(window, side)
+            || riding.is_some_and(|source| source.window == window && source.side == side)
+    }
+
     /// Only the captured source listing excludes its carried rows from folder targets.
     pub(crate) fn source_rows(
         &self,

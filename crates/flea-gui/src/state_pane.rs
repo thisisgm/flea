@@ -59,7 +59,15 @@ impl Shell {
             ),
         };
         host.nav = crate::navigation::Navigator::new(folders, writer);
+        let mut rest = self.take_rest(side);
+        if let Some(rest) = &mut rest {
+            rest.before_listing(&mut host);
+            host.input.owner_tab = self.active_tab_identity(side);
+        }
         let mut listing = self.strip.start_listing(&mut host, side, self.focus_side);
+        if let Some(rest) = rest {
+            rest.after_listing(&mut host, &mut listing);
+        }
         let early = early.and_then(|starting| starting.adopt(&mut listing));
         if let Some(pending) = &mut host.pane.swap.pending {
             pending.first = listing.first;
