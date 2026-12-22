@@ -71,6 +71,7 @@ impl Drawn {
 pub enum LineKey<'a> {
     Text(&'a str),
     Enter,
+    Accept,
     Escape,
     Backspace,
     Tab,
@@ -287,7 +288,7 @@ impl Filter {
         match key {
             LineKey::Text(text) => (true, self.typed(text, pane)),
             LineKey::Backspace => (true, self.backspace(pane)),
-            LineKey::Enter => {
+            LineKey::Enter | LineKey::Accept => {
                 self.commit(pane);
                 (true, None)
             }

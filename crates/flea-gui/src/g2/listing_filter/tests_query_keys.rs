@@ -119,6 +119,10 @@ fn the_query_line_classifies_its_keys_before_the_key_table() {
         "Ctrl+A is select all"
     );
     assert_eq!(key("Return", "", 0), Classified::Key(LineKey::Enter));
+    assert_eq!(key("Return", "", SHIFT), Classified::Key(LineKey::Accept));
+    for held in [CONTROL, CONTROL | SHIFT] {
+        assert_eq!(key("Return", "", held), Classified::Key(LineKey::Other));
+    }
     assert_eq!(key("escape", "", 0), Classified::Key(LineKey::Escape));
     assert_eq!(key("backspace", "", 0), Classified::Key(LineKey::Backspace));
     assert_eq!(

@@ -70,7 +70,7 @@ impl Shell {
         let clipboard = matches!(key, StripKey::Paste)
             .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
             .flatten();
-        // Enter commits and opens the result now, or waits for the pending rows.
+        // Enter commits and opens the result now, or waits for the pending rows; Shift+Enter only commits.
         let enter = host.search.owner.typing()
             && matches!(key, StripKey::Enter)
             && crate::window::input::modifiers(event.keystroke.modifiers) == 0

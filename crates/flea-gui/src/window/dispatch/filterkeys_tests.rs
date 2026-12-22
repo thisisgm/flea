@@ -9,6 +9,9 @@ use crate::{
 };
 use gpui::{KeyDownEvent, Keystroke, TestAppContext};
 
+#[path = "filter_accept_tests.rs"]
+mod filter_accept_tests;
+
 #[gpui::test]
 fn unbound_printable_letters_show_the_filter_hint(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, "default");

@@ -173,3 +173,35 @@ fn picker_find_honors_mac_select_all_binding(cx: &mut TestAppContext) {
         .iter()
         .any(|line| line.contains(r#""c":"paths""#)));
 }
+
+// Issue 475: Shift+Enter accepts the picker's filter as the main window does, answered or not, and chooses no file.
+#[gpui::test]
+fn portal_shift_enter_accepts_the_filter_and_chooses_nothing(cx: &mut TestAppContext) {
+    for answered_first in [true, false] {
+        let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+        listed(&mut f, &["alpha.txt", "notes.txt", "alpha.md", "z.txt"]);
+        press(&mut f, "/", Some("/"));
+        press(&mut f, "a", Some("a"));
+        if answered_first {
+            answer(&mut f, 1, "a", "0,2");
+        }
+        f.cx.simulate_keystrokes("shift-enter");
+        if !answered_first {
+            answer(&mut f, 1, "a", "0,2");
+        }
+        f.cx.run_until_parked();
+        assert!(f.checks.sent().is_empty() && f.written().is_none());
+        assert!(f.read(|picker| {
+            let owner = &picker.find.owner;
+            owner.query() == "a" && !owner.typing() && picker.listing.shown_total == 2
+        }));
+        press(&mut f, "down", None);
+        assert_eq!(f.read(|picker| picker.listing.cursor), 2);
+        press(&mut f, "enter", None);
+        assert!(f
+            .checks
+            .sent()
+            .iter()
+            .any(|line| line.contains("/d/alpha.md")));
+    }
+}
