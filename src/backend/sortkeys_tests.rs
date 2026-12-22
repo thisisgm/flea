@@ -1,0 +1,98 @@
+use super::super::{name_order, sort_by_name, sort_compared};
+use super::*;
+use crate::backend::listing::Listing;
+
+// A small xorshift, so every run checks the same names.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % sides as u64) as usize
+    }
+}
+
+const PARTS: [&str; 22] = [
+    "a", "A", "b", "Z", "_", "-", " ", ".", "0", "00", "7", "07", "10", "010", "99999", "{",
+    "\u{e9}", "\u{65e5}", "img", "IMG", "/", "!",
+];
+
+fn name(dice: &mut Dice) -> String {
+    let mut name = String::new();
+    for _ in 0..1 + dice.roll(9) {
+        name.push_str(PARTS[dice.roll(PARTS.len())]);
+    }
+    if dice.roll(40) == 0 {
+        name.push_str(&"1".repeat(250 + dice.roll(12)));
+    }
+    name
+}
+
+#[test]
+fn a_decided_key_always_agrees_with_the_name_comparator() {
+    let mut dice = Dice(0x5eed);
+    let names: Vec<String> = (0..700).map(|_| name(&mut dice)).collect();
+    for a in &names {
+        for b in &names {
+            for desc in [false, true] {
+                let keys = [a, b].map(|name| name_key(name.as_bytes(), 0, desc));
+                let decided = keys[0].cmp(&keys[1]);
+                let exact = name_order(a.as_bytes(), b.as_bytes());
+                let exact = if desc { exact.reverse() } else { exact };
+                assert!(
+                    decided == Ordering::Equal || decided == exact,
+                    "{a:?} against {b:?}, desc {desc}"
+                );
+            }
+        }
+    }
+}
+
+fn listing(rows: usize, prefix: &str) -> Listing {
+    let mut dice = Dice(0xf1ea);
+    let mut listing = Listing::new();
+    for _ in 0..rows {
+        let name = format!("{prefix}{}", name(&mut dice));
+        listing.push(&name, dice.roll(5) == 0);
+    }
+    listing
+}
+
+// Equal names keep their first order, so the comparison is by arena offset and not by text.
+fn offsets(listing: &Listing) -> Vec<u32> {
+    listing.spans.iter().map(|span| span.off).collect()
+}
+
+#[test]
+fn keyed_name_order_is_the_comparator_order_row_for_row() {
+    for (rows, prefix) in [
+        (KEYED_ROWS, ""),
+        (PARALLEL_ROWS + 3, ""),
+        (PARALLEL_ROWS * 2 + 1, "Holiday 2026 "),
+    ] {
+        let source = listing(rows, prefix);
+        for desc in [false, true] {
+            for hidden_last in [false, true] {
+                let (mut keyed, mut compared) = (source.clone(), source.clone());
+                sort_by_name(&mut keyed, desc, hidden_last);
+                sort_compared(&mut compared, desc, hidden_last);
+                assert!(
+                    offsets(&keyed) == offsets(&compared),
+                    "{rows} rows, desc {desc}, hidden last {hidden_last}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_shared_prefix_never_ends_inside_a_number() {
+    let shared = |names: &[&str]| shared_prefix(names.iter().map(|name| name.as_bytes()));
+    assert_eq!(shared(&["IMG_2026_001", "IMG_2026_002"]), "IMG_2026_".len());
+    assert_eq!(shared(&["IMG_19", "IMG_12"]), "IMG_".len());
+    assert_eq!(shared(&["same", "same"]), 4);
+    assert_eq!(shared(&["a", "b"]), 0);
+    assert_eq!(shared(&[]), 0);
+}

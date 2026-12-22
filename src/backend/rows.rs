@@ -10,10 +10,16 @@ use crate::backend::mime::Db;
 use crate::backend::mountinfo;
 use crate::backend::tags;
 use crate::backend::thumbspec::Thumbnailers;
-use crate::json::escape;
+use crate::json::write_escaped;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+#[path = "rowkinds.rs"]
+mod kinds;
+use kinds::KindList;
 
 // A row is a short name, two flags, three numbers and an icon name, so this rarely reallocates.
 const ROW_BYTES_ESTIMATE: usize = 128;
@@ -71,11 +77,11 @@ pub fn rows_line(
     window: Window,
     services: Services<'_>,
 ) -> String {
-    // A gvfs path names its own class and reads no mount table; every other base reads it once, here.
-    let body = if gvfs_class(base).is_some() {
-        String::new()
+    // A gvfs path names its own class and reads no mount table; every other base takes the table this second already read.
+    let body: Arc<str> = if gvfs_class(base).is_some() {
+        Arc::default()
     } else {
-        mountinfo::read_body()
+        crate::backend::iomount::mountinfo().unwrap_or_default()
     };
     rows_line_in(base, &body, l, metas, window, services)
 }
@@ -127,7 +133,7 @@ fn rows_line_body(
     }
     // Field names stay one character: a window serialises on every scroll.
     let mut s = String::with_capacity(metas.len() * ROW_BYTES_ESTIMATE);
-    s.push_str(&format!(r#"{{"t":"rows","start":{},"rows":["#, start));
+    let _ = write!(s, r#"{{"t":"rows","start":{start},"rows":["#);
     // Tags are read for exactly the rows a window emits, and never on a network or phone mount, where each read is a round trip.
     let tag_ok = !matches!(base_class(base, body), "network" | "phone");
     // A type with no POSIX modes reports the mount's 0755 for every file, so its execute bits say nothing; Row.p keeps the reported mode.
@@ -136,9 +142,10 @@ fn rows_line_body(
     let mut lexical_modes: HashMap<(u64, &str), bool> = HashMap::new();
     // Clamped like stat_range, so a stale start cannot panic the backend.
     let n = metas.len().min(l.len().saturating_sub(start));
-    // Distinct Kind strings this one response uses, so the per-row cost is an integer, not a repeated string.
-    let mut kind_index: HashMap<String, usize> = HashMap::new();
-    let mut kind_list: Vec<String> = Vec::new();
+    let mut kind_list = KindList::new();
+    // One buffer for every row's path, and the devices this answer already found to hold no tags.
+    let mut path = base.to_path_buf();
+    let mut tagless: Vec<u64> = Vec::new();
     for (i, m) in metas[..n].iter().enumerate() {
         if i > 0 {
             s.push(',');
@@ -146,22 +153,17 @@ fn rows_line_body(
         let name = l.name(start + i);
         let hidden = hidden_field(l.spans[start + i]);
         // Files are reached by the exact path; the kind is read off the lossy spelling, where the extension is.
-        let (path, shown) = (l.path(base, start + i), flea::bytename::display(name));
+        let shown = flea::bytename::display(name);
+        path.as_mut_os_string().clear();
+        path.push(base);
+        path.push(flea::bytename::text_path(name));
         if let Some((row, kind)) = cache.as_deref().and_then(|cache| cache.rendered(&path)) {
-            let k = match kind_index.get(kind) {
-                Some(&idx) => idx,
-                None => {
-                    let idx = kind_list.len();
-                    kind_index.insert(kind.clone(), idx);
-                    kind_list.push(kind.clone());
-                    idx
-                }
-            };
+            let k = kind_list.word(kind);
             // Only the response-local kind index changes when a cached row moves to another window.
             let at = row.find(",\"k\":").expect("cached row kind") + 5;
             let end = at + row[at..].bytes().take_while(u8::is_ascii_digit).count();
             s.push_str(&row[..at]);
-            s.push_str(&k.to_string());
+            let _ = write!(s, "{k}");
             s.push_str(&row[end..row.len() - 1]);
             s.push_str(hidden);
             s.push('}');
@@ -187,7 +189,7 @@ fn rows_line_body(
                 })
         });
         let is_dir = l.is_dir(start + i);
-        // Looked up once and shared with the icon and the Kind text, because it is the only per-row allocation here.
+        // Looked up once and shared with the icon and the Kind text, because every one of them reads it.
         let mime_name = mime.lookup(&shown);
         // A directory or a special file is never thumbnailed, so the spec lookup is skipped for one; see AGENTS.md "Thumbnail requests".
         let can_thumb =
@@ -207,89 +209,54 @@ fn rows_line_body(
             m.mode & !ANY_EXECUTE_BIT
         };
         let icon = icons.icon_for(mime_name, folder_icon, icon_mode);
-        let kind = kind_for(folder_icon, mime_name, icon, aliases, kinds);
-        let k = match kind_index.get(&kind) {
-            Some(&idx) => idx,
-            None => {
-                let idx = kind_list.len();
-                kind_index.insert(kind.clone(), idx);
-                kind_list.push(kind.clone());
-                idx
+        let k = kind_list.of(folder_icon, mime_name, aliases, kinds);
+        let row_at = s.len();
+        s.push_str(r#"{"n":""#);
+        write_escaped(&mut s, name);
+        let _ = write!(
+            s,
+            r#"","d":{directory},"s":{},"m":{},"b":"#,
+            m.size, m.mtime
+        );
+        match m.birth {
+            Some(born) => {
+                let _ = write!(s, "{born}");
             }
-        };
+            None => s.push_str("null"),
+        }
+        // The icon is escaped like every other field: the escape is the contract, not an optimisation.
+        let _ = write!(s, r#","p":{},"i":""#, m.mode);
+        write_escaped(&mut s, icon);
+        let _ = write!(s, r#"","t":{can_thumb},"k":{k}"#);
+        if let Some(ino) = m.ino {
+            let format = m.mode & super::meta::S_IFMT;
+            let _ = write!(s, r#","source":"{}:{ino}:{format}""#, m.dev);
+        }
+        // Only a symlink carries a target, the same conditional shape v uses, and never both: a symlink's d is false.
+        if !m.target.is_empty() {
+            s.push_str(r#","l":""#);
+            write_escaped(&mut s, &m.target);
+            s.push('"');
+        }
         // Only a directory carries its filesystem id, because only a directory can be a drop
         // destination: canDrop requires d true, so a file row's device would never be read. On the
         // 100k scale fixture, which holds no directories at all, this adds nothing whatsoever.
-        let dev = if is_dir {
-            format!(r#","v":{}"#, m.dev)
-        } else {
-            String::new()
-        };
-        // Only a symlink carries a target, the same conditional shape v uses, and never both: a symlink's d is false.
-        let link = if m.target.is_empty() {
-            String::new()
-        } else {
-            format!(r#","l":"{}""#, escape(&m.target))
-        };
-        // Only a tagged row carries tg, its names in stored order and canonical case, the same conditional shape v and l use.
-        let tg = if tag_ok {
-            let names = tags::read(&path).unwrap_or_default();
-            let mut seen = Vec::with_capacity(names.len());
-            for tag in &names {
-                if let Some(known) = tags::known(tag)
-                    && !seen.contains(&known)
-                {
-                    seen.push(known);
-                }
+        if is_dir {
+            let _ = write!(s, r#","v":{}"#, m.dev);
+        }
+        if tag_ok && !tagless.contains(&m.dev) {
+            match tags::known_names(&path) {
+                Ok(names) => write_tags(&mut s, &names),
+                // One refusal speaks for the whole filesystem; device 0 is a row whose stat was lost.
+                Err(tags::ENOTSUP) if m.dev != 0 => tagless.push(m.dev),
+                Err(_) => {}
             }
-            if seen.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    r#","tg":[{}]"#,
-                    seen.iter()
-                        .map(|t| format!(r#""{}""#, escape(t)))
-                        .collect::<Vec<_>>()
-                        .join(",")
-                )
-            }
-        } else {
-            String::new()
-        };
-        // The icon is escaped like every other field: the escape is the contract, not an optimisation.
-        let row_at = s.len();
-        let outline = super::outline::row_fields(l, start + i);
-        let born = m
-            .birth
-            .map_or_else(|| "null".to_string(), |time| time.to_string());
-        let source = m.ino.map_or_else(String::new, |ino| {
-            format!(
-                r#","source":"{}:{ino}:{}""#,
-                m.dev,
-                m.mode & super::meta::S_IFMT
-            )
-        });
-        s.push_str(&format!(
-            r#"{{"n":"{}","d":{},"s":{},"m":{},"b":{},"p":{},"i":"{}","t":{},"k":{}{}{}{}{}{}{}{}}}"#,
-            escape(name),
-            directory,
-            m.size,
-            m.mtime,
-            born,
-            m.mode,
-            escape(icon),
-            can_thumb,
-            k,
-            source,
-            link,
-            dev,
-            tg,
-            appimage,
-            outline,
-            if real_modes { "" } else { r#","x":false"# }
-        ));
+        }
+        s.push_str(appimage);
+        s.push_str(&super::outline::row_fields(l, start + i));
+        s.push_str(if real_modes { "}" } else { r#","x":false}"# });
         if let Some(cache) = cache.as_deref_mut() {
-            cache.remember(&path, &s[row_at..], &kind);
+            cache.remember(&path, &s[row_at..], &kind_list.words()[k]);
         }
         if !hidden.is_empty() {
             s.pop();
@@ -297,13 +264,27 @@ fn rows_line_body(
             s.push('}');
         }
     }
-    let kinds_json: String = kind_list
-        .iter()
-        .map(|k| format!(r#""{}""#, escape(k)))
-        .collect::<Vec<_>>()
-        .join(",");
-    s.push_str(&format!(r#"],"kinds":[{}],"ms":{:.3}}}"#, kinds_json, ms));
+    s.push_str(r#"],"kinds":["#);
+    write_quoted(&mut s, kind_list.words());
+    let _ = write!(s, r#"],"ms":{ms:.3}}}"#);
     s
+}
+
+// Only a tagged row carries tg, its names in stored order and canonical case, the same conditional shape v and l use.
+fn write_tags(out: &mut String, names: &[&str]) {
+    if !names.is_empty() {
+        out.push_str(r#","tg":["#);
+        write_quoted(out, names);
+        out.push(']');
+    }
+}
+
+fn write_quoted(out: &mut String, words: &[impl AsRef<str>]) {
+    for (at, word) in words.iter().enumerate() {
+        out.push_str(if at == 0 { "\"" } else { ",\"" });
+        write_escaped(out, word.as_ref());
+        out.push('"');
+    }
 }
 
 pub(super) fn hidden_field(span: super::listing::Span) -> &'static str {
@@ -319,24 +300,6 @@ pub(super) fn hidden_field(span: super::listing::Span) -> &'static str {
 // describe". They read as Data rather than as an icon name, because an icon name is an internal
 // string and the Kind column is a human description. Data is the canvas's own word for it.
 pub const UNKNOWN_KIND: &str = "Data";
-
-fn kind_for(
-    folder_icon: bool,
-    mime_name: Option<&str>,
-    _icon: &str,
-    aliases: &Aliases,
-    kinds: &mut Kinds,
-) -> String {
-    if folder_icon {
-        return "Folder".to_string();
-    }
-    match mime_name {
-        Some(m) => kinds
-            .comment(aliases.canonical(m))
-            .unwrap_or_else(|| UNKNOWN_KIND.to_string()),
-        None => UNKNOWN_KIND.to_string(),
-    }
-}
 
 #[cfg(test)]
 #[path = "rows_tests.rs"]

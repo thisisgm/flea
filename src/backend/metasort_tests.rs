@@ -259,6 +259,9 @@ fn the_gather_moves_spans_and_leaves_every_name_and_flag_intact() {
 #[path = "metasort_walk_tests.rs"]
 mod walk;
 
+#[path = "metasort_keyed_tests.rs"]
+mod keyed_order;
+
 #[test]
 fn unstable_stat_orders_keep_finder_ties_and_identical_gio_spellings() {
     let d = TestDir::new("metasort-gio-ties");

@@ -8,6 +8,9 @@ use std::sync::{
 };
 
 pub fn run() -> i32 {
+    // Before any thread starts, so the workers share two arenas and a large document's pages leave with it.
+    crate::heap::cap_arenas(2);
+    crate::heap::pin_mmap_threshold();
     let workers = serve(
         std::io::BufReader::new(std::io::stdin()),
         std::io::stdout(),
@@ -30,9 +33,23 @@ where
     F: Fn(&str, &mut dyn FnMut(String)) -> Vec<String> + Send + Sync + 'static,
 {
     let stdout = Arc::new(Mutex::new(output));
-    let handle = Arc::new(handle);
+    let answers = stdout.clone();
     let live = Arc::new(AtomicUsize::new(0));
-    let mut workers = Vec::new();
+    let running = live.clone();
+    let mut pool = Pool::new(move |line: String| {
+        let lines = handle(&line, &mut |line| {
+            let mut stdout = answers.lock().unwrap_or_else(|p| p.into_inner());
+            let _ = writeln!(stdout, "{line}");
+            let _ = stdout.flush();
+        });
+        let mut stdout = answers.lock().unwrap_or_else(|p| p.into_inner());
+        // Publish a terminal answer only after its replacement can take the freed slot.
+        running.fetch_sub(1, Ordering::AcqRel);
+        for line in lines {
+            let _ = writeln!(stdout, "{line}");
+        }
+        let _ = stdout.flush();
+    });
     loop {
         let mut line = Vec::new();
         let read =
@@ -67,27 +84,14 @@ where
             continue;
         }
         live.fetch_add(1, Ordering::AcqRel);
-        let stdout = stdout.clone();
-        let live = live.clone();
-        let handle = handle.clone();
-        workers.retain(|worker: &std::thread::JoinHandle<()>| !worker.is_finished());
-        workers.push(std::thread::spawn(move || {
-            let lines = handle(&line, &mut |line| {
-                let mut stdout = stdout.lock().unwrap_or_else(|p| p.into_inner());
-                let _ = writeln!(stdout, "{line}");
-                let _ = stdout.flush();
-            });
-            let mut stdout = stdout.lock().unwrap_or_else(|p| p.into_inner());
-            // Publish a terminal answer only after its replacement can take the freed slot.
-            live.fetch_sub(1, Ordering::AcqRel);
-            for line in lines {
-                let _ = writeln!(stdout, "{line}");
-            }
-            let _ = stdout.flush();
-        }));
+        pool.run(line);
     }
-    workers
+    pool.close()
 }
+
+#[path = "pluginpool.rs"]
+mod pool;
+use pool::Pool;
 
 #[cfg(test)]
 #[path = "pluginhost_tests.rs"]

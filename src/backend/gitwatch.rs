@@ -6,6 +6,7 @@ use crate::backend::peekpump::{read_burst, wait, Pump, Wake, POLL_FOREVER};
 use crate::backend::watch::{
     BUF, IN_CREATE, IN_DELETE, IN_IGNORED, IN_MOVED_TO, IN_ONLYDIR, IN_Q_OVERFLOW,
 };
+use crate::backend::{mountinfo, netfs, wake};
 use std::ffi::{c_int, CString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
@@ -34,6 +35,8 @@ struct Shared {
     wds: Vec<c_int>,
     path: String,
     overflowed: bool,
+    // Counts every burst that touched the metadata, so a snapshot knows whether one came after it.
+    changes: u64,
 }
 
 // Off until the first repository, and inert with no sender, so the protocol tests answer without a thread.
@@ -43,6 +46,7 @@ pub struct RepoWatch {
     pump: Option<Pump>,
     dirs: Vec<PathBuf>,
     shared: Arc<Mutex<Shared>>,
+    read_at: u64,
 }
 
 impl RepoWatch {
@@ -51,6 +55,38 @@ impl RepoWatch {
             replies: Some(replies),
             ..Self::default()
         }
+    }
+
+    // The changes counted so far, all of which a status that starts now sees.
+    pub fn changes(&self) -> u64 {
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .changes
+    }
+
+    // A status that began at this count was read whole.
+    pub fn mark_read(&mut self, at: u64) {
+        self.read_at = at;
+    }
+
+    // Whether these are the watched directories and none of them changed since the last status began.
+    pub fn is_unchanged(&self, dirs: &[PathBuf]) -> bool {
+        let mounts = iomount::mount_body();
+        // Another kernel's writes raise no event here, so a quiet watch on such a mount proves nothing.
+        let blind = |dir: &PathBuf| {
+            mountinfo::mount_type_in(dir, &mounts).is_none_or(|kind| netfs::inotify_blind(&kind))
+        };
+        if dirs.is_empty() || dirs != self.dirs || dirs.iter().any(blind) {
+            return false;
+        }
+        let shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        // An event the pump has not read yet is a change too; checking under shared's lock pairs it with shared.changes.
+        let unread = |pump: &Pump| wake::wait(&mut [wake::watch(pump.fd)], 0);
+        if self.pump.as_ref().is_none_or(unread) {
+            return false;
+        }
+        shared.wds.len() == dirs.len() && !shared.overflowed && shared.changes == self.read_at
     }
 
     // Outside a repository nothing is watched; the same repository keeps its descriptors and only renames its line.
@@ -149,6 +185,7 @@ fn record_changes(burst: &[u8], shared: &mut Shared) -> bool {
             shared.wds.retain(|held| *held != wd);
         }
     });
+    shared.changes += u64::from(seen);
     seen
 }
 
@@ -162,20 +199,24 @@ fn changed_line(path: &str) -> String {
     format!("{{\"t\":\"gitchanged\",\"path\":{}}}", super::quote(path))
 }
 
+// Read queued events and bump shared.changes under one lock, so is_unchanged never sees a drained fd with the old count.
+fn drain_and_record(fd: c_int, buf: &mut [u8], shared: &Mutex<Shared>) -> Option<bool> {
+    let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if !wake::wait(&mut [wake::watch(fd)], 0) {
+        return Some(false);
+    }
+    let n = read_burst(fd, buf)?;
+    Some(n > 0 && record_changes(&buf[..n], &mut shared))
+}
+
 // One settled burst is one line; a descriptor that ends still answers the change it already saw.
 fn pump(fd: c_int, stop: c_int, shared: &Mutex<Shared>, tx: &Sender<Event>) {
     let mut buf = [0u8; BUF];
     let mut last = None;
-    let counts = |buf: &[u8]| {
-        record_changes(
-            buf,
-            &mut shared.lock().unwrap_or_else(PoisonError::into_inner),
-        )
-    };
     while wait(fd, stop, POLL_FOREVER) == Wake::Ready {
-        match read_burst(fd, &mut buf) {
-            Some(n) if n > 0 && counts(&buf[..n]) => {}
-            Some(_) => continue,
+        match drain_and_record(fd, &mut buf, shared) {
+            Some(true) => {}
+            Some(false) => continue,
             None => return,
         }
         let first = Instant::now();
@@ -193,9 +234,9 @@ fn pump(fd: c_int, stop: c_int, shared: &Mutex<Shared>, tx: &Sender<Event>) {
             ) {
                 Wake::Stop => return,
                 Wake::Timeout => break,
-                Wake::Ready => match read_burst(fd, &mut buf) {
-                    Some(n) if n > 0 && counts(&buf[..n]) => latest = Instant::now(),
-                    Some(_) => {}
+                Wake::Ready => match drain_and_record(fd, &mut buf, shared) {
+                    Some(true) => latest = Instant::now(),
+                    Some(false) => {}
                     None => ended = true,
                 },
             }

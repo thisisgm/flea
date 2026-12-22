@@ -1,8 +1,12 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 #[path = "kind_comments.rs"]
 mod comments;
 use comments::Comments;
+
+// How long an answer trusts the catalog files it last checked; a new language is seen at once.
+const CATALOG_CHECK: Duration = Duration::from_secs(1);
 
 // A per-process, per-type cache, so every type is read from disk at most once, see docs/protocol.md "rows".
 pub struct Kinds {
@@ -12,6 +16,7 @@ pub struct Kinds {
     language: String,
     revision: u64,
     reads: u32,
+    checked: Option<Instant>,
 }
 
 impl Kinds {
@@ -23,6 +28,7 @@ impl Kinds {
             language: "en".into(),
             revision: 0,
             reads: 0,
+            checked: None,
         }
     }
 
@@ -40,15 +46,28 @@ impl Kinds {
             language: "en".into(),
             revision: 0,
             reads: 0,
+            checked: None,
         }
     }
 
-    // Called once per row response, so locale watching never adds per-file stat calls.
+    // A new listing checks every catalog file again.
+    pub fn recheck(&mut self) {
+        self.checked = None;
+    }
+
+    // Called once per row response. A scroll reads only the language file; the other files are checked once a second.
     pub fn refresh(&mut self) -> u64 {
         let Some(catalog) = self.catalog.as_mut() else {
             return self.revision;
         };
+        let trusted = self
+            .checked
+            .is_some_and(|at| at.elapsed() < CATALOG_CHECK && catalog.language_unchanged());
+        if trusted {
+            return self.revision;
+        }
         let changed = catalog.poll_changed();
+        self.checked = Some(Instant::now());
         if changed || self.language != catalog.language() {
             self.language = catalog.language().into();
             self.cache.clear();

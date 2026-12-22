@@ -9,6 +9,9 @@ type ObjectName = cost::Name;
 #[cfg(not(test))]
 type ObjectName = String;
 
+// Up to this many members a name is found by looking at each; a wider object is indexed.
+const INDEXED_MEMBERS: usize = 16;
+
 // Sample input: {"call":["flea","path"]}, with call reported as a root key.
 pub(crate) fn parse_with_root_keys(
     bytes: &[u8],
@@ -58,6 +61,16 @@ fn literal(bytes: &[u8], at: &mut usize, word: &str, value: Json) -> Result<Json
     Err(format!("{} expected at byte {}", word, at))
 }
 
+type Slot = Option<(ObjectName, Json)>;
+
+fn index(slots: &[Slot], named: &mut HashMap<ObjectName, usize>) {
+    for (at, slot) in slots.iter().enumerate() {
+        if let Some((name, _)) = slot {
+            named.insert(name.clone(), at);
+        }
+    }
+}
+
 fn parse_object(
     bytes: &[u8],
     at: &mut usize,
@@ -66,7 +79,7 @@ fn parse_object(
 ) -> Result<Json, String> {
     *at += 1;
     // A hashed name-to-slot index keeps a wide or duplicate-heavy object linear; an emptied slot is a replaced name.
-    let mut slots: Vec<Option<(ObjectName, Json)>> = Vec::new();
+    let mut slots: Vec<Slot> = Vec::new();
     let mut named: HashMap<ObjectName, usize> = HashMap::new();
     *at = skip_space(bytes, *at);
     if bytes.get(*at) == Some(&b'}') {
@@ -87,7 +100,17 @@ fn parse_object(
         *at = skip_space(bytes, *at);
         let value = parse_value(bytes, at, depth + 1)?;
         // A repeated name is the later one's, the same reading every JSON parser takes.
-        if let Some(earlier) = named.insert(key.clone(), slots.len()) {
+        let earlier = if slots.len() < INDEXED_MEMBERS {
+            slots
+                .iter()
+                .position(|slot| slot.as_ref().is_some_and(|(known, _)| *known == key))
+        } else {
+            if named.is_empty() {
+                index(&slots, &mut named);
+            }
+            named.insert(key.clone(), slots.len())
+        };
+        if let Some(earlier) = earlier {
             slots[earlier] = None;
         }
         slots.push(Some((key, value)));

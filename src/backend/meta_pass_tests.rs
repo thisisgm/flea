@@ -113,7 +113,7 @@ fn a_sorted_gio_listing_reads_cached_figures_with_no_stat() {
     let build = || {
         crate::backend::gvfslist::build_listing(text, false, d.path().to_str().unwrap()).unwrap()
     };
-    let (stats, _) = stat_all_with(&build(), |_: &str, _: &mut NameBuffer| {
+    let (stats, _) = stat_all_with(&build(), |_: usize, _: &str, _: &mut NameBuffer| {
         panic!("a cached sort must not stat")
     });
     assert_eq!(
@@ -178,7 +178,7 @@ fn a_prefetched_listing_answers_without_any_stat() {
         "the directory's own device, stat'ed here"
     );
     let all_calls = AtomicUsize::new(0);
-    let (stats, _) = stat_all_with(&l, |_: &str, _: &mut NameBuffer| {
+    let (stats, _) = stat_all_with(&l, |_: usize, _: &str, _: &mut NameBuffer| {
         all_calls.fetch_add(1, Ordering::SeqCst);
         Stat { size: 0, mtime: 0 }
     });

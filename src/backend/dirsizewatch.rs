@@ -1,5 +1,5 @@
 // Settled folder sizes by path, trusted only while every folder each one counted stays watched and unchanged.
-use super::dirsize::{stat, walk_display_with, CachedSize, DirSize, Known, Stop};
+use super::dirsize::{stat, walk_display_with, DirSize, Stop};
 use super::inotifyburst::each_event;
 use super::watch::{
     BUF, IN_CLOEXEC, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_DONT_FOLLOW, IN_MODIFY,
@@ -12,7 +12,7 @@ use std::ffi::{c_char, c_int, c_void, CStr};
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex, MutexGuard, Weak,
@@ -31,6 +31,8 @@ const MASK: u32 = IN_MODIFY
     | IN_DONT_FOLLOW;
 // One kernel watch per counted folder, across every size held; a walk that would pass this is walked again on every return.
 pub(crate) const CAP: usize = 8192;
+// Pins let go under one hold of the lock, so the loop reads a kept size between two batches.
+const RELEASE_BATCH: usize = 64;
 // No instance yet; -1 is one this box refused.
 const UNOPENED: c_int = -2;
 
@@ -49,6 +51,8 @@ struct Folder {
 struct Inner {
     fd: c_int,
     folders: HashMap<c_int, Folder>,
+    // One entry per pin let go whose watch still stands, so the cap counts it until the kernel has it back.
+    retired: Vec<c_int>,
 }
 
 impl Inner {
@@ -59,6 +63,7 @@ impl Inner {
         {
             folder.changed = true;
             if self.fd >= 0 {
+                // SAFETY: fd is the open inotify instance; an unknown wd only fails.
                 unsafe { inotify_rm_watch(self.fd, wd) };
             }
         }
@@ -69,6 +74,27 @@ impl Inner {
         let wds: Vec<c_int> = self.folders.keys().copied().collect();
         for wd in wds {
             self.changed(wd);
+        }
+    }
+
+    // A folder's watch goes with its last pin.
+    fn release(&mut self, limit: usize) {
+        for _ in 0..limit {
+            let Some(wd) = self.retired.pop() else {
+                return;
+            };
+            let Some(folder) = self.folders.get_mut(&wd) else {
+                continue;
+            };
+            folder.pins -= 1;
+            if folder.pins == 0 {
+                let changed = folder.changed;
+                self.folders.remove(&wd);
+                if !changed && self.fd >= 0 {
+                    // SAFETY: inotify_rm_watch takes two integers; the pump clears fd before it closes the descriptor.
+                    unsafe { inotify_rm_watch(self.fd, wd) };
+                }
+            }
         }
     }
 }
@@ -88,7 +114,13 @@ impl TreeWatch {
         TreeWatch(Arc::new(Mutex::new(Inner {
             fd: UNOPENED,
             folders: HashMap::new(),
+            retired: Vec::new(),
         })))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> usize {
+        lock(&self.0).folders.len()
     }
 
     pub fn pins(&self) -> Pins {
@@ -120,7 +152,12 @@ impl TreeWatch {
         if inner.fd == UNOPENED {
             inner.fd = open(&self.0);
         }
+        // A walk that starts while retired watches still drain takes their room instead of being refused.
+        while inner.folders.len() >= CAP && !inner.retired.is_empty() {
+            inner.release(RELEASE_BATCH);
+        }
         let wd = if inner.fd >= 0 && inner.folders.len() < CAP {
+            // SAFETY: inner.fd is open and dir is NUL-terminated and alive for the call.
             unsafe { inotify_add_watch(inner.fd, dir.as_ptr(), MASK) }
         } else {
             -1
@@ -262,119 +299,32 @@ impl Pins {
     }
 }
 
+impl Pins {
+    pub(crate) fn watches(&self) -> usize {
+        self.wds.len()
+    }
+}
+
 impl Drop for Pins {
     fn drop(&mut self) {
         let Some(watch) = &self.watch else { return };
-        let mut inner = lock(&watch.0);
-        for wd in self.wds.drain(..) {
-            let Some(folder) = inner.folders.get_mut(&wd) else {
-                continue;
-            };
-            folder.pins -= 1;
-            if folder.pins == 0 {
-                let changed = folder.changed;
-                inner.folders.remove(&wd);
-                if !changed && inner.fd >= 0 {
-                    unsafe { inotify_rm_watch(inner.fd, wd) };
-                }
+        lock(&watch.0).retired.append(&mut self.wds);
+        loop {
+            let mut inner = lock(&watch.0);
+            if inner.retired.is_empty() {
+                inner.retired = Vec::new();
+                return;
             }
+            inner.release(RELEASE_BATCH);
+            drop(inner);
+            std::thread::yield_now();
         }
     }
 }
 
-// The loop's settled sizes by folder path, so a re-list of an unchanged folder answers without a walk.
-#[derive(Default)]
-pub struct Settled {
-    sizes: HashMap<PathBuf, (u64, Pins)>,
-    keep: Vec<PathBuf>,
-}
-
-impl Settled {
-    pub fn is_empty(&self) -> bool {
-        self.sizes.is_empty()
-    }
-
-    // A size answers only while its pins are fresh and the path still names the folder it walked.
-    pub fn get(&mut self, path: &Path) -> Option<u64> {
-        self.get_matching(path, |root| identity(path) == Some(root))
-    }
-
-    // The initial row's stat already names the inode being sent to the client.
-    pub fn get_listed(&mut self, path: &Path, identity: (u64, u64)) -> Option<u64> {
-        self.get_matching(path, |root| root == identity)
-    }
-
-    fn get_matching(
-        &mut self,
-        path: &Path,
-        matches: impl FnOnce((u64, u64)) -> bool,
-    ) -> Option<u64> {
-        let (bytes, pins) = self.sizes.get(path)?;
-        if pins.fresh() && pins.root.is_some_and(matches) {
-            return Some(*bytes);
-        }
-        self.sizes.remove(path);
-        None
-    }
-
-    pub fn snapshot(
-        &mut self,
-        base: &Path,
-        mut known: Known,
-        outline_open: impl Fn(&Path) -> bool,
-    ) -> Known {
-        #[cfg(test)]
-        SNAPSHOT_CALLS.set(SNAPSHOT_CALLS.get() + 1);
-        self.sizes.retain(|path, (bytes, pins)| {
-            if !known.contains_key(path)
-                && !path.parent().is_some_and(|parent| {
-                    parent == base || (parent.starts_with(base) && outline_open(parent))
-                })
-            {
-                return true;
-            }
-            let fresh = pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root));
-            if fresh {
-                known.insert(path.clone(), CachedSize::Watched(*bytes));
-            } else {
-                known.remove(path);
-            }
-            fresh
-        });
-        known
-    }
-
-    // Only a whole walk with every folder watched is kept; anything else gives its watches back here.
-    pub fn settle(&mut self, path: PathBuf, bytes: u64, pins: Pins) -> bool {
-        if !pins.fresh() {
-            return false;
-        }
-        self.sizes.insert(path, (bytes, pins));
-        true
-    }
-
-    // The folders the client's other tabs show, named by its list request.
-    pub fn keep(&mut self, tabs: Vec<PathBuf>) {
-        self.keep = tabs;
-    }
-
-    // A new listing keeps the folders it and the other tabs list; the rest give their watches back.
-    pub fn listed(&mut self, base: &Path, outline_open: impl Fn(&Path) -> bool) {
-        let keep = &self.keep;
-        self.sizes.retain(|path, (_, pins)| {
-            path.parent().is_some_and(|parent| {
-                parent == base
-                    || (parent.starts_with(base) && outline_open(parent))
-                    || keep.iter().any(|tab| tab == parent)
-            }) && pins.fresh()
-        });
-    }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.sizes.len()
-    }
-}
+#[path = "dirsizesettled.rs"]
+mod settled;
+pub use settled::Settled;
 
 #[cfg(test)]
 #[path = "dirsizewatch_tests.rs"]

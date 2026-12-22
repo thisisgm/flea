@@ -70,11 +70,21 @@
 - `backend/aliases.rs` resolves a MIME alias to its canonical name, see "MIME aliases".
 - `backend/scan.rs` phase 1: readdir plus `fstatat` for typeless entries only.
 - `backend/sort.rs` parses the sort key, holds the name order, and holds the one sentence a key it does not know answers with.
+- `backend/sortkeys.rs` packs each row's order into a fixed-width key for large listings and merges sorted
+  chunks in parallel; rows the key cannot tell apart fall back to the exact comparison.
+- `backend/sortstats.rs` keeps the metadata pass of a size or date sort with its unchanged listing, reading child
+  folders and hard-linked files again on every sort.
+- `backend/folderwatch.rs` is the private inotify watch that says whether one local folder changed since it was armed.
+- `backend/run/sort_request.rs` answers the `sort` request, off the loop only for a mount that can hang.
+- `backend/run/retire.rs` tears down the listing a navigation left, once its reply is written, and trims the heap
+  once a run of large listings or filters goes quiet, all on one short-lived thread.
+- `backend/listingdiff.rs` counts the rows a re-list added and removed.
 - `backend/meta.rs` phase 2: stat a row range for a `window`, or every row for a size or date sort.
 - `backend/metasort.rs` the size and date orders: sorts an index over the metadata pass, then
   gathers the spans behind it, see "Two-phase listing".
 - `backend/owner.rs` resolves a uid to its login name from `/etc/passwd` alone, for the meta reply.
 - `backend/mime.rs` resolves a file name to a MIME type from the shared globs2 database.
+- `backend/mimelookups.rs` gives the same answers over a whole listing, resolving each extension once.
 - `backend/icons.rs` resolves a MIME type to a freedesktop icon name from generic-icons.
 - `backend/md5.rs` computes the thumbnail cache's filename digest, see "Thumbnail cache".
 - `backend/thumbspec.rs` parses the `.thumbnailer` files on the search path into a table of
@@ -91,6 +101,7 @@
 - `backend/thumbs.rs` the bounded, cancellable thumbnail pool, see "Thumbnail pool".
 - `backend/proto.rs` the wire types, the request dispatch and the one-line responses.
 - `backend/rows.rs` serialises one window of rows and its per-response Kind dictionary.
+- `backend/rowkinds.rs` is the Kind dictionary of one rows reply, each type described once.
 - `backend/rowguard.rs` stamps each rows line with its listing's numbering and refuses a trash,
   transfer, paths, collisions or menu snapshot that names an older one, see "The listing swap".
 - `backend/thumbreq.rs` the thumbnail request policy: cache lookup, queueing, cancel and
@@ -105,6 +116,9 @@
 - `backend/events.rs` the `Event` those sources arrive as, and the forwarding threads that join
   them onto the loop's one channel. It came out of `run.rs` at 398 of the 400 hard cap, and it is one
   job: how work reaches the loop, as against what the loop does with it.
+- `backend/dirsizesettled.rs` keeps the folder sizes already walked for the listings still open.
+- `backend/gitworker.rs` is the thread that owns the Git session and answers its requests one at a time.
+- `backend/pluginpool.rs` keeps a few idle plugin threads for the next request.
 - `backend/watch.rs` the one inotify watch on the directory the current listing came from, its
   reader thread and the `changed` line it answers with, see "The open directory is watched".
 - `backend/copyfile.rs` the copy primitives every transfer is built from: streaming, preserving symlinks and refusing to overwrite.
@@ -120,8 +134,14 @@
 - `backend/undostage.rs` that journal's file text, in and out: `read` parses the file once (a document, a newer
   writer's file, or garbage) and `Staged` renders each entry once, so trimming to the cap sums piece sizes and a write
   is a join. `backend/undorebase.rs` is `RebaseMap`, one walk of the document for a whole batch of moves.
+- `backend/undopass.rs` is one undo or redo of the newest entry, sharing one mount table read across its steps;
+  `backend/undoreverse.rs` puts one step back, `backend/undoidentity.rs` is what a step remembers of its item, and
+  `backend/undofiling.rs` joins an entry to the journal.
+- `backend/trashentries.rs` tells the entry a trash call added from the ones already there, `backend/trashstep.rs` is
+  its journal record and `backend/trashrestore.rs` puts one entry back.
 - `heap.rs` pins glibc's mmap threshold for the backend, keeps the TUI to one arena and gives the TUI's freed heap pages
   back after a picture is sent (`give_back`), see "The listing arena returns to the OS".
+- `tui/winsize.rs` caches the terminal size until SIGWINCH or a resume.
 - `launcher/mod.rs` re-exports `prewarm`, nothing else.
 - `launcher/prewarm.rs` writes the listing and first screenful before the UI starts.
 - `ui/boot/shell.qml` is the retained QML reference entry, with its window, geometry readers and

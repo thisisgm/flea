@@ -47,3 +47,20 @@ fn git_capture_and_parse_share_memory_cancellation_and_deadline() {
         "Git status timed out."
     );
 }
+
+#[test]
+fn a_drain_holds_what_arrived_and_never_past_its_limit() {
+    let small = read_bounded(&[b'x'; 300][..], OUTPUT_LIMIT).unwrap();
+    assert_eq!(small.len(), 300);
+    assert!(small.capacity() <= READ_CHUNK_BYTES);
+    let limit = 100_000;
+    let full = vec![b'x'; limit];
+    let kept = read_bounded(&full[..], limit).unwrap();
+    assert_eq!(kept, full);
+    assert!(kept.capacity() <= limit + 1);
+    let over = vec![b'x'; limit + 1];
+    assert_eq!(
+        read_bounded(&over[..], limit).unwrap_err(),
+        "Git status output is too large."
+    );
+}

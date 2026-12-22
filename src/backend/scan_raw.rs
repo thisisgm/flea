@@ -78,16 +78,19 @@ unsafe extern "C" {
 fn open_dir(path: &Path) -> io::Result<File> {
     let path =
         CString::new(path.as_os_str().as_bytes()).map_err(|_| io::ErrorKind::InvalidInput)?;
+    // SAFETY: path is a NUL-terminated string alive for the call, and the negative return is checked below.
     let fd = unsafe { open(path.as_ptr(), O_DIRECTORY | O_CLOEXEC) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
+    // SAFETY: open returned this descriptor and nothing else holds it.
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
 // Sample input: raw bytes "f.txt" under an open dir fd answer Some(0o100644); vanished answers None.
 fn stat_mode_at(fd: RawFd, name: &CStr) -> Option<u32> {
     let mut buf = [0u64; STAT_BUF_WORDS];
+    // SAFETY: name is NUL-terminated and buf is the size of struct stat, which is all fstatat writes.
     if unsafe {
         fstatat(
             fd,
@@ -99,6 +102,7 @@ fn stat_mode_at(fd: RawFd, name: &CStr) -> Option<u32> {
     {
         return None;
     }
+    // SAFETY: st_mode lies inside buf at this offset, and the read is unaligned.
     let mode = unsafe {
         buf.as_ptr()
             .cast::<u8>()
@@ -129,8 +133,10 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
     }
 
     let mut has_dot_hidden = false;
+    // Zeroed once: the kernel skips the padding after a name, so only an initialized buffer may be read as bytes.
     let mut buf = [0u8; DENTS_BYTES];
     loop {
+        // SAFETY: dir keeps fd open for the call, and the kernel writes at most buf.len() bytes into buf.
         let read = unsafe { getdents64(fd, buf.as_mut_ptr().cast(), buf.len()) };
         if read <= 0 {
             if read < 0 {

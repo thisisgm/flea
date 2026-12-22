@@ -1199,6 +1199,7 @@ dependencies = [
  "foldhash",
  "icu_properties",
  "libc",
+ "memchr",
  "proptest",
  "regex",
  "regex-syntax",

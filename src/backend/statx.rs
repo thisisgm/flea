@@ -14,13 +14,16 @@ pub(super) const STATX_LEN: usize = 256;
 // Every field std's Metadata asks for (STATX_ALL), so a row reads what symlink_metadata read.
 pub(super) const STATX_ROW: u32 = 0xfff;
 const STATX_TYPE: u32 = 0x1;
+const STATX_NLINK: u32 = 0x4;
 const STATX_MTIME: u32 = 0x40;
 const STATX_SIZE: u32 = 0x200;
 pub(super) const STATX_SORT: u32 = STATX_SIZE | STATX_MTIME;
+pub(super) const STATX_SORT_LINKS: u32 = STATX_SORT | STATX_NLINK;
 const S_IFMT: u32 = 0o170000;
 const S_IFDIR: u32 = 0o040000;
 const S_IFLNK: u32 = 0o120000;
 // Byte offsets into struct statx from include/uapi/linux/stat.h, identical on x86_64 and arm64.
+const STX_NLINK: usize = 16;
 const STX_MODE: usize = 28;
 const STX_INO: usize = 32;
 const STX_SIZE: usize = 40;
@@ -74,6 +77,10 @@ impl Statx {
 
     pub(super) fn size_and_mtime(&self) -> (u64, i64) {
         (u64_at(&self.0, STX_SIZE), u64_at(&self.0, STX_MTIME) as i64)
+    }
+
+    pub(super) fn links(&self) -> u32 {
+        u32_at(&self.0, STX_NLINK)
     }
 }
 

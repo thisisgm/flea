@@ -1,0 +1,124 @@
+// What a journal step remembers of an item, so a reversal touches only the item it made or moved.
+use crate::error::{from_io, FleaError};
+use std::os::unix::fs::MetadataExt;
+
+// An identity field for field: dev, inode, kind, length, mtime, ctime and birth time.
+pub(crate) type IdentityParts = (
+    u64,
+    u64,
+    u32,
+    u64,
+    (i64, i64),
+    (i64, i64),
+    Option<(u64, u32)>,
+);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemIdentity {
+    dev: u64,
+    ino: u64,
+    kind: u32,
+    len: u64,
+    mtime: (i64, i64),
+    pub(super) changed: (i64, i64),
+    born: Option<(u64, u32)>,
+}
+
+impl ItemIdentity {
+    pub fn record(meta: &std::fs::Metadata) -> Self {
+        Self {
+            dev: meta.dev(),
+            ino: meta.ino(),
+            kind: meta.mode() & 0o170000,
+            len: meta.len(),
+            mtime: (meta.mtime(), meta.mtime_nsec()),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+            born: crate::backend::permissions::born_of(meta),
+        }
+    }
+    // The shared journal's wire form, field for field; the kind set it accepts is checked on read.
+    pub(crate) fn to_parts(&self) -> IdentityParts {
+        (
+            self.dev,
+            self.ino,
+            self.kind,
+            self.len,
+            self.mtime,
+            self.changed,
+            self.born,
+        )
+    }
+    pub(crate) fn from_parts(
+        dev: u64,
+        ino: u64,
+        kind: u32,
+        len: u64,
+        mtime: (i64, i64),
+        changed: (i64, i64),
+        born: Option<(u64, u32)>,
+    ) -> Self {
+        Self {
+            dev,
+            ino,
+            kind,
+            len,
+            mtime,
+            changed,
+            born,
+        }
+    }
+    pub fn inspect(path: &std::path::Path) -> Result<Self, FleaError> {
+        #[cfg(test)]
+        crate::backend::opsprobe::table_read(path);
+        Self::inspect_in(
+            path,
+            &crate::backend::iomount::mountinfo().unwrap_or_default(),
+        )
+    }
+    // The same against a mount table the caller read once, so a pass over a thousand names does not read it a thousand times.
+    pub fn inspect_in(path: &std::path::Path, body: &str) -> Result<Self, FleaError> {
+        let owned = path.to_path_buf();
+        crate::backend::iomount::call(path, body, "journal", move || {
+            owned
+                .symlink_metadata()
+                .map(|meta| Self::record(&meta))
+                .map_err(|e| from_io("journal", &owned.to_string_lossy(), &e))
+        })
+        .unwrap_or_else(Err)
+    }
+    // The shelf keeps its one-step journal in a file of its own, so it needs these four out of here.
+    pub fn parts(&self) -> (u64, u64, u32) {
+        (self.dev, self.ino, self.kind)
+    }
+    pub fn born(&self) -> Option<(u64, u32)> {
+        self.born
+    }
+    // With no birth time on either side this stays the dev, inode and kind check it always was.
+    pub fn same_item(&self, other: &Self) -> bool {
+        #[cfg(test)]
+        crate::backend::undoprobe::compare();
+        self.dev == other.dev
+            && self.ino == other.ino
+            && self.kind == other.kind
+            && !born_differs(self.born, other.born)
+    }
+    // A batched move removes its source only while it still holds the bytes its copy took.
+    pub fn unchanged_for_move(&self, current: &Self) -> bool {
+        self.same_item(current)
+            && self.len == current.len
+            && self.mtime == current.mtime
+            && self.changed == current.changed
+    }
+    // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
+    pub(crate) fn is_dir(&self) -> bool {
+        self.kind == S_IFDIR
+    }
+}
+
+// The directory bit of the file-type field ItemIdentity::record keeps.
+const S_IFDIR: u32 = 0o040000;
+
+// A recreated file can reuse a freed inode, so unequal birth times split two items; a side with none cannot.
+pub(crate) fn born_differs(was: Option<(u64, u32)>, now: Option<(u64, u32)>) -> bool {
+    matches!((was, now), (Some(was), Some(now)) if was != now)
+}

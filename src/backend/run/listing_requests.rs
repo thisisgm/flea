@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "sort_request.rs"]
+mod sort_request;
+
 pub(in crate::backend::run) fn route(
     (request, line): (Request, &str),
     out: &mut impl Write,
@@ -82,8 +85,14 @@ pub(in crate::backend::run) fn route(
             listpaths::answer(out, st, pool, tb, &paths, first, line)
         }
         Request::Filter { query, id } => {
-            let line = crate::backend::findnames::requested(&st.listing, &query, id, line);
+            let line = if crate::json::field_bool(line, "traverse") {
+                crate::backend::findnames::line(&st.listing, &query, id)
+            } else {
+                let memo = &mut st.filter_memo;
+                crate::backend::filter::answer(memo, st.generation, &st.listing, &query, id)
+            };
             say(out, &crate::backend::rowguard::stamped(line, st.generation));
+            listing::trim_after(st.listing.len());
         }
         Request::Window { start, count } => {
             let out = &mut listwork::requestgen::Writer::new(
@@ -167,29 +176,28 @@ pub(in crate::backend::run) fn route(
             if st.search_session.is_some() {
                 // The walk stops, the index stays and the standing query re-answers once; with no walk, silence.
                 if let Some(session) = st.search_session.as_mut()
-                    && let Some(cancelled) = session.cancel_walk() {
-                        match cancelled.answer {
-                            Some(answer) => {
-                                crate::backend::searchreq::emit_session_answer_cancelled(
-                                    out, st, tb, pool, &answer, true,
+                    && let Some(cancelled) = session.cancel_walk()
+                {
+                    match cancelled.answer {
+                        Some(answer) => crate::backend::searchreq::emit_session_answer_cancelled(
+                            out, st, tb, pool, &answer, true,
+                        ),
+                        None => {
+                            writeln!(
+                                out,
+                                "{}",
+                                crate::backend::searchreq::searched_cancelled_line(
+                                    0,
+                                    cancelled.indexed,
+                                    0.0,
+                                    cancelled.r#gen
                                 )
-                            }
-                            None => {
-                                writeln!(
-                                    out,
-                                    "{}",
-                                    crate::backend::searchreq::searched_cancelled_line(
-                                        0,
-                                        cancelled.indexed,
-                                        0.0,
-                                        cancelled.r#gen
-                                    )
-                                )
-                                .ok();
-                            }
+                            )
+                            .ok();
                         }
-                        out.flush().ok();
                     }
+                    out.flush().ok();
+                }
             } else {
                 close_search_session(st);
                 if finish_search(out, st, true) {
@@ -274,9 +282,10 @@ pub(in crate::backend::run) fn route(
                     }
                 }
             } else if let Some(session) = st.search_session.as_mut()
-                && let Some(answer) = session.ask(r#gen, &query, count, loop_tx) {
-                    emit_session_answer(out, st, tb, pool, &answer);
-                }
+                && let Some(answer) = session.ask(r#gen, &query, count, loop_tx)
+            {
+                emit_session_answer(out, st, tb, pool, &answer);
+            }
             out.flush().ok();
         }
         Request::SearchClose => {
@@ -294,100 +303,7 @@ pub(in crate::backend::run) fn route(
             by,
             desc: _,
             anchor,
-        } => {
-            st.outline.sort(line);
-            close_search_session(st);
-            // The walk owns the listing sort would reorder, so it ends first rather than racing it.
-            if finish_search(out, st, true) {
-                forget_rows(st, pool);
-            }
-            let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-            let base = st.base.clone();
-            let listing = st.listing.clone();
-            let known = if by == "size"
-                && st.held == Held::List
-                && !crate::json::field_bool(line, "foldersByName")
-                && !crate::backend::iomount::is_remote(&base, &body)
-            {
-                st.sort_sizes(crate::json::field_bool(line, "settle"))
-            } else {
-                Default::default()
-            };
-            let first = crate::json::field_usize(line, "first").filter(|&first| first > 0);
-            let mime = std::sync::Arc::clone(&tb.mime);
-            let line_owned = line.to_string();
-            // A key that names no order is refused by name, so a client's sort mark can only describe the order it got.
-            match crate::backend::iomount::call_bulk(&base.clone(), &body, "sort", move || {
-                let mut l = listing;
-                match crate::backend::ordering::request_known(
-                    &mut l,
-                    &base,
-                    &mime,
-                    &line_owned,
-                    &known,
-                ) {
-                    Err(msg) => Err(msg.to_string()),
-                    Ok((pass_ms, sort_ms, sized)) => {
-                        let dev = crate::backend::fsinfo::dev_of(&base);
-                        let writable = crate::backend::ops::dir_writable(&base);
-                        Ok((l, pass_ms, sort_ms, sized, dev, writable))
-                    }
-                }
-            }) {
-                Err(e) => {
-                    writeln!(out, "{}", error_line(&e)).ok();
-                }
-                Ok(Err(msg)) => {
-                    let e = FleaError {
-                        where_: "sort".to_string(),
-                        path: by.clone(),
-                        msg,
-                    };
-                    writeln!(out, "{}", error_line(&e)).ok();
-                }
-                Ok(Ok((l, pass_ms, sort_ms, sized, dev, writable))) => {
-                    st.listing = l;
-                    forget_rows(st, pool);
-                    // After forget_rows, which clears the very map this seeds.
-                    seed_answered(st, &sized);
-                    let line = match anchor.as_deref() {
-                        // The listing is a snapshot, so only a path it never held answers -1.
-                        Some(anchor) => {
-                            let base = listed_line(
-                                st.listing.len(),
-                                pass_ms,
-                                sort_ms,
-                                dev,
-                                &flea::bytename::path_text(&st.base),
-                                writable,
-                            );
-                            with_anchor(
-                                &base,
-                                anchor,
-                                st.listing
-                                    .index_of(&st.base, &flea::bytename::view(anchor))
-                                    .map(|index| index as isize)
-                                    .unwrap_or(-1),
-                            )
-                        }
-                        None => listed_line(
-                            st.listing.len(),
-                            pass_ms,
-                            sort_ms,
-                            dev,
-                            &flea::bytename::path_text(&st.base),
-                            writable,
-                        ),
-                    };
-                    writeln!(out, "{}", line).ok();
-                    if let Some(first) = first {
-                        let start = st.listing.first_start(&st.base, anchor.as_deref(), first);
-                        write_window(out, st, start, first, tb);
-                    }
-                }
-            }
-            out.flush().ok();
-        }
+        } => sort_request::answer(&by, anchor.as_deref(), line, out, st, tb, pool),
         rest => return row_requests::route(rest, line, out, st, services),
     }
     finish_request(out, ops)

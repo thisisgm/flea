@@ -39,7 +39,12 @@ impl I18n {
         self.watched
             .iter()
             .all(|(path, before)| stamp(path) == *before)
-            && catalog::read(self.language_path()) == self.language_text
+            && self.language_unchanged()
+    }
+
+    /// The language file alone, for a caller that checks the catalogs less often.
+    pub fn language_unchanged(&self) -> bool {
+        catalog::read(self.language_path()) == self.language_text
     }
 
     // Stage a stable replacement without mutating the catalog any current frame still holds.

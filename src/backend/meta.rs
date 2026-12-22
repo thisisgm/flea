@@ -284,7 +284,7 @@ use window::{stat_window_rows_with, WindowRow};
 
 // What a sort by size or date reads for every row: the same lstat stat_range makes, without the
 // symlink's second stat, because an order needs no icon.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Stat {
     pub size: u64,
     pub mtime: i64,
@@ -296,13 +296,13 @@ pub struct Stat {
 // `taskset -c 0` is how the serial figure is taken from the same binary.
 pub fn stat_all(base: &Path, l: &Listing) -> (Vec<Stat>, f64) {
     let dir = StatDirectory::new(base);
-    stat_all_with(l, |name, buf| stat_one(&dir, name, buf))
+    stat_all_with(l, |_, name, buf| stat_one(&dir, name, buf))
 }
 
-// The test seam: a prefetched gio listing answers from its store with no stat at all.
+// The seam the kept pass and the tests share: a prefetched gio listing answers from its store with no stat at all.
 fn stat_all_with(
     l: &Listing,
-    stat: impl Fn(&str, &mut NameBuffer) -> Stat + Sync,
+    stat: impl Fn(usize, &str, &mut NameBuffer) -> Stat + Sync,
 ) -> (Vec<Stat>, f64) {
     let cached = |g: &GioMeta| Stat {
         size: g.size,
@@ -316,7 +316,7 @@ fn read_all<T: Clone + Send>(
     l: &Listing,
     empty: T,
     cached: impl Fn(&GioMeta) -> T,
-    read: impl Fn(&str, &mut NameBuffer) -> T + Sync,
+    read: impl Fn(usize, &str, &mut NameBuffer) -> T + Sync,
 ) -> (Vec<T>, f64) {
     let t = Instant::now();
     let n = l.len();
@@ -325,7 +325,7 @@ fn read_all<T: Clone + Send>(
         let out: Vec<T> = (0..n)
             .map(|i| match l.gio_for(i) {
                 Some(g) => cached(g),
-                None => read(l.name(i), &mut buf),
+                None => read(i, l.name(i), &mut buf),
             })
             .collect();
         return (out, t.elapsed().as_secs_f64() * 1000.0);
@@ -343,7 +343,7 @@ fn read_all<T: Clone + Send>(
             s.spawn(move || {
                 let mut buf = [0; NAME_BUF_BYTES];
                 for (j, slot) in slots.iter_mut().enumerate() {
-                    *slot = read_ref(l.name(first + j), &mut buf);
+                    *slot = read_ref(first + j, l.name(first + j), &mut buf);
                 }
             });
         }
@@ -369,7 +369,7 @@ pub fn stat_all_btime(base: &Path, l: &Listing) -> (Vec<Option<(i64, u32)>>, f64
         l,
         None,
         |_| None,
-        |name, buf| stat_btime_one(&dir, name, buf),
+        |_, name, buf| stat_btime_one(&dir, name, buf),
     )
 }
 
@@ -380,6 +380,10 @@ fn stat_btime_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> 
             .and_then(|out| super::birthtime::decode(&out.0))
     })
 }
+
+#[path = "sortstats.rs"]
+mod sortstats;
+pub(in crate::backend) use sortstats::{stats_for, SortStats};
 
 #[cfg(test)]
 #[path = "meta_pass_tests.rs"]

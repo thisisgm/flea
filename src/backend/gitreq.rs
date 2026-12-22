@@ -7,70 +7,12 @@ use crate::json::{field_bool, field_str, field_str_array, field_usize};
 use flea::bytename::ExactText as _;
 use gitwatch::RepoWatch;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender};
-use std::sync::Arc;
 
 const MAX_WINDOW: usize = 400;
 
-pub struct Worker {
-    queue: Sender<(String, u64)>,
-    epoch: Arc<AtomicU64>,
-    target: Option<(String, bool)>,
-}
-
-impl Worker {
-    pub fn new(replies: crate::backend::events::Sender<Event>) -> Self {
-        let (tx, rx) = mpsc::channel::<(String, u64)>();
-        let epoch = Arc::new(AtomicU64::new(0));
-        let current = Arc::clone(&epoch);
-        std::thread::spawn(move || {
-            let mut session = Session::default();
-            let mut watch = RepoWatch::new(replies.clone());
-            let mut adopted = None;
-            for (line, stamp) in rx {
-                let cancelled = || current.load(Ordering::SeqCst) != stamp;
-                if !cancelled() && adopted != Some(stamp) {
-                    session = Session::default();
-                    adopted = Some(stamp);
-                }
-                if replies
-                    .send(Event::Git(
-                        session.answer_with(&line, &cancelled, &mut watch),
-                    ))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
-        Self {
-            queue: tx,
-            epoch,
-            target: None,
-        }
-    }
-
-    pub fn request(&mut self, line: String) {
-        if field_str(&line, "c").as_deref() == Some("gitstatus") {
-            let target = (
-                field_str(&line, "path").unwrap_or_default(),
-                field_bool(&line, "enabled"),
-            );
-            if self.target.as_ref() != Some(&target) {
-                self.epoch.fetch_add(1, Ordering::SeqCst);
-                self.target = Some(target);
-            }
-        }
-        let _ = self.queue.send((line, self.epoch.load(Ordering::SeqCst)));
-    }
-}
-
-impl Drop for Worker {
-    fn drop(&mut self) {
-        self.epoch.fetch_add(1, Ordering::SeqCst);
-    }
-}
+#[path = "gitworker.rs"]
+mod worker;
+pub use worker::Worker;
 
 #[derive(Default)]
 pub(super) struct Session {
@@ -144,14 +86,18 @@ impl Session {
                     .into(),
             );
         }
-        if !self.enabled || self.path != path || self.error.is_some() || field_bool(line, "refresh")
-        {
+        let refresh = field_bool(line, "refresh");
+        if refresh || !self.enabled || self.path != path || self.error.is_some() {
             self.enabled = true;
             self.path = path.to_string();
-            self.snapshot = None;
-            self.repo = None;
+            // Only a request that did not ask for a fresh status may take over the last one; the watch cannot see an unstaged edit.
+            let held = self
+                .repo
+                .take()
+                .zip(self.snapshot.take())
+                .filter(|_| !refresh && self.error.is_none());
             self.error = None;
-            let loaded = self.reload(path, cancelled, watch);
+            let loaded = self.reload(path, held, cancelled, watch);
             if let Err(error) = loaded {
                 self.error = Some(error);
             }
@@ -181,6 +127,7 @@ impl Session {
     fn reload(
         &mut self,
         path: &str,
+        held: Option<(Repository, Snapshot)>,
         cancelled: &dyn Fn() -> bool,
         watch: &mut RepoWatch,
     ) -> Result<(), String> {
@@ -201,7 +148,17 @@ impl Session {
         .map_err(|error| error.msg)
         .and_then(|found| found);
         match found {
-            Ok(Some((repo, dirs))) => self.load_repository(repo, dirs, path, cancelled, watch),
+            Ok(Some((repo, dirs))) => match held {
+                Some((old, snapshot))
+                    if old.is_same_worktree(&repo) && watch.is_unchanged(&dirs) =>
+                {
+                    watch.follow(dirs, path);
+                    self.repo = Some(repo);
+                    self.snapshot = Some(snapshot);
+                    Ok(())
+                }
+                _ => self.load_repository(repo, dirs, path, cancelled, watch),
+            },
             outcome => {
                 watch.follow(Vec::new(), path);
                 outcome.map(|_| ())
@@ -234,8 +191,16 @@ impl Session {
             watch.follow(after_dirs, path);
         }
         let repo = self.repo.insert(repo);
+        let seen = watch.changes();
         self.snapshot = Some(gitprobe::status_with(repo, cancelled)?);
+        watch.mark_read(seen);
         Ok(())
+    }
+
+    // A new folder was asked for: nothing answers for the old one, and its status stays only for a folder of the same worktree.
+    fn leave(&mut self) {
+        self.enabled = false;
+        self.path.clear();
     }
 
     fn rows(&self, line: &str) -> Result<String, String> {
@@ -323,6 +288,10 @@ pub mod gitwatch;
 pub(super) fn quote(value: &str) -> String {
     format!("\"{}\"", crate::json::escape(value))
 }
+
+#[cfg(test)]
+#[path = "gitreq_reuse_tests.rs"]
+mod reuse_tests;
 
 #[cfg(test)]
 #[path = "git_review_tests.rs"]

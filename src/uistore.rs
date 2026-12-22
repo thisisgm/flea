@@ -167,11 +167,17 @@ impl Store {
 
     pub(crate) fn locked_with_status(&self) -> Result<LockedStore<'_>, LockError> {
         let dir = self.file.parent().ok_or_else(|| {
-            LockError::Other(format!("{} has no directory to write in", self.file.display()))
+            LockError::Other(format!(
+                "{} has no directory to write in",
+                self.file.display()
+            ))
         })?;
         make_dir(dir).map_err(LockError::Other)?;
         let lock = take_lock_with_status(&self.lock)?;
-        Ok(LockedStore { store: self, lock: Some(lock) })
+        Ok(LockedStore {
+            store: self,
+            lock: Some(lock),
+        })
     }
 
     // Before the window, because the window reads this file with its own FileView and applies no
@@ -179,6 +185,7 @@ impl Store {
     // validation a patch gets, so a refused value cannot be what the first paint draws, while one it
     // cannot read is left alone and reads as the full default shape on both sides. It is also where
     // 0.1.3's view.json becomes ui.json, since read() falls back to it only while ui.json is absent.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn settle(&self) -> Result<(), String> {
         self.settled_state().map(|_| ())
     }

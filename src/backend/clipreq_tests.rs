@@ -146,6 +146,7 @@ fn a_watch_starts_once_and_the_second_is_silent() {
         metadata: Default::default(),
         peeks_out: 0,
         listing: Listing::new(),
+        filter_memo: Default::default(),
         base: Default::default(),
         asked: Vec::new(),
         thumb_mtimes: Default::default(),

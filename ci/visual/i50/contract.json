@@ -224,5 +224,5 @@
       "missing": "ci/visual/schema.json registers no i50 language scene, or scene settings cannot carry a language, surface or state; a registered language scene draws only the list at rest until each surface owner adds a drawn-state readback"
     }
   ],
-  "i18n_source_index_sha256": "4483dfdea8eb96273080000b992532f2a218bfcc33a2edf9944f87060e715cf4"
+  "i18n_source_index_sha256": "792f8238cc83ff2cef80a7d480018c49159b3d88fdf17e1825f4b9927c1904b0"
 }
