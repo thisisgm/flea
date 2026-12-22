@@ -154,11 +154,11 @@ fn i50_fit_whole_name_wins_over_its_ellipsis() {
 
 #[test]
 fn i50_fit_marks_keep_format_cells() {
-    // A cluster costs what Format.js charsOf() counts: a Latin accent rides free, a spacing sign keeps its cell.
+    // A nonspacing mark rides free in every script, and a spacing sign keeps its cell.
     assert_eq!(super::unit_cells("e\u{301}"), 1);
     assert_eq!(super::cell_count("cafe\u{301}.txt"), 8);
     assert_eq!(super::cell_count("\u{0915}\u{093F}"), 2);
-    assert_eq!(super::cell_count("\u{0E01}\u{0E34}"), 2);
+    assert_eq!(super::cell_count("\u{0E01}\u{0E34}"), 1);
     assert_eq!(super::cell_count("\u{8CC7}\u{6599}"), 4);
     // A search run that ends inside a Thai cluster lights the whole cluster.
     let name = "\u{0E01}\u{0E34}\u{0E19}\u{0E02}\u{0E49}\u{0E32}\u{0E27}-photo-archive-2025.png";

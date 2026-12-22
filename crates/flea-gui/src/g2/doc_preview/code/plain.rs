@@ -4,7 +4,7 @@ mod source;
 mod tests;
 
 use super::{shape, CodeView, Prepared};
-use crate::row::unit_cells;
+use crate::row::wrap_cells;
 use source::{walk_units, Position, Runs, Skip, WindowText, CLUSTER_BYTES};
 use std::{ops::ControlFlow, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
@@ -311,7 +311,7 @@ fn walk_rows(
 
 fn ellipsis_cut(text: &str, cells: &mut usize) -> Option<usize> {
     for (at, unit) in text.grapheme_indices(true) {
-        let width = unit_cells(unit);
+        let width = wrap_cells(unit);
         if width >= *cells {
             return Some(at);
         }

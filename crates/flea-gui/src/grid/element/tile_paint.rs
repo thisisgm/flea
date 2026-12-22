@@ -1,12 +1,24 @@
 //! Tile contents draw inside the grid's shared paint layer.
 use super::super::{Drawn, GridElement, GridState, Ink};
 use super::{
-    caption_line,
     ground::{baseline, bounds_of, caption_baseline},
     CUT,
 };
+use crate::grid::tile::Line;
 use crate::window::glass::producers::{self, RowMarks};
 use gpui::{point, px, App, ContentMask, Corners, Pixels, TransformationMatrix, Window};
+
+fn caption_line<'a>(state: &'a GridState, drawn: &'a Drawn, at: usize) -> Option<&'a Line> {
+    let plain = drawn.tile.as_ref()?.lines.get(at)?;
+    Some(
+        state
+            .bold
+            .as_ref()
+            .filter(|_| drawn.bold)
+            .and_then(|bold| bold.lines[at].as_ref())
+            .unwrap_or(plain),
+    )
+}
 
 impl GridElement {
     pub(super) fn cursor_strong(&self, cx: &App) -> bool {
@@ -113,13 +125,18 @@ impl GridElement {
         let name_ink = ink.name(self.held.row(drawn.listing), drawn, window, cx);
         let line = layout.metrics.caption_line;
         let caption = bounds_of(origin, drawn.caption);
-        window.with_content_mask(Some(ContentMask { bounds: caption }), |window| {
+        let mut mask = caption;
+        if tile.tall {
+            // A subscript hangs under its own line, so only the cell's foot cuts it.
+            mask.size.height = px(drawn.cell.bottom() - drawn.caption.y).max(mask.size.height);
+        }
+        window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
             for at in 0..tile.lines.len().min(drawn.lines) {
                 let Some(shaped) = caption_line(state, drawn, at) else {
                     continue;
                 };
                 let (run, centred) = (&shaped.run, shaped.centred);
-                let top = caption.origin.y + px(at as f32 * line);
+                let top = caption.origin.y + px(at as f32 * drawn.pitch);
                 let x = caption.origin.x + px((drawn.caption.width - centred) / 2.);
                 let _ = window.paint_glyph_run(
                     point(x, caption_baseline(run, top, window)),

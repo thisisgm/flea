@@ -1,4 +1,5 @@
 .pragma library
+.import "Clusters.js" as Clusters
 .import "Format.js" as Format
 .import "Match.js" as Match
 
@@ -6,7 +7,7 @@
 // Sample input: gridCaption("screenshot-2026-08-30-final-review-for-gm-after-the-bench-v3.png", 16, 2) answers "screenshot-2026-\n…he-bench-v3.png".
 
 // A caption break stays behind a separator, so a word is never split when a break fits.
-var CAPTION_BREAKS = " -_."
+var CAPTION_BREAKS = " -_.\u200B"
 
 function isBreakAfter(ch) {
     return CAPTION_BREAKS.indexOf(ch) >= 0
@@ -66,6 +67,20 @@ function wrapChars(chars, perLine, count) {
     return wrapCore(Format.storeOf(chars), perLine, count)
 }
 
+// Past Latin, a line with no separator to break at never cuts a number or ends on the extension's dot.
+function wholeCut(st, far, pos, room, extDot) {
+    function code(i) { return Format.codeOf(st.seq[i]) }
+    function takes(at) {
+        if (at <= pos || Format.rangeCells(st, at, st.n) > room) return false
+        var cp = code(at - 1)
+        // Punctuation and symbols, the ellipsis among them, are no letter to break behind.
+        return cp >= 0x0300 && (cp < 0x2000 || cp > 0x2BFF) && cp < 0x1F000
+    }
+    var end = Math.min(far, extDot), start = end
+    while (start > pos && Clusters.isDigit(code(start - 1)) && (start === extDot || Clusters.isDigit(code(start)))) start--
+    return takes(start) ? start : takes(end) ? end : -1
+}
+
 // The break a line takes: the last separator whose rest still fits, the extension dot losing to any earlier one.
 function breakCut(st, far, pos, left, perLine, extDot) {
     var cut = -1, extCut = -1
@@ -74,6 +89,7 @@ function breakCut(st, far, pos, left, perLine, extDot) {
         if (i === extDot) { extCut = i + 1; continue }
         cut = i + 1; break
     }
+    if (cut < 0) cut = wholeCut(st, far, pos, (left - 1) * perLine, extDot)
     return cut >= 0 ? cut : (extCut >= 0 ? extCut : far)
 }
 
@@ -97,7 +113,8 @@ function wrapCore(st, perLine, count) {
 
 // The caption Flea hands to Text already holds its line breaks, so Qt never wraps.
 // Sample input: gridCaption("screenshot-2026-08-30-final-review-for-gm-after-the-bench-v3.png", 16, 2) answers "screenshot-2026-\n…he-bench-v3.png".
-function gridCaption(name, perLine, lines) {
+// widthOf answers a tall script's cluster in cells of its own font, or below 0 for the plain count.
+function gridCaption(name, perLine, lines, widthOf) {
     var text = String(name), per = Math.floor(perLine), count = Math.floor(lines)
     // A dead or non-finite width budgets nothing: hand Qt the whole name and let ElideRight say so.
     if (!isFinite(per) || !isFinite(count) || !(per >= 1) || !(count >= 1)) return text
@@ -107,7 +124,7 @@ function gridCaption(name, perLine, lines) {
     // A fast name counts one cell a char, so one fitting line needs no elide and no wrap.
     // A one-cell caption still elides below, so the early return keeps that mark.
     if (isFast && capacity > 1 && text.length <= per) return text
-    var st = isFast ? Format.fastStoreOf(text) : Format.storeOf(Format.charsOf(text))
+    var st = isFast ? Format.fastStoreOf(text) : Format.storeOf(Format.charsOf(text), widthOf)
     if (st.n === 0) return text
     // A wide glyph never straddles a line and wastes a cell, so elide until Flea's own wrap holds every char.
     if (st.widths === null) {
@@ -117,9 +134,9 @@ function gridCaption(name, perLine, lines) {
         return wrapCore(Format.fastStoreOf(fast), per, count).join("\n")
     }
     var shown = elideCore(st, capacity, per)
-    while (capacity > 1 && wrapCore(Format.storeOf(shown), per, count).join("") !== shown.join(""))
+    while (capacity > 1 && wrapCore(Format.storeOf(shown, widthOf), per, count).join("") !== shown.join(""))
         shown = elideCore(st, --capacity, per)
-    return wrapCore(Format.storeOf(shown), per, count).join("\n")
+    return wrapCore(Format.storeOf(shown, widthOf), per, count).join("\n")
 }
 
 // The match run per drawn caption line, picked by Match.run in the caption without its breaks; trailing blanks lie past the width Qt centres a line by, so they take no mark.

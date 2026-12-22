@@ -3,6 +3,7 @@ RowDropTarget 1.0 RowDropTarget.qml
 TrashDropHandler 1.0 TrashDropHandler.qml
 singleton Theme 1.0 Theme.qml
 ThemeColors 1.0 ThemeColors.qml
+singleton CaptionFace 1.0 CaptionFace.qml
 singleton Glass 1.0 Glass.qml
 GlassTagger 1.0 GlassTagger.qml
 singleton MediaSound 1.0 MediaSound.qml

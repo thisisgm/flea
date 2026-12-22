@@ -1,4 +1,5 @@
 .pragma library
+.import "Clusters.js" as Clusters
 
 // SI, because a file's size on disk has no power-of-two basis; GLib's own rule and the whole GUI group.
 var BYTES_PER_UNIT = 1000
@@ -181,27 +182,9 @@ function msUntilMidnight(nowMs) {
 // Elides in the middle so the extension stays visible; truncation costs a slice, never a relayout.
 // Sample input: "screenshot-2026-08-30-final-review-for-gm-after-the-bench-v3.png", 49.
 
-// The walk pairs surrogates by hand, so a cut never splits a code point.
+// One element per cluster, so a cut never splits a letter from its marks.
 function charsOf(text) {
-    var out = []
-    for (var i = 0; i < text.length; i++) {
-        var lead = text.charCodeAt(i)
-        if (lead >= 0xD800 && lead <= 0xDBFF && i + 1 < text.length) {
-            var trail = text.charCodeAt(i + 1)
-            if (trail >= 0xDC00 && trail <= 0xDFFF) {
-                out.push(text.substring(i, i + 2))
-                i += 1
-                continue
-            }
-        }
-        // A combining mark rides with the char before it, so an NFD accent never orphans.
-        if (lead >= 0x0300 && lead <= 0x036F && out.length > 0) {
-            out[out.length - 1] += text.charAt(i)
-            continue
-        }
-        out.push(text.charAt(i))
-    }
-    return out
+    return Clusters.charsOf(text)
 }
 
 // Every fast unit sits below U+0300, so a fast name holds no surrogate, no combining mark and no wide glyph.
@@ -256,18 +239,20 @@ function codeOf(ch) {
     return lead
 }
 
-// Cells one char paints: 2 for a wide code point, 1 for all else.
+// Cells one cluster paints: 2 for a wide code point, none for a lone zero-width one, 1 for all else.
 function cellWidthOf(ch) {
-    return isWideCode(codeOf(ch)) ? 2 : 1
+    var cp = codeOf(ch)
+    return isWideCode(cp) ? 2 : Clusters.isZeroWidth(cp) ? 0 : 1
 }
 
 // One layout per call: widths plus prefix sums, so every range below is one subtraction.
-// Sample input: storeOf(["a", "🎉"]) carries widths [1, 2].
-function storeOf(chars) {
+// Sample input: storeOf(["a", "\u4e2d"]) carries widths [1, 2]; widthOf answers a cluster's own cells, or below 0 to count it here.
+function storeOf(chars, widthOf) {
     var widths = new Array(chars.length), prefix = new Array(chars.length + 1)
     prefix[0] = 0
     for (var i = 0; i < chars.length; i++) {
-        widths[i] = isWideCode(codeOf(chars[i])) ? 2 : 1
+        var known = widthOf ? widthOf(chars[i]) : -1
+        widths[i] = known >= 0 ? known : cellWidthOf(chars[i])
         prefix[i + 1] = prefix[i] + widths[i]
     }
     return { seq: chars, widths: widths, prefix: prefix, n: chars.length }

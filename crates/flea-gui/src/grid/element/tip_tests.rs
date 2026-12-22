@@ -57,6 +57,7 @@ fn hovered_tile() -> Drawn {
         editing: false,
         drop: None,
         lines: 2,
+        pitch: 0.,
         washes: None,
         tile: None,
         image: None,

@@ -88,6 +88,7 @@ js/ClipMarks.js
 js/ClipSelection.js
 js/Clipboard.js
 js/Cloud.js
+js/Clusters.js
 js/ColumnMenu.js
 js/Columns.js
 js/Contrast.js

@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import "." as Flea
+import "js/Clusters.js" as Clusters
 import "js/Density.js" as Density
 import "js/Drag.js" as DragOps
 import "js/Format.js" as Format
@@ -173,7 +174,7 @@ Item {
             function measure(spans, face, width) {
                 return spans.map(function (span) {
                     return { x: (width - captionFace.advanceWidth(span.centred)) / 2 + captionFace.advanceWidth(span.before),
-                             y: span.line * Theme.grid.captionLineHeight, width: captionFace.advanceWidth(span.run) }
+                             y: span.line * root.captionPitch, width: captionFace.advanceWidth(span.run) }
                 })
             }
             readonly property color wash: Qt.rgba(Theme.color.accent.r, Theme.color.accent.g, Theme.color.accent.b, Theme.color.accent.a * Theme.washActive)
@@ -186,6 +187,12 @@ Item {
     readonly property int captionLines: root.dropTarget ? 1 : 2
     // Cells of one caption line at the bodySmall advance the label draws at; a wide glyph counts two.
     readonly property int captionPerLine: Theme.bodySmallAdvance > 0 && nameLabel.width > 0 ? Math.floor(nameLabel.width / Theme.bodySmallAdvance) : -1
+    // Only a tall script's cluster asks the font for its width, so a Latin name never builds CaptionFace.
+    function captionCells(cluster) { return Clusters.isTall(cluster) ? Flea.CaptionFace.cellsOf(cluster) : -1 }
+    // Khmer and its like stack marks 1.45 of their size high, so two such lines step 1.6 apart while the cell holds them; swatches under a caption keep the board's step.
+    readonly property real captionPitch: root.captionLines > 1 && root.row && !root.row.tg && Clusters.isTall(root.row.n)
+        ? Math.max(Theme.grid.captionLineHeight, Math.min(1.6 * Theme.font.bodySmall, (root.height - Theme.spacing.hairline - nameLabel.y) / 2))
+        : Theme.grid.captionLineHeight
     Text {
         id: nameLabel
         visible: !root.editing
@@ -197,9 +204,9 @@ Item {
         anchors.leftMargin: Theme.spacing.gap
         anchors.rightMargin: Theme.spacing.gap + (root.clipMark.length > 0 ? Theme.spacing.gap + root.clipPx : 0)
         // The slot fits the laid-out text, keeping the token reserve as its minimum.
-        height: Math.max(root.dropTarget ? Theme.grid.captionLineHeight : Theme.grid.captionHeight, Math.ceil(contentHeight))
+        height: Math.max(root.captionLines * root.captionPitch, Math.ceil(contentHeight))
         horizontalAlignment: Text.AlignHCenter
-        text: root.row ? GridNames.gridCaption(root.row.n, root.captionPerLine, root.captionLines) : ""
+        text: root.row ? GridNames.gridCaption(root.row.n, root.captionPerLine, root.captionLines, root.captionCells) : ""
         color: Theme.color.foreground
         font.family: Theme.font.family
         font.pixelSize: Theme.font.bodySmall
@@ -207,7 +214,7 @@ Item {
         wrapMode: Text.WrapAnywhere
         maximumLineCount: root.captionLines
         lineHeightMode: Text.FixedHeight
-        lineHeight: Theme.grid.captionLineHeight
+        lineHeight: root.captionPitch
         elide: Text.ElideRight
     }
 
@@ -229,7 +236,7 @@ Item {
         height: root.clipPx
         // One gap past the centred last line's own right end, capped at the strip the margin reserves; a tile with no mark measures nothing.
         x: clipLoader.active ? Math.min(nameLabel.x + (nameLabel.width + GridNames.lastLineCells(nameLabel.text) * Theme.bodySmallAdvance) / 2 + Theme.spacing.gap, nameLabel.x + nameLabel.width + Theme.spacing.gap) : 0
-        y: clipLoader.active ? nameLabel.y + Math.min(nameLabel.text.split("\n").length, root.captionLines) * Theme.grid.captionLineHeight - (Theme.grid.captionLineHeight + root.clipPx) / 2 - 1 : 0
+        y: clipLoader.active ? nameLabel.y + (Math.min(nameLabel.text.split("\n").length, root.captionLines) - 1) * root.captionPitch + (Theme.grid.captionLineHeight - root.clipPx) / 2 - 1 : 0
         sourceComponent: Flea.Glyph {
             width: root.clipPx
             height: root.clipPx

@@ -150,6 +150,8 @@ pub struct Drawn {
     pub editing: bool,
     pub drop: Option<DropKind>,
     pub lines: usize,
+    /// The step between its caption lines, the board's own unless a tall script needs more.
+    pub pitch: f32,
     pub washes: Option<Rc<[Rect]>>,
     tile: Option<Rc<Tile>>,
     image: Option<Arc<RenderImage>>,
@@ -167,10 +169,10 @@ impl Drawn {
     pub fn caption_text(&self) -> Option<&str> {
         self.tile.as_ref().map(|tile| tile.caption.as_str())
     }
-    pub fn text_height(&self, pitch: f32) -> f32 {
+    pub fn text_height(&self) -> f32 {
         self.tile
             .as_ref()
-            .map_or(0., |tile| tile.text_height(self.lines, pitch))
+            .map_or(0., |tile| tile.text_height(self.lines, self.pitch))
     }
     /// The atlas key of the language mark this tile draws in place of its kind mark, None when it draws a picture or a kind mark.
     pub fn language_key(&self) -> Option<&str> {

@@ -264,7 +264,7 @@ fn widening_columns_reflows_and_paints_a_deeply_scrolled_paragraph() {
 
 #[test]
 fn columns_windows_match_full_wrap_across_run_and_tab_boundaries() {
-    use crate::row::unit_cells;
+    use crate::row::wrap_cells;
     use unicode_segmentation::UnicodeSegmentation;
 
     let samples = [
@@ -302,7 +302,7 @@ fn columns_windows_match_full_wrap_across_run_and_tab_boundaries() {
                 let (mut used, mut space) = (0, None);
                 let mut end = rest.len();
                 for (at, unit) in rest.grapheme_indices(true) {
-                    used += unit_cells(unit);
+                    used += wrap_cells(unit);
                     if unit == " " {
                         space = Some(at + 1);
                     }

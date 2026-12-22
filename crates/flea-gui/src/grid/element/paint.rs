@@ -28,22 +28,6 @@ use ground::{label_run, paint_ground, plate};
 #[path = "tile_paint.rs"]
 mod tile_paint;
 
-pub(super) fn caption_line<'a>(
-    state: &'a GridState,
-    drawn: &'a Drawn,
-    at: usize,
-) -> Option<&'a tile::Line> {
-    let plain = drawn.tile.as_ref()?.lines.get(at)?;
-    Some(
-        state
-            .bold
-            .as_ref()
-            .filter(|_| drawn.bold)
-            .and_then(|bold| bold.lines[at].as_ref())
-            .unwrap_or(plain),
-    )
-}
-
 impl GridElement {
     fn prepare(
         &self,
@@ -108,6 +92,12 @@ impl GridElement {
                 }
                 None => tiles.kept(listing),
             };
+            // Swatches hang under the caption, so a tagged tile keeps the board's pitch and its swatches stay in the cell.
+            let tagged = row.is_some_and(|row| row.tags.is_some());
+            let line = tile.as_ref().filter(|_| !tagged).map_or(line, |tile| {
+                let frame = layout.frame(cell);
+                tile.pitch(line, caption_size, frame.bottom() - caption.y)
+            });
             let cursor = self.focus.cursor() == listing;
             let editing = self.overlay.renaming == Some(listing);
             let thumbnail = row.and_then(|row| {
@@ -118,7 +108,7 @@ impl GridElement {
             let decoded = thumbnail.as_ref().map(|thumb| thumb.decoded());
             let marked = !query.is_empty() && !editing && tile.is_some();
             let washes = if marked && !cursor {
-                tiles.washes(listing, query, caption.width, |cached| {
+                tiles.washes(listing, query, (caption.width, line), |cached| {
                     tile::washes(
                         cached,
                         &captions::caption_marks(&cached.caption, query),
@@ -185,6 +175,7 @@ impl GridElement {
                 editing,
                 drop,
                 lines: drawn_lines,
+                pitch: line,
                 washes,
                 language: row
                     .filter(|_| thumbnail.is_none())
