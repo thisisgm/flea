@@ -146,7 +146,8 @@ impl Shell {
         if wire.0.is_some() {
             board.watch_unknown(backend, &wire);
         }
-        let (result, said) = step(
+        let waited = board.paste_waiting(backend);
+        let (result, mut said) = step(
             board,
             &self.locale.catalog,
             backend,
@@ -160,33 +161,32 @@ impl Shell {
         let released = self.panes[side].as_mut().is_some_and(|host| {
             std::mem::replace(&mut host.nav.gate.clip_pending, pending) && !pending
         });
-        if let Some(menu_side) = self.menu.captured.as_ref().map(|capture| capture.side) {
-            let (available, failed, _) = self.clipboard_menu_facts(menu_side);
-            if (
-                self.menu.context.clipboard_available,
-                self.menu.context.clipboard_image_available,
-                self.menu.context.clipboard_watch_failed,
-            ) != (available, self.clipboard.board.image_available(), failed)
+        if let Some(menu_side) = self.menu.captured.as_ref().map(|capture| capture.side)
+            && self.menu_clipboard_moved(menu_side)
+        {
+            if let Some(host) = self.panes[menu_side]
+                .as_ref()
+                .filter(|_| self.menu_opened())
             {
-                self.menu.context.clipboard_available = available;
-                self.menu.context.clipboard_image_available =
-                    self.clipboard.board.image_available();
-                self.menu.context.clipboard_watch_failed = failed;
-                if let Some(host) = self.panes[menu_side]
-                    .as_ref()
-                    .filter(|_| self.menu_opened())
-                {
-                    let entries = self.menu_entries();
-                    let list = host.list.borrow();
-                    self.menu.menu.borrow_mut().refresh(
-                        entries,
-                        &self.menu_env(&list.typeface),
-                        window,
-                    );
-                } else {
-                    self.refresh_menu(window, cx);
-                }
+                let entries = self.menu_entries();
+                let list = host.list.borrow();
+                self.menu.menu.borrow_mut().refresh(
+                    entries,
+                    &self.menu_env(&list.typeface),
+                    window,
+                );
+            } else {
+                self.refresh_menu(window, cx);
             }
+        }
+        // A gesture serves the one ask it made; a paste still waiting for its read keeps it.
+        let waiting = self.clipboard.board.paste_waiting(backend);
+        let mut armed = None;
+        if !asks.0.is_empty() || !waiting {
+            armed = self.user_keys.goto.take_armed(side);
+        }
+        if waited && !waiting && !self.paste_stands(armed.as_ref(), window, cx) {
+            said.clear();
         }
         for line in said {
             let hint = if line.paste_hint {
@@ -205,27 +205,7 @@ impl Shell {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
         for (ask, captured) in asks.0 {
-            let Some((request, cut)) = request(&ask) else {
-                // Image writes do not enter the transfer queue.
-                if self
-                    .operation_view(side)
-                    .is_some_and(|view| view.read(cx).model.wire.transfer.running)
-                {
-                    let sentence = self.locale.catalog.tr("jobs.error.busy");
-                    if let Some(host) = self.panes[side].as_mut() {
-                        host.status = sentence.clone().into();
-                    }
-                    self.status_messages(cx, |messages, now| {
-                        messages.say(&sentence, true, "", Hint::None, now)
-                    });
-                    continue;
-                }
-                self.clipboard_image(side, &ask, cx);
-                continue;
-            };
-            if self.ask_operation(side, &request, &[], cut, window, cx) {
-                self.clipboard.captured[side] = Some(captured);
-            }
+            self.paste_asked(ask, captured, armed.take(), window, cx);
         }
         if released {
             self.after_paths_release(side, window, cx);
@@ -257,6 +237,7 @@ impl Shell {
             };
             rows
         } else {
+            self.arm_paste(side, verb == Verb::Paste, None, cx);
             Vec::new()
         };
         self.clipboard_run(
@@ -291,11 +272,18 @@ impl Shell {
             format!("{action}:{leaf}")
         };
         let verb = Verb::parse(action).filter(|_| leaf.is_empty());
-        if verb.is_none() && MenuAction::parse(&chosen) == MenuAction::Unhandled {
+        let picked = MenuAction::parse(&chosen);
+        if verb.is_none() && picked == MenuAction::Unhandled {
             return false;
         }
+        let made = self.menu.paste.take();
         self.retire_menu(window, cx);
         let side = capture.side;
+        if matches!(picked, MenuAction::PasteAs(_))
+            || verb.is_some_and(|verb| !matches!(verb, Verb::Copy | Verb::Cut))
+        {
+            self.arm_paste(side, verb == Some(Verb::Paste), made, cx);
+        }
         let Some(host) = self.panes[side].as_ref() else {
             return true;
         };

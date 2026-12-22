@@ -29,7 +29,11 @@ fn paste_image_browser_and_screenshot_offers_keep_png_availability() {
 #[test]
 fn paste_image_files_keep_priority_and_text_is_not_an_image() {
     for (types, expected, paths) in [
-        (vec!["text/html", "text/plain"], "none", Vec::new()),
+        (vec!["text/html"], "none", Vec::new()),
+        (vec!["text/html", "text/plain"], "text", Vec::new()),
+        (vec!["text/plain;charset=utf-8"], "text", Vec::new()),
+        (vec!["UTF8_STRING", "STRING", "TEXT"], "text", Vec::new()),
+        (vec!["text/plain", "image/png"], "image", Vec::new()),
         (
             vec!["text/uri-list", "image/png"],
             "copy",

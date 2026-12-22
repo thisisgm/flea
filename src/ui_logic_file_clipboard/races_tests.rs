@@ -51,7 +51,10 @@ fn dual_panes_keep_one_selection_and_its_latest_object() {
     other.changed("cut", paths(&["/dual/b"]), "dual-b");
     assert_eq!(pane.current(), held);
     assert_eq!(other.current(), held);
+    // One watcher named the older copy last, so only a read says which stands.
     other.paste(&en, super::PendingPaste::transfer("/dest"));
+    assert!(other.asked.is_empty());
+    other.get_ok(&en, "cut", paths(&["/dual/b"]), "dual-b");
     assert_eq!(other.pasted(), "move:/dual/b");
     other.changed("copy", paths(&["/foreign/dual"]), "foreign-dual");
     assert_eq!(pane.current(), other.current());

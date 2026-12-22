@@ -130,6 +130,8 @@ impl Shell {
                 if action != "tags" {
                     self.keyboard.context = flea::keys::Context::Listing;
                 }
+                // Taken before the choice waits its turn or its checks.
+                self.menu_paste_made(&action, cx);
                 if self.menu.activating || (self.menu.reading && self.menu.pending.is_some()) {
                     self.menu.tags.choices.push_back((action, leaf));
                     return;

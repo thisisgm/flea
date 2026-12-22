@@ -173,7 +173,8 @@ fn emit(replies: &Sender<OpMsg>, state: &Shared, op: &str, paths: &[String], tok
 
 fn emit_locked(replies: &Sender<OpMsg>, state: &mut Reported, op: &str, paths: &[String], token: &str, skipped: usize) {
     let key = (op.to_string(), token.to_string(), paths.to_vec());
-    if state.last.as_ref() == Some(&key) {
+    // An image is named by its type alone, so a repeat may be another image and is said again.
+    if op != "image" && state.last.as_ref() == Some(&key) {
         return;
     }
     state.generation += 1;

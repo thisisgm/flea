@@ -151,6 +151,7 @@ pub enum Request {
     // The system clipboard for files, owned across windows; see docs/protocol.md "clip".
     ClipSet { op: String, paths: Vec<String> },
     ClipGet,
+    ClipImage { id: usize },
     ClipClear { token: String, cut: Vec<String> },
     ClipWatch,
     // The image flasher's backend; the five requests live in flash::Req beside their wire.

@@ -214,7 +214,7 @@ fn m9_g2rows_25_failed_image_paste_is_said(cx: &mut TestAppContext) {
             dest: "/files".into(),
             name: "image.png".into(),
         };
-        shell.clipboard_image(0, &ask, cx);
+        shell.clipboard_image(0, &ask, "", cx);
     });
     assert_eq!(
         errors(cx, handle),

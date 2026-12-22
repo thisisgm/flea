@@ -1,6 +1,6 @@
 //! The clipboard keys the verbs do not cover: Copy path, the folder path, and the Copy as and Paste as flyouts.
 use super::Order;
-use crate::state::Shell;
+use crate::{state::Shell, window::paste_path::say};
 use flea::{
     keys::Context as Keys, ui_logic_context_menus::copyas, ui_logic_status_feedback::status::Hint,
 };
@@ -81,17 +81,6 @@ fn key(shell: &mut Shell, action: &str, window: &mut Window, cx: &mut Context<Sh
         _ => return false,
     }
     true
-}
-
-fn say(shell: &mut Shell, side: usize, key: &str, cx: &mut Context<Shell>) {
-    let sentence = shell.locale.catalog.tr(key);
-    if let Some(host) = shell.panes[side].as_mut() {
-        host.status = sentence.clone().into();
-    }
-    shell.status_messages(cx, |messages, now| {
-        messages.say(&sentence, false, "", Hint::None, now)
-    });
-    cx.notify();
 }
 
 impl Shell {

@@ -141,6 +141,8 @@ impl Picker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Every press reaches this capture first, and any of them outranks a paste still being checked.
+        self.drop_paste();
         if !matches!(event.button, MouseButton::Navigate(_)) {
             return;
         }

@@ -51,3 +51,35 @@ fn r4_copy_cycles_without_captures_do_not_keep_answered_history() {
         assert_eq!(held.strong_count(), 0, "a late answer retains no abandoned copy history");
     }
 }
+
+#[test]
+fn any_number_of_reports_keeps_one_slot_a_watcher_and_is_read_first() {
+    let en = english();
+    let mut session = Session::new();
+    // Far more answered publishes than are kept, so the first ones are forgotten.
+    for at in 0..1000 {
+        session.set(1, vec![format!("/src/{at}")], true);
+        session.on_set(&en, 1, true, &format!("own-{at}"), "");
+        assert!(session.owned.len() <= 16);
+    }
+    assert_eq!(session.owned.len(), 16);
+    session.set(1, vec!["/src/B".into()], false);
+    for at in 0..50_000 {
+        let watcher = at % 3 + 1;
+        // Every report names something new, and a fifth of them files the window waits for.
+        let mut path = format!("/other/{at}");
+        if at % 5 == 4 {
+            path = "/src/B".into();
+        }
+        session.on_changed(watcher, "copy", vec![path], format!("token-{at}"), "");
+        assert!(session.views.len() <= 3, "one slot a watcher");
+        assert!(!session.reads_now(1), "report {at} is checked first");
+    }
+    assert_eq!(session.views.len(), 3);
+    // A forgotten publish named late is another owner's for all the window knows, so it is checked too.
+    session.set(1, vec!["/src/C".into()], false);
+    session.on_set(&en, 1, true, "newest", "");
+    assert!(session.reads_now(1));
+    session.on_changed(2, "cut", vec!["/src/0".into()], "own-0".into(), "");
+    assert!(!session.reads_now(1));
+}

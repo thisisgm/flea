@@ -226,6 +226,22 @@ fn optional_rows_and_counts() {
             .collect::<Vec<_>>(),
         vec![true; 3],
     );
+    for writable in [true, false] {
+        let text = listing_entries(&st(|p| {
+            p.has_row = false;
+            p.hidden.clear();
+            p.clipboard_text_available = true;
+            p.dir_writable = writable
+        }));
+        check(
+            "copied text enables Paste, which only opens its path, and never Paste As",
+            (
+                entry(&text, "paste").unwrap().disabled,
+                entry(&text, "pasteAs").is_none(),
+            ),
+            (false, true),
+        );
+    }
     let ro = listing_entries(&st(|p| {
         p.hidden.clear();
         p.dir_writable = false

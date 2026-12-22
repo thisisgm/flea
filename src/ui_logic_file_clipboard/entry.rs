@@ -35,3 +35,22 @@ impl PartialEq for EntryHandle {
 }
 
 impl Eq for EntryHandle {}
+
+// What a selection without files offers instead, known by its type names alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Beside {
+    #[default]
+    Nothing,
+    Image,
+    Text,
+}
+
+impl Beside {
+    pub(super) fn read(clip: &str) -> Self {
+        match clip {
+            "image" => Self::Image,
+            "text" => Self::Text,
+            _ => Self::Nothing,
+        }
+    }
+}

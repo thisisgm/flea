@@ -43,6 +43,9 @@ impl Picker {
             return;
         }
         self.browse.window = Some(window.window_handle());
+        if self.paste_key_waits(event) {
+            return cx.stop_propagation();
+        }
         // New Folder's card holds the keyboard while it is open (0401-picker-new-folder).
         if self.chrome.folder.is_some() {
             self.folder_key(event, window, cx);
@@ -64,6 +67,7 @@ impl Picker {
             || self.search_key(event, window, cx)
             || self.confirm_key(event, window, cx)
             || self.rail_key(event, window, cx)
+            || self.paste_path_key(event, window, cx)
             || self.parity_key(event, window, cx)
         {
             cx.stop_propagation();

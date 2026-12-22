@@ -138,7 +138,7 @@ def exercise_clipboard(binary):
             assert xclip_read(target) == text.encode(encoding), target
         send(b, c="clipGet")
         got = receive(b_lines, "get")
-        assert (got["clip"], got["paths"], got["token"]) == ("none", [], ""), got
+        assert (got["clip"], got["paths"], got["token"]) == ("text", [], ""), got
 
         # A detached CLI owner survives the CLI and serves an incremental transfer to a peer.
         message = "/" + "a" * LARGE_PAYLOAD_BYTES

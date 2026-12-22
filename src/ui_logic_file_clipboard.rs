@@ -3,6 +3,7 @@ pub mod carry;
 mod clipboard;
 mod entry;
 mod marks;
+mod owned;
 mod paste;
 mod payload;
 mod selection;
@@ -23,8 +24,8 @@ pub use payload::{
 };
 pub use selection::{Publish, Queue, TakeOut, View};
 pub use wire::{
-    clip_clear_line, clip_get_line, clip_set_line, clip_watch_line, parse_clip, parse_paths,
-    paste_image_line, paths_request_line, ClipEvent,
+    clip_clear_line, clip_get_line, clip_image_line, clip_set_line, clip_watch_line, image_hash,
+    parse_clip, parse_paths, paste_image_line, paths_request_line, ClipEvent,
 };
 pub use words::{
     clear_failed, dest_changed, landed, reading, recent_paste, resolving, set_failed, stale,
@@ -44,9 +45,17 @@ mod paste_tests;
 #[cfg(test)]
 mod payload_tests;
 #[cfg(test)]
+mod races_dual_tests;
+#[cfg(test)]
 mod races_get_tests;
 #[cfg(test)]
+mod races_model_tests;
+#[cfg(test)]
 mod races_tests;
+#[cfg(test)]
+mod races_unread_tests;
+#[cfg(test)]
+mod races_watch_tests;
 #[cfg(test)]
 mod selection_tests;
 #[cfg(test)]
@@ -88,4 +97,14 @@ pub enum PasteAsk {
         dest: String,
         name: String,
     },
+}
+
+impl PasteAsk {
+    pub fn dest(&self) -> &str {
+        match self {
+            Self::Transfer { dest, .. } | Self::Link { dest, .. } | Self::Image { dest, .. } => {
+                dest
+            }
+        }
+    }
 }

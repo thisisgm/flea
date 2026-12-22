@@ -202,8 +202,8 @@ fn ey164_copy_as_name_with_return_copies_the_name(cx: &mut TestAppContext) {
 fn ey222_paste_as_letters_send_the_link(cx: &mut TestAppContext) {
     for letter in ["L", "a", "H"] {
         let mut fixture = Fixture::empty(cx);
-        let source = flea::json::escape(&fixture.root.join("../notes.txt").to_string_lossy());
-        fixture.receive(cx, &format!(r#"{{"t":"clip","op":"changed","clip":"copy","paths":["{source}"],"token":"menurefuse","skipped":0}}"#));
+        let source = fixture.root.join("../notes.txt");
+        fixture.copied(cx, &source);
         fixture.drain();
         typed(cx, &fixture, "P");
         let flyout = update(cx, fixture.handle, |shell, _, _| {

@@ -1243,7 +1243,7 @@ the walk, or whose item was swapped since, is refused exactly as before whatever
 
 ### pasteimage
 
-`{"c":"pasteimage","dest":"<string>","name":"<string>"}`
+`{"c":"pasteimage","dest":"<string>","name":"<string>","sha256":"<string>"}`
 
 Example: `{"c":"pasteimage","dest":"/home/user/Pictures","name":"Pasted image 2026-09-23 at 10.14.32.png"}`
 
@@ -1256,6 +1256,13 @@ A name already taken lands beside it as `stem (n).ext`; a clipboard holding no i
 `error` line carrying `"code":"emptyclipboard"`, which the UI words itself; a name that is empty, `.` or `..`, or carries `/`, is refused before anything runs. The answer
 is the same `made` line a new file gets, and one journal entry named `paste`, so z undoes it; redo
 refuses it, because a clipboard has no recorded source to replay.
+
+`sha256` is optional: the lowercase hex SHA-256 of the one PNG this paste means. The backend reads
+the clipboard after the request arrives, so a newer image may have replaced the one the user pasted.
+When the bytes it reads hash to anything else it answers an `error` line, `the clipboard image
+changed before it was pasted`, writes nothing and journals nothing. An emptied clipboard still
+answers `emptyclipboard`. Without the field the backend writes whatever image it reads, as before.
+A client hashes the PNG bytes it holds, or asks `clipImage` where it holds none.
 
 ### link
 
@@ -2045,11 +2052,21 @@ slow reads do, because a foreign source can take up to 2 s to close its pipe. Th
 owner's own token type is read first, then GNOME's copied-files shape, then the
 uri-list with KDE's cut marker. With no file paths, an `image/png` offer answers
 `image` without reading its bytes, including when HTML or browser types are offered
-beside it. An empty or text-only selection answers `none`. Answers
+beside it. Plain text without files or a PNG answers `text`, named from the offered types
+and never read. An empty selection, or one holding none of these, answers `none`. Answers
 one `clip` line with `op` of `get`; see `clip` below.
 
 On X11 the reader tries GNOME copied files, then the URI list and KDE cut marker.
 Selection payloads are limited to 64 MiB and one 3-second transfer deadline.
+
+### clipImage
+
+`{"c":"clipImage","id":<uint>}`
+
+Reads the clipboard's PNG, exactly as `pasteimage` does and beside the loop, only to name it.
+Answers one `clip` line with `op` of `image`, the same `id` and its `sha256`, which is empty
+where no PNG is offered. The client sends that hash back in `pasteimage` once it knows the
+clipboard has not changed since the paste was asked for.
 
 ### clipClear
 
@@ -2085,9 +2102,10 @@ Starts the clipboard watcher: one thread holding one data-control connection, re
 every clipboard selection (never the primary one, so a text highlight changes nothing)
 as files the same way `clipGet` reads them. Idempotent; the UI sends it
 once at start and later ones answer nothing. No reply of its own: file selections arrive
-as `clip` lines with `op` of `changed`, a PNG offer without files as `image`, an
-empty or text-only selection as `none`, and
-two identical selections in a row emit once. No compositor or manager ends the thread
+as `clip` lines with `op` of `changed`, a PNG offer without files as `image`, plain
+text alone as `text`, any other selection as `none`, and
+two identical selections in a row emit once. A repeated `image` emits again, since its
+line cannot tell one image from the next. No compositor or manager ends the thread
 after one `changed` `none` line carrying the error; a dropped connection reconnects at
 most once a second, at most 5 times.
 
@@ -2862,15 +2880,17 @@ with `inner` `refuse`.
 ### clip
 
 `{"t":"clip","op":"set","ok":<bool>,"token":<string>}`
-`{"t":"clip","op":"get","ok":<bool>,"clip":"copy"|"cut"|"image"|"none","paths":[<string>,...],"token":<string>,"skipped":<uint>}`
+`{"t":"clip","op":"get","ok":<bool>,"clip":"copy"|"cut"|"image"|"text"|"none","paths":[<string>,...],"token":<string>,"skipped":<uint>}`
 `{"t":"clip","op":"clear","ok":<bool>,"cleared":<bool>}`
-`{"t":"clip","op":"changed","clip":"copy"|"cut"|"image"|"none","paths":[<string>,...],"token":<string>,"skipped":<uint>}`
+`{"t":"clip","op":"image","id":<uint>,"ok":<bool>,"sha256":<string>}`
+`{"t":"clip","op":"changed","clip":"copy"|"cut"|"image"|"text"|"none","paths":[<string>,...],"token":<string>,"skipped":<uint>}`
 
-One shape for all three clipboard requests, read by `clipResult`. A refusal carries
+One shape for all four clipboard requests, read by `clipResult`. A refusal carries
 `ok:false` and an `error` sentence instead of the success fields. A `get` with no
-files on the clipboard answers `clip:image` if PNG is offered, otherwise `clip:none`,
-with empty `paths` and `token` in either case. Only file selections enable Paste As;
-`image` enables ordinary Paste, which requests the PNG bytes through `pasteimage`.
+files on the clipboard answers `clip:image` if PNG is offered, `clip:text` if only plain
+text is, otherwise `clip:none`, with empty `paths` and `token` in each case. Only file
+selections enable Paste As; `image` enables ordinary Paste, which requests the PNG bytes
+through `pasteimage`, and `text` enables it to open the path that text may name.
 `skipped`
 counts the offered URIs that were refused (bad escapes, NUL, relative paths, `.` or
 `..` parts, non-UTF-8, duplicates, other schemes) rather than failing the read. The

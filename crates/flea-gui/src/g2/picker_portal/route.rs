@@ -104,16 +104,22 @@ impl Picker {
         let mode = number(document, "mode")
             .and_then(|mode| u32::try_from(mode).ok())
             .unwrap_or(0);
+        // A pasted file is only shown where it lies, so no request reads it as an answer.
+        let answers = !self.browse.route.pasted;
         let answer = route::peeked(
             &self.browse.route.asked,
             path,
             failed,
             mode,
-            logic::saving(&self.req),
-            logic::folder_mode(&self.req),
+            answers && logic::saving(&self.req),
+            answers && logic::folder_mode(&self.req),
         );
         if answer == Peeked::Stale {
             return;
+        }
+        if self.browse.route.pasted && self.paste_blocked(cx) {
+            self.drop_paste();
+            return cx.notify();
         }
         self.browse.route.asked.clear();
         match answer {
@@ -122,6 +128,15 @@ impl Picker {
             // A file where a folder answers is the backend's own refusal, said through the mark's answer.
             Peeked::ProbeMark(path) => self.accept_mark(&path, true, false),
             Peeked::LocateFile { parent, leaf } => {
+                // A typed line left the search and the filter when it was sent; a pasted one leaves them once it names a file.
+                // The paste itself leaves them, so it keeps its hold on the keys until its row is found.
+                let pasted = std::mem::take(&mut self.browse.route.pasted);
+                if pasted {
+                    self.search_exit(cx);
+                    self.find_escape(cx);
+                    self.browse.route.select_only = true;
+                }
+                self.browse.route.pasted = pasted;
                 let route = &mut self.browse.route;
                 route.leaf = leaf.clone();
                 route.leaf_parent = parent.clone();
@@ -134,6 +149,7 @@ impl Picker {
                     self.host(cx).locate_file(leaf);
                 }
             }
+            Peeked::Say(..) if self.browse.route.pasted => cx.notify(),
             Peeked::Say(said, loud) => self.host(cx).say_route(said, loud),
         }
     }
@@ -154,7 +170,13 @@ impl Picker {
             Located::Filtered(name) => {
                 self.browse.route.leaf.clear();
                 self.browse.route.leaf_index = -1;
-                if !std::mem::take(&mut self.browse.route.select_only) {
+                let silent = std::mem::take(&mut self.browse.route.select_only);
+                if std::mem::take(&mut self.browse.route.pasted) {
+                    // A folder request lists no files, so there the missing row is no news.
+                    if !logic::folder_mode(&self.req) {
+                        self.host(cx).say_route(Said::Filtered(name), false);
+                    }
+                } else if !silent {
                     self.host(cx).say_route(Said::Filtered(name), true);
                 }
             }
@@ -174,6 +196,7 @@ impl Picker {
         match out {
             // PathBar.js hands a typed smb:// line back untouched, and the chooser peeks it as it peeks a path.
             Out::Open { path, .. } | Out::Network(path) => {
+                self.drop_paste();
                 self.search_exit(cx);
                 self.find_escape(cx);
                 let view = self.browse.path_view(cx);
@@ -190,6 +213,7 @@ impl Picker {
             }
             Out::Said(text) => self.say(text, false, cx),
             Out::Closed => {
+                self.drop_paste();
                 self.browse.route.asked.clear();
                 self.browse.route.leaf.clear();
                 self.browse.focus_filename = self.browse.filename.is_some();

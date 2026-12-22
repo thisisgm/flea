@@ -30,6 +30,8 @@ pub(super) struct Fixture {
     pane_incoming: async_channel::Sender<Event>,
     pane_requests: Box<dyn FnMut() -> Option<String>>,
     clipboard: (String, Vec<String>),
+    // The clipboard's own name for that copy, new for each publish as the backend mints it.
+    token: String,
 }
 impl Fixture {
     pub fn open<'a>(
@@ -131,6 +133,7 @@ impl Fixture {
             pane_incoming,
             pane_requests: Box::new(pane_requests),
             clipboard: ("none".into(), Vec::new()),
+            token: String::new(),
         };
         fixture.pump(cx);
         frame(cx);
@@ -168,25 +171,29 @@ impl Fixture {
                             let (op, paths, skipped) = format::parse_gnome(&bytes).unwrap();
                             assert_eq!(skipped, 0);
                             self.clipboard = (op, paths);
+                            self.token = format!("own-{}", self.pane_calls.len());
                         }
                         format!(
-                            r#"{{"t":"clip","op":"set","ok":{},"token":"","error":{}}}"#,
+                            r#"{{"t":"clip","op":"set","ok":{},"token":"{}","error":{}}}"#,
                             result.is_ok(),
+                            self.token,
                             wire::compact(&string(result.err().unwrap_or_default()))
                         )
                     }
                     "clipGet" | "clipWatch" => format!(
-                        r#"{{"t":"clip","op":"{}","ok":true,"clip":{},"paths":{},"token":""}}"#,
+                        r#"{{"t":"clip","op":"{}","ok":true,"clip":{},"paths":{},"token":"{}"}}"#,
                         if text(&doc, "c") == "clipGet" {
                             "get"
                         } else {
                             "changed"
                         },
                         wire::compact(&string(&self.clipboard.0)),
-                        wire::compact(&Json::Arr(self.clipboard.1.iter().map(string).collect()))
+                        wire::compact(&Json::Arr(self.clipboard.1.iter().map(string).collect())),
+                        self.token
                     ),
                     "clipClear" => {
                         self.clipboard = ("none".into(), Vec::new());
+                        self.token.clear();
                         r#"{"t":"clip","op":"clear","ok":true}"#.into()
                     }
                     _ => continue,
@@ -196,9 +203,10 @@ impl Fixture {
                     .unwrap();
                 if text(&doc, "c") == "clipSet" {
                     let changed = format!(
-                        r#"{{"t":"clip","op":"changed","clip":{},"paths":{},"token":""}}"#,
+                        r#"{{"t":"clip","op":"changed","clip":{},"paths":{},"token":"{}"}}"#,
                         wire::compact(&string(&self.clipboard.0)),
-                        wire::compact(&Json::Arr(self.clipboard.1.iter().map(string).collect()))
+                        wire::compact(&Json::Arr(self.clipboard.1.iter().map(string).collect())),
+                        self.token
                     );
                     self.pane_incoming
                         .try_send(Backend::test_reply_line(&changed))

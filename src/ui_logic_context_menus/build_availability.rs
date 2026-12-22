@@ -49,8 +49,10 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
         return false;
     }
     if action == "paste" {
-        e.disabled =
-            !p.clipboard_available && !p.clipboard_image_available && !p.clipboard_watch_failed;
+        e.disabled = !p.clipboard_available
+            && !p.clipboard_image_available
+            && !p.clipboard_text_available
+            && !p.clipboard_watch_failed;
     }
     if action == "showOriginal" && !p.row_is_symlink {
         return false;
@@ -124,7 +126,10 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
     if action == "trash" && !p.can_trash {
         return false;
     }
+    // Pasted text only opens the path it names, so a folder nobody can write still takes it.
+    let opens = action == "paste" && p.clipboard_text_available;
     if !p.dir_writable
+        && !opens
         && [
             "newFolder",
             "newFile",

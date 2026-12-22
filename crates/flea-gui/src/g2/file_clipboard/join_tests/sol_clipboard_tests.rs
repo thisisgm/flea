@@ -28,6 +28,20 @@ fn running(cx: &mut TestAppContext, handle: Handle) {
     );
 }
 
+// What the other application itself offers, which a paste made before the backend's answer is checked against.
+fn offered(cx: &mut TestAppContext, path: &str) {
+    let item = super::paste_offer_tests::files(&[path], false);
+    cx.update(|cx| cx.write_to_clipboard(item));
+}
+
+fn answered(cx: &mut TestAppContext, handle: Handle, path: &str, token: &str) {
+    let line = format!(
+        r#"{{"t":"clip","op":"get","ok":true,"clip":"copy","paths":["{path}"],"token":"{token}"}}"#
+    );
+    reply(cx, handle, &line);
+    cx.run_until_parked();
+}
+
 #[gpui::test]
 fn sol_clipboard_startup_waits_for_the_first_selection(cx: &mut TestAppContext) {
     let (handle, mut lines) = open(cx);
@@ -40,6 +54,7 @@ fn sol_clipboard_startup_waits_for_the_first_selection(cx: &mut TestAppContext) 
         );
     });
     lines();
+    offered(cx, "/other/first");
     key(cx, handle, "ctrl-v");
     let sent = lines();
     assert!(sent.iter().any(|line| line.contains("clipGet")), "{sent:?}");
@@ -47,11 +62,7 @@ fn sol_clipboard_startup_waits_for_the_first_selection(cx: &mut TestAppContext) 
         !sent.iter().any(|line| line.contains("pasteimage")),
         "never guess empty before reading"
     );
-    reply(
-        cx,
-        handle,
-        r#"{"t":"clip","op":"get","ok":true,"clip":"copy","paths":["/other/first"],"token":"F"}"#,
-    );
+    answered(cx, handle, "/other/first", "F");
     assert!(lines()
         .iter()
         .any(|line| line.contains("collisions") && line.contains("/other/first")));
@@ -63,17 +74,14 @@ fn sol_clipboard_backend_end_releases_unanswered_set(cx: &mut TestAppContext) {
     copy(cx, handle, false);
     edit(cx, handle, |shell, _, _| shell.clipboard_backend_ended(0));
     lines();
+    offered(cx, "/other/new");
     key(cx, handle, "ctrl-v");
     let sent = lines();
     assert!(
         sent.iter().any(|line| line.contains("clipGet")),
         "a dead publisher cannot suppress fresh reads: {sent:?}"
     );
-    reply(
-        cx,
-        handle,
-        r#"{"t":"clip","op":"get","ok":true,"clip":"copy","paths":["/other/new"],"token":"N"}"#,
-    );
+    answered(cx, handle, "/other/new", "N");
     assert!(lines()
         .iter()
         .any(|line| line.contains("collisions") && line.contains("/other/new")));
@@ -97,11 +105,9 @@ fn busy_paste(cx: &mut TestAppContext, files: bool) {
     if files {
         changed(cx, handle, "copy", "/other/a", "F");
     } else {
-        reply(
-            cx,
-            handle,
-            r#"{"t":"clip","op":"changed","clip":"none","paths":[],"token":""}"#,
-        );
+        super::paste_offer_tests::write(cx, &super::paste_image_tests::mixed("a cell"));
+        let image = super::paste_offer_tests::PNG.replace("OP", "changed");
+        reply(cx, handle, &image);
     }
     running(cx, handle);
     lines();
@@ -321,14 +327,11 @@ fn sol_clipboard_watch_loss_fallback_and_recovery(cx: &mut TestAppContext) {
         .clipboard_menu_facts(0)
         .1));
     lines();
+    offered(cx, "/recovered/b");
     key(cx, handle, "ctrl-v");
     assert!(lines().iter().any(|line| line.contains("clipGet")));
     changed(cx, handle, "copy", "/recovered/b", "new");
-    reply(
-        cx,
-        handle,
-        r#"{"t":"clip","op":"get","ok":true,"clip":"copy","paths":["/stale/a"],"token":"stale"}"#,
-    );
+    answered(cx, handle, "/stale/a", "stale");
     let sent = lines();
     assert!(
         sent.iter()
@@ -374,12 +377,9 @@ fn sol_clipboard_history_reoffer_after_fallback_read(cx: &mut TestAppContext) {
         handle,
         r#"{"t":"clip","op":"changed","error":"watch down"}"#,
     );
+    offered(cx, "/other/B");
     key(cx, handle, "ctrl-v");
-    reply(
-        cx,
-        handle,
-        r#"{"t":"clip","op":"get","ok":true,"clip":"copy","paths":["/other/B"],"token":"B"}"#,
-    );
+    answered(cx, handle, "/other/B", "B");
     reply(
         cx,
         handle,
@@ -387,8 +387,9 @@ fn sol_clipboard_history_reoffer_after_fallback_read(cx: &mut TestAppContext) {
     );
     key(cx, handle, "escape");
     changed(cx, handle, "copy", "/files/a.txt", "T");
-    lines();
+    offered(cx, "/files/a.txt");
     key(cx, handle, "ctrl-v");
+    answered(cx, handle, "/files/a.txt", "T");
     assert!(
         lines()
             .iter()

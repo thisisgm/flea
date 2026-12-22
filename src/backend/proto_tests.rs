@@ -389,6 +389,7 @@ fn clip_requests_carry_their_operation_paths_and_token() {
     assert!(matches!(parse_request(r#"{"c":"clipSet","op":"copy","paths":["/home/gm/a.txt"]}"#),
         Request::ClipSet { op, paths } if op == "copy" && paths == ["/home/gm/a.txt"]));
     assert!(matches!(parse_request(r#"{"c":"clipGet"}"#), Request::ClipGet));
+    assert!(matches!(parse_request(r#"{"c":"clipImage","id":7}"#), Request::ClipImage { id: 7 }));
     assert!(matches!(parse_request(r#"{"c":"clipClear","token":"ab12"}"#),
         Request::ClipClear { token, cut } if token == "ab12" && cut.is_empty()));
     assert!(matches!(parse_request(r#"{"c":"clipClear"}"#), Request::ClipClear { token, cut } if token.is_empty() && cut.is_empty()));

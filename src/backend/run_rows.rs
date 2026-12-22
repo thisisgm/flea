@@ -96,6 +96,7 @@ pub(super) fn rows_needed(request: &Request) -> usize {
         | Request::Flash(_)
         | Request::ClipSet { .. }
         | Request::ClipGet
+        | Request::ClipImage { .. }
         | Request::ClipClear { .. }
         | Request::ClipWatch
         | Request::Quit

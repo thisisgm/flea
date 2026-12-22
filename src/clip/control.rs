@@ -210,11 +210,20 @@ fn read_offer_inner(conn: &mut Conn, offer: u32, types: &[String],
                 return OfferFiles { op, paths, token: String::new(), skipped, owner_pid: None };
             }
         }
-    if has("image/png") {
-        OfferFiles { op: "image".to_string(), ..none }
+    // Named from the offered types alone, so an image or a huge text is never read to be announced.
+    let op = if has("image/png") {
+        "image"
+    } else if types.iter().any(|mime| is_text(mime)) {
+        "text"
     } else {
-        none
-    }
+        return none;
+    };
+    OfferFiles { op: op.to_string(), ..none }
+}
+
+// Plain text only, under the names Wayland and X11 owners give it: "text/plain;charset=utf-8" is, "text/html" is not.
+fn is_text(mime: &str) -> bool {
+    mime == "text/plain" || mime.starts_with("text/plain;") || matches!(mime, "UTF8_STRING" | "STRING" | "TEXT")
 }
 
 // The current selection as files: our own token first, then GNOME's shape, then the uri-list.

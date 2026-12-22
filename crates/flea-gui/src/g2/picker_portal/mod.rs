@@ -28,6 +28,7 @@ pub mod labels;
 pub mod launch;
 pub mod navigation;
 mod network;
+mod paste;
 pub mod picker;
 mod pointer;
 pub mod process;
@@ -144,6 +145,10 @@ mod fix_picker_2a_tests;
 mod frame_gate_tests;
 #[cfg(test)]
 mod gm338_hidden_tests;
+#[cfg(test)]
+mod paste_race_tests;
+#[cfg(test)]
+mod paste_tests;
 #[cfg(test)]
 mod path_shortcut_tests;
 #[cfg(test)]

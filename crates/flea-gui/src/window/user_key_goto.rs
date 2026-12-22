@@ -1,5 +1,5 @@
 //! Resolve a custom folder shortcut off the UI thread and apply it to its original pane.
-use super::{lifecycle::Phase, navigate::Step, startup::View};
+use super::{lifecycle::Phase, navigate::Step, paste_offer::Armed, startup::View};
 use crate::state::Shell;
 use flea::{
     bytename,
@@ -21,6 +21,17 @@ use std::{
 type Job = Box<dyn FnOnce() + Send>;
 type Identity = (u64, u64);
 
+/// What a check answers for: the pane, tab, listing and search it started on, and the side focused then.
+#[derive(PartialEq, Eq)]
+pub(super) struct Seat {
+    focus: usize,
+    pane: u64,
+    tab: Option<u64>,
+    listing_request: usize,
+    search_generation: crate::pane::swap::Generation,
+    search_mode: flea::ui_logic_file_search::Mode,
+}
+
 const MAX_WORKERS: usize = 4;
 const HERE_TIMEOUT: Duration = Duration::from_millis(50);
 
@@ -32,25 +43,54 @@ struct Worker {
 #[derive(Default)]
 pub(crate) struct Pending {
     delivery: Option<(usize, Task<()>)>,
+    // A paste gesture still waiting to learn whether files answer it; it never stands beside a delivery.
+    armed: Option<Armed>,
     workers: Vec<Worker>,
 }
 
 impl Pending {
     pub(crate) fn cancel(&mut self) {
         self.delivery = None;
+        self.armed = None;
+    }
+
+    pub(super) fn arm(&mut self, armed: Armed) {
+        self.armed = Some(armed);
+    }
+
+    /// The side's own waiting paste; another side's newer one stays.
+    pub(crate) fn take_armed(&mut self, side: usize) -> Option<Armed> {
+        self.armed.take_if(|armed| armed.side == side)
     }
 
     pub(crate) fn cancel_side(&mut self, side: usize) {
+        self.take_armed(side);
         if self
             .delivery
             .as_ref()
             .is_some_and(|(target, _)| *target == side)
         {
-            self.cancel();
+            self.delivery = None;
         }
     }
 
-    fn submit(&mut self, job: Job) -> io::Result<()> {
+    #[cfg(test)]
+    pub(crate) fn idle(&self) -> bool {
+        self.delivery.is_none()
+    }
+
+    #[cfg(test)]
+    pub(super) fn at_rest(&self) -> bool {
+        let busy = |worker: &Worker| worker.busy.load(Ordering::Acquire);
+        !self.workers.iter().any(busy)
+    }
+
+    /// Holds the one delivery in flight; a newer check or any cancel drops it.
+    pub(super) fn deliver(&mut self, side: usize, task: Task<()>) {
+        self.delivery = Some((side, task));
+    }
+
+    pub(super) fn submit(&mut self, job: Job) -> io::Result<()> {
         self.workers.retain(|worker| !worker.inbox.is_closed());
         let worker = if let Some(worker) = self
             .workers
@@ -124,7 +164,6 @@ impl Shell {
         if host.search.owner.typing() {
             return;
         }
-        let search_mode = host.search.owner.session.mode;
         let Some(target) = expand(&raw, home) else {
             let reason = if home.is_some() {
                 self.locale.catalog.tr("feedback.os.invalid_input")
@@ -143,10 +182,9 @@ impl Shell {
         if here.as_ref() == Some(&target) {
             return;
         }
-        let pane = host.pane.identity();
-        let listing_request = host.pane.list_requests;
-        let search_generation = host.pane.swap.session.generation();
-        let tab = self.active_tab_identity(side);
+        let Some(seat) = self.goto_seat(side) else {
+            return;
+        };
         let path = bytename::path_text(&target).into_owned();
         let (verified, target_result) = async_channel::bounded(1);
         let (compared, alias_result) = async_channel::bounded(1);
@@ -194,22 +232,7 @@ impl Shell {
             };
             let _ = this.update_in(cx, |shell, window, cx| {
                 shell.user_keys.goto.cancel();
-                if shell.lifecycle.phase() != Phase::Open
-                    || (side == 1 && shell.view != View::Dual)
-                    || shell.focus_side != side
-                    || shell.goto_covered(side, window, cx)
-                    || shell.active_tab_identity(side) != tab
-                {
-                    return;
-                }
-                let Some(host) = &shell.panes[side] else {
-                    return;
-                };
-                if host.search.owner.session.mode != search_mode
-                    || host.pane.identity() != pane
-                    || host.pane.list_requests != listing_request
-                    || host.pane.swap.session.generation() != search_generation
-                {
+                if !shell.goto_stands(side, &seat, window, cx) {
                     return;
                 }
                 match checked {
@@ -221,18 +244,47 @@ impl Shell {
                 }
             });
         });
-        self.user_keys.goto.delivery = Some((side, task));
+        self.user_keys.goto.deliver(side, task);
+    }
+
+    pub(super) fn goto_seat(&self, side: usize) -> Option<Seat> {
+        let host = self.panes[side].as_ref()?;
+        Some(Seat {
+            focus: self.focus_side,
+            pane: host.pane.identity(),
+            tab: self.active_tab_identity(side),
+            listing_request: host.pane.list_requests,
+            search_generation: host.pane.swap.session.generation(),
+            search_mode: host.search.owner.session.mode,
+        })
+    }
+
+    /// Whether the side still shows what the check started on, uncovered, with the focus where it was.
+    pub(super) fn goto_stands(
+        &self,
+        side: usize,
+        seat: &Seat,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> bool {
+        self.lifecycle.phase() == Phase::Open
+            && (side == 0 || self.view == View::Dual)
+            && !self.goto_covered(side, window, cx)
+            && self.goto_seat(side).as_ref() == Some(seat)
     }
 
     fn goto_covered(&self, side: usize, window: &Window, cx: &Context<Self>) -> bool {
         self.modal_card_holds_keyboard(cx)
             || self.quick_look_open(cx)
             || self.listing_covered(side, cx)
+            || self.panes[side]
+                .as_ref()
+                .is_some_and(|host| host.filter.owner.typing())
             || self.rename.edit.is_some()
             || self.path_holds_keyboard(window, cx)
     }
 
-    fn goto_io_error(&mut self, path: &str, error: &io::Error, cx: &mut Context<Self>) {
+    pub(super) fn goto_io_error(&mut self, path: &str, error: &io::Error, cx: &mut Context<Self>) {
         let reason = errors::clause(&flea::error::io_message(error), &self.locale.catalog);
         self.goto_error(path, &reason, cx);
     }

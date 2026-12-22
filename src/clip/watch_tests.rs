@@ -104,10 +104,10 @@ fn a_watcher_reports_copy_then_none_then_cut_and_dedups_a_repeat() {
     assert_eq!(field_str(&line, "clip").as_deref(), Some("copy"));
     assert_eq!(field_str(&line, "token").as_deref(), Some(token_a));
     assert_eq!(field_str_array(&line, "paths"), vec!["/tmp/a.txt".to_string()]);
-    // Text only: none, and no receive is ever issued for its offer.
+    // Text only: its type is named, and no receive is ever issued for its offer.
     offer(&mut conn, 11, &["text/plain;charset=utf-8"]);
     let line = changed(&rx);
-    assert_eq!(field_str(&line, "clip").as_deref(), Some("none"));
+    assert_eq!(field_str(&line, "clip").as_deref(), Some("text"));
     assert!(field_str_array(&line, "paths").is_empty());
     // A foreign cut: gnome's own word decides, no token rides along.
     answers.insert(format::GNOME.to_string(), format::build_gnome("cut", &["/tmp/q.txt".to_string()]));
@@ -133,6 +133,22 @@ fn a_watcher_reports_copy_then_none_then_cut_and_dedups_a_repeat() {
     let line = changed(&rx);
     assert_eq!(field_str(&line, "clip").as_deref(), Some("cut"), "a repeated token emits once: {}", line);
     assert_eq!(field_str_array(&line, "paths"), vec!["/tmp/sentinel.txt".to_string()]);
+}
+
+#[test]
+fn another_image_is_reported_again() {
+    let (_dir, listener, path) = serve("clip-watch-images");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || watch_loop(tx, shared(), Some(path), NO_RETRY_WAIT));
+    let stream = crate::clip::testutil::accept(&listener, watchdog()).unwrap();
+    let mut conn = over(stream);
+    hello(&mut conn);
+    for (id, mime, expected) in
+        [(10, "image/png", "image"), (11, "image/png", "image"), (12, "text/plain", "text"), (13, "text/html", "none")]
+    {
+        offer(&mut conn, id, &[mime]);
+        assert_eq!(field_str(&changed(&rx), "clip").as_deref(), Some(expected), "offer {id}");
+    }
 }
 
 #[test]

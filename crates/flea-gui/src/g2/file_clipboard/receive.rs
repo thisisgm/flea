@@ -129,6 +129,7 @@ impl Shell {
     pub(crate) fn clipboard_backend_ended(&mut self, side: usize) {
         self.clipboard.board.unwatch(side as u64);
         self.clipboard.captured[side] = None;
+        self.user_keys.goto.take_armed(side);
         if let Some(host) = self.panes[side].as_mut() {
             host.nav.gate.clip_pending = false;
         }

@@ -110,6 +110,7 @@ pub struct Context {
     pub cursor_is_target: bool,
     pub clipboard_available: bool,
     pub clipboard_image_available: bool,
+    pub clipboard_text_available: bool,
     pub clipboard_watch_failed: bool,
     pub can_trash: bool,
     pub can_link: bool,

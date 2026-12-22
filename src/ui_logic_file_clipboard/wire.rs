@@ -1,6 +1,7 @@
 //! The clipboard's backend lines: what the window sends and what a t:clip reply carries, parsed once into events; shapes come from src/clip/reply.rs and src/backend/clipreq.rs, and the window never builds these by hand.
 use crate::json::{escape, string_array};
 use crate::jsondoc::{self, Json};
+use sha2::{Digest, Sha256};
 
 // Sample input: cut over ["/a/f2"] sends {"c":"clipSet","op":"cut","paths":["/a/f2"]}.
 pub fn clip_set_line(op: &str, paths: &[String]) -> String {
@@ -42,11 +43,23 @@ pub fn parse_paths(line: &str) -> Result<Option<Vec<String>>, String> {
     paths(&doc).map(Some)
 }
 
-pub fn paste_image_line(dest: &str, name: &str) -> String {
+/// The hash that names one clipboard PNG, in lowercase hex.
+pub fn image_hash(png: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(png))
+}
+
+// Asks for the hash of the PNG offered now, where the window was never given its bytes.
+pub fn clip_image_line(id: u64) -> String {
+    format!("{{\"c\":\"clipImage\",\"id\":{id}}}")
+}
+
+// The hash is the paste's own image, so the backend writes no other.
+pub fn paste_image_line(dest: &str, name: &str, sha256: &str) -> String {
     format!(
-        "{{\"c\":\"pasteimage\",\"dest\":\"{}\",\"name\":\"{}\"}}",
+        "{{\"c\":\"pasteimage\",\"dest\":\"{}\",\"name\":\"{}\",\"sha256\":\"{}\"}}",
         escape(dest),
-        escape(name)
+        escape(name),
+        escape(sha256)
     )
 }
 
@@ -57,6 +70,8 @@ pub enum ClipEvent {
     Changed { clip: String, paths: Vec<String>, token: String, error: String },
     Get { ok: bool, clip: String, paths: Vec<String>, token: String, error: String },
     Clear { ok: bool, error: String },
+    /// The hash asked for under this id, empty where no PNG is offered, or why it could not be read.
+    Image { id: u64, hash: Result<String, String> },
 }
 
 fn text(doc: &Json, key: &str) -> Result<String, String> {
@@ -112,6 +127,14 @@ pub fn parse_clip(line: &str) -> Result<Option<ClipEvent>, String> {
         "clear" => ClipEvent::Clear {
             ok,
             error: text(&doc, "error")?,
+        },
+        "image" => ClipEvent::Image {
+            id: doc.get("id").and_then(Json::as_f64).unwrap_or(0.) as u64,
+            hash: if ok {
+                Ok(text(&doc, "sha256")?)
+            } else {
+                Err(text(&doc, "error")?)
+            },
         },
         _ => return Err(format!("a clip line names no known op: {op}")),
     }))

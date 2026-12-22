@@ -98,6 +98,9 @@ pub struct Clipboard {
     probe: String,
     watched: HashSet<u64>,
     foreign_generation: Option<u64>,
+    // The one image hash each backend was last asked for, by id, and who waits for it.
+    hashes: HashMap<u64, (u64, async_channel::Sender<Result<String, String>>)>,
+    hash_id: u64,
     /// Times the mark lookup was rebuilt, for tests and the headless gate.
     pub builds: u64,
     /// Rows that asked for a mark, for tests and the headless gate.
@@ -120,6 +123,8 @@ impl Clipboard {
             probe: String::new(),
             watched: HashSet::new(),
             foreign_generation: None,
+            hashes: HashMap::new(),
+            hash_id: 0,
             builds: 0,
             calls: 0,
         }
@@ -157,6 +162,7 @@ impl Clipboard {
         self.watched.remove(&backend);
         self.queues.remove(&backend);
         self.copy_as.remove(&backend);
+        self.hashes.remove(&backend);
     }
 
     pub fn available(&self) -> bool {
@@ -167,8 +173,25 @@ impl Clipboard {
         self.session.image_available()
     }
 
+    pub fn text_available(&self) -> bool {
+        self.session.text_available()
+    }
+
+    pub fn held_alone(&self) -> bool {
+        self.session.held_alone()
+    }
+
+    /// Whether a paste is answered from what is already known, with no read of the clipboard first.
+    pub fn reads_now(&self, backend: u64) -> bool {
+        self.session.reads_now(backend)
+    }
+
     pub fn watch_failed(&self, backend: u64) -> bool {
         self.session.watch_failed(backend)
+    }
+
+    pub fn paste_waiting(&self, backend: u64) -> bool {
+        self.session.paste_waiting(backend)
     }
 
     /// Whether this backend holds the shared paths slot, a rows take or a Copy As round trip; G1's other askers read it to refuse while dg1 answers.

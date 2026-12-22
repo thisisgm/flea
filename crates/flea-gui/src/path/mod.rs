@@ -13,6 +13,7 @@ mod m9_g2rows_29_netpath_tests;
 pub mod mark;
 pub mod menu;
 pub mod paint;
+pub(crate) mod pasted;
 #[cfg(test)]
 mod popup_hover_tests;
 mod probe;
@@ -66,14 +67,21 @@ pub fn unwrap(text: &str) -> String {
     let Some(body) = text.strip_prefix("file://") else {
         return text.to_owned();
     };
+    match local_part(body) {
+        Some(rest) => decode(rest).unwrap_or_else(|| rest.to_owned()),
+        None => String::new(),
+    }
+}
+
+// The still encoded path after "file://", or None when its authority is another machine.
+fn local_part(body: &str) -> Option<&str> {
     let (authority, rest) = match body.find('/') {
         Some(cut) => (&body[..cut], &body[cut..]),
         None => (body, "/"),
     };
-    if !LOCAL_HOSTS.contains(&authority.to_lowercase().as_str()) {
-        return String::new();
-    }
-    decode(rest).unwrap_or_else(|| rest.to_owned())
+    LOCAL_HOSTS
+        .contains(&authority.to_lowercase().as_str())
+        .then_some(rest)
 }
 
 // decodeURIComponent: each run of %XX must be whole UTF-8, or the line is kept as it stands.
@@ -137,14 +145,24 @@ pub fn resolve(text: &str, current: &str, home: &str) -> String {
     if body.is_empty() {
         return String::new();
     }
-    let body = if !home.is_empty() && (body == "~" || body.starts_with("~/")) {
-        format!("{home}{}", &body[1..])
+    absolute(&body, current, home)
+}
+
+// Sample input: "~/a" is Some("/a") and "~" is Some("") under a known home; "~gm" and "a~" are None.
+fn homed<'a>(body: &'a str, home: &str) -> Option<&'a str> {
+    body.strip_prefix('~')
+        .filter(|tail| !home.is_empty() && (tail.is_empty() || tail.starts_with('/')))
+}
+
+// A nonempty local path made canonical: "~" is home, and a relative one starts at current.
+fn absolute(body: &str, current: &str, home: &str) -> String {
+    if let Some(tail) = homed(body, home) {
+        normalize(&format!("{home}{tail}"))
     } else if !body.starts_with('/') {
-        format!("{current}/{body}")
+        normalize(&format!("{current}/{body}"))
     } else {
-        body
-    };
-    normalize(&body)
+        normalize(body)
+    }
 }
 
 // The line cut at its last slash: head names a directory, leaf is the half name being typed.

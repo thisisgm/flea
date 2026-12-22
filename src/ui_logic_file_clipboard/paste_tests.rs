@@ -127,6 +127,9 @@ fn watch_recovery_stops_fallback_reads() {
     pane.paste(&en, PendingPaste::transfer("/dest"));
     pane.get_ok(&en, "copy", paths(&["/fallback/file"]), "");
     pane.changed("copy", paths(&["/recovered/f"]), "new");
+    // The first report may be older than the read, so one more read settles it.
+    pane.paste(&en, PendingPaste::transfer("/dest"));
+    pane.get_ok(&en, "copy", paths(&["/recovered/f"]), "new");
     let sent = pane.sent.len();
     pane.paste(&en, PendingPaste::transfer("/dest"));
     assert_eq!(pane.sent.len(), sent);

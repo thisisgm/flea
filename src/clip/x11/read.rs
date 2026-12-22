@@ -69,7 +69,7 @@ pub(super) fn selection() -> XResult<(Display, Window, OfferFiles)> {
         let offer = reader.read();
         if display.owner()? == owner && display.token(owner)? == token {
             let mut got = offer?;
-            if got.op != "none" {
+            if !matches!(got.op.as_str(), "none" | "text") {
                 got.token = token.unwrap_or_default();
             }
             return Ok((display, owner, got));
@@ -139,8 +139,16 @@ impl Reader<'_> {
                 }
             }
         let mut got = OfferFiles::none();
+        let text = [
+            atoms.UTF8_STRING,
+            atoms.PLAIN_UTF8,
+            atoms.PLAIN,
+            AtomEnum::STRING.into(),
+        ];
         if targets.is_some() && offers(atoms.PNG) {
             got.op = "image".into();
+        } else if targets.is_some() && text.into_iter().any(offers) {
+            got.op = "text".into();
         }
         Ok(got)
     }

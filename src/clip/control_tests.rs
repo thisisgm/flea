@@ -227,13 +227,13 @@ fn get_reads_the_token_then_the_files() {
 }
 
 #[test]
-fn an_empty_selection_is_none_and_text_alone_is_none() {
-    for types in [vec![], vec![format::PLAIN_UTF8]] {
+fn an_empty_selection_is_none_and_text_alone_is_named_unread() {
+    for (types, op) in [(vec![], "none"), (vec![format::PLAIN_UTF8], "text")] {
         let (_dir, listener, path) = serve("clip-none");
         let worker = std::thread::spawn(move || {
             let mut conn = Conn::connect_to(&path).unwrap();
             let got = get_on(&mut conn).unwrap();
-            assert_eq!(got.op, "none");
+            assert_eq!(got.op, op);
             assert!(got.paths.is_empty());
         });
         let stream = crate::clip::testutil::accept(&listener, watchdog()).unwrap();

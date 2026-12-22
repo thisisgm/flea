@@ -3,8 +3,9 @@ use crate::backend::opsreq::{op_err, usable_dest, OpMsg};
 use crate::backend::proto::{error_line, error_line_with_code};
 use crate::backend::undo::{Entry, Step};
 use crate::clip::x11::PngReadError;
-use crate::json::field_str;
+use crate::json::{escape, field_str};
 use flea::bytename::ExactText as _;
+use flea::ui_logic_file_clipboard::image_hash;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -12,12 +13,14 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 // The code an empty clipboard answers with; the UI shows Menu.EMPTY_CLIPBOARD for it, so the sentence has one copy.
 const EMPTY_CODE: &str = "emptyclipboard";
 // What a client that ignores the code reads; the UI never shows it.
 const EMPTY_MSG: &str = "the clipboard holds no image";
+const CHANGED_MSG: &str = "the clipboard image changed before it was pasted";
 const WAYLAND_TOOL: &str = "wl-paste";
 const X11_TOOL: &str = "xclip";
 const WAYLAND_PACKAGE: &str = "wl-clipboard";
@@ -32,10 +35,11 @@ const PASTE_READ_CHUNK: usize = 65536;
 // The suffixes unique() tries past the leaf: stem (2) through stem (999), so a second paste in the same second lands beside the first.
 const PASTE_UNIQUE_END: u32 = 1000;
 
-// The folder that takes the image and the name it takes.
+// The folder that takes the image, the name it takes, and the hash of the one image that may be written.
 pub struct Ask {
     dest: String,
     name: String,
+    sha256: Option<String>,
 }
 
 impl Ask {
@@ -44,11 +48,49 @@ impl Ask {
         Ask {
             dest: field_str(line, "dest").unwrap_or_default(),
             name: field_str(line, "name").unwrap_or_default(),
+            sha256: field_str(line, "sha256"),
         }
     }
 }
 
-pub fn start(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, ask: &Ask) {
+pub fn start(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, ask: Ask) {
+    start_with(out, ops, ask, read_now);
+}
+
+// Reads the PNG offered now only to name it, beside the loop as the paste itself does.
+pub fn request_hash(replies: Sender<OpMsg>, id: usize) {
+    std::thread::spawn(move || {
+        let line = hash_line(id, read_now());
+        let _ = replies.send(OpMsg::Meta { line });
+    });
+}
+
+// Sample output: {"t":"clip","op":"image","id":7,"ok":true,"sha256":"ba78..."}, with an empty sha256 where no PNG is offered.
+fn hash_line(id: usize, read: Result<Vec<u8>, String>) -> String {
+    let answer = match read {
+        Ok(png) if png.is_empty() => r#""ok":true,"sha256":"""#.to_string(),
+        Ok(png) => format!(r#""ok":true,"sha256":"{}""#, image_hash(&png)),
+        Err(error) => format!(r#""ok":false,"error":"{}""#, escape(&error)),
+    };
+    format!(r#"{{"t":"clip","op":"image","id":{id},{answer}}}"#)
+}
+
+fn read_now() -> Result<Vec<u8>, String> {
+    read_clipboard(
+        std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+        std::env::var_os("DISPLAY").as_deref(),
+        std::env::var_os("PATH").as_deref(),
+        PASTE_TIMEOUT,
+        || crate::clip::x11::read_png(IMAGE_MAX_BYTES, PASTE_TIMEOUT),
+    )
+}
+
+fn start_with(
+    out: &mut impl Write,
+    ops: &mut super::opsdispatch::Ops,
+    ask: Ask,
+    read: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+) {
     let (dest, name) = (ask.dest.as_str(), ask.name.as_str());
     let dest_path = match usable_dest(dest) {
         Ok(d) => d,
@@ -70,18 +112,15 @@ pub fn start(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, ask: &Ask)
         return;
     };
     let tx = ops.tx.clone();
-    let dest_owned = dest_path;
-    let raw = name.to_string();
     std::thread::spawn(move || {
-        let (line, entry) = execute_with_reader(&dest_owned, &raw, || {
-            read_clipboard(
-                std::env::var_os("WAYLAND_DISPLAY").as_deref(),
-                std::env::var_os("DISPLAY").as_deref(),
-                std::env::var_os("PATH").as_deref(),
-                PASTE_TIMEOUT,
-                || crate::clip::x11::read_png(IMAGE_MAX_BYTES, PASTE_TIMEOUT),
-            )
-        });
+        let own = |png: Vec<u8>| match &ask.sha256 {
+            // The clipboard is read after the paste was asked for, so it may hold a newer image by now.
+            Some(hash) if !png.is_empty() && image_hash(&png) != *hash => {
+                Err(CHANGED_MSG.to_string())
+            }
+            _ => Ok(png),
+        };
+        let (line, entry) = execute_with_reader(&dest_path, &ask.name, || read().and_then(own));
         let _ = tx.send(OpMsg::Pasted { line, entry });
     });
 }
@@ -311,3 +350,7 @@ mod paste_tests;
 #[cfg(test)]
 #[path = "pasteimage_helper_tests.rs"]
 mod helper_tests;
+
+#[cfg(test)]
+#[path = "pasteimage_changed_tests.rs"]
+mod changed_tests;
