@@ -994,6 +994,7 @@
   "keys.action.filter": "Филтър",
   "keys.action.focusNext": "Следваща област",
   "keys.action.focusPreview": "Фокусирай прегледа",
+  "keys.action.swapPanes": "Размени панелите",
   "keys.action.focusPrevious": "Предишна област",
   "keys.action.historyBack": "Назад",
   "keys.action.historyForward": "Напред",

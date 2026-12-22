@@ -1025,6 +1025,7 @@
   "keys.action.filter": "Filtro",
   "keys.action.focusNext": "Area successiva",
   "keys.action.focusPreview": "Attiva l'anteprima",
+  "keys.action.swapPanes": "Scambia pannelli",
   "keys.action.focusPrevious": "Area precedente",
   "keys.action.historyBack": "Indietro",
   "keys.action.historyForward": "Avanti",

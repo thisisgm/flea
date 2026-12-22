@@ -13,6 +13,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(BackendEvent, Option<(u64, u64)>)> {
+        let event = match event {
+            // A late answer to a request the pane has replaced can name the same path as the newest one.
+            BackendEvent::Numbered { request, event } => {
+                let host = self.panes[side].as_ref()?;
+                (host.pane.list_requests == request).then_some(*event)?
+            }
+            event => event,
+        };
         let event = self.backend_line(side, event, window, cx)?;
         let (event, identity) = match event {
             BackendEvent::FolderListed { reply, identity } => {

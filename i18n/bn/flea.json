@@ -994,6 +994,7 @@
   "keys.action.filter": "ফিল্টার",
   "keys.action.focusNext": "পরের এলাকা",
   "keys.action.focusPreview": "প্রিভিউতে ফোকাস করুন",
+  "keys.action.swapPanes": "প্যানেল অদলবদল করুন",
   "keys.action.focusPrevious": "আগের এলাকা",
   "keys.action.historyBack": "পিছনে",
   "keys.action.historyForward": "সামনে",

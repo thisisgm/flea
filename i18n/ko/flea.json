@@ -2270,6 +2270,7 @@
   "keys.action.focusNext": "다음 영역",
   "keys.action.focusPrevious": "이전 영역",
   "keys.action.focusPreview": "미리보기에 포커스",
+  "keys.action.swapPanes": "창 서로 바꾸기",
   "keys.focusPreview": "미리보기에 포커스",
   "keys.action.tabNew": "새 탭",
   "keys.tabNew": "새 탭",

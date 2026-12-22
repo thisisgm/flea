@@ -976,6 +976,7 @@
   "keys.action.filter": "Sía",
   "keys.action.focusNext": "Næsta svæði",
   "keys.action.focusPreview": "Færa fókus á forskoðun",
+  "keys.action.swapPanes": "Víxla rúðum",
   "keys.action.focusPrevious": "Fyrra svæði",
   "keys.action.historyBack": "Til baka",
   "keys.action.historyForward": "Áfram",

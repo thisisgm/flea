@@ -1025,6 +1025,7 @@
   "keys.action.filter": "Filtrovat",
   "keys.action.focusNext": "Další oblast",
   "keys.action.focusPreview": "Přejít na náhled",
+  "keys.action.swapPanes": "Prohodit panely",
   "keys.action.focusPrevious": "Předchozí oblast",
   "keys.action.historyBack": "Zpět",
   "keys.action.historyForward": "Vpřed",

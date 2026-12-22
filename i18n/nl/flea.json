@@ -1261,6 +1261,7 @@
   "prompt.filter": "Filter",
   "keys.action.focusNext": "Volgend gebied",
   "keys.action.focusPreview": "Focus op het voorbeeld",
+  "keys.action.swapPanes": "Panelen omwisselen",
   "keys.focusPreview": "Focus op het voorbeeld",
   "keys.action.focusPrevious": "Vorig gebied",
   "keys.action.historyBack": "Terug",

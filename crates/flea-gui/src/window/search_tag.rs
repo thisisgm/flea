@@ -22,7 +22,9 @@ impl Shell {
         {
             return;
         }
+        let mut below = None;
         if !host.search.owner.active() {
+            below = self.swap_tagged(side);
             let host = self.panes[side].as_mut().expect("checked pane");
             host.search.origin = Some(self.view);
             host.search.scroll = host.pane.scroll_y;
@@ -41,7 +43,13 @@ impl Shell {
         self.search_update(
             side,
             None,
-            |search, host| search.open_query(&query, host),
+            |search, host| {
+                search.open_query(&query, host);
+                if let Some(folder) = below.filter(|folder| *folder != search.session.from) {
+                    search.session.from = folder;
+                    search.session.pending_select.clear();
+                }
+            },
             window,
             cx,
         );

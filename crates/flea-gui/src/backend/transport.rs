@@ -67,7 +67,8 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
                 path,
                 message,
                 mode,
-            },
+            }
+            .numbered(envelope.request),
             listed_folder: None,
             reload_changed: None,
         }),
@@ -114,7 +115,7 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
                 _ => Event::Session { generation, reply },
             };
             Ok(ParsedLine {
-                event,
+                event: event.numbered(envelope.request),
                 listed_folder,
                 reload_changed,
             })
@@ -261,6 +262,12 @@ fn order_fields(
     )
 }
 
+// The backend echoes this number on every line that answers the request.
+fn request_field(listing: &Listing) -> String {
+    let request = listing.request;
+    request.map_or_else(String::new, |request| format!(",\"pickerGen\":{request}"))
+}
+
 // The one list composition: the folder's order and filters ride every request.
 pub fn list_line(listing: &Listing) -> String {
     let mut line = format!(
@@ -279,6 +286,7 @@ pub fn list_line(listing: &Listing) -> String {
     if let Some(select) = &listing.select {
         line.push_str(&format!(",\"select\":\"{}\"", escape(select)));
     }
+    line.push_str(&request_field(listing));
     line.push('}');
     line
 }
@@ -293,8 +301,9 @@ pub(super) fn command_line(command: &Command) -> Option<String> {
                 .collect::<Vec<_>>()
                 .join(",");
             format!(
-                "{{\"c\":\"listpaths\",\"paths\":[{paths}],\"first\":{}}}",
-                listing.first
+                "{{\"c\":\"listpaths\",\"paths\":[{paths}],\"first\":{}{}}}",
+                listing.first,
+                request_field(listing)
             )
         }
         Command::Window { start, count } => {

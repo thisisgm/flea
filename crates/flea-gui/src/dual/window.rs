@@ -5,7 +5,8 @@ use gpui::{Context, Window};
 impl Shell {
     /// WindowBody.rememberDual: the focus save carries focus and paths, leaves the split alone, and saves nothing outside Dual or when unchanged (ViewState.owe).
     pub(crate) fn remember_dual(&mut self) {
-        if self.view != View::Dual {
+        // A swap half done is no session to come back to; it is written once both sides settle.
+        if self.swap_holds() || self.view != View::Dual {
             return;
         }
         let paths = match (&self.panes[0], &self.panes[1]) {

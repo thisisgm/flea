@@ -1074,6 +1074,7 @@
   "keys.action.filter": "Filtruj",
   "keys.action.focusNext": "Następny obszar",
   "keys.action.focusPreview": "Uaktywnij podgląd",
+  "keys.action.swapPanes": "Zamień panele",
   "keys.action.focusPrevious": "Poprzedni obszar",
   "keys.action.historyBack": "Wstecz",
   "keys.action.historyForward": "Dalej",

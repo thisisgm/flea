@@ -1,4 +1,5 @@
 //! The right pane outlives Dual by a short grace, then its backend, rows, watches and timers go back.
+use super::swap::Swap;
 use crate::{
     backend::Event,
     g2::file_clipboard::carry::Carrying,
@@ -152,7 +153,7 @@ impl Shell {
         }
     }
 
-    /// Work that would be lost or orphaned with the right pane: a write or a transfer out, a merge only it can undo, results it shows, or a card or question it answers.
+    /// Work that would be lost or orphaned with the right pane: a swap still moving, which may put both folders back, a write or a transfer out, a merge only it can undo, results it shows, or a card or question it answers.
     fn right_pane_working(&self, handle: AnyWindowHandle, cx: &gpui::App) -> bool {
         let Some(host) = &self.panes[1] else {
             return false;
@@ -169,7 +170,9 @@ impl Shell {
             let mut marks = host.selected.iter();
             marks.any(|&row| host.pane.held.row(row).is_none())
         };
-        backend.is_some_and(|backend| backend.working() || backend.holds_merge_undo())
+        let swapping = self.dual_focus.swap.as_ref().is_some_and(Swap::moving);
+        swapping
+            || backend.is_some_and(|backend| backend.working() || backend.holds_merge_undo())
             || place
             || finding(host)
             || unnamed()

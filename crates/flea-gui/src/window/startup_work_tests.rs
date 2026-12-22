@@ -22,6 +22,7 @@ fn listing(path: &str) -> Listing {
         group_by_kind: false,
         hidden_last: false,
         select: None,
+        request: None,
     }
 }
 
@@ -43,6 +44,7 @@ fn adoption_uses_the_sent_row_count_and_checks_all_listing_inputs() {
         group_by_kind: false,
         hidden_last: false,
         select: None,
+        request: None,
     };
     let starting = || StartingPane {
         listing: listed.clone(),

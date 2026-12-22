@@ -1043,6 +1043,7 @@
   "keys.action.filter": "Филтер",
   "keys.action.focusNext": "Следећа област",
   "keys.action.focusPreview": "Фокусирај преглед",
+  "keys.action.swapPanes": "Замени окна",
   "keys.action.focusPrevious": "Претходна област",
   "keys.action.historyBack": "Назад",
   "keys.action.historyForward": "Напред",

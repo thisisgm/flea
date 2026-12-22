@@ -812,7 +812,7 @@ sheet = false
 # narrows or orders what is already listed. Change writes something, or opens the surface that does.
 [sheetgroups]
 move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open",
-        "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview",
+        "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes",
         "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape",
         "carry"]
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
@@ -1058,6 +1058,7 @@ historyForward = "Forward"
 focusNext = "Next area"
 focusPrevious = "Previous area"
 focusPreview = "Focus the preview"
+swapPanes = "Swap panes"
 tabNew = "New tab"
 openTab = "Open in new tab"
 tabClose = "Close tab"
@@ -2156,6 +2157,17 @@ key = "F3"
 keys = "f3"
 action = "viewDual"
 label = "dual pane"
+frontend = "gui"
+context = "listing"
+
+# Shift+F3 swaps the folders of the two Dual panes, beside the F3 that opens them (GUI only).
+[[preset]]
+name = "all"
+mods = "shift"
+key = "F3"
+keys = "shift-f3"
+action = "swapPanes"
+label = "Swap panes"
 frontend = "gui"
 context = "listing"
 

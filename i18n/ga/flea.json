@@ -2656,6 +2656,7 @@
   "keys.action.focusNext": "An chéad réimse eile",
   "keys.action.focusPrevious": "An réimse roimhe",
   "keys.action.focusPreview": "Fócas ar réamhamharc",
+  "keys.action.swapPanes": "Malartaigh na pánaí",
   "keys.action.tabNew": "Cluaisín nua",
   "keys.action.openTab": "Oscail i gcluaisín nua",
   "keys.action.tabClose": "Dún cluaisín",

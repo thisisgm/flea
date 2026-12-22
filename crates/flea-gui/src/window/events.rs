@@ -110,6 +110,7 @@ impl Shell {
             return true;
         }
         if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained) {
+            self.swap_dying(side, cx);
             self.search_leave(side, window, cx);
             self.search_landed(side, true, window, cx);
         }
@@ -200,7 +201,9 @@ impl Shell {
             BackendEvent::Producer(_) | BackendEvent::Operations(_) => {
                 unreachable!("producer handled above")
             }
-            BackendEvent::Session { .. } | BackendEvent::FolderListed { .. } => unreachable!(),
+            BackendEvent::Session { .. }
+            | BackendEvent::FolderListed { .. }
+            | BackendEvent::Numbered { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
                 let changed = self.list_details(side, reply, cx);

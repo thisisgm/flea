@@ -36,7 +36,7 @@ pub struct Restore {
     pub fetched: bool,
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct History {
     pub back: Vec<Entry>,
     pub forward: Vec<Entry>,

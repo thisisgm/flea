@@ -994,6 +994,7 @@
   "keys.action.filter": "வடிகட்டு",
   "keys.action.focusNext": "அடுத்த பகுதி",
   "keys.action.focusPreview": "முன்னோட்டக் கவனம்",
+  "keys.action.swapPanes": "பலகங்களை மாற்று",
   "keys.action.focusPrevious": "முந்தைய பகுதி",
   "keys.action.historyBack": "பின்செல்",
   "keys.action.historyForward": "முன்செல்",

@@ -944,6 +944,7 @@
   "keys.action.filter": "กรอง",
   "keys.action.focusNext": "พื้นที่ถัดไป",
   "keys.action.focusPreview": "โฟกัสตัวอย่าง",
+  "keys.action.swapPanes": "สลับบานหน้าต่าง",
   "keys.action.focusPrevious": "พื้นที่ก่อนหน้า",
   "keys.action.historyBack": "ย้อนกลับ",
   "keys.action.historyForward": "ไปข้างหน้า",

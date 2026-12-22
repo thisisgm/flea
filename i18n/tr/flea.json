@@ -993,6 +993,7 @@
   "keys.action.filter": "Filtrele",
   "keys.action.focusNext": "Sonraki alan",
   "keys.action.focusPreview": "Önizlemeye odaklan",
+  "keys.action.swapPanes": "Bölmeleri değiştir",
   "keys.action.focusPrevious": "Önceki alan",
   "keys.action.historyBack": "Geri",
   "keys.action.historyForward": "İleri",

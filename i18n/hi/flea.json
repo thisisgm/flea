@@ -976,6 +976,7 @@
   "keys.action.filter": "फ़िल्टर",
   "keys.action.focusNext": "अगला क्षेत्र",
   "keys.action.focusPreview": "पूर्वावलोकन फ़ोकस करें",
+  "keys.action.swapPanes": "पैनल अदला-बदली करें",
   "keys.action.focusPrevious": "पिछला क्षेत्र",
   "keys.action.historyBack": "वापस",
   "keys.action.historyForward": "आगे",

@@ -214,6 +214,7 @@ impl Shell {
         }
         self.columns_landed(side, window, cx);
         self.settle_settings(window, cx);
+        self.settle_swap(window, cx);
     }
 
     // PaneSwap.qml: a completed user sort becomes the window's fallback while folder memory is off.

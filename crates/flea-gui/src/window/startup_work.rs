@@ -52,6 +52,7 @@ impl StartupWork {
                 group_by_kind: folders.group_by_kind,
                 hidden_last: folders.hidden_last,
                 select: launch.select[side].clone(),
+                request: None,
             })
         })
     }

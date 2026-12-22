@@ -907,6 +907,7 @@
   "keys.action.filter": "フィルター",
   "keys.action.focusNext": "次の領域",
   "keys.action.focusPreview": "プレビューにフォーカス",
+  "keys.action.swapPanes": "ペインを入れ替え",
   "keys.action.focusPrevious": "前の領域",
   "keys.action.historyBack": "戻る",
   "keys.action.historyForward": "進む",

@@ -21,21 +21,32 @@ pub(crate) fn path_label(host: &PaneHost, recent_name: &str) -> SharedString {
 }
 
 impl PaneHost {
+    /// The folder's own order, which Recent keeps aside while it stands.
+    pub(crate) fn folder_order(&self) -> Order {
+        let stashed = self.recent.stashed.as_ref();
+        stashed.map_or(self.nav.order, |(key, desc)| Order {
+            key: sort_key(key),
+            desc: *desc,
+        })
+    }
+
     /// Leaves Recent and hands back the folder order it replaced; true when Recent was standing.
     pub(crate) fn leave_recent(&mut self) -> bool {
         let was = self.recent.on;
-        if let Some((key, desc)) = self.recent.stashed.take() {
-            self.nav.order = Order {
-                key: sort_key(&key),
-                desc,
-            };
-        }
+        self.nav.order = self.folder_order();
         self.recent = RecentMode::default();
         self.nav.leave_paths();
         if was {
             self.list.borrow_mut().set_recent_place(None);
         }
         was
+    }
+
+    /// A history still out lists over "/", so it ends here or a request for "/" itself reads as already asked.
+    fn retire_recent(&mut self, path: &str) {
+        if self.pane.busy() && self.pane.place() == path {
+            self.pane.swap.end(self.pane.now(), "recent");
+        }
     }
 
     /// Back, Escape and Up: Recent closes onto the folder it was opened over, with no history entry.
@@ -45,6 +56,7 @@ impl PaneHost {
         } else {
             self.recent.from.clone()
         };
+        self.retire_recent(&path);
         self.leave_recent();
         let preserve = std::mem::replace(&mut self.nav.preserve_sort, true);
         let result = self.nav.open_without_history(
@@ -125,12 +137,13 @@ impl Shell {
     ) {
         self.user_keys.goto.cancel_side(side);
         self.search_leave(side, window, cx);
+        let below = self.swap_covered(side);
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return;
         };
         if !host.recent.on {
             host.recent.stashed = Some((host.nav.order.key.into(), host.nav.order.desc));
-            host.recent.from = host.pane.place().into();
+            host.recent.from = below.unwrap_or_else(|| host.pane.place().into());
         }
         host.recent.on = true;
         host.recent.paths = visits.iter().map(|visit| visit.path.clone()).collect();
@@ -219,7 +232,8 @@ impl Shell {
                 Some(Ok(true))
             }
             // A folder row or an Open leaves the history for that folder, which lists over it.
-            Step::Open(_) | Step::OpenPlace(_) => {
+            Step::Open(path) | Step::OpenPlace(path) => {
+                host.retire_recent(path);
                 host.leave_recent();
                 None
             }

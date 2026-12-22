@@ -1025,6 +1025,7 @@
   "keys.action.filter": "סינון",
   "keys.action.focusNext": "האזור הבא",
   "keys.action.focusPreview": "מיקוד בתצוגה המקדימה",
+  "keys.action.swapPanes": "החלפת החלוניות",
   "keys.action.focusPrevious": "האזור הקודם",
   "keys.action.historyBack": "חזרה",
   "keys.action.historyForward": "קדימה",

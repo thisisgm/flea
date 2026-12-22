@@ -945,6 +945,7 @@
   "keys.action.filter": "篩選",
   "keys.action.focusNext": "下一個區域",
   "keys.action.focusPreview": "聚焦預覽",
+  "keys.action.swapPanes": "交換窗格",
   "keys.action.focusPrevious": "上一個區域",
   "keys.action.historyBack": "返回",
   "keys.action.historyForward": "前進",

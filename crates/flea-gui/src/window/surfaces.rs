@@ -51,6 +51,13 @@ impl Surfaces {
             .is_some_and(|refusal| refusal.operation == "parse-swap")
     }
 
+    /// The last failure was the backend's own end, not a folder it refused.
+    pub(crate) fn backend_lost(&self) -> bool {
+        self.refusal
+            .as_ref()
+            .is_some_and(|refusal| refusal.operation == "backend")
+    }
+
     pub(super) fn notice(&self) -> Option<&Entity<StateMessage>> {
         self.notice.as_ref()
     }

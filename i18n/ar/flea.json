@@ -1190,6 +1190,7 @@
   "keys.action.filter": "الترشيح",
   "keys.action.focusNext": "المنطقة التالية",
   "keys.action.focusPreview": "تركيز المعاينة",
+  "keys.action.swapPanes": "تبديل اللوحتين",
   "keys.action.focusPrevious": "المنطقة السابقة",
   "keys.action.historyBack": "العودة",
   "keys.action.historyForward": "للأمام",

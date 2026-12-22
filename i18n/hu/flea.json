@@ -2344,6 +2344,7 @@
   "keys.action.focusNext": "Következő terület",
   "keys.action.focusPrevious": "Előző terület",
   "keys.action.focusPreview": "Fókusz az előnézetre",
+  "keys.action.swapPanes": "Panelek felcserélése",
   "keys.action.tabNew": "Új lap",
   "keys.action.openTab": "Megnyitás új lapon",
   "keys.action.tabClose": "Lap bezárása",
