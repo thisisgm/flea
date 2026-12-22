@@ -2,6 +2,7 @@
 use super::rows::{Kind, Row};
 use super::Text;
 use crate::jsondoc::Json;
+use crate::uistate::column_order;
 
 #[path = "pages_display.rs"]
 mod display;
@@ -199,6 +200,14 @@ pub fn columns(data: &Json) -> Vec<String> {
     }
 }
 
+// The shown columns left to right as List draws them: the name, which no order holds, then the rest in "columnOrder".
+pub fn drawn_columns(data: &Json) -> Vec<String> {
+    let order = column_order(at(data, &["columnOrder"]));
+    let mut shown = columns(data);
+    shown.sort_by_key(|column| order.iter().position(|key| key == column));
+    shown
+}
+
 // The list header's own name for each column, so Columns and Sort by both say Modified.
 pub fn column_label(key: &str) -> Text {
     match key {
@@ -217,6 +226,12 @@ pub fn column_label(key: &str) -> Text {
     }
 }
 
+// Whether a row carries a grip: every column on the Columns page but the name, which always leads.
+pub fn column_grip(row: &Row) -> bool {
+    row.id.starts_with("column:")
+}
+
+// The columns in "columnOrder", shown or not, so a switch never moves a row and a move never needs a shown one.
 pub fn column_rows(data: &Json) -> Vec<Row> {
     let shown = columns(data);
     let mut out = vec![
@@ -226,13 +241,18 @@ pub fn column_rows(data: &Json) -> Vec<Row> {
             ..Row::new(Kind::Lock, column_label("name"))
         },
     ];
-    for id in ["mode", "size", "date", "created", "kind"] {
+    for id in column_order(at(data, &["columnOrder"])) {
         out.push(Row {
             id: format!("column:{id}"),
             on: shown.iter().any(|c| c == id),
             ..Row::new(Kind::Check, column_label(id))
         });
     }
+    let keys = ["Shift+K", "Shift+J"].map(|key| Text::Keycap(key.into()));
+    out.push(Row::hint(Text::args(
+        "settings.hint.column_order",
+        keys.into(),
+    )));
     out
 }
 

@@ -27,6 +27,8 @@ pub const CHIP_H: f32 = 24.;
 // A key preview draws its examples in this many columns, as the board does at every width.
 pub const KEY_COLUMNS: usize = 2;
 pub const CHECK: f32 = 18.;
+// A grip or remove plate, the room a column's label gives up for its grip.
+pub const GRIP_W: f32 = 18.;
 pub const FIELD_H: f32 = 30.;
 // The pane stops 8px above the card's foot.
 pub const PANE_FOOT: f32 = 8.;

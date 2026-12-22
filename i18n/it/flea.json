@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Cestino",
   "settings.group.view": "Vista",
   "settings.hint.automatic_load": "Il caricamento automatico segue il cursore.",
+  "settings.hint.column_order": "Trascina una maniglia o premi %1 e %2 per riordinare le colonne.",
   "settings.hint.compact_default": "Compatta resta la densità predefinita.",
   "settings.hint.last_folder_tabs": "L'opzione Ultima riapre tutte le schede che avevi.",
   "settings.hint.load_key": "%1 carica la selezione corrente.",

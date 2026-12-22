@@ -209,6 +209,42 @@ fn columns_rows_lock_name_and_read_stored_columns() {
 }
 
 #[test]
+fn columns_rows_follow_the_stored_order_and_a_switch_never_moves_one() {
+    let ids = |text: &str| -> Vec<String> {
+        let rows = column_rows(&json(text));
+        assert!(!column_grip(&rows[1]), "the name always leads");
+        let grips = rows.into_iter().filter(column_grip);
+        grips.map(|row| row.id.replace("column:", "")).collect()
+    };
+    let shipped = ["mode", "size", "date", "created", "kind"];
+    assert_eq!(ids("{}"), shipped);
+    assert_eq!(ids(r#"{"columns":["name","date","mode"]}"#), shipped);
+    let moved = ["kind", "date", "size", "mode", "created"];
+    for shown in [r#"["name"]"#, r#"["name","size","kind"]"#] {
+        let text = format!(
+            r#"{{"columns":{shown},"columnOrder":["kind","date","size","mode","created"]}}"#
+        );
+        assert_eq!(ids(&text), moved);
+    }
+    let hint = column_rows(&json("{}")).pop().unwrap();
+    assert_eq!(hint.kind, Kind::Hint);
+    assert_eq!(
+        say(&hint.label),
+        "Drag a grip or press Shift+K and Shift+J to reorder the columns."
+    );
+    // View's own Columns row names the shown ones as List draws them.
+    let summary = |text: &str| say(&find(&view(text), "columns").value);
+    assert_eq!(
+        summary(r#"{"columns":["name","date","size"]}"#),
+        "Name, Size, Modified"
+    );
+    assert_eq!(
+        summary(r#"{"columns":["name","size","date"],"columnOrder":["date","size"]}"#),
+        "Name, Modified, Size"
+    );
+}
+
+#[test]
 fn sections_carry_plugins_in_place_of_the_shelf() {
     let ids: Vec<&str> = SECTIONS.iter().map(|s| s.id).collect();
     assert_eq!(

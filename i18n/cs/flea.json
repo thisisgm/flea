@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Koš",
   "settings.group.view": "Zobrazení",
   "settings.hint.automatic_load": "Automaticky sleduje kurzor.",
+  "settings.hint.column_order": "Pořadí sloupců změníte přetažením úchytu nebo klávesami %1 a %2.",
   "settings.hint.compact_default": "Kompaktní zůstává výchozí.",
   "settings.hint.last_folder_tabs": "Poslední složka znovu otevře všechny předchozí karty.",
   "settings.hint.load_key": "%1 načte aktuální výběr.",

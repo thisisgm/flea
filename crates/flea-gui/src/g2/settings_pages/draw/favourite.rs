@@ -1,4 +1,4 @@
-//! The Favorites line and its drag and remove targets.
+//! The Favorites line with its remove target, and the grip it shares with the Columns page.
 use super::super::marks::inherited_mark;
 use super::*;
 use gpui::{MouseButton, MouseDownEvent};
@@ -20,22 +20,6 @@ impl Rows<'_> {
         };
         let index = line.index;
         let colors = ink.controls;
-        let icon = ink.row_icon(colors.idle, 3.5);
-        let button = |id: &'static str, glyph: &'static str, hover| {
-            crate::controls::button_plate(
-                div().id((id, index.unwrap_or(0))),
-                self.corner(),
-                icon,
-                hover,
-            )
-            .h(px(self.s().even(24.)))
-            .w(px(self.s().even(18.)))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(inherited_mark(glyph, self.s().even(18.)))
-        };
         let width = self.view.panel.pane.0;
         base.flex()
             .items_center()
@@ -71,36 +55,15 @@ impl Rows<'_> {
                 div()
                     .flex()
                     .flex_none()
-                    .child(
-                        self.favourite_control(
-                            index,
-                            &row.id,
-                            "drag",
-                            button(
-                                "settings-grip",
-                                "list",
-                                (colors.hover_fill, colors.hover_ink),
-                            )
-                            .when_some(index, |grip, index| {
-                                // The press is held until the button comes up anywhere in the window, which counts the rows passed.
-                                grip.on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |view, event: &MouseDownEvent, _, cx| {
-                                        view.panel.grip =
-                                            Some((index, f32::from(event.position.y)));
-                                        cx.stop_propagation();
-                                    }),
-                                )
-                            }),
-                        ),
-                    )
-                    .child(self.favourite_control(
+                    .child(self.grip(line, cx))
+                    .child(self.row_control(
                         index,
                         &row.id,
                         "remove",
                         self.remove_button(
-                            button(
+                            self.plate(
                                 "settings-remove",
+                                index,
                                 "x",
                                 (colors.urgent.opacity(0.16), colors.urgent_label),
                             ),
@@ -111,8 +74,49 @@ impl Rows<'_> {
             )
     }
 
+    /// A favourite's or a column's grip: the press is held until the button comes up anywhere in the window, which drops the row there.
+    pub(super) fn grip(&self, line: &Line<'_>, cx: &mut Context<SettingsView>) -> Div {
+        let colors = self.ink.controls;
+        let hover = (colors.hover_fill, colors.hover_ink);
+        let grip = self
+            .plate("settings-grip", line.index, "list", hover)
+            .when_some(line.index, |grip, index| {
+                grip.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                        let y = view.content_y(event.position.y);
+                        view.panel.hold_grip(index, y);
+                        cx.stop_propagation();
+                    }),
+                )
+            });
+        self.row_control(line.index, &line.row.id, "drag", grip)
+    }
+
+    fn plate(
+        &self,
+        id: &'static str,
+        index: Option<usize>,
+        glyph: &'static str,
+        hover: (gpui::Hsla, gpui::Hsla),
+    ) -> gpui::Stateful<Div> {
+        crate::controls::button_plate(
+            div().id((id, index.unwrap_or(0))),
+            self.corner(),
+            self.ink.row_icon(self.ink.controls.idle, 3.5),
+            hover,
+        )
+        .h(px(self.s().even(24.)))
+        .w(px(self.s().even(g::GRIP_W)))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(inherited_mark(glyph, self.s().even(18.)))
+    }
+
     /// A grip or remove control reports its centre to the settings reader only while its row shows it.
-    fn favourite_control(
+    fn row_control(
         &self,
         index: Option<usize>,
         row: &str,

@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Corbeille",
   "settings.group.view": "Vue",
   "settings.hint.automatic_load": "Automatique suit le curseur.",
+  "settings.hint.column_order": "Faites glisser une poignée ou appuyez sur %1 et %2 pour réorganiser les colonnes.",
   "settings.hint.compact_default": "Compact reste le réglage par défaut.",
   "settings.hint.last_folder_tabs": "Dernier dossier rouvre tous vos onglets.",
   "settings.hint.load_key": "%1 charge la sélection actuelle.",

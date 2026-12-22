@@ -17,6 +17,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "pickerModifiedTime",
             "density",
             "columns",
+            "columnOrder",
             "columnsLimit",
             "columnWidths",
             "addressBar",

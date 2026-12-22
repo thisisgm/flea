@@ -165,7 +165,17 @@ file holds. A duplicate is not harmless: measured through the real `ui/ViewState
 stored `["name","size","size","date"]` left one header-menu "Hide Size" click still drawing
 `name,size,date`, because `toggleColumn` splices the first match and the second still shows the
 column. The header menu offers only the five optional keys onto an array that already carries
-`name`, so no click this window can produce is refused by the rule.
+`name`, so no click this window can produce is refused by the rule. The array's own order means
+nothing: a toggle appends, so reading the drawn order from it would move columns nobody moved.
+
+**`columnOrder` is the order List draws those columns in after the name, shown or not.** It ships as
+`mode`, `size`, `date`, `created`, `kind`, the order every earlier release drew, so a file without the
+key draws exactly as it did. Settings > View > Columns writes it, by a row's grip or Shift+K and Shift+J,
+and a column switched off keeps its place. A pane too narrow for every shown column drops them from the
+right end of this order. The name is not in it, because it always leads: the outline indent, the marks and
+the rename field are laid out from the left edge. A patch that names an unknown key, or one key twice, is
+refused; a hand-edited file heals instead, and either way the stored array holds all five keys. A key left
+out goes just before the next named key of the shipped order, so a column added later has a place too.
 
 **`wrapAtEnds` is read by the window and by nothing else.** `ui/Pane.qml` exposes it off the
 document `ui/ViewState.qml` already holds, and `ui/js/Focus.js` `step` is its only reader: with the

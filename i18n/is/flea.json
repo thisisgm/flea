@@ -2177,6 +2177,7 @@
   "settings.group.trash": "Rusl",
   "settings.group.view": "Sýn",
   "settings.hint.automatic_load": "Sjálfvirkt fylgir bendlinum.",
+  "settings.hint.column_order": "Dragðu handfang eða ýttu á %1 og %2 til að breyta röð dálkanna.",
   "settings.hint.compact_default": "Þétt helst sjálfgefið.",
   "settings.hint.last_folder_tabs": "Síðasta mappa opnar aftur alla flipa sem þú hafðir opna.",
   "settings.hint.load_key": "%1 hleður núverandi vali.",

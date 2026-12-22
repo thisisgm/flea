@@ -2177,6 +2177,7 @@
   "settings.group.trash": "कूड़ेदान",
   "settings.group.view": "दृश्य",
   "settings.hint.automatic_load": "स्वचालित कर्सर का अनुसरण करता है।",
+  "settings.hint.column_order": "कॉलम का क्रम बदलने के लिए हैंडल खींचें या %1 और %2 दबाएँ।",
   "settings.hint.compact_default": "सघन डिफ़ॉल्ट बना रहता है।",
   "settings.hint.last_folder_tabs": "अंतिम फ़ोल्डर आपके सभी पिछले टैब फिर खोलता है।",
   "settings.hint.load_key": "%1 वर्तमान चयन लोड करता है।",

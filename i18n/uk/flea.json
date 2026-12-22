@@ -2401,6 +2401,7 @@
   "settings.group.trash": "Смітник",
   "settings.group.view": "Перегляд",
   "settings.hint.automatic_load": "Автоматичне завантаження слідує за курсором.",
+  "settings.hint.column_order": "Щоб змінити порядок стовпців, перетягніть ручку або натисніть %1 та %2.",
   "settings.hint.compact_default": "Компактна щільність залишається типовою.",
   "settings.hint.last_folder_tabs": "«Остання тека» відновлює всі попередні вкладки.",
   "settings.hint.load_key": "%1 завантажує поточний вибір.",

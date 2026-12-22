@@ -224,7 +224,7 @@ impl Default for ListView {
 }
 
 impl ListView {
-    /// ui.json's list keys: "columns", "columnWidths", "langMarks" (absent reads on) and "highlightToday" (absent reads off).
+    /// ui.json's list keys: "columns", "columnOrder", "columnWidths", "langMarks" (absent reads on) and "highlightToday" (absent reads off).
     pub fn apply_settings(&mut self, data: &Json, today_start: i64) {
         self.switched = Switched::from_settings(data);
         self.stored = StoredWidths::from_settings(data);

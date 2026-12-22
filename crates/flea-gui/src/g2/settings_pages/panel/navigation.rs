@@ -1,8 +1,64 @@
 //! Keyboard navigation follows the active side and the last explicit selection.
 use super::{pages, Kind, Panel, Press, Request, Side, SECTIONS};
-use flea::ui_logic_settings_pages::rows::step_row;
+use flea::ui_logic_settings_pages::rows::{step_row, Row};
 
 impl Panel {
+    /// A rebuild can reorder the rows, as a moved column does here or in another window: the cursor keeps its row, and a
+    /// held grip keeps the row it was pressed on or lets go of one that left or that results cover, so a release never
+    /// moves another row.
+    pub(super) fn follow(&mut self, old: &[Row]) {
+        let found = |index: usize| {
+            let was = old.get(index).filter(|row| !row.id.is_empty())?;
+            // A favourite's id is its place in the list, so its stored path tells it apart.
+            self.rows.iter().position(|row| {
+                row.id == was.id && (row.favourite.is_none() || row.value == was.value)
+            })
+        };
+        // A held favourite is followed to any slot, but only while one row alone stores its path.
+        let held = |index: usize| {
+            let was = old.get(index)?;
+            if was.kind != Kind::Favourite {
+                return found(index);
+            }
+            let sole = |rows: &[Row]| {
+                let same = |row: &Row| row.kind == Kind::Favourite && row.value == was.value;
+                let at = rows.iter().position(same)?;
+                (!rows[at + 1..].iter().any(same)).then_some(at)
+            };
+            sole(old).and_then(|_| sole(&self.rows))
+        };
+        let last = self.rows.len().saturating_sub(1);
+        let grip = self
+            .grip
+            .filter(|_| !self.searching())
+            .and_then(|(index, grab)| Some((held(index)?, grab)));
+        self.cursor = found(self.cursor).unwrap_or(self.cursor.min(last));
+        self.grip = grip;
+    }
+
+    /// A grip pressed `y` down the pane's content, held by how far from its row's middle the press landed.
+    pub(in crate::g2::settings_pages) fn hold_grip(&mut self, index: usize, y: f32) {
+        let heights = self.heights();
+        let above: f32 = heights.iter().take(index).sum();
+        let middle = above + heights.get(index).map_or(0., |height| height / 2.);
+        self.grip = Some((index, y - middle));
+    }
+
+    /// A held grip released `y` down the pane's content: its row takes the place of the row its middle lands on.
+    pub(in crate::g2::settings_pages) fn drop_grip(&mut self, y: f32) {
+        let Some((index, grab)) = self.grip.take() else {
+            return;
+        };
+        let mut foot = 0.;
+        let heights = self.heights();
+        let passed = heights.iter().take_while(|height| {
+            foot += **height;
+            foot <= y - grab
+        });
+        let rows = passed.count() as isize - index as isize;
+        self.press(index, Press::Drag(rows));
+    }
+
     fn move_cursor(&mut self, delta: isize) {
         if self.side == Side::Rail {
             let at = pages::section_index(self.section) as isize;
@@ -15,6 +71,8 @@ impl Panel {
     }
 
     pub(in crate::g2::settings_pages) fn open_search(&mut self) {
+        // Results cover the rows, so a held grip has no row to land on.
+        self.grip = None;
         self.query = Some(String::new());
         self.hit = 0;
         self.results_scroll = 0.;
@@ -51,11 +109,12 @@ impl Panel {
             return;
         }
         let row = self.rows.get(self.cursor).cloned();
-        let favourite =
-            self.side == Side::Pane && row.as_ref().is_some_and(|row| row.kind == Kind::Favourite);
+        let pane = self.side == Side::Pane;
+        let favourite = pane && row.as_ref().is_some_and(|row| row.kind == Kind::Favourite);
+        let movable = favourite || pane && row.as_ref().is_some_and(pages::column_grip);
         // Shift+J and Shift+K by key, since a layout or a synthetic press can hand over the unshifted "j" as the text.
         let letter = if matches!(text, "J" | "K") { text } else { key };
-        if favourite && shift && matches!(letter, "j" | "k" | "J" | "K") {
+        if movable && shift && matches!(letter, "j" | "k" | "J" | "K") {
             let down = letter.eq_ignore_ascii_case("j");
             return self.press(self.cursor, Press::Drag(if down { 1 } else { -1 }));
         }

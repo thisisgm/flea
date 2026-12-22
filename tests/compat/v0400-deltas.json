@@ -74,6 +74,46 @@
       "from": "    \"hyprlandIcons\": false\n  },\n",
       "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
       "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
+    },
+    {
+      "from": "  \"columnsLimit\": 3,\n",
+      "to": "  \"columnOrder\": [\n    \"mode\",\n    \"size\",\n    \"date\",\n    \"created\",\n    \"kind\"\n  ],\n  \"columnsLimit\": 3,\n",
+      "reason": "columnOrder stores the List column order beside columns and defaults to the order every earlier release drew (#693)."
+    },
+    {
+      "from": "  \"pickerView\": \"list\",\n",
+      "to": "  \"pickerView\": \"list\",\n  \"pickerModifiedTime\": false,\n",
+      "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
+    },
+    {
+      "from": "  \"openFoldersWhileDragging\": false,\n",
+      "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
+      "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
+    },
+    {
+      "from": "      \"placeMenu\",\n",
+      "to": "",
+      "reason": "8cfdaeeb9 drops the placeMenu switch when it groups Settings > Menus."
+    },
+    {
+      "from": "  \"menuVersion\": 1,\n",
+      "to": "  \"menuVersion\": 2,\n",
+      "reason": "8cfdaeeb9 records its grouped Menus migration as menuVersion 2."
+    },
+    {
+      "from": "  \"preview\": {\n    \"column\": true,\n",
+      "to": "  \"preview\": {\n    \"column\": true,\n    \"list\": false,\n    \"grid\": false,\n",
+      "reason": "59b4c3623 (#658) and be08e35dd (#684) add the List and Grid preview panes, both off on a fresh install."
+    },
+    {
+      "from": "    \"loadOn\": \"automatic\",\n",
+      "to": "    \"loadOn\": \"automatic\",\n    \"listWidth\": 0,\n",
+      "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
+    },
+    {
+      "from": "    \"animations\": true\n",
+      "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
+      "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
     }
   ],
   "cli:ui-state-write": [
@@ -151,6 +191,46 @@
       "from": "    \"hyprlandIcons\": false\n  },\n",
       "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
       "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
+    },
+    {
+      "from": "  \"columnsLimit\": 3,\n",
+      "to": "  \"columnOrder\": [\n    \"mode\",\n    \"size\",\n    \"date\",\n    \"created\",\n    \"kind\"\n  ],\n  \"columnsLimit\": 3,\n",
+      "reason": "columnOrder stores the List column order beside columns and defaults to the order every earlier release drew (#693)."
+    },
+    {
+      "from": "  \"pickerView\": \"list\",\n",
+      "to": "  \"pickerView\": \"list\",\n  \"pickerModifiedTime\": false,\n",
+      "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
+    },
+    {
+      "from": "  \"openFoldersWhileDragging\": false,\n",
+      "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
+      "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
+    },
+    {
+      "from": "      \"placeMenu\",\n",
+      "to": "",
+      "reason": "8cfdaeeb9 drops the placeMenu switch when it groups Settings > Menus."
+    },
+    {
+      "from": "  \"menuVersion\": 1,\n",
+      "to": "  \"menuVersion\": 2,\n",
+      "reason": "8cfdaeeb9 records its grouped Menus migration as menuVersion 2."
+    },
+    {
+      "from": "  \"preview\": {\n    \"column\": true,\n",
+      "to": "  \"preview\": {\n    \"column\": true,\n    \"list\": false,\n    \"grid\": false,\n",
+      "reason": "59b4c3623 (#658) and be08e35dd (#684) add the List and Grid preview panes, both off on a fresh install."
+    },
+    {
+      "from": "    \"loadOn\": \"automatic\",\n",
+      "to": "    \"loadOn\": \"automatic\",\n    \"listWidth\": 0,\n",
+      "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
+    },
+    {
+      "from": "    \"animations\": true\n",
+      "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
+      "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
     }
   ],
   "state:ui-state": [
@@ -228,6 +308,51 @@
       "from": "    \"hyprlandIcons\": false\n  },\n",
       "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
       "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
+    },
+    {
+      "from": "  \"columnsLimit\": 3,\n",
+      "to": "  \"columnOrder\": [\n    \"mode\",\n    \"size\",\n    \"date\",\n    \"created\",\n    \"kind\"\n  ],\n  \"columnsLimit\": 3,\n",
+      "reason": "columnOrder stores the List column order beside columns and defaults to the order every earlier release drew (#693)."
+    },
+    {
+      "from": "  \"pickerView\": \"list\",\n",
+      "to": "  \"pickerView\": \"list\",\n  \"pickerModifiedTime\": false,\n",
+      "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
+    },
+    {
+      "from": "  \"openFoldersWhileDragging\": false,\n",
+      "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
+      "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
+    },
+    {
+      "from": "      \"placeMenu\",\n",
+      "to": "",
+      "reason": "8cfdaeeb9 drops the placeMenu switch when it groups Settings > Menus."
+    },
+    {
+      "from": "  \"menuVersion\": 1,\n",
+      "to": "  \"menuVersion\": 2,\n",
+      "reason": "8cfdaeeb9 records its grouped Menus migration as menuVersion 2."
+    },
+    {
+      "from": "  \"preview\": {\n    \"column\": true,\n",
+      "to": "  \"preview\": {\n    \"column\": true,\n    \"list\": false,\n    \"grid\": false,\n",
+      "reason": "59b4c3623 (#658) and be08e35dd (#684) add the List and Grid preview panes, both off on a fresh install."
+    },
+    {
+      "from": "    \"loadOn\": \"automatic\",\n",
+      "to": "    \"loadOn\": \"automatic\",\n    \"listWidth\": 0,\n",
+      "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
+    },
+    {
+      "from": "    \"animations\": true\n",
+      "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
+      "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
+    },
+    {
+      "from": "      \"actions\",\n",
+      "to": "",
+      "reason": "8cfdaeeb9 stops migration step 4 from hiding Actions, so a 0.3.12 document shows the row."
     }
   ],
   "cli:gui-desktop": [

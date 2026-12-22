@@ -518,7 +518,7 @@ shapes and all three are the same merge: a file onto the shipped defaults, one c
 document, and 0.1.3's `view.json` onto the defaults. They share `merge`, `fits` and the `SCHEMA`
 walk, so cutting `patched` away from `from_file` would put the validator on one side of a file
 boundary and the rule table's only other reader on the other. The seam, if this ever needs one, is
-the value predicates at the bottom, `one_line`, `is_column_set`, `is_action_id` and `is_a_place`,
+the value predicates at the bottom, `one_line`, `unique_keys`, `is_action_id` and `is_a_place`,
 which know nothing about a document or a schema.
 
 `src/backend/thumbspec.rs` is 312 lines, over the soft budget and under the hard cap: 190 the

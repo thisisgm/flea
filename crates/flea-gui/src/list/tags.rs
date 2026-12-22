@@ -1,4 +1,4 @@
-//! The folder-wide tag slot between Mode and Size, shared by every row in a tagged listing.
+//! The folder-wide tag slot after the name, or after Mode while Mode sits beside it, shared by every row in a tagged listing.
 use super::{
     columns::{Cell, Column, Layout},
     pane::Held,
@@ -10,17 +10,14 @@ use gpui::{point, px, Bounds, Pixels, Window};
 
 pub(super) fn reserve(mut layout: Layout, shown: bool, gap: f32) -> Layout {
     if shown {
-        let width = (ROW_SLOT + gap).min(layout.name.width);
-        layout.name.width -= width;
-        if let Some(mode) = &mut layout.cells[Column::Mode.slot()] {
-            mode.x -= width;
-        }
+        layout.reserve(ROW_SLOT + gap);
     }
     layout
 }
 
 fn slot(layout: &Layout, metrics: &Metrics, row_width: f32) -> Cell {
-    let left = layout.cell(Column::Mode).unwrap_or(layout.name).right() + metrics.gap;
+    let mode = layout.cell(Column::Mode).filter(|_| layout.mode_leads());
+    let left = mode.unwrap_or(layout.name).right() + metrics.gap;
     let right = Column::ALL
         .into_iter()
         .filter(|column| *column != Column::Mode)

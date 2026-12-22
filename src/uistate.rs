@@ -7,12 +7,12 @@ use crate::uischema::{
 #[path = "uistate_rules.rs"]
 mod rules;
 
+use rules::{check, clean_folder_sorts, clean_folder_views, fits};
 #[allow(
     unused_imports,
     reason = "this shared module also builds inside the launcher"
 )]
-pub use rules::is_a_place;
-use rules::{check, clean_folder_sorts, clean_folder_views, fits};
+pub use rules::{column_order, is_a_place};
 
 // Never fails: a file this cannot read is a file whose every key falls back to the shipped default.
 #[allow(
@@ -119,6 +119,7 @@ fn merge(default: &Json, found: &Json, schema: &[(&str, Rule)]) -> Json {
                 Rule::FolderSorts => normalized(Some(rule), &clean_folder_sorts(value)),
                 Rule::FolderViews => normalized(Some(rule), &clean_folder_views(value)),
                 Rule::Plugins => crate::uiplugins::clean(value),
+                Rule::ColumnOrder => normalized(Some(rule), value),
                 _ if fits(rule, value) => normalized(Some(rule), value),
                 _ => fallback,
             },
@@ -186,6 +187,10 @@ fn merge_column_widths(held: Option<Json>, patch: &Json) -> Json {
 }
 
 fn normalized(rule: Option<&Rule>, value: &Json) -> Json {
+    if matches!(rule, Some(Rule::ColumnOrder)) {
+        let order = column_order(Some(value));
+        return Json::Arr(order.map(|key| Json::Str(key.to_string())).to_vec());
+    }
     if matches!(rule, Some(Rule::SidebarWidth)) {
         let requested = value.as_f64().unwrap_or(192.0);
         let mut nearest = SIDEBAR_STOPS[0];

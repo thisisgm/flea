@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Papelera",
   "settings.group.view": "Vista",
   "settings.hint.automatic_load": "La carga automática sigue al cursor.",
+  "settings.hint.column_order": "Arrastra un asa o presiona %1 y %2 para reordenar las columnas.",
   "settings.hint.compact_default": "Compacta sigue siendo la opción predeterminada.",
   "settings.hint.last_folder_tabs": "Última carpeta vuelve a abrir todas las pestañas que tenías.",
   "settings.hint.load_key": "%1 carga la selección actual.",

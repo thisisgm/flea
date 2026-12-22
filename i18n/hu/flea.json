@@ -787,6 +787,7 @@
   "settings.hint.compact_default": "A kompakt marad az alapértelmezett.",
   "settings.hint.last_folder_tabs": "Az Utolsó mappa minden korábban nyitott lapot visszaállít.",
   "settings.hint.automatic_load": "Az automatikus mód követi a kurzort.",
+  "settings.hint.column_order": "Az oszlopok átrendezéséhez húzza a fogantyút, vagy használja a %1 és a %2 billentyűt.",
   "settings.hint.load_key": "%1 betölti az aktuális kijelölést.",
   "settings.hint.thumbs_kept": "Kikapcsolva is megjelennek a korábban elkészített bélyegképek.",
   "settings.hint.text_keys": "A %1 és a %2 fokozatonként vált méretet. A %3 visszaállítja a rendszer szerinti méretet.",

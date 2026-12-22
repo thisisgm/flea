@@ -12,11 +12,7 @@ use gpui::{fill, point, px, size, Bounds, Pixels, Window};
 
 pub(super) fn reserve(mut layout: Layout, on: bool, gap: f32) -> Layout {
     if on {
-        let width = (14. + gap).min(layout.name.width);
-        layout.name.width -= width;
-        if let Some(mode) = &mut layout.cells[Column::Mode.slot()] {
-            mode.x -= width;
-        }
+        layout.reserve(14. + gap);
     }
     layout
 }

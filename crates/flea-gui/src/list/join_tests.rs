@@ -24,6 +24,9 @@ mod probe;
 #[path = "join_drag_tests.rs"]
 mod drag;
 
+#[path = "join_order_tests.rs"]
+mod order;
+
 #[path = "join_steering_tests.rs"]
 mod steering;
 

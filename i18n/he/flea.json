@@ -2268,6 +2268,7 @@
   "settings.group.trash": "סל האשפה",
   "settings.group.view": "תצוגה",
   "settings.hint.automatic_load": "טעינה אוטומטית עוקבת אחר הסמן.",
+  "settings.hint.column_order": "כדי לשנות את סדר העמודות, יש לגרור ידית או להקיש ⁨%1⁩ ו־⁨%2⁩.",
   "settings.hint.compact_default": "קומפקטי נשאר ברירת המחדל.",
   "settings.hint.last_folder_tabs": "התיקייה האחרונה פותחת מחדש את כל הלשוניות שהיו לכם.",
   "settings.hint.load_key": "⁨%1⁩ טוען את הבחירה הנוכחית.",

@@ -2,7 +2,7 @@
 use super::super::combined;
 use super::super::rows::{choice, Role, Row};
 use super::super::Text;
-use super::{at, column_label, columns, is_true, not_false, number, word, State};
+use super::{at, column_label, drawn_columns, is_true, not_false, number, word, State};
 use crate::keys::presentation::key_for;
 
 pub fn view_rows(state: &State<'_>) -> Vec<Row> {
@@ -10,7 +10,10 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
     let check = |id: &str, label: &'static str, glyph: &'static str, on: bool| {
         Row::check(id, label, glyph, on)
     };
-    let shown: Vec<Text> = columns(data).iter().map(|key| column_label(key)).collect();
+    let shown = drawn_columns(data)
+        .iter()
+        .map(|key| column_label(key))
+        .collect();
     let limit = number(data, &["columnsLimit"], 3.).to_string();
     let mut out = vec![
         Row::group("dialogs.output.layout"),

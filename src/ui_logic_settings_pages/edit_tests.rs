@@ -302,6 +302,32 @@ fn a_pointer_pick_writes_the_cell_or_the_stop_it_names() {
 }
 
 #[test]
+fn a_moved_column_writes_the_whole_order_and_stops_at_either_end() {
+    let (data, columns) = rows("columns", r#"{"columns":["name","size","date"]}"#);
+    let moved = |id: &str, by: isize| move_column(find(&columns, id), &data, by);
+    for (id, by, order) in [
+        ("column:mode", 2, "size,date,mode,created,kind"),
+        ("column:kind", -1, "mode,size,date,kind,created"),
+        ("column:date", -9, "date,mode,size,created,kind"),
+        ("column:size", 9, "mode,date,created,kind,size"),
+    ] {
+        let order = order.replace(',', r#"",""#);
+        assert_eq!(
+            patch(moved(id, by)),
+            format!(r#"{{"columnOrder":["{order}"]}}"#)
+        );
+    }
+    for (id, by) in [("column:mode", -1), ("column:kind", 1), ("column:date", 0)] {
+        assert_eq!(moved(id, by), Edit::None, "{id} by {by}");
+    }
+    assert_eq!(
+        move_column(&columns[1], &data, 1),
+        Edit::None,
+        "the name stays first"
+    );
+}
+
+#[test]
 fn chosen_folder_writes_the_folder_mode_and_its_path_together() {
     assert_eq!(
         patch(Edit::Patch(start_folder("/home/gm/Work"))),

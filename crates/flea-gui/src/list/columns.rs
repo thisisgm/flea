@@ -1,6 +1,10 @@
 //! Which list columns a pane of a given width draws and where, after ui/js/Columns.js: oversized stored widths shrink before a switched-on column drops.
 use flea::jsondoc::Json;
 
+#[path = "switched.rs"]
+mod switched;
+pub use switched::{ColumnOrder, Switched};
+
 /// The five optional columns; the name is the one column that never drops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Column {
@@ -12,21 +16,13 @@ pub enum Column {
 }
 
 impl Column {
-    /// Left to right, the order a row draws them in.
+    /// Left to right as shipped, until "columnOrder" says otherwise; also every per-column array's order.
     pub const ALL: [Column; 5] = [
         Column::Mode,
         Column::Size,
         Column::Date,
         Column::Created,
         Column::Kind,
-    ];
-    /// Widest first, the order they drop in: kind repeats the mark and the extension, created drops before modified, mode is the permanent column.
-    pub const DROP_ORDER: [Column; 5] = [
-        Column::Kind,
-        Column::Created,
-        Column::Date,
-        Column::Size,
-        Column::Mode,
     ];
 
     pub fn key(self) -> &'static str {
@@ -47,53 +43,10 @@ impl Column {
     pub fn slot(self) -> usize {
         self as usize
     }
-}
 
-/// The columns the user switched on, ui.json "columns"; a fresh install shows the name, size and date.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Switched([bool; 5]);
-
-impl Default for Switched {
-    fn default() -> Self {
-        Self([false, true, true, false, false])
-    }
-}
-
-impl Switched {
-    /// ViewState.columns: an array names what is shown, and anything else keeps the default.
-    pub fn from_settings(data: &Json) -> Self {
-        let Some(names) = data.get("columns").and_then(Json::as_array) else {
-            return Self::default();
-        };
-        let mut on = [false; 5];
-        for column in names
-            .iter()
-            .filter_map(Json::as_str)
-            .filter_map(Column::from_key)
-        {
-            on[column.slot()] = true;
-        }
-        Self(on)
-    }
-
-    pub fn with(mut self, column: Column, on: bool) -> Self {
-        self.0[column.slot()] = on;
-        self
-    }
-
-    pub fn on(self, column: Column) -> bool {
-        self.0[column.slot()]
-    }
-
-    /// Columns.dualSet: a Dual pane never draws Mode, Created or Kind, whatever the List shows.
-    pub fn for_dual(self, dual: bool) -> Self {
-        if dual {
-            self.with(Column::Mode, false)
-                .with(Column::Created, false)
-                .with(Column::Kind, false)
-        } else {
-            self
-        }
+    /// Mode sets its text on the cell's left edge, every other column on its right.
+    pub fn right_aligned(self) -> bool {
+        self != Column::Mode
     }
 }
 
@@ -213,6 +166,16 @@ impl Tokens {
             .map_or(self.measured[column.slot()], |width| width as f32)
     }
 
+    /// The room before a column, given the drawn column to its left. Mode's text starts at its left edge, so after a
+    /// column that ends its text at the right edge it takes a wider gutter, or "72 B" and "rwxr-xr-x" would run together.
+    fn before(&self, left: Option<Column>, column: Column) -> f32 {
+        match (left, column) {
+            (Some(_), Column::Mode) => self.pad + 3. * self.gap,
+            (Some(Column::Size), Column::Date) if self.flush_size => 0.,
+            _ => self.gap,
+        }
+    }
+
     /// The name's slot at its floor: the padding either side, the mark and the gap after it.
     fn base(&self) -> f32 {
         2. * self.pad + self.icon + self.gap + self.name_min
@@ -237,6 +200,8 @@ impl Cell {
 pub struct Layout {
     pub name: Cell,
     pub cells: [Option<Cell>; 5],
+    /// Left to right, the order the cells were laid in.
+    pub order: ColumnOrder,
     /// Recent uses the Mode geometry for the fixed Location column.
     pub recent_location: bool,
 }
@@ -250,10 +215,34 @@ impl Layout {
         self.cell(column).is_some()
     }
 
+    /// The drawn columns left to right.
+    pub fn drawn(&self) -> impl Iterator<Item = Column> + use<> {
+        let cells = self.cells;
+        self.order
+            .columns()
+            .filter(move |column| cells[column.slot()].is_some())
+    }
+
+    /// Whether Mode is drawn beside the name, where a tag or Git mark sits after it rather than before it.
+    pub fn mode_leads(&self) -> bool {
+        self.drawn().next() == Some(Column::Mode)
+    }
+
+    /// Takes a mark's room out of the name; Mode moves left with the name's edge only while it sits beside it.
+    pub fn reserve(&mut self, width: f32) {
+        let width = width.min(self.name.width);
+        self.name.width -= width;
+        if self.mode_leads()
+            && let Some(mode) = &mut self.cells[Column::Mode.slot()]
+        {
+            mode.x -= width;
+        }
+    }
+
     /// Columns.names(): the drawn set left to right, "name,size,date" on a fresh install.
     pub fn names(&self) -> String {
         let mut out = String::from("name");
-        for column in Column::ALL.into_iter().filter(|column| self.shown(*column)) {
+        for column in self.drawn() {
             out.push(',');
             out.push_str(if self.recent_location && column == Column::Mode {
                 "location"
@@ -276,27 +265,29 @@ impl Layout {
         let on = Column::ALL.map(|each| self.shown(each));
         Self {
             recent_location: self.recent_location,
-            ..chain(row, tokens, on, widths)
+            ..chain(row, tokens, on, widths, self.order)
         }
     }
 }
 
 /// Resolves the drawn set for a row `row` wide, the list less its scroll lane. Only switched-on columns take room;
-/// each may shrink from its wanted width to the smaller of that and its measured width, and a column drops, in
-/// DROP_ORDER, only when those floors and the name's floor cannot all fit. The stored widths are never rewritten.
+/// each may shrink from its wanted width to the smaller of that and its measured width, and only when those floors and
+/// the name's floor cannot all fit does a column drop, from the right end of the order. Stored widths are never rewritten.
 pub fn resolve(row: f32, tokens: &Tokens, switched: Switched, stored: StoredWidths) -> Layout {
+    let order = switched.order();
     let wanted = Column::ALL.map(|column| tokens.wanted(column, stored));
     let least = Column::ALL.map(|column| wanted[column.slot()].min(tokens.measured[column.slot()]));
     let mut on = Column::ALL.map(|column| switched.on(column));
     let need = |on: &[bool; 5], widths: &[f32; 5]| {
-        tokens.base()
-            + Column::ALL
-                .iter()
-                .filter(|column| on[column.slot()])
-                .map(|column| widths[column.slot()] + tokens.gap)
-                .sum::<f32>()
+        let mut left = None;
+        let mut need = tokens.base();
+        for column in order.columns().filter(|column| on[column.slot()]) {
+            need += widths[column.slot()] + tokens.before(left, column);
+            left = Some(column);
+        }
+        need
     };
-    for column in Column::DROP_ORDER {
+    for column in order.columns().rev() {
         if need(&on, &least) <= row {
             break;
         }
@@ -321,11 +312,8 @@ pub fn resolve(row: f32, tokens: &Tokens, switched: Switched, stored: StoredWidt
                 left -= cut;
             }
         }
-        // The pixels the proportional cut leaves go to the widest-first columns, so kind gives before mode.
-        for column in Column::DROP_ORDER
-            .into_iter()
-            .filter(|column| on[column.slot()])
-        {
+        // The pixels the proportional cut leaves go to the rightmost columns first, as a drop does.
+        for column in order.columns().rev().filter(|column| on[column.slot()]) {
             let cut = left
                 .min(widths[column.slot()] - least[column.slot()])
                 .max(0.);
@@ -333,23 +321,31 @@ pub fn resolve(row: f32, tokens: &Tokens, switched: Switched, stored: StoredWidt
             left -= cut;
         }
     }
-    chain(row, tokens, on, widths)
+    chain(row, tokens, on, widths, order)
 }
 
-// Lays the chain from the right edge: each drawn column takes its width and the gap before it, and the name keeps the rest.
-pub(super) fn chain(row: f32, tokens: &Tokens, on: [bool; 5], widths: [f32; 5]) -> Layout {
+// Lays the chain from the right edge: each drawn column takes its width and the room before it, and the name keeps the rest.
+pub(super) fn chain(
+    row: f32,
+    tokens: &Tokens,
+    on: [bool; 5],
+    widths: [f32; 5],
+    order: ColumnOrder,
+) -> Layout {
     let mut cells = [None; 5];
     let mut right = row - tokens.pad;
-    for column in Column::DROP_ORDER {
-        if on[column.slot()] {
-            let width = widths[column.slot()];
-            cells[column.slot()] = Some(Cell {
-                x: right - width,
-                width,
-            });
-            let flush = tokens.flush_size && column == Column::Date && on[Column::Size.slot()];
-            right -= width + if flush { 0. } else { tokens.gap };
-        }
+    let mut drawn = order
+        .columns()
+        .rev()
+        .filter(|column| on[column.slot()])
+        .peekable();
+    while let Some(column) = drawn.next() {
+        let width = widths[column.slot()];
+        cells[column.slot()] = Some(Cell {
+            x: right - width,
+            width,
+        });
+        right -= width + tokens.before(drawn.peek().copied(), column);
     }
     let x = tokens.pad + tokens.icon + tokens.gap;
     Layout {
@@ -358,10 +354,14 @@ pub(super) fn chain(row: f32, tokens: &Tokens, on: [bool; 5], widths: [f32; 5]) 
             width: (right - x).max(0.),
         },
         cells,
+        order,
         recent_location: false,
     }
 }
 
+#[cfg(test)]
+#[path = "column_order_tests.rs"]
+mod column_order_tests;
 #[cfg(test)]
 #[path = "geometry_proptests.rs"]
 mod geometry_proptests;

@@ -1,8 +1,8 @@
 // Validate saved values and caller patches against the ui.json schema.
 use crate::jsondoc::{self, Json};
 use crate::uischema::{
-    Rule, COLUMN_KEYS, COLUMN_WIDTH_KEYS, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, MAX_LAST_TABS,
-    SORT_KEYS, TEXT_SIZE_STOPS,
+    Rule, COLUMN_KEYS, COLUMN_ORDER, COLUMN_WIDTH_KEYS, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN,
+    MAX_LAST_TABS, SORT_KEYS, TEXT_SIZE_STOPS,
 };
 
 pub(super) fn check(
@@ -57,7 +57,9 @@ pub(super) fn fits(rule: &Rule, value: &Json) -> bool {
             id.len() <= MAX_PACK_ID_BYTES && (id.is_empty() || flea::custom_icons::icon_name(id))
         }),
         Rule::Word(words) => value.as_str().map(|s| words.contains(&s)).unwrap_or(false),
-        Rule::Columns => is_column_set(value),
+        // The name is always there, because ui/js/Columns.js draws it unconditionally.
+        Rule::Columns => unique_keys(value, COLUMN_KEYS).is_some_and(|keys| keys.contains(&"name")),
+        Rule::ColumnOrder => unique_keys(value, &COLUMN_ORDER).is_some(),
         Rule::Favourites => value.as_array().is_some(),
         Rule::SidebarWidth => value.as_f64().is_some_and(f64::is_finite),
         // Handoff 5a stores the two panes or nothing, so a third path is a shape no restore can read.
@@ -110,20 +112,33 @@ fn every_string(value: &Json, ok: impl Fn(&str) -> bool) -> bool {
     }
 }
 
-// Every entry is a unique column key and always includes name, which ui/js/Columns.js draws unconditionally.
-fn is_column_set(value: &Json) -> bool {
-    let items = match value.as_array() {
-        Some(items) => items,
-        None => return false,
-    };
+// The array's entries when each is a known column key named once, else None.
+fn unique_keys<'a>(value: &'a Json, known: &[&str]) -> Option<Vec<&'a str>> {
     let mut seen: Vec<&str> = Vec::new();
-    for item in items {
+    for item in value.as_array()? {
         match item.as_str() {
-            Some(key) if COLUMN_KEYS.contains(&key) && !seen.contains(&key) => seen.push(key),
-            _ => return false,
+            Some(key) if known.contains(&key) && !seen.contains(&key) => seen.push(key),
+            _ => return None,
         }
     }
-    seen.contains(&"name")
+    Some(seen)
+}
+
+// The whole order a stored columnOrder names: a repeated key counts where it first stands, an unknown one not at all,
+// and a key left out stands just before the next named key of the shipped order. Anything else reads as shipped.
+// Sample input: ["date", "mode"] reads as size, date, mode, created, kind.
+pub fn column_order(stored: Option<&Json>) -> [&'static str; 5] {
+    let listed = stored.and_then(Json::as_array).unwrap_or(&[]);
+    let place = |key: &&str| listed.iter().position(|item| item.as_str() == Some(*key));
+    let mut order = COLUMN_ORDER;
+    order.sort_by_key(|key| match place(key) {
+        Some(at) => (at, true),
+        None => {
+            let mut later = COLUMN_ORDER.iter().skip_while(|other| *other != key);
+            (later.find_map(place).unwrap_or(usize::MAX), false)
+        }
+    });
+    order
 }
 
 // Action ids from keys.toml are ASCII letters, digits, hyphen, or underscore (including camelCase).

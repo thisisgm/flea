@@ -771,6 +771,7 @@
   "settings.hint.compact_default": "Padat kekal sebagai lalai.",
   "settings.hint.last_folder_tabs": "Folder terakhir membuka semula setiap tab yang anda ada.",
   "settings.hint.automatic_load": "Mod Automatik mengikut kursor.",
+  "settings.hint.column_order": "Seret pemegang atau tekan %1 dan %2 untuk menyusun semula lajur.",
   "settings.hint.load_key": "%1 memuatkan pilihan semasa.",
   "settings.hint.thumbs_kept": "Tetapan Mati masih memaparkan lakaran kecil yang sudah dihasilkan.",
   "settings.hint.text_keys": "%1 dan %2 menukar saiz satu tahap demi satu. %3 mengembalikan saiz sistem.",

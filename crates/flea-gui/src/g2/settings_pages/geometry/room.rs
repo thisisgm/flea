@@ -1,8 +1,10 @@
 use super::{
-    Scale, CAPTION_SHARE, CHECK, GAP, LAYOUT_SLACK, MARK_SLOT, PAD_X, VALUE_SHARE, VIEW_MARK,
+    Scale, CAPTION_SHARE, CHECK, GAP, GRIP_W, LAYOUT_SLACK, MARK_SLOT, PAD_X, VALUE_SHARE,
+    VIEW_MARK,
 };
 use crate::controls::SegmentedTrack;
 use flea::ui_logic_settings_pages::{
+    pages::column_grip,
     rows::{Kind, Row},
     visible, Text,
 };
@@ -47,6 +49,9 @@ pub fn control_room(
     }
     if steps || (row.kind == Kind::Action && !row.inert) || row.kind == Kind::Lock {
         fixed.push(s.of(MARK_SLOT));
+    }
+    if column_grip(row) {
+        fixed.push(s.even(GRIP_W));
     }
     if row.kind == Kind::Check {
         fixed.push(s.even(CHECK));
