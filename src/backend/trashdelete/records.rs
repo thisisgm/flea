@@ -110,12 +110,20 @@ impl Recovery {
             "Could not write the recovery record",
         )?;
         if let Some(tree) = tree {
-            let mut offset = tree.start();
+            let (mut reader, mut offset) = (tree.reader(), tree.start());
+            let mut batch = crate::backend::trashmanifest::Batch::default();
             while let Some(bytes) =
-                written(tree.next(&mut offset), "Could not read the Trash review")?
+                written(reader.next(&mut offset), "Could not read the Trash review")?
             {
-                written(record.append(&bytes), "Could not write the recovery record")?;
+                written(
+                    batch.push(&mut record, bytes),
+                    "Could not write the recovery record",
+                )?;
             }
+            written(
+                batch.flush(&mut record),
+                "Could not write the recovery record",
+            )?;
         }
         if batch.is_none() {
             written(sync_record(&record), "Could not sync the recovery record")?;

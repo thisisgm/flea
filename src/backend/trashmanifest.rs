@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 mod anonymous;
+mod blocks;
+pub use blocks::Batch;
 const LENGTH_BYTES: u64 = 8;
 
 #[derive(Clone, Debug, Default)]

@@ -102,7 +102,7 @@ impl Node {
         let matches = match held.as_ref() {
             Some(held) => held.source_matches(parent, name)?,
             None => self.deletion_identity_matches(
-                &identity(&fd_path(parent, name)).changed("Trash child unreadable")?,
+                &identity_at(parent, name).changed("Trash child unreadable")?,
             ),
         };
         if !matches {
@@ -118,15 +118,14 @@ impl Node {
         rename(parent, name, quarantine, claimed).map_err(|reason| {
             Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed").because(reason)
         })?;
-        let path = fd_path(quarantine, claimed);
         #[cfg(test)]
-        super::directory_tests::after_node_claim(name, &path);
+        super::directory_tests::after_node_claim(name, &fd_path(quarantine, claimed));
         let removal = (|| {
             if let Some(held) = held {
                 return held.remove_at(quarantine, claimed);
             }
             if !self.deletion_identity_matches(
-                &identity(&path).changed("Claimed Trash child unreadable")?,
+                &identity_at(quarantine, claimed).changed("Claimed Trash child unreadable")?,
             ) {
                 return Err(Refusal::new(
                     Outcome::ChildChanged,
@@ -135,10 +134,10 @@ impl Node {
             }
             if self.directory() {
                 // remove_dir refuses arrivals absent from the snapshot instead of deleting them recursively.
-                std::fs::remove_dir(&path)
+                remove_at(quarantine, claimed, true)
                     .refuse(Outcome::ChildLeft, "Trash directory has surviving items")
             } else {
-                std::fs::remove_file(&path)
+                remove_at(quarantine, claimed, false)
                     .refuse(Outcome::ChildLeft, "Trash child could not be removed")
             }
         })();
