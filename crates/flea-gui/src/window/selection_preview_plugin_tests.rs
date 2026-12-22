@@ -40,8 +40,6 @@ fn subject(name: &str, icon: &str) -> Subject {
             size: 120,
             ..Default::default()
         },
-        selected: Vec::new(),
-        selected_count: 1,
     }
 }
 

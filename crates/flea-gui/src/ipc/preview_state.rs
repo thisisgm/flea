@@ -9,7 +9,7 @@ use crate::{
         quick_look_overlay::{doc::View as Document, QuickLook},
     },
     state::Shell,
-    window::{selection_preview::Kind, startup::View},
+    window::startup::View,
 };
 use flea::{ipc::wire::Reply, json::escape};
 use gpui::{App, Window};
@@ -68,7 +68,7 @@ impl PreviewState<'_> {
             crate::navigation::history::join(&frame.subject.directory, &frame.subject.row.name)
         });
         let pending = frame
-            .filter(|frame| !frame.manual && frame.kind != Kind::Multi && frame.meta.is_none())
+            .filter(|frame| !frame.manual && frame.meta.is_none())
             .map_or(0, |frame| frame.generation);
         let width = geometry.panes[self.shell.focus_side].width;
         let view = match self.shell.view {

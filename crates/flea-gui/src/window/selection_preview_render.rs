@@ -296,9 +296,6 @@ impl Render for SelectionPreview {
                     state_mark(Glyph::Row(Mark::Folder), roles.muted_frame, None)
                         .debug_selector(|| "list-preview-folder".into()),
                 ),
-                _ if frame.kind == Kind::Multi => {
-                    media.child(multi::stack(&frame.subject, mark_size, roles.muted_frame))
-                }
                 _ if moving.is_some() => media.children(moving),
                 _ if fitted.is_some() => media.children(fitted),
                 _ if frame.kind == Kind::Symlink => {

@@ -33,8 +33,6 @@ fn subject(step: usize) -> Subject {
             mode: 0o100644,
             ..Default::default()
         },
-        selected: Vec::new(),
-        selected_count: 1,
     }
 }
 

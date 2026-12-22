@@ -1,4 +1,4 @@
-use super::{docs::Doc, Frame, Kind, Mounted, SelectionPreview};
+use super::{docs::Doc, Frame, Mounted, SelectionPreview};
 use crate::g2::doc_preview::selection::{
     input::select_office_text,
     selectable_text::{filename_line, line, TextStyle},
@@ -15,13 +15,7 @@ pub(super) fn facts(
     window: &mut Window,
     cx: &mut Context<SelectionPreview>,
 ) -> Div {
-    let name = if frame.kind == Kind::Multi {
-        preview
-            .catalog
-            .trn("preview.selected", frame.subject.selected_count as i64)
-    } else {
-        flea::bytename::display(&frame.subject.row.name).into_owned()
-    };
+    let name = flea::bytename::display(&frame.subject.row.name).into_owned();
     let style = TextStyle {
         font: preview.face.font.clone(),
         size: preview.face.body,

@@ -70,7 +70,7 @@ impl SelectionPreview {
         window: &gpui::Window,
         cx: &gpui::App,
     ) -> gpui::Hsla {
-        let color = if frame.kind != Kind::Multi && crate::row::is_hidden_row(&frame.subject.row) {
+        let color = if crate::row::is_hidden_row(&frame.subject.row) {
             crate::window::glass::producers::listing_hidden_name(
                 roles.muted,
                 roles.background,
@@ -198,7 +198,7 @@ impl SelectionPreview {
 
     /// PreviewColumn.qml failure: the mounted view's sentence, an unreadable archive, or a PDF that failed; never a picture or model.
     pub(crate) fn failure(&self, frame: &Frame, cx: &gpui::App) -> Option<String> {
-        if frame.manual || frame.kind == Kind::Multi {
+        if frame.manual {
             return None;
         }
         if let Mounted::Doc(doc) = &frame.mounted
@@ -232,23 +232,13 @@ impl SelectionPreview {
         }
     }
 
-    /// Facts.js facts, or the count and combined size for a selection; a model or an office document adds its own under Kind.
+    /// Facts.js facts; a model or an office document adds its own under Kind.
     pub(crate) fn facts(&self, frame: &Frame, cx: &gpui::App) -> Vec<(String, String)> {
         if self.manual_empty(frame) {
             return Vec::new();
         }
         if frame.kind == Kind::Folder {
             return super::selection_preview::folder_facts(frame, &self.catalog);
-        }
-        if frame.kind == Kind::Multi {
-            return facts::multi_facts(
-                &super::selection_preview::multi::rows(&frame.subject),
-                Some(frame.subject.selected_count),
-                &self.catalog,
-            )
-            .into_iter()
-            .map(|fact| (fact.label, fact.value))
-            .collect();
         }
         let row = &frame.subject.row;
         if let Mounted::Model(model) = &frame.mounted {
