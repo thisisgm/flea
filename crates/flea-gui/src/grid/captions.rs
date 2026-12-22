@@ -4,10 +4,21 @@ use std::{borrow::Cow, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// A caption break stays behind a separator, so a word is never split when a break fits.
-const BREAKS: [char; 4] = [' ', '-', '_', '.'];
+const BREAKS: [char; 5] = [' ', '-', '_', '.', '\u{200b}'];
 const ELLIPSIS: &str = "\u{2026}";
 
-// One grapheme cluster: its bytes and its Format.js cells, so a break never cuts a tall script's mark from its letter.
+/// How wide each cluster is: whole cells, or a shaped advance in parts of a cell for a script whose glyphs are not one cell wide.
+pub(super) struct Widths<'a> {
+    pub cell: usize,
+    pub of: &'a dyn Fn(&str) -> usize,
+}
+
+pub(super) const CELLS: Widths<'static> = Widths {
+    cell: 1,
+    of: &unit_cells,
+};
+
+// One grapheme cluster: its bytes and its width, so a break never cuts a tall script's mark from its letter.
 #[derive(Clone, Copy)]
 struct Unit {
     start: usize,
@@ -15,21 +26,21 @@ struct Unit {
     cells: usize,
 }
 
-fn units(text: &str, suffix: Option<&str>) -> Vec<Unit> {
+fn units(text: &str, suffix: Option<&str>, widths: &Widths) -> Vec<Unit> {
     let split = suffix.map_or(text.len(), |suffix| text.len() - suffix.len());
     let mut units: Vec<_> = text[..split]
         .grapheme_indices(true)
         .map(|(at, unit)| Unit {
             start: at,
             end: at + unit.len(),
-            cells: unit_cells(unit),
+            cells: (widths.of)(unit),
         })
         .collect();
     if let Some(suffix) = suffix {
         units.push(Unit {
             start: split,
             end: text.len(),
-            cells: suffix.len(),
+            cells: suffix.len() * widths.cell,
         });
     }
     units
@@ -39,6 +50,11 @@ fn units(text: &str, suffix: Option<&str>) -> Vec<Unit> {
 fn single(text: &str, unit: Unit, set: &[char]) -> bool {
     let mut chars = text[unit.start..unit.end].chars();
     matches!((chars.next(), chars.next()), (Some(ch), None) if set.contains(&ch))
+}
+
+// The first character of a unit, its base when the unit carries marks.
+fn letter(text: &str, unit: Unit) -> Option<char> {
+    text[unit.start..].chars().next()
 }
 
 fn cells(units: &[Unit], range: Range<usize>) -> usize {
@@ -90,14 +106,15 @@ fn extension_length(text: &str, units: &[Unit]) -> usize {
 // The head takes the odd cell; the tail keeps a one-line extension whole when the mark still fits beside it.
 fn elide_split(
     capacity: usize,
-    extension: usize,
+    mark: usize,
     extension_cells: usize,
     per_line: usize,
 ) -> (usize, usize) {
-    let (mut head, mut tail) = ((capacity - 1).div_ceil(2), (capacity - 1) / 2);
-    if extension > 0 && extension_cells <= per_line && extension_cells < capacity {
+    let room = capacity - mark;
+    let (mut head, mut tail) = (room.div_ceil(2), room / 2);
+    if extension_cells <= per_line && extension_cells <= room {
         tail = tail.max(extension_cells);
-        head = capacity - 1 - tail;
+        head = room - tail;
     }
     (head, tail)
 }
@@ -106,10 +123,10 @@ fn elide(
     text: &str,
     units: &[Unit],
     capacity: usize,
-    per_line: usize,
+    (per_line, mark): (usize, usize),
     suffix: Option<usize>,
 ) -> (String, Option<usize>) {
-    if capacity <= 1 {
+    if capacity <= mark {
         return (ELLIPSIS.into(), None);
     }
     if cells(units, 0..units.len()) <= capacity {
@@ -117,7 +134,7 @@ fn elide(
     }
     let extension = extension_length(text, units);
     let extension_cells = cells(units, units.len() - extension..units.len());
-    let (head, tail) = elide_split(capacity, extension, extension_cells, per_line);
+    let (head, tail) = elide_split(capacity, mark, extension_cells, per_line);
     let head = span_from(units, 0, head);
     let tail = tail_span(units, tail);
     let head_end = units.get(head).map_or(text.len(), |unit| unit.start);
@@ -137,21 +154,37 @@ fn elide(
     (shown, suffix)
 }
 
+// A line with no separator to break at fills to far, but past Latin it never cuts a number or leaves its line on the extension's dot.
+fn whole_cut(
+    text: &str,
+    units: &[Unit],
+    (far, pos, dot): (usize, usize, usize),
+    fits: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    let digit = |at: usize| letter(text, units[at]).is_some_and(char::is_numeric);
+    let end = far.min(dot);
+    let mut start = end;
+    while start > pos && digit(start - 1) && (start == dot || digit(start)) {
+        start -= 1;
+    }
+    [start, end].into_iter().find(|&at| {
+        at > pos
+            && fits(at)
+            && letter(text, units[at - 1]).is_some_and(|ch| ch >= '\u{300}' && ch.is_alphanumeric())
+    })
+}
+
 // The break a line takes: the last separator whose rest still fits, the extension's own dot losing to any earlier one.
 fn break_cut(
     text: &str,
     units: &[Unit],
-    far: usize,
-    pos: usize,
-    left: usize,
-    per_line: usize,
-    dot: usize,
+    (far, pos, dot): (usize, usize, usize),
+    room: usize,
 ) -> usize {
+    let fits = |at: usize| cells(units, at..units.len()) <= room;
     let mut kept_dot = None;
     for at in (pos + 1..far).rev() {
-        if !single(text, units[at], &BREAKS)
-            || cells(units, at + 1..units.len()) > (left - 1) * per_line
-        {
+        if !single(text, units[at], &BREAKS) || !fits(at + 1) {
             continue;
         }
         if at == dot {
@@ -160,7 +193,9 @@ fn break_cut(
         }
         return at + 1;
     }
-    kept_dot.unwrap_or(far)
+    whole_cut(text, units, (far, pos, dot), fits)
+        .or(kept_dot)
+        .unwrap_or(far)
 }
 
 // Up to count lines of per_line cells as unit ranges, every line breaking after the last separator that leaves the rest fitting.
@@ -183,11 +218,8 @@ fn wrap(text: &str, units: &[Unit], per_line: usize, count: usize) -> Vec<Range<
         let cut = break_cut(
             text,
             units,
-            far.max(pos + 1),
-            pos,
-            count - line,
-            per_line,
-            dot,
+            (far.max(pos + 1), pos, dot),
+            (count - line - 1) * per_line,
         );
         out.push(pos..cut);
         pos = cut;
@@ -210,16 +242,17 @@ fn joined(text: &str, units: &[Unit], lines: &[Range<usize>], separator: &str) -
 
 #[cfg(test)]
 pub fn grid_caption(name: &str, per_line: f64, lines: f64) -> Cow<'_, str> {
-    caption(name, per_line, lines, filename::is_rtl(name)).0
+    caption(name, per_line, lines, filename::is_rtl(name), &CELLS).0
 }
 
 /// Return the wrapped caption and its suffix start, including the inserted line breaks.
-pub(super) fn caption(
-    name: &str,
+pub(super) fn caption<'a>(
+    name: &'a str,
     per_line: f64,
     lines: f64,
     rtl: bool,
-) -> (Cow<'_, str>, Option<usize>) {
+    widths: &Widths,
+) -> (Cow<'a, str>, Option<usize>) {
     let extension = rtl.then(|| filename::extension(name)).flatten();
     let (per, count) = (per_line.floor(), lines.floor());
     if !per.is_finite() || !count.is_finite() || per < 1. || count < 1. {
@@ -228,12 +261,11 @@ pub(super) fn caption(
             extension.map(|suffix| name.len() - suffix.len()),
         );
     }
-    let (per, count) = (per as usize, count as usize);
-    let mut capacity = per * count;
+    let (cell, per, count) = (widths.cell, per as usize, count as usize);
     let isolated = extension.map(|extension| {
         let token = filename::suffix_group(name, extension);
         // A widened suffix must fit on one line and leave room for an ellipsis.
-        if token.len() <= per && token.len() < capacity {
+        if token.len() <= per && token.len() < per * count {
             token
         } else {
             extension
@@ -241,16 +273,22 @@ pub(super) fn caption(
     });
     let suffix_at = isolated.map(|suffix| name.len() - suffix.len());
     let suffix = isolated.filter(|suffix| suffix.len() <= per);
-    let source = units(name, suffix);
-    if source.is_empty() || (capacity > 1 && cells(&source, 0..source.len()) <= per) {
+    let per = per * cell;
+    let mut capacity = per * count;
+    let source = units(name, suffix, widths);
+    if source.is_empty() || (capacity > cell && cells(&source, 0..source.len()) <= per) {
         return (name.into(), suffix_at);
     }
     // A wide glyph never straddles a line, so elide until the wrap holds every unit.
     loop {
-        let (shown, suffix_at) = elide(name, &source, capacity, per, suffix_at);
-        let laid = units(&shown, suffix.filter(|&suffix| shown.ends_with(suffix)));
+        let (shown, suffix_at) = elide(name, &source, capacity, (per, cell), suffix_at);
+        let laid = units(
+            &shown,
+            suffix.filter(|&suffix| shown.ends_with(suffix)),
+            widths,
+        );
         let lines = wrap(&shown, &laid, per, count);
-        if capacity <= 1 || joined(&shown, &laid, &lines, "") == shown {
+        if capacity <= cell || joined(&shown, &laid, &lines, "") == shown {
             let caption = joined(&shown, &laid, &lines, "\n");
             let suffix_at = suffix_at.map(|dot| {
                 let last = caption.rsplit('\n').next().unwrap_or(&caption);
@@ -266,14 +304,17 @@ pub(super) fn caption(
             });
             return (caption.into(), suffix_at);
         }
-        capacity -= 1;
+        capacity = capacity.saturating_sub(cell.div_ceil(4));
     }
 }
 
 /// GridNames.lastLineCells: the cells of the caption's last line, so a mark sits past the glyphs it follows.
 pub fn last_line_cells(caption: &str) -> usize {
     caption.rsplit('\n').next().map_or(0, |line| {
-        units(line, None).iter().map(|unit| unit.cells).sum()
+        units(line, None, &CELLS)
+            .iter()
+            .map(|unit| unit.cells)
+            .sum()
     })
 }
 
@@ -329,55 +370,5 @@ pub fn caption_marks(caption: &str, query: &str) -> Vec<LineMark> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn issue_719_grid_caption_falls_back_to_the_bare_extension() {
-        for (name, per, lines, expected, isolated) in [
-            ("\u{5d0}2026.mkv", 8., 1., "\u{5d0}20\u{2026}.mkv", ".mkv"),
-            (
-                "\u{5d0} IMG20260101123456.jpeg",
-                8.,
-                2.,
-                "\u{5d0} IMG202\n\u{2026}56.jpeg",
-                "56.jpeg",
-            ),
-        ] {
-            let (shown, suffix_at) = caption(name, per, lines, true);
-            assert_eq!(shown, expected);
-            assert_eq!(&shown[suffix_at.unwrap()..], isolated);
-        }
-    }
-
-    #[test]
-    fn issue_719_grid_keeps_the_final_suffix_after_dotted_rtl_stems() {
-        let arabic = "\u{627}\u{628}\u{62c}\u{62f}\u{647}";
-        for (tail, cells, suffix) in [(" 1.2.pdf", 4., ".pdf"), (".a.webm", 5., ".webm")] {
-            let name = format!("{arabic}{tail}");
-            let caption = grid_caption(&name, cells, 2.);
-            assert_eq!(caption.lines().last(), Some(suffix), "{caption:?}");
-            assert!(caption.contains('\u{2026}'));
-        }
-    }
-
-    #[test]
-    fn the_board_sample_and_the_samples_beside_it_break_as_gridnames_does() {
-        let full = "screenshot-2026-08-30-final-review-for-gm-after-the-bench-v3.png";
-        assert_eq!(
-            grid_caption(full, 16., 2.),
-            "screenshot-2026-\n\u{2026}he-bench-v3.png"
-        );
-        assert_eq!(
-            grid_caption("my-vacation-1.jpeg", 16., 2.),
-            "my-vacation-\n1.jpeg"
-        );
-        assert_eq!(
-            grid_caption("a verylongnamewithoutanyspacesatall.png", 16., 2.),
-            "a verylongnamewi\n\u{2026}spacesatall.png"
-        );
-        assert_eq!(grid_caption("IMG_4121.jpg", 16., 2.), "IMG_4121.jpg");
-        assert_eq!(grid_caption("abcdef", f64::NAN, 2.), "abcdef");
-        assert_eq!(last_line_cells("ab\nc\u{1f389}"), 3);
-    }
-}
+#[path = "captions_tests.rs"]
+pub(super) mod tests;

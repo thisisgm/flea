@@ -15,7 +15,7 @@ impl Drawn {
         let name = bounds_of(
             point(px(0.), px(0.)),
             Rect {
-                y: self.caption.y + last as f32 * metrics.caption_line,
+                y: self.caption.y + last as f32 * self.pitch,
                 height: metrics.caption_line,
                 ..self.caption
             },

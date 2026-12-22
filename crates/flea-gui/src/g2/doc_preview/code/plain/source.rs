@@ -1,6 +1,6 @@
 //! Seekable slices of the original runs and their virtual tab fills.
 use super::super::shape::ink_index;
-use crate::row::unit_cells;
+use crate::row::wrap_cells;
 use flea::ui_logic_doc_preview::code::TAB;
 use std::ops::{ControlFlow, Range};
 use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete};
@@ -105,7 +105,7 @@ fn fragment_cells(fragment: &str) -> usize {
     {
         0
     } else {
-        unit_cells(fragment)
+        wrap_cells(fragment)
     }
 }
 
@@ -197,7 +197,7 @@ fn walk_segment(
                     let boundary = base + boundary;
                     let tail = &text[position.offset - offset..boundary - offset];
                     let width = if start.offset >= offset {
-                        unit_cells(tail)
+                        wrap_cells(tail)
                     } else {
                         (carried + fragment_cells(tail)).max(1)
                     };

@@ -11,9 +11,7 @@ pub struct GridAdapter<'a> {
 impl GridAdapter<'_> {
     /// Ipc.qml gridCaptionState: "{}" for a row no tile draws; wrapAt counts UTF-16 units as the JavaScript seam did.
     pub fn caption_state(&self, listing: usize) -> String {
-        let (Some(drawn), Some(layout)) =
-            (self.state.drawn_row(listing), self.state.layout.as_ref())
-        else {
+        let Some(drawn) = self.state.drawn_row(listing) else {
             return "{}".into();
         };
         let name = drawn.caption_text().unwrap_or("");
@@ -22,7 +20,7 @@ impl GridAdapter<'_> {
             .map_or(-1, |at| name[..at].encode_utf16().count() as i64);
         let shaped = name.split('\n').count();
         let truncated = drawn.truncated();
-        let text_height = drawn.text_height(layout.metrics.caption_line);
+        let text_height = drawn.text_height();
         let slot_height = drawn.caption.height.max(text_height.ceil());
         format!(
             "{{\"name\":\"{}\",\"wrapAt\":{},\"broken\":{},\"lines\":{},\"truncated\":{},\"textHeight\":{},\"slotHeight\":{},\"bottom\":{},\"tileHeight\":{},\"tip\":{}}}",

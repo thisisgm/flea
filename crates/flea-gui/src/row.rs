@@ -1,5 +1,6 @@
 //! One row's cells as ui/Row.qml and ui/js/Format.js print them, built only when a row enters the viewport.
 pub mod cache;
+mod cells;
 mod elide;
 pub(crate) mod filename;
 mod fit;
@@ -32,8 +33,10 @@ pub mod tags;
 
 use flea::protocol::RowFacts;
 use std::borrow::Cow;
-use unicode_segmentation::UnicodeSegmentation;
 
+use cells::units;
+pub use cells::{cell_count, cells_of};
+pub(crate) use cells::{is_tall, unit_cells, wrap_cells};
 pub use elide::{elide_around, letters_drawn};
 pub use fit::{fit_budget, fitted};
 pub(crate) use fit::{fitted_shaped, FIT_SLACK};
@@ -116,60 +119,6 @@ pub fn shown_name(name: &str) -> Cow<'_, str> {
             Cow::Borrowed(_) => Cow::Owned(text),
             Cow::Owned(clean) => Cow::Owned(clean),
         },
-    }
-}
-
-const WIDE: [(u32, u32); 16] = [
-    (0x1100, 0x115F),
-    (0x2E80, 0x303E),
-    (0x3041, 0x33FF),
-    (0x3400, 0x4DBF),
-    (0x4E00, 0xA4CF),
-    (0xAC00, 0xD7A3),
-    (0xF900, 0xFAFF),
-    (0xFE10, 0xFE19),
-    (0xFE30, 0xFE4F),
-    (0xFF00, 0xFF60),
-    (0xFFE0, 0xFFE6),
-    (0x20000, 0x3FFFD),
-    (0x2600, 0x26FF),
-    (0x2700, 0x27BF),
-    (0x2B00, 0x2BFF),
-    (0x1F000, 0x1FAFF),
-];
-
-/// Format.js cellWidthOf(): East Asian wide, fullwidth and emoji paint two cells, all else one.
-pub fn cells_of(ch: char) -> usize {
-    let code = ch as u32;
-    if code >= 0x1100 && WIDE.iter().any(|&(low, high)| (low..=high).contains(&code)) {
-        2
-    } else {
-        1
-    }
-}
-
-/// Format.js charsOf() cells, cut only between grapheme clusters, so a Thai vowel or a Devanagari sign is never cut from its letter.
-fn units(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
-    text.grapheme_indices(true)
-        .map(|(at, unit)| (at, unit_cells(unit)))
-}
-
-/// A cluster's cells as Format.js counts its chars: a U+0300 to U+036F mark rides free, every other char keeps its cells.
-pub(crate) fn unit_cells(unit: &str) -> usize {
-    let cells: usize = unit
-        .chars()
-        .filter(|ch| !('\u{300}'..='\u{36f}').contains(ch))
-        .map(cells_of)
-        .sum();
-    cells.max(1)
-}
-
-/// A text's Format.js cells, summed over its units.
-pub fn cell_count(text: &str) -> usize {
-    if text.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
-        text.len()
-    } else {
-        units(text).map(|unit| unit.1).sum()
     }
 }
 

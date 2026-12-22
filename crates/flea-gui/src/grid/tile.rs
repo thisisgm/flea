@@ -31,7 +31,12 @@ pub struct Tile {
     pub mark: Mark,
     pub elided: bool,
     pub widest: f32,
+    /// A tall script writes the caption, so its lines stand further apart and its marks may hang below them.
+    pub tall: bool,
 }
+
+#[path = "tile_tall.rs"]
+mod tall;
 
 impl Tile {
     // QQuickText's integer lineHeightOffset retains the rounded font extents beyond the fixed pitch.
@@ -144,8 +149,16 @@ pub fn prepare(
     };
     let shown = crate::row::shown_name(&row.name);
     let rtl = filename::is_rtl(&shown);
-    let (caption, suffix_at) = captions::caption(&shown, budget, count as f64, rtl);
-    let caption = caption.into_owned();
+    let tall = crate::row::is_tall(&shown);
+    let wrap = |widths: &captions::Widths| {
+        let (caption, suffix_at) = captions::caption(&shown, budget, count as f64, rtl, widths);
+        (caption.into_owned(), suffix_at)
+    };
+    let (caption, suffix_at) = if tall && !rtl {
+        tall::with_widths(&shown, shaping, window, wrap)
+    } else {
+        wrap(&captions::CELLS)
+    };
     let mut lines = Vec::with_capacity(count);
     let mut at = 0;
     for text in caption.split('\n') {
@@ -175,6 +188,7 @@ pub fn prepare(
         lines,
         mark: Mark::for_row(&row.icon, row.mode),
         elided,
+        tall,
     }
 }
 
@@ -230,10 +244,13 @@ pub fn bold(
     out
 }
 
+/// The label width and line pitch a caption is laid out at.
+type Laid = (f32, f32);
+
 struct Entry {
     tile: Rc<Tile>,
     used: u64,
-    washes: Option<(SharedString, f32, Rc<[Rect]>)>,
+    washes: Option<(SharedString, Laid, Rc<[Rect]>)>,
 }
 
 /// Prepared tiles by listing row; a tile is reused only while its name, cells and line count are unchanged.
@@ -320,22 +337,20 @@ impl TileCache {
         Some(Rc::clone(&entry.tile))
     }
 
-    /// The match boxes of a cached tile for this query and label width, measured once per pair; a resize that keeps the cells still re-centres them.
+    /// The match boxes of a cached tile for this query, label width and line pitch, measured once per set; a resize that keeps the cells still re-centres them.
     pub fn washes(
         &mut self,
         listing: usize,
         query: &SharedString,
-        label_width: f32,
+        label: Laid,
         measure: impl FnOnce(&Tile) -> Vec<Rect>,
     ) -> Option<Rc<[Rect]>> {
         let entry = self.entries.get_mut(&listing)?;
         match &entry.washes {
-            Some((seen, width, boxes)) if seen == query && *width == label_width => {
-                Some(Rc::clone(boxes))
-            }
+            Some((seen, laid, boxes)) if seen == query && *laid == label => Some(Rc::clone(boxes)),
             _ => {
                 let boxes = Rc::from(measure(&entry.tile));
-                entry.washes = Some((query.clone(), label_width, Rc::clone(&boxes)));
+                entry.washes = Some((query.clone(), label, Rc::clone(&boxes)));
                 Some(boxes)
             }
         }

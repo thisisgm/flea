@@ -13,6 +13,7 @@ fn bare(row: &RowFacts) -> Tile {
         mark: Mark::File,
         elided: false,
         widest: 0.,
+        tall: false,
     }
 }
 
@@ -35,7 +36,7 @@ fn washes_are_measured_once_per_query_and_label_width() {
     cache.get_or_prepare(0, &row, (16, 2), || bare(&row));
     let measured = Cell::new(0);
     let mut measure = |width: f32, query: &str| {
-        cache.washes(0, &query.into(), width, |_| {
+        cache.washes(0, &query.into(), (width, 16.), |_| {
             measured.set(measured.get() + 1);
             vec![Rect {
                 x: width,
