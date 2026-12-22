@@ -83,7 +83,7 @@ fn results(cx: &mut TestAppContext, handle: Handle, side: usize) {
         let host = shell.panes[side].as_mut().unwrap();
         assert_eq!(host.pane.held.total, 128);
         assert!(!host.pane.busy());
-        host.selected = vec![1];
+        *host.selected = vec![1];
         host.pane.cursor = 2;
         host.input.selection.changed(&host.selected);
         cx.notify();

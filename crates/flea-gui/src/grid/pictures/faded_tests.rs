@@ -268,6 +268,8 @@ fn cut_marks_never_flash_and_notify_the_owner_after_background_resize(
     ));
     cx.run_until_parked();
     assert_eq!(pictures.slotted(source.clone(), 16, 0.5).decoded(), (16, 8));
+    pictures.slotted(source.clone(), 20, 0.25);
+    cx.run_until_parked();
     let first = pictures.slotted(source, 20, 0.25);
     assert_eq!(first.image.as_bytes(0).unwrap()[3], 64);
 }

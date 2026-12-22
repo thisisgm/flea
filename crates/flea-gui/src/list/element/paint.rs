@@ -15,7 +15,7 @@ impl ListElement {
     pub(super) fn paint_rows(
         &mut self,
         bounds: Bounds<Pixels>,
-        frame: Frame,
+        frame: &mut Frame,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -26,7 +26,8 @@ impl ListElement {
             layout,
             row_width,
             caption,
-        } = frame;
+            ..
+        } = *frame;
         palette.selection = text.selection;
         let mark_palette = palette.mark_inks(window, cx);
         let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
@@ -177,6 +178,7 @@ impl ListElement {
                             (view, metrics),
                             ink,
                             cut_ground,
+                            frame.cut_pictures.get_mut(&shown.index),
                             origin,
                             f32::from(left) + layout.name.x,
                             window,

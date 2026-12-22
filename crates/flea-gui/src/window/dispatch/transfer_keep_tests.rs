@@ -188,7 +188,7 @@ fn deep<'a>(
                     + host.pane.visible_rows();
                 assert!(last_drawn + 2 < TOTAL, "the view is clear of the end");
             }
-            host.selected = vec![cursor - 3, cursor];
+            *host.selected = vec![cursor - 3, cursor];
             host.input.selection.sync(&host.selected);
         })
     });

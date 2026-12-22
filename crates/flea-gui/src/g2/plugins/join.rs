@@ -1,4 +1,4 @@
-use super::{service, Host};
+use super::{host::service_seeded, Host};
 use crate::state::Shell;
 use flea::ui_logic_plugin_settings::contributions;
 use gpui::{Context, Entity, Subscription, Window};
@@ -30,7 +30,7 @@ impl Shell {
         if self.plugins.host.is_some() {
             return;
         }
-        let host = service(cx);
+        let host = service_seeded(Some(&self.launch.settings.data), cx);
         self.plugins.observers.push(cx.subscribe_in(
             &host,
             window,

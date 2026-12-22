@@ -92,7 +92,7 @@ fn warm_selection(
             .take(total)
             .collect(),
         });
-        shell.panes[0].as_mut().unwrap().selected = selected;
+        *shell.panes[0].as_mut().unwrap().selected = selected;
         shell
     });
     let capture = open_at(&shell, cx, 0, cursor, &mut lines);

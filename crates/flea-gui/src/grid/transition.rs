@@ -270,7 +270,12 @@ impl Shell {
         }
     }
 
-    pub(crate) fn leave_grid(&mut self, previous: View, window: &Window) {
+    pub(crate) fn leave_grid(
+        &mut self,
+        previous: View,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if previous != View::Grid || self.view == View::Grid {
             return;
         }
@@ -284,6 +289,7 @@ impl Shell {
             if let Some(grid) = &mut host.grid {
                 grid.park();
             }
+            host.list.borrow().pictures.flush_retired(window, cx);
             host.nav.viewport = None;
             host.nav.grid_landing = None;
             host.pane

@@ -94,6 +94,7 @@ pub(crate) enum Closing {
     Open,
     Quit(Instant),
     Stdin,
+    AbortStartup,
 }
 
 enum Control {
@@ -307,6 +308,13 @@ impl Backend {
     // Platform quit: the worker closes stdin and reaps without a deadline, so the child's EOF cleanup runs to its end.
     pub fn close_stdin(&self) {
         *self.closing.lock().unwrap_or_else(PoisonError::into_inner) = Closing::Stdin;
+        self.notify();
+    }
+
+    /// Lets go of a listing no pane adopted. Its worker kills and reaps the child, so a spawn or a wait the kernel holds never holds the window's thread.
+    pub(crate) fn abort_startup(&self) {
+        *self.closing.lock().unwrap_or_else(PoisonError::into_inner) = Closing::AbortStartup;
+        self.replies.close();
         self.notify();
     }
 

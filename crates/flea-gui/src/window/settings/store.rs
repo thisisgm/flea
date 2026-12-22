@@ -1,14 +1,26 @@
 //! Settings writes use the core CLI's locked merge; re-reads and child processes stay off the UI thread.
 use crate::g2::settings_pages::seams::Store;
 use flea::{jsondoc::Json, ui_logic_settings_pages::Text};
-use std::{cell::RefCell, path::PathBuf, process::Command, rc::Rc, sync::mpsc, time::Duration};
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    rc::Rc,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
+#[cfg(test)]
+#[path = "close_tests.rs"]
+mod close_tests;
 #[cfg(test)]
 #[path = "keep_own_tests.rs"]
 mod keep_own_tests;
 #[cfg(test)]
 #[path = "store_read_tests.rs"]
 mod read_tests;
+
+#[path = "store_write.rs"]
+mod write;
 
 pub type Patches = Rc<RefCell<Vec<Json>>>;
 
@@ -65,6 +77,17 @@ impl Update {
 pub struct Worker {
     pub writes: mpsc::Sender<(u64, Json, Option<Json>)>,
     pub updates: async_channel::Receiver<Update>,
+}
+
+/// Closes once every write queued before the worker was dropped is on disk.
+pub(super) struct Landed(mpsc::Receiver<()>);
+
+impl Landed {
+    /// Call after dropping the worker, which ends its queue; true when every write landed by `until`.
+    pub(super) fn wait(self, until: Instant) -> bool {
+        let left = until.saturating_duration_since(Instant::now());
+        self.0.recv_timeout(left) == Err(mpsc::RecvTimeoutError::Disconnected)
+    }
 }
 
 #[derive(PartialEq)]
@@ -164,20 +187,31 @@ enum Request {
 
 impl Worker {
     pub fn start() -> std::io::Result<Self> {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        let state = std::env::var_os("XDG_STATE_HOME")
-            .filter(|p| !p.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/state"));
-        Self::at(state.join("flea/ui.json"), crate::window::startup::binary())
+        let store = flea::uistore::Store::user().map_err(std::io::Error::other)?;
+        Self::seeded(store, None).map(|(worker, _)| worker)
     }
 
+    /// Starts from the document the window already opened on, so an unchanged file is not read again.
+    pub(super) fn seeded(
+        store: flea::uistore::Store,
+        initial: Option<super::initial::Initial>,
+    ) -> std::io::Result<(Self, Landed)> {
+        Self::spawn(
+            store.file().to_owned(),
+            crate::window::startup::binary(),
+            POLL,
+            Some(store),
+            initial,
+            (|| {}, || {}),
+        )
+    }
+
+    #[cfg(test)]
     pub fn at(path: PathBuf, binary: PathBuf) -> std::io::Result<Self> {
         Self::at_with(path, binary, POLL, || {}, || {})
     }
 
+    #[cfg(test)]
     pub(super) fn at_with(
         path: PathBuf,
         binary: PathBuf,
@@ -185,6 +219,28 @@ impl Worker {
         before_watch: impl FnOnce() + Send + 'static,
         after_first_read: impl FnOnce() + Send + 'static,
     ) -> std::io::Result<Self> {
+        Self::spawn(
+            path,
+            binary,
+            poll,
+            None,
+            None,
+            (before_watch, after_first_read),
+        )
+        .map(|(worker, _)| worker)
+    }
+
+    fn spawn(
+        path: PathBuf,
+        binary: PathBuf,
+        poll: Duration,
+        store: Option<flea::uistore::Store>,
+        seed: Option<super::initial::Initial>,
+        (before_watch, after_first_read): (
+            impl FnOnce() + Send + 'static,
+            impl FnOnce() + Send + 'static,
+        ),
+    ) -> std::io::Result<(Self, Landed)> {
         let (writes, queue) = mpsc::channel::<(u64, Json, Option<Json>)>();
         let (send, updates) = async_channel::unbounded();
         let corners = send.clone();
@@ -203,6 +259,7 @@ impl Worker {
                 }
                 let _ = forward.send(Request::Closed);
             })?;
+        let (writing, written) = mpsc::channel::<()>();
         std::thread::Builder::new()
             .name("flea-settings".into())
             .spawn(move || {
@@ -215,12 +272,8 @@ impl Worker {
                 let mut at_start = true;
                 let mut after_first = Some(after_first_read);
                 // A lock another process keeps refuses every save, so the window says so before its first read.
-                if flea::uistore::lock_held_elsewhere(&path)
-                    && send
-                        .send_blocking(Update::Notice("settings.error.save_session"))
-                        .is_err()
-                {
-                    return;
+                if flea::uistore::lock_held_elsewhere(&path) {
+                    let _ = send.send_blocking(Update::Notice("settings.error.save_session"));
                 }
                 before_watch();
                 let dirs = crate::dirwake::DirWatch::file(&path).into_iter().collect();
@@ -231,6 +284,16 @@ impl Worker {
                     eprintln!("flea-gui: settings wake: {error}; changes wait for the poll")
                 })
                 .ok();
+                if let Some(seed) = seed {
+                    initial = !seed.is_current(&path);
+                    established = seed.exists();
+                    if seed.unreadable {
+                        let _ = send.send_blocking(Update::Notice("settings.error.unreadable"));
+                        // The failure the next read finds, so an unchanged broken file is reported once.
+                        read_failed = read_document(&path).err().or(Some(ReadFailure::Unreadable));
+                    }
+                    at_start = false;
+                }
                 loop {
                     let launch = std::mem::take(&mut initial);
                     let request = if launch {
@@ -250,74 +313,18 @@ impl Worker {
                     match request {
                         Request::Write((id, patch, operation)) => {
                             through = id;
-                            let (mode, value) = match &operation {
-                                Some(op) => ("--favourites", op),
-                                None => ("--ui-state", &patch),
-                            };
-                            let output = Command::new(&binary)
-                                .args([mode, flea::jsondoc::render(value).trim_end()])
-                                .output();
-                            let rename = operation.as_ref().is_some_and(|op| {
-                                op.get("op").and_then(Json::as_str) == Some("rename")
-                            });
-                            let document = output
-                                .as_ref()
-                                .ok()
-                                .filter(|o| o.status.success())
-                                .and_then(|o| {
-                                    // Another window may have saved after rename released the file lock.
-                                    if rename {
-                                        let body = read_document(&path).ok().flatten()?;
-                                        return Some(flea::uistate::from_file(&body));
-                                    }
-                                    // Sample response: {"places":{"favourites":[{"label":"Personal","path":"smb://host/share/"}]}}.
-                                    flea::jsondoc::parse(&String::from_utf8_lossy(&o.stdout)).ok()
-                                })
-                                .filter(|document| {
-                                    operation.is_none()
-                                        || document
-                                            .get("places")
-                                            .and_then(|places| places.get("favourites"))
-                                            .and_then(Json::as_array)
-                                            .is_some()
-                                });
-                            established |=
-                                output.as_ref().is_ok_and(|output| output.status.success());
-                            let update = match document {
-                                Some(document) => Update::Loaded {
-                                    document,
-                                    through,
-                                    saved: operation.is_none(),
-                                },
-                                None if operation.is_some()
-                                    && output
-                                        .as_ref()
-                                        .is_ok_and(|output| output.status.success()) =>
-                                {
-                                    Update::FavouriteCommitted { through }
-                                }
-                                None if operation.is_some() => Update::FavouriteFailed {
-                                    through,
-                                    detail: output.as_ref().ok().map_or_else(
-                                        String::new,
-                                        |output| {
-                                            // Sample stderr: "flea: /fixture/ui.json could not be read, so no settings were written\n".
-                                            let stderr = String::from_utf8_lossy(&output.stderr);
-                                            let line =
-                                                stderr.lines().next().unwrap_or_default().trim();
-                                            line.strip_prefix("flea: ").unwrap_or(line).into()
-                                        },
-                                    ),
-                                },
-                                None => Update::Failed {
-                                    through,
-                                    keep: operation.is_none(),
-                                },
-                            };
+                            let update = write::write(
+                                store.as_ref(),
+                                &binary,
+                                &path,
+                                &mut established,
+                                through,
+                                patch,
+                                operation,
+                            );
                             last = None;
-                            if send.send_blocking(update).is_err() {
-                                break;
-                            }
+                            // A closing window stops listening first; the writes behind this one still land.
+                            let _ = send.send_blocking(update);
                         }
                         Request::Closed => break,
                         Request::Reread => {
@@ -351,24 +358,22 @@ impl Worker {
                             last = body.clone();
                             let Some(body) = body else { continue };
                             let document = flea::uistate::from_file(&body);
-                            if send
-                                .send_blocking(Update::Loaded {
-                                    document,
-                                    through,
-                                    saved: false,
-                                })
-                                .is_err()
-                            {
-                                break;
-                            }
+                            // Only Closed ends the queue: writes may still wait behind this read.
+                            let _ = send.send_blocking(Update::Loaded {
+                                document,
+                                through,
+                                saved: false,
+                            });
                             if first && let Some(after_first) = after_first.take() {
                                 after_first();
                             }
                         }
                     }
                 }
+                // A closing window waits for the writes alone, never for the wake or the compositor socket below.
+                drop(writing);
             })?;
-        Ok(Self { writes, updates })
+        Ok((Self { writes, updates }, Landed(written)))
     }
 }
 

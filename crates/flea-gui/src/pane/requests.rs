@@ -9,6 +9,8 @@ mod tests;
 
 pub const BUFFER: usize = 150;
 pub const MARGIN: usize = 25;
+#[path = "window_runway.rs"]
+mod runway;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowRequest {
@@ -30,6 +32,7 @@ pub struct Requests {
     pub sent: usize,
     pub(crate) cancelled: usize,
     pub initial_first: Option<usize>,
+    scrolling_from: Option<(usize, usize)>,
 }
 
 impl Requests {
@@ -45,32 +48,6 @@ impl Requests {
         }
         self.initial_first = None;
         false
-    }
-
-    pub fn wanted(&mut self, held: &Held, first: usize, visible: usize) -> Option<WindowRequest> {
-        self.keep_sparse_span(held, first, visible);
-        if self.outstanding.is_some() || held.total == 0 {
-            return None;
-        }
-        let last = first.saturating_add(visible).min(held.total);
-        let end = held.start.saturating_add(held.rows.len()).min(held.total);
-        if self.hold_initial_window(held, first, last) {
-            return None;
-        }
-        let drifted = held.indexed()
-            || held.rows.is_empty()
-            || first < held.start
-            || (first.saturating_sub(held.start) < MARGIN && held.start > 0)
-            || (end.saturating_sub(last) < MARGIN && end < held.total);
-        if !drifted {
-            return None;
-        }
-        let request = WindowRequest {
-            start: first.saturating_sub(BUFFER),
-            count: visible.saturating_add(2 * BUFFER),
-            listing: held.listing,
-        };
-        self.begin(request)
     }
 
     pub(super) fn begin(&mut self, request: WindowRequest) -> Option<WindowRequest> {

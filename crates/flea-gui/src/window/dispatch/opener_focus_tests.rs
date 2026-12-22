@@ -57,7 +57,7 @@ fn parked_archive(
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.backend = Some(backend);
-        host.selected = vec![900];
+        *host.selected = vec![900];
     });
     cx.simulate_keystrokes("enter");
     let id = shell.read_with(cx, |shell, _| shell.menu.sequence);

@@ -73,7 +73,7 @@ fn extract_result_reloads_and_lands_on_the_new_first_folder(cx: &mut TestAppCont
         shell.receive(0, Event::Reply(Reply::Other), window, cx);
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 1;
-        host.selected = vec![1];
+        *host.selected = vec![1];
     });
     frame(cx, handle);
     while requests().is_some() {}
@@ -128,7 +128,7 @@ fn compress_result_during_a_reread_clears_the_cursor_and_marks(cx: &mut TestAppC
         shell.receive(0, Event::Reply(Reply::Other), window, cx);
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 1;
-        host.selected = vec![1];
+        *host.selected = vec![1];
     });
     frame(cx, handle);
     while requests().is_some() {}
@@ -176,7 +176,7 @@ fn convert_result_reloads_and_selects_the_created_file(cx: &mut TestAppContext) 
         shell.receive(0, Event::Reply(Reply::Other), window, cx);
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 1;
-        host.selected = vec![1];
+        *host.selected = vec![1];
     });
     frame(cx, handle);
     focus_shell(cx, handle);
@@ -242,7 +242,7 @@ fn fixcards_ey255_compress_result_lands_on_the_first_row_with_nothing_marked(
         shell.receive(0, Event::Reply(Reply::Other), window, cx);
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.cursor = 1;
-        host.selected = vec![1];
+        *host.selected = vec![1];
     });
     frame(cx, handle);
     while requests().is_some() {}

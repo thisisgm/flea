@@ -189,9 +189,34 @@ fn same_path_changed_mtime_discards_old_upgrade(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn turnover_releases_payloads_and_promotes_four_current_tiles_on_first_frame(
-    cx: &mut TestAppContext,
-) {
+fn a_grid_at_rest_lands_a_screen_of_cached_pictures_in_three_frames(cx: &mut TestAppContext) {
+    const TILES: usize = 40;
+    let pictures = Rc::new(Pictures::default());
+    let window = cx.add_window(|_, _| Host);
+    let owner = window
+        .update(cx, |_, window, cx| {
+            pictures.attach(window, cx);
+            cx.entity()
+        })
+        .unwrap();
+    owner.update(cx, |_, cx| {
+        let identity = Identity::of(&RowFacts::default());
+        for row in 0..TILES {
+            request(&pictures, row, identity.clone(), image(BLUE, 16), cx);
+        }
+    });
+    window
+        .update(cx, |_, window, cx| {
+            for landed in [REST_PER_FRAME, REST_PER_FRAME * 2, TILES] {
+                assert_eq!(window.simulate_next_frame(cx), 1);
+                assert_eq!(pictures.lent(), landed);
+            }
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn turnover_in_a_moving_grid_promotes_four_current_tiles_on_first_frame(cx: &mut TestAppContext) {
     let pictures = Rc::new(Pictures::default());
     let window = cx.add_window(|_, _| Host);
     let owner = window
@@ -223,6 +248,8 @@ fn turnover_releases_payloads_and_promotes_four_current_tiles_on_first_frame(
     });
     window
         .update(cx, |_, window, cx| {
+            let now = cx.background_executor().now();
+            assert!(pictures.map.borrow_mut().motion.deferred([0; 4], true, now));
             assert_eq!(window.simulate_next_frame(cx), 1);
             assert_eq!(pictures.lent(), PER_FRAME);
             assert_eq!(window.simulate_next_frame(cx), 1);

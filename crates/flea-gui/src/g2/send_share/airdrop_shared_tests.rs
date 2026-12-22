@@ -200,19 +200,40 @@ fn sigterm_stop_child() {
     let mut reader = Shared::queued(root.clone());
     reader.unwritten = &UNWRITTEN;
     let (probe, held) = (reader.probe(), reader.hold());
+    // The parent can aim its SIGTERM at the thread that holds the stop.
+    let (started, writing) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
+        // SAFETY: gettid takes nothing and always succeeds.
+        started.send(unsafe { gettid() }).unwrap();
         std::thread::sleep(delay);
         probe.ask_stop();
         drop(held);
     });
-    std::fs::write(root.join("asked"), "").unwrap();
+    let writer = writing.recv().unwrap();
+    std::fs::write(root.join("asked.next"), writer.to_string()).unwrap();
+    std::fs::rename(root.join("asked.next"), root.join("asked")).unwrap();
     loop {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
 
+unsafe extern "C" {
+    fn gettid() -> i32;
+    fn tgkill(pid: i32, tid: i32, signum: i32) -> i32;
+}
+
+#[derive(Clone, Copy)]
+enum Aim {
+    Process,
+    Writer,
+}
+
 // The owner's state in a marked root, a child Flea that asks it to stop, and SIGTERM sent while the stop is pending.
-fn sigterm_while_a_stop_is_pending(tag: &str, delay_ms: u64) -> (PathBuf, Option<i32>, Duration) {
+fn sigterm_while_a_stop_is_pending(
+    tag: &str,
+    delay_ms: u64,
+    aim: Aim,
+) -> (PathBuf, Option<i32>, Duration) {
     use std::os::unix::process::ExitStatusExt;
     use std::process::{Command, Stdio};
     let root = dir(tag);
@@ -235,28 +256,40 @@ fn sigterm_while_a_stop_is_pending(tag: &str, delay_ms: u64) -> (PathBuf, Option
         std::thread::sleep(Duration::from_millis(5));
     }
     let sent = Instant::now();
-    let killed = Command::new("kill")
-        .args(["-TERM", &child.id().to_string()])
-        .status()
-        .unwrap();
-    assert!(killed.success());
+    match aim {
+        Aim::Process => {
+            let killed = Command::new("kill")
+                .args(["-TERM", &child.id().to_string()])
+                .status()
+                .unwrap();
+            assert!(killed.success());
+        }
+        Aim::Writer => {
+            let writer = std::fs::read_to_string(root.join("asked")).unwrap();
+            // SAFETY: the child is not reaped yet, so its pid and its thread's id still name it.
+            let sent = unsafe { tgkill(child.id() as i32, writer.parse().unwrap(), SIGTERM) };
+            assert_eq!(sent, 0, "{}", std::io::Error::last_os_error());
+        }
+    }
     let status = child.wait().unwrap();
     (root, status.signal(), sent.elapsed())
 }
 
 #[test]
 fn flea_killed_by_sigterm_writes_a_pending_stop_first_then_dies_by_it() {
-    let (root, signal, took) = sigterm_while_a_stop_is_pending("termstop", 300);
-    let asked = std::fs::read_to_string(root.join(STOP)).unwrap_or_default();
-    let _ = std::fs::remove_dir_all(&root);
-    assert_eq!(signal, Some(SIGTERM));
-    assert_eq!(asked, "4242-1", "the owner was never asked to stop");
-    assert!(took < SETTLE + Duration::from_secs(2), "{took:?}");
+    for (tag, aim) in [("termstop", Aim::Process), ("termself", Aim::Writer)] {
+        let (root, signal, took) = sigterm_while_a_stop_is_pending(tag, 300, aim);
+        let asked = std::fs::read_to_string(root.join(STOP)).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(signal, Some(SIGTERM));
+        assert_eq!(asked, "4242-1", "{tag}: the owner was never asked to stop");
+        assert!(took < SETTLE + Duration::from_secs(2), "{tag}: {took:?}");
+    }
 }
 
 #[test]
 fn a_stop_never_written_holds_a_sigterm_only_until_the_bound() {
-    let (root, signal, took) = sigterm_while_a_stop_is_pending("termbound", 30_000);
+    let (root, signal, took) = sigterm_while_a_stop_is_pending("termbound", 30_000, Aim::Process);
     let asked = root.join(STOP).exists();
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(signal, Some(SIGTERM));

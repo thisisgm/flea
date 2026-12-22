@@ -217,7 +217,11 @@ impl Shell {
     }
 
     // PaneSwap.qml: a completed user sort becomes the window's fallback while folder memory is off.
-    fn remember_global_sort(&mut self, side: usize, order: crate::navigation::folder_state::Order) {
+    pub(super) fn remember_global_sort(
+        &mut self,
+        side: usize,
+        order: crate::navigation::folder_state::Order,
+    ) {
         if self.view == super::startup::View::Dual {
             return;
         }

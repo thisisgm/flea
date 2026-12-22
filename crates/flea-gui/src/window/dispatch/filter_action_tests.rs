@@ -113,7 +113,7 @@ fn zero_match_filter_refuses_listing_actions_on_the_held_file(cx: &mut TestAppCo
     sent();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+            *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
             shell.status_note("Before Compare", cx);
             assert!(!shell.open_compare(0, window, cx));
         })
@@ -174,7 +174,7 @@ fn destructive_actions_use_only_visible_marks_and_never_fall_back_to_the_cursor(
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             assert_eq!(host.pane.cursor, 0);
-            host.selected = vec![1];
+            *host.selected = vec![1];
             shell.status_note("Before action", cx);
         });
         sent();
@@ -183,7 +183,7 @@ fn destructive_actions_use_only_visible_marks_and_never_fall_back_to_the_cursor(
         assert!(destructive_requests().is_empty(), "{keys}");
 
         shell.update(cx, |shell, _| {
-            shell.panes[0].as_mut().unwrap().selected = vec![1, 2];
+            *shell.panes[0].as_mut().unwrap().selected = vec![1, 2];
         });
         cx.simulate_keystrokes(keys);
         let lines = destructive_requests();
@@ -305,7 +305,7 @@ fn menu_bulk_rename_and_compare_drop_hidden_marks(cx: &mut TestAppContext) {
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         assert_eq!(host.filter.shown.as_deref(), Some(&[0, 2][..]));
-        host.selected = vec![0, 1, 2];
+        *host.selected = vec![0, 1, 2];
     });
     cx.simulate_keystrokes("shift-f10");
     cx.update(|window, cx| {
@@ -318,7 +318,7 @@ fn menu_bulk_rename_and_compare_drop_hidden_marks(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("f2");
     assert!(sent().iter().any(|line| line.contains(r#""rows":[0,2]"#)));
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
     });
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| assert!(!shell.open_compare(0, window, cx)))

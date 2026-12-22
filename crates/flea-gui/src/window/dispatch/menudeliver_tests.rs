@@ -28,7 +28,7 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestCo
 pub(super) fn select(shell: &Entity<Shell>, cx: &mut VisualTestContext, rows: &[usize]) {
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = rows.to_vec();
+        *host.selected = rows.to_vec();
         host.pane.cursor = *rows.last().unwrap();
     });
 }

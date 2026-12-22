@@ -1,4 +1,4 @@
-use crate::{prefetch, shelfplugin, thp, uistatecli, uistore};
+use crate::{prefetch, shelfplugin, thp, uistore};
 use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -61,7 +61,7 @@ pub(crate) fn settle_state() {
         eprintln!("flea: the view state was not settled ({})", e);
     }
     // Refresh an enabled shelf's installed plugin before the window opens.
-    if let Err(e) = shelfplugin::refresh(uistatecli::shelf_enabled(&state)) {
+    if let Err(e) = shelfplugin::refresh(shelfplugin::enabled(&state)) {
         eprintln!("flea: the shelf plugin was not refreshed ({})", e);
     }
 }
@@ -132,7 +132,7 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
             .flatten()
     });
     // Only the main window warms and records; a picker or unlock launch keeps the window's list.
-    let warm = if special.is_none() {
+    let mut warm = if special.is_none() {
         Warm::launch(start)
     } else {
         Warm::default()
@@ -158,6 +158,9 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
     }
     thp::disable();
     let error = cmd.exec();
+    if let Some(child) = &mut warm.child {
+        let _ = child.wait();
+    }
     eprintln!(
         "flea: the window could not start: {}: {error}",
         binary.display()
@@ -170,6 +173,7 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
 struct Warm {
     list: Option<PathBuf>,
     gvfs: Option<(PathBuf, u64)>,
+    child: Option<std::process::Child>,
 }
 
 impl Warm {
@@ -181,14 +185,18 @@ impl Warm {
             (Some((dest, _)), Some(path)) => Some((path, dest.as_path())),
             _ => None,
         };
-        let warmed = crate::gui::warm_all(list.as_deref(), gvfs_arg);
+        let child = crate::gui::spawn_warm(list.as_deref(), gvfs_arg);
         Warm {
             list,
-            gvfs: prepared.filter(|_| warmed),
+            gvfs: prepared.filter(|_| child.is_some()),
+            child,
         }
     }
 
     fn hand_to(&self, cmd: &mut Command, start: Option<&str>) {
+        if let Some(child) = &self.child {
+            cmd.env(flea::launch_child::WARM_PID, child.id().to_string());
+        }
         if let Some(list) = &self.list {
             cmd.env(prefetch::LIST_ENV, list);
             // exec keeps this pid, so it is the window's own, and its backend records the window's pages.
@@ -241,6 +249,7 @@ fn configure_child(cmd: &mut Command) {
     flea::qscrash::restore(cmd);
     // Only the main window records a prefetch list; a chooser started from a Flea terminal must not overwrite it.
     cmd.env_remove(prefetch::LIST_ENV);
+    cmd.env_remove(flea::launch_child::WARM_PID);
     cmd.env_remove(prefetch::SHELL_ENV);
     // The gvfs head start belongs to the window that was opened on its path, never to a chooser.
     cmd.env_remove(crate::gvfsprefetch::PREFETCH_ENV);
@@ -253,9 +262,10 @@ fn configure_child(cmd: &mut Command) {
 fn set_backend_binary(cmd: &mut Command) {
     // An explicit choice is the operator's.
     if std::env::var_os("FLEA_BIN").is_none_or(|value| value.is_empty())
-        && let Some(binary) = flea::install_paths::current_exe() {
-            cmd.env("FLEA_BIN", binary);
-        }
+        && let Some(binary) = flea::install_paths::current_exe()
+    {
+        cmd.env("FLEA_BIN", binary);
+    }
 }
 
 #[cfg(test)]

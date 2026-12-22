@@ -203,7 +203,7 @@ fn grid_paints_only_the_cursor_edge_after_focus_moves(cx: &mut TestAppContext) {
     ] {
         handle
             .update(cx, |shell, window, cx| {
-                shell.panes[0].as_mut().unwrap().selected = selected.to_vec();
+                *shell.panes[0].as_mut().unwrap().selected = selected.to_vec();
                 let target = if focused { &shell.focus } else { &other };
                 window.focus(target, cx);
                 assert_eq!(shell.list_states(0, window, cx).focused, focused);

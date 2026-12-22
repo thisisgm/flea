@@ -1,5 +1,7 @@
 #[path = "state_layout.rs"]
 mod layout;
+#[path = "state_pane.rs"]
+mod pane;
 
 use crate::{
     backend::{Backend, Failure},
@@ -11,6 +13,7 @@ use crate::{
         locale::{self, Snapshot},
         pane::PaneHost,
         startup::{Launch, View},
+        startup_work::StartupWork,
     },
 };
 use gpui::{Context, FocusHandle, SharedString, Task, Window};
@@ -99,6 +102,17 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::new_with_work(launch, StartupWork::default(), locale, events, window, cx)
+    }
+
+    pub(crate) fn new_with_work(
+        launch: Launch,
+        mut work: StartupWork,
+        locale: Snapshot,
+        events: async_channel::Receiver<Event>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let capture = crate::capture::Capture::new(window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -181,18 +195,19 @@ impl Shell {
             sidebar: Default::default(),
             dual_blur: None,
         };
-        // Returns at once: no kill and no wait inside the platform's shutdown budget.
+        // Drains queued folder and settings writes under one bound, then closes each backend's stdin without killing or waiting on it.
         shell._app_quit = Some(cx.on_app_quit(|shell, _| {
             shell.stop_for_app_quit();
             std::future::ready(())
         }));
         shell.subscribe_activation(window, cx);
-        shell.start_pane(0, window, cx);
+        shell.start_pane_with(0, work.take(0), window, cx);
         if view == View::Dual {
-            shell.start_pane(1, window, cx);
+            shell.start_pane_with(1, work.take(1), window, cx);
         }
         shell.restore_tabs();
         shell.follow_tab_drags(window, cx);
+        work.mount_rail_seed();
         shell.mount_rail(cx);
         shell.mount_trash(window, cx);
         if let Some(host) = &shell.trash {
@@ -212,99 +227,6 @@ impl Shell {
             shell.open_unlock_device(&device, window, cx);
         }
         shell
-    }
-
-    pub(crate) fn start_pane(&mut self, side: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panes[side].is_some() || !self.lifecycle.attach(side) {
-            return;
-        }
-        let height = self.seam.viewport().map_or_else(
-            || {
-                self.geometry(window)
-                    .content_height(self.view, self.slots.strip_height)
-            },
-            |viewport| f32::from(viewport.height),
-        );
-        let typeface = cx
-            .try_global::<crate::presentation::Fonts>()
-            .map(|fonts| fonts.typeface(&self.launch.settings.data))
-            .unwrap_or_else(crate::list::Typeface::omarchy_default);
-        let mut host = PaneHost::with_typeface(
-            self.launch.paths[side].clone(),
-            self.launch.select[side].clone(),
-            height,
-            &self.locale,
-            typeface,
-        );
-        self.configure_settings_pane(&mut host, cx);
-        host.list.borrow_mut().view.stored =
-            crate::list::columns::StoredWidths::from_settings(&self.launch.settings.data);
-        host.pane.use_executor(cx.background_executor().clone());
-        // One folder memory per window: both panes read and write the same maps.
-        let (folders, writer) = match self.panes.iter().flatten().next() {
-            Some(other) => (other.nav.folders.clone(), other.nav.writer.clone()),
-            None => (
-                std::rc::Rc::new(std::cell::RefCell::new(
-                    crate::navigation::folder_state::Folders::from_settings(
-                        &self.launch.settings.data,
-                        self.launch.settings.newest.clone(),
-                    ),
-                )),
-                std::rc::Rc::new(std::cell::RefCell::new(
-                    crate::navigation::folder_state::Writer::live(),
-                )),
-            ),
-        };
-        host.nav = crate::navigation::Navigator::new(folders, writer);
-        let listing = self.strip.start_listing(&mut host, side, self.focus_side);
-        // Pane.qml selects the asked row on load: the first landing selects and reveals it.
-        host.nav.pending_select = host.select.clone();
-        #[cfg(test)]
-        let started = constructor_fixture::start_backend(&listing, cx);
-        #[cfg(not(test))]
-        let started = Backend::start_listing(&listing);
-        match started {
-            Ok(backend) => {
-                host.reader = Some(Self::backend_reader(
-                    side,
-                    &mut host,
-                    backend.replies.clone(),
-                    window,
-                    cx,
-                ));
-                // Each backend watches the clipboard from its start, as Backend.qml does.
-                self.clipboard.board.watch(
-                    side as u64,
-                    &crate::g2::file_clipboard::join::PaneWire(Some(&backend)),
-                );
-                host.backend = Some(backend);
-            }
-            Err(error) => {
-                host.stopped = true;
-                // The pane draws its error state, a completed surface, as a failed backend event does.
-                if host.pane.fail("backend", "", "", 0, host.pane.now()) {
-                    self.surfaces[side].refuse(crate::window::surfaces::Refusal {
-                        operation: "backend".into(),
-                        message: String::new(),
-                        mode: 0,
-                    });
-                }
-                host.changed(&self.locale);
-                host.record_error(
-                    Failure {
-                        key: "window.backend_reader",
-                        detail: error.to_string(),
-                    },
-                    &self.locale,
-                );
-                self.lifecycle.drained(side);
-            }
-        }
-        self.panes[side] = Some(host);
-        #[cfg(not(test))]
-        self.archive_ask_formats(side, cx);
-        self.arm_transition(side, window, cx);
-        self.arm_listing_wait(side, window, cx);
     }
 
     pub fn set_view(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
@@ -343,7 +265,7 @@ impl Shell {
         if view != View::Dual {
             self.view = view;
         }
-        self.leave_grid(previous, window);
+        self.leave_grid(previous, window, cx);
         if view == View::Dual {
             self.request_dual(window, cx);
         } else {

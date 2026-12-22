@@ -261,7 +261,7 @@ fn gh265_mixed_keys_replay_in_their_order_across_the_edges(cx: &mut TestAppConte
 fn gh265_a_held_key_waits_for_the_marks_the_reread_locates(cx: &mut TestAppContext) {
     let (shell, cx, _lines, mut all) = hundred_k(cx);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![300]
+        *shell.panes[0].as_mut().unwrap().selected = vec![300]
     });
     reread(&shell, cx);
     key(cx, "down");

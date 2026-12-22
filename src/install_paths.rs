@@ -47,6 +47,45 @@ fn executable(path: &Path) -> bool {
         .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
 }
 
+pub fn data_dir_for(
+    exe: Option<&Path>,
+    manual: Option<&str>,
+    system: [&Path; 2],
+    sub: &str,
+    entry: &str,
+) -> Option<PathBuf> {
+    data_dir_with(exe, manual, system, sub, |path| path.join(entry).is_file())
+}
+
+pub fn data_dir_with(
+    exe: Option<&Path>,
+    manual: Option<&str>,
+    system: [&Path; 2],
+    sub: &str,
+    has_entry: impl Fn(&Path) -> bool,
+) -> Option<PathBuf> {
+    // An empty override would resolve the entry against the working directory.
+    manual
+        .filter(|value| !value.is_empty() && has_entry(Path::new(value)))
+        .map(PathBuf::from)
+        .or_else(|| install_share_dir_from(exe?, sub).filter(|path| has_entry(path)))
+        .or_else(|| {
+            let adjacent = exe?.parent()?.join(sub);
+            has_entry(&adjacent).then_some(adjacent)
+        })
+        .or_else(|| {
+            system
+                .into_iter()
+                .map(|dir| dir.join(sub))
+                .find(|path| has_entry(path))
+        })
+        .or_else(|| {
+            // The dev tree keeps data beside target/, so walk up from the binary.
+            let dev = exe?.parent()?.parent()?.parent()?.join(sub);
+            has_entry(&dev).then_some(dev)
+        })
+}
+
 pub fn install_share_dir_from(exe: &Path, sub: &str) -> Option<PathBuf> {
     let path = install_prefix_from(exe)?.join("share/flea").join(sub);
     path.is_dir().then_some(path)

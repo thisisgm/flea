@@ -12,7 +12,7 @@ fn gcomp_batch_u03_busy_receive_rolls_back_live_band_before_the_real_root_paints
     frame(&mut cx, handle);
     edit(&mut cx, handle, |shell, window, cx| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1, 3];
+        *host.selected = vec![1, 3];
         host.input.selection.sync(&host.selected);
         host.pane.cursor = 2;
         let drawn = host.input.drawn.expect("actual input surface painted");
@@ -87,7 +87,7 @@ fn gcomp_fix3_mounted_dual_selection_uses_one_retained_snapshot_per_pane() {
     let snapshots = edit(&mut cx, handle, |shell, _, _| {
         std::array::from_fn::<_, 2, _>(|side| {
             let host = shell.panes[side].as_mut().unwrap();
-            host.selected = if side == 0 { vec![1, 2, 3] } else { vec![7] };
+            *host.selected = if side == 0 { vec![1, 2, 3] } else { vec![7] };
             host.input.selection.sync(&host.selected);
             host.pane.cursor = 5 + side;
             host.input.hovered = Some(4 - side);

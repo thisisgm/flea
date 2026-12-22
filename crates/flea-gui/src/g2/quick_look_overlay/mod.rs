@@ -43,7 +43,7 @@ pub(crate) use prefetch::prefetch_name;
 #[cfg(test)]
 mod quality_tests;
 pub(crate) mod raster;
-pub(crate) mod resize;
+pub(crate) use flea::preview_resize as resize;
 #[cfg(test)]
 mod reuse_tests;
 mod sample;

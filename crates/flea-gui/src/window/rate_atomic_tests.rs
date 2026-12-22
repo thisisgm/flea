@@ -138,7 +138,7 @@ fn rate_atomic_full_shell_coherence_across_frame_schedules(cx: &mut TestAppConte
             let host = shell.panes[0].as_mut().unwrap();
             host.changed(&shell.locale);
             host.pane.cursor = 4;
-            host.selected = vec![2, 4];
+            *host.selected = vec![2, 4];
         });
         navigate(&shell, cx, "/next", false);
         let mut events: Vec<_> = schedule.into_iter().map(|at| (at, 2)).collect();

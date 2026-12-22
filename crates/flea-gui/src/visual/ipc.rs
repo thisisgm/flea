@@ -168,7 +168,7 @@ impl Shell {
             };
             host.pane.cursor = cursor.min(host.pane.held.total.saturating_sub(1));
             host.pane.reveal_cursor();
-            host.selected = selection;
+            *host.selected = selection;
             host.input.selection.sync(&host.selected);
             self.path_labels[side] = spec.path.clone().into();
         }

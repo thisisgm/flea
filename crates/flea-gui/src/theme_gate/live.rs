@@ -207,7 +207,7 @@ fn theme_gate_live_switch_whole_window() {
         for host in shell.panes.iter_mut().flatten() {
             host.pane.cursor = 22;
             host.pane.scroll_to(12. * host.pane.row_height());
-            host.selected = vec![21, 23];
+            *host.selected = vec![21, 23];
             host.input.selection.sync(&host.selected);
         }
         shell.open_overlay_copy_to(false, files.to_str().unwrap(), window, cx);

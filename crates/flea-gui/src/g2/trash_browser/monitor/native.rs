@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, Thread};
 
 struct Handover {
     stopped: bool,
@@ -15,6 +15,7 @@ struct Handover {
 pub(super) struct Running {
     stop: Stop,
     handed: Arc<Mutex<Handover>>,
+    worker: Thread,
 }
 
 impl Drop for Running {
@@ -28,6 +29,7 @@ impl Drop for Running {
             handed.stopped = true;
             handed.fallback.take()
         };
+        self.worker.unpark();
         drop(fallback);
     }
 }
@@ -37,14 +39,15 @@ pub(super) fn start() -> Started {
     start_with(
         home.join("Trash"),
         File::open("/proc/self/mountinfo")?,
-        |heard| Monitor::start_gio_into(Refresh::Changed, heard),
+        Monitor::start_gio_into,
     )
 }
 
 fn hand_over(
     shared: &Mutex<Handover>,
     heard: Sender<Heard>,
-    fallback: impl FnOnce(Sender<Heard>) -> io::Result<Monitor>,
+    initial: Refresh,
+    fallback: impl FnOnce(Refresh, Sender<Heard>) -> io::Result<Monitor>,
 ) {
     if heard.is_closed()
         || shared
@@ -54,7 +57,7 @@ fn hand_over(
     {
         return;
     }
-    let result = fallback(heard.clone());
+    let result = fallback(initial, heard.clone());
     let mut handed = shared.lock().unwrap_or_else(|error| error.into_inner());
     if handed.stopped {
         return;
@@ -63,51 +66,75 @@ fn hand_over(
         Ok(monitor) => handed.fallback = Some(monitor),
         Err(_) => {
             let _ = heard.try_send(Heard::Failed("trash.monitor.watch_failed"));
+            return;
         }
+    }
+    drop(heard);
+    // The fallback's death signal follows the thread that spawned it, so this one stays until the monitor goes.
+    while !handed.stopped {
+        drop(handed);
+        thread::park();
+        handed = shared.lock().unwrap_or_else(|error| error.into_inner());
     }
 }
 
 fn start_with(
     home: PathBuf,
     mounts: File,
-    fallback: impl FnOnce(Sender<Heard>) -> io::Result<Monitor> + Send + 'static,
+    fallback: impl FnOnce(Refresh, Sender<Heard>) -> io::Result<Monitor> + Send + 'static,
 ) -> Started {
-    let (mut watch, stop, count) = Watch::open(home, mounts)?;
+    let stop = Stop::new()?;
+    let worker_stop = stop.clone();
     let (heard, receiver) = async_channel::unbounded();
-    let _ = heard.try_send(Heard::Count(count));
     let handed = Arc::new(Mutex::new(Handover {
         stopped: false,
         fallback: None,
     }));
     let shared = Arc::clone(&handed);
     // Detach the worker so closing Trash never waits for a scan or handover.
-    let _worker = thread::Builder::new()
+    let worker = thread::Builder::new()
         .name("flea-trash".into())
-        .spawn(move || loop {
-            match watch.next_count() {
-                Ok(Next::Count(count)) => {
-                    if heard.try_send(Heard::Changed).is_err()
-                        || heard.try_send(Heard::Count(count)).is_err()
-                    {
+        .spawn(move || {
+            let (mut watch, count) = match Watch::open_stoppable(home, mounts, worker_stop) {
+                Ok(opened) => opened,
+                Err(_) => {
+                    hand_over(&shared, heard, Refresh::Initial, fallback);
+                    return;
+                }
+            };
+            if heard.try_send(Heard::Count(count)).is_err() {
+                return;
+            }
+            loop {
+                match watch.next_count() {
+                    Ok(Next::Count(count)) => {
+                        if heard.try_send(Heard::Changed).is_err()
+                            || heard.try_send(Heard::Count(count)).is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Ok(Next::Handover) => {
+                        drop(watch);
+                        hand_over(&shared, heard, Refresh::Changed, fallback);
                         return;
                     }
-                }
-                Ok(Next::Handover) => {
-                    drop(watch);
-                    hand_over(&shared, heard, fallback);
-                    return;
-                }
-                Ok(Next::Stopped) => return,
-                Err(_) => {
-                    let _ = heard.try_send(Heard::Failed("trash.monitor.watch_failed"));
-                    return;
+                    Ok(Next::Stopped) => return,
+                    Err(_) => {
+                        let _ = heard.try_send(Heard::Failed("trash.monitor.watch_failed"));
+                        return;
+                    }
                 }
             }
         })?;
     Ok((
         Monitor {
             source: Source::Native {
-                _running: Running { stop, handed },
+                _running: Running {
+                    stop,
+                    handed,
+                    worker: worker.thread().clone(),
+                },
             },
         },
         receiver,

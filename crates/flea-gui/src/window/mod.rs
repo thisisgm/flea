@@ -57,6 +57,7 @@ pub mod rail;
 pub(crate) mod recent;
 pub(crate) mod rename;
 mod render;
+pub(crate) mod render_settings;
 pub(crate) mod retry;
 pub mod root;
 pub(crate) mod run_card;
@@ -66,6 +67,7 @@ pub mod settings;
 pub(crate) mod sidebar_edge;
 mod sniff;
 pub mod startup;
+pub mod startup_work;
 mod state_reload;
 pub(crate) mod status;
 mod status_undo;
@@ -125,12 +127,13 @@ pub fn open(
     events: async_channel::Receiver<Event>,
     cx: &mut App,
 ) -> Task<Result<WindowHandle<Root>, String>> {
-    open_following(launch, locale, events, |_, _, _| {}, cx)
+    open_following(launch, Default::default(), locale, events, |_, _, _| {}, cx)
 }
 
 /// Opens the main window; `follow` subscribes the shell inside the build, before the first frame.
 pub fn open_following(
     launch: Launch,
+    work: startup_work::StartupWork,
     locale: locale::Snapshot,
     events: async_channel::Receiver<Event>,
     follow: impl FnOnce(&mut Shell, &mut Window, &mut gpui::Context<Shell>) + 'static,
@@ -149,7 +152,11 @@ pub fn open_following(
     let options = WindowOptions {
         window_background: appearance,
         app_id: Some(APP_ID.into()),
-        window_bounds: Some(WindowBounds::centered(None, size(px(900.), px(600.)), cx)),
+        window_bounds: Some(WindowBounds::centered(
+            None,
+            size(px(900.), px(startup_work::WINDOW_HEIGHT)),
+            cx,
+        )),
         titlebar: Some(TitlebarOptions {
             title: Some(title.into()),
             ..Default::default()
@@ -173,7 +180,7 @@ pub fn open_following(
         crate::g2::context_menus::keycaps::watch(cx);
         // The stored Animations row holds from the first frame; the settings worker's later reads keep it current.
         crate::motion::follow_settings(&launch.settings.data, cx);
-        let shell = cx.new(|cx| Shell::new(launch, locale, events, window, cx));
+        let shell = cx.new(|cx| Shell::new_with_work(launch, work, locale, events, window, cx));
         shell.update(cx, |shell, cx| {
             shell.follow_settings(window, cx);
             shell.follow_media_volume(window, cx);

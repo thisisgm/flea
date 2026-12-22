@@ -248,7 +248,7 @@ impl Fixture {
         update(cx, self.handle, |shell, window, cx| {
             shell.launch.settings.data =
                 crate::state::tests::without_custom_actions(shell.launch.settings.data.clone());
-            shell.panes[0].as_mut().unwrap().selected = selected;
+            *shell.panes[0].as_mut().unwrap().selected = selected;
             let targets = shell.menu.plugin_runtime.targets.clone();
             shell.open_menu(0, Some(cursor), (40., 40.), window, cx);
             if !real_host {

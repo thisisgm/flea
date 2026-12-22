@@ -312,7 +312,7 @@ fn permissions_for_two_marked_files_opens_the_card(cx: &mut gpui::TestAppContext
     let (shell, cx) = on_notes(cx);
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
-            shell.panes[0].as_mut().unwrap().selected = vec![2, 3]
+            *shell.panes[0].as_mut().unwrap().selected = vec![2, 3]
         })
     });
     cx.simulate_keystrokes("m");

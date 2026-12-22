@@ -47,7 +47,7 @@ fn land(host: &mut PaneHost, listing: usize, total: usize) {
 
 fn active_band(host: &mut PaneHost, saved_cursor: usize, cx: &mut TestAppContext) {
     host.pane.cursor = 7;
-    host.selected = vec![7, 8];
+    *host.selected = vec![7, 8];
     host.input.selection.changed(&host.selected);
     host.input.band = Some(Band {
         start: point(px(10.), px(10.)),

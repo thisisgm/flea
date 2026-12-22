@@ -5,7 +5,7 @@ use crate::row::{self, marks::Mark};
 use flea::protocol::RowFacts;
 use foldhash::HashMap;
 use gpui::{Font, GlyphRun, Pixels, Window};
-use std::{cell::OnceCell, collections::BTreeSet, rc::Rc};
+use std::{cell::OnceCell, collections::VecDeque, rc::Rc};
 
 #[path = "cache_prepare.rs"]
 mod prepare;
@@ -189,7 +189,7 @@ impl Entry {
 pub struct TrackCache {
     shaping: Option<Shaping>,
     entries: HashMap<usize, Entry>,
-    order: BTreeSet<(u64, usize)>,
+    order: VecDeque<(usize, u64)>,
     advance: Option<f32>,
     clock: u64,
     capacity: usize,
@@ -250,18 +250,18 @@ impl TrackCache {
                 && row.matches(&entry.facts)
                 && entry.fits(shaping, advance)
         }) {
-            self.order.remove(&(entry.used, index));
-            self.order.insert((clock, index));
             entry.used = clock;
+            let prepared = Rc::clone(&entry.prepared);
             self.hits += 1;
-            return Rc::clone(&entry.prepared);
+            self.record_use(index, clock);
+            return prepared;
         }
         self.misses += 1;
         let prepared = Rc::new(prepare(row, clipped, walk, shaping, (advance, window)));
         if !self.entries.contains_key(&index) && self.entries.len() >= self.capacity {
             self.evict();
         }
-        if let Some(old) = self.entries.insert(
+        self.entries.insert(
             index,
             Entry {
                 cells: (shaping.plain_cells, shaping.chevron_cells),
@@ -271,10 +271,8 @@ impl TrackCache {
                 prepared: Rc::clone(&prepared),
                 used: clock,
             },
-        ) {
-            self.order.remove(&(old.used, index));
-        }
-        self.order.insert((clock, index));
+        );
+        self.record_use(index, clock);
         self.peak = self.peak.max(self.entries.len());
         prepared
     }
@@ -282,8 +280,7 @@ impl TrackCache {
     /// Drops every row but these, as a hidden view parks.
     pub fn keep(&mut self, live: &[usize]) {
         self.entries.retain(|index, _| live.contains(index));
-        self.order
-            .retain(|&(_, index)| self.entries.contains_key(&index));
+        self.prune_order();
     }
 
     pub fn len(&self) -> usize {
@@ -298,9 +295,31 @@ impl TrackCache {
         self.capacity
     }
 
+    fn record_use(&mut self, index: usize, stamp: u64) {
+        if self.order.len() >= self.capacity.saturating_mul(4).max(64) {
+            self.prune_order();
+        }
+        self.order.push_back((index, stamp));
+    }
+
+    fn prune_order(&mut self) {
+        self.order.retain(|&(index, stamp)| {
+            self.entries
+                .get(&index)
+                .is_some_and(|entry| entry.used == stamp)
+        });
+    }
+
     fn evict(&mut self) {
-        if let Some((_, oldest)) = self.order.pop_first() {
-            self.entries.remove(&oldest);
+        while let Some((index, stamp)) = self.order.pop_front() {
+            if self
+                .entries
+                .get(&index)
+                .is_some_and(|entry| entry.used == stamp)
+            {
+                self.entries.remove(&index);
+                break;
+            }
         }
     }
 }

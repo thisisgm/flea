@@ -84,8 +84,10 @@ impl Shell {
             self.stop_selection_previews(window, cx);
             self.deadlines = [None, None];
             self.stop_tabs();
+            self.finish_state_writes();
             self.strip.catchers.close(cx);
             for host in self.panes.iter_mut().flatten() {
+                host.list.borrow().pictures.flush_retired(window, cx);
                 host.transition = None;
                 host.pane.swap.mark_shown(false, host.pane.now());
                 if let Some(backend) = &host.backend {

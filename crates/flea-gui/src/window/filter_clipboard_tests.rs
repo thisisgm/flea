@@ -257,7 +257,7 @@ fn hidden_selected_row_is_excluded_from_copy_cut_copy_path_and_carry(cx: &mut Te
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_mut().unwrap();
         assert!(!host.filter.owner.typing());
-        host.selected = vec![1, 5, 700];
+        *host.selected = vec![1, 5, 700];
     });
     let ctrl_shift = Modifiers {
         control: true,

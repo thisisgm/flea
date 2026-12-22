@@ -32,6 +32,9 @@ unsafe extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn raise(signum: i32) -> i32;
     fn kill(pid: i32, signum: i32) -> i32;
+    fn getpid() -> i32;
+    fn gettid() -> i32;
+    fn tgkill(pid: i32, tid: i32, signum: i32) -> i32;
 }
 
 // Every live run's pidfd, for the signal handler, which may take no lock.
@@ -220,6 +223,14 @@ pub fn teardown(within: Duration) {
 
 // Flea stopped by a signal writes the stops still pending and tears its AirDrop runs down first, then dies by that same signal.
 extern "C" fn on_signal(signum: i32) {
+    // A thread writing a stop would wait here for itself, so any other thread hands the signal to the main one.
+    // SAFETY: getpid, gettid and tgkill are plain system calls without pointers, so they are async-signal-safe.
+    unsafe {
+        let pid = getpid();
+        if gettid() != pid && tgkill(pid, pid, signum) == 0 {
+            return;
+        }
+    }
     super::airdrop_shared::settle_stops();
     teardown(TEARDOWN);
     // SAFETY: signal and raise are async-signal-safe; the default action ends the process as the signal meant to.

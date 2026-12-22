@@ -6,65 +6,16 @@ use super::{
 use crate::navigation::sort::Size;
 use flea::protocol::RowFacts;
 use foldhash::HashMap;
-use gpui::{Font, GlyphRun, LineLayout, Pixels};
-use std::{cell::OnceCell, collections::VecDeque, rc::Rc, sync::Arc};
+use gpui::{Font, LineLayout, Pixels};
+use std::{
+    collections::VecDeque,
+    rc::{Rc, Weak},
+    sync::Arc,
+};
 
-/// One row's shaped cells as glyph runs whose tiles the window keeps; colour is chosen at paint, so the cursor reshapes nothing.
-pub struct Prepared {
-    pub label: String,
-    pub shaped_label: Option<String>,
-    pub rtl: bool,
-    pub size_text: String,
-    pub date_text: String,
-    pub created_text: String,
-    pub location: GlyphRun,
-    pub name: GlyphRun,
-    pub size: GlyphRun,
-    pub date: GlyphRun,
-    pub created: GlyphRun,
-    pub mode: GlyphRun,
-    pub kind: GlyphRun,
-    pub mark: Mark,
-    pub ink: NameInk,
-    /// The match run's byte range in shaped_label, or label when no controls were inserted.
-    pub run: Option<(usize, usize)>,
-    /// Matched byte ranges in the same label as run.
-    pub letters: Vec<(usize, usize)>,
-    pub washes: Vec<(Pixels, Pixels)>,
-    /// The name with its run in bold, shaped the first time the cursor rests on this row.
-    pub bold: OnceCell<GlyphRun>,
-    pub(crate) width_sensitive: bool,
-    pub(crate) name_inset: usize,
-}
-
-impl Default for Prepared {
-    fn default() -> Self {
-        let empty = Arc::new(LineLayout::default());
-        Self {
-            label: String::new(),
-            shaped_label: None,
-            rtl: false,
-            size_text: String::new(),
-            date_text: String::new(),
-            created_text: String::new(),
-            location: GlyphRun::new(Arc::clone(&empty)),
-            name: GlyphRun::new(Arc::clone(&empty)),
-            size: GlyphRun::new(Arc::clone(&empty)),
-            date: GlyphRun::new(Arc::clone(&empty)),
-            created: GlyphRun::new(Arc::clone(&empty)),
-            mode: GlyphRun::new(Arc::clone(&empty)),
-            kind: GlyphRun::new(empty),
-            mark: Mark::File,
-            ink: NameInk::Foreground,
-            run: None,
-            letters: Vec::new(),
-            washes: Vec::new(),
-            bold: OnceCell::new(),
-            width_sensitive: false,
-            name_inset: 0,
-        }
-    }
-}
+#[path = "cache_prepared.rs"]
+mod prepared;
+pub use prepared::Prepared;
 
 /// What every cached row was shaped for: the face, the name and cell budgets, the scale and the text revision.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -106,6 +57,7 @@ struct Entry {
     prepared: Rc<Prepared>,
     used: u64,
     revision: Revision,
+    window: u64,
     clip: Option<ClipMark>,
 }
 
@@ -167,6 +119,8 @@ pub struct RowCache {
     // Monotonic (row index, touch stamp) queue for amortized O(1) LRU eviction; stale stamps skip on pop.
     order: VecDeque<(usize, u64)>,
     clock: u64,
+    window: Weak<crate::list::pane::Held>,
+    window_serial: u64,
     capacity: usize,
     pub hits: u64,
     pub misses: u64,
@@ -181,13 +135,14 @@ impl RowCache {
         if let Some(shaping) = self.shaping.as_mut() {
             shaping.listing = held.listing;
         }
+        let mut names = HashMap::with_capacity_and_hasher(held.rows.len(), Default::default());
+        for (at, row) in held.rows.iter().enumerate() {
+            names.entry(row.name.as_str()).or_insert(at);
+        }
         self.entries = std::mem::take(&mut self.entries)
             .into_values()
             .filter_map(|mut entry| {
-                let at = held
-                    .rows
-                    .iter()
-                    .position(|row| row.name == entry.facts.name)?;
+                let &at = names.get(entry.facts.name.as_str())?;
                 entry.revision = UNRESOLVED;
                 Some((held.index_at(at), entry))
             })
@@ -201,6 +156,14 @@ impl RowCache {
         self.order
             .make_contiguous()
             .sort_unstable_by_key(|&(_, used)| used);
+    }
+
+    pub(crate) fn use_window(&mut self, held: &Rc<crate::list::pane::Held>) {
+        let held = Rc::downgrade(held);
+        if !self.window.ptr_eq(&held) {
+            self.window = held;
+            self.window_serial = self.window_serial.wrapping_add(1).max(1);
+        }
     }
 
     /// The facts retained for a prepared row, so observations never mix its frame with a newer reply.
@@ -285,6 +248,7 @@ impl RowCache {
             entry.prepared = Rc::clone(&prepared);
             entry.used = stamp;
             entry.revision = UNRESOLVED;
+            entry.window = 0;
             self.record_use(index, stamp);
             return prepared;
         }
@@ -299,6 +263,7 @@ impl RowCache {
             prepared: Rc::clone(&prepared),
             used: stamp,
             revision: UNRESOLVED,
+            window: 0,
             clip: None,
         };
         self.entries.insert(index, entry);
@@ -320,7 +285,12 @@ impl RowCache {
         if let Some(entry) = self.entries.get_mut(&index) {
             let budget =
                 drop.map(|(plain, clipped)| if entry.clip.is_some() { clipped } else { plain });
-            if entry.revision == revision && entry.extra.drop == budget && entry.facts == *facts {
+            let same_window = entry.window != 0 && entry.window == self.window_serial;
+            if entry.revision == revision
+                && entry.extra.drop == budget
+                && (same_window || entry.facts == *facts)
+            {
+                entry.window = self.window_serial;
                 self.clock += 1;
                 let stamp = self.clock;
                 entry.used = stamp;
@@ -336,6 +306,7 @@ impl RowCache {
         let prepared = self.prepare_row(index, facts, extra, |captions| prepare(extra, captions));
         if let Some(entry) = self.entries.get_mut(&index) {
             entry.revision = revision;
+            entry.window = self.window_serial;
             entry.clip = clip;
         }
         (prepared, extra, clip)

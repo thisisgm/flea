@@ -23,7 +23,7 @@ fn click_after_home(cx: &mut TestAppContext, already_grid: bool) {
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 39;
-            host.selected = vec![39];
+            *host.selected = vec![39];
             host.pane.reveal_cursor();
             if !already_grid {
                 shell.set_view(View::Grid, window, cx);

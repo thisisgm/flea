@@ -8,10 +8,9 @@ pub mod bytename;
 pub mod child_output;
 pub mod chooser_startup;
 pub mod colours;
+pub mod custom_icons;
 pub mod desktop_font;
 mod desktop_ini;
-mod mount_fields;
-pub mod custom_icons;
 mod desktop_kde;
 pub mod desktop_palette;
 pub mod desktop_theme;
@@ -19,9 +18,9 @@ pub mod dxf;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
-pub mod gvfs_paths;
 #[cfg(test)]
 mod fuzzy_test_scores;
+pub mod gvfs_paths;
 pub mod heap;
 pub mod i18n;
 #[path = "backend/imagesvg.rs"]
@@ -33,10 +32,12 @@ pub mod json;
 pub mod jsondoc;
 mod jsonstring;
 pub mod keys;
+pub mod launch_child;
 pub mod mcp;
 #[path = "backend/aliases.rs"]
 pub mod mime_aliases;
 pub mod mime_dirs;
+mod mount_fields;
 pub mod mount_table;
 pub mod oflags;
 pub mod ui_logic_preview_core;
@@ -51,6 +52,7 @@ pub mod update_local;
 mod persistdoc;
 pub mod plugin_runtime;
 pub mod preview_model;
+pub mod preview_resize;
 #[cfg(test)]
 mod proptest_support;
 // forkjail ends a job child here, the one place Flea signals by pid.
@@ -59,12 +61,13 @@ pub mod procsignal;
 pub mod fdpass;
 pub mod forkjail;
 pub mod protocol;
-pub mod sandbox_layout;
 pub mod qscrash;
 pub mod rawname;
 pub mod rawthumb;
 pub mod runharden;
 pub mod runtime_program;
+pub mod sandbox_layout;
+pub mod shelfplugin;
 pub mod taildrop_send;
 pub mod terminal_launch;
 pub mod textdecode;

@@ -30,6 +30,13 @@ fn rows_line(command: &str, rows: &[usize], cache: Option<bool>, refresh: bool) 
     )
 }
 
+fn same_view(old: Key, new: Key) -> bool {
+    Key {
+        cache: new.cache,
+        ..old
+    } == new
+}
+
 impl Pictures {
     /// Every frame: the shown surface follows its listing and settles its asks; a surface not live lets every picture go.
     pub(crate) fn sync<T: 'static>(
@@ -82,9 +89,12 @@ impl Pictures {
                 mode: policy.mode,
                 cache,
             });
-            // The settle starts again for a changed key, the first in a listing after 70 ms and later ones after 120 ms; Off still settles, so its plan cancels what waits, and a class turned on asks its misses again.
             if key != map.key {
-                if map.key.is_some_and(|old| old.cache == Some(true))
+                let same_view = map
+                    .key
+                    .zip(key)
+                    .is_some_and(|(old, new)| same_view(old, new));
+                if map.key.is_some_and(|old| old.cache != Some(false))
                     && key.is_some_and(|new| new.cache == Some(false))
                 {
                     let misses: Vec<usize> = map
@@ -126,9 +136,14 @@ impl Pictures {
                 }
                 map.trim();
                 map.key = key;
-                map.settle = None;
-                if let Some(key) = key {
-                    let delay = if map.settled {
+                // The filesystem answer can change the plan without moving the viewport or restarting its timer.
+                if !same_view {
+                    map.settle = None;
+                }
+                if let Some(key) = key.filter(|_| map.settle.is_none()) {
+                    let delay = if same_view {
+                        0
+                    } else if map.settled {
                         SETTLE_MS
                     } else {
                         FIRST_SETTLE_MS
@@ -159,7 +174,7 @@ impl Pictures {
         lines
     }
 
-    pub(super) fn flush_retired<T: 'static>(&self, window: &mut Window, cx: &mut Context<T>) {
+    pub(crate) fn flush_retired<T: 'static>(&self, window: &mut Window, cx: &mut Context<T>) {
         let retired = std::mem::take(&mut self.map.borrow_mut().retired);
         for image in retired {
             cx.drop_image(image, Some(window));
@@ -173,22 +188,23 @@ impl Pictures {
     // The settle fired: Thumbs.plan over the visible rows, cancelling what left them and asking what never was.
     pub(crate) fn ask(&self, held: &Held, busy: bool, key: Key, want: Option<Want>) -> Vec<String> {
         let mut map = self.map.borrow_mut();
-        if map.key != Some(key) || held.listing != key.listing || busy {
+        let Some(key) = map.key.filter(|current| same_view(key, *current)) else {
+            return Vec::new();
+        };
+        if held.listing != key.listing || busy {
             return Vec::new();
         }
         map.settle = None;
         let Some(policy) = map.policy else {
             return Vec::new();
         };
-        // The footer asks fsinfo for each listing; only a class still unknown once the settle fires is asked here.
-        let Some(cache) = key.cache else {
-            // Off asks no picture, so it never needs the class either.
-            if key.mode != super::Mode::Off && map.asked_fs != key.listing {
-                map.asked_fs = key.listing;
-                return vec![r#"{"c":"fsinfo"}"#.into()];
-            }
-            return Vec::new();
-        };
+        // Local cache reads can run before the class is known. Decoder generation still needs fsinfo.
+        let cache = key.cache.unwrap_or(true);
+        let ask_class =
+            key.cache.is_none() && key.mode != super::Mode::Off && map.asked_fs != key.listing;
+        if ask_class {
+            map.asked_fs = key.listing;
+        }
         // The settle's fresh viewport owns its requests and their answer admission; the frame that armed it may be older.
         map.drawn = want;
         let wanted = map.drawn.as_ref().map_or_else(Vec::new, |want| want.rows());
@@ -243,6 +259,9 @@ impl Pictures {
         if !refresh_ask.is_empty() {
             lines.push(rows_line("thumb", &refresh_ask, Some(false), true));
         }
+        if ask_class {
+            lines.push(r#"{"c":"fsinfo"}"#.into());
+        }
         lines
     }
 
@@ -282,7 +301,7 @@ impl Pictures {
                 .class_for(path)
                 .zip(map.policy)
                 .map(|(class, policy)| policy.cache_only(class));
-            if cache && cache_now != Some(true) {
+            if cache && cache_now == Some(false) {
                 // A lost prefetch on a class that now generates is visible work again: it returns to unasked and the settle re-plans it.
                 map.forget(row);
                 map.key = None;

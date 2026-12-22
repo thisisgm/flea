@@ -243,7 +243,7 @@ fn selected_row_menu_and_drag_refuse_pending_targets(cx: &mut TestAppContext) {
                     let host = shell.panes[0].as_mut().unwrap();
                     let count = host.pane.first_count();
                     set_total(&mut host.pane, 1000);
-                    host.selected = vec![0];
+                    *host.selected = vec![0];
                     invert(shell, 3, window, cx);
                     assert_eq!(sorts(&mut lines).len(), 1);
                     key(shell, "invertSelection", "V", window, cx);
@@ -288,7 +288,7 @@ fn selected_row_menu_and_drag_refuse_pending_targets(cx: &mut TestAppContext) {
                 let host = shell.panes[0].as_ref().unwrap();
                 let capture = shell.menu.captured.as_ref().unwrap();
                 assert_eq!(capture.cursor, clicked);
-                assert_eq!(capture.rows, host.selected);
+                assert_eq!(host.selected, capture.rows);
                 assert!(host.status.is_empty());
             });
         });

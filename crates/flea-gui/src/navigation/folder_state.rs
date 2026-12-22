@@ -4,6 +4,7 @@ use flea::{json::escape, jsondoc::Json};
 
 mod writer;
 pub use writer::Writer;
+pub(crate) use writer::CLOSE_WRITES;
 
 pub const MAX: usize = 500;
 pub const ORDERS: [&str; 5] = ["name", "size", "mtime", "btime", "kind"];

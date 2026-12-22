@@ -7,7 +7,7 @@ fn m9_integ_extract_answers_only_the_asked_archive() {
     let (handle, mut requests, _other) = start(&mut cx);
 
     edit(&mut cx, handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![2];
+        *shell.panes[0].as_mut().unwrap().selected = vec![2];
     });
     // Extract goes beside the archive; only the asked archive's encrypted answer opens the password card.
     choose(&mut cx, handle, 43, "extract", "", &["/files/photos.7z"]);

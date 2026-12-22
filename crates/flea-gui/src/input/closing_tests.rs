@@ -105,7 +105,7 @@ fn closing_refresh_cancels_an_edge_band_before_advancing_it(cx: &mut TestAppCont
     });
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![2, 4];
+        *host.selected = vec![2, 4];
         host.input.selection.sync(&host.selected);
     });
     let outside = point(frame.bounds.left() + px(50.), frame.bounds.top() - px(40.));

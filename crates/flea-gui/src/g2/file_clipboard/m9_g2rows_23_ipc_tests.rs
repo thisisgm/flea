@@ -43,7 +43,7 @@ fn m9_g2rows_23_file_clipboard_reads_live_window_selection(cx: &mut TestAppConte
         "reading never asks the backend or claims ownership"
     );
     edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
     });
     key(cx, handle, "ctrl-x");
     reply(

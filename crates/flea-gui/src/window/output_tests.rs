@@ -260,7 +260,7 @@ fn menu_context_reads_output_kinds_from_held_rows(cx: &mut TestAppContext) {
             row("b.png", "image-x-generic"),
         ];
         hold(shell, rows);
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
         shell.open_menu(0, Some(0), (10., 10.), window, cx);
         let context = &shell.menu.context;
         assert!(context.row_is_image && context.printable && context.can_convert);
@@ -285,7 +285,7 @@ fn a_pdf_or_office_row_offers_convert(cx: &mut TestAppContext) {
             ],
         );
         for (index, name) in [(0, "garden-report.pdf"), (1, "garden-report.docx")] {
-            shell.panes[0].as_mut().unwrap().selected = vec![index];
+            *shell.panes[0].as_mut().unwrap().selected = vec![index];
             shell.open_menu(0, Some(index), (10., 10.), window, cx);
             assert_eq!(shell.menu.context.row_name, name);
             assert!(shell.menu.context.row_is_document);

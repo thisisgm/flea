@@ -7,6 +7,9 @@ use std::sync::Arc;
 #[path = "quick_look_prepare.rs"]
 mod prepare;
 
+const IMAGE_WORKER_REST: Duration = Duration::from_millis(200);
+const CARD_REST: Duration = Duration::from_secs(1);
+
 #[derive(Clone, PartialEq)]
 struct Key {
     directory: String,
@@ -26,6 +29,7 @@ pub(crate) struct Warm {
     moved: bool,
     timer: Option<Task<()>>,
     prepare_timer: Option<Task<()>>,
+    worker_timer: Option<Task<()>>,
     prepared_watch: Option<Subscription>,
     storage: Option<(String, String)>,
     pub(crate) prepared: Option<crate::g2::quick_look_overlay::doc::Doc>,
@@ -54,6 +58,7 @@ impl Shell {
             {
                 host.look_warm.key = None;
                 host.look_warm.timer = None;
+                host.look_warm.worker_timer = None;
                 host.look_warm.prepare_timer = None;
                 host.look_warm.prepared = None;
                 host.look_warm.prepared_watch = None;
@@ -98,6 +103,7 @@ impl Shell {
                 warm.lent = None;
             }
             warm.timer = None;
+            warm.worker_timer = None;
             warm.prepare_timer = None;
             warm.prepared = None;
             warm.prepared_watch = None;
@@ -134,18 +140,24 @@ impl Shell {
         warm.prepared_watch = None;
         warm.prepare_timer = None;
         warm.key = Some(key.clone());
-        let warm_worker = kinds::quick_look_kind(&row.icon, &row.name, false) == State::Image;
+        warm.worker_timer = (kinds::quick_look_kind(&row.icon, &row.name, false) == State::Image)
+            .then(|| {
+                let worker_key = key.clone();
+                cx.spawn_in(window, async move |this, cx| {
+                    cx.background_executor().timer(IMAGE_WORKER_REST).await;
+                    let _ = this.update_in(cx, |shell, _, cx| {
+                        if shell.warm_matches(side, &worker_key, cx) {
+                            crate::g2::quick_look_overlay::jail::warm();
+                        }
+                    });
+                })
+            });
         let card_key = key.clone();
         warm.timer = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1000))
-                .await;
+            cx.background_executor().timer(CARD_REST).await;
             let _ = this.update_in(cx, |shell, window, cx| {
                 if !shell.warm_matches(side, &card_key, cx) {
                     return;
-                }
-                if warm_worker {
-                    crate::g2::quick_look_overlay::jail::warm();
                 }
                 shell.quick_look_host(side, window, cx);
                 let Some(host) = shell.panes[side].as_mut() else {

@@ -33,7 +33,7 @@ fn right(shell: &Shell) -> PaneHost {
             listing: 2,
         })
         .unwrap();
-    host.selected = vec![2, 5];
+    *host.selected = vec![2, 5];
     host.pane.cursor = 5;
     host
 }

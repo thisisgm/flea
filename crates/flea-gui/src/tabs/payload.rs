@@ -136,6 +136,11 @@ impl Launch {
         }
     }
 
+    /// A carried cursor or order changes the launch pane's first listing, so none can be sent ahead of the window.
+    pub(crate) fn changes_listing(&self) -> bool {
+        !self.cursor.is_empty() || self.sort.is_some()
+    }
+
     pub fn opened(&mut self, path: &str) -> Option<(String, String)> {
         let valid = !self.pid.is_empty() && self.pid.bytes().all(|byte| byte.is_ascii_digit());
         if path != self.path || !valid || self.token.is_empty() {

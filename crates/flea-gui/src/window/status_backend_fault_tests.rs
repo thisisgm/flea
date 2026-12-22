@@ -15,7 +15,7 @@ fn ey468_one_garbled_backend_line_keeps_the_listing_and_selection(cx: &mut TestA
         .update(cx, |shell, _, _| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 3;
-            host.selected = vec![3];
+            *host.selected = vec![3];
         })
         .unwrap();
     assert_eq!(read(cx, handle, "state"), Reply::value("ready"));

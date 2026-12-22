@@ -5,7 +5,7 @@ use crate::{
         columns::Column,
         outline,
         row_text::{bold_name, prepare_cached, PrepareEnv},
-        Drawn, CACHE_SCREENS, CUT_DIM,
+        Drawn, CACHE_SCREENS,
     },
     palette::Theme,
     row::{
@@ -91,11 +91,13 @@ impl ListElement {
         // A refused rename grows its row and moves the rows below it down by the band.
         let grow = self.states.grow;
         let (first, last) = grow.span(self.scroll_y, height, metrics.row, drawn_total);
+        rows.use_window(&self.held);
         rows.begin(
             &shaping,
             ((height / metrics.row).ceil() as usize).max(1) * CACHE_SCREENS,
         );
         visible.clear();
+        let mut cut_pictures = foldhash::HashMap::default();
         let revision = view.mark_revision(held.listing);
         let mut loading = 0;
         // A thumbnail is filtered to the mark slot's device pixels, the side crate::list::picker::paint_icon draws it at.
@@ -170,14 +172,21 @@ impl ListElement {
                     .bold
                     .get_or_init(|| bold_name(&prepared, &shaping, window));
             }
-            let picture = pictures.lend(index, facts).map(|picture| {
-                let dim = if clip == Some(ClipMark::Cut) {
-                    CUT_DIM
-                } else {
-                    1.
-                };
-                pictures.slotted(picture, slot_pixels, dim)
-            });
+            let picture = pictures
+                .lend(index, facts)
+                .map(|picture| pictures.slotted(picture, slot_pixels, 1.));
+            if let Some(picture) = picture.as_ref().filter(|_| clip == Some(ClipMark::Cut)) {
+                let top = bounds.origin.y + px(grow.top(view_at, metrics.row))
+                    - window.pixel_snap(px(self.scroll_y));
+                let slot = crate::list::picker::picture_slot(
+                    view,
+                    metrics,
+                    (bounds.origin.x, top, Some(facts)),
+                );
+                let element =
+                    super::cut_picture::dimmed(std::sync::Arc::clone(picture), slot, window, cx);
+                cut_pictures.insert(index, element);
+            }
             let plugin_icon = row_icons.row(Some(facts), picture.is_some(), cx);
             visible.push(Shown {
                 index,
@@ -225,6 +234,7 @@ impl ListElement {
         // The probe reads this frame's rows, so it runs after the visible rows are rebuilt above.
         crate::visual::geometry::rows(&state, bounds, self.scroll_y, metrics.row, window);
         Frame {
+            cut_pictures,
             palette,
             text,
             metrics,

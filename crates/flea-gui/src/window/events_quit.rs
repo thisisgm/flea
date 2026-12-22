@@ -1,13 +1,21 @@
 //! Platform quit: every pane backend is told to end before the window lets go of it.
-use crate::state::Shell;
+use crate::{navigation::folder_state::CLOSE_WRITES, state::Shell};
+use std::time::Instant;
 
 impl Shell {
+    /// Lands the folder and settings writes already queued before the window goes, both under one bound.
+    pub(crate) fn finish_state_writes(&mut self) {
+        let until = Instant::now() + CLOSE_WRITES;
+        self.flush_folder_state(until);
+        self.stop_settings(until);
+    }
+
     // Platform quit closes each backend's stdin and lets go of it, so its EOF cleanup outlives this process.
     pub(crate) fn stop_for_app_quit(&mut self) {
         self.plugins.input = None;
         self.lifecycle.begin_close();
         self.stop_tabs();
-        self.stop_settings();
+        self.finish_state_writes();
         self.presentation.close();
         self._ipc_reader = None;
         self._locale_reader = None;

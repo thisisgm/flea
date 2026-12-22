@@ -44,11 +44,10 @@ fn an_unknown_class_is_asked_once_at_the_settle_and_a_network_folder_asks_the_ca
     step(cx, handle);
     drained(&mut lines);
     settle(cx, handle, 70);
-    assert_eq!(
-        drained(&mut lines),
-        [FSINFO],
-        "no thumbnail is made before the class is known"
-    );
+    let asked = drained(&mut lines);
+    assert_eq!(asked.len(), 2);
+    assert!(asked[0].ends_with(r#"],"cacheOnly":true}"#));
+    assert_eq!(asked[1], FSINFO);
     settle(cx, handle, 240);
     assert!(
         drained(&mut lines).is_empty(),
@@ -61,12 +60,9 @@ fn an_unknown_class_is_asked_once_at_the_settle_and_a_network_folder_asks_the_ca
     );
     step(cx, handle);
     settle(cx, handle, 70);
-    let asked = drained(&mut lines);
-    assert_eq!(asked.len(), 1, "{asked:?}");
     assert!(
-        asked[0].ends_with(r#"],"cacheOnly":true}"#),
-        "network thumbnails are off by default: {}",
-        asked[0]
+        drained(&mut lines).is_empty(),
+        "the cache lookup is already outstanding"
     );
 }
 

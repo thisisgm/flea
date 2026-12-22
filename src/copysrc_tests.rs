@@ -1,5 +1,5 @@
 // COPY-SRC (0.3.10): the sentences the top-level files print, pinned as written, for the lines no function can be called to reach.
-const SOURCES: [(&str, &str); 22] = [
+const SOURCES: [(&str, &str); 23] = [
     ("chooser.rs", include_str!("chooser.rs")),
     ("defaults.rs", include_str!("defaults.rs")),
     ("favourites.rs", include_str!("favourites.rs")),
@@ -15,6 +15,7 @@ const SOURCES: [(&str, &str); 22] = [
     ("shelfdrag.rs", include_str!("shelfdrag.rs")),
     ("shelfops.rs", include_str!("shelfops.rs")),
     ("shelfplaces.rs", include_str!("shelfplaces.rs")),
+    ("shelfplugin.rs", include_str!("shelfplugin.rs")),
     ("shelfundo.rs", include_str!("shelfundo.rs")),
     ("shelfzip.rs", include_str!("shelfzip.rs")),
     ("summon.rs", include_str!("summon.rs")),
@@ -90,8 +91,8 @@ const WRITTEN: [(&str, &str, usize); 36] = [
     ("shelfzip.rs", "flea: those items have no folder in common to archive them from", 1),
     ("shelfzip.rs", "flea: the staged archive stayed behind at {}: {}", 1),
     ("terminal.rs", "flea: that folder could not be opened in a terminal; check that it still exists", 1),
-    ("uistatecli.rs", "flea: the shelf plugin was not installed ({})", 1),
-    ("uistatecli.rs", "flea: the shelf plugin was not removed ({})", 1),
+    ("shelfplugin.rs", "flea: the shelf plugin was not installed ({})", 1),
+    ("shelfplugin.rs", "flea: the shelf plugin was not removed ({})", 1),
     ("update/mod.rs", "pacman could not find the package that installed Flea", 1),
 ];
 

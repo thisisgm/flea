@@ -89,7 +89,7 @@ fn ipc_executor_reads_the_current_model_without_starting_io(cx: &mut TestAppCont
         let entity = cx.new(|cx| shell_with(backend, cx));
         entity.update(cx, |shell, cx| {
             shell.panes[0].as_mut().unwrap().pane.cursor = 4;
-            shell.panes[0].as_mut().unwrap().selected = vec![2, 4];
+            *shell.panes[0].as_mut().unwrap().selected = vec![2, 4];
             for (name, expected) in [
                 ("total", "1000"),
                 ("cursor", "4"),

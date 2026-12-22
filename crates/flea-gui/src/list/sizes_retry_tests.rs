@@ -87,7 +87,7 @@ fn paths_cannot_start_a_sort_after_path_listing_or_direction_drift(cx: &mut Test
                 mount_listing(shell, window, cx);
                 let host = shell.panes[0].as_mut().unwrap();
                 set_total(&mut host.pane, 20);
-                host.selected = vec![9];
+                *host.selected = vec![9];
                 invert(shell, 3, window, cx);
                 assert_eq!(paths_before_sort(&mut lines).len(), 1);
                 let host = shell.panes[0].as_mut().unwrap();
@@ -125,7 +125,7 @@ fn sort_refusal_can_drop_an_anchor_still_waiting_on_paths(cx: &mut TestAppContex
             mount_listing(shell, window, cx);
             let host = shell.panes[0].as_mut().unwrap();
             set_total(&mut host.pane, 20);
-            host.selected = vec![9];
+            *host.selected = vec![9];
             invert(shell, 3, window, cx);
             assert_eq!(paths_before_sort(&mut lines).len(), 1);
             shell.receive(

@@ -16,7 +16,8 @@ use std::{
 
 const EDGE: u64 = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u64;
 
-pub(super) const PIXELS: u64 = super::CAP as u64 * EDGE * EDGE;
+// Keep a 32 MiB working set beyond the exemption for currently drawn rasters.
+pub(super) const PIXELS: u64 = 128 * EDGE * EDGE;
 
 pub(super) fn pixel_budget(map: &Map) -> u64 {
     map.target.map_or(PIXELS, |edge| {
@@ -39,6 +40,10 @@ impl Motion {
         if moving || old.is_some_and(|old| old != geometry) {
             self.due = Some(now + QUIET);
         }
+        self.moving(now)
+    }
+
+    pub(super) fn moving(&self, now: Instant) -> bool {
         self.due.is_some_and(|due| now < due)
     }
 }

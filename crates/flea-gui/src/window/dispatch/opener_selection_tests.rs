@@ -57,7 +57,7 @@ fn gh350_enter_resolves_offscreen_marks_before_one_ordered_handoff(cx: &mut Test
         shell.panes[0].as_mut().unwrap().backend = Some(backend)
     });
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1, 900, 901]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1, 900, 901]
     });
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
@@ -104,7 +104,7 @@ fn gh350_marked_folder_with_files_refuses_without_navigating(cx: &mut TestAppCon
     let (shell, cx, _, _keep) = shell(cx);
     set_cursor(&shell, cx, 0);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
     });
     cx.simulate_keystrokes("enter");
     assert_eq!(
@@ -133,12 +133,12 @@ fn gh350_changed_selection_discards_a_late_snapshot(cx: &mut TestAppContext) {
     let (shell, cx, _, _keep) = shell(cx);
     set_cursor(&shell, cx, 1);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1, 3]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1, 3]
     });
     cx.simulate_keystrokes("enter");
     let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1]
     });
     receive(
         &shell,
@@ -166,7 +166,7 @@ fn gh350_incomplete_snapshot_refuses_instead_of_opening_a_subset(cx: &mut TestAp
     let (shell, cx, _, _keep) = shell(cx);
     set_cursor(&shell, cx, 1);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![1, 3]
+        *shell.panes[0].as_mut().unwrap().selected = vec![1, 3]
     });
     cx.simulate_keystrokes("enter");
     let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
@@ -187,7 +187,7 @@ fn gh350_enter_with_one_marked_cursor_folder_keeps_single_folder_navigation(
     let (shell, cx, _, _keep) = shell(cx);
     set_cursor(&shell, cx, 0);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0]
     });
     cx.simulate_keystrokes("enter");
     assert_eq!(super::test_shell::asked(&shell, cx), "/files/alpha");
@@ -216,7 +216,7 @@ fn gh350_one_marked_archive_uses_quick_look_for_its_validated_row(cx: &mut TestA
     let (shell, cx, (actions, _), _keep) = shell(cx);
     set_cursor(&shell, cx, 1);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![2]
+        *shell.panes[0].as_mut().unwrap().selected = vec![2]
     });
     cx.simulate_keystrokes("enter");
     resolve_archive(&shell, cx);
@@ -263,7 +263,7 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.backend = Some(backend);
-        host.selected = vec![900];
+        *host.selected = vec![900];
         if session {
             use flea::ui_logic_file_search::{Mode, Session};
             host.pane.swap.session = crate::pane::swap::Session::from_search(&Session {

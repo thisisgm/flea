@@ -3,6 +3,12 @@ use super::{byte, opaque_byte, Axis};
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::*;
 
+#[cfg(target_arch = "x86_64")]
+#[path = "preview_resize_horizontal.rs"]
+mod horizontal;
+#[cfg(target_arch = "x86_64")]
+use horizontal::{horizontal_avx2, horizontal_sse2};
+
 #[derive(Clone, Copy)]
 pub(super) struct Kernel(Kind);
 
@@ -13,6 +19,8 @@ enum Kind {
     Sse2,
     #[cfg(target_arch = "x86_64")]
     Avx2,
+    #[cfg(target_arch = "x86_64")]
+    Avx2Fma,
 }
 
 impl Kernel {
@@ -20,7 +28,11 @@ impl Kernel {
         #[cfg(target_arch = "x86_64")]
         {
             if is_x86_feature_detected!("avx2") {
-                return Self(Kind::Avx2);
+                return Self(if is_x86_feature_detected!("fma") {
+                    Kind::Avx2Fma
+                } else {
+                    Kind::Avx2
+                });
             }
             if is_x86_feature_detected!("sse2") {
                 return Self(Kind::Sse2);
@@ -40,6 +52,9 @@ impl Kernel {
             }
             if is_x86_feature_detected!("avx2") {
                 kernels.push(("avx2", Self(Kind::Avx2)));
+                if is_x86_feature_detected!("fma") {
+                    kernels.push(("avx2-fma", Self(Kind::Avx2Fma)));
+                }
             }
             kernels
         };
@@ -62,7 +77,18 @@ impl Kernel {
             #[cfg(target_arch = "x86_64")]
             Kind::Avx2 => {
                 // SAFETY: AVX2 is detected before selecting this kernel. The band provides all tap rows.
-                unsafe { vertical_avx2::<ALPHA>(source, weights, sums) };
+                unsafe { vertical_avx2::<ALPHA, false>(source, weights, sums) };
+            }
+            #[cfg(target_arch = "x86_64")]
+            Kind::Avx2Fma => {
+                // SAFETY: Both AVX2 and FMA were detected. Straight alpha keeps the unfused path.
+                unsafe {
+                    if ALPHA {
+                        vertical_avx2::<true, false>(source, weights, sums);
+                    } else {
+                        vertical_fma(source, weights, sums);
+                    }
+                }
             }
         }
     }
@@ -76,7 +102,13 @@ impl Kernel {
         alpha: Option<f32>,
     ) {
         #[cfg(target_arch = "x86_64")]
-        if matches!(N, 3 | 4) && matches!(self.0, Kind::Sse2 | Kind::Avx2) {
+        if matches!(N, 3 | 4) && matches!(self.0, Kind::Avx2 | Kind::Avx2Fma) {
+            // SAFETY: Both variants detect AVX2. The row includes a pad for N=3.
+            unsafe { horizontal_avx2::<N, ALPHA>(sums, columns, line, order, alpha) };
+            return;
+        }
+        #[cfg(target_arch = "x86_64")]
+        if matches!(N, 3 | 4) && matches!(self.0, Kind::Sse2) {
             // SAFETY: Both x86 kernels detect SSE2 or AVX2. The row includes a pad for N=3.
             unsafe { horizontal_sse2::<N, ALPHA>(sums, columns, line, order, alpha) };
             return;
@@ -160,7 +192,11 @@ fn horizontal_scalar<const N: usize, const ALPHA: bool>(
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn vertical_avx2<const ALPHA: bool>(source: &[u8], weights: &[f32], sums: &mut [f32]) {
+unsafe fn vertical_avx2<const ALPHA: bool, const FMA: bool>(
+    source: &[u8],
+    weights: &[f32],
+    sums: &mut [f32],
+) {
     let stride = sums.len();
     let (blocks, tail) = sums.as_chunks_mut::<32>();
     for (block, total) in blocks.iter_mut().enumerate() {
@@ -178,7 +214,12 @@ unsafe fn vertical_avx2<const ALPHA: bool>(source: &[u8], weights: &[f32], sums:
                         _mm256_mul_ps(_mm256_mul_ps(values, alpha), _mm256_set1_ps(1. / 255.));
                     values = _mm256_blend_ps::<0x88>(premultiplied, values);
                 }
-                *sum = _mm256_add_ps(*sum, _mm256_mul_ps(values, weight));
+                *sum = if FMA {
+                    // SAFETY: Only vertical_fma enables this specialization.
+                    unsafe { _mm256_fmadd_ps(values, weight, *sum) }
+                } else {
+                    _mm256_add_ps(*sum, _mm256_mul_ps(values, weight))
+                };
             }
         }
         for (total, sum) in total.as_chunks_mut::<8>().0.iter_mut().zip(accumulators) {
@@ -189,6 +230,13 @@ unsafe fn vertical_avx2<const ALPHA: bool>(source: &[u8], weights: &[f32], sums:
     if !tail.is_empty() {
         vertical_strip::<ALPHA>(source, stride, weights, blocks.len() * 32, tail);
     }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn vertical_fma(source: &[u8], weights: &[f32], sums: &mut [f32]) {
+    // SAFETY: The caller detects both features and the input holds all tap rows.
+    unsafe { vertical_avx2::<false, true>(source, weights, sums) }
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -222,56 +270,6 @@ unsafe fn vertical_sse2<const ALPHA: bool>(source: &[u8], weights: &[f32], sums:
     }
     if !tail.is_empty() {
         vertical_strip::<ALPHA>(source, stride, weights, blocks.len() * 4, tail);
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "sse2")]
-unsafe fn horizontal_sse2<const N: usize, const ALPHA: bool>(
-    sums: &[f32],
-    columns: &Axis,
-    line: &mut [u8],
-    order: [usize; 4],
-    alpha: Option<f32>,
-) {
-    let zero = _mm_setzero_ps();
-    let max = _mm_set1_ps(255.);
-    let half = _mm_set1_ps(0.5);
-    let one = _mm_set1_epi32(1);
-    for (pixel, tap) in line.as_chunks_mut::<4>().0.iter_mut().zip(&columns.taps) {
-        let weights = columns.weights(tap);
-        let start = tap.first * N;
-        let span = &sums[start..start + (weights.len() - 1) * N + 4];
-        let mut sum = zero;
-        for (i, &weight) in weights.iter().enumerate() {
-            // SAFETY: SSE2 is enabled and the checked span includes four floats at every tap.
-            let value = unsafe { _mm_loadu_ps(span.as_ptr().add(i * N)) };
-            sum = _mm_add_ps(sum, _mm_mul_ps(value, _mm_set1_ps(weight)));
-        }
-        if ALPHA {
-            let mut values = [0.; 4];
-            // SAFETY: SSE2 is enabled and values has four writable floats.
-            unsafe { _mm_storeu_ps(values.as_mut_ptr(), sum) };
-            for c in 0..3 {
-                pixel[order[c]] = straight(values[c], values[3]);
-            }
-            pixel[order[3]] = byte(values[3]);
-            continue;
-        }
-        let sum = _mm_min_ps(_mm_max_ps(sum, zero), max);
-        let truncated = _mm_cvttps_epi32(sum);
-        // Compare the fraction to 0.5 so values just below a tie stay below it.
-        let fraction = _mm_sub_ps(sum, _mm_cvtepi32_ps(truncated));
-        let round_up = _mm_and_si128(_mm_castps_si128(_mm_cmpge_ps(fraction, half)), one);
-        let rounded = _mm_add_epi32(truncated, round_up);
-        let packed = _mm_packs_epi32(rounded, rounded);
-        let mut bytes = _mm_cvtsi128_si32(_mm_packus_epi16(packed, packed)).to_le_bytes();
-        if N == 3 {
-            bytes[3] = opaque_byte(alpha, weights);
-        }
-        for c in 0..4 {
-            pixel[order[c]] = bytes[c];
-        }
     }
 }
 

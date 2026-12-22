@@ -1,4 +1,4 @@
-//! The launch's lsblk answer and hostname, read beside the settings so DEVICES draws in the first frame.
+//! The launch's lsblk answer and hostname, read during window setup so DEVICES can draw in frame one.
 use crate::g2::device_rail::process::{Event, Handle, Job, Runner, ThreadRunner};
 use async_io::Timer;
 use flea::ui_logic_device_rail::devices::LSBLK_ARGV;
@@ -43,7 +43,7 @@ impl Probe {
     }
 }
 
-/// Starts lsblk before the settings load, so its few milliseconds overlap that read.
+/// Starts lsblk before opening the window so its work overlaps renderer setup.
 pub fn start() -> Probe {
     Probe(ThreadRunner.start(Job::plain(LSBLK_ARGV)))
 }

@@ -80,7 +80,7 @@ fn i50_rtl_the_production_bulk_rename_handler_swaps_button_navigation(cx: &mut T
     arabic(&shell, cx);
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1, 2];
+        *host.selected = vec![1, 2];
         host.input.selection.changed(&host.selected);
     });
     cx.simulate_keystrokes("f2");

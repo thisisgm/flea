@@ -79,6 +79,8 @@ pub enum View {
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub data: Json,
+    render: super::render_settings::RenderSettings,
+    pub(crate) initial: Option<super::settings::initial::Initial>,
     pub view: View,
     pub rail_width: f32,
     pub columns: usize,
@@ -146,7 +148,9 @@ impl Settings {
             .unwrap_or(5000.) as f32
             / 10_000.;
         Self {
+            render: super::render_settings::RenderSettings::read(&data),
             data,
+            initial: None,
             view,
             rail_width,
             columns,
@@ -156,8 +160,31 @@ impl Settings {
         }
     }
 
+    pub(crate) fn render(&self) -> super::render_settings::RenderSettings {
+        // Unit fixtures edit the document in place; every production writer refreshes what it changed.
+        if cfg!(test) {
+            return super::render_settings::RenderSettings::read(&self.data);
+        }
+        debug_assert_eq!(
+            self.render,
+            super::render_settings::RenderSettings::read(&self.data),
+            "a settings write left the frame's copy stale"
+        );
+        self.render
+    }
+
+    /// The copy a release frame draws from, which `render` replaces under test.
+    #[cfg(test)]
+    pub(super) fn cached_render(&self) -> super::render_settings::RenderSettings {
+        self.render
+    }
+
+    pub(crate) fn refresh_render_widths(&mut self) {
+        self.render.widths = crate::list::columns::StoredWidths::from_settings(&self.data);
+    }
+
     /// The rail's placement from `places`, docked while the toolbar has pinned an Auto-hide rail.
-    fn rail_placement(&self) -> crate::rail::Mode {
+    pub(crate) fn rail_placement(&self) -> crate::rail::Mode {
         match Self::configured_rail(&self.data) {
             crate::rail::Mode::Overlay if self.rail_pinned => crate::rail::Mode::Docked,
             mode => mode,
@@ -233,18 +260,13 @@ fn binary_for(exe: Option<&Path>, manual: Option<&OsStr>) -> PathBuf {
 
 // Read through the existing schema owner; no alternate persistence or schema is introduced here.
 pub fn load_settings() -> Result<Settings, String> {
-    let output = Command::new(binary())
-        .arg("--ui-state")
-        .output()
-        .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
-    }
-    let data = flea::jsondoc::parse(&String::from_utf8_lossy(&output.stdout))?;
+    let store = flea::uistore::Store::user()?;
+    let (data, initial) = super::settings::initial::Initial::read(&store);
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default();
     let mut settings = Settings::from_json(data);
+    settings.initial = Some(initial);
     // Read once on the startup worker, never on a frame: the folders that open newest first.
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())

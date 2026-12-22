@@ -1198,6 +1198,7 @@ version = "0.6.0"
 dependencies = [
  "foldhash",
  "icu_properties",
+ "image",
  "libc",
  "memchr",
  "proptest",

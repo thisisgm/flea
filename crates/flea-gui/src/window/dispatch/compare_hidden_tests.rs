@@ -17,7 +17,7 @@ fn unheld_selection(shell: &Entity<Shell>, cx: &mut VisualTestContext, requests:
             rows: vec![file("notes-a.txt", "text-plain")],
         });
         assert!(pane.pane.held.row(0).is_none());
-        pane.selected = vec![0, far];
+        *pane.selected = vec![0, far];
         pane.pane.cursor = far;
         pane.pane.scroll_y = far as f32 * pane.pane.row_height();
     });

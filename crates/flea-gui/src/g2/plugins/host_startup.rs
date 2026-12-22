@@ -39,24 +39,33 @@ fn scan_startup(state: &Json, user_plugins_dir: Option<&Path>) -> (Vec<Plugin>, 
 
 impl Host {
     #[cfg(not(test))]
-    pub(super) fn startup(&mut self, cx: &mut Context<Self>) {
-        self.startup_with(cx, || {
-            let state = flea::uistore::Store::user().map_or(Json::Null, |store| store.read());
+    pub(super) fn startup(&mut self, state: Option<Json>, cx: &mut Context<Self>) {
+        let scan = cx.background_executor().spawn(async move {
+            let state = state.unwrap_or_else(|| {
+                flea::uistore::Store::user().map_or(Json::Null, |store| store.read())
+            });
             let dir = flea::userfile::config_home()
                 .ok()
                 .map(|home| home.join("flea/plugins"));
             scan_startup(&state, dir.as_deref())
         });
+        self.apply_startup(cx, scan);
     }
 
+    #[cfg(test)]
     pub(super) fn startup_with<F>(&mut self, cx: &mut Context<Self>, scan: F)
     where
         F: FnOnce() -> (Vec<Plugin>, bool) + Send + 'static,
     {
+        let scan = cx.background_executor().spawn(async move { scan() });
+        self.apply_startup(cx, scan);
+    }
+
+    fn apply_startup(&mut self, cx: &mut Context<Self>, scan: gpui::Task<(Vec<Plugin>, bool)>) {
         // Seed stock built-in providers without touching the filesystem on the GUI thread.
         self.plugins = builtin::plugins(&Json::Null).collect();
         cx.spawn(async move |this, cx| {
-            let (plugins, start_host) = cx.background_executor().spawn(async move { scan() }).await;
+            let (plugins, start_host) = scan.await;
             let _ = this.update(cx, |host, cx| {
                 if host.backend.is_none() && host.restart.is_current(0) {
                     host.plugins = plugins;

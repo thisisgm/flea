@@ -110,7 +110,9 @@ impl Shell {
                         cx,
                     )
                 });
-                host.preview_watch = Some(cx.observe(&entity, |_, _, cx| cx.notify()));
+                host.preview_watch = Some(cx.observe(&entity, move |shell, _, cx| {
+                    shell.notify_pane_motion(side, cx);
+                }));
                 host.preview = Some(entity);
             }
             let Some(entity) = host.preview.clone() else {

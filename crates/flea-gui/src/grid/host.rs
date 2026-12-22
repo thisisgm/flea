@@ -5,7 +5,6 @@ use super::{
     FocusSnapshot, GridView, Shown,
 };
 use crate::{backend::Failure, pane::Pane, window::pane::PaneHost};
-use flea::jsondoc::Json;
 use gpui::font;
 use std::{cell::RefCell, rc::Rc};
 
@@ -44,9 +43,9 @@ impl GridHost {
         self.next_view.is_none() && !self.view.landing_wait
     }
 
-    fn new(size: (f32, f32), data: &Json) -> Self {
+    fn new(size: (f32, f32), chosen: (ThumbSize, Density)) -> Self {
         let mut view = GridView::new(Metrics::board(), size);
-        (view.thumb, view.density) = Self::chosen(data);
+        (view.thumb, view.density) = chosen;
         Self {
             view,
             state: Rc::new(RefCell::new(GridState::new(font(
@@ -62,16 +61,6 @@ impl GridHost {
             decor: Rc::new(Plain),
             overlay: Overlay::default(),
         }
-    }
-
-    /// The thumbnail stop and row density the settings name, read on every frame so a change re-lays the Grid.
-    fn chosen(data: &Json) -> (ThumbSize, Density) {
-        let thumb = data.get("preview").and_then(|v| v.get("thumbSize"));
-        let density = data.get("density").and_then(Json::as_str);
-        (
-            ThumbSize::named(thumb.and_then(Json::as_str).unwrap_or("medium")),
-            Density::named(density.unwrap_or("compact")),
-        )
     }
 
     pub fn focus(pane: &Pane) -> FocusSnapshot {
@@ -209,10 +198,10 @@ impl PaneHost {
     fn grid_ready(
         &mut self,
         size: (f32, f32),
-        data: &Json,
+        chosen: (ThumbSize, Density),
         locale: &crate::window::locale::Snapshot,
     ) {
-        let grid = self.grid.get_or_insert_with(|| GridHost::new(size, data));
+        let grid = self.grid.get_or_insert_with(|| GridHost::new(size, chosen));
         if self.pane.state.kind != crate::pane::states::Kind::Ready {
             grid.state.borrow_mut().clear_frame();
         }
@@ -228,7 +217,7 @@ impl PaneHost {
         if grid.view.size != size {
             grid.view.reflow(shown, &focus, |view| view.size = size);
         }
-        let (thumb, density) = GridHost::chosen(data);
+        let (thumb, density) = chosen;
         if (grid.view.thumb, grid.view.density) != (thumb, density) {
             grid.view.reflow(shown, &focus, |view| {
                 (view.thumb, view.density) = (thumb, density);
@@ -264,11 +253,11 @@ impl PaneHost {
     pub(crate) fn settle_grid(
         &mut self,
         size: (f32, f32),
-        data: &Json,
+        chosen: (ThumbSize, Density),
         locale: &crate::window::locale::Snapshot,
     ) {
         self.prune_jump();
-        self.grid_ready(size, data, locale);
+        self.grid_ready(size, chosen, locale);
         let grid = self.grid.as_mut().expect("a Grid host");
         let filtered = self.filter.shown.clone();
         let shown = filtered

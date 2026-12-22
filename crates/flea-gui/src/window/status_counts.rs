@@ -5,13 +5,43 @@ use crate::{
     strips::status_host::{self, Listing},
     window::pane::PaneHost,
 };
-use gpui::App;
+use gpui::{App, SharedString};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
 
+#[derive(Default)]
+pub(super) struct FolderCache(RefCell<Option<(FolderKey, Snapshot)>>);
+
+struct FolderKey {
+    held: Weak<crate::list::pane::Held>,
+    selection: Rc<[usize]>,
+    sizes: u64,
+    kind: Kind,
+    filter: Option<flea::ui_logic_listing_filter::Counts>,
+    locale: u64,
+    side: Option<&'static str>,
+}
+
+impl PartialEq for FolderKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.held.ptr_eq(&other.held)
+            && Rc::ptr_eq(&self.selection, &other.selection)
+            && self.sizes == other.sizes
+            && self.kind == other.kind
+            && self.filter == other.filter
+            && self.locale == other.locale
+            && self.side == other.side
+    }
+}
+
+#[derive(Clone)]
 pub(super) struct Snapshot {
     pub kind: Kind,
     pub total: usize,
     pub selected: usize,
-    pub text: String,
+    pub text: SharedString,
 }
 
 pub(super) fn trash(shell: &Shell, cx: &App) -> Option<Snapshot> {
@@ -39,7 +69,8 @@ pub(super) fn trash(shell: &Shell, cx: &App) -> Option<Snapshot> {
             "",
             Some((selected, -1, String::new())),
             None,
-        ),
+        )
+        .into(),
     })
 }
 
@@ -53,16 +84,49 @@ pub(super) fn flash(shell: &Shell) -> Option<Snapshot> {
         kind: Kind::Ready,
         total: flash.drive_count(),
         selected: 0,
-        text: flash.drives_line(&shell.locale.catalog),
+        text: flash.drives_line(&shell.locale.catalog).into(),
     })
 }
 
-pub(super) fn folder(host: &PaneHost, shell: &Shell) -> Snapshot {
-    let catalog = &shell.locale.catalog;
-    let kind = host.pane.state.kind;
+impl FolderCache {
+    pub(super) fn folder(&self, host: &PaneHost, shell: &Shell) -> Snapshot {
+        let held = &host.pane.held;
+        let side = (shell.view == crate::window::startup::View::Dual
+            && shell
+                .panes
+                .iter()
+                .flatten()
+                .any(|pane| !pane.selected.is_empty()))
+        .then(|| side_key(shell.focus_side, shell.mirrored()));
+        let key = FolderKey {
+            held: Rc::downgrade(held),
+            selection: host.shared_selection(),
+            sizes: host.list.borrow().view.mark_revision(held.listing).1,
+            kind: host.pane.state.kind,
+            filter: host
+                .filter
+                .owner
+                .up()
+                .then(|| host.filter.owner.counts(held.listing))
+                .flatten(),
+            locale: shell.locale.revision,
+            side,
+        };
+        let mut saved = self.0.borrow_mut();
+        if let Some((_, snapshot)) = saved.as_ref().filter(|(previous, _)| *previous == key) {
+            return snapshot.clone();
+        }
+        let snapshot = folder(host, &key, &shell.locale.catalog);
+        *saved = Some((key, snapshot.clone()));
+        snapshot
+    }
+}
+
+fn folder(host: &PaneHost, key: &FolderKey, catalog: &flea::i18n::I18n) -> Snapshot {
+    let kind = key.kind;
     let held = &host.pane.held;
     let total = held.total;
-    let selected = host.selected.len();
+    let selected = key.selection.len();
     let bytes = if selected <= held.rows.len() {
         // A folder counts by its finished walk, as ui/js/Status.js selectionBytes reads DirSizes.
         let mut sizes = Vec::with_capacity(selected);
@@ -90,12 +154,8 @@ pub(super) fn folder(host: &PaneHost, shell: &Shell) -> Snapshot {
         Kind::Loading => Listing::Loading,
     };
     // HIG filter.png and grid-filter-matches.png: a standing filter's count, 1 of 10 shown, takes the left.
-    let filtered = host
+    let filtered = key
         .filter
-        .owner
-        .up()
-        .then(|| host.filter.owner.counts(held.listing))
-        .flatten()
         .map(|counts| crate::g2::listing_filter::present::status(&counts, catalog));
     let text = status_host::left(
         catalog,
@@ -108,19 +168,10 @@ pub(super) fn folder(host: &PaneHost, shell: &Shell) -> Snapshot {
         )),
         filtered.as_deref(),
     );
-    // Both panes can retain marks. Only the focused pane supplies this count.
-    let text = if shell.view == crate::window::startup::View::Dual
-        && shell
-            .panes
-            .iter()
-            .flatten()
-            .any(|pane| !pane.selected.is_empty())
-    {
-        let side = catalog.tr(side_key(shell.focus_side, shell.mirrored()));
-        format!("{side} · {text}")
-    } else {
-        text
-    };
+    let text = key.side.map_or_else(
+        || SharedString::from(text.as_str()),
+        |side| format!("{} \u{b7} {text}", catalog.tr(side)).into(),
+    );
     Snapshot {
         kind,
         total,

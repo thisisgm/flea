@@ -69,7 +69,7 @@ fn setup(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + u
     listing(cx, handle, 11, &["a/same.txt", "b/same.txt"]);
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![0, 1, 900];
+        *host.selected = vec![0, 1, 900];
         host.input.selection.changed(&host.selected);
         host.pane.cursor = 1;
         host.pane.scroll_to(17.);

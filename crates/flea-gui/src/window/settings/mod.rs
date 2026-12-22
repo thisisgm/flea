@@ -13,6 +13,7 @@ mod dual_view_tests;
 mod facts;
 #[cfg(test)]
 mod fix1_tests;
+pub(crate) mod initial;
 #[cfg(test)]
 pub(crate) mod ink_tests;
 #[cfg(test)]
@@ -88,6 +89,7 @@ pub(crate) struct Host {
     pub messages: Option<Entity<crate::g2::status_feedback::line::MessageLine>>,
     sheet_subscription: Option<Subscription>,
     worker: Option<store::Worker>,
+    landed: Option<store::Landed>,
     reader: Option<Task<()>>,
     pub(super) subscriptions: Vec<Subscription>,
     /// The open card's box, which the chrome and the rail paint their marks around.
@@ -158,12 +160,12 @@ impl Shell {
         if cx.has_global::<crate::state::constructor_fixture::NoSettingsWorker>() {
             return;
         }
-        let worker = match store::Worker::start() {
-            Ok(worker) => worker,
-            Err(_) => return,
+        let Some((worker, landed)) = initial::worker(self.launch.settings.initial.take()) else {
+            return;
         };
         let updates = worker.updates.clone();
         self.settings.worker = Some(worker);
+        self.settings.landed = Some(landed);
         self.settings.reader = Some(cx.spawn_in(window, async move |this, cx| {
             while let Ok(update) = updates.recv().await {
                 if cx
@@ -232,9 +234,12 @@ impl Shell {
         cx.notify();
     }
 
-    pub(crate) fn stop_settings(&mut self) {
-        self.settings.worker = None;
+    pub(crate) fn stop_settings(&mut self, until: std::time::Instant) {
         self.settings.reader = None;
+        self.settings.worker = None;
+        if let Some(landed) = self.settings.landed.take() {
+            landed.wait(until);
+        }
     }
 
     pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {

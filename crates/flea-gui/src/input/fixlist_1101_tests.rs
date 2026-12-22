@@ -97,7 +97,7 @@ fn palette(shell: &Shell, side: usize) -> Palette {
 
 fn mark(shell: &mut Shell, side: usize, rows: &[usize], cursor: usize) {
     let host = shell.panes[side].as_mut().unwrap();
-    host.selected = rows.to_vec();
+    *host.selected = rows.to_vec();
     host.input.selection.changed(&host.selected);
     host.pane.cursor = cursor;
 }

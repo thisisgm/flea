@@ -1,7 +1,7 @@
 //! Catmull-Rom reduction with image's own weights and summation order, streamed so no source-sized float copy exists.
 use std::sync::Mutex;
 
-#[path = "resize_simd.rs"]
+#[path = "preview_resize_simd.rs"]
 mod simd;
 
 use simd::Kernel;
@@ -73,23 +73,42 @@ fn taps(source: u32, target: u32) -> Axis {
 }
 
 /// Reduces `N`-channel rows to four-channel `target` rows, lane `c` written to byte `order[c]` of each pixel. One and three channel sources read as opaque grey or RGB; four channels pass through unchanged.
-pub(crate) fn reduce<const N: usize>(
+pub fn reduce<const N: usize>(
     source: &[u8],
     size: (u32, u32),
     target: (u32, u32),
     order: [usize; 4],
 ) -> Vec<u8> {
-    reduce_in::<N>(source, size, target, order, bands(size))
+    reduce_opaque(N, source, size, target, order)
 }
 
 /// Filters straight RGBA in premultiplied space and restores straight color before quantizing.
-pub(super) fn reduce_alpha(
+#[inline(never)]
+pub fn reduce_alpha(
     source: &[u8],
     size: (u32, u32),
     target: (u32, u32),
     order: [usize; 4],
 ) -> Vec<u8> {
     reduce_with_alpha::<4, true>(source, size, target, order, bands(size), Kernel::detect())
+}
+
+// Keep the monomorphic kernels in this crate's speed-optimized code generation unit.
+#[inline(never)]
+fn reduce_opaque(
+    channels: usize,
+    source: &[u8],
+    size: (u32, u32),
+    target: (u32, u32),
+    order: [usize; 4],
+) -> Vec<u8> {
+    let bands = bands(size);
+    match channels {
+        1 => reduce_in::<1>(source, size, target, order, bands),
+        3 => reduce_in::<3>(source, size, target, order, bands),
+        4 => reduce_in::<4>(source, size, target, order, bands),
+        _ => panic!("unsupported channel count: {channels}"),
+    }
 }
 
 fn bands(size: (u32, u32)) -> usize {
@@ -222,5 +241,5 @@ fn opaque_byte(alpha: Option<f32>, weights: &[f32]) -> u8 {
 }
 
 #[cfg(test)]
-#[path = "resize_tests.rs"]
+#[path = "preview_resize_tests.rs"]
 mod tests;

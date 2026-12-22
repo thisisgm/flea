@@ -16,7 +16,7 @@ impl Shell {
         }
         host.pane.cursor = captured.cursor;
         if captured.rows.len() > 1 {
-            host.selected = captured.rows.clone();
+            *host.selected = captured.rows.clone();
         } else if host.selected != captured.rows {
             host.selected.clear();
         }

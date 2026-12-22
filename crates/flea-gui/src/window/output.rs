@@ -37,6 +37,7 @@ const OFFICE: &[&str] = &[
 pub(crate) struct Join {
     pub(crate) view: Option<Entity<OutputView>>,
     pub(crate) owner: usize,
+    matched_thumbnails: thumbnails::Matches,
     /// Whether each pane's backend can convert, None until a formats reply says.
     pub(crate) convert: [Option<bool>; 2],
     /// Each pane's backend's archive formats, None until a formats reply says; Compress offers only these.

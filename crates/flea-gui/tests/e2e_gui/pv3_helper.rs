@@ -220,7 +220,15 @@ fn pv3_a_stop_after_the_end_draws_the_first_frame_again() {
             else {
                 return false;
             };
-            pictures.iter().any(|(at, _)| *at > stopped)
+            // mpv can redraw the last picture once more after it reports the stop, so listen until the rewound one lands.
+            let ended = seen.iter().position(|s| s == "ended").unwrap_or(sent);
+            let held = pictures.iter().rfind(|(at, _)| *at <= ended);
+            let (Some((_, first)), Some((_, held))) = (pictures.first(), held) else {
+                return false;
+            };
+            pictures.last().is_some_and(|(at, picture)| {
+                *at > stopped && distance(picture, first) < distance(picture, held)
+            })
         },
     );
     assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");

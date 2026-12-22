@@ -145,7 +145,9 @@ fn thumbnail_readers_follow_policy_and_the_current_row_identity(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn cut_list_and_columns_rows_paint_the_faded_copy(cx: &mut TestAppContext) {
+fn cut_list_and_columns_rows_paint_thumbnails_at_cut_opacity(cx: &mut TestAppContext) {
+    use crate::grid::element::pictures::opacity_probe;
+    opacity_probe::watch(true);
     for view in [View::List, View::Columns] {
         let (handle, mut lines) = open(cx, view, "{}");
         first_settle(cx, handle, &mut lines);
@@ -171,9 +173,13 @@ fn cut_list_and_columns_rows_paint_the_faded_copy(cx: &mut TestAppContext) {
             }
             drawn_picture(shell, view)
         };
-        // The row draws its picture filtered to the mark slot, so the faded copy is compared with that uncut drawing.
         step(cx, handle);
         let source = read(cx, handle, |shell| drawn_picture(shell, view));
+        let painted_at = |cx: &mut TestAppContext| {
+            let read = handle.update(cx, |_, window, _| opacity_probe::painted(window));
+            read.unwrap()
+        };
+        assert_eq!(painted_at(cx), [1.], "{view:?}: uncut");
         handle.update(cx, |shell, window, cx| {
             shell.receive(0, Backend::test_reply_line(r#"{"t":"clip","op":"changed","clip":"cut","paths":["/files/photo.png"],"token":"cut-row","skipped":0}"#), window, cx);
             shell.sync_clip_marks();
@@ -182,42 +188,41 @@ fn cut_list_and_columns_rows_paint_the_faded_copy(cx: &mut TestAppContext) {
         cx.run_until_parked();
         step(cx, handle);
         let cut = read(cx, handle, shown_picture);
-        assert!(
-            !std::sync::Arc::ptr_eq(&source, &cut),
-            "{view:?}: the actual row holds a faded image"
-        );
-        let level = if view == View::Columns {
-            crate::columns::paint::CUT
+        if view == View::List {
+            assert!(
+                std::sync::Arc::ptr_eq(&source, &cut),
+                "List reuses the unmodified image and dims it while painting"
+            );
+            assert_eq!(painted_at(cx), [crate::list::CUT_DIM], "List: row opacity");
         } else {
-            crate::list::CUT_DIM
-        };
-        let original = source.image.as_bytes(0).unwrap();
-        let faded = cut.image.as_bytes(0).unwrap();
-        assert!(original.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0));
-        for (before, after) in original
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(faded.as_chunks::<4>().0)
-        {
-            assert_eq!(
-                &before[..3],
-                &after[..3],
-                "{view:?}: unchanged colour channels"
-            );
-            assert_eq!(
-                after[3],
-                (f32::from(before[3]) * level).round() as u8,
-                "{view:?}: row alpha"
-            );
+            // The copy itself is faded here, so GPUI must not dim it a second time.
+            assert_eq!(painted_at(cx), [1.], "Columns: row opacity");
+            let original = source.image.as_bytes(0).unwrap();
+            let faded = cut.image.as_bytes(0).unwrap();
+            assert_eq!(original.len(), faded.len());
+            assert!(original.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0));
+            for (before, after) in original
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(faded.as_chunks::<4>().0)
+            {
+                assert_eq!(&before[..3], &after[..3], "Columns: colour channels");
+                assert_eq!(
+                    after[3],
+                    (f32::from(before[3]) * crate::columns::paint::CUT).round() as u8,
+                    "Columns: row alpha"
+                );
+            }
         }
         assert_eq!(read(cx, handle, |shell| painted(shell, view)), 1);
         step(cx, handle);
         assert!(
             std::sync::Arc::ptr_eq(&cut, &read(cx, handle, shown_picture)),
-            "{view:?}: still frames reuse the copy"
+            "{view:?}: still frames reuse the image"
         );
     }
+    opacity_probe::watch(false);
 }
 
 // The box a drawn row's thumbnail fills, from the drawn frame: Row.qml's mark slot centred in the row (List), or the track's 23 px slot (Columns).

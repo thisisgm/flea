@@ -137,7 +137,7 @@ impl Shell {
 }
 
 impl Shell {
-    pub(super) fn neighbour_sort(
+    pub(crate) fn neighbour_sort(
         &mut self,
         capture: &Captured,
         leaf: &str,

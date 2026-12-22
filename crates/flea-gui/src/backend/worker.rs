@@ -165,12 +165,14 @@ impl<'a> Worker<'a> {
         let initial = Pending::from_line(first_line);
         let result = self.pump(input, stdout, initial);
         // pump owns both pipes, so stdin closes before a forced kill and no reader outlives reap; after a stdin close the child is only reaped, never killed.
-        let released =
-            *self.closing.lock().unwrap_or_else(PoisonError::into_inner) == Closing::Stdin;
-        if result.is_err() && !released {
+        let closing = *self.closing.lock().unwrap_or_else(PoisonError::into_inner);
+        let released = closing == Closing::Stdin;
+        let aborted = closing == Closing::AbortStartup;
+        if aborted || result.is_err() && !released {
             let _ = child.kill();
         }
-        let waited = reap(child, released).map_err(|error| failure("window.backend_wait", error));
+        let waited =
+            reap(child, released || aborted).map_err(|error| failure("window.backend_wait", error));
         result?;
         waited?;
         Ok(())
@@ -200,6 +202,7 @@ impl<'a> Worker<'a> {
             let deadline = match closing {
                 Closing::Quit(deadline) => Some(deadline),
                 Closing::Open | Closing::Stdin => None,
+                Closing::AbortStartup => return Ok(()),
             };
             if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 return Err(failure("window.backend_timeout", ""));
@@ -225,7 +228,7 @@ impl<'a> Worker<'a> {
                         }
                         Some(chosen.unwrap_or_else(|| Pending::new(Control::Quit)))
                     }
-                    Closing::Stdin => {
+                    Closing::Stdin | Closing::AbortStartup => {
                         input = None;
                         None
                     }
@@ -239,7 +242,7 @@ impl<'a> Worker<'a> {
                 match closing {
                     Closing::Open => return Err(failure("window.backend_eof", "")),
                     // No deadline after a stdin close: run blocks in wait until the child leaves on its own.
-                    Closing::Stdin => return Ok(()),
+                    Closing::Stdin | Closing::AbortStartup => return Ok(()),
                     // The backend lets go of its output only once its shutdown is done, so the end is the drain.
                     Closing::Quit(_) => return Ok(()),
                 }

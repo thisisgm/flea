@@ -14,7 +14,7 @@ fn f2_check(view: View, side: usize, from: &str, to: &str, elapsed: bool) {
                         start: 0,
                         rows: bench::fixture("2k").into_iter().take(100).collect(),
                     });
-                    host.selected = vec![95];
+                    *host.selected = vec![95];
                     host.pane.cursor = 96;
                     host.input.selection.changed(&host.selected);
                 }

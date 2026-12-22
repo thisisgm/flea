@@ -292,7 +292,7 @@ fn u03_real_card_captures_keys_and_navigation_marks_reach_the_painter(cx: &mut T
     cx.run_until_parked();
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.panes[0].as_mut().unwrap().selected = vec![2, 4];
+            *shell.panes[0].as_mut().unwrap().selected = vec![2, 4];
             shell.after_navigation(0, "/files", window, cx);
             shell.open_overlay_copy_to(false, "/files", window, cx);
             key(shell, "down", window, cx);

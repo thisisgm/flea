@@ -31,6 +31,16 @@ impl Pane {
             .wanted(&self.held, first, self.visible_rows())
             .map(|request| (request.start, request.count))
     }
+    pub(crate) fn wanted_scroll_window(&mut self, moving: bool) -> Option<(usize, usize)> {
+        if self.swap.pending.is_some() {
+            return None;
+        }
+        let first = (self.scroll_y / self.row_height).floor() as usize;
+        self.requests
+            .wanted_scrolling(&self.held, first, self.visible_rows(), moving)
+            .map(|request| (request.start, request.count))
+    }
+
     fn max_scroll(&self) -> f32 {
         (self
             .scroll_extent

@@ -103,6 +103,29 @@ scale fixture a cold window's resident code went from 19.2 to 20.2 MiB on v0.4.3
 default unprivileged Intel PT buffer drops packets during a launch, so the recorder asks for 512 KiB a CPU and
 joins three launches.
 
+**New launch code needs new list lines (2026-12-21).** The GPUI window now starts its first listing before it
+opens the window (`crates/flea-gui/src/window/startup_work.rs`), reads `ui.json` in process and opens the Trash
+watch on its own thread. That code was on no list, so 731 launch functions, 538 KB, sat outside
+`.text.flea.startup`, and a cold Grid launch held 1.1 to 2.1 MiB more PSS than before the change, all of it
+file-backed pages of `flea-gui`. The lists now also carry what five traced launches ran on a machine without
+Intel PT, each new function placed after the one that ran before it, and lines that named nothing in the build
+are gone. With the refreshed lists the same Grid launch holds 2.6 MiB less PSS cold (60 interleaved pairs) and
+4.0 MiB less warm (16 pairs) than the build before the change, under software rendering. The next
+`tools/flea-startup-order record` on an Intel machine replaces both lists whole.
+
+**A cold Grid launch still applies its rows about 3 ms later (2026-12-22).** Over 60 pairs the paired median is
++3.3 ms, 95% interval +0.8 to +5.5, against +0.3 for a second build of the old code. The listing is ready about
+60 ms earlier, so the window thread sets the time. It runs for as long as before but waits longer while the
+renderer starts. The loss appears when `flea-gui` is evicted from the page cache and not when only `flea` is.
+
+**The early listing is adopted or reaped.** `StartupWork::start` sends `list` from the same settings and folder
+order the pane will use, with a first window sized from the shortest row. The pane adopts that backend only when
+its own request is the same listing and needs no more rows. Any difference drops the backend and the pane starts
+its own. The dropped backend's worker thread kills and reaps the child, so a slow spawn or exit never holds the
+window. A torn-off tab that carries a cursor or a sort order starts no early listing for its own pane, because
+the hand-off changes that listing. The rows are applied before the window answers its first configure, so
+the first frame the compositor gets already holds them, about 10 ms later than the empty frame it used to get.
+
 **Nothing the first frame does not show is built for it.** `ui/js/Keymap.js` builds its sheet in
 `sheetFor`, never in `setPreset`, which a launch runs twice and which spent about 10 ms of a 127 ms body
 build on tables no first frame reads. A menu hint is built per action at that action's first `hintFor`,

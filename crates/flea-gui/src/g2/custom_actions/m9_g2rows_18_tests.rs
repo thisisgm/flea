@@ -111,7 +111,7 @@ fn m9_g2rows_18_actions_match_and_capture_full_selection(cx: &mut TestAppContext
         let mut fixture = open(cx, SHOWN);
         let handle = fixture.handle;
         update(cx, handle, |shell, window, cx| {
-            shell.panes[0].as_mut().unwrap().selected = rows.clone();
+            *shell.panes[0].as_mut().unwrap().selected = rows.clone();
             shell.open_menu(0, Some(2), (10., 10.), window, cx);
         });
         let snapshot = next(&mut fixture, "snapshot");

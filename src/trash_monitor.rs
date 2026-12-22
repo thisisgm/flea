@@ -50,12 +50,19 @@ pub enum Next {
 }
 
 impl Stop {
+    pub fn new() -> io::Result<Self> {
+        Ok(Self(Arc::new(StopState {
+            event: fd::event()?,
+            stopped: AtomicBool::new(false),
+        })))
+    }
+
     pub fn wake(&self) {
         self.0.stopped.store(true, Ordering::Release);
         fd::signal(&self.0.event);
     }
 
-    fn is_stopped(&self) -> bool {
+    pub fn is_stopped(&self) -> bool {
         self.0.stopped.load(Ordering::Acquire)
     }
 }
@@ -69,17 +76,20 @@ pub struct Watch {
 
 impl Watch {
     /// Arm watches before reading the initial count so changes during startup are queued.
-    pub fn open(home: PathBuf, mut mounts: File) -> io::Result<(Self, Stop, u64)> {
-        let stop = Stop(Arc::new(StopState {
-            event: fd::event()?,
-            stopped: AtomicBool::new(false),
-        }));
-        let current = Self::scan(&home, &mut mounts, &|| false).map_err(|error| match error {
-            ScanError::Io(error) => error,
-            ScanError::Stopped => io::Error::from(io::ErrorKind::Interrupted),
-        })?;
+    #[cfg(test)]
+    pub fn open(home: PathBuf, mounts: File) -> io::Result<(Self, Stop, u64)> {
+        let stop = Stop::new()?;
+        let (watch, count) = Self::open_stoppable(home, mounts, stop.clone())?;
+        Ok((watch, stop, count))
+    }
+
+    pub fn open_stoppable(home: PathBuf, mut mounts: File, stop: Stop) -> io::Result<(Self, u64)> {
+        let current =
+            Self::scan(&home, &mut mounts, &|| stop.is_stopped()).map_err(|error| match error {
+                ScanError::Io(error) => error,
+                ScanError::Stopped => io::Error::from(io::ErrorKind::Interrupted),
+            })?;
         let count = current.count();
-        let wake = stop.clone();
         Ok((
             Self {
                 home,
@@ -87,7 +97,6 @@ impl Watch {
                 stop,
                 current,
             },
-            wake,
             count,
         ))
     }

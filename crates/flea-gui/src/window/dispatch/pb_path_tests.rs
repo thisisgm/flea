@@ -128,7 +128,7 @@ fn pb_path_own_trash_lands_on_the_first_deleted_rows_replacement(cx: &mut TestAp
     );
     set_cursor(&shell, cx, 2);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0, 2]
     });
     let before = lists(&shell, cx);
     cx.simulate_keystrokes("delete");
@@ -196,7 +196,7 @@ fn pb_path_delete_reply_after_navigation_does_not_clear_the_new_folders_marks(
     cx.simulate_keystrokes("enter");
     land(&shell, cx, "/files/alpha", vec![row("child", true)], 2);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![0]
+        *shell.panes[0].as_mut().unwrap().selected = vec![0]
     });
     let before = lists(&shell, cx);
     super::fileops_tests::reply(&shell, cx, r#"{"t":"trashed","ok":1,"failed":0}"#);

@@ -103,6 +103,8 @@ fn a_cut_row_draws_its_picture_faded_once_and_reuses_the_copy(cx: &mut TestAppCo
         image: std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
     });
     let pictures = crate::grid::element::pictures::faded_tests::attached(cx);
+    pictures.slotted(std::sync::Arc::clone(&picture), 64, 0.5);
+    cx.run_until_parked();
     let faded = pictures.slotted(std::sync::Arc::clone(&picture), 64, 0.5);
     assert_eq!(
         faded.image.as_bytes(0).unwrap(),
@@ -134,7 +136,7 @@ fn a_columns_cursor_row_draws_its_thumbnail_beside_the_preview(cx: &mut TestAppC
         .update(cx, |shell, _, cx| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 1;
-            host.selected = vec![1];
+            *host.selected = vec![1];
             cx.notify();
         })
         .unwrap();

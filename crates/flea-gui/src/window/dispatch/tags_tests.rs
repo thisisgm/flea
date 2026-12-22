@@ -159,7 +159,7 @@ fn pb_tag_selection_reads_offscreen_rows_and_clear_all(cx: &mut TestAppContext) 
         shell.update(cx, |shell, _| {
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 2;
-            host.selected = vec![2, 400];
+            *host.selected = vec![2, 400];
         })
     });
     cx.simulate_keystrokes("T");

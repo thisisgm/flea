@@ -37,7 +37,7 @@ fn marked_archive_named_directory(cx: &mut TestAppContext, offscreen: bool) {
     }));
     set_cursor(&shell, cx, 1);
     shell.update(cx, |shell, _| {
-        shell.panes[0].as_mut().unwrap().selected = vec![selected]
+        *shell.panes[0].as_mut().unwrap().selected = vec![selected]
     });
     // The real opener's directory status is the seam between file classification and navigation.
     answering(Some(IS_DIRECTORY), "");

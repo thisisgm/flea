@@ -47,7 +47,7 @@ fn abandoned_paths_hold_carry_and_rename_until_the_reply_drains(cx: &mut TestApp
                 mount_listing(shell, window, cx);
                 let host = shell.panes[0].as_mut().unwrap();
                 set_total(&mut host.pane, 20);
-                host.selected = vec![9];
+                *host.selected = vec![9];
                 invert(shell, 3, window, cx);
                 assert_eq!(paths_before_sort(&mut lines).len(), 1);
                 assert_eq!(
@@ -57,7 +57,7 @@ fn abandoned_paths_hold_carry_and_rename_until_the_reply_drains(cx: &mut TestApp
                 assert_eq!(sorts(&mut lines).len(), 1);
                 assert!(shell.carry_lift(window, cx));
                 assert!(!shell.carry_pending(0, window, cx));
-                shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+                *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
                 assert!(shell.rename_open(0, 0, window, cx));
                 assert_eq!(shell.rename.paths, None);
                 assert!(commands(&mut lines, "paths").is_empty());
@@ -100,7 +100,7 @@ fn reload_keeps_marks_when_it_supersedes_an_outstanding_size_paths(cx: &mut Test
             let total = count + 3;
             let outside = count + 1;
             set_total(&mut host.pane, total);
-            host.selected = vec![0, outside];
+            *host.selected = vec![0, outside];
             invert(shell, 3, window, cx);
             assert_eq!(paths_before_sort(&mut lines).len(), 1);
             assert_eq!(shell.step(0, Step::Reload, window, cx), Ok(true));
@@ -136,7 +136,7 @@ fn select_all_queries_only_its_off_window_cursor_and_locates_it_after_sort(
             let total = 100_000;
             set_total(&mut host.pane, total);
             host.pane.cursor = 500;
-            host.selected = (0..total).collect();
+            *host.selected = (0..total).collect();
             invert(shell, 3, window, cx);
             let paths = paths_before_sort(&mut lines);
             assert_eq!(paths.len(), 1);
@@ -189,7 +189,7 @@ fn off_window_invert_and_extend_replay_after_sorted_rows_land(cx: &mut TestAppCo
                 set_total(&mut host.pane, total);
                 let start = usize::from(action == "extendDown");
                 host.pane.cursor = start;
-                host.selected = vec![start];
+                *host.selected = vec![start];
                 invert(shell, 3, window, cx);
                 assert_eq!(sorts(&mut lines).len(), 1);
                 let chord = match action {
@@ -243,7 +243,7 @@ fn locate_merges_a_live_toggle_and_honors_escape(cx: &mut TestAppContext) {
                 let host = shell.panes[0].as_mut().unwrap();
                 let count = host.pane.first_count();
                 set_total(&mut host.pane, 1000);
-                host.selected = if action == "escape-empty" {
+                *host.selected = if action == "escape-empty" {
                     vec![400]
                 } else {
                     vec![0, 400]

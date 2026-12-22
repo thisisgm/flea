@@ -16,7 +16,7 @@ impl super::pane::PaneHost {
         let mut line = self.retry_line.borrow_mut();
         if line.as_ref().is_some_and(|line| {
             line.path != self.path
-                || line.selected != self.selected
+                || self.selected != line.selected
                 || line.cursor != self.pane.cursor
         }) {
             *line = None;

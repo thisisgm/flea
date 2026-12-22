@@ -219,7 +219,7 @@ impl Live for Pane<'_> {
         self.host.selected.clear();
     }
     fn select_only(&mut self, index: usize) {
-        self.host.selected = vec![index];
+        *self.host.selected = vec![index];
     }
     fn toggle(&mut self, index: usize) {
         if let Some(at) = self.host.selected.iter().position(|row| *row == index) {

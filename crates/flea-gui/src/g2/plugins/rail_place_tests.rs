@@ -257,7 +257,7 @@ fn plugin_runtime_place_operation_cards_route_copy_move_and_confirmed_delete(
             .iter()
             .position(|r| r.name == "lake.png")
             .unwrap();
-        p.selected = vec![p.pane.cursor];
+        *p.selected = vec![p.pane.cursor];
     });
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {

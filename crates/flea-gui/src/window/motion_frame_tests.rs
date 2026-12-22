@@ -123,7 +123,7 @@ fn smooth_cached_chrome_stays_idle_through_list_wheel_and_hover(cx: &mut TestApp
 
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
-            shell.panes[0].as_mut().unwrap().selected = vec![0];
+            *shell.panes[0].as_mut().unwrap().selected = vec![0];
             cx.notify();
         })
     });
@@ -198,7 +198,7 @@ fn smooth_motion_rebuilds_slots_when_footer_counts_change(cx: &mut TestAppContex
     let at = list_frame(&shell, cx).bounds.center();
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {
-            shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+            *shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
         });
     });
     wheel(cx, at);

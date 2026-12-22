@@ -1,12 +1,12 @@
 use flea_gui::{
     driver_notice::DriverNotice,
-    g2::device_rail::source::seed,
     ipc::server::Server,
     presentation,
     window::{
         self,
         locale::{Service, Snapshot},
         startup::{self, Arguments, Launch},
+        startup_work::StartupWork,
     },
 };
 use gpui::App;
@@ -55,9 +55,7 @@ fn startup_failed(locale: &Snapshot, key: &str, error: &str) -> ! {
 fn prepare_window(
     mut args: Arguments,
     unlock: Option<String>,
-) -> Result<(Launch, Server), (&'static str, String)> {
-    let started = std::time::Instant::now();
-    let devices = seed::start();
+) -> Result<(Launch, StartupWork, Server), (&'static str, String)> {
     let settings = startup::load_settings().map_err(|error| ("window.settings_failed", error))?;
     let cwd =
         std::env::current_dir().map_err(|error| ("window.settings_failed", error.to_string()))?;
@@ -71,8 +69,8 @@ fn prepare_window(
         .map_err(|error| ("ipc.start_failed", error.to_string()))?;
     let mut launch = Launch::resolve(settings, args, &home);
     launch.unlock = unlock;
-    seed::finish(devices, started);
-    Ok((launch, server))
+    let work = StartupWork::start(&launch);
+    Ok((launch, work, server))
 }
 
 fn main() {
@@ -85,6 +83,14 @@ fn main() {
     // Consume the one-window request so child processes do not inherit it.
     // SAFETY: Runs on the sole startup thread in main() before GPUI or any service spawns threads.
     unsafe { std::env::remove_var("FLEA_UNLOCK") };
+    let warm = std::env::var(flea::launch_child::WARM_PID)
+        .ok()
+        .and_then(|pid| pid.parse::<i32>().ok());
+    // SAFETY: The startup thread still owns the environment exclusively.
+    unsafe { std::env::remove_var(flea::launch_child::WARM_PID) };
+    if let Some(pid) = warm.filter(|pid| *pid > 0) {
+        std::thread::spawn(move || flea::launch_child::reap(pid));
+    }
     // A path argument that is not UTF-8 arrives as its exact text, see docs/architecture/exact-names.md.
     let words: Vec<String> = std::env::args_os()
         .skip(1)
@@ -148,7 +154,7 @@ fn main() {
             locale_failed(error);
         }
     };
-    let (launch, server) = match opened {
+    let (launch, work, server) = match opened {
         Ok(Ok(opened)) => opened,
         Ok(Err((key, error))) => {
             drop(presented);
@@ -159,6 +165,7 @@ fn main() {
     let (presentation_service, presentation) = match presented {
         Ok(prepared) => prepared.start(),
         Err(_) => {
+            drop(work);
             drop(server);
             std::process::exit(2);
         }
@@ -175,6 +182,7 @@ fn main() {
             window::glass_tag::start(presentation.theme.glass);
             let opening = window::open_following(
                 launch,
+                work,
                 locale,
                 events,
                 move |shell, window, cx| {

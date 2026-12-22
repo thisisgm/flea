@@ -304,7 +304,7 @@ fn page_forward_on_a_file_and_space_with_two_selected_open_the_cursor_file(
     // Focus.js: Space opens the cursor file whatever else is selected.
     shell.update(cx, |shell, _| {
         let host = shell.panes[0].as_mut().unwrap();
-        host.selected = vec![1, 2];
+        *host.selected = vec![1, 2];
         host.pane.cursor = 2;
     });
     press(cx, "space");

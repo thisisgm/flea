@@ -107,14 +107,12 @@ impl Shell {
                     frame.scroll = host.pane.scroll_y;
                 }
                 // Invalidate old geometry before an edge step can move the current viewport.
-                host.input
-                    .prepare(frame, &mut host.selected, &mut host.pane.cursor);
-                host.input.advance(now, &mut host.pane, &mut host.selected);
+                host.prepare_input(frame);
+                host.advance_input(now);
                 host.input
                     .step_motion(now, &mut host.pane, cx.reduce_motion());
                 frame.scroll = host.pane.scroll_y;
-                host.input
-                    .prepare(frame, &mut host.selected, &mut host.pane.cursor);
+                host.prepare_input(frame);
                 // Grid and Columns re-read a resting pointer through their own hover, never this list frame.
                 if matches!(view, View::List | View::Dual) && !blocked && !host.pane.busy() {
                     host.input.rehover(host.pane.scroll_y);

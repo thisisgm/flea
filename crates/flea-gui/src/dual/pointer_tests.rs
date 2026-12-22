@@ -117,7 +117,7 @@ fn pointer_controls(cx: &mut TestAppContext, strip: bool) {
                     assert_eq!(shell.focus_side, side);
                     for (index, (cursor, selected, held)) in before.iter().enumerate() {
                         let host = shell.panes[index].as_ref().unwrap();
-                        assert_eq!((host.pane.cursor, &host.selected), (*cursor, selected));
+                        assert_eq!((host.pane.cursor, &*host.selected), (*cursor, selected));
                         assert!(Rc::ptr_eq(&host.pane.held, held));
                     }
                     shell.key(

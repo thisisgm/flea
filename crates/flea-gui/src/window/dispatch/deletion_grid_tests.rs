@@ -65,7 +65,7 @@ fn deletion(
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
-            host.selected = if fresh || pointer {
+            *host.selected = if fresh || pointer {
                 Vec::new()
             } else {
                 vec![TARGET]

@@ -1,9 +1,6 @@
 //! Joins the retained List/header Elements to the live shell's input, settings and writer.
 use crate::{
-    list::{
-        columns::{Column, StoredWidths, Switched},
-        header, HeaderElement, Metrics, RowStates,
-    },
+    list::{columns::Column, header, HeaderElement, Metrics, RowStates},
     state::Shell,
     window::{navigate::Step, startup::View},
 };
@@ -41,9 +38,9 @@ impl Shell {
         {
             let mut list = host.list.borrow_mut();
             list.view.dual = self.view == View::Dual;
-            list.view.switched =
-                Switched::from_settings(&self.launch.settings.data).for_dual(list.view.dual);
-            list.view.stored = StoredWidths::from_settings(&self.launch.settings.data);
+            let render = self.launch.settings.render();
+            list.view.switched = render.columns.for_dual(list.view.dual);
+            list.view.stored = render.widths;
             list.view.order = host.nav.drawn_order();
             list.view.set_searching(host.pane.state.search);
             // A listing out keeps the handles, as Header.qml gates only on view, Dual and search.
@@ -369,6 +366,7 @@ impl Shell {
                 widths.push((name, value));
             }
         }
+        self.launch.settings.refresh_render_widths();
         let failure = self.locale.catalog.tr("navigation.save_failed");
         if let Some(host) = &self.panes[side] {
             host.nav.writer.borrow_mut().write(patch, failure);

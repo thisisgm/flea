@@ -156,12 +156,10 @@ impl Shell {
         side: usize,
         reply: Reply,
         cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(host) = self.panes[side].as_mut() else {
-            return false;
-        };
+    ) -> Option<bool> {
+        let host = self.panes[side].as_mut()?;
         if host.pane.busy() || host.stopped {
-            return false;
+            return None;
         }
         match reply {
             Reply::Filesystem { path, class } if path == host.path => {
@@ -170,6 +168,7 @@ impl Shell {
                     host.sizes.class = Some(answer);
                     host.sizes.key = None;
                     cx.notify();
+                    return Some(false);
                 }
             }
             Reply::Sized { listing, row, size }
@@ -177,9 +176,7 @@ impl Shell {
                     && host.sizes.path == host.path
                     && listing.is_none_or(|listing| listing == host.pane.held.listing) =>
             {
-                let Some(at) = host.sizes.waiting.iter().position(|asked| *asked == row) else {
-                    return false;
-                };
+                let at = host.sizes.waiting.iter().position(|asked| *asked == row)?;
                 host.sizes.waiting.swap_remove(at);
                 host.sizes.sizes.remember(row, size, CAP);
                 let mut list = host.list.borrow_mut();
@@ -187,11 +184,11 @@ impl Shell {
                 list.retain_folder_sizes(&host.sizes.sizes);
                 let finished = host.nav.order.key == "size" && host.sizes.waiting.is_empty();
                 host.sizes.size_order.owed |= finished;
-                return finished;
+                return Some(finished);
             }
             _ => {}
         }
-        false
+        None
     }
 }
 
