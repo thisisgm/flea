@@ -92,10 +92,11 @@ fn plugin_settings_audience_only_uses_the_saved_folder_even_with_a_stale_cache(
     let receive = format!("receive --json --dir {folder} --audience contacts");
     assert!(argv.lines().any(|line| line == receive));
     assert_eq!(fs::read_to_string(root.join("folder")).unwrap(), folder);
+    assert_reconciled(cx, reader, folder, true);
     pick(cx, reader, "off");
     wait_for_release(cx, reader, other);
     tick_watch(cx);
-    assert_page_and_chooser(cx, reader, false, folder);
+    assert_reconciled(cx, reader, folder, false);
     assert_eq!(cached_folder(cx, reader).as_deref(), Some(folder));
     clean_fixture(root);
 }
@@ -264,5 +265,35 @@ fn plugin_settings_reader_off_accepts_only_the_saved_part_of_a_stable_reply(
 
     assert_reconciled(cx, reader, folder, false);
     assert_eq!(count(&log, "status --json"), 2);
+    clean_fixture(root);
+}
+
+#[gpui::test]
+fn plugin_settings_owner_tick_reconciles_a_deferred_saved_folder(cx: &mut TestAppContext) {
+    let (root, windows) = fixture(cx, "owner-deferred-saved-folder");
+    let (owner, other) = (windows[0].0, windows[1].0);
+    let log = root.join("argv.log");
+    let old = root.join("old");
+    let new = root.join("new");
+    let folder = new.to_str().unwrap();
+    open_pane(cx, owner);
+    assert_reconciled(cx, owner, old.to_str().unwrap(), false);
+    pick(cx, owner, "everyone");
+    until(cx, || count(&log, "receive --json") == 1);
+    assert_reconciled(cx, owner, old.to_str().unwrap(), true);
+    fs::write(root.join("folder"), folder).unwrap();
+    owner
+        .update(cx, |shell, _, _| {
+            shell.menu.providers.airdrop.queries.reconcile_saved = true;
+        })
+        .unwrap();
+    tick_watch(cx);
+    wait_for(cx, owner, |air| {
+        !air.queries.reading && air.queries.configured_dir() == Some(folder)
+    });
+    pick(cx, owner, "off");
+    wait_for_release(cx, owner, other);
+    tick_watch(cx);
+    assert_reconciled(cx, owner, folder, false);
     clean_fixture(root);
 }
