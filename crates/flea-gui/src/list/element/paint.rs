@@ -195,19 +195,22 @@ impl ListElement {
                         if shown.state.drop_target {
                             continue;
                         }
-                        let recent = view.today.zip(self.held.row(shown.index)).is_some_and(
-                            |(today, facts)| {
-                                view.date_stamp(facts)
-                                    .is_some_and(|stamp| format::is_recent(stamp, today))
-                            },
-                        );
-                        let created_recent = view
+                        let (recent, created_recent) = view
                             .today
-                            .zip(self.held.row(shown.index))
-                            .is_some_and(|(today, facts)| {
-                                facts
-                                    .birth
-                                    .is_some_and(|stamp| format::is_recent(stamp, today))
+                            .and_then(|today| {
+                                self.held.row(shown.index).map(|facts| (today, facts))
+                            })
+                            .map_or((false, false), |(today, facts)| {
+                                (
+                                    layout.shown(Column::Date)
+                                        && view
+                                            .date_stamp(facts)
+                                            .is_some_and(|stamp| format::is_recent(stamp, today)),
+                                    layout.shown(Column::Created)
+                                        && facts
+                                            .birth
+                                            .is_some_and(|stamp| format::is_recent(stamp, today)),
+                                )
                             });
                         for (column, line) in [
                             (Column::Mode, &prepared.mode),

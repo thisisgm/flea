@@ -107,7 +107,7 @@ fn a_slow_vfat_pass_stays_serial_while_a_slow_local_pass_threads() {
 
 #[test]
 fn a_sorted_gio_listing_reads_cached_figures_with_no_stat() {
-    // Rows name files absent from the test dir, so any stat would answer zeroes.
+    // Rows name files absent from the test dir at first, so any stat would answer zeroes.
     let d = TestDir::new("gio-sort-cached");
     let text = "smb://h/share/b.txt\t30\t(regular)\ttime::modified=300\nsmb://h/share/a.txt\t10\t(regular)\ttime::modified=100\nsmb://h/share/c.txt\t20\t(regular)\ttime::modified=200\n";
     let build = || {
@@ -120,6 +120,9 @@ fn a_sorted_gio_listing_reads_cached_figures_with_no_stat() {
         stats.iter().map(|s| (s.size, s.mtime)).collect::<Vec<_>>(),
         [(30, 300), (10, 100), (20, 200)]
     );
+    // The store has no creation time, so a real file under a cached row's name is never asked for one.
+    d.file("b.txt", "x");
+    assert_eq!(stat_all_btime(d.path(), &build()).0, [None; 3]);
     for by in [
         crate::backend::sort::SortBy::Size,
         crate::backend::sort::SortBy::Mtime,

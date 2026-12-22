@@ -102,8 +102,9 @@ fn ordered_known(
         other => other,
     };
     if matches!(by, "extension" | "random") {
-        let (pass, sort) = super::paritysort::sort(l, base, by, desc, folders, hidden_last);
-        return Ok((pass, sort, Vec::new()));
+        // Both orders read names alone, so no metadata pass is reported.
+        let sort = super::paritysort::sort(l, by, desc, folders, hidden_last);
+        return Ok((0.0, sort, Vec::new()));
     }
     if !["name", "size", "mtime", "btime", "kind"].contains(&by) {
         return Err("no such sort key; send name, size, mtime, btime or kind");

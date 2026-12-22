@@ -249,9 +249,9 @@ fn u04_width_shrink_preserves_stored_widths_and_partial_rows_stay_below_header()
     handle.update(&mut cx, |shell, _, _| {
         let host = shell.panes[0].as_mut().unwrap();
         host.pane.scroll_y = 15.;
-        shell.launch.settings.data = flea::jsondoc::parse(r#"{"columns":["mode","size","date","kind"],"columnWidths":{"mode":480,"size":480,"date":480,"kind":480}}"#).unwrap();
+        shell.launch.settings.data = flea::jsondoc::parse(r#"{"columns":["mode","size","date","created","kind"],"columnWidths":{"mode":480,"size":480,"date":480,"created":480,"kind":480}}"#).unwrap();
     }).unwrap();
-    for width in [2600., 1100., 600., 2600.] {
+    for width in [3100., 1100., 600., 3100.] {
         cx.simulate_window_resize(handle.into(), size(px(width), px(700.)));
         frame(&mut cx, handle);
         handle
@@ -269,7 +269,7 @@ fn u04_width_shrink_preserves_stored_widths_and_partial_rows_stay_below_header()
                 );
                 for column in Column::ALL {
                     assert_eq!(list.view.stored.get(column), Some(480));
-                    if width == 2600. {
+                    if width == 3100. {
                         assert_eq!(list.drawn.layout.cell(column).unwrap().width, 480.);
                     } else if width == 1100. {
                         assert!(

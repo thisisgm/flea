@@ -73,7 +73,9 @@ pub const DEFAULTS: &str = r#"{
   "stateVersion": 4
 }"#;
 
-// The list row's optional columns in the order ui/js/Columns.js lays them out; name is never optional.
+// The optional columns 0.1.3's view.json could hide, in the order ui/js/Columns.js lays them out; name is never optional.
+// Only uistate::from_view_json reads this, and it shows every key the old file did not hide. "created" came later, so it
+// stays out: adding it would switch the Created column on for each migrated user. SCHEMA's "columns" rule accepts all six.
 pub const OPTIONAL_COLUMNS: [&str; 4] = ["mode", "size", "date", "kind"];
 
 // Omarchy's own textSizeStops, so an override can never land on a size the OEM panel could not produce.

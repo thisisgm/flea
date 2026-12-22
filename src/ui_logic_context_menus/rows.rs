@@ -321,11 +321,36 @@ pub fn code_icons_label(lang_marks: bool) -> &'static str {
 // The column header's rows; Name is never offered, a hidden column reads Show and a drawn one Hide.
 pub fn header_entries(hidden_cols: &[String], show_hidden: bool) -> Vec<Entry> {
     const COLUMNS: [(&str, &str, &str, &str); 5] = [
-        ("mode", "menu.header.show_mode", "menu.header.hide_mode", "lock"),
-        ("size", "menu.header.show_size", "menu.header.hide_size", "drive"),
-        ("date", "menu.header.show_date", "menu.header.hide_date", "download"),
-        ("created", "menu.header.show_created", "menu.header.hide_created", "clock"),
-        ("kind", "menu.header.show_kind", "menu.header.hide_kind", "type"),
+        (
+            "mode",
+            "menu.header.show_mode",
+            "menu.header.hide_mode",
+            "lock",
+        ),
+        (
+            "size",
+            "menu.header.show_size",
+            "menu.header.hide_size",
+            "drive",
+        ),
+        (
+            "date",
+            "menu.header.show_date",
+            "menu.header.hide_date",
+            "download",
+        ),
+        (
+            "created",
+            "menu.header.show_created",
+            "menu.header.hide_created",
+            "clock",
+        ),
+        (
+            "kind",
+            "menu.header.show_kind",
+            "menu.header.hide_kind",
+            "type",
+        ),
     ];
     let mut out: Vec<Entry> = COLUMNS
         .iter()

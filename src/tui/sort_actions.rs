@@ -32,7 +32,7 @@ pub fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
         m.sort = match m.sort.as_str() {
             "name" => "size",
             "size" => "date",
-            "date" => "kind",
+            "date" | "created" | "btime" => "kind",
             _ => "name",
         }
         .into();

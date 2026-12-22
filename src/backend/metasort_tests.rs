@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::birthtime::get;
 use crate::backend::dirsize::walk_all;
 use crate::backend::testdir::TestDir;
 use std::time::{Duration, SystemTime};
@@ -73,7 +74,7 @@ fn hidden_last_keeps_dotfiles_after_visible_for_stat_orders() {
         }
         l
     };
-    for by in [SortBy::Size, SortBy::Mtime] {
+    for by in [SortBy::Size, SortBy::Mtime, SortBy::Btime] {
         for desc in [false, true] {
             let mut l = pushed();
             sort_by_stat(&mut l, d.path(), by, desc, true);
@@ -127,6 +128,69 @@ fn mtime_orders_both_groups_by_time_directories_still_first_in_both_directions()
     );
     sort_by_stat(&mut l, d.path(), SortBy::Mtime, true, false);
     assert_eq!(names(&l), "1 11 3 2");
+}
+
+#[test]
+fn unavailable_birth_times_follow_yazi_option_order_and_never_use_mtime() {
+    let mut l = Listing::new();
+    l.push("z", false);
+    l.push("a", false);
+    let missing = Path::new("/missing");
+    sort_by_stat(&mut l, missing, SortBy::Btime, false, false);
+    assert_eq!(names(&l), "a z");
+    sort_by_stat(&mut l, missing, SortBy::Btime, true, false);
+    assert_eq!(names(&l), "z a");
+}
+
+#[test]
+fn birth_time_sort_keeps_unavailable_entries_on_the_explicit_side() {
+    let d = TestDir::new("tui17-birth-order");
+    d.file("z-present", "x");
+    let mut l = Listing::new();
+    l.push("z-present", false);
+    l.push("a-absent", false);
+    sort_by_stat(&mut l, d.path(), SortBy::Btime, false, false);
+    assert_eq!(names(&l), "a-absent z-present");
+    sort_by_stat(&mut l, d.path(), SortBy::Btime, true, false);
+    assert_eq!(names(&l), "z-present a-absent");
+}
+
+// Issue 535: the older file holds the newer mtime, so an order by mtime or by name answers the reverse.
+#[test]
+fn issue_535_birth_time_orders_two_real_files_against_their_mtimes() {
+    let d = TestDir::new("birth-real-pair");
+    let (older, newer) = ("z-older", "a-newer");
+    d.file(older, "x");
+    let Some(first) = get(&d.join(older)) else {
+        eprintln!("skipped: this filesystem reports no birth time");
+        return;
+    };
+    // File timestamps advance with the kernel tick, so the second file is made again until its birth is later.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        d.file(newer, "x");
+        if get(&d.join(newer)).expect("the first file reported a birth time") > first {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the file clock never advanced");
+        std::fs::remove_file(d.join(newer)).unwrap();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    stamp(&d.join(older), 2000);
+    stamp(&d.join(newer), 1000);
+    let mut l = Listing::new();
+    l.push(newer, false);
+    l.push(older, false);
+    sort_by_stat(&mut l, d.path(), SortBy::Btime, false, false);
+    assert_eq!(names(&l), "z-older a-newer");
+    sort_by_stat(&mut l, d.path(), SortBy::Btime, true, false);
+    assert_eq!(names(&l), "a-newer z-older");
+    sort_by_stat(&mut l, d.path(), SortBy::Mtime, false, false);
+    assert_eq!(
+        names(&l),
+        "a-newer z-older",
+        "the mtimes disagree with the births"
+    );
 }
 
 #[test]

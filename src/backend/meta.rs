@@ -1,4 +1,4 @@
-use crate::backend::listing::Listing;
+use crate::backend::listing::{GioMeta, Listing};
 use crate::backend::statx;
 use crate::oflags::O_DIRECTORY;
 use std::ffi::{c_char, CStr, CString};
@@ -304,35 +304,46 @@ fn stat_all_with(
     l: &Listing,
     stat: impl Fn(&str, &mut NameBuffer) -> Stat + Sync,
 ) -> (Vec<Stat>, f64) {
+    let cached = |g: &GioMeta| Stat {
+        size: g.size,
+        mtime: g.mtime,
+    };
+    read_all(l, Stat { size: 0, mtime: 0 }, cached, stat)
+}
+
+// One value per row in listing order: a gio row answers from `cached`, every other row from `read`.
+fn read_all<T: Clone + Send>(
+    l: &Listing,
+    empty: T,
+    cached: impl Fn(&GioMeta) -> T,
+    read: impl Fn(&str, &mut NameBuffer) -> T + Sync,
+) -> (Vec<T>, f64) {
     let t = Instant::now();
     let n = l.len();
     if !l.gio_meta.is_empty() {
         let mut buf = [0; NAME_BUF_BYTES];
-        let out: Vec<Stat> = (0..n)
+        let out: Vec<T> = (0..n)
             .map(|i| match l.gio_for(i) {
-                Some(g) => Stat {
-                    size: g.size,
-                    mtime: g.mtime,
-                },
-                None => stat(l.name(i), &mut buf),
+                Some(g) => cached(g),
+                None => read(l.name(i), &mut buf),
             })
             .collect();
         return (out, t.elapsed().as_secs_f64() * 1000.0);
     }
-    let mut out = vec![Stat { size: 0, mtime: 0 }; n];
+    let mut out = vec![empty; n];
     let workers = std::thread::available_parallelism()
         .map(|w| w.get())
         .unwrap_or(1);
     // Ceiling division, so every row lands in exactly one chunk; max(1) keeps chunks_mut off zero.
     let per_worker = n.div_ceil(workers).max(1);
-    let stat_ref = &stat;
+    let read_ref = &read;
     std::thread::scope(|s| {
         for (k, slots) in out.chunks_mut(per_worker).enumerate() {
             let first = k * per_worker;
             s.spawn(move || {
                 let mut buf = [0; NAME_BUF_BYTES];
                 for (j, slot) in slots.iter_mut().enumerate() {
-                    *slot = stat_ref(l.name(first + j), &mut buf);
+                    *slot = read_ref(l.name(first + j), &mut buf);
                 }
             });
         }
@@ -350,49 +361,23 @@ fn stat_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Stat {
     Stat { size, mtime }
 }
 
-// Parallel birth-time pass for btime sorts: never follows links, automounts, or fakes from ctime/mtime.
+// The birth-time pass for btime sorts: never follows links, automounts, or fakes from ctime/mtime.
 pub fn stat_all_btime(base: &Path, l: &Listing) -> (Vec<Option<(i64, u32)>>, f64) {
-    let t = Instant::now();
-    let n = l.len();
     let dir = StatDirectory::new(base);
-    let mut out = vec![None; n];
-    if !l.gio_meta.is_empty() {
-        let mut buf = [0; NAME_BUF_BYTES];
-        for (i, slot) in out.iter_mut().enumerate() {
-            if l.gio_for(i).is_none() {
-                *slot = stat_btime_one(&dir, l.name(i), &mut buf);
-            }
-        }
-        return (out, t.elapsed().as_secs_f64() * 1000.0);
-    }
-    let workers = std::thread::available_parallelism()
-        .map(|w| w.get())
-        .unwrap_or(1);
-    let per_worker = n.div_ceil(workers).max(1);
-    let dir_ref = &dir;
-    std::thread::scope(|s| {
-        for (k, slots) in out.chunks_mut(per_worker).enumerate() {
-            let first = k * per_worker;
-            s.spawn(move || {
-                let mut buf = [0; NAME_BUF_BYTES];
-                for (j, slot) in slots.iter_mut().enumerate() {
-                    *slot = stat_btime_one(dir_ref, l.name(first + j), &mut buf);
-                }
-            });
-        }
-    });
-    (out, t.elapsed().as_secs_f64() * 1000.0)
+    // The gio store carries no creation time, so a cached row stays unavailable without a stat.
+    read_all(
+        l,
+        None,
+        |_| None,
+        |name, buf| stat_btime_one(&dir, name, buf),
+    )
 }
 
+// The same sync mode as stat_one and the row's own `b`, so a network listing orders by the times it shows.
 fn stat_btime_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Option<(i64, u32)> {
     dir.with_entry(name, buf, |fd, name| {
-        statx::call(
-            fd,
-            name,
-            statx::AT_SYMLINK_NOFOLLOW | statx::AT_STATX_DONT_SYNC,
-            statx::STATX_BTIME,
-        )
-        .and_then(|out| super::birthtime::decode(&out.0))
+        statx::statx_at(fd, name, statx::STATX_BTIME)
+            .and_then(|out| super::birthtime::decode(&out.0))
     })
 }
 

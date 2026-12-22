@@ -7,8 +7,8 @@ use crate::{
 };
 use flea::protocol::{Reply, RowFacts};
 use gpui::{
-    point, px, size, AppContext, Bounds, GlyphRun, Modifiers, MouseButton, Pixels, TestAppContext,
-    VisualTestContext, WindowHandle,
+    point, px, size, AppContext, Bounds, GlyphRun, Hsla, Modifiers, MouseButton, Pixels,
+    TestAppContext, VisualTestContext, WindowHandle,
 };
 use std::cell::RefCell;
 
@@ -30,13 +30,15 @@ pub(crate) struct Painted {
     pub(crate) run: usize,
     pub(crate) mark: String,
     pub(crate) bounds: Bounds<Pixels>,
+    /// The ink a line was painted in; a mark records none.
+    pub(crate) ink: Option<Hsla>,
 }
 
 thread_local! {
     static PAINTED: RefCell<Option<Vec<Painted>>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn record_line(run: &GlyphRun, x: Pixels, baseline: Pixels) {
+pub(crate) fn record_line(run: &GlyphRun, x: Pixels, baseline: Pixels, ink: Hsla) {
     PAINTED.with_borrow_mut(|painted| {
         if let Some(painted) = painted {
             let line = run.line();
@@ -47,6 +49,7 @@ pub(crate) fn record_line(run: &GlyphRun, x: Pixels, baseline: Pixels) {
                     point(x, baseline - line.ascent),
                     size(line.width, line.ascent + line.descent),
                 ),
+                ink: Some(ink),
             });
         }
     });
@@ -59,12 +62,16 @@ pub(crate) fn record_mark(mark: &str, bounds: Bounds<Pixels>) {
                 run: 0,
                 mark: mark.into(),
                 bounds,
+                ink: None,
             });
         }
     });
 }
 
-pub(crate) fn frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> Vec<Painted> {
+pub(crate) fn frame<V: gpui::Render>(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<V>,
+) -> Vec<Painted> {
     PAINTED.with_borrow_mut(|painted| *painted = Some(Vec::new()));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();

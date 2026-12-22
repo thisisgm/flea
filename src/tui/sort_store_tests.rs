@@ -70,3 +70,17 @@ fn shared_created_sort_setting_renders_created_heading_in_tui() {
     assert_eq!((m.sort.as_str(), m.reverse), ("created", true));
     assert_eq!(crate::tui::layout::sort_label(&m), "Created ▾");
 }
+
+// The GUI steps Created to Kind; the TUI takes the same step from the order the GUI saved.
+#[test]
+fn cycling_from_a_shared_created_order_reaches_kind() {
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = listing(&mut w, "yazi");
+    for from in ["date", "created", "btime"] {
+        m.sort = from.into();
+        m.reverse = true;
+        actions::act(&mut m, "sortNext", &mut w).unwrap();
+        assert_eq!((m.sort.as_str(), m.reverse), ("kind", false), "{from}");
+    }
+    wire::finish(w, reader);
+}

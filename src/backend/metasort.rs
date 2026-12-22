@@ -1,4 +1,4 @@
-// The two orders the metadata pass makes possible, size and date; see AGENTS.md "Two-phase listing".
+// The three orders the metadata pass makes possible, size, date and birth time; see AGENTS.md "Two-phase listing".
 use crate::backend::dirsize::{
     sort_walk_known, walked_bytes, Known, SortSize, SortSizes, SORT_BUDGET_MS,
 };
