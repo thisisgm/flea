@@ -1,17 +1,22 @@
 // Settled folder sizes by path, trusted only while every folder each one counted stays watched and unchanged.
-use super::dirsize::{walk_display_armed, CachedSize, DirSize, Known};
+use super::dirsize::{stat, walk_display_with, CachedSize, DirSize, Known, Stop};
 use super::inotifyburst::each_event;
 use super::watch::{
     BUF, IN_CLOEXEC, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_DONT_FOLLOW, IN_MODIFY,
     IN_MOVED_FROM, IN_MOVED_TO, IN_MOVE_SELF, IN_ONLYDIR, IN_Q_OVERFLOW,
 };
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::{c_char, c_int, c_void, CString};
+#[cfg(test)]
+use std::ffi::CString;
+use std::ffi::{c_char, c_int, c_void, CStr};
+use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, MutexGuard, Weak,
+};
 use std::time::Instant;
 
 // A write, a truncate, an entry made, removed or renamed, or the folder itself moving: anything that moves a recursive size.
@@ -50,12 +55,13 @@ impl Inner {
     // The first change ends a folder's watch at once, so a busy tree costs one event and not a stream.
     fn changed(&mut self, wd: c_int) {
         if let Some(folder) = self.folders.get_mut(&wd)
-            && !folder.changed {
-                folder.changed = true;
-                if self.fd >= 0 {
-                    unsafe { inotify_rm_watch(self.fd, wd) };
-                }
+            && !folder.changed
+        {
+            folder.changed = true;
+            if self.fd >= 0 {
+                unsafe { inotify_rm_watch(self.fd, wd) };
             }
+        }
     }
 
     // An overflow or a dead descriptor has lost events, so every held folder counts as changed.
@@ -71,7 +77,7 @@ impl Inner {
 #[derive(Clone)]
 pub struct TreeWatch(Arc<Mutex<Inner>>);
 
-fn lock(inner: &Mutex<Inner>) -> MutexGuard<'_, Inner> {
+fn lock<T>(inner: &Mutex<T>) -> MutexGuard<'_, T> {
     inner
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -95,7 +101,18 @@ impl TreeWatch {
     }
 
     // The walk calls this before it reads `dir`, so any change after that read fires.
+    #[cfg(test)]
     pub fn arm(&self, pins: &mut Pins, dir: &Path) {
+        if !pins.whole {
+            return;
+        }
+        match CString::new(dir.as_os_str().as_encoded_bytes()) {
+            Ok(path) => self.arm_cstr(pins, &path),
+            Err(_) => pins.whole = false,
+        }
+    }
+
+    fn arm_cstr(&self, pins: &mut Pins, dir: &CStr) {
         if !pins.whole {
             return;
         }
@@ -103,11 +120,10 @@ impl TreeWatch {
         if inner.fd == UNOPENED {
             inner.fd = open(&self.0);
         }
-        let wd = match CString::new(dir.as_os_str().as_encoded_bytes()) {
-            Ok(path) if inner.fd >= 0 && inner.folders.len() < CAP => unsafe {
-                inotify_add_watch(inner.fd, path.as_ptr(), MASK)
-            },
-            _ => -1,
+        let wd = if inner.fd >= 0 && inner.folders.len() < CAP {
+            unsafe { inotify_add_watch(inner.fd, dir.as_ptr(), MASK) }
+        } else {
+            -1
         };
         let folder = (wd >= 0).then(|| {
             inner.folders.entry(wd).or_insert(Folder {
@@ -129,30 +145,42 @@ impl TreeWatch {
 pub fn walk_watched(
     path: &Path,
     deadline: Instant,
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
     watch: &TreeWatch,
 ) -> (DirSize, Pins) {
-    let pins = RefCell::new(watch.pins());
+    let pins = Mutex::new(watch.pins());
     if cancelled() {
         return (
             DirSize {
                 bytes: 0,
                 partial: true,
             },
-            pins.into_inner(),
+            watch.pins(),
         );
     }
-    let arm = |_: &Path, held: &Path| {
-        let mut pins = pins.borrow_mut();
-        // The walk has checked this inode before arming it, so no earlier name probe can trigger an automount.
-        if pins.root.is_none() {
-            pins.root = identity(held);
+    let whole = AtomicBool::new(true);
+    let pin = |dir: &File, (dev, ino, _): stat::Identity| {
+        if !whole.load(Ordering::Relaxed) {
+            return;
         }
-        watch.arm(&mut pins, held);
+        let mut pins = lock(&pins);
+        // The root is pinned by the traversal before it dispatches any child.
+        if pins.root.is_none() {
+            pins.root = Some((dev, ino));
+        }
+        let mut buf = [0; 32];
+        watch.arm_cstr(&mut pins, stat::held(dir, true, &mut buf));
+        whole.store(pins.whole, Ordering::Relaxed);
     };
     let stop = || cancelled() || Instant::now() >= deadline;
-    let (size, linked) = walk_display_armed(path, &stop, &super::iomount::mount_body(), Some(&arm));
-    let mut pins = pins.into_inner();
+    let (size, linked) = walk_display_with(
+        path,
+        Stop::Shared(&stop),
+        &super::iomount::mount_body(),
+        None,
+        Some(&pin),
+    );
+    let mut pins = pins.into_inner().unwrap_or_else(|p| p.into_inner());
     // A write fires only the folder of the name it went through, so a file named outside the tree keeps nothing; see "Deliberate corners".
     if linked {
         pins.whole = false;
@@ -262,10 +290,27 @@ pub struct Settled {
 }
 
 impl Settled {
+    pub fn is_empty(&self) -> bool {
+        self.sizes.is_empty()
+    }
+
     // A size answers only while its pins are fresh and the path still names the folder it walked.
     pub fn get(&mut self, path: &Path) -> Option<u64> {
+        self.get_matching(path, |root| identity(path) == Some(root))
+    }
+
+    // The initial row's stat already names the inode being sent to the client.
+    pub fn get_listed(&mut self, path: &Path, identity: (u64, u64)) -> Option<u64> {
+        self.get_matching(path, |root| root == identity)
+    }
+
+    fn get_matching(
+        &mut self,
+        path: &Path,
+        matches: impl FnOnce((u64, u64)) -> bool,
+    ) -> Option<u64> {
         let (bytes, pins) = self.sizes.get(path)?;
-        if pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root)) {
+        if pins.fresh() && pins.root.is_some_and(matches) {
             return Some(*bytes);
         }
         self.sizes.remove(path);

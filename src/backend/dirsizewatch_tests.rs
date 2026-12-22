@@ -107,7 +107,7 @@ impl Rig {
     }
 
     // A tab's list landing on `base`, which holds the one folder `name`, naming the other tabs' folders.
-    fn list(&mut self, base: &Path, name: &str, keep: &[&Path]) {
+    fn list(&mut self, base: &Path, name: &str, keep: &[&Path]) -> Option<u64> {
         self.st
             .settled
             .keep(keep.iter().map(|path| path.to_path_buf()).collect());
@@ -137,6 +137,14 @@ impl Rig {
             done,
             false,
         );
+        let wire = std::str::from_utf8(&out).unwrap();
+        let rows = crate::jsondoc::parse(wire.lines().nth(1).unwrap()).unwrap();
+        let pair = rows.get("z")?.as_array()?.first()?.as_array()?;
+        assert_eq!(pair[0], crate::jsondoc::Json::Num("0".into()));
+        let crate::jsondoc::Json::Num(bytes) = &pair[1] else {
+            panic!("invalid inline size")
+        };
+        Some(bytes.parse().unwrap())
     }
 
     // The client's dirsize for row 0, answered at once from a cache or by the worker: its bytes and whether it walked.
@@ -175,7 +183,7 @@ fn a_tab_switch_back_re_walks_nothing_and_a_deep_write_is_counted() {
     let other = d.dir("other");
     std::fs::create_dir(other.join("folder")).unwrap();
     let mut rig = Rig::new(&d);
-    rig.list(&fx, "heavy", &[]);
+    assert_eq!(rig.list(&fx, "heavy", &[]), None);
     let (bytes, walked) = rig.size();
     assert!(walked, "the first ask walks");
     let opens = Opens::watch(&heavy);
@@ -185,7 +193,14 @@ fn a_tab_switch_back_re_walks_nothing_and_a_deep_write_is_counted() {
         (&other, "folder", &fx),
         (&fx, "heavy", &other),
     ] {
-        rig.list(base, name, &[keep]);
+        let inline = rig.list(base, name, &[keep]);
+        if base == &fx {
+            assert_eq!(
+                inline,
+                Some(bytes),
+                "the first rows contain the watched size"
+            );
+        }
         let (_, walked) = rig.size();
         assert_eq!(
             walked,
@@ -225,7 +240,7 @@ fn a_tab_switch_back_re_walks_nothing_and_a_deep_write_is_counted() {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
-    rig.list(&fx, "heavy", &[&other]);
+    assert_eq!(rig.list(&fx, "heavy", &[&other]), None);
     assert_eq!(
         rig.size(),
         (bytes + 5, true),

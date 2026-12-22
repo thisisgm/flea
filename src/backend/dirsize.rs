@@ -2,6 +2,7 @@ use crate::backend::extclass::refuses_folder_sizes;
 use crate::backend::listing::Listing;
 use crate::backend::meta::Stat;
 use std::collections::HashMap;
+use std::fs::File;
 #[cfg(test)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -92,13 +93,14 @@ fn walk_unknown(
             continue;
         }
         if !known.is_empty()
-            && let Some(&cached) = known.get(&listing.path(base, row)) {
-                *slot = Some(SortSize {
-                    size: cached.size(),
-                    cached: Some(cached),
-                });
-                continue;
-            }
+            && let Some(&cached) = known.get(&listing.path(base, row))
+        {
+            *slot = Some(SortSize {
+                size: cached.size(),
+                cached: Some(cached),
+            });
+            continue;
+        }
         work.push(row);
     }
     let next = AtomicUsize::new(0);
@@ -208,15 +210,26 @@ pub fn walk_cancellable(path: &Path, deadline: Instant, cancelled: &impl Fn() ->
 
 // A row can itself be a remote mount under a local pane; the walk's device boundary cannot protect its starting folder.
 fn walk_display(path: &Path, stop: &dyn Fn() -> bool, mounts: &str) -> DirSize {
-    walk_display_armed(path, stop, mounts, None).0
+    walk_display_with(path, Stop::Local(stop), mounts, None, None).0
 }
 
 // `arm` hears each folder before its read, never on a netfs::inotify_blind tree; the flag says a counted file may have a name outside it.
+#[cfg(test)]
 pub(super) fn walk_display_armed(
     path: &Path,
     stop: &dyn Fn() -> bool,
     mounts: &str,
     arm: Arm<'_>,
+) -> (DirSize, bool) {
+    walk_display_with(path, Stop::Local(stop), mounts, arm, None)
+}
+
+pub(super) fn walk_display_with(
+    path: &Path,
+    stop: Stop<'_>,
+    mounts: &str,
+    arm: Arm<'_>,
+    pin: PinFolder<'_>,
 ) -> (DirSize, bool) {
     let by_path = super::mountinfo::mount_type_in(path, mounts);
     // NO_AUTOMOUNT protects only the basename, so refuse a known autofs ancestor before probing below it.
@@ -262,7 +275,15 @@ pub(super) fn walk_display_armed(
         .iter()
         .flatten()
         .any(|kind| super::netfs::inotify_blind(kind));
-    let tally = traversal::walk_from(path, stop, None, None, arm.filter(|_| !blind), entry, false);
+    let options = traversal::Options {
+        stop,
+        dev_of: None,
+        progress: None,
+        arm: arm.filter(|_| !blind),
+        pin: pin.filter(|_| !blind),
+        sync: false,
+    };
+    let tally = traversal::walk_from(path, options, entry);
     (
         DirSize {
             bytes: tally.bytes,
@@ -275,8 +296,12 @@ pub(super) fn walk_display_armed(
 // Issue F1e: a copy's walk answers to the copy and not to a clock. The listing needs a floor inside
 // two seconds; the transfer needs the whole total, however long the tree takes, or it draws no
 // estimate at all, so the stop it is given is its own cancel rather than a deadline.
-pub fn walk_while(path: &Path, stop: &dyn Fn() -> bool) -> DirSize {
-    walk_while_with(path, stop, None)
+pub fn walk_while(path: &Path, stop: &(dyn Fn() -> bool + Sync)) -> DirSize {
+    let tally = walk_counted(path, stop, None);
+    DirSize {
+        bytes: tally.bytes,
+        partial: tally.partial,
+    }
 }
 
 // What a walk has counted so far: bytes include the start's own entry, items are the entries below it.
@@ -299,15 +324,40 @@ pub struct Progress<'a> {
 // The properties card counts a folder's contents with the same walk, answering to its own stop and progress.
 pub fn walk_counted<'a>(
     path: &Path,
-    stop: &'a dyn Fn() -> bool,
+    stop: &'a (dyn Fn() -> bool + Sync),
     progress: Option<Progress<'a>>,
 ) -> Tally {
-    walk_core(path, stop, None, progress)
+    let options = traversal::Options {
+        stop: Stop::Shared(stop),
+        dev_of: None,
+        progress,
+        arm: None,
+        pin: None,
+        sync: true,
+    };
+    traversal::walk_from(path, options, stat::probe(path, true))
 }
 
 // One lookup override for tests; None takes the entry's own device, so production pays no indirection.
 pub(super) type DevLookup<'a> = Option<&'a dyn Fn(&Path) -> Option<u64>>;
 pub(super) type Arm<'a> = Option<&'a dyn Fn(&Path, &Path)>;
+
+type PinFolder<'a> = Option<&'a (dyn Fn(&File, stat::Identity) + Sync)>;
+
+#[derive(Clone, Copy)]
+pub(super) enum Stop<'a> {
+    Local(&'a dyn Fn() -> bool),
+    Shared(&'a (dyn Fn() -> bool + Sync)),
+}
+
+impl Stop<'_> {
+    fn requested(self) -> bool {
+        match self {
+            Self::Local(stop) => stop(),
+            Self::Shared(stop) => stop(),
+        }
+    }
+}
 
 #[path = "dirsizestat.rs"]
 pub(super) mod stat;
@@ -318,6 +368,7 @@ mod traversal;
 use traversal::same_device;
 pub(super) use traversal::walk_core;
 
+#[cfg(test)]
 fn walk_while_with(path: &Path, stop: &dyn Fn() -> bool, dev_of: DevLookup<'_>) -> DirSize {
     let tally = walk_core(path, stop, dev_of, None);
     DirSize {

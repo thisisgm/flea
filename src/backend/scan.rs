@@ -7,7 +7,7 @@ use std::time::Instant;
 #[path = "dot_hidden.rs"]
 pub(crate) mod dot_hidden;
 #[path = "scan_raw.rs"]
-mod raw;
+pub(super) mod raw;
 use raw::scan_raw;
 pub(crate) use raw::{S_IFMT, S_IFREG};
 

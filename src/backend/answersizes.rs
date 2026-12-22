@@ -149,25 +149,26 @@ pub fn learn(st: &mut State, row: usize, size: DirSize) {
 // Sample input: ({"t":"rows",...,"gen":3}, {0: Unpinned(40), 2: WorkerFloor(9)}, 0..3) answers {"t":"rows",...,"gen":3,"z":[[0,40]]}.
 pub fn with_sizes(
     mut line: String,
-    dirsizes: &std::collections::HashMap<usize, super::dirsize::CachedSize>,
+    dirsizes: &HashMap<usize, super::dirsize::CachedSize, impl std::hash::BuildHasher>,
     rows: Range<usize>,
 ) -> String {
-    let mut pairs: Vec<(usize, u64)> = dirsizes
-        .iter()
-        .filter_map(|(&row, &answer)| {
-            let size = answer.size();
-            (rows.contains(&row) && !size.partial).then_some((row, size.bytes))
-        })
-        .collect();
-    if pairs.is_empty() || !line.ends_with('}') {
+    use std::fmt::Write as _;
+
+    if dirsizes.is_empty() || !line.ends_with('}') {
         return line;
     }
-    pairs.sort_unstable();
-    let z: Vec<String> = pairs
-        .iter()
-        .map(|(row, bytes)| format!("[{},{}]", row, bytes))
-        .collect();
-    line.insert_str(line.len() - 1, &format!(",\"z\":[{}]", z.join(",")));
+    let mut sizes = rows.filter_map(|row| {
+        let size = dirsizes.get(&row)?.size();
+        (!size.partial).then_some((row, size.bytes))
+    });
+    if let Some((row, bytes)) = sizes.next() {
+        line.pop();
+        let _ = write!(line, ",\"z\":[[{row},{bytes}]");
+        for (row, bytes) in sizes {
+            let _ = write!(line, ",[{row},{bytes}]");
+        }
+        line.push_str("]}");
+    }
     line
 }
 
