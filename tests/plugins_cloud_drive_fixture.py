@@ -4,6 +4,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
+
+# Serializes fixture executable writes against fork/exec across worker threads so no forked child inherits a writable fd (ETXTBSY).
+_EXEC_LOCK = threading.Lock()
 
 if __package__:
     from .plugins_examples import fixture
@@ -166,22 +170,35 @@ def settings(**values):
 
 def exchange(folder, requests, *, expected_files=None, **data):
     with fixture() as root:
-        plugin = shutil.copytree(PLUGINS / folder, root / "installed")
-        (root / "python3").symlink_to(sys.executable)
-        stub = root / "rclone"
-        stub.write_text(STUB)
-        stub.chmod(0o755)
+        with _EXEC_LOCK:
+            plugin = shutil.copytree(PLUGINS / folder, root / "installed")
+            (root / "python3").symlink_to(sys.executable)
+            stub = root / "rclone"
+            stub.write_text(STUB)
+            stub.chmod(0o755)
         (root / "state").write_text(json.dumps(data))
         for request in requests:
             if request.get("destinationLocal"):
                 request["dest"] = str(root)
-        result = subprocess.run(
-            [plugin / "bin/run"], cwd=root, env={"PATH": str(root), "LC_ALL": "C"},
-            input="".join(json.dumps(request) + "\n" for request in requests),
-            text=True, capture_output=True, check=True, timeout=25,
-        )
-        if result.stderr:
-            raise AssertionError(result.stderr)
+        payload = "".join(json.dumps(request) + "\n" for request in requests)
+        with _EXEC_LOCK:
+            process = subprocess.Popen(
+                [plugin / "bin/run"], cwd=root, env={"PATH": str(root), "LC_ALL": "C"},
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True,
+            )
+        try:
+            stdout, stderr = process.communicate(payload, timeout=25)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+        if process.returncode != 0:
+            raise subprocess.CalledProcessError(
+                process.returncode, [plugin / "bin/run"], stdout, stderr
+            )
+        if stderr:
+            raise AssertionError(stderr)
         if expected_files is not None:
             actual = json.loads((root / "state").read_text())["files"]
             if actual != expected_files:
@@ -197,5 +214,5 @@ def exchange(folder, requests, *, expected_files=None, **data):
                     raise AssertionError("Missing download")
         log = root / "calls"
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-        replies = [json.loads(line) for line in result.stdout.splitlines()]
+        replies = [json.loads(line) for line in stdout.splitlines()]
         return replies, calls
