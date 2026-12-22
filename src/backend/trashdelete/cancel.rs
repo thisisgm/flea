@@ -12,9 +12,9 @@ pub(super) fn remove_tree_cancellable(
     if !matches(tree, quarantine, OsStr::new("payload"), cancel)? {
         return Err(refused);
     }
-    let mut offset = tree.end();
+    let (mut reader, mut offset) = (tree.reader(), tree.end());
     let mut deleted_any = false;
-    while let Some(bytes) = tree
+    while let Some(bytes) = reader
         .previous(&mut offset)
         .changed("Trash review unreadable")?
     {

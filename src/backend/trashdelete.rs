@@ -3,6 +3,8 @@ mod cancel;
 mod claims;
 pub use claims::{restore_many, RESTORE_BATCH_ITEMS};
 mod file_claim;
+mod held;
+use held::{identity_at, remove_at};
 mod node;
 mod parents;
 mod path;
@@ -17,7 +19,7 @@ use recovery::Recovery;
 pub use recovery::{recover, recovery_root, FolderSyncs, RecoveryReport};
 
 use crate::backend::trashmanifest::{
-    Cancellation, Manifest, Op, Outcome, Records, Refusal, Refuse,
+    Batch, Cancellation, Manifest, Op, Outcome, Records, Refusal, Refuse,
 };
 use crate::json::{escape, field_str, field_usize};
 use crate::oflags::O_NOFOLLOW;
@@ -101,19 +103,15 @@ impl Identity {
         })
     }
     fn of(meta: &Metadata) -> Self {
-        let value = Self {
+        Self {
             dev: meta.dev(),
             ino: meta.ino(),
             size: meta.len(),
             mtime: meta.mtime(),
             nanos: meta.mtime_nsec(),
             mode: meta.mode(),
-        };
-        #[cfg(test)]
-        let value = claim_tests::alias_inode(value);
-        #[cfg(test)]
-        let value = directory_tests::alias_inode(value);
-        value
+        }
+        .read()
     }
     fn matches_survivor(&self, current: &Self) -> bool {
         if self.mode & 0o170000 == 0o040000 {
@@ -148,19 +146,21 @@ fn matches(
 ) -> Result<bool, Refusal> {
     #[cfg(test)]
     MATCH_WALKS.with(|walks| walks.set(walks.get() + 1));
-    let mut offset = tree.start();
-    while let Some(bytes) = tree.next(&mut offset).changed("Trash review unreadable")? {
+    let (mut reader, mut offset) = (tree.reader(), tree.start());
+    while let Some(bytes) = reader
+        .next(&mut offset)
+        .changed("Trash review unreadable")?
+    {
         cancel.check().map_err(Refusal::cancelled)?;
         let node = Node::decode(&bytes)?;
         let Ok((parent, name)) = parent_at(base, root, &node.relative) else {
             return Ok(false);
         };
-        let path = fd_path(&parent, &name);
-        if identity(&path).ok().as_ref() != Some(&node.identity) {
+        if identity_at(&parent, &name).ok().as_ref() != Some(&node.identity) {
             return Ok(false);
         }
         if node.directory() {
-            let directory = open_dir(&path)?;
+            let directory = open_dir(&fd_path(&parent, &name))?;
             let mut children = 0;
             for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
                 .changed("Could not read a Trash folder")?
@@ -169,7 +169,9 @@ fn matches(
                 entry.changed("Could not read a Trash folder entry")?;
                 children += 1;
             }
-            if children != node.children || identity(&path).ok().as_ref() != Some(&node.identity) {
+            if children != node.children
+                || identity_at(&parent, &name).ok().as_ref() != Some(&node.identity)
+            {
                 return Ok(false);
             }
         }
@@ -293,24 +295,23 @@ fn snapshot_tree(
         "Could not write the Trash review",
     )?;
     let start = manifest.len();
-    let mut cursor = 0;
+    let (mut reviewed, mut queued) = (Batch::default(), Batch::default());
+    let (mut waiting, mut cursor) = (queue.records().reader(), 0);
     let mut bytes = 0u64;
     let mut nodes = 0usize;
-    while let Some(record) = stored(
-        queue.records().next(&mut cursor),
-        "Could not read the Trash review",
-    )? {
+    while let Some(record) = stored(waiting.next(&mut cursor), "Could not read the Trash review")? {
         cancel.check().map_err(Refusal::said)?;
         let mut node = Node::decode(&record)?;
         let (parent, entry_name) = parent_at(&files, name, &node.relative)?;
-        let path = fd_path(&parent, &entry_name);
-        if identity(&path).changed("Trash item unreadable while reviewing")? != node.identity {
+        if identity_at(&parent, &entry_name).changed("Trash item unreadable while reviewing")?
+            != node.identity
+        {
             return Err(Refusal::changed(
                 "Trash changed while reviewing its contents.",
             ));
         }
         if node.directory() {
-            let directory = open_dir(&path)?;
+            let directory = open_dir(&fd_path(&parent, &entry_name))?;
             check_directory_identity(&directory, &node.identity)?;
             for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
                 .changed("Could not read a Trash folder")?
@@ -321,16 +322,19 @@ fn snapshot_tree(
                     .file_name();
                 let child = Node {
                     relative: node.relative.join(&child_name),
-                    identity: identity(&fd_path(&directory, &child_name))
+                    identity: identity_at(&directory, &child_name)
                         .changed("Trash item unreadable while reviewing")?,
                     children: 0,
                 };
                 stored(
-                    queue.append(&child.encode()),
+                    queued.push(&mut queue, child.encode()),
                     "Could not write the Trash review",
                 )?;
                 node.children += 1;
             }
+            // The walk may reach these next, so the queue holds every child before the folder is done.
+            stored(queued.flush(&mut queue), "Could not write the Trash review")?;
+            waiting.grow(&queue);
             check_directory_identity(&directory, &node.identity)?;
         } else {
             bytes = bytes
@@ -338,13 +342,14 @@ fn snapshot_tree(
                 .changed("Trash byte total exceeds the supported range.")?;
         }
         stored(
-            manifest.append(&node.encode()),
+            reviewed.push(manifest, node.encode()),
             "Could not write the Trash review",
         )?;
         nodes = nodes
             .checked_add(1)
             .changed("Trash file total exceeds the supported range.")?;
     }
+    stored(reviewed.flush(manifest), "Could not write the Trash review")?;
     let tree = stored(
         manifest.range(start, manifest.len()),
         "Could not read the Trash review",
