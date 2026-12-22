@@ -29,6 +29,7 @@ fn of_stat(stat: &libc::stat) -> Identity {
 pub(super) fn identity_at(directory: &File, name: &OsStr) -> std::io::Result<Identity> {
     let entry = CString::new(name.as_bytes())?;
     let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: directory keeps its descriptor open and entry its NUL-terminated name for the call, and stat is the struct stat fstatat fills.
     let result = if unsafe {
         libc::fstatat(
             directory.as_raw_fd(),
@@ -38,6 +39,7 @@ pub(super) fn identity_at(directory: &File, name: &OsStr) -> std::io::Result<Ide
         )
     } == 0
     {
+        // SAFETY: fstatat returned 0, so it filled stat.
         Ok(of_stat(unsafe { stat.assume_init_ref() }))
     } else {
         Err(std::io::Error::last_os_error())
@@ -52,6 +54,7 @@ pub(super) fn identity_at(directory: &File, name: &OsStr) -> std::io::Result<Ide
 pub(super) fn remove_at(directory: &File, name: &OsStr, folder: bool) -> std::io::Result<()> {
     let entry = CString::new(name.as_bytes())?;
     let flags = if folder { libc::AT_REMOVEDIR } else { 0 };
+    // SAFETY: directory keeps its descriptor open and entry its NUL-terminated name for the call; unlinkat keeps neither.
     if unsafe { libc::unlinkat(directory.as_raw_fd(), entry.as_ptr(), flags) } == 0 {
         Ok(())
     } else {
