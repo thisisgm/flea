@@ -42,7 +42,7 @@ pub struct Restore {
     pub fetched: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct History {
     pub back: Vec<Entry>,
     pub forward: Vec<Entry>,
@@ -65,7 +65,7 @@ impl History {
     }
 
     // Back and Forward trade entries, so stack order cannot tell a folder's latest visit; each new one marks the rest.
-    pub(super) fn leave(&mut self, folder: &str) {
+    pub(crate) fn leave(&mut self, folder: &str) {
         for entry in self.back.iter_mut().chain(&mut self.forward) {
             entry.stale |= trim_slash(&entry.path) == trim_slash(folder);
         }

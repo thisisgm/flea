@@ -12,6 +12,8 @@ use crate::{
 use flea::protocol::{Reply, RowFacts};
 use gpui::{px, size, Entity, TestAppContext, VisualTestContext};
 
+#[path = "return_swap_tests.rs"]
+mod dual_swap;
 #[path = "return_order_tests.rs"]
 mod order;
 #[path = "return_view_tests.rs"]

@@ -1,5 +1,5 @@
 //! Retry requests for a stalled listing or failed transfer.
-use super::{Command, Navigator, Refusal};
+use super::{history::Restore, Command, Navigator, Refusal};
 use crate::pane::{swap::Options, Kind, Pane};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,14 +19,27 @@ impl Navigator {
         } else {
             pane.place().to_owned()
         };
+        // A stalled reload asked again is still the visit it began from; any other place waited on has none.
+        let visit = self.visit.take().filter(|_| pane.busy());
+        // A Back, Forward or Up still out keeps the row it owes; where the lost request looked for that row is asked anew.
+        let restore = self.restore.take().filter(|owed| owed.entry.path == waited);
+        let restore = restore.map(|owed| Restore {
+            locate: None,
+            total: 0,
+            fetched: false,
+            ..owed
+        });
+        let climbs = self.climb.as_ref().is_some_and(|climb| climb.is_out(pane));
         let now = pane.now();
         pane.swap.end(now, "retried");
         pane.state.kind = Kind::Loading;
-        // A place whose rows never landed retries its navigation, so its first rows are no change.
-        if pane.listed.as_deref() != Some(waited.as_str()) {
-            return self.open_without_history(pane, &waited, Options::default(), None, true);
+        // A place whose rows never landed retries its navigation, so its first rows are no change; a return owes its row there, not the last one shown.
+        if restore.is_some() || climbs || pane.listed.as_deref() != Some(waited.as_str()) {
+            return self.open_without_history(pane, &waited, Options::default(), restore, true);
         }
-        self.reload(pane, selected)
+        let asked = self.reload(pane, selected)?;
+        self.visit = visit;
+        Ok(asked)
     }
 
     // transferdone's retryPaths; an empty list or a later transfer drops what an earlier one owed.
