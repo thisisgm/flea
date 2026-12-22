@@ -26,7 +26,7 @@ pkgrel-check sandbox capability-ownership gio-auth gvfs ops empty-trash fatcopy 
 locale protocol viewerorder-backend portal archive archive-threat unzip-progress thumbs thumbs-exec
 trashthumb-backend uistate media filemanager1 markdown-figures acceptance-matrix mtp-scan
 fs-matrix-smoke touchpad-tool hyprdispatch pointer-glide-proof menu-backend-hunt figure-package
-remote-start shelf-add-queue trash-locations shelf-mark html-preview
+remote-start shelf-add-queue trash-locations shelf-mark grid-tag-scroll html-preview
 g1-12 g2-mn1 g2-pl3 g2-sr1 g2-pv2-md g2-pv2-web g2-pv2-office
 raw-corpus gpui-spinner gui-ipc gpui-theme-gate tui-cwd tui-battery tui-detail tui-owner-stall
 rename-lag field-write-guard field-prefetch-park tui-wake field-entrant-sweep field-tui-frame

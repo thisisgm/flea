@@ -1,11 +1,11 @@
-//! Mounted regression for the solid tag squares decoded from accepted rows.
+//! Mounted regression for the solid tag dots decoded from accepted rows.
 use crate::{backend::Backend, palette::Theme, state::tests::shell_with};
 use flea::protocol::{parse_reply, Reply as BackendReply};
 use gpui::{AppContext, TestAppContext};
 use std::rc::Rc;
 
 #[gpui::test]
-fn pb_tags_list_and_grid_paint_solid_squares_from_wire_rows(cx: &mut TestAppContext) {
+fn pb_tags_list_and_grid_paint_solid_dots_from_wire_rows(cx: &mut TestAppContext) {
     let (backend, _read) = Backend::test_channel();
     let handle = cx.add_window(|window, cx| super::root::Root {
         shell: cx.new(|cx| {
@@ -39,23 +39,24 @@ fn pb_tags_list_and_grid_paint_solid_squares_from_wire_rows(cx: &mut TestAppCont
                 window.draw(cx).clear(cx);
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
-                let squares: Vec<_> = quads
+                let dots: Vec<_> = quads
                     .iter()
                     .filter(|quad| {
-                        (quad.bounds.size.width.as_f32() - 14. * scale).abs() < 0.1
-                            && (quad.bounds.size.height.as_f32() - 14. * scale).abs() < 0.1
+                        (quad.bounds.size.width.as_f32() - 8. * scale).abs() < 0.1
+                            && (quad.bounds.size.height.as_f32() - 8. * scale).abs() < 0.1
                     })
                     .collect();
                 assert_eq!(
-                    squares.len(),
+                    dots.len(),
                     2,
-                    "{view:?} must paint two 14px tag squares on {colors:?}"
+                    "{view:?} must paint two 8px tag dots on {colors:?}"
                 );
-                for (quad, ink) in squares
+                for (quad, ink) in dots
                     .iter()
                     .zip([theme.tag_listing_inks[0], theme.tag_listing_inks[4]])
                 {
                     assert_eq!(quad.background.as_solid(), Some(ink));
+                    assert_eq!(quad.corner_radii.top_left.as_f32(), 4. * scale);
                     assert_eq!(ink.a, 1., "tag ink must stay opaque");
                 }
             })

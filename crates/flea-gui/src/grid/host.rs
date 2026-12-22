@@ -5,6 +5,7 @@ use super::{
     FocusSnapshot, GridView, Shown,
 };
 use crate::{backend::Failure, pane::Pane, window::pane::PaneHost};
+use flea::ui_logic_rail_places::tags::DOT_SIZE;
 use gpui::font;
 use std::{cell::RefCell, rc::Rc};
 
@@ -244,6 +245,11 @@ impl PaneHost {
         if grid.view.metrics != metrics {
             grid.view
                 .reflow(shown, &focus, |view| view.metrics = metrics);
+        }
+        // A staged switch keeps the drawn frame, so its tiles hold the height they were drawn at.
+        let tag_mark = if list.view.tags_shown { DOT_SIZE } else { 0. };
+        if grid.next_view.is_none() && grid.view.tag_mark != tag_mark {
+            grid.set_tag_mark(shown, tag_mark);
         }
         drop(list);
         self.restore_grid_anchor();

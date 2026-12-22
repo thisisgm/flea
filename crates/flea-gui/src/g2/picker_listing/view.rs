@@ -205,6 +205,9 @@ impl ListingView {
     // Scrolls the least distance that keeps the cursor row inside the last drawn box.
     pub fn reveal(&mut self) {
         if self.surface.mode == "grid" {
+            // The rows that brought this cursor may be the first tagged ones, so the tiles take their height first.
+            self.surface.grid.scroll = self.scroll_y;
+            self.settle_tags();
             let view = self.grid_view();
             let total = self
                 .shown

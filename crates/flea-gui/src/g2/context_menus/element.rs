@@ -138,10 +138,9 @@ fn paint_lead(
                 .and_then(|at| ink.tags.get(usize::from(at)))
                 .copied()
                 .unwrap_or(ink.label);
-            window.paint_quad(fill(
-                slot(at, metrics.of(TAG), metrics.of(TAG), metrics),
-                color,
-            ));
+            let side = metrics.of(TAG);
+            window
+                .paint_quad(fill(slot(at, side, side, metrics), color).corner_radii(px(side / 2.)));
         }
         Lead::Plugin(own) => paint_mark(
             format!("flea-menu-plugin:{:016x}", own.fingerprint).into(),

@@ -20,6 +20,18 @@ function cellHeightFor(thumbPixels, gap, captionHeight, padY) {
     return Math.max(1, thumbPixels + gap + captionHeight + 2 * padY)
 }
 
+// Turns a grid's tagged flag, which sizes its tiles, and keeps the top tile row and its offset in place.
+// Qt moves originY as the rows above change height, so the row is read before the turn and put back once the new tiles have laid out.
+// Sample input: a view 13410 px down 134 px tiles that turn 138 px moves to 13810, its hundred rows above the top 4 px taller each.
+function setTagged(view, tagged) {
+    var was = view.cellHeight, top = view.contentY - view.originY
+    view.tagged = tagged
+    if (view.cellHeight === was)
+        return
+    view.forceLayout()
+    view.contentY = view.originY + top + Math.max(0, Math.floor(top / was)) * (view.cellHeight - was)
+}
+
 // Tile rows the view keeps built beyond its edge, the one number ui/GridArea.qml's cacheBuffer and a landing's ask both count.
 var cacheRows = 2
 

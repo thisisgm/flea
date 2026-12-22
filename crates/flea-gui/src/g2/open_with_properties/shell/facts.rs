@@ -43,13 +43,14 @@ impl Draw<'_> {
                 Fact::Tags { tags: tagged, .. } => {
                     let mut value = line(BOARD_BODY).text_color(t.fg);
                     for (at, tag) in tagged.iter().enumerate() {
-                        // A known tag leads with its solid 14 px square in the theme's surface ink; another name is plain text.
+                        // A known tag leads with its solid 14 px round mark in the theme's surface ink; another name is plain text.
                         let gap = if at + 1 < tagged.len() { TAG_GAP } else { 0. };
                         if let Some(ink) = t.tag_ink(tag) {
                             value = value.child(
                                 div()
                                     .debug_selector(move || format!("op3-tag-square-{at}"))
                                     .size(self.px(tags::SWATCH_SIZE))
+                                    .rounded_full()
                                     .flex_none()
                                     .mr(self.px(TAG_LEAD))
                                     .bg(ink),

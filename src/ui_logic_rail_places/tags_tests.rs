@@ -249,30 +249,86 @@ fn stamp_latches_the_tag_slot_per_folder() {
 }
 
 #[test]
-fn swatch_geometry_is_the_boards() {
+fn mark_geometry_is_pinned() {
     assert_eq!(
         (
             SWATCH_SIZE,
-            SWATCH_GAP,
             FALLBACK_BORDER,
             PAIR_SWATCH_SIZE,
             DIGIT_TEXT,
             ROW_SLOT
         ),
-        (14.0, 3.0, 2.0, 10.0, 10.0, 97.0)
+        (14.0, 2.0, 10.0, 10.0, 97.0)
+    );
+    assert_eq!((DOT_SIZE, DOT_GAP, TILE_DOT_TOP), (8.0, 4.0, 6.0));
+    assert_eq!(
+        dots_that_fit(7, ROW_SLOT),
+        7,
+        "the 97 px row slot holds a dot for every tag"
     );
     assert_eq!(
-        swatches_that_fit(7, ROW_SLOT),
-        5,
-        "the 97 px row slot holds five whole swatches, no counter"
-    );
-    assert_eq!(
-        swatches_that_fit(3, ROW_SLOT),
+        dots_that_fit(7, 40.0),
         3,
-        "notes.txt's three tags all draw"
+        "a narrow room draws whole dots only"
     );
-    assert_eq!(swatches_that_fit(2, 88.0), 2);
-    assert_eq!(swatches_that_fit(3, 0.0), 0);
+    assert_eq!(dots_that_fit(3, 0.0), 0);
+    assert_eq!([0, 1, 2, 7].map(dots_width), [0.0, 8.0, 20.0, 80.0]);
+}
+
+#[test]
+fn tile_marks_keep_their_gap_and_never_pass_the_foot_of_their_plate() {
+    assert_eq!(
+        tile_mark_top(20.0, DOT_SIZE),
+        TILE_DOT_TOP,
+        "a Normal tile has the whole gap"
+    );
+    assert_eq!(
+        tile_mark_top(13.0, DOT_SIZE),
+        3.0,
+        "a short plate takes the gap, never the foot"
+    );
+    for mark in [DOT_SIZE, SWATCH_SIZE] {
+        for room in 0..40 {
+            let room = room as f32;
+            assert!(tile_mark_top(room, mark) + mark + TILE_MARK_FOOT <= room, "{room}");
+        }
+    }
+}
+
+#[test]
+fn a_tagged_folder_adds_only_the_room_its_marks_lack() {
+    // The plate under two caption lines at Tight, Compact, Normal and Comfortable, text size 14.
+    let line = 12.0 * 15.0 / 11.0;
+    let added = |mark| [6.0, 13.0, 20.0, 27.0].map(|room| tile_mark_reserve(room, line, mark));
+    assert_eq!(added(DOT_SIZE), [11.0, 4.0, 0.0, 0.0]);
+    assert_eq!(added(SWATCH_SIZE), [17.0, 10.0, 3.0, 0.0]);
+}
+
+#[test]
+fn the_script_draws_the_same_marks() {
+    let script = include_str!("../../ui/js/Tags.js");
+    for (name, value) in [
+        ("SWATCH_SIZE", SWATCH_SIZE),
+        ("PAIR_SWATCH_SIZE", PAIR_SWATCH_SIZE),
+        ("DOT_SIZE", DOT_SIZE),
+        ("DOT_GAP", DOT_GAP),
+        ("TILE_DOT_TOP", TILE_DOT_TOP),
+        ("TILE_MARK_GAP", TILE_MARK_GAP),
+        ("TILE_MARK_FOOT", TILE_MARK_FOOT),
+        ("TILE_TALL_LEAD", TILE_TALL_LEAD),
+    ] {
+        let line = format!("var {name} = {value}");
+        assert!(script.lines().any(|found| found == line), "{line}");
+    }
+    for line in [
+        "return Math.min(TILE_DOT_TOP, room - mark - TILE_MARK_FOOT)",
+        "return Math.max(0, TILE_MARK_GAP + mark + TILE_MARK_FOOT + Math.ceil(TILE_TALL_LEAD * captionLine) - room)",
+    ] {
+        assert!(
+            script.lines().any(|found| found.trim() == line),
+            "the tile maths left the script: {line}"
+        );
+    }
 }
 
 #[test]

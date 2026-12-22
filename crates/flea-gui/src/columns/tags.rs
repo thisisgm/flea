@@ -1,8 +1,8 @@
-//! ColumnRow's reserved slot and the solid swatches that hug the painted name.
+//! ColumnRow's reserved slot and the solid dots that hug the painted name.
 use super::{Clip, Theme, GAP};
 use flea::{
     protocol::RowFacts,
-    ui_logic_rail_places::tags::{ROW_SLOT, SWATCH_SIZE},
+    ui_logic_rail_places::tags::{DOT_SIZE, ROW_SLOT},
 };
 use gpui::{point, px, Pixels, Point, Window};
 
@@ -14,7 +14,7 @@ pub(super) fn reserved_cells(shown: bool, advance: f32) -> usize {
     }
 }
 
-/// The swatches centre on `mid`, the row's left edge at its centre line.
+/// The dots centre on `mid`, the row's left edge at its centre line.
 pub(super) fn paint(
     facts: &RowFacts,
     mid: Point<Pixels>,
@@ -33,7 +33,7 @@ pub(super) fn paint(
     };
     crate::row::tags::paint(
         names,
-        point(mid.x + px(start), mid.y - px(SWATCH_SIZE / 2.)),
+        point(mid.x + px(start), mid.y - px(DOT_SIZE / 2.)),
         (right - start).min(ROW_SLOT),
         &theme.tag_listing_inks,
         theme.foreground,

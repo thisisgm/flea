@@ -41,6 +41,15 @@ impl GridHost {
         self.motion.halt();
     }
 
+    /// The tag room moves the scroll with the tiles, so a stroke or its tail runs on from there.
+    pub(super) fn set_tag_mark(&mut self, shown: Shown, tag_mark: f32) {
+        let wrote = self.motion.wrote == Some(self.view.scroll);
+        self.view.set_tag_mark(shown, tag_mark);
+        if wrote {
+            self.motion.wrote = Some(self.view.scroll);
+        }
+    }
+
     fn axis(&self, shown: Shown) -> Axis {
         let layout = self.view.layout(shown);
         Axis {

@@ -5,7 +5,6 @@ use crate::g2::plugins::custom_icons;
 use crate::grid::{
     captions,
     geometry::{Rect, CACHE_ROWS},
-    layout::Layout,
     tile::{self, Shaping},
     Shown,
 };
@@ -41,14 +40,8 @@ impl GridElement {
             .as_deref()
             .map_or(Shown::All(self.held.total), Shown::Only);
         let view = &self.view;
-        let layout = Layout::new(
-            view.metrics,
-            (f32::from(bounds.size.width), f32::from(bounds.size.height)),
-            view.thumb,
-            view.density,
-            shown.total(),
-            view.rename_extra,
-        );
+        let size = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+        let layout = view.layout_in(size, shown.total());
         let scroll = layout.clamp(view.scroll);
         let caption_size = px(layout.metrics.body_small);
         let advance = state.advance(caption_size, window);
@@ -92,7 +85,7 @@ impl GridElement {
                 }
                 None => tiles.kept(listing),
             };
-            // Swatches hang under the caption, so a tagged tile keeps the board's pitch and its swatches stay in the cell.
+            // Dots hang under the caption, so a tagged tile keeps the board's pitch and leaves them that room.
             let tagged = row.is_some_and(|row| row.tags.is_some());
             let line = tile.as_ref().filter(|_| !tagged).map_or(line, |tile| {
                 let frame = layout.frame(cell);

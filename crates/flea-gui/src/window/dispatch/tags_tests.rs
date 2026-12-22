@@ -252,7 +252,7 @@ fn pb_tag_rows_feed_the_live_rail(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn pb_tag_columns_paint_solid_swatches_after_the_name(cx: &mut TestAppContext) {
+fn pb_tag_columns_paint_solid_dots_after_the_name(cx: &mut TestAppContext) {
     let (shell, cx) = open_root_with(cx, r#""keys":"default","view":"columns""#, None);
     land(&shell, cx, "/files", tagged_rows(), 1);
     for text in [
@@ -268,26 +268,26 @@ fn pb_tag_columns_paint_solid_swatches_after_the_name(cx: &mut TestAppContext) {
             (window.painted_quads(), window.scale_factor())
         });
         squares.retain(|quad| {
-            (quad.bounds.size.width.0 / scale - 14.).abs() < 0.01 &&
-            (quad.bounds.size.height.0 / scale - 14.).abs() < 0.01 &&
+            (quad.bounds.size.width.0 / scale - 8.).abs() < 0.01 &&
+            (quad.bounds.size.height.0 / scale - 8.).abs() < 0.01 &&
             quad.background.as_solid().is_some_and(|ink| ink.a == 1.)
         });
         squares.sort_by(|a, b| a.bounds.origin.x.0.total_cmp(&b.bounds.origin.x.0));
-        assert_eq!(squares.len(), 3, "each tag paints a solid square on {text}");
+        assert_eq!(squares.len(), 3, "each tag paints a solid dot on {text}");
         let (expected_x, expected_y, right) = shell.read_with(cx, |shell, _| {
             let painter = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap().painters.get(crate::columns::geometry::Slot::Active).unwrap().borrow();
             let frame = painter.drawn.as_ref().unwrap();
             let name = painter.prepared(0).unwrap().name(false).line().width;
             (f32::from(frame.bounds.left()) + 14. + 23. + 9. + f32::from(name) + 9.,
-             f32::from(frame.bounds.top()) + (crate::list::pane::ROW_HEIGHT - 14.) / 2.,
+             f32::from(frame.bounds.top()) + (crate::list::pane::ROW_HEIGHT - 8.) / 2.,
              f32::from(frame.bounds.right()))
         });
         for (at, square) in squares.iter().enumerate() {
-            let snapped_x = ((expected_x + at as f32 * 17.) * scale).round() / scale;
+            let snapped_x = ((expected_x + at as f32 * 12.) * scale).round() / scale;
             let snapped_y = (expected_y * scale).round() / scale;
             assert!((square.bounds.origin.x.0 / scale - snapped_x).abs() < 0.01);
             assert!((square.bounds.origin.y.0 / scale - snapped_y).abs() < 0.01);
-            assert!(square.bounds.origin.x.0 / scale + 14. < right);
+            assert!(square.bounds.origin.x.0 / scale + 8. < right);
         }
     }
     shell.update(cx, |shell, _| shell.stop_for_app_quit());

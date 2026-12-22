@@ -34,7 +34,7 @@ pub struct Surface {
     pub query_typing: bool,
     pub selection_fill: Option<gpui::Hsla>,
     // The listing whose held rows carried a tag: the folder-wide tag slot stays latched for it, as the window's slot does.
-    tagged: Option<usize>,
+    pub(super) tagged: Option<usize>,
 }
 
 impl Default for Surface {
@@ -58,6 +58,14 @@ impl ListingView {
         &mut self,
         input: crate::grid::ZoomInput,
     ) -> Option<crate::grid::geometry::ThumbSize> {
+        self.with_grid(|grid, shown, focus| grid.zoom(shown, focus, input))
+    }
+
+    // One change to the grid beside the listing's own cursor, its scroll shared back with the list.
+    pub(super) fn with_grid<R>(
+        &mut self,
+        change: impl FnOnce(&mut GridView, crate::grid::Shown, &crate::grid::FocusSnapshot) -> R,
+    ) -> R {
         let mut grid = self.grid_view();
         let focus = crate::grid::FocusSnapshot {
             cursor: self.listing().cursor(),
@@ -67,34 +75,24 @@ impl ListingView {
             crate::grid::Shown::All(self.listing().total()),
             crate::grid::Shown::Only,
         );
-        let next = grid.zoom(shown, &focus, input);
+        let answer = change(&mut grid, shown, &focus);
         self.scroll_y = grid.scroll;
         self.surface.grid = grid;
-        next
+        answer
     }
 
     pub fn set_thumbnail(&mut self, size: crate::grid::geometry::ThumbSize) {
         if self.surface.grid.thumb == size {
             return;
         }
+        self.surface.grid.zoom_travel = 0.;
         if self.surface.mode != "grid" {
             self.surface.grid.thumb = size;
-            self.surface.grid.zoom_travel = 0.;
             return;
         }
-        let mut grid = self.grid_view();
-        let focus = crate::grid::FocusSnapshot {
-            cursor: self.listing().cursor(),
-            ..Default::default()
-        };
-        let shown = self.shown.as_deref().map_or(
-            crate::grid::Shown::All(self.listing().total()),
-            crate::grid::Shown::Only,
-        );
-        grid.reflow(shown, &focus, |grid| grid.thumb = size);
-        grid.zoom_travel = 0.;
-        self.scroll_y = grid.scroll;
-        self.surface.grid = grid;
+        self.with_grid(|grid, shown, focus| {
+            grid.reflow(shown, focus, |grid| grid.thumb = size);
+        });
     }
 
     pub fn grid_window_request(&self) -> Option<String> {
@@ -262,9 +260,7 @@ impl ListingView {
         let location = self.listing().row_base();
         let recent = flea::ui_logic_picker_listing::is_recent(location);
         let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location });
-        if held.rows.iter().any(|row| row.tags.is_some()) {
-            self.surface.tagged = Some(held.listing);
-        }
+        self.settle_tags();
         if self.surface.mode == "list" {
             {
                 let mut state = self.state.borrow_mut();

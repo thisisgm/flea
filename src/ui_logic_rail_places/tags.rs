@@ -5,11 +5,18 @@ use crate::keys::presentation;
 // Menu order, which is also the 1 to 7 key order; src/backend/tags.rs NAMES is the same list.
 pub const NAMES: [&str; 7] = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"];
 
-// The board's tag swatch square, and the smaller one Properties draws beside 14 px text, in px.
+// The round tag mark a menu, the rail and Properties draw, and the smaller one beside 14 px text, in px.
 pub const SWATCH_SIZE: f32 = 14.0;
 pub const PAIR_SWATCH_SIZE: f32 = 10.0;
-// The gap between a row's swatches and the fallback digit's frame width, in px.
-pub const SWATCH_GAP: f32 = 3.0;
+// The dot a listing row or a tile draws for each tag, the gap between two dots, and a tile's gap over them, in px.
+pub const DOT_SIZE: f32 = 8.0;
+pub const DOT_GAP: f32 = 4.0;
+pub const TILE_DOT_TOP: f32 = 6.0;
+// A crowded tile's least gap over its marks, the plate kept clear under them, and a tall script's line box past one caption line, as a share.
+pub const TILE_MARK_GAP: f32 = 2.0;
+pub const TILE_MARK_FOOT: f32 = 2.0;
+pub const TILE_TALL_LEAD: f32 = 0.28;
+// The fallback digit's frame width, in px.
 pub const FALLBACK_BORDER: f32 = 2.0;
 // The fallback digit's bold text size, and the room a list row reserves for its marks, in px, as the tag-marks board states.
 pub const DIGIT_TEXT: f32 = 10.0;
@@ -232,10 +239,23 @@ pub fn rail_tags(in_use: &[bool; 7]) -> impl Iterator<Item = &'static str> + '_ 
         .map(|(name, _)| *name)
 }
 
-// How many whole swatches fit the room a row reserves (ROW_SLOT) or a tile's caption gives, with no counter.
-pub fn swatches_that_fit(count: usize, room: f32) -> usize {
-    let fit = ((room + SWATCH_GAP) / (SWATCH_SIZE + SWATCH_GAP))
-        .floor()
-        .max(0.0) as usize;
+// How many whole dots fit the room a row reserves (ROW_SLOT) or a tile's caption gives, with no counter.
+pub fn dots_that_fit(count: usize, room: f32) -> usize {
+    let fit = ((room + DOT_GAP) / (DOT_SIZE + DOT_GAP)).floor().max(0.0) as usize;
     count.min(fit)
+}
+
+// Sample input: count 2 is 20, two dots and the gap between them.
+pub fn dots_width(count: usize) -> f32 {
+    (count as f32 * (DOT_SIZE + DOT_GAP) - DOT_GAP).max(0.0)
+}
+
+// The gap from a caption down to its marks; room runs to the foot of the tile's own plate, which no mark ever crosses.
+pub fn tile_mark_top(room: f32, mark: f32) -> f32 {
+    TILE_DOT_TOP.min(room - mark - TILE_MARK_FOOT)
+}
+
+// What a tagged folder adds to every tile, so a mark fits the plate under two caption lines in any script; room is the plate under them.
+pub fn tile_mark_reserve(room: f32, caption_line: f32, mark: f32) -> f32 {
+    (TILE_MARK_GAP + mark + TILE_MARK_FOOT + (TILE_TALL_LEAD * caption_line).ceil() - room).max(0.0)
 }
