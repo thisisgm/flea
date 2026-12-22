@@ -50,6 +50,9 @@ printf '%s\n' "$$" >> '{root}/{version}.hellos'
 {ready_gate}
 echo '{{"op":"ready"}}'
 while read line; do
+    case "$line" in
+        *'"op":"cancel"'*) continue ;;
+    esac
     if [ -f '{root}/hold' ]; then
         echo received > '{root}/received'
         while [ ! -f '{root}/release' ]; do sleep 0.01; done
