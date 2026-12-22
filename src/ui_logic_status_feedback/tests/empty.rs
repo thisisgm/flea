@@ -1,5 +1,7 @@
 use super::english;
-use crate::ui_logic_status_feedback::empty::{Rotation, PHRASES, ROTATE_MS};
+use crate::ui_logic_status_feedback::empty::{Rotation, PHRASES, ROTATE_MS, WELCOME_MS};
+
+const LAST: usize = PHRASES.len() - 1;
 
 fn rest(hero: &mut Rotation, now: u64, index: usize) {
     hero.advance(now);
@@ -20,21 +22,89 @@ fn at(hero: &mut Rotation, now: u64) -> usize {
     hero.index()
 }
 
-/// Captions loop past the last phrase back to the first for as long as the hero is shown; no beat lands early.
+/// One appearance plays every caption once, no beat early, then rests on the last with nothing left to wake it.
 #[test]
-fn captions_wrap_from_the_last_phrase_to_the_first_while_shown() {
+fn captions_play_once_and_rest_on_the_last_phrase() {
     let mut hero = Rotation::default();
     hero.show(0, true);
-    for beat in 1..=3 * PHRASES.len() {
+    for beat in 1..=LAST {
         let now = beat as u64 * ROTATE_MS;
-        assert_eq!(at(&mut hero, now - 1), (beat - 1) % PHRASES.len());
+        assert_eq!(hero.next_deadline(), Some(now));
+        assert_eq!(at(&mut hero, now - 1), beat - 1);
         assert_eq!(hero.beats(), beat - 1, "no beat before {now} ms");
-        assert_eq!(at(&mut hero, now), beat % PHRASES.len());
+        assert_eq!(at(&mut hero, now), beat);
         assert_eq!(hero.beats(), beat);
         assert!(hero.animating());
-        rest(&mut hero, now + 2400, beat % PHRASES.len());
-        assert_eq!(hero.next_deadline(), Some(now + ROTATE_MS));
+        rest(&mut hero, now + 2400, beat);
     }
+    assert_eq!(hero.next_deadline(), None);
+    rest(&mut hero, 1000 * ROTATE_MS, LAST);
+    assert_eq!((hero.beats(), hero.next_deadline()), (LAST, None));
+    hero.show(1000 * ROTATE_MS, true);
+    assert_eq!(
+        (hero.index(), hero.next_deadline()),
+        (0, Some(1001 * ROTATE_MS)),
+        "a new appearance plays again"
+    );
+}
+
+/// Omi moves for one welcome whether or not the captions rotate, and never while hidden or under reduced motion.
+#[test]
+fn the_welcome_ends_after_the_last_mark_is_drawn() {
+    for held in [false, true] {
+        let mut hero = Rotation::default();
+        assert!(!hero.welcoming(0));
+        hero.set_held(held, 0);
+        hero.show(100, true);
+        assert!(hero.welcoming(100) && hero.welcoming(100 + WELCOME_MS - 1));
+        hero.advance(100 + WELCOME_MS);
+        assert!(hero.mark_settled() && !hero.welcoming(100 + WELCOME_MS));
+        assert_eq!(hero.next_deadline(), None);
+        hero.show(90_000, false);
+        assert!(hero.welcoming(90_000));
+        hero.set_reduced(true, 90_000);
+        assert!(!hero.welcoming(90_000));
+        hero.set_reduced(false, 90_000);
+        assert!(hero.welcoming(90_000));
+        hero.hide();
+        assert!(!hero.welcoming(90_000));
+    }
+}
+
+/// A window without the focus holds the welcome in place, and the focus back plays only what was left.
+#[test]
+fn an_unfocused_window_pauses_the_welcome_and_resumes_it() {
+    let mut hero = Rotation::default();
+    hero.show(0, true);
+    hero.advance(ROTATE_MS + 1000);
+    let held = hero.frame(ROTATE_MS + 1000);
+    hero.set_paused(true, ROTATE_MS + 1000);
+    let back = 50 * ROTATE_MS;
+    hero.advance(back);
+    assert_eq!((hero.beats(), hero.next_deadline()), (1, None));
+    assert_eq!(hero.frame(back), held);
+    assert!(!hero.welcoming(back));
+    hero.set_paused(false, back);
+    assert_eq!(hero.frame(back), held);
+    assert_eq!(hero.next_deadline(), Some(back + ROTATE_MS - 1000));
+    let left = WELCOME_MS - ROTATE_MS - 1000;
+    assert!(hero.welcoming(back + left - 1) && !hero.welcoming(back + left));
+    hero.advance(back + left);
+    hero.set_paused(true, back + left);
+    hero.set_paused(false, 2 * back);
+    assert!(
+        !hero.welcoming(2 * back),
+        "a finished welcome stays finished"
+    );
+    assert_eq!((hero.index(), hero.next_deadline()), (LAST, None));
+    hero.set_paused(true, 2 * back);
+    hero.show(3 * back, true);
+    hero.set_paused(false, 4 * back);
+    assert_eq!(
+        hero.next_deadline(),
+        Some(4 * back + ROTATE_MS),
+        "an appearance behind another window waits whole for the focus"
+    );
 }
 
 #[test]
@@ -144,19 +214,13 @@ fn between_beats_a_timer_waits_and_hidden_heroes_have_no_deadline() {
     hero.advance(5000);
     assert!(!hero.animating());
     assert_eq!(hero.next_deadline(), Some(2 * ROTATE_MS));
-    let beat = 10;
-    hero.advance(beat * ROTATE_MS + 2400);
-    assert_eq!(
-        (hero.beats(), hero.next_deadline(), hero.animating()),
-        (beat as usize, Some((beat + 1) * ROTATE_MS), false)
-    );
     hero.hide();
     assert_eq!(hero.next_deadline(), None);
 }
 
-/// EY-249: the beats are the catalog's four pane.empty keys, and the loop runs on past the last one while shown.
+/// EY-249: the beats are the catalog's four pane.empty keys, and the last one stays.
 #[test]
-fn fixchrome_ey249_the_beats_are_the_catalog_keys_and_loop_while_shown() {
+fn fixchrome_ey249_the_beats_are_the_catalog_keys_and_stop_on_the_last() {
     let catalog = english();
     let words: Vec<_> = PHRASES.iter().map(|key| catalog.tr(key)).collect();
     assert_eq!(
@@ -177,11 +241,8 @@ fn fixchrome_ey249_the_beats_are_the_catalog_keys_and_loop_while_shown() {
             hero.index()
         })
         .collect();
-    assert_eq!(shown, [1, 2, 3, 0, 1, 2, 3, 0], "no stop on the last beat");
-    assert_eq!(
-        hero.next_deadline(),
-        Some((2 * PHRASES.len() as u64 + 1) * ROTATE_MS)
-    );
+    assert_eq!(shown, [1, 2, 3, 3, 3, 3, 3, 3]);
+    assert_eq!(hero.next_deadline(), None);
 }
 
 /// Held: the first phrase, no beat at any motion setting, the timer stops; released: a full interval later.

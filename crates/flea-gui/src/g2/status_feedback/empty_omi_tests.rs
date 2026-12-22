@@ -1,5 +1,5 @@
 //! Regression proof through the shipped root, cached shell and upstream Omi geometry.
-use super::hero_tests::{bounds, frame, run};
+use super::hero_tests::{bounds, focus, frame, run};
 use crate::{
     backend::Backend,
     palette::Theme,
@@ -24,6 +24,14 @@ pub(super) fn edit<R>(
 }
 
 pub(super) fn open(cx: &mut TestAppContext, dual: bool) -> WindowHandle<Root> {
+    cx.update(|cx| {
+        if cx.try_global::<super::hero::EmptyLook>().is_none() {
+            cx.set_global(super::hero::EmptyLook {
+                omi: true,
+                rotate: true,
+            });
+        }
+    });
     let (backend, requests) = Backend::test_channel();
     let (spare, spare_requests) = Backend::test_channel();
     let handle = cx.add_window(|window, cx| {
@@ -46,6 +54,7 @@ pub(super) fn open(cx: &mut TestAppContext, dual: bool) -> WindowHandle<Root> {
     });
     cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
+    focus(cx, handle);
     frame(cx, handle);
     handle
 }

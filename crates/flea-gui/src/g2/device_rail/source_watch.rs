@@ -134,8 +134,8 @@ impl Source {
 
     pub(crate) fn on_window_activated(&mut self, cx: &mut Context<Self>) {
         if self.active {
-            // A missing lsblk is asked again only here, so installing it later still recovers.
-            if std::mem::take(&mut self.devices.missing) {
+            // A missing or parked lsblk is asked again here, so installing or repairing it later still recovers.
+            if std::mem::take(&mut self.devices.missing) || self.devices.parked {
                 let effects = self.devices.poll(self.now(cx));
                 self.apply(effects, cx);
             }

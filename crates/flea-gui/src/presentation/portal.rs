@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 use zbus::{
-    proxy::SignalStream,
+    proxy::{OwnerChangedStream, SignalStream},
     zvariant::{OwnedValue, Value},
     Connection, Proxy,
 };
@@ -28,6 +28,8 @@ const LAUNCH: Duration = Duration::from_millis(40);
 const SETTLE: Duration = Duration::from_millis(30);
 const RETRY_INITIAL: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(30);
+// A desktop with no session bus gives up here, about half a minute in; the cached appearance stands.
+const CONNECT_ATTEMPTS: u32 = 6;
 
 type Settings = HashMap<String, OwnedValue>;
 
@@ -109,10 +111,15 @@ where
             future::block_on(future::or(cancelled, async {
                 let mut answer = Some(answer);
                 let mut retry = retry_initial;
-                loop {
+                let mut failures = 0;
+                while failures < CONNECT_ATTEMPTS {
+                    if failures > 0 {
+                        Timer::after(retry).await;
+                        retry = (retry * 2).min(RETRY_MAX);
+                    }
                     let first_answer = answer.take();
                     match subscribe(connect()).await {
-                        Ok((proxy, signals)) => {
+                        Ok((proxy, changes)) => {
                             retry = retry_initial;
                             watch(
                                 &cache,
@@ -120,32 +127,57 @@ where
                                 &sender,
                                 first_answer,
                                 &proxy,
-                                signals,
+                                changes,
                             )
                             .await;
+                            // The bus itself went away, which counts as the first failure of a new run.
+                            failures = 1;
                         }
                         Err(error) => {
                             drop(first_answer);
                             log::debug!("portal appearance: {error}");
+                            failures += 1;
                         }
                     }
-                    Timer::after(retry).await;
-                    retry = (retry * 2).min(RETRY_MAX);
                 }
             }));
         })?;
     Ok((Worker { _stop: stop }, Initial { reply, deadline }))
 }
 
+/// What asks for another read: a changed setting, or the portal starting or restarting on the bus.
+struct Changes {
+    settings: SignalStream<'static>,
+    owner: OwnerChangedStream<'static>,
+}
+
+impl Changes {
+    // False once the bus connection is gone. An absent portal only waits here, with no timer.
+    async fn next(&mut self) -> bool {
+        let Self { settings, owner } = self;
+        future::or(async { settings.next().await.is_some() }, async {
+            loop {
+                match owner.next().await {
+                    Some(Some(_)) => return true,
+                    Some(None) => {}
+                    None => return false,
+                }
+            }
+        })
+        .await
+    }
+}
+
 async fn subscribe(
     connect: impl Future<Output = zbus::Result<Connection>>,
-) -> zbus::Result<(Proxy<'static>, SignalStream<'static>)> {
+) -> zbus::Result<(Proxy<'static>, Changes)> {
     let proxy = Proxy::new_owned(connect.await?, DESTINATION, PATH, INTERFACE).await?;
-    // Subscribe before the first read so a racing settings change gets another read.
-    let signals = proxy
+    // Subscribe before the first read so a racing settings change or portal start gets another read.
+    let owner = proxy.receive_owner_changed().await?;
+    let settings = proxy
         .receive_signal_with_args("SettingChanged", &[(0, APPEARANCE)])
         .await?;
-    Ok((proxy, signals))
+    Ok((proxy, Changes { settings, owner }))
 }
 
 async fn watch(
@@ -154,7 +186,7 @@ async fn watch(
     sender: &async_channel::Sender<Signal>,
     answer: Option<mpsc::Sender<PortalAppearance>>,
     proxy: &Proxy<'_>,
-    mut signals: SignalStream<'_>,
+    mut changes: Changes,
 ) {
     let mut read_errors = HashSet::new();
     let first = read_appearance(proxy, &mut read_errors).await;
@@ -167,7 +199,7 @@ async fn watch(
         }
     }
     drop(answer);
-    while signals.next().await.is_some() && settled(&mut signals).await {
+    while changes.next().await && settled(&mut changes.settings).await {
         if let Some(next) = read_appearance(proxy, &mut read_errors).await
             && !publish(cache, previous, sender, next)
         {

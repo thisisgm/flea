@@ -26,7 +26,7 @@ pub const DEFAULTS: &str = r#"{
   "highlightToday": false,
   "highlightHover": false,
   "tabsAsIcons": false,
-  "emptyFolderOmi": true,
+  "emptyFolderOmi": false,
   "emptyFolderRotate": true,
   "wrapAtEnds": false,
   "gridWrapRows": false,

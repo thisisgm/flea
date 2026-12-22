@@ -8,7 +8,7 @@ use std::time::Duration;
 
 // How long a catalog read that raced a file replacement waits before reading again.
 const SETTLE: Duration = Duration::from_millis(50);
-// How often the worker stats its files while inotify cannot watch their folders.
+// How soon the worker first stats its files while inotify cannot watch their folders; quiet stats slow down from here.
 const POLL: Duration = Duration::from_millis(500);
 
 enum Signal {
@@ -151,6 +151,7 @@ impl Service {
                     })
                     .ok();
                     // Check for pre-watch edits before waiting, then poll while a new catalog settles.
+                    let mut backoff = crate::backoff::Backoff::new(POLL);
                     catalog = loop {
                         if let Some(prepared) = held.prepare_changed() {
                             break prepared;
@@ -158,9 +159,12 @@ impl Service {
                         let signal = if wake.is_some() && held.sources_unchanged() {
                             stopping.recv().ok()
                         } else {
-                            match stopping.recv_timeout(POLL) {
+                            match stopping.recv_timeout(backoff.wait()) {
                                 Ok(signal) => Some(signal),
-                                Err(mpsc::RecvTimeoutError::Timeout) => Some(Signal::Wake),
+                                Err(mpsc::RecvTimeoutError::Timeout) => {
+                                    backoff.grow();
+                                    Some(Signal::Wake)
+                                }
                                 Err(mpsc::RecvTimeoutError::Disconnected) => None,
                             }
                         };

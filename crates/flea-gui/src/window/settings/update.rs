@@ -1,5 +1,8 @@
 use crate::state::Shell;
-use flea::ui_logic_settings_pages::{pages, update};
+use flea::{
+    jsondoc::Json,
+    ui_logic_settings_pages::{pages, update},
+};
 use gpui::{Context, Window};
 use std::{
     process::Command,
@@ -12,6 +15,11 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
+/// The Check for updates automatically row; an absent key reads ticked.
+fn automatic(data: &Json) -> bool {
+    pages::not_false(data, &["updates", "autoCheck"])
+}
+
 impl Shell {
     /// The version the background menu's Update Flea row names, empty unless a check found a newer build.
     pub(crate) fn menu_update_version(&self) -> String {
@@ -36,7 +44,7 @@ impl Shell {
         if self.settings.updating {
             return;
         }
-        let automatic = pages::not_false(&self.launch.settings.data, &["updates", "autoCheck"]);
+        let automatic = automatic(&self.launch.settings.data);
         let action = if manual {
             update::on_activate(&self.settings.update)
         } else if update::due(&self.settings.update, now(), automatic) {
@@ -49,16 +57,35 @@ impl Shell {
         }
     }
 
-    // UpdateCheck.startPolling: a minute after the window opens, then every six hours, while the switch is on.
+    /// The switch turned: off drops the timer, on starts it over; any other change leaves the running one alone.
+    pub(super) fn update_switch_turned(
+        &mut self,
+        was: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if was != self.updates_automatic() {
+            self.start_update_polling(window, cx);
+        }
+    }
+
+    pub(super) fn updates_automatic(&self) -> bool {
+        automatic(&self.launch.settings.data)
+    }
+
+    // UpdateCheck.startPolling: a minute after the window opens, then every six hours; no timer runs while the switch is off.
     pub(crate) fn start_update_polling(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.settings.poll = None;
+        if !self.updates_automatic() {
+            return;
+        }
         self.settings.poll = Some(cx.spawn_in(window, async move |this, cx| {
             let mut first = true;
             loop {
                 let wait = Duration::from_millis(update::poll_wait(first));
                 cx.background_executor().timer(wait).await;
                 let beat = this.update_in(cx, |shell, window, cx| {
-                    let automatic =
-                        pages::not_false(&shell.launch.settings.data, &["updates", "autoCheck"]);
+                    let automatic = shell.updates_automatic();
                     if !shell.settings.updating
                         && update::poll_asks(&shell.settings.update, now(), automatic, first)
                     {

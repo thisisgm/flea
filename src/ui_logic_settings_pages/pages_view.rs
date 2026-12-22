@@ -77,7 +77,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "emptyFolderOmi",
             "settings.row.empty_omi",
             "bot",
-            not_false(data, &["emptyFolderOmi"]),
+            is_true(data, &["emptyFolderOmi"]),
         ),
         Row::group("settings.group.sorting"),
         choice(

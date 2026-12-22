@@ -239,13 +239,13 @@ impl Element for Overlay {
             mark.prepare(!cx.reduce_motion(), None, window, cx);
             return;
         }
-        let empty_marks = cx.read_entity(&self.0, crate::g2::status_feedback::empty_omi::marks);
-        for mark in empty_marks.into_iter().flatten() {
-            mark.prepare(!cx.reduce_motion(), None, window, cx);
-        }
         let heroes = cx.read_entity(&self.0, crate::g2::status_feedback::empty_omi::heroes);
         for hero in heroes.into_iter().flatten() {
-            hero.update(cx, |hero, cx| hero.prepare_caption(window, cx));
+            let (mark, moving) = hero.update(cx, |hero, cx| {
+                hero.prepare_caption(window, cx);
+                (std::rc::Rc::clone(&hero.omi), hero.omi_moves(cx))
+            });
+            mark.prepare(moving, None, window, cx);
         }
         let column_marks =
             cx.read_entity(&self.0, |shell, cx| shell.column_loading_marks(window, cx));

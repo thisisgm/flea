@@ -85,12 +85,17 @@ impl Worker {
         // Catch changes before the watch armed and restat immediately after a race during settle.
         let mut again = !self.retry;
         let mut resolve_again = false;
+        let mut backoff = crate::backoff::Backoff::new(self.tick);
         loop {
             let event = if std::mem::take(&mut again) {
                 false
             } else {
-                let wake = if self.retry || self.watching.is_none() {
+                let wake = if self.retry {
                     wake::waited(&self.stopping, self.tick, true, &mut self.appearance)
+                } else if self.watching.is_none() {
+                    let wait = backoff.wait();
+                    backoff.grow();
+                    wake::waited(&self.stopping, wait, true, &mut self.appearance)
                 } else {
                     wake::wait_for_change(&self.stopping, &mut self.appearance)
                 };
@@ -110,6 +115,12 @@ impl Worker {
                 self.omarchy = omarchy;
                 (self.portal, self.appearance, _) = launch_portal(&self.sources, &self.sender);
                 resolve_again = true;
+            }
+            if desktop_changed || stamps != self.seen {
+                backoff.reset();
+                if let Some(watching) = &self.watching {
+                    watching.found_change();
+                }
             }
             // A directory wake can come from an entry beyond the scan limit.
             resolve_again |= event && stamps.fontconfig.overflow;

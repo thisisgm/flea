@@ -47,7 +47,7 @@ fn open(cx: &mut TestAppContext, view: View, focus: usize, kinds: [Kind; 2]) -> 
         Root { shell }
     });
     cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
-    cx.run_until_parked();
+    crate::g2::status_feedback::hero_tests::focus(cx, handle);
     handle
 }
 
@@ -114,9 +114,7 @@ fn fb1_a_hidden_dual_pane_stops_its_caption_and_reappears_on_the_first_phrase(
 }
 
 #[gpui::test]
-fn fb1_leaving_dual_with_focus_on_pane_one_keeps_only_the_drawn_pane_looping(
-    cx: &mut TestAppContext,
-) {
+fn fb1_leaving_dual_with_focus_on_pane_one_finishes_only_the_drawn_pane(cx: &mut TestAppContext) {
     let handle = open(cx, View::Dual, 1, [Kind::Empty, Kind::Empty]);
     ticks(cx, handle, ROTATE_MS + 2400);
     let (drawn, left) = (hero(cx, handle, 0), hero(cx, handle, 1));
@@ -130,17 +128,17 @@ fn fb1_leaving_dual_with_focus_on_pane_one_keeps_only_the_drawn_pane_looping(
     });
     tick(cx, handle);
     assert!(!left.read_with(cx, |hero, _| hero.rotation().visible()));
-    let (quiet_left, beats) = (
-        quiet(cx, &left),
-        drawn.read_with(cx, |hero, _| hero.rotation().beats()),
-    );
+    let quiet_left = quiet(cx, &left);
     ticks(cx, handle, 3 * PHRASES.len() as u64 * ROTATE_MS);
     assert_eq!(quiet(cx, &left), quiet_left, "the undrawn pane stays quiet");
     assert_eq!(
         drawn.read_with(cx, |hero, _| hero.rotation().beats()),
-        beats + 3 * PHRASES.len(),
-        "the drawn pane keeps looping"
+        PHRASES.len() - 1,
+        "the drawn pane plays on to its last caption"
     );
+    let settled = quiet(cx, &drawn);
+    assert_eq!(ticks(cx, handle, 3 * PHRASES.len() as u64 * ROTATE_MS), 0);
+    assert_eq!(quiet(cx, &drawn), settled, "and then rests");
 }
 
 /// The pane's caption words never step, and the window asks for no frame, when the pane is not Empty, not drawn or hidden.

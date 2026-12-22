@@ -164,7 +164,7 @@ impl Sources {
     }
 
     /// The inputs under these home, config and state folders, so a test needs no process environment.
-    fn from_dirs(home: PathBuf, config: PathBuf, state: PathBuf) -> Self {
+    pub(super) fn from_dirs(home: PathBuf, config: PathBuf, state: PathBuf) -> Self {
         let theme = home.join(".local/state/omarchy/current/theme");
         Self {
             inputs: [

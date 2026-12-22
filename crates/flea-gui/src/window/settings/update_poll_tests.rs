@@ -103,11 +103,25 @@ fn owner_parity_update_poll_child(cx: &mut TestAppContext) {
     })
     .unwrap();
     handle
-        .update(cx, |root, _, cx| {
-            assert!(
-                root.shell.read(cx).settings.poll.is_some(),
-                "window startup never armed its poll"
-            );
+        .update(cx, |root, window, cx| {
+            root.shell.update(cx, |shell, cx| {
+                assert_eq!(
+                    shell.settings.poll.is_some(),
+                    automatic,
+                    "window startup arms its poll only while the switch is on"
+                );
+                // The switch off and on again in the settings, ending where this case began.
+                for on in [!automatic, automatic] {
+                    let data =
+                        flea::jsondoc::parse(&format!(r#"{{"updates":{{"autoCheck":{on}}}}}"#));
+                    shell.apply_settings(data.unwrap(), window, cx);
+                    assert_eq!(
+                        shell.settings.poll.is_some(),
+                        on,
+                        "the switch owns the timer"
+                    );
+                }
+            })
         })
         .unwrap();
     cx.run_until_parked();

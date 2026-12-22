@@ -89,6 +89,12 @@ fn the_drawn_caption_tracks_every_glyph_by_the_boards_1_2px(cx: &mut TestAppCont
 /// One caption line for every beat (CTL2 2026-10-30): the first phrase and each beat draw gap 9 and a 16px line, and the caption never moves.
 #[gpui::test]
 fn every_beat_draws_one_caption_line_and_the_caption_never_moves(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(super::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        })
+    });
     let t0 = cx.executor().now();
     let handle = open(cx);
     cx.simulate_window_resize(handle.into(), size(px(908.), px(619.)));

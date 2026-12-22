@@ -305,7 +305,13 @@ fn u05_footer_reports_painted_counts_filesystem_and_real_activity_owner(cx: &mut
 
 #[gpui::test]
 fn u05_empty_geometry_observes_the_painted_hero_then_drops_it(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        });
+    });
     let handle = open(cx);
     cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
     frame(cx, handle);

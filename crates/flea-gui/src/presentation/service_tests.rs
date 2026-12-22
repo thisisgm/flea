@@ -202,3 +202,25 @@ fn unreadable_required_input_after_omarchy_toggle_is_read_once() {
     assert_eq!(first.unwrap(), std::io::ErrorKind::InvalidData);
     assert_eq!(repeat, Err(mpsc::RecvTimeoutError::Timeout));
 }
+
+// Omarchy's own theme wins there, so the desktop portal is never asked and a switch to Omarchy stops it.
+#[test]
+fn omarchy_starts_no_portal_worker_and_a_switch_to_it_ends_the_running_one() {
+    use crate::presentation::fixture::Fixture;
+
+    let fixture = Fixture::new("portal-omarchy");
+    let dir = fixture.path();
+    let sources = Sources::from_dirs(dir.join("home"), dir.join("config"), dir.join("state"));
+    let (sender, signals) = async_channel::unbounded();
+    let (running, _, reply) = super::launch_portal(&sources, &sender);
+    assert!(running.is_some() && reply.is_some());
+    assert_eq!(sender.sender_count(), 2, "the portal worker holds a sender");
+    fixture.mkdir(&dir.join("home/.local/state/omarchy"));
+    let (replaced, appearance, reply) = super::launch_portal(&sources, &sender);
+    assert!(replaced.is_none() && appearance.is_none() && reply.is_none());
+    drop(running);
+    drop(sender);
+    let closed = crate::presentation::wake::receive(&signals, std::time::Instant::now() + GUARD);
+    assert!(closed.is_err(), "the replaced worker's thread is still up");
+    fixture.cleanup();
+}

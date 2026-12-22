@@ -47,7 +47,7 @@ fn the_loop_holds_the_decoders_lone_escape_for_the_rest_of_the_timeout() {
 }
 
 #[test]
-fn caption_deadline_survives_long_input_waits_and_overshoot_past_three_beats() {
+fn caption_deadline_survives_long_input_waits_and_ends_on_the_last_caption() {
     let mut model = tui::render::frame_tests::model();
     model.total = 0;
     model.rows.clear();
@@ -57,7 +57,7 @@ fn caption_deadline_survives_long_input_waits_and_overshoot_past_three_beats() {
     let cycle_ms = beat_ms * tui::empty::PHRASES.len() as u64;
     let timeout = MS(cycle_ms * 2);
     let mut now = start;
-    for _ in 0..tui::empty::PHRASES.len() * 3 {
+    for _ in 1..tui::empty::PHRASES.len() {
         let input_wait = poll_wait_ms(false, now.duration_since(start), Some(timeout));
         assert_eq!(
             caption_wait(&model, (130, 31), now, input_wait),
@@ -65,7 +65,15 @@ fn caption_deadline_survives_long_input_waits_and_overshoot_past_three_beats() {
         );
         now += MS(beat_ms);
     }
-    assert!(now.duration_since(start) > MS(cycle_ms));
+    // The last caption is up: no deadline, so an empty folder at rest never wakes the loop.
+    for settled in [now, now + MS(1), now + MS(cycle_ms * 3)] {
+        assert_eq!(caption_wait(&model, (130, 31), settled, -1), -1);
+        assert_eq!(
+            model_wait(&model, &tui::graphics::Graphics::new(), settled),
+            -1
+        );
+    }
+    let now = start;
     let overshot = now + MS(beat_ms / 2);
     assert_eq!(
         caption_wait(&model, (130, 31), overshot, timeout.as_millis() as i32),

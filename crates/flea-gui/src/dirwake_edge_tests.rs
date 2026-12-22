@@ -248,6 +248,41 @@ fn unavailable_mount_subscription_ticks_until_it_returns() {
 }
 
 #[test]
+fn a_poll_without_a_watch_slows_down_until_the_worker_finds_a_change() {
+    let fixture = scratch("backoff");
+    let tick = Duration::from_millis(400);
+    let (send, wakes) = channel();
+    let watch = start_loop(
+        "test",
+        vec![fixture.path().to_path_buf().into()],
+        tick,
+        move |_| send.send(Instant::now()).is_ok(),
+        false,
+        (|| {}, |_| {}),
+        MountEvents::Off,
+    )
+    .unwrap();
+    let first = wakes.recv_timeout(GUARD).expect("the first poll");
+    assert_eq!(
+        wakes.recv_timeout(tick * 3),
+        Err(RecvTimeoutError::Timeout),
+        "a quiet poll waits longer the second time"
+    );
+    watch.found_change();
+    let reset = wakes.recv_timeout(GUARD).expect("the poll after a change");
+    assert!(
+        reset.duration_since(first) < Duration::from_secs(2),
+        "a change brings the short wait back"
+    );
+    drop(watch);
+    assert_eq!(
+        wakes.recv_timeout(GUARD),
+        Err(RecvTimeoutError::Disconnected),
+        "the drop still ends the thread"
+    );
+}
+
+#[test]
 fn reopened_mount_subscription_rearms_and_wakes_without_a_tick() {
     let fixture = scratch("mount-reopen");
     let (send, wakes) = channel();
@@ -274,4 +309,76 @@ fn reopened_mount_subscription_rearms_and_wakes_without_a_tick() {
         .expect("reopened mount subscription wakes");
     assert_eq!(rearmed.try_recv(), Ok(()), "re-arm precedes the wake");
     assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
+}
+
+static STOP_RACE_GATE: std::sync::Mutex<
+    Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+> = std::sync::Mutex::new(None);
+
+pub(super) fn pause_before_signal_drain(name: &str) {
+    if name != "stop-race" {
+        return;
+    }
+    let gate = STOP_RACE_GATE.lock().unwrap().take();
+    if let Some((entered, release)) = gate {
+        let _ = entered.send(());
+        let _ = release.recv_timeout(GUARD);
+    }
+}
+
+#[test]
+fn drop_during_found_change_wake_still_ends_the_thread() {
+    let fixture = scratch("stop-race");
+    let (entered_tx, entered_rx) = channel();
+    let (release_tx, release_rx) = channel();
+    *STOP_RACE_GATE.lock().unwrap() = Some((entered_tx, release_rx));
+    let (send, wakes) = channel::<()>();
+    let watch = start_loop(
+        "stop-race",
+        vec![fixture.path().to_path_buf().into()],
+        EVENT_ONLY,
+        move |_| send.send(()).is_ok(),
+        true,
+        (|| {}, |_| {}),
+        MountEvents::Off,
+    )
+    .unwrap();
+    watch.found_change();
+    entered_rx
+        .recv_timeout(GUARD)
+        .expect("worker reached signal drain after found_change");
+    drop(watch);
+    let _ = release_tx.send(());
+    assert_eq!(
+        wakes.recv_timeout(GUARD),
+        Err(RecvTimeoutError::Disconnected),
+        "drop racing with found_change must still end the thread"
+    );
+}
+
+#[test]
+fn truncating_write_waits_for_close_write_before_waking() {
+    use std::io::Write;
+    let fixture = scratch("trunc-close");
+    let file = fixture.path().join("language");
+    fs::write(&file, "en\n").unwrap();
+    let (send, wakes) = channel();
+    let _watch = start(
+        "trunc-close",
+        vec![DirWatch::file(&file).unwrap()],
+        EVENT_ONLY,
+        move || send.send(()).is_ok(),
+    )
+    .unwrap();
+    let mut handle = fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&file)
+        .unwrap();
+    assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
+    handle.write_all(b"ur\n").unwrap();
+    assert_eq!(wakes.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
+    drop(handle);
+    wakes.recv_timeout(GUARD).expect("close_write wakes reader");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "ur\n");
 }

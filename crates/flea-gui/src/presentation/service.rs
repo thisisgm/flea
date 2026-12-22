@@ -83,7 +83,7 @@ pub struct Service {
 
 /// Omarchy's launch fallback. Standalone desktops use the bundled family.
 pub(super) const FALLBACK_FAMILY: &str = "JetBrainsMono Nerd Font";
-/// How often the worker checks inputs during watch fallback or a pending font probe retry.
+/// How soon the worker first checks inputs during watch fallback, slowing while they hold still, or retries a font probe.
 pub(super) const TICK: Duration = Duration::from_millis(500);
 
 // How long inputs must hold still before they are read; Omarchy's swap and an editor's save each land well inside it.

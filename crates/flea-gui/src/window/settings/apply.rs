@@ -243,7 +243,9 @@ impl Shell {
         let hidden_changed = old.get("hidden") != data.get("hidden");
         crate::motion::follow_settings(&data, cx);
         let newest = self.launch.settings.newest.clone();
+        let automatic = self.updates_automatic();
         self.rail_state(&data, cx);
+        self.update_switch_turned(automatic, window, cx);
         // A wheel event before the next frame already reads the new choice.
         self.sync_scroll_keeps_cursor();
         if let Some(host) = &self.quick_look {

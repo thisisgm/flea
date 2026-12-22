@@ -13,7 +13,7 @@ fn the_empty_folder_checkbox_only_writes_omi_visibility() {
         .position(|row| row.id == "emptyFolderOmi")
         .unwrap();
 
-    for on in [false, true] {
+    for on in [true, false] {
         panel.key("space", "", false);
         let data = panel.document();
         assert_eq!(data.get("emptyFolderOmi").and_then(Json::as_bool), Some(on));

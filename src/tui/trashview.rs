@@ -66,7 +66,8 @@ pub fn window(m: &mut Model, w: &mut Wire) -> io::Result<()> {
 // Sample input: {"t":"trashbrowse","id":1,"op":"list","ok":true,"total":1,"start":0,"rows":[{"uri":"trash:///a.txt","original":"/w/a.txt","size":13,"deleted":"2025-06-14T09:30:00","directory":false,"icon":"text-plain","content":"/h/.local/share/Trash/files/a.txt"}]}.
 pub fn receive(m: &mut Model, value: &Json) {
     let Some(view) = m.prompts.trash.as_mut().filter(|view| view.id == count(value, "id")) else { return; };
-    view.loaded = true;
+    // The caption starts over when Trash first answers and when its last row goes.
+    if !std::mem::replace(&mut view.loaded, true) || (m.total > 0 && count(value, "total") == 0) { m.empty_at = std::time::Instant::now(); }
     if !flag(value, "ok") {
         let error = text(value, "error").to_owned();
         m.fail(error);

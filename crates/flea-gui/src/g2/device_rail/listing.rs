@@ -36,6 +36,8 @@ pub struct Listing {
     activation_at: Option<u64>,
     retry_at: Option<u64>,
     retries: u32,
+    // gio kept failing past its retries: parked like a missing one until something asks again.
+    parked: bool,
 }
 
 impl Listing {
@@ -69,6 +71,7 @@ impl Listing {
         self.retry_at = None;
         if !retrying {
             self.retries = 0;
+            self.parked = false;
         }
         if self.followup_at.is_some_and(|at| now >= at) {
             self.followup_at = None;
@@ -93,6 +96,7 @@ impl Listing {
             self.activation_at = None;
             self.retry_at = None;
             self.retries = 0;
+            self.parked = false;
         }
         if self.poll_due(now).is_some_and(|at| now >= at) {
             out.extend(self.poll(now));
@@ -111,8 +115,9 @@ impl Listing {
         if !self.active || self.running {
             return None;
         }
-        // An armed watch turns every real change into a wake, so a held listing needs no timer.
-        let periodic = !self.missing && !(self.event_driven && self.has_listing);
+        // An armed watch turns every real change into a wake, so a held listing needs no timer; a failure has its own.
+        let failing = self.parked || self.retry_at.is_some();
+        let periodic = !self.missing && !failing && !(self.event_driven && self.has_listing);
         let periodic = periodic.then(|| self.last_poll.map_or(now, |start| start + POLL_MS));
         self.followup_at
             .into_iter()
@@ -141,14 +146,14 @@ impl Listing {
             self.retries = 0;
             self.retry_at = None;
             out.push(Effect::Listed);
-        } else if !self.has_listing {
-            self.last_poll = self.active.then_some(now);
-        } else if !self.missing && self.event_driven && self.retries < MAX_RETRIES {
-            // A held listing retries a transient failure a bounded number of times, then idles until a wake.
+        } else if self.missing {
+            self.retry_at = None;
+        } else if self.retries < MAX_RETRIES {
+            // A transient failure retries a bounded number of times, then idles until a wake or a window's return.
             self.retries += 1;
             self.retry_at = self.active.then_some(now + POLL_MS);
         } else {
-            self.retry_at = None;
+            self.parked = true;
         }
         self.answered = true;
         if std::mem::take(&mut self.poll_again) {

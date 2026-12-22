@@ -43,7 +43,13 @@ fn u05_empty_omi_observes_the_mounted_player_and_its_lifecycle(cx: &mut TestAppC
         accent: crate::palette::Theme::from_text("accent='#729df2'").accent,
         ..Default::default()
     };
-    cx.update(|cx| cx.set_global(theme));
+    cx.update(|cx| {
+        cx.set_global(theme);
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        });
+    });
     let (backend, requests) = Backend::test_channel();
     let handle = cx.add_window(|window, cx| {
         window.set_rem_size(gpui::px(14.));
@@ -57,7 +63,9 @@ fn u05_empty_omi_observes_the_mounted_player_and_its_lifecycle(cx: &mut TestAppC
         }
     });
     cx.simulate_window_resize(handle.into(), gpui::size(gpui::px(1100.), gpui::px(700.)));
-    for _ in 0..700 {
+    crate::g2::status_feedback::hero_tests::focus(cx, handle);
+    // Inside the welcome, before its second caption: the mark rests once the welcome is over.
+    for _ in 0..90 {
         tick(cx, handle);
     }
     let before = observed(cx, handle);

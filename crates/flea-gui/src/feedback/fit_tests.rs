@@ -206,9 +206,16 @@ fn omi_fit_loading_does_not_follow_message_line_count(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn omi_fit_empty_does_not_follow_rotating_caption_metrics(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        cx.set_global(crate::g2::status_feedback::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        })
+    });
     for view in [View::List, View::Grid, View::Columns, View::Dual] {
         let (handle, _keep) = open(cx, view == View::Dual);
         cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
+        crate::g2::status_feedback::hero_tests::focus(cx, handle);
         shell(cx, handle, |shell, window, cx| {
             window.set_rem_size(px(14.));
             shell.view = view;
@@ -270,6 +277,7 @@ fn omi_fit_empty_caption_line_holds_across_beats(cx: &mut TestAppContext) {
     for view in [View::List, View::Grid, View::Columns, View::Dual] {
         let (handle, _keep) = open(cx, view == View::Dual);
         cx.simulate_window_resize(handle.into(), size(px(1100.), px(700.)));
+        crate::g2::status_feedback::hero_tests::focus(cx, handle);
         shell(cx, handle, |shell, window, cx| {
             window.set_rem_size(px(14.));
             shell.view = view;

@@ -1,14 +1,58 @@
-//! Caption holds keep the pane cached while the independent Omi overlay continues to animate.
+//! One welcome moves Omi above a cached pane; a settled or unfocused empty folder schedules nothing.
 use super::empty_omi_tests::{dual_scenes, edit, open, sample_players};
-use super::hero_tests::frame;
+use super::hero::EmptyLook;
+use super::hero_tests::{focus, frame, run, FRAME};
 use crate::state::Shell;
+use flea::ui_logic_status_feedback::empty::{PHRASES, ROTATE_MS, WELCOME_MS};
 use gpui::TestAppContext;
 
+type Handle = gpui::WindowHandle<crate::window::root::Root>;
+
+/// Renders, timers and Omi frame requests of both heroes, which stand still only when nothing is scheduled.
+fn work(cx: &mut TestAppContext, handle: Handle) -> [(usize, usize, usize, usize); 2] {
+    edit(cx, handle, |shell, _, cx| {
+        [0, 1].map(|side| {
+            let hero = shell.surfaces[side].hero.as_ref().unwrap().read(cx);
+            (
+                hero.counters.renders.get(),
+                hero.counters.timers.get(),
+                hero.omi.counters.requests.get(),
+                hero.omi.counters.writes.get(),
+            )
+        })
+    })
+}
+
+fn renders(cx: &mut TestAppContext, handle: Handle) -> [usize; 2] {
+    work(cx, handle).map(|(renders, ..)| renders)
+}
+
+fn beats(cx: &mut TestAppContext, handle: Handle) -> [usize; 2] {
+    edit(cx, handle, |shell, _, cx| {
+        [0, 1].map(|side| {
+            let hero = shell.surfaces[side].hero.as_ref().unwrap().read(cx);
+            hero.rotation().beats()
+        })
+    })
+}
+
+/// Zero frame callbacks, timers, samples and renders over a minute of platform frames.
+fn assert_idle(cx: &mut TestAppContext, handle: Handle, why: &str) {
+    let before = work(cx, handle);
+    let shell = cx.update(|cx| Shell::empty_omi_shell_renders(cx));
+    assert_eq!(run(cx, handle, 60_000), 0, "{why}: a frame was requested");
+    assert_eq!(work(cx, handle), before, "{why}");
+    assert_eq!(
+        cx.update(|cx| Shell::empty_omi_shell_renders(cx)),
+        shell,
+        "{why}: the Shell rendered"
+    );
+}
+
 #[gpui::test]
-fn empty_omi_keeps_looping_between_caption_beats_without_rendering_the_panes(
+fn empty_omi_plays_one_welcome_without_rendering_the_panes_then_schedules_nothing(
     cx: &mut TestAppContext,
 ) {
-    use flea::ui_logic_status_feedback::empty::{PHRASES, ROTATE_MS};
     cx.update(Shell::observe_empty_omi_shell_renders);
     let mut players = std::array::from_fn(|_| {
         let mut player = omi::Player::with_options(
@@ -22,40 +66,15 @@ fn empty_omi_keeps_looping_between_caption_beats_without_rendering_the_panes(
         player
     });
     let handle = open(cx, true);
-    edit(cx, handle, |shell, _, cx| {
-        for surface in &shell.surfaces {
-            let mark = &surface.hero.as_ref().unwrap().read(cx).omi;
-            assert!(
-                mark.offset() <= 0.016,
-                "startup samples precede one platform frame"
-            );
-        }
-    });
+    // The window took the focus after its first frame, so Omi starts from its rest pose here.
     sample_players(cx, handle, &mut players);
-    // Player::frame integrates clamped deltas; replay samples rather than treating wall time as phase.
-    let quiet_at = 3 * PHRASES.len() as u64 * ROTATE_MS + 2400;
-    for _ in 0..(quiet_at - super::hero_tests::FRAME) / super::hero_tests::FRAME {
-        frame(cx, handle);
-        sample_players(cx, handle, &mut players);
-    }
-    let counts = |cx: &mut TestAppContext| {
-        edit(cx, handle, |shell, _, cx| {
-            [0, 1].map(|side| {
-                let hero = shell.surfaces[side].hero.as_ref().unwrap().read(cx);
-                hero.counters.renders.get()
-            })
-        })
-    };
-    edit(cx, handle, |shell, _, cx| {
-        for surface in &shell.surfaces {
-            assert_eq!(
-                surface.hero.as_ref().unwrap().read(cx).rotation().beats(),
-                3 * PHRASES.len()
-            );
+    let last = PHRASES.len() - 1;
+    for hold in 0..=last {
+        while beats(cx, handle) != [hold; 2] {
+            assert_eq!(frame(cx, handle), 1);
+            sample_players(cx, handle, &mut players);
         }
-    });
-    for hold in 0..4 {
-        let before = counts(cx);
+        let before = renders(cx, handle);
         let pane_renders = cx.update(|cx| Shell::empty_omi_shell_renders(cx));
         assert!(
             pane_renders > 0,
@@ -71,36 +90,31 @@ fn empty_omi_keeps_looping_between_caption_beats_without_rendering_the_panes(
                 changed[side] |= next[side] != scene[side];
             }
         }
+        assert!(
+            changed.into_iter().all(|side| side),
+            "each Omi animates after beat {hold}"
+        );
         assert_eq!(
             cx.update(|cx| Shell::empty_omi_shell_renders(cx)),
             pane_renders,
             "Omi ticks must not re-enter the cached Shell/pane renderer"
         );
         assert_eq!(
-            counts(cx),
+            renders(cx, handle),
             before,
             "Omi ticks leave both heroes and captions cached"
         );
-        assert!(
-            changed.into_iter().all(|side| side),
-            "each Omi animates between caption beats"
-        );
-        if hold < 3 {
-            // The next beat's whole fade repaints only the captions, never a hero or the cached Shell.
-            let renders = counts(cx);
-            let shell = cx.update(|cx| Shell::empty_omi_shell_renders(cx));
-            for _ in 0..ROTATE_MS / super::hero_tests::FRAME - 16 {
-                frame(cx, handle);
-                sample_players(cx, handle, &mut players);
-            }
-            assert_eq!(counts(cx), renders, "a caption fade renders no hero");
-            assert_eq!(
-                cx.update(|cx| Shell::empty_omi_shell_renders(cx)),
-                shell,
-                "a caption fade renders no Shell"
-            );
-        }
     }
+    run(cx, handle, WELCOME_MS - last as u64 * ROTATE_MS);
+    edit(cx, handle, |shell, _, cx| {
+        for surface in &shell.surfaces {
+            let hero = surface.hero.as_ref().unwrap().read(cx);
+            assert!(hero.omi.shown(), "Omi stays on the pane");
+            assert_eq!(hero.omi.offset(), 0., "Omi holds its rest pose");
+            assert_eq!(hero.rotation().next_deadline(), None);
+        }
+    });
+    assert_idle(cx, handle, "settled");
 
     // A genuine Shell invalidation must be visible to this independent render observer.
     let pane_renders = cx.update(|cx| Shell::empty_omi_shell_renders(cx));
@@ -110,4 +124,52 @@ fn empty_omi_keeps_looping_between_caption_beats_without_rendering_the_panes(
         cx.update(|cx| Shell::empty_omi_shell_renders(cx)) > pane_renders,
         "Shell invalidation must increment the actual render probe"
     );
+    assert_idle(cx, handle, "a repaint does not start Omi again");
+    edit(cx, handle, |shell, _, cx| {
+        for surface in &shell.surfaces {
+            let hero = surface.hero.clone().unwrap();
+            hero.update(cx, |hero, cx| hero.show(true, cx));
+        }
+    });
+    frame(cx, handle);
+    assert!(
+        run(cx, handle, 64) > 0,
+        "a fresh appearance plays the welcome"
+    );
+    assert_eq!(beats(cx, handle), [0; 2]);
+}
+
+#[gpui::test]
+fn omi_without_rotating_captions_settles_too(cx: &mut TestAppContext) {
+    cx.update(Shell::observe_empty_omi_shell_renders);
+    cx.update(|cx| {
+        cx.set_global(EmptyLook {
+            omi: true,
+            rotate: false,
+        })
+    });
+    let handle = open(cx, true);
+    assert_eq!(run(cx, handle, 1024), 1024 / FRAME as usize);
+    run(cx, handle, WELCOME_MS);
+    assert_eq!(beats(cx, handle), [0; 2]);
+    assert_idle(cx, handle, "held captions");
+}
+
+#[gpui::test]
+fn an_unfocused_window_rests_omi_and_the_focus_back_finishes_the_welcome(cx: &mut TestAppContext) {
+    cx.update(Shell::observe_empty_omi_shell_renders);
+    let handle = open(cx, true);
+    run(cx, handle, ROTATE_MS + 1024);
+    assert_eq!(beats(cx, handle), [1; 2]);
+    gpui::VisualTestContext::from_window(handle.into(), cx).deactivate_window();
+    frame(cx, handle);
+    frame(cx, handle);
+    assert_idle(cx, handle, "unfocused");
+    assert_eq!(beats(cx, handle), [1; 2]);
+    focus(cx, handle);
+    frame(cx, handle);
+    assert!(run(cx, handle, 64) > 0, "the focus back moves Omi again");
+    run(cx, handle, WELCOME_MS);
+    assert_eq!(beats(cx, handle), [PHRASES.len() - 1; 2]);
+    assert_idle(cx, handle, "settled after the return");
 }

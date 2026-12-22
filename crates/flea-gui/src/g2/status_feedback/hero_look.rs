@@ -14,11 +14,11 @@ pub struct EmptyLook {
     pub rotate: bool,
 }
 
-/// Both rows ticked draws the empty folder as 0.4.1 ships it.
+/// Empty-folder Omi defaults off to avoid idle wakeups; caption rotation defaults on (bounded to one cycle).
 impl Default for EmptyLook {
     fn default() -> Self {
         Self {
-            omi: true,
+            omi: false,
             rotate: true,
         }
     }
@@ -27,13 +27,19 @@ impl Default for EmptyLook {
 impl Global for EmptyLook {}
 
 impl EmptyLook {
-    /// An absent or unreadable key reads ticked.
-    pub fn read(data: &Json) -> Self {
-        let on = |key: &str| data.get(key).and_then(Json::as_bool) != Some(false);
+    #[cfg(test)]
+    pub(crate) const fn with_omi() -> Self {
         Self {
-            omi: on("emptyFolderOmi"),
-            rotate: on("emptyFolderRotate"),
+            omi: true,
+            rotate: true,
         }
+    }
+
+    /// Absent or unreadable keys leave empty-folder Omi off and caption rotation on.
+    pub fn read(data: &Json) -> Self {
+        let omi = data.get("emptyFolderOmi").and_then(Json::as_bool) == Some(true);
+        let rotate = data.get("emptyFolderRotate").and_then(Json::as_bool) != Some(false);
+        Self { omi, rotate }
     }
 
     pub fn current(cx: &App) -> Self {

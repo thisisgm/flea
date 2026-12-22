@@ -122,6 +122,11 @@ impl Shell {
         {
             host.garbled_wait = None;
         }
+        // A listing that already answered has nothing left to wait for.
+        if !host.pane.busy() {
+            self.deadlines[side] = None;
+            return;
+        }
         if self.deadlines[side]
             .as_ref()
             .is_some_and(|(id, _)| *id == request)
@@ -173,6 +178,10 @@ impl Shell {
             return;
         };
         host.filter_barrier();
+        // Every reply and every commit passes here, so a landed listing never leaves its wait running.
+        if !host.pane.busy() {
+            self.deadlines[side] = None;
+        }
         let pane_now = host.pane.now();
         let pane = host.pane.deadline(pane_now).map(|delay| {
             host.pane

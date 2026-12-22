@@ -199,13 +199,18 @@ fn a_deferred_first_listing_opens_ipc_only_after_side_zero_settles(cx: &mut Test
         .advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS - 66));
     cx.run_until_parked();
     handle
-        .update(cx, |shell, _, _| {
+        .update(cx, |shell, window, cx| {
             let host = shell.panes[0].as_ref().unwrap();
             assert!(!host.pane.busy());
             assert!(host.answered);
             assert_eq!(host.pane.held.listing, 1);
             assert_eq!(host.pane.held.total, 1);
             assert!(shell.deadlines[0].is_none());
+            shell.arm_listing_wait(0, window, cx);
+            assert!(
+                shell.deadlines[0].is_none(),
+                "an answered listing arms no wait"
+            );
         })
         .unwrap();
     let path = call(&send, "path");

@@ -33,19 +33,19 @@ fn caption(cx: &mut TestAppContext, handle: gpui::WindowHandle<super::hero::Empt
 }
 
 #[gpui::test]
-fn an_absent_key_reads_ticked_so_a_fresh_install_draws_041s_empty_folder(cx: &mut TestAppContext) {
+fn an_absent_key_leaves_omi_off_and_rotation_on_for_fresh_installs(cx: &mut TestAppContext) {
     let data = flea::jsondoc::parse("{}").unwrap();
     assert_eq!(
         EmptyLook::read(&data),
         EmptyLook {
-            omi: true,
+            omi: false,
             rotate: true
         }
     );
     let handle = open(cx);
     run(cx, handle, ROTATE_MS + 2 * FRAME);
-    assert!(drawn(cx, handle, "fb1-hero-mark"));
-    assert!(read(cx, handle, |hero| hero.omi.shown()));
+    assert!(!drawn(cx, handle, "fb1-hero-mark"));
+    assert!(!read(cx, handle, |hero| hero.omi.shown()));
     assert_eq!(
         read(cx, handle, |hero| (
             hero.phrases().len(),
@@ -108,6 +108,7 @@ fn rotate_unticked_holds_empty_folder_with_or_without_reduced_motion(cx: &mut Te
 #[gpui::test]
 fn omi_alone_unticked_keeps_the_running_rotation_on_its_beat(cx: &mut TestAppContext) {
     let handle = open(cx);
+    look(cx, true, true);
     run(cx, handle, 2400);
     let due = read(cx, handle, |hero| hero.rotation().next_deadline());
     assert!(due.is_some());

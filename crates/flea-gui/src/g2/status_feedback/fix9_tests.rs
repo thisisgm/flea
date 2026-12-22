@@ -8,7 +8,13 @@ use gpui::{px, size, TestAppContext};
 
 #[gpui::test]
 fn fix9_hero_caption_follows_text_size_and_the_mark_stays_66(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(|cx| {
+        cx.set_reduce_motion(true);
+        cx.set_global(super::hero::EmptyLook {
+            omi: true,
+            rotate: true,
+        });
+    });
     let view = cx.add_window(|window, cx| {
         window.set_rem_size(px(14.));
         let mut hero = EmptyHero::new(&english(), cx);
