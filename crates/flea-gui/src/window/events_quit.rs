@@ -23,6 +23,7 @@ impl Shell {
         self._presentation_reader = None;
         self.presentation_service = None;
         self.deadlines = [None, None];
+        self.dual_focus.retire.cancel();
         for host in self.panes.iter_mut().flatten() {
             if let Some(columns) = &mut host.columns {
                 columns.timer = None;

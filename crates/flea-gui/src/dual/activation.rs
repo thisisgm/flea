@@ -12,6 +12,7 @@ impl Shell {
             self.dual_focus.before = self.view;
         }
         self.dual_pending = true;
+        self.dual_focus.retire.cancel();
         // A fresh second pane owes no jump answers its earlier backend left out.
         self.chrome.jumps[1] = 0;
         self.start_pane(1, window, cx);

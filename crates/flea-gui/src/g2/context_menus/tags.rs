@@ -196,7 +196,10 @@ impl Shell {
         let mut used = self.menu.tags.unpublished;
         let mut changed = false;
         for (side, host) in self.panes.iter().enumerate() {
-            let Some(host) = host else { continue };
+            let Some(host) = host else {
+                self.menu.tags.seen[side] = None;
+                continue;
+            };
             let held = &host.pane.held;
             if self.menu.tags.seen[side]
                 .as_ref()

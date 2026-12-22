@@ -30,10 +30,10 @@ impl gpui::EventEmitter<OperationUpdate> for Shell {}
 pub(crate) struct Sessions {
     pub(crate) fileops: crate::window::dispatch::FileOps,
     pub(super) focus_owner: Option<Entity<Overlay>>,
-    views: [Option<Entity<Overlay>>; 2],
-    observers: [Option<Subscription>; 2],
+    pub(crate) views: [Option<Entity<Overlay>>; 2],
+    pub(crate) observers: [Option<Subscription>; 2],
     // The sticky line each side last published, so a frame with nothing new publishes nothing.
-    sticky: [String; 2],
+    pub(crate) sticky: [String; 2],
     pub(crate) origins: [Option<crate::g2::context_menus::join::Chosen>; 2],
     chosen_subscription: Option<Subscription>,
     status_subscription: Option<Subscription>,

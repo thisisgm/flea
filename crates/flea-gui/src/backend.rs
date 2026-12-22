@@ -21,6 +21,7 @@ pub use transport::list_line;
 pub mod status;
 pub(crate) mod transfers;
 mod worker;
+mod writes;
 
 #[derive(Clone, Debug)]
 pub struct Failure {

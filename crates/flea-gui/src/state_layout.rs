@@ -83,6 +83,7 @@ impl Shell {
             self.sync_search_coverage();
             self.stop_selection_previews(window, cx);
             self.deadlines = [None, None];
+            self.dual_focus.retire.cancel();
             self.stop_tabs();
             self.finish_state_writes();
             self.strip.catchers.close(cx);

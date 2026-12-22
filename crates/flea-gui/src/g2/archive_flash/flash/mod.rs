@@ -142,6 +142,10 @@ impl Flash {
         self.runner.transfer.is_some()
     }
 
+    pub fn pending(&self) -> bool {
+        self.runner.press_sent
+    }
+
     pub fn live(&self) -> bool {
         let image_ok = self.image.as_ref().is_some_and(|image| !image.refused);
         flash::flash_live(image_ok, self.chosen.as_ref())

@@ -278,6 +278,7 @@ impl Shell {
                 window.focus(&self.focus, cx);
             }
             self.dual_cancel(cx);
+            self.dual_retire_arm(window, cx);
         }
         if (previous == View::List) != (view == View::List) {
             self.outline_mode(view, window, cx);

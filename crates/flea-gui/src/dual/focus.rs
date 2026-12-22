@@ -9,6 +9,7 @@ pub struct Focus {
     pub rail: FocusHandle,
     pub chrome: FocusHandle,
     pub strip: FocusHandle,
+    pub retire: super::retire::Retire,
 }
 
 impl Focus {
@@ -19,6 +20,7 @@ impl Focus {
             rail: cx.focus_handle(),
             chrome: cx.focus_handle(),
             strip: cx.focus_handle(),
+            retire: Default::default(),
         }
     }
 }
