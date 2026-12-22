@@ -4,7 +4,7 @@ mod helper;
 mod readiness;
 mod render;
 pub(crate) mod reuse;
-pub(crate) use readiness::{media_ready, pdf_ready};
+pub(crate) use readiness::{media_ready, media_target, pdf_ready, pdf_target, resize_answered};
 #[cfg(test)]
 pub(crate) mod tests;
 use crate::g2::quick_look_overlay::photo_source::{self, Identity};

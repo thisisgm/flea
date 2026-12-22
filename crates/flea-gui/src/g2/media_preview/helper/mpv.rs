@@ -187,6 +187,7 @@ fn play(
     let mut owed = false;
     state.box_size = (options.box_w, options.box_h);
     let mut redraw = false;
+    let mut sent_source = None;
     // The last frame, command, load, restart or pause change: frames are owed only after it.
     let mut progress = Instant::now();
     let io = |result: std::io::Result<()>| result.map_err(|error| error.to_string());
@@ -284,6 +285,12 @@ fn play(
                     }
                     let before = (state.size, state.rotation);
                     property(api, handle, event, &mut state, out)?;
+                    if let Some((width, height)) = state.source_size()
+                        && sent_source != Some((width, height))
+                    {
+                        sent_source = Some((width, height));
+                        io(out.event(Event::Source { width, height }))?;
+                    }
                     redraw |= before != (state.size, state.rotation);
                 }
                 _ => {}

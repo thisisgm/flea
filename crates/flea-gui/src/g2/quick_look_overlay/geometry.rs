@@ -58,10 +58,16 @@ impl QuickLook {
     }
 }
 
+// The framed card's border_1, which insets the picture on every side.
+const BORDER: f64 = 1.;
+// A scale held as f32 can put a whole device pixel just under its integer.
+const SCALE_SLACK: f64 = 1. / 1024.;
+
+/// The whole device pixels inside the card's border and above its strip, so a decoded frame never passes its slot.
 pub(super) fn media_pixels(card: Bounds<Pixels>, scale: f64) -> (u32, u32) {
-    crate::preview_quality::physical(
-        f64::from(card.size.width),
-        f64::from(card.size.height) - f64::from(crate::g2::media_preview::ink::size::STRIP),
-        scale,
+    let side = |length: f64| (((length - 2. * BORDER) * scale + SCALE_SLACK) as u32).max(1);
+    (
+        side(f64::from(card.size.width)),
+        side(f64::from(card.size.height) - f64::from(crate::g2::media_preview::ink::size::STRIP)),
     )
 }

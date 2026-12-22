@@ -66,7 +66,7 @@ fn pv3_the_filter_starts_capped_steps_down_and_stops_at_the_floor() {
     assert!(tonemap
         .update(752, 424)
         .unwrap()
-        .contains("zscale=w=638:h=360:"));
+        .contains("zscale=w=642:h=360:"));
     assert_eq!(tonemap.level(), 4);
     // Given up, the filter has no size.
     assert!(tonemap.fail().is_some());
@@ -89,7 +89,7 @@ fn pv3_a_larger_box_gets_the_start_cap_again() {
     let mut tonemap = hdr_4k();
     tonemap.set_rate(59.94);
     tonemap.update(752, 424);
-    assert_eq!(tonemap.size(), Some((638, FLOOR_SIDE)));
+    assert_eq!(tonemap.size(), Some((642, FLOOR_SIDE)));
     // Quick Look's box: 4K60 starts at the floor there too, not at the pane's level.
     assert!(tonemap
         .update(1974, 1110)

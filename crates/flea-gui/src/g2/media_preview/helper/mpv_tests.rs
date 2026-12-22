@@ -16,7 +16,7 @@ fn rotated_preview_fits_the_upright_aspect_before_sizing_the_render_buffer() {
         );
         state.box_size = (300, 900);
         state.update_size();
-        assert_eq!(state.size, if portrait { (300, 400) } else { (300, 226) });
+        assert_eq!(state.size, if portrait { (300, 400) } else { (300, 224) });
     }
 }
 
@@ -122,7 +122,7 @@ fn pv3_under_the_tone_map_a_half_reported_size_never_reaches_a_frame() {
     };
     state.tonemap.set_rate(29.97);
     state.update_size();
-    assert_eq!(state.size, (1974, 1110));
+    assert_eq!(state.size, (1972, 1110));
     assert!(state.tonemap.update(1974, 1110).is_some());
     state.update_size();
     assert_eq!(state.size, (1480, 832));

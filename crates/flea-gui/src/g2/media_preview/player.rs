@@ -47,6 +47,10 @@ pub struct MediaPlayer {
     generation: u64,
     /// Generation of the shown frame, so a stale picture is known as one.
     pub frame_generation: u64,
+    /// Upright video source pixels from the helper, once known.
+    pub source_size: Option<(u32, u32)>,
+    /// The box changed and no post-resize frame has answered it yet, holding the pre-resize frame size.
+    pub resizing: Option<Option<(u32, u32)>>,
     pub state: Player,
     pub position: i64,
     pub duration: i64,
@@ -87,6 +91,8 @@ impl MediaPlayer {
             painted: Shown::default(),
             generation: 0,
             frame_generation: 0,
+            source_size: None,
+            resizing: None,
             state: Player::default(),
             position: 0,
             duration: 0,
@@ -174,6 +180,10 @@ impl MediaPlayer {
         }
         subject.box_w = width;
         subject.box_h = height;
+        let prior = (self.frame_generation == self.generation)
+            .then(|| self.frame.as_deref().map(frame_pixels))
+            .flatten();
+        self.resizing = Some(prior);
         self.send(Command::Resize(width, height));
     }
 
@@ -192,6 +202,8 @@ impl MediaPlayer {
         self.feed = None;
         self.decoder = None;
         self.frames = None;
+        self.source_size = None;
+        self.resizing = None;
         self.mpris = None;
         self.remote = None;
         self.session = Session::default();
@@ -255,8 +267,12 @@ impl MediaPlayer {
         match incoming {
             Incoming::Frame => {
                 if let Some(frame) = self.frames.as_ref().and_then(|slot| slot.take()) {
+                    let got = frame_pixels(&frame);
                     self.replace_frame(frame, cx);
                     self.frame_generation = generation;
+                    if crate::preview_quality::resize_answered(self, got) {
+                        self.resizing = None;
+                    }
                     if self.state.media == Media::Loading {
                         self.state.media = Media::Buffered;
                     }
@@ -294,6 +310,9 @@ impl MediaPlayer {
                 if self.state.media == Media::Loading {
                     self.state.media = Media::Loaded;
                 }
+            }
+            Event::Source { width, height } => {
+                self.source_size = Some((width, height));
             }
             Event::Playing => {
                 self.state.playback = Playback::Playing;
@@ -338,6 +357,11 @@ impl MediaPlayer {
         self.set_awake(awake, cx);
         self.publish(cx);
     }
+}
+
+fn frame_pixels(frame: &RenderImage) -> (u32, u32) {
+    let size = frame.size(0);
+    (size.width.0 as u32, size.height.0 as u32)
 }
 
 #[cfg(test)]

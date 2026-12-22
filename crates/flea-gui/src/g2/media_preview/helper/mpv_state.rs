@@ -62,6 +62,16 @@ impl State {
         }
     }
 
+    /// Upright source dimensions after rotation, once both clip axes are known.
+    pub(super) fn source_size(&self) -> Option<(u32, u32)> {
+        let source = (
+            self.clip.0.clamp(0, MAX_SIDE) as u32,
+            self.clip.1.clamp(0, MAX_SIDE) as u32,
+        );
+        let (width, height) = self.rotation.dimensions(source);
+        (width > 0 && height > 0).then_some((width, height))
+    }
+
     /// Fit upright dimensions so the wire bounds and the host's box apply after rotation.
     pub(super) fn update_size(&mut self) {
         // Under the tone map mpv's dwidth and dheight are the mapped size, and they can arrive one event apart.
@@ -69,11 +79,7 @@ impl State {
             self.size = size;
             return;
         }
-        let source = (
-            self.clip.0.clamp(0, MAX_SIDE) as u32,
-            self.clip.1.clamp(0, MAX_SIDE) as u32,
-        );
-        let (width, height) = self.rotation.dimensions(source);
+        let (width, height) = self.source_size().unwrap_or((0, 0));
         self.size = decode_size(width, height, self.box_size.0, self.box_size.1);
     }
 

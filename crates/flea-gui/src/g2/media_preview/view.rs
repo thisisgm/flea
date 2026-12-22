@@ -2,7 +2,7 @@
 use super::glyphs::Glyph;
 use super::ink::{size, MediaInk};
 use crate::list::Typeface;
-use flea::ui_logic_media_preview::picture::fit;
+use flea::ui_logic_media_preview::picture::{fit, whole_pixels};
 use gpui::{
     fill, point, px, relative, App, Bounds, Corners, Element, ElementId, Font, GlobalElementId,
     GlyphRun, Hsla, ImageId, InspectorElementId, LayoutId, Pixels, RenderImage, Style, TextRun,
@@ -102,6 +102,33 @@ pub struct MediaElement {
 /// Lines the paint draws, shaped in prepaint, each with the line height it sits in.
 pub struct Shaped {
     lines: Vec<(Rc<GlyphRun>, f32)>,
+}
+
+/// Where a frame paints in its slot: one frame pixel to one device pixel when it was decoded for the slot, scaled to fit otherwise.
+pub fn placed(frame: &RenderImage, slot: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
+    let size = frame.size(0);
+    let (width, height) = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
+    // gpui's own edge rounding, so the frame centres in the letterbox as it is drawn.
+    let edge = |at: Pixels| (f32::from(at) * scale - 0.5).ceil();
+    let (left, top) = (edge(slot.left()), edge(slot.top()));
+    let room = (
+        (edge(slot.right()) - left) as u32,
+        (edge(slot.bottom()) - top) as u32,
+    );
+    if let Some((x, y)) = whole_pixels((width, height), room) {
+        let device = |pixels: f32| px(pixels / scale);
+        return Bounds::new(
+            point(device(left + x as f32), device(top + y as f32)),
+            gpui::size(device(width as f32), device(height as f32)),
+        );
+    }
+    let [x, y, w, h] = fit(
+        width as f32,
+        height as f32,
+        f32::from(slot.size.width),
+        f32::from(slot.size.height),
+    );
+    Bounds::new(slot.origin + point(px(x), px(y)), gpui::size(px(w), px(h)))
 }
 
 fn mark(bounds: Bounds<Pixels>, glyph: Glyph, ink: Hsla, window: &mut Window, cx: &mut App) {
@@ -230,17 +257,7 @@ impl Element for MediaElement {
                 // The letterbox is the canvas's own darker ground, not the surface the overlay sits on.
                 window.paint_quad(fill(bounds, ink.background));
                 if let Some(frame) = frame {
-                    let picture = frame.size(0);
-                    let [x, y, w, h] = fit(
-                        picture.width.0 as f32,
-                        picture.height.0 as f32,
-                        f32::from(bounds.size.width),
-                        f32::from(bounds.size.height),
-                    );
-                    let placed = Bounds::new(
-                        point(bounds.origin.x + px(x), bounds.origin.y + px(y)),
-                        gpui::size(px(w), px(h)),
-                    );
+                    let placed = placed(frame, bounds, window.scale_factor());
                     let _ = window.paint_image(
                         placed,
                         placed,

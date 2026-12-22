@@ -107,6 +107,11 @@ pub enum Event {
         video: bool,
         duration_ms: i64,
     },
+    /// Upright video dimensions in pixels, once the clip metadata and rotation are known.
+    Source {
+        width: u32,
+        height: u32,
+    },
     Playing,
     Paused,
     Stopped,
@@ -130,6 +135,11 @@ impl Event {
                     duration_ms: number()?,
                 }
             }
+            "source" => {
+                let width = u32::try_from(number()?).ok().filter(|w| *w > 0)?;
+                let height = u32::try_from(number()?).ok().filter(|h| *h > 0)?;
+                Self::Source { width, height }
+            }
             "playing" => Self::Playing,
             "paused" => Self::Paused,
             "stopped" => Self::Stopped,
@@ -147,6 +157,7 @@ impl Event {
             Self::Loaded { video, duration_ms } => {
                 format!("loaded {} {duration_ms}", u8::from(video))
             }
+            Self::Source { width, height } => format!("source {width} {height}"),
             Self::Playing => "playing".into(),
             Self::Paused => "paused".into(),
             Self::Stopped => "stopped".into(),

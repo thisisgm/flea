@@ -48,6 +48,10 @@ fn pv3_helper_events_round_trip_and_garbage_is_ignored() {
             video: false,
             duration_ms: 0,
         },
+        Event::Source {
+            width: 1920,
+            height: 1080,
+        },
         Event::Playing,
         Event::Paused,
         Event::Stopped,
@@ -64,6 +68,8 @@ fn pv3_helper_events_round_trip_and_garbage_is_ignored() {
     for bad in [
         "",
         "loaded 1",
+        "source 0 1080",
+        "source 1920",
         "position -1",
         "position x",
         "failed",

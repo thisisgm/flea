@@ -19,17 +19,14 @@ impl Reader<'_> {
                     return Some(bounds);
                 }
                 let frame = player.frame.as_ref()?;
-                let size = frame.size(0);
-                let [x, y, width, height] = flea::ui_logic_media_preview::picture::fit(
-                    size.width.0 as f32,
-                    size.height.0 as f32,
-                    f32::from(bounds.size.width),
-                    (f32::from(bounds.size.height) - crate::g2::media_preview::ink::size::STRIP)
-                        .max(0.),
-                );
-                return Some(gpui::Bounds::new(
-                    bounds.origin + gpui::point(gpui::px(x), gpui::px(y)),
-                    gpui::size(gpui::px(width), gpui::px(height)),
+                let mut slot = bounds;
+                slot.size.height = (slot.size.height
+                    - gpui::px(crate::g2::media_preview::ink::size::STRIP))
+                .max(gpui::Pixels::ZERO);
+                return Some(crate::g2::media_preview::view::placed(
+                    frame,
+                    slot,
+                    look.device_scale as f32,
                 ));
             }
             observed.picture
