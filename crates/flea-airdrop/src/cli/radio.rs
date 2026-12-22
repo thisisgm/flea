@@ -5,6 +5,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 
+use crate::awdl::MacAddr;
 use crate::daemon::api::{self, LinkInfo, RadioProxy};
 use crate::net::bluez::BluezAdvertiser;
 use crate::radio::native_brcm;
@@ -120,20 +121,35 @@ impl Lease {
         Ok(SocketAddrV6::new(ip, PORT, 0, self.link.index))
     }
 
+    /// The AWDL peers the radio hears, with their signal when it's known.
+    pub async fn peers(&self) -> Vec<(MacAddr, Option<i16>)> {
+        let Some(proxy) = &self.proxy else {
+            return Vec::new();
+        };
+        let peers = tokio::time::timeout(Duration::from_millis(200), proxy.peers()).await;
+        peers
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|peer| {
+                let mac = peer.get("mac")?.downcast_ref::<&str>().ok()?;
+                let rssi = peer.get("rssi").and_then(|value| value.downcast_ref().ok());
+                Some((mac.parse().ok()?, rssi))
+            })
+            .collect()
+    }
+
     pub async fn rssi(&self, id: &str) -> Option<i16> {
-        let proxy = self.proxy.as_ref()?;
-        let peers = tokio::time::timeout(Duration::from_millis(200), proxy.peers())
-            .await
-            .ok()?
-            .ok()?;
-        peers.iter().find_map(|peer| {
-            let mac = peer.get("mac")?.downcast_ref::<&str>().ok()?;
-            if mac == id {
-                peer.get("rssi")?.downcast_ref::<i16>().ok()
-            } else {
-                None
-            }
-        })
+        let mac: MacAddr = id.parse().ok()?;
+        let peers = self.peers().await;
+        peers.into_iter().find(|(peer, _)| *peer == mac)?.1
+    }
+
+    /// The radio is the kernel's own `awdl0`, whose peers may announce
+    /// nothing and which carries multicast only in AWDL's framing.
+    pub fn native(&self) -> bool {
+        self.link.backend == "native"
     }
 
     pub async fn release(self) -> Result<(), Failure> {
@@ -148,38 +164,6 @@ impl Lease {
             }
         }
         Ok(())
-    }
-
-    pub async fn announce(&self, dns: Vec<u8>) {
-        let Some(proxy) = self
-            .proxy
-            .as_ref()
-            .filter(|_| self.owned && self.link.backend == "native")
-        else {
-            std::future::pending::<()>().await;
-            return;
-        };
-        let Ok(address) = self.address() else { return };
-        let Ok(mac) = self.link.mac.parse() else {
-            return;
-        };
-        let mut sequence = 0u16;
-        loop {
-            if let Ok(frame) = crate::radio::announce::build(mac, *address.ip(), sequence, &dns) {
-                let result = tokio::time::timeout(
-                    Duration::from_secs(2),
-                    proxy.announce_frame(self.id, frame),
-                )
-                .await;
-                if let Ok(Err(error)) = result {
-                    tracing::debug!("Native mDNS announcement: {error}");
-                    break;
-                }
-            }
-            sequence = sequence.wrapping_add(1);
-            tokio::time::sleep(Duration::from_secs(3)).await;
-        }
-        std::future::pending::<()>().await;
     }
 
     async fn expires_in(&self) -> u32 {
@@ -318,3 +302,4 @@ pub async fn status(config: super::config::Config) -> Value {
 
 mod control;
 pub use control::{down, up};
+mod relay;

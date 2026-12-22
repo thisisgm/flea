@@ -2,6 +2,7 @@
 use super::airdrop::{Act, Radio};
 use super::airdrop_run::capture;
 use super::airdrop_shared::{Probe, Seen};
+use super::join::now_ms;
 use crate::state::Shell;
 use flea::ui_logic_send_share::airdrop as cli;
 use gpui::{Context, Window};
@@ -299,14 +300,18 @@ impl Shell {
                         }
                     }
                     if fresh && !matches!(update, StatusUpdate::Audience(..)) {
-                        let was_external = air.external_receiver();
-                        status.receiving &= !sample.unstable && !air.transitioning();
+                        let settled = !sample.unstable && !air.transitioning();
+                        status.receiving &= settled;
+                        status.radio_on &= settled;
                         if status.receiving {
                             air.adapter.readiness = cli::Readiness::Ready;
                         }
                         air.status = Some(status);
-                        if was_external && !air.on() {
+                        if !air.sendable() {
                             acts = air.quiet();
+                        } else if air.idle_radio() && air.browse_failed_ms.is_none() {
+                            // The menu can open before its status answers, and nothing watches this radio.
+                            acts = air.browse(now_ms());
                         }
                     }
                 }

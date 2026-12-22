@@ -30,6 +30,7 @@ pub mod rtype {
     pub const TXT: u16 = 16;
     pub const AAAA: u16 = 28;
     pub const SRV: u16 = 33;
+    pub const NSEC: u16 = 47;
     pub const ANY: u16 = 255;
 }
 
@@ -279,7 +280,7 @@ use reader::Reader;
 mod name;
 use name::read_name;
 mod service;
-pub use service::{service_id, Announcer, Burst, Service};
+pub use service::{negative_host, service_id, Announcer, Burst, Service};
 mod browse;
 #[cfg(test)]
 use browse::MAX_TTL;

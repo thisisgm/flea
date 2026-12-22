@@ -21,13 +21,39 @@ impl AirDrop {
             && self.status.as_ref().is_some_and(|status| status.receiving)
     }
 
+    // Receiving is on or coming on; a radio that is merely up does not count.
     pub fn on(&self) -> bool {
         self.machine() != Radio::Off
     }
 
-    // The menu row shows while this window's doctor said ready or another window's radio is up.
+    // awdl0 is up with no window and no receiver behind it, as when another program runs it.
+    pub(in super::super) fn idle_radio(&self) -> bool {
+        self.machine() == Radio::Off
+            && !self.stopping()
+            && self.status.as_ref().is_some_and(|status| status.radio_on)
+    }
+
+    // Nothing watches an idle radio, so what an earlier menu read may be over: each opening waits for a status asked after it.
+    pub(in super::super) fn forget_idle(&mut self) {
+        self.queries.generation += 1;
+        if let Some(status) = &mut self.status {
+            status.radio_on = false;
+        }
+    }
+
+    // The menu offers devices instead of Turn On AirDrop.
+    pub fn sendable(&self) -> bool {
+        self.on() || self.idle_radio()
+    }
+
+    // A browse and a send have a radio to run on now.
+    pub(super) fn radio_up(&self) -> bool {
+        self.machine() == Radio::On || self.idle_radio()
+    }
+
+    // The menu row shows while this window's doctor said ready or the machine's radio is up.
     pub fn ready(&self) -> bool {
-        self.adapter.ready() || self.elsewhere != Radio::Off || self.external_receiver()
+        self.adapter.ready() || self.elsewhere != Radio::Off || self.sendable()
     }
 
     pub(in super::super) fn observe_receiver(&mut self, seen: &Seen, live: Option<cli::Status>) {

@@ -7,12 +7,21 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
-use super::brcm;
+use super::brcm::{self, iovar, wire};
 use super::injection::{Injection, AWDL_IFACE};
 use super::journal::{Journal, Step};
+use super::netlink::refused;
 use super::rundir::RunDir;
 use super::sys::System;
 use super::types::{Backend, Capabilities, Error, Link, LinkState, MacAddr, Missing, Status};
+use crate::proto::mdns::Record;
+
+mod entry;
+mod ledger;
+mod peers;
+mod poller;
+use peers::Peers;
+use poller::Poller;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeLink {
@@ -98,6 +107,7 @@ pub struct Unified {
     run: RunDir,
     journal: Option<Journal>,
     native: Option<tokio::task::JoinHandle<()>>,
+    peers: Option<Poller>,
 }
 
 impl Unified {
@@ -107,6 +117,7 @@ impl Unified {
             run,
             journal: None,
             native: None,
+            peers: None,
         })
     }
 }
@@ -114,12 +125,12 @@ impl Unified {
 impl Backend for Unified {
     async fn up(&mut self) -> Result<Link, Error> {
         let link = match probe(Path::new("/")) {
-            NativeStatus::Ready(link) => link,
+            NativeStatus::Ready(link) if !left_on(&self.run, link.index) => link,
             NativeStatus::Absent => return self.injection.up().await,
             NativeStatus::Disabled => {
                 return Err(Error::not_now("The kernel AWDL switch is disabled."))
             }
-            NativeStatus::Waiting => {
+            NativeStatus::Waiting | NativeStatus::Ready(_) => {
                 let dir = self.run.clone();
                 let task = tokio::task::spawn_blocking(move || activate(dir));
                 let (link, journal) = task
@@ -132,8 +143,15 @@ impl Backend for Unified {
         let (state, rx) = watch::channel(LinkState::Up);
         let (peers, peer_rx) = watch::channel(Vec::new());
         let index = link.index;
+        // Peers on AWDL that was running already belong to whoever runs it.
+        let activated = self
+            .journal
+            .as_ref()
+            .is_some_and(|journal| started_awdl(journal.steps(), index));
+        let run = self.run.clone();
+        let open = move || Peers::open(&run, index, link.mac, activated);
+        self.peers = Some(Poller::start(open, peers));
         self.native = Some(tokio::spawn(async move {
-            let _peers = peers;
             loop {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 if local().is_none_or(|current| current.index != index) {
@@ -158,6 +176,10 @@ impl Backend for Unified {
         if let Some(task) = self.native.take() {
             task.abort();
             let _ = task.await;
+            // The peers go first: undoing the journal can take the interface.
+            if let Some(peers) = self.peers.take() {
+                peers.stop().await;
+            }
             if let Some(mut journal) = self.journal.take() {
                 tokio::task::spawn_blocking(move || journal.undo(&System))
                     .await
@@ -170,8 +192,42 @@ impl Backend for Unified {
     }
 
     async fn recover(&mut self) -> Result<(), Error> {
+        // The peers go first here too, and never stop Wi-Fi coming back.
+        let run = self.run.clone();
+        let reclaim = move || {
+            // Until the journal is undone, a radio in it is nobody else's.
+            let index = brcm::native_index();
+            let activated = index.is_some_and(|index| started_awdl(&Journal::left(&run), index));
+            ledger::reclaim(&run, index, activated, iovar::Kernel::open)
+        };
+        let reclaimed = tokio::task::spawn_blocking(reclaim).await;
+        if let Err(error) = reclaimed.unwrap_or_else(|error| Err(error.into())) {
+            tracing::warn!("the last session's AWDL peers: {error}");
+        }
         self.injection.recover().await
     }
+
+    fn advertise(&mut self, records: &[Record]) {
+        if let Some(peers) = &self.peers {
+            peers.advertise(wire::service_tlvs(records));
+        }
+    }
+}
+
+/// Whether these steps made the interface with this index, or turned AWDL on
+/// there. A radio that has come in its place since is somebody else's.
+fn started_awdl(steps: &[Step], index: u32) -> bool {
+    steps.iter().any(|step| match step {
+        Step::NativeInterface { index: made, .. } => *made == Some(index),
+        Step::NativeAwdl { index: on } => *on == index,
+        _ => false,
+    })
+}
+
+/// Whether AWDL is on there because an ended session couldn't turn it off. One
+/// that hasn't ended holds the journal, and shares the radio.
+pub(super) fn left_on(run: &RunDir, index: u32) -> bool {
+    Journal::open(run).is_ok_and(|journal| started_awdl(journal.steps(), index))
 }
 
 fn activate(run: RunDir) -> Result<(NativeLink, Journal), Error> {
@@ -188,19 +244,59 @@ fn activate(run: RunDir) -> Result<(NativeLink, Journal), Error> {
 
 fn bring_up(journal: &mut Journal) -> std::io::Result<NativeLink> {
     let deadline = std::time::Instant::now() + Duration::from_secs(15);
-    if brcm::native_index().is_none() {
+    let index = if let Some(index) = brcm::native_index() {
+        index
+    } else {
         let station = brcm::station()?;
-        journal.record(Step::NativeInterface {
+        let made = |index| Step::NativeInterface {
             station: station.clone(),
-        })?;
+            index,
+        };
+        journal.record(made(None))?;
         brcm::interface(&station, false)?;
-    }
-    let index = wait_until(deadline, brcm::native_index)?;
+        let index = wait_until(deadline, brcm::native_index)?;
+        journal.amend_last(made(Some(index)))?;
+        index
+    };
     let flags = brcm::flags(Path::new("/"))
         .ok_or_else(|| std::io::Error::other("Native AWDL disappeared."))?;
     journal.record(Step::NativeFlags { index, flags })?;
     brcm::set_flags(index, brcm::FLAGS)?;
+    match iovar::Kernel::open(index) {
+        Ok(mut firmware) => start_awdl(&mut firmware, journal, index)?,
+        Err(error) => tracing::warn!("the native AWDL firmware: {error}"),
+    }
     wait_until(deadline, local)
+}
+
+/// Turns AWDL on where it's known to be off, and keeps it in the journal
+/// unless it's known to have been refused. On an interface that was there
+/// already, firmware that won't say may be running for somebody else, so it's
+/// left alone.
+fn start_awdl(
+    firmware: &mut impl iovar::Firmware,
+    journal: &mut Journal,
+    index: u32,
+) -> std::io::Result<()> {
+    match iovar::running(firmware) {
+        Ok(true) => return Ok(()),
+        Ok(false) => {}
+        Err(error) => {
+            tracing::warn!("whether native AWDL is on: {error}");
+            if !started_awdl(journal.steps(), index) {
+                return Ok(());
+            }
+        }
+    }
+    // Recorded first, so a crash leaves the firmware for the next start to stop.
+    journal.record(Step::NativeAwdl { index })?;
+    if let Err(error) = iovar::enable(firmware) {
+        tracing::warn!("turning native AWDL on: {error}");
+        if refused(&error) {
+            journal.discard_last()?;
+        }
+    }
+    Ok(())
 }
 
 fn wait_until<T>(
@@ -222,17 +318,4 @@ fn wait_until<T>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn startup_recovery_releases_the_lock_for_native_activation() {
-        let root = tempfile::tempdir().unwrap();
-        let run = RunDir::new(root.path());
-        let mut radio = Unified::new(run.clone()).unwrap();
-        radio.recover().await.unwrap();
-        let journal =
-            Journal::open(&run).expect("native activation can lock the recovered journal");
-        assert!(journal.is_empty());
-    }
-}
+mod tests;

@@ -15,12 +15,26 @@ use crate::proto::mdns::{
     self, Announcer, Browser, Burst, Message, Service, MDNS_GROUP, MDNS_PORT,
 };
 
+/// How long the last message waits for a taker that has fallen behind.
+const GOODBYE_WAIT: Duration = Duration::from_secs(2);
+
+/// A message for a radio that needs its own framing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Framed {
+    /// A query or a reply, which the other side asks for again if it's lost.
+    Message(Vec<u8>),
+    /// The records are withdrawn. Nothing comes after it, and nobody asks for
+    /// it, so it goes ahead of whatever is still waiting.
+    Goodbye(Vec<u8>),
+}
+
 /// DNS-SD on the interface with this scope ID.
 #[derive(Debug, Clone)]
 pub struct Mdns {
     scope_id: u32,
     interface: Option<String>,
     burst: Option<Burst>,
+    framed: Option<mpsc::Sender<Framed>>,
 }
 
 /// A registered service. Dropping it asks the responder to stop; call
@@ -55,6 +69,7 @@ impl Mdns {
             scope_id,
             interface: None,
             burst: None,
+            framed: None,
         }
     }
 
@@ -71,6 +86,31 @@ impl Mdns {
     pub fn with_burst(mut self, burst: Option<Burst>) -> Self {
         self.burst = burst;
         self
+    }
+
+    /// Hands every multicast message to `framed` as well, for a radio that
+    /// drops ordinary multicast and needs its own framing. The unsolicited
+    /// announcement is left to the taker, which repeats it.
+    pub fn with_framed(mut self, framed: Option<mpsc::Sender<Framed>>) -> Self {
+        self.framed = framed;
+        self
+    }
+
+    /// Never waits: a radio that has fallen behind loses the message, and
+    /// the peer asks again.
+    fn frame(&self, message: &[u8]) {
+        if let Some(framed) = &self.framed {
+            let _ = framed.try_send(Framed::Message(message.to_vec()));
+        }
+    }
+
+    /// Waits for room, as this one is never asked for again, but not for ever.
+    async fn frame_goodbye(&self, goodbye: Vec<u8>) {
+        if let Some(framed) = &self.framed {
+            let _ = framed
+                .send_timeout(Framed::Goodbye(goodbye), GOODBYE_WAIT)
+                .await;
+        }
     }
 
     /// Publishes a receiver's service until the registration is dropped
@@ -158,8 +198,13 @@ impl Mdns {
                     let Ok((n, from)) = received else { continue };
                     let Some(from) = self.on_this_link(from) else { continue };
                     let Ok(query) = Message::decode(&buf[..n]) else { continue };
-                    let Some(reply) = service.answer(&query, from.port() != MDNS_PORT) else { continue };
+                    let legacy = from.port() != MDNS_PORT;
+                    let Some(reply) = service.answer(&query, legacy) else { continue };
                     let to = if reply.unicast { from } else { group };
+                    // A legacy asker takes only the unicast reply to its port.
+                    if !legacy {
+                        self.frame(&reply.message);
+                    }
                     // RFC 6762 section 6: a short random delay for shared records
                     // isn't needed with one responder per link.
                     let _ = socket.send_to(&reply.message, to).await;
@@ -184,6 +229,7 @@ impl Mdns {
                 break;
             }
         }
+        self.frame_goodbye(goodbye).await;
         let _ = withdrawn.send(result);
     }
 
@@ -204,6 +250,7 @@ impl Mdns {
                 () = events.closed() => return,
                 () = sleep(wait) => {
                     if let Some(query) = browser.on_timer(Instant::now()) {
+                        self.frame(&query);
                         let _ = socket.send_to(&query, group).await;
                     }
                 }
@@ -225,3 +272,7 @@ impl Mdns {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "mdns_tests.rs"]
+mod tests;

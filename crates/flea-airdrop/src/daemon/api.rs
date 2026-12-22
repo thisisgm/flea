@@ -4,7 +4,7 @@
 //! | Member | |
 //! |---|---|
 //! | `Probe() -> s` | the capability report, as JSON. Anyone may call it |
-//! | `Acquire(u duration) -> (t lease, a{sv} link)` | brings the radio up and leases it to the caller, for a duration clamped to 1 through 3600 seconds. polkit decides who may (`com.thisisgm.flea.airdrop.acquire`); root may |
+//! | `Acquire(u duration) -> (t lease, a{sv} link)` | brings the radio up and leases it to the caller, for a duration clamped to 1 through 3600 seconds. polkit decides who may (`com.thisisgm.flea.airdrop.acquire`); root may. On the kernel's own radio it joins leases that are all shared; any other lease makes it `Busy` |
 //! | AcquireShared | as Acquire, but joins an already active radio with its own lease |
 //! | `AcquireDetached(u duration) -> (t lease, a{sv} link)` | the same, for root only, with a lease that outlives its caller on the bus: for omdrop's hooks, which take the radio in one process and give it back in another |
 //! | `Release(t lease)` | ends the lease, the caller's own or, for root, a detached one; restores Wi-Fi when the final holder leaves |

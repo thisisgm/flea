@@ -16,6 +16,7 @@ pub mod injection;
 pub mod journal;
 pub mod native;
 pub mod native_brcm;
+mod ndisc;
 pub mod netlink;
 pub mod nl80211;
 pub mod probe;

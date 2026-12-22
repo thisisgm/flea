@@ -8,16 +8,14 @@
 //! directory (`/run/flea-airdrop/journal.json`), which outlives the process but not
 //! a reboot, as the changes themselves don't.
 
-use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::OpenOptionsExt;
 
-use crate::radio::rundir::{Process, RunDir};
+use crate::radio::brcm::{Awdl0, Native};
+use crate::radio::rundir::{Lock, Process, RunDir};
 use crate::radio::sys::Ops;
 
 const FILE: &str = "journal.json";
@@ -74,8 +72,16 @@ pub enum Step {
         index: u32,
         flags: u32,
     },
+    /// The native AWDL interface, made on this station: delete it. Its index
+    /// is known once it's there, and nothing is deleted without.
     NativeInterface {
         station: String,
+        #[serde(default)]
+        index: Option<u32>,
+    },
+    /// AWDL turned on in the firmware behind this interface: turn it off.
+    NativeAwdl {
+        index: u32,
     },
 }
 
@@ -83,7 +89,7 @@ pub enum Step {
 pub struct Journal {
     run: RunDir,
     steps: Vec<Step>,
-    _lock: File,
+    _lock: Lock,
 }
 
 /// What undoing carries from one step to the steps before it.
@@ -101,17 +107,7 @@ impl Journal {
     /// another process holds it.
     pub fn open(run: &RunDir) -> io::Result<Journal> {
         run.create()?;
-        let lock = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(run.file(LOCK))?;
-        // SAFETY: the file owns a valid descriptor, which keeps the lock until drop.
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
+        let lock = run.lock(LOCK)?;
         let steps = match run.read(FILE) {
             None => Vec::new(),
             Some(text) => serde_json::from_str(&text).map_err(|e| {
@@ -126,6 +122,12 @@ impl Journal {
             steps,
             _lock: lock,
         })
+    }
+
+    /// What a previous owner left, only looked at: whoever undoes it takes the
+    /// lock. One that can't be read says nothing here.
+    pub fn left(run: &RunDir) -> Vec<Step> {
+        run.read_json(FILE).unwrap_or_default()
     }
 
     pub fn steps(&self) -> &[Step] {
@@ -148,6 +150,12 @@ impl Journal {
         self.save()
     }
 
+    /// Says more of the newest step.
+    pub fn amend_last(&mut self, step: Step) -> io::Result<()> {
+        self.steps.pop();
+        self.record(step)
+    }
+
     fn save(&self) -> io::Result<()> {
         if self.steps.is_empty() {
             self.run.remove(FILE);
@@ -159,22 +167,44 @@ impl Journal {
     /// Undoes every change, newest first, dropping each from the journal as
     /// it's undone. Stops, keeping the rest for the next try, only where a
     /// step that later ones depend on fails: a station that can't be made a
-    /// station again.
+    /// station again. AWDL that won't go off stays in the journal by itself,
+    /// for the next try, and keeps nothing before it from being undone.
     pub fn undo(&mut self, ops: &dyn Ops) -> Result<(), String> {
+        self.undo_with(ops, &Awdl0)
+    }
+
+    fn undo_with(&mut self, ops: &dyn Ops, native: &dyn Native) -> Result<(), String> {
         let mut state = Undo::default();
-        while let Some(step) = self.steps.last().cloned() {
-            if let Err(e) = undo(ops, &step, &mut state) {
-                let _ = self.save();
-                return Err(e);
+        let mut at = self.steps.len();
+        while at > 0 {
+            at -= 1;
+            let step = self.steps[at].clone();
+            match undo(ops, native, &step, &mut state) {
+                // Off is off, however often it was recorded. One left here
+                // would turn off what somebody else turns on next.
+                Ok(true) if matches!(step, Step::NativeAwdl { .. }) => {
+                    let before = self.steps[..at].iter().filter(|s| **s == step);
+                    at -= before.count();
+                    self.steps.retain(|s| *s != step);
+                }
+                // Each session can add the one that stayed again; one will do.
+                Ok(done) if done || self.steps[at + 1..].contains(&step) => {
+                    self.steps.remove(at);
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    let _ = self.save();
+                    return Err(e);
+                }
             }
-            self.steps.pop();
             let _ = self.save();
         }
         Ok(())
     }
 }
 
-fn undo(ops: &dyn Ops, step: &Step, state: &mut Undo) -> Result<(), String> {
+/// Undoes one step, and says whether that's settled.
+fn undo(ops: &dyn Ops, native: &dyn Native, step: &Step, state: &mut Undo) -> Result<bool, String> {
     tracing::debug!(?step, "undo");
     match step {
         Step::Process { what, process } => {
@@ -242,13 +272,26 @@ fn undo(ops: &dyn Ops, step: &Step, state: &mut Undo) -> Result<(), String> {
             }
         }
         Step::NativeFlags { index, flags } => {
-            if super::brcm::native_index() == Some(*index) {
-                super::brcm::set_flags(*index, *flags).map_err(|error| error.to_string())?;
+            if native.index() == Some(*index) {
+                native
+                    .set_flags(*index, *flags)
+                    .map_err(|error| error.to_string())?;
             }
         }
-        Step::NativeInterface { station } => {
-            if super::brcm::native_index().is_some() {
-                super::brcm::interface(station, true).map_err(|error| error.to_string())?;
+        Step::NativeAwdl { index } => {
+            if native.index() == Some(*index)
+                && let Err(error) = native.stop(*index)
+            {
+                tracing::warn!("turning AWDL off in the firmware: {error}");
+                return Ok(error.raw_os_error() == Some(libc::ENODEV));
+            }
+        }
+        Step::NativeInterface { station, index } => {
+            // Another one is somebody else's. A step without an index is one its
+            // session ended in before it saw the interface, so whoever made the
+            // one that's there can't be told, and it stays.
+            if index.is_some() && native.index() == *index {
+                native.destroy(station).map_err(|error| error.to_string())?;
             }
         }
         Step::Station {
@@ -260,7 +303,7 @@ fn undo(ops: &dyn Ops, step: &Step, state: &mut Undo) -> Result<(), String> {
             give_back(ops, station, connection.as_deref(), state.converted);
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// NetworkManager reconnects a station by itself once it has it back, if
@@ -299,45 +342,5 @@ fn is_uuid(s: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn one_owner_at_a_time() {
-        let dir = tempfile::tempdir().unwrap();
-        let run = RunDir::new(dir.path());
-        let mut first = Journal::open(&run).unwrap();
-        first
-            .record(Step::Regdom {
-                alpha2: "DE".into(),
-            })
-            .unwrap();
-        let e = Journal::open(&run).err().unwrap();
-        assert_eq!(e.kind(), io::ErrorKind::WouldBlock);
-        drop(first);
-        // The next owner finds what the last one left.
-        let second = Journal::open(&run).unwrap();
-        assert_eq!(
-            second.steps(),
-            [Step::Regdom {
-                alpha2: "DE".into()
-            }]
-        );
-    }
-
-    #[test]
-    fn steps_read_as_they_were_written() {
-        let step = Step::Station {
-            station: "wlan0".into(),
-            connection: Some("8d2c9f8e-1b4f-4d47-9a45-3b0c2a6f1e10".into()),
-        };
-        let json = serde_json::to_string(&step).unwrap();
-        assert_eq!(
-            json,
-            r#"{"step":"station","station":"wlan0","connection":"8d2c9f8e-1b4f-4d47-9a45-3b0c2a6f1e10"}"#
-        );
-        assert_eq!(serde_json::from_str::<Step>(&json).unwrap(), step);
-        assert!(is_uuid("8d2c9f8e-1b4f-4d47-9a45-3b0c2a6f1e10"));
-        assert!(!is_uuid("--"));
-    }
-}
+#[path = "journal_tests.rs"]
+mod tests;

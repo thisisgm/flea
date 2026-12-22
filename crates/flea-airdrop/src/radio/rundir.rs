@@ -4,13 +4,14 @@
 //! | File | Content |
 //! |---|---|
 //! | `journal.json`, `journal.lock` | the recovery [journal](crate::radio::journal), written before each change |
+//! | `native-peers.json`, `native-peers.lock` | the peers registered on a native radio, written before each change |
 //! | `hostapd.log` | hostapd's output |
 //! | `hostapd.conf` | the hidden AP's configuration, readable by root only |
 //!
 //! Files are replaced by rename, so a reader never sees half of one. The
 //! link and its peers are flea-airdropd's D-Bus API's to say, not files'.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -21,6 +22,16 @@ use serde::Serialize;
 
 /// The runtime directory of the system's radio session.
 pub const RUN_DIR: &str = "/run/flea-airdrop";
+
+/// A lock file, let go of when this is dropped. Closing it alone wouldn't do:
+/// a process being started right then has it open too, until its `exec`.
+pub struct Lock(pub(super) File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct RunDir {
@@ -62,6 +73,20 @@ impl RunDir {
         f.write_all(contents)?;
         f.sync_all()?;
         fs::rename(&tmp, self.file(name))
+    }
+
+    /// Locks `name` for as long as the lock returned lives. Fails with
+    /// [`io::ErrorKind::WouldBlock`] if another process holds it.
+    pub fn lock(&self, name: &str) -> io::Result<Lock> {
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(self.file(name))?;
+        lock.try_lock()?;
+        Ok(Lock(lock))
     }
 
     pub fn read(&self, name: &str) -> Option<String> {
@@ -159,6 +184,18 @@ fn is_zombie(pid: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dropped_lock_is_free_though_a_child_still_has_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = RunDir::new(dir.path());
+        let lock = run.lock("a.lock").unwrap();
+        let childs = lock.0.try_clone().unwrap();
+        assert!(run.lock("a.lock").is_err());
+        drop(lock);
+        run.lock("a.lock").unwrap();
+        drop(childs);
+    }
 
     #[test]
     fn a_recycled_pid_is_another_process() {

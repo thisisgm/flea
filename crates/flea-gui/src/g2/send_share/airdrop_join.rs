@@ -137,7 +137,7 @@ impl Shell {
             .any(|p| p.manifest.id == AIRDROP);
         context.airdrop_installed =
             declared && self.menu.providers.sides[side].row_on(Role::AirDrop) && air.ready();
-        context.airdrop_on = air.on();
+        context.airdrop_on = air.sendable();
         context.airdrop_devices = air.devices();
     }
 

@@ -15,7 +15,13 @@ const VENDOR_SUBCMD: u16 = 196;
 const VENDOR_DATA: u16 = 197;
 const IFINDEX: u16 = 3;
 const BROADCOM: u32 = 0x00_10_18;
+const DCMD: u32 = 1;
 const AWDL_INTERFACE: u32 = 2;
+/// Inside a reply's vendor data: a piece of the buffer the firmware filled.
+const REPLY_DATA: u16 = 2;
+
+pub mod iovar;
+pub mod wire;
 
 pub fn station() -> io::Result<String> {
     System
@@ -63,4 +69,34 @@ pub const FLAGS: u32 = (libc::IFF_UP | libc::IFF_PROMISC | libc::IFF_ALLMULTI) a
 
 pub fn set_flags(index: u32, flags: u32) -> io::Result<()> {
     Rtnl::open()?.change_flags(index, flags, FLAGS)
+}
+
+/// What undoing a native session asks of its interface.
+pub trait Native {
+    fn index(&self) -> Option<u32>;
+    fn set_flags(&self, index: u32, flags: u32) -> io::Result<()>;
+    /// Turns AWDL off in the firmware behind the interface.
+    fn stop(&self, index: u32) -> io::Result<()>;
+    fn destroy(&self, station: &str) -> io::Result<()>;
+}
+
+/// The real one.
+pub struct Awdl0;
+
+impl Native for Awdl0 {
+    fn index(&self) -> Option<u32> {
+        native_index()
+    }
+
+    fn set_flags(&self, index: u32, flags: u32) -> io::Result<()> {
+        set_flags(index, flags)
+    }
+
+    fn stop(&self, index: u32) -> io::Result<()> {
+        iovar::disable(&mut iovar::Kernel::open(index)?)
+    }
+
+    fn destroy(&self, station: &str) -> io::Result<()> {
+        interface(station, true)
+    }
 }

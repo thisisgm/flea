@@ -17,6 +17,7 @@ pub use crate::awdl::{MacAddr, PeerInfo};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
+use crate::proto::mdns::Record;
 use crate::radio::probe::Card;
 use crate::radio::quirks::Mode;
 
@@ -35,6 +36,10 @@ pub trait Backend: Send {
     /// at start, before taking any session. Does nothing when nothing was
     /// left.
     fn recover(&mut self) -> impl Future<Output = Result<(), Error>> + Send;
+
+    /// The service records a receiver on the link announces, or none once
+    /// it has stopped, for a radio that carries them itself (MDNS-2).
+    fn advertise(&mut self, _records: &[Record]) {}
 }
 
 /// An up link: a kernel network interface with an IPv6 link-local address,

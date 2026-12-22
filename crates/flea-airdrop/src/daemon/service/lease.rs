@@ -1,6 +1,7 @@
 use zbus::AsyncDrop;
 
 use super::*;
+use crate::radio::announce::Content;
 
 impl Holder {
     async fn unwatch(&mut self) {
@@ -66,8 +67,28 @@ impl<B: Backend> Task<B> {
             return Err(ApiError::NotNow("Announcement rate exceeded.".into()));
         }
         live.last_announce = Some(now);
-        crate::radio::announce::transmit(&live.link, frame)
-            .map_err(|error| ApiError::NoRadio(error.to_string()))
+        let content = crate::radio::announce::transmit(&live.link, frame)
+            .map_err(|error| ApiError::NoRadio(error.to_string()))?;
+        match content {
+            Content::Announcement(records) => {
+                live.advertiser = Some(lease);
+                self.backend.advertise(&records);
+            }
+            Content::Goodbye => self.withdraw(&[lease]),
+            Content::Query | Content::Response => {}
+        }
+        Ok(())
+    }
+
+    /// Stops the radio carrying a receiver's records once one of `leases`,
+    /// which ended or said goodbye, was the one that announced them.
+    fn withdraw(&mut self, leases: &[u64]) {
+        if let Some(live) = &mut self.live
+            && live.advertiser.is_some_and(|id| leases.contains(&id))
+        {
+            live.advertiser = None;
+            self.backend.advertise(&[]);
+        }
     }
 
     /// The lease is the current one, and `owner`'s, or detached and
@@ -79,9 +100,9 @@ impl<B: Backend> Task<B> {
         lease: u64,
     ) -> Result<(), ApiError> {
         if self.live.as_ref().is_some_and(|live| {
-            live.holders
-                .iter()
-                .any(|h| h.id == lease && (&h.owner == owner || h.detached && root))
+            live.holders.iter().any(|h| {
+                h.id == lease && (&h.owner == owner || h.mode == AcquireMode::Detached && root)
+            })
         }) {
             Ok(())
         } else {
@@ -97,10 +118,7 @@ impl<B: Backend> Task<B> {
         duration: u32,
         mode: AcquireMode,
     ) -> Result<(u64, LinkInfo), ApiError> {
-        const MAX_HOLDERS: usize = 64;
-        if let Some(live) = &self.live
-            && (mode != AcquireMode::Shared || live.holders.len() >= MAX_HOLDERS)
-        {
+        if self.live.as_ref().is_some_and(|live| !live.admits(mode)) {
             return Err(ApiError::Busy("AirDrop's radio is in use.".into()));
         }
         let detached = mode == AcquireMode::Detached;
@@ -127,7 +145,7 @@ impl<B: Backend> Task<B> {
             live.holders.push(Holder {
                 id,
                 owner,
-                detached,
+                mode,
                 expires: Instant::now() + duration,
                 owner_watch,
             });
@@ -162,13 +180,14 @@ impl<B: Backend> Task<B> {
             holders: vec![Holder {
                 id,
                 owner: owner.clone(),
-                detached,
+                mode,
                 expires: Instant::now() + duration,
                 owner_watch,
             }],
             link,
             info: info.clone(),
             last_announce: None,
+            advertiser: None,
         });
         if !detached && !self.owner_present(&owner).await {
             self.end("owner-gone").await;
@@ -212,6 +231,8 @@ impl<B: Backend> Task<B> {
             if removed.is_empty() {
                 return Ok(());
             }
+            let ids: Vec<_> = removed.iter().map(|holder| holder.id).collect();
+            self.withdraw(&ids);
             for holder in &mut removed {
                 holder.unwatch().await;
             }

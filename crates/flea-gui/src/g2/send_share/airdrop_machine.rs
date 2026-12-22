@@ -42,9 +42,7 @@ impl AirDrop {
         self.start = RadioStart::Normal;
         self.queries.generation += 1;
         let receiving = self.external_receiver();
-        if let Some(status) = &mut self.status {
-            status.receiving = false;
-        }
+        self.forget_live();
         self.next_request();
         let waited = self.on_wait.take().is_some();
         if self.radio == Radio::Off {
@@ -61,11 +59,17 @@ impl AirDrop {
         acts
     }
 
+    // What the last status said was up is no longer known; the next menu open reads it again.
+    fn forget_live(&mut self) -> bool {
+        self.status.as_mut().is_some_and(|status| {
+            let radio_on = std::mem::take(&mut status.radio_on);
+            std::mem::take(&mut status.receiving) || radio_on
+        })
+    }
+
     pub(super) fn radio_down(&mut self) -> Vec<Act> {
         self.queries.generation += 1;
-        if let Some(status) = &mut self.status {
-            status.receiving = false;
-        }
+        self.forget_live();
         self.shared.mark_stopping();
         self.teardown = Teardown::Owned {
             pending: [
@@ -162,10 +166,7 @@ impl AirDrop {
             self.elsewhere_folder = folder.cloned();
         }
         let cleared_live = (seen.stopping || (previous_radio != Radio::Off && radio == Radio::Off))
-            && self
-                .status
-                .as_mut()
-                .is_some_and(|status| std::mem::take(&mut status.receiving));
+            && self.forget_live();
         let changed = previous_radio == Radio::On && (folder_changed || radio == Radio::Off);
         let mut acts = Vec::new();
         if self.queries.reconcile(changed, seen) {

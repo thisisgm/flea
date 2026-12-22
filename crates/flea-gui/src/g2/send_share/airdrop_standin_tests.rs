@@ -311,3 +311,6 @@ fn a_stop_asked_as_the_reader_closes_still_reaches_the_owner(cx: &mut TestAppCon
 
 #[path = "airdrop_transition_tests.rs"]
 mod transition;
+
+#[path = "airdrop_menu_radio_tests.rs"]
+mod menu_radio;

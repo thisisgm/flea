@@ -23,11 +23,40 @@ const NLMSG_ERROR: u16 = 2;
 const NLMSG_DONE: u16 = 3;
 const HEADER: usize = 16;
 
+mod events;
+
 const NLA_F_NESTED: u16 = 0x8000;
 const NLA_TYPE_MASK: u16 = 0x3fff;
 
 /// How long a request waits for the kernel.
 const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whether a request that failed is known to have changed nothing. Only these
+/// codes of the kernel's say so: the firmware answered no, or the kernel never
+/// got to it. brcmfmac has any other one after the firmware did what was
+/// asked too: `ENOMEM`, `ENOBUFS` or the socket's own when it can't pass the
+/// answer on, `EINVAL` or `EBADF` when that isn't the one it waited for, and
+/// `EIO`, `ETIMEDOUT` or a signal's when none came.
+pub fn refused(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(
+            libc::EBADE
+                | libc::EEXIST
+                | libc::ENOENT
+                | libc::ENODEV
+                | libc::EOPNOTSUPP
+                | libc::EPERM
+                | libc::EACCES
+        )
+    )
+}
+
+/// An error of the socket's own, without the code that would make it the
+/// kernel's answer.
+fn unanswered(error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), error)
+}
 
 /// A netlink socket of one protocol.
 pub struct Socket {
@@ -45,22 +74,18 @@ pub struct Message {
 
 impl Socket {
     pub fn new(protocol: i32) -> io::Result<Socket> {
+        Socket::bound(protocol, 0)
+    }
+
+    /// One that also gets what the kernel sends these multicast groups.
+    fn bound(protocol: i32, groups: u32) -> io::Result<Socket> {
         let fd = RawSocket::new(
             Domain::from(libc::AF_NETLINK),
             Type::RAW,
             Some(Protocol::from(protocol)),
         )?;
-        // SAFETY: a zeroed sockaddr_nl uses the kernel endpoint after setting the family.
-        let mut addr: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
-        addr.nl_family = libc::AF_NETLINK as u16;
-        // SAFETY: sockaddr_nl fits, and storage is initialized by copying the address.
-        let address = unsafe {
-            let mut storage = SockAddrStorage::zeroed();
-            *storage.view_as::<libc::sockaddr_nl>() = addr;
-            SockAddr::new(storage, size_of::<libc::sockaddr_nl>() as libc::socklen_t)
-        };
-        fd.bind(&address)?;
-        fd.connect(&address)?;
+        fd.bind(&kernel(groups))?;
+        fd.connect(&kernel(0))?;
         fd.set_read_timeout(Some(TIMEOUT))?;
         Ok(Socket {
             fd,
@@ -71,7 +96,8 @@ impl Socket {
 
     /// Sends one request and collects the response: every message of a dump
     /// (`NLM_F_DUMP`), or the replies before the acknowledgement. A negative
-    /// errno from the kernel comes back as that error.
+    /// errno from the kernel comes back as that error, and nothing else does
+    /// (see [`refused`]).
     pub fn request(&mut self, ty: u16, flags: u16, payload: &[u8]) -> io::Result<Vec<Message>> {
         self.seq = self.seq.wrapping_add(1);
         let seq = self.seq;
@@ -84,7 +110,7 @@ impl Socket {
         msg.extend_from_slice(&seq.to_ne_bytes());
         msg.extend_from_slice(&0u32.to_ne_bytes());
         msg.extend_from_slice(payload);
-        self.fd.send(&msg)?;
+        self.fd.send(&msg).map_err(unanswered)?;
 
         let mut out = Vec::new();
         loop {
@@ -96,7 +122,7 @@ impl Socket {
                         "the kernel didn't answer a netlink request",
                     ));
                 }
-                Err(e) => return Err(e),
+                Err(error) => return Err(unanswered(error)),
             };
             let mut rest = &self.buf[..n];
             while rest.len() >= HEADER {
@@ -114,14 +140,11 @@ impl Socket {
                 }
                 match mty {
                     NLMSG_ERROR => {
-                        let errno = body
-                            .get(..4)
-                            .map(|b| i32::from_ne_bytes(b.try_into().unwrap()))
-                            .unwrap_or(-libc::EIO);
-                        if errno == 0 {
-                            return Ok(out);
-                        }
-                        return Err(io::Error::from_raw_os_error(-errno));
+                        return match body.first_chunk().map(|code| i32::from_ne_bytes(*code)) {
+                            Some(0) => Ok(out),
+                            Some(errno) => Err(io::Error::from_raw_os_error(-errno)),
+                            None => Err(io::Error::other("a truncated netlink answer")),
+                        };
                     }
                     NLMSG_DONE => return Ok(out),
                     // A reply, or one part of a dump; an acknowledgement or
@@ -133,6 +156,20 @@ impl Socket {
                 }
             }
         }
+    }
+}
+
+/// The kernel's address, with multicast groups to listen to.
+fn kernel(groups: u32) -> SockAddr {
+    // SAFETY: a zeroed sockaddr_nl uses the kernel endpoint after setting the family.
+    let mut addr: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
+    addr.nl_family = libc::AF_NETLINK as u16;
+    addr.nl_groups = groups;
+    // SAFETY: sockaddr_nl fits, and storage is initialized by copying the address.
+    unsafe {
+        let mut storage = SockAddrStorage::zeroed();
+        *storage.view_as::<libc::sockaddr_nl>() = addr;
+        SockAddr::new(storage, size_of::<libc::sockaddr_nl>() as libc::socklen_t)
     }
 }
 
@@ -327,5 +364,28 @@ mod tests {
             Err(e) => panic!("{e}"),
         }
         assert!(Genl::open("owly-no-such-family").is_err());
+    }
+
+    #[test]
+    fn only_the_kernels_own_answer_is_a_refusal() {
+        let code = io::Error::from_raw_os_error;
+        for refusal in [libc::EEXIST, libc::EBADE, libc::EOPNOTSUPP, libc::ENODEV] {
+            assert!(refused(&code(refusal)));
+        }
+        // The driver gave up on its device, with ERESTARTSYS for one.
+        for unknown in [libc::EIO, libc::ETIMEDOUT, libc::EINTR, 512] {
+            assert!(!refused(&code(unknown)));
+        }
+        // It had the device's answer, and couldn't pass it on or read it.
+        for unknown in [libc::ENOMEM, libc::ENOBUFS, libc::EMSGSIZE, libc::EAGAIN] {
+            assert!(!refused(&code(unknown)));
+        }
+        assert!(!refused(&code(libc::EINVAL)) && !refused(&code(libc::EBADF)));
+        let overrun = unanswered(code(libc::ENOBUFS));
+        assert!(!refused(&overrun) && !refused(&io::ErrorKind::TimedOut.into()));
+        assert!(!refused(&io::Error::other("a truncated netlink message")));
+        // One it does answer with a code, without root.
+        let mut socket = Socket::new(libc::NETLINK_ROUTE).unwrap();
+        assert!(refused(&socket.request(u16::MAX, 0, &[0; 16]).unwrap_err()));
     }
 }

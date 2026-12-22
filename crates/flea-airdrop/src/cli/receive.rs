@@ -215,9 +215,10 @@ async fn serve(
         interval: value.interval,
         pause: value.pause,
     });
-    let announce = service.announcement();
+    let (framed, mut relay) = lease.relay(Some(service.announcement()))?;
     let advertisement = Mdns::on_interface(lease.link.index, &lease.link.interface)
         .with_burst(burst)
+        .with_framed(framed)
         .register(service)
         .await?;
     let mut temporary = tempfile::NamedTempFile::new_in(
@@ -238,12 +239,12 @@ async fn serve(
         _ = stopped() => Ok(None),
         incoming = control.accept() => incoming.map(|(client, _)| Some(client)).map_err(Failure::from),
         reason = lease.ended() => Err(Failure::radio(reason)),
-        () = lease.announce(announce) => Ok(None),
+        () = relay.run() => Ok(None),
         result = &mut receiver => result.map(|()| None).map_err(io::Error::other).map_err(Failure::from),
         result = process(&mut events, auto) => result.map(|()| None),
     };
     receiver.abort();
-    let _ = tokio::time::timeout(Duration::from_secs(1), advertisement.withdraw()).await;
+    relay.finish(advertisement.withdraw()).await;
     result
 }
 

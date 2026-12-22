@@ -163,6 +163,40 @@ fn answers_queries() {
     assert!(legacy.unicast && m.questions.len() == 1 && m.answers[0].ttl == 10);
 }
 
+#[test]
+fn an_ipv4_question_is_answered_with_proof_of_ipv6_only() {
+    let s = service();
+    let ask = |types: &[u16]| {
+        let query = Message {
+            questions: types
+                .iter()
+                .map(|qtype| Question {
+                    name: Name::host(&s.host),
+                    qtype: *qtype,
+                    unicast: false,
+                })
+                .collect(),
+            ..Message::default()
+        };
+        Message::decode(&s.answer(&query, false).unwrap().message).unwrap()
+    };
+    let m = ask(&[rtype::A]);
+    assert_eq!(m.answers.len(), 1);
+    let nsec = &m.answers[0];
+    assert_eq!((nsec.rtype, nsec.ttl, nsec.cache_flush), (47, 120, true));
+    assert_eq!(nsec.name, Name::host(&s.host));
+    let mut data = b"\x11owly-3fa9c01b22de\x05local\0".to_vec();
+    data.extend_from_slice(&[0, 4, 0, 0, 0, 8]);
+    assert_eq!(nsec.data, RData::Other(data));
+    assert_eq!(m.additional, s.records()[3..]);
+    // Asked for both, it answers both, and repeats neither.
+    let m = ask(&[rtype::A, rtype::AAAA]);
+    assert_eq!(m.answers.len(), 2);
+    assert!(m.additional.is_empty());
+    let m = ask(&[rtype::AAAA]);
+    assert_eq!(m.answers, s.records()[3..]);
+}
+
 // spec: MDNS-6
 #[test]
 fn browser_reports_only_resolved_instances() {

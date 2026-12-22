@@ -321,7 +321,7 @@ fn sender(header: &Header<'_>) -> Result<OwnedUniqueName, ApiError> {
 struct Holder {
     id: u64,
     owner: OwnedUniqueName,
-    detached: bool,
+    mode: AcquireMode,
     expires: Instant,
     owner_watch: Option<NameOwnerChangedStream>,
 }
@@ -332,6 +332,26 @@ struct Live {
     link: Link,
     info: LinkInfo,
     last_announce: Option<Instant>,
+    /// The lease whose receiver the radio carries service records for.
+    advertiser: Option<u64>,
+}
+
+impl Live {
+    /// Whether another lease can join the session. An exclusive one can when
+    /// the kernel runs the radio, where receiving takes nothing from a browse
+    /// or a send, and nobody else holds it that way.
+    fn admits(&self, mode: AcquireMode) -> bool {
+        const MAX_HOLDERS: usize = 64;
+        let shared = |holder: &Holder| holder.mode == AcquireMode::Shared;
+        self.holders.len() < MAX_HOLDERS
+            && match mode {
+                AcquireMode::Shared => true,
+                AcquireMode::Exclusive => {
+                    self.link.backend == "native" && self.holders.iter().all(shared)
+                }
+                AcquireMode::Detached => false,
+            }
+    }
 }
 
 /// The task that owns the backend.
