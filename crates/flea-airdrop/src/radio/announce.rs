@@ -1,10 +1,15 @@
-//! The narrow native AWDL SNAP path for multicast mDNS announcements.
+//! The narrow native AWDL SNAP path for multicast mDNS: a receiver's
+//! announcements, a browser's queries and the replies to other browsers'.
+//! The daemon sends no frame that isn't exactly one of those.
 
 use std::io;
 use std::net::Ipv6Addr;
 use std::os::fd::AsRawFd;
 
 use super::types::{Link, MacAddr};
+
+mod policy;
+pub use policy::Content;
 
 const MAC: [u8; 6] = [0x33, 0x33, 0, 0, 0, 0xfb];
 const GROUP: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
@@ -15,7 +20,7 @@ pub const MAX_FRAME: usize = 1500;
 
 pub fn build(mac: MacAddr, address: Ipv6Addr, sequence: u16, dns: &[u8]) -> io::Result<Vec<u8>> {
     if !(12..=MAX_FRAME - DNS_OFFSET).contains(&dns.len()) {
-        return Err(io::Error::other("Invalid announcement length."));
+        return Err(io::Error::other("Invalid mDNS message length."));
     }
     let len = (8 + dns.len()) as u16;
     let mut frame = Vec::with_capacity(DNS_OFFSET + dns.len());
@@ -62,7 +67,16 @@ fn udp_checksum(frame: &[u8]) -> u16 {
     !(sum as u16)
 }
 
-pub fn validate(frame: &[u8], mac: MacAddr, address: Ipv6Addr) -> bool {
+/// What a frame says, if it's one [`build`] makes from this link's address
+/// around a message AirDrop sends.
+pub fn validate(frame: &[u8], mac: MacAddr, address: Ipv6Addr) -> Option<Content> {
+    if !enveloped(frame, mac, address) {
+        return None;
+    }
+    Content::read(&frame[DNS_OFFSET..], address)
+}
+
+fn enveloped(frame: &[u8], mac: MacAddr, address: Ipv6Addr) -> bool {
     (DNS_OFFSET + 12..=MAX_FRAME).contains(&frame.len())
         && frame[..6] == MAC
         && frame[6..12] == mac.0
@@ -77,24 +91,17 @@ pub fn validate(frame: &[u8], mac: MacAddr, address: Ipv6Addr) -> bool {
         && frame[70..72] == PORT
         && frame[72..74] == PORT
         && frame[74..76] == frame[34..36]
-        && frame[78..80] == [0, 0]
-        && frame[80..82] == [0x84, 0]
-        && frame[82..84] == [0, 0]
-        && frame[84..86] == [0, 4]
         && udp_checksum(frame) == 0
 }
 
-pub(crate) fn transmit(link: &Link, frame: &[u8]) -> io::Result<()> {
-    if link.backend != "native"
-        || super::brcm::native_index() != Some(link.index)
-        || !super::brcm::is_broadcom(&link.name)
-        || !validate(frame, link.mac, link.addr)
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Invalid native mDNS announcement.",
-        ));
-    }
+pub(crate) fn transmit(link: &Link, frame: &[u8]) -> io::Result<Content> {
+    let native = link.backend == "native"
+        && super::brcm::native_index() == Some(link.index)
+        && super::brcm::is_broadcom(&link.name);
+    let content = native
+        .then(|| validate(frame, link.mac, link.addr))
+        .flatten()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Invalid native mDNS frame."))?;
     let fd = super::native::packet_socket(link.index, false)?;
     // SAFETY: the fd is an open packet socket bound to native awdl0, and the buffer is live.
     let sent = unsafe { libc::send(fd.as_raw_fd(), frame.as_ptr().cast(), frame.len(), 0) };
@@ -104,8 +111,8 @@ pub(crate) fn transmit(link: &Link, frame: &[u8]) -> io::Result<()> {
     if sent as usize != frame.len() {
         return Err(io::Error::new(
             io::ErrorKind::WriteZero,
-            "Incomplete native announcement.",
+            "Incomplete native mDNS frame.",
         ));
     }
-    Ok(())
+    Ok(content)
 }

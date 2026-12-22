@@ -62,6 +62,7 @@ impl Shell {
     ) {
         self.observe_providers(window, cx);
         self.rclone_menu_opened(side);
+        self.menu.providers.airdrop.forget_idle();
         self.provider_query(side, id, cx);
     }
 

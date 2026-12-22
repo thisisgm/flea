@@ -395,3 +395,5 @@ fn the_ten_minutes_ending_turns_off_quietly_and_a_radio_that_never_came_up_says_
 
 #[path = "airdrop_exit_tests.rs"]
 mod exit;
+#[path = "airdrop_idle_radio_tests.rs"]
+mod idle_radio;

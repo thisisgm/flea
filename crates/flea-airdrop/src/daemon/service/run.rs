@@ -93,7 +93,9 @@ pub async fn serve<B: Backend>(
             }
             Event::OwnerGone(owner) => {
                 let _ = task
-                    .remove_matching("owner-gone", |h| !h.detached && h.owner == owner)
+                    .remove_matching("owner-gone", |h| {
+                        h.mode != AcquireMode::Detached && h.owner == owner
+                    })
                     .await;
             }
             Event::Peers => task.peers().await,

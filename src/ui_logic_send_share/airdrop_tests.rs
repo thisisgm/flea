@@ -182,6 +182,27 @@ fn helpers_use_json_and_preserve_argument_boundaries() {
 }
 
 #[test]
+fn status_reads_an_active_radio_apart_from_receiving() {
+    let read = |radio: &str, receiving: bool| {
+        let line = format!(r#"{{"event":"status",{radio}"receiving":{receiving}}}"#);
+        status(&line).map(|status| (status.radio_on, status.receiving))
+    };
+    let native = r#""backend":"native","radio":"on","#;
+    assert_eq!(read(native, false), Some((true, false)));
+    assert_eq!(read(native, true), Some((true, true)));
+    assert_eq!(read(r#""radio":"on","#, false), Some((true, false)));
+    assert_eq!(read(r#""radio":"off","#, false), Some((false, false)));
+    assert_eq!(
+        read("", true),
+        Some((false, true)),
+        "the receiver-only status"
+    );
+    // Its lease can be this window's own browse, gone a moment later.
+    let userspace = r#""backend":"userspace","radio":"on","#;
+    assert_eq!(read(userspace, false), Some((false, false)));
+}
+
+#[test]
 fn framing_skips_overlong_records_and_resumes_at_the_next_event() {
     let mut seen = Vec::new();
     lines(&b"oversize\nOK\nend"[..], 3, |line| {

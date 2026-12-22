@@ -103,7 +103,7 @@ pub struct AirDrop {
     pub(super) audience: Option<&'static str>,
     browsing: bool,
     browse_at_ms: u64,
-    browse_failed_ms: Option<u64>,
+    pub(super) browse_failed_ms: Option<u64>,
     menu_open: bool,
     // When the last file was saved, and how many its transfer has saved so far.
     received: Option<(u64, usize)>,
@@ -182,9 +182,9 @@ impl AirDrop {
         vec![Act::Refresh]
     }
 
-    // Any window browses while the machine's radio is up, its own or another window's.
-    fn browse(&mut self, now_ms: u64) -> Vec<Act> {
-        if self.browsing || !self.menu_open || self.machine() != Radio::On {
+    // Any window browses while the machine's radio is up, whoever holds it.
+    pub(super) fn browse(&mut self, now_ms: u64) -> Vec<Act> {
+        if self.browsing || !self.menu_open || !self.radio_up() {
             return Vec::new();
         }
         self.browsing = true;
@@ -346,7 +346,7 @@ impl AirDrop {
         else {
             return stale;
         };
-        if self.machine() != Radio::On || paths.is_empty() {
+        if !self.radio_up() || paths.is_empty() {
             return stale;
         }
         self.next += 1;

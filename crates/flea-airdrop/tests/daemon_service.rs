@@ -351,3 +351,6 @@ async fn radio_restart_waits_for_a_browse_lease_to_end() {
     .await
     .unwrap();
 }
+
+#[path = "daemon_service/native.rs"]
+mod native;

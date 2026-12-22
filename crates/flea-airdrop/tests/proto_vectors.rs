@@ -24,11 +24,18 @@ fn valid_native_announcement_has_a_checked_fixed_envelope() {
         4
     );
     let frame = announce::build(mac, service.addr, 1, &announcement).unwrap();
-    assert!(announce::validate(&frame, mac, service.addr));
+    assert_eq!(
+        announce::validate(&frame, mac, service.addr),
+        Some(announce::Content::Announcement(service.records()))
+    );
     for idx in [0, 6, 12, 14, 17, 27, 32, 35, 36, 37, 38, 69, 71, 76, 80, 87] {
         let mut altered = frame.clone();
         altered[idx] ^= 1;
-        assert!(!announce::validate(&altered, mac, service.addr), "{idx}");
+        assert_eq!(
+            announce::validate(&altered, mac, service.addr),
+            None,
+            "{idx}"
+        );
     }
 }
 

@@ -5,6 +5,16 @@ pub fn service_id(random: [u8; 6]) -> String {
     random.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The NSEC data saying a host has an AAAA record and no other (RFC 6762
+/// section 6.1): the name again, then the bitmap of the types it has.
+pub fn negative_host(host: &Name) -> Vec<u8> {
+    let mut data = Vec::new();
+    encode_name(host, &mut data);
+    // Window 0, 4 bytes of it, and the bit for type 28.
+    data.extend_from_slice(&[0, 4, 0, 0, 0, 0x08]);
+    data
+}
+
 /// A receiver's `_airdrop._tcp` service.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Service {
@@ -61,6 +71,19 @@ impl Service {
         ]
     }
 
+    /// What answers a question about the host's IPv4 address: it has none.
+    /// Apple devices ask for both, and wait for an answer to each.
+    fn no_ipv4(&self) -> Record {
+        let host = Name::host(&self.host);
+        Record {
+            data: RData::Other(negative_host(&host)),
+            name: host,
+            rtype: rtype::NSEC,
+            cache_flush: true,
+            ttl: HOST_TTL,
+        }
+    }
+
     /// An unsolicited response with every record (RFC 6762 section 8.3).
     pub fn announcement(&self) -> Vec<u8> {
         Message {
@@ -93,6 +116,7 @@ impl Service {
             return None;
         }
         let records = self.records();
+        let no_ipv4 = self.no_ipv4();
         let [ptr, srv, txt, aaaa] = [0, 1, 2, 3].map(|i| &records[i]);
         let mut answers: Vec<&Record> = Vec::new();
         let mut additional: Vec<&Record> = Vec::new();
@@ -121,6 +145,10 @@ impl Service {
             }
             if q.name == aaaa.name && wants(q, rtype::AAAA) {
                 answers.push(aaaa);
+            }
+            if q.name == aaaa.name && q.qtype == rtype::A {
+                answers.push(&no_ipv4);
+                additional.push(aaaa);
             }
         }
         if answers.is_empty() {

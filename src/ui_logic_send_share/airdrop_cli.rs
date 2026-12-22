@@ -127,6 +127,8 @@ pub fn query_argv(program: &str, args: &[&str]) -> Vec<String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
     pub receiving: bool,
+    // awdl0 is up in the kernel whoever holds it, so a browse or a send takes no Wi-Fi away.
+    pub radio_on: bool,
     pub audience: &'static str,
     pub dir: String,
     pub configured_dir: String,
@@ -137,6 +139,8 @@ pub fn status(line: &str) -> Option<Status> {
     let doc = event(line.trim(), "status")?;
     Some(Status {
         receiving: doc.get("receiving").and_then(Json::as_bool)?,
+        // The userspace radio is up only for a lease, perhaps this window's own browse as it exits.
+        radio_on: field(&doc, "radio") == "on" && field(&doc, "backend") != "userspace",
         audience: if field(&doc, "audience") == "contacts" {
             "contacts"
         } else {
