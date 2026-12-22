@@ -35,6 +35,14 @@ fn open_pane(cx: &mut TestAppContext, window: WindowHandle<Shell>) {
     cx.run_until_parked();
 }
 
+// A status read that crosses this window's own Receiving On is read again, so the opening read lands before that On.
+fn open_settled(cx: &mut TestAppContext, window: WindowHandle<Shell>) {
+    open_pane(cx, window);
+    wait_for(cx, window, |air| {
+        !air.queries.reading && air.queries.configured_dir().is_some()
+    });
+}
+
 fn page(cx: &mut TestAppContext, window: WindowHandle<Shell>) -> Page {
     window
         .update(cx, |shell, _, cx| {
@@ -169,7 +177,7 @@ fn plugin_settings_reader_follows_an_audience_change_between_ticks(cx: &mut Test
     let (root, windows) = fixture(cx, "pane-reader-audience");
     let (owner, reader) = (windows[0].0, windows[1].0);
     let log = root.join("argv.log");
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "contacts");
     until(cx, || count(&log, "receive --json") == 1);
     open_pane(cx, reader);
@@ -197,7 +205,7 @@ fn plugin_settings_off_keeps_a_confirmed_folder_without_restarting(cx: &mut Test
     let (root, windows) = fixture(cx, "pane-off-folder");
     let window = windows[0].0;
     let log = root.join("argv.log");
-    open_pane(cx, window);
+    open_settled(cx, window);
     pick(cx, window, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
     let folder = root.join("new");
@@ -275,7 +283,7 @@ fn plugin_settings_folder_and_audience_edits_share_a_pending_probe(cx: &mut Test
     let (root, windows) = fixture(cx, "pane-merge-edits");
     let window = windows[0].0;
     let log = root.join("argv.log");
-    open_pane(cx, window);
+    open_settled(cx, window);
     pick(cx, window, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
 

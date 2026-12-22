@@ -4,7 +4,7 @@ fn hold_radio_exit(cx: &mut TestAppContext, tag: &str) -> (PathBuf, WindowHandle
     let (root, windows) = fixture(cx, tag);
     let window = windows[0].0;
     fs::write(root.join("hold-radio-exit"), "").unwrap();
-    open_pane(cx, window);
+    open_settled(cx, window);
     pick(cx, window, "everyone");
     until(cx, || count(&root.join("argv.log"), "receive --json") == 1);
     pick(cx, window, "off");
@@ -233,7 +233,7 @@ fn hold_shared_stop(
     let (root, windows) = fixture(cx, tag);
     let (owner, reader) = (windows[0].0, windows[1].0);
     fs::write(root.join("hold-radio-exit"), "").unwrap();
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || count(&root.join("argv.log"), "receive --json") == 1);
     open_pane(cx, reader);
@@ -325,7 +325,7 @@ fn plugin_settings_reader_discards_status_from_before_the_owner_restarts(cx: &mu
     let old = root.join("old");
     let new = root.join("new");
     let folder = new.to_str().unwrap();
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || {
         count(&log, "receive --json") == 1

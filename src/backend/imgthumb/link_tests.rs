@@ -53,11 +53,11 @@ fn idle_exit_closed_and_epipe_respawn_with_delayed_child_exit() {
     let dir = TestDir::new("imgthumb-link-respawn");
     let input = dir.file("in.jpg", "jpeg-stub");
 
-    // Case 1: Heard::Closed followed by 40 ms delayed exit 0 (simulating bwrap teardown lag).
+    // Case 1: Heard::Closed followed by a 300 ms delayed exit 0 (bwrap teardown on a busy machine).
     let handles: Arc<StdMutex<Vec<std::thread::JoinHandle<()>>>> = Arc::new(StdMutex::new(vec![]));
     let spawns = Arc::new(AtomicUsize::new(0));
     let (mine1, theirs1) = fdpass::pair().unwrap();
-    let (child1, gate1) = spawn_gated_exit(Some("0.04"));
+    let (child1, gate1) = spawn_gated_exit(Some("0.3"));
     let worker1 = std::thread::spawn(move || {
         let req = fdpass::recv(theirs1.as_raw_fd()).unwrap().expect("req1");
         drop(req);
@@ -89,12 +89,12 @@ fn idle_exit_closed_and_epipe_respawn_with_delayed_child_exit() {
         h.join().unwrap();
     }
 
-    // Case 2: EPIPE in send() while bwrap still takes 40 ms to exit 0.
+    // Case 2: EPIPE in send() while bwrap still takes 300 ms to exit 0.
     let handles2: Arc<StdMutex<Vec<std::thread::JoinHandle<()>>>> = Arc::new(StdMutex::new(vec![]));
     let spawns2 = Arc::new(AtomicUsize::new(0));
     let (mine2, theirs2) = fdpass::pair().unwrap();
     drop(theirs2);
-    let (child2, gate2) = spawn_gated_exit(Some("0.04"));
+    let (child2, gate2) = spawn_gated_exit(Some("0.3"));
     drop(gate2);
     let spawner_handles2 = Arc::clone(&handles2);
     let spawner_count2 = Arc::clone(&spawns2);

@@ -57,7 +57,7 @@ fn assert_split_read_revalidated(
     let old = root.join("old");
     let new = root.join("new");
     let folder = new.to_str().unwrap();
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || {
         count(&log, "receive --json") == 1
@@ -224,7 +224,7 @@ fn plugin_settings_reader_refreshes_a_folder_change_between_ticks(cx: &mut TestA
     let log = root.join("argv.log");
     let old = root.join("old");
     let new = root.join("new");
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
     open_pane(cx, reader);

@@ -162,6 +162,7 @@ fn ink(color: gpui::Hsla) -> String {
     )
 }
 
+#[inline(always)]
 fn raster(
     flock: &carry::Flock,
     font: &gpui::Font,

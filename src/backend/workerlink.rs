@@ -211,8 +211,8 @@ pub(crate) fn read_byte(sock: &OwnedFd, limit: Duration) -> Heard {
     }
 }
 
-// A closed worker socket can arrive before bwrap finishes propagating the exit status.
-pub(crate) const IDLE_EXIT_WAIT: Duration = Duration::from_millis(200);
+// A closed worker socket can arrive before bwrap propagates the exit status, and a busy machine delays that far past an idle one; giving up early turns the worker off for the session.
+pub(crate) const IDLE_EXIT_WAIT: Duration = Duration::from_secs(5);
 const IDLE_EXIT_POLL: Duration = Duration::from_millis(5);
 
 pub(crate) fn worker_exited_cleanly(

@@ -3,6 +3,22 @@ use super::*;
 use crate::backend::testdir::TestDir;
 use std::os::unix::fs::PermissionsExt;
 
+// One read holds 8 KiB, which other tests' /tmp entries can fill ahead of the change under test.
+fn queued_change(watches: &Watches) -> Change {
+    let mut change = Change::None;
+    while change == Change::None {
+        let mut seen = Change::None;
+        let size = watches
+            .drain(|wd, mask, name| seen = seen.max(watches.event(wd, mask, name)))
+            .unwrap();
+        if size == 0 {
+            break;
+        }
+        change = seen;
+    }
+    change
+}
+
 #[test]
 fn home_ancestor_attrib_stays_silent_while_topdir_sticky_attrib_scans() {
     let fixture = TestDir::new("trash-monitor-attrib-mask");
@@ -47,7 +63,7 @@ fn home_ancestor_attrib_stays_silent_while_topdir_sticky_attrib_scans() {
 
     fs::set_permissions(&admin, fs::Permissions::from_mode(0o1777)).unwrap();
     assert_eq!(
-        scan.watches.read().unwrap(),
+        queued_change(&scan.watches),
         Change::Scan,
         "sticky-bit change on topdir .Trash must still trigger a rescan"
     );
@@ -83,7 +99,7 @@ fn unreadable_topdir_files_rescans_when_permissions_are_restored() {
 
     fs::set_permissions(&files, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(
-        scan.watches.read().unwrap(),
+        queued_change(&scan.watches),
         Change::Scan,
         "restoring permissions on .Trash-<uid>/files must trigger a rescan"
     );
@@ -126,7 +142,7 @@ fn unreadable_shared_uid_dir_rescans_when_permissions_are_restored() {
 
     fs::set_permissions(&shared_uid, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(
-        scan.watches.read().unwrap(),
+        queued_change(&scan.watches),
         Change::Scan,
         "restoring permissions on .Trash/<uid> must trigger a rescan"
     );
