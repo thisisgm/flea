@@ -28,6 +28,8 @@ mod icon_packs;
 #[cfg(test)]
 mod ime_tests;
 pub(crate) mod input;
+#[cfg(test)]
+mod input_accessibility_tests;
 mod input_host;
 #[cfg(test)]
 mod key_preview_atomic_tests;

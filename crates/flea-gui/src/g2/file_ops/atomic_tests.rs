@@ -8,9 +8,22 @@ use gpui::{AppContext, TestAppContext, VisualTestContext, WindowHandle};
 use std::time::Duration;
 
 pub(super) fn open_with(cx: &mut TestAppContext, backend: Backend) -> WindowHandle<Root> {
+    open_fixture(cx, backend, |_| {})
+}
+
+pub(super) fn open_named(cx: &mut TestAppContext, backend: Backend) -> WindowHandle<Root> {
+    open_fixture(cx, backend, crate::accessibility::text::tests::name_listing)
+}
+
+fn open_fixture(
+    cx: &mut TestAppContext,
+    backend: Backend,
+    setup: fn(&mut Shell),
+) -> WindowHandle<Root> {
     let handle = cx.add_window(|window, cx| {
         let shell = cx.new(|cx| {
             let mut shell = shell_with(backend, cx);
+            setup(&mut shell);
             // These tests read every operation command in order, so the rows ask no thumbnails between them.
             shell.launch.settings.data =
                 flea::jsondoc::parse(r#"{"preview":{"thumbnails":"off"}}"#).unwrap();

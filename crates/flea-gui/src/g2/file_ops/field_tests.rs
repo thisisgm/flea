@@ -1,6 +1,6 @@
 //! Copy To is exercised through the mounted root and GPUI's text dispatch.
 use super::{
-    atomic_tests::open_with,
+    atomic_tests::{open_named, open_with},
     host::Overlay,
     model::{CopyFocus, Dialog, Operations},
 };
@@ -16,7 +16,7 @@ pub(super) fn open(
     impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, received) = Backend::test_operation_channel();
-    let handle = open_with(cx, backend);
+    let handle = open_named(cx, backend);
     let overlay = handle
         .update(cx, |root, window, cx| {
             root.shell.update(cx, |shell, cx| {
@@ -155,4 +155,33 @@ fn u13_fix3_absent_prior_focus_never_restores_the_closed_editor(cx: &mut TestApp
         visual.update(|window, cx| window.focused(cx).is_none()),
         "a closed editor must release focus when no prior target existed"
     );
+}
+
+#[gpui::test]
+fn accessibility_exposes_the_copy_destination_and_edited_value(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::focused_entry;
+    let (handle, _, _received) = open(cx, "/files");
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_accessibility_activation();
+    focused_entry(&mut visual, Some("/files"));
+    visual.simulate_input("/new");
+    focused_entry(&mut visual, Some("/new"));
+}
+
+#[gpui::test]
+fn a_queued_edit_never_reaches_a_reopened_copy_card(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::{assert_replaced, editor_id};
+    let (handle, _, _received) = open(cx, "/first");
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.simulate_accessibility_activation();
+    let stale = editor_id(&mut visual);
+    visual.simulate_keystrokes("escape");
+    handle
+        .update(&mut visual, |root, window, cx| {
+            root.shell.update(cx, |shell, cx| {
+                shell.copy_to_operation(0, 71, false, "/second", window, cx)
+            });
+        })
+        .unwrap();
+    assert_replaced(&mut visual, stale, "/second");
 }

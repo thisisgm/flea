@@ -222,7 +222,9 @@ impl Render for PluginsPane {
             .size_full()
             .relative()
             .overflow_hidden()
-            .track_focus(&self.focus)
+            .when(!self.card_owns_focus(), |pane| {
+                pane.track_focus(&self.focus)
+            })
             .on_key_down(cx.listener(Self::on_key))
             .on_scroll(cx.listener(Self::wheel))
             .child(rows)

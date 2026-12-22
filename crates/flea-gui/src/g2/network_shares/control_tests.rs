@@ -17,7 +17,7 @@ fn control(
             .accessible_stops()
             .position(|stop| stop == focus)
             .unwrap();
-        let controls = view.accessible_controls(cx);
+        let controls = view.accessible_controls(window, cx);
         let element = &controls[at];
         assert_eq!(element.a11y_role(), Some(role));
         let mut node = Node::new(role);

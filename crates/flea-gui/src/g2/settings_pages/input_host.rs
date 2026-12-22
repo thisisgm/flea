@@ -148,14 +148,15 @@ fn search_icon(colors: crate::controls::Colors) -> gpui::Hsla {
 impl SettingsView {
     /// The search field the sheet uses: magnifier, the typed text and caret, and the clear mark at its end.
     pub(super) fn field<T: Host + gpui::EntityInputHandler>(
-        view: gpui::Entity<T>,
+        (host, view): (&T, gpui::Entity<T>),
         ink: &Ink,
         corner: f32,
         typeface: &Typeface,
         s: Scale,
-        focused: bool,
+        window: &Window,
         clear: gpui::Stateful<Div>,
     ) -> Div {
+        let focused = host.input_focus(window).is_focused(window) && window.is_window_active();
         let colors = ink.controls;
         let icon = search_icon(colors);
         let clear = crate::controls::button_plate(
@@ -190,7 +191,7 @@ impl SettingsView {
                 });
             })
             .child(mark("search", s.of(14.), icon))
-            .child(Field::mount(view, typeface, true))
+            .child(Field::mount(view, host, typeface, true, window, None))
             .child(clear);
         crate::controls::text_field(field, colors, corner, focused)
     }

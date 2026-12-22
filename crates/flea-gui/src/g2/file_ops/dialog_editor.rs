@@ -210,6 +210,7 @@ impl FieldView for Shell {
     fn field_entry(&self) -> &Entry {
         &self.rename.ime.entry
     }
+    const DEFERRED_FROM_SHELL: bool = true;
     fn field_drawn(&self) -> &RefCell<Drawn> {
         &self.rename.ime.drawn
     }
@@ -280,5 +281,37 @@ impl FieldView for Shell {
         drop(drawn);
         self.rename.ime.entry.select_to(at);
         cx.notify();
+    }
+}
+
+impl Shell {
+    pub(crate) fn accessible_dialog(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<gpui::Stateful<gpui::Div>> {
+        use crate::accessibility::{query, text};
+        if !self.dialog_active(window) {
+            return None;
+        }
+        let editor = &self.rename.ime;
+        let catalog = &self.locale.catalog;
+        let label = match editor.owner? {
+            Slot::ArchiveName => catalog.tr("archive.name"),
+            Slot::ArchivePassword | Slot::ExtractPassword => catalog.tr("archive.password"),
+            Slot::ArchiveConfirm => catalog.tr("archive.confirm"),
+            Slot::BulkFind => catalog.tr("dialogs.file.bulk.find"),
+            Slot::BulkReplace => catalog.tr("dialogs.file.bulk.replace"),
+            Slot::BulkLine(_) => catalog.tr("dialogs.file.bulk.new_names"),
+            Slot::OpenWithSearch => catalog.tr("dialogs.file.openwith.search"),
+            Slot::PluginAction => self.plugins.input.as_ref()?.descriptor.label.clone(),
+        };
+        let field = query::slot(editor.entry.generation, label, editor.drawn.borrow().bounds);
+        Some(text::bind(
+            field,
+            &editor.entry,
+            &cx.entity(),
+            |shell, request, _| request.apply(&mut shell.rename.ime.entry),
+        ))
     }
 }

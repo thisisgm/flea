@@ -4,6 +4,10 @@ use gpui::{App, Window};
 
 pub(crate) trait FieldView: gpui::EntityInputHandler + Sized {
     fn field_entry(&self) -> &crate::path::entry::Entry;
+    const DEFERRED_FROM_SHELL: bool = false;
+    fn field_entry_mut(&mut self) -> Option<&mut crate::path::entry::Entry> {
+        None
+    }
     fn field_drawn(&self) -> &std::cell::RefCell<super::editor::Drawn>;
     fn field_active(&self, window: &Window, cx: &App) -> bool;
     fn field_shows_focus(&self, _: &Window) -> bool {
@@ -63,6 +67,9 @@ pub(crate) trait FieldView: gpui::EntityInputHandler + Sized {
 impl FieldView for Overlay {
     fn field_entry(&self) -> &crate::path::entry::Entry {
         &self.editor.entry
+    }
+    fn field_entry_mut(&mut self) -> Option<&mut crate::path::entry::Entry> {
+        Some(&mut self.editor.entry)
     }
     fn field_drawn(&self) -> &std::cell::RefCell<super::editor::Drawn> {
         &self.editor.drawn
@@ -180,5 +187,48 @@ pub(crate) fn index<V: FieldView>(view: &V, x: gpui::Pixels) -> usize {
         byte.min(view.field_entry().text.len())
     } else {
         view.field_entry().from_display(byte)
+    }
+}
+
+/// Resolve the field at layout time, after the host has synchronized the
+/// dialog session. Only the mounted, live line gets the platform callbacks.
+#[derive(gpui::IntoElement)]
+pub(super) struct Accessible<V: FieldView> {
+    pub owner: gpui::Entity<V>,
+    pub field: gpui::Div,
+    pub label: Option<(String, bool)>,
+}
+
+impl<V: FieldView> gpui::RenderOnce for Accessible<V> {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl gpui::IntoElement {
+        use gpui::prelude::*;
+        let session = self.owner.read(cx).field_entry().generation;
+        let mut field = self.field.id(("op1-destination", session));
+        if let Some((name, focused)) = self.label {
+            if focused && V::DEFERRED_FROM_SHELL {
+                return field;
+            }
+            field = field.role(gpui::Role::TextInput).aria_label(name);
+            if !focused {
+                return field;
+            }
+            field = field.aria_active_descendant();
+        }
+        if !window.is_a11y_active() {
+            return field;
+        }
+        let host = self.owner.read(cx);
+        if !host.field_active(window, cx) {
+            return field;
+        }
+        crate::accessibility::text::bind(
+            field,
+            host.field_entry(),
+            &self.owner,
+            |host, request, _| {
+                host.field_entry_mut()
+                    .is_some_and(|entry| request.apply(entry))
+            },
+        )
     }
 }

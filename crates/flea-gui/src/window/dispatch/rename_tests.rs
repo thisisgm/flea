@@ -392,3 +392,6 @@ fn ey464_a_backend_that_dies_with_a_rename_out_names_the_rename_in_the_state_slo
     assert_eq!(editing(&shell, cx), None, "the editor is closed");
     close(&shell, cx);
 }
+
+#[path = "accessible_entry_tests.rs"]
+mod accessible_entry;

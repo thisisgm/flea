@@ -241,8 +241,15 @@ impl Render for View {
         let typeface = Typeface::for_window(window, cx);
         self.palette = CardPalette::from_list(&palette, self.corner);
         let (entity, face) = (cx.entity(), typeface.clone());
+        let label = self.catalog.tr("dialogs.file.permissions.octal");
         let mount = move |slot: gpui::Div| {
-            crate::g2::file_ops::field::mount(entity.clone(), slot, &face).into_any_element()
+            crate::g2::file_ops::field::mount_named(
+                entity.clone(),
+                slot,
+                &face,
+                Some((label.clone(), true)),
+            )
+            .into_any_element()
         };
         let weak = cx.entity().downgrade();
         let wire = move |control, element: gpui::Stateful<gpui::Div>| {
@@ -281,6 +288,7 @@ impl Render for View {
                 }
             })
             .id("permissions-scrim")
+            .role(gpui::Role::Group)
             .size_full()
             .occlude()
             .when(card.is_some(), |root| {

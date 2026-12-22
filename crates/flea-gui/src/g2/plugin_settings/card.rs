@@ -49,7 +49,13 @@ impl PluginsPane {
     }
 
     // The one-line text field the Add and Edit cards draw around the shared editor.
-    fn text_field(&self, pane: Entity<Self>, label: &str, active: bool) -> Div {
+    fn text_field(
+        &self,
+        pane: Entity<Self>,
+        label: &str,
+        active: bool,
+        window: &gpui::Window,
+    ) -> Div {
         let t = self.tokens;
         let field = div()
             .debug_selector(|| "plugins-card-field".into())
@@ -60,11 +66,13 @@ impl PluginsPane {
             .items_center()
             .text_size(self.input_typeface.body)
             .text_color(t.fg)
-            .child(Field::mount_named(
+            .child(Field::mount(
                 pane,
+                self,
                 &self.input_typeface,
                 true,
-                Some((label.to_owned(), active)),
+                window,
+                Some(label),
             ));
         crate::controls::text_field(field, t.controls, self.radius, active)
     }
@@ -123,10 +131,19 @@ impl PluginsPane {
             ))
     }
 
+    // Settings draws the card beside the pane. Keep the focused container above
+    // the editor in the accessibility tree, with just one owner of this handle.
+    pub(super) fn card_owns_focus(&self) -> bool {
+        self.input_enabled
+            && self.input_focus != *self.focus_handle()
+            && !matches!(self.page.card(), Card::None)
+    }
+
     // The card body inside op1's dialog shell: title row, hairline, its parts, then the buttons.
-    pub(crate) fn card(&self, pane: gpui::Entity<Self>, window_active: bool) -> Option<Div> {
+    pub(crate) fn card(&self, pane: gpui::Entity<Self>, window: &gpui::Window) -> Option<Div> {
         let t = self.tokens;
         let i18n = self.page.catalog();
+        let window_active = window.is_window_active();
         let focus = window_active.then(|| self.page.form_focus());
         let (title, body, buttons): (String, Vec<Div>, Div) = match self.page.card() {
             Card::None => return None,
@@ -141,6 +158,7 @@ impl PluginsPane {
                     pane.clone(),
                     &name,
                     focus == Some(FormStop::Field),
+                    window,
                 ))];
                 parts.push(self.caption(&i18n.tr("plugins.add.warning"), t.muted));
                 if let Some(error) = &card.error {
@@ -188,8 +206,12 @@ impl PluginsPane {
                 error,
                 ..
             } => {
-                let mut parts =
-                    vec![self.text_field(pane.clone(), label, focus == Some(FormStop::Field))];
+                let mut parts = vec![self.text_field(
+                    pane.clone(),
+                    label,
+                    focus == Some(FormStop::Field),
+                    window,
+                )];
                 if !placeholder.is_empty() {
                     parts.push(self.caption(placeholder, t.muted));
                 }
@@ -233,6 +255,9 @@ impl PluginsPane {
                 div()
                     .id("plugins-card")
                     .debug_selector(|| "plugins-card".into())
+                    .when(self.card_owns_focus(), |card| {
+                        card.track_focus(self.focus_handle())
+                    })
                     .role(gpui::Role::Dialog)
                     .aria_label(title)
                     .flex_none()

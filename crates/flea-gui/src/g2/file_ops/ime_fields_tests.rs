@@ -177,3 +177,38 @@ fn dialog_editor_clipboard_shortcuts_preserve_preedit(cx: &mut TestAppContext) {
         });
     }
 }
+
+#[gpui::test]
+fn accessibility_follows_the_deferred_bulk_rename_card(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::focused_entry;
+    let (shell, cx, _lines) =
+        super::ready_with(cx, crate::accessibility::text::tests::name_listing);
+    cx.simulate_accessibility_activation();
+    bulk(&shell, cx);
+    focused_entry(cx, Some(""));
+    cx.simulate_input("résumé");
+    focused_entry(cx, Some("résumé"));
+}
+
+#[gpui::test]
+fn accessibility_never_exposes_an_archive_password(cx: &mut TestAppContext) {
+    let (shell, cx, _lines) =
+        super::ready_with(cx, crate::accessibility::text::tests::name_listing);
+    cx.simulate_accessibility_activation();
+    input(cx, &shell, |shell, _, _| {
+        shell
+            .operations
+            .archive
+            .extract
+            .open("/files/a.7z", "/files", "", &shell.locale.catalog);
+    });
+    draw(cx);
+    input(cx, &shell, |shell, window, cx| {
+        shell.replace_text_in_range(None, "private-sentinel", window, cx);
+        assert_eq!(
+            shell.dialog_value(),
+            Some((Slot::ExtractPassword, "private-sentinel"))
+        );
+    });
+    crate::accessibility::text::tests::focused_entry(cx, None);
+}

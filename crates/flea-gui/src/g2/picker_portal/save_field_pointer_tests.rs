@@ -123,3 +123,26 @@ fn save_name_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
     f.cx.simulate_keystrokes("super-v");
     assert_eq!(text(f.cx, &field), "new.txtnew.txtnew.txtnew.txt");
 }
+
+#[gpui::test]
+fn a_queued_edit_never_reaches_the_next_row_s_name(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::{assert_replaced, editor_id};
+    let f = fixture(
+        cx,
+        r#"{"mode":"save","folder":"/d","name":"first.txt"}"#,
+        None,
+    );
+    f.cx.simulate_accessibility_activation();
+    let field = f
+        .picker
+        .read_with(f.cx, |picker, _| picker.browse.filename.clone())
+        .expect("the Save As field");
+    f.cx.update(|window, cx| {
+        let focus = field.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    let stale = editor_id(f.cx);
+    // A chosen row renames the same field and starts a new session in it.
+    field.update(f.cx, |field, cx| field.set("second.txt", cx));
+    assert_replaced(f.cx, stale, "second.txt");
+}

@@ -276,14 +276,15 @@ impl Render for Filename {
         } else {
             px(WIDTH).into()
         };
+        let name = if stacked {
+            "picker-folder-name"
+        } else {
+            "picker-filename"
+        };
         let field = self
             .probe
             .attach(div().relative(), "field")
-            .id(if stacked {
-                "picker-folder-name"
-            } else {
-                "picker-filename"
-            })
+            .id((name, self.entry.generation))
             .debug_selector(move || {
                 if stacked {
                     "pk1-folder-name"
@@ -319,6 +320,8 @@ impl Render for Filename {
                 })
             })
             .track_focus(&self.focus)
+            .aria_label(self.label.clone())
+            .map(|field| super::text::accessible(field, self, window, cx))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pointer_press))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::text_menu_press))
             .child(Input::new(cx.entity(), face.clone()))

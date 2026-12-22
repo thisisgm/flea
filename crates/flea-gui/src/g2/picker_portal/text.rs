@@ -337,3 +337,47 @@ impl<T: EntryHost> Element for Input<T> {
         }
     }
 }
+
+pub(super) fn accessible<T: EntryHost>(
+    field: gpui::Stateful<gpui::Div>,
+    host: &T,
+    window: &Window,
+    cx: &Context<T>,
+) -> gpui::Stateful<gpui::Div> {
+    use gpui::prelude::*;
+    if !window.is_a11y_active() || !host.active(window, cx) {
+        return field.role(gpui::Role::TextInput);
+    }
+    crate::accessibility::text::bind(field, host.entry(), &cx.entity(), |host, request, _| {
+        request.apply(host.entry_mut())
+    })
+}
+
+impl super::Picker {
+    pub(super) fn accessible_line(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<gpui::Stateful<gpui::Div>> {
+        use crate::accessibility::query;
+        if !window.is_a11y_active() || !self.focus.is_focused(window) {
+            return None;
+        }
+        let locale = &self.locale.catalog;
+        if self.active(window, cx) {
+            let field = query::slot(
+                self.entry().generation,
+                locale.tr("keys.action.filter"),
+                self.drawn().borrow().bounds,
+            );
+            return Some(accessible(field, self, window, cx));
+        }
+        query::query(
+            self.search.input.as_ref()?,
+            self,
+            locale.tr("keys.action.search"),
+            window,
+            cx,
+        )
+    }
+}

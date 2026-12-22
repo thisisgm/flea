@@ -101,7 +101,7 @@ impl<R: Route> QueryInput<R> {
         }
     }
 
-    fn redraw(&self, cx: &mut Context<Self>) {
+    pub(crate) fn redraw(&self, cx: &mut Context<Self>) {
         let side = self.side;
         if let Some(owner) = self.owner.upgrade() {
             owner.update(cx, |shell, cx| R::redraw(shell, side, cx));

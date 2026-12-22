@@ -27,6 +27,8 @@ impl Render for PathView {
         let root = div().size_full().relative();
         if self.entry.editing {
             let field = div()
+                .id(("location", self.entry.generation))
+                .aria_label(self.catalog.tr("properties.path"))
                 .size_full()
                 .track_focus(&self.focus)
                 .on_key_down(cx.listener(Self::key_down))
@@ -39,7 +41,11 @@ impl Render for PathView {
                     px(crate::compositor::corner(cx)),
                     Self::text_menu_answer,
                 ));
-            let root = root.child(field);
+            let root = root.child(field.when(window.is_a11y_active(), |field| {
+                crate::accessibility::text::bind(field, &self.entry, &view, |view, request, _| {
+                    request.apply(&mut view.entry)
+                })
+            }));
             if !self.jump.shown() {
                 self.paint.borrow_mut().drawn = 0;
                 return super::probe::wrap(root, view, 0, probe);

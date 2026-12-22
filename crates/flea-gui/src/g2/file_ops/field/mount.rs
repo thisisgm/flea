@@ -1,6 +1,7 @@
 use super::{Destination, FieldView};
 use gpui::{div, prelude::*, px, Div, Entity, MouseButton, Pixels};
 
+#[cfg(test)]
 pub(crate) fn mount<V: FieldView>(
     view: Entity<V>,
     field: Div,
@@ -46,15 +47,10 @@ fn mount_with_text_lift<V: FieldView>(
     let card =
         crate::path::text_menu::Slot::new(view.clone(), V::field_text_menu, V::field_menu_answer);
     // An editable line keeps its text, selection, caret and placeholder together in a mirrored window.
-    crate::locale_geometry::unmirrored(
-        field
-            .id("op1-destination")
-            .when_some(label, |field, (label, focused)| {
-                field
-                    .role(gpui::Role::TextInput)
-                    .aria_label(label)
-                    .when(focused, |field| field.aria_active_descendant())
-            })
+    crate::locale_geometry::unmirrored(super::super::field_view::Accessible {
+        owner: view.clone(),
+        label,
+        field: field
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 let _ = down.update(cx, |view, cx| view.field_press(event, window, cx));
             })
@@ -73,7 +69,7 @@ fn mount_with_text_lift<V: FieldView>(
                     .h_full()
                     .child(Destination(view, typeface.clone(), text_lift)),
             ),
-    )
+    })
 }
 
 /// The slot a card mounts its field in, showing the placeholder while the line is empty.

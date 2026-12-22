@@ -25,7 +25,9 @@ impl Render for Host {
     }
 }
 
-fn open(cx: &mut TestAppContext) -> (Entity<NetworkView>, Rc<Cell<usize>>, &mut VisualTestContext) {
+pub(super) fn open(
+    cx: &mut TestAppContext,
+) -> (Entity<NetworkView>, Rc<Cell<usize>>, &mut VisualTestContext) {
     let (_root, catalog) = catalog();
     let bubbled = Rc::new(Cell::new(0));
     let (host, visual) = cx.add_window_view(|_, cx| Host {
@@ -38,7 +40,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<NetworkView>, Rc<Cell<usize>>, &mut 
     (card, bubbled, visual)
 }
 
-fn focus(visual: &mut VisualTestContext, card: &Entity<NetworkView>, field: Focus) {
+pub(super) fn focus(visual: &mut VisualTestContext, card: &Entity<NetworkView>, field: Focus) {
     visual.update(|_, cx| {
         card.update(cx, |view, cx| {
             view.model.focus = field;
@@ -328,4 +330,17 @@ fn network_assistive_eye_remasks_at_the_deadline_and_on_second_activation(cx: &m
         .advance_clock(std::time::Duration::from_secs(1));
     visual.run_until_parked();
     assert!(!revealed(visual));
+}
+
+#[gpui::test]
+fn accessibility_exposes_the_host_but_never_the_password(cx: &mut TestAppContext) {
+    use crate::accessibility::text::tests::focused_entry;
+    let (card, _, visual) = open(cx);
+    visual.simulate_accessibility_activation();
+    focus(visual, &card, Focus::Host);
+    visual.simulate_input("server");
+    focused_entry(visual, Some("server"));
+    focus(visual, &card, Focus::Password);
+    visual.simulate_input("private-sentinel");
+    focused_entry(visual, None);
 }
