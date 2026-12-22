@@ -119,6 +119,10 @@ impl Handle {
         self.control.bell.ring();
     }
 
+    pub(crate) fn cancel(&self) -> Cancel {
+        Cancel(self.control.clone())
+    }
+
     /// A handle with no process behind it and a probe that reads whether its kill was asked for.
     #[cfg(test)]
     pub fn probed() -> (Self, Sender<Event>, KillProbe) {
@@ -194,6 +198,15 @@ impl Slot {
 }
 
 /// Reads, from a test, whether the job behind a probed handle was killed.
+pub(crate) struct Cancel(Arc<Control>);
+
+impl Cancel {
+    pub(crate) fn kill(&self) {
+        self.0.kill.store(true, Ordering::SeqCst);
+        self.0.bell.ring();
+    }
+}
+
 #[cfg(test)]
 pub struct KillProbe(Arc<Control>);
 

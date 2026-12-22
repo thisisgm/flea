@@ -162,9 +162,9 @@ impl Source {
             self.epoch = Clock::default();
             self.now(cx);
             if !self.hostname_ready {
-                let read = cx.background_executor().spawn(async {
-                    hostname_of(&std::fs::read_to_string("/etc/hostname").unwrap_or_default())
-                });
+                let read = cx
+                    .background_executor()
+                    .spawn(async { hostname_of(&seed::read_hostname()) });
                 self.readers.push(cx.spawn(async move |this, cx| {
                     let hostname = read.await;
                     let _ = this.update(cx, |source, cx| {
