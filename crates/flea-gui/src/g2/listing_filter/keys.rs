@@ -73,6 +73,12 @@ fn classify_with<'a>(
         // The key table binds Tab only outside the listing; on the query line it is consumed, the scope's key once the recursive producer joins.
         _ if named("tab") => LineKey::Tab,
         _ if named("return") => LineKey::Enter,
+        // Shift+Enter commits the line as Enter does, and the caller opens no row.
+        _ if input.modifiers & keys::MODIFIER_MASK == keys::SHIFT
+            && input.key.eq_ignore_ascii_case("return") =>
+        {
+            LineKey::Accept
+        }
         _ if named("escape") => LineKey::Escape,
         _ if named("backspace") => LineKey::Backspace,
         _ if !chorded && printable(input.text) => LineKey::Text(input.text),

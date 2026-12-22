@@ -89,10 +89,38 @@ fn another_key_drops_a_waiting_enter_and_down_commits_without_acting() {
     wire::finish(w, reader);
 }
 
-// Enter on the find line searches and opens the highlighted result once its rows land; Down searches and only shows them.
+// Issue 475: Shift+Return commits the line without acting, before or after the answer, and the listing has the keys.
+#[test]
+fn shift_return_on_the_filter_line_commits_without_acting() {
+    for answered_first in [true, false] {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = listing(&mut w, "default");
+        let id = typed_filter(&mut m, &mut w);
+        if answered_first {
+            answer(&mut m, &mut w, id);
+        }
+        let shift_return = crate::tui::input::Decoder::default().feed(b"\x1b[13;2u", false);
+        assert_eq!(shift_return, [Key::named("Return", "shift")]);
+        press(&mut m, &mut w, shift_return.into_iter().next().unwrap());
+        if !answered_first {
+            answer(&mut m, &mut w, id);
+        }
+        assert!(m.editor.is_none() && m.filter == "fold");
+        assert!(m.pending.is_none(), "answered first: {answered_first}");
+        press(&mut m, &mut w, Key::named("Return", ""));
+        assert_eq!(m.pending.as_deref(), Some(Path::new("/listing/folder")));
+        wire::finish(w, reader);
+    }
+}
+
+// Enter on the find line searches and opens the highlighted result once its rows land; Down and Shift+Return only show them.
 #[test]
 fn one_enter_on_the_find_line_acts_on_the_first_result_when_it_lands() {
-    for (key, opens) in [("Return", true), ("Down", false)] {
+    for (key, mods, opens) in [
+        ("Return", "", true),
+        ("Down", "", false),
+        ("Return", "shift", false),
+    ] {
         let (mut w, reader) = wire::echo_wire();
         let mut m = listing(&mut w, "default");
         press(&mut m, &mut w, Key::character('f', ""));
@@ -100,7 +128,7 @@ fn one_enter_on_the_find_line_acts_on_the_first_result_when_it_lands() {
             .as_mut()
             .expect("f opens Find")
             .replace("fold".into());
-        press(&mut m, &mut w, Key::named(key, ""));
+        press(&mut m, &mut w, Key::named(key, mods));
         let sent = drain(&mut w);
         let r#gen = count(
             sent.iter()
@@ -120,12 +148,12 @@ fn one_enter_on_the_find_line_acts_on_the_first_result_when_it_lands() {
             r#"{"t":"rows","start":0,"rows":[{"n":"folder","d":true}]}"#,
         );
         let opened = m.pending.as_deref() == Some(Path::new("/listing/folder"));
-        assert_eq!(opened, opens, "{key} on the find line");
+        assert_eq!(opened, opens, "{mods} {key} on the find line");
         wire::finish(w, reader);
     }
 }
 
-// Shift, Ctrl and Alt with Return leave every line open and unsent; plain Return and keypad Enter commit it.
+// Shift, Ctrl and Alt with Return leave the address line open and unsent; plain Return and keypad Enter commit it.
 #[test]
 fn only_a_plain_return_commits_a_line() {
     for mods in ["shift", "ctrl", "alt"] {

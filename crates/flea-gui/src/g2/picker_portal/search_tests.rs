@@ -9,6 +9,9 @@ fn reply(f: &mut Fixture, line: &str) {
     f.cx.run_until_parked();
 }
 
+#[path = "search_accept_tests.rs"]
+mod accept;
+
 fn start(f: &mut Fixture) -> u64 {
     reply(f, r#"{"t":"listed","n":0,"path":"/d","listing":1}"#);
     reply(f, r#"{"t":"rows","start":0,"rows":[],"listing":1}"#);

@@ -304,14 +304,19 @@ impl Picker {
             return false;
         }
         let enter = matches!(key, StripKey::Enter);
-        if enter && crate::window::input::modifiers(event.keystroke.modifiers) != 0 {
+        let held = crate::window::input::modifiers(event.keystroke.modifiers);
+        // Shift+Enter commits a query and leaves the row alone; a folder chooser keeps it for choosing, so there the line stays.
+        let accepts = held == flea::keys::SHIFT
+            && !logic::folder_mode(&self.req)
+            && self.search.owner.session.live();
+        if enter && held != 0 && !accepts {
             return true;
         }
         let clip = matches!(key, StripKey::Paste)
             .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
             .flatten();
         self.search_update(clip, |search, host| search.key_event(event, host), cx);
-        if enter && !marked && self.search.owner.session.mode == Mode::Results {
+        if enter && held == 0 && !marked && self.search.owner.session.mode == Mode::Results {
             self.search_enter(cx);
         }
         true

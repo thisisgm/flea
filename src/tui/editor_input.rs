@@ -41,13 +41,17 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             }
         return Ok(());
     }
-    // Only a plain Return or keypad Enter commits; Shift, Ctrl or Alt with Return leaves the line as it is.
-    if matches!(key.name.as_str(), "Return" | "Enter") && !key.mods.is_empty() {
+    // Down or Shift+Return on a typing Find or Filter line commits it without acting on a row, so its results can be read first.
+    let browse = matches!(kind, "search" | "filter")
+        && matches!(
+            (key.name.as_str(), key.mods.as_str()),
+            ("Down", "") | ("Return" | "Enter", "shift")
+        );
+    // Otherwise only a plain Return or keypad Enter commits; Shift, Ctrl or Alt with Return leaves the line as it is.
+    if matches!(key.name.as_str(), "Return" | "Enter") && !key.mods.is_empty() && !browse {
         m.editor = Some(editor);
         return Ok(());
     }
-    // Down on a typing Find or Filter line commits it without acting on a row, so its results can be read first.
-    let browse = matches!(kind, "search" | "filter") && key.name == "Down" && key.mods.is_empty();
     if key.name == "Return" || key.name == "Enter" || browse {
         if !editor.valid_localized(&m.i18n) {
             m.editor = Some(editor);
