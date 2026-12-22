@@ -287,3 +287,10 @@ fn mac_get_info_stays_on_i_in_the_terminal() {
         assert_eq!(map.action(&Key::character('I', mods), "mac"), "", "{mods}-i");
     }
 }
+
+#[test]
+fn a_repeated_field_keeps_its_last_value() {
+    let twice = "[[text]]\nchar = \"j\"\naction = \"cursorUp\"\naction = \"cursorDown\"\n";
+    let action = Map::parse(twice).action(&Key::character('j', ""), "default");
+    assert_eq!(action, "cursorDown");
+}

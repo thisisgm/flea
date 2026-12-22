@@ -20,6 +20,7 @@ pub use paths::Paths;
 #[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 #[cfg(test)]
 use watch::stamp;
 use watch::Stamp;
@@ -41,11 +42,12 @@ pub struct I18n {
     paths: Paths,
     roster: Vec<Locale>,
     locale: Locale,
-    english: Catalog,
-    builtin_english: Catalog,
-    translated: Catalog,
-    omarchy_english: HashMap<&'static str, Catalog>,
-    omarchy_translated: HashMap<&'static str, Catalog>,
+    // Shared, so a clone for another view copies no words; reload replaces each one whole.
+    english: Arc<Catalog>,
+    builtin_english: Arc<Catalog>,
+    translated: Arc<Catalog>,
+    omarchy_english: HashMap<&'static str, Arc<Catalog>>,
+    omarchy_translated: HashMap<&'static str, Arc<Catalog>>,
     watched: Vec<(PathBuf, Option<Stamp>)>,
     language_text: Option<String>,
     preference: Option<PathBuf>,
@@ -82,9 +84,9 @@ impl I18n {
             paths,
             roster: Vec::new(),
             locale: Locale::default(),
-            english: Catalog::new(),
-            builtin_english: Catalog::new(),
-            translated: Catalog::new(),
+            english: Arc::default(),
+            builtin_english: Arc::default(),
+            translated: Arc::default(),
             omarchy_english: HashMap::new(),
             omarchy_translated: HashMap::new(),
             watched: Vec::new(),
@@ -132,7 +134,9 @@ impl I18n {
         } else {
             &self.omarchy_translated
         };
-        for catalog in std::iter::once(self.selected_catalog()).chain(omarchy.values()) {
+        for catalog in
+            std::iter::once(self.selected_catalog()).chain(omarchy.values().map(Arc::as_ref))
+        {
             catalog.values().for_each(|value| walk(value, &mut chars));
         }
         if let Some(words) = self
@@ -311,12 +315,13 @@ impl I18n {
             .unwrap_or_else(|| self.roster.iter().find(|l| l.code == "en").unwrap().clone());
         let code = self.locale.code.clone();
         let (english, matched) = self.flea_catalog("en", Some(BUILTIN_ENGLISH));
-        self.builtin_english = catalog::fallback_english(&english, BUILTIN_ENGLISH, matched);
-        self.english = english;
+        let builtin = catalog::fallback_english(&english, BUILTIN_ENGLISH, matched);
+        self.builtin_english = Arc::new(builtin);
+        self.english = Arc::new(english);
         self.translated = if code == "en" {
-            Catalog::new()
+            Arc::default()
         } else {
-            self.flea_catalog(&code, None).0
+            Arc::new(self.flea_catalog(&code, None).0)
         };
         self.omarchy_english.clear();
         self.omarchy_translated.clear();
@@ -324,11 +329,11 @@ impl I18n {
             let root = self.paths.omarchy.join("default/i18n");
             let english = self.watch(root.join("en").join(format!("{kind}.json")));
             self.omarchy_english
-                .insert(kind, catalog::load(&english, kind == "menu"));
+                .insert(kind, Arc::new(catalog::load(&english, kind == "menu")));
             if code != "en" {
                 let translated = self.watch(root.join(&code).join(format!("{kind}.json")));
                 self.omarchy_translated
-                    .insert(kind, catalog::load(&translated, kind == "menu"));
+                    .insert(kind, Arc::new(catalog::load(&translated, kind == "menu")));
             }
         }
     }

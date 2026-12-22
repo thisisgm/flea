@@ -343,3 +343,20 @@ fn without_omarchy_its_language_file_is_ignored_and_a_new_catalog_is_seen() {
     assert!(i.poll_changed());
     assert!(i.roster().iter().any(|l| l.code == "de"));
 }
+
+#[test]
+fn a_clone_shares_its_catalogs_and_a_reload_leaves_it_alone() {
+    let f = Fixture::new();
+    f.registry();
+    let german = "source/i18n/de/flea.json";
+    f.write(german, r#"{"folder.empty":"Leer"}"#);
+    f.write("config/omarchy/language", "de");
+    let mut live = I18n::load(f.paths());
+    let held = live.clone();
+    assert!(Arc::ptr_eq(&live.english, &held.english));
+    assert!(Arc::ptr_eq(&live.translated, &held.translated));
+    f.write(german, r#"{"folder.empty":"Nichts da"}"#);
+    assert!(live.poll_changed());
+    assert_eq!(live.tr("folder.empty"), "Nichts da");
+    assert_eq!(held.tr("folder.empty"), "Leer");
+}

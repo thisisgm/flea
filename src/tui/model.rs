@@ -386,14 +386,8 @@ impl Model {
             store: None,
             sheet_top: 0,
             transfer_id: 0,
-            #[cfg(not(test))]
-            job_status: super::jobstatus::Status::default(),
-            #[cfg(test)]
-            job_status: super::jobstatus::Status::english(),
-            #[cfg(not(test))]
-            preview_state: Default::default(),
-            #[cfg(test)]
-            preview_state: super::pane_state::State::english(),
+            job_status: super::jobstatus::Status::new(i18n.clone()),
+            preview_state: super::pane_state::State::new(i18n.clone()),
             transfer_total: 0,
             progress_percent: None,
             transfer_moving: false,
@@ -427,13 +421,8 @@ impl Model {
             restore_selection: BTreeSet::new(),
             restore_id: 0,
             delete_marks: BTreeMap::new(),
-            #[cfg(not(test))]
-            prompts: Default::default(),
-            #[cfg(test)]
-            prompts: super::prompts::Prompts::english(),
+            prompts: super::prompts::Prompts::new(i18n),
         };
-        model.prompts.i18n = i18n.clone();
-        model.i18n = i18n;
         model.taildrop.refresh_locale(&model.i18n);
         model
     }

@@ -25,9 +25,9 @@ fn the_tui_keeps_one_malloc_arena_from_before_its_first_thread() {
     );
 }
 
-// The keyboard group lands before the first draw, each pass publishes what arrived before it paints, and a resume asks again.
+// The readback starts before the loop and nothing waits for it, each pass publishes what arrived before it paints, and a resume asks again.
 #[test]
-fn ey_tui_keycaps_run_wires_the_adapter_before_the_first_draw_and_on_resume() {
+fn ey_tui_keycaps_run_wires_the_adapter_without_holding_the_first_draw_and_on_resume() {
     let source: String = include_str!("run.rs")
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
@@ -38,17 +38,16 @@ fn ey_tui_keycaps_run_wires_the_adapter_before_the_first_draw_and_on_resume() {
             .find(needle)
             .unwrap_or_else(|| panic!("tui::run lacks {needle}"))
     };
-    let settle = at("keycaps.settle(&mut model, &map, keycaps::FIRST_WAIT);");
+    let start = at("keycaps::Keycaps::start()");
+    let opened = at("while !model.quit");
     let apply = at("keycaps.apply(&mut model, &map);");
     let resume = at("keycaps.resume();");
-    assert!(
-        at("keycaps::Keycaps::start()") < settle
-            && at("model.hints = keymap::Hints::new(") < settle
+    assert!(start < opened && at("model.hints = keymap::Hints::new(") < opened);
+    assert_eq!(
+        source[start..opened].matches("keycaps").count(),
+        1,
+        "between its start and the loop nothing may wait on the readback"
     );
-    assert!(
-        settle < at("while !model.quit")
-            && at("while !model.quit") < apply
-            && apply < at("render::draw(")
-    );
+    assert!(opened < apply && apply < at("render::draw("));
     assert!(at("if terminal.take_resumed() {") < resume && resume < at("wire.drain_wake();"));
 }

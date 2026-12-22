@@ -1,9 +1,11 @@
 use super::input::Key;
-use std::collections::HashMap;
+
+// A block holds about six fields and the key sheet asks every block per row, so a flat list beats hashing each name.
+type Block = Vec<(String, String)>;
 
 #[derive(Default)]
 pub struct Map {
-    blocks: Vec<(String, HashMap<String, String>)>,
+    blocks: Vec<(String, Block)>,
 }
 // The key names the hints print, read from the keymap once per run so a rebound key reaches its hint.
 #[derive(Default, Clone)]
@@ -39,7 +41,7 @@ impl Map {
                 .strip_prefix("[[")
                 .and_then(|header| header.split_once("]]"))
                 && (suffix.trim().is_empty() || suffix.trim_start().starts_with('#')) {
-                    map.blocks.push((kind.trim().into(), HashMap::new()));
+                    map.blocks.push((kind.trim().into(), Block::new()));
                     continue;
                 }
             if line.starts_with('#') {
@@ -49,7 +51,7 @@ impl Map {
                 let value = value.trim();
                 if let Ok(crate::jsondoc::Json::Str(value)) = crate::jsondoc::parse(value)
                     && let Some((_, block)) = map.blocks.last_mut() {
-                        block.insert(key.trim().into(), value);
+                        set(block, key.trim(), value);
                     }
             }
         }
@@ -58,12 +60,12 @@ impl Map {
             if kind == "tui" && get(block, "name") == "yazi" && get(block, "prefix").is_empty()
                 && get(block, "key") == "S" && get(block, "mods") == "text" && get(block, "context") == "listing"
                 && get(block, "action") == "unsupported:Content search is unavailable; s opens built-in filename search" {
-                block.insert("action".into(), "searchContents".into());
+                set(block, "action", "searchContents".into());
             }
             if kind == "tui" && get(block, "name") == "yazi" && get(block, "mods") == "shift"
                 && get(block, "key") == "Return" && get(block, "context") == "listing"
                 && get(block, "action") == "unsupported:Interactive application picking is unavailable in this terminal build; O opens a folder tab" {
-                block.insert("action".into(), "menu".into());
+                set(block, "action", "menu".into());
             }
         }
         map
@@ -170,7 +172,7 @@ impl Map {
     }
 }
 // A block as the key it binds and the name the sheet prints for it; None for a block that binds no key the sheet can show.
-fn block_key<'a>(kind: &'a str, block: &'a HashMap<String, String>) -> Option<(&'a str, Key)> {
+fn block_key<'a>(kind: &'a str, block: &'a Block) -> Option<(&'a str, Key)> {
     let mods = if matches!(kind, "preset" | "tui") {
         get(block, "mods")
     } else {
@@ -318,7 +320,7 @@ pub(super) fn supported(action: &str) -> bool {
             | "openTrash"
     )
 }
-fn matches_key(block: &HashMap<String, String>, key: &Key) -> bool {
+fn matches_key(block: &Block, key: &Key) -> bool {
     match get(block, "mods") {
         "text" => (key.mods.is_empty() || shift_in_text(key)) && get(block, "key") == key.text,
         mods => (if mods == "none" { "" } else { mods }) == key.mods && get(block, "key") == key.name,
@@ -328,11 +330,18 @@ fn matches_key(block: &HashMap<String, String>, key: &Key) -> bool {
 fn shift_in_text(key: &Key) -> bool {
     key.mods == "shift" && key.text.chars().count() == 1 && key.text.chars().all(char::is_uppercase)
 }
-fn context_matches(block: &HashMap<String, String>, context: &str) -> bool {
+fn context_matches(block: &Block, context: &str) -> bool {
     get(block, "context").split(',').any(|s| s == context || s == "all")
 }
-fn get<'a>(map: &'a HashMap<String, String>, key: &str) -> &'a str {
-    map.get(key).map(String::as_str).unwrap_or("")
+fn get<'a>(block: &'a Block, field: &str) -> &'a str {
+    block.iter().find(|(name, _)| name == field).map_or("", |(_, value)| value)
+}
+// A repeated field keeps its last value.
+fn set(block: &mut Block, field: &str, value: String) {
+    match block.iter_mut().find(|(name, _)| name == field) {
+        Some((_, held)) => *held = value,
+        None => block.push((field.into(), value)),
+    }
 }
 #[cfg(test)]
 #[path = "keymap_tests.rs"]

@@ -61,7 +61,6 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         model.capabilities = terminal.decoder.negotiation.detected;
         let map = keymap::Map::load();
         model.hints = keymap::Hints::new(&map, &model.preset);
-        keycaps.settle(&mut model, &map, keycaps::FIRST_WAIT);
         let mut window = winsize::Window::follow();
         let mut style = layout::Live::new(&mut model)?;
         let mut locale = settings::Live::new(&model);
