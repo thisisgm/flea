@@ -14,6 +14,7 @@ pub struct Presentation {
     pub at: Option<(f32, f32)>,
     pub(super) target: Option<Rect>,
     pub loading: bool,
+    pub(super) pointer_menu: bool,
     pub mark: Rc<Crawl>,
     since: Option<Instant>,
     timer: Option<Task<()>>,
@@ -50,6 +51,11 @@ struct Frame {
 
 impl Presentation {
     pub fn cancel(&mut self) {
+        self.pointer_menu = false;
+        self.finish_wait();
+    }
+
+    fn finish_wait(&mut self) {
         self.at = None;
         self.target = None;
         self.loading = false;
@@ -108,14 +114,25 @@ impl Shell {
             self.retire_menu(window, cx);
             return;
         }
-        if (!capture.background && !capture.ready)
-            || self.menu.reading
-            || !self.menu.context.open_with_loaded
-            || self.menu.tags_reading
+        if !self.menu.presentation.pointer_menu
+            && ((!capture.background && !capture.ready)
+                || self.menu.reading
+                || !self.menu.context.open_with_loaded
+                || self.menu.tags_reading)
         {
             return;
         }
         let entries = self.menu_entries();
+        if self.menu.presentation.pointer_menu && self.menu.presentation.at.is_none() {
+            if let Some(host) = &self.panes[capture.side] {
+                let list = host.list.borrow();
+                let env = self.menu_env(&list.typeface);
+                if self.menu.menu.borrow_mut().refresh(entries, &env, window) {
+                    cx.notify();
+                }
+            }
+            return;
+        }
         if entries.is_empty() {
             self.menu_refuse("menu.refusal.unavailable", cx);
             self.retire_menu(window, cx);
@@ -179,7 +196,7 @@ impl Shell {
             self.menu.menu.borrow_mut().avoid_target(target, env.inset);
         }
         drop(list);
-        self.menu.presentation.cancel();
+        self.menu.presentation.finish_wait();
         self.flyout_pending(window, cx);
         cx.notify();
     }

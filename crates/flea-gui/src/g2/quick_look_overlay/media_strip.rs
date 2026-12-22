@@ -137,6 +137,7 @@ fn quick_look_volume_keys_hold_the_strip_until_focus_leaves(cx: &mut gpui::TestA
             player
         });
         let media = Media {
+            poster: None,
             player,
             known: Default::default(),
             caches: Default::default(),

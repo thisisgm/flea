@@ -109,3 +109,43 @@ fn native31_busy_size_class_guard_does_not_discard_matching_footer_facts() {
     assert_eq!(sent.len(), 1, "ready class was not accepted: {sent:?}");
     assert_eq!(sent[0].get("c").and_then(Json::as_str), Some("dirsize"));
 }
+
+#[gpui::test]
+fn system_volume_flag_survives_either_fsinfo_reply_order(cx: &mut TestAppContext) {
+    fn fsinfo(shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+        wire(
+            shell,
+            0,
+            r#"{"t":"fsinfo","path":"/system","fs":"ext4","free":42,"class":"local","system":true}"#,
+            window,
+            cx,
+        );
+    }
+
+    for early in [true, false] {
+        let (handle, _read) = open(cx);
+        edit(cx, handle, |shell, window, cx| {
+            let pane = &mut shell.panes[0].as_mut().unwrap().pane;
+            pane.use_executor(cx.background_executor().clone());
+            assert!(pane.begin("/system".into(), Default::default(), pane.now()));
+            if early {
+                fsinfo(shell, window, cx);
+                assert!(!shell.surfaces[0].filesystem.system);
+            }
+            commit(shell, 0, "/system", 4, window, cx);
+        });
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1_200));
+        cx.run_until_parked();
+        frame(cx, handle);
+        edit(cx, handle, |shell, window, cx| {
+            assert_eq!(shell.pane(0).unwrap().path(), "/system");
+            if !early {
+                fsinfo(shell, window, cx);
+            }
+            let filesystem = &shell.surfaces[0].filesystem;
+            assert!(filesystem.answered && filesystem.system, "early={early}");
+            assert_eq!(filesystem.path, "/system");
+        });
+    }
+}

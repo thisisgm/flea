@@ -66,7 +66,7 @@ fn u03_focus_ring_uses_mounted_handles_and_consecutive_dual_lists(cx: &mut TestA
 
 #[gpui::test]
 fn u03_cut_row_reveals_only_the_cut_and_wheel_exposes_footer(cx: &mut TestAppContext) {
-    let (backend, _) = Backend::test_channel();
+    let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
         window.focus(&shell.focus, cx);
@@ -92,6 +92,7 @@ fn u03_cut_row_reveals_only_the_cut_and_wheel_exposes_footer(cx: &mut TestAppCon
         assert!((shell.panes[0].as_ref().unwrap().pane.scroll_y - cut).abs() < 0.01)
     });
     cx.update(|window, cx| shell.update(cx, |shell, cx| key(shell, "end", window, cx)));
+    crate::input::jump::tests::answer_window(&shell, cx);
     cx.run_until_parked();
     let flush = shell.read_with(cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().pane.scroll_y

@@ -127,5 +127,15 @@ done
     let stale_call = runtime.call_with_settings(None, || super::saved_settings(&env, &found), &mut |_| {});
     assert_eq!(stale_call.unwrap_err(), super::checkout::COPY_CHANGED);
     shutdown_at(&second);
-    assert_eq!(std::fs::read_to_string(log).unwrap(), before);
+    let after = std::fs::read_to_string(&log).unwrap();
+    let extra: Vec<_> = after
+        .strip_prefix(&before)
+        .expect("override log must keep its initial hello")
+        .lines()
+        .filter(|line| *line != r#"{"op":"cancel"}"#)
+        .collect();
+    assert!(
+        extra.is_empty(),
+        "retired override must receive no settings or run after reconcile: {extra:?}"
+    );
 }

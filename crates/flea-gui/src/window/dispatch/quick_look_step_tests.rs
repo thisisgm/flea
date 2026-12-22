@@ -161,3 +161,71 @@ fn quick_look_prefetches_the_png_neighbour_and_skips_the_gif_name(cx: &mut TestA
     assert_eq!(decodes(&animation), 0);
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn the_cursor_keys_still_move_under_a_mounted_view(cx: &mut TestAppContext) {
+    use super::super::super::quick_look_body_tests::{doc_kind, mounted, open_kind};
+
+    let (shell, cx, _requests, _) = mounted(cx);
+    open_kind(&shell, cx, "notes.txt");
+    let at = read(&shell, cx, "cursor", &[]);
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    assert_ne!(
+        read(&shell, cx, "cursor", &[]),
+        at,
+        "the cursor moved under the card"
+    );
+    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
+    assert_eq!(
+        doc_kind(&shell, cx),
+        Some("text"),
+        "the card follows onto main.rs"
+    );
+    assert_eq!(
+        shell.read_with(cx, |shell, cx| shell
+            .quick_look
+            .as_ref()
+            .unwrap()
+            .view
+            .read(cx)
+            .subject()
+            .unwrap()
+            .name
+            .clone()),
+        "main.rs"
+    );
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn a_cached_picture_reveals_on_the_second_key_of_a_burst(cx: &mut TestAppContext) {
+    use super::super::super::{preview_quality_tests::Root, preview_tests::opened_at};
+    use std::sync::Arc;
+
+    let root = Root::new();
+    let cached = root.0.join("c.png");
+    image::RgbImage::new(16, 16).save(&cached).unwrap();
+    let folder = root.0.to_str().unwrap();
+    let (shell, cx, _requests) = opened_at(cx, folder);
+    let rows = ["a.png", "b.png", "c.png"].map(|name| file(name, "image-png"));
+    land(&shell, cx, folder, rows.to_vec(), rows.len());
+    set_cursor(&shell, cx, 0);
+    cx.simulate_keystrokes("space");
+    let look = shell.read_with(cx, |shell, _| {
+        shell.quick_look.as_ref().unwrap().view.clone()
+    });
+    let image = Arc::new(gpui::RenderImage::from_bgra(16, 16, vec![255; 1024]).unwrap());
+    look.update(cx, |look, cx| {
+        look.seed_picture_cache(&cached, image.clone(), cx)
+    });
+
+    cx.simulate_keystrokes("down");
+    cx.simulate_keystrokes("down");
+    look.read_with(cx, |look, _| {
+        assert_eq!(look.subject().unwrap().name, "c.png");
+        assert!(look.is_revealed());
+        assert!(Arc::ptr_eq(&look.svg_raster().unwrap(), &image));
+    });
+    close(&shell, cx);
+}

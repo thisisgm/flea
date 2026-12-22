@@ -56,6 +56,9 @@ pub(super) fn run(
     if event.context != Keys::Listing {
         return false;
     }
+    if event.action == "escape" && shell.escape_pending_input() {
+        return true;
+    }
     let Some(host) = shell.panes[side].as_ref() else {
         return false;
     };

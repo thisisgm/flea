@@ -33,8 +33,20 @@ impl Shell {
             || self.quick_look_open(cx)
     }
 
+    pub(crate) fn cancel_covered_input(&mut self, cx: &App) {
+        if self.card_holds_keyboard(cx)
+            || self.escape_card_showing(cx)
+            || self.menu_opened()
+            || self.menu.presentation.at.is_some()
+            || self.rename.edit.is_some()
+        {
+            self.cancel_pending_input();
+        }
+    }
+
     /// Under a card esc closes, no strip may offer esc dismisses; the card's opening answers what stood there.
     pub(crate) fn sync_card_cover(&mut self, cx: &mut Context<Self>) {
+        self.cancel_covered_input(cx);
         let covered = self.escape_card_showing(cx);
         let trash = self.trash.as_ref().map(|host| host.messages.clone());
         let settings = self.settings.messages.clone();

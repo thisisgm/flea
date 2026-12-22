@@ -31,6 +31,20 @@ impl QuickLook {
         self.card_geometry(window, self.device_scale).card(&shape)
     }
 
+    pub(crate) fn media_box(
+        &self,
+        state: State,
+        window: &gpui::Window,
+        face: &crate::list::Typeface,
+    ) -> (u32, u32) {
+        let scale = f64::from(window.scale_factor());
+        let mut geometry = self.card_geometry(window.viewport_size(), scale);
+        geometry.expanded &= self.closing.is_none();
+        geometry.tokens.bar = f64::from(crate::g2::type_scale::TypeScale::at(face).bar);
+        let card = geometry.card(&Shape::unknown(state));
+        media_pixels(card, scale)
+    }
+
     pub(super) fn card_geometry(&self, window: gpui::Size<Pixels>, device: f64) -> Geometry {
         Geometry {
             window,
@@ -42,4 +56,12 @@ impl QuickLook {
             device,
         }
     }
+}
+
+pub(super) fn media_pixels(card: Bounds<Pixels>, scale: f64) -> (u32, u32) {
+    crate::preview_quality::physical(
+        f64::from(card.size.width),
+        f64::from(card.size.height) - f64::from(crate::g2::media_preview::ink::size::STRIP),
+        scale,
+    )
 }

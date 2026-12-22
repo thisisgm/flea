@@ -54,21 +54,22 @@
          return Control::Continue;
 --- a/src/backend/run/listing.rs
 +++ b/src/backend/run/listing.rs
-@@ -38,6 +38,14 @@
+@@ -38,7 +38,15 @@
      crate::backend::searchremap::freeze(st);
      if let Some(session) = st.search_session.as_mut()
-         && session.poll_walked() {
-+            // D10: whether this open fixed a loaded desktop prior snapshot; an open before the load reports false.
-+            let priors = session.priors.is_some();
-+            let index = session.index.lock().unwrap();
-+            writeln!(out, r#"{{"t":"searchready","n":{},"bytes":{},"ms":{:.6},"capped":{},"partial_reason":"{}","d10_priors":{}}}"#,
-+                index.len(), index.bytes(false),
-+                session.opened_at.elapsed().as_secs_f64() * 1000.0, index.partial.is_some(), index.partial.unwrap_or(""), priors).ok();
-+            drop(index);
-+            out.flush().ok();
-             if let Some(answer) = session
-                 .answer_held()
-                 .or_else(|| session.re_answer_standing())
+         && session.poll_walked()
+     {
++        // D10: whether this open fixed a loaded desktop prior snapshot; an open before the load reports false.
++        let priors = session.priors.is_some();
++        let index = session.index.lock().unwrap();
++        writeln!(out, r#"{{"t":"searchready","n":{},"bytes":{},"ms":{:.6},"capped":{},"partial_reason":"{}","d10_priors":{}}}"#,
++            index.len(), index.bytes(false),
++            session.opened_at.elapsed().as_secs_f64() * 1000.0, index.partial.is_some(), index.partial.unwrap_or(""), priors).ok();
++        drop(index);
++        out.flush().ok();
+         if let Some(answer) = session
+             .answer_held()
+             .or_else(|| session.re_answer_standing())
 --- a/src/backend/searchjobs.rs
 +++ b/src/backend/searchjobs.rs
 @@ -34,6 +34,7 @@

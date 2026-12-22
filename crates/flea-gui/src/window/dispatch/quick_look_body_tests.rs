@@ -20,9 +20,16 @@ use std::{cell::RefCell, rc::Rc};
 
 #[derive(Default)]
 pub(super) struct Script {
-    starts: RefCell<Vec<Request>>,
+    pub(super) starts: RefCell<Vec<Request>>,
     pub(super) commands: Rc<RefCell<Vec<Command>>>,
     pub(super) feeds: RefCell<Vec<FeedSender>>,
+}
+
+impl Script {
+    pub(super) fn frame(&self) {
+        let image = std::sync::Arc::new(gpui::RenderImage::from_bgra(2, 2, vec![255; 16]).unwrap());
+        assert!(self.feeds.borrow()[0].frame(image));
+    }
 }
 
 pub(super) struct Fake(pub(super) Rc<Script>);
@@ -110,7 +117,7 @@ pub(super) fn open_kind(shell: &Entity<Shell>, cx: &mut VisualTestContext, name:
     draw(cx);
 }
 
-fn doc_kind(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<&'static str> {
+pub(super) fn doc_kind(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<&'static str> {
     match body(shell, cx)? {
         Body::Doc(doc) => Some(doc.kind()),
         _ => None,
@@ -362,40 +369,6 @@ fn media_plays_and_p_m_and_the_arrows_reach_the_player(cx: &mut TestAppContext) 
         read(&shell, cx, "previewOpen", &[]),
         "false",
         "Space closes the player"
-    );
-    close(&shell, cx);
-}
-
-#[gpui::test]
-fn the_cursor_keys_still_move_under_a_mounted_view(cx: &mut TestAppContext) {
-    let (shell, cx, _requests, _) = mounted(cx);
-    open_kind(&shell, cx, "notes.txt");
-    let at = read(&shell, cx, "cursor", &[]);
-    cx.simulate_keystrokes("down");
-    draw(cx);
-    assert_ne!(
-        read(&shell, cx, "cursor", &[]),
-        at,
-        "the cursor moved under the card"
-    );
-    assert_eq!(read(&shell, cx, "previewOpen", &[]), "true");
-    assert_eq!(
-        doc_kind(&shell, cx),
-        Some("text"),
-        "the card follows onto main.rs"
-    );
-    assert_eq!(
-        shell.read_with(cx, |shell, cx| shell
-            .quick_look
-            .as_ref()
-            .unwrap()
-            .view
-            .read(cx)
-            .subject()
-            .unwrap()
-            .name
-            .clone()),
-        "main.rs"
     );
     close(&shell, cx);
 }

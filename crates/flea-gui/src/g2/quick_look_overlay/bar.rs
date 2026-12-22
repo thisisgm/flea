@@ -193,8 +193,8 @@ pub(super) fn press(
     hit: Hit,
 ) -> impl Fn(&mut QuickLook, &MouseDownEvent, &mut gpui::Window, &mut Context<QuickLook>) {
     move |look, _, _, cx| {
-        look.chrome_armed = look.is_revealed();
-        if !look.is_revealed() {
+        look.chrome_armed = look.chrome_visible(hit);
+        if !look.chrome_armed {
             return;
         }
         look.pressed = Some(hit);
@@ -206,7 +206,7 @@ pub(super) fn click(
     hit: Hit,
 ) -> impl Fn(&mut QuickLook, &ClickEvent, &mut gpui::Window, &mut Context<QuickLook>) {
     move |look, _, _, cx| {
-        if !std::mem::take(&mut look.chrome_armed) || !look.is_revealed() {
+        if !std::mem::take(&mut look.chrome_armed) || !look.chrome_visible(hit) {
             return;
         }
         look.pressed = None;

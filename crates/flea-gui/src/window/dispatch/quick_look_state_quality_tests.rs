@@ -37,6 +37,19 @@ fn preview_quality_look_video_decoder_takes_the_card_device_pixels(cx: &mut Test
         1.5,
     );
     assert_eq!(
+        Some((
+            script.starts.borrow()[0].box_w,
+            script.starts.borrow()[0].box_h
+        )),
+        Some(want),
+        "the decoder starts at card size"
+    );
+    assert!(!script
+        .commands
+        .borrow()
+        .iter()
+        .any(|c| matches!(c, flea::ui_logic_media_preview::frame::Command::Resize(..))));
+    assert_eq!(
         decoder,
         Some(want),
         "the decoder box is the card above its strip, in device pixels"

@@ -137,7 +137,7 @@ impl Shell {
         self.deadlines[side] = None;
         host.nav.reset_paths();
         host.nav.after_failure(&mut host.pane, "backend");
-        host.input.queued = None;
+        host.cancel_pending_input();
         host.changed(&self.locale);
         host.record_error(error, &self.locale);
         if never_listed {
@@ -178,12 +178,13 @@ impl Shell {
         let ended = host
             .pane
             .fail(&operation, &path, &message, mode, host.pane.now());
+        host.prune_jump();
         if ended {
             if matches!(
                 host.pane.state.kind,
                 crate::pane::Kind::Error | crate::pane::Kind::Locked
             ) {
-                host.input.queued = None;
+                host.cancel_pending_input();
             }
             if !host.pane.busy() {
                 host.garbled_wait = None;

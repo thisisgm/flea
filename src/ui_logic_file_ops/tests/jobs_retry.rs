@@ -52,7 +52,7 @@ fn s1b_12_a_settled_refusal_offers_no_retry() {
 fn s1b_12_every_settled_phrase_is_one_the_backend_still_writes() {
     let sources = [
         include_str!("../../backend/opsreq.rs"),
-        include_str!("../../backend/copyfile.rs"),
+        include_str!("../../backend/copyspace.rs"),
         include_str!("../../error.rs"),
         include_str!("../../backend/archiveops.rs"),
     ];

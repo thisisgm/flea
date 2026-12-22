@@ -311,6 +311,9 @@ impl Shell {
         if self.lifecycle.phase() != Phase::Open {
             return;
         }
+        if self.view != view {
+            self.cancel_pending_input();
+        }
         if (self.view == View::Dual) != (view == View::Dual)
             || (self.dual_pending && view != View::Dual)
         {
@@ -346,7 +349,7 @@ impl Shell {
         } else {
             self.dual_pending = false;
             self.view = view;
-            self.focus_side = 0;
+            self.set_focus_side(0);
             self.keyboard.context = flea::keys::Context::Listing;
             self.focus_rail(false, cx);
             if !self.card_holds_keyboard(cx) {

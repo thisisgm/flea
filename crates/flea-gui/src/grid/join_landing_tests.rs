@@ -19,7 +19,7 @@ fn u10_grid_requests_only_its_landing_window_and_a_refusal_does_not_loop(cx: &mu
     frame(cx, handle);
     while requests().is_some() {}
     key(cx, handle, "end");
-    let request = handle
+    let (request, bound) = handle
         .update(cx, |shell, _, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let grid = host.grid.as_ref().unwrap();
@@ -29,14 +29,20 @@ fn u10_grid_requests_only_its_landing_window_and_a_refusal_does_not_loop(cx: &mu
                 "integer-count Grid keeps its renderer viewport sized"
             );
             assert!(
-                grid.view.landing_wait,
+                host.input.has_jump(),
                 "the old window stays drawn until the cursor rows land"
             );
-            host.pane.requests.outstanding.unwrap()
+            let layout = state.layout.as_ref().unwrap();
+            let viewport = (layout.visible_rows() + 1) * layout.columns;
+            let buffer = crate::pane::requests::BUFFER;
+            (
+                host.pane.requests.outstanding.unwrap(),
+                viewport + 2 * buffer,
+            )
         })
         .unwrap();
     assert!(request.start > 600);
-    assert!(request.count < 200);
+    assert!(request.count <= bound);
     assert!(requests().is_some());
     for _ in 0..3 {
         frame(cx, handle);
@@ -109,7 +115,10 @@ fn u10_grid_far_landing_waits_for_its_actual_rows_then_reveals_the_cursor(cx: &m
         .update(cx, |shell, _, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let state = host.grid.as_ref().unwrap().state.borrow();
-            assert_eq!(host.pane.cursor, 999, "the request targets the new cursor");
+            assert_eq!(
+                host.pane.cursor, 0,
+                "the old cursor is held until the target rows land"
+            );
             assert!(
                 state.drawn_row(0).unwrap().cursor,
                 "the complete old frame keeps its cursor until the new rows land"

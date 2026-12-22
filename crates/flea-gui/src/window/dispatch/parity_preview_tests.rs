@@ -117,9 +117,11 @@ fn fixpreview_ey528_quick_look_draws_the_waiting_mark_after_its_hold(cx: &mut Te
     step(cx, 1050);
     let mark = cx
         .debug_bounds("pv1-waiting")
-        .expect("past the delay the waiting card draws its mark");
-    let card = cx.debug_bounds("pv1-card").expect("the card is shown");
-    assert!(card.contains(&mark.center()), "the mark sits in the card");
+        .expect("past the delay the waiting card draws");
+    let card = cx
+        .debug_bounds("pv1-close")
+        .expect("the waiting card has a close control");
+    assert!(mark.contains(&card.center()));
     answer(
         &shell,
         cx,

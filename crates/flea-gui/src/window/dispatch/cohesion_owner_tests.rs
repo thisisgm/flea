@@ -140,7 +140,9 @@ fn cohesion_owner_trash_receipt_uses_painted_empty_button(cx: &mut TestAppContex
         let view = shell.trash.as_ref().unwrap().pane.read(cx).view();
         assert_eq!(view.pending_op, "list");
         let id = view.request_id;
-        shell.receive(0, crate::backend::Event::TrashLine(format!(r#"{{"t":"trashbrowse","id":{id},"op":"list","ok":true,"total":1,"start":0,"rows":[{{"uri":"trash:///notes.txt","original":"/files/notes.txt","size":10,"deleted":"2026-11-10T09:00:00","directory":false,"icon":"text-x-generic","identity":"notes-1","bulkSelected":false,"storageClass":"","thumbnail":null}}]}}"#)), window, cx);
+        shell.receive(0, crate::backend::Event::TrashLine(format!(r#"{{"t":"trashbrowse","id":{id},"op":"list","ok":true,"total":1,"start":0,"present":["trash:///notes.txt"],"rows":[{{"uri":"trash:///notes.txt","original":"/files/notes.txt","size":10,"deleted":"2026-11-10T09:00:00","directory":false,"icon":"text-x-generic","identity":"notes-1","bulkSelected":false,"storageClass":"","thumbnail":null}}]}}"#)), window, cx);
+        let id = shell.trash.as_ref().unwrap().pane.read(cx).view().request_id;
+        shell.receive(0, crate::backend::Event::TrashLine(format!(r#"{{"t":"trashbrowse","id":{id},"op":"summary","ok":true,"bytes":10,"partial":false}}"#)), window, cx);
     }));
     super::menus_tests::settle(cx);
     draw(cx);

@@ -101,6 +101,9 @@ fn a_click_on_the_quick_look_picture_plays_and_pauses_as_p_does(cx: &mut TestApp
     });
     feed(Event::Playing);
     draw(cx);
+    assert_eq!(read(&shell, cx, "previewState", &[]), "loading");
+    script.frame();
+    draw(cx);
     assert_eq!(read(&shell, cx, "previewState", &[]), "playing");
     toggles(&script);
     let picture = cx
@@ -134,9 +137,8 @@ fn a_click_on_the_quick_look_picture_plays_and_pauses_as_p_does(cx: &mut TestApp
     close(&shell, cx);
 }
 
-// #424: a press while the card is still held back only reveals it, as the ground rules, and toggles nothing.
 #[gpui::test]
-fn a_press_during_the_quick_look_hold_only_reveals_the_card(cx: &mut TestAppContext) {
+fn a_press_during_the_quick_look_hold_waits_for_frame_one(cx: &mut TestAppContext) {
     let (shell, cx, _requests, script) = mounted(cx);
     open_kind(&shell, cx, "clip.mp4");
     let feed = |event| assert!(script.feeds.borrow()[0].event(event));
@@ -146,35 +148,19 @@ fn a_press_during_the_quick_look_hold_only_reveals_the_card(cx: &mut TestAppCont
     });
     feed(Event::Playing);
     draw(cx);
-    toggles(&script);
-    let picture = cx
-        .debug_bounds("pv1-media")
-        .expect("the card draws its player")
-        .center();
-    let look = shell.read_with(cx, |shell, _| {
-        shell.quick_look.as_ref().unwrap().view.clone()
-    });
-    look.update(cx, |look, cx| {
-        look.revealed = false;
-        cx.notify();
-    });
-    draw(cx);
+    let picture = cx.debug_bounds("pv1-media").unwrap().center();
     cx.simulate_click(picture, Modifiers::none());
     draw(cx);
     assert!(
         toggles(&script).is_empty(),
-        "the held press toggles nothing"
+        "a pending picture ignores clicks"
     );
-    assert!(
-        look.read_with(cx, |look, _| look.is_revealed()),
-        "the press revealed the card"
-    );
+    assert_eq!(read(&shell, cx, "previewState", &[]), "loading");
+    script.frame();
+    draw(cx);
+    assert_eq!(read(&shell, cx, "previewState", &[]), "playing");
     cx.simulate_click(picture, Modifiers::none());
-    assert_eq!(
-        toggles(&script),
-        [Command::Pause],
-        "the revealed card takes the next click"
-    );
+    assert_eq!(toggles(&script), [Command::Pause]);
     close(&shell, cx);
 }
 

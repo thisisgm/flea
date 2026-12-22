@@ -134,10 +134,6 @@ impl Shell {
                     }
                     return;
                 }
-                if view.mode != mode && view.visible {
-                    return_list_focus(view, focus, keyboard, window, cx);
-                    view.hide(window, cx);
-                }
                 if covered {
                     view.pause(window, cx);
                     return;
@@ -162,7 +158,14 @@ impl Shell {
                     == Some("full");
                 let busy = host.pane.busy();
                 let retains_rows = host.pane.swap.retains_rows();
-                let settling = host.input.cursor_settle.waiting(&host.pane);
+                let settling = host.input.cursor_settle.waiting(&host.pane)
+                    && !host.pane.held.row(host.pane.cursor).is_some_and(|row| {
+                        let path = crate::navigation::history::join(host.pane.path(), &row.name);
+                        crate::preview_quality::reuse::has_kept(
+                            std::path::Path::new(&path),
+                            (row.size, row.mtime),
+                        )
+                    });
                 let split = is_split_view(mode);
                 view.list_drag_width = self
                     .list_preview
@@ -174,28 +177,13 @@ impl Shell {
                         view.observe_frames(window, cx);
                         view.visible = true;
                     }
-                    let commits = host.pane.swap.counters.commits;
-                    if view
-                        .navigation_commit
-                        .is_some_and(|before| before != commits)
-                    {
-                        return_list_focus(view, focus, keyboard, window, cx);
-                        view.clear_content(window, cx);
-                        view.navigation_commit = None;
-                    } else if !busy {
-                        view.navigation_commit = None;
-                    }
                     let shown = host.filter.shown_total(host.pane.held.total);
                     if shown == 0 && (host.filter.shown.is_some() || !busy) {
                         show_list_empty(view, focus, keyboard, window, cx);
                         return;
                     }
                     if busy && !retains_rows {
-                        view.hold_navigation(commits, window, cx);
-                        if host.pane.held.rows.is_empty() && view.drawn.is_some() {
-                            return_list_focus(view, focus, keyboard, window, cx);
-                            view.clear_content(window, cx);
-                        }
+                        view.hold_navigation(window, cx);
                         return;
                     }
                     if host.pane.held.row(host.pane.cursor).is_none() {
@@ -219,17 +207,18 @@ impl Shell {
                     view.observe_frames(window, cx);
                     view.visible = true;
                 }
-                view.refinement_mode =
-                    if settling || view.list_drag_width.is_some() || (split && busy) {
-                        RefinementMode::Deferred
-                    } else {
-                        RefinementMode::Active
-                    };
+                let next_mode = if settling || view.list_drag_width.is_some() || (split && busy) {
+                    RefinementMode::Deferred
+                } else {
+                    RefinementMode::Active
+                };
                 if settling || (busy && retains_rows) {
+                    view.refinement_mode = next_mode;
                     view.hold_follow(subject.as_ref(), window, cx);
                     return;
                 }
                 if busy {
+                    view.refinement_mode = next_mode;
                     view.follow(None, false, false, window, cx);
                     return;
                 }
@@ -238,6 +227,7 @@ impl Shell {
                         .as_ref()
                         .is_some_and(|subject| subject.row.dir && subject.selected_count <= 1)
                 {
+                    view.refinement_mode = next_mode;
                     view.follow_folder(subject, window, cx);
                     return;
                 }
@@ -247,25 +237,26 @@ impl Shell {
                     }
                     return;
                 }
-                let path = host.pane.path();
-                if view
-                    .class
-                    .as_ref()
-                    .is_none_or(|(directory, _)| directory != path)
-                {
-                    view.class = Some((path.to_owned(), "?".into()));
-                    view.outbox.borrow_mut().push(r#"{"c":"fsinfo"}"#.into());
-                }
-                let class = view.class.as_ref().map_or("?", |(_, class)| class.as_str());
-                if class == "?" && setting.automatic {
-                    return;
-                }
+                let class = view.storage_class(&host.pane, &self.surfaces[side].filesystem);
                 let class_on = match class {
                     "network" => preview.get("thumbNetwork").and_then(Json::as_bool) == Some(true),
                     "phone" => preview.get("thumbPhone").and_then(Json::as_bool) == Some(true),
                     "usb" => preview.get("thumbUsb").and_then(Json::as_bool) != Some(false),
                     _ => true,
                 };
+                if class == "?" && setting.automatic {
+                    if view
+                        .drawn
+                        .as_ref()
+                        .is_some_and(|frame| frame.subject.directory != host.path)
+                    {
+                        view.hold_navigation(window, cx);
+                    } else {
+                        view.refinement_mode = next_mode;
+                    }
+                    return;
+                }
+                view.refinement_mode = next_mode;
                 let manual = !setting.automatic
                     || (!class_on
                         && preview.get("thumbnails").and_then(Json::as_str) != Some("off"));
@@ -307,8 +298,7 @@ impl Shell {
             let view = view.read(cx);
             view.visible && is_split_view(view.mode)
         }) {
-            let commits = host.pane.swap.counters.commits;
-            view.update(cx, |view, cx| view.hold_navigation(commits, window, cx));
+            view.update(cx, |view, cx| view.hold_navigation(window, cx));
         }
     }
 

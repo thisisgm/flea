@@ -13,20 +13,52 @@ use std::time::{Duration, Instant};
 
 // Sample input: {"c":"menuaction","op":"contents","id":4} answers a progress line every PROGRESS_EVERY, then one final line.
 // False once the receiver is gone, so the worker ends with it.
-pub(super) fn serve(line: &str, id: usize, items: &[Selected], replies: &Sender<OpMsg>, cancel: &Cancellation) -> bool {
-    serve_with_deadline(line, id, items, replies, cancel, super::iomount::BULK_DEADLINE)
+pub(super) fn serve(
+    line: &str,
+    id: usize,
+    items: &[Selected],
+    replies: &Sender<OpMsg>,
+    cancel: &Cancellation,
+) -> bool {
+    serve_with_deadline(
+        line,
+        id,
+        items,
+        replies,
+        cancel,
+        super::iomount::BULK_DEADLINE,
+    )
 }
 
 // The bulk deadline bounds a folder with a remote mount at or below it; any other walks inline exactly as before.
-fn serve_with_deadline(line: &str, id: usize, items: &[Selected], replies: &Sender<OpMsg>, cancel: &Cancellation, deadline: Duration) -> bool {
+fn serve_with_deadline(
+    line: &str,
+    id: usize,
+    items: &[Selected],
+    replies: &Sender<OpMsg>,
+    cancel: &Cancellation,
+    deadline: Duration,
+) -> bool {
     if id == 0 || field_usize(line, "id") != Some(id) || items.len() != 1 {
-        return send(replies, line, Err(super::menu_actions::SELECTION_CHANGED.into()));
+        return send(
+            replies,
+            line,
+            Err(super::menu_actions::SELECTION_CHANGED.into()),
+        );
     }
     count(&items[0], cancel, deadline, &mut |result| {
-        send(replies, line, result.map(|counted| {
-            let fields = fields(&counted.tally, counted.done);
-            if counted.cancelled { format!(r#"{},"cancelled":true"#, fields) } else { fields }
-        }))
+        send(
+            replies,
+            line,
+            result.map(|counted| {
+                let fields = fields(&counted.tally, counted.done);
+                if counted.cancelled {
+                    format!(r#"{},"cancelled":true"#, fields)
+                } else {
+                    fields
+                }
+            }),
+        )
     })
 }
 
@@ -38,20 +70,38 @@ pub(super) struct Counted {
 }
 type Report<'a> = &'a mut dyn FnMut(Result<Counted, String>) -> bool;
 
-pub(super) fn count(item: &Selected, cancel: &Cancellation, deadline: Duration, report: Report<'_>) -> bool {
+pub(super) fn count(
+    item: &Selected,
+    cancel: &Cancellation,
+    deadline: Duration,
+    report: Report<'_>,
+) -> bool {
     let body = super::iomount::mount_body();
     let mounts = super::walkmounts::remote_mounts_under(&item.path, &body);
     if mounts.is_empty() {
         count_local(item, cancel, report)
     } else if super::walkmounts::stuck_among(&mounts).is_some() {
-        report(Ok(Counted { tally: Tally { bytes: 0, items: 0, partial: true, linked: false }, done: true, cancelled: false }))
+        report(Ok(Counted {
+            tally: Tally {
+                bytes: 0,
+                items: 0,
+                partial: true,
+                linked: false,
+            },
+            done: true,
+            cancelled: false,
+        }))
     } else {
         serve_remote(item, cancel, deadline, &body, report)
     }
 }
 
 fn send(replies: &Sender<OpMsg>, line: &str, fields: Result<String, String>) -> bool {
-    replies.send(OpMsg::Meta { line: response(line, fields) }).is_ok()
+    replies
+        .send(OpMsg::Meta {
+            line: response(line, fields),
+        })
+        .is_ok()
 }
 
 fn count_local(item: &Selected, cancel: &Cancellation, report: Report<'_>) -> bool {
@@ -60,20 +110,38 @@ fn count_local(item: &Selected, cancel: &Cancellation, report: Report<'_>) -> bo
         Ok(_) => return report(Err("Only a folder has contents to count.".into())),
         Err(error) => return report(Err(error)),
     }
-    let open = std::cell::Cell::new(true);
+    let open = AtomicBool::new(true);
+    let pace = test_pace();
     // A progress line nobody takes ends the walk at once instead of counting for nobody.
     let stopped = || {
-        if let Some(pace) = test_pace() { std::thread::sleep(pace); }
-        cancel.check().is_err() || !open.get()
+        if let Some(pace) = pace {
+            std::thread::sleep(pace);
+        }
+        cancel.check().is_err() || !open.load(Ordering::Relaxed)
     };
     let mut progress_report = |tally: &Tally| {
-        if !report(Ok(Counted { tally: *tally, done: false, cancelled: false })) { open.set(false); }
+        if !report(Ok(Counted {
+            tally: *tally,
+            done: false,
+            cancelled: false,
+        })) {
+            open.store(false, Ordering::Relaxed);
+        }
     };
-    let progress = Progress { every: PROGRESS_EVERY, report: &mut progress_report, entering: None };
+    let progress = Progress {
+        every: PROGRESS_EVERY,
+        report: &mut progress_report,
+        entering: None,
+    };
     let tally = walk_counted(&item.path, &stopped, Some(progress));
     // A cancelled walk is a floor and never says done; close has already told the card to leave.
     let cancelled = stopped();
-    open.get() && report(Ok(Counted { tally, done: !cancelled, cancelled }))
+    open.load(Ordering::Relaxed)
+        && report(Ok(Counted {
+            tally,
+            done: !cancelled,
+            cancelled,
+        }))
 }
 
 // What the remote worker hands back: the walk's own tally, or the refusal before any walk started.
@@ -96,43 +164,104 @@ struct RemoteShared {
 }
 
 // A remote walk runs beside the menu worker under the bulk deadline; past it the menu answers the floor and a watcher decides any mark.
-fn serve_remote(item: &Selected, cancel: &Cancellation, deadline: Duration, body: &str, report: Report<'_>) -> bool {
+fn serve_remote(
+    item: &Selected,
+    cancel: &Cancellation,
+    deadline: Duration,
+    body: &str,
+    report: Report<'_>,
+) -> bool {
     let at = Mutex::new(item.path.clone());
-    let shared = Arc::new(RemoteShared { stop: AtomicBool::new(false), floor: Mutex::new(Tally { bytes: 0, items: 0, partial: true, linked: false }), at });
+    let shared = Arc::new(RemoteShared {
+        stop: AtomicBool::new(false),
+        floor: Mutex::new(Tally {
+            bytes: 0,
+            items: 0,
+            partial: true,
+            linked: false,
+        }),
+        at,
+    });
     let (done_tx, done_rx) = std::sync::mpsc::channel();
     let worker_item = item.clone();
     let worker_cancel = cancel.clone();
     let worker_shared = Arc::clone(&shared);
     let pace = test_pace();
-    let mount_points: HashSet<PathBuf> = super::mountinfo::mounts_in(body).into_iter().map(|(mount, _)| mount).filter(|mount| mount.starts_with(&item.path)).collect();
-    std::thread::spawn(move || remote_walk(&worker_item, &worker_cancel, &worker_shared, pace, &mount_points, &done_tx));
+    let mount_points: HashSet<PathBuf> = super::mountinfo::mounts_in(body)
+        .into_iter()
+        .map(|(mount, _)| mount)
+        .filter(|mount| mount.starts_with(&item.path))
+        .collect();
+    std::thread::spawn(move || {
+        remote_walk(
+            &worker_item,
+            &worker_cancel,
+            &worker_shared,
+            pace,
+            &mount_points,
+            &done_tx,
+        )
+    });
     remote_wait(cancel, &shared, done_rx, deadline, body, report)
 }
 
 // The single syscall that decides the folder happens on the worker too, so a hung mount never holds the menu worker.
-fn remote_walk(item: &Selected, cancel: &Cancellation, shared: &RemoteShared, pace: Option<Duration>, mount_points: &HashSet<PathBuf>, done: &Sender<RemoteMsg>) {
+fn remote_walk(
+    item: &Selected,
+    cancel: &Cancellation,
+    shared: &RemoteShared,
+    pace: Option<Duration>,
+    mount_points: &HashSet<PathBuf>,
+    done: &Sender<RemoteMsg>,
+) {
     let outcome = match item.current() {
         Ok(meta) if meta.is_dir() => {
-            shared.floor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).bytes = meta.len();
+            shared
+                .floor
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .bytes = meta.len();
             let stop = || {
-                if let Some(pace) = pace { std::thread::sleep(pace); }
+                if let Some(pace) = pace {
+                    std::thread::sleep(pace);
+                }
                 cancel.check().is_err() || shared.stop.load(Ordering::Relaxed)
             };
             let mut forwarded = Instant::now();
             let mut report = |tally: &Tally| {
-                *shared.floor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = *tally;
+                *shared
+                    .floor
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = *tally;
                 if forwarded.elapsed() >= PROGRESS_EVERY {
                     forwarded = Instant::now();
                     let _ = done.send(RemoteMsg::Report(*tally));
                 }
             };
             let entering = |folder: &Path| {
-                *shared.at.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = folder.to_path_buf();
-                if let Some(pace) = pace { std::thread::sleep(pace); }
+                *shared
+                    .at
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = folder.to_path_buf();
+                if let Some(pace) = pace {
+                    std::thread::sleep(pace);
+                }
             };
             let dev_of = |entry: &Path| mount_points.contains(entry).then_some(u64::MAX);
-            let tally = walk_core(&item.path, &stop, Some(&dev_of), Some(Progress { every: Duration::ZERO, report: &mut report, entering: Some(&entering) }));
-            Ok(RemoteDone { tally, cancelled: cancel.check().is_err() || shared.stop.load(Ordering::Relaxed) })
+            let tally = walk_core(
+                &item.path,
+                &stop,
+                Some(&dev_of),
+                Some(Progress {
+                    every: Duration::ZERO,
+                    report: &mut report,
+                    entering: Some(&entering),
+                }),
+            );
+            Ok(RemoteDone {
+                tally,
+                cancelled: cancel.check().is_err() || shared.stop.load(Ordering::Relaxed),
+            })
         }
         Ok(_) => Err("Only a folder has contents to count.".into()),
         Err(error) => Err(error),
@@ -141,7 +270,14 @@ fn remote_walk(item: &Selected, cancel: &Cancellation, shared: &RemoteShared, pa
 }
 
 // Every wire line leaves from the menu worker, so a progress line never lands past the final one.
-fn remote_wait(cancel: &Cancellation, shared: &Arc<RemoteShared>, done: Receiver<RemoteMsg>, deadline: Duration, body: &str, report: Report<'_>) -> bool {
+fn remote_wait(
+    cancel: &Cancellation,
+    shared: &Arc<RemoteShared>,
+    done: Receiver<RemoteMsg>,
+    deadline: Duration,
+    body: &str,
+    report: Report<'_>,
+) -> bool {
     let bound = Instant::now() + deadline;
     let mut progress_due = Instant::now();
     loop {
@@ -149,29 +285,52 @@ fn remote_wait(cancel: &Cancellation, shared: &Arc<RemoteShared>, done: Receiver
             Ok(RemoteMsg::Report(tally)) => {
                 if Instant::now() >= progress_due {
                     progress_due = Instant::now() + PROGRESS_EVERY;
-                    if !report(Ok(Counted { tally, done: false, cancelled: false })) {
+                    if !report(Ok(Counted {
+                        tally,
+                        done: false,
+                        cancelled: false,
+                    })) {
                         shared.stop.store(true, Ordering::Relaxed);
                         return false;
                     }
                 }
             }
-            Ok(RemoteMsg::Done(outcome)) => return report(outcome.map(|done| Counted { tally: done.tally, done: !done.cancelled, cancelled: done.cancelled })),
+            Ok(RemoteMsg::Done(outcome)) => {
+                return report(outcome.map(|done| Counted {
+                    tally: done.tally,
+                    done: !done.cancelled,
+                    cancelled: done.cancelled,
+                }));
+            }
             Err(RecvTimeoutError::Timeout) => {
                 // A walk blocked in a syscall never sees the cancel, so the menu thread answers it here.
                 if cancel.check().is_err() {
                     shared.stop.store(true, Ordering::Relaxed);
-                    return report(Ok(Counted { tally: timed_out_floor(shared), done: false, cancelled: true }));
+                    return report(Ok(Counted {
+                        tally: timed_out_floor(shared),
+                        done: false,
+                        cancelled: true,
+                    }));
                 }
                 if Instant::now() >= bound {
                     shared.stop.store(true, Ordering::Relaxed);
-                    let (watched, body, silence) = (Arc::clone(shared), body.to_string(), stall_silence());
+                    let (watched, body, silence) =
+                        (Arc::clone(shared), body.to_string(), stall_silence());
                     std::thread::spawn(move || watch_stall(&watched, &done, silence, &body));
-                    return report(Ok(Counted { tally: timed_out_floor(shared), done: true, cancelled: false }));
+                    return report(Ok(Counted {
+                        tally: timed_out_floor(shared),
+                        done: true,
+                        cancelled: false,
+                    }));
                 }
             }
             // A dead worker leaves the floor already reported, marked partial rather than exact.
             Err(RecvTimeoutError::Disconnected) => {
-                return report(Ok(Counted { tally: timed_out_floor(shared), done: true, cancelled: false }));
+                return report(Ok(Counted {
+                    tally: timed_out_floor(shared),
+                    done: true,
+                    cancelled: false,
+                }));
             }
         }
     }
@@ -190,7 +349,11 @@ fn watch_stall(shared: &RemoteShared, done: &Receiver<RemoteMsg>, silence: Durat
             (counted, moved) = (now, Instant::now());
         }
         if moved.elapsed() >= silence {
-            let at = shared.at.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+            let at = shared
+                .at
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone();
             super::walkmounts::mark_holding(&at, body);
             return;
         }
@@ -199,18 +362,27 @@ fn watch_stall(shared: &RemoteShared, done: &Receiver<RemoteMsg>, silence: Durat
 
 // What the walk has counted: a pair that stops changing is a walk that stopped.
 fn counted_of(shared: &RemoteShared) -> (u64, u64) {
-    let floor = shared.floor.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let floor = shared
+        .floor
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     (floor.items, floor.bytes)
 }
 
 fn timed_out_floor(shared: &RemoteShared) -> Tally {
-    let mut floor = *shared.floor.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut floor = *shared
+        .floor
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     floor.partial = true;
     floor
 }
 
 fn fields(tally: &Tally, done: bool) -> String {
-    format!(r#""bytes":{},"items":{},"partial":{},"done":{}"#, tally.bytes, tally.items, tally.partial, done)
+    format!(
+        r#""bytes":{},"items":{},"partial":{},"done":{}"#,
+        tally.bytes, tally.items, tally.partial, done
+    )
 }
 
 #[path = "menucontents_seams.rs"]
@@ -219,8 +391,8 @@ use seams::{stall_silence, test_pace};
 #[cfg(test)]
 pub(crate) use seams::{test_hold_pace, test_hold_silence};
 #[cfg(test)]
-#[path = "menucontents_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "menucontents_mounts_tests.rs"]
 mod mounts_tests;
+#[cfg(test)]
+#[path = "menucontents_tests.rs"]
+mod tests;

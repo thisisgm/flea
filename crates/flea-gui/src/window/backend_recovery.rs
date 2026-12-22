@@ -63,6 +63,7 @@ impl Shell {
         host.outline_request = None;
         host.watch_task = None;
         host.garbled_wait = None;
+        host.pane.requests.clear_retired();
         host.pane.greatest_listing = 0;
         let opened = if recent_retry {
             host.nav.order = recent_order;
@@ -155,7 +156,7 @@ impl Shell {
         host.stopped = false;
         host.failure = None;
         host.error = None;
-        host.input.queued = None;
+        host.cancel_pending_input();
         self.lifecycle.restarted(side);
         self.plugin_place_routes(window, cx);
         if let Some(host) = self.panes[side].as_mut() {

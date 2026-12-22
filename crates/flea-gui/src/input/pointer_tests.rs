@@ -19,6 +19,7 @@ fn u03_double_click_requires_the_first_taps_file_identity() {
         },
         dragged: false,
         selected_on_press: false,
+        queued_at_press: false,
     };
     assert_eq!(input.tap_count(&press("old", 1)), 1);
     assert_eq!(input.tap_count(&press("other", 2)), 0);

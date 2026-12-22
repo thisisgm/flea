@@ -172,15 +172,14 @@ fn a_deferred_first_listing_opens_ipc_only_after_side_zero_settles(cx: &mut Test
         })
         .unwrap();
     first_listing(cx, handle, 0);
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS));
+    cx.executor().advance_clock(Duration::from_millis(66));
     handle
         .update(cx, |shell, window, cx| {
             shell.advance_transition(0, window, cx);
             let host = shell.panes[0].as_ref().unwrap();
             assert!(
-                host.pane.swap.fell_back,
-                "the tick changed an unsettled pane"
+                !host.pane.swap.fell_back,
+                "the held pane does not fall back before the mark is due"
             );
             assert!(host.pane.swap.pending.as_ref().unwrap().ready.is_some());
             assert!(host.pane.busy());
@@ -196,9 +195,8 @@ fn a_deferred_first_listing_opens_ipc_only_after_side_zero_settles(cx: &mut Test
         pending.try_recv().unwrap().reply,
         flea::ipc::registry::no_target()
     );
-    cx.executor().advance_clock(Duration::from_millis(
-        crate::pane::swap::MIN_SHOW_MS - crate::pane::swap::CAP_MS,
-    ));
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS - 66));
     cx.run_until_parked();
     handle
         .update(cx, |shell, _, _| {

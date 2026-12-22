@@ -281,6 +281,11 @@ impl MediaPlayer {
         true
     }
 
+    #[cfg(test)]
+    pub(crate) fn test_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        self.event(event, cx);
+    }
+
     fn event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Loaded { video, duration_ms } => {

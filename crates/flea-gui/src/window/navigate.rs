@@ -200,6 +200,7 @@ impl Shell {
         self.tab_landed(side, window, cx);
         self.run_navigation(side, window, cx);
         self.settle_size_order(side, window, cx);
+        self.finish_jump(side, cx);
         self.replay_queued(side, window, cx);
         self.arm_watch(side, window, cx);
         if self.panes[side]

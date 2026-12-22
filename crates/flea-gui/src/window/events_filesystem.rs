@@ -27,36 +27,29 @@ impl Shell {
 }
 
 impl Shell {
-    pub(super) fn filesystem_flags(&mut self, side: usize, event: Event) -> Event {
+    pub(super) fn filesystem_flags(&mut self, side: usize, event: Event) -> (Event, bool) {
         let (system, event) = match event {
             Event::FilesystemSystem { system, reply } => (system, *reply),
             event => (false, event),
         };
         self.quick_prepare_storage(side, &event);
-        let path = match &event {
-            Event::Filesystem(facts) | Event::FilesystemDetails { facts, .. } => &facts.path,
-            _ => return event,
-        };
-        if let Some(host) = &self.panes[side]
-            && (path.is_empty() || path == &host.path)
-        {
-            let filesystem = &mut self.surfaces[side].filesystem;
-            filesystem.enter(&host.path);
-            filesystem.system = system;
-        }
-        event
+        (event, system)
     }
 
     pub(super) fn filesystem_answer(
         &mut self,
         side: usize,
         facts: crate::backend::status::Filesystem,
+        system: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(host) = &self.panes[side] else {
             return;
         };
-        if self.surfaces[side].filesystem.answer(&host.path, facts) {
+        let filesystem = &mut self.surfaces[side].filesystem;
+        if host.pane.busy() && facts.path == host.pane.place() && facts.path != host.path {
+            filesystem.stage(facts, system);
+        } else if filesystem.answer(&host.path, facts, system) {
             cx.notify();
         }
     }

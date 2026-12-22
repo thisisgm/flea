@@ -1,17 +1,21 @@
-// One worker at a time, replaced when stuck: slow filesystems delay sizes, never navigation.
+// A bounded viewport pool. Retire overdue walks without invalidating other rows.
+#[path = "dirsizepool.rs"]
+mod pool;
 use super::dirsizewatch::{Pins, TreeWatch};
 use super::{dirsize, events::Event};
-use std::collections::HashMap;
+use pool::{Job, Pool, Walk};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::sync::mpsc::channel;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
-    mpsc::{channel, Receiver, Sender},
+    atomic::{AtomicBool, Ordering},
     Arc,
 };
 use std::time::{Duration, Instant};
 
 pub struct Done {
-    pub generation: u64,
+    id: u64,
     pub row: usize,
     pub result: dirsize::DirSize,
     pub ms: f64,
@@ -19,352 +23,304 @@ pub struct Done {
     pub pins: Pins,
 }
 
-struct Job {
-    generation: u64,
-    rows: Vec<(usize, PathBuf, Arc<AtomicBool>)>,
+impl Done {
+    // Internal watchdog wake; accept() handles id == 0 by retiring overdue walks and returns false.
+    pub(super) fn wake() -> Self {
+        Self {
+            id: 0,
+            row: 0,
+            result: dirsize::DirSize {
+                bytes: 0,
+                partial: true,
+            },
+            ms: 0.0,
+            pins: Pins::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_wake(&self) -> bool {
+        self.id == 0
+    }
 }
 
-struct Active {
-    generation: u64,
-    pending: HashMap<usize, Arc<AtomicBool>>,
+struct Pending {
+    id: u64,
+    stopped: Arc<AtomicBool>,
 }
 
-// A wedged mount stays skipped this long, then one walk tries it again.
+struct Stuck {
+    since: Instant,
+    walks: usize,
+}
+
 const STUCK_TTL_SECS: u64 = 60;
-// One blocking readdir on a slow share may answer past the deadline, so stuck waits this longer.
+// A filesystem call may finish just past the walk deadline.
 const STUCK_GRACE_MS: u64 = 1000;
 
 pub struct Worker {
-    jobs: super::lazy::Lazy<Sender<Job>>,
-    generation: Arc<AtomicU64>,
-    active: Option<Active>,
-    events: crate::backend::events::Sender<Event>,
-    started: Option<Instant>,
-    current: Arc<std::sync::Mutex<Option<PathBuf>>>,
-    stuck: HashMap<PathBuf, (Instant, Arc<AtomicBool>)>,
-    abandoned: HashMap<u64, (usize, Arc<AtomicBool>)>,
-    watch: TreeWatch,
-}
-
-// One thread per worker generation; a stuck thread is abandoned, never joined.
-fn spawn_thread<F>(
-    rx: Receiver<Job>,
-    current_gen: Arc<AtomicU64>,
-    events: crate::backend::events::Sender<Event>,
-    walk: F,
-    current: Arc<std::sync::Mutex<Option<PathBuf>>>,
-) where
-    F: Fn(&Path, &dyn Fn() -> bool) -> (dirsize::DirSize, Pins) + Send + 'static,
-{
-    // The recursive walker previously used the main thread; retain stack headroom for deep trees.
-    std::thread::Builder::new()
-        .name("flea-dirsize".into())
-        .stack_size(16 * 1024 * 1024)
-        .spawn(move || {
-            for job in rx {
-                for (row, path, stopped) in job.rows {
-                    let cancelled = || {
-                        current_gen.load(Ordering::Relaxed) != job.generation
-                            || stopped.load(Ordering::Relaxed)
-                    };
-                    // Account for queued rows after cancellation without entering their paths.
-                    let (result, pins, ms) = if cancelled() {
-                        (
-                            dirsize::DirSize {
-                                bytes: 0,
-                                partial: true,
-                            },
-                            Pins::default(),
-                            0.0,
-                        )
-                    } else {
-                        *current.lock().unwrap_or_else(|p| p.into_inner()) = Some(path.clone());
-                        let t = Instant::now();
-                        let (result, pins) = walk(&path, &cancelled);
-                        (result, pins, t.elapsed().as_secs_f64() * 1000.0)
-                    };
-                    let done = Done {
-                        generation: job.generation,
-                        row,
-                        result,
-                        ms,
-                        pins,
-                    };
-                    if events.send(Event::DirSize(done)).is_err() {
-                        return;
-                    }
-                }
-            }
-        })
-        .expect("could not start directory size worker");
-}
-
-fn production_walk(
-    watch: TreeWatch,
-) -> impl Fn(&Path, &dyn Fn() -> bool) -> (dirsize::DirSize, Pins) + Send + 'static {
-    move |path, cancelled| {
-        let deadline = Instant::now() + Duration::from_millis(dirsize::DEADLINE_MS);
-        super::dirsizewatch::walk_watched(path, deadline, cancelled, &watch)
-    }
-}
-
-// A fresh thread always runs the production walk; a test mock blocks only the first thread.
-fn spawn_production(
-    rx: Receiver<Job>,
-    current_gen: Arc<AtomicU64>,
-    events: crate::backend::events::Sender<Event>,
-    current: Arc<std::sync::Mutex<Option<PathBuf>>>,
-    watch: &TreeWatch,
-) {
-    spawn_thread(
-        rx,
-        current_gen,
-        events,
-        production_walk(watch.clone()),
-        current,
-    )
-}
-
-// Sample mountinfo: "30 1 8:17 / /media/stick rw - vfat /dev/sdb1 rw" keys "/media/stick".
-fn mount_key(path: &Path) -> PathBuf {
-    super::iomount::mount_key_plain(path, &super::iomount::mount_body())
-}
-
-// A stuck mark stays while inside its TTL or its walk is still out; prune and skip read one rule.
-fn mark_alive((t, done): &(Instant, Arc<AtomicBool>)) -> bool {
-    t.elapsed() < Duration::from_secs(STUCK_TTL_SECS) || !done.load(Ordering::Relaxed)
+    pool: Pool,
+    threads: Option<usize>,
+    stuck_after: Duration,
+    walk: Arc<Walk>,
+    events: super::events::Sender<Event>,
+    next_id: u64,
+    pending: HashMap<usize, Pending>,
+    queued: VecDeque<Job>,
+    running: HashMap<u64, (usize, PathBuf)>,
+    abandoned: HashMap<u64, PathBuf>,
+    stuck: HashMap<PathBuf, Stuck>,
 }
 
 impl Worker {
-    pub fn new(events: crate::backend::events::Sender<Event>) -> Self {
+    pub fn new(events: super::events::Sender<Event>) -> Self {
         let watch = TreeWatch::new();
-        Self::with_pinned_walk(events, production_walk(watch.clone()), watch)
-    }
-
-    // A test walk arms nothing, so its sizes are never kept by path.
-    #[cfg(test)]
-    pub(super) fn with_walk<F>(events: crate::backend::events::Sender<Event>, walk: F) -> Self
-    where
-        F: Fn(&std::path::Path, &dyn Fn() -> bool) -> dirsize::DirSize + Send + 'static,
-    {
-        Self::with_pinned_walk(
-            events,
-            move |path, cancelled| (walk(path, cancelled), Pins::default()),
-            TreeWatch::new(),
-        )
-    }
-
-    fn with_pinned_walk<F>(
-        events: crate::backend::events::Sender<Event>,
-        walk: F,
-        watch: TreeWatch,
-    ) -> Self
-    where
-        F: Fn(&std::path::Path, &dyn Fn() -> bool) -> (dirsize::DirSize, Pins) + Send + 'static,
-    {
-        let generation = Arc::new(AtomicU64::new(0));
-        let current = Arc::new(std::sync::Mutex::new(None));
-        let (worker_gen, worker_events, worker_current) =
-            (generation.clone(), events.clone(), Arc::clone(&current));
-        let jobs = super::lazy::Lazy::new(move || {
-            let (jobs, rx) = channel::<Job>();
-            spawn_thread(rx, worker_gen, worker_events, walk, worker_current);
-            jobs
+        let walk = Arc::new(move |path: &Path, cancelled: &(dyn Fn() -> bool + Sync)| {
+            let deadline = Instant::now() + Duration::from_millis(dirsize::DEADLINE_MS);
+            super::dirsizewatch::walk_watched(path, deadline, cancelled, &watch)
         });
+        Self::with_pool(events, None, walk)
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_walk<F>(events: super::events::Sender<Event>, walk: F) -> Self
+    where
+        F: Fn(&Path, &dyn Fn() -> bool) -> dirsize::DirSize + Send + 'static,
+    {
+        let walk = std::sync::Mutex::new(walk);
+        let walk = Arc::new(move |path: &Path, cancelled: &(dyn Fn() -> bool + Sync)| {
+            let walk = walk.lock().unwrap_or_else(|p| p.into_inner());
+            (walk(path, cancelled), Pins::default())
+        });
+        Self::with_pool(events, Some(1), walk)
+    }
+
+    fn with_pool(
+        events: super::events::Sender<Event>,
+        threads: Option<usize>,
+        walk: Arc<Walk>,
+    ) -> Self {
         Self {
-            jobs,
-            generation,
-            active: None,
+            pool: Pool::new(),
+            threads,
+            stuck_after: Duration::from_millis(dirsize::DEADLINE_MS + STUCK_GRACE_MS),
+            walk,
             events,
-            started: None,
-            current,
-            stuck: HashMap::new(),
+            next_id: 0,
+            pending: HashMap::new(),
+            queued: VecDeque::new(),
+            running: HashMap::new(),
             abandoned: HashMap::new(),
-            watch,
+            stuck: HashMap::new(),
         }
     }
 
-    // Past the walk deadline plus one slow readdir, so the next batch replaces the thread.
-    pub fn stuck(&self) -> bool {
-        self.started.is_some_and(|t| {
-            t.elapsed() >= Duration::from_millis(dirsize::DEADLINE_MS + STUCK_GRACE_MS)
-        })
-    }
+    #[cfg(test)]
     pub fn busy(&self) -> bool {
-        self.active.is_some() && !self.stuck()
+        !self.pending.is_empty()
     }
+
     pub fn contains(&self, row: usize) -> bool {
-        let generation = self.generation.load(Ordering::Relaxed);
-        self.active.as_ref().is_some_and(|active| {
-            active.generation == generation
-                && active
-                    .pending
-                    .get(&row)
-                    .is_some_and(|stopped| !stopped.load(Ordering::Relaxed))
+        self.pending
+            .get(&row)
+            .is_some_and(|job| !job.stopped.load(Ordering::Relaxed))
+    }
+
+    fn thread_limit(&mut self) -> usize {
+        *self.threads.get_or_insert_with(|| {
+            std::thread::available_parallelism().map_or(1, |n| n.get().min(8))
         })
     }
+
+    fn local_mount_limit(&mut self) -> usize {
+        self.thread_limit().div_ceil(2)
+    }
+
+    fn allocate_id(&mut self) -> u64 {
+        self.next_id = self.next_id.wrapping_add(1).max(1);
+        self.next_id
+    }
+
     fn prune_stuck(&mut self) {
-        // A dead mount holds one thread: its mark stays until the abandoned walk returns, whatever the TTL says.
-        self.stuck.retain(|_, mark| mark_alive(mark));
+        self.stuck.retain(|_, mark| {
+            mark.walks > 0 || mark.since.elapsed() < Duration::from_secs(STUCK_TTL_SECS)
+        });
     }
-    // Sample input: mark 61 s old with its thread still out stays, with its thread back goes.
-    fn stuck_skips(&self, path: &Path) -> bool {
-        self.stuck.get(&mount_key(path)).is_some_and(mark_alive)
-    }
-    pub fn start(&mut self, rows: Vec<(usize, PathBuf)>) {
-        assert!(!self.busy());
-        // A batch past its deadline abandons its thread, so sizes resume on a fresh worker.
-        if self.active.is_some() {
-            if let Some(held) = self
-                .current
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .clone()
-            {
-                let flag = Arc::new(AtomicBool::new(false));
-                if let Some(active) = self.active.as_ref() {
-                    self.abandoned
-                        .insert(active.generation, (active.pending.len(), Arc::clone(&flag)));
-                }
-                self.stuck.insert(mount_key(&held), (Instant::now(), flag));
-            }
-            self.generation.fetch_add(1, Ordering::Relaxed);
-            let (jobs, rx) = channel::<Job>();
-            spawn_production(
-                rx,
-                self.generation.clone(),
-                self.events.clone(),
-                Arc::clone(&self.current),
-                &self.watch,
-            );
-            self.jobs = jobs.into();
-            self.active = None;
-            self.started = None;
-        }
-        self.prune_stuck();
-        let mut pending = HashMap::with_capacity(rows.len());
-        let mut walk_rows = Vec::new();
-        let mut skipped = Vec::new();
-        for (row, path) in rows {
-            let std::collections::hash_map::Entry::Vacant(entry) = pending.entry(row) else {
+
+    fn retire_overdue(&mut self) {
+        for id in self.pool.take_overdue(self.stuck_after) {
+            let Some((row, mount)) = self.running.remove(&id) else {
                 continue;
             };
-            let stopped = Arc::new(AtomicBool::new(false));
-            entry.insert(stopped.clone());
-            if self.stuck_skips(&path) {
-                skipped.push(row);
-            } else {
-                walk_rows.push((row, path, stopped));
+            let mark = self.stuck.entry(mount.clone()).or_insert_with(|| Stuck {
+                since: Instant::now(),
+                walks: 0,
+            });
+            mark.walks += 1;
+            self.abandoned.insert(id, mount);
+            // The floor gets its own identity so a late completion cannot race it.
+            let floor_id = self.allocate_id();
+            if let Some(pending) = self.pending.get_mut(&row).filter(|job| job.id == id) {
+                let cancelled = pending.stopped.swap(true, Ordering::Relaxed);
+                pending.id = floor_id;
+                pending.stopped = Arc::new(AtomicBool::new(cancelled));
+                self.reply_floor(row, floor_id);
             }
         }
-        if walk_rows.is_empty() && skipped.is_empty() {
-            return;
-        }
-        let generation = self
-            .generation
-            .fetch_add(1, Ordering::Relaxed)
-            .wrapping_add(1);
-        if !walk_rows.is_empty() {
-            let _ = self.jobs.send(Job {
-                generation,
-                rows: walk_rows,
+    }
+
+    #[cfg(test)]
+    fn start(&mut self, rows: Vec<(usize, PathBuf)>) {
+        self.submit(rows);
+    }
+
+    pub fn submit(&mut self, rows: Vec<(usize, PathBuf)>) {
+        self.retire_overdue();
+        self.prune_stuck();
+        let body = super::iomount::mountinfo().unwrap_or_default();
+        let mounts = super::mountinfo::wedge_points_in(&body);
+        let local_limit = if rows.is_empty() {
+            1
+        } else {
+            self.local_mount_limit()
+        };
+        for (row, path) in rows {
+            if self.contains(row) {
+                continue;
+            }
+            let (mount, limit) = path
+                .ancestors()
+                .find_map(|parent| mounts.get_key_value(parent))
+                .map_or_else(
+                    || (PathBuf::from("/"), 1),
+                    |(mount, can_wedge)| (mount.clone(), if *can_wedge { 1 } else { local_limit }),
+                );
+            let id = self.allocate_id();
+            let stopped = Arc::new(AtomicBool::new(false));
+            self.pending.insert(
+                row,
+                Pending {
+                    id,
+                    stopped: stopped.clone(),
+                },
+            );
+            self.queued.push_back(Job {
+                id,
+                row,
+                path,
+                mount,
+                limit,
+                stopped,
             });
         }
-        self.active = Some(Active {
-            generation,
-            pending,
-        });
-        self.started = Some(Instant::now());
-        // Wedged mounts answer a floor at once, never a walk that would wedge the fresh thread.
-        for row in skipped {
-            let _ = self.events.send(Event::DirSize(Done {
-                generation,
-                row,
-                result: dirsize::DirSize {
-                    bytes: 0,
-                    partial: true,
-                },
-                ms: 0.0,
-                pins: Pins::default(),
-            }));
+        self.dispatch();
+    }
+
+    fn dispatch(&mut self) {
+        if self.queued.is_empty() {
+            return;
+        }
+        // Reserve room for replacements after two mounts each lose their entire allowance.
+        let threads = self.thread_limit();
+        let cap = threads + 2 * threads.div_ceil(2);
+        for _ in 0..self.queued.len() {
+            let Some(job) = self.queued.pop_front() else {
+                break;
+            };
+            if job.stopped.load(Ordering::Relaxed) || self.stuck.contains_key(&job.mount) {
+                self.reply_floor(job.row, job.id);
+                continue;
+            }
+            let used = self.running.len() + self.abandoned.len();
+            if used == cap && self.running.is_empty() {
+                self.reply_floor(job.row, job.id);
+                continue;
+            }
+            let on_mount = self
+                .running
+                .values()
+                .filter(|(_, mount)| *mount == job.mount)
+                .count();
+            // Let a new mount use a reserve slot even before the blocked walks time out.
+            if used == cap
+                || on_mount >= job.limit
+                || (self.running.len() >= threads && on_mount != 0)
+            {
+                self.queued.push_back(job);
+                continue;
+            }
+            if self
+                .pool
+                .ensure(used + 1, self.stuck_after, &self.events, &self.walk)
+            {
+                self.running.insert(job.id, (job.row, job.mount.clone()));
+                self.pool.send(job);
+            } else {
+                self.reply_floor(job.row, job.id);
+            }
         }
     }
+
+    fn reply_floor(&self, row: usize, id: u64) {
+        let _ = self.events.send(Event::DirSize(Done {
+            id,
+            row,
+            result: dirsize::DirSize {
+                bytes: 0,
+                partial: true,
+            },
+            ms: 0.0,
+            pins: Pins::default(),
+        }));
+    }
+
     pub fn cancel(&mut self) {
-        // The clock keeps running, so a walk wedged in a syscall after cancel still becomes stuck.
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        for job in self.pending.values() {
+            job.stopped.store(true, Ordering::Relaxed);
+        }
     }
-    // Row flags stop only viewport exits, without invalidating still-visible rows in this generation.
+
     pub fn cancel_rows(&mut self, rows: &[usize]) {
-        if let Some(active) = &self.active {
-            for row in rows {
-                if let Some(stopped) = active.pending.get(row) {
-                    stopped.store(true, Ordering::Relaxed);
-                }
+        for row in rows {
+            if let Some(job) = self.pending.get(row) {
+                job.stopped.store(true, Ordering::Relaxed);
             }
         }
     }
-    // Even a cancelled completion releases the single slot, but cannot publish a stale row.
+
     pub fn accept(&mut self, done: &Done) -> bool {
-        let active_gen = match self.active.as_ref() {
-            Some(a) => a.generation,
-            None => {
-                self.note_abandoned(done);
-                return false;
-            }
-        };
-        if active_gen != done.generation {
-            self.note_abandoned(done);
+        if done.id == 0 {
+            self.retire_overdue();
+            self.prune_stuck();
+            self.dispatch();
             return false;
         }
-        let (current, finished) = {
-            let active = self.active.as_mut().expect("checked above");
-            let Some(stopped) = active.pending.remove(&done.row) else {
-                return false;
-            };
-            let current = self.generation.load(Ordering::Relaxed) == done.generation
-                && !stopped.load(Ordering::Relaxed);
-            (current, active.pending.is_empty())
-        };
-        if finished {
-            self.active = None;
-            self.started = None;
-        } else {
-            // One walk answered, so the next row gets its own deadline rather than the batch's.
-            self.started = Some(Instant::now());
+        self.running.remove(&done.id);
+        if let Some(mount) = self.abandoned.remove(&done.id) {
+            self.stuck
+                .get_mut(&mount)
+                .expect("abandoned walk keeps its mark")
+                .walks -= 1;
         }
-        current
-    }
-    // An abandoned walk's late row counts down its thread, so one dead mount holds at most one thread.
-    fn note_abandoned(&mut self, done: &Done) {
-        let finished = match self.abandoned.get_mut(&done.generation) {
-            Some((left, _)) => {
-                *left = left.saturating_sub(1);
-                *left == 0
-            }
-            None => return,
-        };
-        if finished
-            && let Some((_, flag)) = self.abandoned.remove(&done.generation) {
-                flag.store(true, Ordering::Relaxed);
-            }
+        let current = self
+            .pending
+            .get(&done.row)
+            .is_some_and(|job| job.id == done.id);
+        let publish = current
+            && self
+                .pending
+                .remove(&done.row)
+                .is_some_and(|job| !job.stopped.load(Ordering::Relaxed));
+        self.retire_overdue();
+        self.prune_stuck();
+        self.dispatch();
+        publish
     }
 }
 
 impl Drop for Worker {
     fn drop(&mut self) {
         self.cancel();
-    }
-}
-
-#[cfg(test)]
-impl Worker {
-    // Puts the active batch past its deadline and its grace without waiting for either.
-    fn force_past_deadline(&mut self) {
-        self.started = Some(
-            Instant::now()
-                - Duration::from_millis(dirsize::DEADLINE_MS + STUCK_GRACE_MS)
-                - Duration::from_secs(1),
-        );
     }
 }
 

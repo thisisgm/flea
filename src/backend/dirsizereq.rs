@@ -66,18 +66,41 @@ pub fn queue_dirsizes(out: &mut impl Write, st: &mut State, rows: &[usize]) {
     out.flush().ok();
 }
 
-// The event loop submits one bounded batch; cancellation never adds another worker.
+// Append new visible rows to the bounded walk queue.
 pub fn start_next(st: &mut State) {
-    if st.dirsize_worker.busy() || st.dirsize_queue.is_empty() {
+    if st.dirsize_queue.is_empty() {
         return;
     }
-    let queued = std::mem::take(&mut st.dirsize_queue);
-    let rows: Vec<_> = queued
-        .into_iter()
+    let rows = st
+        .dirsize_queue
+        .drain(..)
         .filter(|&row| row < st.listing.len() && st.listing.is_dir(row))
         .map(|row| (row, st.listing.path(&st.base, row)))
         .collect();
-    st.dirsize_worker.start(rows);
+    st.dirsize_worker.submit(rows);
+}
+
+// Reuse the initial window's metadata when attaching fresh sizes on the backend loop.
+pub fn seed_watched(st: &mut State, start: usize, metas: &[super::meta::Meta]) {
+    let has_settled = !st.settled.is_empty();
+    if !has_settled && st.dirsizes.is_empty() {
+        return;
+    }
+    for (row, meta) in (start..st.listing.len()).zip(metas) {
+        if has_settled
+            && st.listing.is_dir(row)
+            && meta.mode & super::meta::S_IFMT == libc::S_IFDIR
+            && let Some(ino) = meta.ino
+            && let Some(bytes) = st
+                .settled
+                .get_listed(&st.listing.path(&st.base, row), (meta.dev, ino))
+        {
+            st.dirsizes.insert(row, CachedSize::Watched(bytes));
+        } else if matches!(st.dirsizes.get(&row), Some(CachedSize::Watched(_))) {
+            // The order can carry a watched answer that expired before the rows landed.
+            st.dirsizes.remove(&row);
+        }
+    }
 }
 
 // corner: a folder the sort budget cut off seeds nothing, so the worker still walks it properly.
@@ -243,6 +266,20 @@ mod tests {
     }
 
     #[test]
+    fn rows_do_not_send_a_watched_sort_answer_after_its_pins_expire() {
+        let sandbox = TestDir::new("dirsize-inline-expired-sort-answer");
+        sandbox.dir("a");
+        let (events, _rx) = channel();
+        let mut st = state(sandbox.path().to_path_buf(), events);
+        let (metas, _) = crate::backend::meta::stat_range(&st.base, &st.listing, 0, 1);
+        st.dirsizes.insert(0, CachedSize::Watched(17));
+
+        seed_watched(&mut st, 0, &metas);
+
+        assert!(!st.dirsizes.contains_key(&0));
+    }
+
+    #[test]
     fn start_next_drains_unique_current_directories_into_one_batch() {
         let sandbox = TestDir::new("dirsize-queue");
         sandbox.dir("a");
@@ -255,14 +292,17 @@ mod tests {
         assert!(st.dirsize_worker.busy());
 
         let mut out = Vec::new();
-        for (index, row) in [0, 1].into_iter().enumerate() {
+        let mut rows = Vec::new();
+        for index in 0..2 {
             let Event::DirSize(done) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
                 panic!()
             };
-            assert_eq!(done.row, row);
+            rows.push(done.row);
             report_done(&mut out, &mut st, done);
             assert_eq!(st.dirsize_worker.busy(), index == 0);
         }
+        rows.sort_unstable();
+        assert_eq!(rows, [0, 1]);
         assert_eq!(st.dirsizes.len(), 2);
     }
 }

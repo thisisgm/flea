@@ -326,3 +326,19 @@ fn an_open_failure_fails_the_surface_and_a_stale_one_does_not() {
     );
     assert!(s.failed());
 }
+
+#[test]
+fn a_two_hundred_ms_page_turn_keeps_the_previous_page_until_the_new_one_lands() {
+    let mut surface = opened(false, "/d/slow.pdf", 1, vec![LETTER; 3], (600., 600.));
+    surface.cap.cap_ms = crate::feedback::delay::SHOW_AFTER_MS;
+    let width = renders(&surface.take_commands())[0].1;
+    land(&mut surface, 1, 0, width, 5);
+    surface.turn(1, 10);
+    surface.tick(209);
+    assert_eq!(surface.drawn_page(), 0);
+    assert!(surface.single_image().is_some());
+    land(&mut surface, 1, 1, width, 210);
+    assert_eq!(surface.drawn_page(), 1);
+    assert!(surface.single_image().is_some());
+    assert!(!surface.cap.fell_back);
+}

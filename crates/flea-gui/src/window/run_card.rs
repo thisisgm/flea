@@ -73,6 +73,7 @@ impl Shell {
                     card.set_listed(&listed);
                 }
                 card.shift = shift;
+                self.cancel_pending_input();
                 self.run_card = Some(Open::new(side, card));
             }
             Err(message) => self.opener_say(side, message, true, cx),

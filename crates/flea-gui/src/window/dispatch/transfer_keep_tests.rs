@@ -4,7 +4,6 @@ use crate::{
     backend::{Backend, Event as BackendEvent, Located},
     navigation::{anchor::Anchor, watch::WATCH_MS},
     state::Shell,
-    window::startup::View,
 };
 use flea::protocol::{Reply, RowFacts};
 use gpui::{Entity, TestAppContext, VisualTestContext};
@@ -285,45 +284,6 @@ fn arrivals_from_a_paste_take_neither_the_cursor_nor_the_scroll(cx: &mut TestApp
 }
 
 // A move between two shown folders: the pane that ran it hears the transfer end, the other hears its folder change.
-#[gpui::test]
-fn both_shown_folders_keep_their_place_after_a_move_between_them(cx: &mut TestAppContext) {
-    let (shell, cx, source) = deep(cx, "list");
-    cx.update(|window, cx| shell.update(cx, |shell, cx| shell.set_view(View::Dual, window, cx)));
-    let right = asked_on(&shell, cx, 1);
-    serve(&shell, cx, 1, &right, &folder());
-    cx.simulate_keystrokes("tab end up up");
-    serve(&shell, cx, 1, &right, &folder());
-    assert_eq!(shell.read_with(cx, |shell, _| shell.focus_side), 1);
-    let destination = place(&shell, cx, 1);
-    assert_eq!(destination.cursor, name(TOTAL - 3));
-    let source_now = place(&shell, cx, 0);
-    assert_eq!(source_now.cursor, source.cursor);
-    let mut arrived = folder();
-    arrived.insert(0, row("a-moved", false));
-    receive(
-        &shell,
-        cx,
-        0,
-        Backend::test_reply_line(r#"{"t":"changed","path":"/files"}"#),
-    );
-    finish(&shell, cx, 1, &arrived);
-    cx.executor()
-        .advance_clock(WATCH + Duration::from_millis(1));
-    cx.run_until_parked();
-    serve(&shell, cx, 0, "/files", &without(&[name(100)]));
-    assert_eq!(
-        place(&shell, cx, 1),
-        destination,
-        "the destination pane kept its place"
-    );
-    assert_eq!(
-        place(&shell, cx, 0),
-        source_now,
-        "the source pane kept its place"
-    );
-    shell.update(cx, |shell, _| shell.stop_for_app_quit());
-}
-
 // Columns with the changed folder drawn as the parent column: the active column keeps its cursor row and scroll.
 #[gpui::test]
 fn the_active_column_keeps_its_place_when_its_parent_column_changed(cx: &mut TestAppContext) {

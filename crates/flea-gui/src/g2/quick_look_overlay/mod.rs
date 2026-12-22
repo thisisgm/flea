@@ -37,6 +37,8 @@ mod picture;
 mod pinch;
 mod pointer;
 mod prefetch;
+#[cfg(test)]
+mod ready_tests;
 pub(crate) use prefetch::prefetch_name;
 #[cfg(test)]
 mod quality_tests;
@@ -276,6 +278,7 @@ impl QuickLook {
     /// An injected rasterizer for #336's tests; unset, the app's SVG renderer runs.
     #[doc(hidden)]
     pub fn set_svg_raster(&mut self, raster: Rasterizer) {
+        self.raster_cache.clear();
         self.raster = Some(raster);
     }
 
@@ -303,9 +306,8 @@ impl QuickLook {
             }
         }
         // A move from a shown card stays shown; the old card draws until the new subject reveals.
-        let moving = self.subject.is_some()
-            && (self.held.is_some() || self.revealed && self.content_ready(cx));
-        self.kept_shown = moving;
+        let moving = self.held.is_some()
+            || self.subject.is_some() && self.revealed && self.content_ready(cx);
         // A view drawn twice in one frame is not held: the same mounted view simply redraws.
         let same_view = self
             .subject
@@ -313,6 +315,7 @@ impl QuickLook {
             .and_then(|old| old.body.doc())
             .zip(subject.body.doc())
             .is_some_and(|(old, new)| old.id() == new.id());
+        self.kept_shown = moving && same_view;
         if moving && !revealed && self.held.is_none() && !same_view {
             self.hold_card(cx);
         }
@@ -331,7 +334,7 @@ impl QuickLook {
         self.trace = crate::preview_trace::Trace::begin("look", &subject.name);
         self.subject = Some(subject);
         // Let go only after the new subject is in place, so a held view it reuses stays open.
-        if !moving || revealed {
+        if !moving || revealed || same_view {
             self.release_held(cx);
         }
         self.strip_hide_task = None;
@@ -340,35 +343,28 @@ impl QuickLook {
         self.arm_waiting(cx);
         self.retire_svg(cx);
         if interrupted_close {
-            self.clear_raster_cache(cx);
             Self::trim_after_close(cx);
         }
         self.zoom = 1.;
         self.pinch = None;
         self.revealed = revealed;
         self.focused = None;
+        self.hovered = None;
         self.pressed = None;
         self.chrome_armed = false;
         self.scroll = Scroll::default();
         self.diff_widths = viewport::DiffWidths::default();
+        self.reopen_raster(cx);
         cx.notify();
     }
 
     /// The swap's first whole frame: the card draws.
     pub fn reveal(&mut self, cx: &mut Context<Self>) {
-        if !self.defers_picture_swap() || self.content_ready(cx) {
+        if !self.waiting(cx) {
+            self.end_waiting();
             self.observe_reveal(false, cx);
             self.mark_revealed(cx);
         }
-    }
-
-    /// A held card stays visible until the incoming picture has a drawable answer.
-    pub(crate) fn defers_picture_swap(&self) -> bool {
-        self.held.is_some()
-            && self
-                .subject
-                .as_ref()
-                .is_some_and(|s| s.body.picture_path().is_some())
     }
 
     /// The new subject draws from this frame on, and the card a move held is let go in the same frame.

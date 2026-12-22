@@ -1,8 +1,10 @@
 // A tree copied from a stack on the heap, so neither stack nor descriptors grow with its depth; see deeptree.rs.
 use super::deep::{self, Chain};
+use super::regular::TreeFile;
+use super::space::{SourceFs, Space};
 use super::{
-    cancel_err, cancelled, copy_file_at, drop_folder, held_path, keep_mtime, mode_for_source, mtp,
-    open_dir, remove_tree, touch, At, Progress,
+    cancel_err, cancelled, copy_file_with, drop_folder, held_path, keep_mtime, mode_for_source,
+    mtp, open_dir, remove_tree, touch, At, Progress,
 };
 use crate::backend::copystage::Folder;
 use crate::backend::unheld::{self, Kind};
@@ -10,7 +12,7 @@ use crate::error::{from_io, FleaError};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 // What is left to copy in one folder: streamed while its descriptors are held, listed once they are let go.
@@ -55,6 +57,8 @@ impl Entries {
 struct Level {
     entries: Entries,
     keep: Option<u32>,
+    source_fs: Option<SourceFs>,
+    dest_dev: Option<u64>,
 }
 
 struct Walk {
@@ -64,6 +68,8 @@ struct Walk {
     dst: PathBuf,
     top: Level,
     levels: Vec<Level>,
+    buffer: Vec<u8>,
+    space: Space,
 }
 
 pub(super) fn copy_dir_at(
@@ -79,11 +85,7 @@ pub(super) fn copy_dir_at(
         writable(&from, src.named)?;
     }
     // Issue 109: a folder is created with no bit the source lacks plus the owner's three this run writes with, and takes its exact mode at the end.
-    let source_magic = crate::backend::fsinfo::magic_of(src.at);
-    let keep = from
-        .metadata()
-        .ok()
-        .map(|m| mode_for_source(source_magic, m.permissions().mode(), true));
+    let (keep, source_fs) = folder_mode(&from, None);
     // A native MTP upload addresses the final folder by URI, so its folder must exist under that name.
     let native_mtp = mtp::uses_gio(src.named, dst.named);
     let in_place = inside || native_mtp;
@@ -109,6 +111,7 @@ pub(super) fn copy_dir_at(
     // Only the top folder is ever staged: everything below it lands inside the hidden sibling, or in place where the drive writes in place.
     let (from, into, r) = match entries {
         Ok(entries) => {
+            let dest_dev = into.metadata().ok().map(|m| m.dev());
             let mut walk = Walk {
                 from: Chain::new(from),
                 into: Chain::new(into),
@@ -117,8 +120,12 @@ pub(super) fn copy_dir_at(
                 top: Level {
                     entries: Entries::Open(entries),
                     keep: None,
+                    source_fs,
+                    dest_dev,
                 },
                 levels: Vec::new(),
+                buffer: Vec::new(),
+                space: Space::default(),
             };
             let r = walk.run(p);
             (walk.from.into_base(), walk.into.into_base(), r)
@@ -141,9 +148,10 @@ pub(super) fn copy_dir_at(
                 Err(()) => Some(dst.named.to_path_buf()),
             };
             if p.partial.is_none()
-                && let Some(durability) = p.durability.as_mut() {
-                    durability.forget_tree(dst.named);
-                }
+                && let Some(durability) = p.durability.as_mut()
+            {
+                durability.forget_tree(dst.named);
+            }
         } else {
             // Any other failure may be transient, so what was copied stays and the journal records the tree as its one partial.
             p.partial = Some(dst.named.to_path_buf());
@@ -200,7 +208,7 @@ impl Walk {
             );
             let outcome = if is_file {
                 // The total is unused inside a tree: p.tree is Some here.
-                copy_file_at(src, dst, 0, p, true)
+                self.copy_file(src, dst, p)
             } else {
                 match src.at.symlink_metadata() {
                     Ok(meta) if meta.is_dir() => match self.enter(src, dst, &name, &landed, p) {
@@ -208,6 +216,7 @@ impl Walk {
                         Ok(()) => continue,
                         Err(e) => Err(e),
                     },
+                    Ok(meta) if meta.is_file() => self.copy_file(src, dst, p),
                     Ok(_) => super::copy_at(src, dst, p, true),
                     Err(e) => Err(from_io("copy", &src.named.to_string_lossy(), &e)),
                 }
@@ -221,6 +230,22 @@ impl Walk {
                 Ok(()) => {}
             }
         }
+    }
+
+    fn copy_file(&mut self, src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> {
+        copy_file_with(
+            src,
+            dst,
+            0,
+            p,
+            true,
+            Some(TreeFile {
+                buffer: &mut self.buffer,
+                space: &mut self.space,
+                source: self.top.source_fs,
+                dest_dev: self.top.dest_dev,
+            }),
+        )
     }
 
     // The same steps the top folder takes, in place, since the top folder already hides everything below it.
@@ -237,16 +262,13 @@ impl Walk {
         if p.for_move {
             writable(&from, src.named)?;
         }
-        let source_magic = crate::backend::fsinfo::magic_of(src.at);
-        let keep = from
-            .metadata()
-            .ok()
-            .map(|m| mode_for_source(source_magic, m.permissions().mode(), true));
+        let (keep, source_fs) = folder_mode(&from, self.top.source_fs);
         let folder = unheld::fault(dst.named, Kind::Entry)
             .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, true))
             .map_err(|e| unheld::refused(Kind::Entry, &e, dst, Some(src.at)))?;
         let into =
             open_dir(folder.at()).map_err(|e| from_io("copy", &dst.named.to_string_lossy(), &e))?;
+        let dest_dev = into.metadata().ok().map(|m| m.dev());
         super::super::tags::copy_tags(src.at, folder.at());
         record_folder(p, dst.named, &into);
         let entries = std::fs::read_dir(held_path(&from))
@@ -263,6 +285,8 @@ impl Walk {
             Level {
                 entries: Entries::Open(entries),
                 keep,
+                source_fs,
+                dest_dev,
             },
         );
         self.levels.push(parent);
@@ -297,6 +321,17 @@ impl Walk {
         self.dst.pop();
         Ok(())
     }
+}
+
+fn folder_mode(dir: &File, parent: Option<SourceFs>) -> (Option<u32>, Option<SourceFs>) {
+    let Ok(meta) = dir.metadata() else {
+        return (None, None);
+    };
+    let fs = SourceFs::read(dir, meta.dev(), parent);
+    (
+        Some(mode_for_source(fs.magic(), meta.mode(), true)),
+        Some(fs),
+    )
 }
 
 // Last, so a folder still being written stays writable; a destination that refuses the mode keeps the widened one, since every byte landed.

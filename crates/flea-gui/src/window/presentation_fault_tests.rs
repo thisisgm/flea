@@ -60,6 +60,8 @@ fn u01_launch_survives_font_probe_and_input_faults() {
     let base = fixture.path();
     let plain = base.join("plain");
     fixture.mkdir(&plain);
+    let omarchy = base.join("omarchy");
+    fixture.mkdir(&omarchy.join(".local/state/omarchy"));
     let odd = base.join("odd");
     fixture.mkdir(&odd.join(".config/omarchy/shell.toml"));
     let huge = base.join("huge");
@@ -73,11 +75,23 @@ fn u01_launch_survives_font_probe_and_input_faults() {
             "no-font-helper",
             &plain,
             "/nonexistent",
-            Some("JetBrainsMono Nerd Font"),
+            Some("JetBrains Mono NL"),
         ),
         (
             "slow-font-helper",
             &plain,
+            slow_path.as_str(),
+            Some("JetBrains Mono NL"),
+        ),
+        (
+            "omarchy-no-font-helper",
+            &omarchy,
+            "/nonexistent",
+            Some("JetBrainsMono Nerd Font"),
+        ),
+        (
+            "omarchy-slow-font-helper",
+            &omarchy,
             slow_path.as_str(),
             Some("JetBrainsMono Nerd Font"),
         ),

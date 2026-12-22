@@ -146,6 +146,7 @@ impl Shell {
         let catalog = self.locale.catalog.clone();
         let prepared = self.take_quick_prepared(side, row, path, cx);
         let was_prepared = prepared.is_some();
+        let (poster, media_box) = self.quick_look_media(side, index, row, kind, window, cx);
         let host = self.quick_look_host(side, window, cx);
         let mounting = Mounting {
             path,
@@ -154,6 +155,8 @@ impl Shell {
             wire: &host.wire.clone(),
             catalog: &catalog,
             backend: host.backend.clone(),
+            media_box,
+            poster,
         };
         let Some(mut doc) = prepared.or_else(|| mounting.mount(kind, window, cx)) else {
             return false;
@@ -202,10 +205,10 @@ impl Shell {
         let token = super::token();
         let host = self.quick_look.as_mut().expect("built above");
         host.token = 0;
+        host.previewer = None;
         host.row = Some(index);
         host.ask = super::Ask::Nothing;
         host.meta = 0;
-        // Preview.qml: the media probe and an archive's own index ride the meta ask.
         let line = kind.meta().map(|(media, archive)| {
             host.meta = token;
             format!(
@@ -218,7 +221,6 @@ impl Shell {
         true
     }
 
-    /// The mounted view's failure sentence, for previewState.
     pub(crate) fn quick_look_failure(&self, cx: &App) -> Option<String> {
         let host = self.quick_look.as_ref()?;
         let view = host.view.read(cx);

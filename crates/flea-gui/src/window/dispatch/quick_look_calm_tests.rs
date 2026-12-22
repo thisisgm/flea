@@ -283,7 +283,7 @@ fn open_with_on_a_held_refusal_cannot_dispatch_for_the_incoming_picture(cx: &mut
     let asks = sent(&mut requests, "meta");
     assert_eq!(asks[0].get("row").and_then(Json::as_f64), Some(1.));
     cx.executor()
-        .advance_clock(std::time::Duration::from_millis(1100));
+        .advance_clock(std::time::Duration::from_millis(200));
     draw(cx);
     assert!(cx.debug_bounds("pv1-card-held").is_some());
     let button = cx

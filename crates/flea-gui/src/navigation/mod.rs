@@ -268,6 +268,14 @@ impl Navigator {
                 .clone()
                 .filter(|select| !select.is_empty())
                 .or_else(|| {
+                    self.restore
+                        .as_ref()
+                        .filter(|restore| {
+                            restore.entry.path == path && !restore.entry.name.is_empty()
+                        })
+                        .map(|restore| history::join(path, &restore.entry.name))
+                })
+                .or_else(|| {
                     self.anchor
                         .as_ref()
                         .filter(|anchor| anchor.path == path)

@@ -35,8 +35,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let queued_at_press = self.panes[side]
+            .as_ref()
+            .is_some_and(|host| host.input.has_queued());
         // A press takes the keyboard back from an Enter still waiting on its rows, as any key does.
         for host in self.panes.iter_mut().flatten() {
+            host.cancel_pending_input();
             host.filter.enter_after = None;
             host.search.enter_after = None;
         }
@@ -96,7 +100,12 @@ impl Shell {
             } else {
                 bar.offset
             };
-            host.pane.scroll_to(bar.position(frame, start));
+            let scroll = bar.position(frame, start);
+            if start != bar.offset && host.hold_jump(scroll, None, false, &self.locale) {
+                cx.notify();
+                return;
+            }
+            host.pane.scroll_to(scroll);
             host.input.grab = Some(y - start);
             if host.pane.scroll_y != frame.scroll {
                 host.input
@@ -112,6 +121,7 @@ impl Shell {
                 event: event.clone(),
                 dragged: false,
                 selected_on_press: false,
+                queued_at_press,
             });
         } else if event.button == MouseButton::Left && !frame.in_lane(event.position) {
             // SelectionBand.qml: a ground press ends the pending slow click, or its timer renames the sole selected row.

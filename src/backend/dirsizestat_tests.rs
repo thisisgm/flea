@@ -88,12 +88,10 @@ fn gh458_path_and_descriptor_probes_name_the_same_inode_without_following_links(
     assert!(open_same(&link, entry.identity()).is_none());
     let parent = std::fs::File::open(d.path()).unwrap();
     assert_eq!(
-        child(&parent, OsStr::new("root"), false)
-            .unwrap()
-            .identity(),
+        child(&parent, c"root", false).unwrap().identity(),
         entry.identity()
     );
-    assert!(!child(&parent, OsStr::new("link"), false).unwrap().is_dir());
+    assert!(!child(&parent, c"link", false).unwrap().is_dir());
 }
 
 #[test]

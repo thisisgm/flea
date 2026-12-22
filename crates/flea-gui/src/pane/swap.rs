@@ -17,7 +17,7 @@ pub use session::{Generation, Session};
 #[path = "swap_proptest.rs"]
 mod swap_proptest;
 
-pub const CAP_MS: u64 = 66;
+pub const CAP_MS: u64 = crate::feedback::delay::SHOW_AFTER_MS;
 pub const HOLD_MS: u64 = 150;
 pub const MIN_SHOW_MS: u64 = 100;
 pub const PARKED_WAIT_MS: u64 = crate::window::startup::LISTING_WAIT_MS;
@@ -77,14 +77,12 @@ pub struct Frames {
 }
 
 impl Frames {
-    pub fn record(&self, busy: bool, loading: bool, fell_back: bool) {
-        if busy && loading {
-            let counter = if fell_back {
-                &self.loading
-            } else {
-                &self.blank
-            };
-            counter.set(counter.get() + 1);
+    pub fn record(&self, blank: bool, loading: bool) {
+        if blank {
+            self.blank.set(self.blank.get() + 1);
+        }
+        if loading {
+            self.loading.set(self.loading.get() + 1);
         }
     }
 }
@@ -229,7 +227,7 @@ impl Swap {
         if !self.busy()
             || self.retains_rows()
             || self.fell_back
-            || now < self.since.saturating_add(CAP_MS)
+            || (!self.revealed && !crate::feedback::delay::due(self.since, now))
         {
             return false;
         }
@@ -302,12 +300,14 @@ impl Swap {
         if pending.ready.is_some() && pending.parked_until.is_none() {
             return Some(Duration::from_millis(self.show_left(now)));
         }
-        let at = if self.fell_back {
-            let reveal = (!self.revealed).then(|| crate::feedback::delay::due_at(self.since));
-            pending.parked_until.into_iter().chain(reveal).min()?
+        let reveal = if self.fell_back {
+            None
+        } else if self.revealed {
+            Some(now)
         } else {
-            self.since.saturating_add(CAP_MS)
+            Some(crate::feedback::delay::due_at(self.since))
         };
+        let at = pending.parked_until.into_iter().chain(reveal).min()?;
         Some(Duration::from_millis(at.saturating_sub(now)))
     }
 

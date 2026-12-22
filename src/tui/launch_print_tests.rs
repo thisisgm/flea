@@ -20,7 +20,17 @@ exec "$@"
 "#,
     );
     fixture.script("system-config-printer", "#!/bin/sh\nexit 37\n");
+    // The missing-interpreter case must not fall through to the host's printer setup.
+    let path = std::env::var_os("PATH").unwrap();
+    for name in ["timeout", "sh"] {
+        let executable = std::env::split_paths(&path)
+            .map(|dir| dir.join(name))
+            .find(|path| path.is_file())
+            .unwrap();
+        std::os::unix::fs::symlink(executable, fixture.join(name)).unwrap();
+    }
     let output = scope_child(&fixture, "tui::launch::tests::printer::printer_setup_child")
+        .env("PATH", fixture.path())
         .output()
         .unwrap();
     assert_scope_child(output);

@@ -141,13 +141,16 @@ impl crate::state::Shell {
             let _ = handle.update(cx, |_, window, cx| {
                 this.update(cx, |shell, cx| {
                     let text = answer(&asked).is_some_and(|head| head != Head::Binary);
-                    let current = text
-                        && shell
-                            .quick_look
-                            .as_ref()
-                            .is_some_and(|host| host.token == token);
+                    let current = shell
+                        .quick_look
+                        .as_ref()
+                        .is_some_and(|host| host.token == token);
                     if current && shell.quick_look_open(cx) {
-                        shell.show_row(side, index, &row, path, window, cx);
+                        if text {
+                            shell.show_row(side, index, &row, path, window, cx);
+                        } else {
+                            shell.quick_look_sniff_refused(&row, &path, token, window, cx);
+                        }
                     }
                 })
             });

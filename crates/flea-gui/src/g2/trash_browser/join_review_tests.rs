@@ -260,7 +260,9 @@ fn u32_closing_trash_reveals_the_listings_message_without_leaking_its_arm_prompt
         shell.trash_action("openTrash", window, cx);
     });
     cx.executor()
-        .advance_clock(std::time::Duration::from_millis(66));
+        .advance_clock(std::time::Duration::from_millis(
+            crate::feedback::delay::SHOW_AFTER_MS,
+        ));
     cx.run_until_parked();
     draw(&mut cx, window);
     shell(&mut cx, window, |shell, _, _| {

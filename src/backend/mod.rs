@@ -97,6 +97,7 @@ pub mod regfile;
 pub mod exiffacts;
 pub mod imagesize;
 pub mod imageformats;
+pub use flea::imagesvg;
 pub mod imagevector;
 pub mod kind;
 pub mod linecount;

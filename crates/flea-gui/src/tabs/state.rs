@@ -475,7 +475,6 @@ impl TabState {
         if let Some(pending) = self.pending_mut() {
             pending.cursor_name = cursor.clone();
         }
-        let shown = pane.view();
         pane.set_history(item.back.clone(), item.forward.clone());
         pane.adopt_view(&item.path, item.view);
         pane.set_hidden(item.hidden);
@@ -496,13 +495,12 @@ impl TabState {
             pane.clear_selection();
             return;
         }
-        // The listing keeps the tab's own dotfile answer; a tab in another view clears at once.
-        let clear_at_once = pane.view() != shown;
+        // Keep the drawn view while the destination tab's listing is in flight.
         pane.open(
             &item.path,
             Open {
                 keep_hidden: true,
-                clear_at_once,
+                clear_at_once: false,
                 supersede: true,
                 order: Some(item.order),
             },

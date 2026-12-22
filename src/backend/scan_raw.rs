@@ -110,7 +110,7 @@ fn stat_mode_at(fd: RawFd, name: &CStr) -> Option<u32> {
 }
 
 // Sample input: a 32-byte linux_dirent64 record with reclen 32, d_type 4, and "sub\0" answers Some((32, 4, c"sub")); a truncated slice answers None.
-fn dirent(buf: &[u8]) -> Option<(usize, u8, &CStr)> {
+pub(in crate::backend) fn dirent(buf: &[u8]) -> Option<(usize, u8, &CStr)> {
     let len = u16::from_ne_bytes(buf.get(RECLEN_AT..TYPE_AT)?.try_into().ok()?) as usize;
     let name = CStr::from_bytes_until_nul(buf.get(NAME_AT..len)?).ok()?;
     Some((len, buf[TYPE_AT], name))
@@ -164,18 +164,17 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
             l.push_entry(&flea::bytename::name_text(bytes), is_dir, is_link);
         }
     }
-    if has_dot_hidden
-        && let Some(hidden_names) = dot_hidden::read_at(fd) {
-            l.spans.retain_mut(|span| {
-                let name = &l.names[span.off as usize..span.off as usize + span.len as usize];
-                if hidden_names.contains(flea::bytename::text_name(name).as_bytes()) {
-                    span.mark_hidden();
-                    hidden
-                } else {
-                    true
-                }
-            });
-        }
+    if has_dot_hidden && let Some(hidden_names) = dot_hidden::read_at(fd) {
+        l.spans.retain_mut(|span| {
+            let name = &l.names[span.off as usize..span.off as usize + span.len as usize];
+            if hidden_names.contains(flea::bytename::text_name(name).as_bytes()) {
+                span.mark_hidden();
+                hidden
+            } else {
+                true
+            }
+        });
+    }
     Ok(())
 }
 

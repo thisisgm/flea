@@ -1,8 +1,6 @@
 //! FIX-HARNESS-READERS: readers called through the Root's adapter set, compared with what the window draws.
-use super::reader_port_b_tests::document;
 use crate::{
     backend::Backend,
-    g2::quick_look_overlay::doc::View as Document,
     ipc::server::Event,
     state::{tests::shell_with, Shell},
     window::root::Root,
@@ -77,17 +75,6 @@ fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-fn reveal(cx: &mut TestAppContext, handle: Handle) {
-    edit(cx, handle, |shell, _, cx| {
-        shell
-            .quick_look
-            .as_ref()
-            .unwrap()
-            .view
-            .update(cx, |view, cx| view.reveal_cap(cx));
-    });
-}
-
 fn centre(bounds: gpui::Bounds<gpui::Pixels>) -> String {
     let centre = bounds.center();
     format!(
@@ -106,12 +93,7 @@ fn text<'a>(state: &'a Json, key: &str) -> Option<&'a str> {
 fn fixreaders_ey190_pdf_state_reads_the_open_quick_look_pdf(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
     assert_eq!(value(cx, handle, "pdfState", &["true"]), "null");
-    let doc = document(cx, handle, "book.pdf", "application-pdf");
-    let Document::Pdf(pdf) = doc.view else {
-        panic!("Quick Look must mount the PDF view")
-    };
-    pdf.update(cx, |pdf, _| pdf.surface.sizes = vec![(612., 792.); 3]);
-    reveal(cx, handle);
+    cohesion_pdf::ready_pdf(cx, handle);
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     draw(&mut visual);
     let state = jsondoc::parse(&value(&mut visual, handle, "pdfState", &["true"])).unwrap();
@@ -169,12 +151,7 @@ fn fixreaders_ey190_pdf_state_reads_the_open_quick_look_pdf(cx: &mut TestAppCont
 #[gpui::test]
 fn fixreaders_ey190_surface_rect_reads_the_open_quick_look_document(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
-    let doc = document(cx, handle, "book.pdf", "application-pdf");
-    let Document::Pdf(pdf) = doc.view else {
-        panic!("Quick Look must mount the PDF view")
-    };
-    pdf.update(cx, |pdf, _| pdf.surface.sizes = vec![(612., 792.); 3]);
-    reveal(cx, handle);
+    cohesion_pdf::ready_pdf(cx, handle);
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     draw(&mut visual);
     let body = visual

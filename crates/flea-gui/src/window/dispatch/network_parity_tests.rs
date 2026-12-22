@@ -29,7 +29,9 @@ fn pb_network_2_control_t_opens_the_shown_directory(cx: &mut TestAppContext) {
 #[gpui::test]
 fn pb_network_2_quick_look_rises_and_keeps_its_close_frame(cx: &mut TestAppContext) {
     let (shell, cx) = open_root(cx, "default");
-    land(&shell, cx, "/files", vec![row("opaque.bin", false)], 1);
+    let mut file = row("opaque.bin", false);
+    file.kind = "Binary file".into();
+    land(&shell, cx, "/files", vec![file], 1);
     cx.update(|_, cx| cx.set_reduce_motion(false));
     cx.simulate_keystrokes("space");
     super::preview_tests::draw(cx);

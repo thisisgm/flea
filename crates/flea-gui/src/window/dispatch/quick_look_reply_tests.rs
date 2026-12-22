@@ -83,13 +83,10 @@ fn an_unanswered_card_reveals_at_the_cap_and_a_follow_restarts_it(cx: &mut TestA
         "before the cap"
     );
     advance(cx, 10);
-    let revealed = shell.read_with(cx, |shell, cx| {
-        shell
-            .quick_look
-            .as_ref()
-            .is_some_and(|host| host.view.read(cx).is_revealed())
-    });
-    assert!(revealed, "revealed at the cap");
+    assert!(
+        cx.debug_bounds("pv1-waiting").is_some(),
+        "waiting card at the deadline"
+    );
     // EY-447: PreviewText.status stays loading until the lines land, as v0.3.12 reports it.
     assert_eq!(read(&shell, cx, "previewState", &[]), "loading");
     assert_eq!(sent(&mut requests, "code").len(), 1);
@@ -106,7 +103,8 @@ fn an_unanswered_card_reveals_at_the_cap_and_a_follow_restarts_it(cx: &mut TestA
         "the first file's cap is gone"
     );
     advance(cx, CAP - 30);
-    assert_eq!(read(&shell, cx, "previewState", &[]), "image");
+    assert_eq!(read(&shell, cx, "previewState", &[]), "loading");
+    assert!(cx.debug_bounds("pv1-waiting").is_some());
     close(&shell, cx);
 }
 

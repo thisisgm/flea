@@ -94,7 +94,10 @@ impl Shell {
                 default: app.get("default").and_then(Json::as_bool) == Some(true),
             })
             .collect();
-        if std::mem::take(&mut self.menu.context.open_with_late)
+        let late = std::mem::take(&mut self.menu.context.open_with_late)
+            || self.menu.presentation.pointer_menu;
+        self.menu.context.open_with_late = self.menu.presentation.pointer_menu;
+        if late
             && let Some(entry) = self
                 .menu_entries()
                 .into_iter()

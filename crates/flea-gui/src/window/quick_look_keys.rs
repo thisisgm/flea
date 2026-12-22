@@ -18,7 +18,7 @@ const BURST_SETTLE: Duration = Duration::from_millis(65);
 
 #[derive(Default)]
 pub(super) struct Follow {
-    last: Option<(Instant, i32)>,
+    pub(super) last: Option<(Instant, i32)>,
     pending: Option<Task<()>>,
 }
 
@@ -252,7 +252,13 @@ impl Shell {
         // A folder leaves the current picture in place and cancels the settling file.
         let file = pane.pane.held.row(cursor).is_some_and(|row| !row.dir);
         if file && host.row != Some(cursor) {
-            if burst {
+            let cached = pane.pane.held.row(cursor).is_some_and(|row| {
+                let path = crate::navigation::history::join(pane.pane.path(), &row.name);
+                host.view
+                    .read(cx)
+                    .cached_picture(std::path::Path::new(&path))
+            });
+            if burst && !cached {
                 host.follow.pending = Some(cx.spawn_in(window, async move |this, cx| {
                     cx.background_executor().timer(BURST_SETTLE).await;
                     let _ = this.update_in(cx, |shell, window, cx| {

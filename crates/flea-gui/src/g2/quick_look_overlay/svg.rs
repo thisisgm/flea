@@ -53,14 +53,14 @@ impl QuickLook {
         scale: f64,
         cx: &mut Context<Self>,
     ) {
-        if self.held.is_some() || self.svg.is_some() || !self.subject.as_ref().is_some_and(|subject| {
+        if self.svg.is_some() || !self.subject.as_ref().is_some_and(|subject| {
             matches!(&subject.body, Body::Image { path: current, .. } if *current == path)
         }) {
             return;
         }
         let scale = if scale > 0. { scale } else { 1. };
         self.device_scale = scale;
-        self.profile_interim(image.clone(), cx);
+        let profile = backdrop::analyze(&image);
         self.svg = Some(SvgPicture {
             path,
             scale,
@@ -69,7 +69,7 @@ impl QuickLook {
             refusal: None,
             quality: crate::preview_quality::Refinement::session(),
             interim: true,
-            profile: None,
+            profile: Some(profile),
             identity: None,
         });
         self.reveal(cx);
@@ -294,7 +294,8 @@ impl QuickLook {
         let old = svg.image.replace(image.clone());
         let first = borrowed || old.is_none();
         if let Some(key) = identity.filter(|_| final_quality) {
-            self.keep_raster(key, image, profile, cx);
+            let shape = self.subject.as_ref().map(|subject| subject.shape);
+            self.keep_raster(key, image, profile, shape, cx);
         }
         if borrowed {
             self.retire_interim(old, cx);

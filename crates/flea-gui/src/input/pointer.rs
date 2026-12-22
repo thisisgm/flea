@@ -17,41 +17,12 @@ pub struct Press {
     pub dragged: bool,
     /// Whether the press selected a row that was previously outside the selection.
     pub selected_on_press: bool,
+    pub queued_at_press: bool,
 }
 
-pub struct Tap {
-    listing: usize,
-    row: usize,
-    name: Option<String>,
-    base: usize,
-}
-impl super::PaneInput {
-    fn tap_count(&mut self, press: &Press) -> usize {
-        let count = press.event.click_count;
-        let same = self.tap.as_ref().is_some_and(|tap| {
-            tap.listing == press.listing && tap.row == press.row && tap.name == press.name
-        });
-        if count == 1 || self.tap.is_none() {
-            self.tap = Some(Tap {
-                listing: press.listing,
-                row: press.row,
-                name: press.name.clone(),
-                base: 0,
-            });
-            count
-        } else if same {
-            count.saturating_sub(self.tap.as_ref().expect("first tap exists").base)
-        } else {
-            self.tap = Some(Tap {
-                listing: press.listing,
-                row: press.row,
-                name: press.name.clone(),
-                base: count,
-            });
-            0
-        }
-    }
-}
+#[path = "pointer_tap.rs"]
+mod tap;
+pub(crate) use tap::Tap;
 
 impl Shell {
     pub(crate) fn pointer_move(
@@ -297,8 +268,9 @@ impl Shell {
                     None
                 }
                 Some("menu") => {
-                    if host.row_targets_pending()
-                        && (host.input.has_queued() || host.menu_row_selected(row))
+                    if press.queued_at_press
+                        || (host.row_targets_pending()
+                            && (host.input.has_queued() || host.menu_row_selected(row)))
                     {
                         let text = self.locale.catalog.tr("pane.busy");
                         self.fileops_say(side, &text, false, cx);

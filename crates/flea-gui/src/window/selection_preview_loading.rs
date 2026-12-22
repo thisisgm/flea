@@ -8,7 +8,9 @@ impl SelectionPreview {
         let now = self.now(cx);
         let waiting = self.visible
             && self.refinement_mode != super::owner::RefinementMode::Empty
-            && (self.pending.is_some() || self.drawn.is_none());
+            && (self.pending.is_some()
+                || self.drawn.is_none()
+                || self.refinement_mode == super::owner::RefinementMode::Navigating);
         let mut swap = self.port.0.borrow_mut();
         let due = swap.wait.observe(waiting, now);
         let later = swap.wait.held_until(now);

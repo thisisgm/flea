@@ -1,15 +1,12 @@
 //! The capture reader follows the real strip's hover handler.
 use super::*;
+use crate::g2::quick_look_overlay::doc::View as Document;
+use crate::ipc::reader_port_b_tests::document;
 
 #[gpui::test]
 fn cohesion_pdf_reports_the_hovered_painted_strip(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
-    let doc = document(cx, handle, "book.pdf", "application-pdf");
-    let Document::Pdf(pdf) = doc.view else {
-        panic!("Quick Look must mount the PDF view")
-    };
-    pdf.update(cx, |pdf, _| pdf.surface.sizes = vec![(612., 792.); 3]);
-    reveal(cx, handle);
+    ready_pdf(cx, handle);
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     draw(&mut visual);
     let read = |cx: &mut VisualTestContext| {
@@ -63,4 +60,43 @@ fn cohesion_pdf_reports_the_hovered_painted_strip(cx: &mut TestAppContext) {
         [name],
         "the cohesion receipt carries the same painted hover"
     );
+}
+
+pub(super) fn ready_pdf(cx: &mut TestAppContext, handle: Handle) {
+    use crate::g2::doc_preview::render::{without_threads, Reply};
+    use gpui::RenderImage;
+    use std::{sync::Arc, time::Duration};
+
+    let doc = without_threads(|| document(cx, handle, "book.pdf", "application-pdf"));
+    let Document::Pdf(pdf) = doc.view else {
+        panic!("Quick Look must mount the PDF view")
+    };
+    pdf.update(cx, |pdf, cx| {
+        assert_eq!(pdf.surface.opener.fast_opens, 1);
+        let doc = pdf
+            .surface
+            .doc
+            .expect("idle open dispatches without waiting for paint");
+        pdf.surface.set_fitted(380., 500.);
+        pdf.surface.set_frame(380., 500., 1., 9.);
+        pdf.surface.reply(
+            Reply::Opened {
+                doc,
+                sizes: vec![(612., 792.); 3],
+                read: 3,
+            },
+            0,
+        );
+        pdf.surface.reply(
+            Reply::Rendered {
+                doc,
+                page: 0,
+                width: pdf.surface.render_width,
+                image: Arc::new(RenderImage::from_bgra(2, 2, vec![255; 16]).unwrap()),
+                took: Duration::ZERO,
+            },
+            0,
+        );
+        cx.notify();
+    });
 }

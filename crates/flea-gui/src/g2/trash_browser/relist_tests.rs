@@ -13,7 +13,7 @@ use std::time::Duration;
 
 const EMPTY: &str = r#", "total":0,"start":0,"present":[],"rows":[]"#;
 // Longer than the hold and cap together, so a held relist would show Reading Trash… by then.
-const PAST_THE_HOLD_MS: u64 = 400;
+const PAST_THE_HOLD_MS: u64 = crate::feedback::delay::SHOW_AFTER_MS + 200;
 
 fn on_pane(
     cx: &mut TestAppContext,

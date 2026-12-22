@@ -195,9 +195,17 @@ exit 0"#);
     assert_eq!(field(&reply, "state"), "empty");
     for line in fixture.calls().lines().filter(|line| line.starts_with("child ")) {
         let pid = line.split_whitespace().nth(1).unwrap();
-        if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
             let state = stat.rsplit_once(") ").unwrap().1.chars().next().unwrap();
-            assert!(matches!(state, 'Z' | 'X'), "descendant {pid} is still running: {stat}");
+            if matches!(state, 'Z' | 'X') {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "descendant {pid} is still running: {stat}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
     assert_eq!(fixture.calls().lines().filter(|line| line.starts_with("child ")).count(), 6);

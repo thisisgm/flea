@@ -20,13 +20,13 @@ pub struct SelectionPreview {
     pub(crate) visible: bool,
     pub(crate) mode: crate::window::startup::View,
     pub(crate) class: Option<(String, String)>,
+    pub(super) class_device: Option<u64>,
     pub(crate) rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pub(crate) frame_rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pub(crate) play_rect: Rc<RefCell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pub(crate) width: f32,
     pub(super) list_drag_width: Option<f32>,
     pub(super) picture_resize: super::quality::ResizeSettle,
-    pub(super) navigation_commit: Option<usize>,
     pub(crate) height: f32,
     pub(crate) catalog: Arc<flea::i18n::I18n>,
     pub(crate) face: crate::list::Typeface,
@@ -49,6 +49,38 @@ pub struct SelectionPreview {
 }
 
 impl SelectionPreview {
+    pub(super) fn storage_class(
+        &mut self,
+        pane: &crate::pane::Pane,
+        filesystem: &crate::window::status::Filesystem,
+    ) -> &str {
+        let path = pane.path();
+        let device = pane.folder_identity.map(|(device, _)| device);
+        if let Some(facts) = filesystem.facts.as_ref().filter(|facts| facts.path == path) {
+            if self
+                .class
+                .as_ref()
+                .is_none_or(|(directory, class)| directory != path || class != &facts.class)
+            {
+                self.class = Some((path.to_owned(), facts.class.clone()));
+            }
+        } else if self
+            .class
+            .as_ref()
+            .is_none_or(|(directory, _)| directory != path)
+        {
+            let class = self.class.take().and_then(|(_, class)| {
+                (class != "?" && device.is_some() && device == self.class_device).then_some(class)
+            });
+            if class.is_none() && !filesystem.requested(pane) {
+                self.outbox.borrow_mut().push(r#"{"c":"fsinfo"}"#.into());
+            }
+            self.class = Some((path.to_owned(), class.unwrap_or_else(|| "?".into())));
+        }
+        self.class_device = device;
+        self.class.as_ref().map_or("?", |(_, class)| class.as_str())
+    }
+
     pub(crate) fn new(
         port: Port,
         catalog: Arc<flea::i18n::I18n>,
@@ -65,13 +97,13 @@ impl SelectionPreview {
             visible: false,
             mode: crate::window::startup::View::List,
             class: None,
+            class_device: None,
             rect: Rc::default(),
             frame_rect: Rc::default(),
             play_rect: Rc::default(),
             width: 0.,
             list_drag_width: None,
             picture_resize: Default::default(),
-            navigation_commit: None,
             height: 0.,
             catalog,
             face,

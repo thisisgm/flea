@@ -30,6 +30,7 @@ impl Render for Host {
             .unwrap_or_default();
         let known = Facts::default();
         let quick = QuickLook {
+            poster: None,
             player: &self.player,
             known: &known,
             catalog: &self.catalog,

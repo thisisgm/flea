@@ -130,6 +130,9 @@ impl Shell {
             view.set_catalog(catalog, cx);
             view.open(action, selection, window, cx)
         });
+        if opened {
+            self.cancel_pending_input();
+        }
         if !opened {
             let error = view.read(cx).model.error.clone();
             if !error.is_empty() {

@@ -99,7 +99,7 @@ fn u03_selection_keys_extend_shrink_and_listing_gate(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestAppContext) {
-    let (backend, _) = Backend::test_channel();
+    let (backend, _requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let shell = shell_with(backend, cx);
         window.focus(&shell.focus, cx);
@@ -175,11 +175,13 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
     cx.simulate_mouse_move(lane, None, Modifiers::none());
     cx.simulate_mouse_down(lane, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
+    crate::input::jump::tests::answer_window(&shell, cx);
+    cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(
             host.pane.scroll_y > frame.viewport() * 2.,
-            "track jumps before release"
+            "the track jumps as soon as its rows arrive"
         );
         assert!(host.input.drawn.unwrap().shown);
         assert!(host.input.drawn.unwrap().knob.size.width > px(6.));

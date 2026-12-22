@@ -25,6 +25,7 @@ pub(super) fn hundred_k(
     cx: &mut TestAppContext,
 ) -> (Entity<Shell>, &mut VisualTestContext, Lines, Vec<String>) {
     let (shell, cx) = open(cx, "default");
+    cx.update(|window, _| window.activate_window());
     let first = shell.read_with(cx, |shell, _| {
         shell.panes[0]
             .as_ref()
@@ -229,6 +230,24 @@ fn gh265_mixed_keys_replay_in_their_order_across_the_edges(cx: &mut TestAppConte
     key(cx, "end");
     key(cx, "up");
     land_reread(&shell, cx, "/files", &all, TOTAL, 4);
+    assert_eq!(cursor(&shell, cx), 1, "End holds the drawn window");
+    let request = shell.read_with(cx, |shell, _| {
+        shell.pane(0).unwrap().requests.outstanding.unwrap()
+    });
+    receive(
+        &shell,
+        cx,
+        BackendEvent::Reply(flea::protocol::Reply::Rows {
+            start: request.start,
+            rows: (request.start..(request.start + request.count).min(TOTAL))
+                .map(|index| flea::protocol::RowFacts {
+                    name: format!("note{index:06}.txt"),
+                    ..Default::default()
+                })
+                .collect(),
+            listing: request.listing,
+        }),
+    );
     assert_eq!(
         cursor(&shell, cx),
         TOTAL - 2,
@@ -298,7 +317,7 @@ fn gh265_a_held_key_is_dropped_when_navigation_leaves_the_folder(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn gh265_a_key_pressed_while_another_folder_loads_is_not_replayed(cx: &mut TestAppContext) {
+fn gh265_a_key_pressed_while_another_folder_loads_replays_on_that_folder(cx: &mut TestAppContext) {
     let (shell, cx, _lines, _all) = hundred_k(cx);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -314,8 +333,8 @@ fn gh265_a_key_pressed_while_another_folder_loads_is_not_replayed(cx: &mut TestA
     land_reread(&shell, cx, "/other", &other, other.len(), 2);
     assert_eq!(
         cursor(&shell, cx),
-        0,
-        "keys pressed during a load into another folder are swallowed as before"
+        3,
+        "keys pressed during the load move the destination cursor in order"
     );
     close(&shell, cx);
 }
