@@ -3,7 +3,7 @@ use super::draw::{Line, Rows};
 use super::geometry::{self as g, Scale};
 use super::input::{Editor, Host};
 use super::marks;
-use super::panel::{Panel, Press, Side};
+use super::panel::{Panel, Side};
 use super::seams::{Ink, Request};
 use crate::list::Typeface;
 use crate::window::input::reading;
@@ -57,12 +57,17 @@ impl SettingsView {
     }
 
     fn settle_grip(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some((index, from)) = self.panel.grip.take() {
-            let travel = f32::from(event.position.y) - from;
-            let rows = (travel / self.panel.scale.even(g::FAVOURITE_H)).round() as isize;
-            self.panel.press(index, Press::Drag(rows));
+        if self.panel.grip.is_some() {
+            let y = self.content_y(event.position.y);
+            self.panel.drop_grip(y);
             self.flush(cx);
         }
+    }
+
+    /// How far down the pane's content a pointer is, whatever the pane scrolled or the card moved since a press.
+    pub(super) fn content_y(&self, y: gpui::Pixels) -> f32 {
+        let clip = self.probe.bounds("pane-clip").unwrap_or_default();
+        f32::from(y - clip.top()) + self.panel.scroll
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

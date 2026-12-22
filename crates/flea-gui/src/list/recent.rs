@@ -61,14 +61,23 @@ pub(super) fn layout(
     dual: bool,
 ) -> columns::Layout {
     use columns::Column;
-    let hidden: &[&str] = match (switched.on(Column::Size), switched.on(Column::Date)) {
+    // Location leads; Size and Used follow in the list's order, and the one further right drops first.
+    let order = switched.order().led_by(Column::Mode);
+    let used_first = order
+        .columns()
+        .find(|c| matches!(c, Column::Size | Column::Date))
+        == Some(Column::Date);
+    let (first, second) = if used_first {
+        (Column::Date, Column::Size)
+    } else {
+        (Column::Size, Column::Date)
+    };
+    let hidden: &[&str] = match (switched.on(first), switched.on(second)) {
         (true, true) => &[],
         (true, false) => &["date"],
         (false, true) => &["size"],
         (false, false) => &["size", "date"],
     };
-    let size = tokens.wanted(Column::Size, stored);
-    let date = tokens.wanted(Column::Date, stored);
     let set = crate::columns::sets::recent_set(
         width,
         &crate::columns::sets::Tokens {
@@ -77,8 +86,8 @@ pub(super) fn layout(
             gap: tokens.gap,
             name_min: tokens.name_min,
             mode: 0.,
-            size,
-            date,
+            size: tokens.wanted(first, stored),
+            date: tokens.wanted(second, stored),
             kind: 0.,
             location: LOCATION_WIDTH,
         },
@@ -90,11 +99,25 @@ pub(super) fn layout(
     if dual {
         geometry.gap = 0.;
     }
+    // A narrower column never comes back once the one to its left no longer fits.
+    let second_on = set.date && (set.size || !switched.on(first));
+    let (size, date) = if used_first {
+        (second_on, set.size)
+    } else {
+        (set.size, second_on)
+    };
     let mut layout = columns::chain(
         width,
         &geometry,
-        [set.location, set.size, set.date, false, false],
-        [LOCATION_WIDTH, size, date, 0., 0.],
+        [set.location, size, date, false, false],
+        [
+            LOCATION_WIDTH,
+            tokens.wanted(Column::Size, stored),
+            tokens.wanted(Column::Date, stored),
+            0.,
+            0.,
+        ],
+        order,
     );
     layout.recent_location = true;
     layout

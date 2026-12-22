@@ -2177,6 +2177,7 @@
   "settings.group.trash": "Roskakori",
   "settings.group.view": "Näkymä",
   "settings.hint.automatic_load": "Automaattinen seuraa kohdistinta.",
+  "settings.hint.column_order": "Muuta sarakkeiden järjestystä vetämällä kahvasta tai painamalla %1 ja %2.",
   "settings.hint.compact_default": "Tiivis pysyy oletuksena.",
   "settings.hint.last_folder_tabs": "Viimeisin kansio avaa uudelleen kaikki aiemmat välilehdet.",
   "settings.hint.load_key": "%1 lataa nykyisen valinnan.",

@@ -36,6 +36,7 @@ proptest::proptest! {
         saved in any::<[u16; 5]>(),
         deltas in proptest::collection::vec((0..5usize, offsets()), 1..12),
         dual in any::<bool>(),
+        order in Just(["mode", "size", "date", "created", "kind"]).prop_shuffle(),
     ) {
         let metrics = Metrics::at(px(f32::from(body)));
         let tokens = Tokens::measure(
@@ -43,7 +44,8 @@ proptest::proptest! {
         ).for_dual(dual);
         let width = (f32::from(width) / 4. - metrics.lane).max(0.);
         let mut stored = StoredWidths::default();
-        let mut switched = Switched::default();
+        let order = format!(r#"{{"columnOrder":["{}"]}}"#, order.join(r#"",""#));
+        let mut switched = Switched::from_settings(&flea::jsondoc::parse(&order).unwrap());
         for column in Column::ALL {
             switched = switched.with(column, flags[column.slot()]);
             stored = stored.with(column, u32::from(saved[column.slot()]));
@@ -76,7 +78,7 @@ proptest::proptest! {
                 prop_assert!(layout.name.width >= tokens.name_min);
             }
             let mut right = layout.name.right();
-            for key in Column::ALL {
+            for key in switched.order().columns() {
                 if let Some(cell) = layout.cell(key) {
                     let wanted = tokens.wanted(key, stored);
                     let floor = wanted.min(tokens.measured[key.slot()]);

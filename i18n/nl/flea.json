@@ -2321,6 +2321,7 @@
   "settings.group.view": "Weergave",
   "settings.section.view": "Weergave",
   "settings.hint.automatic_load": "Automatisch volgt de cursor.",
+  "settings.hint.column_order": "Sleep een greep of druk op %1 en %2 om de kolommen te herschikken.",
   "settings.hint.compact_default": "Compact blijft de standaard.",
   "settings.hint.last_folder_tabs": "Laatste map heropent alle tabbladen die je had.",
   "settings.hint.load_key": "%1 laadt de huidige selectie.",

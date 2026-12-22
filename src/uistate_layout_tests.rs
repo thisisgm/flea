@@ -220,6 +220,77 @@ fn a_columns_array_holds_each_key_once_and_always_name() {
     );
 }
 
+fn order_of(doc: &Json) -> Vec<&str> {
+    let order = doc.get("columnOrder").and_then(Json::as_array);
+    order
+        .expect("order")
+        .iter()
+        .filter_map(Json::as_str)
+        .collect()
+}
+
+const SHIPPED_ORDER: [&str; 5] = ["mode", "size", "date", "created", "kind"];
+
+// An order is stored whole, so no reader ever meets one with a column missing, repeated or unknown.
+#[test]
+fn a_column_order_patch_is_checked_and_then_completed() {
+    let current = from_file(r#"{"columns":["name","size"]}"#);
+    for (good, stored) in [
+        (r#"{"columnOrder":[]}"#, SHIPPED_ORDER),
+        (
+            r#"{"columnOrder":["kind","date","size","mode","created"]}"#,
+            ["kind", "date", "size", "mode", "created"],
+        ),
+        // A column left out stands just before the next named one of the shipped order.
+        (
+            r#"{"columnOrder":["date","mode"]}"#,
+            ["size", "date", "mode", "created", "kind"],
+        ),
+    ] {
+        let p = jsondoc::parse(good).expect("patch parses");
+        let next = patched(&current, &p).expect(good);
+        assert_eq!(order_of(&next), stored, "{good}");
+        assert_eq!(next.get("columns"), current.get("columns"), "{good}");
+    }
+    for bad in [
+        r#"{"columnOrder":["name","size"]}"#,
+        r#"{"columnOrder":["size","size"]}"#,
+        r#"{"columnOrder":["size","owner"]}"#,
+        r#"{"columnOrder":["size",1]}"#,
+        r#"{"columnOrder":"size"}"#,
+        r#"{"columnOrder":null}"#,
+    ] {
+        let p = jsondoc::parse(bad).expect("patch parses");
+        let message = patched(&current, &p).expect_err("the patch must be refused");
+        assert!(message.contains("columnOrder"), "{bad}: {message}");
+    }
+}
+
+#[test]
+fn a_column_order_in_a_file_heals_and_an_older_file_keeps_the_shipped_one() {
+    for (file, read) in [
+        // A toggle in an earlier release appended Mode; that never moved it, and still does not.
+        (
+            r#"{"columns":["name","size","date","mode"]}"#,
+            SHIPPED_ORDER,
+        ),
+        (r#"{"columnOrder":{"size":1}}"#, SHIPPED_ORDER),
+        (r#"{"columnOrder":["owner",7,null]}"#, SHIPPED_ORDER),
+        (
+            r#"{"columnOrder":["kind","owner","kind",7,"size"]}"#,
+            ["date", "created", "kind", "mode", "size"],
+        ),
+    ] {
+        let doc = from_file(file);
+        assert_eq!(order_of(&doc), read, "{file}");
+        assert_eq!(
+            from_file(&jsondoc::render(&doc)),
+            doc,
+            "{file} settles in one read"
+        );
+    }
+}
+
 fn width_of(doc: &Json) -> Option<f64> {
     doc.get("preview")
         .and_then(|p| p.get("width"))

@@ -2177,6 +2177,7 @@
   "settings.group.trash": "سطل زباله",
   "settings.group.view": "نما",
   "settings.hint.automatic_load": "حالت خودکار نشانگر را دنبال می‌کند.",
+  "settings.hint.column_order": "برای تغییر ترتیب ستون‌ها، دستگیره را بکشید یا ⁨%1⁩ و ⁨%2⁩ را فشار دهید.",
   "settings.hint.compact_default": "فشرده، پیش‌فرض باقی می‌ماند.",
   "settings.hint.last_folder_tabs": "«آخرین پوشه» همهٔ زبانه‌های قبلی را دوباره باز می‌کند.",
   "settings.hint.load_key": "⁨%1⁩ انتخاب فعلی را بارگذاری می‌کند.",

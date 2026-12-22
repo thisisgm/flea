@@ -2217,6 +2217,7 @@
   "settings.group.trash": "Кошче",
   "settings.group.view": "Изглед",
   "settings.hint.automatic_load": "Автоматичното зареждане следва курсора.",
+  "settings.hint.column_order": "Плъзнете ръкохватка или натиснете %1 и %2, за да пренаредите колоните.",
   "settings.hint.compact_default": "Компактният изглед остава по подразбиране.",
   "settings.hint.last_folder_tabs": "Последната папка отваря отново всички предишни раздели.",
   "settings.hint.load_key": "%1 зарежда текущия избор.",

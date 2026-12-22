@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Paperera",
   "settings.group.view": "Vista",
   "settings.hint.automatic_load": "El mode automàtic segueix el cursor.",
+  "settings.hint.column_order": "Arrossega una nansa o prem %1 i %2 per reordenar les columnes.",
   "settings.hint.compact_default": "Compacta continua sent el valor per defecte.",
   "settings.hint.last_folder_tabs": "Última carpeta torna a obrir totes les pestanyes que tenies.",
   "settings.hint.load_key": "%1 carrega la selecció actual.",

@@ -5,6 +5,8 @@ use super::textsize::{following, parse, pin, stepped, to_json, Stored};
 use super::{combined, menus};
 use crate::jsondoc::Json;
 use crate::keys::PRESETS;
+use crate::uistate::column_order;
+use std::cmp::Ordering;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
@@ -26,8 +28,8 @@ fn object(pairs: Vec<(&str, Json)>) -> Json {
     )
 }
 
-fn strings(list: &[String]) -> Json {
-    Json::Arr(list.iter().map(|id| Json::Str(id.clone())).collect())
+fn strings(list: &[impl ToString]) -> Json {
+    Json::Arr(list.iter().map(|id| Json::Str(id.to_string())).collect())
 }
 
 // ViewState.changeSetting: one dotted step names a leaf, and the rail is remembered as a word.
@@ -80,6 +82,22 @@ fn choice_patch(id: &str, value: &str) -> Edit {
 
 fn stored_size(data: &Json) -> Stored {
     parse(at(data, &["display", "textSize"]).unwrap_or(&Json::Null))
+}
+
+// A column's grip released this many rows away: the column takes that place, held at either end, and the whole order is stored.
+pub fn move_column(row: &Row, data: &Json, rows: isize) -> Edit {
+    let mut order = column_order(at(data, &["columnOrder"]));
+    let column = row.id.strip_prefix("column:");
+    let Some(from) = order.iter().position(|key| Some(*key) == column) else {
+        return Edit::None;
+    };
+    let to = from.saturating_add_signed(rows).min(order.len() - 1);
+    match to.cmp(&from) {
+        Ordering::Equal => return Edit::None,
+        Ordering::Greater => order[from..=to].rotate_left(1),
+        Ordering::Less => order[to..=from].rotate_right(1),
+    }
+    Edit::Patch(object(vec![("columnOrder", strings(&order))]))
 }
 
 // Enter and Space. A choice steps forward rather than opening a menu, since a walk reaches every value.

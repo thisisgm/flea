@@ -2585,6 +2585,7 @@
   "settings.group.trash": "سلة المهملات",
   "settings.group.view": "العرض",
   "settings.hint.automatic_load": "يتبع الوضع التلقائي المؤشر.",
+  "settings.hint.column_order": "اسحب المقبض أو اضغط على ⁨%1⁩ و⁨%2⁩ لإعادة ترتيب الأعمدة.",
   "settings.hint.compact_default": "يبقى المتراص هو الافتراضي.",
   "settings.hint.last_folder_tabs": "يعيد المجلد الأخير فتح كل تبويباتك السابقة.",
   "settings.hint.load_key": "يحمّل ⁨%1⁩ العناصر المختارة حاليًا.",

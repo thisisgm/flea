@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Atkritne",
   "settings.group.view": "Skats",
   "settings.hint.automatic_load": "Automātiskais režīms seko kursoram.",
+  "settings.hint.column_order": "Lai mainītu kolonnu secību, velciet rokturi vai nospiediet %1 un %2.",
   "settings.hint.compact_default": "Kompaktais blīvums paliek noklusējums.",
   "settings.hint.last_folder_tabs": "Pēdējā mape atver visas iepriekšējās cilnes.",
   "settings.hint.load_key": "%1 ielādē pašreizējo atlasi.",

@@ -75,7 +75,7 @@ check "a read ships tabsAsIcons off" "1" "$(echo "$out" | grep -c '"tabsAsIcons"
 check "a read ships emptyFolderOmi off" "1" "$(echo "$out" | grep -c '"emptyFolderOmi": false')"
 check "a read ships emptyFolderRotate off" "1" "$(echo "$out" | grep -c '"emptyFolderRotate": false')"
 # 651d3f115 adds highlightHover=false and 0402-settings-cursor adds gridWrapRows=false to the complete default document.
-check "a read answers every top-level key" "52" "$(echo "$out" | grep -c '^  "')"
+check "a read answers every top-level key" "53" "$(echo "$out" | grep -c '^  "')"
 check "a fresh read answers empty plugin state" "{}" "$(printf '%s\n' "$out" | plugins_value)"
 check "a read leaves no state file behind" "0" "$([ -e "$UI" ] && echo 1 || echo 0)"
 
@@ -124,7 +124,7 @@ check "a patch writes the file" "1" "$([ -f "$UI" ] && echo 1 || echo 0)"
 # 240 is not a stop, so src/uistate.rs Rule::SidebarWidth snaps it down to 224: this asserted the
 # raw number and had been failing since the snap was written, which is why it pins the snap now.
 check "the stored file carries the patched width, snapped to a stop" "1" "$(grep -c '"sidebarWidth": 224' "$UI")"
-check "the stored file keeps every other key" "52" "$(grep -c '^  "' "$UI")"
+check "the stored file keeps every other key" "53" "$(grep -c '^  "' "$UI")"
 check "a view patch keeps empty plugin state" "{}" "$(plugins_value < "$UI")"
 check "the state file is owner only" "600" "$(stat -c '%a' "$UI")"
 check "the state directory is owner only" "700" "$(stat -c '%a' "$STATE/flea")"
@@ -220,6 +220,25 @@ printf '{"columns":["name","size","size"],"density":"comfortable"}\n' > "$UI"
 out=$(flea_ui 2>&1)
 check "a duplicated column in the file falls back to the shipped set" "1" "$(echo "$out" | tr -d ' \n' | grep -c '"columns":\["name","size","date"\]')"
 check "the key beside the refused columns array stands" "1" "$(echo "$out" | grep -c '"density": "comfortable"')"
+
+# columnOrder is the drawn order of the five optional columns, stored whole whatever a patch or a file leaves out.
+shipped_order='"columnOrder":["mode","size","date","created","kind"]'
+fresh
+check "a fresh document draws the shipped column order" "1" "$(flea_ui 2>/dev/null | tr -d ' \n' | grep -cF "$shipped_order")"
+flea_ui '{"columnOrder":["kind","date"]}' >/dev/null 2>&1; rc=$?
+check "a column order patch exits 0" "0" "$rc"
+check "and stores the whole order" "1" "$(tr -d ' \n' < "$UI" | grep -cF '"columnOrder":["created","kind","mode","size","date"]')"
+for bad_order in '{"columnOrder":["name","size"]}' '{"columnOrder":["size","size"]}' '{"columnOrder":["size","owner"]}' '{"columnOrder":"size"}'; do
+  before_bad=$(cat "$UI")
+  out=$(flea_ui "$bad_order" 2>&1); rc=$?
+  check "a column order that is not one exits 2: $bad_order" "2" "$rc"
+  check "and names the key it refused: $bad_order" "1" "$(echo "$out" | grep -c 'columnOrder')"
+  check "and leaves ui.json untouched: $bad_order" "$before_bad" "$(cat "$UI")"
+done
+printf '{"columnOrder":["kind","owner","kind",7,"size"]}\n' > "$UI"
+check "a hand-edited order heals" "1" "$(flea_ui 2>/dev/null | tr -d ' \n' | grep -cF '"columnOrder":["date","created","kind","mode","size"]')"
+printf '{"columnOrder":{"size":1}}\n' > "$UI"
+check "an order that is no array reads as shipped" "1" "$(flea_ui 2>/dev/null | tr -d ' \n' | grep -cF "$shipped_order")"
 
 # ColumnsWidth caps the count at 2..5 and ListColumns040 remembers a dragged edge per column at 48..480.
 fresh
@@ -430,7 +449,7 @@ out=$(flea_ui '{"hidden":true}' 2>&1); rc=$?
 check "a patch onto that same file exits 0" "0" "$rc"
 check "the operator's bytes are kept as ui.json.broken" "$broken_sha" "$(sha256sum "$STATE/flea/ui.json.broken" | cut -d' ' -f1)"
 check "and does not leave the operator's bytes" "1" "$([ "$(sha256sum "$UI" | cut -d' ' -f1)" != "$broken_sha" ] && echo 1 || echo 0)"
-check "it writes the full default document instead" "52" "$(grep -c '^  "' "$UI")"
+check "it writes the full default document instead" "53" "$(grep -c '^  "' "$UI")"
 check "so the hand-written key is gone" "1" "$(grep -c '"density": "compact"' "$UI")"
 check "and the patch itself landed" "1" "$(grep -c '"hidden": true' "$UI")"
 
@@ -473,7 +492,7 @@ out=$(flea_ui '{"hidden":true}' 2>&1); rc=$?
 check "a patch onto a ui.json that is not text exits 0" "0" "$rc"
 check "and keeps those bytes as ui.json.broken, byte for byte" "$notext_sha" "$(sha256sum "$STATE/flea/ui.json.broken" | cut -d' ' -f1)"
 check "as the same file, linked rather than read and copied" "$notext_ino" "$(stat -c '%i' "$STATE/flea/ui.json.broken")"
-check "it writes the full default document instead" "52" "$(grep -c '^  "' "$UI")"
+check "it writes the full default document instead" "53" "$(grep -c '^  "' "$UI")"
 check "and the patch itself landed" "1" "$(grep -c '"hidden": true' "$UI")"
 check "and view.json is still not read into it" "1" "$(flea_ui 2>&1 | tr -d ' \n' | grep -c '"columns":\["name","size","date"\]')"
 

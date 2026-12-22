@@ -2217,6 +2217,7 @@
   "settings.group.trash": "ট্র্যাশ",
   "settings.group.view": "দৃশ্য",
   "settings.hint.automatic_load": "স্বয়ংক্রিয় মোড কার্সর অনুসরণ করে।",
+  "settings.hint.column_order": "কলামগুলোর ক্রম বদলাতে হ্যান্ডেল ধরে টানুন, অথবা %1 ও %2 চাপুন।",
   "settings.hint.compact_default": "সংকুচিতই ডিফল্ট থাকে।",
   "settings.hint.last_folder_tabs": "শেষ ফোল্ডার বাছলে আগের সব ট্যাব আবার খোলে।",
   "settings.hint.load_key": "%1 বর্তমান নির্বাচন লোড করে।",

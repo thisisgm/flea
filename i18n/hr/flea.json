@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Smeće",
   "settings.group.view": "Prikaz",
   "settings.hint.automatic_load": "Automatski prati pokazivač.",
+  "settings.hint.column_order": "Povuci ručicu ili pritisni %1 i %2 za promjenu redoslijeda stupaca.",
   "settings.hint.compact_default": "Kompaktno ostaje zadana postavka.",
   "settings.hint.last_folder_tabs": "Posljednja mapa ponovno otvara sve prethodne kartice.",
   "settings.hint.load_key": "%1 učitava trenutačni odabir.",

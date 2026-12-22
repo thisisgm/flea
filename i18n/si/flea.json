@@ -2217,6 +2217,7 @@
   "settings.group.trash": "කුණු කූඩය",
   "settings.group.view": "දසුන",
   "settings.hint.automatic_load": "ස්වයංක්‍රීය තේරීම කර්සරය අනුගමනය කරයි.",
+  "settings.hint.column_order": "තීරුවල පිළිවෙළ වෙනස් කිරීමට හැඬලයෙන් අදින්න, නැතහොත් %1 සහ %2 ඔබන්න.",
   "settings.hint.compact_default": "සංක්ෂිප්ත පෙරනිමිය ලෙස පවතී.",
   "settings.hint.last_folder_tabs": "අවසන් ෆෝල්ඩරය ඔබ සතුව තිබූ සෑම ටැබයක්ම නැවත විවෘත කරයි.",
   "settings.hint.load_key": "%1 වත්මන් තේරීම පූරණය කරයි.",

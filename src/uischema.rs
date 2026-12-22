@@ -8,6 +8,7 @@ pub const DEFAULTS: &str = r#"{
   "pickerModifiedTime": false,
   "density": "compact",
   "columns": ["name", "size", "date"],
+  "columnOrder": ["mode", "size", "date", "created", "kind"],
   "columnsLimit": 3,
   "columnWidths": {},
   "addressBar": "breadcrumb",
@@ -91,6 +92,8 @@ pub enum Rule {
     IconPack,
     // columns names what the list row SHOWS, so it holds each column key at most once and name always.
     Columns,
+    // columnOrder is the order the list draws its columns in after the name, whether or not each one is shown.
+    ColumnOrder,
     Favourites,
     // One place, or "" for a folder the operator has not chosen and a path nothing has recorded yet.
     Place,
@@ -124,9 +127,11 @@ pub const MENU_VERSION: &str = "menuVersion";
 pub const EMPTY_VERSION: &str = "emptyVersion";
 
 pub const COLUMN_KEYS: &[&str] = &["name", "mode", "size", "date", "created", "kind"];
+// Left to right as shipped; the name leads every order, so no order names it.
+pub const COLUMN_ORDER: [&str; 5] = ["mode", "size", "date", "created", "kind"];
 
 // ListColumns040: the five resizable list columns and the rails a drag clamps to, the same pair ui/js/Columns.js MIN_LIST_WIDTH and MAX_LIST_WIDTH name.
-pub const COLUMN_WIDTH_KEYS: [&str; 5] = ["mode", "size", "date", "created", "kind"];
+pub const COLUMN_WIDTH_KEYS: [&str; 5] = COLUMN_ORDER;
 pub const COLUMN_WIDTH_MIN: f64 = 48.0;
 pub const COLUMN_WIDTH_MAX: f64 = 480.0;
 
@@ -234,6 +239,7 @@ pub const SCHEMA: &[(&str, Rule)] = &[
         Rule::Word(&["tight", "compact", "normal", "comfortable"]),
     ),
     ("columns", Rule::Columns),
+    ("columnOrder", Rule::ColumnOrder),
     // ColumnsWidth board: 2 to 5 columns from the window width, capped here, shipping at 3.
     ("columnsLimit", Rule::Count(2.0, 5.0)),
     ("columnWidths", Rule::ColumnWidths),

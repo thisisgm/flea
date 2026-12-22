@@ -52,7 +52,9 @@ fn columns<'a>(
     view: &'a ListView,
     has_owner: bool,
 ) -> impl Iterator<Item = (&'static str, Node, Cell)> + 'a {
-    words::CELLS.into_iter().filter_map(move |column| {
+    // Left to right as drawn, so a reader meets the titles in the order they stand.
+    let titles = std::iter::once(None).chain(frame.layout.drawn().map(Some));
+    titles.filter_map(move |column| {
         let key = sort_key(column)?;
         let cell = HeaderState::title_cell(&frame.layout, &frame.metrics, column, view.dual)
             .filter(|cell| cell.width > 0.)?;

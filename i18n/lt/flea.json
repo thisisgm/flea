@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Šiukšlinė",
   "settings.group.view": "Rodinys",
   "settings.hint.automatic_load": "Automatinis įkėlimas seka žymeklį.",
+  "settings.hint.column_order": "Norėdami pakeisti stulpelių tvarką, tempkite rankenėlę arba spauskite %1 ir %2.",
   "settings.hint.compact_default": "Kompaktiškas rodinys lieka numatytasis.",
   "settings.hint.last_folder_tabs": "Paskutinio aplanko parinktis vėl atidaro visas turėtas korteles.",
   "settings.hint.load_key": "%1 įkelia dabartinį pasirinkimą.",

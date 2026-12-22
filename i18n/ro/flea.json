@@ -2268,6 +2268,7 @@
   "settings.group.trash": "Coș",
   "settings.group.view": "Vizualizare",
   "settings.hint.automatic_load": "Automat urmează cursorul.",
+  "settings.hint.column_order": "Trage de un mâner sau apasă %1 și %2 ca să reordonezi coloanele.",
   "settings.hint.compact_default": "Compact rămâne opțiunea implicită.",
   "settings.hint.last_folder_tabs": "Ultimul dosar redeschide toate filele pe care le aveai.",
   "settings.hint.load_key": "%1 încarcă selecția curentă.",

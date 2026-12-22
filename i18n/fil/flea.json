@@ -2177,6 +2177,7 @@
   "settings.group.trash": "Basurahan",
   "settings.group.view": "Tingnan",
   "settings.hint.automatic_load": "Sinusundan ng Awtomatiko ang cursor.",
+  "settings.hint.column_order": "I-drag ang hawakan o pindutin ang %1 at %2 para baguhin ang ayos ng mga column.",
   "settings.hint.compact_default": "Siksik pa rin ang default.",
   "settings.hint.last_folder_tabs": "Binubuksan muli ng Huling folder ang lahat ng tab na mayroon ka.",
   "settings.hint.load_key": "Nilo-load ng %1 ang kasalukuyang napili.",

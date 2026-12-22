@@ -2217,6 +2217,7 @@
   "settings.group.trash": "குப்பை",
   "settings.group.view": "காட்சி",
   "settings.hint.automatic_load": "தானியக்க முறை சுட்டியைப் பின்பற்றும்.",
+  "settings.hint.column_order": "நெடுவரிசைகளின் வரிசையை மாற்ற, கைப்பிடியை இழுக்கவும் அல்லது %1 மற்றும் %2 அழுத்தவும்.",
   "settings.hint.compact_default": "கச்சிதமே இயல்புநிலையாக இருக்கும்.",
   "settings.hint.last_folder_tabs": "கடைசிக் கோப்புறை, முன்பு இருந்த எல்லாத் தாவல்களையும் மீண்டும் திறக்கும்.",
   "settings.hint.load_key": "%1 தற்போதைய தேர்வை ஏற்றும்.",

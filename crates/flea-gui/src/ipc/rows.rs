@@ -85,7 +85,7 @@ pub fn header_cell(
     }
     let wanted = Column::from_key(name)?;
     let mut right = row - metrics.pad;
-    for column in Column::DROP_ORDER {
+    for column in layout.order.columns().rev() {
         let cell = layout.cell(column);
         if column == wanted {
             return Some(cell.unwrap_or(Cell {

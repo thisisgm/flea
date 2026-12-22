@@ -2177,6 +2177,7 @@
   "settings.group.trash": "Papirkurv",
   "settings.group.view": "Visning",
   "settings.hint.automatic_load": "Automatisk følger markøren.",
+  "settings.hint.column_order": "Dra i et håndtak eller trykk på %1 og %2 for å endre rekkefølgen på kolonnene.",
   "settings.hint.compact_default": "Kompakt forblir standard.",
   "settings.hint.last_folder_tabs": "Siste mappe åpner alle fanene du hadde.",
   "settings.hint.load_key": "%1 laster inn det gjeldende utvalget.",

@@ -2401,6 +2401,7 @@
   "settings.group.trash": "Koš",
   "settings.group.view": "Pogled",
   "settings.hint.automatic_load": "Samodejno sledi kazalcu.",
+  "settings.hint.column_order": "Za spremembo vrstnega reda stolpcev povleci ročico ali pritisni %1 in %2.",
   "settings.hint.compact_default": "Strnjeno ostaja privzeto.",
   "settings.hint.last_folder_tabs": "Zadnja mapa znova odpre vse prejšnje zavihke.",
   "settings.hint.load_key": "%1 naloži trenutni izbor.",

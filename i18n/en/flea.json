@@ -788,6 +788,7 @@
   "settings.hint.compact_default": "Compact stays the default.",
   "settings.hint.last_folder_tabs": "Last folder reopens every tab you had.",
   "settings.hint.automatic_load": "Automatic follows the cursor.",
+  "settings.hint.column_order": "Drag a grip or press %1 and %2 to reorder the columns.",
   "settings.hint.load_key": "%1 loads the current selection.",
   "settings.hint.thumbs_kept": "Off still shows thumbnails that were already made.",
   "settings.hint.text_keys": "%1 and %2 step through them; %3 follows system again.",

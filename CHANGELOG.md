@@ -5,6 +5,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- List view columns can be reordered in Settings > View > Columns, by grip or with Shift+K and Shift+J, and a narrow pane drops them from the end of that order (#693, #779, @filip-spaldon).
+
 ## [0.6.0] - 2026-12-20
 
 - Bundled AirDrop client and system radio service (`flea-airdrop` and `flea-airdropd`), built-in Flux peer-to-peer sharing plugin, and top 10 in-tree cloud drive sidebar place plugins with lifted row and transfer timeout limits.

@@ -26,7 +26,7 @@ pub enum Press {
     Step,
     Pick(usize),
     Remove,
-    /// A favourite's grip released this many rows from where it was pressed.
+    /// A favourite's or a column's grip released this many rows from where it was pressed.
     Drag(isize),
 }
 
@@ -67,7 +67,7 @@ pub struct Panel {
     pub scale: Scale,
     /// View's height, which sets the card's, so the card keeps one height whichever section is open.
     pub view_height: f32,
-    /// A favourite's grip held down: its row and where the press began.
+    /// A favourite's or a column's grip held down: its row and how far below that row's middle it was pressed.
     pub grip: Option<(usize, f32)>,
     pub(in crate::g2::settings_pages) generation: u64,
     store: Box<dyn Store>,
@@ -168,11 +168,12 @@ impl Panel {
     /// Rows come from the document, so every write or catalog change rebuilds the pane and any standing search.
     pub fn rebuild(&mut self) {
         self.bump_generation();
-        self.rows = self.section_rows(self.section);
+        let rows = self.section_rows(self.section);
+        let old = std::mem::replace(&mut self.rows, rows);
         self.view_height = geometry::heights(&self.section_rows("view"), &[], self.scale)
             .iter()
             .sum();
-        self.cursor = self.cursor.min(self.rows.len().saturating_sub(1));
+        self.follow(&old);
         if self.query.is_some() {
             self.everything = SECTIONS
                 .iter()
@@ -294,6 +295,10 @@ impl Panel {
                 if let Some(at) = self.rows[index].favourite {
                     self.requests.push(Request::RemoveFavourite(at));
                 }
+            }
+            Press::Drag(rows) if pages::column_grip(&self.rows[index]) => {
+                let change = edit::move_column(&self.rows[index], self.store.document(), rows);
+                self.apply(change);
             }
             Press::Drag(rows) => {
                 let Some(from) = self.rows[index].favourite else {

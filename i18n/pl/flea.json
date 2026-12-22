@@ -2359,6 +2359,7 @@
   "settings.group.trash": "Kosz",
   "settings.group.view": "Widok",
   "settings.hint.automatic_load": "Tryb automatyczny podąża za kursorem.",
+  "settings.hint.column_order": "Przeciągnij uchwyt lub naciśnij %1 i %2, aby zmienić kolejność kolumn.",
   "settings.hint.compact_default": "Domyślna pozostaje gęstość kompaktowa.",
   "settings.hint.last_folder_tabs": "Ostatni folder przywraca wszystkie otwarte karty.",
   "settings.hint.load_key": "%1 wczytuje bieżące zaznaczenie.",

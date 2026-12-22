@@ -91,3 +91,35 @@ fn header_accessibility_exposes_visible_sort_buttons_and_the_current_direction(
         })
     });
 }
+
+#[gpui::test]
+fn header_accessibility_names_the_columns_in_the_order_they_are_drawn(cx: &mut TestAppContext) {
+    let (shell, cx) = open_root(cx, "default");
+    let file = RowFacts {
+        name: "one".into(),
+        ..Default::default()
+    };
+    land(&shell, cx, "/files", vec![file], 1);
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let patch = r#"{"columnOrder":["date","size"]}"#;
+            let patch = flea::jsondoc::parse(patch).unwrap();
+            let data = flea::uistate::patched(&shell.launch.settings.data, &patch).unwrap();
+            shell.apply_settings(data, window, cx);
+        });
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    shell.read_with(cx, |shell, _| {
+        let state = shell.panes[0].as_ref().unwrap().list.borrow();
+        let frame = HeaderFrame {
+            palette: Palette::inherited(&gpui::TextStyle::default(), Theme::default()),
+            hair: Hsla::default(),
+            metrics: Metrics::for_typeface(&Typeface::omarchy_default()),
+            layout: state.header.drawn.layout,
+            line: None,
+        };
+        let keys: Vec<_> = columns(&frame, &state.view, true).map(|c| c.0).collect();
+        assert_eq!(keys, ["name", "mtime", "size"]);
+    });
+}
