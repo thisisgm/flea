@@ -1,5 +1,9 @@
 //! Pointer presses hold the current motion before choosing a row, scrollbar or selection band.
-use super::{pointer::Press, scroll::Bar, Band};
+use super::{
+    pointer::Press,
+    scroll::{Bar, Grab},
+    Band, Frame,
+};
 use crate::state::Shell;
 use gpui::{Context, MouseButton, MouseDownEvent, Window};
 
@@ -95,22 +99,24 @@ impl Shell {
         {
             let bar = Bar::new(frame);
             let (_, y) = frame.local(event.position);
-            let start = if y < bar.offset || y > bar.offset + bar.handle {
-                (y - bar.handle / 2.).clamp(0., bar.travel)
+            let scroll = host.pane.scroll_y;
+            if let Some(grab) = bar.grab(y, Frame { scroll, ..frame }) {
+                host.input.grab = Some(grab);
             } else {
-                bar.offset
-            };
-            let scroll = bar.position(frame, start);
-            if start != bar.offset && host.hold_jump(scroll, None, false, &self.locale) {
-                cx.notify();
-                return;
-            }
-            host.pane.scroll_to(scroll);
-            host.input.grab = Some(y - start);
-            if host.pane.scroll_y != frame.scroll {
-                host.input
-                    .scrolled(host.pane.scroll_y, &mut host.pane.cursor);
-                host.input.moved(cx.background_executor().now());
+                let start = (y - bar.handle / 2.).clamp(0., bar.travel);
+                let scroll = bar.position(frame, start);
+                if host.hold_jump(scroll, None, false, &self.locale) {
+                    cx.notify();
+                    return;
+                }
+                host.nav.user_scrolled();
+                host.pane.scroll_to(scroll);
+                host.input.grab = Some(Grab::new(y, y - start, host.pane.scroll_y));
+                if host.pane.scroll_y != frame.scroll {
+                    host.input
+                        .scrolled(host.pane.scroll_y, &mut host.pane.cursor);
+                    host.input.moved(cx.background_executor().now());
+                }
             }
         } else if let Some(row) = host.input.hit(event.position) {
             self.rename.slow_press();

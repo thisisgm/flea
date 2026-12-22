@@ -14,16 +14,20 @@ fn supersede() -> Options {
 }
 
 impl Navigator {
-    // The place a listing still out asked for, with the cursor its Back or Forward owes it.
+    // The place a listing still out asked for, with the cursor its Back, Forward or Up owes it.
     pub fn pending_entry(&self, pane: &Pane) -> Option<Entry> {
-        if !pane.busy() || pane.place() == pane.path() {
+        if !pane.busy() {
             return None;
         }
         let place = pane.place();
-        Some(match &self.restore {
-            Some(owed) if owed.entry.path == place => owed.entry.clone(),
-            _ => Entry::new(place, "", 0),
-        })
+        // The Waiting screen publishes the place before its rows land, so what is owed answers before the path does.
+        match &self.restore {
+            Some(owed) if owed.entry.path == place => Some(owed.entry.clone()),
+            _ => match self.climb.as_ref().filter(|climb| climb.is_out(pane)) {
+                Some(climb) => Some(climb.entry()),
+                None => (place != pane.path()).then(|| Entry::new(place, "", 0)),
+            },
+        }
     }
 
     // The drawn folder with its cursor row; leaving a walk names no row, so it lands at the top.
@@ -31,11 +35,10 @@ impl Navigator {
         if pane.state.search {
             return Entry::new(pane.path(), "", 0);
         }
-        Entry::new(pane.path(), cursor_name(pane), pane.cursor)
-    }
-
-    pub fn capture(&self, pane: &Pane) -> Entry {
-        self.pending_entry(pane).unwrap_or_else(|| self.drawn(pane))
+        Entry {
+            line: self.line,
+            ..Entry::new(pane.path(), cursor_name(pane), pane.cursor)
+        }
     }
 
     // A new destination discards the forward branch and pushes the drawn place unless the listing out already did.
@@ -44,9 +47,11 @@ impl Navigator {
         if !place.is_empty() && path != place {
             match self.pending_entry(pane) {
                 None => {
-                    let entry = self.drawn(pane);
+                    let entry = self.capture(pane);
                     self.history.push(Stack::Back, entry);
                 }
+                // The Waiting screen already stands in the place asked for.
+                Some(owed) if place == pane.path() => self.history.push(Stack::Back, owed),
                 Some(_)
                     if self
                         .restore
@@ -113,16 +118,15 @@ impl Navigator {
     // Backspace and the chrome's up arrow stop at the root; the parent lands on the directory left.
     pub fn parent(&mut self, pane: &mut Pane) -> Result<bool, Refusal> {
         if let Some(asked) = self.asked(pane) {
-            self.pending_select = Some(trim_slash(&asked).to_owned());
             let up = parent_of(&asked).to_owned();
-            return self.open(pane, &up);
+            return self.climb(pane, trim_slash(&asked).to_owned(), up);
         }
         if pane.path() == "/" {
             return Ok(false);
         }
         let here = pane.path().to_owned();
-        self.pending_select = Some(here.clone());
-        self.open(pane, parent_of(&here))
+        let up = parent_of(&here).to_owned();
+        self.climb(pane, here, up)
     }
 
     pub fn can_go_up(&self, pane: &Pane) -> bool {
@@ -188,8 +192,8 @@ impl Navigator {
             return Ok(false);
         }
         self.discard_anchor();
+        self.drop_select();
         self.pending_select = select;
-        self.select_locate = None;
         let options = Options {
             kept_query: pane.state.query.clone(),
             in_place: true,
@@ -345,17 +349,18 @@ impl Navigator {
         if pane.state.search {
             return;
         }
-        if let Some(target) = self.pending_select.clone() {
-            if anchor::apply_select(pane, &target, selected) {
-                self.pending_select = None;
-                self.select_locate = None;
-                self.landed = Some((pane.held.listing, pane.cursor));
-            } else if pane.held.total == 0 {
-                self.pending_select = None;
-                self.select_locate = None;
-            } else {
-                self.locate_select(pane, &target);
-            }
+        let Some(target) = self.pending_select.clone() else {
+            self.climb = None;
+            return;
+        };
+        if anchor::apply_select(pane, &target, selected) {
+            self.landed = Some((pane.held.listing, pane.cursor));
+            self.owe_line(pane, self.climb_line(&target));
+            self.drop_select();
+        } else if pane.held.total == 0 {
+            self.drop_select();
+        } else {
+            self.locate_select(pane, &target);
         }
     }
 }

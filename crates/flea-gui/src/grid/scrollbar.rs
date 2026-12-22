@@ -1,30 +1,37 @@
 //! The shared viewport scroller drives Grid's own position without changing its cursor or selection.
 use super::{host::GridHost, Shown};
 use crate::{
-    input::{scroll::Bar, Frame},
+    input::{
+        scroll::{Bar, Grab},
+        Frame,
+    },
     state::Shell,
     window::pane::PaneHost,
 };
 use gpui::{Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Window};
 
-fn scroll_to(host: &mut PaneHost, frame: Frame, position: f32, now: std::time::Instant) {
+// The scroll the view took, which the held thumb follows on from.
+fn scroll_to(host: &mut PaneHost, frame: Frame, position: f32, now: std::time::Instant) -> f32 {
     let Some(grid) = host.grid.as_mut() else {
-        return;
+        return frame.scroll;
     };
     let shown = host
         .filter
         .shown
         .as_deref()
         .map_or(Shown::All(host.pane.held.total), Shown::Only);
+    host.nav.user_scrolled();
     grid.land();
     grid.view.scroll_by(
         shown,
         &GridHost::focus(&host.pane),
         position - grid.view.scroll,
     );
-    if grid.view.scroll != frame.scroll {
+    let scroll = grid.view.scroll;
+    if scroll != frame.scroll {
         host.input.moved(now);
     }
+    scroll
 }
 
 impl Shell {
@@ -62,18 +69,25 @@ impl Shell {
         }
         let bar = Bar::new(frame);
         let (_, y) = frame.local(event.position);
-        let start = if y < bar.offset || y > bar.offset + bar.handle {
-            (y - bar.handle / 2.).clamp(0., bar.travel)
-        } else {
-            bar.offset
-        };
         host.cancel_pending_input();
         host.input.halt();
         host.input.press = None;
-        let position = bar.position(frame, start);
-        if start == bar.offset || !host.hold_jump(position, None, true, &self.locale) {
-            host.input.grab = Some(y - start);
-            scroll_to(host, frame, position, cx.background_executor().now());
+        let scroll = host
+            .grid
+            .as_ref()
+            .map_or(frame.scroll, |grid| grid.view.drawn_scroll());
+        if let Some(grab) = bar.grab(y, Frame { scroll, ..frame }) {
+            if let Some(grid) = host.grid.as_mut() {
+                grid.land();
+            }
+            host.input.grab = Some(grab);
+        } else {
+            let start = (y - bar.handle / 2.).clamp(0., bar.travel);
+            let position = bar.position(frame, start);
+            if !host.hold_jump(position, None, true, &self.locale) {
+                let scroll = scroll_to(host, frame, position, cx.background_executor().now());
+                host.input.grab = Some(Grab::new(y, y - start, scroll));
+            }
         }
         self.hold_pointer(side, true, window, cx);
         self.focus_pane(side, cx);
@@ -118,14 +132,17 @@ impl Shell {
         };
         let was = host.input.in_lane;
         host.input.in_lane = hovered && frame.in_lane(event.position);
-        if let Some(grab) = host.input.grab {
+        if let Some(mut grab) = host.input.grab {
             let (_, y) = frame.local(event.position);
-            scroll_to(
-                host,
-                frame,
-                Bar::new(frame).position(frame, y - grab),
-                cx.background_executor().now(),
-            );
+            let scroll = host
+                .grid
+                .as_ref()
+                .map_or(frame.scroll, |grid| grid.view.scroll);
+            let to = grab.drag(Frame { scroll, ..frame }, y);
+            if to != scroll {
+                grab.stood(scroll_to(host, frame, to, cx.background_executor().now()));
+            }
+            host.input.grab = Some(grab);
         }
         if was != host.input.in_lane || host.input.grab.is_some() {
             self.arm_input_tick(side, window, cx);

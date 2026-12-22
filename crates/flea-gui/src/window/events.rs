@@ -295,6 +295,7 @@ impl Shell {
                     }
                     let now = host.pane.now();
                     host.nav.settle(&host.pane, now);
+                    self.land_line(side, window);
                     self.tab_landed(side, window, cx);
                     self.run_navigation(side, window, cx);
                     self.settle_size_order(side, window, cx);

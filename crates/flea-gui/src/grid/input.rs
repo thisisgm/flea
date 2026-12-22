@@ -334,7 +334,12 @@ impl Shell {
             return true;
         };
         host.nav.gate.navigating(host.pane.now());
-        if grid.touch_wheel(shown, &focus, event, clock) {
+        let before = grid.view.scroll;
+        let changed = grid.touch_wheel(shown, &focus, event, clock);
+        if grid.view.scroll != before {
+            host.nav.user_scrolled();
+        }
+        if changed {
             self.notify_pane_motion(self.focus_side, cx);
         }
         true
@@ -368,6 +373,7 @@ impl Shell {
                 .view
                 .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at)
             {
+                host.nav.user_scrolled();
                 self.notify_pane_motion(self.focus_side, cx);
             }
         }

@@ -219,6 +219,7 @@ impl Shell {
         input.last_pointer = Some(event.position);
         let moved = before != host.pane.scroll_y;
         if moved {
+            host.nav.user_scrolled();
             let cursor = host.pane.cursor;
             input.scrolled(host.pane.scroll_y, &mut host.pane.cursor);
             if cursor != host.pane.cursor {

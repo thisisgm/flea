@@ -1,5 +1,4 @@
 //! Native pointer delivery owns the gesture until release and never retargets it after a listing swap.
-use super::scroll::Bar;
 use crate::{
     state::Shell,
     window::{
@@ -72,11 +71,14 @@ impl Shell {
                 press.dragged = true;
             }
         }
-        if let Some(grab) = host.input.grab {
+        if let Some(grab) = &mut host.input.grab {
             let (_, y) = frame.local(event.position);
-            host.pane
-                .scroll_to(Bar::new(frame).position(frame, y - grab));
-            if host.pane.scroll_y != frame.scroll {
+            let before = host.pane.scroll_y;
+            frame.scroll = before;
+            host.pane.scroll_to(grab.drag(frame, y));
+            grab.stood(host.pane.scroll_y);
+            if host.pane.scroll_y != before {
+                host.nav.user_scrolled();
                 host.input
                     .scrolled(host.pane.scroll_y, &mut host.pane.cursor);
                 host.input.moved(cx.background_executor().now());

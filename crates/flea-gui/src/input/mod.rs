@@ -104,7 +104,7 @@ pub struct PaneInput {
     pub frame: Option<Frame>,
     pub drawn: Option<element::Painted>,
     pub band: Option<Band>,
-    pub grab: Option<f32>,
+    pub grab: Option<scroll::Grab>,
     pub(crate) press: Option<pointer::Press>,
     pub(crate) tap: Option<pointer::Tap>,
     pub last_pointer: Option<Point<Pixels>>,

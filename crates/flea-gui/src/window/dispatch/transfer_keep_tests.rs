@@ -11,6 +11,8 @@ use std::time::Duration;
 
 #[path = "reread_place_tests.rs"]
 mod reread_place;
+#[path = "return_line_tests.rs"]
+mod return_line;
 
 const DONE: &str = r#"{"t":"transferdone","id":7,"ok":1,"failed":0,"skipped":0,"cancelled":false}"#;
 const TOTAL: usize = 1000;
@@ -52,7 +54,11 @@ fn serve(
                     .pending_select
                     .clone()
                     .filter(|select| !select.is_empty())
-                    .or_else(|| host.nav.anchor.as_ref().and_then(Anchor::target));
+                    .or_else(|| host.nav.anchor.as_ref().and_then(Anchor::target))
+                    .or_else(|| {
+                        let entry = &host.nav.restore.as_ref()?.entry;
+                        Some(format!("{path}/{}", entry.name))
+                    });
                 let at = select.and_then(|select| {
                     all.iter()
                         .position(|row| format!("{path}/{}", row.name) == select)
@@ -87,7 +93,23 @@ fn serve(
             })
         });
         let located = shell.read_with(cx, |shell, _| {
-            let anchor = shell.panes[side].as_ref().unwrap().nav.anchor.as_ref()?;
+            let nav = &shell.panes[side].as_ref().unwrap().nav;
+            // A Back whose first window lacks its row asks where it is, -1 for a row that left.
+            if let Some(restore) = nav.restore.as_ref().filter(|restore| !restore.fetched)
+                && let Some(asked) = restore.locate.clone()
+            {
+                let at = all.iter().position(|row| row.name == restore.entry.name);
+                return Some(Located {
+                    directory: path.into(),
+                    path: asked,
+                    index: at.map_or(-1, |at| at as i64),
+                    id: None,
+                    transfer: 0,
+                    ok: true,
+                    matches: Vec::new(),
+                });
+            }
+            let anchor = nav.anchor.as_ref()?;
             let id = anchor.locate.filter(|_| !anchor.locate_done)?;
             let matches = anchor.marks.iter().filter_map(|mark| {
                 let name = mark.name.as_ref()?;

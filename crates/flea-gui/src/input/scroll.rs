@@ -37,6 +37,43 @@ impl Bar {
             0.
         }
     }
+    /// Where a press on the painted thumb holds the `live` one, none on the empty track; it asks for no scroll.
+    pub fn grab(self, y: f32, live: Frame) -> Option<Grab> {
+        (self.offset..=self.offset + self.handle)
+            .contains(&y)
+            .then(|| Grab::new(y, y - Self::new(live).offset, live.scroll))
+    }
+}
+
+/// A held thumb: the pointer's last y, how far below the thumb's top it holds, and the scroll that was true at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grab {
+    y: f32,
+    hold: f32,
+    scroll: f32,
+}
+impl Grab {
+    pub fn new(y: f32, hold: f32, scroll: f32) -> Self {
+        Self { y, hold, scroll }
+    }
+    /// Where the pointer puts the `live` view: exactly where it stands until y changes, as the mapping back rounds.
+    pub fn drag(&mut self, live: Frame, y: f32) -> f32 {
+        let bar = Bar::new(live);
+        // A landing moved the thumb under the pointer, so the drag goes on from where the thumb is now.
+        if live.scroll != self.scroll {
+            self.hold = self.y - bar.offset;
+            self.scroll = live.scroll;
+        }
+        if y == self.y {
+            return live.scroll;
+        }
+        self.y = y;
+        bar.position(live, y - self.hold)
+    }
+    /// The scroll the view took from the drag, so only another writer's scroll counts as a landing.
+    pub fn stood(&mut self, scroll: f32) {
+        self.scroll = scroll;
+    }
 }
 
 pub fn reveal(frame: Frame, cursor: usize, context: usize) -> f32 {

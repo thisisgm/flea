@@ -4,8 +4,7 @@ use crate::pane::{swap::Options, Pane};
 
 impl Navigator {
     pub fn fresh(&mut self, pane: &mut Pane) -> Result<bool, Refusal> {
-        self.pending_select = None;
-        self.select_locate = None;
+        self.drop_select();
         self.discard_anchor();
         let path = pane.path().to_owned();
         if let Some(pending) = pane

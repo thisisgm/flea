@@ -3,7 +3,7 @@ use super::FocusSnapshot;
 use crate::{
     pane::{Held, Pane},
     state::Shell,
-    window::startup::View,
+    window::{pane::PaneHost, startup::View},
 };
 use gpui::{Context, Window};
 use std::rc::Rc;
@@ -69,8 +69,16 @@ fn covers(pane: &Pane, (first, last): (usize, usize), shown: Option<&[usize]>) -
     }
 }
 
+impl PaneHost {
+    /// The view a deferred switch lands in once its rows are held.
+    pub(crate) fn staged_view(&self) -> Option<View> {
+        let staged = self.grid.as_ref()?.next_view.as_ref()?;
+        Some(staged.next)
+    }
+}
+
 impl Shell {
-    fn grid_destination_heights(&self, next: View, window: &Window) -> (f32, f32) {
+    pub(crate) fn grid_destination_heights(&self, next: View, window: &Window) -> (f32, f32) {
         if let Some(size) = self.seam.viewport() {
             let height = f32::from(size.height);
             return (height, height);
