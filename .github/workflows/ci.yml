@@ -192,7 +192,7 @@ jobs:
           cache-generation: clippy-v1
           cache-key-suffix: clippy
           raise-dirty-page-limits: "false"
-          save-on-pull-request: "true"
+          save-on-pull-request: "false"
 
       - name: Install native build dependencies
         run: packaging/flea-release-build install-deps
@@ -234,7 +234,7 @@ jobs:
           cache-generation: build-v1
           cache-key-suffix: build-${{ matrix.arch }}
           raise-dirty-page-limits: "false"
-          save-on-pull-request: "true"
+          save-on-pull-request: "false"
 
       - name: Install native build and test dependencies
         run: packaging/flea-release-build install-deps
