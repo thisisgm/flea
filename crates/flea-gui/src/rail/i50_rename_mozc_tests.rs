@@ -16,8 +16,13 @@ fn i50_mozc_rename_conversion_caret_and_candidates(cx: &mut TestAppContext) {
         });
         let opened = cx.update(|w, _| marks(w, frame));
         assert_eq!(
-            (opened.washes.len(), opened.carets.len(), opened.focus_edges),
-            (1, 0, 1),
+            (
+                opened.washes.len(),
+                opened.carets.len(),
+                opened.focus_outlines,
+                opened.focus_edges
+            ),
+            (1, 0, 1, 0),
             "{view:?}/{side}: the opened stem is a real selection: {opened:?}"
         );
         for (text, cursor) in CONVERSION {

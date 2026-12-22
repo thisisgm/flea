@@ -128,10 +128,8 @@ fn columns_opens_its_page_and_back_returns_to_view() {
     }
     press(&mut panel, &["enter"]);
     assert_eq!((panel.section, panel.title().as_str()), ("columns", "View"));
-    while panel.rows[panel.cursor].id != "backView" {
-        press(&mut panel, &["j"]);
-    }
-    press(&mut panel, &["enter"]);
+    assert!(panel.rows.iter().all(|row| row.id != "backView"));
+    press(&mut panel, &["escape"]);
     assert_eq!(panel.section, "view");
 }
 

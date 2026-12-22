@@ -162,6 +162,7 @@ fn extract_enter_on_focused_cancel_closes_without_sending() {
     card.open("/s/one.7z", "/s/one", "", &i18n);
     card.take_secret_for_test("s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     let effects = card.key(&i18n, Key::Enter);
     assert_eq!(
         effects,
@@ -178,6 +179,7 @@ fn extract_space_on_focused_cancel_closes_without_sending() {
     card.open("/s/one.7z", "/s/one", "", &i18n);
     card.take_secret_for_test("s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     let effects = card.key(&i18n, Key::Space);
     assert_eq!(
         effects,
@@ -193,6 +195,7 @@ fn extract_space_on_focused_extract_commits() {
     let mut card = Extract::closed();
     card.open("/s/one.7z", "/s/one", "", &i18n);
     card.take_secret_for_test("s3cret");
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     let effects = card.key(&i18n, Key::Space);
@@ -291,4 +294,29 @@ fn extract_state_names_no_secret() {
         !dump.contains("S3cr3t-canary"),
         "nothing holds the secret after close"
     );
+}
+
+#[test]
+fn extract_eye_is_a_keyboard_stop_and_tab_and_escape_remask() {
+    let i18n = english();
+    let mut card = Extract::closed();
+    card.open("/fixture/locked.7z", "/fixture/open", "", &i18n);
+    card.take_secret_for_test("fixture");
+    card.key(&i18n, Key::Tab);
+    assert!(card.key(&i18n, Key::Enter).is_empty());
+    card.key(&i18n, Key::Space);
+    assert!(card.eye_held());
+    card.eye_release();
+    assert!(!card.eye_held());
+    card.key(&i18n, Key::Space);
+    card.key(&i18n, Key::Tab);
+    assert!(!card.eye_held());
+    card.key(&i18n, Key::Backtab);
+    card.key(&i18n, Key::Space);
+    assert!(card.eye_held());
+    assert!(matches!(
+        card.key(&i18n, Key::Escape).as_slice(),
+        [Effect::Close]
+    ));
+    assert!(!card.opened() && !card.eye_held());
 }

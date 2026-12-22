@@ -118,7 +118,7 @@ pub fn bar(
     let mut row = div()
         .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(state.scale.bar))
+        .h(px(super::look::bar_height(state.scale)))
         .flex_none()
         .flex()
         .items_center()
@@ -167,7 +167,7 @@ pub fn refusal_bar(
     div()
         .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(state.scale.bar))
+        .h(px(super::look::bar_height(state.scale)))
         .flex_none()
         .flex()
         .items_center()
@@ -248,18 +248,16 @@ pub(super) fn focus_slot(
         _ => format!("pv1-disabled-{}", glyph.svg().0),
     };
     let selector = id.clone();
-    let pressed = hit.is_some() && state.pressed == hit;
-    let size = if pressed {
-        (state.scale.of(look::CHROME_MARK) * look::PRESS_SCALE).round()
-    } else {
-        state.scale.of(look::CHROME_MARK)
-    };
+    let size = state.scale.of(look::CHROME_MARK);
     let mut slot = div()
         .id(SharedString::from(id))
         .debug_selector(move || selector.clone())
         .relative()
-        .w(state.scale.px(look::SLOT_W))
-        .h(px(state.scale.bar - 1.))
+        .w(state
+            .scale
+            .px(look::SLOT_W)
+            .max(px(crate::controls::HIT_MIN)))
+        .h(px(super::look::bar_height(state.scale) - 1.))
         .flex_none()
         .flex()
         .items_center()
@@ -273,18 +271,23 @@ pub(super) fn focus_slot(
     }
     match hit {
         Some(hit) => {
-            slot = focus_button(slot, look, focused);
+            slot = focus_button(slot, look, focused).when(state.pressed == Some(hit), |slot| {
+                let button = flea::ui_logic_file_ops::card::ButtonState {
+                    focused,
+                    hovered: true,
+                    pressed: true,
+                    ..Default::default()
+                };
+                let paint = crate::controls::button_paint(look.controls, button);
+                slot.bg(paint.ground)
+            });
             slot = slot
                 .child(mark(glyph, size, look.foreground))
                 .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
                 .on_click(cx.listener(click(hit)));
         }
         None => {
-            slot = slot.child(div().opacity(look::DISABLED).child(mark(
-                glyph,
-                size,
-                look.muted_frame,
-            )));
+            slot = slot.child(mark(glyph, size, look.controls.disabled_ink));
         }
     }
     if hit == Some(Hit::Close) {
@@ -299,14 +302,15 @@ pub(super) fn focus_button(
     look: &Look,
     focused: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    crate::controls::toolbar(button, look.controls).when(focused, |button| {
+    if focused && look.window_active {
         let state = flea::ui_logic_file_ops::card::ButtonState {
             focused,
             ..Default::default()
         };
-        let paint = crate::controls::button_paint(look.controls, state);
-        crate::controls::button_fill(button, f32::from(look.control_corner), state, &paint)
-    })
+        crate::controls::dialog_button(button, look.controls, f32::from(look.control_corner), state)
+    } else {
+        crate::controls::toolbar(button, look.controls)
+    }
 }
 
 /// Copy Patch: a bare caption word in the foreground, as the bar's marks are bare (CHANGES compare).

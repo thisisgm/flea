@@ -320,6 +320,8 @@
   "device.ejecting": "%1 wird ausgeworfen. Entferne das Laufwerk noch nicht.",
   "device.no_folder": "%1 wurde eingebunden, aber Flea konnte den zugehörigen Ordner nicht finden.",
   "device.eject_unfinished": "%1 wurde nicht vollständig ausgeworfen und ist noch eingebunden.",
+  "device.state.mounted": "Eingehängt",
+  "device.state.unmounted": "Ausgehängt",
   "device.mount_failed": "%1 konnte nicht eingebunden werden.",
   "device.damaged": "%1 konnte nicht eingebunden werden: Das Dateisystem ist beschädigt oder wird nicht unterstützt.",
   "device.unmount_failed": "%1 konnte nicht ausgehängt werden.",
@@ -1419,6 +1421,7 @@
   "card.esc": "esc",
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "Löschen",
+  "card.show_password": "Passwort anzeigen",
   "card.close": "Schließen",
   "delete.title": {
     "one": "%1 Element endgültig löschen?",

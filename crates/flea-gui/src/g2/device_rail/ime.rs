@@ -89,7 +89,10 @@ impl UnlockView {
             return false;
         };
         let stroke = &event.keystroke;
-        if stroke.is_ime_in_progress() {
+        let key = stroke.key.as_str();
+        if stroke.is_ime_in_progress()
+            && !matches!(key, "enter" | "return" | "kp_enter" | "tab" | "backtab")
+        {
             return true;
         }
         if !self.drawn.borrow().line.accepts(&card.field.entry)
@@ -102,8 +105,7 @@ impl UnlockView {
             return true;
         }
         let field = &mut card.field;
-        let key = event.keystroke.key.as_str();
-        let held = event.keystroke.modifiers;
+        let held = stroke.modifiers;
         let command = held.control || held.platform;
         let mut handled = true;
         if !field.entry.ime_key(key) {

@@ -80,11 +80,9 @@ impl Shell {
         self.chrome_move.moved = true;
         if let Some(view) = self.chrome.view.clone() {
             let frame = view.read(cx).frame.clone();
-            let now = cx.background_executor().now();
-            let reduced = cx.reduce_motion();
             for control in &mut frame.borrow_mut().controls {
                 if control.pointer_down {
-                    control.set_pressed(false, now, reduced);
+                    control.set_pressed(false);
                 }
             }
             view.update(cx, |_, cx| cx.notify());

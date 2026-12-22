@@ -1,6 +1,6 @@
 //! The Display size scale keeps the effective stop distinct even in Follow mode.
 use super::*;
-use crate::controls::{Colors, SegmentedTrack};
+use crate::controls::SegmentedTrack;
 
 fn stop_label(size: u32) -> SharedString {
     match size {
@@ -13,16 +13,6 @@ fn stop_label(size: u32) -> SharedString {
         20 => SharedString::new_static("20"),
         _ => size.to_string().into(),
     }
-}
-
-fn ruler_colors(mut colors: Colors, adjustable: bool) -> Colors {
-    if !adjustable {
-        use crate::palette::{color, on_ground, role};
-        let well = color(colors.well);
-        let quiet = role(well.mix(color(colors.idle), 0.82));
-        colors.idle = on_ground(quiet, well, 4.6);
-    }
-    colors
 }
 
 impl Rows<'_> {
@@ -38,8 +28,9 @@ impl Rows<'_> {
         let generation = self.view.panel.generation;
         let enabled = row.on && row.available && !row.inert;
         let track = SegmentedTrack {
-            colors: ruler_colors(self.ink.controls, enabled),
+            colors: self.ink.controls,
             corner: self.corner(),
+            metrics: self.s().segments(),
         };
         base.flex()
             .items_center()
@@ -49,26 +40,40 @@ impl Rows<'_> {
             .child(
                 track
                     .well()
+                    .relative()
+                    .top(px(-self.s().ruler_lift()))
                     .flex_1()
                     .children(row.stops.iter().enumerate().map(|(stop, size)| {
                         let marked = stop == row.index;
-                        let option = div().id(("settings-stop", stop));
+                        let option = self
+                            .view
+                            .probe
+                            .masked(div(), &format!("ruler-hit:{size}"))
+                            .id(("settings-stop", stop));
+                        let size = *size;
                         track
-                            .option(option, marked && enabled, enabled)
-                            .h(px(self.s().segment_pill()))
-                            .py(px(0.))
-                            .flex_1()
-                            .min_w_0()
-                            .px(self.px(1.))
-                            .when(marked, |option| option.font_weight(FontWeight::BOLD))
-                            .child(
-                                div()
+                            .option(
+                                option,
+                                self.view
+                                    .probe
+                                    .masked(div().relative(), &format!("ruler-label:{size}"))
                                     .id(("settings-stop-label", stop))
-                                    .child(stop_label(*size)),
+                                    .child(SegmentedTrack::label(stop_label(size), marked)),
+                                marked,
+                                enabled,
+                                crate::list::hover_wash::HoverWash::on(cx),
                             )
+                            .flex_1()
                             .when_some(index.filter(|_| enabled), |option, index| {
-                                option.on_click(cx.listener(move |view, _, _, cx| {
+                                option.on_click(cx.listener(move |view, event, _, cx| {
                                     cx.stop_propagation();
+                                    if matches!(event, gpui::ClickEvent::Mouse(_))
+                                        && !view
+                                            .probe
+                                            .has_pointer_room(&format!("ruler-hit:{size}"))
+                                    {
+                                        return;
+                                    }
                                     view.press_ruler_stop(generation, index, hit, stop, cx);
                                 }))
                             })
@@ -138,38 +143,4 @@ fn ruler_stops_require_a_live_session_and_the_current_row(cx: &mut gpui::TestApp
         view.press_ruler_stop(after, index, None, 1, cx);
         assert_eq!(view.panel.document(), &updated);
     });
-}
-
-#[cfg(test)]
-#[test]
-fn all_size_labels_clear_the_text_floor_on_resting_hovered_and_focused_rows() {
-    use crate::palette::{color, Theme, NAME_CONTRAST};
-    use flea::theme::ratio;
-
-    for (surface, foreground, muted, accent) in [
-        (0x13141c, 0xa9b1d6, 0x3e404e, 0x7aa2f7),
-        (0xe8eaee, 0x303246, 0x888b96, 0x476aba),
-    ] {
-        let surface = gpui::rgb(surface).into();
-        let foreground = gpui::rgb(foreground).into();
-        let theme = Theme {
-            background: surface,
-            surface,
-            foreground,
-            muted: gpui::rgb(muted).into(),
-            accent: gpui::rgb(accent).into(),
-            ..Theme::default()
-        };
-        for enabled in [false, true] {
-            let colors = ruler_colors(Colors::for_theme(theme, surface, foreground), enabled);
-            for (label, plate) in [(colors.idle, colors.well), (colors.pill_ink, colors.pill)] {
-                assert_eq!(color(plate).a, 1.);
-                assert!(ratio(color(label).quantized(), color(plate).quantized()) >= NAME_CONTRAST);
-            }
-            if enabled {
-                assert_eq!(color(colors.hover_fill).a, 1.);
-                assert!(ratio(color(colors.hover_ink), color(colors.hover_fill)) >= NAME_CONTRAST);
-            }
-        }
-    }
 }

@@ -30,9 +30,6 @@ pub(crate) fn assert_view_inks(
     }
 }
 
-/// ui/js/Buttons.js:21: a held chrome mark draws at 96 percent, written out so a neutered press constant goes red.
-const HELD_SCALE: f32 = 0.96;
-
 /// The toolbar control drawing `glyph`.
 fn control(glyph: &str) -> usize {
     GLYPHS
@@ -145,7 +142,7 @@ fn fixchrome_ey486_a_held_back_mark_draws_inset_to_ninety_six_percent(cx: &mut T
     let (rest, held, released, pressed) = held_back(cx, false);
     assert!(pressed, "Back reads as pressed while held");
     assert!(
-        (held - rest * HELD_SCALE).abs() < 0.01,
+        (held - rest).abs() < 0.01,
         "held Back draws {held} against rest {rest}"
     );
     assert!(
@@ -155,18 +152,15 @@ fn fixchrome_ey486_a_held_back_mark_draws_inset_to_ninety_six_percent(cx: &mut T
 }
 
 #[gpui::test]
-fn fixchrome_ey486_reduced_motion_holds_back_at_full_size(cx: &mut TestAppContext) {
+fn fixchrome_ey486_reduced_motion_keeps_the_back_mark_size(cx: &mut TestAppContext) {
     let (rest, held, _, pressed) = held_back(cx, true);
-    assert!(
-        pressed,
-        "the press registered, so only the scale is held back"
-    );
-    assert_eq!(held, rest);
+    assert!(pressed);
+    assert!((held - rest).abs() < 0.01);
 }
 
-/// EY-486: with unforced frames, the sprite paint_svg draws for a held Back shrinks in device pixels.
+/// EY-486: with unforced frames, the sprite paint_svg draws keeps its size during a press.
 #[gpui::test]
-fn fixchrome_ey486_a_held_back_sprite_draws_inset_in_device_pixels(cx: &mut TestAppContext) {
+fn fixchrome_ey486_a_held_back_sprite_keeps_its_device_pixel_bounds(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx);
     drawn(cx);
     let at = back_centre(&shell, cx);
@@ -208,7 +202,7 @@ fn fixchrome_ey486_a_held_back_sprite_draws_inset_in_device_pixels(cx: &mut Test
     }
     let (_, held) = back(cx);
     assert!(
-        (held - rest * HELD_SCALE).abs() < 0.01,
+        (held - rest).abs() < 0.01,
         "held Back draws {held} against rest {rest}"
     );
     let drawn = chrome.read_with(cx, |view, _| {
@@ -217,7 +211,7 @@ fn fixchrome_ey486_a_held_back_sprite_draws_inset_in_device_pixels(cx: &mut Test
             .expect("Back painted")
     });
     assert!(
-        (drawn - rest_drawn * HELD_SCALE).abs() < 0.01,
+        (drawn - rest_drawn).abs() < 0.01,
         "held Back fills {drawn} device px against {rest_drawn} at rest"
     );
 }

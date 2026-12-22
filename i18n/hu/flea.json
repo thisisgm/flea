@@ -320,6 +320,8 @@
   "device.ejecting": "%1 kiadása. Még ne húzd ki.",
   "device.no_folder": "%1 csatolva lett, de a Flea nem találta a mappáját.",
   "device.eject_unfinished": "%1 kiadása nem fejeződött be, és még csatolva van.",
+  "device.state.mounted": "Csatolva",
+  "device.state.unmounted": "Nincs csatolva",
   "device.mount_failed": "%1 csatolása sikertelen.",
   "device.damaged": "%1 csatolása sikertelen: a fájlrendszere sérült vagy nem támogatott.",
   "device.unmount_failed": "%1 leválasztása sikertelen.",
@@ -1419,6 +1421,7 @@
   "card.esc": "esc",
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "Törlés",
+  "card.show_password": "Jelszó megjelenítése",
   "card.close": "Bezárás",
   "delete.title": {
     "one": "Végleg törölsz %1 elemet?",

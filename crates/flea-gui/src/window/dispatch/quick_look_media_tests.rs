@@ -148,8 +148,12 @@ fn a_press_during_the_quick_look_hold_waits_for_frame_one(cx: &mut TestAppContex
     });
     feed(Event::Playing);
     draw(cx);
-    let picture = cx.debug_bounds("pv1-media").unwrap().center();
-    cx.simulate_click(picture, Modifiers::none());
+    assert!(cx.debug_bounds("pv1-media").is_none());
+    let pending = cx.update(|window, cx| {
+        let look = shell.read(cx).quick_look.as_ref().unwrap().view.read(cx);
+        look.card(window.viewport_size()).center()
+    });
+    cx.simulate_click(pending, Modifiers::none());
     draw(cx);
     assert!(
         toggles(&script).is_empty(),
@@ -159,6 +163,7 @@ fn a_press_during_the_quick_look_hold_waits_for_frame_one(cx: &mut TestAppContex
     script.frame();
     draw(cx);
     assert_eq!(read(&shell, cx, "previewState", &[]), "playing");
+    let picture = cx.debug_bounds("pv1-media").unwrap().center();
     cx.simulate_click(picture, Modifiers::none());
     assert_eq!(toggles(&script), [Command::Pause]);
     close(&shell, cx);

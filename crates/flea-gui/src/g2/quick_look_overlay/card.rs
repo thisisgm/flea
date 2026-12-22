@@ -38,12 +38,11 @@ impl Render for QuickLook {
             self.diff_widths = Default::default();
             self.scale = scale;
         }
-        let active = self.subject.is_some();
         let picture = self
             .subject
             .as_ref()
             .is_some_and(|s| s.body.picture_path().is_some());
-        // Decoding begins before the reveal clock, so the first raster gets the full fade and rise.
+        // Start raster work before making the card visible.
         if picture {
             let card = self.card(window.viewport_size());
             self.picture_raster(
@@ -54,32 +53,20 @@ impl Render for QuickLook {
             );
         }
         let ready = self.content_ready(cx);
-        if active && ready && !self.revealed && self.has_doc() {
+        if ready && !self.revealed && self.has_doc() {
             self.doc_changed(cx);
         }
         let waiting = self.waiting_due && self.waiting(cx);
         let holding = self.held.is_some() && !self.revealed && !waiting;
         let show_subject = self.kept_shown || self.revealed && ready;
         let motion = self.motion.sample(
-            active && (holding || show_subject || waiting),
+            holding || show_subject || waiting,
             window.frame_time(),
             cx.reduce_motion(),
         );
-        if motion.animating {
-            window.request_animation_frame();
-        }
-        if !active && !motion.visible {
-            self.finish_close(cx);
-            cx.notify();
-            return div().into_any_element();
-        }
-        if !active {
-            self.subject = self.closing.take();
-        }
         self.observe_frames(window, cx);
         let look = self.window_look(window, cx);
-        let mut card = self.card(window.viewport_size());
-        card.origin.y += px(motion.rise);
+        let card = self.card(window.viewport_size());
         match self.viewport(card, window) {
             Some(view) => self.scroll.fit(view),
             None => self.scroll.view = None,
@@ -90,37 +77,26 @@ impl Render for QuickLook {
         });
         // Unrevealed, the ground still takes every event but draws nothing, so the held listing shows through.
         let ground = look.scrim().opacity(motion.opacity);
-        let mut overlay = div().absolute().size_full().when(active, |overlay| {
-            overlay.child(
-                Shield::new(card, ground, on_pointer)
-                    .dragging(self.scroll.drag.is_some() || self.scroll.pan.is_some()),
-            )
-        });
+        let mut overlay = div().absolute().size_full().child(
+            Shield::new(card, ground, on_pointer)
+                .dragging(self.scroll.drag.is_some() || self.scroll.pan.is_some()),
+        );
         // A mounted view lays out unseen while held back, so it can ask for its first screen before the reveal.
-        if show_subject || self.has_doc() || !active {
-            let shown = if !active || show_subject && !waiting {
-                motion.opacity
-            } else {
-                0.
-            };
+        if show_subject || self.has_doc() {
             let surface = self.surface(card, None, &look, window, cx);
             overlay = overlay.child(
                 div()
                     .absolute()
                     .size_full()
-                    .opacity(shown)
-                    .when(waiting, |layer| layer.invisible())
+                    .when(!show_subject || waiting, |layer| layer.invisible())
                     .child(surface),
             );
         }
         if holding {
-            overlay = overlay.children(self.held_layer(motion, &look, window, cx));
+            overlay = overlay.children(self.held_layer(&look, window, cx));
         }
         if waiting {
             overlay = overlay.children(self.waiting_card(card, &look, cx));
-        }
-        if !active {
-            self.closing = self.subject.take();
         }
         let landed = self.observations.borrow().landed();
         if self.revealed && self.content_landed(cx) && !landed {
@@ -133,7 +109,7 @@ impl Render for QuickLook {
         let full = trace.is_some() && self.full_quality(cx);
         let frames = self.observation_frames.clone();
         let stamp = super::observed_frames::Stamp {
-            visible: active && motion.visible,
+            visible: motion.visible,
             ready: ready || self.kept_shown,
             holding,
             loading: waiting,
@@ -289,7 +265,7 @@ impl QuickLook {
                             .into_any_element()
                     });
                     let pane = pane(
-                        s.bar + s.of(look::PAD),
+                        look::bar_height(s) + s.of(look::PAD),
                         s.of(look::PAD),
                         s.of(look::TEXT_VIEW_BOTTOM),
                     )
@@ -317,7 +293,12 @@ impl QuickLook {
                         tail: None,
                     };
                     parts.push(bar::bar(mark_of, name, None, true, look, self, cx));
-                    (Glyph::Alert, look.error, look.foreground, s.bar)
+                    (
+                        Glyph::Alert,
+                        look.error,
+                        look.foreground,
+                        look::bar_height(s),
+                    )
                 } else {
                     (Glyph::Row(Mark::File), look.meta, look.meta, 0.)
                 };
@@ -346,7 +327,7 @@ impl QuickLook {
                         .content_w
                         .max(f64::from(f32::from(view.bounds.size.width)));
                     let lines = visible.map(|i| diff_row(i, &rows[i], s, look, (x, y), width));
-                    let pane = pane(s.bar - 1., 0., 0.)
+                    let pane = pane(look::bar_height(s) - 1., 0., 0.)
                         .children(lines)
                         .children(self.scroll.bars(look));
                     // File content keeps its own layout in a mirrored window.
@@ -369,7 +350,7 @@ impl QuickLook {
                     sentence,
                     look.meta,
                     None,
-                    s.bar,
+                    look::bar_height(s),
                 ),
             ],
         };

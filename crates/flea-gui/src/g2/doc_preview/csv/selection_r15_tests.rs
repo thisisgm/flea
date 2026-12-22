@@ -177,7 +177,12 @@ fn csv_copy_checks_disk_and_owns_the_changed_notice(app: &mut TestAppContext) {
         let (start, end) = table.read_with(cx, |view, _| endpoints(&view.selection));
         cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::none());
-        table.update(cx, |view, _| remove_middle_row(view));
+        table.update(cx, |view, _| {
+            // The copy crosses a missing record beyond the complete first screen.
+            view.feed.first_to = 2;
+            remove_middle_row(view);
+            assert!(view.first_screen());
+        });
         let on_disk = match reset {
             0 => format!("{ORIGINAL}appended\n"),
             1 => "Name\nfirst\ninserted\nOLD\nlast\n".to_owned(),

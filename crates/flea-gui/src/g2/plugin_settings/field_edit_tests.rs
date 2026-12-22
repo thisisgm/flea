@@ -13,7 +13,7 @@ const GREETER: &str = r#"{"schemaVersion":1,"id":"mtorvik.greeter","name":"Greet
 "schema":[{"key":"greeting","type":"string","label":"Greeting","placeholder":"Hello","defaultValue":"Hi"},
 {"key":"times","type":"integer","label":"Times","min":1,"max":3,"step":1,"defaultValue":3}]}"#;
 
-pub(super) fn greeter(enabled: bool) -> Plugin {
+pub(crate) fn greeter(enabled: bool) -> Plugin {
     let m = manifest::parse(GREETER, false).unwrap();
     let settings = schema::settings(&m.schema, None);
     Plugin {

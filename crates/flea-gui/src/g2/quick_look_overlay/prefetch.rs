@@ -46,7 +46,7 @@ impl QuickLook {
         let latest = self.prefetch_latest.clone();
         let keys = self.raster_cache.keys();
         let geometry = self.card_geometry(viewport, device);
-        let bar = f64::from(self.scale.bar);
+        let bar = f64::from(super::look::bar_height(self.scale));
         cx.spawn(async move |this, cx| {
             for path in paths {
                 let current_epoch = latest.clone();

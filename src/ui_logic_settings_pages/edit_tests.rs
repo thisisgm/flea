@@ -173,10 +173,7 @@ fn pages_and_host_rows_leave_the_patch_to_others() {
         Edit::Host("startFolder".into())
     );
     let (data, columns) = rows("columns", "{}");
-    assert_eq!(
-        activate("columns", find(&columns, "backView"), &data, 14),
-        Edit::Open("view")
-    );
+    assert!(columns.iter().all(|row| row.id != "backView"));
     assert_eq!(
         patch(activate(
             "columns",
@@ -220,9 +217,6 @@ fn language_controls_navigate_or_request_a_host_write() {
     );
     let english = Row::check("language:en", "settings.about.language", "", true);
     assert_eq!(activate("language", &english, &data, 14), Edit::None);
-
-    let back = Row::action("backAbout", "settings.section.about", "", Text::Empty);
-    assert_eq!(activate("language", &back, &data, 14), Edit::Open("about"));
 }
 
 #[test]
@@ -254,17 +248,17 @@ fn grouped_menu_writes_preserve_unrelated_ids_and_toggle_actions() {
 fn wrap_cursor_writes_both_leaves_for_pointer_and_keyboard() {
     let (data, view) = rows("view", r#"{"wrapAtEnds":true,"gridWrapRows":false}"#);
     let row = find(&view, "wrapCursor");
-    assert_eq!(say(&row.value), "Custom");
+    assert_eq!(say(&row.value), "Wrap at list ends");
     assert_eq!(
         patch(activate("view", row, &data, 14)),
-        r#"{"wrapAtEnds":false,"gridWrapRows":false}"#
-    );
-    assert_eq!(
-        patch(pick(row, &data, 14, 1)),
         r#"{"wrapAtEnds":false,"gridWrapRows":true}"#
     );
     assert_eq!(
-        patch(pick(row, &data, 14, 2)),
+        patch(pick(row, &data, 14, 1)),
+        r#"{"wrapAtEnds":true,"gridWrapRows":false}"#
+    );
+    assert_eq!(
+        patch(pick(row, &data, 14, 3)),
         r#"{"wrapAtEnds":true,"gridWrapRows":true}"#
     );
 }
@@ -313,4 +307,55 @@ fn chosen_folder_writes_the_folder_mode_and_its_path_together() {
         patch(Edit::Patch(start_folder("/home/gm/Work"))),
         r#"{"startIn":"folder","startFolder":"/home/gm/Work"}"#
     );
+}
+
+#[test]
+fn external_thumbnails_round_trips_every_stored_combination() {
+    for mask in 0..8 {
+        let (data, preview) = rows(
+            "preview",
+            &format!(
+                r#"{{"preview":{{"thumbUsb":{},"thumbNetwork":{},"thumbPhone":{}}}}}"#,
+                mask & 1 != 0,
+                mask & 2 != 0,
+                mask & 4 != 0,
+            ),
+        );
+        let row = find(&preview, "preview.externalThumbnails");
+        assert_eq!(row.selected, mask.to_string());
+        assert_ne!(say(&row.value), "Custom");
+        assert_eq!(pick(row, &data, 14, mask), Edit::Patch(data));
+    }
+}
+
+#[test]
+fn hidden_files_reselect_round_trips_every_stored_mask() {
+    for mask in 0..4 {
+        let data = crate::jsondoc::parse(&format!(
+            r#"{{"hidden":{},"hiddenLast":{}}}"#,
+            mask & 1 != 0,
+            mask & 2 != 0
+        ))
+        .unwrap();
+        let row = super::super::combined::row(&data, "hiddenFiles", "keys.toggleHidden", "");
+        let expected = if mask == 2 {
+            "0".to_owned()
+        } else {
+            mask.to_string()
+        };
+        assert_eq!(row.selected, expected);
+        let current = row
+            .values
+            .iter()
+            .position(|value| value == &row.selected)
+            .unwrap();
+        match super::pick(&row, &data, 14, current) {
+            super::Edit::None => assert_eq!(mask, 2),
+            super::Edit::Patch(patch) => {
+                assert_ne!(mask, 2);
+                assert_eq!(patch, data);
+            }
+            _ => panic!("expected a no-op or the same stored leaves"),
+        }
+    }
 }

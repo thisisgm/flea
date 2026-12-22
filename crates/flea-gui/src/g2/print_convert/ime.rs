@@ -42,6 +42,11 @@ impl EntityInputHandler for OutputView {
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.ime_field(window, cx) {
+            if self.editor.entry.marked.is_some()
+                && self.model.focus == Some(super::model::Focus::Name)
+            {
+                self.model.opening_focus = false;
+            }
             self.editor.entry.ime_unmark();
             cx.notify();
         }

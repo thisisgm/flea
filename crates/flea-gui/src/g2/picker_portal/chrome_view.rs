@@ -58,7 +58,11 @@ impl Render for ChromeView {
                 _ => None,
             };
             let enabled = owner.toolbar_enabled(index);
-            let ink = palette.mark(enabled && selected.unwrap_or(true));
+            let ink = if enabled {
+                palette.mark(selected.unwrap_or(true))
+            } else {
+                palette.controls.disabled_ink
+            };
             let label = crate::path::chrome::action_label(&owner.locale.catalog, action);
             let slot = owner
                 .chrome
@@ -75,10 +79,11 @@ impl Render for ChromeView {
             let mut control = crate::accessibility::button(slot, label, selected, enabled);
             let mark = crate::path::mark::mark(glyph, ink, frame.clone(), index);
             if !enabled {
-                controls.push(control.opacity(crate::list::CUT_DIM).child(mark));
+                controls.push(control.child(mark));
                 continue;
             }
-            let focused = focus.is_some_and(|focus| focus.is_focused(window));
+            let focused =
+                window.is_window_active() && focus.is_some_and(|focus| focus.is_focused(window));
             if let Some(focus) = focus {
                 control = control.track_focus(focus);
             }

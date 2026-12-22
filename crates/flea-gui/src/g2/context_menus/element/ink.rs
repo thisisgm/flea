@@ -14,6 +14,7 @@ pub struct MenuInk {
     pub label: Hsla,
     pub accent: Hsla,
     pub muted: Hsla,
+    pub disabled: Hsla,
     pub mark: Hsla,
     pub disclosure: Hsla,
     pub error: Hsla,
@@ -25,7 +26,10 @@ impl MenuInk {
         self.label.opacity(crate::controls::ROW_FOCUS)
     }
 
-    pub(super) fn row_inks(&self, line: &Line, lifted: bool, dim: f32) -> (Hsla, Hsla) {
+    pub(super) fn row_inks(&self, line: &Line, lifted: bool) -> (Hsla, Hsla) {
+        if line.disabled {
+            return (self.disabled, self.disabled);
+        }
         let red = matches!(line.ink, Ink::Errored | Ink::Danger);
         let foreground = if red && lifted {
             crate::palette::on_ground(
@@ -39,14 +43,9 @@ impl MenuInk {
             self.error
         } else {
             self.label
-        }
-        .opacity(dim);
-        let label = if line.busy { self.muted } else { foreground };
-        let mark = if red || lifted {
-            foreground
-        } else {
-            self.mark.opacity(dim)
         };
+        let label = if line.busy { self.muted } else { foreground };
+        let mark = if red || lifted { foreground } else { self.mark };
         (label, mark)
     }
 
@@ -64,6 +63,11 @@ impl MenuInk {
             label: palette.foreground,
             accent: palette.controls.focus,
             muted: palette.muted,
+            disabled: crate::palette::on_ground(
+                palette.controls.disabled_ink,
+                crate::palette::color(surface),
+                3.55,
+            ),
             mark: crate::palette::row_control(surface, palette.foreground, frames.ink),
             disclosure: crate::palette::row_control(
                 surface,

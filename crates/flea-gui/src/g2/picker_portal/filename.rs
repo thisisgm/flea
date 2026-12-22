@@ -14,7 +14,6 @@ use gpui::{
 use std::cell::RefCell;
 
 const GAP: f32 = 9.;
-const HEIGHT: f32 = 30.;
 pub(super) const WIDTH: f32 = 300.;
 const INSET: f32 = 9.;
 const LABEL_LINE: f32 = 16.;
@@ -263,8 +262,8 @@ impl Render for Filename {
             .copied()
             .unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
-        let focused = self.focus.is_focused(window);
-        self.focused = focused;
+        self.focused = self.focus.is_focused(window);
+        let focused = self.focused && window.is_window_active();
         self.probe.clear();
         let face = cx
             .try_global::<crate::list::Typeface>()
@@ -295,10 +294,10 @@ impl Render for Filename {
             })
             .w(width)
             .flex_shrink_1()
-            .min_w_0()
+            .min_w(px(crate::controls::HIT_MIN))
             .flex()
             .items_center()
-            .h(size.px(HEIGHT))
+            .h(size.button_height())
             .px(size.px(INSET) + px(1.))
             .overflow_hidden()
             .whitespace_nowrap()

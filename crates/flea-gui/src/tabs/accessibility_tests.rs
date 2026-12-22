@@ -55,7 +55,10 @@ fn pb_tabs_control_boxes_follow_the_painted_slots_and_device_scale() {
         .map(|index| frame.control_bounds(strip, index).unwrap())
         .map(|bounds| (f32::from(bounds.left()), f32::from(bounds.size.width)))
         .collect();
-    assert_eq!(boxes, [(124., 100.), (24., 100.), (224., bar::HIT_MIN)]);
+    assert_eq!(
+        boxes,
+        [(124., 100.), (24., 100.), (224., crate::controls::HIT_MIN)]
+    );
     assert!(frame.control_bounds(strip, 3).is_none());
     let one = Bounds::new(point(px(14.), px(27.)), size(px(100.), px(27.)));
     for (scale, expected) in [(1., [14., 27., 114., 54.]), (2., [28., 54., 228., 108.])] {
@@ -172,7 +175,7 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
             let add = frame.control_bounds(strip, frame.labels.len()).unwrap();
             assert_eq!(strip.size.height, px(height));
             assert_eq!(tab.bottom(), strip.bottom());
-            assert_eq!(add.size, size(px(bar::HIT_MIN), px(height)));
+            assert_eq!(add.size, size(px(crate::controls::HIT_MIN), px(height)));
             let center = strip.top() + strip.size.height / 2.;
             let at = |x| shell.tab_hit(point(x, center));
             assert_eq!(

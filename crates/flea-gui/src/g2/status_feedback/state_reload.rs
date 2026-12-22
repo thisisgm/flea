@@ -1,21 +1,18 @@
 //! The waiting pane's plain framed Reload, using the existing DialogButton recipe.
 use super::state::StateMessage;
-use crate::g2::file_ops::glyph::Chrome;
 use flea::ui_logic_file_ops::card;
 use gpui::{
     div, prelude::*, px, Context, Div, EventEmitter, FocusHandle, MouseButton, SharedString,
     Stateful, Window,
 };
-use std::time::Instant;
 
 // The board's sizes at its 14px body text, scaled with the live body size.
 const BOARD_BODY: f32 = 14.;
-const LABEL_INSET: f32 = 10.;
 const ABOVE_FRAME: f32 = 9.;
 
 /// The framed control's width for a label of `label` px at `body` px text.
 pub(super) fn width(label: f32, body: f32) -> f32 {
-    label + 2. * LABEL_INSET * body / BOARD_BODY
+    label + 2. * crate::controls::button_pad(body / BOARD_BODY)
 }
 
 pub struct Reload;
@@ -25,21 +22,16 @@ pub(super) struct Button {
     pub focus: FocusHandle,
     hovered: bool,
     pressed: bool,
-    motion: Option<(bool, Instant)>,
 }
 
 impl Button {
     pub(super) fn reset(&mut self) {
         self.hovered = false;
         self.pressed = false;
-        self.motion = None;
     }
 
-    fn press(&mut self, pressed: bool, now: Instant) {
-        if self.pressed != pressed {
-            self.pressed = pressed;
-            self.motion = Some((pressed, now));
-        }
+    fn press(&mut self, pressed: bool) {
+        self.pressed = pressed;
     }
 }
 
@@ -60,7 +52,6 @@ impl StateMessage {
             focus: cx.focus_handle(),
             hovered: false,
             pressed: false,
-            motion: None,
         })
     }
 
@@ -75,7 +66,6 @@ impl StateMessage {
         let focus = button.focus.clone();
         let pressed = button.pressed && button.hovered;
         let hovered = button.hovered;
-        let motion = button.motion;
         let body = f32::from(self.typeface.body);
         let scale = body / BOARD_BODY;
         let width = width(
@@ -88,22 +78,14 @@ impl StateMessage {
             ),
             body,
         );
-        let height = card::BUTTON_HEIGHT * scale;
+        let height = crate::controls::button_height(body);
         let state = card::ButtonState {
-            focused: focus.is_focused(window),
+            focused: window.is_window_active() && focus.is_focused(window),
             hovered,
             pressed,
             ..Default::default()
         };
         let paint = crate::controls::button_paint(colors, state);
-        let frame = Chrome {
-            frame: colors.bezel,
-            frame_width: card::BORDER,
-            radius: self.corner,
-            motion,
-            wash: Some(paint.ground),
-            overlay: None,
-        };
         div()
             .id("fb1-reload")
             .debug_selector(|| "fb1-reload".into())
@@ -113,14 +95,18 @@ impl StateMessage {
             .mt(px(ABOVE_FRAME * scale))
             .w(px(width))
             .h(px(height))
-            .px(px(LABEL_INSET * scale))
+            .px(px(crate::controls::button_pad(scale)))
             .flex()
             .items_center()
             .font_family(self.typeface.font.family.clone())
             .text_size(self.typeface.body)
             .text_color(paint.label)
-            .child(frame)
-            .when_some(paint.edge, |d, ink| d.child(crate::controls::edge(ink)))
+            .rounded(px(crate::controls::control_radius(
+                self.corner,
+                crate::controls::Radius::Standard,
+            )))
+            .bg(paint.ground)
+            .children(crate::controls::button_frame(&paint, self.corner))
             .child(super::caption::Tracked {
                 text: label,
                 font: self.typeface.font.clone(),
@@ -134,7 +120,7 @@ impl StateMessage {
                 if let Some(button) = &mut view.reload {
                     button.hovered = *hovered;
                     if !hovered {
-                        button.press(false, cx.background_executor().now());
+                        button.press(false);
                     }
                     cx.notify();
                 }
@@ -144,7 +130,7 @@ impl StateMessage {
                 cx.listener(|view, _, window, cx| {
                     let button = view.reload_state(cx);
                     window.focus(&button.focus, cx);
-                    button.press(true, cx.background_executor().now());
+                    button.press(true);
                     cx.stop_propagation();
                     cx.notify();
                 }),
@@ -153,7 +139,7 @@ impl StateMessage {
                 MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
                     if let Some(button) = &mut view.reload {
-                        button.press(false, cx.background_executor().now());
+                        button.press(false);
                     }
                     cx.notify();
                 }),

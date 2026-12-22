@@ -201,3 +201,131 @@ fn recent_lists_the_history_paths_under_the_base_and_opens_a_folder_row(cx: &mut
         "a Recent folder row opens its own path"
     );
 }
+
+#[gpui::test]
+fn picker_drive_squares_share_the_sidebar_inks_and_solid_fill(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f, "/d");
+    f.update(|picker, cx| {
+        picker.rail.entries = vec![
+            drive("mounted", Kind::Volume, true),
+            drive("unmounted", Kind::Volume, false),
+        ];
+        picker.rail.labels = vec!["mounted".into(), "unmounted".into()];
+        cx.notify();
+    });
+    f.cx.run_until_parked();
+    let dots = [
+        f.cx.debug_bounds("picker-rail-dot-0").unwrap(),
+        f.cx.debug_bounds("picker-rail-dot-1").unwrap(),
+    ];
+    let (quads, scale, inks) = f.cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        (
+            window.painted_quads(),
+            window.scale_factor(),
+            crate::palette::mount_inks(&theme),
+        )
+    });
+    for (dot, ink) in dots.into_iter().zip(inks) {
+        let square = quads
+            .iter()
+            .find(|quad| {
+                (quad.bounds.origin.x.0 - f32::from(dot.origin.x) * scale).abs() < 0.5
+                    && (quad.bounds.origin.y.0 - f32::from(dot.origin.y) * scale).abs() < 0.5
+                    && (quad.bounds.size.width.0 - f32::from(dot.size.width) * scale).abs() < 0.5
+            })
+            .expect("a painted mount square");
+        assert_eq!(square.background.as_solid(), Some(ink));
+        assert_eq!(square.border_widths.top.0, 0.);
+    }
+}
+
+#[gpui::test]
+fn picker_drive_squares_clear_three_to_one_on_the_keyboard_row(cx: &mut TestAppContext) {
+    use crate::palette::{color, Theme};
+
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f, "/d");
+    f.update(|picker, cx| {
+        picker.rail.entries = vec![
+            drive("mounted", Kind::Volume, true),
+            drive("unmounted", Kind::Volume, false),
+        ];
+        picker.rail.labels = vec!["mounted".into(), "unmounted".into()];
+        cx.notify();
+    });
+    let focus = f.read(|picker| picker.rail.focus.clone());
+    f.cx.update(|window, cx| window.focus(&focus, cx));
+    for index in 0..2 {
+        f.update(|picker, cx| {
+            picker.rail.cursor = index;
+            cx.notify();
+        });
+        f.cx.run_until_parked();
+        let [row, dot] = ["row", "dot"].map(|part| {
+            let id: &'static str = format!("picker-rail-{part}-{index}").leak();
+            f.cx.debug_bounds(id).unwrap()
+        });
+        let (quads, scale, theme) = f.cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+            (window.painted_quads(), window.scale_factor(), theme)
+        });
+        let painted = |bounds: gpui::Bounds<gpui::Pixels>| {
+            quads
+                .iter()
+                .filter(|quad| {
+                    (quad.bounds.origin.y.0 - f32::from(bounds.origin.y) * scale).abs() < 0.5
+                        && (quad.bounds.size.width.0 - f32::from(bounds.size.width) * scale).abs()
+                            < 0.5
+                })
+                .find_map(|quad| quad.background.as_solid())
+                .expect("a painted fill")
+        };
+        let wash = painted(row);
+        assert_eq!(wash, theme.accent.opacity(crate::controls::CURSOR));
+        let ground = color(wash).over(color(theme.background)).quantized();
+        let contrast = flea::theme::ratio(color(painted(dot)), ground);
+        assert!(contrast >= 3., "row {index}: {contrast}");
+    }
+}
+
+#[gpui::test]
+fn picker_drive_squares_keep_the_sidebar_size_on_every_desktop_base(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f, "/d");
+    f.update(|picker, cx| {
+        picker.rail.entries = vec![drive("usb", Kind::Volume, true)];
+        picker.rail.labels = vec!["usb".into()];
+        cx.notify();
+    });
+    // The desktop base is 12 without Omarchy, so the chooser's own lengths grow by 14/12 and 20/12.
+    for (mode, side) in [(12, 5.), (14, 6.), (20, 9.)] {
+        f.cx.update(|window, cx| {
+            let fonts = crate::presentation::Fonts::from_sources("", "", "DejaVu Sans Mono".into());
+            assert_eq!(fonts.base, 12);
+            let settings = jsondoc::parse(&format!(
+                r#"{{"display":{{"textSize":{{"mode":{mode}}}}}}}"#
+            ))
+            .unwrap();
+            let face = fonts.typeface(&settings);
+            assert_eq!(crate::g2::rail_places::rows::mount_side(&face), side);
+            cx.set_global(face);
+            cx.set_global(fonts);
+            window.refresh();
+        });
+        f.cx.run_until_parked();
+        f.cx.update(|window, cx| window.draw(cx).clear(cx));
+        let square = f.cx.debug_bounds("picker-rail-dot-0").unwrap();
+        assert_eq!(
+            square.size,
+            gpui::size(gpui::px(side), gpui::px(side)),
+            "body {mode}"
+        );
+    }
+}

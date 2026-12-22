@@ -50,8 +50,6 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Navigation",
             "Wrap cursor",
             "Off",
-            "Grid rows",
-            "All",
             "Escape goes up a folder",
             "with nothing to close",
             "[off]",

@@ -330,7 +330,7 @@ fn m9_integ_archive_effects_reach_origin() {
         "the card is drawn"
     );
     keys(&mut cx, handle, "p->p w->w");
-    keys(&mut cx, handle, "tab");
+    keys(&mut cx, handle, "tab tab");
     keys(&mut cx, handle, "p->p w->w");
     keys(&mut cx, handle, "enter");
     let sent = drain(&mut requests);

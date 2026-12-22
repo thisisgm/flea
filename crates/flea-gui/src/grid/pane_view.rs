@@ -16,6 +16,7 @@ pub(crate) struct PaneInputs<'a> {
     pub palette: &'a Palette,
     pub marked: bool,
     pub focused: bool,
+    pub focus_blocked: bool,
     pub states: Option<AnyView>,
     /// The row whose name the rename field covers, so its tile drops its own caption.
     pub renaming: Option<usize>,
@@ -32,7 +33,12 @@ impl PaneHost {
         let side = input.side;
         self.list.borrow_mut().park();
         let content = self
-            .render_grid(input.renaming, input.focused, input.drop)
+            .render_grid(
+                input.renaming,
+                input.focused,
+                input.focus_blocked,
+                input.drop,
+            )
             .with_icon_path(self.icon_base());
         let content = if window.is_a11y_active() {
             content.with_accessibility(

@@ -128,7 +128,7 @@ fn controls(laid: &Laid, model: &RowsModel, producer: &Producer) -> Vec<Control>
             let entry = producer.entry_at(row.index)?;
             Some(Control {
                 bounds: box_of(row.rect),
-                node: row_node(row, model, !entry.invalid_record()),
+                node: row_node(row, model, !entry.invalid_record(), &producer.catalog),
                 target: Target::Row {
                     index: row.index,
                     identity: entry.identity(),
@@ -160,9 +160,21 @@ fn add_control(laid: &Laid, model: &RowsModel) -> Option<Bounds<Pixels>> {
     (!model.cover.hides(box_of(add))).then(|| box_of(add_hit(add)))
 }
 
-fn row_node(row: &LaidRow, model: &RowsModel, enabled: bool) -> Node {
+fn row_node(row: &LaidRow, model: &RowsModel, enabled: bool, catalog: &flea::i18n::I18n) -> Node {
     let mut node = Node::new(Role::Button);
     node.set_label(row.label.as_str());
+    let mounted = row.mounted.or(match &row.mark {
+        RowMark::Square(flea::ui_logic_rail_places::rail::Square::On) => Some(true),
+        RowMark::Square(flea::ui_logic_rail_places::rail::Square::Off) => Some(false),
+        _ => None,
+    });
+    if let Some(mounted) = mounted {
+        node.set_description(catalog.tr(if mounted {
+            "device.state.mounted"
+        } else {
+            "device.state.unmounted"
+        }));
+    }
     let current = model.lit == Some(row.index);
     node.set_selected(current);
     if current {

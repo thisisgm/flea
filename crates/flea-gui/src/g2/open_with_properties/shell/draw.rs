@@ -9,6 +9,33 @@ use std::rc::Rc;
 /// Draws a card centred with no scrim, until op1's shell replaces it.
 pub struct StandIn;
 
+impl Card {
+    pub(crate) fn mask_keyboard_focus(&mut self, active: bool) {
+        if active {
+            return;
+        }
+        for button in &mut self.buttons {
+            button.focused = false;
+        }
+        for block in &mut self.body {
+            match block {
+                Block::Field(field) => field.focused = false,
+                Block::CheckLine { check, .. } => check.focused = false,
+                Block::Apps(rows, _) => {
+                    for row in rows {
+                        if let AppRow::App { cursor, .. } = row
+                            && *cursor == Cursor::Focused
+                        {
+                            *cursor = Cursor::Waiting;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 impl Draw<'_> {
     pub(super) fn wired(
         &self,
@@ -67,9 +94,10 @@ impl Draw<'_> {
         target: Stateful<Div>,
         check: Check,
         label: String,
+        bleed: bool,
     ) -> Stateful<Div> {
         let colors = self.t.controls;
-        let row = crate::controls::focus_row(target, colors, self.corner, check.focused);
+        let row = crate::controls::focus_row(target, colors, self.corner, check.focused && !bleed);
         let row = crate::controls::hover_row(row, colors, check.focused, true);
         let toggled = match check.value {
             Tri::On => gpui::accesskit::Toggled::True,
@@ -103,11 +131,16 @@ impl Draw<'_> {
         let base = self
             .text(BOARD_BODY)
             .id(("op3-button", at))
-            .h(self.px(BUTTON_HEIGHT))
-            .px(self.px(BUTTON_PAD))
+            .h(px(crate::controls::button_height(f32::from(
+                self.px(BOARD_BODY),
+            ))))
+            .px(px(crate::controls::button_pad(self.s)))
             .flex()
             .items_center()
-            .child(button.label.clone());
+            .child(crate::controls::center_control_label(
+                div().child(button.label.clone()),
+                self.px(BOARD_BODY),
+            ));
         let state = flea::ui_logic_file_ops::card::ButtonState {
             primary: button.primary,
             focused: button.focused,

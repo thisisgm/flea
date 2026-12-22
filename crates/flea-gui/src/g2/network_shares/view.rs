@@ -11,8 +11,8 @@ use std::{cell::RefCell, sync::Arc};
 
 pub struct NetworkEvent(pub Effect);
 pub struct NetworkView {
+    eye_timeout: Option<gpui::Task<()>>,
     pub(super) activation: Option<gpui::Subscription>,
-    pub(super) motion: crate::reveal::Reveal,
     pub model: Dialog,
     pub palette: CardPalette,
     pub cards_below: usize,
@@ -40,7 +40,6 @@ impl NetworkView {
     pub fn new(catalog: Arc<I18n>, palette: CardPalette, cx: &mut Context<Self>) -> Self {
         Self {
             activation: None,
-            motion: Default::default(),
             words: Words::new(&catalog),
             catalog,
             palette,
@@ -59,6 +58,7 @@ impl NetworkView {
             password_selection: 0..0,
             password_reversed: false,
             password_marked: None,
+            eye_timeout: None,
             shown_status: None,
             dimensions: (0., 0.),
         }
@@ -94,7 +94,7 @@ impl NetworkView {
         self.changed(cx);
     }
     pub(crate) fn visible(&self) -> bool {
-        self.model.opened || self.motion.visible()
+        self.model.opened
     }
     pub fn open_for(&mut self, origin: u64, window: &mut Window, cx: &mut Context<Self>) {
         if self.model.opened || self.model.busy() {
@@ -168,6 +168,7 @@ impl NetworkView {
     }
 
     pub fn reveal_held(&mut self, held: bool, cx: &mut Context<Self>) {
+        self.eye_timeout = None;
         let was_revealed = self.model.reveal;
         self.model.reveal = held
             && self.model.opened
@@ -184,6 +185,7 @@ impl NetworkView {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.reveal_held(false, cx);
         self.selecting = None;
         self.drawn.borrow_mut().bar = Default::default();
         let effects = self.model.close();
@@ -263,15 +265,38 @@ impl NetworkView {
         target.clone_from(&self.input.text);
         self.changed(cx);
     }
+    pub(super) fn accessible_activate(&mut self, focus: Focus, cx: &mut Context<Self>) {
+        if focus != Focus::Eye {
+            self.activate(focus, cx);
+            return;
+        }
+        if self.model.committed || !self.model.ring().contains(&focus) {
+            return;
+        }
+        let reveal = !self.model.reveal;
+        self.activate(focus, cx);
+        self.reveal_held(reveal, cx);
+        if self.model.reveal {
+            self.eye_timeout = Some(cx.spawn(async |view, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(1))
+                    .await;
+                let _ = view.update(cx, |view, cx| view.reveal_held(false, cx));
+            }));
+        }
+    }
+
     pub(super) fn pointer_activate(&mut self, focus: Focus, cx: &mut Context<Self>) {
         let Focus::Protocol(index) = focus else {
             return self.activate(focus, cx);
         };
-        if self.model.busy() || self.model.committed || !self.model.ring().contains(&focus) {
+        if self.model.busy() || self.model.committed || index >= self.words.protocols.len() {
             return;
         }
         let previous = self.model.focus;
-        self.model.pick(index);
+        if !self.model.pick(index) {
+            return;
+        }
         if self.model.focus != previous || previous == Focus::Port {
             self.load_input();
         }
@@ -279,10 +304,15 @@ impl NetworkView {
     }
 
     pub(super) fn activate(&mut self, focus: Focus, cx: &mut Context<Self>) {
-        if focus == Focus::Eye {
-            return;
-        }
-        if !self.model.ring().contains(&focus) {
+        let available = match focus {
+            Focus::Protocol(index) => {
+                !self.model.committed
+                    && index < self.words.protocols.len()
+                    && index != self.model.form.protocol as usize
+            }
+            _ => self.model.ring().contains(&focus),
+        };
+        if !available {
             return;
         }
         if self.model.busy() && focus != Focus::Cancel {
@@ -291,10 +321,13 @@ impl NetworkView {
         if self.model.committed && !matches!(focus, Focus::Cancel | Focus::Connect) {
             return;
         }
+        self.reveal_held(false, cx);
         self.model.focus = focus;
         match focus {
             Focus::Discover => self.effects(vec![Effect::Discover(self.model.origin)], cx),
-            Focus::Protocol(index) => self.model.pick(index),
+            Focus::Protocol(index) => {
+                self.model.pick(index);
+            }
             Focus::Cancel => return self.close(cx),
             Focus::Connect => {
                 let effects = self.model.submit();

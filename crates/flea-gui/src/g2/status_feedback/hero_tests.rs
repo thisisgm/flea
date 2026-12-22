@@ -60,68 +60,24 @@ pub(super) fn read<R>(
 }
 
 #[gpui::test]
-fn the_entrance_and_caption_draw_on_frames_then_a_timer_waits_for_the_beat(
-    cx: &mut TestAppContext,
-) {
+fn the_hero_paints_settled_text_on_the_first_frame_and_each_beat(cx: &mut TestAppContext) {
     let handle = open(cx);
-    assert!(run(cx, handle, 2400) > 0, "the entrance asks for frames");
-    assert!(read(cx, handle, |hero| !hero
-        .rotation()
-        .caption_animating()));
-    let renders = read(cx, handle, |hero| hero.counters.renders.get());
+    frame(cx, handle);
+    let first = read(cx, handle, |hero| hero.shown_frame.unwrap());
     assert_eq!(
-        run(cx, handle, 320),
-        0,
-        "between beats nothing asks for a frame"
+        (first.phrase, first.opacity, first.offset, first.caption),
+        (0, 1., 0., 1.)
     );
+    let slot = bounds(cx, handle, &["fb1-hero-caption"]);
+    assert_eq!(run(cx, handle, ROTATE_MS - 2 * FRAME), 0);
+    assert_eq!(read(cx, handle, |hero| hero.rotation().beats()), 0);
+    frame(cx, handle);
+    let next = read(cx, handle, |hero| hero.shown_frame.unwrap());
     assert_eq!(
-        read(cx, handle, |hero| hero.counters.renders.get()),
-        renders
+        (next.phrase, next.opacity, next.offset, next.caption),
+        (1, 1., 0., 1.)
     );
-    assert!(read(cx, handle, |hero| hero.counters.timers.get()) >= 1);
-    run(cx, handle, ROTATE_MS - 2400 - 320 + 2 * FRAME);
-    assert_eq!(
-        read(cx, handle, |hero| (
-            hero.rotation().beats(),
-            hero.rotation().caption_animating()
-        )),
-        (1, true)
-    );
-}
-
-/// v0.3.12's Timer fires every 2800 ms from the show; each phrase swaps on the first frame at or after its fade out (140 ms).
-#[gpui::test]
-fn beats_fire_every_2800_ms_on_the_gpui_clock_and_swap_after_the_fade_out(cx: &mut TestAppContext) {
-    let handle = open(cx);
-    let phrase = |cx: &mut TestAppContext| {
-        read(cx, handle, |hero| {
-            (hero.rotation().beats(), hero.rotation().index())
-        })
-    };
-    run(cx, handle, ROTATE_MS - FRAME);
-    assert_eq!(phrase(cx), (0, 0), "no beat before 2800 ms");
-    run(cx, handle, FRAME);
-    assert_eq!(
-        phrase(cx),
-        (1, 0),
-        "first beat at 2800 ms, fade out running"
-    );
-    run(cx, handle, 128);
-    assert_eq!(
-        phrase(cx),
-        (1, 0),
-        "phrase holds until its 140 ms fade out ends"
-    );
-    run(cx, handle, FRAME);
-    assert_eq!(phrase(cx), (1, 1), "first swap on the frame at 2944 ms");
-    run(cx, handle, 2640);
-    assert_eq!(phrase(cx), (1, 1), "second beat not before 5600 ms");
-    run(cx, handle, FRAME);
-    assert_eq!(phrase(cx), (2, 1), "second beat at 5600 ms");
-    run(cx, handle, 128);
-    assert_eq!(phrase(cx), (2, 1), "second phrase holds until 5744 ms");
-    run(cx, handle, FRAME);
-    assert_eq!(phrase(cx), (2, 2), "second swap on the frame at 5744 ms");
+    assert_eq!(bounds(cx, handle, &["fb1-hero-caption"]), slot);
 }
 
 #[gpui::test]
@@ -157,30 +113,6 @@ fn a_hide_drops_the_timer_and_the_next_show_starts_at_the_first_phrase(cx: &mut 
     assert_eq!(read(cx, handle, |hero| hero.rotation().index()), 0);
     run(cx, handle, 2400 + FRAME);
     assert_eq!(read(cx, handle, |hero| hero.rotation().index()), 1);
-}
-
-/// Wall time of each moving frame on the headless platform, printed as a range for the report and held under the 8.33 ms budget.
-#[gpui::test]
-fn a_moving_frame_stays_inside_the_frame_budget(cx: &mut TestAppContext) {
-    let handle = open(cx);
-    let mut spent = Vec::new();
-    for _ in 0..(2400 / FRAME) {
-        let before = read(cx, handle, |hero| hero.counters.renders.get());
-        let start = std::time::Instant::now();
-        frame(cx, handle);
-        let ms = start.elapsed().as_secs_f64() * 1000.;
-        if read(cx, handle, |hero| hero.counters.renders.get()) > before {
-            spent.push(ms);
-        }
-    }
-    assert!(spent.len() >= (flea::ui_logic_status_feedback::OPEN_MS / FRAME) as usize);
-    spent.sort_by(f64::total_cmp);
-    let (low, median, high) = (spent[0], spent[spent.len() / 2], spent[spent.len() - 1]);
-    eprintln!(
-        "FB1_HERO_FRAME_MS min={low:.3} median={median:.3} max={high:.3} n={}",
-        spent.len()
-    );
-    assert!(median < 8.33);
 }
 
 /// The hero draws a 66px mark, and every beat in every view the beat boards' gap 9 and 16px caption line; phrases in capitals.

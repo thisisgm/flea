@@ -137,3 +137,64 @@ fn an_offer_ends_unwritten_when_the_preset_changes_under_it() {
     f.click("sheet-replace");
     assert!(f.contents().contains("replaces = \"copy\""));
 }
+
+#[test]
+fn mirrored_sheet_field_paints_carets_and_selection_with_the_shaped_line() {
+    use crate::presentation::frame_gate::capture;
+    use gpui::{px, Bounds, Pixels};
+
+    let mut f = Fixture::new();
+    f.language(2, true);
+    f.open.cx.update(|window, _| window.activate_window());
+    f.press("ctrl-f");
+    for (query, rtl) in [("\u{0646}\u{0633}\u{062e}", true), ("copy", false)] {
+        f.search(query);
+        let middle = query.char_indices().nth(1).unwrap().0;
+        for key in ["end", "home", "shift-right"] {
+            f.press(key);
+            let cx = &mut f.open.cx;
+            let (scale, quads) = capture(cx);
+            let viewport = cx.update(|window, _| window.viewport_size().width);
+            f.open.view.read_with(cx, |view, _| {
+                let editor = &view.editor;
+                let drawn = editor.drawn.borrow();
+                let text = drawn.bounds.unwrap();
+                let run = drawn.line.run.as_ref().unwrap();
+                let width = run.line().width;
+                let visible = |band: Bounds<Pixels>| {
+                    let mut band = band;
+                    // A short mirrored line retains two pixels at the right of its input box.
+                    let field_right = text.left() + width + px(2.);
+                    band.origin.x += viewport - field_right - (field_right - text.size.width);
+                    let expected = band.scale(scale);
+                    quads.iter().any(|quad| {
+                        [
+                            (quad.bounds.left(), expected.left()),
+                            (quad.bounds.right(), expected.right()),
+                            (quad.bounds.top(), expected.top()),
+                            (quad.bounds.bottom(), expected.bottom()),
+                        ]
+                        .into_iter()
+                        .all(|(actual, expected)| (actual.0 - expected.0).abs() <= 1.)
+                    })
+                };
+                if key == "shift-right" {
+                    assert_eq!(editor.entry.selected, 0..middle);
+                    let selection = drawn.selection.unwrap();
+                    assert!(selection.size.width > px(3.) && selection.size.width < width);
+                    assert_eq!(selection.left() > text.left(), rtl);
+                    assert!(visible(selection), "missing selection (RTL text: {rtl})");
+                    assert!(drawn.caret.is_none());
+                } else {
+                    let caret = drawn
+                        .caret
+                        .unwrap_or_else(|| panic!("missing caret at {key} (RTL text: {rtl})"));
+                    let at_right = (key == "home") == rtl;
+                    let offset = if at_right { width } else { px(0.) };
+                    assert_eq!(caret.left(), text.left() + offset + px(1.));
+                    assert!(visible(caret), "missing caret at {key} (RTL text: {rtl})");
+                }
+            });
+        }
+    }
+}

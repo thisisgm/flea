@@ -44,8 +44,6 @@ impl Render for FlashProbe {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
         let typeface = Typeface::omarchy_default();
-        let now = cx.background_executor().now();
-        let reduced = cx.reduce_motion();
         StandIn.present_flash(super::draw_flash::FlashFrame {
             view: &self.view,
             i18n: &self.i18n,
@@ -55,8 +53,6 @@ impl Render for FlashProbe {
             radius: self.radius,
             taps: &super::draw_flash::FlashTaps::default(),
             press: &super::flash::PressAnim::settled(false),
-            now,
-            reduced,
             window,
             cx,
         })
@@ -127,6 +123,35 @@ fn extract_card(i18n: &I18n) -> (Extract, Card) {
     card.open("/fx/v/work/locked.7z", "/fx/v/work/locked", "", i18n);
     let drawn = card.card(i18n);
     (card, drawn)
+}
+
+#[test]
+fn compress_format_options_fit_at_both_radii() {
+    let mut cx = crate::list::bench::real_cx();
+    for (base, radius) in (9..=20).flat_map(|base| [0., 8.].map(|radius| (base, radius))) {
+        let face = crate::list::bench::bench_typeface().at_base(base);
+        let (_, vcx) = cx.add_window_view(|window, _| {
+            window.set_scale_factor(1.);
+            CardProbe {
+                card: compress_card(&english()),
+                typeface: face.clone(),
+                radius,
+            }
+        });
+        vcx.simulate_resize(size(px(1100.), px(700.)));
+        vcx.run_until_parked();
+        let card = vcx.debug_bounds("op2-card").unwrap();
+        let name = vcx.debug_bounds("op2-field-0").unwrap();
+        let first = vcx.debug_bounds("op2-chip-0").unwrap();
+        let metrics = crate::controls::SegmentMetrics::scaled(f32::from(face.body) / 14.);
+        assert_eq!(first.left() - px(metrics.inset), name.left());
+        for (selector, label) in [("op2-chip-0", "7z"), ("op2-chip-1", "zip")] {
+            let option = vcx.debug_bounds(selector).unwrap();
+            vcx.update(|window, _| {
+                crate::controls::assert_option_fits(window, &face, card, option, label);
+            });
+        }
+    }
 }
 
 #[gpui::test]

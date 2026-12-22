@@ -1,5 +1,6 @@
 """Source rules, independent of the Cargo source provenance check."""
 import re
+
 from .lex import pairs, path_at
 from .rust import calls, resolve
 from .bindings import environments
@@ -154,6 +155,81 @@ def background_only(known, foreground_roots, fields, function_targets, method_ta
     return deferred - foreground
 
 
+# Color opacity blends ink and remains legal. Element opacity mutes every child.
+ELEMENT_OPACITY_FILES = {
+    "crates/flea-gui/src/tabs/bar_element.rs",
+}
+
+
+def ancestor_opacity(ts, matched, index):
+    if index < 2 or ts[index - 1].value != "." or ts[index + 1].value != "(":
+        return False
+    end = matched[index + 1]
+    literal = "".join(token.value for token in ts[index + 2:end])
+    if re.fullmatch(r"[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9_]+)?(?:f32|f64)?", literal):
+        if float(digits(literal.removesuffix("f32").removesuffix("f64"))) >= 1.0:
+            return False
+    after = [token.value for token in ts[end + 1:end + 3]]
+    if after in ([".", "child"], [".", "children"], [".", "into_any_element"]):
+        return True
+    receiver = index - 2
+    while receiver >= 0 and ts[receiver].value == ")":
+        call = matched[receiver] - 1
+        if call < 0:
+            break
+        if ts[call].value in {"div", "canvas", "img", "svg", "id", "size_full", "text_color",
+                              "absolute", "relative", "items_center", "debug_selector", "child",
+                              "children", "rounded", "flex", "flex_col", "size", "on_click"}:
+            return True
+        if call <= 1 or ts[call - 1].value != ".":
+            break
+        receiver = call - 2
+    return receiver >= 0 and ts[receiver].value in {
+        "d", "div", "element", "row", "line", "field", "button", "glyph",
+        "control", "container", "root", "slot", "layer",
+    }
+
+
+# Loading and idle timers do not animate the UI.
+SERVICE_DEADLINES = {
+    ("crates/flea-gui/src/g2/drag_drop/spring.rs", "OPEN_MS"),
+    ("crates/flea-gui/src/pane/swap.rs", "MIN_SHOW_MS"),
+    ("src/ui_logic_doc_preview/markdown_figure_service.rs", "IDLE_EXIT_MS"),
+    ("src/ui_logic_media_preview/player.rs", "STRIP_HIDE_MS"),
+    ("src/ui_logic_preview_core/swap.rs", "MIN_SHOW_MS"),
+}
+
+# Only scroll physics, continuous orbit, and the decorative empty-folder mark use this curve.
+CONTINUOUS_MOTION = {
+    "crates/flea-gui/src/grid/glide.rs",
+    "crates/flea-gui/src/input/mod.rs",
+    "crates/flea-gui/src/input/scroll.rs",
+    "src/ui_logic_model_preview/motion.rs",
+    "src/ui_logic_status_feedback.rs",
+}
+TRANSITION_TIME = re.compile(r"(?:[A-Z]+_)*(?:OPEN|CLOSE|FADE(?:_IN|_OUT)?|TRANSITION|TWEEN|ENTER|EXIT|REVEAL|HIDE|SHOW|PRESS)_MS")
+
+
+def motion_checks(path, ts):
+    if path.endswith("_tests.rs"):
+        return []
+    errors = []
+    decorative = set()
+    if path == "src/ui_logic_status_feedback/empty.rs":
+        for i, token in enumerate(ts[:-1]):
+            if token.value == "fn" and ts[i + 1].value == "mark_progress":
+                start = next(j for j in range(i + 2, len(ts)) if ts[j].value == "{")
+                decorative.update(range(start, pairs(ts)[start]))
+    for i, token in enumerate(ts):
+        if token.value == "out_cubic" and path not in CONTINUOUS_MOTION and i not in decorative:
+            errors.append(f"{path}:{token.line}: out_cubic is reserved for continuous motion")
+        if (token.value == "const" and i + 1 < len(ts) and TRANSITION_TIME.fullmatch(ts[i + 1].value)
+                and path not in CONTINUOUS_MOTION
+                and (path, ts[i + 1].value) not in SERVICE_DEADLINES):
+            errors.append(f"{path}:{token.line}: discrete transitions must settle on frame one")
+    return errors
+
+
 def source_checks(units, policy):
     errors, known = [], {}
     for unit in units:
@@ -195,7 +271,18 @@ def source_checks(units, policy):
 
     exempt = {entry["module"] for entry in policy["color_modules"]}
 
+    cursor_files = set(policy["url_cursor_files"])
+    row_edges = set(policy["row_edge_files"])
     for unit in units:
+        path = unit["path"]
+        ts = unit["tokens"]
+        errors.extend(motion_checks(path, ts))
+        for i, token in enumerate(ts):
+            if token.value in {"cursor_pointer", "PointingHand"} and path not in cursor_files:
+                errors.append(f"{path}:{token.line}: {token.value} is reserved for URL hyperlinks")
+            qualified_edge = token.value == "edge" and [t.value for t in ts[max(0, i - 2):i]] == ["controls", "::"]
+            if (qualified_edge or token.value in {"rounded_r", "rounded_l", "paint_edge"}) and path not in row_edges:
+                errors.append(f"{path}:{token.line}: {token.value} is reserved for row painters")
         drawing = unit["elements"] or unit["path"] in surfaces
         if drawing:
             for function in unit["functions"]:
@@ -209,6 +296,10 @@ def source_checks(units, policy):
             continue
         ts = unit["tokens"]
         matched = pairs(ts)
+        if path.startswith("crates/flea-gui/src/") and path not in ELEMENT_OPACITY_FILES:
+            for i, token in enumerate(ts[:-1]):
+                if token.value == "opacity" and ancestor_opacity(ts, matched, i):
+                    errors.append(f"{path}:{token.line}: element opacity obscures its children; use leaf ink")
         scopes = environments(ts)
         allowed = allowed_hex_tokens(unit, policy.get("non_color_hex_constants", []))
         signatures = {id(token) for function in unit["functions"] for token in function.signature}

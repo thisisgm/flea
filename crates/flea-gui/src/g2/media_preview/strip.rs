@@ -312,14 +312,7 @@ impl Element for StripElement {
             window,
         );
         if let Some(volume) = layout.volume {
-            let volume_ink = self.volume_ink(placed, window);
-            paint_track(
-                span_bounds(volume, content),
-                f32::from(view.level) / 100.,
-                caption,
-                &volume_ink,
-                window,
-            );
+            self.paint_volume(placed, span_bounds(volume, content), caption, window);
         }
         if let Some((_, run)) = self.cache.borrow().clock.as_ref() {
             let line = run.line();

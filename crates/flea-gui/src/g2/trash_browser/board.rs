@@ -49,13 +49,16 @@ impl Board {
         let inset = (f32::from(face.caption) / 4.).round().max(2.);
         let cbtn_glyph = board(CBTN_GLYPH);
         let mark = metrics.mark.round();
+        let button_h = metrics.header - metrics.hairline - 2. * inset;
         Self {
-            strip_h: metrics.chrome,
+            strip_h: metrics
+                .chrome
+                .max(button_h.max(crate::controls::HIT_MIN) + metrics.hairline),
             pad_x: metrics.pad,
             gap: metrics.gap,
             cbtn_w: CBTN_W.max(cbtn_glyph),
             cbtn_glyph,
-            button_h: metrics.header - metrics.hairline - 2. * inset,
+            button_h,
             button_pad: metrics.gap,
             header_h: metrics.header,
             slot: mark,
@@ -88,8 +91,6 @@ pub const HAIR: f32 = 0.12;
 pub const HOVER: f32 = 0.08;
 pub const PRESS: f32 = 0.14;
 pub const WASH: f32 = 0.18;
-/// An unavailable control keeps its place at 0.55 (rule 14).
-pub const DISABLED: f32 = 0.55;
 
 macro_rules! glyph {
     ($key:literal, $d:literal) => {

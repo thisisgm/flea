@@ -31,6 +31,7 @@ pub struct Surface {
     pub marks: Rc<HashSet<String>>,
     pub marks_allowed: bool,
     pub focused: bool,
+    pub query_typing: bool,
     pub selection_fill: Option<gpui::Hsla>,
     // The listing whose held rows carried a tag: the folder-wide tag slot stays latched for it, as the window's slot does.
     tagged: Option<usize>,
@@ -45,6 +46,7 @@ impl Default for Surface {
             marks: Rc::default(),
             marks_allowed: false,
             focused: true,
+            query_typing: false,
             selection_fill: None,
             tagged: None,
         }
@@ -273,6 +275,11 @@ impl ListingView {
                 listing: held.listing,
                 cursor: Some(self.listing().cursor()),
                 focused: self.surface.focused,
+                cursor_edge: if self.surface.query_typing {
+                    crate::controls::CursorEdge::Covered
+                } else {
+                    crate::controls::CursorEdge::Visible
+                },
                 selected: Some(Rc::from(selected)),
                 ..Default::default()
             };

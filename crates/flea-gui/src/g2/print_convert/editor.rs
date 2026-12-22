@@ -133,6 +133,7 @@ impl OutputView {
         }
         let entry = &mut self.editor.entry;
         let at = entry.cursor();
+        let selection = entry.selected.clone();
         match key {
             "left" | "right" | "home" | "end" if !held.alt && !command => {
                 let to = match key {
@@ -171,6 +172,11 @@ impl OutputView {
             _ => return true,
         }
         cx.stop_propagation();
+        if matches!(self.model.focus, Some(Focus::Name | Focus::Columns))
+            && (at != entry.cursor() || selection != entry.selected)
+        {
+            self.model.opening_focus = false;
+        }
         if revision != self.editor.entry.revision {
             self.edited_field(cx);
         } else {
@@ -189,6 +195,12 @@ impl FieldView for OutputView {
     }
     fn field_active(&self, window: &Window, _: &App) -> bool {
         self.editing_field(window)
+    }
+    fn field_shows_focus(&self, window: &Window) -> bool {
+        window.is_window_active()
+    }
+    fn field_align_right(&self, _: &Window) -> bool {
+        self.catalog.locale().right_to_left
     }
     fn field_palette(&self) -> crate::g2::file_ops::palette::CardPalette {
         self.palette

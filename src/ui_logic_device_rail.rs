@@ -12,29 +12,29 @@ pub mod rail;
 pub mod unlock;
 
 #[cfg(test)]
+mod bitlocker_tests;
+#[cfg(test)]
 mod catalog_tests;
 #[cfg(test)]
-mod devices_tests;
-#[cfg(test)]
 mod devices_b_tests;
+#[cfg(test)]
+mod devices_tests;
 #[cfg(test)]
 mod filevault_tests;
 #[cfg(test)]
 mod loop_tests;
 #[cfg(test)]
-mod mounts_tests;
-#[cfg(test)]
 mod mounts_b_tests;
+#[cfg(test)]
+mod mounts_tests;
 #[cfg(test)]
 mod phones_tests;
 #[cfg(test)]
 mod release_tests;
 #[cfg(test)]
-mod unlock_tests;
-#[cfg(test)]
 mod unlock_b_tests;
 #[cfg(test)]
-mod bitlocker_tests;
+mod unlock_tests;
 
 /// Which rail section a row sits in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -93,12 +93,20 @@ pub struct Note {
 
 impl Note {
     pub fn new(key: &'static str, args: &[&str]) -> Self {
-        Self { key, args: args.iter().map(|a| a.to_string()).collect(), count: None }
+        Self {
+            key,
+            args: args.iter().map(|a| a.to_string()).collect(),
+            count: None,
+        }
     }
 
     /// Plain data shown as is, such as a drive label standing alone.
     pub fn plain(text: &str) -> Self {
-        Self { key: "", args: vec![text.to_string()], count: None }
+        Self {
+            key: "",
+            args: vec![text.to_string()],
+            count: None,
+        }
     }
 
     /// The English rendering, for tests and logs; front ends translate through the catalog.
@@ -107,7 +115,9 @@ impl Note {
             Some(n) => plural_english(self.key, n),
             None => english(self.key),
         };
-        let Some(template) = template else { return self.args.join(" ") };
+        let Some(template) = template else {
+            return self.args.join(" ");
+        };
         let mut values: Vec<String> = Vec::new();
         if let Some(n) = self.count {
             values.push(n.to_string());
@@ -120,25 +130,69 @@ impl Note {
 
 /// The English catalog text under the device prefix, mirrored from i18n/en/flea.json.
 pub const ENGLISH: &[(&str, &str)] = &[
-    ("device.nothing_to_release", "%1 has nothing to eject or unmount"),
-    ("device.still_ejecting", "Still ejecting %1; wait for its result"),
-    ("device.still_unmounting", "Still unmounting %1; wait for its result"),
-    ("device.another_mounting", "Another drive is still mounting. Try again when it finishes"),
-    ("device.still_unmounting_try_again", "%1 is still unmounting. Try again when it finishes"),
+    (
+        "device.nothing_to_release",
+        "%1 has nothing to eject or unmount",
+    ),
+    (
+        "device.still_ejecting",
+        "Still ejecting %1; wait for its result",
+    ),
+    (
+        "device.still_unmounting",
+        "Still unmounting %1; wait for its result",
+    ),
+    (
+        "device.another_mounting",
+        "Another drive is still mounting. Try again when it finishes",
+    ),
+    (
+        "device.still_unmounting_try_again",
+        "%1 is still unmounting. Try again when it finishes",
+    ),
     ("device.ejecting", "Ejecting %1. Do not unplug it yet."),
-    ("device.no_folder", "%1 was mounted, but Flea could not find its folder."),
-    ("device.eject_unfinished", "%1 did not finish ejecting and is still mounted."),
+    (
+        "device.no_folder",
+        "%1 was mounted, but Flea could not find its folder.",
+    ),
+    (
+        "device.eject_unfinished",
+        "%1 did not finish ejecting and is still mounted.",
+    ),
+    ("device.state.mounted", "Mounted"),
+    ("device.state.unmounted", "Unmounted"),
     ("device.mount_failed", "%1 could not be mounted."),
-    ("device.damaged", "%1 could not be mounted: its file system is damaged or not supported."),
+    (
+        "device.damaged",
+        "%1 could not be mounted: its file system is damaged or not supported.",
+    ),
     ("device.unmount_failed", "%1 could not be unmounted."),
     ("device.eject_failed", "%1 could not be ejected."),
-    ("device.busy", "%1 is busy; close what is using it and try again."),
-    ("device.mount_refused", "%1 was not mounted: you do not have permission."),
-    ("device.unmount_refused", "%1 was not unmounted: you do not have permission."),
-    ("device.eject_refused", "%1 was not ejected: you do not have permission."),
+    (
+        "device.busy",
+        "%1 is busy; close what is using it and try again.",
+    ),
+    (
+        "device.mount_refused",
+        "%1 was not mounted: you do not have permission.",
+    ),
+    (
+        "device.unmount_refused",
+        "%1 was not unmounted: you do not have permission.",
+    ),
+    (
+        "device.eject_refused",
+        "%1 was not ejected: you do not have permission.",
+    ),
     ("device.no_disc", "%1 has no disc or card in it."),
-    ("device.not_mountable", "%1 cannot be mounted on this computer."),
-    ("device.transfer_using", "%1 could not be unmounted. A transfer may still be using it."),
+    (
+        "device.not_mountable",
+        "%1 cannot be mounted on this computer.",
+    ),
+    (
+        "device.transfer_using",
+        "%1 could not be unmounted. A transfer may still be using it.",
+    ),
     (
         "device.copy_running",
         "A copy on %1 is still running. Try again when it finishes.",
@@ -159,20 +213,47 @@ pub const ENGLISH: &[(&str, &str)] = &[
         "device.action_running",
         "An action on %1 is still running. Try again when it finishes.",
     ),
-    ("device.system_drive", "%1 is the system drive, which Flea never ejects."),
-    ("device.system_volume", "This folder is not on a drive Flea can eject."),
-    ("device.no_volume", "This folder is not on a drive Flea can eject."),
+    (
+        "device.system_drive",
+        "%1 is the system drive, which Flea never ejects.",
+    ),
+    (
+        "device.system_volume",
+        "This folder is not on a drive Flea can eject.",
+    ),
+    (
+        "device.no_volume",
+        "This folder is not on a drive Flea can eject.",
+    ),
     ("device.safe", "Ejected %1. It is safe to unplug."),
     ("device.safe_image", "Ejected %1."),
-    ("device.still_mounted", "%1 is still mounted; close what is using it."),
-    ("device.unconfirmed", "Could not confirm %1 was ejected; do not unplug it yet."),
-    ("device.loop_attached", "Unmounted %1, but its loop device is still attached."),
+    (
+        "device.still_mounted",
+        "%1 is still mounted; close what is using it.",
+    ),
+    (
+        "device.unconfirmed",
+        "Could not confirm %1 was ejected; do not unplug it yet.",
+    ),
+    (
+        "device.loop_attached",
+        "Unmounted %1, but its loop device is still attached.",
+    ),
     ("device.unlock.title", "Unlock %1"),
     ("device.unlock.unlocking", "Unlocking %1…"),
-    ("device.unlock.wrong", "That passphrase did not work. Check Caps Lock."),
+    (
+        "device.unlock.wrong",
+        "That passphrase did not work. Check Caps Lock.",
+    ),
     ("device.unlock.unlocked", "Unlocked and mounted %1."),
-    ("device.unlock.lock_failed", "%1 was unmounted but could not be locked; close what is using it."),
-    ("device.unlock.mount_failed", "%1 was unlocked but could not be mounted."),
+    (
+        "device.unlock.lock_failed",
+        "%1 was unmounted but could not be locked; close what is using it.",
+    ),
+    (
+        "device.unlock.mount_failed",
+        "%1 was unlocked but could not be mounted.",
+    ),
     ("device.unlock.failed", "%1 could not be unlocked."),
     ("device.unlock.subtitle_three", "%1 · %2 · %3"),
     ("device.unlock.subtitle_two", "%1 · %2"),

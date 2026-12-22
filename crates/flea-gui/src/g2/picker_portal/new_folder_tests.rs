@@ -377,3 +377,6 @@ fn picker_new_folder_card_holds_the_keyboard(cx: &mut TestAppContext) {
     let editing = f.cx.update(|_, cx| path.read(cx).path().read(cx).editing());
     assert!(!editing, "the path field stays closed under the card");
 }
+
+#[path = "new_folder_surface_tests.rs"]
+mod surface;

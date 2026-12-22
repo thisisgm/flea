@@ -105,7 +105,7 @@ fn click(shell: &Entity<Shell>, cx: &mut VisualTestContext, target: Hit) {
                     .frame;
                 let x = crate::tabs::bar::PAD_X
                     + frame.labels.len() as f32 * frame.tab_width
-                    + crate::tabs::bar::HIT_MIN / 2.;
+                    + crate::controls::HIT_MIN / 2.;
                 point(
                     bounds.left() + px(x),
                     bounds.top() + px(crate::tabs::bar::HEIGHT / 2.),

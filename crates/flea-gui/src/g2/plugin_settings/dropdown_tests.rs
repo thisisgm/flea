@@ -62,6 +62,16 @@ pub(super) fn sent(wire: &Recorder) -> usize {
     wire.lines.borrow().len()
 }
 
+fn accent_edges(cx: &mut VisualTestContext, expected: usize) {
+    let (scale, quads) = crate::presentation::frame_gate::capture(cx);
+    let edges = quads.iter().filter(|quad| {
+        quad.bounds.size.width == px(2.).scale(scale)
+            && quad.bounds.size.height >= px(20.).scale(scale)
+            && quad.background.as_solid().is_some_and(|ink| ink.s >= 0.2)
+    });
+    assert_eq!(edges.count(), expected);
+}
+
 #[gpui::test]
 fn enter_opens_the_sets_in_order_with_the_saved_one_checked(cx: &mut TestAppContext) {
     let (pane, wire, cx) = focused(cx, saved("papirus"), 1400.);
@@ -78,6 +88,11 @@ fn enter_opens_the_sets_in_order_with_the_saved_one_checked(cx: &mut TestAppCont
     let want: Vec<_> = (0..13).map(|n| Some(n == 9)).collect();
     assert_eq!(checks, want, "only the saved set is checked");
     assert_eq!(sent(&wire), before, "opening sends nothing");
+    accent_edges(cx, 1);
+    keys(cx, "down");
+    accent_edges(cx, 1);
+    cx.deactivate_window();
+    accent_edges(cx, 0);
 }
 
 #[gpui::test]
@@ -127,7 +142,11 @@ fn escape_closes_without_a_pick_and_the_saved_set_sends_nothing(cx: &mut TestApp
     let before = sent(&wire);
     keys(cx, "space");
     assert!(state(&pane, cx).is_some(), "Space opens the menu");
-    keys(cx, "down down escape");
+    accent_edges(cx, 1);
+    keys(cx, "down down");
+    accent_edges(cx, 1);
+    keys(cx, "escape");
+    accent_edges(cx, 1);
     assert!(state(&pane, cx).is_none(), "Escape closes the menu");
     assert_eq!(sent(&wire), before, "Escape picks nothing");
     assert_eq!(
@@ -143,6 +162,8 @@ fn escape_closes_without_a_pick_and_the_saved_set_sends_nothing(cx: &mut TestApp
     keys(cx, "enter");
     assert!(state(&pane, cx).is_none());
     assert_eq!(sent(&wire), before, "picking the saved set sends nothing");
+    cx.deactivate_window();
+    accent_edges(cx, 0);
 }
 
 #[gpui::test]

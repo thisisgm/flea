@@ -2,7 +2,6 @@
 use super::cards::*;
 use super::draw::StandIn;
 use super::draw_flash::FlashTaps;
-use super::draw_step::DISABLED_OPACITY;
 use super::flash::{
     DriveRow, ImageRow, SEL_CURSOR_EDGE, SEL_CURSOR_EDGE_LIVE, SEL_DRIVE_ROW, SEL_IMAGE_HINT,
     SEL_IMAGE_ROW,
@@ -116,16 +115,16 @@ impl StandIn {
 
     /// One `.row`: the cursor rung under a 19 mark and the name.
     pub(super) fn plate(&self, draw: &Draw, cursor: bool, focused: bool) -> Div {
-        self.dimmed_plate(draw, cursor, focused, 1.)
+        self.dimmed_plate(draw, cursor, focused, false)
     }
 
-    /// A row whose cursor plate and edge fade with it, as a QML row's opacity takes its children.
+    /// The resting step keeps its cursor shape in disabled ink.
     pub(super) fn dimmed_plate(
         &self,
         draw: &Draw,
         cursor: bool,
         focused: bool,
-        opacity: f32,
+        resting: bool,
     ) -> Div {
         let t = draw.t;
         div()
@@ -136,11 +135,12 @@ impl StandIn {
             .pl(draw.px(INSET))
             .pr(draw.px(INSET))
             .text_color(t.fg)
-            .when(cursor && focused, |d| {
-                d.bg(t.accent.opacity(ROW_WASH * opacity))
-            })
+            .when(cursor && focused, |d| d.bg(t.accent.opacity(ROW_WASH)))
             .when(cursor, |d| {
-                d.child(self.cursor_edge(draw, focused).opacity(opacity))
+                d.child(
+                    self.cursor_edge(draw, focused)
+                        .when(resting, |edge| edge.bg(t.controls.disabled_ink)),
+                )
             })
     }
 
@@ -231,11 +231,17 @@ impl StandIn {
         focused: bool,
         taps: &FlashTaps,
     ) -> AnyElement {
-        let lift = if row.cursor { draw.t.fg } else { ink.meta };
+        let leaf = |ink| {
+            if row.refused {
+                draw.t.controls.disabled_ink
+            } else {
+                ink
+            }
+        };
+        let lift = leaf(if row.cursor { draw.t.fg } else { ink.meta });
         let line = self
             .plate(draw, row.cursor, focused)
-            .when(row.refused, |d| d.opacity(DISABLED_OPACITY))
-            .children(self.name(draw, row.mark(), draw.t.fg, &row.name))
+            .children(self.name(draw, row.mark(), leaf(draw.t.fg), &row.name))
             .when(!row.detail.is_empty(), |d| {
                 d.child(self.detail(draw, lift, &row.detail))
             })
@@ -275,13 +281,19 @@ impl StandIn {
         taps: &FlashTaps,
     ) -> AnyElement {
         let inks = ink.drive(&draw.t, row);
+        let leaf = |ink| {
+            if row.dimmed {
+                draw.t.controls.disabled_ink
+            } else {
+                ink
+            }
+        };
         let line = self
             .plate(draw, row.cursor, focused)
             .when_some(inks.plate, |d, plate| d.bg(plate).text_color(inks.name))
-            .when(row.dimmed, |d| d.opacity(DISABLED_OPACITY))
-            .children(self.name(draw, Glyph::Drive, inks.mark, &row.name))
-            .child(self.detail(draw, inks.model, &row.detail))
-            .child(self.size(draw, inks.size, &row.size));
+            .children(self.name(draw, Glyph::Drive, leaf(inks.mark), &row.name))
+            .child(self.detail(draw, leaf(inks.model), &row.detail))
+            .child(self.size(draw, leaf(inks.size), &row.size));
         let line = match taps.drives.get(at) {
             Some(tap) => {
                 let tap = tap.clone();
@@ -325,11 +337,14 @@ impl StandIn {
                 .flex()
                 .items_center()
                 .justify_center()
-                .opacity(if enabled { 1. } else { DISABLED_OPACITY })
                 .child(GlyphBox {
                     glyph: mark,
                     side: CBTN_GLYPH * draw.s,
-                    ink: if enabled { t.fg } else { t.muted_frame },
+                    ink: if enabled {
+                        t.fg
+                    } else {
+                        t.controls.disabled_ink
+                    },
                 })
         };
         let mut back =

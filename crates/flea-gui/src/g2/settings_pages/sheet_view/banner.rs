@@ -10,7 +10,6 @@ pub(super) fn banner_ink(ink: &Ink, warning: bool) -> Ink {
         surface,
         accent,
         foreground: on_ground(ink.foreground, ground, 7.1),
-        rule: on_ground(surface, ground, 2.7),
         ..*ink
     }
 }
@@ -85,19 +84,19 @@ impl SheetView {
             )
             .when_some(primary, |line, (id, label)| {
                 line.child(
-                    self.button(id.into(), label, true, &banner)
+                    self.edit_button(id.into(), label, &banner, id == "sheet-replace")
+                        .flex_none()
                         .on_click(cx.listener(|view, _, _, cx| view.confirm(cx))),
                 )
             })
             .child(
-                self.button(
+                self.edit_button(
                     "sheet-cancel".into(),
                     catalog.tr("jobs.button.cancel"),
-                    false,
                     &banner,
+                    false,
                 )
-                .border_1()
-                .border_color(banner.rule)
+                .flex_none()
                 .on_click(cx.listener(|view, _, _, cx| {
                     view.cancel();
                     cx.notify();

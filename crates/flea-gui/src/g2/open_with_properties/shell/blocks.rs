@@ -45,7 +45,7 @@ impl Draw<'_> {
             .flex()
             .flex_col()
             .py(self.px(3.) + px(1.))
-            .px(self.px(BUTTON_PAD) + px(1.));
+            .px(self.px(FIELD_PAD) + px(1.));
         let mut new_column =
             crate::controls::text_field(new_column, t.controls, self.corner, focused);
         for name in new {
@@ -131,25 +131,25 @@ impl Draw<'_> {
                 .wired(
                     Control::Check(0),
                     self.check_target(
-                        self.text(BOARD_BODY)
-                            .mt(self.px(-4.))
-                            .pl(px(10.))
-                            .pr(px(8.))
-                            .py(px(5.))
-                            .flex()
-                            .items_center()
-                            .gap(self.px(ROW_GAP))
-                            .text_color(if check.focused {
-                                t.controls.bright
-                            } else {
-                                t.fg
-                            })
-                            .child(self.check(*check))
-                            .child(label.clone())
-                            .id("op3-always")
-                            .debug_selector(|| "op3-always".into()),
+                        crate::controls::dialog_checkbox_row(
+                            self.text(BOARD_BODY).mt(self.px(-4.)),
+                            t.controls,
+                            self.corner,
+                            self.s,
+                            check.focused,
+                        )
+                        .text_color(if check.focused {
+                            t.controls.bright
+                        } else {
+                            t.fg
+                        })
+                        .child(self.check(*check))
+                        .child(label.clone())
+                        .id("op3-always")
+                        .debug_selector(|| "op3-always".into()),
                         *check,
                         label.clone(),
+                        true,
                     ),
                 )
                 .into_any_element(),

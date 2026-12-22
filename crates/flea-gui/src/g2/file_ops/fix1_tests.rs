@@ -7,7 +7,7 @@ use flea::ui_logic_file_ops::{confirm::Source, trash};
 use gpui::{KeyDownEvent, Keystroke, TestAppContext};
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
-fn review(token: &str) -> trash::Review {
+pub(super) fn review(token: &str) -> trash::Review {
     trash::Review {
         count: Some(2),
         token: token.into(),
@@ -15,7 +15,9 @@ fn review(token: &str) -> trash::Review {
     }
 }
 
-fn overlay(cx: &mut TestAppContext) -> (gpui::Entity<Overlay>, &mut gpui::VisualTestContext) {
+pub(super) fn overlay(
+    cx: &mut TestAppContext,
+) -> (gpui::Entity<Overlay>, &mut gpui::VisualTestContext) {
     let (overlay, vcx) = cx.add_window_view(|window, cx| {
         window.set_rem_size(gpui::px(14.));
         let theme = cx
@@ -33,7 +35,7 @@ fn overlay(cx: &mut TestAppContext) -> (gpui::Entity<Overlay>, &mut gpui::Visual
     (overlay, vcx)
 }
 
-const COLLIDED: &str = r#"{"t":"collisions","id":1,"total":1,"names":[{"n":"notes.txt","d":false,"i":""}],"mergeable":false}"#;
+pub(super) const COLLIDED: &str = r#"{"t":"collisions","id":1,"total":1,"names":[{"n":"notes.txt","d":false,"i":""}],"mergeable":false}"#;
 
 fn job(id: u64, done: u64) -> String {
     format!(

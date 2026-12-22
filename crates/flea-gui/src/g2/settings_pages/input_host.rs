@@ -50,6 +50,9 @@ impl Host for SettingsView {
     fn input_focus(&self, _: &Window) -> &FocusHandle {
         &self.focus
     }
+    fn field_shows_focus(&self, window: &Window) -> bool {
+        window.is_window_active()
+    }
     fn input_catalog(&self) -> &std::sync::Arc<flea::i18n::I18n> {
         &self.panel.catalog
     }
@@ -111,6 +114,9 @@ impl Host for SheetView {
     fn input_focus(&self, _: &Window) -> &FocusHandle {
         &self.focus
     }
+    fn field_shows_focus(&self, window: &Window) -> bool {
+        window.is_window_active()
+    }
     fn input_catalog(&self) -> &std::sync::Arc<flea::i18n::I18n> {
         &self.sheet.catalog
     }
@@ -154,7 +160,7 @@ impl SettingsView {
         let icon = search_icon(colors);
         let clear = crate::controls::button_plate(
             clear
-                .size(px(s.of(24.)))
+                .size(px(s.of(24.).max(crate::controls::HIT_MIN)))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -166,7 +172,7 @@ impl SettingsView {
         .child(inherited_mark("x", s.of(12.)));
         let focus_view = view.downgrade();
         let field = div()
-            .h(px(s.of(g::FIELD_H)))
+            .h(px(s.search_height()))
             .flex()
             .items_center()
             .gap(px(s.of(8.)))

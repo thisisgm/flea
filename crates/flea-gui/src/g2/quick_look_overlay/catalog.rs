@@ -26,10 +26,8 @@ impl View {
 impl QuickLook {
     pub(crate) fn set_catalog(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
         self.i18n = catalog;
-        for subject in self.subject.iter().chain(self.closing.iter()) {
-            if let Some(doc) = subject.body.doc() {
-                doc.view.set_catalog(&self.i18n, cx);
-            }
+        if let Some(doc) = self.subject.as_ref().and_then(|subject| subject.body.doc()) {
+            doc.view.set_catalog(&self.i18n, cx);
         }
         cx.notify();
     }

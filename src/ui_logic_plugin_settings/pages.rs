@@ -1,28 +1,79 @@
 //! The rows Settings draws for Plugins: the installed list, one plugin's page and the Add card's state.
 use super::builtin;
-use super::schema::{Kind, Value};
 use super::wire::{Plugin, Source};
 use crate::i18n::I18n;
+
+mod schema_rows;
+use schema_rows::schema_rows;
 
 // One Settings row as plain data; the Settings host paints every kind in its own row look.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
     // A heading; switch is a master checkbox with its on or off word, action a flat plus and caption on the title row.
-    Group { id: String, label: String, switch: Option<bool>, action: Option<String> },
+    Group {
+        id: String,
+        label: String,
+        switch: Option<bool>,
+        action: Option<String>,
+    },
     // The group rule alone, which sets the page's last row apart.
     Rule,
     // The muted line under the pane's title.
-    Description { text: String },
+    Description {
+        text: String,
+    },
     // A plugin in the installed list: its mark, name, enable checkbox and chevron, with a state word in error ink when it failed.
-    Plugin { id: String, name: String, glyph: String, mark: String, on: bool, failure: Option<String> },
-    Check { id: String, label: String, glyph: String, on: bool, available: bool },
+    Plugin {
+        id: String,
+        name: String,
+        glyph: String,
+        mark: String,
+        on: bool,
+        failure: Option<String>,
+    },
+    Check {
+        id: String,
+        label: String,
+        glyph: String,
+        on: bool,
+        available: bool,
+    },
     // swatches is empty, or holds one optional #rrggbb dot per value.
-    Choice { id: String, label: String, glyph: String, values: Vec<String>, labels: Vec<String>, swatches: Vec<Option<u32>>, selected: String, available: bool },
-    Number { id: String, label: String, value: i64, min: i64, max: i64, step: i64, unit: String, available: bool },
-    Field { id: String, label: String, value: String, placeholder: String, available: bool },
-    Hint { text: String },
+    Choice {
+        id: String,
+        label: String,
+        glyph: String,
+        values: Vec<String>,
+        labels: Vec<String>,
+        swatches: Vec<Option<u32>>,
+        selected: String,
+        available: bool,
+    },
+    Number {
+        id: String,
+        label: String,
+        value: i64,
+        min: i64,
+        max: i64,
+        step: i64,
+        unit: String,
+        available: bool,
+    },
+    Field {
+        id: String,
+        label: String,
+        value: String,
+        placeholder: String,
+        available: bool,
+    },
+    Hint {
+        text: String,
+    },
     // A muted fact, one per ACCESS entry, and the source line with its origin in the value column.
-    Fact { text: String, value: String },
+    Fact {
+        text: String,
+        value: String,
+    },
     // A pressable row: its value in the value column, a chevron when Enter does something.
     Action {
         id: String,
@@ -33,14 +84,27 @@ pub enum Row {
         available: bool,
     },
     // A pinned shelf entry, as the favourites list draws one.
-    Favourite { id: String, label: String, path: String, glyph: String, error: String, available: bool },
+    Favourite {
+        id: String,
+        label: String,
+        path: String,
+        glyph: String,
+        error: String,
+        available: bool,
+    },
 }
 
 impl Row {
     pub fn id(&self) -> &str {
         match self {
-            Row::Group { id, .. } | Row::Plugin { id, .. } | Row::Check { id, .. } | Row::Choice { id, .. }
-            | Row::Number { id, .. } | Row::Field { id, .. } | Row::Action { id, .. } | Row::Favourite { id, .. } => id,
+            Row::Group { id, .. }
+            | Row::Plugin { id, .. }
+            | Row::Check { id, .. }
+            | Row::Choice { id, .. }
+            | Row::Number { id, .. }
+            | Row::Field { id, .. }
+            | Row::Action { id, .. }
+            | Row::Favourite { id, .. } => id,
             Row::Rule | Row::Description { .. } | Row::Hint { .. } | Row::Fact { .. } => "",
         }
     }
@@ -73,41 +137,57 @@ pub enum Update {
 
 // The INSTALLED heading, whose Add Plugin opens the Add card.
 pub const ADD_ID: &str = "plugins.installed";
-pub const BACK_ID: &str = "plugins.back";
 pub const UPDATE_ID: &str = "plugins.update";
 pub const REMOVE_ID: &str = "plugins.remove";
 
 fn suffix(id: &str) -> &str {
-    id.strip_prefix(super::manifest::RESERVED_PREFIX).unwrap_or(id)
+    id.strip_prefix(super::manifest::RESERVED_PREFIX)
+        .unwrap_or(id)
 }
 
 // A built-in's name and description are Flea's own words, so they follow Flea's catalogs.
 pub fn name(plugin: &Plugin, i18n: &I18n) -> String {
     match plugin.source {
-        Source::Builtin => i18n.tr(&format!("plugins.builtin.{}.name", suffix(&plugin.manifest.id))),
+        Source::Builtin => i18n.tr(&format!(
+            "plugins.builtin.{}.name",
+            suffix(&plugin.manifest.id)
+        )),
         _ => plugin.manifest.name.clone(),
     }
 }
 
 pub fn description(plugin: &Plugin, i18n: &I18n) -> String {
     match plugin.source {
-        Source::Builtin => i18n.tr(&format!("plugins.builtin.{}.description", suffix(&plugin.manifest.id))),
+        Source::Builtin => i18n.tr(&format!(
+            "plugins.builtin.{}.description",
+            suffix(&plugin.manifest.id)
+        )),
         _ => plugin.manifest.description.clone(),
     }
 }
 
 pub fn failure_word(plugin: &Plugin, i18n: &I18n) -> Option<String> {
-    plugin.failure.as_ref().map(|_| i18n.tr("plugins.state.failed"))
+    plugin
+        .failure
+        .as_ref()
+        .map(|_| i18n.tr("plugins.state.failed"))
 }
 
 pub fn list_rows(plugins: &[Plugin], i18n: &I18n) -> Vec<Row> {
     let mut rows = vec![Row::Group {
-        id: ADD_ID.into(), label: i18n.tr("plugins.installed"), switch: None, action: Some(i18n.tr("plugins.add")),
+        id: ADD_ID.into(),
+        label: i18n.tr("plugins.installed"),
+        switch: None,
+        action: Some(i18n.tr("plugins.add")),
     }];
     for p in plugins {
         rows.push(Row::Plugin {
-            id: p.manifest.id.clone(), name: name(p, i18n), glyph: p.manifest.glyph.clone(), mark: p.mark_path.clone(),
-            on: p.enabled, failure: failure_word(p, i18n),
+            id: p.manifest.id.clone(),
+            name: name(p, i18n),
+            glyph: p.manifest.glyph.clone(),
+            mark: p.mark_path.clone(),
+            on: p.enabled,
+            failure: failure_word(p, i18n),
         });
     }
     rows
@@ -118,13 +198,20 @@ fn joined(items: &[&str], i18n: &I18n) -> String {
     match items {
         [] => String::new(),
         [one] => (*one).to_string(),
-        [rest @ .., last] => i18n.tr_args("plugins.list.or", &[&rest.join(&i18n.tr("plugins.list.comma")), last]),
+        [rest @ .., last] => i18n.tr_args(
+            "plugins.list.or",
+            &[&rest.join(&i18n.tr("plugins.list.comma")), last],
+        ),
     }
 }
 
 // Each declared access is one plain line; every exec: entry folds into one "Runs" line where the first one stood.
 pub fn access_lines(access: &[String], i18n: &I18n) -> Vec<String> {
-    let programs: Vec<&str> = access.iter().filter_map(|a| a.strip_prefix("exec:")).filter(|p| !p.is_empty()).collect();
+    let programs: Vec<&str> = access
+        .iter()
+        .filter_map(|a| a.strip_prefix("exec:"))
+        .filter(|p| !p.is_empty())
+        .collect();
     let mut lines = Vec::new();
     let mut ran = false;
     for entry in access {
@@ -156,34 +243,6 @@ pub fn access_lines(access: &[String], i18n: &I18n) -> Vec<String> {
         lines.push(i18n.tr(key));
     }
     lines
-}
-
-fn schema_rows(plugin: &Plugin) -> Vec<Row> {
-    let mut rows = Vec::new();
-    for field in &plugin.manifest.schema {
-        let value = plugin.settings.iter().find(|(k, _)| *k == field.key).map(|(_, v)| v.clone());
-        let id = format!("{}:{}", plugin.manifest.id, field.key);
-        let (label, available) = (field.label.clone(), plugin.enabled);
-        rows.push(match (&field.kind, value) {
-            (Kind::Boolean { .. }, Some(Value::Bool(on))) => Row::Check { id, label, glyph: String::new(), on, available },
-            (Kind::Integer { min, max, step, unit, .. }, Some(Value::Int(value))) => {
-                Row::Number { id, label, value, min: *min, max: *max, step: *step, unit: unit.clone(), available }
-            }
-            (Kind::Text { placeholder, .. }, Some(Value::Text(value))) => {
-                Row::Field { id, label, value, placeholder: placeholder.clone(), available }
-            }
-            (Kind::Choice { options, swatches, .. }, Some(Value::Choice(selected))) => Row::Choice {
-                id, label, glyph: String::new(), values: options.iter().map(|(v, _)| v.clone()).collect(),
-                labels: options.iter().map(|(_, l)| l.clone()).collect(), swatches: swatches.clone(), selected, available,
-            },
-            // The listing always carries a clamped value of the field's own type, so this arm is a malformed listing.
-            _ => continue,
-        });
-        if !field.hint.is_empty() {
-            rows.push(Row::Hint { text: field.hint.clone() });
-        }
-    }
-    rows
 }
 
 fn update_value(update: &Update, i18n: &I18n) -> (String, bool) {
@@ -241,8 +300,16 @@ pub fn page_rows_with_facts(
     }
     let access = access_lines(&plugin.manifest.access, i18n);
     if !access.is_empty() {
-        rows.push(Row::Group { id: "plugins.access".into(), label: i18n.tr("plugins.access.heading"), switch: None, action: None });
-        rows.extend(access.into_iter().map(|text| Row::Fact { text, value: String::new() }));
+        rows.push(Row::Group {
+            id: "plugins.access".into(),
+            label: i18n.tr("plugins.access.heading"),
+            switch: None,
+            action: None,
+        });
+        rows.extend(access.into_iter().map(|text| Row::Fact {
+            text,
+            value: String::new(),
+        }));
     }
     if airdrop.is_some() {
         rows.extend(super::airdrop::credit_rows(i18n));
@@ -259,9 +326,17 @@ pub fn page_rows_with_facts(
         });
     }
     if let Some(origin) = origin {
-        rows.push(Row::Group { id: "plugins.source".into(), label: i18n.tr("plugins.source.heading"), switch: None, action: None });
+        rows.push(Row::Group {
+            id: "plugins.source".into(),
+            label: i18n.tr("plugins.source.heading"),
+            switch: None,
+            action: None,
+        });
         if !origin.is_empty() {
-            rows.push(Row::Fact { text: i18n.tr("plugins.source.from"), value: shown_origin(origin) });
+            rows.push(Row::Fact {
+                text: i18n.tr("plugins.source.from"),
+                value: shown_origin(origin),
+            });
         }
         if matches!(plugin.source, Source::Git(_)) {
             let (value, chevron) = update_value(update, i18n);
@@ -283,23 +358,19 @@ pub fn page_rows_with_facts(
             available: true,
         });
     }
-    rows.push(Row::Rule);
-    rows.push(Row::Action {
-        id: BACK_ID.into(),
-        label: i18n.tr("plugins.back.label"),
-        glyph: String::new(),
-        value: String::new(),
-        chevron: true,
-        available: true,
-    });
     rows
 }
 
 // Sample input: "https://github.com/mtorvik/flea-checksums.git" shows as "github.com/mtorvik/flea-checksums".
 pub fn shown_origin(origin: &str) -> String {
     let bare = origin.split_once("://").map_or(origin, |(_, rest)| rest);
-    let bare = bare.strip_prefix("git@").map(|r| r.replacen(':', "/", 1)).unwrap_or_else(|| bare.to_string());
-    bare.trim_end_matches('/').trim_end_matches(".git").to_string()
+    let bare = bare
+        .strip_prefix("git@")
+        .map(|r| r.replacen(':', "/", 1))
+        .unwrap_or_else(|| bare.to_string());
+    bare.trim_end_matches('/')
+        .trim_end_matches(".git")
+        .to_string()
 }
 
 // The plugins whose rows, rail sections and send targets other surfaces draw: enabled and started; any other draws nothing.

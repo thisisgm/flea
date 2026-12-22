@@ -1,4 +1,4 @@
-//! Card geometry rises on open and its last frame remains mounted during the close fade.
+//! The network cards open and close on the first frame.
 use super::*;
 use crate::window::dispatch::test_shell::{land, open_root};
 
@@ -12,34 +12,26 @@ fn top(cx: &mut VisualTestContext, name: &'static str) -> f32 {
 }
 
 #[gpui::test]
-fn pb_network_2_network_card_rises_and_keeps_its_close_frame(cx: &mut TestAppContext) {
+fn pb_network_2_network_card_snaps_open_and_closed(cx: &mut TestAppContext) {
     let (shell, cx) = open_root(cx, "default");
     land(&shell, cx, "/files", Vec::new(), 1);
     cx.update(|_, cx| cx.set_reduce_motion(false));
     cx.simulate_keystrokes("a");
     frame(cx);
     let first = top(cx, "network-motion");
-    cx.executor().advance_clock(Duration::from_millis(180));
     frame(cx);
-    let rest = top(cx, "network-motion");
-    assert!(
-        (first - rest - 10.).abs() < 0.01,
-        "open rises ten pixels: {first} {rest}"
-    );
+    assert_eq!(top(cx, "network-motion"), first);
     cx.simulate_keystrokes("escape");
-    frame(cx);
-    assert_eq!(top(cx, "network-motion"), rest, "close only fades");
-    cx.executor().advance_clock(Duration::from_millis(140));
     frame(cx);
     assert!(
         cx.debug_bounds("network-motion").is_none(),
-        "the close frame retires"
+        "close retires on frame one"
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 
 #[gpui::test]
-fn pb_network_2_share_browser_rises_and_keeps_its_close_frame(cx: &mut TestAppContext) {
+fn pb_network_2_share_browser_snaps_open_and_closed(cx: &mut TestAppContext) {
     let (shell, cx) = open_root(cx, "default");
     land(&shell, cx, "/files", Vec::new(), 1);
     cx.update(|_, cx| cx.set_reduce_motion(false));
@@ -60,16 +52,14 @@ fn pb_network_2_share_browser_rises_and_keeps_its_close_frame(cx: &mut TestAppCo
     });
     frame(cx);
     let first = top(cx, "share-motion");
-    cx.executor().advance_clock(Duration::from_millis(180));
     frame(cx);
-    let rest = top(cx, "share-motion");
-    assert!((first - rest - 10.).abs() < 0.01);
+    assert_eq!(top(cx, "share-motion"), first);
     cx.simulate_keystrokes("escape");
     frame(cx);
-    assert_eq!(top(cx, "share-motion"), rest);
-    cx.executor().advance_clock(Duration::from_millis(140));
-    frame(cx);
-    assert!(cx.debug_bounds("share-motion").is_none());
+    assert!(
+        cx.debug_bounds("share-motion").is_none(),
+        "close retires on frame one"
+    );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 

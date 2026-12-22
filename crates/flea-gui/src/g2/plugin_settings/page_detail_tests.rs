@@ -3,7 +3,7 @@ use super::{
     PluginsPage, Recorder,
 };
 use flea::ui_logic_plugin_settings::manifest::Invalid;
-use flea::ui_logic_plugin_settings::pages::{Row, BACK_ID, REMOVE_ID, UPDATE_ID};
+use flea::ui_logic_plugin_settings::pages::{Row, REMOVE_ID, UPDATE_ID};
 
 #[test]
 fn st2_gui_the_git_page_is_the_board_and_its_controls_send_the_set_requests() {
@@ -28,8 +28,6 @@ fn st2_gui_the_git_page_is_the_board_and_its_controls_send_the_set_requests() {
             "Installed from: github.com/mtorvik/flea-checksums",
             "Update",
             "Remove plugin",
-            "--",
-            "Back to Plugins",
         ]
     );
     assert_eq!(
@@ -123,6 +121,7 @@ fn st2_gui_remove_asks_first_then_returns_to_the_list() {
         sent,
         "Remove plugin asks before it removes"
     );
+    page.key(Key::Tab, &wire);
     page.key(Key::Enter, &wire);
     assert_eq!(
         wire.last(),
@@ -195,8 +194,6 @@ fn st2_gui_the_shelf_page_holds_its_rows_greyed_until_its_one_switch_is_on() {
             "Reads the files you put on the shelf",
             "Adds the shelf to the desktop bar",
             "Watches your screenshot and recording folders",
-            "--",
-            "Back to Plugins",
         ]
     );
     let bar = page.rows().iter().position(|r| r.id() == "shelf.bar");
@@ -219,8 +216,7 @@ fn st2_gui_the_shelf_page_holds_its_rows_greyed_until_its_one_switch_is_on() {
     );
     go(&mut page, &wire, "pinFolder");
     assert_eq!(page.key(Key::Enter, &wire), Effect::PinFolder);
-    go(&mut page, &wire, BACK_ID);
-    page.key(Key::Enter, &wire);
+    page.key(Key::Escape, &wire);
     assert_eq!(cursor_id(&page), "flea.shelf");
 }
 

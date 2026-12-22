@@ -92,9 +92,9 @@ fn fix1_band_edge_scroll_steps_per_presented_frame_by_measured_time(cx: &mut Tes
     );
 }
 
-// r1-5: the bar's 300ms fade runs on presented frames and the window draws nothing once it ends.
+// The scrollbar hides as soon as its hold ends.
 #[gpui::test]
-fn fix1_bar_fade_runs_on_frames_and_settles_idle(cx: &mut TestAppContext) {
+fn fix1_scrollbar_hides_on_the_first_frame_after_the_hold(cx: &mut TestAppContext) {
     let (shell, cx) = mounted(cx);
     let frame = shell.read_with(cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
@@ -116,17 +116,28 @@ fn fix1_bar_fade_runs_on_frames_and_settles_idle(cx: &mut TestAppContext) {
             window.draw(cx).clear(cx);
         })
     };
-    cx.executor().advance_clock(Duration::from_millis(1100));
-    cx.run_until_parked();
-    draw(cx);
-    let fading = cx.update(|window, cx| window.simulate_next_frame(cx));
-    assert!(fading > 0, "the fade asks for presented frames");
-    cx.executor().advance_clock(Duration::from_millis(400));
-    cx.run_until_parked();
+    cx.update(|_, cx| cx.set_reduce_motion(false));
+    let glide = Duration::from_millis(crate::input::scroll::RETURN_MS as u64);
+    cx.executor().advance_clock(glide);
     cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    let remaining = shell.read_with(cx, |shell, cx| {
+        let input = &shell.panes[0].as_ref().unwrap().input;
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(input.moved_at.unwrap());
+        Duration::from_millis(1000).saturating_sub(elapsed)
+    });
+    cx.executor().advance_clock(remaining);
+    cx.run_until_parked();
     draw(cx);
-    let idle = cx.update(|window, cx| window.simulate_next_frame(cx));
-    assert_eq!(idle, 0, "a settled bar requests no frame");
+    shell.read_with(cx, |shell, cx| {
+        let input = &shell.panes[0].as_ref().unwrap().input;
+        let now = cx.background_executor().now();
+        assert_eq!(input.opacity(now, false), 0.);
+        assert!(!input.animating(now, false));
+    });
 }
 
 // r1-8: the list frame starts where the composition puts the pane's rows.

@@ -13,7 +13,6 @@ const ROW: f32 = 29.;
 const SIDE: f32 = 14.;
 const GAP: f32 = 9.;
 const MARK: f32 = 15.;
-const DOT: f32 = 6.;
 const RULE: f32 = 0.24;
 const CURSOR_WASH: f32 = 0.18;
 const PLACE_FILL: f32 = 0.18;
@@ -52,7 +51,9 @@ impl Render for RailView {
         let palette = Palette::inherited(&window.text_style(), theme);
         let focused = owner.rail.focus.is_focused(window);
         let current = owner.listing.location.as_str();
-        let caption = crate::list::Typeface::for_window(window, cx).caption;
+        let face = crate::list::Typeface::for_window(window, cx);
+        let caption = face.caption;
+        let square = px(crate::g2::rail_places::rows::mount_side(&face));
         let size = super::size::Size::of(window, cx);
         let rows = owner.rail.entries.iter().enumerate().map(|(index, entry)| {
             let label = owner.rail.labels.get(index).cloned().unwrap_or_default();
@@ -125,12 +126,18 @@ impl Render for RailView {
                             .flex_none()
                             .debug_selector(move || format!("picker-rail-dot-{index}"))
                             .mr(px(DOT_INSET))
-                            .size(size.px(DOT))
-                            .bg(if mounted {
-                                palette.executable
-                            } else {
-                                palette.controls.off
-                            })
+                            .size(square)
+                            .child(
+                                gpui::canvas(
+                                    |_, _, _| {},
+                                    move |bounds, _, window, cx| {
+                                        crate::g2::rail_places::rows::paint_mount_square(
+                                            mounted, bounds, window, cx,
+                                        );
+                                    },
+                                )
+                                .size_full(),
+                            )
                     }
                 }))
                 .on_mouse_down(MouseButton::Left, move |_, _, cx| {

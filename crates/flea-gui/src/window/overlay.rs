@@ -27,10 +27,7 @@ impl Shell {
 
     /// Every card esc closes, Settings' own page aside, which keeps its own strip and esc.
     pub(crate) fn escape_card_showing(&self, cx: &App) -> bool {
-        self.settings.sheet.is_some()
-            || self.pane_card_showing(cx)
-            || self.operations.archive.card_open()
-            || self.quick_look_open(cx)
+        self.settings.sheet.is_some() || self.pane_card_showing(cx) || self.quick_look_open(cx)
     }
 
     pub(crate) fn cancel_covered_input(&mut self, cx: &App) {
@@ -82,7 +79,8 @@ impl Shell {
 
     /// The keyboard cards that stand over the panes.
     fn pane_card_showing(&self, cx: &App) -> bool {
-        self.output_showing(cx)
+        self.operations.archive.card_open()
+            || self.output_showing(cx)
             || self.permissions_showing(cx)
             || self.network_holds_keyboard(cx)
             || self.rename.bulk.is_some()

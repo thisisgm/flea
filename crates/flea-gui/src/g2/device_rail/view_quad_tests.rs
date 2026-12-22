@@ -140,7 +140,7 @@ fn pointer_washes_replace_the_resting_fill_and_release_outside(cx: &mut TestAppC
     let [rest, hover, press, _] = d.ink.controls.secondary;
     for (bounds, [rest, hover, press]) in [
         (cancel, [rest, hover, press]),
-        (unlock, d.ink.controls.primary),
+        (unlock, d.ink.controls.primary_tint),
     ] {
         assert!(quad_has_fill(&paint(cx), bounds, rest));
         cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
@@ -168,11 +168,13 @@ fn pointer_washes_replace_the_resting_fill_and_release_outside(cx: &mut TestAppC
 fn focused_buttons_keep_their_focus_indicator_on_hover(cx: &mut TestAppContext) {
     for focus in [Part::Cancel, Part::Unlock] {
         let (view, cx, d) = card(cx, Some(focus));
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
         paint(cx);
         let (cancel, unlock) = button_bounds(&view, cx, d.scale);
         let colors = d.ink.controls;
         let (bounds, fill) = if focus == Part::Cancel {
-            (cancel, colors.secondary[1])
+            (cancel, colors.secondary_focus[1])
         } else {
             (unlock, colors.primary[1])
         };
@@ -189,23 +191,14 @@ fn focused_buttons_keep_their_focus_indicator_on_hover(cx: &mut TestAppContext) 
                 ..Default::default()
             },
         );
-        if primary {
-            assert!(quads.iter().any(|q| {
-                q.bounds == bounds
-                    && q.border_widths.top.0 > 0.
-                    && q.border_widths.left == q.border_widths.right
-                    && Some(q.border_color) == paint.edge
-            }));
-        } else {
-            assert_eq!(paint.edge, Some(colors.focus));
-            assert!(quads.iter().any(|q| {
-                q.bounds.left() == bounds.left()
-                    && q.bounds.top() == bounds.top()
-                    && q.bounds.size.width.0 <= 2.5 * d.scale
-                    && q.bounds.size.height == bounds.size.height
-                    && q.background.as_solid() == paint.edge
-            }));
-        }
+        crate::presentation::frame_gate::assert_button(
+            "unlock actions",
+            &quads,
+            bounds,
+            d.scale,
+            d.ink.radius,
+            &paint,
+        );
     }
 }
 
@@ -214,7 +207,7 @@ fn unavailable_unlock_keeps_its_neutral_fill_under_the_pointer(cx: &mut TestAppC
     let (view, cx, d) = opened(cx, "", None);
     paint(cx);
     let (_, bounds) = button_bounds(&view, cx, d.scale);
-    let ink = d.ink.controls.fg.opacity(0.04 * 0.55);
+    let ink = d.ink.controls.fg.opacity(0.04);
     assert!(quad_has_fill(&paint(cx), bounds, ink));
     cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
     cx.simulate_mouse_down(
@@ -324,6 +317,8 @@ fn rejected_passphrase_tints_the_unlock_field(cx: &mut TestAppContext) {
     use crate::compositor_surface_tests::assert_field_fill;
 
     let (view, cx, drawn) = card(cx, Some(Part::Field));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     let colors = drawn.ink.controls;
     let selector = "unlock-password-field";
     assert_field_fill(cx, selector, colors.field_focus);
@@ -354,3 +349,6 @@ fn rejected_passphrase_tints_the_unlock_field(cx: &mut TestAppContext) {
     assert_ne!(colors.field, colors.field_error);
     assert_field_fill(cx, selector, colors.field_error);
 }
+
+#[path = "unlock_activation_tests.rs"]
+mod activation;

@@ -74,6 +74,7 @@ pub struct Model {
     pub effects: Vec<Effect>,
     pub submitted_printer: String,
     serial: u64,
+    pub(super) opening_focus: bool,
 }
 
 impl Model {
@@ -117,22 +118,24 @@ impl Model {
         self.unavailable = false;
         self.clear_error();
         self.focus = Some(match action {
-            Action::Print => Focus::Submit,
-            Action::Convert if kinds[0] == Kind::Office => Focus::Submit,
+            Action::Print => Focus::Cancel,
+            Action::Convert if kinds[0] == Kind::Office => Focus::Cancel,
             Action::Convert => Focus::Formats,
-            Action::Combine => Focus::Submit,
+            Action::Combine => Focus::Name,
         });
         self.card = Some(match action {
             Action::Print => Card::Print(Print::new()),
             Action::Convert => Card::Convert(Convert::new(&selection)),
             Action::Combine => Card::Combine(Combine::new(&selection)),
         });
+        self.opening_focus = self.focus != Some(Focus::Formats);
         self.selection = Some(selection);
         match action {
             Action::Print => self.query_printer(None),
             Action::Convert => self.probe(catalog),
             Action::Combine => self.probe(catalog),
         }
+        self.reconcile_focus();
         true
     }
 
@@ -141,7 +144,9 @@ impl Model {
             return false;
         }
         self.card = None;
+        self.clear_error();
         self.focus = None;
+        self.opening_focus = false;
         self.effects.push(Effect::RestoreFocus);
         true
     }
@@ -260,8 +265,11 @@ impl Model {
     }
 
     pub fn focus_order(&self) -> Vec<Focus> {
-        if self.unavailable {
-            return vec![Focus::Cancel];
+        if !self.editable() {
+            return (self.card.is_some() && self.can_cancel())
+                .then_some(Focus::Cancel)
+                .into_iter()
+                .collect();
         }
         let mut order = match &self.card {
             Some(Card::Convert(c)) => match c.kind {
@@ -272,7 +280,11 @@ impl Model {
                 }
                 _ => vec![Focus::Formats],
             },
-            Some(Card::Print(p)) if p.destinations.is_empty() => vec![],
+            Some(Card::Print(p))
+                if !p.queried || p.pending.is_some() || p.destinations.is_empty() =>
+            {
+                vec![]
+            }
             Some(Card::Print(p)) => {
                 let mut order = vec![Focus::Printer, Focus::Copies];
                 if self
@@ -304,8 +316,33 @@ impl Model {
             }
             None => return vec![],
         };
-        order.extend([Focus::Cancel, Focus::Submit]);
+        order.push(Focus::Cancel);
+        if self.can_submit() {
+            order.push(Focus::Submit);
+        }
         order
+    }
+
+    pub fn reconcile_focus(&mut self) {
+        let order = self.focus_order();
+        if self.opening_focus && order.contains(&Focus::Submit) {
+            self.focus = Some(Focus::Submit);
+            self.opening_focus = false;
+        }
+        if self.focus.is_none_or(|focus| !order.contains(&focus)) {
+            self.focus = if matches!(&self.card, Some(Card::Combine(c)) if c.collision)
+                && order.contains(&Focus::Name)
+            {
+                Some(Focus::Name)
+            } else {
+                order.first().copied()
+            };
+        }
+        if self.focus == Some(Focus::Preview)
+            && let Some(Card::Combine(c)) = &mut self.card
+        {
+            c.focused.get_or_insert(0);
+        }
     }
 
     pub fn tab(&mut self, reverse: bool) {
@@ -316,15 +353,19 @@ impl Model {
         if order.is_empty() {
             return;
         }
-        let at = order
-            .iter()
-            .position(|f| Some(*f) == self.focus)
-            .unwrap_or(0);
-        let at = if reverse {
-            (at + order.len() - 1) % order.len()
-        } else {
-            (at + 1) % order.len()
+        let current = order.iter().position(|focus| Some(*focus) == self.focus);
+        let at = match current {
+            Some(at) if reverse => (at + order.len() - 1) % order.len(),
+            Some(at) => (at + 1) % order.len(),
+            None if reverse => order.len() - 1,
+            None => 0,
         };
+        // Tab explicitly chooses the next stop, including Cancel when it is the only stop.
+        self.opening_focus = false;
+        if let Some(Card::Print(p)) = &mut self.card {
+            p.return_focus = None;
+        }
         self.focus = Some(order[at]);
+        self.reconcile_focus();
     }
 }

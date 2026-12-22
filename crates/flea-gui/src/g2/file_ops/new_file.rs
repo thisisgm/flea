@@ -1,7 +1,6 @@
 //! New File draws its name field and buttons in the shared card, as Copy To does, with v0.3.12's status line under the field.
 use super::{
     geometry::Metrics,
-    glyph::Tracked,
     model::CopyFocus,
     press::Press,
     view::{button, caption, state, Scene},
@@ -13,13 +12,13 @@ pub(super) fn card(
     scene: &Scene,
     window: (f32, f32),
     name: &str,
-    focus: CopyFocus,
+    focus: Option<CopyFocus>,
     busy: bool,
     error: &str,
 ) -> Div {
     let (palette, catalog) = (scene.palette, scene.catalog);
     let m = Metrics::new(scene.typeface);
-    let in_field = focus == CopyFocus::Field;
+    let in_field = focus == Some(CopyFocus::Field);
     // The name opens selected on the solid accent; an empty name shows only the caret.
     let field_label = catalog.tr("jobs.newfile.field");
     let field = div()
@@ -42,13 +41,14 @@ pub(super) fn card(
         .into_any_element(),
         None => field.into_any_element(),
     };
-    let tracked = Tracked {
-        text: field_label.to_uppercase().into(),
-        size: m.caption,
-        line: m.label_line,
-        track: card::FIELD_LABEL_TRACK,
-        ink: palette.muted,
-    };
+    let tracked = crate::g2::status_feedback::caption::Tracked::caption(
+        &field_label,
+        catalog.language(),
+        scene.typeface.font.clone(),
+        px(m.caption),
+        px(m.label_line),
+        palette.muted,
+    );
     let label = div()
         .flex()
         .debug_selector(|| "op1-field-label".into())
@@ -77,7 +77,7 @@ pub(super) fn card(
             scene,
             Press::NewFileCancel,
             catalog.tr("jobs.button.cancel"),
-            state(false, focus == CopyFocus::Cancel, false, busy),
+            state(false, focus == Some(CopyFocus::Cancel), false, busy),
         ),
         button(
             scene,
@@ -85,7 +85,7 @@ pub(super) fn card(
             catalog.tr("jobs.newfile.create"),
             state(
                 true,
-                focus == CopyFocus::Confirm,
+                focus == Some(CopyFocus::Confirm),
                 false,
                 busy || name.is_empty(),
             ),

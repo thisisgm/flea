@@ -242,8 +242,8 @@ fn picker_c2_a_refused_answer_draws_its_label_in_muted_ink(cx: &mut TestAppConte
         "the cursor on notes.txt makes Open available"
     );
     assert!(
-        same(answer_ink(&mut f), palette.controls.on_accent),
-        "an available label contrasts with its solid fill"
+        same(answer_ink(&mut f), palette.controls.primary_label),
+        "the unfocused available label contrasts with its tinted fill"
     );
 }
 

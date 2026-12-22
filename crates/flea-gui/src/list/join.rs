@@ -79,6 +79,7 @@ impl Shell {
 
     pub(crate) fn list_states(&self, side: usize, window: &Window, cx: &App) -> RowStates {
         let host = self.panes[side].as_ref().expect("a mounted pane");
+        let covered = self.modal_card_holds_keyboard(cx) || self.quick_look_open(cx);
         let cue = self.file_row_cue(side, window, cx);
         RowStates {
             corner: self.corner,
@@ -86,11 +87,16 @@ impl Shell {
             drop_label: cue.map(|cue| cue.1),
             // v0.3.12 Row.qml reads the current pane's listArea.activeFocus: a showing Jobs card keeps it (EY-522), a deactivated window loses it.
             focused: self.file_pane_focused(side, window, cx),
+            cursor_edge: if covered || self.query_owns_pane_keys(side) {
+                crate::controls::CursorEdge::Covered
+            } else {
+                crate::controls::CursorEdge::Visible
+            },
             other_pane: self.view == View::Dual && side != self.focus_side,
             selected: host.input.selection.snapshot.clone(),
             // A held drag is a platform drag in v0.3.12, which delivers no hover, so no row lights under it.
             hovered: host.input.hovered.filter(|_| {
-                host.input.pointer_origin
+                !covered && host.input.pointer_origin
                     && host.input.band.is_none()
                     && !cx.has_active_drag()
                     && !self.pointer_input_blocked(window.mouse_position(), cx)

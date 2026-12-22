@@ -116,9 +116,8 @@ fn frame(cx: &mut VisualTestContext) {
 fn reveal(cx: &mut VisualTestContext) {
     cx.simulate_mouse_move(point(px(EDGE / 2.), px(100.)), None, Modifiers::none());
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
-        crate::rail::DWELL_MS + crate::rail::OPEN_MS,
-    ));
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::rail::DWELL_MS));
     frame(cx);
 }
 

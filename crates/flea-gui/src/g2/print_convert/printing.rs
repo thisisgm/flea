@@ -1,6 +1,6 @@
 //! Printer capabilities land only for the current destination request.
 use super::{
-    model::{Card, Model},
+    model::{Card, Focus, Model},
     seam::{Effect, Ticket},
 };
 use flea::{
@@ -19,6 +19,7 @@ pub struct Print {
     pub two_sided: bool,
     pub grayscale: bool,
     pub pending: Option<Ticket>,
+    pub return_focus: Option<Focus>,
     pub setup: Vec<String>,
     pub queried: bool,
 }
@@ -41,6 +42,7 @@ impl Print {
             two_sided: false,
             grayscale: false,
             pending: None,
+            return_focus: None,
             setup: vec![],
             queried: false,
         }
@@ -54,6 +56,7 @@ impl Model {
         }
         self.clear_error();
         let ticket = self.ticket();
+        let prior_focus = self.focus.filter(|&focus| focus != Focus::Cancel);
         let Some(Card::Print(p)) = &mut self.card else {
             return;
         };
@@ -64,6 +67,9 @@ impl Model {
             p.pending_printer = destination.name.clone();
         } else {
             p.pending_printer = p.printer.clone();
+        }
+        if p.queried {
+            p.return_focus = prior_focus;
         }
         p.pending = Some(ticket);
         self.effects.push(Effect::Send(super::wire::printer_query(
@@ -88,11 +94,14 @@ impl Model {
         };
         if !ok {
             p.pending = None;
+            let restore = p.return_focus.take();
             self.set_error(
                 catalog,
                 "dialogs.output.error.printer_query",
                 &[text(line, "err").unwrap_or("")],
             );
+            self.restore_printer_focus(restore);
+            self.reconcile_focus();
             return true;
         }
         let Some(flea::jsondoc::Json::Arr(items)) = line.get("destinations") else {
@@ -148,6 +157,24 @@ impl Model {
         p.setup = strings(line, "setupArgv").unwrap_or_default();
         p.pending = None;
         p.queried = true;
+        let restore = p.return_focus.take();
+        self.restore_printer_focus(restore);
+        self.reconcile_focus();
         true
+    }
+
+    fn restore_printer_focus(&mut self, restore: Option<Focus>) {
+        if self.opening_focus {
+            return;
+        }
+        let Some(target) = restore else {
+            return;
+        };
+        let order = self.focus_order();
+        if order.contains(&target) {
+            self.focus = Some(target);
+        } else if order.contains(&Focus::Printer) {
+            self.focus = Some(Focus::Printer);
+        }
     }
 }

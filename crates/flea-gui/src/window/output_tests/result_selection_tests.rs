@@ -182,7 +182,7 @@ fn convert_result_reloads_and_selects_the_created_file(cx: &mut TestAppContext) 
     focus_shell(cx, handle);
     while requests().is_some() {}
     choose(cx, handle, "convert", "photo.png");
-    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("enter");
+    VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("shift-tab enter");
     let request = sent(&mut requests, "convertbatch").expect("Convert reaches the backend");
     let id = field(&request, "requestId");
     receive(

@@ -37,13 +37,13 @@ pub(super) fn ensure_installed(cx: &mut gpui::App, family: &str) {
 
 fn register(cx: &mut gpui::App) {
     let text = cx.text_system();
-    // An installed family of the same name must still resolve to the system faces.
+    // Installed faces load first and win at their own weights; the bundled ones fill the weights a partial family lacks.
     if text
         .all_font_names()
         .iter()
         .any(|name| name == BUNDLED_FAMILY)
     {
-        return;
+        text.resolve_font(&gpui::font(BUNDLED_FAMILY));
     }
     if let Err(error) = text.add_fonts(FACES.map(Cow::Borrowed).into()) {
         eprintln!("flea-gui: could not register {BUNDLED_FAMILY}: {error}");

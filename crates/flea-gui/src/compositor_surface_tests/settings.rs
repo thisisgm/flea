@@ -161,11 +161,12 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         let (_, quads) = super::painted(vcx);
         let well = quads
             .iter()
-            .find(|quad| quad.background.as_solid() == Some(colors.well))
+            .find(|quad| quad.background.as_solid() == Some(colors.segments.well))
             .expect("the plugin choices share a well");
         assert_eq!(well.border_widths.top.0, 0.);
         let mut pills = quads.iter().filter(|quad| {
-            quad.background.as_solid() == Some(colors.pill) && well.bounds.intersects(&quad.bounds)
+            quad.background.as_solid() == Some(colors.segments.thumb)
+                && well.bounds.intersects(&quad.bounds)
         });
         let pill = pills.next().expect("one lifted choice");
         assert!(pills.next().is_none());

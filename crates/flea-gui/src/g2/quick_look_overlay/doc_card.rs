@@ -211,7 +211,11 @@ impl QuickLook {
                     &failure.sentence,
                     look.foreground,
                     Some(button),
-                    if is_archive { 0. } else { self.scale.bar },
+                    if is_archive {
+                        0.
+                    } else {
+                        super::look::bar_height(self.scale)
+                    },
                 )
             }
             // File content keeps its own layout in a mirrored window.

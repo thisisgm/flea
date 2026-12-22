@@ -160,7 +160,7 @@ impl Shell {
             context: flea::keys::Context::Rail,
         });
         let held = self.dual_focus.rail.contains_focused(window, cx);
-        let focus_blocked = self.wheel_blocked(cx);
+        let focus_blocked = self.wheel_blocked(cx) || self.quick_look_open(cx);
         let changed = join.host.read(cx).rail.wants().focus != held;
         if changed {
             join.host.update(cx, |host, cx| host.focus(held, cx));

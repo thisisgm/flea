@@ -213,7 +213,7 @@ fn smooth_motion_rebuilds_slots_when_footer_counts_change(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn smooth_columns_rehover_and_scrollbar_fade_replay_static_slots(cx: &mut TestAppContext) {
+fn smooth_columns_rehover_and_scrollbar_hide_replay_static_slots(cx: &mut TestAppContext) {
     let (shell, cx) = mounted(cx, "columns");
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
@@ -264,7 +264,7 @@ fn smooth_columns_rehover_and_scrollbar_fade_replay_static_slots(cx: &mut TestAp
     cx.update(|_, cx| cx.set_reduce_motion(false));
     cx.executor().advance_clock(Duration::from_secs(2));
     frame(cx);
-    // Start near the fade deadline after the neighboring tracks and wheel have settled.
+    // Start near the hold deadline after the neighboring tracks and wheel have settled.
     cx.update(|_, cx| {
         shell.update(cx, |shell, cx| {
             let now = cx.background_executor().now();
@@ -283,20 +283,15 @@ fn smooth_columns_rehover_and_scrollbar_fade_replay_static_slots(cx: &mut TestAp
     assert!(column(cx).0.shown);
     let before = counts(cx);
     assert!(before.into_iter().all(|count| count > 0));
-    let mut previous = pane_frames(cx);
-    for (elapsed, opacity) in [(100, 1.), (150, 0.5), (75, 0.25), (75, 0.)] {
-        cx.executor().advance_clock(Duration::from_millis(elapsed));
-        frame(cx);
-        let (drawn, _, _, actual) = column(cx);
-        assert!(!drawn.shown);
-        assert!((actual - opacity).abs() < 0.01, "opacity {actual}");
-        let painted = pane_frames(cx);
-        assert!(painted > previous, "fade tick did not repaint the pane");
-        previous = painted;
-        let motion = shell.read_with(cx, |shell, _| shell.slots.motion.replay == Replay::Motion);
-        assert!(motion, "fade opacity {opacity} must use pane motion");
-        assert_eq!(counts(cx), before, "fade opacity {opacity}");
-    }
+    let previous = pane_frames(cx);
+    cx.executor().advance_clock(Duration::from_millis(100));
+    frame(cx);
+    let (drawn, _, _, opacity) = column(cx);
+    assert!(!drawn.shown);
+    assert_eq!(opacity, 0.);
+    assert!(pane_frames(cx) > previous);
+    assert!(shell.read_with(cx, |shell, _| shell.slots.motion.replay == Replay::Motion));
+    assert_eq!(counts(cx), before);
 }
 
 #[gpui::test]
@@ -324,46 +319,25 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
             assert!(shell.menu_opened());
         })
     });
-    let open_settle = Duration::from_millis(flea::ui_logic_status_feedback::OPEN_MS + 20);
-    let close_fade = crate::g2::context_menus::menu::fade::CLOSE;
-    cx.background_executor.advance_clock(open_settle);
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
-    frame(cx);
-    crate::g2::context_menus::element::PAINTED.with(|painted| {
-        assert!(!painted.borrow().is_empty(), "menu card must paint");
-    });
-    // Closing starts the close fade; a midpoint frame settles Shell while the closing card stays mounted.
-    cx.simulate_keystrokes("escape");
-    frame(cx);
-    cx.background_executor.advance_clock(close_fade / 2);
-    crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
-    frame(cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     crate::g2::context_menus::element::PAINTED.with(|painted| {
         assert!(
             !painted.borrow().is_empty(),
-            "closing card must still paint mid-fade"
+            "menu card must paint on frame one"
         );
     });
-    let fading = counts(cx);
-    assert!(fading.into_iter().zip(initial).all(|(new, old)| new > old));
-    // Once the fade ends, Root redraws without the card while Shell stays clean and cached.
-    let draws_before_end = shell.read_with(cx, |shell, _| shell.presentation.activity.draws);
+    cx.simulate_keystrokes("escape");
     crate::g2::context_menus::element::PAINTED.with(|painted| painted.borrow_mut().clear());
-    cx.background_executor.advance_clock(close_fade);
-    frame(cx);
-    frame(cx);
-    assert!(
-        shell.read_with(cx, |shell, _| shell.presentation.activity.draws) > draws_before_end,
-        "Root must draw when the closing menu fade finishes"
-    );
+    cx.update(|window, cx| window.draw(cx).clear(cx));
     crate::g2::context_menus::element::PAINTED.with(|painted| {
-        assert!(painted.borrow().is_empty(), "closing card must unmount");
+        assert!(
+            painted.borrow().is_empty(),
+            "closing card must unmount on frame one"
+        );
     });
-    assert_eq!(
-        counts(cx),
-        fading,
-        "Shell must replay its cache as the card unmounts"
-    );
+    let closed = counts(cx);
+    assert!(closed.into_iter().zip(initial).all(|(new, old)| new > old));
     let initial_frame = list_frame(&shell, cx);
     let at = point(
         initial_frame.bounds.left() + px(90.),
@@ -377,7 +351,7 @@ fn cached_slots_survive_menu_close_before_pane_motion(cx: &mut TestAppContext) {
     assert!(
         after_first
             .into_iter()
-            .zip(fading)
+            .zip(closed)
             .all(|(new, old)| new > old),
         "stale child caches must rebuild instead of replaying across Shell's cached frame"
     );

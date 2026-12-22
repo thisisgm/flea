@@ -10,8 +10,6 @@ pub const LINE: f32 = 1.2;
 pub const TITLE_LINE: f32 = TITLE_SIZE * LINE;
 pub const FIELD_LABEL_LINE: f32 = 14.0;
 pub const FIELD_LABEL_GAP: f32 = 5.0;
-// The field name's letter spacing, added after every letter as CSS letter-spacing does.
-pub const FIELD_LABEL_TRACK: f32 = 1.2;
 pub const FIELD_GAP: f32 = 8.0;
 pub const FIELD_SELECTION: f32 = 20.0;
 pub const CARET_HEIGHT: f32 = 16.0;
@@ -23,14 +21,11 @@ pub const EXPLAIN_LINE: f32 = 18.0;
 pub const RULE_ALPHA: f32 = 0.40;
 pub const SCRIM_ALPHA: f32 = 0.50;
 pub const BUTTON_HEIGHT: f32 = 30.0;
-pub const BUTTON_PAD_X: f32 = 9.0;
 pub const BUTTON_GAP: f32 = 9.0;
 pub const PRIMARY_WASH: f32 = 0.14;
 pub const HOVER_WASH: f32 = 0.08;
 pub const PRESS_WASH: f32 = 0.14;
-pub const PRESS_SCALE: f32 = 0.96;
 pub const DISABLED_ALPHA: f32 = 0.55;
-pub const PRESS_MS: u64 = 150;
 pub const NAME_MARK: f32 = 19.0;
 pub const NAME_GAP: f32 = 9.0;
 pub const FIELD_WASH: f32 = 0.24;
@@ -198,17 +193,6 @@ pub fn look(s: ButtonState) -> ButtonLook {
     }
 }
 
-// A press insets only the frame and wash, by whole pixels on each side, so the label never scales.
-pub fn press_inset(side: f32, progress: f32) -> f32 {
-    (side * (1.0 - PRESS_SCALE) / 2.0 * out_cubic(progress)).round()
-}
-
-// Omarchy's OutCubic, the one curve every press and reveal takes.
-pub fn out_cubic(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0) - 1.0;
-    t * t * t + 1.0
-}
-
 // The scrim takes every pointer input over the window; only a press outside the card dismisses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pointer {
@@ -248,7 +232,6 @@ pub const JOBS_SMALL_LINE: f32 = 15.0;
 pub const JOBS_BAR: f32 = 6.0;
 pub const JOBS_TRACK_ALPHA: f32 = 0.25;
 pub const JOBS_RULE_MARGIN: f32 = 3.0;
-pub const JOBS_WAITING_ALPHA: f32 = 0.55;
 
 pub fn jobs_origin(window: (f32, f32), card_height: f32) -> (f32, f32) {
     let width = JOBS_WIDTH.min((window.0 - 2.0 * JOBS_RIGHT).max(0.0));

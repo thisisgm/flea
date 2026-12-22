@@ -341,11 +341,10 @@ impl Element for StripElement {
         crate::controls::paint_field(
             bounds,
             palette.controls,
-            0.,
-            state
-                .input
-                .as_ref()
-                .map_or(state.text.caret, |input| input.read(cx).focused(window, cx)),
+            crate::compositor::corner(cx),
+            state.input.as_ref().map_or(state.text.caret, |input| {
+                window.is_window_active() && input.read(cx).focused(window, cx)
+            }),
             false,
             window,
         );

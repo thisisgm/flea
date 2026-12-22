@@ -249,10 +249,6 @@ fn n343_the_card_keeps_its_five_protocols_and_their_fields() {
         d.ring(),
         [
             Focus::Protocol(0),
-            Focus::Protocol(1),
-            Focus::Protocol(2),
-            Focus::Protocol(3),
-            Focus::Protocol(4),
             Focus::Label,
             Focus::Host,
             Focus::Port,
@@ -260,11 +256,15 @@ fn n343_the_card_keeps_its_five_protocols_and_their_fields() {
             Focus::Domain,
             Focus::User,
             Focus::Password,
+            Focus::Eye,
             Focus::Discover,
             Focus::Cancel,
             Focus::Connect,
         ]
     );
+    d.pick(4);
+    assert_eq!(d.ring().first(), Some(&Focus::Protocol(4)));
+    assert!(!d.ring().contains(&Focus::Domain));
 }
 
 #[gpui::test]

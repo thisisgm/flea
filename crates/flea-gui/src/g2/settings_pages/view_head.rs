@@ -27,11 +27,16 @@ impl SettingsView {
     /// The head: the title's sliders mark in its own ink, the pane's name, search toggle, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
-        let size = px(s.even(24.));
+        let size = px(s.even(24.).max(crate::controls::HIT_MIN));
         let glyph = s.even(16.);
         let colors = ink.controls;
         let button = |base: gpui::Stateful<Div>, mark_ink| {
-            let base = base.size(size).flex().items_center().justify_center();
+            let base = base
+                .size(size)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center();
             crate::controls::button_plate(
                 base,
                 self.panel.facts.corner,
@@ -105,7 +110,8 @@ impl SettingsView {
             .child(div().text_color(ink.muted).child("esc"))
             .child(
                 button(
-                    div()
+                    self.probe
+                        .attach(div(), "close")
                         .id("settings-close")
                         .role(gpui::Role::Button)
                         .aria_label(self.panel.catalog.tr("card.close")),
@@ -177,9 +183,35 @@ pub(super) fn heading_text(
 }
 
 impl SettingsView {
+    /// The segment rule from the shaped widths: every option beside the label, or the chevron walk.
+    pub(super) fn fits(&self, row: &Row, width: f32, window: &Window) -> bool {
+        if row.labels.len() > crate::controls::INLINE_MAX
+            || (!row.values.is_empty() && !row.values.contains(&row.selected))
+        {
+            return false;
+        }
+        let catalog = &self.panel.catalog;
+        let scale = self.panel.scale;
+        let options = row.labels.iter().map(|label| {
+            if flea::ui_logic_settings_pages::visible::marks(row) {
+                scale.even(g::VIEW_MARK)
+            } else {
+                self.segment_label_width(label.resolve(catalog), window)
+            }
+        });
+        crate::controls::SegmentedTrack::width(scale.segments(), options, row.labels.len())
+            + self.shaped(row.label.resolve(catalog), self.typeface.body, window)
+            + scale.of(flea::ui_logic_settings_pages::visible::SEGMENT_CHROME)
+            <= width
+    }
+
     /// One line of `text` at `size` in the pane's face, as shaped widths decide every fit.
     pub(super) fn shaped(&self, text: String, size: Pixels, window: &Window) -> f32 {
         shaped_in(&self.typeface.font, text, size, window)
+    }
+
+    pub(super) fn segment_label_width(&self, label: String, window: &Window) -> f32 {
+        crate::controls::SegmentedTrack::label_width(&label, &self.typeface, window)
     }
 
     /// A control row's room, reserving the width `label_width` finds for the whole label in the bold a lifted search run draws.
@@ -193,7 +225,14 @@ impl SettingsView {
             self.panel.scale,
             word,
             |text| self.shaped(text.resolve(catalog), self.typeface.body, window),
-            |text| self.shaped(text.resolve(catalog), self.typeface.caption, window),
+            |text| {
+                let label = text.resolve(catalog);
+                if segment && row.labels.contains(text) {
+                    self.segment_label_width(label, window)
+                } else {
+                    self.shaped(label, self.typeface.caption, window)
+                }
+            },
         )
     }
 
@@ -314,11 +353,11 @@ impl SettingsView {
     }
 
     /// Plugin dialogs center over the Settings window and retain the plugin keyboard owner.
-    pub(super) fn plugin_card(&self, cx: &gpui::App) -> Option<Div> {
+    pub(super) fn plugin_card(&self, window_active: bool, cx: &gpui::App) -> Option<Div> {
         self.plugins
             .as_ref()
             .filter(|_| self.panel.section == "plugins" && !self.panel.searching())
-            .and_then(|plugin| plugin.read(cx).card(plugin.clone()))
+            .and_then(|plugin| plugin.read(cx).card(plugin.clone(), window_active))
             .map(|card| {
                 div()
                     .absolute()
@@ -335,7 +374,7 @@ impl SettingsView {
 }
 
 /// One line of `text` at `size` in `font`.
-fn shaped_in(font: &Font, text: String, size: Pixels, window: &Window) -> f32 {
+pub(super) fn shaped_in(font: &Font, text: String, size: Pixels, window: &Window) -> f32 {
     let text = SharedString::from(text);
     let run = TextRun {
         len: text.len(),

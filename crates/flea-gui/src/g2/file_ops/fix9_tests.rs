@@ -12,7 +12,7 @@ fn fill_is(
     cx: &mut VisualTestContext,
     selector: &'static str,
     ink: gpui::Hsla,
-    outline: Option<gpui::Hsla>,
+    outline: Option<(gpui::Hsla, f32)>,
 ) {
     let rect = bounds(cx, selector);
     let (scale, quads) = cx.update(|window, cx| {
@@ -40,16 +40,15 @@ fn fill_is(
                 && q.border_color.a > 0.
                 && q.border_widths.left.0 > 0.
                 && !borders.contains(&q.border_color)
-                && Some(q.border_color) != outline
+                && outline.is_none_or(|(ink, _)| q.border_color != ink)
         }),
         "{selector} unexpected field or button border"
     );
-    if let Some(ink) = outline {
+    if let Some((ink, width)) = outline {
         assert!(quads.iter().any(|q| {
             q.bounds == rect
                 && q.border_color == ink
-                && q.border_widths.left.0 == crate::controls::EDGE * scale
-                && q.border_widths.left == q.border_widths.right
+                && q.border_widths == gpui::Edges::all(gpui::ScaledPixels(width * scale))
         }));
     }
 }
@@ -59,6 +58,7 @@ fn open<'a>(
     path: &str,
 ) -> (gpui::Entity<Overlay>, &'a mut VisualTestContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
+        window.activate_window();
         window.set_rem_size(px(14.));
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = CardPalette::from_list(&Palette::inherited(&window.text_style(), theme), 8.);
@@ -80,7 +80,7 @@ fn fix9_copy_to_geometry_follows_the_theme_ladder(cx: &mut TestAppContext) {
     for (base, width, button, title) in [
         (12., 473., 26., 14.),
         (14., 552., 30., 16.),
-        (16., 630., 35., 18.),
+        (16., 630., 34., 18.),
     ] {
         cx.update(|window, cx| {
             window.set_rem_size(px(base));
@@ -120,13 +120,18 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     let palette = view.read_with(cx, |view, _| view.palette);
     assert_eq!(palette.accent, accent);
     assert_eq!(palette.accent_frame, accent);
-    fill_is(cx, "op1-field", palette.controls.field_focus, None);
-    fill_is(cx, "op1-button-1", palette.controls.primary[0], None);
+    fill_is(
+        cx,
+        "op1-field",
+        palette.controls.field_focus,
+        Some((palette.controls.focus, 2.)),
+    );
+    fill_is(cx, "op1-button-1", palette.controls.primary_tint[0], None);
     fill_is(cx, "op1-selection", palette.controls.focus, None);
     assert!(
         quads
             .iter()
-            .any(|q| q.background == gpui::Background::from(palette.controls.primary[0])),
+            .any(|q| q.background == gpui::Background::from(palette.controls.primary_tint[0])),
         "default wash"
     );
     view.update(cx, |view, cx| {
@@ -136,12 +141,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
         cx.notify();
     });
     cx.run_until_parked();
-    fill_is(
-        cx,
-        "op1-button-1",
-        palette.controls.focus,
-        Some(palette.controls.on_accent),
-    );
+    fill_is(cx, "op1-button-1", palette.controls.focus, None);
     fill_is(cx, "op1-field", palette.controls.field, None);
     cx.update(|_, cx| {
         cx.set_global(Theme::from_text("background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e6e9ef'"));
@@ -149,8 +149,13 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     });
     cx.run_until_parked();
     let palette = view.read_with(cx, |view, _| view.palette);
-    fill_is(cx, "op1-field", palette.controls.field_focus, None);
-    fill_is(cx, "op1-button-1", palette.controls.primary[0], None);
+    fill_is(
+        cx,
+        "op1-field",
+        palette.controls.field_focus,
+        Some((palette.controls.focus, 2.)),
+    );
+    fill_is(cx, "op1-button-1", palette.controls.primary_tint[0], None);
 }
 
 #[gpui::test]
@@ -164,7 +169,12 @@ fn fix9_empty_copy_to_keeps_the_focused_field_without_selection_or_default_wash(
     });
     let (view, cx) = open(cx, "");
     let palette = view.read_with(cx, |view, _| view.palette);
-    fill_is(cx, "op1-field", palette.controls.field_focus, None);
+    fill_is(
+        cx,
+        "op1-field",
+        palette.controls.field_focus,
+        Some((palette.controls.focus, 2.)),
+    );
     assert!(cx.debug_bounds("op1-selection").is_none());
     assert_eq!(bounds(cx, "op1-caret").size.height, px(16.));
     let quads = cx.update(|window, cx| {
@@ -172,10 +182,163 @@ fn fix9_empty_copy_to_keeps_the_focused_field_without_selection_or_default_wash(
         window.draw(cx).clear(cx);
         window.painted_quads()
     });
-    for fill in [palette.controls.primary[0], palette.controls.focus] {
+    for fill in [palette.controls.primary_tint[0], palette.controls.focus] {
         assert!(!quads
             .iter()
             .any(|q| q.bounds.size.width.0 > crate::controls::EDGE * 2.
                 && q.background == gpui::Background::from(fill)));
     }
+}
+
+#[gpui::test]
+fn inactive_delete_hides_focus_and_restores_delete(cx: &mut TestAppContext) {
+    use super::fix1_tests::{overlay, review};
+    use super::model::Dialog;
+    use flea::ui_logic_file_ops::{confirm::Source, trash};
+
+    let (overlay, cx) = overlay(cx);
+    overlay.update_in(cx, |view, window, cx| {
+        window.activate_window();
+        view.confirm_delete(review("1"), trash::Scope::Items, Source::Menu(1), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_frame_request(Default::default());
+    cx.simulate_keystrokes("tab");
+    let assert_delete = |cx: &mut gpui::VisualTestContext, focused| {
+        overlay.read_with(cx, |view, _| {
+            assert!(matches!(
+                &view.model.dialog,
+                Some(Dialog::Delete {
+                    focus: trash::Button::Delete,
+                    busy: false,
+                    ..
+                })
+            ));
+            assert!(view.model.outbox.is_empty());
+        });
+        let (scale, quads) = crate::presentation::frame_gate::capture(cx);
+        let bounds = cx.debug_bounds("op1-button-1").unwrap().scale(scale);
+        let palette = overlay.read_with(cx, |view, _| view.palette);
+        let paint = crate::controls::button_paint(
+            palette.controls,
+            flea::ui_logic_file_ops::card::ButtonState {
+                destructive: true,
+                focused,
+                ..Default::default()
+            },
+        );
+        crate::presentation::frame_gate::assert_button(
+            "Delete",
+            &quads,
+            bounds,
+            scale,
+            palette.radius,
+            &paint,
+        );
+    };
+    assert_delete(cx, true);
+    cx.deactivate_window();
+    assert_delete(cx, false);
+    cx.update(|window, _| window.activate_window());
+    assert_delete(cx, true);
+}
+
+#[gpui::test]
+fn inactive_operation_dialogs_restore_the_exact_stop(cx: &mut TestAppContext) {
+    use super::{fix1_tests, model::Dialog};
+    use crate::presentation::frame_gate;
+    use flea::ui_logic_file_ops::{card::ButtonState, collide};
+
+    let (overlay, cx) = fix1_tests::overlay(cx);
+    cx.update(|window, _| window.activate_window());
+    let paint_stop = |cx: &mut VisualTestContext, selector, primary, destructive| {
+        let check = |cx: &mut VisualTestContext, focused| {
+            let (scale, quads) = frame_gate::capture(cx);
+            let rect = bounds(cx, selector).scale(scale);
+            let palette = overlay.read_with(cx, |view, _| view.palette);
+            if selector == "op1-field" {
+                let (fill, ink, width) =
+                    crate::controls::field_paint(palette.controls, focused, false);
+                assert!(quads
+                    .iter()
+                    .any(|q| q.bounds == rect && q.background.as_solid() == Some(fill)));
+                assert!(quads.iter().any(|q| q.bounds == rect
+                    && q.border_color == ink
+                    && q.border_widths == gpui::Edges::all(gpui::ScaledPixels(width * scale))));
+            } else {
+                let paint = crate::controls::button_paint(
+                    palette.controls,
+                    ButtonState {
+                        primary,
+                        destructive,
+                        focused,
+                        ..Default::default()
+                    },
+                );
+                frame_gate::assert_button(selector, &quads, rect, scale, palette.radius, &paint);
+            }
+            rect
+        };
+        let active = check(cx, true);
+        cx.deactivate_window();
+        assert_eq!(check(cx, false), active);
+        cx.update(|window, _| window.activate_window());
+        assert_eq!(check(cx, true), active);
+    };
+
+    for new in [false, true] {
+        overlay.update_in(cx, |view, _, cx| {
+            if new {
+                view.new_file(1, "/fixture", cx);
+            } else {
+                view.copy_to(1, false, "/fixture", cx);
+            }
+        });
+        frame_gate::capture(cx);
+        if new {
+            cx.simulate_input("note.txt");
+        }
+        paint_stop(cx, "op1-field", false, false);
+        cx.simulate_keystrokes("tab");
+        paint_stop(cx, "op1-button-0", false, false);
+        cx.simulate_keystrokes("tab");
+        paint_stop(cx, "op1-button-1", true, false);
+        overlay.read_with(cx, |view, _| {
+            assert!(matches!(
+                &view.model.dialog,
+                Some(
+                    Dialog::CopyTo {
+                        focus: CopyFocus::Confirm,
+                        ..
+                    } | Dialog::NewFile {
+                        focus: CopyFocus::Confirm,
+                        ..
+                    }
+                )
+            ));
+        });
+        cx.simulate_keystrokes("escape");
+    }
+
+    overlay.update_in(cx, |view, _, cx| {
+        let catalog = view.catalog.clone();
+        assert!(view
+            .model
+            .ask(&catalog, &super::tests::request(), &[], false));
+        assert!(view.line(fix1_tests::COLLIDED, cx));
+    });
+    paint_stop(cx, "op1-button-3", true, false);
+    cx.simulate_keystrokes("shift-tab");
+    paint_stop(cx, "op1-button-2", false, true);
+    overlay.read_with(cx, |view, _| {
+        assert!(matches!(
+            &view.model.dialog,
+            Some(Dialog::Collide {
+                focus: collide::Choice::Replace,
+                ..
+            })
+        ));
+    });
+    cx.simulate_keystrokes("shift-tab shift-tab");
+    paint_stop(cx, "op1-button-0", false, false);
 }

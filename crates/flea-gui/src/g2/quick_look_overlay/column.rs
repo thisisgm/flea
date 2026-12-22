@@ -124,8 +124,11 @@ fn render_column(view: Column, look: &Look, device: f64) -> AnyElement {
                         .absolute()
                         .left(px((steps - i as f32) * look::STACK_STEP_X))
                         .top(px(i as f32 * look::STACK_STEP_Y))
-                        .opacity(1. - i as f32 * look::STACK_FADE)
-                        .child(mark(glyph, look::MARK, look.muted_frame))
+                        .child(mark(
+                            glyph,
+                            look::MARK,
+                            look.muted_frame.opacity(1. - i as f32 * look::STACK_FADE),
+                        ))
                 }));
             framed(
                 div()

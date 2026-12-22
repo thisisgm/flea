@@ -97,11 +97,9 @@ struct SvgPicture {
 
 pub struct QuickLook {
     pub(crate) motion: crate::reveal::Reveal,
-    pub(crate) closing: Option<Subject>,
     held: Option<hold::Held>,
-    /// A move from a shown card keeps the reveal clock at shown, so only open and close fade.
+    /// A move from a shown card keeps its surface visible through a swap.
     pub(crate) kept_shown: bool,
-    close_task: Option<gpui::Task<()>>,
     pub(crate) observations: observations::Shared,
     observation_origin: Option<std::time::Instant>,
     observation_frames: std::rc::Rc<std::cell::RefCell<observed_frames::Frames>>,
@@ -164,11 +162,9 @@ impl QuickLook {
     pub fn new(i18n: Arc<I18n>) -> Self {
         Self {
             motion: Default::default(),
-            closing: None,
             held: None,
             kept_shown: false,
             kept: None,
-            close_task: None,
             observations: Default::default(),
             observation_origin: None,
             observation_frames: Default::default(),
@@ -228,7 +224,7 @@ impl QuickLook {
     }
 
     pub(crate) fn visible(&self) -> bool {
-        self.subject.is_some() || self.closing.is_some()
+        self.subject.is_some()
     }
 
     pub fn is_open(&self) -> bool {
@@ -288,23 +284,9 @@ impl QuickLook {
 
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
-        self.close_task = None;
         self.backdrop.cancel_pill();
         self.cancel_prefetch();
         self.chrome_generation = self.chrome_generation.wrapping_add(1);
-        let interrupted_close = self.closing.is_some();
-        if let Some(closing) = self.closing.take() {
-            self.backdrop.reset();
-            self.expanded = false;
-            self.strip_shown = false;
-            if let Some(old) = closing
-                .body
-                .doc()
-                .filter(|old| subject.body.doc().is_none_or(|new| new.id() != old.id()))
-            {
-                old.close(cx);
-            }
-        }
         // A move from a shown card stays shown; the old card draws until the new subject reveals.
         let moving = self.held.is_some()
             || self.subject.is_some() && self.revealed && self.content_ready(cx);
@@ -342,9 +324,6 @@ impl QuickLook {
         self.reveal_strip(cx);
         self.arm_waiting(cx);
         self.retire_svg(cx);
-        if interrupted_close {
-            Self::trim_after_close(cx);
-        }
         self.zoom = 1.;
         self.pinch = None;
         self.revealed = revealed;

@@ -220,13 +220,13 @@ fn a_disabled_button_is_dimmed_and_takes_no_pointer() {
 }
 
 #[test]
-fn a_press_insets_whole_pixels_along_the_curve() {
-    assert_eq!(press_inset(30.0, 0.0), 0.0);
-    assert_eq!(press_inset(30.0, 1.0), 1.0);
-    assert_eq!(press_inset(80.0, 1.0), 2.0);
-    // Negative: no inset is ever fractional, even part way.
-    for step in 0..=10 {
-        let inset = press_inset(97.0, step as f32 / 10.0);
-        assert_eq!(inset, inset.round());
-    }
+fn a_press_resolves_its_wash_in_one_sample() {
+    let normal = look(ButtonState::default());
+    let pressed = look(ButtonState {
+        pressed: true,
+        ..Default::default()
+    });
+    assert_ne!(normal.overlay_alpha, pressed.overlay_alpha);
+    assert_eq!(pressed.overlay_alpha, PRESS_WASH);
+    assert_eq!(pressed.frame_width, normal.frame_width);
 }

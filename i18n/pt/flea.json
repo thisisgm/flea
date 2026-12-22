@@ -328,6 +328,8 @@
   "device.ejecting": "A ejetar %1. Ainda não a desligues.",
   "device.no_folder": "%1 foi montada, mas o Flea não conseguiu encontrar a pasta.",
   "device.eject_unfinished": "%1 não terminou a ejeção e ainda está montada.",
+  "device.state.mounted": "Montado",
+  "device.state.unmounted": "Desmontado",
   "device.mount_failed": "Não foi possível montar %1.",
   "device.damaged": "Não foi possível montar %1: o sistema de ficheiros está danificado ou não é suportado.",
   "device.unmount_failed": "Não foi possível desmontar %1.",
@@ -1459,6 +1461,7 @@
   "card.esc": "esc",
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "Apagar",
+  "card.show_password": "Mostrar palavra-passe",
   "card.close": "Fechar",
   "delete.title": {
     "one": "Apagar %1 item permanentemente?",

@@ -179,7 +179,9 @@ impl GridElement {
                 kind: thumbnail.as_ref().map(|thumb| thumb.kind),
                 cursor,
                 selected: self.focus.selected(listing),
-                hovered: view.hovered == Some(at) && self.focus.hover_shown(),
+                hovered: !self.overlay.focus_blocked
+                    && view.hovered == Some(at)
+                    && self.focus.hover_shown(),
                 editing,
                 drop,
                 lines: drawn_lines,

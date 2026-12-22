@@ -161,8 +161,7 @@ pub(super) fn surface(
                     fill: foreground.opacity(crate::list::TRACK),
                     selected_fill: foreground.opacity(crate::list::GREY_CURSOR),
                 });
-                // The reveal timer can fire at the fade's first, still opaque sample.
-                if state.input.moving() || (!shown && opacity > 0.) {
+                if state.input.moving() {
                     Shell::next_pane_frame(side, window, cx);
                 }
                 Some(())

@@ -170,7 +170,7 @@ fn fix10_native_card_geometry_and_button_baseline() {
         let card = cx.debug_bounds("op1-card").unwrap();
         assert_eq!((card.size.width, card.bottom()), (px(552.), px(440.)));
         let button = cx.debug_bounds("op1-button-0").unwrap();
-        assert_eq!(button.size, size(px(71.), px(30.)));
+        assert_eq!(button.size, size(px(73.), px(30.)));
         let quads = cx.update(|window, _| window.painted_quads());
         assert!(
             quads.iter().any(|q| q.bounds == card.scale(1.)),
@@ -192,7 +192,7 @@ fn fix10_real_font_card_geometry_at_each_theme_stop() {
     for (base, width, control, height, title, body) in [
         (12., 473., 26., 155., 14., 12.),
         (14., 552., 30., 180., 16., 14.),
-        (16., 630., 35., 206., 18., 16.),
+        (16., 630., 34., 204., 18., 16.),
     ] {
         let mut app = real_app();
         let cx = open(&mut app, base, "/fx/v/work");

@@ -36,6 +36,7 @@ pub struct Overlay {
     pub(super) progress: super::progress::Presentation,
     epoch: Clock,
     beat: Option<(u64, Task<()>)>,
+    activation: Option<gpui::Subscription>,
 }
 
 impl Overlay {
@@ -55,6 +56,7 @@ impl Overlay {
             progress: Default::default(),
             epoch: Clock::default(),
             beat: None,
+            activation: None,
         }
     }
 
@@ -287,6 +289,7 @@ impl Overlay {
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.observe_activation(window, cx);
         self.frame.clear();
         if let Some(theme) = cx.try_global::<crate::palette::Theme>() {
             self.palette =
@@ -361,6 +364,7 @@ impl Render for Overlay {
         }
         if let Some(card) = view::dialog_snapshot(
             self.progress.dialog.shown().as_ref(),
+            window.is_window_active(),
             self.model.emptying.running,
             &scene,
             window_size,

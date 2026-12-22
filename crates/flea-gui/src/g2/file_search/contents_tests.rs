@@ -126,6 +126,7 @@ fn distinct_palette() -> ListPalette {
         controls: Default::default(),
         hidden_name: None,
         background: theme.background,
+        surface: theme.surface,
         foreground,
         muted: foreground.opacity(0.65),
         error: foreground.opacity(0.95),

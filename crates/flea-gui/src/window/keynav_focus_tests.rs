@@ -1,8 +1,13 @@
-//! Raw control keys reach the mounted focus owner and its foreground edge.
+//! Raw control keys reach the mounted focus owner and its visible cue.
 use super::*;
 use gpui::{point, px, size, Bounds, Pixels};
 
-fn painted_box(cx: &mut TestAppContext, handle: Handle, bounds: Bounds<Pixels>) -> bool {
+fn painted_box(
+    cx: &mut TestAppContext,
+    handle: Handle,
+    bounds: Bounds<Pixels>,
+    chrome_button: bool,
+) -> bool {
     cx.update_window(handle.into(), |_, window, cx| {
         let scale = window.scale_factor();
         let theme = cx
@@ -12,32 +17,69 @@ fn painted_box(cx: &mut TestAppContext, handle: Handle, bounds: Bounds<Pixels>) 
         let ink = crate::list::Palette::inherited(&window.text_style(), theme)
             .controls
             .focus;
-        window.painted_quads().iter().any(|quad| {
+        let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+        let button_ground =
+            [(false, false), (true, false), (true, true)].map(|(hovered, pressed)| {
+                crate::controls::button_paint(
+                    colors,
+                    flea::ui_logic_file_ops::card::ButtonState {
+                        focused: true,
+                        hovered,
+                        pressed,
+                        ..Default::default()
+                    },
+                )
+                .ground
+            });
+        let mut painted = false;
+        for quad in window.painted_quads().iter().filter(|quad| {
             let near = |a: f32, b: Pixels| (a / scale - f32::from(b)).abs() < 0.1;
             near(quad.bounds.origin.x.0, bounds.origin.x)
                 && near(quad.bounds.origin.y.0, bounds.origin.y)
                 && near(quad.bounds.size.width.0, bounds.size.width)
                 && near(quad.bounds.size.height.0, bounds.size.height)
-                && quad.background.as_solid() == Some(ink)
-                && quad.border_widths.top.0 == 0.
-        })
+        }) {
+            let fill = quad.background.as_solid();
+            let borderless = quad.border_widths == gpui::Edges::all(px(0.).scale(scale));
+            if chrome_button {
+                assert!(borderless, "focused chrome buttons must have no border");
+                painted |= fill.is_some_and(|fill| button_ground.contains(&fill));
+            } else {
+                painted |= borderless && fill == Some(ink);
+            }
+        }
+        painted
     })
     .unwrap()
 }
 
 fn chrome(cx: &mut TestAppContext, handle: Handle, glyph: &str) {
+    let mut visual = gpui::VisualTestContext::from_window(handle.into(), cx);
+    visual.update(|window, _| window.activate_window());
+    visual.run_until_parked();
+    frame(cx, handle);
+    chrome_paint(cx, handle, glyph, true);
+}
+
+fn chrome_paint(cx: &mut TestAppContext, handle: Handle, glyph: &str, active: bool) {
     assert_eq!(
         call(cx, handle, "focusStop"),
         Reply::value(format!("chrome:{glyph}"))
     );
-    let edge = edit(cx, handle, |shell, window, cx| {
+    let plate = edit(cx, handle, |shell, window, cx| {
         let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
         let index = crate::path::chrome::GLYPHS
             .iter()
             .position(|name| *name == glyph)
             .unwrap();
         assert!(chrome.focus[index].is_focused(window));
-        let control = chrome.frame.borrow().controls[index];
+        let frame = chrome.frame.borrow();
+        assert_eq!(
+            window.is_window_active(),
+            active,
+            "{glyph}: window activation"
+        );
+        let control = frame.controls[index];
         assert!(control.visible && control.enabled && control.focused);
         let bounds = control.bounds.expect("focused control must be mounted");
         let sizes = crate::path::chrome::Sizes::at(&shell.active_typeface());
@@ -47,12 +89,13 @@ fn chrome(cx: &mut TestAppContext, handle: Handle, glyph: &str) {
                     px(((sizes.slot - sizes.ring) / 2.).round()),
                     px(((sizes.inner() - sizes.ring) / 2.).round()),
                 ),
-            size(px(crate::controls::EDGE), px(sizes.ring)),
+            size(px(sizes.ring), px(sizes.ring)),
         )
     });
-    assert!(
-        painted_box(cx, handle, edge),
-        "{glyph} must paint its leading edge"
+    assert_eq!(
+        painted_box(cx, handle, plate, true),
+        active,
+        "{glyph}: focus plate must follow window activation"
     );
 }
 
@@ -69,7 +112,7 @@ fn strip(cx: &mut TestAppContext, handle: Handle, expected: usize) {
         let (slot, _width) = if expected < frame.labels.len() {
             (frame.slots[expected], frame.tab_width)
         } else {
-            (frame.labels.len(), crate::tabs::bar::HIT_MIN)
+            (frame.labels.len(), crate::controls::HIT_MIN)
         };
         Bounds::new(
             bounds.origin + point(px(14. + frame.tab_width * slot as f32 + 3.), px(3.)),
@@ -77,7 +120,7 @@ fn strip(cx: &mut TestAppContext, handle: Handle, expected: usize) {
         )
     });
     assert!(
-        painted_box(cx, handle, top_edge),
+        painted_box(cx, handle, top_edge, false),
         "focused tab must paint its leading edge"
     );
 }
@@ -87,7 +130,20 @@ fn keynav_vfix_chrome_raw_navigation_skips_hidden_and_disabled_controls(cx: &mut
     let handle = listing(cx);
     key(cx, handle, "tab");
     key(cx, handle, "tab");
-    chrome(cx, handle, "arrow-up");
+    for active in [true, false, true] {
+        {
+            let mut visual = gpui::VisualTestContext::from_window(handle.into(), cx);
+            visual.simulate_mouse_move(point(px(400.), px(300.)), None, gpui::Modifiers::none());
+            if active {
+                visual.update(|window, _| window.activate_window());
+            } else {
+                visual.deactivate_window();
+            }
+            visual.run_until_parked();
+        }
+        frame(cx, handle);
+        chrome_paint(cx, handle, "arrow-up", active);
+    }
     for glyph in [
         "copy", "search", "list", "columns", "grid", "dual", "eye", "sliders",
     ] {

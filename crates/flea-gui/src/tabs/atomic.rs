@@ -1,5 +1,6 @@
 //! The completed strip stays with the held pane until its replacement listing lands.
-use super::bar::{Frame, Hit, HIT_MIN, PAD_X};
+use super::bar::{Frame, Hit, PAD_X};
+use crate::controls::HIT_MIN;
 use crate::{state::Shell, window::startup::View};
 use gpui::{Context, Pixels, Point, Window};
 

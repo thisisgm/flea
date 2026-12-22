@@ -19,8 +19,6 @@ const NOTE_H: f32 = 16.;
 /// The oracle dialog button's pointer washes in the label's ink, 8% hover and 14% press (v0.3.12 Buttons.js).
 pub const WASH_HOVER: f32 = 0.08;
 pub const WASH_PRESS: f32 = 0.14;
-/// Unlock unavailable draws at this opacity, the board's disabled button.
-pub const DISABLED_OPACITY: f32 = 0.55;
 
 /// The words the card shows, built once per card change or language change, never in paint.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -30,6 +28,7 @@ pub struct CardText {
     pub esc: String,
     pub subtitle: String,
     pub label: String,
+    pub show_password: String,
     pub note: String,
     pub cancel: String,
     pub unlock: String,
@@ -48,6 +47,7 @@ impl CardText {
             esc: "esc".into(),
             subtitle: say(catalog, &subtitle(&card.label, &size, &card.crypto)),
             label: catalog.tr("device.unlock.passphrase"),
+            show_password: catalog.tr("card.show_password"),
             note: card
                 .note
                 .as_ref()
@@ -85,6 +85,7 @@ pub fn card(
 pub(super) struct Mounted<'a> {
     pub input: Option<(gpui::Entity<super::view::UnlockView>, crate::list::Typeface)>,
     pub probes: &'a Probes,
+    pub active: bool,
 }
 
 pub(super) fn card_with_input(
@@ -96,14 +97,24 @@ pub(super) fn card_with_input(
     press: Press,
     mounted: Option<Mounted<'_>>,
 ) -> impl IntoElement + use<> {
-    let (input, probes) = match mounted {
-        Some(Mounted { input, probes }) => (input, Some(probes)),
-        None => (None, None),
+    let (input, probes, active) = match mounted {
+        Some(Mounted {
+            input,
+            probes,
+            active,
+        }) => (input, Some(probes), active),
+        None => (None, None, true),
     };
+    let focused = |part| active && card.focus == Some(part);
     let k = move |v: f32| px(v * scale);
     let note_error = card.note.as_ref().is_some_and(|(_, e)| *e);
     let unlocking = card.phase == Phase::Unlocking;
-    let field_focused = card.focus == Some(Part::Field) && !unlocking;
+    let caption = if unlocking {
+        ink.controls.disabled_ink
+    } else {
+        ink.muted
+    };
+    let field_focused = focused(Part::Field) && !unlocking;
     let available = card.unlock_available();
     let dots: String = "\u{2022}".repeat(card.field.dots());
     let probe = |pick: fn(&Probes) -> ButtonProbe| probes.map(pick);
@@ -168,25 +179,28 @@ pub(super) fn card_with_input(
         .child(
             div()
                 .mt(k(4.))
-                .opacity(if unlocking { DISABLED_OPACITY } else { 1. })
                 .child(
                     div()
                         .text_size(k(12.))
                         .line_height(k(14.))
                         .mb(k(5.))
-                        .text_color(ink.muted)
+                        .text_color(caption)
                         .child(Tracked {
-                            text: text.label.clone().into(),
+                            text: crate::g2::status_feedback::caption::heading_for(
+                                &text.label,
+                                &text.language,
+                            )
+                            .into(),
                             size: 12. * scale,
                             line: 14. * scale,
                             track: tracking_for(&text.language) * scale,
-                            ink: ink.muted,
+                            ink: caption,
                         }),
                 )
                 .child(
                     crate::controls::text_field(
                         div()
-                            .h(k(FIELD_H))
+                            .h(k(FIELD_H).max(px(crate::controls::HIT_MIN + 2.)))
                             .flex()
                             .items_center()
                             .gap(k(8.))
@@ -220,9 +234,20 @@ pub(super) fn card_with_input(
                     }))
                     .child(div().flex_1().when(!unlocking, |d| d.w(px(0.)).flex_none()))
                     .child(observe(
-                        div()
-                            .flex_none()
-                            .child(Mark::new(EYE, 13. * scale, ink.frame)),
+                        crate::controls::password_eye(
+                            "unlock-eye",
+                            text.show_password.clone(),
+                            k(crate::controls::HIT_MIN),
+                            ink.controls,
+                            ink.radius,
+                            focused(Part::Eye),
+                            !unlocking,
+                        )
+                        .child(Mark::new(
+                            EYE,
+                            16. * scale,
+                            ink.eye(field_focused, focused(Part::Eye), unlocking),
+                        )),
                         probes.map(|p| p.eye.clone()),
                     )),
                 ),
@@ -252,7 +277,7 @@ pub(super) fn card_with_input(
                     &text.cancel,
                     false,
                     true,
-                    card.focus == Some(Part::Cancel),
+                    focused(Part::Cancel),
                     Look { ink, scale },
                     Act {
                         click: press.cancel,
@@ -264,7 +289,7 @@ pub(super) fn card_with_input(
                     &text.unlock,
                     true,
                     available,
-                    card.focus == Some(Part::Unlock),
+                    focused(Part::Unlock),
                     Look { ink, scale },
                     Act {
                         click: press.unlock,
@@ -338,13 +363,16 @@ fn button(
     let painted = probe.as_ref().map(|probe| probe.painted.clone());
     let base = observe(div(), painted)
         .id(id)
-        .h(k(FIELD_H))
-        .px(k(9.) + px(1.))
+        .h(px(crate::controls::button_height(14. * scale)))
+        .px(px(crate::controls::button_pad(scale)))
         .flex()
         .items_center()
         .text_size(k(14.))
         .whitespace_nowrap()
-        .child(label.to_owned());
+        .child(crate::controls::center_control_label(
+            div().child(label.to_owned()),
+            k(14.),
+        ));
     let base = if probe.is_some() {
         let paint = crate::controls::button_paint(ink.controls, state);
         crate::controls::button_fill(base, ink.radius, state, &paint)

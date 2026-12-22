@@ -5,8 +5,14 @@ use crate::g2::plugin_settings::{
 };
 use flea::ui_logic_plugin_settings::{flux, pages::Row};
 
-#[test]
-fn opens_flux_settings_and_dispatches_live_folder_and_daemon_controls() {
+#[gpui::test]
+fn opens_flux_settings_and_dispatches_live_folder_and_daemon_controls(
+    cx: &mut gpui::TestAppContext,
+) {
+    use gpui::{px, size, SharedString, TruncateFrom};
+    use std::rc::Rc;
+
+    let folder = format!("/home/gm/{}Downloads", "long-parent-directory/".repeat(10));
     let wire = Recorder::default();
     let mut page = opened(&wire, builtins("{}"));
     go(&mut page, &wire, FLUX);
@@ -22,7 +28,7 @@ fn opens_flux_settings_and_dispatches_live_folder_and_daemon_controls() {
 
     page.flux = Page {
         installed: true,
-        folder: "/mnt/Flux Inbox".into(),
+        folder: folder.clone(),
         status: Some(flea::ui_logic_send_share::flux::status(
             r#"{"devices":[{"id":"p","paired":true,"online":true}]}"#,
             0,
@@ -33,13 +39,10 @@ fn opens_flux_settings_and_dispatches_live_folder_and_daemon_controls() {
     page.rebuild();
     assert!(page.rows().iter().any(
         |row| matches!(row, Row::Action { id, value, available: true, .. }
-        if id == flux::FOLDER_ID && value == "/mnt/Flux Inbox")
+        if id == flux::FOLDER_ID && value == &folder)
     ));
     go(&mut page, &wire, flux::FOLDER_ID);
-    assert_eq!(
-        page.key(Key::Enter, &wire),
-        Effect::Open("/mnt/Flux Inbox".into())
-    );
+    assert_eq!(page.key(Key::Enter, &wire), Effect::Open(folder.clone()));
     go(&mut page, &wire, flux::DISCOVER_ID);
     assert_eq!(page.key(Key::Enter, &wire), Effect::Flux(Command::Discover));
     go(&mut page, &wire, flux::SERVICE_ID);
@@ -58,6 +61,69 @@ fn opens_flux_settings_and_dispatches_live_folder_and_daemon_controls() {
         .any(|row| row.id() == flux::DISCOVER_ID && !row.focusable()));
     page.key(Key::Right, &wire);
     assert_eq!(page.take_effect(), Effect::Flux(Command::On));
+
+    let index = page
+        .rows()
+        .iter()
+        .position(|row| row.id() == flux::FOLDER_ID)
+        .unwrap();
+    let (pane, cx) = cx.add_window_view(|window, cx| {
+        use crate::g2::plugin_settings::{seam::Tokens, view::PluginsPane};
+        let palette = crate::list::Palette::inherited(&window.text_style(), Default::default());
+        let mut pane = PluginsPane::new(
+            crate::g2::plugin_settings::page_tests::english(),
+            Rc::new(wire),
+            Tokens::interim(&palette),
+            0.,
+            cx,
+        );
+        pane.page = page;
+        pane
+    });
+    for width in [590., 340.] {
+        cx.simulate_resize(size(px(width), px(700.)));
+        crate::g2::plugin_settings::choice_tests::draw(cx);
+        cx.update(|window, cx| {
+            let pane = pane.read(cx);
+            let label = pane.probe.bounds(&format!("fact-test:{index}:2")).unwrap();
+            let parent = pane.probe.bounds("flux-folder-parent").unwrap();
+            let leaf = pane.probe.bounds("flux-folder-leaf").unwrap();
+            let style = window.text_style();
+            let body = pane.input_typeface.body;
+            let width_of = |text: &str| {
+                window
+                    .text_system()
+                    .shape_line(
+                        text.to_owned().into(),
+                        body,
+                        &[style.to_run(text.len())],
+                        None,
+                    )
+                    .width
+            };
+            assert!(
+                label.size.width >= width_of("Open received folder"),
+                "{width}: {label:?}"
+            );
+            assert!(
+                leaf.size.width >= width_of("/Downloads"),
+                "{width}: {leaf:?}"
+            );
+            let (path, _) = folder.rsplit_once('/').unwrap();
+            let (shown, _) = window
+                .text_system()
+                .line_wrapper(style.font(), body)
+                .truncate_line(
+                    SharedString::from(path.to_owned()),
+                    parent.size.width,
+                    "\u{2026}",
+                    &[style.to_run(path.len())],
+                    TruncateFrom::End,
+                );
+            assert!(shown.ends_with('\u{2026}'), "{width}: {shown}");
+            assert_eq!(parent.right(), leaf.left());
+        });
+    }
 }
 
 #[gpui::test]
@@ -182,9 +248,11 @@ fn flux_search_tracks_cold_and_warm_targets_through_refresh_and_enter(
         view.open_at(FLUX, flux::FOLDER_ID, cx);
         assert!(view.begin_flux(Command::Refresh, cx));
         view.key(Key::Down, cx);
-        assert_eq!(view.page.focus, "plugins.back");
+        assert_eq!(view.page.focus, flux::FOLDER_ID);
         view.set_flux(live, cx);
-        assert_eq!(view.page.focus, "plugins.back");
+        assert_eq!(view.page.focus, flux::FOLDER_ID);
+        view.key(Key::Escape, cx);
+        assert!(view.page.open.is_none());
     });
     assert_eq!(
         wire.lines.borrow().len(),

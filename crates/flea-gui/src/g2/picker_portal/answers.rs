@@ -2,7 +2,7 @@
 use super::answer_layout::{Layout, FILTER_WIDTH, SPACER};
 use super::drawn::Slot;
 use super::size::Size;
-use super::view::{BUTTON_HEIGHT, BUTTON_SIDE, GAP};
+use super::view::GAP;
 use super::Picker;
 use crate::g2::file_ops::glyph::{Glyph, Paint};
 use crate::list::Palette;
@@ -55,7 +55,7 @@ impl Picker {
         if self.req.filters.is_empty() {
             return None;
         }
-        let focused = self.chrome.filter.is_focused(window);
+        let focused = window.is_window_active() && self.chrome.filter.is_focused(window);
         let size = Size::of(window, cx);
         let enabled = self.filter_enabled();
         let open = self.chrome.menu_view.is_some();
@@ -70,7 +70,7 @@ impl Picker {
                 .w(px(FILTER_WIDTH))
                 .flex_none()
                 .min_w_0()
-                .h(size.px(BUTTON_HEIGHT))
+                .h(size.button_height())
                 .px(size.px(FILTER_INSET) + px(ANSWER_INSET))
                 .flex()
                 .items_center()
@@ -161,11 +161,11 @@ pub(super) fn button(
         .debug_selector(move || id.into())
         .relative()
         .flex_shrink_1()
-        .min_w_0()
+        .min_w(px(crate::controls::HIT_MIN))
         .flex()
         .items_center()
-        .h(size.px(BUTTON_HEIGHT))
-        .px(size.px(BUTTON_SIDE) + px(ANSWER_INSET))
+        .h(size.button_height())
+        .px(size.px(crate::controls::BUTTON_PAD))
         .text_size(px(size.body))
         .map(|button| crate::controls::dialog_button(button, palette.controls, corner, state))
         .when(state.disabled, |button| button.text_color(palette.muted))
@@ -198,5 +198,8 @@ pub(super) fn answer(
                     outside.pointer(slot, None, Some(false))
                 })
         })
-        .child(div().min_w_0().truncate().child(label))
+        .child(crate::controls::center_control_label(
+            div().min_w_0().truncate().child(label),
+            px(size.body),
+        ))
 }

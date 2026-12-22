@@ -19,7 +19,7 @@ impl QuickLook {
             &self.subject.as_ref()?.body,
             (w, h),
             self.device_scale,
-            f64::from(self.scale.bar),
+            f64::from(super::look::bar_height(self.scale)),
         )
     }
 
@@ -65,11 +65,11 @@ impl QuickLook {
         let (_, fit, source) = self.picture_fit(w, h)?;
         let (pw, ph) = self.picture_size(&fit, source);
         let top = if matches!(self.subject.as_ref()?.body, Body::Link { .. }) {
-            self.scale.bar
+            super::look::bar_height(self.scale)
         } else {
             0.
         };
-        let height = h - f64::from(top + self.scale.bar);
+        let height = h - f64::from(top + super::look::bar_height(self.scale));
         Some(View {
             bounds: Bounds::new(
                 card.origin + point(px(0.), px(top)),
@@ -184,7 +184,7 @@ impl QuickLook {
                 self,
                 cx,
             ));
-            f64::from(self.scale.bar)
+            f64::from(super::look::bar_height(self.scale))
         } else {
             0.
         };
@@ -277,7 +277,7 @@ impl QuickLook {
             None
         };
         let bottom = if caption.is_some() {
-            self.scale.bar
+            super::look::bar_height(self.scale)
         } else {
             0.
         };
@@ -326,7 +326,7 @@ impl QuickLook {
                     .bottom_0()
                     .left_0()
                     .right_0()
-                    .h(px(self.scale.bar))
+                    .h(px(super::look::bar_height(self.scale)))
                     .bg(ground)
                     .flex()
                     .items_center()

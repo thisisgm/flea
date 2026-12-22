@@ -159,13 +159,9 @@ fn language_rows_show_the_roster_with_only_the_active_locale_checked() {
     );
     assert_eq!(catalog.language(), "de");
     let rows = language_rows(&catalog);
-    assert_eq!(
-        rows[0],
-        Row::action("backAbout", "settings.section.about", "", Text::Empty)
-    );
-    assert_eq!(rows[1], Row::group("settings.about.group_language"));
-    assert_eq!(rows.len(), 2 + catalog.roster().len());
-    for (row, locale) in rows[2..].iter().zip(catalog.roster()) {
+    assert_eq!(rows[0], Row::group("settings.about.group_language"));
+    assert_eq!(rows.len(), 1 + catalog.roster().len());
+    for (row, locale) in rows[1..].iter().zip(catalog.roster()) {
         assert_eq!(row.kind, Kind::Check);
         assert_eq!(row.id, format!("language:{}", locale.code));
         assert_eq!(row.label, Text::data(locale.name.clone()));

@@ -34,6 +34,7 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
                 v.line(&format!(r#"{{"t":"printoptions","id":{id},"ok":true,"destinations":[{{"name":"Office","default":true}}],"printer":"Office","duplex":false,"twoSided":false,"color":false,"grayscale":false,"setupArgv":[]}}"#),cx);
             }
             if let Some(Card::Combine(c))=&mut v.model.card { c.settings.layout=Layout::Grid; }
+            v.model.opening_focus=false;
             v.model.focus=Some(focus); v.flush(cx);
         });
         cx.run_until_parked();
@@ -113,6 +114,7 @@ fn i50_dialog_closed_callback_refused_output(cx: &mut TestAppContext) {
             w,
             cx,
         );
+        v.model.opening_focus = false;
         v.model.focus = Some(Focus::Name);
         v.flush(cx);
     });
@@ -132,6 +134,7 @@ fn i50_dialog_closed_callback_refused_output(cx: &mut TestAppContext) {
             w,
             cx,
         );
+        v.model.opening_focus = false;
         v.model.focus = Some(Focus::Name);
         v.flush(cx);
         v.replace_and_mark_text_in_range(None, "late", None, w, cx);
@@ -158,6 +161,7 @@ fn output_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) 
             window,
             cx,
         ));
+        view.model.opening_focus = false;
         view.model.focus = Some(Focus::Name);
         view.flush(cx);
     });

@@ -233,7 +233,7 @@ fn u11_plugins_focus_card_keys_and_backend_eof_follow_the_mounted_producer(
         assert_eq!(panel.panel.section, "plugins");
         assert_eq!(panel.panel.side, Side::Pane);
     });
-    cx.simulate_keystrokes("a b c enter");
+    cx.simulate_keystrokes("shift-tab a b c enter");
     entity.update_in(cx, |shell, window, cx| {
         let plugin = shell.settings.plugins.pane.as_ref().unwrap().clone();
         assert!(matches!(plugin.read(cx).page().card(), Card::Add(card) if card.busy));

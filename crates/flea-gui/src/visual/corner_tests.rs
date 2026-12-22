@@ -76,7 +76,8 @@ fn m9_corner_visual_scene_stays_sticky_after_service_updates(cx: &mut TestAppCon
                 .iter()
                 .any(|quad| quad.bounds.size.width.0 / scale == 18.
                     && quad.bounds.size.height.0 / scale == 18.
-                    && quad.corner_radii.top_left.0 / scale == crate::controls::radius(radius, 3.)),
+                    && quad.corner_radii.top_left.0 / scale
+                        == crate::controls::control_radius(radius, crate::controls::Radius::Small)),
             "scene checkbox must keep radius {radius}"
         );
     }

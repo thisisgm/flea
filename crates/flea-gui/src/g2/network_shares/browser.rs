@@ -24,7 +24,6 @@ use std::{cell::RefCell, sync::Arc};
 pub struct Activated(pub String, pub String, pub u64);
 pub struct Closed(pub u64);
 pub struct ShareView {
-    motion: crate::reveal::Reveal,
     pub model: Browser,
     pub palette: CardPalette,
     catalog: Arc<I18n>,
@@ -40,6 +39,9 @@ struct Cache {
     generation: u64,
     start: usize,
     count: usize,
+    width: Pixels,
+    typeface: Typeface,
+    metrics: flea::ui_logic_context_menus::fit::Metrics,
     lines: Built,
 }
 impl EventEmitter<Activated> for ShareView {}
@@ -47,7 +49,6 @@ impl EventEmitter<Closed> for ShareView {}
 impl ShareView {
     pub fn new(catalog: Arc<I18n>, palette: CardPalette, cx: &mut Context<Self>) -> Self {
         Self {
-            motion: Default::default(),
             model: Browser::default(),
             palette,
             catalog,
@@ -95,7 +96,7 @@ impl ShareView {
         }
     }
     pub(crate) fn visible(&self) -> bool {
-        self.model.open || self.motion.visible()
+        self.model.open
     }
     pub(crate) fn painted_bounds(&self) -> Option<Bounds<Pixels>> {
         self.slot_bounds.filter(|_| self.model.open)
@@ -126,7 +127,10 @@ impl ShareView {
         if !bounds.contains(&position) {
             return None;
         }
-        let row = self.model.start + (f32::from(position.y - bounds.origin.y) / 37.) as usize;
+        let cache = self.cache.borrow();
+        let cache = cache.as_ref()?;
+        let row = cache.start
+            + (f32::from(position.y - bounds.origin.y) / cache.metrics.row as f32) as usize;
         (row < self.model.names.len()).then_some(row)
     }
     fn activate(&mut self, cx: &mut Context<Self>) {
@@ -139,21 +143,13 @@ impl ShareView {
     }
 }
 impl gpui::Render for ShareView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let motion = self.motion.sample(
-            self.model.open,
-            cx.background_executor().now(),
-            cx.reduce_motion(),
-        );
-        if motion.animating {
-            window.request_animation_frame();
-        }
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root = div()
             .id("g2-pl2-shares")
             .relative()
             .size_full()
             .track_focus(&self.focus);
-        if !motion.visible {
+        if !self.model.open {
             return root;
         }
         let view = cx.entity();
@@ -172,8 +168,6 @@ impl gpui::Render for ShareView {
                 .debug_selector(|| "share-motion".into())
                 .size_full()
                 .relative()
-                .top(px(motion.rise))
-                .opacity(motion.opacity)
                 .child(Rows(cx.entity())),
         )
         .on_mouse_down(
@@ -255,8 +249,12 @@ impl Element for Rows {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.0.update(cx, |view, _| {
-            let count = (f32::from(bounds.size.height) / 37.).ceil().max(1.) as usize;
+        self.0.update(cx, |view, cx| {
+            let typeface = Typeface::for_window(window, cx);
+            let metrics = flea::ui_logic_context_menus::fit::Metrics::at(f32::from(typeface.body));
+            let count = (f32::from(bounds.size.height) / metrics.row as f32)
+                .ceil()
+                .max(1.) as usize;
             view.visible = count;
             view.bounds = Some(bounds);
             let mut cache = view.cache.borrow_mut();
@@ -264,6 +262,8 @@ impl Element for Rows {
                 c.generation == view.model.generation
                     && c.start == view.model.start
                     && c.count == count
+                    && c.width == bounds.size.width
+                    && c.typeface == typeface
             }) {
                 return;
             }
@@ -278,8 +278,6 @@ impl Element for Rows {
                     Entry::row(index.to_string(), Text::Data(name.clone()), "server")
                 })
                 .collect::<Vec<_>>();
-            let mut typeface = Typeface::omarchy_default();
-            typeface.font = window.text_style().font();
             let env = Env {
                 catalog: &view.catalog,
                 preset: "default",
@@ -287,17 +285,21 @@ impl Element for Rows {
                 typeface: &typeface,
                 inset: 0.,
             };
+            let lines = lines::build(
+                &rows,
+                &env,
+                window,
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.width),
+            );
             *cache = Some(Cache {
                 generation: view.model.generation,
                 start: view.model.start,
                 count,
-                lines: lines::build(
-                    &rows,
-                    &env,
-                    window,
-                    f32::from(bounds.size.width),
-                    f32::from(bounds.size.width),
-                ),
+                width: bounds.size.width,
+                typeface,
+                metrics,
+                lines,
             });
         });
     }
@@ -322,14 +324,18 @@ impl Element for Rows {
         let Some(cache) = cache.as_ref() else {
             return;
         };
+        let height = cache.metrics.row as f32;
+        let inset = cache.metrics.pad_x;
+        let icon = cache.metrics.slot;
+        let label_x = inset + icon + cache.metrics.gap;
         window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
             for (index, row) in cache.lines.lines.iter().enumerate() {
-                let top = bounds.origin.y + px(index as f32 * 37.);
+                let top = bounds.origin.y + px(index as f32 * height);
                 let picked = view.model.cursor == cache.start + index;
                 let hovered = hover_wash && view.hovered == Some(cache.start + index);
                 let bounds = Bounds::new(
                     point(bounds.origin.x, top),
-                    size(bounds.size.width, px(37.)),
+                    size(bounds.size.width, px(height)),
                 );
                 if picked {
                     crate::controls::paint_cursor(
@@ -348,10 +354,10 @@ impl Element for Rows {
                 let _ = window.paint_svg(
                     Bounds::new(
                         point(
-                            window.pixel_snap(bounds.origin.x + px(14.)),
-                            window.pixel_snap(top + px(9.5)),
+                            window.pixel_snap(bounds.origin.x + px(inset)),
+                            window.pixel_snap(top + px((height - icon) / 2.)),
                         ),
-                        size(px(18.), px(18.)),
+                        size(px(icon), px(icon)),
                     ),
                     key,
                     Some(data),
@@ -367,9 +373,10 @@ impl Element for Rows {
                 );
                 if let Some(label) = &row.label {
                     let line = label.run.line();
-                    let baseline = top + (px(37.) - line.ascent - line.descent) / 2. + line.ascent;
+                    let baseline =
+                        top + (px(height) - line.ascent - line.descent) / 2. + line.ascent;
                     let _ = window.paint_glyph_run(
-                        point(bounds.origin.x + px(41.), baseline),
+                        point(bounds.origin.x + px(label_x), baseline),
                         &label.run,
                         if picked { p.controls.fg } else { p.foreground },
                     );

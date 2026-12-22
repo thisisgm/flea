@@ -45,7 +45,7 @@ fn op4_a_pdf_sends_its_pages_and_an_office_document_converts_to_pdf() {
     assert!(request.contains(r#""pages":"1-3, 5""#), "{request}");
 
     let mut m = draft(Action::Convert, Kind::Office, &["garden-report.docx"]);
-    assert_eq!(m.focus, Some(Focus::Submit));
+    assert_eq!(m.focus, Some(Focus::Cancel));
     assert!(!m.focus_order().contains(&Focus::Formats));
     checked(&mut m);
     let Some(Card::Convert(s)) = &m.card else {

@@ -82,7 +82,11 @@ impl ListElement {
                                 )),
                                 window,
                             );
-                        } else if s.cursor && !s.renaming && self.states.drop_target.is_none() {
+                        } else if s.cursor
+                            && !s.renaming
+                            && self.states.cursor_edge == crate::controls::CursorEdge::Visible
+                            && self.states.drop_target.is_none()
+                        {
                             if quiet_pane {
                                 crate::controls::paint_plate(
                                     ground,

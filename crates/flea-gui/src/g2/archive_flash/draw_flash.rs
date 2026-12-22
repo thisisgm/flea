@@ -2,7 +2,6 @@
 use super::cards::*;
 use super::draw::StandIn;
 use super::draw_flash_rows::{RowInk, INSET};
-use super::draw_step::DISABLED_OPACITY;
 use super::flash::{PressAnim, StepMark, View, SEL_EMPTY_MARK, SEL_STEP_BAR, SEL_STEP_BYTE};
 use crate::g2::open_with_properties::shell::glyph;
 use crate::list::{Palette, Typeface};
@@ -12,7 +11,6 @@ use gpui::{
     MouseUpEvent, Window,
 };
 use std::rc::Rc;
-use std::time::Instant;
 
 /// A left-release tap: the entity-free closure the host builds with `cx.listener`.
 pub type ClickTap = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -55,8 +53,6 @@ pub struct FlashFrame<'a> {
     pub radius: f32,
     pub taps: &'a FlashTaps,
     pub press: &'a PressAnim,
-    pub now: Instant,
-    pub reduced: bool,
     pub window: &'a mut Window,
     pub cx: &'a App,
 }
@@ -105,8 +101,6 @@ impl StandIn {
             radius,
             taps,
             press,
-            now,
-            reduced,
             window,
             cx,
         } = p;
@@ -118,6 +112,7 @@ impl StandIn {
             t: Tokens::of(&palette),
             s,
             typeface,
+            hover: false,
             r: radius,
             press: None,
         };
@@ -164,12 +159,11 @@ impl StandIn {
                 i18n,
                 taps,
                 press,
-                now,
-                reduced,
-                window,
             },
         );
-        let line_ink = if step.mark == StepMark::Alert && !step.running {
+        let line_ink = if step.resting {
+            t.controls.disabled_ink
+        } else if step.mark == StepMark::Alert && !step.running {
             t.error
         } else {
             t.fg
@@ -179,7 +173,7 @@ impl StandIn {
                 &draw,
                 step.cursor && !(view.focused && Self::action_available(step, step.step_action())),
                 view.focused,
-                if step.resting { DISABLED_OPACITY } else { 1. },
+                step.resting,
             )
             .debug_selector(|| "op2-flash-step".into())
             .h(draw.px(STEP_ROW))
@@ -190,7 +184,6 @@ impl StandIn {
                     .flex()
                     .items_center()
                     .text_color(line_ink)
-                    .when(step.resting, |d| d.opacity(DISABLED_OPACITY))
                     .child(div().mr(draw.px(ROW_GAP)).flex_none().child(mark))
                     .child(
                         div()

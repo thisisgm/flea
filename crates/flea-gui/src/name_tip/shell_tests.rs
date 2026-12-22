@@ -93,7 +93,7 @@ fn name_tip_shapes_only_one_hovered_name_and_reuses_one_tip() {
         host::frame(&mut cx, handle);
     }
     assert_eq!(cx.update(|_, cx| receipt(cx)), (true, 2, 2, true));
-    for (rounding, radius) in [(0., 0.), (8., 4.), (12., 6.)] {
+    for (rounding, radius) in [(0., 0.), (8., 4.), (12., 4.)] {
         assert_eq!(
             crate::name_tip::tests::plate_radii(&mut cx, rounding),
             vec![radius; 4],

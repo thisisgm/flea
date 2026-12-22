@@ -201,7 +201,9 @@ impl Rows<'_> {
         cx: &mut Context<SettingsView>,
     ) -> Stateful<Div> {
         let row = line.row;
-        let clicks = matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite)
+        let menu = row.kind == Kind::Choice && !line.segment && !row.labels.is_empty();
+        let clicks = menu
+            || matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite)
             || (row.kind == Kind::Choice && row.labels.is_empty() && row.values.is_empty());
         let base =
             crate::controls::hover_row(base, self.ink.controls, line.lifted, line.hoverable(cx));
@@ -217,30 +219,51 @@ impl Rows<'_> {
         }
         let generation = self.view.panel.generation;
         if let Some(hit) = line.hit {
-            return base
-                .cursor(row_cursor(row))
-                .on_click(cx.listener(move |view, _, _, cx| {
+            return base.cursor(row_cursor(row)).on_click(cx.listener(
+                move |view, event, window, cx| {
                     let Some(row) = view.shown_row(generation, hit, Some(hit)) else {
                         return;
                     };
-                    if clicks && !row.inert {
+                    if matches!(event, gpui::ClickEvent::Mouse(_))
+                        && !view.probe.row_has_pointer_room(&row.id)
+                    {
+                        return;
+                    }
+                    let inert = row.inert;
+                    if menu && view.open_choice(generation, hit, Some(hit), window, cx) {
+                        window.focus(&view.focus, cx);
+                        return;
+                    }
+                    if clicks && !inert {
                         view.panel.press_hit(hit, Press::Row);
                     } else {
                         view.panel.hit = hit;
                         view.panel.open_hit();
                     }
                     view.flush(cx);
-                }));
+                },
+            ));
         }
         let Some(index) = line.index.filter(|_| focusable(row) && !row.inert) else {
             return base;
         };
         base.cursor(row_cursor(row)).when(clicks, |base| {
-            base.on_click(cx.listener(move |view, _, _, cx| {
-                if view
-                    .shown_row(generation, index, None)
-                    .is_some_and(|row| focusable(row) && !row.inert)
+            base.on_click(cx.listener(move |view, event, window, cx| {
+                let Some(row) = view.shown_row(generation, index, None) else {
+                    return;
+                };
+                if matches!(event, gpui::ClickEvent::Mouse(_))
+                    && !view.probe.row_has_pointer_room(&row.id)
                 {
+                    return;
+                }
+                if menu {
+                    if view.open_choice(generation, index, None, window, cx) {
+                        window.focus(&view.focus, cx);
+                    }
+                    return;
+                }
+                if focusable(row) && !row.inert {
                     view.panel.press(index, Press::Row);
                     view.flush(cx);
                 }
@@ -288,6 +311,11 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) {
         let stroke = &event.keystroke;
+        if self.choice_menu.opened() {
+            self.choice_key(&stroke.key, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         let text = stroke.key_char.as_deref().unwrap_or("");
         let plain =
             !stroke.modifiers.control && !stroke.modifiers.alt && !stroke.modifiers.platform;
@@ -331,64 +359,6 @@ fn only_enabled_external_about_rows_take_the_hand() {
     }
 }
 
-#[test]
-fn inert_about_update_rows_stay_quiet_on_section_pages() {
-    let mut row = Row::action(
-        "updateFlea",
-        "settings.about.update_flea",
-        "download",
-        flea::ui_logic_settings_pages::Text::data("Checking"),
-    );
-    assert!(row_hoverable(&Line::row(&row, 0, false)));
-    row.inert = true;
-    assert!(!row_hoverable(&Line::row(&row, 0, false)));
-    assert!(row_hoverable(&Line::result(&row, None, Some(0), false)));
-}
-
 #[cfg(test)]
-#[gpui::test]
-fn stale_row_and_search_hit_generations_are_rejected(cx: &mut gpui::TestAppContext) {
-    let view = cx.update(|cx| {
-        use gpui::AppContext as _;
-        cx.new(|cx| SettingsView::new(crate::g2::settings_pages::tests::panel("{}"), cx))
-    });
-    view.update(cx, |view, _| {
-        let row_gen = view.panel.generation;
-        let row_at = view.panel.cursor;
-        assert!(view.shown_row(row_gen, row_at, None).is_some());
-        view.panel.show_section("display");
-        assert!(view.shown_row(row_gen, row_at, None).is_none());
-
-        view.panel.query_changed("trash".to_owned());
-        let search_gen = view.panel.generation;
-        assert!(view.shown_row(search_gen, 0, Some(0)).is_some());
-        assert!(view.shown_row(search_gen, 0, None).is_none());
-        view.panel.query_changed("density".to_owned());
-        let next_gen = view.panel.generation;
-        assert!(view.shown_row(next_gen, 0, Some(0)).is_some());
-        assert!(view.shown_row(search_gen, 0, Some(0)).is_none());
-        view.panel.search_key("escape", "");
-        assert!(view.shown_row(next_gen, 0, Some(0)).is_none());
-        let after_esc = view.panel.generation;
-        assert_ne!(after_esc, next_gen);
-        assert!(view.shown_row(after_esc, row_at, None).is_some());
-
-        view.panel.key("/", "/", false);
-        let slash_gen = view.panel.generation;
-        assert_ne!(slash_gen, after_esc);
-        assert!(view.shown_row(after_esc, row_at, None).is_none());
-
-        view.panel.search_key("backspace", "");
-        let after_bs = view.panel.generation;
-        assert_ne!(after_bs, slash_gen);
-        assert!(!view.panel.searching());
-        assert!(view.shown_row(slash_gen, row_at, None).is_none());
-        assert!(view.shown_row(after_bs, row_at, None).is_some());
-
-        view.panel.key("/", "/", false);
-        let slash_two = view.panel.generation;
-        view.panel.search_key("escape", "");
-        assert!(!view.panel.searching());
-        assert!(view.shown_row(slash_two, row_at, None).is_none());
-    });
-}
+#[path = "search_keys_tests.rs"]
+mod tests;

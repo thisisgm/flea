@@ -32,8 +32,8 @@ pub struct Host {
 impl EventEmitter<Event> for Host {}
 
 impl Host {
-    pub fn new(mode: Mode, width: f32, build: Build, cx: &mut Context<Self>) -> Self {
-        let rail = Rail::new(mode, cx.reduce_motion(), now(cx));
+    pub fn new(mode: Mode, width: f32, build: Build, _: &mut Context<Self>) -> Self {
+        let rail = Rail::new(mode);
         let polling = rail.polling();
         Self {
             rail,
@@ -109,7 +109,7 @@ impl Host {
     // Rows that are no longer alive go with their producer state; the poll gate follows; one timer covers the next due change.
     fn after(&mut self, cx: &mut Context<Self>) {
         let at = now(cx);
-        if !self.rail.drawn(at) && self.rail.wants().over {
+        if !self.rail.drawn() && self.rail.wants().over {
             self.rail.over(false, at);
         }
         if !self.rail.live() {
@@ -141,9 +141,6 @@ impl Render for Host {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         crate::window::motion_frame::built(crate::window::motion_frame::Slot::Rail, cx);
-        self.rail.set_reduced(cx.reduce_motion());
-        // The slide samples the frame's target time, so its steps carry no draw-start jitter.
-        let at = window.frame_time();
         if self.rail.live() && self.content.is_none() {
             self.content = Some((self.build)(window, cx));
             self.constructed += 1;
@@ -168,9 +165,9 @@ impl Render for Host {
                     })),
             );
         }
-        if let Some(view) = self.content.clone().filter(|_| self.rail.drawn(at)) {
+        if let Some(view) = self.content.clone().filter(|_| self.rail.drawn()) {
             let x = if overlay {
-                (self.rail.slide(at) - 1.) * self.width
+                (self.rail.slide() - 1.) * self.width
             } else {
                 0.
             };
@@ -200,9 +197,6 @@ impl Render for Host {
                 );
             }
             root = root.child(body);
-        }
-        if self.rail.animating(at) {
-            window.request_animation_frame();
         }
         root
     }

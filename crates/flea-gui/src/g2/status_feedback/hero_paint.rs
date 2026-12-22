@@ -1,6 +1,6 @@
 //! The hero caption's painter: run from the window's overlay, or from the hero itself when it has none.
 use super::super::caption::{paint_line, width};
-use super::super::{bump, now_ms};
+use super::super::now_ms;
 use super::EmptyHero;
 use gpui::{
     point, size, App, Bounds, Context, Element, ElementId, Entity, Font, GlobalElementId, Hsla,
@@ -18,7 +18,7 @@ pub(super) struct Face {
 }
 
 impl EmptyHero {
-    /// Advances the caption before paint: frames only during a fade, one timer between beats, a render only when layout moves.
+    /// Swap the caption on the first paint at each beat and arm the next one.
     pub(crate) fn prepare_caption(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !window.is_visible() || !self.rotation.visible() {
             self.timer = None;
@@ -29,13 +29,7 @@ impl EmptyHero {
         self.rotation.advance(now);
         let frame = self.rotation.frame(now);
         self.shown_frame = Some(frame);
-        if self.rotation.entering() {
-            self.timer = None;
-        } else if self.rotation.caption_animating() {
-            self.timer = None;
-            bump(&self.counters.frames);
-            crate::feedback::spinner::request_frame(window, cx);
-        } else if let Some(deadline) = self.rotation.next_deadline() {
+        if let Some(deadline) = self.rotation.next_deadline() {
             self.arm(deadline, now, window.current_view(), cx);
         }
         let Some(face) = self.face.as_ref() else {
@@ -60,12 +54,9 @@ impl EmptyHero {
 
     /// Paints the prepared caption centred in its slot, inside the pane's clip, and records what it drew.
     pub(crate) fn paint_caption(&self, window: &mut Window) {
-        let (Some((slot, mask)), Some(face), Some((phrase, line)), Some(frame)) = (
-            self.place.get(),
-            self.face.as_ref(),
-            self.shaped.as_ref(),
-            self.shown_frame,
-        ) else {
+        let (Some((slot, mask)), Some(face), Some((phrase, line))) =
+            (self.place.get(), self.face.as_ref(), self.shaped.as_ref())
+        else {
             return;
         };
         if !window.is_visible() || !self.rotation.visible() {
@@ -76,7 +67,7 @@ impl EmptyHero {
             window.pixel_snap(slot.center().x - wide / 2.),
             slot.origin.y,
         );
-        let color = face.color.opacity(frame.opacity * frame.caption);
+        let color = face.color;
         let bounds = Bounds::new(origin, size(wide, slot.size.height));
         window.with_content_mask(Some(mask), |window| {
             // Mirror only the caption box so glyphs keep their shaped bidi order.

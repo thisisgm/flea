@@ -1,6 +1,6 @@
 //! I50-25: the Japanese save chooser keeps New Folder, Cancel and Save whole on one row, at real shaped metrics.
 use super::tests::fixture::fixture;
-use super::view::{BUTTON_HEIGHT, BUTTON_SIDE};
+use crate::controls::{button_height, BUTTON_PAD};
 use crate::window::locale::Snapshot;
 use flea::i18n::{I18n, Paths};
 use gpui::{px, size, Bounds, Pixels, TestAppContext, TestDispatcher};
@@ -75,23 +75,24 @@ fn i50_fit_cjk_picker() {
         let button =
             f.cx.debug_bounds(selector)
                 .unwrap_or_else(|| panic!("{selector} is drawn"));
-        let whole = f.cx.update(|window, cx| {
+        let (whole, height) = f.cx.update(|window, cx| {
             let face = crate::list::Typeface::for_window(window, cx);
-            crate::g2::status_feedback::caption::measure(
+            let whole = crate::g2::status_feedback::caption::measure(
                 label.clone(),
                 face.font,
                 face.body,
                 px(0.),
                 window,
-            )
+            );
+            (whole, button_height(f32::from(face.body)))
         });
         assert_eq!(
             f32::from(button.size.height),
-            BUTTON_HEIGHT,
+            height,
             "{selector} {label:?} wraps"
         );
         assert!(
-            f32::from(button.size.width) + 0.5 >= whole + 2. * (BUTTON_SIDE + 1.),
+            f32::from(button.size.width) + 0.5 >= whole + 2. * BUTTON_PAD,
             "{selector} {label:?} is cut: {button:?} for a {whole} px label"
         );
         assert!(

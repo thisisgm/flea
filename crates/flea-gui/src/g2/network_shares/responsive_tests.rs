@@ -139,7 +139,15 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
                 let rect = hit(focus);
                 assert!(rect.x >= 0. && rect.x + rect.w <= bounds.w + 0.01);
                 assert!(rect.y >= 0. && rect.y + rect.h <= bounds.h + 0.01);
-                assert!(rect.w > 0. && rect.h > 42., "clipped {focus:?}: {rect:?}");
+                let minimum = if matches!(focus, Focus::Protocol(_)) {
+                    super::protocol_well_height(view.scale)
+                } else {
+                    42.
+                };
+                assert!(
+                    rect.w > 0. && rect.h + 0.01 >= minimum,
+                    "clipped {focus:?}: {rect:?}"
+                );
                 if !matches!(focus, Focus::Discover | Focus::Cancel | Focus::Connect) {
                     assert!(rect.y >= body.y - 0.01);
                     assert!(rect.y + rect.h <= body.y + body.h + 0.01);
@@ -154,7 +162,9 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
                     assert!(view.scroll > 0.);
                     password_and_hint(view);
                     let eye = hit(Focus::Eye);
-                    assert!((eye.x + eye.w - rect.x - rect.w).abs() < 0.01);
+                    let field = d.fields.iter().find(|(key, _)| *key == focus).unwrap().1;
+                    assert!((eye.x + eye.w - field.x - field.w).abs() < 0.01);
+                    assert!((rect.x + rect.w - eye.x).abs() < 0.01);
                 }
             });
         }

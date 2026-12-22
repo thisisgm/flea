@@ -1,4 +1,4 @@
-//! The image reveal clock starts with drawable pixels, including late decodes and refusals.
+//! Image reveals wait for drawable pixels, including late decodes and refusals.
 use super::*;
 use crate::g2::quick_look_overlay::{Body, RasterState, Subject};
 use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
@@ -6,7 +6,7 @@ use gpui::{RenderImage, TestAppContext};
 use std::{sync::Arc, time::Duration};
 
 #[gpui::test]
-fn s5_quick_look_picture_fade_waits_for_its_raster(cx: &mut TestAppContext) {
+fn s5_quick_look_picture_reveals_on_the_first_frame_with_its_raster(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(false));
     let (look, cx) =
         cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
@@ -46,11 +46,8 @@ fn s5_quick_look_picture_fade_waits_for_its_raster(cx: &mut TestAppContext) {
     draw(cx);
     cx.executor().advance_clock(Duration::from_millis(80));
     draw(cx);
-    let hidden = look.update(cx, |look, cx| {
-        look.motion
-            .sample(false, cx.background_executor().now(), false)
-    });
-    assert_eq!(hidden.opacity, 0., "no fade time is spent without pixels");
+    let hidden = look.read_with(cx, |look, _| look.motion.drawn());
+    assert_eq!(hidden.opacity, 0., "the first frame waits for pixels");
     // The real request has already installed its size and path. Land pixels there.
     look.update(cx, |look, cx| {
         let picture = look.svg.as_mut().expect("the decode was requested");
@@ -60,20 +57,10 @@ fn s5_quick_look_picture_fade_waits_for_its_raster(cx: &mut TestAppContext) {
         cx.notify();
     });
     draw(cx);
-    let first = look.update(cx, |look, cx| {
-        look.motion
-            .sample(true, cx.background_executor().now(), false)
-    });
-    assert_eq!(first.opacity, 0.);
-    assert_eq!(first.rise, 10., "the whole opening rise remains");
-    cx.executor().advance_clock(Duration::from_millis(16));
+    let first = look.read_with(cx, |look, _| look.motion.drawn());
+    assert_eq!(first.opacity, 1.);
     draw(cx);
-    let next = look.update(cx, |look, cx| {
-        look.motion
-            .sample(true, cx.background_executor().now(), false)
-    });
-    assert!(next.opacity > 0. && next.opacity < 0.5, "{next:?}");
-    assert!(next.rise > 5. && next.rise < 10., "{next:?}");
+    assert_eq!(look.read_with(cx, |look, _| look.motion.drawn()), first);
     cx.update(|window, _| window.remove_window());
 }
 
@@ -128,7 +115,7 @@ fn steady(look: &gpui::Entity<QuickLook>, cx: &mut gpui::VisualTestContext, ms: 
         cx.executor().advance_clock(Duration::from_millis(16));
         draw(cx);
         let frame = look.read_with(cx, |look, _| look.motion.drawn());
-        assert_eq!((frame.opacity, frame.rise), (1., 0.), "{what}: {frame:?}");
+        assert_eq!(frame.opacity, 1., "{what}: {frame:?}");
     }
 }
 
@@ -253,10 +240,9 @@ fn b17_quick_look_move_past_the_cap_shows_the_new_card_never_the_listing(cx: &mu
     steady(&look, cx, 240, "the text card's loading state is shown");
     look.update(cx, |look, cx| look.close(cx));
     draw(cx);
-    cx.executor().advance_clock(Duration::from_millis(16));
-    draw(cx);
     let closing = look.read_with(cx, |look, _| look.motion.drawn());
-    assert!(closing.opacity < 1., "a close still fades: {closing:?}");
+    assert_eq!(closing.opacity, 0., "close hides the first frame");
+    assert!(cx.debug_bounds("pv1-card").is_none());
     cx.update(|window, _| window.remove_window());
 }
 

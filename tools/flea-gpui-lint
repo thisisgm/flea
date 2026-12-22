@@ -6,7 +6,8 @@ import sys
 
 sys.dont_write_bytecode = True
 from gpui_lint.cargo import native_sources, read_metadata, source_checks, tracked
-from gpui_lint.checks import COLOR_HEX, source_checks as rust_checks
+from gpui_lint.checks import COLOR_HEX, motion_checks, source_checks as rust_checks
+from gpui_lint.lex import tokens
 
 
 def objects(items, section):
@@ -22,6 +23,14 @@ def objects(items, section):
 def policy_checks(policy):
     if not isinstance(policy, dict):
         raise ValueError("tools/gpui-lint.json must be an object")
+    for section in ("url_cursor_files", "row_edge_files"):
+        paths = policy[section]
+        if not isinstance(paths, list) or not all(
+            isinstance(path, str) and path.startswith("crates/flea-gui/src/")
+            and path.endswith(".rs") and "*" not in path and ".." not in Path(path).parts
+            for path in paths
+        ):
+            raise ValueError(f"{section} needs exact GPUI source paths")
     for entry in objects(policy.get("non_color_hex_constants", []), "non_color_hex_constants"):
         if not all(isinstance(entry.get(key), str) and entry[key].strip() and "*" not in entry[key]
                    for key in ("symbol", "literal", "reason")) or not COLOR_HEX.fullmatch(entry["literal"]):
@@ -47,6 +56,10 @@ def main():
         errors = source_checks(root, paths, metadata, policy)
         units = native_sources(root, paths, metadata)
         errors.extend(rust_checks(units, policy))
+        for path in paths:
+            if (str(path).startswith("src/ui_logic_") and path.suffix == ".rs"
+                    and "tests" not in path.parts and not path.stem.endswith("tests")):
+                errors.extend(motion_checks(str(path), tokens((root / path).read_text())))
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"flea-gpui-lint: ERROR {error}")
         return 2

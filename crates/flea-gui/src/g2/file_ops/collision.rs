@@ -6,7 +6,7 @@ use super::view::{button, caption, mark, shell, state, Scene};
 use flea::ui_logic_file_ops::{card::Kind, collide};
 use gpui::{div, prelude::*, px};
 
-pub(super) fn draw(dialog: &Dialog, scene: &Scene, window: (f32, f32)) -> gpui::Div {
+pub(super) fn draw(dialog: &Dialog, active: bool, scene: &Scene, window: (f32, f32)) -> gpui::Div {
     let Dialog::Collide {
         title,
         names,
@@ -66,7 +66,7 @@ pub(super) fn draw(dialog: &Dialog, scene: &Scene, window: (f32, f32)) -> gpui::
                 catalog.tr(b.label_key()),
                 state(
                     b == collide::PRIMARY,
-                    b == *focus,
+                    active && b == *focus,
                     b == collide::DESTRUCTIVE,
                     false,
                 ),

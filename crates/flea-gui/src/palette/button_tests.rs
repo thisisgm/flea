@@ -41,11 +41,15 @@ fn unchanged_catppuccin_cards_keep_both_control_palettes_hot() {
     assert_eq!(RESOLVES.get(), 2);
 }
 
-struct FocusedDialogButton {
+struct DialogButtonProbe {
+    primary: bool,
     destructive: bool,
+    corner: f32,
+    body: f32,
+    focused: bool,
 }
 
-impl gpui::Render for FocusedDialogButton {
+impl gpui::Render for DialogButtonProbe {
     fn render(
         &mut self,
         _: &mut gpui::Window,
@@ -56,16 +60,16 @@ impl gpui::Render for FocusedDialogButton {
         let theme = Theme::default();
         let colors = Colors::for_theme(theme, theme.surface, theme.foreground);
         let state = ButtonState {
-            primary: !self.destructive,
+            primary: self.primary,
             destructive: self.destructive,
-            focused: true,
+            focused: self.focused,
             ..Default::default()
         };
         let button = div()
             .id("test-dialog-button")
             .debug_selector(|| "test-dialog-button".into())
-            .w(px(100.))
-            .h(px(30.))
+            .w(px(if self.body == 14. { 79. } else { 69. }))
+            .h(px(crate::controls::button_height(self.body)))
             .flex()
             .items_center()
             .child(
@@ -73,36 +77,182 @@ impl gpui::Render for FocusedDialogButton {
                     .debug_selector(|| "test-dialog-label".into())
                     .child("Close"),
             );
-        crate::controls::dialog_button(button, colors, 5., state)
+        let paint = button_paint(colors, state);
+        div().p(px(8.)).child(crate::controls::button_fill(
+            button,
+            self.corner,
+            state,
+            &paint,
+        ))
     }
 }
 
 #[gpui::test]
-fn focused_filled_buttons_center_the_label_inside_the_focus_outline(cx: &mut gpui::TestAppContext) {
-    for destructive in [false, true] {
-        let (_, cx) = cx.add_window_view(|_, _| FocusedDialogButton { destructive });
-        let (quads, scale) = cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-            (window.painted_quads(), window.scale_factor())
-        });
-        let button = cx.debug_bounds("test-dialog-button").unwrap();
-        let label = cx.debug_bounds("test-dialog-label").unwrap();
-        let ring = quads
-            .iter()
-            .find(|quad| {
-                quad.bounds.left().0 == f32::from(button.left()) * scale
-                    && quad.bounds.size.width.0 == f32::from(button.size.width) * scale
-                    && quad.border_widths.left.0 > 0.
-            })
-            .expect("the filled button has a focus outline");
-        let left = f32::from(label.left() - button.left()) * scale - ring.border_widths.left.0;
-        let right = f32::from(button.right() - label.right()) * scale - ring.border_widths.right.0;
-        assert!(
-            left > 0. && (left - right).abs() <= 0.01,
-            "{left} vs {right}"
-        );
-        assert_eq!(ring.border_widths.left, ring.border_widths.right);
-        assert_eq!(ring.border_widths.top, ring.border_widths.left);
-        assert_eq!(ring.border_widths.bottom, ring.border_widths.left);
+fn dialog_buttons_keep_cancel_height_bounds_and_label_origin(cx: &mut gpui::TestAppContext) {
+    for body in [12., 14.] {
+        for corner in [0., 4., 8., 14.] {
+            let mut capture = |primary, destructive, focused| {
+                let (_, cx) = cx.add_window_view(|_, _| DialogButtonProbe {
+                    primary,
+                    destructive,
+                    corner,
+                    body,
+                    focused,
+                });
+                let button = cx.debug_bounds("test-dialog-button").unwrap();
+                let label = cx.debug_bounds("test-dialog-label").unwrap();
+                let (scale, quads) = crate::presentation::frame_gate::capture(cx);
+                let theme = Theme::default();
+                let colors = Colors::for_theme(theme, theme.surface, theme.foreground);
+                let paint = button_paint(
+                    colors,
+                    ButtonState {
+                        primary,
+                        destructive,
+                        focused,
+                        ..Default::default()
+                    },
+                );
+                crate::presentation::frame_gate::assert_button(
+                    "dialog button",
+                    &quads,
+                    button.scale(scale),
+                    scale,
+                    corner,
+                    &paint,
+                );
+                let left = f32::from(label.left() - button.left()) * scale;
+                let right = f32::from(button.right() - label.right()) * scale;
+                assert!(left > 0. && (left - right).abs() <= 0.01);
+                (button, label)
+            };
+            let (cancel, _) = capture(false, false, false);
+            assert_eq!(
+                f32::from(cancel.size.height),
+                if body == 14. { 30. } else { 26. }
+            );
+            for (primary, destructive) in [(false, false), (true, false), (false, true)] {
+                let (rest, rest_label) = capture(primary, destructive, false);
+                let (focus, focus_label) = capture(primary, destructive, true);
+                assert_eq!(rest, cancel);
+                assert_eq!(focus, cancel);
+                assert_eq!(focus_label, rest_label);
+            }
+        }
     }
+}
+
+#[test]
+fn mode_two_buttons_clear_stock_and_fallback_contrast_floors() {
+    let stock = stock_fixture();
+    let palettes = stock.get("palettes").unwrap().as_object().unwrap();
+    assert_eq!(palettes.len(), 23);
+    let mut minimum = f64::INFINITY;
+    for (name, theme) in palettes
+        .iter()
+        .map(|(name, spec)| (name.as_str(), Theme::from_text(spec.as_str().unwrap())))
+        .chain([
+            (
+                "fallback dark",
+                Theme::from_text("background='#1a1b26'\nforeground='#c0caf5'\naccent='#7aa2f7'"),
+            ),
+            (
+                "fallback light",
+                Theme::from_text("background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'"),
+            ),
+            (
+                "high contrast",
+                Theme {
+                    high_contrast: true,
+                    ..Theme::default()
+                },
+            ),
+        ])
+    {
+        for base in [theme.surface, theme.background] {
+            let colors = Colors::for_theme(theme, base, theme.foreground);
+            for destructive in [false, true] {
+                let state = ButtonState {
+                    primary: !destructive,
+                    destructive,
+                    ..Default::default()
+                };
+                let solid = if destructive {
+                    colors.urgent
+                } else {
+                    colors.focus
+                };
+                let rest = button_paint(colors, state);
+                let focused = button_paint(
+                    colors,
+                    ButtonState {
+                        focused: true,
+                        ..state
+                    },
+                );
+                assert_eq!(rest.frame(8.), None);
+                assert_eq!(focused.frame(8.), None);
+                assert_eq!(focused.ground, solid);
+                let step = ratio(color(rest.ground).quantized(), color(solid).quantized());
+                let floor = if destructive { 3.10 } else { 3. };
+                assert!(
+                    step >= floor,
+                    "{name} destructive={destructive}: fill step {step}"
+                );
+                minimum = minimum.min(step);
+                for focused in [false, true] {
+                    let fills =
+                        [(false, false), (true, false), (true, true)].map(|(hovered, pressed)| {
+                            let paint = button_paint(
+                                colors,
+                                ButtonState {
+                                    focused,
+                                    hovered,
+                                    pressed,
+                                    ..state
+                                },
+                            );
+                            let fill = color(paint.ground).quantized();
+                            let plate = ratio(color(paint.label).quantized(), fill);
+                            let floor = if destructive && !focused { 5.5 } else { 4.61 };
+                            assert!(
+                                plate >= floor,
+                                "{name} destructive={destructive} focused={focused}: label {plate}"
+                            );
+                            assert_eq!(paint.frame(8.), None);
+                            fill
+                        });
+                    assert!(
+                        fills.windows(2).all(|pair| pair[0] != pair[1]),
+                        "{name} destructive={destructive} focused={focused}: fills {fills:?}"
+                    );
+                }
+            }
+            let secondary = button_paint(
+                colors,
+                ButtonState {
+                    focused: true,
+                    ..Default::default()
+                },
+            );
+            let rest = button_paint(colors, ButtonState::default());
+            assert_eq!(rest.frame(8.), Some((colors.bezel, 1., 5., 0.)));
+            assert_eq!(secondary.frame(8.), None);
+            let rest_ground = color(rest.ground).quantized();
+            let focus_ground = color(secondary.ground).quantized();
+            assert!(
+                ratio(rest_ground, focus_ground) >= 1.45,
+                "{name}: tonal step"
+            );
+            assert!(ratio(color(secondary.label).quantized(), focus_ground) >= 7.05);
+            assert!(ratio(color(rest.label).quantized(), rest_ground) >= 7.05);
+            let light = color(base).quantized().luminance() > 0.179;
+            assert_eq!(
+                focus_ground.luminance() < rest_ground.luminance(),
+                light,
+                "{name}: polarity"
+            );
+        }
+    }
+    println!("Minimum filled button focus fill contrast: {minimum:.3}:1");
 }

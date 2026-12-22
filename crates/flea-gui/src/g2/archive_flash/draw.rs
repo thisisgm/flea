@@ -67,22 +67,34 @@ impl Draw<'_> {
     }
 
     /// The eye glyph, recording its painted bounds into the probe when one is given.
-    fn eye(&self, probe: Option<(usize, EyeProbe)>) -> Div {
+    fn eye(&self, field: &Field, probe: Option<(usize, EyeProbe)>) -> gpui::Stateful<Div> {
         // DialogField's eye takes its own press, so holding it never moves the caret or the focus.
-        let eye = div()
-            .flex_none()
-            .relative()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(glyph(
-                Glyph::Eye,
-                super::cards::EYE * self.s,
+        let eye = crate::controls::password_eye(
+            ("archive-eye", probe.as_ref().map_or(0, |(at, _)| *at)),
+            field.eye_label.clone(),
+            self.px(crate::controls::HIT_MIN),
+            self.t.controls,
+            self.r,
+            field.eye_focused,
+            self.press.is_some(),
+        )
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(glyph(
+            Glyph::Eye,
+            super::cards::EYE * self.s,
+            crate::controls::password_eye_ink(
+                self.t.controls,
                 self.t.controls.control_ink,
-            ));
+                field.eye_focused && self.press.is_some(),
+            ),
+        ));
         match probe {
             Some((at, probe)) => eye.debug_selector(move || format!("op2-eye-{at}")).child(
                 canvas(
                     |_, _, _| {},
-                    move |painted, _, _, _| probe.set(Some(painted)),
+                    move |painted, _, window, _| {
+                        probe.set(Some(painted.intersect(&window.content_mask().bounds)))
+                    },
                 )
                 .absolute()
                 .top_0()
@@ -96,14 +108,18 @@ impl Draw<'_> {
     /// The field at this place among the card's fields; a press on it while unfocused takes the keys, as Tab to it does.
     fn field(&self, field: &Field, at: usize, probe: Option<(usize, EyeProbe)>) -> Div {
         let t = self.t;
+        let centered =
+            |text| crate::controls::center_control_label(div(), self.typeface.body).child(text);
         let caret = || div().w(px(1.)).h(self.px(CARET)).flex_none().bg(t.fg);
+        let height = crate::controls::button_height(f32::from(self.px(BOARD_BODY)));
+        let height = height.max(crate::controls::HIT_MIN + 2.);
         let mut line = div()
             .debug_selector(move || format!("op2-field-{at}"))
-            .h(self.px(BUTTON_HEIGHT))
+            .h(px(height))
             .flex()
             .items_center()
             .gap(self.px(FIELD_GAP))
-            .px(self.px(BUTTON_PAD) + px(1.))
+            .px(self.px(FIELD_PAD) + px(1.))
             .py(px(1.))
             .text_color(t.fg)
             .whitespace_nowrap();
@@ -119,18 +135,19 @@ impl Draw<'_> {
         );
         let label = field.label.as_deref().unwrap_or(&field.placeholder);
         if let Some(input) = &field.input {
-            line = line.child(crate::g2::file_ops::field::mount_named(
+            line = line.child(crate::g2::file_ops::field::mount_centered(
                 input.clone(),
-                crate::g2::file_ops::field::slot(
+                crate::g2::file_ops::field::slot_with_lift(
                     &field.value,
                     &field.placeholder,
                     t.controls.control_ink,
+                    crate::controls::control_label_lift(self.typeface.body),
                 ),
                 self.typeface,
                 Some((label.to_owned(), field.focused)),
             ));
             if field.eye {
-                line = line.child(self.eye(probe));
+                line = line.child(self.eye(field, probe));
             }
             return match &field.label {
                 Some(name) => div().flex().flex_col().child(self.label(name)).child(line),
@@ -164,18 +181,18 @@ impl Draw<'_> {
                     div()
                         .ml(px(1.))
                         .text_color(t.controls.control_ink)
-                        .child(field.placeholder.clone()),
+                        .child(centered(field.placeholder.clone())),
                 );
             }
         } else {
-            text = text.child(drawn);
+            text = text.child(centered(drawn));
             if field.focused {
                 text = text.child(caret());
             }
         }
         line = line.child(crate::locale_geometry::unmirrored(text));
         if field.eye {
-            line = line.child(self.eye(probe));
+            line = line.child(self.eye(field, probe));
         }
         match &field.label {
             Some(name) => div().flex().flex_col().child(self.label(name)).child(line),
@@ -210,10 +227,13 @@ impl Draw<'_> {
             .text(BOARD_BODY)
             .debug_selector(|| format!("op2-button-{at}"))
             .id(("op2-button", at))
-            .h(self.px(BUTTON_HEIGHT))
-            .px(self.px(BUTTON_PAD))
+            .h(px(crate::controls::button_height(f32::from(
+                self.px(BOARD_BODY),
+            ))))
+            .px(px(crate::controls::button_pad(self.s)))
             .flex()
             .items_center()
+            .map(|base| crate::controls::center_control_label(base, self.px(BOARD_BODY)))
             .child(button.label.clone());
         let state = flea::ui_logic_file_ops::card::ButtonState {
             primary: button.primary,
@@ -246,7 +266,7 @@ impl super::cards::DialogShell for StandIn {
         room: f32,
         radius: f32,
     ) -> AnyElement {
-        self.present_probed(card, palette, typeface, room, radius, &[], None)
+        self.present_probed(card, palette, typeface, room, radius, &[], None, false)
     }
 }
 
@@ -262,13 +282,18 @@ impl StandIn {
         radius: f32,
         probes: &[EyeProbe],
         press: Option<CardPress>,
+        hover: bool,
     ) -> AnyElement {
         let s = f32::from(typeface.body) / BOARD_BODY;
         let draw = Draw {
             language: &card.language,
-            t: Tokens::of(palette),
+            t: Tokens {
+                surface: palette.surface,
+                ..Tokens::of(palette)
+            },
             s,
             typeface,
+            hover,
             r: radius,
             press: press.clone(),
         };

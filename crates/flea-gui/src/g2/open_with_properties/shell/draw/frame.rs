@@ -25,6 +25,7 @@ pub(super) fn present(
         draw.t.surface = surface;
     }
     let t = draw.t;
+    let pad = draw.px(PAD);
     let facts = super::super::facts::is_card(card);
     let scroll = live.and_then(|live| live.scroll);
     let bounded = facts || scroll.is_some();
@@ -66,7 +67,8 @@ pub(super) fn present(
         .flex()
         .flex_col()
         .gap(draw.px(GAP))
-        .p(draw.px(PAD))
+        .py(pad)
+        .px(pad)
         .bg(t.surface)
         .border_1()
         .border_color(t.muted_frame)
@@ -79,7 +81,7 @@ pub(super) fn present(
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .child(head)
         .child(draw.track(
-            draw.hairline().when(card.bleed, |d| d.mx(draw.px(-PAD))),
+            draw.hairline().when(card.bleed, |d| d.mx(-pad)),
             "titleRule",
         ));
     if let Some(probe) = probe {

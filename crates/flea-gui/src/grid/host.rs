@@ -299,11 +299,13 @@ impl PaneHost {
         &mut self,
         renaming: Option<usize>,
         focused: bool,
+        focus_blocked: bool,
         dropping: Option<(usize, super::element::DropKind)>,
     ) -> GridElement {
         let selected = self.shared_selection();
         let grid = self.grid.as_mut().expect("a Grid host");
         grid.overlay.renaming = renaming;
+        grid.overlay.focus_blocked = focus_blocked;
         // The run the captions mark is the filter's while it stands, else the search's, as the list reads it.
         let query = match self.filter.shown {
             Some(_) if !self.pane.state.search => self.filter.owner.query(),

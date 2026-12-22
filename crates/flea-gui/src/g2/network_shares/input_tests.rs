@@ -318,8 +318,7 @@ fn share_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(
         shares: cx.new(|cx| ShareView::new(catalog, palette(), cx)),
     });
     let shares = cx.update(|_, cx| host.read(cx).shares.clone());
-    // The reveal's fade would scale the wash's alpha; reduced motion draws the settled card at once.
-    cx.update(|_, cx| cx.set_reduce_motion(true));
+    cx.update(|_, cx| cx.set_reduce_motion(false));
     cx.update(|window, cx| {
         shares.update(cx, |v, cx| {
             let names = vec!["one".into(), "two".into(), "three".into()];
@@ -327,28 +326,35 @@ fn share_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(
         })
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    // The second row, where the click test above lands; the cursor stays on the first.
-    let at = point(px(220.), px(167.));
     let wash = palette().foreground.opacity(0.08);
-    for on in [false, true, false] {
-        cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
-        cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
-        let washed = cx.update(|window, cx| {
+    for body in [12, 14, 20] {
+        let height = flea::ui_logic_context_menus::fit::Metrics::at(body as f32).row as f32;
+        let at = point(px(220.), px(120. + 1.5 * height));
+        cx.update(|window, cx| {
+            cx.set_global(crate::list::Typeface::omarchy_default().at_base(body));
             window.refresh();
             window.draw(cx).clear(cx);
-            let scale = window.scale_factor();
-            window.painted_quads().iter().any(|quad| {
-                let top = quad.bounds.top().0 / scale;
-                (quad.bounds.size.height.0 / scale - 37.).abs() < 0.01
-                    && top <= f32::from(at.y)
-                    && f32::from(at.y) < top + 37.
-                    && quad.background.as_solid() == Some(wash)
-            })
         });
-        assert_eq!(
-            washed, on,
-            "Highlight on hover={on}: the share under the pointer washes only when on"
-        );
+        for on in [false, true, false] {
+            cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
+            cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
+            let washed = cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+                let scale = window.scale_factor();
+                window.painted_quads().iter().any(|quad| {
+                    let top = quad.bounds.top().0 / scale;
+                    (quad.bounds.size.height.0 / scale - height).abs() < 0.01
+                        && top <= f32::from(at.y)
+                        && f32::from(at.y) < top + height
+                        && quad.background.as_solid() == Some(wash)
+                })
+            });
+            assert_eq!(
+                washed, on,
+                "only the hovered row washes at body size {body}"
+            );
+        }
     }
     assert_eq!(
         shares.read_with(cx, |v, _| v.model.cursor),

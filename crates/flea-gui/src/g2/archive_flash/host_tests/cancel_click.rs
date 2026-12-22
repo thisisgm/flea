@@ -203,7 +203,7 @@ fn b02_the_eye_still_reveals_while_held_under_the_card_frame() {
 fn submitted(by_click: bool) -> Vec<String> {
     let mut cx = crate::list::bench::real_cx();
     let (handle, mut requests, _other) = compress_card(&mut cx);
-    keys(&mut cx, handle, "s->s e->e c->c r->r e->e t->t tab");
+    keys(&mut cx, handle, "s->s e->e c->c r->r e->e t->t tab tab");
     keys(&mut cx, handle, "s->s e->e c->c r->r e->e t->t");
     if by_click {
         assert!(button_is(&mut cx, handle, 1, "archive.compress.action"));
@@ -254,7 +254,7 @@ fn b02_a_click_on_extract_submits_exactly_as_enter_does() {
 #[gpui::test]
 fn archive_password_eyes_release_on_deactivation(cx: &mut TestAppContext) {
     let (handle, _requests, _other) = compress_card(cx);
-    keys(cx, handle, "a->a tab b->b");
+    keys(cx, handle, "a->a tab tab b->b");
     let mut visual = VisualTestContext::from_window(handle.into(), cx);
     visual.update(|window, _| window.activate_window());
     visual.run_until_parked();

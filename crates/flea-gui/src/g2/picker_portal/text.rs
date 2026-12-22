@@ -243,6 +243,7 @@ impl<T: EntryHost> Element for Input<T> {
         }
         let host = self.host.read(cx);
         let active = host.active(window, cx);
+        let paint_active = active && window.is_window_active();
         let entry = host.entry();
         let mut drawn = host.drawn().borrow_mut();
         let Some(bounds) = drawn.bounds else { return };
@@ -255,14 +256,15 @@ impl<T: EntryHost> Element for Input<T> {
         // An editable line keeps its text, selection and caret together in a mirrored window.
         window.with_unmirrored(bounds, |window| {
             if let Some(focused) = strip_focused {
-                let field = if focused {
-                    palette.controls.field_focus
-                } else {
-                    palette.controls.field
-                };
+                let (field, _, outline) =
+                    crate::controls::field_paint(palette.controls, focused, false);
+                let inset = px(outline);
                 let ground = Bounds::new(
-                    point(bounds.left(), bounds.top() + px(1.)),
-                    size(bounds.size.width, (bounds.size.height - px(1.)).max(px(0.))),
+                    point(bounds.left(), bounds.top() + inset),
+                    size(
+                        bounds.size.width,
+                        (bounds.size.height - inset * 2.).max(px(0.)),
+                    ),
                 );
                 window.paint_quad(fill(ground, field));
             }
@@ -279,14 +281,14 @@ impl<T: EntryHost> Element for Input<T> {
                         );
                     };
                     draw(palette.foreground, window);
-                    if active && !entry.selected.is_empty() {
+                    if paint_active && !entry.selected.is_empty() {
                         let (from, to) = line.entry_span(entry, &entry.selected);
                         let range =
                             Bounds::new(point(origin + from, top), size(to - from, px(band)));
                         paint_selection(range, &palette.controls, window, draw);
                     }
                 }
-                if active {
+                if paint_active {
                     if let Some(marked) = &entry.marked {
                         let (from, to) = line.entry_span(entry, marked);
                         window.paint_quad(fill(

@@ -204,3 +204,50 @@ fn a_resize_reveals_the_cursor_row_and_a_reopen_starts_at_the_top() {
         "a reopen starts at the top"
     );
 }
+
+#[test]
+fn clipped_settings_checkbox_ignores_pointer_until_revealed() {
+    let mut opened = opened(820., 500., "view");
+    let view = opened.view.clone();
+    let row_id = "showGitStatus";
+    let probe = format!("row:{row_id}");
+    let checked = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| {
+            view.panel
+                .rows
+                .iter()
+                .find(|row| row.id == row_id)
+                .unwrap()
+                .on
+        })
+    };
+    let initial = checked(&mut opened.cx);
+    let clip = rect(&view, &mut opened.cx, "pane-clip");
+    let row = rect(&view, &mut opened.cx, &probe);
+    let current = scroll(&view, &mut opened.cx);
+    view.update(&mut opened.cx, |view, cx| {
+        view.panel.scroll = current + f32::from(row.bottom() - clip.top()) - 12.;
+        cx.notify();
+    });
+    draw(&mut opened.cx);
+    let clipped = rect(&view, &mut opened.cx, &probe).intersect(&clip);
+    assert_eq!(clipped.size.height, px(12.));
+    opened
+        .cx
+        .simulate_click(clipped.center(), Modifiers::none());
+    draw(&mut opened.cx);
+    assert_eq!(checked(&mut opened.cx), initial);
+
+    view.update(&mut opened.cx, |view, cx| {
+        view.panel.scroll -= f32::from(row.size.height);
+        cx.notify();
+    });
+    draw(&mut opened.cx);
+    let revealed = rect(&view, &mut opened.cx, &probe).intersect(&clip);
+    assert!(revealed.size.height >= px(crate::controls::HIT_MIN));
+    opened
+        .cx
+        .simulate_click(revealed.center(), Modifiers::none());
+    draw(&mut opened.cx);
+    assert_ne!(checked(&mut opened.cx), initial);
+}

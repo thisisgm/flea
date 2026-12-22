@@ -1,6 +1,6 @@
 //! Oracle drag-distance boundaries and gesture renewal through actual pointer events.
 use super::u07_motion_tests::{control, down, open};
-use crate::{columns::preview_host::START_DRAG_DISTANCE, path::mark::press_scale};
+use crate::columns::preview_host::START_DRAG_DISTANCE;
 use gpui::{point, px, Modifiers, MouseButton, TestAppContext};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -38,14 +38,11 @@ fn u07_taps_cancel_only_beyond_either_axis_of_the_original_platform_distance(
         down(cx, at);
         assert_eq!(control(&chrome, cx).press_origin, Some(at));
         cx.executor().advance_clock(Duration::from_millis(20));
-        let now = cx.executor().now();
-        let before = press_scale(control(&chrome, cx).press, now, false).0;
         cx.simulate_mouse_move(moved, Some(MouseButton::Left), Modifiers::none());
         cx.run_until_parked();
         let moved_control = control(&chrome, cx);
         assert_eq!(moved_control.pointer_down, active, "({x}, {y})");
         assert_eq!(moved_control.pressed, active, "({x}, {y})");
-        assert!((press_scale(moved_control.press, now, false).0 - before).abs() < 0.000001);
         if !active {
             cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
             cx.run_until_parked();
@@ -122,11 +119,8 @@ fn u07_leaving_bounds_cancels_even_below_threshold_and_a_fresh_press_can_activat
         assert!(seen.borrow().is_empty());
     }
     cx.simulate_mouse_move(origin, None, Modifiers::none());
-    let now = cx.executor().now();
-    let rebound = press_scale(control(&chrome, cx).press, now, false).0;
     down(cx, origin);
     assert!(control(&chrome, cx).pointer_down && control(&chrome, cx).pressed);
-    assert!((press_scale(control(&chrome, cx).press, now, false).0 - rebound).abs() < 0.000001);
     cx.simulate_mouse_up(origin, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert_eq!(seen.borrow().as_slice(), ["search"]);

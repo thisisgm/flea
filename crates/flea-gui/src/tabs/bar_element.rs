@@ -1,5 +1,6 @@
 //! The custom strip painter and its accessible tab-list root.
 use super::*;
+use crate::controls::HIT_MIN;
 use crate::tabs::accessibility::Painted;
 
 impl Element for StripElement {
@@ -150,11 +151,10 @@ impl Element for StripElement {
                     window.paint_quad(fill(separator, hair.opacity(fade)));
                 }
                 if frame.focus == Some(index) {
-                    crate::controls::paint_edge(
-                        band.focus(x, top, width),
+                    window.paint_quad(fill(
+                        band.focus(x, top, width, window),
                         palette.controls.focus,
-                        window,
-                    );
+                    ));
                 }
                 // 0401-tabs-icons-a: the folder's mark alone, centred, foreground on the current tab, muted frame ink elsewhere.
                 if let Some(icons) = &frame.icons {
@@ -196,11 +196,10 @@ impl Element for StripElement {
             let plus_x = left + px(PAD_X) + width * count as f32;
             let focused = frame.focus == Some(count);
             if focused {
-                crate::controls::paint_edge(
-                    band.focus(plus_x, top, px(HIT_MIN)),
+                window.paint_quad(fill(
+                    band.focus(plus_x, top, px(HIT_MIN), window),
                     palette.controls.focus,
-                    window,
-                );
+                ));
             }
             band.plus(plus_x, top, palette.caption(focused), window);
             // The accent bar borders the ghost's leading edge through the strip's height.

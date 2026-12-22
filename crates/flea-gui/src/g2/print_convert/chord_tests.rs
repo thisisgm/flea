@@ -121,7 +121,7 @@ fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
         vcx.run_until_parked();
     }
     let body = vcx.debug_bounds("op4-body").unwrap();
-    let preview = view.read_with(vcx, |v, _| v.preview_bounds.get().unwrap());
+    let preview = view.read_with(vcx, |v, _| v.preview.borrow().bounds);
     let order = |vcx: &mut gpui::VisualTestContext| {
         view.read_with(vcx, |v, _| {
             v.model

@@ -199,3 +199,64 @@ fn adv_trash_text_size_draws_only_a_complete_viewport() {
         })
         .unwrap();
 }
+
+#[test]
+fn compact_trash_actions_accept_both_edge_rows() {
+    use super::tests::sent;
+    use gpui::{point, px, Modifiers, VisualTestContext};
+
+    for body in [9, 10, 12, 14] {
+        for bottom in [false, true] {
+            for id in ["trash-restore", "trash-empty"] {
+                let mut cx = real_cx();
+                let (window, calls) = opened(&mut cx, &[row("a.txt", None)]);
+                window
+                    .update(&mut cx, |pane, window, cx| {
+                        window.set_rem_size(px(body as f32));
+                        pane.set_face(&crate::list::Typeface::omarchy_default().at_base(body), cx);
+                        pane.click_row(0, false, cx);
+                    })
+                    .unwrap();
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                })
+                .unwrap();
+                let mut visual = VisualTestContext::from_window(window.into(), &cx);
+                let strip_bottom = visual.debug_bounds("trash-header").unwrap().top();
+                let target = visual.debug_bounds(id).unwrap();
+                assert!(target.top() >= px(0.) && target.bottom() <= strip_bottom);
+                assert!(target.left() >= px(0.) && target.right() <= px(908.));
+                assert!(
+                    target.size.width >= px(24.) && target.size.height >= px(24.),
+                    "{body} {id} {target:?}"
+                );
+                let y = if bottom {
+                    target.bottom() - px(1.)
+                } else {
+                    target.top()
+                };
+                visual.simulate_click(point(target.center().x, y), Modifiers::none());
+                if id == "trash-restore" {
+                    assert_eq!(
+                        sent(&calls)
+                            .iter()
+                            .filter(|line| line.contains(r#""op":"restore""#))
+                            .count(),
+                        1,
+                        "{body} {bottom}"
+                    );
+                } else {
+                    assert_eq!(
+                        sent(&calls)
+                            .iter()
+                            .filter(|line| line.contains(r#""emptyTrash":true"#))
+                            .count(),
+                        1,
+                        "{body} {bottom}"
+                    );
+                }
+            }
+        }
+    }
+}

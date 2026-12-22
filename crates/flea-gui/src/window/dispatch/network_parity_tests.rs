@@ -27,7 +27,7 @@ fn pb_network_2_control_t_opens_the_shown_directory(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn pb_network_2_quick_look_rises_and_keeps_its_close_frame(cx: &mut TestAppContext) {
+fn pb_network_2_quick_look_snaps_open_and_closed(cx: &mut TestAppContext) {
     let (shell, cx) = open_root(cx, "default");
     let mut file = row("opaque.bin", false);
     file.kind = "Binary file".into();
@@ -44,11 +44,9 @@ fn pb_network_2_quick_look_rises_and_keeps_its_close_frame(cx: &mut TestAppConte
         )
     };
     let first = top(cx);
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(180));
     super::preview_tests::draw(cx);
-    let rest = top(cx);
-    assert!((first - rest - 10.).abs() < 0.01);
+    assert_eq!(top(cx), first);
+    let button = cx.debug_bounds("pv1-open-with").unwrap();
     let events = std::rc::Rc::new(RefCell::new(Vec::new()));
     let seen = events.clone();
     let subscription = cx.update(|_, cx| {
@@ -64,33 +62,20 @@ fn pb_network_2_quick_look_rises_and_keeps_its_close_frame(cx: &mut TestAppConte
     });
     cx.simulate_keystrokes("escape");
     super::preview_tests::draw(cx);
-    assert_eq!(top(cx), rest);
-    let button = cx
-        .debug_bounds("pv1-open-with")
-        .expect("the retained card still draws its button");
-    cx.simulate_click(button.center(), gpui::Modifiers::none());
-    assert!(
-        !events
-            .borrow()
-            .contains(&crate::g2::quick_look_overlay::Event::OpenWith),
-        "a closing card accepts no control action"
-    );
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(140));
-    cx.run_until_parked();
-    assert!(
-        shell.read_with(cx, |shell, cx| shell
-            .quick_look
-            .as_ref()
-            .unwrap()
-            .view
-            .read(cx)
-            .closing
-            .is_none()),
-        "the fade releases its retained subject even without another presented frame"
-    );
-    super::preview_tests::draw(cx);
     assert!(cx.debug_bounds("pv1-card").is_none());
+    assert!(cx.debug_bounds("pv1-open-with").is_none());
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    assert!(!events
+        .borrow()
+        .contains(&crate::g2::quick_look_overlay::Event::OpenWith));
+    assert!(shell.read_with(cx, |shell, cx| shell
+        .quick_look
+        .as_ref()
+        .unwrap()
+        .view
+        .read(cx)
+        .subject()
+        .is_none()));
     drop(subscription);
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

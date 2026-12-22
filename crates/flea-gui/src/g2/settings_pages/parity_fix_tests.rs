@@ -106,11 +106,7 @@ fn language_page_keeps_its_selection_in_sync_and_returns_to_about() {
     assert_eq!(section_index("language"), section_index("about"));
     panel.show_section("language");
     assert_eq!(panel.title(), "About");
-    assert_eq!(panel.rows[panel.cursor].id, "backAbout");
-    assert_eq!(
-        super::option_icons::name(&panel.rows[panel.cursor]),
-        "arrow-left"
-    );
+    assert!(panel.rows[panel.cursor].id.starts_with("language:"));
 
     let index_of = |panel: &super::panel::Panel, id: &str| {
         panel.rows.iter().position(|row| row.id == id).unwrap()
@@ -134,7 +130,7 @@ fn language_page_keeps_its_selection_in_sync_and_returns_to_about() {
     assert!(panel.take_requests().is_empty());
     panel.show_section("language");
     panel.key("enter", "", false);
-    assert_eq!(panel.section, "about");
+    assert_eq!(panel.section, "language");
 }
 
 #[test]
@@ -195,7 +191,7 @@ fn standalone_about_opens_the_language_subpage() {
     panel.activate(open);
     assert_eq!(panel.section, "language");
     assert_eq!(panel.title(), "About");
-    assert_eq!(panel.rows[0].id, "backAbout");
+    assert_eq!(panel.rows[0].kind, Kind::Group);
     assert!(panel
         .rows
         .iter()

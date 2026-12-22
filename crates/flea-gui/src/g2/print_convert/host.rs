@@ -2,22 +2,14 @@
 use super::{
     controls::Control,
     model::{Action, Card, Focus, Model},
-    preview::Labels,
+    preview::{Labels, PreviewGeometry},
     seam::{Effect, Thumbnail},
     view,
 };
 use crate::g2::file_ops::palette::CardPalette;
-use flea::{
-    i18n::I18n,
-    ui_logic_print_convert::{geometry::Composition, selection::Selection},
-};
+use flea::{i18n::I18n, ui_logic_print_convert::selection::Selection};
 use gpui::{div, prelude::*, px, Context, EventEmitter, FocusHandle, MouseButton, Task, Window};
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-    sync::Arc,
-    time::Instant,
-};
+use std::{cell::RefCell, rc::Rc, sync::Arc, time::Instant};
 
 pub struct OutputEvent(pub Effect);
 
@@ -34,7 +26,7 @@ pub struct OutputView {
     pub dragging: Option<usize>,
     pub labels: Rc<RefCell<Labels>>,
     pub cards_below: usize,
-    pub preview_bounds: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    pub(super) preview: Rc<RefCell<PreviewGeometry>>,
     pub pointer_position: Option<gpui::Point<gpui::Pixels>>,
     pub(super) printer_menu: super::printer_menu::PrinterMenu,
     pub(super) body_scroll: super::body_scroll::BodyScroll,
@@ -42,6 +34,8 @@ pub struct OutputView {
     pub(super) focus: FocusHandle,
     check: Option<Task<()>>,
     pub(super) select_all: bool,
+    window_active: bool,
+    activation: Option<gpui::Subscription>,
     /// The card and title boxes the last paint drew, for convertCardRect and convertTitleCentre.
     pub observed: super::observations::Observations,
 }
@@ -66,7 +60,9 @@ impl OutputView {
             focus: cx.focus_handle(),
             check: None,
             select_all: false,
-            preview_bounds: Default::default(),
+            window_active: true,
+            activation: None,
+            preview: Default::default(),
             pointer_position: None,
             printer_menu: Default::default(),
             body_scroll: Default::default(),
@@ -92,6 +88,7 @@ impl OutputView {
         self.hovered = None;
         self.pressed = None;
         self.dragging = None;
+        *self.preview.borrow_mut() = PreviewGeometry::default();
         self.motion = None;
         self.select_all = false;
         self.pointer_position = None;
@@ -162,6 +159,11 @@ impl OutputView {
     }
 
     pub fn flush(&mut self, cx: &mut Context<Self>) {
+        let focus = self.model.focus;
+        self.model.reconcile_focus();
+        if self.model.focus != focus {
+            self.body_scroll.request_reveal();
+        }
         self.sync_editor();
         if !self.model.editable() {
             self.printer_menu.close();
@@ -203,7 +205,12 @@ impl OutputView {
         cx.notify();
     }
 
+    pub(super) fn paints_focus(&self, focus: Focus) -> bool {
+        self.window_active && self.model.focus == Some(focus)
+    }
+
     pub fn activate(&mut self, control: Control, window: &Window, cx: &mut Context<Self>) {
+        self.model.opening_focus = false;
         match control {
             Control::Cancel => {
                 self.model.cancel();
@@ -243,27 +250,9 @@ impl OutputView {
         self.flush(cx);
     }
 
-    pub fn image_at(&self, x: f64, y: f64, width: f64) -> Option<usize> {
-        let (Some(Card::Combine(c)), Some(s)) = (&self.model.card, &self.model.selection) else {
-            return None;
-        };
-        let sizes = s
-            .files
-            .iter()
-            .map(|f| {
-                self.thumbnails
-                    .iter()
-                    .find(|t| t.path == f.path)
-                    .map(|t| t.size)
-            })
-            .collect::<Option<Vec<_>>>()?;
-        let geometry = Composition::new(&sizes, &c.settings)
-            .ok()?
-            .fitted(width, 278., 14.);
-        geometry
-            .tiles
-            .iter()
-            .position(|r| x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height)
+    #[cfg(test)]
+    pub(crate) fn preview_has_items(&self) -> bool {
+        !self.preview.borrow().items.is_empty()
     }
 
     pub fn pointer_image(
@@ -275,18 +264,14 @@ impl OutputView {
         if !self.model.editable() {
             return;
         }
-        let hit = self.preview_bounds.get().and_then(|bounds| {
-            self.image_at(
-                f64::from(f32::from(at.x - bounds.origin.x)),
-                f64::from(f32::from(at.y - bounds.origin.y)),
-                f64::from(f32::from(bounds.size.width)),
-            )
-        });
+        let hit = self.preview.borrow().hit(at);
         if release {
             if let (Some(from), Some(to)) = (self.dragging.take(), hit) {
                 self.model.move_image(from, to, &self.catalog);
+                self.preview.borrow_mut().marked = None;
             }
         } else if let Some(i) = hit {
+            self.model.opening_focus = false;
             self.dragging = Some(i);
             if let Some(Card::Combine(c)) = &mut self.model.card {
                 c.focused = Some(i);
@@ -299,6 +284,9 @@ impl OutputView {
 
 impl Render for OutputView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.activation
+            .get_or_insert_with(|| cx.observe_window_activation(window, |_, _, cx| cx.notify()));
+        self.window_active = window.is_window_active();
         self.observed.probe.clear();
         for image in self.released.drain(..) {
             let _ = window.drop_image(image);
@@ -338,7 +326,12 @@ impl Render for OutputView {
                 )
                 .on_scroll(|_, _, cx| cx.stop_propagation()),
         );
-        if let Some(card) = view::card(self, (f32::from(room.width), f32::from(room.height)), cx) {
+        if let Some(card) = view::card(
+            self,
+            (f32::from(room.width), f32::from(room.height)),
+            window,
+            cx,
+        ) {
             root = root.child(
                 div()
                     .absolute()

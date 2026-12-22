@@ -5,7 +5,7 @@ use super::{
 };
 use crate::path::{join::NetworkPath, Answer, Peeked};
 use gpui::{point, px, size, Modifiers, TestAppContext};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 fn drawn(centre: &str) -> gpui::Point<gpui::Pixels> {
     let mut values = centre.split_whitespace().map(|v| v.parse::<f32>().unwrap());
@@ -154,7 +154,7 @@ fn u07_each_visible_toolbar_control_delivers_the_action_its_owner_knows(cx: &mut
 }
 
 #[gpui::test]
-fn u07_a_press_scales_the_mark_and_hover_is_read_from_the_pointer(cx: &mut TestAppContext) {
+fn u07_hover_and_press_are_read_from_the_pointer(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx);
     let centre = read(&shell, cx, "chromeButtonCentre", &["search"]);
     let at = drawn(&centre);
@@ -174,79 +174,10 @@ fn u07_a_press_scales_the_mark_and_hover_is_read_from_the_pointer(cx: &mut TestA
     });
     cx.run_until_parked();
     let chrome = shell.read_with(cx, |shell, _| shell.chrome.view.clone().unwrap());
-    let down = chrome.read_with(cx, |view, _| view.frame.borrow().controls[2].press);
-    assert!(
-        matches!(down, Some(crate::path::mark::Press { down: true, .. })),
-        "a live press starts the 0.96 tween"
-    );
+    assert!(chrome.read_with(cx, |view, _| view.frame.borrow().controls[2].pressed));
     cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
-    let up = chrome.read_with(cx, |view, _| view.frame.borrow().controls[2].press);
-    assert!(
-        matches!(up, Some(crate::path::mark::Press { down: false, .. })),
-        "the release eases back"
-    );
-}
-
-#[test]
-fn u07_the_press_tween_is_ninety_six_percent_over_150_ms_and_reduced_motion_stays_unscaled() {
-    use crate::path::mark::{press_scale, Press};
-    let start = std::time::Instant::now();
-    assert_eq!(press_scale(None, start, false), (1., false));
-    assert_eq!(
-        press_scale(
-            Some(Press {
-                down: true,
-                since: start,
-                from: 1.
-            }),
-            start,
-            false
-        ),
-        (1., true)
-    );
-    let (mid, moving) = press_scale(
-        Some(Press {
-            down: true,
-            since: start,
-            from: 1.,
-        }),
-        start + Duration::from_millis(40),
-        false,
-    );
-    assert!(moving && mid < 1. && mid > 0.96, "{mid}");
-    let (end, moving) = press_scale(
-        Some(Press {
-            down: true,
-            since: start,
-            from: 1.,
-        }),
-        start + Duration::from_millis(150),
-        false,
-    );
-    assert!(!moving && (end - 0.96).abs() < 1e-6, "{end}");
-    assert_eq!(
-        press_scale(
-            Some(Press {
-                down: true,
-                since: start,
-                from: 1.
-            }),
-            start,
-            true
-        ),
-        (1., false)
-    );
-    let (back, moving) = press_scale(
-        Some(Press {
-            down: false,
-            since: start,
-            from: 0.96,
-        }),
-        start + Duration::from_millis(150),
-        false,
-    );
-    assert!(!moving && (back - 1.).abs() < 1e-6, "{back}");
+    assert!(!chrome.read_with(cx, |view, _| view.frame.borrow().controls[2].pressed));
 }
 
 #[test]

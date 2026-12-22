@@ -9,8 +9,13 @@ fn i50_mozc_path_conversion_caret_and_candidates(cx: &mut TestAppContext) {
     let frame = bar.read(|view| view.paint.borrow().frame.unwrap());
     let opened = bar.visual.update(|window, _| marks(window, frame));
     assert_eq!(
-        (opened.washes.len(), opened.carets.len(), opened.focus_edges),
-        (1, 0, 1),
+        (
+            opened.washes.len(),
+            opened.carets.len(),
+            opened.focus_outlines,
+            opened.focus_edges
+        ),
+        (1, 0, 1, 0),
         "the opened path is a real selection: {opened:?}"
     );
     // fcitx5 sends Mozc's converted segment as the preedit cursor range (PreeditCursorPositionAtBeginning=False).

@@ -33,7 +33,7 @@ fn mtp_reload_waiting_draws_the_approved_button_below_the_sentence(cx: &mut Test
 }
 
 #[gpui::test]
-fn mtp_reload_keyboard_focus_paints_one_leading_edge(cx: &mut TestAppContext) {
+fn mtp_reload_keyboard_focus_paints_only_a_tonal_fill(cx: &mut TestAppContext) {
     let catalog = english();
     let handle = cx.add_window(|window, _| {
         window.set_rem_size(px(14.));
@@ -49,6 +49,7 @@ fn mtp_reload_keyboard_focus_paints_one_leading_edge(cx: &mut TestAppContext) {
     let button = bounds(cx, handle, &["fb1-reload"])[0];
     handle
         .update(cx, |view, window, cx| {
+            window.activate_window();
             let focus = view.reload_focus(cx);
             window.focus(&focus, cx);
         })
@@ -62,22 +63,22 @@ fn mtp_reload_keyboard_focus_paints_one_leading_edge(cx: &mut TestAppContext) {
                 .copied()
                 .unwrap_or_default();
             let colors = crate::list::Palette::inherited(&window.text_style(), theme).controls;
-            let ink = crate::controls::button_paint(
-                colors,
-                flea::ui_logic_file_ops::card::ButtonState {
-                    focused: true,
-                    ..Default::default()
-                },
-            )
-            .edge;
             let scale = window.scale_factor();
-            window.painted_quads().iter().any(|quad| {
+            let quads = window.painted_quads();
+            assert!(crate::presentation::frame_gate::button_borders(
+                button.scale(scale),
+                &quads,
+                scale
+            )
+            .next()
+            .is_none());
+            quads.iter().any(|quad| {
                 (quad.bounds.origin.x.0 / scale - f32::from(button.origin.x)).abs() < 0.5
                     && (quad.bounds.origin.y.0 / scale - f32::from(button.origin.y)).abs() < 0.5
-                    && quad.background.as_solid() == ink
-                    && quad.bounds.size.width.0 == crate::controls::EDGE * scale
+                    && quad.background.as_solid() == Some(colors.secondary_focus[0])
+                    && quad.bounds == button.scale(scale)
             })
         })
         .unwrap();
-    assert!(focused, "keyboard focus must paint a leading edge");
+    assert!(focused, "keyboard focus must paint a tonal fill");
 }

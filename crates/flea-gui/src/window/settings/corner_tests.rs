@@ -68,7 +68,7 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
             (
                 window.scale_factor(),
                 window.painted_quads(),
-                ink.controls.pill,
+                ink.controls.segments.thumb,
             )
         });
         shell.read_with(cx, |shell, cx| {
@@ -90,7 +90,8 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
             quads.iter().any(|quad| {
                 quad.bounds.size.width.0 / scale == 18.
                     && quad.bounds.size.height.0 / scale == 18.
-                    && quad.corner_radii.top_left.0 / scale == crate::controls::radius(radius, 3.)
+                    && quad.corner_radii.top_left.0 / scale
+                        == crate::controls::control_radius(radius, crate::controls::Radius::Small)
             }),
             "Settings checkbox radius must follow {radius}"
         );

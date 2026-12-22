@@ -68,6 +68,7 @@ fn opened(
             });
         });
         shell.rail = Some(join);
+        window.activate_window();
         shell.open_sheet(window, cx);
         let service = shell.rail.as_ref().unwrap().places.read(cx).places.clone();
         service.update(cx, |places, cx| {

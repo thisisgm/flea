@@ -41,6 +41,16 @@ fn state(shell: &Entity<Shell>, cx: &mut VisualTestContext, column: bool) -> Jso
     .unwrap()
 }
 
+fn look_html(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<HtmlView> {
+    shell.read_with(cx, |shell, cx| {
+        let look = shell.quick_look.as_ref().unwrap().view.read(cx);
+        let LookDoc::Html(view) = &look.subject().unwrap().body.doc().unwrap().view else {
+            panic!("HTML mounted")
+        };
+        view.clone()
+    })
+}
+
 fn picture(view: &Entity<HtmlView>, cx: &mut VisualTestContext, height: u32) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -100,13 +110,7 @@ fn pc2_reader_html_quick_look_frame_and_lane_follow_mounted_input(cx: &mut TestA
     assert_eq!(state(&shell, cx, false), Json::Obj(vec![]));
     cx.simulate_keystrokes("space");
     settle(cx);
-    let view = shell.read_with(cx, |shell, cx| {
-        let look = shell.quick_look.as_ref().unwrap().view.read(cx);
-        let LookDoc::Html(view) = &look.subject().unwrap().body.doc().unwrap().view else {
-            panic!("HTML mounted")
-        };
-        view.clone()
-    });
+    let view = look_html(&shell, cx);
     assert_eq!(state(&shell, cx, false).get("lane"), Some(&Json::Null));
     picture(&view, cx, 2000);
     let observed = state(&shell, cx, false);
@@ -303,6 +307,8 @@ fn pc2_reader_html_column_source_and_quick_look_choice(cx: &mut TestAppContext) 
     lane(&state(&shell, cx, true), true, true);
     cx.simulate_keystrokes("space");
     settle(cx);
+    let look_view = look_html(&shell, cx);
+    picture(&look_view, cx, 2000);
     let look = state(&shell, cx, false);
     assert_eq!(look.get("column").and_then(Json::as_bool), Some(false));
     assert_eq!(look.get("hairline").and_then(Json::as_f64), Some(1.));

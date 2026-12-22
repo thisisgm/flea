@@ -1,5 +1,6 @@
 use super::{composition, glass::producers::BodyGround, startup::View};
 use crate::{
+    controls::CursorEdge,
     feedback::spinner,
     g2::drag_drop::join::{flock, Seed},
     grid::pane_view::PaneInputs,
@@ -69,7 +70,6 @@ impl Render for Shell {
         self.sync_chrome(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
-        let background = palette.background;
         let viewport = self.seam.viewport();
         self.sync_quick_look_warm(window, cx);
         self.arm_cursor_settle(window, cx);
@@ -167,12 +167,14 @@ impl Render for Shell {
             if view == View::Grid {
                 host.drawn_view = Some(View::Grid);
                 host.drawn_list = false;
+                let rows = lists.states[side].as_ref();
                 let input = PaneInputs {
                     side,
                     locale: &self.locale,
                     palette: &palette,
                     marked: drawn[side],
-                    focused: lists.states[side].as_ref().is_some_and(|rows| rows.focused),
+                    focused: rows.is_some_and(|rows| rows.focused),
+                    focus_blocked: rows.is_some_and(|rows| rows.cursor_edge == CursorEdge::Covered),
                     states: state_view.clone(),
                     renaming: renaming[side],
                     drop: drop_cues[side],
@@ -323,9 +325,9 @@ impl Render for Shell {
         self.remember_paint(window, cx);
         if let Some(viewport) = viewport {
             return self.name_tips(
-                Self::file_drag_events(div(), cx)
+                Self::file_drag_events(Self::archive_key_events(div(), cx), cx)
                     .size_full()
-                    .body_ground(background, window, cx)
+                    .body_ground(palette.background, window, cx)
                     .track_focus(&self.focus)
                     .on_key_down(cx.listener(Self::key_with_preview))
                     .on_modifiers_changed(cx.listener(Self::root_modifiers_changed))
@@ -375,7 +377,7 @@ impl Render for Shell {
             )
             .children(self.dual_divider(&geometry, palette, cx))
             .children(self.sidebar_edge(&geometry, cx))
-            .body_ground(background, window, cx)
+            .body_ground(palette.background, window, cx)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_with_preview))
             .on_modifiers_changed(cx.listener(Self::root_modifiers_changed))
@@ -386,7 +388,7 @@ impl Render for Shell {
             cx,
         );
         self.name_tips(
-            Self::file_drag_events(body, cx)
+            Self::file_drag_events(Self::archive_key_events(body, cx), cx)
                 .children(self.settings_surface())
                 .children(self.trash_menu_layer(cx))
                 .children(self.network_layers(cx))

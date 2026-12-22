@@ -1,11 +1,12 @@
 use super::super::marks::mark;
 use super::{Ink, SheetView};
+use crate::controls::{secondary_plate, SegmentMetrics, SegmentedTrack, HIT_MIN};
 use crate::g2::settings_pages::sheet::Filter;
 use crate::palette::{color, on_ground};
 use flea::keys::{ALT, CONTROL, SHIFT, SUPER};
-use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString, Stateful, Window};
+use gpui::{div, prelude::*, px, Context, Div, SharedString, Stateful, Window};
 
-pub(super) const CONTROLS_H: f32 = 56.;
+pub(super) const CONTROLS_H: f32 = 60.;
 
 impl SheetView {
     pub(super) fn sheet_ink(&self, mut ink: Ink) -> Ink {
@@ -25,40 +26,33 @@ impl SheetView {
         ink
     }
 
-    pub(super) fn button(
+    pub(super) fn edit_button(
         &self,
         id: String,
         label: String,
-        active: bool,
         ink: &Ink,
+        primary: bool,
     ) -> Stateful<Div> {
-        let selected = if active {
-            on_ground(ink.surface, color(ink.accent).quantized(), 4.7)
+        let base = control(&id, &label);
+        let button = if primary {
+            crate::controls::dialog_button(
+                base,
+                ink.controls,
+                self.corner,
+                flea::ui_logic_file_ops::card::ButtonState {
+                    primary: true,
+                    ..Default::default()
+                },
+            )
         } else {
-            ink.foreground
+            secondary_plate(base, ink.controls, self.corner)
         };
-        let control = div()
-            .id(SharedString::from(id.clone()))
-            .debug_selector(move || id);
-        crate::accessibility::button(control, label.clone(), None, true)
-            .cursor_pointer()
+        button
             .flex()
             .items_center()
-            .justify_center()
-            .h(px(24.))
+            .h(px(HIT_MIN))
             .px(px(6.))
-            .rounded(px(self.corner / 2.))
             .whitespace_nowrap()
-            .overflow_hidden()
-            .text_ellipsis()
-            .when(active, |b| {
-                b.bg(ink.accent)
-                    .text_color(selected)
-                    .font_weight(FontWeight::SEMIBOLD)
-            })
-            .when(!active, |b| {
-                b.text_color(ink.foreground).hover(|s| s.bg(ink.hover))
-            })
             .child(SharedString::from(label))
     }
 
@@ -68,6 +62,7 @@ impl SheetView {
         action: &str,
         ink: &Ink,
         cx: &Context<Self>,
+        lifted: bool,
     ) -> Option<Div> {
         if !self.sheet.editable() {
             return None;
@@ -88,16 +83,13 @@ impl SheetView {
         }
         if facts.keys.touches(action) {
             buttons = buttons.child(
-                self.button(
+                self.edit_button(
                     format!("sheet-reset-{action}"),
                     catalog.tr("keys.edit.reset"),
-                    false,
                     ink,
+                    false,
                 )
-                .border_1()
-                .border_color(ink.accent)
                 .w(px(self.reset_width))
-                .h(px(22.))
                 .on_click(cx.listener({
                     // The row this button was drawn for, wherever a requery has moved it since.
                     let action = action.to_owned();
@@ -109,28 +101,28 @@ impl SheetView {
             );
         }
         if self.sheet.can_bind(action) {
+            let unbound = self.sheet.result_keys(index).is_empty();
+            let mut change = *ink;
+            if lifted && !unbound {
+                let ground = color(ink.surface).quantized();
+                for (fill, minimum) in change.controls.secondary.iter_mut().zip([1.25, 1.40, 1.55])
+                {
+                    *fill = on_ground(*fill, ground, minimum);
+                }
+            }
             buttons = buttons.child(
-                self.button(
+                self.edit_button(
                     format!("sheet-set-{action}"),
-                    if self.sheet.result_keys(index).is_empty() {
+                    if unbound {
                         catalog.tr("plugins.add.confirm")
                     } else {
                         catalog.tr("keys.edit.change")
                     },
+                    &change,
                     false,
-                    ink,
                 )
                 .ml_auto()
                 .w(px(width))
-                .h(px(22.))
-                .border_1()
-                .border_color(ink.surface)
-                .text_color(ink.muted)
-                .when(
-                    (self.sheet.chosen() && self.sheet.cursor == index)
-                        || self.sheet.hover == Some(super::Hover::Result(index)),
-                    |button| button.border_color(ink.accent).text_color(ink.foreground),
-                )
                 .on_click(cx.listener({
                     let action = action.to_owned();
                     move |view, _, _, cx| {
@@ -193,17 +185,13 @@ impl SheetView {
             )
         };
         let stack = stack.flex_col().child(search.flex_none());
-        let track = || {
-            div()
-                .flex()
-                .items_center()
-                .h(px(24.))
-                .rounded(px(self.corner / 2.))
-                .border_1()
-                .border_color(ink.rule)
-                .bg(ink.hover)
+        let track = SegmentedTrack {
+            colors: ink.controls,
+            corner: self.corner,
+            metrics: SegmentMetrics::scaled(1.),
         };
-        let mut layers = track();
+        let hover = crate::list::hover_wash::HoverWash::on(cx);
+        let mut layers = track.well();
         for (bit, label) in [
             (0, catalog.tr("keys.edit.base")),
             (SHIFT, "Shift".into()),
@@ -217,18 +205,19 @@ impl SheetView {
                 sheet.layer() & bit != 0
             };
             layers = layers.child(
-                self.button(format!("sheet-layer-{bit}"), label, active, ink)
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                segment(&track, format!("sheet-layer-{bit}"), label, active, hover).on_click(
+                    cx.listener(move |view, _, _, cx| {
                         view.sheet.toggle_layer(bit);
                         cx.notify();
-                    })),
+                    }),
+                ),
             );
         }
         let line = div().flex().items_center().gap(px(8.)).child(layers);
         if !sheet.editable() {
             return Some(stack.child(line));
         }
-        let mut filters = track();
+        let mut filters = track.well();
         for (id, label, filter) in [
             ("all", catalog.tr("dialogs.output.all"), Filter::All),
             (
@@ -240,12 +229,13 @@ impl SheetView {
         ] {
             let active = sheet.bindings.filter == filter;
             filters = filters.child(
-                self.button(format!("sheet-filter-{id}"), label, active, ink)
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                segment(&track, format!("sheet-filter-{id}"), label, active, hover).on_click(
+                    cx.listener(move |view, _, _, cx| {
                         view.sheet.bindings.filter = filter;
                         view.sheet.toggle_layer(0);
                         cx.notify();
-                    })),
+                    }),
+                ),
             );
         }
         let mut line = line.child(filters);
@@ -256,7 +246,6 @@ impl SheetView {
                 .debug_selector(|| "sheet-reset-all".into());
             line = line.child(
                 crate::accessibility::button(reset, label.clone(), None, true)
-                    .cursor_pointer()
                     .flex()
                     .items_center()
                     .h(px(24.))
@@ -271,4 +260,35 @@ impl SheetView {
         }
         Some(stack.child(line))
     }
+}
+
+fn control(id: &str, label: &str) -> Stateful<Div> {
+    let id = id.to_owned();
+    let node = div()
+        .id(SharedString::from(id.clone()))
+        .debug_selector(move || id);
+    crate::accessibility::button(node, label.to_owned(), None, true)
+}
+
+fn segment(
+    track: &SegmentedTrack,
+    id: String,
+    label: String,
+    active: bool,
+    hover: bool,
+) -> Stateful<Div> {
+    track.option(
+        crate::accessibility::button(
+            div()
+                .id(SharedString::from(id.clone()))
+                .debug_selector(move || id),
+            label.clone(),
+            Some(active),
+            true,
+        ),
+        SegmentedTrack::label(label.into(), active),
+        active,
+        true,
+        hover,
+    )
 }

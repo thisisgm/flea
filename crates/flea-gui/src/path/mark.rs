@@ -1,12 +1,8 @@
-//! The toolbar's drawn marks: the SVG glyph, the focused ink and the press tween.
+//! The toolbar's drawn marks: the SVG glyph, the focused ink and the press state.
 use super::chrome::Frame;
 use crate::g2::settings_pages::cover::Cover;
 use gpui::{canvas, div, prelude::*, px, Div};
-use std::{cell::RefCell, rc::Rc, time::Instant};
-
-/// ui/js/Buttons.js:21 and :22: a pressed chrome mark scales to 0.96 over 150 ms, OutCubic (ui/ChromeButton.qml:50-59).
-const PRESS_SCALE: f32 = 0.96;
-const PRESS_MS: f32 = 150.;
+use std::{cell::RefCell, rc::Rc};
 
 /// The width paint_svg draws in device pixels: gpui's own edge snap, then the transform's scale.
 #[cfg(test)]
@@ -37,27 +33,6 @@ pub fn resting_ink(enabled: bool, current: bool, palette: &crate::list::Palette)
     } else {
         palette.controls.off.opacity(0.72)
     }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Press {
-    pub down: bool,
-    pub since: Instant,
-    pub from: f32,
-}
-
-/// The mark's scale and whether its bounded, elapsed-time tween still needs frames.
-pub fn press_scale(press: Option<Press>, now: Instant, reduced: bool) -> (f32, bool) {
-    if reduced {
-        return (1., false);
-    }
-    let Some(Press { down, since, from }) = press else {
-        return (1., false);
-    };
-    let target = if down { PRESS_SCALE } else { 1. };
-    let t = (now.saturating_duration_since(since).as_secs_f32() * 1000. / PRESS_MS).min(1.);
-    let eased = 1. - (1. - t).powi(3);
-    (from + (target - from) * eased, from != target && t < 1.)
 }
 
 /// ui/ChromeModes.qml: a hairline one pixel shorter than the mark.
@@ -108,7 +83,7 @@ pub fn mark_sized(
     side: f32,
     ink: gpui::Hsla,
     frame: Rc<RefCell<Frame>>,
-    index: usize,
+    _index: usize,
 ) -> Div {
     let own = own_svg(name, side);
     let slot = div().size(px(side)).flex_none();
@@ -121,36 +96,17 @@ pub fn mark_sized(
                 if frame.borrow().cover.hides(bounds) {
                     #[cfg(test)]
                     {
-                        frame.borrow_mut().controls[index].mark_bounds = None;
+                        frame.borrow_mut().controls[_index].mark_bounds = None;
                     }
                     return;
                 }
-                let (scale, moving) = press_scale(
-                    frame.borrow().controls[index].press,
-                    cx.background_executor().now(),
-                    cx.reduce_motion(),
-                );
-                if moving {
-                    window.request_animation_frame();
-                }
-                // paint_svg snaps bounds to whole device pixels, so the press scales the sprite instead (EY-486).
-                let factor = window.scale_factor();
-                let centre = bounds.center();
-                let transform = gpui::TransformationMatrix::unit()
-                    .translate(centre.scale(factor))
-                    .scale(gpui::size(scale, scale))
-                    .translate(centre.scale(-factor));
+                let transform = gpui::TransformationMatrix::unit();
                 #[cfg(test)]
                 {
-                    let size = gpui::size(bounds.size.width * scale, bounds.size.height * scale);
                     let mut frame = frame.borrow_mut();
-                    frame.controls[index].mark_bounds = Some(gpui::Bounds::new(
-                        centre - gpui::point(size.width / 2., size.height / 2.),
-                        size,
-                    ));
-                    frame.controls[index].mark_ink = Some(ink);
-                    frame.controls[index].mark_drawn =
-                        Some(drawn_width(window, bounds, transform.rotation_scale[0][0]));
+                    frame.controls[_index].mark_bounds = Some(bounds);
+                    frame.controls[_index].mark_ink = Some(ink);
+                    frame.controls[_index].mark_drawn = Some(drawn_width(window, bounds, 1.));
                 }
                 let (key, data) = match back && window.layout_mirrored() {
                     true => (

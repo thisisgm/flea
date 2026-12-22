@@ -1,5 +1,5 @@
 //! The Trash strip, the column header and the empty-state line, laid out by the boards' numbers.
-use super::board::{Glyph, DISABLED};
+use super::board::Glyph;
 use super::controls::track;
 use super::glyph::GlyphBox;
 use super::list::TrashList;
@@ -17,7 +17,7 @@ impl TrashPane {
         self.host.view.strip_focus && !self.restore.focused && self.empty_available()
     }
 
-    /// Empty Trash draws its focus ring while live and holding the window's keyboard focus.
+    /// Empty Trash uses the focused plate while it holds keyboard focus.
     pub fn empty_focused(&self) -> bool {
         self.on_empty() && !self.keys_away
     }
@@ -39,7 +39,7 @@ impl TrashPane {
                 if enabled {
                     ink.foreground
                 } else {
-                    ink.muted_frame
+                    ink.controls.disabled_ink
                 },
                 window,
                 cx,
@@ -57,8 +57,7 @@ impl TrashPane {
             .items_center()
             .justify_center()
             .child(mark)
-            .child(track(&self.controls, id))
-            .opacity(if enabled { 1. } else { DISABLED });
+            .child(track(&self.controls, id));
         if enabled {
             crate::controls::toolbar(button, ink.controls)
                 .on_click(cx.listener(|pane, _, _, cx| pane.back_pressed(cx)))
@@ -80,7 +79,12 @@ impl TrashPane {
         let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
         let label: SharedString = catalog.tr("trash.empty_action").into();
         let mut button = self
-            .strip_button("trash-empty", label, look, self.empty_focused())
+            .strip_button(
+                "trash-empty",
+                label,
+                look,
+                window.is_window_active() && self.empty_focused(),
+            )
             .child(track(&self.controls, "trash-empty"))
             .on_mouse_up_out(
                 MouseButton::Left,

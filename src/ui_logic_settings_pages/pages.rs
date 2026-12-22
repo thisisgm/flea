@@ -175,8 +175,15 @@ pub fn rows(
 // Menu edits preserve the saved hidden IDs outside the switch they change.
 pub fn hidden(data: &Json) -> Vec<String> {
     match at(data, &["menu", "hidden"]).and_then(Json::as_array) {
-        Some(list) => list.iter().filter_map(Json::as_str).map(str::to_owned).collect(),
-        None => super::menus::SHIPPED_HIDDEN.iter().map(|id| (*id).to_owned()).collect(),
+        Some(list) => list
+            .iter()
+            .filter_map(Json::as_str)
+            .map(str::to_owned)
+            .collect(),
+        None => super::menus::SHIPPED_HIDDEN
+            .iter()
+            .map(|id| (*id).to_owned())
+            .collect(),
     }
 }
 
@@ -226,12 +233,6 @@ pub fn column_rows(data: &Json) -> Vec<Row> {
             ..Row::new(Kind::Check, column_label(id))
         });
     }
-    out.push(Row::action(
-        "backView",
-        "settings.row.back_view",
-        "",
-        Text::Empty,
-    ));
     out
 }
 

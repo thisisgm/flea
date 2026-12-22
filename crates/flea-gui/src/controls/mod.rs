@@ -1,15 +1,21 @@
 //! The shared fill, edge and corner recipes for keyboard controls.
 pub(crate) use crate::palette::controls::{Colors, CURSOR, MARK, ROW_FOCUS, ROW_HOVER};
 
-use flea::ui_logic_file_ops::card::ButtonState;
 use gpui::{
-    canvas, div, fill, prelude::*, px, Bounds, Div, FontWeight, Hsla, Pixels, Stateful, Window,
+    canvas, div, fill, prelude::*, px, Bounds, Div, Hsla, Pixels, SharedString, Stateful, Window,
 };
 
 pub(crate) const THUMB: f32 = 0.72;
 pub(crate) const THUMB_HOVER: f32 = 0.82;
 pub(crate) const THUMB_PRESS: f32 = 0.92;
 pub(crate) const EDGE: f32 = 2.;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CursorEdge {
+    #[default]
+    Visible,
+    Covered,
+}
 
 pub(crate) fn snapped(mut bounds: Bounds<Pixels>, window: &Window) -> Bounds<Pixels> {
     bounds.origin.x = window.pixel_snap(bounds.origin.x);
@@ -27,11 +33,23 @@ pub(crate) fn even_px(size: f32) -> f32 {
     2. * (size / 2.).round()
 }
 
-pub(crate) fn radius(compositor: f32, rounded: f32) -> f32 {
-    if compositor > 0. {
-        rounded
-    } else {
-        0.
+pub(crate) enum Radius {
+    Standard,
+    Small,
+    Well(f32),
+    Keycap,
+}
+
+pub(crate) fn control_radius(corner: f32, kind: Radius) -> f32 {
+    if corner <= 0. {
+        return 0.;
+    }
+    let standard = corner.min(5.);
+    match kind {
+        Radius::Standard => standard,
+        Radius::Small => corner.min(3.),
+        Radius::Well(inset) => standard + inset,
+        Radius::Keycap => (corner / 2.).min(4.),
     }
 }
 
@@ -50,22 +68,28 @@ pub(crate) fn paint_field(
     refused: bool,
     window: &mut Window,
 ) {
-    let fill = match (active, refused) {
+    let (fill, border, width) = field_paint(colors, active, refused);
+    window.paint_quad(gpui::quad(
+        bounds,
+        px(control_radius(corner, Radius::Standard)),
+        fill,
+        px(width),
+        border,
+        gpui::BorderStyle::Solid,
+    ));
+}
+
+pub(crate) fn field_paint(colors: Colors, focused: bool, refused: bool) -> (Hsla, Hsla, f32) {
+    let fill = match (focused, refused) {
         (true, true) => colors.field_error_focus,
         (false, true) => colors.field_error,
         (true, false) => colors.field_focus,
         (false, false) => colors.field,
     };
-    window.paint_quad(gpui::quad(
-        bounds,
-        px(corner / 2.),
-        fill,
-        px(1.),
-        colors.field_border(active),
-        gpui::BorderStyle::Solid,
-    ));
-    if active {
-        paint_edge(bounds, colors.focus, window);
+    if focused {
+        (fill, colors.focus, EDGE)
+    } else {
+        (fill, colors.field_border(false), 1.)
     }
 }
 
@@ -105,7 +129,9 @@ pub(crate) fn focus_row_edge<E: Styled + ParentElement>(
     corner: f32,
     focus: Option<Hsla>,
 ) -> E {
-    let row = row.relative().rounded_r(px(radius(corner, 5.)));
+    let row = row
+        .relative()
+        .rounded_r(px(control_radius(corner, Radius::Standard)));
     if let Some(ink) = focus {
         row.bg(row_wash(colors, true, false)).child(edge(ink))
     } else {
@@ -119,21 +145,21 @@ pub(crate) fn text_field<E: Styled + ParentElement>(
     corner: f32,
     focused: bool,
 ) -> E {
-    let fill = if focused {
-        colors.field_focus
-    } else {
-        colors.field
-    };
-    let field = field.child(bezel(colors.field_border(focused), corner));
-    focus_row(field, colors, corner, focused).bg(fill)
+    let (fill, ink, width) = field_paint(colors, focused, false);
+    let radius = control_radius(corner, Radius::Standard);
+    field
+        .relative()
+        .rounded(px(radius))
+        .bg(fill)
+        .child(frame(ink, width, radius, 0.))
 }
 
-pub(crate) fn bezel(ink: Hsla, corner: f32) -> Div {
+fn frame(ink: Hsla, width: f32, radius: f32, outset: f32) -> Div {
     div()
         .absolute()
-        .inset_0()
-        .rounded_r(px(radius(corner, 5.)))
-        .border_1()
+        .inset(px(-outset))
+        .rounded(px(radius))
+        .border(px(width))
         .border_color(ink)
 }
 
@@ -156,7 +182,7 @@ pub(crate) fn button_plate(
 ) -> Stateful<Div> {
     let pressed = crate::palette::opaque_label(hover_ink, hover_fill);
     button
-        .rounded(px(radius(corner, 5.)))
+        .rounded(px(control_radius(corner, Radius::Standard)))
         .text_color(ink)
         .hover(move |style| style.bg(hover_fill).text_color(hover_ink))
         .active(move |style| style.bg(hover_ink).text_color(pressed))
@@ -171,131 +197,105 @@ pub(crate) fn checkbox_tick_size(side: f32) -> f32 {
 }
 
 pub(crate) fn checkbox(colors: Colors, corner: f32, size: Pixels, filled: bool) -> Div {
+    checkbox_state(colors, corner, size, filled, true)
+}
+
+pub(crate) fn checkbox_border(colors: Colors, enabled: bool) -> Hsla {
+    if enabled {
+        return colors.off;
+    }
+    let ground = crate::palette::color(colors.segments.ghost);
+    let softened = crate::palette::role(ground.mix(crate::palette::color(colors.off), 0.55));
+    crate::palette::on_ground(softened, ground, 3.)
+}
+
+pub(crate) fn checkbox_state(
+    colors: Colors,
+    corner: f32,
+    size: Pixels,
+    filled: bool,
+    enabled: bool,
+) -> Div {
+    let ink = checkbox_border(colors, enabled);
     div()
         .size(size)
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(radius(corner, 3.)))
-        .bg(checkbox_fill(colors, filled))
-        .when(!filled, |shape| shape.border_2().border_color(colors.off))
+        .rounded(px(control_radius(corner, Radius::Small)))
+        .bg(if enabled {
+            checkbox_fill(colors, filled)
+        } else {
+            colors.segments.ghost
+        })
+        .when(!filled || !enabled, |shape| {
+            shape.border_2().border_color(ink)
+        })
 }
 
-pub(crate) struct ButtonPaint {
-    pub ground: Hsla,
-    pub label: Hsla,
-    pub edge: Option<Hsla>,
-    pub bezel: Option<Hsla>,
-    hover: (Hsla, Hsla),
-    press: (Hsla, Hsla),
-}
+/// Theme.hitMin, the smallest box a pointer target answers on.
+pub(crate) const HIT_MIN: f32 = 24.;
 
-pub(crate) fn button_paint(colors: Colors, state: ButtonState) -> ButtonPaint {
-    let focused = state.focused && !state.disabled;
-    let [rest, hover, press, focus] = if state.disabled {
-        [colors.fg.opacity(0.04); 4]
-    } else if state.destructive {
-        [0.20, 0.24, 0.28, 0.20].map(|alpha| colors.urgent.opacity(alpha))
-    } else if state.primary {
-        let [rest, hover, press] = colors.primary;
-        [rest, hover, press, colors.focus]
+pub(crate) fn password_eye_ink(colors: Colors, resting: Hsla, focused: bool) -> Hsla {
+    if focused {
+        button_paint(
+            colors,
+            flea::ui_logic_file_ops::card::ButtonState {
+                focused,
+                ..Default::default()
+            },
+        )
+        .label
     } else {
-        colors.secondary
-    };
-    let ground = if state.pressed {
-        press
-    } else if state.hovered {
-        hover
-    } else if focused {
-        focus
-    } else {
-        rest
-    };
-    let label = |fill| {
-        use crate::palette::{color, on_ground};
-        if state.disabled {
-            colors.fg
-        } else if state.destructive {
-            colors.urgent_label
-        } else if state.primary {
-            on_ground(colors.on_accent, color(fill).quantized(), 4.61)
-        } else {
-            on_ground(colors.bright, color(fill).quantized(), 7.05)
-        }
-    };
-    let ink = label(ground);
-    let edge = focused.then(|| {
-        if state.primary || state.destructive {
-            label(focus)
-        } else {
-            colors.focus
-        }
-    });
-    ButtonPaint {
-        ground,
-        label: ink,
-        edge,
-        bezel: (!state.disabled && !state.primary && !state.destructive).then_some(colors.bezel),
-        hover: (hover, label(hover)),
-        press: (press, label(press)),
+        resting
     }
 }
 
-pub(crate) fn dialog_button(
-    base: Stateful<Div>,
+pub(crate) fn password_eye(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    size: Pixels,
     colors: Colors,
     corner: f32,
-    state: ButtonState,
+    focused: bool,
+    enabled: bool,
 ) -> Stateful<Div> {
-    let paint = button_paint(colors, state);
-    button_fill(base, corner, state, &paint).when(!state.disabled, |base| {
-        let (hover_fill, hover_ink) = paint.hover;
-        let (press_fill, press_ink) = paint.press;
-        base.hover(move |style| style.bg(hover_fill).text_color(hover_ink))
-            .active(move |style| style.bg(press_fill).text_color(press_ink))
+    let eye = div()
+        .id(id)
+        .relative()
+        .size(size.max(px(HIT_MIN)))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .overflow_hidden();
+    crate::accessibility::button(eye, label, None, enabled).when(focused && enabled, |eye| {
+        let state = flea::ui_logic_file_ops::card::ButtonState {
+            focused,
+            ..Default::default()
+        };
+        dialog_button(eye.aria_active_descendant(), colors, corner, state)
     })
 }
 
-pub(crate) fn button_focus(ink: Hsla, corner: f32, filled: bool) -> gpui::AnyElement {
-    if filled {
-        bezel(ink, corner)
-            .rounded(px(radius(corner, 5.)))
-            .border_2()
-            .into_any_element()
-    } else {
-        edge(ink).into_any_element()
-    }
-}
-
-pub(crate) fn button_fill(
-    base: Stateful<Div>,
-    corner: f32,
-    state: ButtonState,
-    paint: &ButtonPaint,
-) -> Stateful<Div> {
-    let filled = state.primary || state.destructive;
-    let rounding = px(radius(corner, 5.));
-    base.relative()
-        .rounded_r(rounding)
-        .when(filled, |base| {
-            base.rounded_l(rounding)
-                .justify_center()
-                .font_weight(FontWeight::SEMIBOLD)
-        })
-        .bg(paint.ground)
-        .text_color(paint.label)
-        .when_some(paint.bezel, |base, ink| base.child(bezel(ink, corner)))
-        .when_some(paint.edge, |base, ink| {
-            base.child(button_focus(ink, corner, filled))
-        })
-        .when(state.disabled, |base| base.opacity(0.55))
-}
+mod button;
+#[cfg(test)]
+pub(crate) use button::ButtonPaint;
+pub(crate) use button::{
+    button_fill, button_frame, button_height, button_pad, button_paint, center_control_label,
+    control_label_lift, dialog_button, secondary_plate, BUTTON_PAD,
+};
 
 mod segments;
 mod slider;
-pub(crate) use segments::SegmentedTrack;
-pub(crate) use slider::paint_slider;
+#[cfg(test)]
+pub(crate) use segments::{assert_option_fits, segment_hit_points};
+pub(crate) use segments::{
+    dialog_checkbox_row, focus_track, focus_track_insets, SegmentMetrics, SegmentedTrack,
+    INLINE_MAX,
+};
+pub(crate) use slider::{paint_slider, paint_slider_parts};
 
 pub(crate) fn cursor_wash(foreground: Hsla, focused: bool) -> Hsla {
     foreground.opacity(if focused { CURSOR } else { ROW_FOCUS })
@@ -337,7 +337,7 @@ pub(crate) fn backed_wash(plane: Hsla, wash: Hsla, focus: Hsla) -> Hsla {
 }
 
 pub(crate) fn paint_plate(bounds: Bounds<Pixels>, wash: Hsla, corner: f32, window: &mut Window) {
-    let trailing = px(radius(corner, 5.));
+    let trailing = px(control_radius(corner, Radius::Standard));
     let radii = gpui::Corners {
         top_left: px(0.),
         bottom_left: px(0.),
@@ -375,13 +375,13 @@ pub(crate) fn switch(colors: Colors, corner: f32, height: Pixels, on: bool) -> D
         .flex()
         .items_center()
         .px(px(2.))
-        .rounded(px(radius(corner, 5.)))
+        .rounded(px(control_radius(corner, Radius::Standard)))
         .bg(track)
         .when(on, |track| track.justify_end())
         .child(
             div()
                 .size(height - px(4.))
-                .rounded(px(radius(corner, 3.)))
+                .rounded(px(control_radius(corner, Radius::Small)))
                 .bg(thumb),
         )
 }

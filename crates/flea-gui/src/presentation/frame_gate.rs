@@ -5,8 +5,6 @@ use gpui::{Bounds, Corners, Edges, Pixels, Quad, ScaledPixels, VisualTestContext
 // A frame taller and wider than any control is a card, and a card has no exception state.
 const CARD_MIN_HEIGHT: f32 = 80.;
 const CARD_MIN_WIDTH: f32 = 200.;
-// The boards draw a disabled control's frame at this opacity.
-pub(crate) const DISABLED_OPACITY: f32 = 0.55;
 
 /// Frames one paint draws in a board state; every other frame is muted_frame at full opacity.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,103 +115,64 @@ pub(crate) fn assert_unframed(
     println!("VF_FRAMES surface={name} unframed={board} PASS");
 }
 
-// Filled buttons paint either one bordered quad or a fill and a focus overlay at the same bounds.
-pub(crate) fn assert_filled_button_ring(
-    name: &str,
-    quad: &Quad,
+pub(crate) fn button_borders(
+    bounds: Bounds<ScaledPixels>,
     quads: &[Quad],
     scale: f32,
+) -> impl Iterator<Item = &Quad> {
+    quads.iter().filter(move |quad| {
+        let inset = quad.bounds.left() - bounds.left();
+        quad.border_color.a > 0.
+            && quad.border_widths != Edges::default()
+            && inset.0.abs() <= 8. * scale
+            && bounds.inset(inset) == quad.bounds
+    })
+}
+
+pub(crate) fn assert_button(
+    name: &str,
+    quads: &[Quad],
+    bounds: Bounds<ScaledPixels>,
+    scale: f32,
     corner: f32,
-    theme: Theme,
-) -> bool {
-    let no_border = Edges::all(ScaledPixels(0.));
-    let width = quad.bounds.size.width.0 / scale;
-    let height = quad.bounds.size.height.0 / scale;
-    if quad.border_widths == no_border
-        || quad.border_color.a == 0.
-        || width >= CARD_MIN_WIDTH
-        || height >= CARD_MIN_HEIGHT
-    {
-        return false;
-    }
-    let has_fill = |ground| {
-        if quad.background.is_transparent() {
-            quads.iter().any(|fill| {
-                fill.bounds == quad.bounds
-                    && fill.border_widths == no_border
-                    && fill.background.as_solid() == Some(ground)
-            })
-        } else {
-            quad.background.as_solid() == Some(ground)
-        }
-    };
-    let is_ring = [theme.background, theme.surface].into_iter().any(|ground| {
-        let colors = controls::Colors::for_theme(theme, ground, theme.foreground);
-        (quad.border_color == colors.on_accent && colors.primary.into_iter().any(has_fill))
-            || (quad.border_color == colors.urgent_label
-                && [0.20, 0.24, 0.28]
-                    .into_iter()
-                    .any(|alpha| has_fill(colors.urgent.opacity(alpha))))
-    });
-    if is_ring {
+    paint: &controls::ButtonPaint,
+) {
+    let radii = Corners::all(ScaledPixels(
+        controls::control_radius(corner, controls::Radius::Standard) * scale,
+    ));
+    assert!(
+        quads.iter().any(|quad| quad.bounds == bounds
+            && quad.background.as_solid() == Some(paint.ground)
+            && quad.corner_radii == radii),
+        "{name}: button fill and corners must match its bounds"
+    );
+    let borders: Vec<_> = button_borders(bounds, quads, scale).collect();
+    if let Some((ink, width, _, outset)) = paint.frame(corner) {
+        assert_eq!(outset, 0.);
         assert_eq!(
-            quad.border_widths,
-            Edges::all(ScaledPixels(2. * scale)),
-            "{name}: filled button focus ring must be 2 px on every side"
+            width, 1.,
+            "{name}: only the resting neutral bezel is allowed"
         );
-        let radius = ScaledPixels(controls::radius(corner, 5.) * scale);
-        assert_eq!(
-            quad.corner_radii,
-            Corners::all(radius),
-            "{name}: filled button focus ring must follow the button corner radius"
-        );
-    }
-    is_ring
-}
-
-#[test]
-fn solid_filled_button_rings_require_matching_button_paint_and_geometry() {
-    use gpui::{point, size, BorderStyle};
-
-    let theme = theme();
-    let colors = controls::Colors::for_theme(theme, theme.surface, theme.foreground);
-    for corner in [0., 8.] {
-        let radius = if corner == 0. { 0. } else { 5. };
-        let ring = Quad {
-            bounds: Bounds::new(
-                point(ScaledPixels(0.), ScaledPixels(0.)),
-                size(ScaledPixels(90.), ScaledPixels(30.)),
-            ),
-            background: colors.primary[0].into(),
-            border_color: colors.on_accent,
-            border_widths: Edges::all(ScaledPixels(2.)),
-            corner_radii: Corners::all(ScaledPixels(radius)),
-            border_style: BorderStyle::Solid,
-            ..Quad::default()
+        assert_eq!(borders.len(), 1, "{name}: expected one flush button border");
+        let [border] = borders.as_slice() else {
+            unreachable!()
         };
-        let check =
-            |quad: &Quad| assert_filled_button_ring("solid ring", quad, &[], 1., corner, theme);
-        assert!(check(&ring));
-
-        let mut wrong = ring;
-        wrong.background = theme.surface.into();
-        assert!(!check(&wrong));
-        wrong = ring;
-        wrong.border_color = theme.accent_frame;
-        assert!(!check(&wrong));
-        wrong = ring;
-        wrong.bounds.size = size(ScaledPixels(300.), ScaledPixels(240.));
-        assert!(!check(&wrong));
-        wrong = ring;
-        wrong.border_widths.bottom = ScaledPixels(1.);
-        assert!(std::panic::catch_unwind(|| check(&wrong)).is_err());
-        wrong = ring;
-        wrong.corner_radii.bottom_left = ScaledPixels(radius + 1.);
-        assert!(std::panic::catch_unwind(|| check(&wrong)).is_err());
+        assert_eq!(border.bounds, bounds, "{name}: button border must be flush");
+        assert_eq!(border.border_color, ink);
+        assert_eq!(
+            border.border_widths,
+            Edges::all(ScaledPixels(width * scale))
+        );
+        assert_eq!(border.corner_radii, radii);
+    } else {
+        assert!(
+            borders.is_empty(),
+            "{name}: button has a ring or colored focus border"
+        );
     }
 }
 
-pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme, corner: f32) {
+pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme, _corner: f32) {
     let roles = [
         theme.muted_frame,
         theme.foreground,
@@ -233,15 +192,32 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme, 
             .focused_row()
             .muted_frame
     });
-    let checkbox_inks = [theme.background, theme.surface]
-        .map(|ground| crate::controls::Colors::for_theme(theme, ground, theme.foreground).off);
+    let controls = [theme.background, theme.surface]
+        .map(|ground| controls::Colors::for_theme(theme, ground, theme.foreground));
+    let checkbox_inks =
+        controls.map(|colors| [colors.off, crate::controls::checkbox_border(colors, false)]);
+    for quad in quads {
+        let fill = quad.background.as_solid();
+        let height = quad.bounds.size.height.0 / scale;
+        if (controls::HIT_MIN..CARD_MIN_HEIGHT).contains(&height)
+            && controls.iter().any(|c| {
+                c.primary
+                    .into_iter()
+                    .chain(c.urgent_solid)
+                    .chain(c.primary_tint)
+                    .chain(c.urgent_tint)
+                    .any(|ink| fill == Some(ink))
+            })
+        {
+            assert!(
+                button_borders(quad.bounds, quads, scale).next().is_none(),
+                "{name}: button has a ring or colored focus border"
+            );
+        }
+    }
     let mut states = NONE;
     let mut count = 0;
     for quad in quads {
-        if assert_filled_button_ring(name, quad, quads, scale, corner, theme) {
-            count += 1;
-            continue;
-        }
         let widths = quad.border_widths;
         if ![widths.top, widths.right, widths.bottom, widths.left]
             .iter()
@@ -250,16 +226,27 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme, 
         {
             continue;
         }
-        let disabled = quad.border_color.a == DISABLED_OPACITY;
+        assert_eq!(
+            quad.border_color.a, 1.,
+            "{name}: frame opacity must be opaque"
+        );
+        let disabled = controls
+            .iter()
+            .any(|colors| colors.disabled_ink == quad.border_color);
         let width = quad.bounds.size.width.0 / scale;
         let height = quad.bounds.size.height.0 / scale;
-        if [theme.background, theme.surface].iter().any(|&ground| {
-            let colors = crate::controls::Colors::for_theme(theme, ground, theme.foreground);
-            [colors.bezel, colors.focus].into_iter().any(|ink| {
-                quad.border_color == ink.opacity(if disabled { DISABLED_OPACITY } else { 1. })
-            })
-        }) {
-            assert_eq!(widths.top.0, scale);
+        if controls
+            .iter()
+            .any(|colors| [colors.bezel, colors.focus, colors.urgent].contains(&quad.border_color))
+        {
+            let focused = controls
+                .iter()
+                .any(|colors| quad.border_color == colors.focus);
+            assert!(
+                widths == Edges::all(ScaledPixels(scale))
+                    || (focused && widths == Edges::all(ScaledPixels(2. * scale))),
+                "{name}: shared bezels and focus outlines must have uniform edges"
+            );
             assert!(
                 height < CARD_MIN_HEIGHT || name == "bulk-rename",
                 "{name}: unexpected tall field bezel"
@@ -267,21 +254,18 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme, 
             count += 1;
             continue;
         }
-        if checkbox_inks.iter().any(|ink| {
-            quad.border_color == ink.opacity(if disabled { DISABLED_OPACITY } else { 1. })
-        }) && (width - height).abs() < 0.5
+        if (disabled
+            || checkbox_inks
+                .iter()
+                .flatten()
+                .any(|&ink| ink == quad.border_color))
+            && (width - height).abs() < 0.5
             && widths.top.0 / scale >= 1.5
         {
             count += 1;
             continue;
         }
-        assert!(
-            disabled || quad.border_color.a == 1.,
-            "{name}: frame opacity {} is neither full nor disabled",
-            quad.border_color.a
-        );
-        let mut ink = quad.border_color;
-        ink.a = 1.;
+        let ink = quad.border_color;
         if height > CARD_MIN_HEIGHT && width > CARD_MIN_WIDTH {
             assert_eq!(
                 quad.border_color, theme.muted_frame,
@@ -290,10 +274,6 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme, 
         }
         let slot = if (ink == theme.muted_frame || Some(ink) == focused_control) && !disabled {
             None
-        } else if ink == theme.muted_frame {
-            Some(&mut states.disabled_muted)
-        } else if ink == theme.foreground && disabled {
-            Some(&mut states.disabled_foreground)
         } else if ink == theme.foreground {
             Some(&mut states.foreground)
         } else if ink == theme.accent_frame && !disabled {

@@ -8,8 +8,6 @@ use gpui::{
 };
 use std::time::{Duration, Instant};
 
-const FADE_MS: u64 = 300;
-
 #[derive(Default)]
 pub(super) struct Bar {
     pub(super) model: Scroll,
@@ -45,12 +43,6 @@ impl TrashPane {
         self.scrollbar.timer = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(scroll::HOLD_MS))
-                .await;
-            if this.update(cx, |_, cx| cx.notify()).is_err() {
-                return;
-            }
-            cx.background_executor()
-                .timer(Duration::from_millis(FADE_MS))
                 .await;
             let _ = this.update(cx, |_, cx| cx.notify());
         }));
@@ -145,7 +137,7 @@ impl TrashPane {
         .into_any_element()
     }
 
-    pub(super) fn scrollbar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn scrollbar(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.fit_scrollbar();
         let (total, y) = {
             let paint = self.paint.borrow();
@@ -170,22 +162,11 @@ impl TrashPane {
                 .saturating_duration_since(at)
                 .as_millis() as u64
         });
-        let opacity = if wide || elapsed.is_some_and(|ms| ms < scroll::HOLD_MS) {
+        let opacity = if wide {
             1.
-        } else if cx.reduce_motion() {
-            0.
         } else {
-            elapsed.map_or(0., |ms| {
-                1. - (ms.saturating_sub(scroll::HOLD_MS) as f32 / FADE_MS as f32).min(1.)
-            })
+            elapsed.map_or(0., |ms| scroll::fade(ms as f32))
         };
-        if !wide
-            && !cx.reduce_motion()
-            && opacity > 0.
-            && elapsed.is_some_and(|ms| ms >= scroll::HOLD_MS)
-        {
-            window.request_animation_frame();
-        }
         let ink = self.paint.borrow().ink;
         let width = if wide {
             scroll::KNOB_WIDE_PX

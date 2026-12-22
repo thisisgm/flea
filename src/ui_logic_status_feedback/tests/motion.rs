@@ -1,13 +1,14 @@
 use super::english;
 use crate::ui_logic_status_feedback::{
-    out_cubic, reload_begin, reload_line, Begin, OpenRefusal, Reload, CLOSE_MS, DWELL_MS, OPEN_MS,
-    TRANSLATE_UP_PX,
+    out_cubic, reload_begin, reload_line, Begin, OpenRefusal, Reload, DWELL_MS,
 };
 
 #[test]
-fn structural_motion_is_out_cubic_180_to_reveal_and_140_to_hide() {
-    assert_eq!((OPEN_MS, CLOSE_MS, DWELL_MS), (180, 140, 120));
-    assert_eq!(TRANSLATE_UP_PX, 10.);
+fn decorative_empty_hero_keeps_its_out_cubic_curve() {
+    assert_eq!(DWELL_MS, 120);
+    let hold = crate::ui_logic_preview_core::scroll::HOLD_MS as f32;
+    assert_eq!(crate::ui_logic_preview_core::scroll::fade(hold - 1.), 1.);
+    assert_eq!(crate::ui_logic_preview_core::scroll::fade(hold), 0.);
     assert_eq!(
         (out_cubic(0.), out_cubic(1.), out_cubic(2.), out_cubic(-1.)),
         (0., 1., 1., 0.)

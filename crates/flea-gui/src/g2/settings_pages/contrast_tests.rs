@@ -138,9 +138,9 @@ fn focused_folder_memory_paints_one_selected_segment_in_both_directions() {
                             let y = f32::from(cell.center().y).round() as u32;
                             let ground = pixel(&image, x, y);
                             let expected = if stop == selected {
-                                controls.pill
+                                controls.segments.thumb
                             } else {
-                                controls.well
+                                controls.segments.well
                             };
                             assert!(ratio(ground, color(expected)) < 1.03, "{language} {stop}");
                             let peak = (x..right)

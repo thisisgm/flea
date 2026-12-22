@@ -9,6 +9,7 @@ mod board_tests;
 mod card_height_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod checkbox_tests;
+mod choice_menu;
 #[cfg(test)]
 mod choice_tests;
 pub mod claim;

@@ -33,8 +33,9 @@ fn now_secs() -> i64 {
 }
 
 impl ListingView {
-    pub(crate) fn set_name_tip_focus(&mut self, focused: bool, blocked: bool) {
+    pub(crate) fn set_listing_focus(&mut self, focused: bool, query_typing: bool, blocked: bool) {
         self.set_focused(focused);
+        self.surface.query_typing = query_typing;
         self.name_tips_blocked = blocked;
     }
     pub(crate) fn name_tip_state(&self) -> &Rc<RefCell<ListState>> {

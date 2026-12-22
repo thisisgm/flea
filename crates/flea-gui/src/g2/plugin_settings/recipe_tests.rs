@@ -35,13 +35,13 @@ fn the_focus_edge_and_option_inks_clear_their_grounds() {
         let (ground, rest) = (tokens.focus_ground_solid(), color(tokens.row_ground(false)));
         let edge = color(tokens.controls.focus);
         assert!(ratio(edge, ground) >= 3. && ratio(edge, rest) >= 3.);
-        let well = tokens.controls;
-        let (floor, pill) = (color(well.well), color(well.pill));
+        let well = tokens.controls.segments;
+        let (floor, pill) = (color(well.well), color(well.thumb));
         assert!(ratio(pill, floor) >= 1.25, "the pill lifts from the well");
         assert!(ratio(color(well.idle), floor) >= 4.8);
-        assert!(ratio(color(well.pill_ink), pill) >= 4.5);
+        assert!(ratio(color(well.thumb_ink), pill) >= 4.5);
         assert_eq!(
-            (well.well.a, well.pill.a),
+            (well.well.a, well.thumb.a),
             (1., 1.),
             "the well and pill are opaque"
         );

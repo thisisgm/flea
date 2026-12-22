@@ -36,12 +36,13 @@ impl SheetView {
             .child(
                 div()
                     .id("sheet-close")
+                    .role(gpui::Role::Button)
+                    .aria_label(self.sheet.catalog.tr("card.close"))
                     .debug_selector(|| "sheet-close".into())
                     .size(px(TITLE_H))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .cursor_pointer()
                     .child(mark("x", 16., ink.foreground))
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.sheet.requests.push(Request::Close);

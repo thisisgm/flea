@@ -181,6 +181,7 @@ impl Dialog {
             self.password.clear();
             return self.save();
         }
+        self.focus = Focus::Cancel;
         self.connecting = true;
         vec![Effect::Mount {
             id: self.request,
@@ -277,13 +278,13 @@ impl Dialog {
         if self.committed {
             return vec![Focus::Cancel, Focus::Connect];
         }
-        let mut ring: Vec<_> = (0..5).map(Focus::Protocol).collect();
+        let mut ring = vec![Focus::Protocol(self.form.protocol as usize)];
         ring.extend([Focus::Label, Focus::Host, Focus::Port, Focus::Path]);
         if self.form.protocol == Protocol::Smb {
             ring.push(Focus::Domain);
         }
         if self.form.protocol.credentials() {
-            ring.extend([Focus::User, Focus::Password]);
+            ring.extend([Focus::User, Focus::Password, Focus::Eye]);
         }
         if self.form.protocol.tls_control() {
             ring.push(Focus::Tls);
@@ -291,21 +292,43 @@ impl Dialog {
         ring.extend([Focus::Discover, Focus::Cancel, Focus::Connect]);
         ring
     }
+    pub(super) fn accessible_stops(&self) -> impl Iterator<Item = Focus> {
+        let ring = self.ring();
+        let protocols = if self.committed { 0 } else { PROTOCOLS.len() };
+        (0..protocols)
+            .map(Focus::Protocol)
+            .chain(ring.into_iter().skip(usize::from(protocols != 0)))
+    }
+
+    pub(super) fn step_protocol(&mut self, index: usize, previous: bool) {
+        let count = PROTOCOLS.len();
+        let next = (index + if previous { count - 1 } else { 1 }) % count;
+        self.pick(next);
+    }
+
     pub fn step(&mut self, back: bool) {
         if self.busy() {
             return;
         }
         let ring = self.ring();
         let at = ring.iter().position(|f| *f == self.focus).unwrap_or(0);
+        self.reveal = false;
         self.focus = ring[(at + if back { ring.len() - 1 } else { 1 }) % ring.len()];
     }
-    pub fn pick(&mut self, index: usize) {
-        if let Some(protocol) = PROTOCOLS.get(index) {
-            let previous = self.ring();
-            let at = previous.iter().position(|f| *f == self.focus).unwrap_or(0);
-            self.form.pick(*protocol);
+    pub fn pick(&mut self, index: usize) -> bool {
+        let Some(&protocol) = PROTOCOLS.get(index) else {
+            return false;
+        };
+        let previous = self.ring();
+        if !self.form.pick(protocol) {
+            return false;
+        }
+        if matches!(self.focus, Focus::Protocol(_)) {
+            self.focus = Focus::Protocol(index);
+        } else {
             let visible = self.ring();
             if !visible.contains(&self.focus) {
+                let at = previous.iter().position(|f| *f == self.focus).unwrap_or(0);
                 self.focus = previous
                     .iter()
                     .cycle()
@@ -316,6 +339,7 @@ impl Dialog {
                     .unwrap_or(Focus::Host);
             }
         }
+        true
     }
     pub fn backend_died(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();

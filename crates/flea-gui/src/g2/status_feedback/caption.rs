@@ -174,7 +174,7 @@ impl Element for Tracked {
         shaped: &mut ShapedLine,
         _: &mut (),
         window: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) {
         #[cfg(test)]
         INKED.with_borrow_mut(|inked| {
@@ -182,14 +182,36 @@ impl Element for Tracked {
                 inked.push((self.text.clone(), self.color, self.tracking, bounds));
             }
         });
-        paint_line(
-            shaped,
-            bounds.origin,
-            self.line,
-            self.tracking,
-            self.color,
-            window,
-        );
+        if self.tracking == px(0.) {
+            #[cfg(test)]
+            PAINTED.with_borrow_mut(|painted| {
+                if let Some(xs) = painted {
+                    let mut glyphs: Vec<_> =
+                        shaped.runs.iter().flat_map(|run| &run.glyphs).collect();
+                    glyphs.sort_by_key(|glyph| glyph.index);
+                    xs.extend(glyphs.into_iter().map(|glyph| glyph.position.x));
+                }
+            });
+            let _ = shaped.paint(
+                bounds.origin,
+                self.line,
+                gpui::TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+            return;
+        }
+        window.with_unmirrored(bounds, |window| {
+            paint_line(
+                shaped,
+                bounds.origin,
+                self.line,
+                self.tracking,
+                self.color,
+                window,
+            );
+        });
     }
 }
 

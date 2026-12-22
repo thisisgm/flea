@@ -1,6 +1,5 @@
 use super::english;
 use crate::ui_logic_status_feedback::empty::{Rotation, PHRASES, ROTATE_MS};
-use crate::ui_logic_status_feedback::{CLOSE_MS, OPEN_MS};
 
 fn rest(hero: &mut Rotation, now: u64, index: usize) {
     hero.advance(now);
@@ -30,17 +29,16 @@ fn captions_wrap_from_the_last_phrase_to_the_first_while_shown() {
         let now = beat as u64 * ROTATE_MS;
         assert_eq!(at(&mut hero, now - 1), (beat - 1) % PHRASES.len());
         assert_eq!(hero.beats(), beat - 1, "no beat before {now} ms");
-        assert_eq!(at(&mut hero, now), (beat - 1) % PHRASES.len());
+        assert_eq!(at(&mut hero, now), beat % PHRASES.len());
         assert_eq!(hero.beats(), beat);
         assert!(hero.animating());
-        assert_eq!(at(&mut hero, now + CLOSE_MS), beat % PHRASES.len());
         rest(&mut hero, now + 2400, beat % PHRASES.len());
         assert_eq!(hero.next_deadline(), Some(now + ROTATE_MS));
     }
 }
 
 #[test]
-fn each_appearance_starts_at_the_first_phrase_even_after_a_cut_fade() {
+fn each_appearance_starts_at_the_first_phrase_after_hide() {
     let mut hero = Rotation::default();
     hero.show(0, true);
     hero.advance(5 * ROTATE_MS + 10);
@@ -51,55 +49,33 @@ fn each_appearance_starts_at_the_first_phrase_even_after_a_cut_fade() {
     for entrance in [false, true] {
         let now = 30 * ROTATE_MS;
         hero.show(now, entrance);
-        assert_eq!((hero.index(), hero.beats(), hero.landed()), (0, 0, false));
+        assert_eq!((hero.index(), hero.beats()), (0, 0));
         assert_eq!(hero.next_deadline(), Some(now + ROTATE_MS));
         assert_eq!(at(&mut hero, now + ROTATE_MS - 1), 0);
-        assert_eq!(at(&mut hero, now + ROTATE_MS + CLOSE_MS), 1);
+        assert_eq!(at(&mut hero, now + ROTATE_MS), 1);
         hero.hide();
     }
 }
 
 #[test]
-fn a_beat_fades_out_swaps_then_fades_in_and_replays_the_mark() {
-    let mut hero = Rotation::default();
-    hero.show(0, true);
-    hero.advance(ROTATE_MS);
-    assert_eq!(
-        (hero.beats(), hero.index(), hero.frame(ROTATE_MS).caption),
-        (1, 0, 1.)
-    );
-    hero.advance(ROTATE_MS + 70);
-    assert!(hero.frame(ROTATE_MS + 70).caption < 1.);
-    assert_eq!(hero.index(), 0);
-    hero.advance(ROTATE_MS + CLOSE_MS);
-    assert_eq!(
-        (hero.index(), hero.frame(ROTATE_MS + CLOSE_MS).caption),
-        (1, 0.)
-    );
-    let done = ROTATE_MS + CLOSE_MS + OPEN_MS;
-    hero.advance(done);
-    assert_eq!(hero.frame(done).caption, 1.);
-    let mark = hero.frame(ROTATE_MS + CLOSE_MS + 200);
-    assert_eq!((mark.mark_opacity, mark.mark_drawn), (1., 0.));
-    assert!(hero.animating());
-    assert!(
-        !hero.caption_animating(),
-        "the caption is whole while the legacy mark finishes drawing"
-    );
-}
-
-#[test]
-fn the_entrance_rises_ten_pixels_on_out_cubic_unless_held_or_reduced() {
-    let mut hero = Rotation::default();
-    hero.show(0, true);
-    let first = hero.frame(0);
-    assert_eq!((first.opacity, first.offset), (0., 10.));
-    hero.advance(OPEN_MS);
-    let landed = hero.frame(OPEN_MS);
-    assert_eq!((landed.opacity, landed.offset), (1., 0.));
-    let mut held = Rotation::default();
-    held.show(0, false);
-    assert_eq!(held.frame(0).opacity, 1.);
+fn entrance_and_caption_settle_on_frame_one_in_both_motion_modes() {
+    for reduced in [false, true] {
+        let mut hero = Rotation::default();
+        hero.set_reduced(reduced, 0);
+        hero.show(0, true);
+        let first = hero.frame(0);
+        assert_eq!(
+            (first.phrase, first.opacity, first.offset, first.caption),
+            (0, 1., 0., 1.)
+        );
+        hero.advance(ROTATE_MS);
+        let next = hero.frame(ROTATE_MS);
+        assert_eq!(
+            (next.phrase, next.opacity, next.offset, next.caption),
+            (usize::from(!reduced), 1., 0., 1.)
+        );
+        assert_eq!(next.mark_drawn, f32::from(u8::from(reduced)));
+    }
 }
 
 #[test]
@@ -119,8 +95,7 @@ fn reduced_motion_rests_at_once_and_wakes_no_timer() {
     mid.show(0, true);
     mid.advance(ROTATE_MS + 10);
     mid.set_reduced(true, ROTATE_MS + 10);
-    // EmptyState.qml's fade.stop() halts the sequence before its index swap.
-    assert_eq!((mid.index(), mid.frame(ROTATE_MS + 10).caption), (0, 1.));
+    assert_eq!((mid.index(), mid.frame(ROTATE_MS + 10).caption), (1, 1.));
 }
 
 /// ColumnsArea.qml lands a data-held empty folder with animateEntrance off and markItem.settle(): mark and caption whole at once.
@@ -128,7 +103,7 @@ fn reduced_motion_rests_at_once_and_wakes_no_timer() {
 fn a_held_landing_draws_the_mark_whole_and_still_counts_its_beats() {
     let mut held = Rotation::default();
     held.show(0, false);
-    for at in [0, CLOSE_MS + 200, 1000] {
+    for at in [0, 200, 1000] {
         held.advance(at);
         let frame = held.frame(at);
         assert_eq!(
@@ -197,7 +172,7 @@ fn fixchrome_ey249_the_beats_are_the_catalog_keys_and_loop_while_shown() {
     hero.show(0, true);
     let shown: Vec<_> = (1..=2 * PHRASES.len() as u64)
         .map(|beat| {
-            let now = beat * ROTATE_MS + CLOSE_MS;
+            let now = beat * ROTATE_MS;
             hero.advance(now);
             hero.index()
         })
@@ -209,36 +184,12 @@ fn fixchrome_ey249_the_beats_are_the_catalog_keys_and_loop_while_shown() {
     );
 }
 
-/// The swap lands with the caption out and the mark undrawn; a new appearance or a fade cut by reduced motion has not landed.
-#[test]
-fn a_beat_lands_only_at_its_swap_while_nothing_is_drawn() {
-    let mut hero = Rotation::default();
-    hero.show(0, true);
-    hero.advance(ROTATE_MS + CLOSE_MS - 1);
-    assert_eq!((hero.beats(), hero.landed()), (1, false));
-    let swap = ROTATE_MS + CLOSE_MS;
-    hero.advance(swap);
-    let frame = hero.frame(swap);
-    assert_eq!(
-        (hero.landed(), frame.phrase, frame.caption, frame.mark_drawn),
-        (true, 1, 0., 0.)
-    );
-    hero.hide();
-    hero.show(10_000, true);
-    assert!(!hero.landed());
-    hero.advance(10_000 + ROTATE_MS + 1);
-    hero.set_reduced(true, 10_000 + ROTATE_MS + 1);
-    hero.advance(10_000 + ROTATE_MS + CLOSE_MS + OPEN_MS);
-    assert!(!hero.landed());
-}
-
-/// Held: the first phrase, no beat at any motion setting, a fade cut short; released: a full interval later.
+/// Held: the first phrase, no beat at any motion setting, the timer stops; released: a full interval later.
 #[test]
 fn a_held_rotation_never_beats_and_resumes_from_the_first_phrase() {
     let mut hero = Rotation::default();
     hero.show(0, true);
     hero.advance(2 * ROTATE_MS + 10);
-    assert!(hero.caption_animating());
     hero.set_held(true, 2 * ROTATE_MS + 10);
     assert_eq!((hero.index(), hero.next_deadline()), (0, None));
     for reduced in [false, true, false] {
@@ -251,5 +202,5 @@ fn a_held_rotation_never_beats_and_resumes_from_the_first_phrase() {
     assert_eq!(hero.next_deadline(), None, "a new appearance stays held");
     hero.set_held(false, 60 * ROTATE_MS);
     assert_eq!(hero.next_deadline(), Some(61 * ROTATE_MS));
-    assert_eq!(at(&mut hero, 61 * ROTATE_MS + CLOSE_MS), 1);
+    assert_eq!(at(&mut hero, 61 * ROTATE_MS), 1);
 }

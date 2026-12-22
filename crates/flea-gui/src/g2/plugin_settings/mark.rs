@@ -22,11 +22,11 @@ pub mod metrics {
     pub const HEADING_BOTTOM: f32 = 7.8;
     pub const HEADING_GAP: f32 = 7.;
     pub const TRACKING: f32 = 1.68;
+    pub const PIN_HEIGHT: f32 = 26.;
     pub const ACTION_GLYPH: f32 = 12.;
     pub const ACTION_GAP: f32 = 8.;
     pub const CHIP: f32 = 24.;
     /// An option's side padding: the board's 7 px and the 1 px its removed border took.
-    pub const CHIP_PAD: f32 = 8.;
     /// The inset and gap for segmented wells, choice triggers and swatches.
     pub const WELL_INSET: f32 = 3.;
     pub const WELL_GAP: f32 = 2.;
@@ -53,7 +53,6 @@ pub mod metrics {
     pub const HINT_TUCK: f32 = 2.;
     pub const RULE_ABOVE: f32 = 7.;
     pub const RULE_BELOW: f32 = 8.;
-    pub const DISABLED: f32 = 0.55;
     pub const CARD_WIDTH: f32 = 498.;
     pub const CARD_PAD: f32 = 16.;
     pub const CARD_GAP: f32 = 12.;
@@ -67,10 +66,10 @@ pub mod metrics {
 }
 
 pub(super) fn swatch_metrics(scale: Scale) -> (f32, f32) {
-    (
-        scale.of(metrics::SWATCH),
-        scale.of(metrics::SWATCH_PAD).max(3.),
-    )
+    let sample = scale.of(metrics::SWATCH);
+    let pad = scale.of(metrics::SWATCH_PAD).max(3.);
+    let cell = (sample + 2. * pad).max(crate::controls::HIT_MIN);
+    (sample, ((cell - sample) / 2.).ceil())
 }
 
 pub(super) fn checkbox_metrics(scale: Scale) -> (f32, f32) {
@@ -110,15 +109,18 @@ impl Mark {
         })
     }
 
-    pub(super) fn trailing_chevron(name: &str, size: f32, ink: Hsla, bearing: f32) -> Option<Div> {
-        let mark = Self::named(name, size, ink)?;
+    pub(in crate::g2) fn trailing_chevron(name: &str, size: f32, ink: Hsla) -> Option<Div> {
+        let (key, data) = crate::g2::settings_pages::glyphs::svg(name)?;
+        let mark = Self {
+            key,
+            data: MarkData::Static(data),
+            size,
+            aspect: 1.,
+            ink,
+        };
+        let bearing = chevron_bearing(name, size);
         // Keep the SVG's scale and the gap before it. Only its transparent trailing space enters the gutter.
-        Some(
-            div()
-                .flex_none()
-                .mr(px(-(size * bearing / 24.).round()))
-                .child(mark),
-        )
+        Some(div().flex_none().mr(px(-bearing)).child(mark))
     }
 
     pub(super) fn tick(ink: Hsla, size: f32) -> Self {
@@ -211,7 +213,11 @@ impl Element for Mark {
 }
 
 // CSS letter-spacing: each character with the spacing after it, the last one included.
-pub(super) fn tracked(text: &str, spacing: f32) -> Div {
+pub(super) fn tracked(text: &str, language: &str, spacing: f32) -> Div {
+    use crate::g2::status_feedback::caption::tracking_for;
+    if tracking_for(language) == 0. {
+        return div().flex_none().child(text.to_owned());
+    }
     div()
         .flex()
         .flex_none()
@@ -234,14 +240,29 @@ pub(super) fn heading(
     probe: &crate::g2::settings_pages::probe::Probe,
     id: &str,
     scale: Scale,
+    language: &str,
 ) -> Div {
+    use crate::g2::status_feedback::caption::heading_for;
     probe.attach(
-        tracked(&text.to_uppercase(), scale.line(metrics::TRACKING))
-            .flex_shrink(1.)
-            .min_w_0()
-            .overflow_hidden()
-            .relative()
-            .font_weight(gpui::FontWeight::BOLD),
+        tracked(
+            &heading_for(text, language),
+            language,
+            scale.line(metrics::TRACKING),
+        )
+        .flex_shrink(1.)
+        .min_w_0()
+        .overflow_hidden()
+        .relative()
+        .font_weight(gpui::FontWeight::BOLD),
         format!("heading:{id}"),
     )
+}
+
+pub(super) fn chevron_bearing(name: &str, size: f32) -> f32 {
+    let bearing = match name {
+        "chevron-left" => 8.,
+        "chevron-down" => 4.,
+        _ => 7.,
+    };
+    (size * bearing / 24.).round()
 }

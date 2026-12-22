@@ -73,7 +73,7 @@ fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
                 let label = part(&pane, cx, index, 1);
                 assert!(near(label.left(), left), "{id} label at {label:?}");
                 let end = match row {
-                    Row::Choice { values, .. } if values.len() > 4 => {
+                    Row::Choice { values, .. } if values.len() > crate::controls::INLINE_MAX => {
                         drawn(&pane, cx, &format!("trigger:{index}"))
                     }
                     Row::Field { .. } => drawn(&pane, cx, &format!("value:{index}")),
@@ -97,7 +97,7 @@ fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
         }
     }
     assert!(
-        seen.0 == 1 && seen.1 >= 5 && seen.2 == 1,
+        seen.0 == 1 && seen.1 >= 5 && seen.2 == 0,
         "the page was walked: {seen:?}"
     );
 }
@@ -249,10 +249,10 @@ fn insets(outer: Bounds<Pixels>, inner: Bounds<Pixels>) -> [Pixels; 4] {
 
 #[gpui::test]
 fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut TestAppContext) {
-    let (pane, _, cx) = opened(cx, 805.);
+    let (pane, wire, cx) = opened(cx, 805.);
     cx.update(|window, _| window.set_scale_factor(1.));
     let index = index_of(&pane, cx, COLOR);
-    for body in 10..=24 {
+    for body in 9..=24 {
         for radius in [0., 8.] {
             pane.update(cx, |pane, cx| {
                 pane.input_typeface = pane.input_typeface.clone().at_base(body);
@@ -262,10 +262,15 @@ fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut Te
             let frame = drawn(&pane, cx, "pane").expect("pane");
             let scale = pane.read_with(cx, |pane, _| pane.scale());
             let rail = px(scale.of(14.));
-            let pad = px((5. * body as f32 / 14.).round());
+            let pad = px(((24. - body as f32) / 2.)
+                .ceil()
+                .max((5. * body as f32 / 14.).round()));
             let mut cells = Vec::new();
             for n in 0..13 {
                 let cell = drawn(&pane, cx, &format!("chip-all:{index}:{n}")).expect("cell");
+                let mask = drawn(&pane, cx, &format!("chip-all:{index}:{n}:mask")).unwrap();
+                assert_eq!(cell.intersect(&mask), cell);
+                assert!(cell.size.width >= px(24.) && cell.size.height >= px(24.));
                 let sample = drawn(&pane, cx, &format!("swatch:{index}:{n}")).expect("sample");
                 assert_eq!(sample.size, gpui::size(px(body as f32), px(body as f32)));
                 assert_eq!(
@@ -283,7 +288,39 @@ fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut Te
                 .windows(2)
                 .map(|pair| pair[1].left() - pair[0].right())
                 .collect();
+            assert!(gaps.iter().all(|gap| *gap >= px(0.)));
             assert!(*gaps.iter().max().unwrap() - *gaps.iter().min().unwrap() <= px(1.));
+            if [9, 10, 12, 14].contains(&body) {
+                let values = match &rows(&pane, cx)[index] {
+                    Row::Choice { values, .. } => values.clone(),
+                    _ => unreachable!(),
+                };
+                for bottom in [false, true] {
+                    for (n, (cell, value)) in cells.iter().zip(&values).enumerate() {
+                        pane.update(cx, |pane, cx| {
+                            if let Row::Choice { selected, .. } = &mut pane.page.rows[index] {
+                                selected.clone_from(&values[(n + 1) % values.len()]);
+                            }
+                            cx.notify();
+                        });
+                        draw(cx);
+                        let sent = wire.lines.borrow().len();
+                        let y = if bottom {
+                            cell.bottom() - px(1.)
+                        } else {
+                            cell.top()
+                        };
+                        cx.simulate_click(gpui::point(cell.center().x, y), gpui::Modifiers::none());
+                        draw(cx);
+                        assert_eq!(wire.lines.borrow().len(), sent + 1);
+                        let request = flea::jsondoc::parse(&wire.last()).unwrap();
+                        assert_eq!(
+                            request.get("value").and_then(|value| value.as_str()),
+                            Some(value.as_str())
+                        );
+                    }
+                }
+            }
         }
     }
 }
@@ -340,9 +377,9 @@ fn switches_checkboxes_and_segmented_well_stay_aligned_at_every_text_size(cx: &m
             assert!(top >= px(0.));
         }
         let expected = match body {
-            12 => Some((16., 10., 32., 26., 20.)),
-            14 => Some((18., 12., 38., 30., 24.)),
-            16 => Some((22., 14., 44., 34., 28.)),
+            12 => Some((16., 10., 32., 24., 24.)),
+            14 => Some((18., 12., 38., 28., 24.)),
+            16 => Some((22., 14., 44., 32., 26.)),
             _ => None,
         };
         if let Some((box_side, tick_side, row_h, well_h, pill_h)) = expected {

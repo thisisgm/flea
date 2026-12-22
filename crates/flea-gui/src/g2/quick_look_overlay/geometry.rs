@@ -39,8 +39,8 @@ impl QuickLook {
     ) -> (u32, u32) {
         let scale = f64::from(window.scale_factor());
         let mut geometry = self.card_geometry(window.viewport_size(), scale);
-        geometry.expanded &= self.closing.is_none();
-        geometry.tokens.bar = f64::from(crate::g2::type_scale::TypeScale::at(face).bar);
+        let type_scale = crate::g2::type_scale::TypeScale::at(face);
+        geometry.tokens.bar = f64::from(super::look::bar_height(type_scale));
         let card = geometry.card(&Shape::unknown(state));
         media_pixels(card, scale)
     }
@@ -50,7 +50,7 @@ impl QuickLook {
             window,
             expanded: self.expanded,
             tokens: rect::Tokens {
-                bar: f64::from(self.scale.bar),
+                bar: f64::from(super::look::bar_height(self.scale)),
                 ..rect::TOKENS
             },
             device,

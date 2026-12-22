@@ -169,10 +169,14 @@ impl Global for ParsedTheme {}
 pub(crate) mod controls;
 mod defaults;
 mod desktop;
+mod mount;
 mod selection;
 pub(crate) use desktop::{
     control_ink, header_ink, on_ground, opaque_label, row_control, small_label,
 };
+pub(crate) use mount::mount_inks;
+#[cfg(test)]
+pub(crate) use mount::MOUNT_FITS;
 #[cfg(test)]
 pub(crate) use selection::TARGET as SELECTION_CONTRAST_TARGET;
 pub(crate) use selection::{RowIcons, Selection};

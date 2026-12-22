@@ -30,7 +30,7 @@ impl Draw<'_> {
             .flex()
             .items_center()
             .gap(self.px(8.))
-            .px(self.px(BUTTON_PAD))
+            .px(self.px(FIELD_PAD))
             .text_color(t.fg)
             .whitespace_nowrap();
         let name = field.label.as_deref().unwrap_or(&field.placeholder);
@@ -93,7 +93,7 @@ impl Draw<'_> {
                         div()
                             .size(self.px(CAPTION))
                             .flex_none()
-                            .mr(self.px(GAP - BUTTON_PAD))
+                            .mr(self.px(GAP - FIELD_PAD))
                             .child(glyph(
                                 Glyph::Cross,
                                 CAPTION * self.s,

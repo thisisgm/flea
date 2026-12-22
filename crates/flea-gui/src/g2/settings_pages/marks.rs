@@ -7,9 +7,9 @@ use super::{
 use crate::leaf::{Leaf, Painted};
 use flea::ui_logic_settings_pages::rows::Master;
 use gpui::{
-    canvas, div, prelude::*, px, size, AnyElement, App, Bounds, ClickEvent, Div, FontWeight,
-    HighlightStyle, Hsla, LayoutId, MouseButton, Pixels, SharedString, Style, StyledText,
-    TransformationMatrix, Window,
+    canvas, div, fill, point, prelude::*, px, size, AnyElement, App, Bounds, ClickEvent, Div,
+    FontWeight, HighlightStyle, Hsla, LayoutId, MouseButton, Pixels, SharedString, Style,
+    StyledText, TransformationMatrix, Window,
 };
 use std::{ops::Range, rc::Rc};
 
@@ -93,11 +93,69 @@ pub fn washed(
     if run.is_none() {
         return div().child(SharedString::from(label.to_owned()));
     }
+    if !lifted
+        && label.chars().any(|c| {
+            matches!(
+                unicode_bidi::bidi_class(c),
+                unicode_bidi::BidiClass::R | unicode_bidi::BidiClass::AL
+            )
+        })
+    {
+        let (range, _) = highlight(label, start, end, false, wash);
+        let label = SharedString::from(label.to_owned());
+        return div()
+            .relative()
+            .whitespace_nowrap()
+            .child(bidi_wash(label.clone(), range, wash))
+            .child(label);
+    }
     // One shaped line, so a mirrored window moves the label whole and never reorders its pieces.
     div().whitespace_nowrap().child(
         StyledText::new(label.to_owned())
             .with_highlights([highlight(label, start, end, lifted, wash)]),
     )
+}
+
+// GPUI's decoration painter can collapse a right-to-left match near the visual end.
+fn bidi_wash(label: SharedString, range: Range<usize>, wash: Hsla) -> impl IntoElement {
+    canvas(
+        move |_, window, _| {
+            let style = window.text_style();
+            let size = style.font_size.to_pixels(window.rem_size());
+            let run = style.to_run(label.len());
+            window.text_system().layout_line(&label, size, &[run], None)
+        },
+        move |mut bounds, line, window, _| {
+            bounds.size.width = line.width;
+            let mut edges: Vec<_> = line
+                .runs
+                .iter()
+                .flat_map(|run| &run.glyphs)
+                .map(|glyph| (glyph.position.x, range.contains(&glyph.index)))
+                .collect();
+            edges.sort_unstable_by(|(a, _), (b, _)| f32::from(*a).total_cmp(&f32::from(*b)));
+            window.with_unmirrored(bounds, |window| {
+                let mut start = None;
+                for (x, matched) in edges.into_iter().chain([(line.width, false)]) {
+                    if matched {
+                        start.get_or_insert(x);
+                    } else if let Some(from) = start.take() {
+                        window.paint_quad(fill(
+                            Bounds::new(
+                                point(bounds.left() + from, bounds.top()),
+                                size(x - from, bounds.size.height),
+                            ),
+                            wash,
+                        ));
+                    }
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// A spaced label set as CSS letter-spacing sets it: each letter placed at the advances and gaps before it, where a box per letter rounds every advance and gap to the pixel and tracks the label wider than the boards.
@@ -225,13 +283,25 @@ pub fn card<E: InteractiveElement>(element: E) -> E {
 
 /// The checkbox every surface draws: empty against filled, the tick and the mixed bar cut in the surface.
 pub fn check(state: Master, ink: &Ink, corner: f32, s: Scale) -> Div {
+    check_enabled(state, ink, corner, s, true)
+}
+
+pub(super) fn check_enabled(state: Master, ink: &Ink, corner: f32, s: Scale, enabled: bool) -> Div {
     let filled = matches!(state, Master::All | Master::Some);
     let colors = ink.controls;
     let side = s.even(CHECK);
-    crate::controls::checkbox(colors, corner, px(side), filled)
+    crate::controls::checkbox_state(colors, corner, px(side), filled, enabled)
         .when(state == Master::All, |box_| {
             let tick = crate::controls::checkbox_tick_size(side);
-            box_.child(mark("checkmark-bold", tick, colors.on_accent))
+            box_.child(mark(
+                "checkmark-bold",
+                tick,
+                if enabled {
+                    colors.on_accent
+                } else {
+                    colors.segments.ghost_ink
+                },
+            ))
         })
         .when(state == Master::Some, |box_| {
             box_.child(div().w(px(s.even(8.))).h(px(2.)).bg(colors.on_accent))

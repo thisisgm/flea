@@ -17,6 +17,7 @@ pub enum Act {
     Submit,
     Tab { back: bool },
     Backspace,
+    Reveal,
     Type(String),
     Ignore,
 }
@@ -27,12 +28,13 @@ pub fn act(card: &Card, key: Key) -> Act {
     let press = |part: Option<Part>| match part {
         Some(Part::Cancel) => Act::Close,
         Some(Part::Unlock) | Some(Part::Field) => Act::Submit,
-        None => Act::Ignore,
+        Some(Part::Eye) | None => Act::Ignore,
     };
     match key.name {
         "escape" => Act::Close,
         "enter" | "return" if key.held => Act::Ignore,
         "enter" | "return" => press(card.focus),
+        "space" if card.focus == Some(Part::Eye) && key.plain => Act::Reveal,
         "space" if !field && key.held => Act::Ignore,
         "space" if !field => press(card.focus),
         "tab" => Act::Tab { back: key.shift },

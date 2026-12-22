@@ -2,13 +2,12 @@
 use super::answers::shaped_width;
 use super::filename::WIDTH as FIELD;
 use super::size::Size;
-use super::view::{BUTTON_HEIGHT, BUTTON_SIDE, GAP, SIDE};
+use super::view::{GAP, SIDE};
 use super::Picker;
 use crate::g2::status_feedback::caption;
 use gpui::{px, Font, Window};
 
 pub(super) const FILTER_WIDTH: f32 = flea::ui_logic_context_menus::fit::MENU_W;
-const FRAME: f32 = 1.;
 const ICON: f32 = 16.;
 const ICON_GAP: f32 = 6.;
 // Two row gaps and a spacer separate New Folder from Save As on the picker-save board.
@@ -33,11 +32,13 @@ impl Picker {
         let gap = size.len(GAP);
         let catalog = &self.locale.catalog;
         // The icon and the button share parity so centering lands on a whole pixel.
-        let icon = size.len(ICON) + (size.len(BUTTON_HEIGHT) - size.len(ICON)).rem_euclid(2.);
+        let icon =
+            size.len(ICON) + (f32::from(size.button_height()) - size.len(ICON)).rem_euclid(2.);
         let icon_gap = size.len(ICON_GAP);
         let button = |text| {
-            shaped_width(window, font, text, size.body).ceil()
-                + 2. * (size.len(BUTTON_SIDE) + FRAME)
+            (shaped_width(window, font, text, size.body).ceil()
+                + 2. * size.len(crate::controls::BUTTON_PAD))
+            .max(crate::controls::HIT_MIN)
         };
         let mut leading = self
             .labels

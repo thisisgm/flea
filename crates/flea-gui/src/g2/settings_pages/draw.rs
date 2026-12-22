@@ -36,6 +36,7 @@ pub struct Line<'a> {
     pub segment: bool,
     /// A key preview's key column, widened from shaped widths only where a user chord outgrows the board's 48.
     pub keys_w: f32,
+    pub key_columns: usize,
     /// A control row's value and caption caps from shaped widths, so the drawn label keeps the room it was measured in.
     pub room: Option<g::Room>,
     /// Whole column names packed into the trailing value when one line cannot hold them.
@@ -47,17 +48,8 @@ pub struct Line<'a> {
 impl<'a> Line<'a> {
     pub fn row(row: &'a Row, index: usize, lifted: bool) -> Self {
         Self {
-            row,
             index: Some(index),
-            hit: None,
-            run: None,
-            lifted,
-            section: None,
-            segment: false,
-            keys_w: KEYS_W,
-            room: None,
-            summary: Vec::new(),
-            units: Vec::new(),
+            ..Self::result(row, None, None, lifted)
         }
     }
 
@@ -71,6 +63,7 @@ impl<'a> Line<'a> {
             section: None,
             segment: false,
             keys_w: KEYS_W,
+            key_columns: KEY_COLUMNS,
             room: None,
             summary: Vec::new(),
             units: Vec::new(),
@@ -194,29 +187,53 @@ impl Rows<'_> {
         let row = line.row;
         let height = self.heights.get(at).copied().unwrap_or(self.s().row);
         let greyed = !row.available || (row.kind == Kind::Check && row.inert);
+        let muted = self.ink.controls.disabled_ink;
+        let disabled = super::seams::Ink {
+            foreground: muted,
+            muted,
+            muted_frame: muted,
+            ..*self.ink
+        };
+        let rows = Rows {
+            ink: if greyed { &disabled } else { self.ink },
+            ..*self
+        };
         let base = super::probe::row_probe(self.view, &row.id)
             .id(("settings-line", at))
             .relative()
             .flex_none()
-            .h(px(height))
-            .when(greyed, |line| line.opacity(0.55));
-        let focused = line.lifted && !greyed;
+            .h(px(height));
+        let selected = line.lifted && !greyed;
         if row.kind == Kind::Group {
             return self
-                .group(base, line, at == 0, focused, cx)
+                .group(base, line, at == 0, selected, cx)
                 .into_any_element();
         }
-        let base = crate::controls::focus_row(base, self.ink.controls, 0., focused);
+        let base = self.row_selection(base, line, selected);
         let base = self.pointer(base, line, cx);
         match row.kind {
-            Kind::Hint => self.hint(base, line),
-            Kind::Ruler => self.ruler(base, line, cx),
-            Kind::KeyPreview => self.key_preview(base, row, line.keys_w),
+            Kind::Hint => rows.hint(base, line),
+            Kind::Ruler => rows.ruler(base, line, cx),
+            Kind::KeyPreview => self.key_preview(base, row, line.keys_w, line.key_columns),
             Kind::Hero => self.hero(base, row),
             Kind::Favourite => self.favourite(base, line, cx),
-            _ => self.control(base, line, height > self.s().control_row(row.kind), cx),
+            _ => rows.control(base, line, height > self.s().control_row(row.kind), cx),
         }
         .into_any_element()
+    }
+
+    fn row_selection<E: Styled + ParentElement>(
+        &self,
+        row: E,
+        line: &Line<'_>,
+        selected: bool,
+    ) -> E {
+        let colors = self.ink.controls;
+        if selected && line.hit.is_some() {
+            row.bg(crate::controls::row_wash(colors, true, false))
+        } else {
+            crate::controls::focus_row(row, colors, 0., selected)
+        }
     }
 
     fn group(
@@ -224,7 +241,7 @@ impl Rows<'_> {
         base: gpui::Stateful<Div>,
         line: &Line<'_>,
         first: bool,
-        focused: bool,
+        selected: bool,
         cx: &mut Context<SettingsView>,
     ) -> gpui::Stateful<Div> {
         let row = line.row;
@@ -284,7 +301,7 @@ impl Rows<'_> {
             )
             .child(div().flex_1())
             .child(end);
-        let band = crate::controls::focus_row(band, ink.controls, 0., focused);
+        let band = self.row_selection(band, line, selected);
         base.flex()
             .flex_col()
             .when(!first, |group| {

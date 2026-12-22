@@ -93,6 +93,7 @@ pub struct RowStates {
     pub cursor: Option<usize>,
     /// The listing holds the keyboard: the cursor is the accent rung; else it goes grey.
     pub focused: bool,
+    pub cursor_edge: crate::controls::CursorEdge,
     /// The dual window's other pane (v0.3.12 paneFocused false), whose marks alone take the grey selected fill.
     pub other_pane: bool,
     /// Marked rows in ascending order; None is no selection, which costs nothing.

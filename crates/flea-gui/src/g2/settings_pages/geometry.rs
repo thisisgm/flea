@@ -1,8 +1,9 @@
 //! The Settings card's measures from the settings boards, and the pane's scroll rules from ui/SettingsPane.qml.
-use flea::ui_logic_settings_pages::{
-    rows::{focusable, Kind, Row},
-    visible, Text,
-};
+use crate::controls::{SegmentMetrics, HIT_MIN};
+use flea::ui_logic_settings_pages::rows::{focusable, Kind, Row};
+
+mod room;
+pub use room::{control_room, Room};
 
 // At text size 14 the 760 by 684 card has a 27px head, 168px rail, 29px rail rows and 37px pane rows.
 pub const CARD_W: f32 = 760.;
@@ -75,8 +76,8 @@ impl Scale {
         Self {
             ratio: f32::from(face.body) / BOARD_BODY,
             row: metrics.nominal_row,
-            rail_row: (metrics.nominal_row * RAIL_ROW_RATIO).round(),
-            head: metrics.header,
+            rail_row: (metrics.nominal_row * RAIL_ROW_RATIO).round().max(HIT_MIN),
+            head: metrics.header.max(HIT_MIN + BORDER),
         }
     }
 
@@ -85,16 +86,30 @@ impl Scale {
         (board * self.ratio).round()
     }
 
+    pub(super) fn search_height(self) -> f32 {
+        self.of(FIELD_H).max(HIT_MIN + 2.)
+    }
+
     pub fn even(self, board: f32) -> f32 {
         crate::controls::even_px(self.line(board))
     }
 
     pub(super) fn control_row(self, kind: Kind) -> f32 {
-        if matches!(kind, Kind::Check | Kind::Choice) {
-            crate::controls::even_px(self.row)
-        } else {
-            self.row
+        match kind {
+            Kind::Choice | Kind::Check => {
+                crate::controls::even_px(self.row).max(crate::controls::HIT_MIN)
+            }
+            Kind::Action => self.row.max(crate::controls::HIT_MIN),
+            _ => self.row,
         }
+    }
+
+    pub(crate) fn segments(self) -> SegmentMetrics {
+        SegmentMetrics::scaled(self.ratio)
+    }
+
+    pub(super) fn ruler_lift(self) -> f32 {
+        (self.even(RULER_H) - self.control_row(Kind::Choice)) / 2.
     }
 
     pub(super) fn segment_pill(self) -> f32 {
@@ -138,79 +153,18 @@ pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
         Kind::Hint => s.of(4.) + s.of(HINT_LINE) * lines + s.of(2.),
         Kind::Ruler => s.even(RULER_H),
         Kind::KeyPreview => {
-            let pairs = row.items.len().div_ceil(KEY_COLUMNS) as f32;
+            let pairs = (row.items.len().div_ceil(KEY_COLUMNS) as f32).max(lines);
             2. * s.of(7.) + s.of(CHIP_H) * pairs + s.of(GAP) * (pairs - 1.).max(0.)
         }
         Kind::Hero => s.of(HERO_H),
-        Kind::Favourite => s.even(FAVOURITE_H),
+        Kind::Favourite => s.even(FAVOURITE_H).max(crate::controls::HIT_MIN),
         Kind::Check | Kind::Choice if lines > 1. => {
             crate::controls::even_px(2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines)
+                .max(s.control_row(row.kind))
         }
         _ if lines > 1. => 2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines,
         _ => s.control_row(row.kind),
     }
-}
-
-/// What a control row gives its label, value and caption, in SettingsRow.qml's order.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Room {
-    pub label: f32,
-    /// The value's widest draw, under VALUE_SHARE and never into the label's longest word.
-    pub value: f32,
-    /// The caption's widest draw, under CAPTION_SHARE and never into the label's longest word.
-    pub caption: f32,
-}
-
-/// A control row's room: the fixed parts come off first, then the value and the caption take what the label's longest `word` leaves, so a label wraps between words and never inside one.
-pub fn control_room(
-    row: &Row,
-    segment: bool,
-    width: f32,
-    s: Scale,
-    word: f32,
-    body: impl Fn(&Text) -> f32,
-    caption: impl Fn(&Text) -> f32,
-) -> Room {
-    let segment = row.kind == Kind::Choice && segment && row.labels.len() > 1;
-    let steps = row.kind == Kind::Choice && !segment;
-    let mut fixed = Vec::new();
-    if segment && visible::marks(row) {
-        let count = row.labels.len() as f32;
-        fixed.push(6. + count * (s.even(VIEW_MARK) + 18.) + (count - 1.) * 2.);
-    } else if segment {
-        let chips: f32 = row.labels.iter().map(|label| caption(label) + 18.).sum();
-        fixed.push(6. + chips + 2. * (row.labels.len() - 1) as f32);
-    }
-    if steps || (row.kind == Kind::Action && !row.inert) || row.kind == Kind::Lock {
-        fixed.push(s.of(MARK_SLOT));
-    }
-    if row.kind == Kind::Check {
-        fixed.push(s.even(CHECK));
-    }
-    let mut free =
-        width - s.label_x() - s.of(PAD_X) - fixed.iter().map(|part| part + s.of(GAP)).sum::<f32>();
-    let mut room = Room {
-        label: 0.,
-        value: 0.,
-        caption: 0.,
-    };
-    // A clamped value or caption leaves the word plus the slack the label keeps in hand, so its box still holds the word.
-    let word = word + 2. * LAYOUT_SLACK;
-    if matches!(row.kind, Kind::Fact | Kind::Action)
-        || steps
-        || (row.kind == Kind::Check && !row.value.is_empty())
-    {
-        room.value = (width * VALUE_SHARE).min((free - s.of(GAP) - word).max(0.));
-        free -= body(&row.value).min(room.value) + s.of(GAP);
-    }
-    if !row.caption.is_empty() {
-        room.caption = (width * CAPTION_SHARE)
-            .round()
-            .min((free - s.of(GAP) - word).max(0.));
-        free -= caption(&row.caption).min(room.caption) + s.of(GAP);
-    }
-    room.label = free - LAYOUT_SLACK;
-    room
 }
 
 /// Every row's height, from the hint and colliding label lines the window shaped, and one line elsewhere.
@@ -274,7 +228,7 @@ pub fn card_size(window_w: f32, window_h: f32, view_h: f32, s: Scale) -> (f32, f
     let want = s.head + 2. * BORDER + rail.max(view_h + s.of(PANE_FOOT));
     let span = |want: f32, room: f32| want.ceil().min(room.floor()).max(0.);
     (
-        span(s.of(CARD_W), window_w - 2. * CLAMP).max(s.of(CARD_FLOOR)),
+        span(s.of(CARD_W.max(CARD_FLOOR)), window_w - 2. * CLAMP),
         span(want, window_h - 2. * CLAMP),
     )
 }

@@ -59,6 +59,41 @@ fn short_queries_show_every_glyph_inside_one_focused_strip(cx: &mut TestAppConte
                         || q.bounds.size.height.0 == f32::from(slot.size.height) * scale)
             });
             assert!(!duplicated, "{query}: duplicate query border or focus bar");
+            let palette = crate::list::Palette::inherited(
+                &window.text_style(),
+                cx.try_global::<crate::palette::Theme>()
+                    .copied()
+                    .unwrap_or_default(),
+            );
+            let outline = quads
+                .iter()
+                .find(|quad| {
+                    quad.border_color == palette.controls.focus
+                        && quad.border_widths == gpui::Edges::all(px(2.).scale(scale))
+                        && quad.bounds.contains(&slot.center().scale(scale))
+                })
+                .expect("query focus outline");
+            let ground = quads
+                .iter()
+                .find(|quad| {
+                    quad.border_widths == gpui::Edges::all(px(0.).scale(scale))
+                        && quad.bounds.contains(&slot.center().scale(scale))
+                        && (quad.bounds.left() - slot.left().scale(scale)).0.abs() <= scale
+                        && (quad.bounds.right() - slot.right().scale(scale)).0.abs() <= scale
+                })
+                .expect("repainted query ground");
+            let edge = px(2.).scale(scale);
+            assert!(ground.bounds.top() >= outline.bounds.top() + edge);
+            assert!(ground.bounds.bottom() <= outline.bounds.bottom() - edge);
+            assert!(!picker.read(cx).browse.listing.read(cx).keyboard_focused());
+            assert!(
+                !quads.iter().any(|quad| {
+                    quad.bounds.top() >= outline.bounds.bottom()
+                        && quad.bounds.size.width == edge
+                        && quad.background.as_solid() == Some(palette.controls.focus)
+                }),
+                "listing accent edge while typing"
+            );
             assert_eq!(drawn.line.scroll, px(0.), "{query}");
             assert!(drawn.line.run.as_ref().unwrap().line().width <= slot.size.width);
         });
@@ -76,6 +111,8 @@ pub(super) fn text_context() -> TestAppContext {
 pub(super) fn assert_query_paint(f: &mut Fixture, mirrored: bool, composing: bool) {
     use gpui::px;
 
+    f.cx.update(|window, _| window.activate_window());
+    f.cx.run_until_parked();
     let picker = f.picker.clone();
     f.cx.update(|window, cx| {
         window.draw(cx).clear(cx);

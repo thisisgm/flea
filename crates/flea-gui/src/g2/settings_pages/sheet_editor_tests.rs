@@ -105,9 +105,16 @@ fn sheet_records_searches_and_resets_a_live_custom_shortcut() {
 #[test]
 fn sheet_conflict_replace_and_reset_all_restore_the_preset() {
     let mut f = Fixture::new();
+    f.open.cx.update(|window, _| window.activate_window());
     f.search("settings");
+    f.press("tab");
+    f.assert_row_edge("sheet-action-settings", true);
     f.click("sheet-set-settings");
+    assert!(f.open.cx.debug_bounds("sheet-recording").is_some());
+    f.assert_row_edge("sheet-action-settings", false);
     f.press("ctrl-c");
+    assert!(f.open.cx.debug_bounds("sheet-replace").is_some());
+    f.assert_row_edge("sheet-action-settings", false);
     f.open.cx.simulate_event(gpui::KeyUpEvent {
         keystroke: gpui::Keystroke::parse("c").unwrap(),
     });
@@ -321,11 +328,7 @@ fn hovering_copy_path_previews_its_keys_but_enter_still_edits_copy() {
             let board = sheet.keyboard.as_ref().unwrap();
             assert_eq!(view.keyboard_looks(board), board.looks_for(action, 0));
         });
-        let rail = cx.debug_bounds("sheet-selection").unwrap();
-        let copy = cx.debug_bounds("sheet-action-copy").unwrap();
-        assert_eq!(rail.top(), copy.top());
-        assert_eq!(rail.left(), copy.left());
-        assert_eq!(rail.size.width, gpui::px(3.));
+        f.assert_row_edge("sheet-action-copy", false);
     }
     f.press("enter");
     assert!(f.open.cx.debug_bounds("sheet-recording").is_some());
@@ -381,3 +384,6 @@ mod alignment;
 
 #[path = "sheet_repair_tests.rs"]
 mod repair;
+
+#[path = "sheet_control_paint_tests.rs"]
+mod control_paint;

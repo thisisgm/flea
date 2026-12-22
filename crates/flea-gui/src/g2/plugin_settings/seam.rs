@@ -1,6 +1,9 @@
 //! What the Plugins section needs from units joined later: the backend line, the theme roles and the Settings host.
 use gpui::Hsla;
 
+// Keep a small margin for quantization and glyph rasterization at the 5:1 rendered floor.
+const SECONDARY_CONTRAST: f64 = 5.55;
+
 /// Sends one plugins request line to the backend; replies come back through PluginsPane::receive.
 pub trait PluginsWire {
     fn send(&self, line: String) -> Result<(), String>;
@@ -59,14 +62,21 @@ impl Tokens {
     /// HIG plugin-add and plugin-git-page draw the pane inside the Settings .card, on --surface.
     pub fn on_surface(palette: &crate::list::Palette, theme: crate::palette::Theme) -> Self {
         let frame = |mark| crate::palette::row_control(theme.surface, palette.foreground, mark);
-        Self {
+        let mut tokens = Self {
             controls: crate::controls::Colors::for_theme(theme, theme.surface, palette.foreground),
             surface: theme.surface,
             muted_frame: frame(palette.muted_frame),
             accent_frame: frame(palette.accent_frame),
             error: palette.error_on_surface,
             ..Self::interim(palette)
+        };
+        let color = crate::palette::color;
+        let ground = color(tokens.row_ground(false));
+        let hover = color(tokens.hover()).over(ground).quantized();
+        for ground in [ground, hover] {
+            tokens.muted = crate::palette::on_ground(tokens.muted, ground, SECONDARY_CONTRAST);
         }
+        tokens
     }
 
     /// The boards' --frame.
@@ -76,14 +86,14 @@ impl Tokens {
 
     /// Muted inks lifted to stay legible on the keyboard cursor's focus ground over the surface.
     pub fn focused_row(self) -> Self {
-        use crate::g2::settings_pages::seams::{FOCUSED_FRAME_CONTRAST, FOCUSED_TEXT_CONTRAST};
+        use crate::g2::settings_pages::seams::FOCUSED_FRAME_CONTRAST;
         use crate::palette::on_ground;
         let ground = self.focus_ground_solid();
         let lift = |ink, floor| on_ground(ink, ground, floor);
         Self {
             fg: self.controls.bright,
             muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
-            muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
+            muted: lift(self.muted, SECONDARY_CONTRAST),
             ..self
         }
     }

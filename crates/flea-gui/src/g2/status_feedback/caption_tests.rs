@@ -3,7 +3,6 @@ use super::hero::EmptyHero;
 use super::hero_tests::{bounds, frame, open, read, run};
 use crate::list::Typeface;
 use flea::ui_logic_status_feedback::empty::ROTATE_MS;
-use flea::ui_logic_status_feedback::{CLOSE_MS, OPEN_MS};
 use gpui::{
     px, size, AppContext, FontWeight, Pixels, ShapedLine, SharedString, TestAppContext, TextRun,
     WindowHandle,
@@ -103,7 +102,7 @@ fn every_beat_draws_one_caption_line_and_the_caption_never_moves(cx: &mut TestAp
         .now()
         .saturating_duration_since(t0)
         .as_millis() as u64)
-        <= 2 * ROTATE_MS + CLOSE_MS + OPEN_MS
+        <= 2 * ROTATE_MS
     {
         frame(cx, handle);
         let parts = bounds(cx, handle, &["fb1-hero-mark", "fb1-hero-caption"]);

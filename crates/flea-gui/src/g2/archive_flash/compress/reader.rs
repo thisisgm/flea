@@ -13,6 +13,8 @@ impl Compress {
     fn focus_part(&self) -> u8 {
         match self.focus {
             Stop::Format => 1,
+            Stop::PasswordEye => 7,
+            Stop::ConfirmEye => 8,
             Stop::Encrypt => 4,
             Stop::Cancel => 5,
             Stop::Compress => 6,

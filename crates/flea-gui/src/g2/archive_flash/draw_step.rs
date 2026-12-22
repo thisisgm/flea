@@ -1,4 +1,4 @@
-//! The Flash step action and its pointer press animation.
+//! The Flash step action and its pointer press wash.
 use super::cards::*;
 use super::draw::StandIn;
 use super::draw_flash::FlashTaps;
@@ -10,13 +10,8 @@ use super::flash::{
 use flea::i18n::I18n;
 #[cfg(test)]
 use gpui::Hsla;
-use gpui::{div, prelude::*, px, AnyElement, IntoElement, TextRun, Window};
-use std::time::Instant;
+use gpui::{div, prelude::*, px, AnyElement, IntoElement};
 
-/// Buttons.js:19: the pressed chrome shrinks by two percent a side while the press shows.
-const PRESS_SCALE: f32 = 0.96;
-/// Buttons.js:12: a dimmed control keeps over half its ink, like a cut row.
-pub(super) const DISABLED_OPACITY: f32 = 0.55;
 #[cfg(test)]
 /// The DialogButton frame role for the step action, shared by the draw code and the tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,15 +27,12 @@ thread_local! {
     pub(super) static LABEL_INK: std::cell::Cell<Option<Hsla>> = const { std::cell::Cell::new(None) };
 }
 
-/// The step action's per-frame inputs: the view, the press clock and the window it measures with.
+/// The step action's per-frame inputs: the view, the press clock.
 pub(super) struct ActionIn<'a> {
     pub view: &'a View,
     pub i18n: &'a I18n,
     pub taps: &'a FlashTaps,
     pub press: &'a PressAnim,
-    pub now: Instant,
-    pub reduced: bool,
-    pub window: &'a mut Window,
 }
 
 impl StandIn {
@@ -89,27 +81,14 @@ impl StandIn {
         }
     }
 
-    /// DialogButton.qml:47: a live button labels in the foreground, an unavailable one in Theme.color.muted.
+    /// DialogButton.qml:47: a live button labels in the foreground, an unavailable one in disabled ink.
     #[cfg(test)]
     pub(super) fn action_ink(t: &super::cards::Tokens, available: bool) -> Hsla {
         if available {
             t.fg
         } else {
-            t.muted
+            t.controls.disabled_ink
         }
-    }
-
-    /// The shown press progress: the end state at once under reduced motion, else the honest eased value.
-    pub(super) fn shown_progress(press: &PressAnim, now: Instant, reduced: bool) -> f32 {
-        if reduced {
-            return press.to;
-        }
-        press.at(now)
-    }
-
-    /// The press margin in board pixels: eased progress times the final rounded inset, rounded once more.
-    pub(super) fn press_margin(board_w: f32, q: f32) -> f32 {
-        ((board_w * (1. - PRESS_SCALE) / 2.).round() * q).round()
     }
 
     /// The step action probe: its registry key, its frame role and the exact labels of the live copy.
@@ -119,9 +98,6 @@ impl StandIn {
             i18n,
             taps,
             press,
-            now,
-            reduced,
-            window,
         } = input;
         let step = &view.step;
         let action = step.step_action();
@@ -145,11 +121,11 @@ impl StandIn {
             focused: focus_shown,
             disabled: !available,
             hovered: step.action_hover,
-            pressed: step.action_pressed && step.action_hover,
+            pressed: press.to > 0.,
             ..Default::default()
         };
         let look = crate::controls::button_paint(draw.t.controls, state);
-        let ink = if available { look.label } else { draw.t.muted };
+        let ink = look.label;
         let wash_probe = if state.pressed {
             Some(SEL_STEP_WASH_PRESS)
         } else if state.hovered {
@@ -158,36 +134,14 @@ impl StandIn {
             None
         }
         .filter(|_| available);
-        let mut font = draw.typeface.font.clone();
-        if primary {
-            font.weight = gpui::FontWeight::SEMIBOLD;
-        }
-        let run = TextRun {
-            len: label.len(),
-            font,
-            color: ink,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let label_w = window
-            .text_system()
-            .shape_line(label.clone().into(), draw.px(BOARD_BODY), &[run], None)
-            .width();
-        let pad = draw.px(BUTTON_PAD);
-        let board_w = f32::from(label_w + pad + pad) / draw.s;
-        let q = if look.edge.is_some() && !primary {
-            0.
-        } else {
-            Self::shown_progress(press, now, reduced)
-        };
-        let inset_x = px(Self::press_margin(board_w, q) * draw.s);
-        let inset_y = px(Self::press_margin(BUTTON_HEIGHT, q) * draw.s);
+        let pad = px(crate::controls::button_pad(draw.s));
         let mut button = div()
             .debug_selector(|| probe.into())
             .id(probe)
             .relative()
-            .h(draw.px(BUTTON_HEIGHT))
+            .h(px(crate::controls::button_height(f32::from(
+                draw.px(BOARD_BODY),
+            ))))
             .px(pad)
             .flex()
             .items_center()
@@ -195,7 +149,6 @@ impl StandIn {
             .when(primary, |button| {
                 button.font_weight(gpui::FontWeight::SEMIBOLD)
             })
-            .opacity(if available { 1. } else { DISABLED_OPACITY })
             .whitespace_nowrap();
         if let Some(hover) = &taps.hover {
             let hover = hover.clone();
@@ -204,21 +157,13 @@ impl StandIn {
         let mark = div()
             .debug_selector(|| SEL_STEP_FRAME.into())
             .absolute()
-            .top(inset_y)
-            .left(inset_x)
-            .right(inset_x)
-            .bottom(inset_y)
-            .rounded_r(px(crate::controls::radius(draw.r, 5.)))
-            .when(primary, |mark| {
-                mark.rounded_l(px(crate::controls::radius(draw.r, 5.)))
-            })
+            .inset_0()
+            .rounded(px(crate::controls::control_radius(
+                draw.r,
+                crate::controls::Radius::Standard,
+            )))
             .bg(look.ground)
-            .when_some(look.bezel, |d, ink| {
-                d.child(crate::controls::bezel(ink, draw.r))
-            })
-            .when_some(look.edge, |mark, ink| {
-                mark.child(crate::controls::button_focus(ink, draw.r, primary))
-            })
+            .children(crate::controls::button_frame(&look, draw.r))
             .when_some(wash_probe, |mark, probe| {
                 mark.child(
                     div()
@@ -233,7 +178,7 @@ impl StandIn {
                 .min_w_0()
                 .overflow_hidden()
                 .text_ellipsis()
-                .when(primary, |text| text.text_center())
+                .text_center()
                 .child(label);
             #[cfg(test)]
             let text = text.child(
@@ -244,7 +189,7 @@ impl StandIn {
                 .absolute()
                 .size_0(),
             );
-            text
+            crate::controls::center_control_label(text, draw.px(BOARD_BODY))
         });
         if let Some(probe) = taps.action_probe.clone() {
             button = button.child(
@@ -259,14 +204,8 @@ impl StandIn {
             );
         }
         Some(
-            PressButton::new(
-                button,
-                taps,
-                available,
-                step.action_pressed,
-                look.edge.is_none() && !reduced && q != press.to,
-            )
-            .into_any_element(),
+            PressButton::new(button, taps, available, step.action_pressed, false)
+                .into_any_element(),
         )
     }
 }

@@ -2,7 +2,6 @@
 use super::caption::PAINTED;
 use super::hero_tests::{frame, open, read, run, FRAME};
 use flea::ui_logic_status_feedback::empty::{PHRASES, ROTATE_MS};
-use flea::ui_logic_status_feedback::{CLOSE_MS, OPEN_MS};
 use gpui::TestAppContext;
 
 #[gpui::test]
@@ -29,7 +28,7 @@ fn captions_loop_three_cycles_with_one_timer_and_no_idle_frames_or_paints(cx: &m
                 let painted = usize::from(!painted.is_empty());
                 frames += requested;
                 paints += painted;
-                if elapsed % ROTATE_MS >= CLOSE_MS + OPEN_MS + FRAME {
+                if elapsed % ROTATE_MS >= FRAME {
                     assert_eq!(
                         (requested, painted, after.1 - before.1),
                         (0, 0, 0),
@@ -52,7 +51,8 @@ fn captions_loop_three_cycles_with_one_timer_and_no_idle_frames_or_paints(cx: &m
                 "one timer after beat {beat}"
             );
         }
-        assert!(frames > 0 && paints > 0);
+        assert_eq!(frames, 0);
+        assert_eq!(paints, PHRASES.len());
         eprintln!("FB1_CAPTION_CYCLE cycle={cycle} beats={} frame_requests={frames} caption_paints={paints} idle_samples={idle} idle_frame_requests=0 idle_paints=0", PHRASES.len());
     }
 }
@@ -79,11 +79,8 @@ fn enabling_reduced_motion_cancels_the_waiting_beat(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_hidden_window_cancels_caption_work_until_a_fresh_appearance(cx: &mut TestAppContext) {
     let handle = open(cx);
-    run(cx, handle, ROTATE_MS + CLOSE_MS / 2);
-    assert!(
-        read(cx, handle, |hero| hero.rotation().caption_animating()),
-        "the hide lands mid-fade"
-    );
+    run(cx, handle, ROTATE_MS + FRAME);
+    assert_eq!(read(cx, handle, |hero| hero.rotation().index()), 1);
     let asked = read(cx, handle, |hero| hero.counters.frames.get());
     cx.simulate_window_visibility_change(handle.into(), gpui::WindowVisibility::Hidden);
     frame(cx, handle);

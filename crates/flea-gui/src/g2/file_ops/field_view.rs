@@ -6,6 +6,12 @@ pub(crate) trait FieldView: gpui::EntityInputHandler + Sized {
     fn field_entry(&self) -> &crate::path::entry::Entry;
     fn field_drawn(&self) -> &std::cell::RefCell<super::editor::Drawn>;
     fn field_active(&self, window: &Window, cx: &App) -> bool;
+    fn field_shows_focus(&self, _: &Window) -> bool {
+        true
+    }
+    fn field_align_right(&self, _: &Window) -> bool {
+        false
+    }
     fn field_palette(&self) -> super::palette::CardPalette;
     fn field_focus(&self) -> Option<gpui::FocusHandle>;
     fn field_ink(&self) -> gpui::Hsla {
@@ -63,6 +69,9 @@ impl FieldView for Overlay {
     }
     fn field_active(&self, window: &Window, cx: &App) -> bool {
         self.editing_copy(window, cx)
+    }
+    fn field_shows_focus(&self, window: &Window) -> bool {
+        window.is_window_active()
     }
     fn field_palette(&self) -> super::palette::CardPalette {
         self.palette

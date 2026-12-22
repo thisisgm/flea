@@ -27,6 +27,7 @@ impl Shell {
         {
             search.input = Some(cx.entity());
         }
+        card.mask_keyboard_focus(window.is_window_active());
         self.load_open_with_icons(&card, window, cx);
         // Parts the card no longer draws, such as the list behind a no-match note, leave the record.
         open.frame.clear();

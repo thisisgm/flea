@@ -80,7 +80,7 @@ fn lines(rows: &[Row]) -> Vec<String> {
 }
 
 #[test]
-fn the_page_draws_the_boards_rows_in_order_with_the_credit_before_back() {
+fn the_page_draws_the_boards_rows_in_order_and_ends_with_credits() {
     let rows = pages::page_rows_with(&airdrop(true), &Update::Idle, Some(&ready()), &english());
     assert_eq!(
         lines(&rows),
@@ -99,8 +99,6 @@ fn the_page_draws_the_boards_rows_in_order_with_the_credit_before_back() {
             "group Credits None",
             "fact Built on owly by Tristan (@t4t5) MIT",
             "fact Built on Omdrop by Brent Kearney (@netmojo) MIT",
-            "rule",
-            "action  Back to Plugins  true",
         ]
     );
 }

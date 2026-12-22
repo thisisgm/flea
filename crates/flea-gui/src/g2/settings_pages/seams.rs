@@ -90,33 +90,6 @@ impl Ink {
         on_ground(seed, ground, floor)
     }
 
-    /// Compensate source ink for partial pixel coverage in the small view marks.
-    pub(super) fn segment_mark(self, glyph: &str, current: bool) -> Hsla {
-        use crate::palette::{color, role};
-        use flea::theme::ensure_ratio;
-        let ground = color(if current {
-            self.controls.pill
-        } else {
-            self.controls.well
-        });
-        let coverage = match glyph {
-            "list" => 0.64,
-            "columns" => 0.90,
-            _ => 1.,
-        };
-        let stroke = if current {
-            ensure_ratio(
-                ground.mix(color(self.controls.pill_ink), coverage),
-                ground,
-                6.5,
-            )
-        } else {
-            // Leave headroom for the smaller marks to clear 3:1 after antialiasing.
-            ensure_ratio(ground.mix(color(self.controls.idle), 0.5), ground, 3.55)
-        };
-        role(ground.mix(stroke, 1. / coverage).quantized())
-    }
-
     /// Fills the mixes from the base roles, as the boards' CSS mixes them.
     pub fn mixed(base: Self) -> Self {
         Self {

@@ -176,24 +176,20 @@ fn motion_off_schedules_only_the_end_frame_for_every_action(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn motion_on_animates_and_the_switch_cuts_the_frames(cx: &mut TestAppContext) {
+fn motion_on_snaps_cards_and_keeps_wheel_physics(cx: &mut TestAppContext) {
     let on = counts(cx, false);
     for (action, frames, shown) in &on {
         println!("MOTION_FRAMES on {action} {frames} {shown:?}");
     }
     opened_what(&on);
-    // Measured on the base: menu open 13, close 10, Quick Look open 13, close 10, a wheel notch 33 frames.
-    for action in [
-        "menu open",
-        "menu close",
-        "quick look open",
-        "quick look close",
-        "wheel notch",
-    ] {
-        let (_, frames, _) = on.iter().find(|(name, _, _)| *name == action).unwrap();
-        assert!(
-            *frames > OFF_MOST,
-            "{action} no longer animates with motion on, so the gate measures nothing: {on:?}"
-        );
+    for (action, frames, _) in &on {
+        match *action {
+            "menu open" | "menu close" | "quick look open" | "quick look close"
+            | "settings open" | "settings close" => {
+                assert_eq!(*frames, 0, "{action} has no motion frames");
+            }
+            "wheel notch" => assert!(*frames > OFF_MOST, "the wheel glide remains active"),
+            _ => {}
+        }
     }
 }

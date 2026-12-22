@@ -44,7 +44,15 @@ fn first_frame(
         })
         .collect();
     let tolerance = 1. / scale;
-    for (band, pair) in cells.chunks(2).enumerate() {
+    let columns = if cells.len() > 1 && cells[0].top() == cells[1].top() {
+        2
+    } else {
+        1
+    };
+    if f32::from(row.size.width) >= metrics.of(580.) {
+        assert_eq!(columns, 2, "{phase}: two columns fit in a wide pane");
+    }
+    for (band, pair) in cells.chunks(columns).enumerate() {
         if pair.len() == 2 {
             assert_eq!(
                 pair[0].top(),
@@ -58,12 +66,12 @@ fn first_frame(
         }
         if band > 0 {
             assert!(
-                pair[0].top() >= cells[(band - 1) * 2].bottom(),
+                pair[0].top() >= cells[(band - 1) * columns].bottom(),
                 "{phase}: bands overlap"
             );
             if scale == 1. {
                 assert!(
-                    (f32::from(pair[0].top() - cells[(band - 1) * 2].bottom())
+                    (f32::from(pair[0].top() - cells[(band - 1) * columns].bottom())
                         - metrics.of(g::GAP))
                     .abs()
                         < 0.01
@@ -140,7 +148,7 @@ fn first_frame(
 }
 
 #[gpui::test]
-fn fx482_first_frame_has_two_unclipped_columns_and_complete_labels(cx: &mut TestAppContext) {
+fn first_frame_uses_only_the_key_preview_columns_that_fit(cx: &mut TestAppContext) {
     let mut checked = 0;
     for preset in ["default", "vim", "mac", "windows"] {
         let document = format!(r#"{{"keys":"{preset}"}}"#);
@@ -168,7 +176,7 @@ fn fx482_first_frame_has_two_unclipped_columns_and_complete_labels(cx: &mut Test
         }
     }
     println!(
-        "FX482 FIRST matrix: {checked} cases, two columns, complete labels, no clipping or overlap"
+        "FX482 FIRST matrix: {checked} cases, fitting columns, complete labels, no clipping or overlap"
     );
 }
 

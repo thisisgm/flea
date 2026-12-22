@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 // The strip includes the bottom rule. Close and add targets retain their own widths.
 pub const HEIGHT: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD_X: f32 = 14.;
-pub const HIT_MIN: f32 = 24.;
+use crate::controls::HIT_MIN;
 
 // How long a drag rests on a tab before the tab is selected: long enough to cross it on the way elsewhere.
 pub const HOVER_SWITCH_MS: u64 = 400;

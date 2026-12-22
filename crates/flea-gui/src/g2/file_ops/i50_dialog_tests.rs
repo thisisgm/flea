@@ -81,7 +81,9 @@ fn i50_dialog_field_composition_matrix(cx: &mut TestAppContext) {
                     );
                 }
                 if index == 2 {
-                    card.key(&s.locale.catalog, crate::g2::archive_flash::keys::Key::Tab);
+                    for _ in 0..2 {
+                        card.key(&s.locale.catalog, crate::g2::archive_flash::keys::Key::Tab);
+                    }
                 }
                 s.operations.archive.compress = Some(card);
             } else {

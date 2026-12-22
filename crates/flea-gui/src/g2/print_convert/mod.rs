@@ -3,6 +3,7 @@ mod body_scroll;
 mod check;
 #[cfg(test)]
 mod chord_tests;
+mod collision;
 pub mod combine;
 mod controls;
 pub mod convert;
@@ -32,10 +33,16 @@ mod readers;
 mod replies;
 pub mod seam;
 #[cfg(test)]
+mod segment_layout_tests;
+#[cfg(test)]
 mod tests;
 pub mod view;
 mod wire;
 
+#[cfg(test)]
+mod focus_tests;
+#[cfg(test)]
+mod opening_focus_tests;
 #[cfg(test)]
 mod review_tests;
 

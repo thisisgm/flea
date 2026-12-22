@@ -16,6 +16,8 @@ fn rule(view: &OutputView, bleed: bool) -> Div {
         .bg(view.palette.muted_frame.opacity(0.4))
 }
 
+const FORMAT_LIST_PADDING: f32 = 8.;
+
 fn output(view: &OutputView, text: String) -> Div {
     view.observed
         .probe
@@ -39,7 +41,12 @@ fn output(view: &OutputView, text: String) -> Div {
         )
 }
 
-pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -> Option<Div> {
+pub fn card(
+    view: &OutputView,
+    room: (f32, f32),
+    window: &gpui::Window,
+    cx: &mut Context<OutputView>,
+) -> Option<Div> {
     let p = &view.palette;
     let scale = view.scale;
     let padding = scale.of(layout::PADDING);
@@ -47,12 +54,51 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
     let title_size = scale.of(layout::TITLE_SIZE);
     let model = &view.model;
     let card = model.card.as_ref()?;
-    let width: f32 = match card {
-        Card::Convert(_) => 394.,
-        Card::Print(s) if s.queried && s.destinations.is_empty() => 448.,
-        _ => 552.,
-    };
+    let horizontal_chrome = 2. * (padding + layout::BORDER);
+    let fit = |preferred: f32| preferred.min((room.0 - 2. * padding).max(0.));
+    // Keep the title, divider and buttons visible while the body scrolls.
     let bleed = matches!(card, Card::Convert(s) if s.kind != Kind::Office);
+    let body_top_gap = if bleed {
+        scale.of(FORMAT_LIST_PADDING)
+    } else {
+        gap
+    };
+    let chrome = 2. * layout::BORDER
+        + 2. * padding
+        + title_size * layout::LINE
+        + layout::RULE
+        + 2. * gap
+        + body_top_gap
+        + scale.of(layout::BUTTONS_MARGIN)
+        + crate::controls::button_height(scale.body);
+    let max_body = (room.1 - 2. * padding - chrome).max(0.);
+    let (width, body) = match card {
+        Card::Convert(s) => (fit(scale.of(394.)), convert(view, s, cx)),
+        Card::Print(s) => {
+            let preferred = if s.queried && s.destinations.is_empty() {
+                448.
+            } else {
+                552.
+            };
+            (fit(scale.of(preferred)), super::forms::print(view, s, cx))
+        }
+        Card::Combine(s) => {
+            let form =
+                super::forms::CombineWidths::measure(view, view.editor.face.as_ref()?, window);
+            let width = fit(scale.of(552.).max(form.total(scale) + horizontal_chrome));
+            (
+                width,
+                super::forms::combine(
+                    view,
+                    s,
+                    form,
+                    (width - horizontal_chrome, max_body),
+                    window,
+                    cx,
+                ),
+            )
+        }
+    };
     let title = view
         .observed
         .title(div())
@@ -77,11 +123,6 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
                 .text_color(p.muted)
                 .child(view.catalog.tr("dialogs.output.esc")),
         );
-    let body = match card {
-        Card::Convert(s) => convert(view, s, cx),
-        Card::Print(s) => super::forms::print(view, s, cx),
-        Card::Combine(s) => super::forms::combine(view, s, cx),
-    };
     let label = match card {
         Card::Print(s) if s.queried && s.destinations.is_empty() => "setup",
         Card::Print(_) => "print",
@@ -99,7 +140,7 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
             Control::Cancel,
             view.catalog.tr("dialogs.output.cancel"),
             false,
-            model.focus == Some(Focus::Cancel),
+            view.paints_focus(Focus::Cancel),
             model.can_cancel(),
             cx,
         ))
@@ -108,24 +149,15 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
             Control::Submit,
             view.catalog.tr(&format!("dialogs.output.{label}")),
             true,
-            model.focus == Some(Focus::Submit),
+            view.paints_focus(Focus::Submit),
             model.can_submit(),
             cx,
         ));
-    // Keep the title, divider and buttons visible while the body scrolls.
-    let chrome = 2. * layout::BORDER
-        + 2. * padding
-        + title_size * layout::LINE
-        + layout::RULE
-        + 3. * gap
-        + scale.of(layout::BUTTONS_MARGIN)
-        + scale.of(layout::BUTTON_HEIGHT);
-    let max_body = (room.1 - 2. * padding - chrome).max(0.);
     let frame = view
         .observed
         .card(div())
         .debug_selector(|| "op4-card".into())
-        .w(px(scale.of(width).min((room.0 - 2. * padding).max(0.))))
+        .w(px(width))
         .p(px(padding))
         .flex()
         .flex_col()
@@ -147,6 +179,7 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
                     .debug_selector(|| "op4-body".into())
                     .flex()
                     .flex_col()
+                    .mt(px(body_top_gap - gap))
                     .mx(px(-padding))
                     .px(px(padding))
                     .gap(px(gap))
@@ -178,56 +211,68 @@ fn convert(
     let p = &view.palette;
     let mut parts = vec![];
     if s.kind != Kind::Office {
-        let track = crate::controls::SegmentedTrack {
-            colors: p.controls,
-            corner: p.radius,
-        };
-        let mut formats = track.well().flex_col().items_stretch();
+        let colors = p.controls;
+        let mut formats = div().flex().flex_col();
         let enabled = view.model.editable();
-        let focused = enabled && view.model.focus == Some(Focus::Formats);
+        let focused = enabled && view.paints_focus(Focus::Formats);
         for (i, format) in s.kind.formats().iter().enumerate() {
             let selected = *format == s.format;
             let (name, data) = if *format == "pdf" { FILE } else { IMAGE };
             let label = view.catalog.tr(&format!("dialogs.output.choice.{format}"));
-            let ink = if selected {
-                p.controls.pill_ink
+            let (ink, glyph_ink) = if !enabled {
+                (colors.disabled_ink, colors.disabled_ink)
+            } else if selected {
+                (colors.bright, colors.bright)
             } else {
-                p.controls.idle
+                (colors.fg, p.muted_frame)
             };
             let row = div()
                 .debug_selector(move || format!("review-op4-format-{i}"))
                 .relative()
                 .h(view.scale.px(37.))
                 .flex_none()
+                .flex()
+                .items_center()
+                .px(view.scale.px(10.))
                 .gap(view.scale.px(9.))
-                .opacity(if enabled { 1. } else { 0.55 })
-                .child(Glyph::svg((name, data), view.scale.of(18.), ink))
-                .child(label.clone())
+                .child(Glyph::svg((name, data), view.scale.of(18.), glyph_ink))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_color(ink)
+                        .when(selected, |label| label.font_weight(FontWeight::BOLD))
+                        .child(label.clone()),
+                )
+                .when(selected, |row| {
+                    row.bg(crate::controls::row_wash(colors, true, false))
+                        .child(Glyph::svg(c::CHECK, view.scale.of(14.), ink))
+                })
+                .when(focused && selected, |row| {
+                    row.child(crate::controls::edge(colors.focus))
+                })
                 .on_mouse_move(
                     cx.listener(move |view, event: &gpui::MouseMoveEvent, _, _| {
                         view.pointer_position = Some(event.position);
                     }),
                 );
             let control = Control::Choice(Focus::Formats, i);
-            let row = track
-                .option(
-                    c::wire(view, control, enabled, row, cx),
-                    selected,
-                    enabled && crate::list::hover_wash::HoverWash::on(cx),
-                )
-                .justify_start();
+            let row = c::wire(view, control, enabled, row, cx);
+            let row = crate::controls::hover_row(
+                row,
+                colors,
+                selected,
+                enabled && crate::list::hover_wash::HoverWash::on(cx),
+            );
             formats = formats.child(
                 crate::accessibility::button(row, label, Some(selected), enabled)
                     .when(focused && s.cursor == i, |row| row.aria_active_descendant()),
             );
         }
-        let row = div().pl(px(10.)).pr(px(8.)).py(px(5.)).child(formats);
-        let formats = crate::controls::focus_row(row, p.controls, p.radius, focused);
         parts.push(
             div()
                 .flex()
                 .flex_col()
-                .gap(view.scale.px(4.))
+                .gap(view.scale.px(FORMAT_LIST_PADDING))
                 .child(formats)
                 .child(rule(view, true))
                 .into_any_element(),

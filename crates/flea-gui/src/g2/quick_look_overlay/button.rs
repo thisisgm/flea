@@ -19,20 +19,11 @@ pub fn open_with(
         .text_system()
         .layout_line(&label, px(ql.scale.body), &[run], None)
         .width;
-    let width = (advance + px(2. * ql.scale.of(look::GAP) + 2.)).max(ql.scale.px(look::SLOT_W));
+    let width = (advance + px(2. * crate::controls::button_pad(ql.scale.body / 14.)))
+        .max(px(crate::controls::HIT_MIN).max(ql.scale.px(look::SLOT_W)));
     let pressed = ql.pressed == Some(Hit::OpenWith);
-    let focused = !is_held && ql.focused == Some(Hit::OpenWith);
+    let focused = window.is_window_active() && !is_held && ql.focused == Some(Hit::OpenWith);
     let hovered = ql.hovered == Some(Hit::OpenWith);
-    let inset_x = if pressed && !focused {
-        (f32::from(width) * (1. - look::PRESS_SCALE) / 2.).round()
-    } else {
-        0.
-    };
-    let inset_y = if pressed && !focused {
-        (ql.scale.of(look::BUTTON_H) * (1. - look::PRESS_SCALE) / 2.).round()
-    } else {
-        0.
-    };
     let paint = crate::controls::button_paint(
         look.controls,
         flea::ui_logic_file_ops::card::ButtonState {
@@ -42,33 +33,32 @@ pub fn open_with(
             ..Default::default()
         },
     );
+    let corner = f32::from(look.control_corner);
     let plate = div()
         .debug_selector(|| "pv1-open-with-frame".into())
         .absolute()
-        .left(px(inset_x))
-        .right(px(inset_x))
-        .top(px(inset_y))
-        .bottom(px(inset_y))
-        .rounded_r(look.control_corner)
+        .inset_0()
+        .rounded(px(crate::controls::control_radius(
+            corner,
+            crate::controls::Radius::Standard,
+        )))
         .bg(paint.ground)
-        .when_some(paint.bezel, |plate, ink| {
-            plate.child(crate::controls::bezel(ink, f32::from(look.control_corner)))
-        })
-        .when_some(paint.edge, |plate, ink| {
-            plate.child(crate::controls::edge(ink))
-        });
+        .children(crate::controls::button_frame(&paint, corner));
     div()
         .id("pv1-open-with")
         .debug_selector(|| "pv1-open-with".into())
         .relative()
         .mt(ql.scale.px(look::GAP))
         .w(width)
-        .h(ql.scale.px(look::BUTTON_H))
+        .h(px(crate::controls::button_height(ql.scale.body)))
         .flex()
         .items_center()
         .justify_center()
         .child(plate)
-        .child(super::card::text(&label, ql.scale.body, paint.label))
+        .child(crate::controls::center_control_label(
+            super::card::text(&label, ql.scale.body, paint.label),
+            px(ql.scale.body),
+        ))
         .when(!is_held, |button| {
             button
                 .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {

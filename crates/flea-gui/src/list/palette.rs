@@ -5,6 +5,7 @@ use gpui::{Hsla, TextStyle};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     pub background: Hsla,
+    pub(crate) surface: Hsla,
     pub(crate) controls: crate::controls::Colors,
     pub foreground: Hsla,
     pub muted: Hsla,
@@ -40,6 +41,11 @@ impl Palette {
             crate::palette::Selection::new(foreground, theme.accent).themed(&theme, foreground);
         Self {
             background,
+            surface: if background == theme.background {
+                theme.surface
+            } else {
+                background
+            },
             controls: crate::controls::Colors::for_theme(theme, background, foreground),
             foreground,
             muted: roles.muted,

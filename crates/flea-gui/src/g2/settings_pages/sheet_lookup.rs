@@ -264,9 +264,15 @@ pub(super) fn spelled(
         return keycaps::chord(keys, keycaps, rtl);
     }
     let words = spell(&keycaps::chord(keys, keycaps, false));
-    if rtl {
+    if rtl && !words.is_empty() {
         isolate_ltr(&words)
     } else {
         words
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_unbound_shortcut_stays_empty_in_rtl() {
+    assert!(spelled("", None, true, true).is_empty());
 }

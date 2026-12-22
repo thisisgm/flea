@@ -76,7 +76,10 @@ impl PluginsPane {
         {
             let mut top = f32::from(row.top() - rows.top());
             let mut bottom = top + f32::from(row.size.height);
-            let viewport = f32::from(pane.size.height);
+            let inset = self
+                .scale()
+                .of(crate::g2::settings_pages::geometry::PANE_FOOT);
+            let viewport = (f32::from(pane.size.height) - inset).max(0.);
             if bottom - top > viewport {
                 let chip = at.and_then(|at| self.picked_chip(at));
                 let (chip_top, chip_bottom) = chip.map_or((top, top + viewport), |chip| {

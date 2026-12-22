@@ -51,6 +51,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     cx.set_global(face);
                 });
                 let (view, cx) = app.add_window_view(|window, _| {
+                    window.activate_window();
                     window.set_rem_size(px(base));
                     let palette =
                         CardPalette::from_theme(&window.text_style(), Theme::default(), 8.);
@@ -295,6 +296,9 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                             view
                         })
                     })
+                    .unwrap();
+                handle
+                    .update(&mut app, |_, window, _| window.activate_window())
                     .unwrap();
                 app.run_until_parked();
                 app.update_window(handle.into(), |_, window, cx| {

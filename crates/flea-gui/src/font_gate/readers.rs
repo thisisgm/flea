@@ -184,6 +184,12 @@ pub(super) fn check() -> Vec<String> {
             "disk.img" => Some("This file cannot be previewed."),
             _ => None,
         };
+        if name == "picture.png" {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(
+                    crate::feedback::delay::SHOW_AFTER_MS,
+                ));
+        }
         let part = match name {
             "book.pdf" | "report.docx" | "benchy.stl" => "pv1-bar",
             _ => "pv1-card",

@@ -298,7 +298,11 @@ impl UnlockView {
         match action {
             Act::Close => return self.close(cx),
             Act::Submit => return self.submit(cx),
-            Act::Tab { back } => card.step_tab(back),
+            Act::Reveal => return self.hold_eye(true, cx),
+            Act::Tab { back } => {
+                card.step_tab(back);
+                self.hold_eye(false, cx);
+            }
             Act::Backspace => card.backspace(),
             Act::Type(text) => card.type_text(&text),
             Act::Ignore => {}
@@ -314,18 +318,18 @@ impl Render for UnlockView {
             .absolute()
             .size_full()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key));
+            .on_key_down(cx.listener(Self::key))
+            .on_key_up(cx.listener(|view, event: &gpui::KeyUpEvent, _, cx| {
+                if event.keystroke.key == "space" {
+                    view.hold_eye(false, cx);
+                }
+            }));
         let Some(state) = self.host.card.as_ref().filter(|c| c.opened) else {
             self.probes.clear();
             return root;
         };
-        self._activation.get_or_insert_with(|| {
-            cx.observe_window_activation(window, |view, window, cx| {
-                if !window.is_window_active() {
-                    view.hold_eye(false, cx);
-                }
-            })
-        });
+        self._activation
+            .get_or_insert_with(|| cx.observe_window_activation(window, Self::activation_changed));
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -371,6 +375,7 @@ impl Render for UnlockView {
                 Some(super::card::Mounted {
                     input,
                     probes: &self.probes,
+                    active: window.is_window_active(),
                 }),
             ))
     }

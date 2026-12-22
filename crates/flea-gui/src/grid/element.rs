@@ -2,6 +2,7 @@
 mod accessibility;
 mod clipboard;
 mod drop;
+pub use drop::DropKind;
 #[cfg(test)]
 mod ink_tests;
 mod paint;
@@ -105,14 +106,6 @@ pub trait Decor {
 pub struct Plain;
 impl Decor for Plain {}
 
-/// The drop a drag would make on a folder tile, DragOps.label's three words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DropKind {
-    Move,
-    Copy,
-    Link,
-}
-
 /// Per-frame facts other owners set: the query whose run the captions mark, the drop target and the row being renamed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overlay {
@@ -121,6 +114,7 @@ pub struct Overlay {
     pub renaming: Option<usize>,
     /// Rows named by path (the chooser's Recent) caption with their last segment only.
     pub leaf: bool,
+    pub focus_blocked: bool,
 }
 
 /// The roles a tile draws with, derived from the inherited text style until the theme tokens land, as the list does.

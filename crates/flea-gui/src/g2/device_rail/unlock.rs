@@ -58,6 +58,7 @@ pub enum Stage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Field,
+    Eye,
     Cancel,
     Unlock,
 }
@@ -148,8 +149,8 @@ impl Card {
     pub fn tab_stops(&self) -> Vec<Part> {
         match (self.phase, self.unlock_available()) {
             (Phase::Unlocking, _) => vec![Part::Cancel],
-            (_, true) => vec![Part::Field, Part::Cancel, Part::Unlock],
-            (_, false) => vec![Part::Field, Part::Cancel],
+            (_, true) => vec![Part::Field, Part::Eye, Part::Cancel, Part::Unlock],
+            (_, false) => vec![Part::Field, Part::Eye, Part::Cancel],
         }
     }
 
@@ -162,6 +163,7 @@ impl Card {
             Some(i) if back => (i + stops.len() - 1) % stops.len(),
             Some(i) => (i + 1) % stops.len(),
         };
+        self.field.revealed = false;
         self.focus = Some(stops[next]);
     }
 

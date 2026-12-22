@@ -233,3 +233,99 @@ fn network_password_home_and_end_use_utf16_boundaries(cx: &mut TestAppContext) {
     }
     assert_eq!(bubbled.get(), 0);
 }
+
+#[gpui::test]
+fn network_password_eye_holds_only_for_space_and_remasks_on_tab(cx: &mut TestAppContext) {
+    let (card, _, visual) = open(cx);
+    focus(visual, &card, Focus::Password);
+    visual.simulate_keystrokes("tab");
+    assert_eq!(visual.update(|_, cx| card.read(cx).model.focus), Focus::Eye);
+    let space = gpui::Keystroke::parse("space").unwrap();
+    let down = || gpui::KeyDownEvent {
+        keystroke: space.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    };
+    visual.simulate_event(down());
+    assert!(visual.update(|_, cx| card.read(cx).model.reveal));
+    visual.simulate_event(gpui::KeyUpEvent {
+        keystroke: space.clone(),
+    });
+    assert!(!visual.update(|_, cx| card.read(cx).model.reveal));
+    visual.simulate_event(down());
+    visual.simulate_keystrokes("tab");
+    assert!(!visual.update(|_, cx| card.read(cx).model.reveal));
+}
+
+#[gpui::test]
+fn network_enter_from_each_stop_obeys_the_opening_host_focus(cx: &mut TestAppContext) {
+    use super::dialog::Effect;
+    let (card, _, visual) = open(cx);
+    assert_eq!(
+        visual.update(|_, cx| card.read(cx).model.focus),
+        Focus::Host
+    );
+    let events = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let _subscription = visual.update(|_, cx| {
+        let events = events.clone();
+        cx.subscribe(&card, move |_, event: &super::view::NetworkEvent, _| {
+            events
+                .borrow_mut()
+                .push(matches!(event.0, Effect::Mount { .. }));
+        })
+    });
+    let stops = visual.update(|_, cx| card.read(cx).model.ring());
+    for stop in stops {
+        visual.update(|window, cx| {
+            card.update(cx, |view, cx| {
+                view.model = Default::default();
+                view.open(window, cx);
+                view.model.form.host = "nas.local".into();
+            });
+        });
+        focus(visual, &card, stop);
+        events.borrow_mut().clear();
+        visual.simulate_keystrokes("enter");
+        let sends = events.borrow().iter().any(|&sent| sent);
+        assert_eq!(
+            sends,
+            matches!(
+                stop,
+                Focus::Label
+                    | Focus::Host
+                    | Focus::Port
+                    | Focus::Path
+                    | Focus::Domain
+                    | Focus::User
+                    | Focus::Password
+                    | Focus::Connect
+            ),
+            "{stop:?}"
+        );
+        assert_eq!(
+            visual.update(|_, cx| card.read(cx).model.opened),
+            stop != Focus::Cancel
+        );
+    }
+}
+
+#[gpui::test]
+fn network_assistive_eye_remasks_at_the_deadline_and_on_second_activation(cx: &mut TestAppContext) {
+    let (card, _, visual) = open(cx);
+    let click = |visual: &mut VisualTestContext| {
+        card.update(visual, |view, cx| view.accessible_activate(Focus::Eye, cx));
+    };
+    let revealed =
+        |visual: &mut VisualTestContext| card.read_with(visual, |view, _| view.model.reveal);
+    click(visual);
+    assert!(revealed(visual));
+    click(visual);
+    assert!(!revealed(visual));
+    click(visual);
+    visual.run_until_parked();
+    visual
+        .executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    visual.run_until_parked();
+    assert!(!revealed(visual));
+}

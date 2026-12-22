@@ -1,5 +1,5 @@
 //! The ink check fails on each board-state breach, so a refactor cannot make it vacuous.
-use super::frame_gate::{assert_inks, theme, DISABLED_OPACITY};
+use super::frame_gate::{assert_inks, theme};
 use gpui::{Edges, Hsla, Quad, ScaledPixels};
 
 // A control sits under frame_gate.rs's card thresholds and a card above them.
@@ -51,7 +51,7 @@ fn vf_frames_inks_unlisted_surface_in_a_board_state_fails() {
 }
 
 #[test]
-#[should_panic(expected = "neither full nor disabled")]
+#[should_panic(expected = "frame opacity must be opaque")]
 fn vf_frames_inks_other_opacity_fails() {
     let theme = theme();
     let mut ink = theme.muted_frame;
@@ -60,13 +60,10 @@ fn vf_frames_inks_other_opacity_fails() {
 }
 
 #[test]
-#[should_panic(expected = "has no HIG role")]
+#[should_panic(expected = "frame opacity must be opaque")]
 fn vf_frames_inks_disabled_accent_fails() {
     let theme = theme();
-    let ink = Hsla {
-        a: DISABLED_OPACITY,
-        ..theme.accent_frame
-    };
+    let ink = theme.accent_frame.opacity(0.55);
     assert_inks("unlisted", &[frame(CONTROL, ink)], 1., theme, 8.);
 }
 
@@ -77,40 +74,76 @@ fn vf_frames_inks_card_in_foreground_fails() {
     assert_inks("unlisted", &[frame(CARD, theme.foreground)], 1., theme, 8.);
 }
 
-fn focused_primary(theme: crate::palette::Theme) -> [Quad; 2] {
+fn button_frames(primary: bool, destructive: bool, inset: Option<f32>) {
+    let theme = theme();
     let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
-    let mut ring = frame(CONTROL, colors.on_accent);
-    ring.corner_radii = gpui::Corners::all(ScaledPixels(5.));
-    ring.border_widths = Edges::all(ScaledPixels(2.));
-    ring.background = gpui::transparent_black().into();
-    let mut fill = ring;
-    fill.background = colors.focus.into();
-    fill.border_widths = Edges::all(ScaledPixels(0.));
-    [fill, ring]
+    let paint = crate::controls::button_paint(
+        colors,
+        flea::ui_logic_file_ops::card::ButtonState {
+            primary,
+            destructive,
+            focused: true,
+            ..Default::default()
+        },
+    );
+    let mut fill = frame(CONTROL, gpui::transparent_black());
+    fill.background = paint.ground.into();
+    fill.border_widths = Edges::default();
+    let bounds = fill.bounds;
+    let mut quads = vec![fill];
+    if let Some(inset) = inset {
+        let mut ring = frame(CONTROL, colors.focus);
+        ring.bounds = bounds.inset(ScaledPixels(inset));
+        quads.push(ring);
+    }
+    super::frame_gate::assert_button("filled", &quads, bounds, 1., 0., &paint);
 }
 
 #[test]
-#[should_panic(expected = "has no HIG role")]
-fn vf_frames_inks_button_ring_ink_requires_the_button_fill() {
-    let theme = theme();
-    let [_, ring] = focused_primary(theme);
-    assert_inks("unlisted", &[ring], 1., theme, 8.);
+fn vf_frames_inks_focused_fills_need_no_border() {
+    for (primary, destructive) in [(false, false), (true, false), (false, true)] {
+        button_frames(primary, destructive, None);
+    }
 }
 
 #[test]
-#[should_panic(expected = "must be 2 px on every side")]
-fn vf_frames_inks_button_ring_rejects_a_missing_edge() {
-    let theme = theme();
-    let [fill, mut ring] = focused_primary(theme);
-    ring.border_widths.left = ScaledPixels(0.);
-    assert_inks("unlisted", &[fill, ring], 1., theme, 8.);
+#[should_panic(expected = "button has a ring or colored focus border")]
+fn vf_frames_inks_primary_rejects_an_inner_ring() {
+    button_frames(true, false, Some(2.));
 }
 
 #[test]
-#[should_panic(expected = "must follow the button corner radius")]
-fn vf_frames_inks_button_ring_rejects_an_asymmetric_corner() {
-    let theme = theme();
-    let [fill, mut ring] = focused_primary(theme);
-    ring.corner_radii.top_left = ScaledPixels(0.);
-    assert_inks("unlisted", &[fill, ring], 1., theme, 8.);
+#[should_panic(expected = "button has a ring or colored focus border")]
+fn vf_frames_inks_primary_rejects_an_exterior_ring() {
+    button_frames(true, false, Some(-4.));
+}
+
+#[test]
+#[should_panic(expected = "button has a ring or colored focus border")]
+fn vf_frames_inks_destructive_rejects_an_inner_ring() {
+    button_frames(false, true, Some(2.));
+}
+
+#[test]
+#[should_panic(expected = "button has a ring or colored focus border")]
+fn vf_frames_inks_destructive_rejects_an_exterior_ring() {
+    button_frames(false, true, Some(-4.));
+}
+
+#[test]
+#[should_panic(expected = "button has a ring or colored focus border")]
+fn vf_frames_inks_secondary_rejects_a_flush_focus_border() {
+    button_frames(false, false, Some(0.));
+}
+
+#[test]
+#[should_panic(expected = "button has a ring or colored focus border")]
+fn vf_frames_inks_secondary_rejects_an_inner_ring() {
+    button_frames(false, false, Some(2.));
+}
+
+#[test]
+#[should_panic(expected = "button has a ring or colored focus border")]
+fn vf_frames_inks_secondary_rejects_an_exterior_ring() {
+    button_frames(false, false, Some(-4.));
 }

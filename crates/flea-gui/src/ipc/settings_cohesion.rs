@@ -53,11 +53,21 @@ fn row(row: &Row, view: &SettingsView) -> Option<Json> {
     let source = crate::visual::object([
         ("name", Json::Str(String::new())),
         ("rect", Json::Str(probe.rect(&id))),
-        ("centre", Json::Str(probe.centre(&id, "pane"))),
+        (
+            "centre",
+            Json::Str(probe.centre(&id, &format!("{id}:mask"))),
+        ),
         ("visible", Json::Bool(true)),
         ("enabled", Json::Bool(enabled)),
         ("hovered", Json::Bool(hovered)),
-        ("pressed", Json::Bool(pressed)),
+        (
+            "pressed",
+            Json::Bool(pressed && probe.row_has_pointer_room(&row.id)),
+        ),
+        (
+            "pressLive",
+            Json::Bool(enabled && probe.row_has_pointer_room(&row.id)),
+        ),
         ("value", Json::Str(format!("{:?}", row.kind))),
     ]);
     crate::ipc::cohesion_controls::control(&source, "SettingsPanel", "SettingsRow")
@@ -72,13 +82,27 @@ pub(super) fn controls(view: &SettingsView) -> Option<Json> {
         .iter()
         .filter_map(|r| row(r, view))
         .collect();
+    let ruler_stops = view
+        .panel
+        .rows
+        .iter()
+        .filter(|row| row.kind == Kind::Ruler)
+        .flat_map(|row| &row.stops)
+        .filter_map(|stop| {
+            let key = format!("ruler-label:{stop}");
+            view.probe.bounds(&key)?;
+            Some((stop.to_string(), Json::Str(view.probe.rect(&key))))
+        })
+        .collect();
     Some(Json::Obj(vec![
+        ("rulerStops".into(), Json::Obj(ruler_stops)),
         ("captureReader".into(), Json::Str("gpui-paint-v1".into())),
         (
             "focus".into(),
             entry("QQuickItem", ground, true, false, true, "item"),
         ),
         ("controls".into(), Json::Arr(controls)),
+        ("paneClip".into(), Json::Str(view.probe.rect("pane-clip"))),
     ]))
 }
 

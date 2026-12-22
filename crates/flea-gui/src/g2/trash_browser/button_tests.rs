@@ -94,11 +94,15 @@ fn empty_trash_button_has_every_state() {
     let (window, calls) = opened(&mut cx, &[row("old-draft.txt", None)]);
     let ink = ink();
     window
+        .update(&mut cx, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    window
         .update(&mut cx, |pane, window, cx| {
             let rest = pane.button_look(window, cx);
             assert_eq!(
-                (rest.frame, rest.wash, rest.label, rest.opacity),
-                (ink.muted_frame, None, ink.foreground, 1.),
+                (rest.frame, rest.wash, rest.label, rest.enabled),
+                (ink.muted_frame, None, ink.foreground, true),
                 "trash: rest"
             );
             pane.button = Button {
@@ -178,8 +182,8 @@ fn empty_trash_button_has_every_state() {
             pane.card_answered(Some(4), cx);
             let busy = pane.button_look(window, cx);
             assert_eq!(
-                (busy.opacity, busy.label, busy.frame),
-                (0.55, ink.foreground, ink.muted_frame),
+                (busy.enabled, busy.label, busy.frame),
+                (false, ink.controls.disabled_ink, ink.muted_frame),
                 "trash-emptying: dimmed in place, label foreground"
             );
             assert_eq!(
@@ -217,9 +221,8 @@ fn empty_trash_button_has_every_state() {
     answer(&mut cx, window, &calls, "list", &listed(&[]));
     window
         .update(&mut cx, |pane, window, cx| {
-            assert_eq!(
-                pane.button_look(window, cx).opacity,
-                0.55,
+            assert!(
+                !pane.button_look(window, cx).enabled,
                 "an empty Trash keeps Empty Trash dimmed in place"
             );
             assert!(!pane.empty_available());

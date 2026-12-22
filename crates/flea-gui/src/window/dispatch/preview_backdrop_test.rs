@@ -191,10 +191,7 @@ fn quick_look_backdrop_refusal_leaves_the_next_picture_in_auto(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn quick_look_backdrop_keeps_its_matte_during_normal_and_interrupted_closes(
-    cx: &mut TestAppContext,
-) {
-    use flea::ui_logic_status_feedback::{CLOSE_MS, OPEN_MS};
+fn quick_look_backdrop_clears_on_close_and_stays_clear_on_reopen(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
     cx.executor().allow_parking();
     let root = root();
@@ -208,7 +205,6 @@ fn quick_look_backdrop_keeps_its_matte_during_normal_and_interrupted_closes(
         open_picture(&shell, cx, &mut requests, 0, 120, 120);
         let view = look(&shell, cx);
         raster_other_than(cx, &view, None);
-        cx.executor().advance_clock(Duration::from_millis(OPEN_MS));
         draw(cx);
         for _ in 0..3 {
             backdrop_key(cx);
@@ -217,25 +213,17 @@ fn quick_look_backdrop_keeps_its_matte_during_normal_and_interrupted_closes(
 
         cx.simulate_keystrokes("escape");
         draw(cx);
-        cx.executor()
-            .advance_clock(Duration::from_millis(CLOSE_MS / 2));
-        draw(cx);
-        view.read_with(cx, |look, _| {
-            assert!(look.closing.is_some());
-            assert_eq!(look.backdrop_mode(), BackdropMode::Dark);
-            let opacity = look.motion.drawn().opacity;
-            assert!(opacity > 0. && opacity < 1.);
-        });
-        assert!(cx.debug_bounds("pv1-backdrop").is_some());
+        assert!(cx.debug_bounds("pv1-backdrop").is_none());
         assert!(cx.debug_bounds("pv1-backdrop-pill").is_none());
-
+        view.read_with(cx, |look, _| {
+            assert!(!look.motion.drawn().visible);
+            assert_eq!(look.backdrop_mode(), BackdropMode::Auto);
+        });
         if interrupt {
             open_picture(&shell, cx, &mut requests, 0, 120, 120);
         }
-        cx.executor().advance_clock(Duration::from_millis(CLOSE_MS));
         draw(cx);
         view.read_with(cx, |look, _| {
-            assert!(look.closing.is_none());
             assert_eq!(look.backdrop_mode(), BackdropMode::Auto);
             assert_eq!(look.subject().is_some(), interrupt);
         });

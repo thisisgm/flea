@@ -44,7 +44,10 @@ impl SheetView {
         let row_height = self.result_height();
         let pad = if keyboard { ROW_PAD } else { PAD };
         let hover_on = crate::list::hover_wash::HoverWash::on(cx);
-        let edge = if self.results_focus.is_focused(window) {
+        let window_active = window.is_window_active();
+        let search_focused = self.searching() && self.focus.is_focused(window);
+        let show_keyboard_edge = window_active && !self.editing() && !search_focused;
+        let edge = if self.results_focus.is_focused(window) && window_active {
             ink.controls.focus
         } else {
             ink.controls.rail_quiet
@@ -100,12 +103,12 @@ impl SheetView {
             };
             let place = row.where_.resolve(catalog);
             let reason = row.reason.resolve(catalog);
-            let dim = |piece: Div| {
-                if row.disabled {
-                    piece.opacity(0.55)
-                } else {
-                    piece
-                }
+            let disabled = ink.controls.disabled_ink;
+            let leaf = |color| if row.disabled { disabled } else { color };
+            let ink = &Ink {
+                foreground: leaf(ink.foreground),
+                muted: leaf(ink.muted),
+                ..*ink
             };
             let mut wording = div()
                 .flex_1()
@@ -125,8 +128,10 @@ impl SheetView {
                     format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
                 )));
             }
-            let keys = dim(self.keys(&row.action, keys, key_run, lifted, ink));
-            let wording = dim(wording).debug_selector(move || format!("sheet-wording-{index}"));
+            let keys = self.keys(&row.action, keys, key_run, lifted, ink);
+            let wording = wording
+                .text_color(ink.foreground)
+                .debug_selector(move || format!("sheet-wording-{index}"));
             let line = div()
                 .id(("sheet-result", index))
                 .debug_selector({
@@ -143,19 +148,8 @@ impl SheetView {
                 .whitespace_nowrap()
                 .text_color(ink.foreground);
             let line = if keyboard {
-                line.when(lifted || over, |line| line.bg(ink.surface))
-                    .when(lifted, |line| {
-                        line.relative().child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top_0()
-                                .bottom_0()
-                                .w(px(3.))
-                                .bg(ink.accent)
-                                .debug_selector(|| "sheet-selection".into()),
-                        )
-                    })
+                crate::controls::focus_row(line, ink.controls, 0., lifted && show_keyboard_edge)
+                    .when(lifted || over, |line| line.bg(ink.surface))
             } else {
                 let line =
                     crate::controls::focus_row_edge(line, ink.controls, 0., lifted.then_some(edge));
@@ -183,7 +177,7 @@ impl SheetView {
             } else {
                 [keys, wording]
             })
-            .children(self.edit_buttons(index, &row.action, ink, cx))
+            .children(self.edit_buttons(index, &row.action, ink, cx, lifted))
             .when(row.disabled && !reason.is_empty(), |line| {
                 line.child(
                     div()

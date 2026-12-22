@@ -1,8 +1,8 @@
 // What Enter, Space, h and l do to a Settings row, from ui/SettingsPanel.qml activate and stepRowValue with ui/ViewState.qml's writers.
-use super::{combined, menus};
 use super::pages::{at, columns, hidden, is_true};
 use super::rows::{focusable, Kind, Row};
 use super::textsize::{following, parse, pin, stepped, to_json, Stored};
+use super::{combined, menus};
 use crate::jsondoc::Json;
 use crate::keys::PRESETS;
 
@@ -95,9 +95,7 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
     }
     match row.id.as_str() {
         "columns" => return Edit::Open("columns"),
-        "backView" => return Edit::Open("view"),
         "openLanguage" => return Edit::Open("language"),
-        "backAbout" => return Edit::Open("about"),
         "startFolder" | "keyboardSheet" | "updateFlea" | "makeDefault" | "language"
         | "openIconsFolder" => return Edit::Host(row.id.clone()),
         _ => {}
@@ -192,7 +190,11 @@ pub fn pick(row: &Row, data: &Json, base: u32, stop: usize) -> Edit {
         });
     }
     if let Some(value) = row.values.get(stop) {
-        return choice_patch(&row.id, value);
+        return if super::combined::keeps_dormant_hidden_last(&row.id, value, data) {
+            Edit::None
+        } else {
+            choice_patch(&row.id, value)
+        };
     }
     match row.stops.get(stop) {
         Some(size) if row.kind == Kind::Ruler => Edit::Patch(text_size(Stored::Stop(*size))),

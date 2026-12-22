@@ -4,6 +4,7 @@ mod airdrop;
 mod card;
 mod dropdown;
 mod flux;
+mod form_input;
 pub mod glyphs;
 mod input;
 pub(crate) mod load;
@@ -30,7 +31,7 @@ mod dropdown_tests;
 #[cfg(test)]
 mod fact_tests;
 #[cfg(test)]
-mod field_edit_tests;
+pub(super) mod field_edit_tests;
 #[cfg(test)]
 mod gate_tests;
 #[cfg(test)]

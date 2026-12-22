@@ -27,9 +27,6 @@ pub(crate) enum Look {
     Swatches,
 }
 
-/// Up to this many labelled options keep the one-line segment.
-pub(crate) const INLINE_CHIPS: usize = 4;
-
 pub(crate) fn look(values: usize, swatches: &[Option<u32>]) -> Look {
     let swatches = &swatches[..values.min(swatches.len())];
     let colors = swatches.iter().flatten().count();
@@ -41,7 +38,7 @@ pub(crate) fn look(values: usize, swatches: &[Option<u32>]) -> Look {
             .all(|(index, swatch)| swatch.is_none() || !swatches[..index].contains(swatch))
     {
         Look::Swatches
-    } else if values > INLINE_CHIPS {
+    } else if values > crate::controls::INLINE_MAX {
         Look::Menu
     } else {
         Look::Inline
@@ -109,7 +106,7 @@ impl PluginsPane {
     /// True when a click or Enter on this row opens its menu.
     pub(crate) fn opens_menu(&self, index: usize) -> bool {
         matches!(self.page.rows().get(index), Some(Row::Choice { values, swatches, available: true, .. })
-            if look(values.len(), swatches) == Look::Menu)
+            if self.choice_look(index, values.len(), swatches) == Look::Menu)
     }
 
     /// Opens the row's menu with its saved option checked and under the keyboard cursor.

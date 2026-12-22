@@ -31,6 +31,10 @@ pub(crate) struct Drawn {
     pub catalog: Option<Arc<I18n>>,
     #[cfg(test)]
     pub marked: Option<gpui::Bounds<gpui::Pixels>>,
+    #[cfg(test)]
+    pub selection: Option<gpui::Bounds<gpui::Pixels>>,
+    #[cfg(test)]
+    pub caret: Option<gpui::Bounds<gpui::Pixels>>,
 }
 
 #[derive(PartialEq)]
@@ -44,6 +48,13 @@ pub(crate) trait Host: Sized + 'static {
     fn editor(&self) -> &Editor;
     fn editor_mut(&mut self) -> &mut Editor;
     fn draft(&self) -> Option<&str>;
+    fn field_owns_input(&self) -> bool {
+        true
+    }
+    fn focus_field(&mut self) {}
+    fn field_shows_focus(&self, _: &Window) -> bool {
+        true
+    }
     fn input_focus(&self, _: &Window) -> &FocusHandle;
     fn input_catalog(&self) -> &Arc<I18n>;
     fn edited(&mut self, cx: &mut Context<Self>);
@@ -90,6 +101,7 @@ pub(crate) trait Host: Sized + 'static {
 
     fn live_input(&self, window: &Window) -> bool {
         !self.editor().retired
+            && self.field_owns_input()
             && self.draft().is_some()
             && self.input_focus(window).is_focused(window)
     }

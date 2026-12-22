@@ -10,7 +10,8 @@ impl Compress {
                      placeholder: &str,
                      focused: bool,
                      error: bool,
-                     revealed: bool| Field {
+                     revealed: bool,
+                     eye_focused: bool| Field {
             input: None,
             label: Some(label.into()),
             value: value.into(),
@@ -19,6 +20,8 @@ impl Compress {
             held: 0,
             revealed,
             eye: true,
+            eye_label: i18n.tr("card.show_password"),
+            eye_focused,
             error,
             focused,
         };
@@ -44,6 +47,8 @@ impl Compress {
                 held: 0,
                 revealed: false,
                 eye: false,
+                eye_label: String::new(),
+                eye_focused: false,
                 error: false,
                 focused: self.focus == Stop::Name,
             }),
@@ -54,6 +59,7 @@ impl Compress {
                 self.focus == Stop::Password,
                 password_error,
                 self.held_password,
+                self.focus == Stop::PasswordEye,
             )),
             Block::Field(field(
                 &i18n.tr("archive.confirm"),
@@ -62,6 +68,7 @@ impl Compress {
                 self.focus == Stop::Confirm,
                 confirm_error,
                 self.held_confirm,
+                self.focus == Stop::ConfirmEye,
             )),
         ];
         if !error.is_empty() {
@@ -96,8 +103,8 @@ impl Compress {
                     label: i18n.tr("archive.compress.action"),
                     primary: true,
                     focused: self.focus == Stop::Compress,
-                    enabled: true,
-                    available: true,
+                    enabled: self.can_compress(),
+                    available: self.can_compress(),
                 },
             ],
         }

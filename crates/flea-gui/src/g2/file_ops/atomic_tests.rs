@@ -8,7 +8,7 @@ use gpui::{AppContext, TestAppContext, VisualTestContext, WindowHandle};
 use std::time::Duration;
 
 pub(super) fn open_with(cx: &mut TestAppContext, backend: Backend) -> WindowHandle<Root> {
-    cx.add_window(|window, cx| {
+    let handle = cx.add_window(|window, cx| {
         let shell = cx.new(|cx| {
             let mut shell = shell_with(backend, cx);
             // These tests read every operation command in order, so the rows ask no thumbnails between them.
@@ -35,7 +35,12 @@ pub(super) fn open_with(cx: &mut TestAppContext, backend: Backend) -> WindowHand
         let focus = shell.read(cx).focus.clone();
         window.focus(&focus, cx);
         Root { shell }
-    })
+    });
+    handle
+        .update(cx, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    handle
 }
 
 pub(super) fn line(cx: &mut TestAppContext, handle: WindowHandle<Root>, line: &str) {

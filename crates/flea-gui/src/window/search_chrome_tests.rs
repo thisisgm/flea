@@ -208,6 +208,8 @@ fn shell_search_strip_has_one_field_above_glass_in_every_view() {
         let mut test = crate::list::bench::real_cx();
         let (backend, _requests) = Backend::test_lines();
         let (shell, cx) = open(backend, &mut test);
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
         let theme = cx.update(|window, cx| {
             shell.update(cx, |shell, cx| {
                 if view == View::Dual {

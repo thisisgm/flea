@@ -233,7 +233,7 @@ fn sol_extract_pw_card_cancel_and_wrong_password_leave_no_terminal_job() {
     assert_no_extract_job(&mut cx, handle);
     assert!(call(&mut cx, handle, "archiveCardsState").contains(r#""extractOpened":true"#));
     // Use the actual Cancel button's keyboard action, not Escape or direct model cleanup.
-    keys(&mut cx, handle, "tab enter");
+    keys(&mut cx, handle, "tab tab enter");
     assert!(!call(&mut cx, handle, "archiveCardsState").contains(r#""extractOpened":true"#));
     assert_no_extract_job(&mut cx, handle);
     assert!(
