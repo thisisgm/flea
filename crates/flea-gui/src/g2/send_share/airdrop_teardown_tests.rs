@@ -161,7 +161,8 @@ fn plugin_settings_off_cancels_a_standalone_probe_retry(cx: &mut TestAppContext)
     until(cx, || count(&log, "status --receiver-only") == 3);
     fs::remove_file(root.join("probe-replied")).unwrap();
     fs::remove_file(root.join("hold-retry")).unwrap();
-    until(cx, || root.join("probe-replied").exists());
+    // Both the cancelled retry probe and the off probe were blocked on hold-retry; wait for both to finish touching root.
+    until(cx, || count(&root.join("probe-replied"), "replied") == 2);
     wait_for(cx, window, |air| air.edit.is_none() && !air.transitioning());
     window
         .update(cx, |shell, _, _| {
