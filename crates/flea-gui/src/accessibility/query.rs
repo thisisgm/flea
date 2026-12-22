@@ -99,8 +99,13 @@ impl Shell {
             ));
         }
         let pane = self.panes[self.focus_side].as_ref()?;
-        if let Some(input) = &pane.search.input {
-            return query(input, self, locale.tr("keys.action.search"), window, cx);
+        if let Some(field) = pane
+            .search
+            .input
+            .as_ref()
+            .and_then(|input| query(input, self, locale.tr("keys.action.search"), window, cx))
+        {
+            return Some(field);
         }
         let strip = pane.filter.strip.borrow();
         query(

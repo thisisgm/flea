@@ -24,3 +24,21 @@ fn accessibility_tracks_the_inline_name_path_and_queries(cx: &mut TestAppContext
         close(&shell, cx);
     }
 }
+
+#[gpui::test]
+fn accessibility_reaches_the_filter_after_closing_search(cx: &mut TestAppContext) {
+    let (shell, cx, _lines) = ready_root(cx, "default");
+    cx.simulate_accessibility_activation();
+    cx.simulate_keystrokes("ctrl-f");
+    draw(cx);
+    focused_entry(cx, Some(""));
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    cx.simulate_keystrokes("/");
+    draw(cx);
+    focused_entry(cx, Some(""));
+    cx.simulate_input("draft");
+    draw(cx);
+    focused_entry(cx, Some("draft"));
+    close(&shell, cx);
+}
