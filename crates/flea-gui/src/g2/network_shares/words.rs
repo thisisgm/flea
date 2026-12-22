@@ -1,8 +1,10 @@
 //! Translated labels cached when the language changes, outside paint.
+use crate::g2::status_feedback::caption::{heading_for, tracking_for};
 use flea::i18n::I18n;
 use flea::ui_logic_network_shares::form::PROTOCOLS;
 
 pub struct Words {
+    pub show_password: String,
     pub tracking: f32,
     pub title: String,
     pub retry_title: String,
@@ -29,19 +31,10 @@ pub struct Words {
 impl Words {
     pub fn new(catalog: &I18n) -> Self {
         let tr = |key| catalog.tr(key);
-        let heading =
-            |key| flea::ui_logic_network_shares::heading::heading(&tr(key), catalog.language()).0;
+        let heading = |key| heading_for(&tr(key), catalog.language());
         Self {
-            tracking: if flea::ui_logic_network_shares::heading::heading(
-                &tr("network.host"),
-                catalog.language(),
-            )
-            .1
-            {
-                1.2
-            } else {
-                0.
-            },
+            show_password: catalog.tr("card.show_password"),
+            tracking: tracking_for(catalog.language()),
             title: tr("network.title"),
             retry_title: tr("network.retry_title"),
             failed_title: tr("network.failed_title"),

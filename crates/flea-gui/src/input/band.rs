@@ -117,15 +117,13 @@ impl super::PaneInput {
         }
         self.moved_at = Some(now);
     }
-    /// True while an edge scroll or the scrollbar fade needs the next presented frame.
-    pub fn animating(&self, now: Instant, reduced: bool) -> bool {
+    /// True while an edge scroll or wheel glide needs the next presented frame.
+    pub fn animating(&self, _: Instant, _: bool) -> bool {
         let edge = self
             .band
             .as_ref()
             .is_some_and(|band| band.active && band.direction != 0.);
-        // The hold deadline starts the fade while its first opacity is still one.
-        let fading = !reduced && !self.shown(now) && self.opacity(now, reduced) > 0.;
-        edge || fading || self.moving()
+        edge || self.moving()
     }
 }
 
@@ -195,7 +193,7 @@ impl Shell {
         }
     }
 
-    /// One deadline wake for the bar's hold and fade end; presented frames drive the motion between.
+    /// One wake hides the scrollbar at the end of its hold.
     pub(crate) fn arm_input_tick(
         &mut self,
         side: usize,
@@ -212,17 +210,9 @@ impl Shell {
         if host.input.timer.is_some() {
             return;
         }
-        let end: u64 = if cx.reduce_motion() { 1000 } else { 1300 };
-        let elapsed = cx
-            .background_executor()
-            .now()
-            .saturating_duration_since(at)
-            .as_millis() as u64;
-        let delay = Duration::from_millis(if elapsed < 1000 {
-            1000 - elapsed
-        } else {
-            end.saturating_sub(elapsed).max(1)
-        });
+        let hold = Duration::from_millis(flea::ui_logic_preview_core::scroll::HOLD_MS);
+        let elapsed = cx.background_executor().now().saturating_duration_since(at);
+        let delay = hold.saturating_sub(elapsed);
         host.input.timer = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = cx.update(|window, cx| {
@@ -231,10 +221,8 @@ impl Shell {
                         return;
                     };
                     host.input.timer = None;
-                    let end = if cx.reduce_motion() { 1000 } else { 1300 };
                     if host.input.moved_at.is_some_and(|at| {
-                        cx.background_executor().now().saturating_duration_since(at)
-                            >= Duration::from_millis(end)
+                        cx.background_executor().now().saturating_duration_since(at) >= hold
                     }) {
                         host.input.moved_at = None;
                     }

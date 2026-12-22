@@ -49,6 +49,7 @@ pub(super) fn mounted(
         panel.show_section("plugins");
         let mut view = SettingsView::new(panel, cx);
         view.plugins = Some(plugin);
+        window.activate_window();
         window.focus(&view.focus, cx);
         view
     });

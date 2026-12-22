@@ -88,7 +88,7 @@ impl QuickLook {
         match &self.subject.as_ref()?.body {
             Body::Text { lines, .. } => Some(View {
                 bounds: rect(
-                    s.bar + s.of(look::PAD),
+                    look::bar_height(s) + s.of(look::PAD),
                     s.of(look::PAD),
                     s.of(look::TEXT_VIEW_BOTTOM),
                 ),
@@ -98,7 +98,7 @@ impl QuickLook {
             }),
             Body::Diff { rows, .. } => {
                 let mut view = View {
-                    bounds: rect(s.bar - 1., 0., 0.),
+                    bounds: rect(look::bar_height(s) - 1., 0., 0.),
                     content_w: 0.,
                     content_h: 2. * f64::from(s.of(look::DIFF_MARGIN))
                         + rows.len() as f64 * f64::from(s.of(look::DIFF_LINE)),
@@ -161,7 +161,7 @@ fn quick_look_controls_and_content_meet_at_the_bar_divider(cx: &mut gpui::TestAp
         };
         view.update(cx, |view, cx| view.open(subject, true, cx));
         for (base, height, slot, icon, line) in [
-            (10, 21., 17., 11., 14.),
+            (10, 25., 24., 11., 14.),
             (14, 30., 24., 16., 20.),
             (20, 43., 34., 23., 29.),
         ] {

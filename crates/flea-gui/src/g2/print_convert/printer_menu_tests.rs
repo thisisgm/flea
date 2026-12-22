@@ -303,3 +303,53 @@ fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
     });
     assert_eq!(after, Some(before + 1), "one notch down steps one row down");
 }
+
+#[gpui::test]
+fn changing_printers_restores_printer_focus_after_reply(cx: &mut gpui::TestAppContext) {
+    let (view, vcx) = cx.add_window_view(|window, cx| {
+        let p =
+            crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
+        OutputView::new(
+            Arc::new(crate::test_catalogs::english()),
+            crate::g2::file_ops::palette::CardPalette::from_list(&p, 8.),
+            cx,
+        )
+    });
+    let ticket = view.update_in(vcx, |view, window, cx| {
+        view.open(Action::Print, selected(Kind::Pdf, &["a.pdf"]), window, cx);
+        let Some(Card::Print(p)) = &mut view.model.card else {
+            panic!()
+        };
+        (p.queried, p.pending, p.printer) = (true, None, "Printer0".into());
+        p.printer_name = p.printer.clone();
+        p.destinations = (0..2)
+            .map(|i| Destination {
+                name: format!("Printer{i}"),
+                default: i == 0,
+            })
+            .collect();
+        view.model.opening_focus = false;
+        view.model.focus = Some(Focus::Printer);
+        view.model.query_printer(Some(1));
+        view.model.reconcile_focus();
+        assert_eq!(view.model.focus, Some(Focus::Cancel));
+        let Some(Card::Print(p)) = &view.model.card else {
+            panic!()
+        };
+        p.pending.expect("printer switch query is pending").request
+    });
+    let reply = flea::jsondoc::parse(&format!(
+        r#"{{"t":"printers","id":{ticket},"ok":true,"printer":"Printer1","printerName":"Printer1","destinations":[{{"name":"Printer0","default":true}},{{"name":"Printer1","default":false}}],"duplex":false,"twoSided":false,"color":false,"grayscale":false,"setupArgv":[]}}"#
+    ))
+    .unwrap();
+    view.update_in(vcx, |view, _window, _cx| {
+        assert!(view
+            .model
+            .printer_reply(&reply, &crate::test_catalogs::english()));
+        assert_eq!(
+            view.model.focus,
+            Some(Focus::Printer),
+            "printer reply restores keyboard focus to the printer control"
+        );
+    });
+}

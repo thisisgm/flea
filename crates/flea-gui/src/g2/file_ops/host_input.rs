@@ -2,6 +2,16 @@
 use super::*;
 
 impl Overlay {
+    pub(super) fn observe_activation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.activation.get_or_insert_with(|| {
+            cx.observe_window_activation(window, |overlay, _, cx| {
+                if overlay.model.open() {
+                    cx.notify();
+                }
+            })
+        });
+    }
+
     pub fn dispatch_key(
         &mut self,
         event: &KeyDownEvent,

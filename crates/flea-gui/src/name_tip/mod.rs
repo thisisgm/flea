@@ -64,7 +64,10 @@ fn line_height(face: &crate::list::Typeface, row_height: f32) -> Pixels {
 }
 
 fn plate_radius(rounding: f32) -> Pixels {
-    gpui::px(rounding / 2.)
+    gpui::px(crate::controls::control_radius(
+        rounding,
+        crate::controls::Radius::Keycap,
+    ))
 }
 
 struct Shaped {

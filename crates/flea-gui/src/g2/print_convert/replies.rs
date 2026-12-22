@@ -1,6 +1,6 @@
 //! Request and operation attribution, receipts and partial publication cleanup.
 use super::{
-    model::{Action, Card, Focus, Model, Run},
+    model::{Action, Card, Model, Run},
     seam::Effect,
     wire::{self, boolean, number, text},
 };
@@ -321,12 +321,13 @@ impl Model {
     fn fail(&mut self, catalog: &I18n, reason: &str) {
         self.busy = false;
         self.run = None;
-        self.set_error(catalog, "dialogs.output.error.operation", &[reason]);
-        self.focus = Some(if self.card.is_some() {
-            Focus::Formats
+        if matches!(&self.card, Some(Card::Combine(c)) if c.collision) {
+            self.remember_error(catalog, "dialogs.output.error.operation", &[reason]);
         } else {
-            Focus::Cancel
-        });
+            self.set_error(catalog, "dialogs.output.error.operation", &[reason]);
+        }
+        self.focus = None;
+        self.reconcile_focus();
         self.effects.push(Effect::ClearProgress);
     }
 }

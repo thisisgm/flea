@@ -210,7 +210,7 @@ fn visibility(cx: &mut TestAppContext, handle: WindowHandle<Shell>, slot: Slot) 
 }
 
 #[test]
-fn pb_scroll_column_lane_is_empty_until_hover_or_motion_and_fades() {
+fn pb_scroll_column_lane_is_empty_until_hover_or_motion_and_snaps_hidden() {
     let mut cx = host::context();
     let (handle, _requests) = mounted(&mut cx);
     let slot = Slot::Active;
@@ -240,10 +240,7 @@ fn pb_scroll_column_lane_is_empty_until_hover_or_motion_and_fades() {
     host::frame(&mut cx, handle);
     assert!(scrolls(&mut cx, handle)[slot.index()] > 0.);
     assert_eq!(visibility(&mut cx, handle, slot), (true, 1.));
-    cx.executor().advance_clock(Duration::from_millis(1150));
-    host::frame(&mut cx, handle);
-    assert_eq!(visibility(&mut cx, handle, slot), (false, 0.5));
-    cx.executor().advance_clock(Duration::from_millis(150));
+    cx.executor().advance_clock(Duration::from_millis(1000));
     host::frame(&mut cx, handle);
     assert_eq!(visibility(&mut cx, handle, slot), (false, 0.));
 }

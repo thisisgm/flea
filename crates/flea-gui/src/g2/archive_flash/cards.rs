@@ -11,7 +11,7 @@ pub const ABOVE_BUTTONS: f32 = 10.;
 pub const TITLE: f32 = 16.;
 pub const CAPTION: f32 = 12.;
 pub const BUTTON_HEIGHT: f32 = 30.;
-pub const BUTTON_PAD: f32 = 9.;
+pub const FIELD_PAD: f32 = 9.;
 pub const ROW_GAP: f32 = 9.;
 /// The Format chips' height, body text and gap, the network card's protocols.
 /// The password eye beside the bullets.
@@ -66,6 +66,8 @@ pub struct Field {
     pub held: usize,
     pub revealed: bool,
     pub eye: bool,
+    pub eye_label: String,
+    pub eye_focused: bool,
     pub error: bool,
     pub focused: bool,
 }
@@ -263,6 +265,7 @@ pub(super) struct Draw<'a> {
     pub(super) t: Tokens,
     pub(super) s: f32,
     pub(super) typeface: &'a Typeface,
+    pub(super) hover: bool,
     /// The live compositor corner value in board units, square at Omarchy's default 0.
     pub(super) r: f32,
     /// The open card's pointer, absent where nothing answers a click.

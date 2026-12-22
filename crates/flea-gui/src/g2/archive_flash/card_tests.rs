@@ -53,7 +53,7 @@ fn compress_opens_with_the_boards_order_and_password_focused() {
             ("Confirm".into(), String::new(), false, false),
         ]
     );
-    assert_eq!(buttons(&drawn), "Cancel|Compress*");
+    assert_eq!(buttons(&drawn), "Cancel|Compress*~!");
 }
 
 #[test]
@@ -61,6 +61,7 @@ fn compress_submit_reaches_the_wire_and_clears_the_pair() {
     let i18n = english();
     let mut card = compress();
     typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
     let effects = card.press(&i18n, CompressStop::Compress);
@@ -112,6 +113,7 @@ fn compress_zip_submit_sends_header_encryption_off() {
     card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
     let effects = card.press(&i18n, CompressStop::Compress);
     let lines = sent(&effects);
@@ -131,6 +133,7 @@ fn compress_empty_and_mismatched_pairs_ask_in_sentences() {
     );
     typed(&mut card, &i18n, "s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "other");
     let effects = card.press(&i18n, CompressStop::Compress);
     assert!(sent(&effects).is_empty());
@@ -147,7 +150,9 @@ fn compress_empty_name_drops_the_sentence_and_focuses_name() {
     let mut card = compress();
     typed(&mut card, &i18n, "s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Backtab);
     card.key(&i18n, Key::Backtab);
     card.key(&i18n, Key::Backtab);
     for _ in 0.."notes.7z".len() {
@@ -234,7 +239,9 @@ fn compress_enter_on_focused_cancel_closes_without_sending() {
     let mut card = compress();
     typed(&mut card, &i18n, "s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     let effects = card.key(&i18n, Key::Enter);
@@ -253,7 +260,9 @@ fn compress_space_on_focused_cancel_closes_without_sending() {
     let mut card = compress();
     typed(&mut card, &i18n, "s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     let effects = card.key(&i18n, Key::Space);
@@ -271,7 +280,9 @@ fn compress_space_on_focused_compress_commits() {
     let mut card = compress();
     typed(&mut card, &i18n, "s3cret");
     card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);

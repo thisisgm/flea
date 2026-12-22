@@ -14,7 +14,6 @@ use std::{cell::RefCell, rc::Rc};
 // A flyout parent retains a quieter fill while the cursor moves inside its menu.
 const WASH: f32 = 0.04;
 const RULE: f32 = 0.4;
-const DIM: f32 = 0.55;
 const TAG: f32 = 14.;
 const CHECK: f32 = 16.;
 
@@ -41,7 +40,6 @@ pub struct MenuElement {
     menu: Rc<RefCell<Menu>>,
     // The compositor's corner radius, which the window module reads from Hyprland.
     radius: Pixels,
-    faded: bool,
     owner: Option<frames::ClickOwner>,
 }
 
@@ -50,15 +48,6 @@ impl MenuElement {
         Self {
             menu,
             radius,
-            faded: false,
-            owner: None,
-        }
-    }
-    pub fn fading(menu: Rc<RefCell<Menu>>, radius: Pixels) -> Self {
-        Self {
-            menu,
-            radius,
-            faded: true,
             owner: None,
         }
     }
@@ -212,14 +201,14 @@ fn paint_row(
             size(width - inset * 2., px(metrics.row as f32)),
         );
         window.paint_quad(fill(row, wash));
-        if wash == ink.cursor_wash() {
+        if wash == ink.cursor_wash() && window.is_window_active() {
             crate::controls::paint_edge(row, ink.accent, window);
         }
     }
-    let dim = if line.disabled { DIM } else { 1. };
+    let leaf = |color| if line.disabled { ink.disabled } else { color };
     let frame = px(1. - line.frame_inset());
     let (left, right) = (left - frame, right + frame);
-    let (label_ink, mark_ink) = ink.row_inks(line, wash.is_some(), dim);
+    let (label_ink, mark_ink) = ink.row_inks(line, wash.is_some());
     paint_lead(
         &line.lead,
         mark_ink,
@@ -248,7 +237,7 @@ fn paint_row(
                 ),
                 size(px(metrics.chevron), px(metrics.chevron)),
             );
-            paint_mark(key, data, bounds, ink.disclosure.opacity(dim), window, cx);
+            paint_mark(key, data, bounds, leaf(ink.disclosure), window, cx);
         }
         edge -= px(metrics.chevron + metrics.gap);
     }
@@ -261,11 +250,7 @@ fn paint_row(
     {
         let x = edge - px(width);
         if let Some(caption) = &line.wrapped {
-            caption.paint(
-                point(x, top),
-                if line.disabled { ink.label } else { secondary },
-                window,
-            );
+            caption.paint(point(x, top), leaf(secondary), window);
         } else {
             paint_text(
                 part,
@@ -273,7 +258,7 @@ fn paint_row(
                 if state && line.hint_square {
                     label_ink
                 } else {
-                    secondary.opacity(dim)
+                    leaf(secondary)
                 },
                 metrics.row,
                 window,
@@ -289,7 +274,7 @@ fn paint_row(
                 point(x, top + px((metrics.row as f32 - side) / 2.)),
                 size(px(side), px(side)),
             ),
-            ink.accent.opacity(dim),
+            leaf(ink.accent),
         ));
     }
     if let Some(state) = line.tag_state {

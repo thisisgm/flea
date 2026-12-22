@@ -153,11 +153,10 @@ impl Watch {
         let shell = root.shell.read(cx);
         let geometry = shell.geometry(window);
         let host = shell.rail.as_ref().unwrap().host.read(cx);
-        let at = cx.background_executor().now();
         let (mode, slide, drawn, width) = (
             host.rail.mode(),
-            host.rail.slide(at),
-            host.rail.drawn(at),
+            host.rail.slide(),
+            host.rail.drawn(),
             host.width(),
         );
         let left = if mode == Mode::Overlay {

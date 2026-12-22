@@ -38,6 +38,10 @@ impl Size {
         }
     }
 
+    pub(super) fn button_height(self) -> Pixels {
+        px(crate::controls::button_height(self.body))
+    }
+
     // Keep the caret inside both borders and above the strip's bottom rule.
     pub(super) fn path_height(self) -> Pixels {
         let minimum = self.caret + 2. * FRAME + field::TOP + field::BOTTOM + 1.;

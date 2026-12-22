@@ -21,14 +21,13 @@ fn painted_radii(
                 .find(|q| q.bounds == frame.scale(scale) && !q.background.is_transparent())
                 .expect("the Flash button paints a fill");
             assert_eq!(fill.border_widths.top.0, 0.);
-            let trailing = crate::controls::radius(radius, 5.) * scale;
-            assert_eq!(fill.corner_radii.top_right.0, trailing);
-            assert_eq!(fill.corner_radii.bottom_right.0, trailing);
             assert_eq!(
-                fill.corner_radii.top_left.0,
-                fill.corner_radii.bottom_left.0
+                fill.corner_radii,
+                gpui::Corners::all(gpui::ScaledPixels(
+                    crate::controls::control_radius(radius, crate::controls::Radius::Standard)
+                        * scale
+                ))
             );
-            assert!(fill.corner_radii.top_left.0 == 0. || fill.corner_radii.top_left.0 == trailing);
         })
         .unwrap();
 }
@@ -91,33 +90,46 @@ fn r7_painted_radii_follow_every_action_state_and_device_scale() {
 }
 
 #[test]
-fn live_cancel_and_eject_own_the_only_step_edge() {
+fn live_cancel_and_eject_use_only_the_focused_button_fill() {
     use super::flash::SEL_CURSOR_EDGE;
     for make in [LiveFlash::live_cancel, LiveFlash::done_end] {
         let mut live = make();
         if !live.flash.view(&live.i18n).step.cursor {
             live.flash.move_cursor(1);
         }
-        assert!(live.flash.view(&live.i18n).step.cursor);
+        let step = live.flash.view(&live.i18n).step;
+        assert!(step.cursor);
+        let primary = super::draw::StandIn::action_primary(&step, step.step_action());
+        let radius = live.radius;
         let mut cx = real_cx();
         let window = cx.open_window(size(px(1100.), px(700.)), |_, _| live);
         let mut visual = VisualTestContext::from_window(window.into(), &cx);
         visual.run_until_parked();
         assert!(visual.debug_bounds(SEL_CURSOR_EDGE).is_none());
         let frame = visual.debug_bounds("op2-flash-frame").unwrap();
-        visual.update(|window, _| {
-            let scale = window.scale_factor();
-            let bounds = frame.scale(scale);
-            let edges = window
-                .painted_quads()
-                .iter()
-                .filter(|q| {
-                    q.bounds.left() == bounds.left()
-                        && q.bounds.size.height == bounds.size.height
-                        && q.bounds.size.width.0 == 2. * scale
-                })
-                .count();
-            assert_eq!(edges, 1);
+        let (scale, quads) = crate::presentation::frame_gate::capture(&mut visual);
+        let colors = visual.update(|window, cx| {
+            let theme = cx
+                .try_global::<crate::palette::Theme>()
+                .copied()
+                .unwrap_or_default();
+            crate::list::Palette::inherited(&window.text_style(), theme).controls
         });
+        let paint = crate::controls::button_paint(
+            colors,
+            flea::ui_logic_file_ops::card::ButtonState {
+                primary,
+                focused: true,
+                ..Default::default()
+            },
+        );
+        crate::presentation::frame_gate::assert_button(
+            "Flash step action",
+            &quads,
+            frame.scale(scale),
+            scale,
+            radius,
+            &paint,
+        );
     }
 }

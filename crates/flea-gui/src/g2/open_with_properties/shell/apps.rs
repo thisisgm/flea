@@ -26,7 +26,7 @@ impl Draw<'_> {
                     div()
                         .h(self.px(*height))
                         .flex_none()
-                        .px(self.px(2. * ROW_INSET))
+                        .px(self.px(2. * PAD))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -60,7 +60,7 @@ impl Draw<'_> {
                             self.text(CAPTION)
                                 .h(self.px(EYEBROW))
                                 .mt(self.px(air))
-                                .px(self.px(ROW_INSET))
+                                .px(self.px(PAD))
                                 .flex()
                                 .items_center()
                                 .font_weight(FontWeight::BOLD)
@@ -97,7 +97,7 @@ impl Draw<'_> {
                         .flex()
                         .items_center()
                         .gap(self.px(ROW_GAP))
-                        .px(self.px(ROW_INSET))
+                        .px(self.px(PAD))
                         .text_color(t.fg);
                     line = match cursor {
                         Cursor::None => line,

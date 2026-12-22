@@ -2,7 +2,7 @@
 use super::page::{Key, PluginsPage};
 use super::page_tests::{builtins, checksums, go, opened, Recorder};
 use super::seam::Effect;
-use flea::ui_logic_plugin_settings::pages::{BACK_ID, UPDATE_ID};
+use flea::ui_logic_plugin_settings::pages::UPDATE_ID;
 use flea::ui_logic_plugin_settings::shelf::Pin;
 
 // The Shelf's page, on or off, with one pinned folder.
@@ -38,7 +38,7 @@ fn the_cursor_skips_every_greyed_row_on_a_disabled_shelf() {
     page.key(Key::Down, &wire);
     assert_eq!(
         at(&page),
-        BACK_ID,
+        "shelf.enabled",
         "greyed rows and the Pinned action are passed over"
     );
     page.key(Key::Up, &wire);

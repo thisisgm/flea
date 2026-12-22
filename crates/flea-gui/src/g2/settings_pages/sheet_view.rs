@@ -247,7 +247,7 @@ impl SheetView {
             self.corner,
             &self.typeface,
             super::geometry::Scale::default(),
-            self.focus.is_focused(window),
+            self.focus.is_focused(window) && window.is_window_active(),
             super::input_host::clear_button(
                 div()
                     .id("sheet-query-clear")

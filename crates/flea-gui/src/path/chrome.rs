@@ -1,6 +1,6 @@
 //! The native toolbar owns its painted controls and hosts the existing path surface.
 use super::{
-    mark::{divider, press_scale, resting_ink, Press, MARK},
+    mark::{divider, resting_ink, MARK},
     view::PathView,
 };
 use crate::{
@@ -41,30 +41,21 @@ pub struct Control {
     pub pointer_down: bool,
     pub press_origin: Option<Point<Pixels>>,
     pub press_at: Option<Instant>,
-    pub press: Option<Press>,
 }
 
 impl Control {
-    pub fn set_pressed(&mut self, down: bool, now: Instant, reduced: bool) {
+    pub fn set_pressed(&mut self, down: bool) {
         if !down {
             self.pointer_down = false;
             self.press_origin = None;
             self.press_at = None;
         }
-        if self.pressed != down {
-            let from = press_scale(self.press, now, reduced).0;
-            self.press = Some(Press {
-                down,
-                since: now,
-                from,
-            });
-            self.pressed = down;
-        }
+        self.pressed = down;
     }
 }
 
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
-const HIT_MIN: f32 = 24.;
+use crate::controls::HIT_MIN;
 const MIN_ADDRESS_CAPTIONS: f32 = 6.;
 // Grid has the most controls, including Filter, Sort, Preview and Copy.
 const TOOLBAR_BUTTONS: f32 = 11.;
@@ -143,6 +134,7 @@ fn visual_geometry_toolbar_marks_keep_the_board_origin_at_14_and_20() {
 pub struct Frame {
     pub bounds: Option<Bounds<Pixels>>,
     pub controls: [Control; CONTROL_COUNT],
+    active: bool,
     /// The open Settings card, whose marks underneath are left undrawn.
     pub cover: crate::g2::settings_pages::cover::Cover,
     /// The pointer is over the path's own slot, which is what shows the copy mark.
@@ -204,8 +196,12 @@ impl Render for ChromeView {
             control.reachable = false;
             control.enabled = false;
         }
-        for (index, focus) in self.focus.iter().enumerate() {
-            self.frame.borrow_mut().controls[index].focused = focus.is_focused(window);
+        {
+            let mut frame = self.frame.borrow_mut();
+            frame.active = window.is_window_active();
+            for (control, focus) in frame.controls.iter_mut().zip(&self.focus) {
+                control.focused = focus.is_focused(window);
+            }
         }
         let sizes = Sizes::toolbar(
             &Typeface::for_window(window, cx),
@@ -335,7 +331,7 @@ impl Render for ChromeView {
                 control.pointer_over && control.visible && control.enabled && self.inputs.live;
             if !control.visible || !control.enabled || !self.inputs.live {
                 control.pointer_down = false;
-                control.set_pressed(false, cx.background_executor().now(), cx.reduce_motion());
+                control.set_pressed(false);
             }
         }
         toolbar

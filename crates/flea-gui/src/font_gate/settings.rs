@@ -95,7 +95,7 @@ pub(super) fn check() -> Vec<String> {
             .iter()
             .filter(|plugin| Some(plugin.manifest.id.as_str()) == id)
             .filter(|plugin| plugin.source == Source::Builtin)
-            .flat_map(|plugin| ["Back to Plugins", plugin.manifest.description.as_str()])
+            .map(|plugin| plugin.manifest.description.as_str())
             .collect();
         surfaces::case_with(&name, &extra, &mut failed, |shell, window, cx| {
             plugins_page(shell, window, cx, &line, |view, cx| {

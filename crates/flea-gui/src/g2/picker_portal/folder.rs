@@ -343,7 +343,7 @@ impl Picker {
             .child(self.chrome.folder_error.clone());
         let state = |primary, focused, disabled| ButtonState {
             primary,
-            focused,
+            focused: focused && window.is_window_active(),
             disabled,
             ..ButtonState::default()
         };

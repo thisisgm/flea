@@ -39,7 +39,7 @@ fn ey325_typed_pair_reaches_the_reader_and_never_its_characters() {
     assert!(opened.contains("\"compressOpened\":true"), "{opened}");
     assert!(opened.contains("\"canCompress\":false"), "{opened}");
     keys(&mut cx, handle, "s->s 3->3 c->c r->r e->e t->t");
-    keys(&mut cx, handle, "tab");
+    keys(&mut cx, handle, "tab tab");
     keys(&mut cx, handle, "s->s 3->3 c->c r->r e->e t->t");
     let state = call(&mut cx, handle, "archiveCardsState");
     assert!(state.contains("\"canCompress\":true"), "{state}");

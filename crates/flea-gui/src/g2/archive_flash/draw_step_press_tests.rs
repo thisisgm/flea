@@ -2,22 +2,6 @@
 use super::*;
 
 #[test]
-fn the_press_margin_is_the_oracles_rounded_two_percent() {
-    // DialogButton.qml:78 insetX: round(box.width * (1 - PRESS_SCALE) / 2) with PRESS_SCALE 0.96.
-    assert_eq!(
-        StandIn::press_margin(100., 1.),
-        2.,
-        "the board-wide Flash 128GB earns the two-pixel margin"
-    );
-    assert_eq!(
-        StandIn::press_margin(30., 1.),
-        1.,
-        "the thirty-pixel action earns one pixel top and bottom"
-    );
-    assert_eq!(StandIn::press_margin(100., 0.), 0., "rest draws no margin");
-}
-
-#[test]
 fn the_press_wash_paints_inside_the_button_without_adding_a_frame() {
     for live in [true, false] {
         let mut cx = real_cx();
@@ -44,27 +28,21 @@ fn the_press_wash_paints_inside_the_button_without_adding_a_frame() {
         visual.run_until_parked();
         visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
         visual.run_until_parked();
-        let board_w = f32::from(action.size.width);
-        let board_h = f32::from(action.size.height);
-        let inset_x = StandIn::press_margin(board_w, 1.);
-        let inset_y = StandIn::press_margin(board_h, 1.);
         let press = visual
             .debug_bounds("op2-flash-wash-press")
             .expect("press target");
         let ground = visual.debug_bounds("op2-flash-frame").expect("button fill");
         assert_eq!(press, ground, "a pointer wash has no surrounding frame");
-        assert!(f32::from(ground.size.width) >= board_w - 2. * inset_x);
-        assert!(f32::from(ground.size.height) >= board_h - 2. * inset_y);
+        assert_eq!(ground, action, "the button fill keeps the resting bounds");
         let (scale, quads) = visual.update(|window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             (window.scale_factor(), window.painted_quads())
         });
-        let border = if live { crate::controls::EDGE } else { 1. };
         assert!(quads.iter().all(|q| {
             q.bounds != ground.scale(scale)
                 || q.border_widths.left.0 == 0.
-                || q.border_widths.left.0 == border * scale
+                || q.border_widths == gpui::Edges::all(gpui::ScaledPixels(2. * scale))
         }));
         visual.simulate_mouse_up(action.center(), MouseButton::Left, Modifiers::none());
         visual.run_until_parked();

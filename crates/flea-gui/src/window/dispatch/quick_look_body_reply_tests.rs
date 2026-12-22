@@ -130,6 +130,27 @@ fn an_unrevealed_card_does_not_accept_an_invisible_close_click(cx: &mut TestAppC
     set_cursor(&shell, cx, 0);
     cx.simulate_keystrokes("space");
     draw(cx);
+    let reveal_refusal = |cx: &mut VisualTestContext| {
+        let preview = shell.read_with(cx, |shell, _| {
+            shell.quick_look.as_ref().unwrap().view.clone()
+        });
+        preview.update(cx, |view, cx| {
+            view.subject.as_mut().unwrap().body = Body::CannotShow {
+                sentence: "Cannot preview".into(),
+                error: true,
+                controls: Vec::new(),
+            };
+            view.reveal(cx);
+        });
+    };
+    reveal_refusal(cx);
+    draw(cx);
+    let at = cx
+        .debug_bounds("pv1-close")
+        .expect("visible close slot")
+        .center();
+    cx.simulate_keystrokes("escape space");
+    draw(cx);
     assert!(!shell.read_with(cx, |shell, cx| shell
         .quick_look
         .as_ref()
@@ -137,10 +158,7 @@ fn an_unrevealed_card_does_not_accept_an_invisible_close_click(cx: &mut TestAppC
         .view
         .read(cx)
         .is_revealed()));
-    let at = cx
-        .debug_bounds("pv1-close")
-        .expect("invisible control lays out")
-        .center();
+    assert!(cx.debug_bounds("pv1-close").is_none());
     cx.simulate_click(at, gpui::Modifiers::none());
     draw(cx);
     assert!(shell.read_with(cx, |shell, cx| shell
@@ -150,18 +168,7 @@ fn an_unrevealed_card_does_not_accept_an_invisible_close_click(cx: &mut TestAppC
         .view
         .read(cx)
         .is_open()));
-    let view = shell.read_with(cx, |shell, _| {
-        shell.quick_look.as_ref().unwrap().view.clone()
-    });
-    view.update(cx, |view, cx| {
-        let subject = view.subject.as_mut().unwrap();
-        subject.body = Body::CannotShow {
-            sentence: "Cannot preview".into(),
-            error: true,
-            controls: Vec::new(),
-        };
-        view.reveal(cx);
-    });
+    reveal_refusal(cx);
     draw(cx);
     let at = cx
         .debug_bounds("pv1-close")

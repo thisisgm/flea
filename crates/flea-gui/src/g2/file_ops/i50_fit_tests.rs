@@ -150,8 +150,8 @@ fn i50_fit_dialog_buttons_one_row() {
         "the card is exactly as wide as its row needs: {width} for a {row} px row"
     );
     assert!(
-        (width - 503.).abs() <= 1.,
-        "lang-de-dialog draws the card 503 wide, not {width}"
+        (width - 512.).abs() <= 1.,
+        "lang-de-dialog draws the card 512 wide, not {width}"
     );
 }
 
@@ -278,4 +278,78 @@ fn i50_fit_tall_script_field() {
             );
         });
     }
+}
+
+#[test]
+fn new_file_and_copy_to_paint_arabic_captions_in_logical_rtl_order() {
+    use crate::g2::status_feedback::caption::{INKED, PAINTED};
+    let mut app = real_app();
+    let (view, cx) = open(&mut app, "ar", 1100., true, |_, _| {});
+    for (key, new_file) in [("jobs.newfile.field", true), ("jobs.copyto.field", false)] {
+        view.update(cx, |overlay, cx| {
+            if new_file {
+                overlay.new_file(1, "/files", cx);
+            } else {
+                overlay.copy_to(2, false, "/files", cx);
+            }
+        });
+        let expected = view.read_with(cx, |overlay, _| overlay.catalog.tr(key));
+        INKED.with_borrow_mut(|inked| *inked = Some(Vec::new()));
+        PAINTED.with_borrow_mut(|painted| *painted = Some(Vec::new()));
+        redraw(cx);
+        let inked = INKED.with_borrow_mut(Option::take).unwrap();
+        let glyphs = PAINTED.with_borrow_mut(Option::take).unwrap();
+        assert_eq!(inked.len(), 1, "{inked:?}");
+        assert_eq!(
+            (inked[0].0.as_ref(), inked[0].2),
+            (expected.as_str(), px(0.))
+        );
+        assert!(
+            glyphs.len() > 1 && glyphs[1..].iter().all(|x| *x < glyphs[0]),
+            "{key}: {glyphs:?}"
+        );
+        cx.simulate_keystrokes("escape");
+    }
+}
+
+#[test]
+fn new_file_and_copy_to_paint_locale_aware_turkish_capitals() {
+    use crate::g2::status_feedback::caption::INKED;
+    let root = crate::presentation::fixture::Fixture::new("tr-field-captions");
+    let lang = root.path().join("language");
+    std::fs::write(&lang, "tr\n").unwrap();
+    std::fs::create_dir(root.path().join("tr")).unwrap();
+    std::fs::write(
+        root.path().join("tr/flea.json"),
+        r#"{"jobs.newfile.field":"isim","jobs.copyto.field":"dizin"}"#,
+    )
+    .unwrap();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = I18n::load(Paths {
+        omarchy: repo.join("src/ui_logic_open_with_properties/fixtures"),
+        language_file: lang,
+        catalogs: vec![root.path().to_path_buf()],
+    });
+    assert_eq!(catalog.language(), "tr");
+    let mut app = real_app();
+    let (view, cx) = open(&mut app, "ar", 1100., false, |o, _| {
+        o.catalog = Arc::new(catalog)
+    });
+    for (expected, new_file) in [("\u{130}S\u{130}M", true), ("D\u{130}Z\u{130}N", false)] {
+        view.update(cx, |overlay, cx| {
+            if new_file {
+                overlay.new_file(1, "/files", cx);
+            } else {
+                overlay.copy_to(2, false, "/files", cx);
+            }
+        });
+        INKED.with_borrow_mut(|inked| *inked = Some(Vec::new()));
+        redraw(cx);
+        let inked = INKED.with_borrow_mut(Option::take).unwrap();
+        assert_eq!(inked.len(), 1, "{inked:?}");
+        assert_eq!(inked[0].0.as_ref(), expected);
+        assert!(inked[0].2 > px(0.));
+        cx.simulate_keystrokes("escape");
+    }
+    root.cleanup();
 }

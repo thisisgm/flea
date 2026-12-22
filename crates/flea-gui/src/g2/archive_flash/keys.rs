@@ -30,7 +30,12 @@ impl Key {
 /// Sample input: Shift+Tab reads Backtab; a printable key reads its own character; a held Enter or Space reads nothing.
 pub fn key_of(event: &KeyDownEvent) -> Option<Key> {
     let stroke = &event.keystroke;
-    if event.is_held && matches!(stroke.key.as_str(), "enter" | "space") {
+    if event.is_held
+        && matches!(
+            stroke.key.as_str(),
+            "enter" | "return" | "kp_enter" | "space"
+        )
+    {
         return None;
     }
     let shift = stroke.modifiers.shift;
@@ -42,7 +47,7 @@ pub fn key_of(event: &KeyDownEvent) -> Option<Key> {
         "right" => Key::Right,
         "tab" if shift => Key::Backtab,
         "tab" => Key::Tab,
-        "enter" => Key::Enter,
+        "enter" | "return" | "kp_enter" if plain => Key::Enter,
         "escape" => Key::Escape,
         "space" if plain => Key::Space,
         "backspace" => Key::Backspace,

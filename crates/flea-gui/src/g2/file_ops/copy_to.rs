@@ -1,7 +1,6 @@
 //! Copy To draws its field and buttons in the shared card at the live type scale.
 use super::{
     geometry::Metrics,
-    glyph::Tracked,
     model::{CopyFocus, Operations},
     press::Press,
     view::{button, state, Scene},
@@ -15,14 +14,14 @@ pub(super) fn card(
     window: (f32, f32),
     moving: bool,
     path: &str,
-    focus: CopyFocus,
+    focus: Option<CopyFocus>,
     busy: bool,
     error: &str,
     send: Option<&crate::g2::rclone_send::seams::Card>,
 ) -> Div {
     let (palette, catalog) = (scene.palette, scene.catalog);
     let m = Metrics::new(scene.typeface);
-    let in_field = focus == CopyFocus::Field;
+    let in_field = focus == Some(CopyFocus::Field);
     // The chooser's path opens selected on the solid accent; an empty field shows only the caret.
     let field_label = send.map_or_else(
         || catalog.tr("jobs.copyto.field"),
@@ -48,13 +47,14 @@ pub(super) fn card(
         .into_any_element(),
         None => field.into_any_element(),
     };
-    let tracked = Tracked {
-        text: field_label.to_uppercase().into(),
-        size: m.caption,
-        line: m.label_line,
-        track: card::FIELD_LABEL_TRACK,
-        ink: palette.muted,
-    };
+    let tracked = crate::g2::status_feedback::caption::Tracked::caption(
+        &field_label,
+        catalog.language(),
+        scene.typeface.font.clone(),
+        px(m.caption),
+        px(m.label_line),
+        palette.muted,
+    );
     let label = div()
         .flex()
         .debug_selector(|| "op1-field-label".into())
@@ -94,7 +94,7 @@ pub(super) fn card(
                 || catalog.tr("jobs.button.cancel"),
                 |card| card.cancel.clone(),
             ),
-            state(false, focus == CopyFocus::Cancel, false, false),
+            state(false, focus == Some(CopyFocus::Cancel), false, false),
         ),
         button(
             scene,
@@ -102,7 +102,7 @@ pub(super) fn card(
             confirm,
             state(
                 true,
-                focus == CopyFocus::Confirm,
+                focus == Some(CopyFocus::Confirm),
                 false,
                 busy || send.map_or(!Operations::copy_enabled(path), |card| !card.can_submit),
             ),

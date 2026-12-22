@@ -252,10 +252,6 @@ impl Render for EmptyHero {
         self.shown_frame = Some(frame);
         self.painted.clear();
         self.column_painted = Some((self.rotation.visible(), frame.opacity, 1.));
-        if window.is_visible() && self.rotation.entering() {
-            bump(&self.counters.frames);
-            window.request_animation_frame();
-        }
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -265,10 +261,7 @@ impl Render for EmptyHero {
         // Show Omi in empty folders unticked draws no mark at all; the headline alone stays centred.
         let omi = self.look.omi;
         let accent = crate::palette::control_ink(palette.background, palette.accent);
-        self.omi.show(
-            self.rotation.visible() && omi,
-            accent.opacity(frame.opacity),
-        );
+        self.omi.show(self.rotation.visible() && omi, accent);
         self.typeface = Typeface::for_window(window, cx);
         self.painted_ink = Some(ink);
         // Only the shipped window root carries the overlay that paints a mounted pane's caption.
@@ -330,8 +323,6 @@ impl Render for EmptyHero {
                         .h(px(mark_room + metrics.caption_line + hint_line))
                         .flex_shrink_0()
                         .gap(px(metrics.gap))
-                        .mt(px(2. * frame.offset))
-                        .opacity(frame.opacity)
                         .when(omi, |column| {
                             column.child(
                                 self.painted.watch(

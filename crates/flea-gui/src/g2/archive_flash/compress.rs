@@ -16,7 +16,9 @@ pub enum Stop {
     Format,
     Name,
     Password,
+    PasswordEye,
     Confirm,
+    ConfirmEye,
     Encrypt,
     Cancel,
     Compress,
@@ -102,11 +104,21 @@ impl Compress {
     }
 
     fn stops(&self) -> Vec<Stop> {
-        let mut stops = vec![Stop::Format, Stop::Name, Stop::Password, Stop::Confirm];
+        let mut stops = vec![
+            Stop::Format,
+            Stop::Name,
+            Stop::Password,
+            Stop::PasswordEye,
+            Stop::Confirm,
+            Stop::ConfirmEye,
+        ];
         if self.format == "7z" {
             stops.push(Stop::Encrypt);
         }
-        stops.extend([Stop::Cancel, Stop::Compress]);
+        stops.push(Stop::Cancel);
+        if self.can_compress() {
+            stops.push(Stop::Compress);
+        }
         stops
     }
 
@@ -137,7 +149,7 @@ impl Compress {
             }
             Some(at) => (at + if back { stops.len() - 1 } else { 1 }) % stops.len(),
         };
-        self.focus = stops[next];
+        self.focus(stops[next]);
     }
 
     fn choose_format(&mut self, index: usize) {
@@ -242,7 +254,17 @@ impl Compress {
                 self.choose_format(at + 1);
                 Vec::new()
             }
-            Key::Space if self.focus == Stop::Encrypt => {
+            Key::Space if matches!(self.focus, Stop::PasswordEye | Stop::ConfirmEye) => {
+                let field = if self.focus == Stop::PasswordEye {
+                    Stop::Password
+                } else {
+                    Stop::Confirm
+                };
+                self.eye_press(field);
+                Vec::new()
+            }
+            Key::Enter if matches!(self.focus, Stop::PasswordEye | Stop::ConfirmEye) => Vec::new(),
+            Key::Space | Key::Enter if self.focus == Stop::Encrypt => {
                 self.encrypt_names = !self.encrypt_names;
                 Vec::new()
             }
@@ -250,9 +272,7 @@ impl Compress {
                 self.close();
                 vec![Effect::Close]
             }
-            Key::Enter if self.focus == Stop::Format || self.focus == Stop::Encrypt => {
-                self.commit(i18n)
-            }
+            Key::Enter if self.focus == Stop::Format => Vec::new(),
             Key::Space if self.focus == Stop::Compress => self.commit(i18n),
             Key::Enter => self.commit(i18n),
             _ => {
@@ -329,7 +349,9 @@ impl Compress {
 
     /// Holding a field's eye reveals that field alone, as DialogField's pressed state does.
     pub fn eye_press(&mut self, field: Stop) {
-        if let Some(held) = self.held_eye(field) {
+        if self.opened
+            && let Some(held) = self.held_eye(field)
+        {
             *held = true;
         }
     }
@@ -345,7 +367,9 @@ impl Compress {
     }
 
     pub fn focus(&mut self, stop: Stop) {
-        if self.opened && self.stops().contains(&stop) {
+        if self.opened && stop != self.focus && self.stops().contains(&stop) {
+            self.held_password = false;
+            self.held_confirm = false;
             self.focus = stop;
         }
     }

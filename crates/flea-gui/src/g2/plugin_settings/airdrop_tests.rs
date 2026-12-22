@@ -94,8 +94,6 @@ fn the_page_is_the_board_once_the_window_says_what_it_knows() {
             "#Credits",
             "Built on owly by Tristan (@t4t5): MIT",
             "Built on Omdrop by Brent Kearney (@netmojo): MIT",
-            "--",
-            "Back to Plugins",
         ]
     );
     assert!(receiving_available(&page));

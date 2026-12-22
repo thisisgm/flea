@@ -40,7 +40,6 @@ impl Part {
         match self {
             Self::Card => menu.card.as_ref(),
             Self::Flyout => menu.flyout.as_ref().map(|flyout| &flyout.card),
-            Self::Retired => None,
         }
     }
 }

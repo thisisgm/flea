@@ -129,9 +129,8 @@ fn narrow_auto_hide_click_and_ctrl_b_reveal_a_drawn_overlay(cx: &mut TestAppCont
         } else {
             key(cx, "ctrl-b");
         }
-        cx.executor().advance_clock(Duration::from_millis(
-            crate::rail::SETTLE_MS + crate::rail::OPEN_MS,
-        ));
+        cx.executor()
+            .advance_clock(Duration::from_millis(crate::rail::SETTLE_MS));
         frame(cx);
         assert_rail(&shell, Mode::Overlay, true, false, cx);
         shell.read_with(cx, |shell, cx| {

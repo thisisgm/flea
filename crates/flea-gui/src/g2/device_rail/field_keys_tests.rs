@@ -332,3 +332,31 @@ fn unlock_leaves_composing_keys_with_no_key_char_to_the_platform(cx: &mut TestAp
     cx.simulate_input("\u{e1}");
     assert_eq!(dots(&view, cx), 1);
 }
+
+#[gpui::test]
+fn unlock_password_eye_remasks_on_space_release_and_tab(cx: &mut TestAppContext) {
+    let (view, visual) = mounted(cx);
+    let tab = || gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke::parse("tab").unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    };
+    visual.simulate_input(SECRET);
+    visual.simulate_event(tab());
+    assert!(reading(&view, visual).contains(r#""focus":"eye""#));
+    let space = gpui::Keystroke::parse("space").unwrap();
+    let down = || gpui::KeyDownEvent {
+        keystroke: space.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    };
+    visual.simulate_event(down());
+    assert!(reading(&view, visual).contains(r#""revealed":true"#));
+    visual.simulate_event(gpui::KeyUpEvent {
+        keystroke: space.clone(),
+    });
+    assert!(reading(&view, visual).contains(r#""revealed":false"#));
+    visual.simulate_event(down());
+    visual.simulate_event(tab());
+    assert!(reading(&view, visual).contains(r#""revealed":false"#));
+}

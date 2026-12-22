@@ -1,5 +1,5 @@
 //! The card's chrome: a code file's bar wears its language logo, and an archive card opens with no bar at all.
-use super::preview_tests::{body, close, draw, file, opened};
+use super::preview_tests::{answer, body, close, code_reply, draw, file, opened, sent, token};
 use super::quick_look_body_tests::{mounted, open_kind};
 use super::test_shell::{land, set_cursor};
 use crate::{
@@ -30,7 +30,7 @@ fn bar_mark(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<String>
 
 #[gpui::test]
 fn the_bar_wears_each_code_files_language_logo(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, cx, mut requests) = opened(cx);
     land(
         &shell,
         cx,
@@ -55,6 +55,8 @@ fn the_bar_wears_each_code_files_language_logo(cx: &mut TestAppContext) {
         set_cursor(&shell, cx, row);
         cx.simulate_keystrokes("space");
         draw(cx);
+        let asks = sent(&mut requests, "code");
+        answer(&shell, cx, code_reply(token(&asks[0]), &["sample"], 1));
         assert_eq!(
             bar_mark(&shell, cx).as_deref(),
             Some(key),
@@ -68,7 +70,7 @@ fn the_bar_wears_each_code_files_language_logo(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn language_marks_off_keeps_each_kind_mark_in_the_bar(cx: &mut TestAppContext) {
-    let (shell, cx, _requests) = opened(cx);
+    let (shell, cx, mut requests) = opened(cx);
     shell.update(cx, |shell, _| {
         shell.launch.settings.data = jsondoc::parse(r#"{"langMarks":false}"#).unwrap()
     });
@@ -82,6 +84,8 @@ fn language_marks_off_keeps_each_kind_mark_in_the_bar(cx: &mut TestAppContext) {
     set_cursor(&shell, cx, 0);
     cx.simulate_keystrokes("space");
     draw(cx);
+    let asks = sent(&mut requests, "code");
+    answer(&shell, cx, code_reply(token(&asks[0]), &["sample"], 1));
     assert_eq!(bar_mark(&shell, cx).as_deref(), Some("flea-mark:file"));
     close(&shell, cx);
 }

@@ -5,6 +5,7 @@ use gpui::{px, Hsla, Pixels};
 /// The board roles pv1 draws with; the host fills them from the theme tokens.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
+    pub(super) window_active: bool,
     pub(crate) controls: crate::controls::Colors,
     pub background: Hsla,
     pub surface: Hsla,
@@ -27,6 +28,7 @@ impl Look {
     /// Frame ink comes from the shared presentation roles; the host supplies live geometry.
     pub fn inherited(palette: &Palette) -> Self {
         Self {
+            window_active: true,
             controls: palette.controls,
             background: palette.background,
             surface: palette.background,
@@ -110,10 +112,6 @@ const HAIR: f32 = 0.12;
 const SCRIM: f32 = 0.5;
 const WASH_HOVER: f32 = 0.08;
 const WASH_PRESS: f32 = 0.14;
-/// Buttons.js DISABLED_OPACITY.
-pub const DISABLED: f32 = 0.55;
-/// Buttons.js PRESS_SCALE.
-pub const PRESS_SCALE: f32 = 0.96;
 
 /// Board dimensions at 14 px. The live bar follows list chrome, less one pixel for its divider in slots.
 pub const BAR: f32 = crate::list::Metrics::BAR_HEIGHT;
@@ -124,7 +122,11 @@ pub const CAPTION: f32 = 12.;
 pub const BODY: f32 = 14.;
 pub const CHROME_MARK: f32 = 16.;
 /// A chrome control fills the bar above its one-pixel divider.
-pub const SLOT_W: f32 = 24.;
+pub const SLOT_W: f32 = crate::controls::HIT_MIN;
+
+pub(super) fn bar_height(scale: crate::g2::type_scale::TypeScale) -> f32 {
+    scale.bar.max(crate::controls::HIT_MIN + 1.)
+}
 pub const REFUSAL_PAD: f32 = 13.;
 /// The can't-show recipe: a 40 px mark, the 14 px sentence, 9 px between parts.
 pub const MARK: f32 = 40.;
@@ -164,6 +166,7 @@ impl super::QuickLook {
             .copied()
             .unwrap_or_default();
         let mut look = self.look(&window.text_style(), theme);
+        look.window_active = window.is_window_active();
         if self.look.is_none() {
             let palette = crate::list::Palette::inherited(&window.text_style(), theme);
             look = look.with_frames(crate::presentation::frames::Frames::from_palette(
@@ -188,6 +191,7 @@ mod tests {
             controls: Default::default(),
             hidden_name: None,
             background: ink(0x101315),
+            surface: ink(0x101315),
             foreground: ink(0xcacccc),
             muted: ink(0x808080),
             error: ink(0xf38ba8),

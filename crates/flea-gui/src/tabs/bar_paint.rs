@@ -1,5 +1,6 @@
 //! Tab drawing metrics and cached captions for the visible strip.
-use super::{Frame, HEIGHT, HIT_MIN, PAD_X};
+use super::{Frame, HEIGHT, PAD_X};
+use crate::controls::HIT_MIN;
 use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, CursorStyle, Element, ElementId, GlobalElementId,
@@ -46,11 +47,14 @@ impl Band {
         )
     }
 
-    fn focus(self, left: Pixels, top: Pixels, width: Pixels) -> Bounds<Pixels> {
+    fn focus(self, left: Pixels, top: Pixels, width: Pixels, window: &Window) -> Bounds<Pixels> {
+        let edge = left + px(FRAME_INSET);
+        let x = window.pixel_snap(edge);
+        let right = window.pixel_snap(edge + px(crate::controls::EDGE));
         Bounds::new(
-            point(left + px(FRAME_INSET), top + px(FRAME_INSET)),
+            point(x, top + px(FRAME_INSET)),
             size(
-                width - px(2. * FRAME_INSET),
+                (right - x).min(width - px(2. * FRAME_INSET)),
                 self.body - px(2. * FRAME_INSET),
             ),
         )

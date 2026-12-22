@@ -1,4 +1,4 @@
-//! Close input immediately and retain only the fading card until its bounded lifetime ends.
+//! Close input and retire the current subject in the same update.
 use super::*;
 
 impl QuickLook {
@@ -10,49 +10,27 @@ impl QuickLook {
         self.backdrop.cancel_pill();
         let now = self.observation_time(cx);
         self.observations.borrow_mut().closed(now);
-        self.closing = Some(subject);
         self.cancel_prefetch();
         self.raster_latest.fetch_add(1, Ordering::SeqCst);
         self.strip_hide_task = None;
         self.strip_shown = false;
         self.ground.reset();
         self.revealed = false;
-        // A held card is what shows, so it fades out in the new subject's place.
+        // Retire the held card together with the current subject.
         self.kept_shown = false;
         self.focused = None;
         self.hovered = None;
         self.pressed = None;
         self.chrome_armed = false;
-        let reduced = cx.reduce_motion();
         self.motion
-            .sample(false, cx.background_executor().now(), reduced);
-        if reduced {
-            self.finish_close(cx);
-        } else {
-            self.close_task = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(
-                        flea::ui_logic_status_feedback::CLOSE_MS,
-                    ))
-                    .await;
-                let _ = this.update(cx, |view, cx| {
-                    if view.subject.is_none() {
-                        view.finish_close(cx);
-                        cx.notify();
-                    }
-                });
-            }));
-        }
+            .sample(false, cx.background_executor().now(), cx.reduce_motion());
+        self.finish_close(subject, cx);
         cx.emit(Event::Closed);
         cx.notify();
     }
 
-    pub(super) fn finish_close(&mut self, cx: &mut Context<Self>) {
-        let Some(subject) = self.closing.take() else {
-            return;
-        };
+    fn finish_close(&mut self, subject: Subject, cx: &mut Context<Self>) {
         self.backdrop.reset();
-        self.close_task = None;
         self.doc_watch = None;
         if let Some(doc) = subject.body.doc().filter(|doc| self.kept != Some(doc.id())) {
             doc.close(cx);
@@ -114,16 +92,11 @@ fn quick_look_trims_once_after_the_closing_subject_is_released(cx: &mut gpui::Te
     look.update(cx, |look, cx| {
         look.open(text_subject("notes.txt"), true, cx);
         look.close(cx);
-        assert!(look.closing.is_some());
+        assert!(look.subject().is_none());
+        assert!(!look.visible());
         look.close(cx);
     });
-    assert_eq!(crate::heap_trim::calls(), calls);
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
-        flea::ui_logic_status_feedback::CLOSE_MS,
-    ));
-    cx.run_until_parked();
-    look.read_with(cx, |look, _| assert!(!look.visible()));
     assert_eq!(crate::heap_trim::calls(), calls + 1);
     look.update(cx, |look, cx| look.close(cx));
     assert_eq!(crate::heap_trim::calls(), calls + 1);
@@ -131,7 +104,7 @@ fn quick_look_trims_once_after_the_closing_subject_is_released(cx: &mut gpui::Te
 
 #[cfg(test)]
 #[gpui::test]
-fn quick_look_reopen_trims_once_when_it_interrupts_the_fade(cx: &mut gpui::TestAppContext) {
+fn quick_look_reopen_keeps_the_new_subject_and_trims_once(cx: &mut gpui::TestAppContext) {
     use gpui::AppContext as _;
 
     cx.update(|cx| cx.set_reduce_motion(false));
@@ -140,28 +113,15 @@ fn quick_look_reopen_trims_once_when_it_interrupts_the_fade(cx: &mut gpui::TestA
     look.update(cx, |look, cx| {
         look.open(text_subject("old.txt"), true, cx);
         look.close(cx);
-        assert_eq!(look.closing.as_ref().unwrap().name, "old.txt");
-        assert!(look.close_task.is_some());
-    });
-    cx.run_until_parked();
-    assert_eq!(crate::heap_trim::calls(), calls);
-
-    look.update(cx, |look, cx| {
+        assert!(!look.visible());
+        assert!(look.subject().is_none());
         look.open(text_subject("new.txt"), true, cx);
-        assert!(look.closing.is_none());
-        assert!(look.close_task.is_none());
-        assert_eq!(look.subject.as_ref().unwrap().name, "new.txt");
     });
-    assert_eq!(crate::heap_trim::calls(), calls);
     cx.run_until_parked();
-    assert_eq!(crate::heap_trim::calls(), calls + 1);
-
-    cx.executor().advance_clock(Duration::from_millis(
-        flea::ui_logic_status_feedback::CLOSE_MS,
-    ));
+    cx.executor().advance_clock(Duration::from_millis(140));
     cx.run_until_parked();
     look.read_with(cx, |look, _| {
-        assert_eq!(look.subject.as_ref().unwrap().name, "new.txt");
+        assert_eq!(look.subject.as_ref().unwrap().name, "new.txt")
     });
     assert_eq!(crate::heap_trim::calls(), calls + 1);
 }

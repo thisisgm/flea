@@ -19,6 +19,26 @@ pub(crate) fn paint_slider(
     window: &mut Window,
 ) {
     let (rest, ink) = crate::palette::controls::track(ground, accent);
+    paint_slider_parts(
+        span,
+        share,
+        thickness,
+        handle,
+        ground,
+        [rest, ink, ink],
+        window,
+    );
+}
+
+pub(crate) fn paint_slider_parts(
+    span: Bounds<Pixels>,
+    share: f32,
+    thickness: f32,
+    handle: f32,
+    ground: Hsla,
+    [rest, ink, thumb]: [Hsla; 3],
+    window: &mut Window,
+) {
     let (played, offset) = positions(span.size.width.into(), share, handle);
     let top = window.pixel_snap(span.origin.y + (span.size.height - px(thickness)) / 2.);
     let mut track = Bounds::new(
@@ -36,7 +56,7 @@ pub(crate) fn paint_slider(
         size(px(handle), px(handle)),
     );
     window.paint_quad(fill(mark.dilate(px(1.)), ground));
-    window.paint_quad(fill(mark, ink));
+    window.paint_quad(fill(mark, thumb));
 }
 
 #[test]

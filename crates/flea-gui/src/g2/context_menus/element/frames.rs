@@ -8,7 +8,6 @@ use std::{cell::RefCell, rc::Rc};
 pub(super) enum Part {
     Card,
     Flyout,
-    Retired,
 }
 
 mod accessibility;
@@ -54,45 +53,23 @@ impl MenuElement {
 }
 
 impl RenderOnce for MenuElement {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let parts = if self.faded {
-            vec![(Part::Retired, 1.)]
-        } else {
-            let now = cx.background_executor().now();
-            let mut menu = self.menu.borrow_mut();
-            let moving = menu.sample_fades(now, cx.reduce_motion());
-            let mut parts = Vec::new();
-            if let Some((_, alpha)) = menu.revealed_card() {
-                parts.push((Part::Card, alpha));
-            }
-            if menu.flyout.is_some() {
-                parts.push((Part::Flyout, menu.fades.flyout_frame.opacity));
-            }
-            drop(menu);
-            if moving {
-                crate::feedback::spinner::request_frame(window, cx);
-            }
-            parts
-        };
-        let radius = self.radius;
-        // GPUI splits a quad with no visible ink into four strips, so a frame nobody can see paints nothing at all.
-        div().absolute().size_full().children(
-            parts
-                .into_iter()
-                .filter(|(_, alpha)| *alpha > 0.)
-                .map(|(part, alpha)| {
-                    div()
-                        .absolute()
-                        .size_full()
-                        .opacity(alpha)
-                        .child(accessibility::Surface {
-                            menu: Rc::clone(&self.menu),
-                            owner: self.owner.clone(),
-                            radius,
-                            part,
-                        })
-                }),
-        )
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let menu = self.menu.borrow();
+        let parts = [
+            menu.card.is_some().then_some(Part::Card),
+            menu.flyout.is_some().then_some(Part::Flyout),
+        ];
+        div()
+            .absolute()
+            .size_full()
+            .children(parts.into_iter().flatten().map(|part| {
+                div().absolute().size_full().child(accessibility::Surface {
+                    menu: Rc::clone(&self.menu),
+                    owner: self.owner.clone(),
+                    radius: self.radius,
+                    part,
+                })
+            }))
     }
 }
 
@@ -120,11 +97,10 @@ fn paint(
     let menu = menu.borrow();
     let (card, lit) = match part {
         Part::Card => (
-            menu.revealed_card().map(|(card, _)| card),
+            menu.card.as_ref(),
             menu.keyboard_flyout().and_then(|flyout| flyout.parent),
         ),
         Part::Flyout => (menu.flyout.as_ref().map(|flyout| &flyout.card), None),
-        Part::Retired => (menu.faded.as_ref().map(|faded| &faded.flyout.card), None),
     };
     if let Some(card) = card {
         paint_card(card, lit, radius, ink, origin, window, cx);

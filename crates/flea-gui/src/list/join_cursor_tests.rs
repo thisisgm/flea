@@ -178,3 +178,39 @@ fn an_inactive_window_draws_its_cursor_grey_while_it_keeps_the_focus_handle() {
         );
     }
 }
+
+#[test]
+fn compress_covers_the_list_edge_then_restores_it() {
+    use crate::controls::CursorEdge;
+    let mut cx = bench::real_cx();
+    let handle = open(&mut cx);
+    handle
+        .update(&mut cx, |shell, window, cx| {
+            window.activate_window();
+            window.focus(&shell.focus, cx);
+            assert!(matches!(
+                shell.list_states(0, window, cx).cursor_edge,
+                CursorEdge::Visible
+            ));
+            shell.operations.archive.compress = Some(
+                crate::g2::archive_flash::compress::Compress::open(
+                    vec!["/fixture/a.txt".into()],
+                    "/fixture",
+                    "",
+                    0,
+                    &["7z"],
+                )
+                .0,
+            );
+            assert!(matches!(
+                shell.list_states(0, window, cx).cursor_edge,
+                CursorEdge::Covered
+            ));
+            shell.operations.archive.compress = None;
+            assert!(matches!(
+                shell.list_states(0, window, cx).cursor_edge,
+                CursorEdge::Visible
+            ));
+        })
+        .unwrap();
+}

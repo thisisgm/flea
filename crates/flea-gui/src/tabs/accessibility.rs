@@ -1,5 +1,6 @@
 //! TabBar.qml's accessible strip: each painted tab is a named tab and New tab a button, both pressable.
-use super::{atomic::Press, bar::Frame, bar::HIT_MIN, bar::PAD_X};
+use super::{atomic::Press, bar::Frame, bar::PAD_X};
+use crate::controls::HIT_MIN;
 use crate::state::Shell;
 use gpui::{
     accesskit::{Action, Node, NodeId, Rect},

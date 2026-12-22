@@ -3,8 +3,11 @@ use flea::theme::{ensure_ratio, ratio, Color};
 use gpui::Hsla;
 use std::cell::RefCell;
 
+mod segments;
 mod tokens;
-pub(crate) use tokens::{Colors, CURSOR, MARK, ROW_FOCUS, ROW_HOVER};
+mod tracks;
+pub(crate) use tokens::{Colors, Segments, CURSOR, MARK, ROW_FOCUS, ROW_HOVER};
+pub(crate) use tracks::{track, volume_track};
 
 type Key = (Theme, Hsla, Hsla, bool);
 type Cache = [Option<(Key, Colors)>; 4];
@@ -16,22 +19,6 @@ thread_local! {
 }
 
 const TEXT_RATIO: f64 = 4.55;
-
-pub(crate) fn track(ground: Hsla, accent: Hsla) -> (Hsla, Hsla) {
-    type Track = ((Hsla, Hsla), (Hsla, Hsla));
-    thread_local! { static LAST: std::cell::Cell<Option<Track>> = const { std::cell::Cell::new(None) }; }
-    let key = (ground, accent);
-    if let Some((_, pair)) = LAST.get().filter(|(cached, _)| *cached == key) {
-        return pair;
-    }
-    let base = color(ground).alpha(1.).quantized();
-    let extreme = contrasting(base);
-    let rest = ink_on(base, extreme, &[base], 3.02);
-    let played = ink_on(color(accent).quantized(), extreme, &[base, rest], 3.02);
-    let pair = (role(rest), role(played));
-    LAST.set(Some((key, pair)));
-    pair
-}
 
 impl Colors {
     pub fn field_border(&self, _active: bool) -> Hsla {
@@ -133,6 +120,15 @@ impl Colors {
                 .unwrap_or(extreme)
         };
         let secondary = [1.12, 1.24, 1.38, 1.24].map(secondary_plate);
+        let secondary_focus = [1.50, 1.64, 1.78].map(|floor| {
+            let candidates = || {
+                steps_toward(secondary[0], extreme).take_while(|&fill| ratio(fill, extreme) >= 7.10)
+            };
+            candidates()
+                .find(|&fill| ratio(fill, secondary[0]) >= floor)
+                .or_else(|| candidates().last())
+                .unwrap_or(secondary[0])
+        });
         let (field, field_focus) = if light {
             (wash(surface, Color::WHITE, 0.72), Color::WHITE)
         } else {
@@ -161,7 +157,6 @@ impl Colors {
         } else {
             red.mix(Color::rgb(0.92, 0.16, 0.22), 0.65).quantized()
         };
-        let (urgent, urgent_label) = urgent_colors(grounds, red);
         let focus = ink_on(accent, extreme, &adjacent, 3.55);
         let focus = ink_on(
             focus,
@@ -178,6 +173,11 @@ impl Colors {
         } else {
             primary
         };
+        let primary_tint = [0.22, 0.30, 0.38].map(|amount| wash(surface, focus, amount));
+        let primary_label = ink_on(focus, extreme, &primary_tint, 4.65);
+        let (urgent, urgent_label) = urgent_colors(grounds, red);
+        let urgent_tint = [0.20, 0.26, 0.32].map(|amount| wash(surface, urgent, amount));
+        let urgent_solid = [0., 0.12, 0.24].map(|amount| wash(urgent, extreme, amount));
         let on_accent = contrasting(focus);
         let pill = focus;
         let pill_ink = on_accent;
@@ -196,6 +196,12 @@ impl Colors {
             rail_wash: role(rail_wash),
             rail_quiet: role(rail_quiet),
             off: role(off),
+            disabled_ink: role(ink_on(
+                surface.mix(fg, 0.52).quantized(),
+                extreme,
+                &adjacent,
+                3.55,
+            )),
             muted: role(ink_on(muted, extreme, &rows, 5.55)),
             control_ink: role(ink_on(
                 idle,
@@ -204,9 +210,14 @@ impl Colors {
                 5.55,
             )),
             secondary: secondary.map(role),
+            secondary_focus: secondary_focus.map(role),
             primary: primary.map(role),
+            primary_tint: primary_tint.map(role),
+            primary_label: role(primary_label),
             off_thumb: role(contrasting(off)),
             urgent: role(urgent),
+            urgent_solid: urgent_solid.map(role),
+            urgent_tint: urgent_tint.map(role),
 
             urgent_label: role(urgent_label),
             field: role(field),
@@ -219,6 +230,13 @@ impl Colors {
             idle: role(idle),
             hover_fill: role(hover_fill),
             hover_ink: role(ensure_ratio(fg, hover_fill, 5.55)),
+            segments: Segments::resolve(
+                surface,
+                if theme.high_contrast { fg } else { text },
+                bright,
+                light,
+                theme.high_contrast,
+            ),
         }
     }
 }
@@ -261,22 +279,29 @@ fn error_fill(field: Color, error: Color, fg: Color) -> Color {
 
 fn urgent_colors([surface, bg]: [Color; 2], urgent: Color) -> (Color, Color) {
     let clears = |ink, tint| {
-        [0.20, 0.24, 0.28].into_iter().all(|alpha| {
+        [0.16, 0.20, 0.26, 0.32].into_iter().all(|alpha| {
             [surface, bg].into_iter().all(|base| {
                 let wash = base.mix(tint, alpha);
                 ratio(ink, wash).min(ratio(ink, wash.quantized())) >= 5.58
             })
         })
     };
-    let (tint, target) = std::iter::once(urgent)
-        .chain(steps_toward(urgent, surface))
-        .find_map(|tint| {
-            [Color::BLACK, Color::WHITE]
+    let extreme = contrasting(surface);
+    let candidates = || {
+        std::iter::once(urgent)
+            .chain(steps_toward(urgent, extreme))
+            .chain(steps_toward(urgent, surface))
+            .filter(|&fill| ratio(contrasting(fill), fill) >= 4.65 && clears(extreme, fill))
+    };
+    let tint = candidates()
+        .find(|&fill| {
+            [surface, bg]
                 .into_iter()
-                .find(|&ink| clears(ink, tint))
-                .map(|ink| (tint, ink))
+                .all(|base| ratio(fill, base.mix(fill, 0.20).quantized()) >= 3.12)
         })
-        .unwrap_or_else(|| (surface, contrasting(surface)));
+        .or_else(|| candidates().next())
+        .unwrap_or(urgent);
+    let target = extreme;
     let ink = std::iter::once(urgent)
         .chain(steps_toward(urgent, target))
         .find(|&ink| clears(ink, tint))
@@ -313,6 +338,14 @@ impl Theme {
         let grounds = [bg, surface, row(bg), row(surface)];
         self.foreground_bright = fit(self.foreground_bright, &grounds, 7.05);
         self.muted = fit(self.muted, &grounds, 5.55);
+        // Fitting captions can raise the contrast floor for semantic error ink.
+        let muted = color(self.muted).quantized();
+        self.error = fit(self.error, &[bg], 4.5_f64.max(ratio(muted, bg)));
+        self.error_on_surface = fit(
+            self.error_on_surface,
+            &[surface],
+            4.5_f64.max(ratio(muted, surface)),
+        );
         self.metadata = fit(self.metadata, &grounds, 5.55);
         self.metadata_frame = fit(self.metadata_frame, &grounds, 5.55);
         self.muted_frame = fit(self.muted_frame, &grounds, 3.55);
@@ -353,3 +386,7 @@ mod tests;
 #[cfg(test)]
 #[path = "field_focus_tests.rs"]
 mod field_focus_tests;
+
+#[cfg(test)]
+#[path = "segments_tests.rs"]
+mod segments_tests;

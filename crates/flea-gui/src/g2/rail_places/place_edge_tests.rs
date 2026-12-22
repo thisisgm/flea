@@ -122,10 +122,15 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
                     let scale = window.scale_factor();
                     let quads = window.painted_quads();
                     let active = if focused { rows[cursor] } else { rows[0] };
+                    let colors = roles(theme);
                     let fill = if focused {
-                        theme.foreground.opacity(crate::controls::CURSOR)
+                        crate::controls::backed_wash(
+                            theme.background,
+                            colors.fg.opacity(crate::controls::CURSOR),
+                            colors.focus,
+                        )
                     } else {
-                        theme.foreground.opacity(crate::controls::ROW_FOCUS)
+                        colors.fg.opacity(crate::controls::ROW_FOCUS)
                     };
                     assert!(quads.iter().any(|q| {
                         q.background.as_solid() == Some(fill)
@@ -133,9 +138,9 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
                             && q.bounds.size.width.0 / scale >= active.width - 1.
                     }));
                     if focused && cursor != 0 {
-                        let resting = theme.foreground.opacity(crate::controls::ROW_FOCUS);
                         assert!(quads.iter().any(|q| {
-                            q.background.as_solid() == Some(resting)
+                            q.background.as_solid()
+                                == Some(colors.fg.opacity(crate::controls::ROW_FOCUS))
                                 && (q.bounds.origin.y.0 / scale - rows[0].y).abs() < 0.5
                         }));
                     }
@@ -164,9 +169,11 @@ fn edges(quads: &[Quad], ink: Hsla, scale: f32) -> usize {
 }
 
 #[gpui::test]
-fn the_place_has_a_quiet_edge_while_the_list_holds_the_keyboard(cx: &mut TestAppContext) {
+fn the_place_keeps_its_wash_without_an_edge_while_the_list_holds_the_keyboard(
+    cx: &mut TestAppContext,
+) {
     let (theme, quads, scale) = place_quads(cx, false, false);
-    let grey = theme.foreground.opacity(crate::controls::ROW_FOCUS);
+    let grey = roles(theme).fg.opacity(crate::controls::ROW_FOCUS);
     assert!(
         quads
             .iter()
@@ -175,8 +182,8 @@ fn the_place_has_a_quiet_edge_while_the_list_holds_the_keyboard(cx: &mut TestApp
     );
     assert_eq!(
         edges(&quads, roles(theme).rail_quiet, scale),
-        1,
-        "the current place keeps one quiet edge"
+        0,
+        "the current place paints no quiet edge"
     );
 }
 

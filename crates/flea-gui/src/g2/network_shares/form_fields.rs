@@ -47,7 +47,7 @@ impl Drawn {
             };
             let rect = view.field_rect(focus, width).unwrap();
             self.caption(label, rect, view, window);
-            self.control(focus, rect, view);
+            self.control(focus, rect, view, window.is_window_active());
             let (text, ink) =
                 if value.is_empty() && focus == Focus::Label && d.focus != Focus::Label {
                     (&derived_name, p.foreground)
@@ -73,7 +73,8 @@ impl Drawn {
         let (hint, hint_rect) = if d.form.protocol.credentials() {
             let rect = view.field_rect(Focus::Password, width).unwrap();
             self.caption(&w.fields[6], rect, view, window);
-            self.control(Focus::Password, rect, view);
+            self.control(Focus::Password, rect, view, window.is_window_active());
+            let eye = crate::g2::network_shares::marks::eye_rect(rect, s);
             let mask = if d.reveal {
                 String::from_utf8_lossy(d.password.expose()).into_owned()
             } else {
@@ -83,7 +84,7 @@ impl Drawn {
                 &mask,
                 Rect {
                     x: rect.x + 10. * s,
-                    w: (rect.w - 42. * s).max(0.),
+                    w: (rect.w - eye.w - 10. * s).max(0.),
                     ..rect
                 },
                 p.foreground,
@@ -92,14 +93,9 @@ impl Drawn {
                 window,
             );
             self.caret(Focus::Password, rect, view);
-            self.hits.push((
-                Focus::Eye,
-                Rect {
-                    x: rect.x + rect.w - 34. * s,
-                    w: 34. * s,
-                    ..rect
-                },
-            ));
+            if !d.busy() && !d.committed {
+                self.hits.push((Focus::Eye, eye));
+            }
             (&w.password_hint, view.password_hint(rect))
         } else {
             (
@@ -115,9 +111,15 @@ impl Drawn {
         self.label(hint, hint_rect, p.controls.muted, 12., false, window);
         if d.form.protocol.tls_control() {
             let rect = tls_row(width, s);
-            let focused = !d.busy() && d.focus == Focus::Tls;
+            let focused = window.is_window_active() && !d.busy() && d.focus == Focus::Tls;
             let colors = p.controls;
-            self.hits.push((Focus::Tls, rect));
+            self.hits.push((
+                Focus::Tls,
+                Rect {
+                    h: rect.h.max(crate::controls::HIT_MIN),
+                    ..rect
+                },
+            ));
             self.focus_row(
                 rect,
                 p,
@@ -129,7 +131,7 @@ impl Drawn {
                 rect: tls_box(rect, s),
                 fill: crate::controls::checkbox_fill(colors, d.form.tls),
                 border: colors.off,
-                radius: crate::controls::radius(p.radius, 3.),
+                radius: crate::controls::control_radius(p.radius, crate::controls::Radius::Small),
                 border_width: if d.form.tls { 0. } else { 2. },
                 square_leading: false,
                 edge: None,

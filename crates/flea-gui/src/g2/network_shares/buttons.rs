@@ -19,32 +19,37 @@ impl Drawn {
         let p = view.palette;
         let state = ButtonState {
             primary: focus == Focus::Connect,
-            focused: view.model.focus == focus,
+            focused: window.is_window_active() && view.model.focus == focus,
             disabled: view.model.saving || (focus != Focus::Cancel && view.model.connecting),
             hovered: view.hovered == Some(focus),
             pressed: view.pressed == Some(focus) && view.hovered == Some(focus),
             ..Default::default()
         };
         let look = crate::controls::button_paint(p.controls, state);
-        let outline = look.edge.filter(|_| state.primary);
-        let border_width = if outline.is_some() {
-            crate::controls::EDGE
-        } else if look.bezel.is_some() {
-            1.
-        } else {
-            0.
+        let clear = look.ground.opacity(0.);
+        let radius = crate::controls::control_radius(p.radius, crate::controls::Radius::Standard);
+        let (border, border_width) = look
+            .frame(p.radius)
+            .map_or((clear, 0.), |(ink, width, _, _)| (ink, width));
+        let hit = Rect {
+            h: rect
+                .h
+                .max(crate::controls::HIT_MIN)
+                .min(self.body_height - rect.y),
+            ..rect
         };
-        let opacity = if state.disabled { 0.55 } else { 1. };
-        self.hits.push((focus, rect));
+        if hit.has_pointer_room() {
+            self.hits.push((focus, hit));
+        }
         self.boxes.push(BoxPaint {
             field: None,
             rect,
-            fill: look.ground.opacity(opacity),
-            border: outline.or(look.bezel).unwrap_or(look.ground.opacity(0.)),
+            fill: look.ground,
+            border,
             border_width,
-            radius: crate::controls::radius(p.radius, 5.),
-            square_leading: !state.primary,
-            edge: look.edge.filter(|_| !state.primary),
+            radius,
+            square_leading: false,
+            edge: None,
             clip: None,
         });
         let weight = if state.primary {
@@ -52,22 +57,24 @@ impl Drawn {
         } else {
             FontWeight::NORMAL
         };
-        let pad = 10. * self.scale;
+        let pad = crate::controls::button_pad(self.scale);
         let clip = Rect {
             x: rect.x + pad,
             w: (rect.w - 2. * pad).max(0.),
             ..rect
         };
+        let lift = crate::controls::control_label_lift(gpui::px(14. * self.scale));
         self.label_weight(
             text,
-            clip,
-            look.label.opacity(opacity),
+            Rect {
+                y: clip.y - f32::from(lift),
+                ..clip
+            },
+            look.label,
             (14., weight),
             window,
         );
-        if state.primary
-            && let Some(label) = self.text.last_mut()
-        {
+        if let Some(label) = self.text.last_mut() {
             let room = clip.w - label.run.line().width.as_f32();
             label.rect.x += (room / 2.).max(0.);
             label.clip = Some(clip);

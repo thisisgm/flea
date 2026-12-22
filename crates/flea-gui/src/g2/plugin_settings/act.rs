@@ -1,10 +1,11 @@
 //! What Enter, Space, the arrows and a click do to the row under the cursor.
+use super::page::FormStop;
 use super::page::{Card, Key, PluginsPage, PIN_FOLDER};
 use super::seam::{Effect, PluginsWire};
 use flea::jsondoc::Json;
 use flea::ui_logic_plugin_settings::builtin::SHELF;
 use flea::ui_logic_plugin_settings::pages::{
-    self, AddCard, Row, Update, ADD_ID, BACK_ID, REMOVE_ID, UPDATE_ID,
+    self, AddCard, Row, Update, ADD_ID, REMOVE_ID, UPDATE_ID,
 };
 use flea::ui_logic_plugin_settings::schema::{self, Value};
 use flea::ui_logic_plugin_settings::{airdrop, builtin::FLUX, flux};
@@ -128,6 +129,7 @@ impl PluginsPage {
         };
         match row {
             Row::Group { id, .. } if id == ADD_ID => {
+                self.form_stop = FormStop::Field;
                 self.card = Card::Add(AddCard::default());
             }
             Row::Group { id, .. } if id == PIN_FOLDER => return Effect::PinFolder,
@@ -167,6 +169,7 @@ impl PluginsPage {
                 placeholder,
                 available: true,
             } => {
+                self.form_stop = FormStop::Field;
                 self.card = Card::Edit {
                     id,
                     label,
@@ -194,12 +197,12 @@ impl PluginsPage {
                     self.card = Card::Remove {
                         plugin: plugin.manifest.id.clone(),
                         name,
+                        stop: super::page::RemoveStop::Cancel,
                         busy: false,
                         error: None,
                     };
                 }
             }
-            Row::Action { id, .. } if id == BACK_ID => self.back(),
             Row::Action { id, .. } if id == airdrop::FOLDER_ID => {
                 return Effect::AirdropFolder(self.airdrop_page().folder)
             }
@@ -266,6 +269,9 @@ impl PluginsPage {
     }
 
     pub fn key(&mut self, key: Key, wire: &dyn PluginsWire) -> Effect {
+        let Some(key) = self.form_key(key) else {
+            return Effect::None;
+        };
         // A card holds the keyboard; its request goes out once the card's borrow ends.
         let mut send: Option<Request> = None;
         let mut commit: Option<(String, String)> = None;
@@ -290,14 +296,34 @@ impl PluginsPage {
                 Key::Escape => self.card = Card::None,
                 _ => {}
             },
-            Card::Remove { plugin, busy, .. } => match key {
-                Key::Enter if !*busy => {
-                    *busy = true;
-                    send = Some(("remove", plugin.clone(), Vec::new()));
+            Card::Remove {
+                plugin,
+                stop,
+                busy,
+                error,
+                ..
+            } if !*busy => {
+                use super::page::RemoveStop;
+                match key {
+                    Key::Tab | Key::BackTab => {
+                        *stop = match *stop {
+                            RemoveStop::Cancel => RemoveStop::Remove,
+                            RemoveStop::Remove => RemoveStop::Cancel,
+                        };
+                    }
+                    Key::ConfirmRemove | Key::Enter | Key::Space
+                        if key == Key::ConfirmRemove || *stop == RemoveStop::Remove =>
+                    {
+                        *busy = true;
+                        *error = None;
+                        send = Some(("remove", plugin.clone(), Vec::new()));
+                    }
+                    Key::Escape | Key::Enter | Key::Space => self.card = Card::None,
+                    _ => {}
                 }
-                Key::Escape => self.card = Card::None,
-                _ => {}
-            },
+            }
+            Card::Remove { .. } if key == Key::Escape => self.card = Card::None,
+            Card::Remove { .. } => {}
             Card::Edit {
                 id,
                 label,
@@ -328,8 +354,11 @@ impl PluginsPage {
             },
             Card::None => return self.list_key(key, wire),
         }
-        if let Some((op, plugin, extra)) = send {
-            self.request(wire, op, &plugin, extra);
+        if let Some((op, plugin, extra)) = send
+            && !self.request(wire, op, &plugin, extra)
+            && let Card::Remove { busy, .. } = &mut self.card
+        {
+            *busy = false;
         }
         if let Some((id, text)) = commit {
             let before = self.next;
@@ -355,7 +384,12 @@ impl PluginsPage {
             Key::Enter => return self.activate(true, wire),
             Key::Space => return self.activate(false, wire),
             Key::Left | Key::Right => self.adjust(key == Key::Right, wire),
-            Key::Backspace | Key::Text(_) => {}
+            Key::Backspace
+            | Key::Tab
+            | Key::BackTab
+            | Key::ConfirmForm
+            | Key::ConfirmRemove
+            | Key::Text(_) => {}
         }
         Effect::None
     }

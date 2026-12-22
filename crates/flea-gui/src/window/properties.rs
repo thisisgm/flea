@@ -132,7 +132,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn properties_reply(
+    pub(super) fn properties_reply(
         &mut self,
         side: usize,
         reply: &Json,
@@ -224,7 +224,7 @@ impl Shell {
     ) -> Option<AnyElement> {
         let open = self.properties.as_mut()?;
         open.probe.clear();
-        let card = open.initial.present(
+        let mut card = open.initial.present(
             open.card.ready(),
             open.card.card(&self.locale.catalog),
             crate::g2::open_with_properties::initial::loading(
@@ -234,6 +234,7 @@ impl Shell {
             ),
             cx,
         )?;
+        card.mask_keyboard_focus(window.is_window_active());
         let open = self.properties.as_ref()?;
         let theme = cx
             .try_global::<crate::palette::Theme>()

@@ -65,9 +65,7 @@ fn a_replaced_svg_raster_frees_its_atlas_tile(cx: &mut TestAppContext) {
     assert_eq!(held(cx, &seen), 1, "expand: one tile held");
     prev = full;
     look.update(cx, |look, cx| look.close(cx));
-    cx.executor().advance_clock(Duration::from_millis(
-        flea::ui_logic_status_feedback::CLOSE_MS,
-    ));
+    cx.executor().advance_clock(Duration::from_millis(140));
     cx.run_until_parked();
     assert_eq!(held(cx, &seen), 0, "close frees the held raster");
     look.update(cx, |look, cx| look.open(ql_svg(), true, cx));
@@ -210,9 +208,7 @@ fn a_closed_svg_frees_its_tile_with_a_host_that_unmounts_the_card(cx: &mut TestA
     let first = wait_for_raster(cx, &look, None);
     assert!(in_atlas(cx, &first), "the raster draws");
     look.update(cx, |look, cx| look.close(cx));
-    cx.executor().advance_clock(Duration::from_millis(
-        flea::ui_logic_status_feedback::CLOSE_MS,
-    ));
+    cx.executor().advance_clock(Duration::from_millis(140));
     cx.run_until_parked();
     assert!(
         !in_atlas(cx, &first),

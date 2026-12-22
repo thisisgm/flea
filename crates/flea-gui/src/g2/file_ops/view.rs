@@ -243,11 +243,18 @@ pub(super) fn caption(scene: &Scene, text: String, ink: Hsla) -> Div {
 }
 
 pub fn dialog(model: &Operations, scene: &Scene, window: (f32, f32)) -> Option<Div> {
-    dialog_snapshot(model.dialog.as_ref(), model.emptying.running, scene, window)
+    dialog_snapshot(
+        model.dialog.as_ref(),
+        true,
+        model.emptying.running,
+        scene,
+        window,
+    )
 }
 
 pub(super) fn dialog_snapshot(
     dialog: Option<&Dialog>,
+    active: bool,
     emptying: bool,
     scene: &Scene,
     window: (f32, f32),
@@ -255,7 +262,7 @@ pub(super) fn dialog_snapshot(
     let (palette, catalog) = (scene.palette, scene.catalog);
     let dialog = dialog?;
     let card = match dialog {
-        Dialog::Collide { .. } => super::collision::draw(dialog, scene, window),
+        Dialog::Collide { .. } => super::collision::draw(dialog, active, scene, window),
         Dialog::Fat {
             title,
             renames,
@@ -302,13 +309,13 @@ pub(super) fn dialog_snapshot(
                         scene,
                         Press::Fat(*b),
                         catalog.tr(b.label_key()),
-                        state(*b == collide::FAT_START, b == focus, false, false),
+                        state(*b == collide::FAT_START, active && b == focus, false, false),
                     )
                 })
                 .collect();
             shell(scene, Kind::Collide, window, title.clone(), body, buttons)
         }
-        Dialog::Delete { .. } => super::confirmation::draw(dialog, emptying, scene, window),
+        Dialog::Delete { .. } => super::confirmation::draw(dialog, active, emptying, scene, window),
         Dialog::CopyTo {
             moving,
             path,
@@ -316,7 +323,16 @@ pub(super) fn dialog_snapshot(
             busy,
             error,
             ..
-        } => super::copy_to::card(scene, window, *moving, path, *focus, *busy, error, None),
+        } => super::copy_to::card(
+            scene,
+            window,
+            *moving,
+            path,
+            active.then_some(*focus),
+            *busy,
+            error,
+            None,
+        ),
         Dialog::SendTo {
             path,
             focus,
@@ -331,7 +347,16 @@ pub(super) fn dialog_snapshot(
                 card.error =
                     flea::ui_logic_rclone_send::present::card_error(scene.catalog, refusal, None);
             }
-            super::copy_to::card(scene, window, false, path, *focus, *busy, "", Some(&card))
+            super::copy_to::card(
+                scene,
+                window,
+                false,
+                path,
+                active.then_some(*focus),
+                *busy,
+                "",
+                Some(&card),
+            )
         }
         Dialog::NewFile {
             name,
@@ -339,7 +364,7 @@ pub(super) fn dialog_snapshot(
             busy,
             error,
             ..
-        } => super::new_file::card(scene, window, name, *focus, *busy, error),
+        } => super::new_file::card(scene, window, name, active.then_some(*focus), *busy, error),
     };
     Some(card)
 }

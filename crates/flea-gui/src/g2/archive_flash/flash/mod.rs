@@ -1,7 +1,7 @@
 //! Flash image swaps the listing like Trash does; Esc, Back and Backspace leave, never cancel a flash.
 use super::Effect;
 use flea::ui_logic_archive_flash::{flash, flashcard, flashendings, flashpane, wire};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// The keyboard's seat: the image, a drive, the Flash step, its Cancel, its ending, or the pane itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,34 +38,17 @@ struct Runner {
 const RATE_WINDOW_MS: u64 = 2000;
 /// The rate is bytes per second from millisecond stamps.
 const MS_PER_SECOND: u64 = 1000;
-/// Buttons.PRESS_MS: the pressed chrome slides in and out over 150 ms.
-const PRESS_MS: u64 = 150;
-
-/// The pressed chrome's slide from rest (0) to the whole-pixel inset (1), OutCubic from where the last change found it, like rail's Slide.
+/// The press wash reflects the current pointer state.
 #[derive(Clone, Copy, Debug)]
 pub struct PressAnim {
-    pub from: f32,
     pub to: f32,
-    pub start: Instant,
 }
 
 impl PressAnim {
-    /// A chrome that never moves: rest, or fully pressed under reduced motion.
     pub fn settled(shown: bool) -> Self {
-        let to = if shown { 1. } else { 0. };
         Self {
-            from: to,
-            to,
-            start: Instant::now(),
+            to: if shown { 1. } else { 0. },
         }
-    }
-
-    /// OutCubic over PRESS_MS from where the last press change found it.
-    pub fn at(&self, now: Instant) -> f32 {
-        let total = Duration::from_millis(PRESS_MS).as_secs_f32();
-        let t = (now.saturating_duration_since(self.start).as_secs_f32() / total).min(1.);
-        let eased = 1. - (1. - t).powi(3);
-        self.from + (self.to - self.from) * eased
     }
 }
 
@@ -132,16 +115,9 @@ impl Flash {
         self.retarget_press(now);
     }
 
-    fn retarget_press(&mut self, now: Instant) {
-        let shown = self.action_pressed && self.action_hover && self.step_available();
-        let to = if shown { 1. } else { 0. };
-        if self.press.to != to {
-            self.press = PressAnim {
-                from: self.press.at(now),
-                to,
-                start: now,
-            };
-        }
+    fn retarget_press(&mut self, _: Instant) {
+        self.press =
+            PressAnim::settled(self.action_pressed && self.action_hover && self.step_available());
     }
 
     pub fn press_anim(&mut self, now: Instant) -> &PressAnim {

@@ -164,10 +164,7 @@ fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
 }
 
 fn result_contrast(name: &str, ink: &super::Ink) {
-    use super::super::super::{
-        banner::banner_ink,
-        results::{custom_ink, result_ink},
-    };
+    use super::super::super::results::{custom_ink, result_ink};
     use super::color;
     use flea::theme::ratio;
     let card = color(ink.surface).quantized();
@@ -190,23 +187,14 @@ fn result_contrast(name: &str, ink: &super::Ink) {
     let wash = color(row.wash14).quantized();
     let custom = color(custom_ink(&row, false)).quantized();
     let matched = color(custom_ink(&row, true)).quantized();
-    let cancel = [false, true].map(|warning| {
-        let banner = banner_ink(ink, warning);
-        ratio(
-            color(banner.rule).quantized(),
-            color(banner.surface).quantized(),
-        )
-    });
     eprintln!(
-        "{name} row {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} {:.3}",
+        "{name} row {:.3} {:.3} {:.3} {:.3} {:.3} {:.3}",
         ratio(rail, card),
         ratio(rail, fill),
         ratio(text, fill),
         ratio(text, wash),
         ratio(custom, fill),
-        ratio(matched, wash),
-        cancel[0],
-        cancel[1]
+        ratio(matched, wash)
     );
     assert!(
         ratio(rail, card) >= 3.5 && ratio(rail, fill) >= 3.5,
@@ -219,10 +207,6 @@ fn result_contrast(name: &str, ink: &super::Ink) {
     assert!(
         ratio(custom, fill) >= 4.5 && ratio(matched, wash) >= 4.5,
         "{name} custom"
-    );
-    assert!(
-        cancel.into_iter().all(|cr| (2.4..=3.).contains(&cr)),
-        "{name} cancel"
     );
 }
 

@@ -4,11 +4,55 @@ use super::{AnyRow, PluginsPane};
 use crate::controls::SegmentedTrack;
 use crate::g2::plugin_settings::dropdown::{look, Look};
 use crate::g2::plugin_settings::mark::{metrics as m, swatch_metrics, value as row_value, Mark};
-use crate::g2::plugin_settings::recipe::{corners, pill_radius};
+use crate::g2::plugin_settings::recipe::corners;
 use flea::ui_logic_plugin_settings::pages::Row;
-use gpui::{div, prelude::*, px, rgb, Context, Div, Hsla, SharedString, Stateful};
+use gpui::{div, prelude::*, px, rgb, Context, Div, Hsla, Stateful, Window};
 
 impl PluginsPane {
+    pub(super) fn measure_choice_fit(&mut self, window: &Window) {
+        let scale = self.scale();
+        let metrics = scale.segments();
+        let width = self
+            .pane_width
+            .unwrap_or_else(|| window.viewport_size().width.into());
+        let chrome = 2. * scale.of(m::PAD_X) + scale.of(m::GAP) + f32::from(self.indent());
+        let label_floor =
+            f32::from(self.input_typeface.body) * crate::g2::settings_pages::geometry::LABEL_FLOOR;
+        self.overflow_choices.clear();
+        for (index, row) in self.page.rows().iter().enumerate() {
+            if let Row::Choice {
+                labels,
+                values,
+                swatches,
+                ..
+            } = row
+                && look(values.len(), swatches) == Look::Inline
+            {
+                let widths = labels
+                    .iter()
+                    .take(values.len())
+                    .map(|label| SegmentedTrack::label_width(label, &self.input_typeface, window));
+                let needed = SegmentedTrack::width(metrics, widths, labels.len().min(values.len()));
+                if needed + chrome + label_floor > width {
+                    self.overflow_choices.insert(index);
+                }
+            }
+        }
+    }
+
+    pub(in crate::g2::plugin_settings) fn choice_look(
+        &self,
+        index: usize,
+        count: usize,
+        swatches: &[Option<u32>],
+    ) -> Look {
+        if self.overflow_choices.contains(&index) {
+            Look::Menu
+        } else {
+            look(count, swatches)
+        }
+    }
+
     pub(super) fn choice_row(
         &self,
         index: usize,
@@ -32,11 +76,13 @@ impl PluginsPane {
         };
         let at = values.iter().position(|v| v == selected);
         let shown = at.and_then(|at| labels.get(at)).map_or("", String::as_str);
-        let body = match look(values.len(), swatches) {
+        let look = self.choice_look(index, values.len(), swatches);
+        let body = match look {
             Look::Inline => {
                 let track = SegmentedTrack {
                     colors: t.controls,
                     corner: self.radius,
+                    metrics: self.scale().segments(),
                 };
                 let chips = values
                     .iter()
@@ -53,33 +99,47 @@ impl PluginsPane {
                     });
                 self.control_line(index)
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
-                    .child(
-                        track
-                            .well()
-                            .flex_shrink(1.)
-                            .p(self.px(m::WELL_INSET))
-                            .gap(self.px(m::WELL_GAP))
-                            .children(chips),
-                    )
+                    .child(self.label(
+                        label,
+                        if *available {
+                            t.fg
+                        } else {
+                            t.controls.disabled_ink
+                        },
+                    ))
+                    .child(track.well().children(chips))
             }
             Look::Menu => {
                 let row = self
                     .line(index)
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
+                    .child(self.label(
+                        label,
+                        if *available {
+                            t.fg
+                        } else {
+                            t.controls.disabled_ink
+                        },
+                    ))
                     .child(self.trigger(index, shown));
                 crate::accessibility::button(row, format!("{label}: {shown}"), None, *available)
                     .when(*available && cursor, |row| row.aria_active_descendant())
             }
             Look::Swatches => {
                 let head = div()
-                    .h(px(self.scale().row))
+                    .h(px(self.row_height()))
                     .flex()
                     .items_center()
                     .gap(self.px(m::GAP))
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
+                    .child(self.label(
+                        label,
+                        if *available {
+                            t.fg
+                        } else {
+                            t.controls.disabled_ink
+                        },
+                    ))
                     .child(row_value(shown, t.muted));
                 let ground = t.row_ground(cursor);
                 let cells = values
@@ -121,7 +181,6 @@ impl PluginsPane {
             }
         };
         self.interactive(body, index, cursor, *available, cx)
-            .when(!available, |row| row.opacity(m::DISABLED))
     }
 
     // The row box without a fixed height: a label line and the strip under it, measured as one row.
@@ -153,7 +212,6 @@ impl PluginsPane {
                 "chevron-down",
                 self.scale().of(m::DROP_CHEVRON),
                 t.muted_frame,
-                3.,
             ))
     }
 
@@ -232,8 +290,8 @@ impl PluginsPane {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let chip = div().relative();
-        #[cfg(test)]
-        let chip = self.probe.masked(chip, &format!("chip-all:{index}:{n}"));
+        let hit = format!("chip-all:{index}:{n}");
+        let chip = self.probe.masked(chip, &hit);
         let chip = if cursor || on {
             self.probe.masked(chip, &format!("chip:{index}:{n}"))
         } else {
@@ -243,23 +301,23 @@ impl PluginsPane {
         let live = self.page.stops(index);
         let chip = crate::accessibility::button(chip, text.to_owned(), Some(on), live);
         track
-            .option(chip, on, live)
-            .h(px(self.scale().even(m::CHIP)))
-            .min_w(self.px(m::CHIP))
-            .px(self.px(m::CHIP_PAD))
-            .py(px(0.))
-            .rounded(px(pill_radius(self.radius, self.scale().of(m::WELL_INSET))))
-            .text_size(self.input_typeface.caption)
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(SharedString::from(text.to_owned())),
+            .option(
+                chip.text_size(self.input_typeface.caption),
+                SegmentedTrack::label(text.to_owned().into(), on),
+                on,
+                live,
+                crate::list::hover_wash::HoverWash::on(cx),
             )
-            .on_click(cx.listener(move |pane, _, _, cx| {
-                cx.stop_propagation();
-                pane.pick_option(index, n, cx);
-            }))
+            .when(live, |chip| {
+                chip.on_click(cx.listener(move |pane, event, _, cx| {
+                    cx.stop_propagation();
+                    if matches!(event, gpui::ClickEvent::Mouse(_))
+                        && !pane.probe.has_pointer_room(&hit)
+                    {
+                        return;
+                    }
+                    pane.pick_option(index, n, cx);
+                }))
+            })
     }
 }

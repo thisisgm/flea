@@ -1,7 +1,7 @@
 use super::*;
 use crate::g2::quick_look_overlay::{Body, Control, Event, Subject};
 use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
-use gpui::{accesskit::Node, div, Element, InteractiveElement, TestAppContext};
+use gpui::{accesskit::Node, div, px, Element, InteractiveElement, TestAppContext};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 fn subject(name: &str) -> Subject {
@@ -168,4 +168,27 @@ fn quick_look_accessibility_refuses_a_saved_click_after_subject_replacement(
         look.activate_accessible_chrome(current, Hit::Close, "Close", cx);
         assert!(look.subject().is_none());
     });
+}
+
+#[gpui::test]
+fn compact_hit_floor_quick_look_close(cx: &mut TestAppContext) {
+    let (look, cx) =
+        cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+    cx.simulate_resize(gpui::size(px(1000.), px(800.)));
+    for body in [9, 10, 12] {
+        cx.update(|window, cx| {
+            cx.set_global(crate::list::Typeface::omarchy_default().at_base(body));
+            look.update(cx, |look, cx| look.open(subject("document"), true, cx));
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        assert_eq!(look.read_with(cx, |view, _| view.scale.body), body as f32);
+        let bar = cx.debug_bounds("pv1-bar").unwrap();
+        let target = cx.debug_bounds("pv1-close").unwrap().intersect(&bar);
+        let floor = px(crate::controls::HIT_MIN);
+        assert!(
+            target.size.width >= floor && target.size.height >= floor,
+            "{body}: {target:?}"
+        );
+    }
 }

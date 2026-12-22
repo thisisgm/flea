@@ -12,10 +12,8 @@ use gpui::{
 
 // The padded dialog action row and its controls scale with the chooser's spacing.
 const ANSWERS_HEIGHT: f32 = 59.;
-pub(super) const BUTTON_HEIGHT: f32 = 30.;
 pub(super) const SIDE: f32 = 14.;
 pub(super) const GAP: f32 = 9.;
-pub(super) const BUTTON_SIDE: f32 = 9.;
 // The bands' rules use foreground at 24%.
 const RULE: f32 = 0.24;
 
@@ -172,14 +170,13 @@ impl Render for Picker {
         }
         self.read_control_focus(window);
         self.chrome.probe.clear();
-        let focused = !self.search.owner.typing()
-            && (self.focus.is_focused(window) || self.find.owner.typing());
+        let query_typing = self.find.owner.typing() || self.search.owner.typing();
+        let focused = !query_typing && self.focus.is_focused(window);
         let tips_blocked = self.popup_menu.opened()
             || self.chrome.menu_view.is_some()
-            || self.chrome.menu_closing.is_some()
             || self.browse.path_view(cx).read(cx).jump.shown();
         self.browse.listing.update(cx, |listing, _| {
-            listing.set_name_tip_focus(focused, tips_blocked)
+            listing.set_listing_focus(focused, query_typing, tips_blocked)
         });
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -252,13 +249,14 @@ impl Render for Picker {
                     .children(requester),
             );
         let layout = self.answer_layout(window, &face.font, size);
+        let answer_height = size.px(ANSWERS_HEIGHT).max(size.button_height() + px(1.));
         let extra_row = |id: &'static str| {
             div()
                 .debug_selector(move || id.into())
                 .flex_none()
                 .flex()
                 .items_center()
-                .h(size.px(ANSWERS_HEIGHT))
+                .h(answer_height)
                 .px(size.px(SIDE))
                 .bg(surface)
                 .border_t_1()
@@ -293,7 +291,7 @@ impl Render for Picker {
             .items_center()
             .justify_end()
             .gap(size.px(GAP))
-            .h(size.px(ANSWERS_HEIGHT))
+            .h(answer_height)
             .px(size.px(SIDE))
             .bg(surface)
             .when(save_line.is_none(), |band| {
@@ -306,7 +304,7 @@ impl Render for Picker {
                     self.labels.cancel.clone(),
                     flea::ui_logic_file_ops::card::ButtonState {
                         primary: false,
-                        focused: self.chrome.cancel.is_focused(window),
+                        focused: window.is_window_active() && self.chrome.cancel.is_focused(window),
                         disabled: false,
                         ..Default::default()
                     },
@@ -324,7 +322,7 @@ impl Render for Picker {
                     self.answer_label(),
                     flea::ui_logic_file_ops::card::ButtonState {
                         primary: self.answer_is_default(),
-                        focused: self.chrome.answer.is_focused(window),
+                        focused: window.is_window_active() && self.chrome.answer.is_focused(window),
                         disabled: !available,
                         ..Default::default()
                     },
@@ -377,12 +375,6 @@ impl Render for Picker {
             .child(footer)
             .children(folder_card)
             .children(self.popup_menu_overlay(cx))
-            .children(
-                self.chrome
-                    .menu_closing
-                    .clone()
-                    .map(|menu| div().absolute().size_full().child(menu)),
-            )
             .children(self.chrome.menu_view.clone().map(|menu| {
                 div()
                     .absolute()

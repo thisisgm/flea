@@ -1,7 +1,10 @@
 //! Modal keyboard dispatch for the network card.
 use super::{dialog::Focus, view::NetworkView};
 use crate::{
-    g2::device_rail::private_entry,
+    g2::{
+        archive_flash::keys::{key_of, Key},
+        device_rail::private_entry,
+    },
     window::input::{paste_key, read_dialog_paste},
 };
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
@@ -21,7 +24,7 @@ impl NetworkView {
         }
         let k = &event.keystroke;
         if self.takes_text(window) {
-            if k.is_ime_in_progress() {
+            if k.is_ime_in_progress() && !matches!(k.key.as_str(), "tab" | "backtab" | "enter") {
                 return;
             }
             if !self.ime_active(window) && crate::g2::settings_pages::input::is_plain_text_key(k) {
@@ -41,7 +44,7 @@ impl NetworkView {
         }
 
         let plain = !k.modifiers.control && !k.modifiers.alt && !k.modifiers.platform;
-        if plain && k.key == "space" && self.input.editing {
+        if plain && k.key == "space" && self.input.editing && !self.model.busy() {
             return;
         }
         if !(plain
@@ -69,6 +72,7 @@ impl NetworkView {
             && plain
             && (self.input.editing || self.model.focus == Focus::Password)
             && !self.model.committed
+            && !self.model.busy()
         {
             return;
         }
@@ -77,6 +81,13 @@ impl NetworkView {
             return self.close(cx);
         }
         if self.model.busy() {
+            if self.model.connecting
+                && self.model.focus == Focus::Cancel
+                && !event.is_held
+                && matches!(k.key.as_str(), "enter" | "space")
+            {
+                self.close(cx);
+            }
             return;
         }
         if self.model.committed {
@@ -99,6 +110,7 @@ impl NetworkView {
         }
         match k.key.as_str() {
             "tab" | "backtab" => {
+                self.reveal_held(false, cx);
                 self.model.step(k.modifiers.shift || k.key == "backtab");
                 self.load_input();
             }
@@ -119,6 +131,7 @@ impl NetworkView {
                     self.effects(effects, cx);
                 }
             }
+            "space" if self.model.focus == Focus::Eye => self.reveal_held(true, cx),
             "space" if !self.input.editing && self.model.focus != Focus::Password => {
                 self.activate(self.model.focus, cx)
             }
@@ -156,6 +169,14 @@ impl NetworkView {
                     self.input.select_to(at);
                 } else {
                     self.input.move_to(at);
+                }
+            }
+            "left" | "right" if !k.modifiers.shift => {
+                if let Focus::Protocol(index) = self.model.focus {
+                    let previous = key_of(event)
+                        .is_some_and(|key| key.read(window.layout_mirrored()) == Key::Left);
+                    self.model.step_protocol(index, previous);
+                    self.load_input();
                 }
             }
             _ => {}

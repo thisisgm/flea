@@ -191,11 +191,9 @@ fn uish_misc_a_catalogue_that_never_answers_does_not_keep_the_menu_shut(cx: &mut
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
-        assert!(window.simulate_next_frame(cx) > 0);
+        assert_eq!(window.simulate_next_frame(cx), 0, "menu reveal must snap");
     })
     .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(200));
-    cx.run_until_parked();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
     assert!(read(cx, handle, "contextMenuModel")
         .stdout
@@ -225,11 +223,9 @@ fn hover_open_with_after_deadline(cx: &mut TestAppContext) -> (WindowHandle<Root
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
-        assert!(window.simulate_next_frame(cx) > 0);
+        assert_eq!(window.simulate_next_frame(cx), 0, "menu reveal must snap");
     })
     .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(200));
-    cx.run_until_parked();
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
     let at = handle
         .update(cx, |root, _, cx| {

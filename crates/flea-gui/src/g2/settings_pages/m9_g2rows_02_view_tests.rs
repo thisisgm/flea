@@ -102,11 +102,12 @@ fn m9_g2rows_02_filtered_choices_disabled_controls_and_refused_write(cx: &mut Te
     let before = view.read_with(cx, |view, _| view.panel.document().clone());
     let local = view.read_with(cx, |view, _| {
         view.probe
-            .bounds("choice:preview.externalThumbnails:0")
+            .bounds("step:preview.externalThumbnails")
             .unwrap()
             .center()
     });
     cx.simulate_click(local, Modifiers::none());
+    cx.simulate_keystrokes("down enter");
     view.read_with(cx, |view, _| {
         assert_eq!(*view.panel.document(), before);
         assert_eq!(view.panel.query.as_deref(), Some("external thumb"));

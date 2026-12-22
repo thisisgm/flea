@@ -9,9 +9,8 @@ use flea::keys::physical::{Cap, Part};
 use flea::ui_logic_settings_pages::sheet_keyboard::{Face, Look};
 use gpui::{div, prelude::*, px, Context, Div, FontWeight, Hsla, SharedString, Window};
 
-/// A cap rounds at half the compositor's corner, as Flea's other small controls do: square where windows are square.
 fn radius(corner: f32) -> f32 {
-    corner / 2.
+    crate::controls::control_radius(corner, crate::controls::Radius::Keycap)
 }
 
 /// A row's top: the function row at the band's top, the main block below the function row's gap.
@@ -341,7 +340,6 @@ impl SheetView {
             band = band.child(
                 drawn
                     .id(("sheet-key", index))
-                    .cursor_pointer()
                     .on_hover(cx.listener(move |view, over: &bool, _, cx| {
                         if bit == 0 {
                             if *over {

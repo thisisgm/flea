@@ -14,7 +14,10 @@ impl GridElement {
     }
 
     pub(super) fn cursor_edge(&self, drawn: &Drawn) -> bool {
-        drawn.cursor && self.overlay.renaming != Some(drawn.listing) && self.overlay.drop.is_none()
+        !self.overlay.focus_blocked
+            && drawn.cursor
+            && self.overlay.renaming != Some(drawn.listing)
+            && self.overlay.drop.is_none()
     }
 
     pub(super) fn paint_tile(

@@ -1,6 +1,6 @@
 //! The Add card's source and a schema Field's Edit card compose text through the shared editor.
 use super::{
-    page::{Card, Key},
+    page::{Card, FormStop, Key},
     view::PluginsPane,
 };
 use crate::g2::settings_pages::input::{input_handler, type_key, Editor, Host, KeyUse};
@@ -22,6 +22,15 @@ impl Host for PluginsPane {
             Card::Edit { text, busy, .. } if !busy => Some(text),
             _ => None,
         }
+    }
+    fn field_owns_input(&self) -> bool {
+        self.page.form_focus() == FormStop::Field
+    }
+    fn field_shows_focus(&self, window: &Window) -> bool {
+        window.is_window_active()
+    }
+    fn focus_field(&mut self) {
+        self.page.form_stop = FormStop::Field;
     }
     fn input_focus(&self, window: &Window) -> &FocusHandle {
         if self.focus_handle().is_focused(window) {
@@ -65,25 +74,37 @@ impl PluginsPane {
             return false;
         }
         self.sync_editor();
-        if self.draft().is_none() {
-            if event.keystroke.key == "escape" {
-                self.key(Key::Escape, cx);
-            }
+        if self.text_menu_key(event, window, cx) {
+            return true;
+        }
+        if self.field_owns_input() && self.editor.entry.marked.is_some() {
+            self.editor.key(event, cx);
+            self.edited(cx);
             cx.stop_propagation();
             return true;
         }
-        if self.text_menu_key(event, window, cx) {
+        let key = match event.keystroke.key.as_str() {
+            "tab" if event.keystroke.modifiers.shift => Some(Key::BackTab),
+            "tab" => Some(Key::Tab),
+            "enter" => Some(Key::Enter),
+            "escape" => Some(Key::Escape),
+            "space" if !self.field_owns_input() => Some(Key::Space),
+            _ => None,
+        };
+        if let Some(key) = key {
+            self.key(key, cx);
+            cx.stop_propagation();
+            return true;
+        }
+        if self.draft().is_none() || !self.field_owns_input() {
+            cx.stop_propagation();
             return true;
         }
         match self.editor.key(event, cx) {
             KeyUse::Text if !type_key(self, event, window, cx) => return true,
             KeyUse::Text => {}
             KeyUse::Handled => self.edited(cx),
-            KeyUse::Command => match event.keystroke.key.as_str() {
-                "escape" => self.key(Key::Escape, cx),
-                "enter" => self.key(Key::Enter, cx),
-                _ => {}
-            },
+            KeyUse::Command => {}
         }
         cx.stop_propagation();
         true
@@ -134,8 +155,9 @@ impl PluginsPane {
             return self.menu_key(key, window, cx);
         }
         if keystroke.key == "tab" {
-            if *self.page.card() != Card::None {
+            if matches!(self.page.card(), Card::Remove { .. }) {
                 cx.stop_propagation();
+                self.key(Key::Tab, cx);
             }
             return;
         }
@@ -166,7 +188,8 @@ impl PluginsPane {
                 },
             };
         cx.stop_propagation();
-        if matches!(key, Key::Enter | Key::Space)
+        if listing
+            && matches!(key, Key::Enter | Key::Space)
             && let Some(at) = self.page.cursor().filter(|&at| self.opens_menu(at))
         {
             return self.open_menu(at, window, cx);

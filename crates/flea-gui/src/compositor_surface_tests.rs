@@ -67,8 +67,14 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
     let theme = cx.read(|cx| *cx.global::<crate::palette::Theme>());
     let colors = [theme.background, theme.surface]
         .map(|ground| crate::controls::Colors::for_theme(theme, ground, theme.foreground));
-    let check_inks = colors.map(|c| c.off);
-    let bezels = colors.map(|c| [c.bezel, c.focus]);
+    let check_inks = colors.map(|c| {
+        [
+            c.off,
+            c.disabled_ink,
+            crate::controls::checkbox_border(c, false),
+        ]
+    });
+    let bezels = colors.map(|c| [c.bezel, c.focus, c.urgent]);
     let mut count = 0;
     let mut wrong_radius = 0;
     for quad in &quads {
@@ -83,10 +89,6 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
                 radii.iter().all(|radius| radius.0 == 0.),
                 "{name} must paint square: {quad:?}"
             );
-        }
-        if frame_gate::assert_filled_button_ring(name, quad, &quads, scale, corner, theme) {
-            count += 1;
-            continue;
         }
         let widths = [
             quad.border_widths.top,
@@ -107,19 +109,12 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
             .any(|side| (w - side).abs() <= 0.5 && (h - side).abs() <= 0.5);
         let path_field =
             name == "path-entry-and-jump-popup" && (h - PATH_FIELD_HEIGHT).abs() <= 0.5;
-        if bezels
-            .iter()
-            .flatten()
-            .any(|&b| quad.border_color == b || quad.border_color == b.opacity(0.55))
-        {
-            assert_eq!(widths[0].0, scale);
-            let expected = if path_field || name == "rail-rename-field" {
-                count += 1;
-                [corner / 2.; 4]
-            } else {
-                let end = crate::controls::radius(corner, 5.);
-                [0., end, 0., end]
-            };
+        if bezels.iter().flatten().any(|&b| quad.border_color == b) {
+            assert!(widths[0].0 == scale || widths[0].0 == 2. * scale);
+            assert!(widths.iter().all(|&width| width == widths[0]));
+            count += usize::from(path_field || name == "rail-rename-field");
+            let expected =
+                [crate::controls::control_radius(corner, crate::controls::Radius::Standard); 4];
             assert_eq!(radii.map(|r| r.0 / scale), expected, "{name}");
             continue;
         }
@@ -128,9 +123,10 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         } else if (w - h).abs() < 0.5
             && check_inks
                 .iter()
-                .any(|&ink| quad.border_color == ink || quad.border_color == ink.opacity(0.55))
+                .flatten()
+                .any(|&ink| quad.border_color == ink)
         {
-            crate::controls::radius(corner, 3.)
+            crate::controls::control_radius(corner, crate::controls::Radius::Small)
         } else if check || path_field || h < 24. {
             corner / 2.
         } else {
@@ -152,35 +148,49 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         let tint = cx.read(|cx| {
             cx.global::<crate::palette::Theme>()
                 .foreground
-                .opacity(0.04 * 0.55)
+                .opacity(0.04)
         });
-        let trailing = crate::controls::radius(corner, 5.) * scale;
-        let fills = quads
-            .iter()
-            .filter(|quad| {
-                quad.background.as_solid() == Some(tint)
-                    && quad.corner_radii.top_left.0 == 0.
-                    && quad.corner_radii.bottom_left.0 == 0.
-                    && quad.corner_radii.top_right.0 == trailing
-                    && quad.corner_radii.bottom_right.0 == trailing
-            })
-            .count();
-        assert_eq!(fills, 2, "disabled Restore and Empty paint neutral fills");
-        println!("M9_CORNER surface={name} corner={corner} fills={fills} PASS");
+        let radius = gpui::ScaledPixels(
+            crate::controls::control_radius(corner, crate::controls::Radius::Standard) * scale,
+        );
+        for id in ["trash-restore", "trash-empty"] {
+            let bounds = cx
+                .debug_bounds(id)
+                .expect("disabled action is laid out")
+                .scale(scale);
+            assert!(
+                quads
+                    .iter()
+                    .any(|quad| bounds.intersect(&quad.bounds) == quad.bounds
+                        && quad.bounds.size.width == bounds.size.width
+                        && quad.bounds.center() == bounds.center()
+                        && quad.background.as_solid() == Some(tint)
+                        && quad.corner_radii == gpui::Corners::all(radius)),
+                "{id} paints the shared disabled fill"
+            );
+        }
+        println!("M9_CORNER surface={name} corner={corner} fills=2 PASS");
         return;
     }
     if name == "chrome-focus-ring" {
-        assert_eq!(count, 0, "toolbar focus paints no frame");
-        let tint = cx.read(|cx| {
-            let theme = *cx.global::<crate::palette::Theme>();
-            crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).secondary
-                [3]
-        });
-        assert!(quads.iter().any(|quad| {
-            quad.background.as_solid() == Some(tint)
-                && quad.corner_radii.top_left.0 == 0.
-                && quad.corner_radii.top_right.0 == corner / 2. * scale
-        }));
+        let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+        let radius = gpui::ScaledPixels(
+            crate::controls::control_radius(corner, crate::controls::Radius::Standard) * scale,
+        );
+        let radii = gpui::Corners::all(radius);
+        let plate = quads
+            .iter()
+            .find(|quad| {
+                quad.background.as_solid() == Some(colors.secondary_focus[0])
+                    && quad.corner_radii == radii
+            })
+            .expect("toolbar focus plate uses four equal corners");
+        assert!(
+            frame_gate::button_borders(plate.bounds, &quads, scale)
+                .next()
+                .is_none(),
+            "toolbar focus uses only the tonal plate"
+        );
         return;
     }
     assert!(count > 0, "{name} must paint a complete frame");

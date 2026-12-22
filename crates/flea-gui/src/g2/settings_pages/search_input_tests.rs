@@ -379,3 +379,5 @@ fn plugins_sync_and_card_takes_text_preserve_settings_search_input(cx: &mut Test
         assert!(!shell.card_takes_text(&plain, window, cx));
     });
 }
+
+mod hit_targets;

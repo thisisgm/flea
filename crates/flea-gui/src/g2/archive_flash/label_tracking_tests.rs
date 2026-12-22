@@ -168,7 +168,7 @@ fn label_tracking_unlock_passphrase_uses_the_board_spacing(cx: &mut TestAppConte
         let mut card = crate::g2::device_rail::unlock::Card::new();
         card.open_for("/dev/fixture", "Fixture", 0, "crypto_LUKS", "");
         let text = unlock::CardText::of(&card, &english());
-        let expected = text.label.clone();
+        let expected = "PASSPHRASE".to_owned();
         assert_tracked(
             cx,
             Scene::Unlock(Box::new(card), text),

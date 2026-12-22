@@ -193,12 +193,8 @@ impl RailElement {
                 if row.eject && slot {
                     super::paint::paint_eject(row, &model, &palette, window, cx);
                 } else if !row.eject && row.indicator_visible && slot {
-                    let colour = if row.mounted == Some(false) {
-                        palette.controls.off
-                    } else {
-                        palette.executable
-                    };
-                    window.paint_quad(fill(
+                    super::paint::paint_mount_square(
+                        row.mounted != Some(false),
                         Bounds::new(
                             point(
                                 px(row.indicator_rect.x
@@ -208,8 +204,9 @@ impl RailElement {
                             ),
                             size(px(metrics.dot), px(metrics.dot)),
                         ),
-                        colour,
-                    ));
+                        window,
+                        cx,
+                    );
                 }
             }
             // Sidebar.qml's reorder bar: Theme.accentEdge hairlines over the boundary, one in the row above.

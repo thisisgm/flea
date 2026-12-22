@@ -68,9 +68,9 @@ fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
                 "preview".into(),
                 vec![
                     "Thumbnails",
+                    "Off still shows thumbnails that were already made.",
                     "Thumbnail size",
                     "External thumbnails",
-                    "Off still shows thumbnails that were already made.",
                 ]
                 .into_iter()
                 .map(str::to_owned)
@@ -86,7 +86,7 @@ fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
             })
         );
         assert_eq!(
-            group.hits[2].run,
+            group.hits[3].run,
             Some(Run {
                 start: 9,
                 length: 5
@@ -175,11 +175,12 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
             .unwrap()
             .read(cx)
             .probe
-            .bounds("choice:preview.externalThumbnails:0")
+            .bounds("step:preview.externalThumbnails")
             .unwrap()
             .center()
     });
     cx.simulate_click(at, Modifiers::none());
+    cx.simulate_keystrokes("down enter");
     let saved = next_update(&updates);
     assert!(matches!(
         saved,
@@ -219,7 +220,7 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
                 .find(|row| row.id == "preview.externalThumbnails")
                 .unwrap()
                 .selected,
-            "0"
+            "2"
         );
         assert_eq!(
             stored.read().get("preview"),
@@ -243,7 +244,7 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
                         .find(|row| row.id == "preview.externalThumbnails")
                         .unwrap()
                         .selected,
-                    "0"
+                    "2"
                 );
                 view.panel.key("/", "/", false);
                 for ch in "thumb".chars() {
@@ -304,7 +305,7 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
                     "Externe Vorschaubilder"
                 );
                 assert_eq!(external.kind, Kind::Choice);
-                assert_eq!(external.selected, "0");
+                assert_eq!(external.selected, "2");
                 cx.notify();
             });
         let face = crate::presentation::Fonts::from_sources(

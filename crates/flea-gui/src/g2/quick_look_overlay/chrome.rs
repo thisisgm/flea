@@ -105,7 +105,7 @@ pub fn bar(
     let mut row = div()
         .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(state.scale.bar))
+        .h(px(super::look::bar_height(state.scale)))
         .flex_none()
         .flex()
         .items_center()

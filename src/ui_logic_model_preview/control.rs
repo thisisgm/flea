@@ -1,6 +1,6 @@
 //! One 3D view's state: its camera and home, the turntable rules, plates, layers and wireframe, driven by named actions.
 use super::camera::{self, Framing, Home, View};
-use super::motion::{DragTrack, Motion, ORBIT_KEY, ORBIT_KEY_MS, RESET_MS, ZOOM_KEY, ZOOM_KEY_MS};
+use super::motion::{DragTrack, Motion, ORBIT_KEY, ZOOM_KEY};
 use super::scene::{PlateRect, Scene};
 
 /// Where the view is shown; only Quick Look turns on its own.
@@ -75,11 +75,25 @@ impl Viewer {
         let plates = scene.plate_count();
         let plate = plate.min(plates - 1);
         let shape = Home::new(scene, plate)?;
-        Some(Self::from_home(surface, shape, (plate, plates), scene.layers.len(), w, h))
+        Some(Self::from_home(
+            surface,
+            shape,
+            (plate, plates),
+            scene.layers.len(),
+            w,
+            h,
+        ))
     }
 
     /// A view from a start measured beforehand, standing at plate `plate` of `plates`, so nothing walks the model on the UI thread.
-    pub fn from_home(surface: Surface, shape: Home, (plate, plates): (usize, usize), layers: usize, w: f32, h: f32) -> Self {
+    pub fn from_home(
+        surface: Surface,
+        shape: Home,
+        (plate, plates): (usize, usize),
+        layers: usize,
+        w: f32,
+        h: f32,
+    ) -> Self {
         let home = shape.view(w, h);
         Self {
             surface,
@@ -176,10 +190,9 @@ impl Viewer {
 
     /// Release carries an orbit on with inertia when the pointer was still moving.
     pub fn release(&mut self, pan: bool, now: f64) {
-        if !pan
-            && let Some((v_az, v_el)) = self.drag.release(now) {
-                self.motion.glide(v_az, v_el, now);
-            }
+        if !pan && let Some((v_az, v_el)) = self.drag.release(now) {
+            self.motion.glide(v_az, v_el, now);
+        }
         self.drag = DragTrack::default();
     }
 
@@ -191,9 +204,9 @@ impl Viewer {
     }
 
     /// A double-click frames the model again.
-    pub fn double_click(&mut self, now: f64) {
+    pub fn double_click(&mut self, _now: f64) {
         self.motion.interact();
-        self.motion.tween(self.view, self.home, RESET_MS, now);
+        self.view = self.home;
     }
 
     /// Applies a key action; answers whether the view changed and wants a frame.
@@ -202,18 +215,26 @@ impl Viewer {
         match action {
             Action::OrbitLeft | Action::OrbitRight => {
                 self.motion.interact();
-                to.az += if action == Action::OrbitLeft { ORBIT_KEY } else { -ORBIT_KEY };
-                self.motion.tween(self.view, to, ORBIT_KEY_MS, now);
+                to.az += if action == Action::OrbitLeft {
+                    ORBIT_KEY
+                } else {
+                    -ORBIT_KEY
+                };
+                self.view = to;
             }
             Action::ZoomIn | Action::ZoomOut => {
                 self.motion.interact();
-                let factor = if action == Action::ZoomIn { ZOOM_KEY } else { 1. / ZOOM_KEY };
+                let factor = if action == Action::ZoomIn {
+                    ZOOM_KEY
+                } else {
+                    1. / ZOOM_KEY
+                };
                 to.zoom_at(self.size.0 / 2., self.size.1 / 2., factor, self.limits);
-                self.motion.tween(self.view, to, ZOOM_KEY_MS, now);
+                self.view = to;
             }
             Action::Reset => {
                 self.motion.interact();
-                self.motion.tween(self.view, self.home, RESET_MS, now);
+                self.view = self.home;
             }
             Action::ToggleTurn => {
                 if self.surface != Surface::QuickLook {
@@ -237,10 +258,18 @@ impl Viewer {
                 }
                 self.wire = !self.wire;
             }
-            Action::PlatePrevious | Action::PlateNext => return self.plates > 1 && self.surface != Surface::Column,
+            Action::PlatePrevious | Action::PlateNext => {
+                return self.plates > 1 && self.surface != Surface::Column
+            }
             Action::LayerUp | Action::LayerDown => {
-                let Some(layer) = self.layer else { return false };
-                let next = if action == Action::LayerUp { (layer + 1).min(self.layers - 1) } else { layer.saturating_sub(1) };
+                let Some(layer) = self.layer else {
+                    return false;
+                };
+                let next = if action == Action::LayerUp {
+                    (layer + 1).min(self.layers - 1)
+                } else {
+                    layer.saturating_sub(1)
+                };
                 if next == layer {
                     return false;
                 }
@@ -262,7 +291,11 @@ impl Viewer {
     /// The layer row's position, 0 to 1.
     pub fn layer_share(&self) -> Option<f32> {
         let layer = self.layer?;
-        Some(if self.layers > 1 { (layer + 1) as f32 / self.layers as f32 } else { 1. })
+        Some(if self.layers > 1 {
+            (layer + 1) as f32 / self.layers as f32
+        } else {
+            1.
+        })
     }
 
     /// Moves the layer to the one under a click or drag at `share` of the row.
@@ -270,7 +303,8 @@ impl Viewer {
         if self.layers == 0 {
             return false;
         }
-        let next = ((share.clamp(0., 1.) * self.layers as f32).ceil() as usize).clamp(1, self.layers) - 1;
+        let next =
+            ((share.clamp(0., 1.) * self.layers as f32).ceil() as usize).clamp(1, self.layers) - 1;
         let changed = self.layer != Some(next);
         self.layer = Some(next);
         changed

@@ -39,42 +39,30 @@ fn wheeled(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestCont
 const GLIDE: Duration = Duration::from_millis(crate::input::scroll::RETURN_MS as u64);
 
 #[gpui::test]
-fn fix2_deadline_drives_the_whole_fade_without_refresh(cx: &mut TestAppContext) {
+fn fix2_hold_deadline_hides_the_scrollbar_without_an_animation(cx: &mut TestAppContext) {
     let (shell, cx) = wheeled(cx);
+    cx.update(|_, cx| cx.set_reduce_motion(false));
     let rest = Duration::from_millis(999) - GLIDE;
     cx.executor().advance_clock(rest);
     cx.run_until_parked();
+    shell.read_with(cx, |shell, cx| {
+        let input = &shell.panes[0].as_ref().unwrap().input;
+        assert_eq!(input.opacity(cx.background_executor().now(), false), 1.);
+    });
     assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
     cx.executor().advance_clock(Duration::from_millis(1));
     cx.run_until_parked();
-    assert!(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
-    cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(100));
-    assert!(cx.update(|window, cx| window.simulate_next_frame(cx)) > 0);
-    cx.run_until_parked();
-    shell.read_with(cx, |shell, cx| {
-        let input = &shell.panes[0].as_ref().unwrap().input;
-        let opacity = input.opacity(cx.background_executor().now(), false);
-        assert!((opacity - 2. / 3.).abs() < 0.001);
-    });
-    cx.executor().advance_clock(Duration::from_millis(200));
-    cx.run_until_parked();
-    cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
-    assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
     shell.read_with(cx, |shell, cx| {
         let input = &shell.panes[0].as_ref().unwrap().input;
         assert_eq!(input.opacity(cx.background_executor().now(), false), 0.);
         assert!(input.moved_at.is_none());
         assert!(input.timer.is_none());
     });
-    cx.executor().advance_clock(Duration::from_millis(200));
-    cx.run_until_parked();
     assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
 }
 
 #[gpui::test]
-fn fix2_hover_stays_idle_across_hold_and_fade_deadlines(cx: &mut TestAppContext) {
+fn fix2_hover_stays_idle_across_the_hold_deadline(cx: &mut TestAppContext) {
     let (shell, cx) = wheeled(cx);
     let lane = shell.read_with(cx, |shell, _| {
         let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
@@ -97,17 +85,22 @@ fn fix2_hover_stays_idle_across_hold_and_fade_deadlines(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn fix2_fade_includes_submillisecond_boundary_and_respects_reduced_motion(cx: &mut TestAppContext) {
+fn scrollbar_hold_snaps_hidden_at_the_submillisecond_boundary(cx: &mut TestAppContext) {
     let (shell, cx) = wheeled(cx);
     shell.read_with(cx, |shell, _| {
         let input = &shell.panes[0].as_ref().unwrap().input;
         let start = input.moved_at.unwrap();
         assert!(!input.animating(start + Duration::from_micros(999_999), false));
-        for elapsed in [1_000_000, 1_000_500] {
-            let now = start + Duration::from_micros(elapsed);
-            assert_eq!(input.opacity(now, false), 1.);
-            assert!(input.animating(now, false));
-            assert!(!input.animating(now, true));
+        for reduced in [false, true] {
+            assert_eq!(
+                input.opacity(start + Duration::from_micros(999_999), reduced),
+                1.
+            );
+            assert_eq!(
+                input.opacity(start + Duration::from_millis(1000), reduced),
+                0.
+            );
+            assert!(!input.animating(start + Duration::from_millis(1000), reduced));
         }
         assert!(!input.animating(start + Duration::from_millis(1300), false));
     });

@@ -62,8 +62,6 @@ pub struct Menu {
     pub face: Face,
     pub card: Option<Card>,
     pub flyout: Option<Flyout>,
-    pub faded: Option<fade::Faded>,
-    pub fades: fade::Fades,
     // The selection the menu opened over, which a choice must still find.
     pub identity: String,
     // The handle a rail or Places menu acts on, such as place:2:/home/gm/Work.
@@ -106,7 +104,6 @@ impl Menu {
         window: &Window,
     ) -> Outcome {
         self.close();
-        self.faded = None;
         if entries.is_empty() {
             return Outcome::Nothing;
         }
@@ -122,7 +119,6 @@ impl Menu {
         let mut card = Card::new(entries, built, frame, cursor);
         card.seed_pointer(self.last_pointer);
         self.card = Some(card);
-        self.fades.closing = None;
         self.face = face;
         self.identity = identity.to_owned();
         self.work = work;
@@ -185,7 +181,7 @@ impl Menu {
 
     pub fn close(&mut self) -> Outcome {
         let was = self.opened();
-        self.fades.closing = self.card.take().or(self.fades.closing.take());
+        self.card = None;
         self.retire_flyout();
         self.handle.clear();
         self.last_pointer = None;
@@ -245,7 +241,6 @@ impl Menu {
             .min((self.work.y + self.work.h - env.inset - fly.frame.y) as i32 - 2 * metrics.pad);
         fly.settle();
         fly.seed_pointer(self.last_pointer);
-        self.faded = None;
         self.flyout = Some(Flyout {
             parent,
             preview: false,

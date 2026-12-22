@@ -51,10 +51,7 @@ pub fn language_row(catalog: &crate::i18n::I18n) -> Option<Row> {
 }
 
 pub fn language_rows(catalog: &crate::i18n::I18n) -> Vec<Row> {
-    let mut rows = vec![
-        Row::action("backAbout", "settings.section.about", "", Text::Empty),
-        Row::group("settings.about.group_language"),
-    ];
+    let mut rows = vec![Row::group("settings.about.group_language")];
     rows.extend(catalog.roster().iter().map(|locale| Row {
         id: format!("language:{}", locale.code),
         on: locale.code == catalog.language(),

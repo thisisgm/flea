@@ -49,7 +49,6 @@ fn context_menu_accessibility_refuses_stale_disabled_and_occluded_choices(
             shell.menu_a11y_click(&choice, window, cx);
             assert!(!shell.menu_opened());
             assert_eq!(place(shell), "/files");
-            let old_card = shell.menu.menu.borrow_mut().fades.closing.take().unwrap();
 
             open_folder_menu(shell, window, cx);
             assert!(choice.point(&shell.menu.menu.borrow()).is_none());
@@ -74,8 +73,14 @@ fn context_menu_accessibility_refuses_stale_disabled_and_occluded_choices(
                 let mut menu = shell.menu.menu.borrow_mut();
                 menu.card.as_mut().unwrap().entries[choice.index].disabled = false;
                 assert!(choice.point(&menu).is_some());
+            }
+            let old_card = shell.menu.menu.borrow_mut().card.take().unwrap();
+            open_folder_menu(shell, window, cx);
+            {
+                let mut menu = shell.menu.menu.borrow_mut();
+                choice.card = menu.card.as_ref().unwrap().access_id;
                 menu.flyout = Some(Flyout {
-            preview: false,
+                    preview: false,
                     parent: None,
                     action: "copyAs".into(),
                     card: old_card,

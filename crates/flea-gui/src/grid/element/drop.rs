@@ -2,6 +2,14 @@
 use super::Ink;
 use gpui::{fill, px, size, Bounds, Pixels, Window};
 
+/// The drop a drag would make on a folder tile, DragOps.label's three words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropKind {
+    Move,
+    Copy,
+    Link,
+}
+
 pub(super) fn paint(bounds: Bounds<Pixels>, ink: &Ink, selected: bool, window: &mut Window) {
     if !selected {
         window.paint_quad(fill(bounds, ink.accent.opacity(crate::list::CURSOR_WASH)));

@@ -271,7 +271,6 @@ impl Render for LiveFlash {
         });
         let cancel: CancelTap = Rc::new(move |window, cx| cancelled(&(), window, cx));
         let now = cx.background_executor().now();
-        let reduced = cx.reduce_motion();
         if self.steps_only {
             let step: StepTap = Rc::new(cx.listener(|live: &mut Self, _: &MouseUpEvent, _, cx| {
                 live.step_taps += 1;
@@ -296,8 +295,6 @@ impl Render for LiveFlash {
                 radius: self.radius,
                 taps: &taps,
                 press: self.flash.press_anim(now),
-                now,
-                reduced,
                 window,
                 cx,
             });
@@ -327,8 +324,6 @@ impl Render for LiveFlash {
             radius: self.radius,
             taps: &taps,
             press: self.flash.press_anim(now),
-            now,
-            reduced,
             window,
             cx,
         })

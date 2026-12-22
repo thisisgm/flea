@@ -14,7 +14,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
     let limit = number(data, &["columnsLimit"], 3.).to_string();
     let mut out = vec![
         Row::group("dialogs.output.layout"),
-        combined::row(data, "rememberPerFolder", "settings.row.remember_per_folder", "folder"),
+        combined::row(
+            data,
+            "rememberPerFolder",
+            "settings.row.remember_per_folder",
+            "folder",
+        ),
         choice(
             "density",
             "settings.row.density",
@@ -106,7 +111,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
         },
         combined::row(data, "hiddenFiles", "keys.toggleHidden", "eye"),
         Row::group("settings.group.navigation"),
-        combined::row(data, "wrapCursor", "settings.row.wrap_cursor", "move-horizontal"),
+        combined::row(
+            data,
+            "wrapCursor",
+            "settings.row.wrap_cursor",
+            "move-horizontal",
+        ),
         Row {
             caption: Text::Key("settings.caption.escape_up"),
             ..check(
@@ -116,7 +126,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
                 is_true(data, &["escapeUp"]),
             )
         },
-        check("scrollKeepsCursor", "settings.row.scroll_keeps_cursor", "", is_true(data, &["scrollKeepsCursor"])),
+        check(
+            "scrollKeepsCursor",
+            "settings.row.scroll_keeps_cursor",
+            "",
+            is_true(data, &["scrollKeepsCursor"]),
+        ),
         Row::group("settings.group.opening"),
         choice(
             "startIn",
@@ -162,7 +177,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             ],
             word(data, &["openMode"], "double"),
         ),
-        check("openFoldersWhileDragging", "settings.row.open_while_dragging", "", is_true(data, &["openFoldersWhileDragging"])),
+        check(
+            "openFoldersWhileDragging",
+            "settings.row.open_while_dragging",
+            "",
+            is_true(data, &["openFoldersWhileDragging"]),
+        ),
         match &state.save_error {
             Some(error) => Row {
                 footer: true,
@@ -234,6 +254,7 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
             ],
             word(data, &p("thumbnails"), "media"),
         ),
+        Row::hint(Text::Key("settings.hint.thumbs_kept")),
         choice(
             "preview.thumbSize",
             "settings.row.thumb_size",
@@ -251,11 +272,12 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
         ),
         Row {
             available: thumbs_on,
-            ..combined::row(data, "preview.externalThumbnails", "settings.row.external_thumbnails", "drive")
-        },
-        Row {
-            available: thumbs_on,
-            ..Row::hint(Text::Key("settings.hint.thumbs_kept"))
+            ..combined::row(
+                data,
+                "preview.externalThumbnails",
+                "settings.row.external_thumbnails",
+                "drive",
+            )
         },
     ]);
     out

@@ -83,7 +83,10 @@ pub fn checkbox(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let radius = px(crate::controls::radius(crate::compositor::corner(cx), 3.));
+    let radius = px(crate::controls::control_radius(
+        crate::compositor::corner(cx),
+        crate::controls::Radius::Small,
+    ));
     if !checked {
         let mut frame = outline(bounds, palette.controls.off, BorderStyle::Solid);
         frame.border_widths = px(2.).into();

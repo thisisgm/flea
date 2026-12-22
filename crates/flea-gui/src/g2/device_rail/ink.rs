@@ -34,4 +34,14 @@ impl CardInk {
             wash: palette.accent.opacity(0.14),
         }
     }
+
+    pub(super) fn eye(self, field_focused: bool, focused: bool, disabled: bool) -> Hsla {
+        if disabled {
+            return self.controls.disabled_ink;
+        }
+        let (ground, _, _) = crate::controls::field_paint(self.controls, field_focused, false);
+        let resting =
+            crate::palette::on_ground(self.controls.control_ink, crate::palette::color(ground), 7.);
+        crate::controls::password_eye_ink(self.controls, resting, focused)
+    }
 }

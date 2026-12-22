@@ -5,6 +5,8 @@ use crate::g2::settings_pages::seams::Ink;
 fn tab_and_backtab_reveal_the_cursor_after_wheeling() {
     for key in ["tab", "backtab"] {
         let mut open = searched("s");
+        open.cx.update(|window, _| window.activate_window());
+        draw(&mut open.cx);
         let point = at(&open);
         notch(&mut open.cx, point, 1.);
         assert!(near(scrolled(&open), NOTCH_PX) && NOTCH_PX > KEY_ROW);

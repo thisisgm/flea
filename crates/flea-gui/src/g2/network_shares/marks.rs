@@ -64,18 +64,43 @@ pub(super) fn paint(
             .filter(|_| view.model.form.protocol.credentials())
         {
             field.y -= view.scroll;
-            let side = crate::controls::even_px(19. * s);
-            let fill = if view.model.focus == Focus::Password {
-                p.controls.field_focus
+            let side = crate::controls::even_px(16. * s);
+            let eye = eye_rect(field, s);
+            let focused = window.is_window_active()
+                && view.model.focus == Focus::Eye
+                && drawn.hits.iter().any(|(focus, _)| *focus == Focus::Eye);
+            let ink = if focused {
+                let state = flea::ui_logic_file_ops::card::ButtonState {
+                    focused,
+                    hovered: view.hovered == Some(Focus::Eye),
+                    pressed: view.model.reveal,
+                    ..Default::default()
+                };
+                let paint = crate::controls::button_paint(p.controls, state);
+                let bounds = eye.bounds() + origin;
+                let radius =
+                    crate::controls::control_radius(p.radius, crate::controls::Radius::Standard);
+                window.paint_quad(gpui::quad(
+                    bounds,
+                    px(radius),
+                    paint.ground,
+                    px(0.),
+                    paint.ground.opacity(0.),
+                    gpui::BorderStyle::Solid,
+                ));
+                paint.label
             } else {
-                p.controls.field
+                let fill = if window.is_window_active() && view.model.focus == Focus::Password {
+                    p.controls.field_focus
+                } else {
+                    p.controls.field
+                };
+                crate::palette::on_ground(p.controls.control_ink, crate::palette::color(fill), 7.)
             };
-            let ink =
-                crate::palette::on_ground(p.controls.control_ink, crate::palette::color(fill), 7.);
             mark(
                 window,
                 if view.model.reveal { "eye-off" } else { "eye" },
-                field.x + field.w - (10. * s).round() - side,
+                eye.x + (eye.w - side) / 2.,
                 field.y + (field.h - side) / 2.,
                 side,
                 ink,
@@ -107,4 +132,13 @@ pub(super) fn paint(
             );
         }
     });
+}
+
+pub(super) fn eye_rect(field: super::drawing::Rect, scale: f32) -> super::drawing::Rect {
+    let width = (44. * scale).max(crate::controls::HIT_MIN).min(field.w);
+    super::drawing::Rect {
+        x: field.x + field.w - width,
+        w: width,
+        ..field.with_hit_height()
+    }
 }

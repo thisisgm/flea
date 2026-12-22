@@ -17,12 +17,13 @@ pub const KNOB_PRESSED_ALPHA: f32 = 0.7;
 pub const TRACK_ALPHA: f32 = 0.05;
 // Shown this long after the view stops.
 pub const HOLD_MS: u64 = 1000;
-// Then it fades out over this long.
-pub const FADE_MS: u64 = 300;
-
-// The bar's opacity this long after the view stopped: full through the hold, then a linear fade.
+// At the end of the hold the knob disappears in one frame.
 pub fn fade(elapsed_ms: f32) -> f32 {
-    ((HOLD_MS as f32 + FADE_MS as f32 - elapsed_ms) / FADE_MS as f32).clamp(0.0, 1.0)
+    if elapsed_ms < HOLD_MS as f32 {
+        1.0
+    } else {
+        0.0
+    }
 }
 // Theme.hitMin: the shortest knob, so a long patch keeps one a pointer can take.
 pub const HIT_MIN: f64 = 24.0;
@@ -42,20 +43,28 @@ pub fn distance(delta: Delta, pixels_per_line: f64) -> f64 {
     }
 }
 
-pub fn range(content: f64, viewport: f64) -> f64 { (content - viewport.max(0.0)).max(0.0) }
+pub fn range(content: f64, viewport: f64) -> f64 {
+    (content - viewport.max(0.0)).max(0.0)
+}
 
 // A position kept inside its bounds; content shorter than the view pins to the origin.
-pub fn bounded(at: f64, content: f64, viewport: f64) -> f64 { at.clamp(0.0, range(content, viewport)) }
+pub fn bounded(at: f64, content: f64, viewport: f64) -> f64 {
+    at.clamp(0.0, range(content, viewport))
+}
 
 // Where one wheel event leaves the view.
 pub fn scrolled(at: f64, delta: Delta, pixels_per_line: f64, content: f64, viewport: f64) -> f64 {
     bounded(at - distance(delta, pixels_per_line), content, viewport)
 }
 
-pub fn overflows(content: f64, viewport: f64) -> bool { range(content, viewport) > OVERFLOW_PX }
+pub fn overflows(content: f64, viewport: f64) -> bool {
+    range(content, viewport) > OVERFLOW_PX
+}
 
 // Shown while the view moves, the pointer is in the lane or a press is down, never over content that fits.
-pub fn revealed(overflow: bool, moving: bool, in_lane: bool, pressed: bool) -> bool { overflow && (moving || in_lane || pressed) }
+pub fn revealed(overflow: bool, moving: bool, in_lane: bool, pressed: bool) -> bool {
+    overflow && (moving || in_lane || pressed)
+}
 
 pub fn handle_length(track: f64, content: f64, viewport: f64) -> f64 {
     let (track, content, viewport) = (track.max(0.0), content.max(0.0), viewport.max(0.0));
@@ -65,7 +74,9 @@ pub fn handle_length(track: f64, content: f64, viewport: f64) -> f64 {
     track.min(HIT_MIN.max(track * viewport / content))
 }
 
-pub fn travel(track: f64, content: f64, viewport: f64) -> f64 { (track - handle_length(track, content, viewport)).max(0.0) }
+pub fn travel(track: f64, content: f64, viewport: f64) -> f64 {
+    (track - handle_length(track, content, viewport)).max(0.0)
+}
 
 pub fn handle_offset(at: f64, content: f64, viewport: f64, track: f64) -> f64 {
     let (room, span) = (travel(track, content, viewport), range(content, viewport));
@@ -84,7 +95,9 @@ pub fn position_for_handle(offset: f64, content: f64, viewport: f64, track: f64)
 }
 
 // A track press puts the knob's centre under the pointer, clamped to the travel.
-pub fn jump_offset(at: f64, handle: f64, room: f64) -> f64 { (at - handle / 2.0).clamp(0.0, room.max(0.0)) }
+pub fn jump_offset(at: f64, handle: f64, room: f64) -> f64 {
+    (at - handle / 2.0).clamp(0.0, room.max(0.0))
+}
 
 // The thumb follows Hyprland rounding: square at 0, clamped at half the thinner side.
 pub fn knob_radius(corner: f64, width: f64, height: f64) -> f64 {
@@ -95,7 +108,13 @@ pub fn knob_radius(corner: f64, width: f64, height: f64) -> f64 {
 }
 
 // The fixed-height rows a viewport shows at this position: first and one past the last.
-pub fn rows_in_view(at: f64, margin: f64, line: f64, viewport: f64, count: usize) -> (usize, usize) {
+pub fn rows_in_view(
+    at: f64,
+    margin: f64,
+    line: f64,
+    viewport: f64,
+    count: usize,
+) -> (usize, usize) {
     if line <= 0.0 || count == 0 {
         return (0, 0);
     }

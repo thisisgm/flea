@@ -7,7 +7,7 @@ use flea::ui_logic_settings_pages::pages::UserKeyFacts;
 mod direction;
 
 impl Fixture {
-    fn load(&mut self, text: &str) {
+    pub(super) fn load(&mut self, text: &str) {
         fs::write(&self.path, text).unwrap();
         let cx = &mut self.open.cx;
         let update = self.open.handle.update(cx, |root, window, cx| {

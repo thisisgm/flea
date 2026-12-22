@@ -11,6 +11,7 @@ pub struct MediaInk {
     pub muted: Hsla,
     pub muted_frame: Hsla,
     pub accent_frame: Hsla,
+    pub volume: ([Hsla; 3], [Hsla; 3]),
     pub hair: Hsla,
     pub error: Hsla,
 }
@@ -30,6 +31,11 @@ impl MediaInk {
             muted: palette.muted,
             muted_frame: palette.muted_frame,
             accent_frame: palette.accent_frame,
+            volume: crate::palette::controls::volume_track(
+                theme.surface,
+                palette.accent_frame,
+                palette.foreground,
+            ),
             hair: palette.foreground.opacity(HAIR),
             error: palette.error,
         }

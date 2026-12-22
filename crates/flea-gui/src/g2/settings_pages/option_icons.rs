@@ -46,7 +46,6 @@ pub(super) fn name(row: &Row) -> &'static str {
         "column:date" => "calendar",
         "column:created" => "calendar-plus",
         "column:kind" => "shapes",
-        "backView" | "backAbout" => "arrow-left",
         _ => row.glyph,
     }
 }

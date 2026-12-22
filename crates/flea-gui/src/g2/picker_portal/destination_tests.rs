@@ -174,13 +174,15 @@ fn destination_footer_wraps_only_when_needed(cx: &mut TestAppContext) {
             let [folder, filter, cancel, answer] =
                 [BUTTON, "picker-file-type", "picker-cancel", "picker-answer"]
                     .map(|id| f.cx.debug_bounds(id).expect(id));
+            let height =
+                f.cx.update(|window, cx| super::size::Size::of(window, cx).button_height());
             for rect in [folder, filter, cancel, answer] {
                 assert!(
                     rect.left() >= px(14.) && rect.right() <= px(width - 14.),
                     "{rect:?}"
                 );
                 assert!(rect.top() >= px(0.) && rect.bottom() <= px(440.));
-                assert_eq!(rect.size.height, px(30.));
+                assert_eq!(rect.size.height, height);
             }
             assert!(folder.right() < cancel.left() && cancel.right() < answer.left());
             assert_eq!(folder.top(), cancel.top());

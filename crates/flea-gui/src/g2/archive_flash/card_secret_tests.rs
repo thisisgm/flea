@@ -56,6 +56,8 @@ fn revealed_secret_draws_its_value() {
         held: 0,
         revealed: true,
         eye: true,
+        eye_label: String::new(),
+        eye_focused: false,
         error: false,
         focused: true,
     };
@@ -67,6 +69,7 @@ fn compress_dest_joins_the_pane_base() {
     let i18n = english();
     let mut card = Compress::open(vec!["/base/sub/a.txt".into()], "/base", "work", 0, &["7z"]).0;
     typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
     let effects = card.press(&i18n, CompressStop::Compress);
@@ -84,6 +87,7 @@ fn compress_dest_at_the_root_never_doubles_the_slash() {
     let i18n = english();
     let mut card = Compress::open(vec!["/a.txt".into()], "/", "", 0, &["7z"]).0;
     typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     typed(&mut card, &i18n, "s3cret");
     let effects = card.press(&i18n, CompressStop::Compress);
@@ -108,6 +112,8 @@ fn secret_field_debug_never_prints_the_value() {
         held: 0,
         revealed: true,
         eye: true,
+        eye_label: String::new(),
+        eye_focused: false,
         error: false,
         focused: true,
     };
@@ -133,13 +139,14 @@ fn compress_zip_tab_from_confirm_skips_the_hidden_switch() {
     card.key(&i18n, Key::Backtab);
     card.key(&i18n, Key::Backtab);
     card.key(&i18n, Key::Right);
-    for _ in 0..3 {
+    for _ in 0..4 {
         card.key(&i18n, Key::Tab);
     }
     assert!(
         fields(&card.card(&i18n))[2].2,
         "the walk reaches Confirm on zip"
     );
+    card.key(&i18n, Key::Tab);
     card.key(&i18n, Key::Tab);
     let drawn = card.card(&i18n);
     assert!(
@@ -151,7 +158,73 @@ fn compress_zip_tab_from_confirm_skips_the_hidden_switch() {
     );
     assert!(
         buttons(&drawn).starts_with("Cancel@"),
-        "Tab from Confirm lands on Cancel: {}",
+        "Confirm advances past its eye to Cancel: {}",
         buttons(&drawn)
     );
+}
+
+#[test]
+fn compress_tabs_to_both_eyes_and_remasks_on_focus_change() {
+    let i18n = english();
+    let mut card = compress();
+    typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Space);
+    let drawn = card.card(&i18n);
+    let Block::Field(password) = &drawn.body[2] else {
+        panic!("password field");
+    };
+    assert!(password.eye_focused && password.revealed);
+    assert_eq!(password.eye_label, "Show password");
+    card.eye_release(CompressStop::Password);
+    assert!(!card.eye_held());
+    card.key(&i18n, Key::Tab);
+    typed(&mut card, &i18n, "s3cret");
+    card.key(&i18n, Key::Tab);
+    card.key(&i18n, Key::Space);
+    let drawn = card.card(&i18n);
+    let Block::Field(confirm) = &drawn.body[3] else {
+        panic!("confirmation field");
+    };
+    assert!(confirm.eye_focused && confirm.revealed);
+    card.key(&i18n, Key::Tab);
+    assert!(!card.eye_held());
+    card.key(&i18n, Key::Escape);
+    assert!(!card.opened());
+}
+
+#[test]
+fn compress_enter_from_each_stop_keeps_encryption_local() {
+    let i18n = english();
+    let (mut ready, _) = Compress::open(vec!["/fixture/a.txt".into()], "/fixture", "", 0, &["7z"]);
+    assert!(fields(&ready.card(&i18n))[1].2, "opens on Password");
+    ready.key(&i18n, Key::Text("fixture".into()));
+    ready.focus(CompressStop::Confirm);
+    ready.key(&i18n, Key::Text("fixture".into()));
+    for (stop, sends) in [
+        (CompressStop::Format, false),
+        (CompressStop::Name, true),
+        (CompressStop::Password, true),
+        (CompressStop::PasswordEye, false),
+        (CompressStop::Confirm, true),
+        (CompressStop::ConfirmEye, false),
+        (CompressStop::Encrypt, false),
+        (CompressStop::Cancel, false),
+        (CompressStop::Compress, true),
+    ] {
+        let mut card = ready.clone();
+        card.focus(stop);
+        let effects = card.key(&i18n, Key::Enter);
+        assert_eq!(!sent(&effects).is_empty(), sends, "{stop:?}");
+        assert_eq!(
+            card.opened(),
+            !sends && stop != CompressStop::Cancel,
+            "{stop:?}"
+        );
+        if stop == CompressStop::Encrypt {
+            card.focus(CompressStop::Compress);
+            let effect = card.key(&i18n, Key::Enter);
+            assert!(sent(&effect)[0].contains(r#""encryptNames":false"#));
+        }
+    }
 }

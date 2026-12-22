@@ -37,9 +37,16 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
             crate::controls::Colors::for_theme(theme, surface, foreground)
         };
         let active = self.input.as_ref().map_or(self.words.typing, |(input, _)| {
-            input.read(cx).focused(window, cx)
+            window.is_window_active() && input.read(cx).focused(window, cx)
         });
-        crate::controls::paint_field(bounds, colors, 0., active, false, window);
+        crate::controls::paint_field(
+            bounds,
+            colors,
+            crate::compositor::corner(cx),
+            active,
+            false,
+            window,
+        );
         if !self.picker {
             let rule = Bounds::new(
                 point(bounds.left(), bounds.bottom() - px(HAIRLINE)),

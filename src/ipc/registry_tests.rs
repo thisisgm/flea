@@ -13,6 +13,13 @@ fn s5_native_animation_reader_is_registered_outside_the_frozen_oracle() {
 }
 
 #[test]
+fn painted_output_rect_is_registered_as_a_native_visual_reader() {
+    let function = validate("flea", "outputCardRect", &[]).unwrap();
+    assert_eq!(function.result, "string");
+    assert!(VISUAL.contains(function));
+}
+
+#[test]
 fn registry_matches_every_target_signature_in_the_frozen_oracle() {
     let mut expected = BTreeSet::new();
     for (target, text) in [

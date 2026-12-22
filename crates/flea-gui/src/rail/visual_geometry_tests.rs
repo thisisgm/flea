@@ -308,3 +308,84 @@ fn smooth_rail_layout_runs_once_until_scroll_changes(cx: &mut gpui::TestAppConte
         assert_eq!(LAYOUT_CALLS.with(std::cell::Cell::get), before + 3);
     });
 }
+
+struct DrivesView {
+    model: Rc<std::cell::RefCell<RowsModel>>,
+    laid: Rc<std::cell::RefCell<Laid>>,
+    face: Typeface,
+    producer: gpui::Entity<crate::g2::rail_places::producer::Producer>,
+}
+
+impl gpui::Render for DrivesView {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        RailElement::new(
+            self.model.clone(),
+            self.laid.clone(),
+            self.face.clone(),
+            self.producer.clone(),
+        )
+    }
+}
+
+#[gpui::test]
+fn the_lit_place_keeps_its_idle_label_and_drive_squares_fill_by_mount_state(
+    cx: &mut gpui::TestAppContext,
+) {
+    let mut drives = section("DEVICES", Group::Device, &["Mounted", "Unmounted"]);
+    for (row, mounted) in drives.rows.iter_mut().zip([true, false]) {
+        row.kind = Kind::Volume;
+        row.glyph = "drive";
+        row.mounted = Some(mounted);
+    }
+    let model = Rc::new(std::cell::RefCell::new(RowsModel {
+        sections: vec![drives].into(),
+        ..RowsModel::default()
+    }));
+    let laid = Rc::new(std::cell::RefCell::new(Laid::default()));
+    let (_, cx) = cx.add_window_view(|_, cx| DrivesView {
+        model: model.clone(),
+        laid: laid.clone(),
+        face: Typeface::omarchy_default().at_base(14),
+        producer: cx.new(|cx| {
+            crate::g2::rail_places::producer::Producer::from_sections(
+                std::sync::Arc::new(crate::test_catalogs::english()),
+                Vec::new(),
+                "/bin/false".into(),
+                cx,
+            )
+        }),
+    });
+    cx.run_until_parked();
+    let draw = |lit, cx: &mut gpui::VisualTestContext| {
+        model.borrow_mut().lit = lit;
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            (
+                model.borrow().shape_misses(),
+                window.painted_quads(),
+                window.scale_factor(),
+            )
+        })
+    };
+    let (idle, ..) = draw(None, cx);
+    let (lit, quads, scale) = draw(Some(0), cx);
+    // The cache is keyed by face, so a heavier current label would shape again.
+    assert_eq!(lit, idle, "the current place reuses its idle label");
+    let inks = crate::palette::mount_inks(&crate::palette::Theme::default());
+    let laid = laid.borrow();
+    for (row, ink) in laid.rows.iter().zip(inks) {
+        let slot = row.indicator_rect;
+        let square = quads
+            .iter()
+            .find(|quad| {
+                let centre = quad.bounds.center();
+                let (x, y) = (centre.x.0 / scale, centre.y.0 / scale);
+                (slot.x..slot.x + slot.width).contains(&x)
+                    && (slot.y..slot.y + slot.height).contains(&y)
+            })
+            .unwrap_or_else(|| panic!("{} has no square", row.label));
+        assert_eq!(square.background.as_solid(), Some(ink), "{}", row.label);
+        assert_eq!(square.border_widths.top.0, 0., "{}", row.label);
+    }
+}

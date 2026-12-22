@@ -2,33 +2,41 @@
 use super::cards::*;
 use super::flash::SEL_FORMAT_LABEL;
 use crate::{
-    controls::{checkbox, focus_row, hover_row, SegmentedTrack},
+    controls::{checkbox, dialog_checkbox_row, SegmentedTrack},
     g2::open_with_properties::shell::glyph,
 };
-use gpui::{div, prelude::*, px, Div, Stateful};
+use gpui::{div, prelude::*, Div, Stateful};
 
 impl Draw<'_> {
     pub(super) fn chips(&self, chips: &Chips) -> Div {
         let track = SegmentedTrack {
             colors: self.t.controls,
             corner: self.r,
+            metrics: crate::controls::SegmentMetrics::scaled(self.s),
         };
-        let mut well = track.well();
+        let enabled = self.press.is_some();
+        let mut well = track.well().flex_wrap().max_w_full();
         for (at, label) in chips.options.iter().enumerate() {
             let selected = at == chips.current;
-            let option = self
-                .text(BOARD_BODY)
-                .debug_selector(move || format!("op2-chip-{at}"))
+            let target = div()
+                .text_size(self.typeface.caption)
                 .id(("op2-chip", at))
-                .child(label.clone());
-            let option = track.option(option, selected, self.press.is_some());
-            let option = crate::accessibility::button(option, label.clone(), Some(selected), true)
-                .when(selected && chips.focused, |option| {
-                    option.aria_active_descendant()
-                })
-                .when_some(self.press.clone(), |option, press| {
-                    option.on_click(move |_, window, cx| press(&Hit::Chip(at), window, cx))
-                });
+                .debug_selector(move || format!("op2-chip-{at}"));
+            let option = track.option(
+                target,
+                SegmentedTrack::label(label.clone().into(), selected),
+                selected,
+                enabled,
+                self.hover,
+            );
+            let option =
+                crate::accessibility::button(option, label.clone(), Some(selected), enabled)
+                    .when(selected && chips.focused && enabled, |option| {
+                        option.aria_active_descendant()
+                    })
+                    .when_some(self.press.clone(), |option, press| {
+                        option.on_click(move |_, window, cx| press(&Hit::Chip(at), window, cx))
+                    });
             well = well.child(option);
         }
         let row = div()
@@ -36,23 +44,21 @@ impl Draw<'_> {
             .flex()
             .flex_col()
             .items_start()
-            .pl(px(10.))
-            .pr(px(8.))
-            .py(px(5.))
+            .w_full()
             .when(!chips.label.is_empty(), |row| {
                 row.child(
                     self.label(&chips.label)
                         .debug_selector(|| SEL_FORMAT_LABEL.into()),
                 )
             })
-            .child(well);
-        let row = focus_row(row, self.t.controls, self.r, chips.focused);
-        div().child(hover_row(
-            row,
-            self.t.controls,
-            chips.focused,
-            self.press.is_some(),
-        ))
+            .child(crate::controls::focus_track(
+                well,
+                self.t.controls,
+                self.r,
+                self.s,
+                chips.focused && enabled,
+            ));
+        div().child(row)
     }
 
     pub(super) fn checkline(&self, check: &CheckLine) -> Stateful<Div> {
@@ -61,15 +67,12 @@ impl Draw<'_> {
             .when(check.checked, |shape| {
                 shape.child(glyph(Glyph::Check, CHECK_GLYPH * self.s, colors.on_accent))
             });
-        let row = div()
+        let row = dialog_checkbox_row(div(), colors, self.r, self.s, check.focused)
             .debug_selector(|| "op2-encrypt".into())
             .id("op2-encrypt")
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .pl(px(10.))
-            .pr(px(8.))
-            .py(px(5.))
+            .when(!check.focused && self.press.is_some(), |row| {
+                row.hover(move |row| row.bg(crate::controls::row_wash(colors, false, true)))
+            })
             .child(box_)
             .child(
                 self.text(BOARD_BODY)
@@ -80,8 +83,6 @@ impl Draw<'_> {
                     })
                     .child(check.label.clone()),
             );
-        let row = focus_row(row, colors, self.r, check.focused);
-        let row = hover_row(row, colors, check.focused, self.press.is_some());
         let toggled = if check.checked {
             gpui::accesskit::Toggled::True
         } else {

@@ -44,7 +44,8 @@ class LintTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix="case-", dir=parent))
         (self.root / ".flea-test-sandbox").touch()
         self.policy = {"fork": FORK, "ui_callbacks": [], "blocking_helpers": [],
-                       "blocking_exceptions": [], "color_modules": [], "hot_surfaces": [
+                       "blocking_exceptions": [], "color_modules": [], "url_cursor_files": [],
+                       "row_edge_files": [], "hot_surfaces": [
                            {"name": name, "path": f"crates/flea-gui/src/{name}.rs", **registration}
                            for name, registration, _ in SURFACES]}
         self.write("Cargo.toml", f'''[package]
@@ -94,6 +95,34 @@ source = "{SOURCE}"
     def check_body(self, code):
         self.write("crates/flea-gui/src/list.rs", LIST.replace("theme.background;", code))
         return self.errors()
+
+    def test_native_cursors_and_row_edges_require_exact_source_exceptions(self):
+        operations = ("div.cursor_pointer(); gpui::CursorStyle::PointingHand; "
+                      "div.rounded_l(corner); div.rounded_r(corner); paint_edge();")
+        errors = self.check_body(operations)
+        self.assertEqual(sum("reserved for URL hyperlinks" in error for error in errors), 2)
+        self.assertEqual(sum("reserved for row painters" in error for error in errors), 3)
+
+        path = "crates/flea-gui/src/list.rs"
+        self.policy["row_edge_files"] = [path]
+        errors = self.check_body(operations)
+        self.assertEqual(len(errors), 2)
+        self.policy["url_cursor_files"] = [path]
+        self.assertEqual(self.check_body(operations), [])
+
+        self.policy["row_edge_files"] = []
+        self.policy["url_cursor_files"] = []
+        self.assertEqual(self.check_body('let note = "PointingHand"; // paint_edge\ntheme.background;'), [])
+
+    def test_disabled_ink_gate_rejects_element_opacity_but_preserves_color_washes(self):
+        errors = self.check_body(
+            "div().flex().opacity(0.55).child(label);\n"
+            "row.opacity(dim);\n"
+            "div().when(disabled, |d| d.opacity(0.5));\n"
+            "theme.foreground.opacity(0.4);\n"
+            "div().opacity(1.); div().opacity(1.000_f32);"
+        )
+        self.assertEqual(sum("element opacity obscures" in error for error in errors), 3)
 
     def test_ci_green4_port_methods_do_not_reach_unrelated_free_functions(self):
         self.write("crates/flea-gui/src/worker.rs", '''
@@ -922,6 +951,32 @@ print(json.dumps({"reason": "build-finished", "success": True}))
         self.assertEqual(2, result.returncode, result.stdout + result.stderr)
         self.assertIn("flea-gpui-lint: ERROR", result.stdout)
         self.assertNotIn("Traceback", result.stdout + result.stderr)
+
+
+
+class MotionAndEdgeRules(unittest.TestCase):
+    def test_discrete_motion_and_non_row_edge_are_rejected(self):
+        from gpui_lint.checks import motion_checks
+        code = tokens("const OPEN_MS: u64 = 180; fn paint() { out_cubic(0.5); }")
+        self.assertEqual(len(motion_checks("src/ui_logic_example.rs", code)), 2)
+        self.assertEqual(motion_checks("crates/flea-gui/src/input/scroll.rs", code), [])
+        empty = tokens("fn mark_progress() { super::out_cubic(0.5); } fn caption() { out_cubic(0.5); }")
+        self.assertEqual(len(motion_checks("src/ui_logic_status_feedback/empty.rs", empty)), 1)
+        self.assertEqual(motion_checks("crates/flea-gui/src/g2/drag_drop/spring.rs",
+                                       tokens("const OPEN_MS: u64 = 300;")), [])
+        policy = {
+            "ui_callbacks": [], "hot_surfaces": [], "blocking_helpers": [],
+            "blocking_exceptions": [], "color_modules": [], "url_cursor_files": [],
+            "row_edge_files": ["crates/flea-gui/src/list/row.rs"],
+        }
+        unit = {
+            "path": "crates/flea-gui/src/g2/button.rs", "module": "test",
+            "tokens": tokens("fn draw() { controls::edge(ink); }"),
+            "functions": [], "elements": False, "aliases": {},
+        }
+        self.assertTrue(any("reserved for row painters" in error for error in rust_checks([unit], policy)))
+        unit["path"] = "crates/flea-gui/src/list/row.rs"
+        self.assertFalse(any("reserved for row painters" in error for error in rust_checks([unit], policy)))
 
 
 if __name__ == "__main__":

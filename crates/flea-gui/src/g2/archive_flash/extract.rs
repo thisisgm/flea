@@ -14,6 +14,7 @@ pub const WIDTH: f32 = 588.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
     Password,
+    Eye,
     Cancel,
     Extract,
 }
@@ -100,7 +101,7 @@ impl Extract {
     }
 
     fn stops(&self) -> Vec<Stop> {
-        vec![Stop::Password, Stop::Cancel, Stop::Extract]
+        vec![Stop::Password, Stop::Eye, Stop::Cancel, Stop::Extract]
     }
 
     fn step_tab(&mut self, back: bool) {
@@ -116,7 +117,7 @@ impl Extract {
             }
             Some(at) => (at + if back { stops.len() - 1 } else { 1 }) % stops.len(),
         };
-        self.focus = stops[next];
+        self.focus(stops[next]);
     }
 
     fn commit(&mut self, i18n: &I18n) -> Vec<Effect> {
@@ -168,6 +169,11 @@ impl Extract {
                 self.step_tab(true);
                 Vec::new()
             }
+            Key::Space if self.focus == Stop::Eye => {
+                self.eye_press();
+                Vec::new()
+            }
+            Key::Enter if self.focus == Stop::Eye => Vec::new(),
             Key::Enter | Key::Space if self.focus == Stop::Cancel => {
                 self.close();
                 vec![Effect::Close]
@@ -222,6 +228,7 @@ impl Extract {
     /// The pointer's entry, so the join can move focus without the key walk.
     pub fn focus(&mut self, stop: Stop) {
         if self.opened {
+            self.eye_release();
             self.focus = stop;
         }
     }
@@ -273,6 +280,8 @@ impl Extract {
             held: self.held_marks,
             revealed: self.held_eye,
             eye: true,
+            eye_label: i18n.tr("card.show_password"),
+            eye_focused: self.focus == Stop::Eye,
             error: !error.is_empty(),
             focused: self.focus == Stop::Password,
         })];
@@ -338,6 +347,7 @@ impl Extract {
             Stop::Password => 0,
             Stop::Cancel => 1,
             Stop::Extract => 2,
+            Stop::Eye => 3,
         };
         let error = self.error.as_deref().unwrap_or("");
         format!(

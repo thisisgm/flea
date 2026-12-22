@@ -43,7 +43,7 @@ impl OpenWith {
         });
         body.push(Block::Note {
             text: i18n.tr("dialogs.file.openwith.undo_note"),
-            inset: shell::CHECK + shell::ROW_GAP,
+            inset: shell::CHECK + 8.,
             ink: Ink::Muted,
             lift: 3.,
         });

@@ -4,58 +4,18 @@ mod anchor;
 use super::{element::MenuElement, menu::Outcome};
 use crate::{pane::states::Kind, state::Shell, window::startup::View};
 use gpui::{
-    div, prelude::*, px, Animation, AnimationExt, App, Context, Div, Entity, MouseButton,
-    MouseDownEvent, MouseMoveEvent, ScrollEvent, Window,
+    div, prelude::*, px, App, Context, Div, Entity, MouseButton, MouseDownEvent, MouseMoveEvent,
+    ScrollEvent, Window,
 };
 
 pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Option<Div> {
-    let now = cx.background_executor().now();
-    let reduced = cx.reduce_motion();
-    shell.update(cx, |state, cx| {
-        state.menu.menu.borrow_mut().settle_fade(now, reduced);
-        state.load_app_icons(window, cx);
-    });
+    shell.update(cx, |state, cx| state.load_app_icons(window, cx));
     let state = shell.read(cx);
     state.ink_menu_loading(window, cx);
-    let fading = state.menu.menu.borrow().faded.as_ref().map(|faded| {
-        let id = faded.id;
-        let from = faded.from;
-        let painted = faded.painted.clone();
-        let element = MenuElement::fading(state.menu.menu.clone(), px(state.corner));
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .debug_selector(|| "menu-flyout-fade".into())
-            .child(element)
-            .with_animation(
-                ("flyout-fade", id as usize),
-                Animation::new(super::menu::fade::CLOSE)
-                    .with_easing(super::menu::fade::close_easing),
-                move |element, delta| {
-                    painted.set(from * (1. - delta));
-                    element.opacity(from * (1. - delta))
-                },
-            )
-    });
     let element = MenuElement::new(state.menu.menu.clone(), px(state.corner))
         .with_accessibility(shell.downgrade());
     if !state.menu_opened() && state.menu.presentation.at.is_none() {
-        // A closing card still fades out, but the listing under it takes the pointer at once.
-        let closing = state.menu.menu.borrow().visible().then_some(element);
-        if closing.is_none() && fading.is_none() {
-            return None;
-        }
-        return Some(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .children(closing)
-                .children(fading),
-        );
+        return None;
     }
     let loading = state.menu.presentation.loading.then(|| {
         let at = state.menu.presentation.at.unwrap_or_default();
@@ -103,8 +63,7 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
                 })
             })
             .child(element)
-            .children(loading)
-            .children(fading),
+            .children(loading),
     )
 }
 

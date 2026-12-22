@@ -106,31 +106,8 @@ fn st2_gui_view_the_add_card_takes_typing_and_draws_over_the_list(cx: &mut TestA
     );
 }
 
-#[gpui::test]
-fn st2_gui_view_a_click_opens_a_row_and_a_click_on_its_box_only_toggles(cx: &mut TestAppContext) {
-    let (entity, wire, _, cx) = pane(cx);
-    cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
-    draw(cx);
-    // LocalSend is the second 37px row under the INSTALLED heading, whose height is 16 + a caption line + 7.8.
-    let y = px(95.);
-    // The box sits before the 19px chevron, its 9px gap and the 14px pad: its centre is 462 - 14 - 19 - 9 - 9.
-    cx.simulate_click(point(px(411.), y), Modifiers::none());
-    assert_eq!(
-        wire.last(),
-        r#"{"c":"plugins","op":"disable","id":2,"plugin":"flea.localsend","expectedIdentity":"builtin"}"#
-    );
-    assert_eq!(
-        title(&entity, cx),
-        "Plugins",
-        "the box toggles without opening the page"
-    );
-    cx.simulate_click(point(px(100.), y), Modifiers::none());
-    assert_eq!(
-        title(&entity, cx),
-        "LocalSend",
-        "the rest of the row opens its page"
-    );
-}
+#[path = "view_click_tests.rs"]
+mod click;
 
 #[gpui::test]
 fn st2_gui_view_a_plugin_mark_is_read_off_the_ui_thread(cx: &mut TestAppContext) {
@@ -334,13 +311,18 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             let label = bounds("fact-test:1:2");
             let check = bounds("fact-test:1:3");
             let chevron = bounds("fact-test:1:4");
-            assert_eq!(row.size.height, px(scale.row));
+            assert_eq!(row.size.height, px(scale.row.max(crate::controls::HIT_MIN)));
             assert_eq!(slot.size.width, px(scale.of(19.)));
             let height = crate::controls::even_px(scale.of(18.));
-            assert_eq!(check.size, size(px((height * 1.6).round()), px(height)));
+            let width = (height * 1.6).round().max(crate::controls::HIT_MIN);
+            assert_eq!(check.size, size(px(width), row.size.height));
             assert_eq!(chevron.size.width, px(scale.of(19.)));
             assert!(label.right() + px(scale.of(9.)) <= check.left());
-            assert!(chevron.right() <= row.right() - px(scale.of(14.)));
+            let bearing = super::mark::chevron_bearing("chevron-right", scale.of(19.));
+            assert_eq!(
+                chevron.right() - px(bearing),
+                row.right() - px(scale.of(14.))
+            );
             let title = bounds("heading:plugins.installed");
             let caption = f32::from(pane.input_typeface.caption);
             assert!((f32::from(title.size.height) - 1.2 * caption).abs() <= 1.);
@@ -375,7 +357,10 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
         cx.run_until_parked();
         draw(cx);
         let cancel = cx.debug_bounds("plugins-card-cancel").unwrap();
-        assert_eq!(cancel.size.height, px(scale.of(30.)));
+        assert_eq!(
+            cancel.size.height,
+            px(crate::controls::button_height(base as f32))
+        );
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         draw(cx);

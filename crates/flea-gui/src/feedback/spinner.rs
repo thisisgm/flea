@@ -5,7 +5,6 @@ use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, LayoutId, Pixels, Style, Window,
 };
-pub(crate) use player::request_frame;
 pub use player::{device_side, Mode, Motion, OMI_GRID_PX};
 use std::{
     cell::{Cell, RefCell},

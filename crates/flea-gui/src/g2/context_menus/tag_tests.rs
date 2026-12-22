@@ -1,4 +1,4 @@
-//! The tags flyout's actual paint uses each tag's surface ink, including on low-chroma palettes, through every phase of the open fade.
+//! The tags flyout's actual paint uses each tag's surface ink, including on low-chroma palettes, from the first frame.
 use super::MenuElement;
 use crate::{
     g2::{
@@ -24,7 +24,7 @@ use flea::{
     ui_logic_rail_places::tags::NAMES,
 };
 use gpui::{div, prelude::*, px, Context, Quad, Render, TestAppContext, Window, WindowHandle};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 struct Host(Rc<RefCell<Menu>>);
 
@@ -58,7 +58,7 @@ fn open_tags(cx: &mut TestAppContext, handle: WindowHandle<Host>, menu: &Rc<RefC
         inset: 4.,
     };
     handle
-        .update(cx, |_, window, _| {
+        .update(cx, |_, window, cx| {
             let tags = NAMES
                 .iter()
                 .enumerate()
@@ -93,6 +93,7 @@ fn open_tags(cx: &mut TestAppContext, handle: WindowHandle<Host>, menu: &Rc<RefC
             card.cursor = card.entries.iter().position(|row| row.action == "tags");
             menu.act("menuRight", None, "a", &env, window);
             assert_eq!(menu.flyout.as_ref().unwrap().card.built.lines.len(), 7);
+            cx.notify();
         })
         .unwrap();
 }
@@ -181,17 +182,10 @@ fn card_alpha(cx: &mut TestAppContext, handle: WindowHandle<Host>) -> Option<f32
         .map(alpha)
 }
 
-fn out_cubic(t: f32) -> f32 {
-    1. - (1. - t).powi(3)
-}
-
 #[gpui::test]
 fn ey154_tag_rows_paint_distinct_shared_swatches_after_theme_changes(cx: &mut TestAppContext) {
     let (handle, menu) = host(cx);
     open_tags(cx, handle, &menu);
-    // The swatches are judged once the 180 ms open fade has settled.
-    draw(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(200));
     let mut first_inks = Vec::new();
     for (background, surface, foreground, red, orange) in [
         ("#1c120d", "#150d0a", "#c7b59a", "#d65a4f", "#e19763"),
@@ -251,71 +245,31 @@ fn ey154_tag_rows_paint_distinct_shared_swatches_after_theme_changes(cx: &mut Te
 }
 
 #[gpui::test]
-fn ey154_tag_squares_draw_once_through_the_open_fade(cx: &mut TestAppContext) {
+fn ey154_tag_squares_are_solid_and_draw_once_on_frame_one(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(false));
     let (handle, menu) = host(cx);
     open_tags(cx, handle, &menu);
-    // The first frame stands at opacity 0: nothing is drawn, rather than four invisible strips per quad.
-    let (quads, _) = draw(cx, handle);
-    assert!(quads.is_empty(), "an unseen frame draws no quad");
-    assert!(
-        menu.borrow().opened(),
-        "the menu owns the keys from its first frame"
-    );
-    cx.executor().advance_clock(Duration::from_millis(90));
-    let during = squares(cx, handle);
-    assert_eq!(during.len(), 7, "one square per tag during the fade");
-    for quad in &during {
-        assert!(
-            (alpha(quad) - out_cubic(0.5)).abs() < 1e-3,
-            "{}",
-            alpha(quad)
-        );
-    }
-    cx.executor().advance_clock(Duration::from_millis(110));
-    let after = squares(cx, handle);
-    assert_eq!(after.len(), 7, "one square per tag after the fade");
-    assert!(after.iter().all(|quad| alpha(quad) == 1.));
+    let first = squares(cx, handle);
+    assert_eq!(first.len(), 7);
+    assert!(first.iter().all(|quad| alpha(quad) == 1.));
+    assert!(menu.borrow().opened());
 }
 
 #[gpui::test]
-fn menu_close_fades_for_140ms_and_a_reopen_continues_from_there(cx: &mut TestAppContext) {
+fn menu_close_and_reopen_snap_on_frame_one(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(false));
     let (handle, menu) = host(cx);
     open_tags(cx, handle, &menu);
-    draw(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(200));
     assert_eq!(card_alpha(cx, handle), Some(1.));
     menu.borrow_mut().close();
-    assert!(!menu.borrow().opened() && menu.borrow().visible());
-    assert_eq!(card_alpha(cx, handle), Some(1.));
-    cx.executor().advance_clock(Duration::from_millis(70));
-    let stood = 1. - out_cubic(0.5);
-    let closing = card_alpha(cx, handle).unwrap();
-    assert!((closing - stood).abs() < 1e-3, "{closing}");
-    open_tags(cx, handle, &menu);
-    let reopened = card_alpha(cx, handle).unwrap();
-    assert!(
-        (reopened - stood).abs() < 1e-3,
-        "a reopen starts where the close stood: {reopened}"
-    );
-    cx.executor().advance_clock(Duration::from_millis(90));
-    let rising = card_alpha(cx, handle).unwrap();
-    assert!(
-        (rising - (stood + (1. - stood) * out_cubic(0.5))).abs() < 1e-3,
-        "{rising}"
-    );
-    menu.borrow_mut().close();
-    card_alpha(cx, handle);
-    cx.executor().advance_clock(Duration::from_millis(140));
-    assert_eq!(
-        card_alpha(cx, handle),
-        None,
-        "a closed card is gone after 140 ms"
-    );
+    assert_eq!(card_alpha(cx, handle), None);
     assert!(!menu.borrow().visible());
+    open_tags(cx, handle, &menu);
+    assert_eq!(card_alpha(cx, handle), Some(1.));
 }
 
 #[gpui::test]
-fn menu_fades_snap_under_reduced_motion(cx: &mut TestAppContext) {
+fn the_menu_snaps_under_reduced_motion(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (handle, menu) = host(cx);
     open_tags(cx, handle, &menu);

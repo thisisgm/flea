@@ -1,7 +1,7 @@
 //! The existing card button grammar, checkboxes and named fields, with no local palette.
 use super::{host::OutputView, model::Focus};
 use crate::g2::file_ops::glyph::{Glyph, Tracked};
-use flea::ui_logic_file_ops::card::{self, ButtonState};
+use flea::ui_logic_file_ops::card::ButtonState;
 use gpui::{div, prelude::*, px, Context, Div, ElementId, MouseButton, SharedString, Stateful};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +88,18 @@ pub fn wire(
                 }
             }),
         )
-        .on_click(cx.listener(move |view, _, window, cx| view.activate(control, window, cx)))
+        .on_click(cx.listener(move |view, event, window, cx| {
+            if matches!(control, Control::Choice(..))
+                && matches!(event, gpui::ClickEvent::Mouse(_))
+                && !view
+                    .observed
+                    .probe
+                    .has_pointer_room(&format!("control:{}", control.code()))
+            {
+                return;
+            }
+            view.activate(control, window, cx);
+        }))
 }
 
 pub fn button(
@@ -112,16 +123,26 @@ pub fn button(
     let base = div()
         .debug_selector(move || format!("op4-control-{control:?}"))
         .flex_none()
-        .h(view.scale.px(card::BUTTON_HEIGHT))
-        .px(view.scale.px(10.))
+        .h(px(crate::controls::button_height(view.scale.body)))
+        .px(view.scale.px(crate::controls::BUTTON_PAD))
         .flex()
         .items_center()
         .text_size(px(view.scale.body))
+        .map(|base| crate::controls::center_control_label(base, px(view.scale.body)))
         .child(label.clone());
     let button = wire(view, control, enabled, base, cx);
     let button = crate::controls::dialog_button(button, p.controls, p.radius, state);
     crate::accessibility::button(button, label, None, enabled)
         .when(focused && enabled, |button| button.aria_active_descendant())
+}
+
+pub(super) fn caption(view: &OutputView, label: &str) -> (SharedString, f32) {
+    use crate::g2::status_feedback::caption::{heading_for, tracking_for};
+    let language = view.catalog.language();
+    (
+        heading_for(label, language).into(),
+        tracking_for(language) * view.scale.caption / 12.,
+    )
 }
 
 pub fn named_enabled(
@@ -130,16 +151,21 @@ pub fn named_enabled(
     control: impl IntoElement,
     enabled: bool,
 ) -> Div {
+    let (text, track) = caption(view, &label);
     div()
         .flex()
         .flex_col()
         .gap(view.scale.px(5.))
         .child(Tracked {
-            text: label.to_uppercase().into(),
+            text,
             size: view.scale.caption,
             line: view.scale.body,
-            track: view.scale.caption / 10.,
-            ink: view.palette.muted.opacity(if enabled { 1. } else { 0.55 }),
+            track,
+            ink: if enabled {
+                view.palette.muted
+            } else {
+                view.palette.controls.disabled_ink
+            },
         })
         .child(control)
 }
@@ -153,37 +179,57 @@ pub fn field(
     cx: &mut Context<OutputView>,
 ) -> Stateful<Div> {
     let p = &view.palette;
-    let focused = enabled && view.model.focus == Some(focus);
+    let focused = enabled && view.paints_focus(focus);
     let field = div()
         .debug_selector(move || format!("op4-control-Field({focus:?})"))
-        .h(view.scale.px(card::BUTTON_HEIGHT))
+        .h(px(crate::controls::button_height(view.scale.body)))
         .pl(view.scale.px(10.))
         .pr(view.scale.px(9.))
         .flex()
         .items_center()
         .overflow_hidden()
         .text_size(px(view.scale.body))
-        .text_color(if value.is_empty() {
+        .text_color(if !enabled {
+            p.controls.disabled_ink
+        } else if value.is_empty() {
             p.controls.control_ink
         } else {
             p.foreground
-        })
-        .opacity(if enabled { 1. } else { 0.55 });
+        });
     let field = crate::controls::text_field(field, p.controls, p.radius, focused);
+    let centered = |text| {
+        crate::controls::center_control_label(
+            div().debug_selector(move || format!("op4-static-value-{focus:?}")),
+            px(view.scale.body),
+        )
+        .child(text)
+    };
     let key = match focus {
         Focus::Copies => "copies",
         Focus::Pages => "pages",
         Focus::Columns => "columns",
         Focus::Name => "name",
-        _ => return wire(view, Control::Field(focus), enabled, field.child(value), cx),
+        _ => {
+            return wire(
+                view,
+                Control::Field(focus),
+                enabled,
+                field.child(centered(value)),
+                cx,
+            );
+        }
     };
     let label = view.catalog.tr(&format!("dialogs.output.{key}"));
     if enabled
         && view.editor.owner == Some(focus)
         && let Some(face) = &view.editor.face
     {
-        let input =
-            crate::g2::file_ops::field::mount(cx.entity(), div().flex_1().min_w_0().h_full(), face);
+        let input = crate::g2::file_ops::field::mount_centered(
+            cx.entity(),
+            div().flex_1().min_w_0().h_full(),
+            face,
+            None,
+        );
         let field = field
             .relative()
             .when(value.is_empty() && !placeholder.is_empty(), |field| {
@@ -196,7 +242,7 @@ pub fn field(
                         .flex()
                         .items_center()
                         .text_color(p.controls.control_ink)
-                        .child(placeholder),
+                        .child(centered(placeholder)),
                 )
             })
             .child(input);
@@ -211,12 +257,20 @@ pub fn field(
     } else {
         value.clone()
     };
-    wire(view, Control::Field(focus), enabled, field.child(shown), cx)
-        .role(gpui::Role::TextInput)
-        .aria_label(label)
-        .aria_value(value)
-        .when(focused, |field| field.aria_active_descendant())
+    wire(
+        view,
+        Control::Field(focus),
+        enabled,
+        field.child(centered(shown)),
+        cx,
+    )
+    .role(gpui::Role::TextInput)
+    .aria_label(label)
+    .aria_value(value)
+    .when(focused, |field| field.aria_active_descendant())
 }
+
+pub(super) const CHECK: (&str, &[u8]) = ("op4-check", br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"><path d="m5 12 4 4L19 6"/></svg>"#);
 
 pub fn check(
     view: &OutputView,
@@ -226,28 +280,42 @@ pub fn check(
     enabled: bool,
     cx: &mut Context<OutputView>,
 ) -> Stateful<Div> {
-    const CHECK: (&str, &[u8]) = ("op4-check", br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"><path d="m5 12 4 4L19 6"/></svg>"#);
     let p = &view.palette;
-    let focused = enabled && view.model.focus == Some(focus);
+    let focused = enabled && view.paints_focus(focus);
     let colors = p.controls;
-    let box_ = crate::controls::checkbox(colors, p.radius, view.scale.px(18.), value)
-        .when(value, |shape| {
-            shape.child(Glyph::svg(CHECK, view.scale.of(14.), colors.on_accent))
-        });
-    let row = div()
-        .debug_selector(move || format!("op4-control-Check({focus:?})"))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .pl(px(10.))
-        .pr(px(8.))
-        .py(px(5.))
-        .text_size(px(view.scale.body))
-        .text_color(if focused { colors.bright } else { colors.fg })
-        .opacity(if enabled { 1. } else { 0.55 })
-        .child(box_)
-        .child(label.clone());
-    let row = crate::controls::focus_row(row, colors, p.radius, focused);
+    let box_ =
+        crate::controls::checkbox_state(colors, p.radius, view.scale.px(18.), value, enabled).when(
+            value,
+            |shape| {
+                shape.child(Glyph::svg(
+                    CHECK,
+                    view.scale.of(14.),
+                    if enabled {
+                        colors.on_accent
+                    } else {
+                        colors.segments.ghost_ink
+                    },
+                ))
+            },
+        );
+    let row = crate::controls::dialog_checkbox_row(
+        div(),
+        colors,
+        p.radius,
+        view.scale.body / 14.,
+        focused,
+    )
+    .debug_selector(move || format!("op4-control-Check({focus:?})"))
+    .text_size(px(view.scale.body))
+    .text_color(if !enabled {
+        colors.disabled_ink
+    } else if focused {
+        colors.bright
+    } else {
+        colors.fg
+    })
+    .child(box_)
+    .child(label.clone());
     let row = wire(view, Control::Check(focus), enabled, row, cx);
     let row = crate::controls::hover_row(row, colors, focused, enabled);
     let toggled = if value {
@@ -259,48 +327,50 @@ pub fn check(
         .when(focused, |row| row.aria_active_descendant())
 }
 
+pub(super) fn choice_label(view: &OutputView, key: &str) -> String {
+    view.catalog.tr(&format!("dialogs.output.choice.{key}"))
+}
+
 pub fn choices(
     view: &OutputView,
     focus: Focus,
     labels: &[&str],
+    expand: bool,
     selected: usize,
     enabled: bool,
     cx: &mut Context<OutputView>,
 ) -> Div {
     let p = &view.palette;
-    let focused = enabled && view.model.focus == Some(focus);
+    let focused = enabled && view.paints_focus(focus);
+    let hover = crate::list::hover_wash::HoverWash::on(cx);
     let track = crate::controls::SegmentedTrack {
         colors: p.controls,
         corner: p.radius,
+        metrics: view.scale.segments(),
     };
-    let well = labels
-        .iter()
-        .enumerate()
-        .fold(track.well(), |well, (i, label)| {
-            let current = i == selected;
-            let text = view.catalog.tr(&format!("dialogs.output.choice.{label}"));
-            let item = div()
-                .text_size(px(view.scale.body))
-                .whitespace_nowrap()
-                .opacity(if enabled { 1. } else { 0.55 })
-                .child(text.clone());
-            let item = wire(view, Control::Choice(focus, i), enabled, item, cx);
-            let item = track.option(item, current, enabled);
-            well.child(
-                crate::accessibility::button(item, text, Some(current), enabled)
-                    .when(current && focused, |item| item.aria_active_descendant()),
+    let well = track
+        .well()
+        .when(!expand, |well| well.flex_wrap())
+        .debug_selector(move || format!("op4-well-{focus:?}"));
+    let well = labels.iter().enumerate().fold(well, |well, (i, label)| {
+        let current = i == selected;
+        let text = choice_label(view, label);
+        let item = div().text_size(px(view.scale.caption)).whitespace_nowrap();
+        let item = wire(view, Control::Choice(focus, i), enabled, item, cx);
+        let item = track
+            .option(
+                item,
+                crate::controls::SegmentedTrack::label(text.clone().into(), current),
+                current,
+                enabled,
+                hover,
             )
-        });
-    let row = div()
-        .id(("op4-choice-row", focus as usize))
-        .flex()
-        .items_center()
-        .pl(px(10.))
-        .pr(px(8.))
-        .py(px(5.))
-        .child(well);
-    let row = crate::controls::focus_row(row, p.controls, p.radius, focused);
-    div().child(crate::controls::hover_row(
-        row, p.controls, focused, enabled,
-    ))
+            .when(expand, |item| item.flex_grow(1.));
+        well.child(
+            crate::accessibility::button(item, text, Some(current), enabled)
+                .when(current && focused, |item| item.aria_active_descendant()),
+        )
+    });
+    crate::controls::focus_track(well, p.controls, p.radius, view.scale.body / 14., focused)
+        .max_w_full()
 }

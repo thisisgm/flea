@@ -6,15 +6,19 @@ use flea::jsondoc::{self, Json};
 use gpui::{px, size, TestAppContext};
 
 fn check_heights(f: &mut Fixture<'_>, bar: f32, ratio: f32) {
+    let body =
+        f.cx.update(|window, cx| f32::from(crate::list::Typeface::for_window(window, cx).body));
+    let button = crate::controls::button_height(body);
+    let answers = (59. * ratio).round().max(button + 1.);
     for (selector, expected) in [
         ("picker-title-band", bar),
         ("picker-back", bar),
         ("picker-path-slot", bar),
         ("pk2-header", bar),
         ("picker-status-band", bar),
-        ("picker-answers-band", (59. * ratio).round()),
-        ("pk1-filename", (30. * ratio).round()),
-        ("picker-new-folder", (30. * ratio).round()),
+        ("picker-answers-band", answers),
+        ("pk1-filename", button),
+        ("picker-new-folder", button),
         ("picker-rail-row-0", (29. * ratio).round()),
     ] {
         let bounds =

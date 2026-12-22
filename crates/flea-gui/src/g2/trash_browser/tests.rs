@@ -96,6 +96,7 @@ pub(super) fn ink() -> Ink {
         controls: crate::controls::Colors::for_theme(theme, theme.background, foreground),
         hidden_name: None,
         background: theme.background,
+        surface: theme.surface,
         foreground,
         muted: foreground.opacity(0.65),
         error: foreground.opacity(0.95),

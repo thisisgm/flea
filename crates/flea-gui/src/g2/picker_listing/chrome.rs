@@ -205,15 +205,6 @@ impl ChipMenu {
         self.menu.borrow().opened()
     }
 
-    pub fn visible(&self) -> bool {
-        self.menu.borrow().visible()
-    }
-
-    #[cfg(test)]
-    pub fn card_opacity(&self) -> f32 {
-        self.menu.borrow().fades.card_frame.opacity
-    }
-
     // Test hook: the card's frame, held inside its window.
     #[cfg(test)]
     pub fn card_frame(&self) -> Option<Rect> {

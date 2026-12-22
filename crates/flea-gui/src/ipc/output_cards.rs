@@ -16,15 +16,16 @@ impl OutputAdapter<'_> {
     /// GPUI-only (v0.3.12 has no Combine card): the open card's settings, the focused field and image, in drawing order.
     fn combine_state(&self) -> String {
         use flea::jsondoc::Json;
-        let Some(model) = self
+        let Some(view) = self
             .shell
             .output
             .view
             .as_ref()
-            .map(|view| &view.read(self.cx).model)
+            .map(|view| view.read(self.cx))
         else {
             return r#"{"opened":false}"#.into();
         };
+        let model = &view.model;
         let Some(Card::Combine(combine)) = &model.card else {
             return r#"{"opened":false}"#.into();
         };
@@ -53,6 +54,7 @@ impl OutputAdapter<'_> {
             ("columns".into(), Json::Num(settings.columns.to_string())),
             ("format".into(), Json::Str(combine.format.clone())),
             ("name".into(), Json::Str(combine.name.clone())),
+            ("nameRect".into(), Json::Str(view.name_rect())),
             (
                 "focus".into(),
                 model
@@ -66,6 +68,23 @@ impl OutputAdapter<'_> {
             ("images".into(), Json::Arr(images)),
             ("collision".into(), Json::Bool(combine.collision)),
             ("busy".into(), Json::Bool(model.busy)),
+            ("canSubmit".into(), Json::Bool(model.can_submit())),
+            (
+                "collisionReason".into(),
+                Json::Str(if combine.collision {
+                    model.error.clone()
+                } else {
+                    String::new()
+                }),
+            ),
+            (
+                "collisionReasonRect".into(),
+                Json::Str(if combine.collision {
+                    view.observed.probe.rect("name-error")
+                } else {
+                    String::new()
+                }),
+            ),
         ]))
     }
 }
@@ -82,7 +101,10 @@ impl Adapter for OutputAdapter<'_> {
         if function == "combineState" {
             return Some(Reply::value(self.combine_state()));
         }
-        if matches!(function, "convertCardRect" | "convertTitleCentre") {
+        if matches!(
+            function,
+            "outputCardRect" | "convertCardRect" | "convertTitleCentre"
+        ) {
             // Ipc.qml retains the built Convert dialog's last geometry after close or replacement.
             let view = self
                 .shell
@@ -91,8 +113,13 @@ impl Adapter for OutputAdapter<'_> {
                 .as_ref()
                 .map(|view| view.read(self.cx));
             let observed = view.and_then(|view| {
-                if function == "convertCardRect" {
-                    view.observed.convert_card.get().map(|b| {
+                if function != "convertTitleCentre" {
+                    let card = if function == "outputCardRect" {
+                        view.model.card.as_ref().and(view.observed.card.get())
+                    } else {
+                        view.observed.convert_card.get()
+                    };
+                    card.map(|b| {
                         rect_of(
                             f32::from(b.origin.x),
                             f32::from(b.origin.y),

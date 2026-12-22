@@ -75,9 +75,16 @@ fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f64 {
     let (scale, quads) = frame_gate::capture(f.cx);
     let bounds = f.cx.debug_bounds(id).unwrap().scale(scale);
     let own = || quads.iter().filter(|quad| quad.bounds == bounds);
-    let bezel = palette(f).controls.bezel;
+    let controls = palette(f).controls;
+    let accent_width = if id == "picker-answer" { 1. } else { 2. };
     assert!(
-        own().all(|quad| quad.border_widths.top.0 == 0. || quad.border_color == bezel),
+        own().all(|quad| {
+            quad.border_widths.top.0 == 0.
+                || quad.border_color == controls.bezel
+                || (quad.border_color == controls.focus
+                    && quad.border_widths
+                        == gpui::Edges::all(gpui::ScaledPixels(accent_width * scale)))
+        }),
         "{id}"
     );
     own()
@@ -87,7 +94,7 @@ fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f64 {
 }
 
 #[gpui::test]
-fn enabled_answer_and_cancel_wash_on_hover_and_press_without_frames(cx: &mut TestAppContext) {
+fn enabled_answer_and_cancel_wash_on_hover_and_press(cx: &mut TestAppContext) {
     use gpui::{point, Modifiers, MouseButton};
     let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
     super::pointer_tests::seed(&mut f);
@@ -119,6 +126,7 @@ fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mu
         None,
     );
     super::pointer_tests::seed(&mut f);
+    f.cx.update(|window, _| window.activate_window());
     let id = "picker-file-type";
     let rest = wash(&mut f, id);
     let at = f.cx.debug_bounds(id).unwrap().center();
@@ -132,12 +140,12 @@ fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mu
     );
     f.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     f.cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::none());
-    assert!(wash(&mut f, id) >= pressed);
+    assert!(wash(&mut f, id) > hover);
     assert!(f.read(|picker| picker.chrome.menu_view.is_some()));
     f.cx.simulate_keystrokes("escape");
     let palette = palette(&mut f);
     let focused = flea::theme::ratio(
-        crate::palette::color(palette.controls.secondary[3]),
+        crate::palette::color(palette.controls.secondary_focus[0]),
         crate::palette::color(palette.background),
     );
     assert_eq!(wash(&mut f, id), focused);
@@ -193,11 +201,7 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
 
     let before_chip = f.read(|picker| picker.listing.chip);
     f.update(|picker, cx| picker.backend_failed(cx));
-    assert!(f.read(|picker| {
-        picker.chrome.menu_view.is_none()
-            && picker.chrome.menu_closing.is_none()
-            && picker.chrome.menu.is_none()
-    }));
+    assert!(f.read(|picker| { picker.chrome.menu_view.is_none() && picker.chrome.menu.is_none() }));
     f.cx.run_until_parked();
     assert!(f.cx.debug_bounds("pk2-chip-menu").is_none());
     let cancel_focused = |f: &mut super::tests::fixture::Fixture| {

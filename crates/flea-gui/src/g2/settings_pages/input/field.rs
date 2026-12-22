@@ -4,16 +4,28 @@ use crate::leaf::{fill_parent, Leaf, Painted};
 use crate::list::Typeface;
 use crate::path::paint::paint_run;
 use gpui::{
-    div, fill, point, prelude::*, px, size, App, Bounds, ContentMask, CursorStyle, Div, Entity,
-    EntityInputHandler, GlyphRun, Hitbox, HitboxBehavior, LayoutId, MouseButton, Pixels, Stateful,
-    Window,
+    div, fill, point, prelude::*, px, size, App, Bounds, ContentMask, CursorStyle, Entity,
+    EntityInputHandler, GlyphRun, Hitbox, HitboxBehavior, LayoutId, MouseButton, Pixels, Window,
 };
 use std::rc::Rc;
 
 pub(crate) struct Field<T>(Entity<T>, Typeface, bool);
 
 impl<T: Host + EntityInputHandler> Field<T> {
-    pub fn mount(view: Entity<T>, typeface: &Typeface, visible: bool) -> Stateful<Div> {
+    pub fn mount(
+        view: Entity<T>,
+        typeface: &Typeface,
+        visible: bool,
+    ) -> Painted<crate::locale_geometry::Unmirrored> {
+        Self::mount_named(view, typeface, visible, None)
+    }
+
+    pub fn mount_named(
+        view: Entity<T>,
+        typeface: &Typeface,
+        visible: bool,
+        label: Option<(String, bool)>,
+    ) -> Painted<crate::locale_geometry::Unmirrored> {
         let down = view.downgrade();
         let moved = view.downgrade();
         let menu = view.downgrade();
@@ -27,67 +39,77 @@ impl<T: Host + EntityInputHandler> Field<T> {
             .flex_1()
             .min_w_0()
             .h_full()
+            .when_some(label, |field, (label, focused)| {
+                field
+                    .role(gpui::Role::TextInput)
+                    .aria_label(label)
+                    .when(focused, |field| field.aria_active_descendant())
+            })
             .child(Painted(Self(view, typeface.clone(), visible)));
-        if !visible {
-            return field;
-        }
-        field
-            .child(slot)
-            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                // A right press opens the field's text menu over the line as it stands, keeping the keyboard on the field.
-                let _ = menu.update(cx, |view, cx| {
-                    if view.draft().is_none() || view.editor().retired {
-                        return;
-                    }
-                    window.focus(view.input_focus(window), cx);
-                    view.sync_editor();
-                    let catalog = view.input_catalog().clone();
-                    let editor = view.editor_mut();
-                    if editor.entry.marked.is_none() {
-                        editor
-                            .menu
-                            .open(&editor.entry, &catalog, event.position, window, cx);
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                });
-            })
-            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                let _ = down.update(cx, |view, cx| {
-                    if view.draft().is_none() || view.editor().retired {
-                        return;
-                    }
-                    window.focus(view.input_focus(window), cx);
-                    let at = index(view, event.position.x);
-                    let editor = view.editor_mut();
-                    match event.click_count {
-                        1 if event.modifiers.shift => editor.entry.select_to(at),
-                        1 => editor.entry.move_to(at),
-                        2 => {
-                            let drawn = editor.drawn.borrow();
-                            let left = drawn.bounds.map_or(px(0.), |bounds| bounds.left());
-                            let x = event.position.x - left + drawn.line.scroll;
-                            editor.entry.select_word_under(&drawn.line, x);
+        let field = if visible {
+            field
+                .child(slot)
+                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    // A right press opens the field's text menu over the line as it stands, keeping the keyboard on the field.
+                    let _ = menu.update(cx, |view, cx| {
+                        if view.draft().is_none() || view.editor().retired {
+                            return;
                         }
-                        _ => editor.entry.select_all(),
-                    }
-                    cx.notify();
-                });
-            })
-            .on_mouse_move(move |event, _, cx| {
-                if event.pressed_button == Some(MouseButton::Left) {
-                    let _ = moved.update(cx, |view, cx| {
-                        if !view.editor().retired
-                            && view.draft().is_some()
-                            && view.editor().entry.marked.is_none()
-                        {
-                            let at = index(view, event.position.x);
-                            view.editor_mut().entry.select_to(at);
-                            cx.notify();
+                        view.focus_field();
+                        window.focus(view.input_focus(window), cx);
+                        view.sync_editor();
+                        let catalog = view.input_catalog().clone();
+                        let editor = view.editor_mut();
+                        if editor.entry.marked.is_none() {
+                            editor
+                                .menu
+                                .open(&editor.entry, &catalog, event.position, window, cx);
                         }
+                        cx.stop_propagation();
+                        cx.notify();
                     });
-                }
-            })
+                })
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    let _ = down.update(cx, |view, cx| {
+                        if view.draft().is_none() || view.editor().retired {
+                            return;
+                        }
+                        view.focus_field();
+                        window.focus(view.input_focus(window), cx);
+                        let at = index(view, event.position.x);
+                        let editor = view.editor_mut();
+                        match event.click_count {
+                            1 if event.modifiers.shift => editor.entry.select_to(at),
+                            1 => editor.entry.move_to(at),
+                            2 => {
+                                let drawn = editor.drawn.borrow();
+                                let left = drawn.bounds.map_or(px(0.), |bounds| bounds.left());
+                                let x = event.position.x - left + drawn.line.scroll;
+                                editor.entry.select_word_under(&drawn.line, x);
+                            }
+                            _ => editor.entry.select_all(),
+                        }
+                        cx.notify();
+                    });
+                })
+                .on_mouse_move(move |event, _, cx| {
+                    if event.pressed_button == Some(MouseButton::Left) {
+                        let _ = moved.update(cx, |view, cx| {
+                            if !view.editor().retired
+                                && view.draft().is_some()
+                                && view.editor().entry.marked.is_none()
+                            {
+                                let at = index(view, event.position.x);
+                                view.editor_mut().entry.select_to(at);
+                                cx.notify();
+                            }
+                        });
+                    }
+                })
+        } else {
+            field
+        };
+        crate::locale_geometry::unmirrored(field)
     }
 }
 
@@ -116,7 +138,6 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
         let editor = view.editor();
         let entry = &editor.entry;
         let mut drawn = editor.drawn.borrow_mut();
-        drawn.bounds = Some(bounds);
         if drawn.line.run.is_none()
             || drawn.line.revision != entry.revision
             || drawn.font.as_ref() != Some(&self.1.font)
@@ -150,6 +171,11 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
         }
         let width = line.run.as_ref().map_or(px(0.), |run| run.line().width);
         line.scroll = line.scroll.min((width - room).max(px(0.))).max(px(0.));
+        let mut text = bounds;
+        if window.layout_mirrored() {
+            text.origin.x += (room - width).max(px(0.));
+        }
+        drawn.bounds = Some(text);
         self.2
             .then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal))
     }
@@ -167,15 +193,14 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
             let entry = &editor.entry;
             let drawn = editor.drawn.borrow();
             let line = &drawn.line;
-            let origin = bounds.left() - line.scroll;
+            let origin = drawn.bounds.unwrap_or(bounds).left() - line.scroll;
             let band_top = bounds.top() + ((bounds.size.height - px(16.)) / 2.).floor();
             let band = |range: &std::ops::Range<usize>, height: Pixels, top: Pixels| {
                 let (from, to) = line.entry_span(entry, range);
                 Bounds::new(point(origin + from, top), size(to - from, height))
             };
-            let active = !editor.retired
-                && view.draft().is_some()
-                && view.input_focus(window).is_focused(window);
+            let owns_input = view.live_input(window);
+            let active = owns_input && view.field_shows_focus(window);
             let selection = (active && !entry.selected.is_empty())
                 .then(|| band(&entry.selected, px(16.), band_top));
             let marked = entry
@@ -199,7 +224,7 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
                 marked,
                 caret,
                 view.input_focus(window).clone(),
-                active.then(|| entry.session()).flatten(),
+                owns_input.then(|| entry.session()).flatten(),
             )
         };
         let ink = window.text_style().color;
@@ -243,6 +268,8 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
         #[cfg(test)]
         {
             drawn.marked = marked.filter(|_| self.2);
+            drawn.selection = selection.filter(|_| self.2);
+            drawn.caret = caret.filter(|_| self.2);
         }
     }
 }

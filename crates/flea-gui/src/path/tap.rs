@@ -31,7 +31,7 @@ pub(crate) fn within_chrome_threshold(origin: Point<Pixels>, position: Point<Pix
 
 /// Capture moves throughout the window so another hit box cannot hide a threshold crossing.
 pub fn observe(frame: Rc<RefCell<Frame>>, window: &mut Window) {
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, _| {
         if phase != DispatchPhase::Capture {
             return;
         }
@@ -44,7 +44,7 @@ pub fn observe(frame: Rc<RefCell<Frame>>, window: &mut Window) {
                         .bounds
                         .is_some_and(|bounds| bounds.contains(&event.position)))
             {
-                control.set_pressed(false, cx.background_executor().now(), cx.reduce_motion());
+                control.set_pressed(false);
                 changed = true;
             }
         }

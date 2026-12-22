@@ -318,6 +318,8 @@
   "device.ejecting": "Ejecting %1. Do not unplug it yet.",
   "device.no_folder": "%1 was mounted, but Flea could not find its folder.",
   "device.eject_unfinished": "%1 did not finish ejecting and is still mounted.",
+  "device.state.mounted": "Mounted",
+  "device.state.unmounted": "Unmounted",
   "device.mount_failed": "%1 could not be mounted.",
   "device.damaged": "%1 could not be mounted: its file system is damaged or not supported.",
   "device.unmount_failed": "%1 could not be unmounted.",
@@ -1439,6 +1441,7 @@
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "Delete",
   "card.close": "Close",
+  "card.show_password": "Show password",
   "delete.title": {
     "one": "Delete %1 item permanently?",
     "other": "Delete %1 items permanently?"
@@ -2784,7 +2787,7 @@
   "settings.choice.local": "Local",
   "settings.row.external_thumbnails": "External thumbnails",
   "plugins.shelf.recent_captures": "Recent captures",
-  "network.discover_nearby": "Discover nearby hosts",
+  "network.discover_nearby": "Discover Nearby Hosts",
   "settings.menus.custom_actions": "Custom Actions",
   "settings.row.scroll_keeps_cursor": "Scrolling leaves the cursor in place",
   "settings.choice.omi": "Omi",

@@ -230,9 +230,7 @@ fn ey313_the_hero_stands_over_an_empty_folder_and_leaves_with_it(cx: &mut TestAp
     );
     // The entrance rises from clear, so the mark is read once it has risen in.
     f.cx.executor()
-        .advance_clock(std::time::Duration::from_millis(
-            flea::ui_logic_status_feedback::OPEN_MS,
-        ));
+        .advance_clock(std::time::Duration::from_millis(180));
     draw(&mut f);
     let mark = f.cx.debug_bounds("fb1-hero-mark").unwrap();
     assert!(

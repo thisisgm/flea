@@ -15,7 +15,13 @@ pub(super) fn protocol_well_y(scale: f32) -> f32 {
 }
 
 pub(super) fn protocol_well_height(scale: f32) -> f32 {
-    (18. * scale).ceil() * 2.
+    crate::controls::SegmentedTrack::height(crate::controls::SegmentMetrics::scaled(scale))
+}
+
+fn protocol_hit_top(scale: f32) -> f32 {
+    let metrics = crate::controls::SegmentMetrics::scaled(scale);
+    let extra = (metrics.hit_height() - metrics.thumb_h) / 2.;
+    protocol_well_y(scale) - (extra - metrics.inset).max(0.)
 }
 
 pub(super) fn field_height(scale: f32) -> f32 {
@@ -23,14 +29,14 @@ pub(super) fn field_height(scale: f32) -> f32 {
 }
 
 pub(super) fn button_top(height: f32, scale: f32) -> f32 {
-    height - card_pad(scale) - field_height(scale)
+    height - card_pad(scale) - crate::controls::button_height(14. * scale)
 }
 
 fn body_bottom(height: f32, scale: f32, status: Option<f32>) -> f32 {
     status.map_or_else(|| button_top(height, scale), |y| y - 3. * scale)
 }
 
-fn intersect(a: Rect, b: Rect) -> Rect {
+pub(super) fn intersect(a: Rect, b: Rect) -> Rect {
     let x = a.x.max(b.x);
     let y = a.y.max(b.y);
     Rect {
@@ -38,6 +44,21 @@ fn intersect(a: Rect, b: Rect) -> Rect {
         y,
         w: (a.x + a.w).min(b.x + b.w).max(x) - x,
         h: (a.y + a.h).min(b.y + b.h).max(y) - y,
+    }
+}
+
+impl Rect {
+    pub(super) fn with_hit_height(self) -> Self {
+        let height = self.h.max(crate::controls::HIT_MIN);
+        Self {
+            y: self.y - (height - self.h) / 2.,
+            h: height,
+            ..self
+        }
+    }
+
+    pub(super) fn has_pointer_room(self) -> bool {
+        self.w >= crate::controls::HIT_MIN && self.h >= crate::controls::HIT_MIN
     }
 }
 
@@ -71,14 +92,23 @@ impl NetworkView {
                 full
             },
             y: (y * s).round(),
-            h: field_height(s),
+            h: if focus == Focus::Password {
+                field_height(s).max(crate::controls::HIT_MIN)
+            } else {
+                field_height(s)
+            },
         })
     }
 
     pub(super) fn password_hint(&self, field: Rect) -> Rect {
+        let s = self.scale;
+        let bottom = field.y + field.h;
+        let room = button_top(self.body_height(self.dimensions.1), s) - bottom - 8.;
+        let height = room.clamp(16. * s, 18. * s);
+        let gap = (room - height).clamp(0.5, 12. * s);
         Rect {
-            y: field.y + field.h + 12. * self.scale,
-            h: 18. * self.scale,
+            y: bottom + gap,
+            h: height,
             ..field
         }
     }
@@ -95,24 +125,33 @@ impl NetworkView {
         let height = self.body_height(self.dimensions.1);
         let max = self.scroll_limit(height);
         self.scroll = self.scroll.clamp(0., max);
-        let start = protocol_well_y(s);
+        let start = protocol_hit_top(s);
         let status = self.pinned_status(height);
         let reserve = if status.is_none() { 12. * s } else { 0. };
         let end = body_bottom(height, s, status) - reserve;
         let (top, bottom) = match self.model.focus {
-            Focus::Protocol(_) => (start, start + protocol_well_height(s)),
-            Focus::Tls => (481. * s, 511. * s),
+            Focus::Protocol(_) => (start, protocol_well_y(s) + protocol_well_height(s)),
+            Focus::Tls => {
+                let row = super::layout::form_fields::tls_row(self.dimensions.0, s);
+                (row.y, row.y + row.h.max(crate::controls::HIT_MIN))
+            }
             Focus::Discover | Focus::Cancel | Focus::Connect => {
                 // Tabbing past the fields also reveals hints, the URI and any refusal.
                 self.scroll = max;
                 return;
             }
             focus => {
+                let focus = if focus == Focus::Eye {
+                    Focus::Password
+                } else {
+                    focus
+                };
                 let Some(rect) = self.field_rect(focus, self.dimensions.0) else {
                     return;
                 };
                 let top = rect.y - 19. * s;
-                let mut bottom = rect.y + rect.h;
+                let target = rect.with_hit_height();
+                let mut bottom = target.y + target.h;
                 if focus == Focus::Password {
                     let hint = self.password_hint(rect);
                     // In a very short body the field takes precedence over its hint.
@@ -134,7 +173,7 @@ impl NetworkView {
 impl Drawn {
     /// The body ends before the pinned message or the action row.
     pub fn body(&self) -> Option<Rect> {
-        let y = protocol_well_y(self.scale);
+        let y = protocol_hit_top(self.scale);
         let pad = card_pad(self.scale);
         let bottom = body_bottom(self.body_height, self.scale, self.status_y);
         self.card.map(|card| Rect {
@@ -161,10 +200,14 @@ impl Drawn {
             paint.rect.y -= scroll;
             paint.clip = Some(clip);
         }
+        for (_, rect) in &mut self.fields {
+            rect.y -= scroll;
+        }
         for (_, rect) in &mut self.hits[start.2..] {
             rect.y -= scroll;
             *rect = intersect(*rect, clip);
         }
+        self.hits.retain(|(_, rect)| rect.has_pointer_room());
     }
 }
 

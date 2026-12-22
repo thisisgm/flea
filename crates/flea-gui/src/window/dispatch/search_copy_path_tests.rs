@@ -255,6 +255,23 @@ fn search_shift_arrows_extend_results_while_the_query_is_typing(cx: &mut TestApp
         assert_eq!(host.selected, [0]);
         assert!(host.search.owner.typing());
     });
+    cx.update(|window, cx| {
+        assert!(matches!(
+            shell.read(cx).list_states(0, window, cx).cursor_edge,
+            crate::controls::CursorEdge::Covered
+        ));
+    });
+    cx.simulate_keystrokes("down");
+    cx.update(|window, cx| {
+        let shell = shell.read(cx);
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.cursor, 1);
+        assert!(host.search.owner.typing());
+        assert!(matches!(
+            shell.list_states(0, window, cx).cursor_edge,
+            crate::controls::CursorEdge::Covered
+        ));
+    });
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 

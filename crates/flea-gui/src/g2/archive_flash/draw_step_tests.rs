@@ -221,7 +221,7 @@ fn a_press_held_outside_the_action_draws_the_resting_control() {
         .expect("hover lays the 0.08 ink wash");
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
     visual.run_until_parked();
-    super::draw_motion_tests::advance(&mut visual, 150);
+    super::draw_motion_tests::advance(&mut visual, 0);
     let pressing = visual
         .debug_bounds("op2-flash-wash-press")
         .expect("press lays the 0.14 ink wash");
@@ -233,21 +233,9 @@ fn a_press_held_outside_the_action_draws_the_resting_control() {
             == rest.size,
         "press moves nothing"
     );
-    assert!(
-        pressing.origin.x > hovering.origin.x,
-        "the press wash starts a whole pixel deeper"
-    );
-    assert!(
-        pressing.origin.y > hovering.origin.y,
-        "the press wash starts a whole pixel lower"
-    );
-    assert!(
-        pressing.origin.x + pressing.size.width < hovering.origin.x + hovering.size.width,
-        "the press wash ends a whole pixel sooner"
-    );
-    assert!(
-        pressing.origin.y + pressing.size.height < hovering.origin.y + hovering.size.height,
-        "the press wash ends a whole pixel higher"
+    assert_eq!(
+        pressing, hovering,
+        "the press wash uses the whole filled button"
     );
     visual.simulate_mouse_move(image.center(), Some(MouseButton::Left), Modifiers::none());
     visual.run_until_parked();

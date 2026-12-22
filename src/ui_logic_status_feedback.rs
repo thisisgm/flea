@@ -9,11 +9,6 @@ mod tests;
 
 use crate::i18n::I18n;
 
-/// A reveal reads slower than a hide; both run on OutCubic.
-pub const OPEN_MS: u64 = 180;
-pub const CLOSE_MS: u64 = 140;
-/// An opening surface rises into place from this far below; a close fades only.
-pub const TRANSLATE_UP_PX: f32 = 10.;
 /// How long the pointer rests at the left edge before the hidden rail opens.
 pub const DWELL_MS: u64 = 120;
 

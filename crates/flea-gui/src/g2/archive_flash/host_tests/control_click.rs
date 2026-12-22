@@ -115,7 +115,7 @@ fn b26_a_click_on_the_encrypt_checkbox_toggles_it_as_space_does() {
     let clicked = compress_after(Some("op2-encrypt"), "", "");
     assert_ne!(encrypt(&clicked).0, encrypt(&opened).0, "the click toggles");
     assert_eq!(encrypt(&clicked), (!encrypt(&opened).0, true));
-    assert_eq!(clicked, compress_after(None, "tab tab space", ""));
+    assert_eq!(clicked, compress_after(None, "tab tab tab tab space", ""));
     let twice = {
         let mut cx = crate::list::bench::real_cx();
         let handle = compress_card(&mut cx);
@@ -125,12 +125,15 @@ fn b26_a_click_on_the_encrypt_checkbox_toggles_it_as_space_does() {
         }
         card_of(&mut cx, handle)
     };
-    assert_eq!(twice, compress_after(None, "tab tab space space", ""));
+    assert_eq!(
+        twice,
+        compress_after(None, "tab tab tab tab space space", "")
+    );
 }
 
 #[test]
 fn b26_a_click_on_an_unfocused_field_takes_the_keys_as_tab_to_it_does() {
-    for (selector, walk) in [("op2-field-0", "shift-tab"), ("op2-field-2", "tab")] {
+    for (selector, walk) in [("op2-field-0", "shift-tab"), ("op2-field-2", "tab tab")] {
         let clicked = compress_after(Some(selector), "", "x->x");
         assert_eq!(
             clicked,
@@ -141,13 +144,11 @@ fn b26_a_click_on_an_unfocused_field_takes_the_keys_as_tab_to_it_does() {
 }
 
 #[test]
-fn b26_a_click_on_compress_focuses_it_before_its_refusal_as_enter_does() {
+fn b26_disabled_compress_ignores_a_click_without_taking_focus() {
+    let opened = compress_after(None, "", "");
     let clicked = compress_after(Some("op2-button-1"), "", "");
-    assert_eq!(clicked, compress_after(None, "tab tab tab tab enter", ""));
-    assert!(
-        clicked.buttons[1].focused,
-        "the refused button keeps the focus"
-    );
+    assert_eq!(clicked, opened);
+    assert!(!clicked.buttons[1].focused && !clicked.buttons[1].enabled);
 }
 
 #[test]
@@ -191,7 +192,7 @@ fn b26_a_click_on_the_extract_password_takes_the_keys_back_from_a_button() {
     let card = |by_click: bool| {
         let mut cx = crate::list::bench::real_cx();
         let (handle, _requests, _other) = extract_card(&mut cx);
-        keys(&mut cx, handle, "tab");
+        keys(&mut cx, handle, "tab tab");
         assert!(
             card_of(&mut cx, handle).buttons[0].focused,
             "Cancel holds the keys"
@@ -200,7 +201,7 @@ fn b26_a_click_on_the_extract_password_takes_the_keys_back_from_a_button() {
             let field = drawn(&mut cx, handle, "op2-field-0");
             click(&mut cx, handle, field.center());
         } else {
-            keys(&mut cx, handle, "shift-tab");
+            keys(&mut cx, handle, "shift-tab shift-tab");
         }
         keys(&mut cx, handle, "x->x");
         card_of(&mut cx, handle)
@@ -211,4 +212,69 @@ fn b26_a_click_on_the_extract_password_takes_the_keys_back_from_a_button() {
         "the field holds the keys"
     );
     assert_eq!(clicked, card(false));
+}
+
+#[gpui::test]
+fn compact_hit_floor_compress_format_and_dialog_buttons(cx: &mut TestAppContext) {
+    let handle = compress_card(cx);
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.update(|window, cx| {
+        window.activate_window();
+        cx.set_reduce_motion(true);
+    });
+    visual.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(800.)));
+    for body in [9, 10, 12, 14] {
+        handle
+            .update(&mut visual, |root, _, cx| {
+                root.shell.update(cx, |shell, cx| {
+                    let face = shell.active_typeface().at_base(body);
+                    shell.panes[shell.focus_side]
+                        .as_ref()
+                        .unwrap()
+                        .list
+                        .borrow_mut()
+                        .set_typeface(face);
+                    assert_eq!(shell.active_typeface().body, gpui::px(body as f32));
+                    cx.notify();
+                });
+            })
+            .unwrap();
+        visual.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        let frame = visual.debug_bounds("op2-card").unwrap();
+        let count = chips(&card_of(cx, handle)).0;
+        let metrics = crate::controls::SegmentMetrics::scaled(body as f32 / 14.);
+        for i in 0..count {
+            let targets: Vec<_> = CHIPS[..count]
+                .iter()
+                .map(|selector| visual.debug_bounds(selector).unwrap().intersect(&frame))
+                .collect();
+            let points = crate::controls::segment_hit_points(&targets, metrics.thumb_h);
+            click(cx, handle, points[i]);
+            assert_eq!(chips(&card_of(cx, handle)).1, i, "body {body}, chip {i}");
+        }
+        for selector in ["op2-button-0", "op2-button-1"] {
+            let target = visual.debug_bounds(selector).unwrap().intersect(&frame);
+            let floor = gpui::px(crate::controls::HIT_MIN);
+            assert!(
+                target.size.width >= floor && target.size.height >= floor,
+                "{body} {selector}: {target:?}"
+            );
+        }
+    }
+}
+
+#[gpui::test]
+fn focused_compress_format_paints_a_wash_around_the_track(cx: &mut TestAppContext) {
+    let handle = compress_card(cx);
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.update(|window, _| window.activate_window());
+    visual.run_until_parked();
+    keys(cx, handle, "shift-tab shift-tab");
+    let chip = visual.debug_bounds("op2-chip-0").unwrap();
+    let focus = visual.debug_bounds("control-focus-bleed").unwrap();
+    assert!(focus.left() < chip.left() && focus.top() < chip.top());
+    assert!(focus.right() > chip.right() && focus.bottom() > chip.bottom());
 }

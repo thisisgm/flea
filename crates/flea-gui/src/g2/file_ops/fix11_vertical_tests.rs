@@ -71,7 +71,6 @@ fn capture(
     let mut app = fix11_paint_tests::app();
     let handle = app
         .open_window(size(px(width), px(700.)), |window, cx| {
-            window.set_scale_factor(1.);
             window.set_rem_size(px(base));
             let palette = CardPalette::from_theme(&window.text_style(), *cx.global::<Theme>(), 8.);
             let overlay = cx.new(|cx| {
@@ -86,8 +85,13 @@ fn capture(
             cx.new(|_| VerticalProbe { overlay, height })
         })
         .unwrap();
+    handle
+        .update(&mut app, |_, window, _| window.activate_window())
+        .unwrap();
     app.run_until_parked();
     app.update_window(handle.into(), |_, window, cx| {
+        // Activation resamples the platform scale before the pixel fixture pins it.
+        window.set_scale_factor(1.);
         window.refresh();
         window.draw(cx).clear(cx);
         if blurred {

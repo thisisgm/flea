@@ -1,10 +1,54 @@
 //! The wrap pieces of a Settings label its room keeps whole, matching GPUI line breaks so no piece splits inside itself.
 use super::{geometry::LABEL_LINES, view::SettingsView};
-use flea::ui_logic_settings_pages::{rows::Row, Text};
+use flea::ui_logic_settings_pages::{
+    rows::{Kind, Row},
+    Text,
+};
 use gpui::{px, Font, FontWeight, TextRun, Window};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl SettingsView {
+    /// Shapes every hint and colliding label at the pane's width, with each row's bold search run, so heights match the drawn wraps in any language and size.
+    pub(super) fn measure<'r>(
+        &self,
+        rows: impl IntoIterator<Item = (&'r Row, Option<(usize, usize)>)>,
+        width: f32,
+        window: &Window,
+    ) -> Vec<usize> {
+        rows.into_iter()
+            .map(|(row, bold)| {
+                if row.kind == Kind::KeyPreview {
+                    use super::draw::user_keys;
+                    let catalog = &self.panel.catalog;
+                    let user = row.id == flea::ui_logic_settings_pages::pages::USER_KEYS;
+                    let keys = user_keys::keys_width(row, user, &self.typeface, catalog, window);
+                    let columns =
+                        user_keys::columns(row, keys, &self.typeface, catalog, width, window);
+                    return row.items.len().div_ceil(columns);
+                }
+                if matches!(
+                    row.kind,
+                    Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
+                ) && !row.elide_right
+                {
+                    return self
+                        .label_lines(row, bold, width, window)
+                        .max(self.summary_lines(row, width, window));
+                }
+                if row.kind != Kind::Hint || row.elide_right {
+                    return 1;
+                }
+                // Each unit is shaped whole, as the pane places it, and packed into lines.
+                let units = self.hint_units(row, width, window);
+                let widths: Vec<f32> = units
+                    .iter()
+                    .map(|unit| self.unit_width(unit, window))
+                    .collect();
+                super::geometry::hint_line_count(&widths, self.hint_room(row, width))
+            })
+            .collect()
+    }
+
     /// Count body lines with the same face and whole-pixel width used to paint them.
     pub(super) fn body_lines(&self, text: &str, width: f32, window: &Window) -> usize {
         let run = TextRun {
@@ -40,7 +84,11 @@ impl SettingsView {
         };
         let catalog = &self.panel.catalog;
         let fits = |text| self.shaped(text, self.typeface.body, window) <= width.floor();
-        if fits(row.value.resolve(catalog)) {
+        if fits(row.value.resolve(catalog))
+            || items
+                .iter()
+                .any(|item| self.longest_word(&item.resolve(catalog), window) > width)
+        {
             return Vec::new();
         }
         let separator = catalog.tr("settings.list.separator");

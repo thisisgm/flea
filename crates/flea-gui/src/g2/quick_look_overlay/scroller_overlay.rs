@@ -5,13 +5,12 @@ use gpui::{
     canvas, fill, point, prelude::*, px, size, Bounds, Context, DispatchPhase, Entity,
     HitboxBehavior, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[derive(Default)]
 pub(crate) struct Overlay {
     painted: std::cell::Cell<Option<super::capture::Painted>>,
     scroll: Scroll,
-    moved: [Option<Instant>; 2],
     timers: [Option<gpui::Task<()>>; 2],
 }
 
@@ -41,7 +40,6 @@ pub(crate) trait Owner: Sized + 'static {
 fn reveal<T: Owner>(owner: &mut T, axis: Axis, cx: &mut Context<T>) {
     let i = index(axis);
     let bar = owner.overlay();
-    bar.moved[i] = Some(cx.background_executor().now());
     bar.scroll.moving[i] = true;
     bar.timers[i] = Some(cx.spawn(async move |this, cx| {
         cx.background_executor()
@@ -79,14 +77,7 @@ fn prepare<T: Owner>(owner: &mut T, bounds: Bounds<Pixels>, cx: &mut Context<T>)
     }
 }
 
-fn paint(
-    bar: &Overlay,
-    ink: Hsla,
-    corner: f32,
-    now: Instant,
-    reduced: bool,
-    window: &mut gpui::Window,
-) {
+fn paint(bar: &Overlay, ink: Hsla, corner: f32, window: &mut gpui::Window) {
     bar.painted.set(None);
     let Some(view) = bar.scroll.view else { return };
     for axis in AXES {
@@ -96,19 +87,7 @@ fn paint(
         let i = index(axis);
         let pressed = bar.scroll.drag.is_some_and(|(a, _)| a == axis);
         let wide = pressed || bar.scroll.lane == Some(axis);
-        let opacity = if wide || bar.scroll.moving[i] {
-            1.
-        } else if reduced {
-            0.
-        } else {
-            bar.moved[i].map_or(0., |at| {
-                scroll::fade(now.saturating_duration_since(at).as_millis() as f32)
-            })
-        };
-        if !wide && !bar.scroll.moving[i] && opacity > 0. {
-            window.request_animation_frame();
-        }
-        if opacity <= 0. {
+        if !wide && !bar.scroll.moving[i] {
             continue;
         }
         let lane = view.lane(axis);
@@ -126,7 +105,7 @@ fn paint(
         if wide {
             window.paint_quad(fill(
                 Bounds::new(origin, lane.size),
-                ink.opacity(scroll::TRACK_ALPHA * opacity),
+                ink.opacity(scroll::TRACK_ALPHA),
             ));
         }
         let (at, extent) = match axis {
@@ -146,7 +125,7 @@ fn paint(
         } else {
             crate::controls::THUMB
         };
-        let mut quad = fill(Bounds::new(at, extent), ink.opacity(alpha * opacity));
+        let mut quad = fill(Bounds::new(at, extent), ink.opacity(alpha));
         if axis == Axis::Vertical {
             bar.painted.set(Some(super::capture::Painted {
                 lane: Bounds::new(origin, lane.size),
@@ -170,7 +149,7 @@ pub(crate) fn surface<T: Owner>(entity: Entity<T>, ink: Hsla, corner: f32) -> im
             window.insert_hitbox(bounds, HitboxBehavior::Normal)
         },
         move |_, hit, window, cx| {
-            let _ = painted.update(cx, |owner, cx| {
+            let _ = painted.update(cx, |owner, _| {
                 let bar = owner.overlay();
                 if let Some(view) = bar.scroll.view {
                     let at = window.mouse_position();
@@ -178,14 +157,7 @@ pub(crate) fn surface<T: Owner>(entity: Entity<T>, ink: Hsla, corner: f32) -> im
                         view.scrolls(axis) && view.lane(axis).contains(&view.local(at))
                     });
                 }
-                paint(
-                    bar,
-                    ink,
-                    corner,
-                    cx.background_executor().now(),
-                    cx.reduce_motion(),
-                    window,
-                );
+                paint(bar, ink, corner, window);
             });
             let down = painted.clone();
             let hovered = hit.clone();

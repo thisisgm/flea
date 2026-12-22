@@ -293,3 +293,36 @@ fn a_click_between_or_under_the_cells_picks_nothing(cx: &mut TestAppContext) {
         wire.lines.borrow().last()
     );
 }
+
+#[gpui::test]
+fn compact_hit_floor_plugin_chips(cx: &mut TestAppContext) {
+    let (pane, wire, cx) = opened(cx, 805.);
+    let variant = index_of(&pane, cx, "example.file-icons:variant");
+    for body in [9, 10, 12, 14] {
+        pane.update(cx, |pane, cx| {
+            pane.input_typeface = pane.input_typeface.clone().at_base(body);
+            cx.notify();
+        });
+        draw(cx);
+        let metrics = crate::controls::SegmentMetrics::scaled(body as f32 / 14.);
+        let hits: Vec<_> = pane.read_with(cx, |pane, _| {
+            (0..3)
+                .map(|i| {
+                    pane.probe
+                        .clipped(&format!("chip-all:{variant}:{i}"))
+                        .unwrap()
+                })
+                .collect()
+        });
+        let points = crate::controls::segment_hit_points(&hits, metrics.thumb_h);
+        for (index, value) in [(1, "dark"), (2, "light")] {
+            cx.simulate_click(points[index], Modifiers::none());
+            assert!(
+                wire.last()
+                    .ends_with(&format!(r#""key":"variant","value":"{value}"}}"#)),
+                "{}",
+                wire.last()
+            );
+        }
+    }
+}

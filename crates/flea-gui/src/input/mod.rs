@@ -324,21 +324,17 @@ impl PaneInput {
         self.frame.is_some_and(|frame| frame.max_scroll() > 0.5)
             && (self.in_lane
                 || self.grab.is_some()
-                || self
-                    .moved_at
-                    .is_some_and(|at| now.saturating_duration_since(at).as_millis() < 1000))
+                || self.moved_at.is_some_and(|at| {
+                    now.saturating_duration_since(at).as_millis()
+                        < u128::from(flea::ui_logic_preview_core::scroll::HOLD_MS)
+                }))
     }
-    pub fn opacity(&self, now: std::time::Instant, reduced: bool) -> f32 {
+    pub fn opacity(&self, now: std::time::Instant, _: bool) -> f32 {
         if self.shown(now) {
-            return 1.;
+            1.
+        } else {
+            0.
         }
-        if reduced {
-            return 0.;
-        }
-        self.moved_at.map_or(0., |at| {
-            let elapsed = now.saturating_duration_since(at).as_millis() as f32;
-            ((1300. - elapsed) / 300.).clamp(0., 1.)
-        })
     }
     /// A new filter answer renumbers the view rows, so a band in flight rebuilds from its starting marks.
     pub fn set_shown(&mut self, shown: Option<std::rc::Rc<[usize]>>) {

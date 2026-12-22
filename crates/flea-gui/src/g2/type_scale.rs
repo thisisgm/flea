@@ -18,6 +18,10 @@ impl TypeScale {
         }
     }
 
+    pub fn segments(self) -> crate::controls::SegmentMetrics {
+        crate::controls::SegmentMetrics::scaled(self.body / 14.)
+    }
+
     pub fn of(self, board: f32) -> f32 {
         (board * self.body / 14.).round()
     }

@@ -29,6 +29,13 @@ impl Shell {
             && side == self.focus_side
             && self.focus.is_focused(window)
             && !self.wheel_blocked(cx)
+            && !self.query_owns_pane_keys(side)
+    }
+
+    pub(crate) fn query_owns_pane_keys(&self, side: usize) -> bool {
+        self.panes[side]
+            .as_ref()
+            .is_some_and(|pane| pane.search.owner.typing() || pane.filter.owner.typing())
     }
 
     pub fn focus_view(&self, window: &Window, cx: &gpui::App) -> &'static str {

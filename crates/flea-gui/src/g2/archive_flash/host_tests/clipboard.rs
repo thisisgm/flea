@@ -23,7 +23,7 @@ fn archive_clipboard_pastes_into_both_compress_password_fields() {
     keys(&mut cx, handle, "ctrl-v");
     assert_password(&mut cx, handle, Slot::ArchivePassword, "secret");
 
-    keys(&mut cx, handle, "tab");
+    keys(&mut cx, handle, "tab tab");
     keys(&mut cx, handle, "x->previous ctrl-a super-v");
     assert_password(&mut cx, handle, Slot::ArchiveConfirm, "secret");
 

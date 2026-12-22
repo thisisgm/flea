@@ -90,7 +90,8 @@ impl Picker {
     ) -> Option<Stateful<Div>> {
         let label = self.labels.new_folder.clone()?;
         let enabled = self.can_new_folder();
-        let focused = enabled && self.chrome.new_folder.is_focused(window);
+        let focused =
+            enabled && window.is_window_active() && self.chrome.new_folder.is_focused(window);
         let corner = crate::compositor::corner(cx);
         let ink = if enabled {
             palette.controls.fg

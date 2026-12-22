@@ -78,7 +78,7 @@ fn vf_look_combine_receives_held_images_and_late_thumbnail_answers(cx: &mut Test
         assert_eq!(view.thumbnails[0].path, "/files/photo.png");
         assert_eq!(view.thumbnails[1].path, "/files/sunset.jpg");
         assert!(
-            view.image_at(100., 139., 518.).is_some(),
+            view.preview_has_items(),
             "the mounted preview has image geometry"
         );
     });

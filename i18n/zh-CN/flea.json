@@ -311,6 +311,8 @@
   "device.ejecting": "正在弹出 %1。请先不要拔出。",
   "device.no_folder": "已挂载 %1，但 Flea 找不到其文件夹。",
   "device.eject_unfinished": "%1 未完成弹出，仍处于挂载状态。",
+  "device.state.mounted": "已挂载",
+  "device.state.unmounted": "未挂载",
   "device.mount_failed": "无法挂载 %1。",
   "device.damaged": "无法挂载 %1：其文件系统已损坏或不受支持。",
   "device.unmount_failed": "无法卸载 %1。",
@@ -1364,6 +1366,7 @@
   "card.esc": "esc",
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "删除",
+  "card.show_password": "显示密码",
   "card.close": "关闭",
   "delete.title": {
     "other": "要永久删除 %1 个项目吗？"

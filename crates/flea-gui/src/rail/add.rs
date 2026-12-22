@@ -56,7 +56,7 @@ impl RailElement {
 
 /// The plus's press box: at least the hit minimum, centred on its painted ink.
 pub fn add_hit(add: Rect) -> Rect {
-    let side = add.width.max(HIT_MIN);
+    let side = add.width.max(crate::controls::HIT_MIN);
     Rect::new(
         add.x + (add.width - side) / 2.,
         add.y + (add.height - side) / 2.,
@@ -64,9 +64,6 @@ pub fn add_hit(add: Rect) -> Rect {
         side,
     )
 }
-
-/// Theme.hitMin, the smallest box a pointer target answers on.
-pub(crate) const HIT_MIN: f32 = 24.;
 
 #[cfg(test)]
 mod tests {

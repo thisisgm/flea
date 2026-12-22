@@ -39,7 +39,6 @@ pub(super) fn check(
     );
     floor("chrome_text", theme.foreground, theme.chrome(), 4.5);
     floor("chrome_glyph", list.metadata_frame, theme.chrome(), 3.);
-    // Only LIGHT_SURFACE_FRAME, at 2.66 or above, waives this floor and rail_plus.
     floor("secondary_button", card.muted_frame, theme.surface, 3.);
     floor("accent_frame", card.accent_frame, theme.surface, 3.);
     floor("symlink", list.symlink, theme.background, 4.5);

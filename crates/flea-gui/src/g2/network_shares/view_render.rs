@@ -9,6 +9,8 @@ impl Render for NetworkView {
                 if !window.is_window_active() && view.model.reveal {
                     view.pressed = None;
                     view.reveal_held(false, cx);
+                } else {
+                    view.paint_changed(cx);
                 }
             })
         });
@@ -26,22 +28,18 @@ impl Render for NetworkView {
             self.fit_focus();
             self.revision += 1;
         }
-        let motion = self.motion.sample(
-            self.model.opened,
-            cx.background_executor().now(),
-            cx.reduce_motion(),
-        );
-        if motion.animating {
-            window.request_animation_frame();
-        }
         let root = div()
             .id("g2-pl2-network")
             .size_full()
             .relative()
-            .opacity(motion.opacity)
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::key));
-        if !motion.visible {
+            .on_key_down(cx.listener(Self::key))
+            .on_key_up(cx.listener(|view, event: &gpui::KeyUpEvent, _, cx| {
+                if event.keystroke.key == "space" && view.model.reveal {
+                    view.reveal_held(false, cx);
+                }
+            }));
+        if !self.model.opened {
             return root;
         }
         let root = root.when(self.model.opened, |root| {
@@ -52,7 +50,6 @@ impl Render for NetworkView {
             .debug_selector(|| "network-motion".into())
             .size_full()
             .relative()
-            .top(px(motion.rise))
             .child(NetworkElement(cx.entity()))
             .when(self.model.opened, |input| {
                 input
@@ -223,8 +220,7 @@ impl NetworkView {
         let d = &self.model;
         let w = &self.words;
         let owner = cx.entity().downgrade();
-        d.ring()
-            .into_iter()
+        d.accessible_stops()
             .enumerate()
             .map(|(index, focus)| {
                 let active = d.focus == focus;
@@ -260,6 +256,7 @@ impl NetworkView {
                         &w.protocols[index],
                         Some(index == d.form.protocol as usize),
                     ),
+                    Focus::Eye => button(control, &w.show_password, None),
                     Focus::Discover => button(control, &w.discover, None),
                     Focus::Cancel => button(control, &w.cancel, None),
                     Focus::Connect => button(control, self.action_label(), None),
@@ -280,7 +277,8 @@ impl NetworkView {
                     control
                         .when(active, |control| control.aria_active_descendant())
                         .on_a11y_action(Action::Click, move |_, _, cx| {
-                            let _ = owner.update(cx, |view, cx| view.activate(focus, cx));
+                            let _ =
+                                owner.update(cx, |view, cx| view.accessible_activate(focus, cx));
                         })
                 })
             })

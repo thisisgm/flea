@@ -68,6 +68,7 @@ pub const VISUAL: &[Function] = &[
     function!("flea", "previewQuality", "string", &[]),
     // GPUI-only readers v0.3.12 never exposed over IPC: the Combine card, the pane's folder walks and their cancels, the Columns counters, the clipboard text and the tab tear-off.
     function!("flea", "combineState", "string", &[]),
+    function!("flea", "outputCardRect", "string", &[]),
     function!("flea", "dirSizeState", "string", &[]),
     function!("flea", "columnsState", "string", &[]),
     function!("flea", "columnAnimationState", "string", &[]),

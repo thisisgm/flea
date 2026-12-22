@@ -20,7 +20,7 @@ impl Rect {
     pub fn contains(self, x: f32, y: f32) -> bool {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
-    fn bounds(self) -> Bounds<Pixels> {
+    pub(super) fn bounds(self) -> Bounds<Pixels> {
         Bounds::new(point(px(self.x), px(self.y)), size(px(self.w), px(self.h)))
     }
 }
@@ -67,6 +67,7 @@ pub struct Drawn {
     pub text: Vec<Text>,
     pub boxes: Vec<BoxPaint>,
     pub hits: Vec<(Focus, Rect)>,
+    pub(super) fields: Vec<(Focus, Rect)>,
     pub origin: (f32, f32),
     pub(super) offset: (f32, f32),
     pub card: Option<Rect>,
@@ -195,25 +196,27 @@ impl Drawn {
         };
         self.text.push(text);
     }
-    pub(super) fn control(&mut self, focus: Focus, rect: Rect, view: &NetworkView) {
+    pub(super) fn control(&mut self, focus: Focus, rect: Rect, view: &NetworkView, active: bool) {
         let p = view.palette;
-        let focused = !view.model.busy() && view.model.focus == focus;
+        let focused = active && !view.model.busy() && view.model.focus == focus;
+        let (fill, border, border_width) = crate::controls::field_paint(p.controls, focused, false);
         self.boxes.push(BoxPaint {
             field: None,
             rect,
-            fill: if focused {
-                p.controls.field_focus
-            } else {
-                p.controls.field
-            },
-            border: p.controls.field_border(focused),
-            radius: crate::controls::radius(p.radius, 5.),
-            border_width: 1.,
-            square_leading: true,
-            edge: focused.then_some(p.controls.focus),
+            fill,
+            border,
+            radius: crate::controls::control_radius(p.radius, crate::controls::Radius::Standard),
+            border_width,
+            square_leading: false,
+            edge: None,
             clip: None,
         });
-        self.hits.push((focus, rect));
+        self.fields.push((focus, rect));
+        let mut hit = rect.with_hit_height();
+        if focus == Focus::Password {
+            hit.w -= super::marks::eye_rect(rect, view.scale).w;
+        }
+        self.hits.push((focus, hit));
     }
 }
 
@@ -225,7 +228,7 @@ fn field_unit(
     window: &mut Window,
     paint: impl FnOnce(&mut Window),
 ) {
-    match field.and_then(|field| drawn.hits.iter().find(|(hit, _)| *hit == field)) {
+    match field.and_then(|focus| drawn.fields.iter().find(|(field, _)| *field == focus)) {
         Some((_, rect)) => window.with_unmirrored(rect.bounds() + origin, paint),
         None => paint(window),
     }
@@ -329,11 +332,7 @@ impl Element for NetworkElement {
                 window.with_content_mask(clip, |window| {
                     window.paint_quad(paint);
                     if let Some(edge) = b.edge {
-                        let mut edge_rect = rect;
-                        let inset = leading.min(px(4.));
-                        edge_rect.origin.y += inset;
-                        edge_rect.size.height -= inset * 2.;
-                        crate::controls::paint_edge(edge_rect, edge, window);
+                        crate::controls::paint_edge(rect, edge, window);
                     }
                 })
             });
@@ -365,10 +364,12 @@ impl Element for NetworkElement {
             && !view.model.committed
             && view.focus.is_focused(window)
             && (view.input.editing || view.model.focus == Focus::Password)
-            && let Some((_, rect)) = drawn
-                .hits
-                .iter()
-                .find(|(focus, _)| *focus == view.model.focus)
+            && let Some((_, rect)) = drawn.fields.iter().find(|(focus, rect)| {
+                *focus == view.model.focus
+                    && drawn
+                        .body()
+                        .is_some_and(|body| rect.y < body.y + body.h && rect.y + rect.h > body.y)
+            })
         {
             let bounds = Bounds::new(
                 origin + point(px(rect.x), px(rect.y)),

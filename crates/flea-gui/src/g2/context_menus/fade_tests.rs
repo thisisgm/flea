@@ -22,7 +22,7 @@ use gpui::{
 use image::RgbaImage;
 use std::{borrow::Cow, cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
 
-struct Host(Rc<RefCell<Menu>>, Typeface, f32, bool);
+struct Host(Rc<RefCell<Menu>>, Typeface, f32);
 
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -30,11 +30,7 @@ impl Render for Host {
             .size_full()
             .font_family(self.1.font.family.clone())
             .text_size(self.1.body)
-            .child(if self.3 {
-                MenuElement::fading(self.0.clone(), px(self.2))
-            } else {
-                MenuElement::new(self.0.clone(), px(self.2))
-            })
+            .child(MenuElement::new(self.0.clone(), px(self.2)))
     }
 }
 
@@ -101,7 +97,7 @@ fn open(app: &mut HeadlessAppContext, radius: f32) -> (WindowHandle<Host>, Rc<Re
                 &env,
                 window,
             );
-            cx.new(|_| Host(shared, typeface, radius, false))
+            cx.new(|_| Host(shared, typeface, radius))
         })
         .unwrap();
     app.run_until_parked();
@@ -297,60 +293,25 @@ fn menu_edge_fade_parent_cannot_paint_over_an_overlapping_flyout() {
 }
 
 #[test]
-fn menu_edge_fade_closing_card_keeps_its_own_ink_and_draws_once() {
-    use crate::g2::context_menus::menu::fade::Faded;
-    use std::cell::Cell;
-
+fn retiring_the_flyout_restores_the_parent_edge_mask_on_frame_one() {
     let mut app = app();
-    app.update(|cx| cx.set_global(Theme::default()));
+    app.update(|cx| cx.set_reduce_motion(false));
     let (handle, menu) = open(&mut app, 8.);
-    let (_, closing_menu) = open(&mut app, 8.);
-    let mut closing = closing_menu.borrow_mut().card.take().unwrap();
-    closing.frame.x += 100.;
-    closing.frame.y += 10.;
-    closing.content_y = ROW / 2;
-    closing.view_h = 4 * ROW;
-    closing.frame.h = (closing.view_h + 2 * PAD) as f32;
-    closing.cursor = Some(3);
-    let frame = closing.frame;
-    let original = menu.borrow_mut().card.replace(closing).unwrap();
     let expected = capture(&mut app, handle);
-    let closing = menu.borrow_mut().card.replace(original).unwrap();
-    let (_, active_menu) = open(&mut app, 8.);
+    let (_, flyout) = open(&mut app, 8.);
     menu.borrow_mut().flyout = Some(Flyout {
         preview: false,
         parent: Some(0),
-        action: "active".into(),
-        card: active_menu.borrow_mut().card.take().unwrap(),
+        action: "flyout".into(),
+        card: flyout.borrow_mut().card.take().unwrap(),
     });
-    menu.borrow_mut().faded = Some(Faded {
-        flyout: Flyout {
-            preview: false,
-            parent: Some(0),
-            action: "closing".into(),
-            card: closing,
-        },
-        id: 1,
-        started: None,
-        from: 1.,
-        painted: Rc::new(Cell::new(1.)),
-    });
-    handle.update(&mut app, |host, _, _| host.3 = true).unwrap();
     super::PAINTED.with(|painted| painted.borrow_mut().clear());
-    let actual = capture(&mut app, handle);
-    super::PAINTED.with(|painted| {
-        let frames = painted.borrow();
-        assert_eq!(
-            frames.len(),
-            1,
-            "closing element must draw only its retained card"
-        );
-        assert_eq!(frames[0].origin, gpui::point(px(frame.x), px(frame.y)));
-    });
-    assert_eq!(
-        actual, expected,
-        "closing card must retain its own row ink and edge fades"
-    );
+    capture(&mut app, handle);
+    super::PAINTED.with(|painted| assert_eq!(painted.borrow().len(), 2));
+    menu.borrow_mut().flyout = None;
+    super::PAINTED.with(|painted| painted.borrow_mut().clear());
+    assert_eq!(capture(&mut app, handle), expected);
+    super::PAINTED.with(|painted| assert_eq!(painted.borrow().len(), 1));
 }
 
 #[test]

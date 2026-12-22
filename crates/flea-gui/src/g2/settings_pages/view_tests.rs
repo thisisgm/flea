@@ -27,6 +27,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 #[path = "plugin_dropdown_tests.rs"]
 mod plugin_dropdown;
+#[path = "plugin_hit_tests.rs"]
+mod plugin_hit;
 #[path = "plugin_layout_tests.rs"]
 mod plugin_layout;
 

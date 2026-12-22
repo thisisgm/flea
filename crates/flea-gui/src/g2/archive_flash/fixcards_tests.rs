@@ -45,11 +45,14 @@ fn fixcards_ey483_unselected_chip_reads_on_the_recessed_well() {
         use crate::palette::color;
         use flea::theme::ratio;
         assert!(
-            ratio(color(colors.idle), color(colors.well)) >= 4.8,
+            ratio(color(colors.segments.idle), color(colors.segments.well)) >= 4.8,
             "{name}"
         );
         assert!(
-            ratio(color(colors.pill_ink), color(colors.pill)) >= 4.5,
+            ratio(
+                color(colors.segments.thumb_ink),
+                color(colors.segments.thumb)
+            ) >= 4.5,
             "{name}"
         );
     }
@@ -230,4 +233,74 @@ fn fixcards_ey531_extract_stays_available_while_the_field_holds_text_after_a_wro
         extract(&card),
         "the held bullets alone keep Extract available"
     );
+}
+
+#[gpui::test]
+fn normal_window_space_release_masks_archive_password_eye(cx: &mut gpui::TestAppContext) {
+    use crate::{backend::Backend, state::tests::shell_with, window::root::Root};
+    use gpui::{AppContext, KeyDownEvent, KeyUpEvent, Keystroke};
+    let (backend, _lines) = Backend::test_operation_channel();
+    let (root, cx) = cx.add_window_view(|window, cx| {
+        let shell = cx.new(|cx| shell_with(backend, cx));
+        let focus = shell.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        Root { shell }
+    });
+    let shell = root.read_with(cx, |root, _| root.shell.clone());
+    cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
+    let space = Keystroke::parse_with_os("space", gpui::OperatingSystem::Linux).unwrap();
+    let down = || KeyDownEvent {
+        keystroke: space.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    };
+    cx.update(|_, cx| {
+        shell.update(cx, |s, cx| {
+            assert!(s.seam.viewport().is_none(), "normal window path");
+            let catalog = s.locale.catalog.clone();
+            s.operations
+                .archive
+                .extract
+                .open("/files/a.7z", "/files", "", &catalog);
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab");
+    cx.simulate_event(down());
+    assert!(shell.read_with(cx, |s, _| s.operations.archive.extract.eye_held()));
+    cx.simulate_event(KeyUpEvent {
+        keystroke: space.clone(),
+    });
+    assert!(!shell.read_with(cx, |s, _| s.operations.archive.extract.eye_held()));
+    cx.update(|_, cx| {
+        shell.update(cx, |s, cx| {
+            s.operations.archive.extract.close();
+            let (card, _) = super::compress::Compress::open(
+                vec!["/files/notes.txt".into()],
+                "/files",
+                "files",
+                0,
+                &["7z", "zip"],
+            );
+            s.operations.archive.compress = Some(card);
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab");
+    cx.simulate_event(down());
+    assert!(shell.read_with(cx, |s, _| s
+        .operations
+        .archive
+        .compress
+        .as_ref()
+        .is_some_and(super::compress::Compress::eye_held)));
+    cx.simulate_event(KeyUpEvent { keystroke: space });
+    assert!(!shell.read_with(cx, |s, _| s
+        .operations
+        .archive
+        .compress
+        .as_ref()
+        .is_some_and(super::compress::Compress::eye_held)));
 }

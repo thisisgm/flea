@@ -19,12 +19,15 @@ impl PluginsPane {
         if !live {
             return row;
         }
+        use flea::ui_logic_plugin_settings::pages::Row;
+        let segmented = matches!(self.page.rows().get(index), Some(Row::Choice { values, swatches, .. })
+            if self.choice_look(index, values.len(), swatches) == super::super::dropdown::Look::Inline);
         let row = crate::controls::focus_row(row, self.tokens.controls, 0., cursor);
         crate::controls::hover_row(
             row,
             self.tokens.controls,
             cursor,
-            crate::list::hover_wash::HoverWash::on(cx),
+            !segmented && crate::list::hover_wash::HoverWash::on(cx),
         )
         .on_click(cx.listener(move |pane, _, window, cx| {
             if pane.opens_menu(index) {
@@ -53,7 +56,7 @@ impl PluginsPane {
         #[cfg(test)]
         let row = crate::g2::plugin_settings::fact_tests::measure(row, index, self.probe.clone());
         row.id(("st2-row", index))
-            .h(px(self.scale().row))
+            .h(px(self.row_height()))
             .flex()
             .items_center()
             .gap(self.px(m::GAP))
@@ -62,8 +65,12 @@ impl PluginsPane {
             .whitespace_nowrap()
     }
 
+    pub(super) fn row_height(&self) -> f32 {
+        self.scale().row.max(crate::controls::HIT_MIN)
+    }
+
     pub(super) fn control_line(&self, index: usize) -> Stateful<Div> {
-        self.line(index).h(px(even_px(self.scale().row)))
+        self.line(index).h(px(even_px(self.row_height())))
     }
 
     pub(super) fn label(&self, text: &str, ink: Hsla) -> Div {
@@ -76,16 +83,44 @@ impl PluginsPane {
             .child(SharedString::from(text.to_string()))
     }
 
+    pub(super) fn received_folder_value(&self, path: &str, ink: Hsla) -> Div {
+        let Some(slash) = path.trim_end_matches('/').rfind('/') else {
+            return super::row_value(path, ink)
+                .text_right()
+                .text_ellipsis_middle();
+        };
+        let (parent, leaf) = path.split_at(slash);
+        let parent = super::row_value(parent, ink);
+        let leaf = super::row_value(leaf, ink)
+            .flex_none()
+            .max_w(gpui::relative(1.))
+            .text_ellipsis_middle();
+        #[cfg(test)]
+        let (parent, leaf) = (
+            self.probe.attach(parent.relative(), "flux-folder-parent"),
+            self.probe.attach(leaf.relative(), "flux-folder-leaf"),
+        );
+        div().flex().justify_end().child(parent).child(leaf)
+    }
+
     pub(super) fn checkbox(&self, on: bool, index: usize) -> Stateful<Div> {
         let colors = self.tokens.controls;
         let (side, tick) = checkbox_metrics(self.scale());
-        let frame = crate::controls::checkbox(colors, self.radius, px(side), on);
+        let live = self.page.stops(index);
+        let frame = crate::controls::checkbox_state(colors, self.radius, px(side), on, live);
         #[cfg(test)]
         let frame =
             frame.on_children_prepainted(self.probe.children(format!("checkbox-tick:{index}")));
-        frame
-            .id(("st2-box", index))
-            .when(on, |shape| shape.child(Mark::tick(colors.on_accent, tick)))
+        frame.id(("st2-box", index)).when(on, |shape| {
+            shape.child(Mark::tick(
+                if live {
+                    colors.on_accent
+                } else {
+                    colors.segments.ghost_ink
+                },
+                tick,
+            ))
+        })
     }
 
     pub(super) fn switch(&self, on: bool, index: usize) -> Stateful<Div> {
@@ -131,7 +166,8 @@ impl PluginsPane {
     ) -> AnyRow {
         let (t, first) = (&self.tokens, index == 0);
         let id = self.page.rows()[index].id();
-        let heading = heading(label, &self.probe, id, self.scale());
+        let language = self.page.catalog().language();
+        let heading = heading(label, &self.probe, id, self.scale(), language);
         // The focus band wraps the title and its control evenly; the space above it and the rule sit outside.
         let band = self.scale().of(m::HEADING_BOTTOM);
         // The switch sets a taller content line than the title alone.
@@ -165,7 +201,7 @@ impl PluginsPane {
                 .flex()
                 .items_center()
                 .gap(self.px(m::GAP))
-                .child(tracked(&word, self.scale().line(m::TRACKING)))
+                .child(tracked(&word, language, self.scale().line(m::TRACKING)))
                 .child(self.switch(on, index));
             #[cfg(test)]
             let switch = {
@@ -192,6 +228,8 @@ impl PluginsPane {
                     .child(div().h(px(1.)).flex_none().bg(t.rule()))
             });
         if let Some(action) = action {
+            let pin_folder = id == super::super::page::PIN_FOLDER;
+            let height = self.px(m::PIN_HEIGHT).max(px(crate::controls::HIT_MIN));
             let [rest, hover, ..] = t.controls.secondary;
             let label_ink = |fill| {
                 crate::palette::on_ground(t.controls.bright, crate::palette::color(fill), 7.05)
@@ -205,36 +243,54 @@ impl PluginsPane {
                     (hover, label_ink(hover)),
                 )
             } else {
-                base.rounded(px(crate::controls::radius(self.radius, 5.)))
-                    .text_color(label_ink(rest))
-                    .opacity(m::DISABLED)
+                base.rounded(px(crate::controls::control_radius(
+                    self.radius,
+                    crate::controls::Radius::Standard,
+                )))
+                .text_color(t.controls.disabled_ink)
             };
-            row = row.child(
-                action_plate
+            // The taller Add Plugin plate fits within the heading band.
+            let slot =
+                div()
                     .flex()
                     .items_center()
-                    .gap(self.px(m::ACTION_GAP))
-                    .h(self.px(14.))
-                    .px(self.px(6.))
-                    .child(inherited_mark("plus", self.scale().of(m::ACTION_GLYPH)))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(SharedString::from(action.to_string())),
-                    ),
+                    .h(if pin_folder { height } else { self.px(14.) });
+            row = row.child(
+                slot.child(
+                    action_plate
+                        .flex()
+                        .items_center()
+                        .gap(self.px(m::ACTION_GAP))
+                        .h(height)
+                        .when(pin_folder, |button| {
+                            button
+                                .debug_selector(|| "st2-pin-folder".into())
+                                .min_w(px(crate::controls::HIT_MIN))
+                        })
+                        .overflow_hidden()
+                        .px(self.px(6.))
+                        .child(inherited_mark("plus", self.scale().of(m::ACTION_GLYPH)))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(SharedString::from(action.to_string())),
+                        ),
+                ),
             );
         }
-        outer.child(self.interactive(row.mt(px((top - band).max(0.))), index, cursor, live, cx))
+        let row = row
+            .when(live, |row| row.min_h(px(crate::controls::HIT_MIN)))
+            .mt(px((top - band).max(0.)));
+        outer.child(self.interactive(row, index, cursor, live, cx))
     }
 
-    pub(super) fn chevron(&self) -> Option<Mark> {
+    pub(super) fn chevron(&self) -> Option<Div> {
         let mirrored =
             crate::locale_geometry::Direction::from_locale(self.page.catalog().locale()).is_rtl();
-        Mark::named(
+        Mark::trailing_chevron(
             crate::locale_geometry::trailing_chevron(mirrored),
             self.scale().of(m::CHEVRON),
             self.tokens.muted_frame,
@@ -248,7 +304,6 @@ impl PluginsPane {
             crate::locale_geometry::trailing_chevron(mirrored),
             self.scale().of(m::CHEVRON),
             self.tokens.muted_frame,
-            6.,
         )
     }
 
@@ -264,12 +319,16 @@ impl PluginsPane {
         let glyph = if up { "plus" } else { "minus" };
         let button = div()
             .id(("st2-step", index * 2 + usize::from(up)))
-            .size(self.px(m::CHIP))
+            .size(self.px(m::CHIP).max(px(crate::controls::HIT_MIN)))
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
-            .children(Mark::named(glyph, self.scale().of(m::ACTION_GLYPH), t.fg));
+            .children(Mark::named(
+                glyph,
+                self.scale().of(m::ACTION_GLYPH),
+                if live { t.fg } else { t.controls.disabled_ink },
+            ));
         let button = crate::controls::dialog_button(
             button,
             t.controls,

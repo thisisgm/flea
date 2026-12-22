@@ -35,7 +35,14 @@ fn check_choice(
         };
         let ring = physical(row.dilate(px(-1.)));
         let row = physical(row);
-        let target = physical(cell);
+        let mut thumb = cell;
+        let thumb_h = px(crate::controls::SegmentMetrics::scaled(
+            f32::from(view.read(cx).typeface.body) / 14.,
+        )
+        .thumb_h);
+        thumb.origin.y += (cell.size.height - thumb_h) / 2.;
+        thumb.size.height = thumb_h;
+        let target = physical(thumb);
         let ink = Ink::inherited(&window.text_style(), *cx.global::<Theme>());
         let quads = window.painted_quads();
         assert!(
@@ -48,12 +55,13 @@ fn check_choice(
         );
         assert!(
             quads.iter().any(|quad| {
-                quad.bounds == target && quad.background.as_solid() == Some(ink.controls.pill)
+                quad.bounds == target
+                    && quad.background.as_solid() == Some(ink.controls.segments.thumb)
             }),
             "the lifted pill identifies the value of {id}"
         );
         assert!(!quads.iter().any(|q| {
-            q.background.as_solid() == Some(ink.controls.pill_ink)
+            q.background.as_solid() == Some(ink.controls.segments.thumb_ink)
                 && q.bounds.bottom() == target.bottom()
                 && q.bounds.size.height.0 == 2. * scale
                 && target.contains(&q.bounds.center())
@@ -89,6 +97,7 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
         let mut app = bench::real_cx();
         app.update(|cx| cx.set_global(Theme::from_text(colors)));
         let (view, cx) = app.add_window_view(|window, cx| {
+            window.activate_window();
             window.set_scale_factor(scale);
             window.set_layout_mirrored(language == "ar");
             let view = SettingsView::new(settings_in(language), cx);
@@ -111,32 +120,68 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
 }
 
 #[test]
-fn six_size_choices_keep_their_hit_boxes_when_the_long_label_is_selected() {
+fn six_size_choices_open_a_checked_menu_and_only_write_on_pick() {
     let mut app = bench::real_cx();
     app.update(|cx| cx.set_global(Theme::default()));
     let (view, cx) = app.add_window_view(|window, cx| {
+        window.activate_window();
         window.set_scale_factor(1.);
         let mut panel = settings_in("en");
         panel.show_section("preview");
         SettingsView::new(panel, cx)
     });
     cx.simulate_resize(size(px(1280.), px(800.)));
-    check_choice(&view, cx, "preview.thumbSize", 1, false);
-    let sizes = |cx: &mut VisualTestContext| {
+    let target = |cx: &mut VisualTestContext| {
         view.read_with(cx, |view, _| {
-            (0..6)
-                .map(|i| {
-                    view.probe
-                        .bounds(&format!("choice:preview.thumbSize:{i}"))
-                        .unwrap()
-                })
-                .collect::<Vec<_>>()
+            view.probe.bounds("step:preview.thumbSize").unwrap()
         })
     };
-    let before = sizes(cx);
-    cx.simulate_click(before[3].center(), Modifiers::none());
-    check_choice(&view, cx, "preview.thumbSize", 3, true);
-    assert_eq!(before, sizes(cx));
+    let before = target(cx);
+    cx.simulate_click(before.center(), Modifiers::none());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    view.read_with(cx, |view, _| {
+        let menu = view.choice_menu.menu.borrow();
+        let card = menu.card.as_ref().expect("thumbnail size menu");
+        assert_eq!(card.entries.len(), 6);
+        assert_eq!(card.cursor, Some(1));
+        assert_eq!(card.entries[1].check, Some(true));
+    });
+    cx.simulate_keystrokes("down escape");
+    view.read_with(cx, |view, _| {
+        assert!(!view.choice_menu.opened());
+        assert_eq!(
+            view.panel
+                .rows
+                .iter()
+                .find(|row| row.id == "preview.thumbSize")
+                .unwrap()
+                .selected,
+            "medium"
+        );
+    });
+    for expected in ["large", "xlarge"] {
+        cx.simulate_click(before.center(), Modifiers::none());
+        cx.simulate_keystrokes("down enter");
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        view.read_with(cx, |view, _| {
+            let row = view
+                .panel
+                .rows
+                .iter()
+                .find(|row| row.id == "preview.thumbSize")
+                .unwrap();
+            assert_eq!(row.selected, expected);
+            assert!(view.probe.bounds("choice:preview.thumbSize:0").is_none());
+        });
+        assert_eq!(target(cx), before);
+    }
+    cx.simulate_click(before.center(), Modifiers::none());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(view.read_with(cx, |view, _| view.choice_menu.opened()));
+    cx.simulate_resize(size(px(640.), px(480.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(!view.read_with(cx, |view, _| view.choice_menu.opened()));
+    assert!(cx.debug_bounds("settings-choice-menu").is_none());
 }
 
 #[test]
@@ -163,5 +208,74 @@ fn inactive_choices_stay_legible_on_the_keyboard_row() {
         assert!(ratio(color(focused.muted).quantized(), ground) >= 4.5);
         assert_eq!(focused.controls, ink.controls);
         assert_eq!(focused.wash14, ink.wash14);
+    }
+}
+
+#[gpui::test]
+fn compact_hit_floor_settings_choices_and_display_ruler(app: &mut gpui::TestAppContext) {
+    app.update(|cx| cx.set_global(Theme::default()));
+    let (view, cx) = app.add_window_view(|window, cx| {
+        window.activate_window();
+        window.set_scale_factor(1.);
+        SettingsView::new(
+            super::tests::panel(r#"{"display":{"textSize":{"mode":14}}}"#),
+            cx,
+        )
+    });
+    cx.simulate_resize(size(px(1280.), px(820.)));
+    for body in [9, 10, 12, 14] {
+        for (section, id) in [
+            ("view", "rememberPerFolder"),
+            ("view", "columnsLimit"),
+            ("display", "textStop"),
+        ] {
+            view.update(cx, |view, cx| {
+                view.typeface = Typeface::omarchy_default().at_base(body);
+                view.panel.show_section(section);
+                cx.notify();
+            });
+            draw(cx);
+            let (point, expected) = view.read_with(cx, |view, _| {
+                let row = view.panel.rows.iter().find(|row| row.id == id).unwrap();
+                let ruler = section == "display";
+                let count = if ruler {
+                    row.stops.len()
+                } else {
+                    row.labels.len()
+                };
+                let hits: Vec<_> = (0..count)
+                    .map(|i| {
+                        let name = if ruler {
+                            format!("ruler-hit:{}", row.stops[i])
+                        } else {
+                            format!("choice:{id}:{i}")
+                        };
+                        view.probe.clipped(&name).unwrap()
+                    })
+                    .collect();
+                let metrics = crate::controls::SegmentMetrics::scaled(body as f32 / 14.);
+                let points = crate::controls::segment_hit_points(&hits, metrics.thumb_h);
+                let initial = if ruler {
+                    row.index
+                } else {
+                    row.labels
+                        .iter()
+                        .position(|label| *label == row.value)
+                        .unwrap()
+                };
+                let pick = (initial + 1) % count;
+                (points[pick], pick)
+            });
+            cx.simulate_click(point, Modifiers::none());
+            view.read_with(cx, |view, _| {
+                let ruler = section == "display";
+                let row = view.panel.rows.iter().find(|row| row.id == id).unwrap();
+                if ruler {
+                    assert_eq!(row.index, expected);
+                } else {
+                    assert_eq!(row.value, row.labels[expected]);
+                }
+            });
+        }
     }
 }

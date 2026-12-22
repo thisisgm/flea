@@ -1,0 +1,78 @@
+use super::{
+    Scale, CAPTION_SHARE, CHECK, GAP, LAYOUT_SLACK, MARK_SLOT, PAD_X, VALUE_SHARE, VIEW_MARK,
+};
+use crate::controls::SegmentedTrack;
+use flea::ui_logic_settings_pages::{
+    rows::{Kind, Row},
+    visible, Text,
+};
+
+/// What a control row gives its label, value and caption, in SettingsRow.qml's order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub label: f32,
+    /// The value's widest draw, under VALUE_SHARE and never into the label's longest word.
+    pub value: f32,
+    /// The caption's widest draw, under CAPTION_SHARE and never into the label's longest word.
+    pub caption: f32,
+}
+
+/// A control row's room: the fixed parts come off first, then the value and the caption take what the label's longest `word` leaves, so a label wraps between words and never inside one.
+pub fn control_room(
+    row: &Row,
+    segment: bool,
+    width: f32,
+    s: Scale,
+    word: f32,
+    body: impl Fn(&Text) -> f32,
+    caption: impl Fn(&Text) -> f32,
+) -> Room {
+    let segment = row.kind == Kind::Choice && segment && row.labels.len() > 1;
+    let steps = row.kind == Kind::Choice && !segment;
+    let mut fixed = Vec::new();
+    if segment && visible::marks(row) {
+        let count = row.labels.len();
+        fixed.push(SegmentedTrack::width(
+            s.segments(),
+            (0..count).map(|_| s.even(VIEW_MARK)),
+            count,
+        ));
+    } else if segment {
+        let count = row.labels.len();
+        fixed.push(SegmentedTrack::width(
+            s.segments(),
+            row.labels.iter().map(&caption),
+            count,
+        ));
+    }
+    if steps || (row.kind == Kind::Action && !row.inert) || row.kind == Kind::Lock {
+        fixed.push(s.of(MARK_SLOT));
+    }
+    if row.kind == Kind::Check {
+        fixed.push(s.even(CHECK));
+    }
+    let mut free =
+        width - s.label_x() - s.of(PAD_X) - fixed.iter().map(|part| part + s.of(GAP)).sum::<f32>();
+    let mut room = Room {
+        label: 0.,
+        value: 0.,
+        caption: 0.,
+    };
+    // A clamped value or caption leaves the word plus the slack the label keeps in hand, so its box still holds the word.
+    let word = word + 2. * LAYOUT_SLACK;
+    if matches!(row.kind, Kind::Fact | Kind::Action)
+        || steps
+        || (row.kind == Kind::Check && !row.value.is_empty())
+    {
+        room.value = (width * VALUE_SHARE).min((free - s.of(GAP) - word).max(0.));
+        free -= body(&row.value).min(room.value) + s.of(GAP);
+    }
+    if !row.caption.is_empty() {
+        room.caption = (width * CAPTION_SHARE)
+            .round()
+            .min((free - s.of(GAP) - word).max(0.));
+        free -= caption(&row.caption).min(room.caption) + s.of(GAP);
+    }
+    room.label = free - LAYOUT_SLACK;
+    room
+}

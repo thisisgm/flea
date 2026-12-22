@@ -18,7 +18,10 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             .clone()
     });
     cx.simulate_resize(size(px(1100.), px(800.)));
-    cx.update(|window, cx| card.update(cx, |card, cx| card.open(window, cx)));
+    cx.update(|window, cx| {
+        window.activate_window();
+        card.update(cx, |card, cx| card.open(window, cx));
+    });
     super::painted(cx);
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(200));
@@ -41,52 +44,64 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     for _ in 0..back_tabs {
         cx.simulate_keystrokes("shift-tab");
     }
-    assert_connect(&card, cx, corner);
+    assert_action(&card, cx, corner, Focus::Connect, true);
     super::update(&shell, cx, 8. - corner);
-    assert_connect(&card, cx, 8. - corner);
+    assert_action(&card, cx, 8. - corner, Focus::Connect, true);
+    cx.simulate_keystrokes("shift-tab");
+    assert_action(&card, cx, 8. - corner, Focus::Cancel, true);
+    cx.deactivate_window();
+    cx.run_until_parked();
+    assert_action(&card, cx, 8. - corner, Focus::Cancel, false);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    assert_action(&card, cx, 8. - corner, Focus::Cancel, true);
 }
 
-fn assert_connect(card: &Entity<NetworkView>, cx: &mut VisualTestContext, corner: f32) {
+fn assert_action(
+    card: &Entity<NetworkView>,
+    cx: &mut VisualTestContext,
+    corner: f32,
+    action: Focus,
+    focused: bool,
+) {
     let (scale, quads) = super::painted(cx);
-    let (bounds, colors, theme) = cx.update(|window, cx| {
-        let card = card.read(cx);
-        assert_eq!(card.model.focus, Focus::Connect);
-        let drawn = card.drawn.borrow();
-        let (_, rect) = drawn
-            .hits
-            .iter()
-            .find(|(focus, _)| *focus == Focus::Connect)
-            .unwrap();
-        let bounds = Bounds::new(
-            point(px(drawn.origin.0 + rect.x), px(drawn.origin.1 + rect.y)),
-            size(px(rect.w), px(rect.h)),
-        );
-        (
-            Bounds::from_corners(
-                window.pixel_snap_point(bounds.origin),
-                window.pixel_snap_point(bounds.bottom_right()),
-            )
-            .scale(scale),
-            card.palette.controls,
-            *cx.global::<crate::palette::Theme>(),
-        )
-    });
-    assert!(
-        quads.iter().any(|quad| {
-            quad.bounds == bounds
-                && quad.background.as_solid() == Some(colors.focus)
-                && quad.border_color == colors.on_accent
-                && frame_gate::assert_filled_button_ring(
-                    "network Connect",
-                    quad,
-                    &quads,
-                    scale,
-                    corner,
-                    theme,
+    let (bounds, colors) =
+        cx.update(|window, cx| {
+            let card = card.read(cx);
+            assert_eq!(card.model.focus, action);
+            let drawn = card.drawn.borrow();
+            let (_, rect) = drawn
+                .hits
+                .iter()
+                .find(|(focus, _)| *focus == action)
+                .unwrap();
+            for (_, peer) in drawn.hits.iter().filter(|(focus, _)| {
+                matches!(focus, Focus::Connect | Focus::Cancel | Focus::Discover)
+            }) {
+                assert_eq!((rect.y, rect.h), (peer.y, peer.h));
+            }
+            let bounds = Bounds::new(
+                point(px(drawn.origin.0 + rect.x), px(drawn.origin.1 + rect.y)),
+                size(px(rect.w), px(rect.h)),
+            );
+            (
+                Bounds::from_corners(
+                    window.pixel_snap_point(bounds.origin),
+                    window.pixel_snap_point(bounds.bottom_right()),
                 )
-        }),
-        "focused Connect must paint the primary fill and focus ring at {bounds:?}"
+                .scale(scale),
+                card.palette.controls,
+            )
+        });
+    let paint = crate::controls::button_paint(
+        colors,
+        flea::ui_logic_file_ops::card::ButtonState {
+            primary: action == Focus::Connect,
+            focused,
+            ..Default::default()
+        },
     );
+    frame_gate::assert_button("Network action", &quads, bounds, scale, corner, &paint);
 }
 
 #[gpui::test]

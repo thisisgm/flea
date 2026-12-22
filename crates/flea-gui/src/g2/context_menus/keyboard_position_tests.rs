@@ -32,6 +32,9 @@ fn keyboard_menu_clears_the_name_and_its_fill_tracks_the_active_card(cx: &mut Te
     let mut fixture = open(cx);
     let handle = fixture.handle;
     cx.simulate_window_resize(handle.into(), gpui::size(px(1280.), px(1000.)));
+    handle
+        .update(cx, |_, window, _| window.activate_window())
+        .unwrap();
     frame(cx, handle);
     key(cx, handle, "m");
     ready(cx, &mut fixture);

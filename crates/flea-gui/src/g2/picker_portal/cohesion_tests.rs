@@ -129,7 +129,8 @@ fn picker_caller_filter_fill_follows_the_hyprland_corner(cx: &mut TestAppContext
             ] {
                 assert_eq!(
                     corner.0,
-                    crate::controls::radius(radius, 5.) * scale,
+                    crate::controls::control_radius(radius, crate::controls::Radius::Standard)
+                        * scale,
                     "the filter fill takes the shared trailing rounding"
                 );
             }

@@ -10,7 +10,6 @@ use crate::window::input::reading;
 use flea::ui_logic_settings_pages::{
     pages::SECTIONS,
     rows::{Kind, Row},
-    visible,
 };
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, Context, Div, EventEmitter,
@@ -23,6 +22,7 @@ mod m9_g2rows_02;
 
 pub struct SettingsView {
     pub(super) editor: Editor,
+    pub(super) choice_menu: super::choice_menu::ChoiceMenu,
     pub panel: Panel,
     pub focus: FocusHandle,
     pub typeface: Typeface,
@@ -38,6 +38,7 @@ impl SettingsView {
         Self {
             panel,
             editor: Editor::default(),
+            choice_menu: Default::default(),
             plugins: None,
             probe: super::probe::Probe::default(),
             cover: super::cover::Cover::default(),
@@ -49,6 +50,7 @@ impl SettingsView {
     pub(crate) fn begin_showing(&mut self) {
         // Keep the entry's generation so callbacks from a closed session stay stale.
         self.editor.retired = false;
+        self.choice_menu = Default::default();
         self.panel.icon_packs_requested = false;
         self.panel.choose(self.panel.section);
         self.panel.side = Side::Pane;
@@ -71,6 +73,10 @@ impl SettingsView {
             return;
         }
         let stroke = &event.keystroke;
+        if self.open_choice_on_key(stroke, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         // A query types its text; otherwise the panel navigates, mirrored with the window.
         let mirrored = window.layout_mirrored() && self.panel.query.is_none();
         let text = reading(stroke.key_char.as_deref().unwrap_or(""), mirrored);
@@ -140,64 +146,7 @@ impl SettingsView {
         out
     }
 
-    /// The segment rule from the shaped widths: every option beside the label, or the chevron walk.
-    pub(super) fn fits(&self, row: &Row, width: f32, window: &Window) -> bool {
-        if !row.values.is_empty() && !row.values.contains(&row.selected) {
-            return false;
-        }
-        let catalog = &self.panel.catalog;
-        let options: Vec<f32> = row
-            .labels
-            .iter()
-            .map(|label| self.shaped(label.resolve(catalog), self.typeface.caption, window))
-            .collect();
-        if visible::marks(row) {
-            return true;
-        }
-        visible::segment_fits(
-            self.shaped(row.label.resolve(catalog), self.typeface.body, window),
-            &options,
-            width,
-        )
-    }
-
-    /// Shapes every hint and colliding label at the pane's width, with each row's bold search run, so heights match the drawn wraps in any language and size.
-    fn measure<'r>(
-        &self,
-        rows: impl IntoIterator<Item = (&'r Row, Option<(usize, usize)>)>,
-        width: f32,
-        window: &Window,
-    ) -> Vec<usize> {
-        rows.into_iter()
-            .map(|(row, bold)| {
-                if row.kind == Kind::KeyPreview {
-                    return row.items.len().div_ceil(g::KEY_COLUMNS);
-                }
-                if matches!(
-                    row.kind,
-                    Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
-                ) && !row.elide_right
-                {
-                    return self
-                        .label_lines(row, bold, width, window)
-                        .max(self.summary_lines(row, width, window));
-                }
-                if row.kind != Kind::Hint || row.elide_right {
-                    return 1;
-                }
-                // Each unit is shaped whole, as the pane places it, and packed into lines.
-                let units = self.hint_units(row, width, window);
-                let widths: Vec<f32> = units
-                    .iter()
-                    .map(|unit| self.unit_width(unit, window))
-                    .collect();
-                g::hint_line_count(&widths, self.hint_room(row, width))
-            })
-            .collect()
-    }
-
-    /// A wrapping hint's units packed at the pane's width: the units measure() counts are the ones the pane draws.
-    fn hint_units(&self, row: &Row, width: f32, window: &Window) -> Vec<String> {
+    pub(super) fn hint_units(&self, row: &Row, width: f32, window: &Window) -> Vec<String> {
         let text = row.label.resolve(&self.panel.catalog);
         let rtl = self.panel.catalog.locale().right_to_left;
         let room = self.hint_room(row, width);
@@ -209,6 +158,13 @@ impl SettingsView {
             && !self.panel.searching()
             && let Some(view) = &self.plugins
         {
+            view.update(cx, |pane, cx| {
+                let width = Some(self.panel.pane.0);
+                if pane.pane_width != width {
+                    pane.pane_width = width;
+                    cx.notify();
+                }
+            });
             return div()
                 .id("settings-pane")
                 .on_mouse_down(MouseButton::Left, cx.listener(super::plugins::pointer_down))
@@ -221,11 +177,18 @@ impl SettingsView {
         let searching = self.panel.searching();
         let width = self.panel.pane.0;
         for line in &mut lines {
+            line.lifted &= window.is_window_active() && !self.choice_menu.opened();
             line.segment = line.row.kind == Kind::Choice && self.fits(line.row, width, window);
             let room = self.room(line.row, line.segment, width, window);
             line.summary = self.summary(line.row, room.value, window);
             line.room = Some(room);
-            super::draw::user_keys::measure(line, &self.typeface, &self.panel.catalog, window);
+            super::draw::user_keys::measure(
+                line,
+                &self.typeface,
+                &self.panel.catalog,
+                window,
+                width,
+            );
             if line.row.kind == Kind::Hint && !line.row.elide_right {
                 line.units = self.hint_units(line.row, width, window);
             }
@@ -250,6 +213,28 @@ impl SettingsView {
             .map(|at| {
                 let heading = at > 0 && lines[at - 1].hit.is_none();
                 (if heading { at - 1 } else { at }, at)
+            });
+        let no_results = self
+            .panel
+            .query
+            .as_ref()
+            .filter(|_| searching && self.panel.results.is_empty())
+            .map(|query| {
+                self.probe.attach(
+                    div()
+                        .px(px(self.panel.scale.of(g::PAD_X)))
+                        .pt(px(self.panel.scale.of(g::GAP)))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_color(ink.muted)
+                        .child(
+                            self.panel
+                                .catalog
+                                .tr_args("search.nothing_matches", &[query]),
+                        ),
+                    "search-empty",
+                )
             });
         let body = Rows {
             view: self,
@@ -277,7 +262,8 @@ impl SettingsView {
                 cx.notify();
             }))
             .child(
-                div()
+                self.probe
+                    .attach(div(), "pane-clip")
                     .relative()
                     .size_full()
                     .overflow_hidden()
@@ -289,7 +275,8 @@ impl SettingsView {
                             .top(px(-scroll))
                             .flex()
                             .flex_col()
-                            .children(body),
+                            .children(body)
+                            .children(no_results),
                     )
                     .when(fade > 0., |pane| {
                         pane.child(
@@ -321,6 +308,7 @@ impl Render for SettingsView {
             .unwrap_or_default();
         let ink = Ink::inherited(&window.text_style(), theme);
         let viewport = window.viewport_size();
+        self.sync_choice_menu(viewport);
         let s = Scale::at(&self.typeface);
         self.panel.set_scale(s);
         let (window_w, window_h) = (f32::from(viewport.width), f32::from(viewport.height));
@@ -347,6 +335,8 @@ impl Render for SettingsView {
             gpui::size(px(card_w), px(card_h)),
         );
         self.cover.set(Some(card));
+        let plugin_card = self.plugin_card(window.is_window_active(), cx);
+        let dimmed = plugin_card.is_some();
         marks::ground(
             div()
                 .on_children_prepainted(self.probe.first_child("card"))
@@ -389,9 +379,13 @@ impl Render for SettingsView {
                         .min_h_0()
                         .child(self.rail(&ink, window, cx))
                         .child(self.pane(&ink, window, cx)),
-                ),
+                )
+                .when(dimmed, |sheet| {
+                    sheet.child(div().absolute().inset_0().rounded(px(corner)).bg(ink.scrim))
+                }),
         ))
         .child(self.probe.attach(div().absolute().inset_0(), "ground"))
-        .children(self.plugin_card(cx))
+        .children(plugin_card)
+        .children(self.choice_overlay(window, cx))
     }
 }

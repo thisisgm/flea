@@ -8,6 +8,7 @@ use gpui::{Entity, PlatformInputHandler, PlatformWindow, TestAppContext, VisualT
 pub(super) fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(panel("{}"), cx);
+        window.activate_window();
         window.focus(&view.focus, cx);
         view
     });
@@ -17,6 +18,7 @@ pub(super) fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut V
 }
 
 pub(super) fn draw(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
@@ -57,6 +59,20 @@ fn i50_settings_preedit(cx: &mut TestAppContext) {
         let band = input.bounds_for_range(1..3).unwrap();
         assert!(band.size.width > gpui::px(0.));
         assert!(band.size.height > gpui::px(0.));
+    });
+    cx.deactivate_window();
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        let editor = &view.editor;
+        assert!(editor.entry.marked.is_some());
+        let drawn = editor.drawn.borrow();
+        assert!(drawn.marked.is_none() && drawn.selection.is_none() && drawn.caret.is_none());
+    });
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        let drawn = view.editor.drawn.borrow();
+        assert!(drawn.marked.is_some() && drawn.selection.is_some());
     });
     cx.simulate_keystrokes("enter down up tab");
     platform(cx, |input| {
@@ -182,6 +198,7 @@ fn i50_settings_locale_active_query(cx: &mut TestAppContext) {
 fn i50_settings_sheet_commit_and_candidate_keys(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let view = SheetView::new(Sheet::new("default", english(), Sources::default()), cx);
+        window.activate_window();
         window.focus(&view.focus, cx);
         view
     });
@@ -194,6 +211,19 @@ fn i50_settings_sheet_commit_and_candidate_keys(cx: &mut TestAppContext) {
         assert!(view.sheet.query.is_empty());
         assert!(view.sheet.ranked.is_empty());
         assert!(view.editor.drawn.borrow().marked.is_some());
+    });
+    cx.deactivate_window();
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        let editor = &view.editor;
+        assert_eq!(editor.entry.text, "perm");
+        assert!(editor.entry.marked.is_some());
+        assert!(editor.drawn.borrow().marked.is_none());
+    });
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.editor.drawn.borrow().marked.is_some())
     });
     cx.simulate_keystrokes("enter up down tab");
     view.read_with(cx, |view, _| assert!(view.sheet.decided.is_none()));
@@ -307,7 +337,7 @@ fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
     let before = view.update(cx, |view, _| {
         let count = hits(view);
         view.panel.hit = count - 1;
-        (view.panel.hit_target(), count)
+        count
     });
     view.update(cx, |view, cx| {
         view.panel.set_catalog(french());
@@ -322,8 +352,7 @@ fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
             view.panel.everything_rows(section)[index].id,
             "preview.externalThumbnails"
         );
-        assert_ne!(view.panel.hit_target(), before.0);
-        assert!(hits(view) < before.1);
+        assert!(hits(view) < before);
         assert_eq!(view.editor.entry.text, "thumb語");
     });
     platform(cx, |input| {

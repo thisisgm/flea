@@ -23,6 +23,12 @@ fn number(value: impl ToString) -> Json {
 }
 
 impl OutputView {
+    pub(crate) fn name_rect(&self) -> String {
+        self.observed
+            .probe
+            .rect(&format!("control:{}", Control::Field(Focus::Name).code()))
+    }
+
     fn read_control(&self, control: Control, name: &str, enabled: bool, focused: bool) -> Json {
         let probe = &self.observed.probe;
         let id = format!("control:{}", control.code());

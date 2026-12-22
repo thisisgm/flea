@@ -28,6 +28,7 @@ impl Render for EyeCard {
             0.,
             std::slice::from_ref(&self.eye),
             None,
+            false,
         )
     }
 }

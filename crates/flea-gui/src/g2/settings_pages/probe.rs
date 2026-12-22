@@ -123,6 +123,23 @@ impl Probe {
             .unwrap_or_default()
     }
 
+    pub(crate) fn row_has_pointer_room(&self, id: &str) -> bool {
+        self.has_pointer_room(&format!("row:{id}"))
+    }
+
+    pub(crate) fn clipped(&self, key: &str) -> Option<Bounds<Pixels>> {
+        Some(
+            self.bounds(key)?
+                .intersect(&self.bounds(&format!("{key}:mask"))?),
+        )
+    }
+
+    pub(crate) fn has_pointer_room(&self, key: &str) -> bool {
+        let minimum = px(crate::controls::HIT_MIN);
+        self.clipped(key)
+            .is_some_and(|b| b.size.width >= minimum && b.size.height >= minimum)
+    }
+
     pub fn centre(&self, id: &str, clip: &str) -> String {
         let boxes = self.0.borrow();
         let Some(b) = boxes.get(id) else {

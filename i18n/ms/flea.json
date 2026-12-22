@@ -312,6 +312,8 @@
   "device.ejecting": "Mengeluarkan %1. Jangan cabut lagi.",
   "device.no_folder": "%1 dilekapkan, tetapi Flea tidak dapat mencari foldernya.",
   "device.eject_unfinished": "%1 belum selesai dikeluarkan dan masih dilekapkan.",
+  "device.state.mounted": "Dilekapkan",
+  "device.state.unmounted": "Tidak dilekapkan",
   "device.mount_failed": "%1 tidak dapat dilekapkan.",
   "device.damaged": "%1 tidak dapat dilekapkan: sistem failnya rosak atau tidak disokong.",
   "device.unmount_failed": "%1 tidak dapat dinyahlekap.",
@@ -1379,6 +1381,7 @@
   "card.esc": "esc",
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "Padam",
+  "card.show_password": "Tunjukkan kata laluan",
   "card.close": "Tutup",
   "delete.title": {
     "other": "Padam %1 item secara kekal?"

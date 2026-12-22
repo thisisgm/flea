@@ -32,7 +32,7 @@ fn f11_the_card_is_760_and_narrows_to_630_at_a_646_window() {
     for window in [646., 630., 600., 400., 320.] {
         assert_eq!(
             card_size(window, 700., 0., s).0,
-            CARD_FLOOR,
+            window - 16.,
             "at a {window}px window"
         );
     }

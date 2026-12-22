@@ -89,6 +89,7 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
             None,
         );
         f.cx.simulate_resize(size(px(width), px(700.)));
+        f.cx.update(|window, _| window.activate_window());
         f.cx.run_until_parked();
         let frame =
             f.cx.debug_bounds("pk1-filename")
@@ -102,7 +103,9 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
                 "the narrower chooser shrinks the field without collapsing its text area"
             );
         }
-        assert_eq!(f32::from(frame.size.height), 30.);
+        let height =
+            f.cx.update(|window, cx| super::size::Size::of(window, cx).button_height());
+        assert_eq!(frame.size.height, height);
         if !filters.is_empty() {
             let filter =
                 f.cx.debug_bounds("picker-file-type")
@@ -147,28 +150,52 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
             assert!(to > from, "the selected stem has a visible advance");
             f32::from(to - from)
         });
-        let (quads, palette, scale) = f.cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-            (
-                window.painted_quads(),
-                Palette::inherited(
-                    &window.text_style(),
-                    cx.try_global::<Theme>().copied().unwrap_or_default(),
-                ),
-                window.scale_factor(),
-            )
-        });
-        assert!(
-            quads.iter().any(|quad| {
-                quad.background.as_solid().is_some_and(|color| same(color, palette.controls.focus))
-                    && (quad.bounds.size.height.0 - 20. * scale).abs() < 1e-3
-                    && (quad.bounds.size.width.0 - selected_width * scale).abs() <= 1.
-                    && (quad.bounds.left().0 - f32::from(frame.left() + px(10.)) * scale).abs() <= 1.
-            }),
-            "the selected stem paints on picker-save's solid accent: scale={scale}, wanted={:?}, quads={:?}",
-            palette.controls.focus,
-            quads.iter().filter(|q| q.bounds.size.height.0 <= 30. * scale).map(|q| (q.bounds.size, q.background.as_solid())).collect::<Vec<_>>()
-        );
+        let capture = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+                (
+                    window.painted_quads(),
+                    Palette::inherited(
+                        &window.text_style(),
+                        cx.try_global::<Theme>().copied().unwrap_or_default(),
+                    ),
+                    window.scale_factor(),
+                )
+            })
+        };
+        let mut active_frame = None;
+        for active in [true, false, true] {
+            if active {
+                f.cx.update(|window, _| window.activate_window());
+            } else {
+                f.cx.deactivate_window();
+            }
+            f.cx.run_until_parked();
+            let (quads, palette, scale) = capture(f.cx);
+            f.cx.update(|window, cx| {
+                let field = field.read(cx);
+                assert!(field.focus.is_focused(window));
+                assert_eq!(field.entry.selected, 0..9);
+            });
+            assert_eq!(
+                quads.iter().any(|quad| {
+                    quad.background
+                        .as_solid()
+                        .is_some_and(|color| same(color, palette.controls.focus))
+                        && (quad.bounds.size.height.0 - 20. * scale).abs() < 1e-3
+                        && (quad.bounds.size.width.0 - selected_width * scale).abs() <= 1.
+                        && (quad.bounds.left().0 - f32::from(frame.left() + px(10.)) * scale).abs()
+                            <= 1.
+                }),
+                active,
+                "the selected stem follows window activation"
+            );
+            if active {
+                active_frame = Some((quads, scale));
+            }
+        }
+        let (quads, scale) = active_frame.unwrap();
         assert!(
             !quads.iter().any(|edge| {
                 (edge.bounds.size.height.0 - scale).abs() < 1e-3

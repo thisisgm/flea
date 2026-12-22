@@ -8,10 +8,6 @@ mod roles;
 #[path = "contrast_desktop.rs"]
 mod desktop;
 
-// HIG rail-favorites and plugin-rail-section draw --muted-frame marks unlifted on --surface.
-const LIGHT_SURFACE_FRAME: [&str; 4] = ["catppuccin-latte", "flexoki-light", "lupine", "rose-pine"];
-const LIGHT_SURFACE_WAIVED: [&str; 2] = ["secondary_button", "rail_plus"];
-
 fn rgb(colour: Hsla) -> [f64; 3] {
     let c: Rgba = colour.into();
     [c.r as f64, c.g as f64, c.b as f64]
@@ -71,7 +67,6 @@ fn theme_gate_stock_contrast_floors() {
     let mut failures = Vec::new();
     let mut checks = 0;
     let mut legacy_failures = 0;
-    let mut surface_frame_allowances = 0;
     for (name, body) in super::palettes() {
         let (theme, loaded) = Theme::from_text_observed(&body);
         assert!(
@@ -90,14 +85,7 @@ fn theme_gate_stock_contrast_floors() {
                 .or_insert(got);
             // Float conversion may move an exact ratio by a few millionths, never by one 8-bit step.
             if got + 0.00001 < need {
-                if LIGHT_SURFACE_WAIVED.contains(&role)
-                    && LIGHT_SURFACE_FRAME.contains(&name.as_str())
-                    && got + 0.00001 >= 2.66
-                {
-                    surface_frame_allowances += 1;
-                } else {
-                    failures.push(format!("{name} {role}: {got:.6} < {need:.6}"));
-                }
+                failures.push(format!("{name} {role}: {got:.6} < {need:.6}"));
             }
         };
         let rail = roles::check(&name, theme, &list, &card, &mut floor);
@@ -107,7 +95,20 @@ fn theme_gate_stock_contrast_floors() {
             .count();
         // HIG jobs board: the copy track is --muted-frame at opacity 0.25.
         assert_eq!(flea::ui_logic_file_ops::card::JOBS_TRACK_ALPHA, 0.25);
-        minima.insert("rail_square_on", contrast(rail.executable, rail.background));
+        // HIG rail-favorites: the rail edge is --hair, the foreground at 12%, not a control boundary.
+        assert_eq!(crate::list::HAIRLINE, 0.12);
+        // The listing hover uses 8%. A flyout's retained parent uses a 4% wash.
+        assert_eq!(crate::list::HOVER, 0.08);
+        let menu = crate::g2::context_menus::element::MenuInk::from_palette(&list);
+        assert_eq!(menu.wash, theme.foreground.opacity(0.04));
+        assert_eq!(menu.rule, list.muted_frame.opacity(0.4));
+        assert_eq!(menu.muted, list.muted);
+        assert_eq!(
+            menu.error,
+            crate::palette::small_label(menu.surface, list.error_on_surface),
+        );
+        floor("menu_error", menu.error, menu.surface, 4.5);
+        floor("rail_square_on", rail.muted_frame, rail.background, 3.);
         minima.insert(
             "rail_hairline",
             contrast(
@@ -115,15 +116,6 @@ fn theme_gate_stock_contrast_floors() {
                 theme.surface,
             ),
         );
-        // HIG rail-favorites: the rail edge is --hair, the foreground at 12%, not a control boundary.
-        assert_eq!(crate::list::HAIRLINE, 0.12);
-        // The cursor wash keeps the resting ink, QML cursorRecipe and MenuRow's foreground at 8%.
-        assert_eq!(crate::list::HOVER, 0.08);
-        let menu = crate::g2::context_menus::element::MenuInk::from_palette(&list);
-        assert_eq!(menu.wash, theme.foreground.opacity(0.08));
-        assert_eq!(menu.rule, list.muted_frame.opacity(0.4));
-        assert_eq!(menu.muted, list.muted);
-        assert_eq!(menu.error, list.error);
         // The secondary button and resting file glyph must use their own roles, not each other's ink.
         assert_eq!(card.muted_frame, theme.muted_frame);
         assert_eq!(list.metadata_frame, theme.metadata_frame);
@@ -168,16 +160,6 @@ fn theme_gate_stock_contrast_floors() {
             contrast(theme.foreground.opacity(0.5), theme.background)
         );
     }
-    // Each installed light-surface theme waives each LIGHT_SURFACE_WAIVED role once.
-    let light = super::palettes()
-        .iter()
-        .filter(|(name, _)| LIGHT_SURFACE_FRAME.contains(&name.as_str()))
-        .count();
-    assert_eq!(
-        surface_frame_allowances,
-        LIGHT_SURFACE_WAIVED.len() * light,
-        "light-surface muted-frame allowance count changed"
-    );
     assert!(
         legacy_failures > 0,
         "negative control: fixed-opacity metadata unexpectedly meets all floors"

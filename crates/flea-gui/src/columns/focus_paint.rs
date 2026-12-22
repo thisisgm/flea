@@ -10,6 +10,7 @@ pub struct Focus {
     pub cursor: Option<usize>,
     /// A pane without the keyboard keeps its quiet cursor.
     pub grey: bool,
+    pub focus_blocked: bool,
     /// Marked listing indices, sorted.
     pub selected: Rc<[usize]>,
     pub hover: Option<(Slot, usize)>,
@@ -71,7 +72,8 @@ impl Focus {
 
     /// Drop targets and inline editors take precedence over the cursor edge.
     pub(super) fn cursor_edge(&self, slot: Slot, index: usize) -> bool {
-        slot == Slot::Active
+        !self.focus_blocked
+            && slot == Slot::Active
             && self.cursor == Some(index)
             && self.renaming != Some(index)
             && self.drop.is_none()

@@ -41,6 +41,7 @@ impl UnlockView {
         };
         let focus = match card.focus {
             Some(Part::Field) => "field",
+            Some(Part::Eye) => "eye",
             Some(Part::Cancel) => "cancel",
             Some(Part::Unlock) => "unlock",
             None => "",

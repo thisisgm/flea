@@ -90,9 +90,7 @@ impl Rows<'_> {
         let shows_value = matches!(row.kind, Kind::Fact | Kind::Action) && !row.value.is_empty()
             || steps
             || (row.kind == Kind::Check && !row.value.is_empty());
-        let action_chevron = row.kind == Kind::Action
-            && !row.inert
-            && !matches!(row.id.as_str(), "backView" | "backAbout");
+        let action_chevron = row.kind == Kind::Action && !row.inert;
         let value_ink = if row.role == Role::Accent {
             ink.accent
         } else if steps
@@ -160,9 +158,11 @@ impl Rows<'_> {
             .when(segment, |base| base.child(self.segment(line, cx)))
             .when(steps || action_chevron, |base| {
                 base.child(
-                    div()
+                    self.view
+                        .probe
+                        .attach(div(), format!("step:{}", row.id))
                         .id(("settings-chevron", index.unwrap_or(0)))
-                        .child(mark(
+                        .children(crate::g2::plugin_settings::mark::Mark::trailing_chevron(
                             crate::locale_geometry::trailing_chevron(
                                 crate::locale_geometry::Direction::from_locale(catalog.locale())
                                     .is_rtl(),
@@ -181,7 +181,13 @@ impl Rows<'_> {
                 line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
             })
             .when_some(line.checkbox_state(), |line, state| {
-                line.child(check(state, ink, self.corner(), self.s()))
+                line.child(super::super::marks::check_enabled(
+                    state,
+                    ink,
+                    self.corner(),
+                    self.s(),
+                    row.available && !row.inert,
+                ))
             })
     }
 
@@ -194,6 +200,7 @@ impl Rows<'_> {
         let track = crate::controls::SegmentedTrack {
             colors: ink.controls,
             corner: self.corner(),
+            metrics: self.s().segments(),
         };
         let cells = row.labels.iter().enumerate().map(|(stop, label)| {
             let current = *label == row.value;
@@ -204,13 +211,8 @@ impl Rows<'_> {
                 .attach(div(), format!("choice:{}:{stop}", row.id))
                 .id(("settings-cell", stop))
                 .relative()
-                .flex_none()
-                .h(px(self.s().segment_pill()))
                 .text_size(self.view.typeface.caption);
-            let cell = track
-                .option(cell, current, row.available && !row.inert)
-                .py(px(0.));
-            let cell = if glyphs {
+            let label = if glyphs {
                 let glyph = row
                     .values
                     .get(stop)
@@ -221,11 +223,19 @@ impl Rows<'_> {
                 } else {
                     glyph
                 };
-                let tone = ink.segment_mark(glyph, current);
-                cell.child(mark(glyph, self.s().even(g::VIEW_MARK), tone))
+                super::super::marks::inherited_mark(glyph, self.s().even(g::VIEW_MARK))
+                    .into_any_element()
             } else {
-                cell.child(SharedString::from(name.clone()))
+                crate::controls::SegmentedTrack::label(name.clone().into(), current)
+                    .into_any_element()
             };
+            let cell = track.option(
+                cell,
+                label,
+                current,
+                row.available && !row.inert,
+                crate::list::hover_wash::HoverWash::on(cx),
+            );
             self.control_target(cell, line, Press::Pick(stop), name, Some(current), cx)
         });
         track.well().children(cells)
@@ -250,10 +260,14 @@ impl Rows<'_> {
             None => crate::accessibility::button(control, label, selected, index.is_some()),
         };
         let focused = line.lifted && selected != Some(false) && self.view.panel.query.is_none();
+        let pointer_key = match press {
+            Press::Pick(stop) => format!("choice:{}:{stop}", line.row.id),
+            _ => format!("row:{}", line.row.id),
+        };
         let generation = self.view.panel.generation;
         control.when_some(index, |control, index| {
             let control = control.when(focused, |control| control.aria_active_descendant());
-            control.on_click(cx.listener(move |view, _, _, cx| {
+            control.on_click(cx.listener(move |view, event, window, cx| {
                 cx.stop_propagation();
                 let Some(row) = view
                     .shown_row(generation, index, hit)
@@ -261,9 +275,18 @@ impl Rows<'_> {
                 else {
                     return;
                 };
+                if matches!(event, gpui::ClickEvent::Mouse(_))
+                    && !view.probe.has_pointer_room(&pointer_key)
+                {
+                    return;
+                }
                 if let Press::Pick(stop) = press
                     && row.labels.get(stop).is_none_or(|label| *label == row.value)
                 {
+                    return;
+                }
+                if press == Press::Step && view.open_choice(generation, index, hit, window, cx) {
+                    window.focus(&view.focus, cx);
                     return;
                 }
                 view.panel.press_shown(index, hit, press);
@@ -289,12 +312,13 @@ impl Rows<'_> {
         crate::accessibility::button(control, label, None, index.is_some()).when_some(
             index,
             |button, index| {
-                button.on_click(cx.listener(move |view, _, _, cx| {
+                button.on_click(cx.listener(move |view, event, _, cx| {
                     cx.stop_propagation();
-                    if view
-                        .shown_row(generation, index, None)
-                        .is_some_and(|row| row.kind == Kind::Favourite)
-                    {
+                    if view.shown_row(generation, index, None).is_some_and(|row| {
+                        row.kind == Kind::Favourite
+                            && (!matches!(event, gpui::ClickEvent::Mouse(_))
+                                || view.probe.row_has_pointer_room(&row.id))
+                    }) {
                         view.panel.press(index, Press::Remove);
                         view.flush(cx);
                     }

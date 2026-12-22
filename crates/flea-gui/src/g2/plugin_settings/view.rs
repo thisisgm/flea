@@ -11,13 +11,14 @@ use flea::ui_logic_plugin_settings::pages::{Row, UPDATE_ID};
 use gpui::{
     div, prelude::*, px, Context, Div, EventEmitter, FocusHandle, SharedString, Stateful, Window,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 mod choice;
 mod parts;
 mod preview;
+mod rows;
 
 fn toggle_target(row: AnyRow, label: &str, on: bool, enabled: bool, cursor: bool) -> AnyRow {
     crate::accessibility::checkbox(row, label.to_owned(), on.into(), enabled)
@@ -36,6 +37,8 @@ pub struct PluginsPane {
     pub(super) marks: HashMap<String, Option<Arc<[u8]>>>,
     /// A long choice's open menu.
     pub(super) menu: super::dropdown::ChoiceMenu,
+    pub(super) overflow_choices: HashSet<usize>,
+    pub(crate) pane_width: Option<f32>,
     focus: FocusHandle,
     pub probe: crate::g2::settings_pages::probe::Probe,
     /// How far the rows are scrolled up under the pane.
@@ -70,6 +73,8 @@ impl PluginsPane {
             radius,
             marks: HashMap::new(),
             menu: Default::default(),
+            overflow_choices: HashSet::new(),
+            pane_width: None,
             focus,
             probe: Default::default(),
             scroll: 0.,
@@ -83,6 +88,11 @@ impl PluginsPane {
     }
 
     /// Community marks read so far; a mark still loading or unreadable is not counted.
+    #[cfg(test)]
+    pub(crate) fn button_theme(&self) -> (crate::controls::Colors, f32) {
+        (self.tokens.controls, self.radius)
+    }
+
     pub fn loaded_marks(&self) -> usize {
         self.marks.values().filter(|m| m.is_some()).count()
     }
@@ -155,185 +165,6 @@ impl PluginsPane {
     pub(super) fn px(&self, board: f32) -> gpui::Pixels {
         px(self.scale().of(board))
     }
-
-    fn row(&self, index: usize, row: &Row, cursor: bool, cx: &mut Context<Self>) -> AnyRow {
-        let t = self.tokens;
-        let note = |text: &str, pad: &[f32], leading| {
-            let mut d = div()
-                .text_size(self.input_typeface.caption)
-                .line_height(gpui::relative(leading))
-                .text_color(t.muted)
-                .pt(self.px(pad[0]))
-                .pr(self.px(pad[1]))
-                .pb(self.px(pad[2]));
-            // A hint starts at the label column: after the mark column on a gutter page, at the rail otherwise.
-            let left = pad.get(3).filter(|_| self.page.gutter()).unwrap_or(&pad[1]);
-            d = d.pl(self.px(*left));
-            self.probe
-                .attach(d, format!("note:{index}"))
-                .id(("st2-row", index))
-                .child(SharedString::from(text.to_string()))
-        };
-        match row {
-            Row::Group {
-                label,
-                switch,
-                action,
-                ..
-            } => self.heading(label, *switch, action.as_deref(), index, cursor, cx),
-            Row::Rule => div()
-                .id(("st2-row", index))
-                .mt(self.px(m::RULE_ABOVE))
-                .h(self.px(m::RULE_BELOW))
-                .border_t_1()
-                .border_color(t.rule()),
-            Row::Description { text } => note(text, &m::DESCRIPTION, 1.5),
-            Row::Hint { text } => note(text, &m::HINT, 1.3).mt(-self.px(m::HINT_TUCK)),
-            Row::Plugin {
-                name,
-                glyph,
-                mark,
-                on,
-                failure,
-                ..
-            } => {
-                // The row opens the plugin. Only its switch toggles it.
-                let switch = toggle_target(self.switch(*on, index), name, *on, true, cursor)
-                    .role(gpui::Role::Switch)
-                    .on_click(cx.listener(move |pane, _, _, cx| {
-                        cx.stop_propagation();
-                        pane.page.toggle(index, pane.wire.as_ref());
-                        cx.notify();
-                    }));
-                let line = self
-                    .line(index)
-                    .children(self.slot(glyph, m::MARK, mark))
-                    .child(self.label(name, t.fg))
-                    .children(failure.as_deref().map(|word| row_value(word, t.error)))
-                    .child(switch)
-                    .children(self.chevron());
-                self.interactive(line, index, cursor, true, cx)
-            }
-            Row::Check {
-                label,
-                glyph,
-                on,
-                available,
-                ..
-            } => {
-                let line = self
-                    .control_line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
-                    .child(self.checkbox(*on, index));
-                let line = toggle_target(line, label, *on, *available, cursor);
-                self.interactive(line, index, cursor, *available, cx)
-                    .when(!available, |row| row.opacity(m::DISABLED))
-            }
-            Row::Choice { .. } => self.choice_row(index, row, cursor, cx),
-            Row::Number {
-                label,
-                value,
-                min,
-                max,
-                unit,
-                available,
-                ..
-            } => {
-                let count = self.page.catalog().locale().format_count(*value);
-                let shown = if unit.is_empty() {
-                    count
-                } else {
-                    self.page
-                        .catalog()
-                        .tr_args("plugins.value.unit", &[&count, unit])
-                };
-                let line = self
-                    .line(index)
-                    .children(self.slot("", m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
-                    .child(self.step_button(index, false, *available && value > min, cx))
-                    .child(row_value(&shown, t.fg))
-                    .child(self.step_button(index, true, *available && value < max, cx));
-                self.interactive(line, index, cursor, *available, cx)
-                    .when(!available, |row| row.opacity(m::DISABLED))
-            }
-            Row::Field {
-                label,
-                value,
-                available,
-                ..
-            } => {
-                // An empty field reads None at rest; its placeholder shows only in the Edit card.
-                let (shown, ink) = if value.is_empty() {
-                    (self.page.catalog().tr("plugins.value.none"), t.muted)
-                } else {
-                    (value.clone(), t.fg)
-                };
-                let line = self
-                    .line(index)
-                    .children(self.slot("", m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
-                    .child(
-                        self.probe
-                            .attach(row_value(&shown, ink), format!("value:{index}")),
-                    );
-                self.interactive(line, index, cursor, *available, cx)
-                    .when(!available, |row| row.opacity(m::DISABLED))
-            }
-            Row::Fact { text, value } => self
-                .line(index)
-                .children(self.slot("", m::ROW_GLYPH, ""))
-                .child(
-                    self.label(text, t.muted)
-                        .when(!value.is_empty(), |label| label.flex_none().flex_shrink(1.)),
-                )
-                .when(!value.is_empty(), |line| {
-                    line.child(
-                        row_value(value, t.muted)
-                            .flex_1()
-                            .min_w_0()
-                            .when(self.page.facts_right(), |value| value.text_right())
-                            .text_ellipsis_middle(),
-                    )
-                }),
-            Row::Action {
-                id,
-                label,
-                glyph,
-                value,
-                chevron,
-                available,
-            } => {
-                let ink = if id == UPDATE_ID { t.fg } else { t.muted };
-                let line = self
-                    .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
-                    .when(!value.is_empty(), |line| line.child(row_value(value, ink)))
-                    .when(*chevron, |line| line.children(self.action_chevron()));
-                self.interactive(line, index, cursor, *available, cx)
-                    .when(!available, |row| row.opacity(m::DISABLED))
-            }
-            Row::Favourite {
-                label,
-                glyph,
-                error,
-                available,
-                ..
-            } => {
-                let line = self
-                    .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
-                    .when(!error.is_empty(), |line| {
-                        line.child(row_value(error, t.error))
-                    });
-                self.interactive(line, index, cursor, *available, cx)
-                    .when(!available, |row| row.opacity(m::DISABLED))
-            }
-        }
-    }
 }
 
 type AnyRow = Stateful<Div>;
@@ -341,12 +172,14 @@ type AnyRow = Stateful<Div>;
 impl Render for PluginsPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
+        self.measure_choice_fit(window);
         self.settle_menu(window);
         self.laid_out(window, cx);
         let cursor = if window.is_window_active()
             && self.input_enabled
             && (self.focus.is_focused(window) || self.input_focus.is_focused(window))
             && *self.page.card() == Card::None
+            && !self.menu_shows()
         {
             self.page.cursor()
         } else {

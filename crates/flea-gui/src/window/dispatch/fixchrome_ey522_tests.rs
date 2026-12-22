@@ -91,3 +91,74 @@ fn fixchrome_ey522_a_running_copy_keeps_the_selected_row_focused(cx: &mut TestAp
     });
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn a_blocking_card_hides_the_listing_cursor_edge_and_escape_restores_it(cx: &mut TestAppContext) {
+    use crate::controls::EDGE;
+    use gpui::px;
+
+    let (shell, cx) = super::test_shell::open_root_with(cx, r#""view":"list""#, None);
+    cx.update(|window, _| window.activate_window());
+    super::test_shell::land(
+        &shell,
+        cx,
+        "/files",
+        vec![row("one.txt", false), row("two.txt", false)],
+        1,
+    );
+    cx.simulate_keystrokes("shift-down");
+    draw(cx);
+    let cursor_and_selection = |cx: &gpui::VisualTestContext| {
+        shell.read_with(cx, |shell, _| {
+            let pane = shell.panes[0].as_ref().unwrap();
+            (pane.pane.cursor, pane.selected.clone())
+        })
+    };
+    let saved = cursor_and_selection(cx);
+    assert!(!saved.1.is_empty());
+    let edge_count = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, app| {
+            let pane = shell.read(app).panes[0].as_ref().unwrap();
+            let list = pane.list.borrow();
+            let bounds = list.drawn.bounds.scale(window.scale_factor());
+            let theme = app
+                .try_global::<crate::palette::Theme>()
+                .copied()
+                .unwrap_or_default();
+            let ink = crate::list::Palette::inherited(&window.text_style(), theme).controls;
+            window
+                .painted_quads()
+                .iter()
+                .filter(|quad| {
+                    (quad.bounds.left().0 - bounds.left().0).abs() <= 1.
+                        && quad.bounds.top() >= bounds.top()
+                        && quad.bounds.bottom() <= bounds.bottom()
+                        && quad.bounds.size.width == px(EDGE).scale(window.scale_factor())
+                        && [ink.focus, ink.quiet]
+                            .into_iter()
+                            .any(|ink| quad.background.as_solid() == Some(ink))
+                })
+                .count()
+        })
+    };
+    assert_eq!(edge_count(cx), 1);
+    for settings in [false, true] {
+        cx.update(|window, app| {
+            shell.update(app, |shell, cx| {
+                if settings {
+                    shell.open_settings(window, cx);
+                } else {
+                    shell.open_overlay_copy_to(false, "/files", window, cx);
+                }
+            });
+        });
+        draw(cx);
+        assert_eq!(edge_count(cx), 0);
+        assert_eq!(cursor_and_selection(cx), saved);
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert_eq!(edge_count(cx), 1);
+        assert_eq!(cursor_and_selection(cx), saved);
+    }
+    close(&shell, cx);
+}

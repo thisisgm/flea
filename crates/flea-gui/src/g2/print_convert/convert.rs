@@ -150,17 +150,20 @@ impl Model {
                     }
                 }
             }
-            Some(Card::Combine(c)) => match c.output(selection) {
-                Ok(path) => {
-                    c.pending = Some(ticket);
-                    c.collision = false;
-                    vec![path]
+            Some(Card::Combine(c)) => {
+                c.pending = None;
+                c.collision = false;
+                match c.output(selection) {
+                    Ok(path) => {
+                        c.pending = Some(ticket);
+                        vec![path]
+                    }
+                    Err(key) => {
+                        self.set_error(catalog, key, &[]);
+                        return;
+                    }
                 }
-                Err(key) => {
-                    self.set_error(catalog, key, &[]);
-                    return;
-                }
-            },
+            }
             _ => return,
         };
         self.effects.push(Effect::CheckOutputs { ticket, paths });
@@ -201,16 +204,23 @@ impl Model {
             return;
         }
         *pending.0 = None;
-        *pending.1 = result.is_err();
+        *pending.1 = matches!(result, Err(OutputError::Exists(_)));
         match result {
             Ok(()) => self.clear_error(),
             Err(OutputError::Exists(name)) => {
-                self.set_error(catalog, "dialogs.output.error.exists", &[&name])
+                if matches!(self.card, Some(Card::Combine(_))) {
+                    self.opening_focus = false;
+                    self.focus = Some(Focus::Name);
+                    self.remember_error(catalog, "dialogs.output.error.exists", &[&name]);
+                } else {
+                    self.set_error(catalog, "dialogs.output.error.exists", &[&name]);
+                }
             }
             Err(OutputError::Access { key, diagnostic }) => {
                 self.set_io_error(catalog, key, diagnostic)
             }
         }
+        self.reconcile_focus();
     }
 
     pub fn checked_paths(

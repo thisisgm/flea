@@ -50,9 +50,19 @@
       "reason": "Parses Omarchy colours and reuses the existing QML canvas and TUI foreground fallbacks."
     },
     {
+      "module": "flea_gui::palette::mount",
+      "kind": "palette",
+      "reason": "Resolves the drive squares' green and grey from the current palette."
+    },
+    {
       "module": "flea_gui::palette::controls",
       "kind": "palette",
       "reason": "Resolves the audited stepped wells and focus contrast from the current palette."
+    },
+    {
+      "module": "flea_gui::palette::controls::segments",
+      "kind": "palette",
+      "reason": "Derives segmented well, selected, and disabled colors against the card and its focus wash."
     },
     {
       "module": "flea_gui::g2::quick_look_overlay::backdrop::matte",
@@ -85,5 +95,22 @@
       "path": "crates/flea-gui/src/g2/context_menus/element.rs",
       "canvas_painter": "paint_card"
     }
+  ],
+  "url_cursor_files": [
+    "crates/flea-gui/src/g2/doc_preview/markdown/paint.rs",
+    "crates/flea-gui/src/g2/settings_pages/panel/search_keys.rs"
+  ],
+  "row_edge_files": [
+    "crates/flea-gui/src/controls/mod.rs",
+    "crates/flea-gui/src/g2/context_menus/element.rs",
+    "crates/flea-gui/src/g2/network_shares/drawing.rs",
+    "crates/flea-gui/src/g2/open_with_properties/shell/apps.rs",
+    "crates/flea-gui/src/g2/picker_portal/rail_view.rs",
+    "crates/flea-gui/src/g2/print_convert/view.rs",
+    "crates/flea-gui/src/g2/settings_pages/sections.rs",
+    "crates/flea-gui/src/g2/trash_browser/list.rs",
+    "crates/flea-gui/src/list/element/paint.rs",
+    "crates/flea-gui/src/path/menu.rs",
+    "crates/flea-gui/src/window/selection_preview_render.rs"
   ]
 }

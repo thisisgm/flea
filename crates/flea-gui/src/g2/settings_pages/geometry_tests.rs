@@ -295,3 +295,28 @@ fn i50_fit_caseless_no_tracking(cx: &mut gpui::TestAppContext) {
     assert!(view.read_with(cx, |view, _| view.heading_spacing()) > 0.);
     assert_eq!(heading_text("Ansicht", None, "de").0, "ANSICHT");
 }
+
+#[test]
+fn choice_rows_share_checkbox_pitch_and_leave_space_between_wells() {
+    use crate::controls::SegmentedTrack;
+    for base in 9..=20 {
+        let scale = Scale::at(&crate::list::Typeface::omarchy_default().at_base(base));
+        let pitch = scale.control_row(Kind::Choice);
+        assert_eq!(pitch, scale.control_row(Kind::Check));
+        let height = SegmentedTrack::height(scale.segments());
+        assert!(
+            pitch - height >= 6.,
+            "size {base}: {pitch} pitch, {height} well"
+        );
+        if let Some((pitch_at_base, well_at_base)) = match base {
+            12 => Some((32., 24.)),
+            14 => Some((38., 28.)),
+            _ => None,
+        } {
+            assert_eq!((pitch, height), (pitch_at_base, well_at_base));
+            let ruler = scale.even(super::geometry::RULER_H);
+            let gap = (pitch + ruler) / 2. - height - scale.ruler_lift();
+            assert_eq!(gap, pitch - height);
+        }
+    }
+}

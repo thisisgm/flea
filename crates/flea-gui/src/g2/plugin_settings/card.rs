@@ -1,16 +1,17 @@
 //! The Add and Remove cards' bodies, drawn inside op1's dialog shell once it joins.
 use super::mark::{metrics as m, tracked};
-use super::page::{Card, Key};
+use super::page::{Card, FormStop, Key, RemoveStop};
 use super::view::PluginsPane;
 use crate::g2::settings_pages::input::Field;
+use flea::ui_logic_file_ops::card::ButtonState;
 use gpui::{div, prelude::*, px, Div, Entity, FontWeight, SharedString, Stateful};
 
 impl PluginsPane {
-    /// A click presses the button as its key would: Cancel as Escape, the card's action as Enter.
+    /// A click activates the button it hits, regardless of the keyboard stop.
     fn button(
         &self,
         label: &str,
-        (primary, available, destructive): (bool, bool, bool),
+        state: ButtonState,
         (pane, key): (Entity<Self>, Key),
     ) -> Stateful<Div> {
         let t = self.tokens;
@@ -22,18 +23,21 @@ impl PluginsPane {
         let button = div()
             .id(id)
             .debug_selector(move || id.into())
-            .h(self.px(m::FIELD))
-            .px(self.px(m::FIELD_PAD))
+            .h(px(crate::controls::button_height(
+                self.input_typeface.body.into(),
+            )))
+            .min_w(px(crate::controls::HIT_MIN))
+            .px(px(crate::controls::button_pad(
+                f32::from(self.input_typeface.body) / 14.,
+            )))
             .flex()
             .items_center()
             .text_size(self.input_typeface.body)
-            .child(SharedString::from(label.to_string()));
-        let state = flea::ui_logic_file_ops::card::ButtonState {
-            primary,
-            destructive,
-            disabled: !available,
-            ..Default::default()
-        };
+            .child(
+                crate::controls::center_control_label(div(), self.input_typeface.body)
+                    .child(SharedString::from(label.to_string())),
+            );
+        let available = !state.disabled;
         let button = crate::controls::dialog_button(button, t.controls, self.radius, state);
         crate::accessibility::button(button, label.to_owned(), None, available).when(
             available,
@@ -48,18 +52,20 @@ impl PluginsPane {
     fn text_field(&self, pane: Entity<Self>, label: &str, active: bool) -> Div {
         let t = self.tokens;
         let field = div()
-            .h(self.px(m::FIELD))
+            .debug_selector(|| "plugins-card-field".into())
+            .h(self.px(m::FIELD).max(px(crate::controls::HIT_MIN)))
+            .min_w(px(crate::controls::HIT_MIN))
             .px(self.px(m::FIELD_PAD))
             .flex()
             .items_center()
             .text_size(self.input_typeface.body)
             .text_color(t.fg)
-            .child(
-                Field::mount(pane, &self.input_typeface, true)
-                    .role(gpui::Role::TextInput)
-                    .aria_label(label.to_owned())
-                    .when(active, |field| field.aria_active_descendant()),
-            );
+            .child(Field::mount_named(
+                pane,
+                &self.input_typeface,
+                true,
+                Some((label.to_owned(), active)),
+            ));
         crate::controls::text_field(field, t.controls, self.radius, active)
     }
 
@@ -73,7 +79,14 @@ impl PluginsPane {
     }
 
     // Cancel as Escape and the card's action as Enter, right aligned under the body.
-    fn buttons(&self, pane: Entity<Self>, action: &str, live: bool, destructive: bool) -> Div {
+    fn buttons(
+        &self,
+        pane: Entity<Self>,
+        action: &str,
+        live: bool,
+        destructive: bool,
+        focus: Option<FormStop>,
+    ) -> Div {
         let i18n = self.page.catalog();
         div()
             .flex()
@@ -83,21 +96,43 @@ impl PluginsPane {
             .mt(self.px(m::BUTTONS_ABOVE))
             .child(self.button(
                 &i18n.tr("plugins.add.cancel"),
-                (false, true, false),
+                ButtonState {
+                    focused: focus == Some(FormStop::Cancel),
+                    disabled: destructive && !live,
+                    ..Default::default()
+                },
                 (pane.clone(), Key::Escape),
             ))
-            .child(self.button(action, (true, live, destructive), (pane, Key::Enter)))
+            .child(self.button(
+                action,
+                ButtonState {
+                    primary: !destructive,
+                    destructive,
+                    focused: focus == Some(FormStop::Action),
+                    disabled: !live,
+                    ..Default::default()
+                },
+                (
+                    pane,
+                    if destructive {
+                        Key::ConfirmRemove
+                    } else {
+                        Key::ConfirmForm
+                    },
+                ),
+            ))
     }
 
     // The card body inside op1's dialog shell: title row, hairline, its parts, then the buttons.
-    pub(crate) fn card(&self, pane: gpui::Entity<Self>) -> Option<Div> {
+    pub(crate) fn card(&self, pane: gpui::Entity<Self>, window_active: bool) -> Option<Div> {
         let t = self.tokens;
         let i18n = self.page.catalog();
+        let focus = window_active.then(|| self.page.form_focus());
         let (title, body, buttons): (String, Vec<Div>, Div) = match self.page.card() {
             Card::None => return None,
             Card::Add(card) => {
                 let name = i18n.tr("plugins.add.field");
-                let label = tracked(&name, self.scale().line(m::FIELD_TRACKING))
+                let label = tracked(&name, i18n.language(), self.scale().line(m::FIELD_TRACKING))
                     .text_size(self.input_typeface.caption)
                     .line_height(self.px(14.))
                     .text_color(t.muted)
@@ -105,24 +140,42 @@ impl PluginsPane {
                 let mut parts = vec![div().child(label).child(self.text_field(
                     pane.clone(),
                     &name,
-                    !card.busy,
+                    focus == Some(FormStop::Field),
                 ))];
                 parts.push(self.caption(&i18n.tr("plugins.add.warning"), t.muted));
                 if let Some(error) = &card.error {
                     parts.push(self.caption(error, t.error));
                 }
-                let buttons =
-                    self.buttons(pane, &i18n.tr("plugins.add.confirm"), card.can_add(), false);
+                let buttons = self.buttons(
+                    pane,
+                    &i18n.tr("plugins.add.confirm"),
+                    self.page.form_action_enabled(),
+                    false,
+                    focus,
+                );
                 (i18n.tr("plugins.add.title"), parts, buttons)
             }
             Card::Remove {
-                name, busy, error, ..
+                name,
+                stop,
+                busy,
+                error,
+                ..
             } => {
                 let mut parts = vec![self.caption(&i18n.tr("plugins.remove.body"), t.muted)];
                 if let Some(error) = error {
                     parts.push(self.caption(error, t.error));
                 }
-                let buttons = self.buttons(pane, &i18n.tr("plugins.remove.confirm"), !busy, true);
+                let buttons = self.buttons(
+                    pane,
+                    &i18n.tr("plugins.remove.confirm"),
+                    !busy,
+                    true,
+                    (window_active && !busy).then_some(match stop {
+                        RemoveStop::Cancel => FormStop::Cancel,
+                        RemoveStop::Remove => FormStop::Action,
+                    }),
+                );
                 (
                     i18n.tr_args("plugins.remove.title", &[name]),
                     parts,
@@ -132,18 +185,24 @@ impl PluginsPane {
             Card::Edit {
                 label,
                 placeholder,
-                busy,
                 error,
                 ..
             } => {
-                let mut parts = vec![self.text_field(pane.clone(), label, !busy)];
+                let mut parts =
+                    vec![self.text_field(pane.clone(), label, focus == Some(FormStop::Field))];
                 if !placeholder.is_empty() {
                     parts.push(self.caption(placeholder, t.muted));
                 }
                 if let Some(error) = error {
                     parts.push(self.caption(error, t.error));
                 }
-                let buttons = self.buttons(pane, &i18n.tr("dialogs.file.apply"), !busy, false);
+                let buttons = self.buttons(
+                    pane,
+                    &i18n.tr("dialogs.file.apply"),
+                    self.page.form_action_enabled(),
+                    false,
+                    focus,
+                );
                 (label.clone(), parts, buttons)
             }
         };
@@ -173,6 +232,7 @@ impl PluginsPane {
             div().child(
                 div()
                     .id("plugins-card")
+                    .debug_selector(|| "plugins-card".into())
                     .role(gpui::Role::Dialog)
                     .aria_label(title)
                     .flex_none()

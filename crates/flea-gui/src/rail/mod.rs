@@ -6,9 +6,6 @@ use flea::jsondoc::Json;
 use geometry::{Placement, Point};
 use std::time::{Duration, Instant};
 
-// ui/js/Motion.js: OutCubic, 180 ms to reveal, 140 ms to hide, a 120 ms rest at the edge.
-pub const OPEN_MS: u64 = 180;
-pub const CLOSE_MS: u64 = 140;
 pub const DWELL_MS: u64 = 120;
 // ui/PaneRail.qml settleMs: crossing the edge on the way elsewhere never flashes the rail.
 pub const SETTLE_MS: u64 = 220;
@@ -66,27 +63,6 @@ pub struct Counters {
     pub reveals: u32,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Slide {
-    from: f32,
-    to: f32,
-    start: Instant,
-    duration: Duration,
-}
-
-impl Slide {
-    fn at(&self, now: Instant) -> f32 {
-        let total = self.duration.as_secs_f32();
-        let t = if total == 0. {
-            1.
-        } else {
-            (now.saturating_duration_since(self.start).as_secs_f32() / total).min(1.)
-        };
-        let eased = 1. - (1. - t).powi(3);
-        self.from + (self.to - self.from) * eased
-    }
-}
-
 /// The ui/PaneRail.qml state machine on an explicit clock; the GPUI host feeds it events and arms its one timer.
 pub struct Rail {
     mode: Mode,
@@ -97,13 +73,11 @@ pub struct Rail {
     hold: bool,
     dwell: Option<Instant>,
     settle: Option<Instant>,
-    slide: Slide,
-    reduced: bool,
     pub counters: Counters,
 }
 
 impl Rail {
-    pub fn new(mode: Mode, reduced: bool, now: Instant) -> Self {
+    pub fn new(mode: Mode) -> Self {
         let mut rail = Self {
             mode,
             wants: Wants::default(),
@@ -113,13 +87,6 @@ impl Rail {
             hold: false,
             dwell: None,
             settle: None,
-            slide: Slide {
-                from: 0.,
-                to: 0.,
-                start: now,
-                duration: Duration::ZERO,
-            },
-            reduced,
             counters: Counters::default(),
         };
         rail.count_build(false);
@@ -130,12 +97,8 @@ impl Rail {
         self.mode
     }
 
-    pub fn set_reduced(&mut self, reduced: bool) {
-        self.reduced = reduced;
-    }
-
     /// A switch of the setting is a fresh start: nothing revealed until the pointer asks, and a held keyboard returns to the list.
-    pub fn set_mode(&mut self, mode: Mode, now: Instant) -> Option<Handoff> {
+    pub fn set_mode(&mut self, mode: Mode, _now: Instant) -> Option<Handoff> {
         if mode == self.mode {
             return None;
         }
@@ -148,12 +111,6 @@ impl Rail {
             self.edge_shown = false;
             self.built = false;
             self.revealed = false;
-            self.slide = Slide {
-                from: 0.,
-                to: 0.,
-                start: now,
-                duration: Duration::ZERO,
-            };
         }
         self.count_build(was_live);
         let stranded = self.wants.focus && !self.shown();
@@ -227,7 +184,7 @@ impl Rail {
         self.wanted(now);
         if !held && !self.pointer_wanted() && self.revealed {
             self.settle = None;
-            self.reveal(false, now);
+            self.reveal(false);
         }
     }
 
@@ -242,7 +199,7 @@ impl Rail {
         }
         if self.settle.is_some_and(|at| at <= now) {
             self.settle = None;
-            self.reveal(false, now);
+            self.reveal(false);
             changed = true;
         }
         changed
@@ -268,14 +225,14 @@ impl Rail {
         }
         if self.pointer_wanted() || self.wants.focus {
             self.settle = None;
-            self.reveal(true, now);
+            self.reveal(true);
         } else if self.revealed && self.settle.is_none() {
             self.settle = Some(now + Duration::from_millis(SETTLE_MS));
             self.counters.timers += 1;
         }
     }
 
-    fn reveal(&mut self, on: bool, now: Instant) {
+    fn reveal(&mut self, on: bool) {
         if on == self.revealed {
             return;
         }
@@ -286,16 +243,6 @@ impl Rail {
             self.counters.reveals += 1;
         }
         self.count_build(was_live);
-        // A reversal starts from where the rail stands, never from an end.
-        let from = self.slide.at(now);
-        let to = if on { 1. } else { 0. };
-        let ms = if on { OPEN_MS } else { CLOSE_MS };
-        self.slide = Slide {
-            from: if self.reduced { to } else { from },
-            to,
-            start: now,
-            duration: Duration::from_millis(if self.reduced { 0 } else { ms }),
-        };
     }
 
     fn count_build(&mut self, was_live: bool) {
@@ -335,22 +282,18 @@ impl Rail {
         self.hold && !self.shown()
     }
 
-    /// 0 withdrawn to 1 shown, OutCubic from where the last change found it.
-    pub fn slide(&self, now: Instant) -> f32 {
-        match self.mode {
-            Mode::Overlay => self.slide.at(now),
-            Mode::Docked => 1.,
-            Mode::Hidden => 0.,
+    /// The overlay uses its final placement on the first frame.
+    pub fn slide(&self) -> f32 {
+        if self.shown() {
+            1.
+        } else {
+            0.
         }
     }
 
-    pub fn animating(&self, now: Instant) -> bool {
-        self.mode == Mode::Overlay && self.slide.at(now) != self.slide.to
-    }
-
     /// The rows paint: never while a release hold keeps them past a hide, and an overlay only once it has moved in.
-    pub fn drawn(&self, now: Instant) -> bool {
-        !self.held() && self.live() && self.slide(now) > 0.
+    pub fn drawn(&self) -> bool {
+        !self.held() && self.live() && self.slide() > 0.
     }
 
     /// The places producer may poll devices and mounts only while the rows are alive and up.
@@ -367,11 +310,11 @@ impl Rail {
     }
 
     /// A press in the window: on a drawn overlay rail it claims the keyboard, elsewhere the list takes it.
-    pub fn press(&self, placement: &Placement, point: Point, now: Instant) -> Option<Handoff> {
+    pub fn press(&self, placement: &Placement, point: Point, _now: Instant) -> Option<Handoff> {
         if !placement.column.contains(point) {
             return None;
         }
-        if self.shown() && self.drawn(now) && placement.rail.contains(point) {
+        if self.shown() && self.drawn() && placement.rail.contains(point) {
             return (self.mode == Mode::Overlay).then_some(Handoff::Rail);
         }
         Some(Handoff::List)
@@ -388,7 +331,7 @@ impl Rail {
         self.mode == Mode::Overlay && lane.contains(point)
     }
 
-    pub fn placement(&self, width: f32, column: geometry::Rect, now: Instant) -> Placement {
-        geometry::place(self.mode, width, column, self.slide(now))
+    pub fn placement(&self, width: f32, column: geometry::Rect, _now: Instant) -> Placement {
+        geometry::place(self.mode, width, column, self.slide())
     }
 }

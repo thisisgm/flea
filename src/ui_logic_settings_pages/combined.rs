@@ -38,8 +38,9 @@ fn choice_for(id: &str) -> Option<Choice> {
             &[("wrapAtEnds", false), ("gridWrapRows", false)],
             &[
                 (0, "settings.choice.off"),
+                (1, "settings.row.wrap"),
                 (2, "settings.choice.grid_rows"),
-                (3, "dialogs.output.all"),
+                (3, "settings.choice.both"),
             ],
         ),
         "places.sizesAndCounts" => (
@@ -109,6 +110,18 @@ pub fn row(data: &Json, id: &str, label: &'static str, glyph: &'static str) -> R
     if id == "hiddenFiles" && mask & 1 == 0 {
         mask = 0;
     }
+    if id == "preview.externalThumbnails" {
+        let labels: Vec<_> = (0..8).map(external_label).collect();
+        return Row {
+            id: id.into(),
+            glyph,
+            values: (0..8).map(|value| value.to_string()).collect(),
+            value: labels[usize::from(mask)].clone(),
+            labels,
+            selected: mask.to_string(),
+            ..Row::new(super::rows::Kind::Choice, Text::Key(label))
+        };
+    }
     let values: Vec<_> = spec
         .stops
         .iter()
@@ -121,6 +134,37 @@ pub fn row(data: &Json, id: &str, label: &'static str, glyph: &'static str) -> R
         row.value = Text::Key("settings.choice.custom");
     }
     row
+}
+
+fn external_label(mask: u8) -> Text {
+    match mask {
+        0 => Text::Key("settings.choice.local"),
+        1 => Text::Key("settings.choice.local_usb"),
+        7 => Text::Key("dialogs.output.all"),
+        _ => Text::List(
+            std::iter::once(Text::Key("settings.choice.local"))
+                .chain(
+                    [
+                        "preview.class.usb_title",
+                        "preview.class.network_title",
+                        "preview.class.phone_title",
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(index, _)| mask & (1 << index) != 0)
+                    .map(|(_, key)| Text::Key(key)),
+                )
+                .collect(),
+        ),
+    }
+}
+
+/// An Off re-selection retains the stored preference hidden by the Off state.
+pub(super) fn keeps_dormant_hidden_last(id: &str, value: &str, data: &Json) -> bool {
+    id == "hiddenFiles"
+        && value == "0"
+        && !pages::is_true(data, &["hidden"])
+        && pages::is_true(data, &["hiddenLast"])
 }
 
 pub fn patch(id: &str, value: &str) -> Option<Json> {

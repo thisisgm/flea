@@ -32,6 +32,11 @@ pub(crate) const RAIL_ROW_SCALE: f64 = 0.78;
 pub(crate) const TEXT_LINE_HEIGHT_FACTOR: f64 = 1.8;
 const OEM_BASE: f32 = 12.;
 
+/// The mount square's side at this text size, for the sidebar and the chooser's rail alike.
+pub(crate) fn mount_side(face: &Typeface) -> f32 {
+    (DOT * f32::from(face.base) / BODY).round()
+}
+
 /// Preserve the body-14 recipe; larger text follows the two HIG rail anchors (rulings 170 and 173).
 struct RailMetrics {
     row: f32,
@@ -86,7 +91,7 @@ impl RailMetrics {
             },
             icon: (row - (list.nominal_row - line)).max(1.),
             tag: board(TAG),
-            dot: board(DOT),
+            dot: mount_side(face),
             slot: f32::from(face.caption),
         }
     }
@@ -149,7 +154,7 @@ impl LaidRow {
         if !self.eject {
             return None;
         }
-        let side = crate::tabs::bar::HIT_MIN.max(self.indicator_rect.height);
+        let side = crate::controls::HIT_MIN.max(self.indicator_rect.height);
         Some(Rect::new(
             self.indicator_rect.x + (self.indicator_rect.width - side) / 2.,
             self.indicator_rect.y + (self.indicator_rect.height - side) / 2.,
@@ -383,6 +388,7 @@ mod ink_tests;
 mod layout;
 #[path = "paint.rs"]
 mod paint;
+pub(crate) use paint::paint_mount_square;
 #[path = "rename.rs"]
 mod rename;
 

@@ -194,7 +194,7 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
         (
             v.model.focus,
             v.body_scroll.handle.offset(),
-            v.preview_bounds.get().unwrap(),
+            v.preview.borrow().bounds,
         )
     });
     let order = |vcx: &mut gpui::VisualTestContext| {
@@ -221,10 +221,7 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
     vcx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
     vcx.run_until_parked();
     let moved = view.read_with(vcx, |v, _| {
-        (
-            v.body_scroll.handle.offset(),
-            v.preview_bounds.get().unwrap(),
-        )
+        (v.body_scroll.handle.offset(), v.preview.borrow().bounds)
     });
     vcx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
     vcx.run_until_parked();
@@ -296,7 +293,9 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             Some(super::controls::Control::Choice(Focus::Formats, index)),
             "pointer hover tracks the hovered row for paint without stealing focus"
         );
-        let hover_fill = view.read_with(vcx, |view, _| view.palette.controls.hover_fill);
+        let hover_fill = view.read_with(vcx, |view, _| {
+            crate::controls::row_wash(view.palette.controls, false, true)
+        });
         let painted = vcx.update(|window, cx| {
             window.draw(cx).clear(cx);
             let bounds = row.scale(window.scale_factor());

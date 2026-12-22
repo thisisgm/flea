@@ -76,6 +76,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     vcx.update(|window, cx| {
         // The card grows with the text size (#310); this window has no Shell root, so it sits at the board's 14 px body.
         window.set_rem_size(px(14.));
+        window.activate_window();
         view.update(cx, |view, cx| {
             view.open_for("/dev/test", "Encrypted", 0, "crypto_LUKS", window, cx);
             let card = view.host.card.as_mut().unwrap();
@@ -99,7 +100,8 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             quad.bounds == button.scale(scale)
                 && quad.background.as_solid() == Some(colors.primary[1])
                 && quad.border_widths.top.0 == 0.
-                && quad.corner_radii.top_left.0 / scale == crate::controls::radius(corner, 5.)
+                && quad.corner_radii.top_left.0 / scale
+                    == crate::controls::control_radius(corner, crate::controls::Radius::Standard)
         }),
         "focused Unlock shows the primary hover fill"
     );

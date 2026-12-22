@@ -28,6 +28,7 @@ impl Shell {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let focus_blocked = rows.cursor_edge == crate::controls::CursorEdge::Covered;
         self.advance_columns_scroll(side, window, cx);
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -45,8 +46,9 @@ impl Shell {
         super::super::motion_frame::built(super::super::motion_frame::Slot::Pane, cx);
         let room = (active_track.width - DIVIDER).max(0.);
         let no_match = self.search_empty(side, room, window, cx);
-        let blocked =
-            self.pointer_input_blocked(window.mouse_position(), cx) || cx.has_active_drag();
+        let blocked = focus_blocked
+            || self.pointer_input_blocked(window.mouse_position(), cx)
+            || cx.has_active_drag();
         let renaming = self.renaming_row(side);
         let grow = self.grows[side];
         let tag_slot = self.panes[side]
@@ -128,6 +130,7 @@ impl Shell {
                 .map(|hover| (hover.slot, hover.index)),
             hover_wash: crate::list::hover_wash::HoverWash::on(cx),
             grey,
+            focus_blocked,
         });
         drop(list);
         let clip = self.clipboard.column_marks();

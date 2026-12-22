@@ -17,6 +17,7 @@ pub enum Card {
     Remove {
         plugin: String,
         name: String,
+        stop: RemoveStop,
         busy: bool,
         error: Option<String>,
     },
@@ -32,6 +33,20 @@ pub enum Card {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemoveStop {
+    Cancel,
+    Remove,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FormStop {
+    #[default]
+    Field,
+    Cancel,
+    Action,
+}
+
 /// The keys the section acts on, named after the G1 key table's actions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -43,6 +58,10 @@ pub enum Key {
     Space,
     Escape,
     Backspace,
+    Tab,
+    BackTab,
+    ConfirmForm,
+    ConfirmRemove,
     Text(String),
 }
 
@@ -65,6 +84,7 @@ pub struct PluginsPage {
     pub(super) pending: HashMap<u64, String>,
     pub(super) updates: HashMap<String, Update>,
     pub(super) card: Card,
+    pub(crate) form_stop: FormStop,
     pub(super) flux: flea::ui_logic_plugin_settings::flux::Page,
     pub(super) airdrop: flea::ui_logic_plugin_settings::airdrop::Page,
     // What a chip pick or a key asked of the host, sent once the pane has the event.
@@ -87,6 +107,7 @@ impl PluginsPage {
             pending: HashMap::new(),
             updates: HashMap::new(),
             card: Card::None,
+            form_stop: FormStop::Field,
             airdrop: Default::default(),
             flux: Default::default(),
             effect: Effect::None,

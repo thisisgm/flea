@@ -205,13 +205,37 @@ fn check(cx: &mut TestAppContext, name: &str) {
             );
         }
     }
-    let (selector, drawn) = match kind {
-        "audio" | "video" => ("pv1-media", true),
-        "archive" => ("pv1-bar", false),
-        _ => ("pv1-bar", true),
+    if kind == "video" {
+        assert!(script.feeds.borrow()[0].event(Event::Loaded {
+            video: true,
+            duration_ms: 20_000,
+        }));
+        draw(cx);
+        assert!(cx.debug_bounds("pv1-media").is_none());
+        script.frame();
+        draw(cx);
+        assert!(cx.debug_bounds("pv1-media").is_some());
+    }
+    let ready = shell.read_with(cx, |shell, cx| {
+        shell
+            .quick_look
+            .as_ref()
+            .unwrap()
+            .view
+            .read(cx)
+            .content_ready(cx)
+    });
+    let selector = if matches!(kind, "audio" | "video") {
+        "pv1-media"
+    } else {
+        "pv1-bar"
     };
-    let found = cx.debug_bounds(selector).is_some();
-    assert_eq!(found, drawn, "{name} draws {selector}: {drawn}");
+    let drawn = ready && kind != "archive";
+    assert_eq!(
+        cx.debug_bounds(selector).is_some(),
+        drawn,
+        "{name} draws {selector}"
+    );
     if matches!(kind, "audio" | "video") {
         let starts = script.starts.borrow();
         assert_eq!(starts.len(), 1);

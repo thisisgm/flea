@@ -4,6 +4,13 @@ use super::UnlockView;
 use gpui::{Context, MouseButton, MouseDownEvent};
 
 impl UnlockView {
+    pub(super) fn activation_changed(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if !window.is_window_active() {
+            self.hold_eye(false, cx);
+        }
+        cx.notify();
+    }
+
     /// A left press inside the eye's painted bounds holds it, read at capture as the archive card reads its eyes.
     pub(super) fn eye_down(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
         let on_eye = self

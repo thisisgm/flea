@@ -1,7 +1,7 @@
 //! A move keeps the shown card drawn until the new subject reveals, so the swap takes one frame.
 use super::{look::Look, QuickLook, Scroll, Subject, SvgPicture};
 use gpui::{
-    div, px, AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window,
+    div, AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window,
 };
 
 /// The shown card a move replaced, drawn until the new subject reveals.
@@ -62,15 +62,13 @@ impl QuickLook {
     /// The held card as it last drew: its own subject, rect, picture, scroll and zoom, with no new request.
     pub(super) fn held_layer(
         &mut self,
-        motion: crate::reveal::Frame,
         look: &Look,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let mut held = self.held.take()?;
         self.swap_held(&mut held);
-        let mut card = self.card(window.viewport_size());
-        card.origin.y += px(motion.rise);
+        let card = self.card(window.viewport_size());
         let raster = self.svg.as_ref().map(SvgPicture::state).unwrap_or_default();
         let surface = self.surface(card, Some(raster), look, window, cx);
         self.swap_held(&mut held);
@@ -79,7 +77,6 @@ impl QuickLook {
             div()
                 .absolute()
                 .size_full()
-                .opacity(motion.opacity)
                 .child(surface)
                 .child(
                     div()

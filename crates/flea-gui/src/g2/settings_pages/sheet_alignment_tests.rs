@@ -1,5 +1,7 @@
 //! Compare mounted positions across the editor's modes, including the list-only fallback.
 use super::{draw, Fixture};
+use crate::controls::EDGE;
+use crate::presentation::frame_gate::capture;
 use gpui::{px, size, Bounds, Pixels};
 
 impl Fixture {
@@ -8,6 +10,25 @@ impl Fixture {
             .cx
             .debug_bounds(selector)
             .unwrap_or_else(|| panic!("missing {selector}"))
+    }
+
+    pub(super) fn assert_row_edge(&mut self, selector: &'static str, visible: bool) {
+        let (scale, quads) = capture(&mut self.open.cx);
+        let row = self.bounds(selector).scale(scale);
+        let widths: Vec<_> = quads
+            .iter()
+            .filter(|quad| {
+                quad.bounds.origin == row.origin
+                    && quad.bounds.size.height == row.size.height
+                    && quad.bounds.size.width <= px(3.).scale(scale)
+            })
+            .map(|quad| quad.bounds.size.width)
+            .collect();
+        if visible {
+            assert_eq!(widths, [px(EDGE).scale(scale)]);
+        } else {
+            assert!(widths.is_empty(), "{selector}: found a competing edge");
+        }
     }
 
     fn chord(&mut self, index: usize) -> Bounds<Pixels> {
@@ -22,6 +43,7 @@ impl Fixture {
 fn keyboard_and_list_share_the_search_edges() {
     for (w, h, margin) in [(1280., 800., 24.), (720., 540., 8.)] {
         let mut f = Fixture::new();
+        f.open.cx.update(|window, _| window.activate_window());
         f.open.cx.simulate_resize(size(px(w), px(h)));
         draw(&mut f.open.cx);
         let card = f.bounds("sheet-card");
@@ -51,7 +73,13 @@ fn keyboard_and_list_share_the_search_edges() {
             assert!(f.open.cx.debug_bounds("sheet-tray").is_none());
         }
         f.press("ctrl-f c o p y");
-        assert_eq!(f.bounds("sheet-selection").left(), row.left());
+        f.assert_row_edge("sheet-action-copy", false);
+        f.press("tab");
+        f.assert_row_edge("sheet-action-copy", true);
+        f.open.cx.deactivate_window();
+        f.assert_row_edge("sheet-action-copy", false);
+        f.open.cx.update(|window, _| window.activate_window());
+        f.assert_row_edge("sheet-action-copy", true);
         assert_eq!(f.chord(0), chord);
         f.press("enter");
         assert_eq!(f.chord(0), chord);

@@ -19,39 +19,29 @@ pub(super) fn paint_ground(
     ground.size.width = px((right - f32::from(ground.left())).max(0.));
     let current = model.lit == Some(row.index);
     let cursor = keyboard && model.cursor == Some(row.index) && row.editor.is_none();
-    let quiet = !keyboard && current && row.editor.is_none();
-    let colors = crate::controls::Colors {
-        quiet: palette.controls.rail_quiet,
-        ..palette.controls
-    };
-    if cursor || quiet {
-        let alpha = if cursor {
-            crate::controls::CURSOR
-        } else {
-            crate::controls::ROW_FOCUS
-        };
-        let wash = colors.fg.opacity(alpha);
-        if model.drop_target.is_none() && !(row.eject && model.mark_focused && cursor) {
-            crate::controls::paint_cursor(
-                ground,
-                palette.background,
-                wash,
-                colors,
-                cursor,
-                model.corner,
-                window,
-            );
-        } else {
-            crate::controls::paint_plate(ground, wash, model.corner, window);
-        }
-    } else if current {
-        crate::controls::paint_plate(
+    let colors = palette.controls;
+    if cursor && model.drop_target.is_none() && !(row.eject && model.mark_focused) {
+        crate::controls::paint_cursor(
             ground,
-            colors.fg.opacity(crate::controls::ROW_FOCUS),
+            palette.background,
+            colors.fg.opacity(crate::controls::CURSOR),
+            colors,
+            true,
             model.corner,
             window,
         );
-    } else if hover_wash && model.hovered == Some(row.index) && !model.menu_open {
+    } else if current || cursor {
+        let wash = if cursor {
+            colors.fg.opacity(crate::controls::CURSOR)
+        } else {
+            colors.fg.opacity(crate::controls::ROW_FOCUS)
+        };
+        crate::controls::paint_plate(ground, wash, model.corner, window);
+    } else if hover_wash
+        && !model.focus_blocked
+        && model.hovered == Some(row.index)
+        && !model.menu_open
+    {
         window.paint_quad(fill(ground, colors.fg.opacity(crate::list::HOVER)));
     }
 }
@@ -98,12 +88,11 @@ pub(super) fn paint_mark(
         }
         RowMark::Square(square) => {
             use flea::ui_logic_rail_places::rail::Square;
-            let colour = match square {
-                Square::On => palette.executable,
-                Square::Off => palette.muted_frame,
-                Square::None => palette.foreground,
-            };
-            window.paint_quad(fill(
+            if *square == Square::None {
+                return;
+            }
+            paint_mount_square(
+                *square == Square::On,
                 Bounds::new(
                     point(
                         px(x + (metrics.icon - metrics.dot) / 2.),
@@ -111,8 +100,9 @@ pub(super) fn paint_mark(
                     ),
                     size(px(metrics.dot), px(metrics.dot)),
                 ),
-                colour,
-            ));
+                window,
+                cx,
+            );
         }
         RowMark::None => {
             // A plugin's own mark.svg fills the icon square as an alpha mask in the row's ink, as its Settings row does.
@@ -158,9 +148,9 @@ pub(super) fn paint_eject(
         && model.cursor == Some(row.index);
     if let Some(hit) = row.eject_hit().filter(|_| keyboard && model.mark_focused) {
         let tint = palette.controls.focus;
-        window.paint_quad(
-            fill(box_of(hit), tint).corner_radii(px(crate::controls::radius(model.corner, 3.))),
-        );
+        window.paint_quad(fill(box_of(hit), tint).corner_radii(px(
+            crate::controls::control_radius(model.corner, crate::controls::Radius::Small),
+        )));
     }
     let ink = if keyboard && model.mark_focused {
         palette.controls.on_accent
@@ -225,21 +215,29 @@ pub(super) fn paint_cue(row: &LaidRow, palette: &Palette, window: &mut Window) {
 /// Theme.accentEdge, the reorder bar's thickness in hairlines.
 pub(super) const ACCENT_EDGE: f32 = 3.;
 
-/// Buttons.js DISABLED_OPACITY over every ink a rail row draws.
+/// An unavailable rail row retains its geometry and uses the disabled ink.
 pub(super) fn ghost(palette: Palette) -> Palette {
-    let fade = |mut ink: gpui::Hsla| {
-        ink.a *= crate::g2::quick_look_overlay::look::DISABLED;
-        ink
-    };
+    let disabled = palette.controls.disabled_ink;
     Palette {
-        foreground: fade(palette.foreground),
-        error: fade(palette.error),
-        metadata: fade(palette.metadata),
-        muted: fade(palette.muted),
-        muted_frame: fade(palette.muted_frame),
-        executable: fade(palette.executable),
-        accent: fade(palette.accent),
-        accent_frame: fade(palette.accent_frame),
+        foreground: disabled,
+        error: disabled,
+        metadata: disabled,
+        muted: disabled,
+        muted_frame: disabled,
+        accent: disabled,
+        accent_frame: disabled,
         ..palette
     }
+}
+
+/// Both states fill the square: green when mounted, grey when not.
+pub(crate) fn paint_mount_square(
+    mounted: bool,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &App,
+) {
+    let theme = crate::window::glass::producers::chrome_theme(window, cx);
+    let [on, off] = crate::palette::mount_inks(&theme);
+    window.paint_quad(fill(bounds, if mounted { on } else { off }));
 }

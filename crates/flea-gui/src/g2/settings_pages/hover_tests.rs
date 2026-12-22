@@ -38,7 +38,7 @@ fn assert_row_paint(
     cx: &mut VisualTestContext,
     row: Bounds<Pixels>,
     fill: gpui::Hsla,
-    edge: gpui::Hsla,
+    edge: Option<gpui::Hsla>,
 ) {
     cx.update(|window, _| {
         let scale = window.scale_factor();
@@ -54,22 +54,23 @@ fn assert_row_paint(
             quads
                 .iter()
                 .filter(|quad| {
-                    quad.background.as_solid() == Some(edge)
+                    edge.is_none_or(|ink| quad.background.as_solid() == Some(ink))
                         && (quad.bounds.origin.x.0 - row.origin.x.0).abs() < scale
                         && quad.bounds.origin.y == row.origin.y
                         && quad.bounds.size.height == row.size.height
                         && (quad.bounds.size.width.0 / scale - 2.).abs() < 0.6
                 })
                 .count(),
-            1
+            usize::from(edge.is_some())
         );
     });
 }
 
 #[gpui::test]
-fn empty_search_paints_its_own_strong_edge_only(cx: &mut TestAppContext) {
+fn empty_search_paints_its_own_focus_outline_only(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let view = SettingsView::new(panel("{}"), cx);
+        window.activate_window();
         window.focus(&view.focus, cx);
         view
     });
@@ -89,25 +90,20 @@ fn empty_search_paints_its_own_strong_edge_only(cx: &mut TestAppContext) {
                 let scale = window.scale_factor();
                 let field = field.scale(scale);
                 let quads = window.painted_quads();
-                assert!(quads.iter().any(|quad| {
-                    let widths = quad.border_widths;
-                    quad.bounds == field
-                        && quad.border_color == ink.controls.bezel
-                        && [widths.top, widths.left, widths.right, widths.bottom]
-                            .iter()
-                            .all(|width| width.0 == scale)
-                }));
-                let mut strong = quads.iter().filter(|quad| {
+                let mut outlines = quads
+                    .iter()
+                    .filter(|quad| quad.border_color == ink.controls.focus);
+                let outline = outlines.next().expect("search field focus outline");
+                assert_eq!(outline.bounds, field);
+                assert_eq!(
+                    outline.border_widths,
+                    gpui::Edges::all(gpui::ScaledPixels(2. * scale))
+                );
+                assert!(outlines.next().is_none(), "duplicate outline from {side:?}");
+                assert!(!quads.iter().any(|quad| {
                     quad.background.as_solid() == Some(ink.controls.focus)
                         && (quad.bounds.size.width.0 / scale - 2.).abs() < 0.6
-                });
-                let edge = strong.next().expect("search field focus edge");
-                assert_eq!(edge.bounds.origin.y, field.origin.y);
-                assert!((edge.bounds.origin.x.0 - field.origin.x.0).abs() < scale);
-                assert!(
-                    strong.next().is_none(),
-                    "duplicate focus edge from {side:?}"
-                );
+                }));
             });
         }
         cx.simulate_keystrokes("escape");
@@ -127,6 +123,7 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
             .position(|row| row.id == "showGitStatus")
             .unwrap();
         view.panel.reveal();
+        window.activate_window();
         window.focus(&view.focus, cx);
         view
     });
@@ -156,7 +153,7 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
             on
         );
         assert_eq!(fills(cx, rail), [ink.controls.rail_wash]);
-        assert_row_paint(cx, rail, ink.controls.rail_wash, ink.controls.focus);
+        assert_row_paint(cx, rail, ink.controls.rail_wash, Some(ink.controls.focus));
     }
     cx.simulate_keystrokes("enter");
     draw(cx);
@@ -164,12 +161,12 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Pane));
         assert_eq!(view.panel.document().get("highlightToday"), None);
     });
-    assert_row_paint(cx, rail, ink.controls.rail_wash, ink.controls.rail_quiet);
+    assert_row_paint(cx, rail, ink.controls.rail_wash, None);
     assert_row_paint(
         cx,
         focused,
         crate::controls::row_wash(ink.controls, true, false),
-        ink.controls.focus,
+        Some(ink.controls.focus),
     );
     // GPUI returns to keyboard modality on Enter. Move the pointer to resume hover.
     hover(cx, other, true);
@@ -266,4 +263,68 @@ fn hover_preserves_the_search_hit_opened_by_enter(cx: &mut TestAppContext) {
         assert_eq!(view.panel.section, SECTIONS[section].id);
         assert_eq!(view.panel.cursor, index);
     });
+}
+
+#[gpui::test]
+fn settings_search_retains_the_enter_target_and_masks_editor_paint_on_blur(
+    cx: &mut TestAppContext,
+) {
+    use crate::presentation::frame_gate;
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let view = SettingsView::new(panel("{}"), cx);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_keystrokes("/ s down");
+    draw(cx);
+    let (hit, section, index) = view.read_with(cx, |view, _| {
+        let (section, index) = view.panel.hit_target().expect("matched query");
+        assert!(view.panel.hit > 0);
+        (view.panel.hit, section, index)
+    });
+    let focus_count = |cx: &mut VisualTestContext, active: bool| {
+        let ink = cx.update(|window, _| Ink::inherited(&window.text_style(), Default::default()));
+        let (scale, quads) = frame_gate::capture(cx);
+        let marks = quads
+            .iter()
+            .filter(|quad| {
+                (quad.border_color == ink.controls.focus
+                    && quad.border_widths == gpui::Edges::all(px(2.).scale(scale)))
+                    || (quad.background.as_solid() == Some(ink.controls.focus)
+                        && quad.bounds.size.width == px(2.).scale(scale))
+            })
+            .count();
+        assert_eq!(marks, usize::from(active));
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.editor.drawn.borrow().caret.is_some(), active);
+        });
+    };
+    for active in [true, false, true] {
+        if active {
+            cx.update(|window, _| window.activate_window());
+        } else {
+            cx.deactivate_window();
+        }
+        focus_count(cx, active);
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.panel.query.as_deref(), Some("s"));
+            assert_eq!(view.panel.hit, hit);
+        });
+    }
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.section, SECTIONS[section].id);
+        assert_eq!(view.panel.cursor, index);
+    });
+    cx.simulate_keystrokes("/ z z z z z z");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.panel.results.is_empty());
+        assert!(view.probe.bounds("search-empty").is_some());
+    });
+    focus_count(cx, true);
+    cx.deactivate_window();
+    focus_count(cx, false);
 }

@@ -1,4 +1,3 @@
-use super::draw::StandIn;
 use super::draw_flash_tests::LiveFlash;
 use crate::list::bench::real_cx;
 use gpui::{point, px, size, Modifiers, MouseButton, VisualTestContext};
@@ -18,10 +17,8 @@ fn r7_dragged_outside_frame_returns_to_rest() {
     visual.simulate_mouse_move(action.center(), None, Modifiers::none());
     visual.simulate_mouse_down(action.center(), MouseButton::Left, Modifiers::none());
     visual.run_until_parked();
-    assert_ne!(
-        visual.debug_bounds("op2-flash-frame").unwrap(),
-        resting_frame
-    );
+    assert_eq!(visual.debug_bounds("op2-flash-frame"), Some(resting_frame));
+    assert!(visual.debug_bounds("op2-flash-wash-press").is_some());
     visual.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::none());
     visual.run_until_parked();
     assert!(visual.debug_bounds("op2-flash-wash-press").is_none());
@@ -125,13 +122,4 @@ fn r7_the_step_frame_keeps_the_live_radius() {
             );
         })
         .unwrap();
-}
-
-#[test]
-fn r7_the_press_animation_starts_at_the_resting_margin() {
-    assert_eq!(
-        StandIn::press_margin(100., 0.),
-        0.,
-        "at animation progress zero the chrome must still have its resting margin"
-    );
 }

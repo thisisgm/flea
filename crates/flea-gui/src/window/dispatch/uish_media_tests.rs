@@ -56,6 +56,7 @@ fn fx_uish_video_reader_excludes_the_media_strip(cx: &mut TestAppContext) {
         video: true,
         duration_ms: 20_000,
     }));
+    script.frame();
     draw(cx);
     let strip = flea::jsondoc::parse(&read(&shell, cx, "previewStrip", &[])).unwrap();
     let media: Vec<f32> = strip

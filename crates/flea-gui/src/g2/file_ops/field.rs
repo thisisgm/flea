@@ -2,85 +2,18 @@
 use flea::ui_logic_file_ops::card;
 use gpui::{
     div, fill, point, prelude::*, px, relative, size, AlignItems, AnyElement, App, AvailableSpace,
-    Bounds, ContentMask, CursorStyle, Div, Element, ElementId, ElementInputHandler, Entity,
-    GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, InspectorElementId, LayoutId, MouseButton,
-    Pixels, Style, Window,
+    Bounds, ContentMask, CursorStyle, Element, ElementId, ElementInputHandler, Entity,
+    GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, InspectorElementId, LayoutId, Pixels, Style,
+    Window,
 };
 use std::rc::Rc;
 
-pub(crate) fn mount<V: FieldView>(
-    view: Entity<V>,
-    field: Div,
-    typeface: &crate::list::Typeface,
-) -> crate::leaf::Painted<crate::locale_geometry::Unmirrored> {
-    mount_named(view, field, typeface, None)
-}
-
-pub(crate) fn mount_named<V: FieldView>(
-    view: Entity<V>,
-    field: Div,
-    typeface: &crate::list::Typeface,
-    label: Option<(String, bool)>,
-) -> crate::leaf::Painted<crate::locale_geometry::Unmirrored> {
-    let down = view.downgrade();
-    let moved = view.downgrade();
-    let menu = view.downgrade();
-    let card =
-        crate::path::text_menu::Slot::new(view.clone(), V::field_text_menu, V::field_menu_answer);
-    // An editable line keeps its text, selection, caret and placeholder together in a mirrored window.
-    crate::locale_geometry::unmirrored(
-        field
-            .id("op1-destination")
-            .when_some(label, |field, (label, focused)| {
-                field
-                    .role(gpui::Role::TextInput)
-                    .aria_label(label)
-                    .when(focused, |field| field.aria_active_descendant())
-            })
-            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                let _ = down.update(cx, |view, cx| view.field_press(event, window, cx));
-            })
-            .on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                let _ = menu.update(cx, |view, cx| view.field_menu(event, window, cx));
-            })
-            .child(card)
-            .on_mouse_move(move |event, window, cx| {
-                let _ = moved.update(cx, |view, cx| view.field_drag(event, window, cx));
-            })
-            .child(
-                div()
-                    .debug_selector(|| "op1-destination".into())
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .child(Destination(view, typeface.clone())),
-            ),
-    )
-}
-
-/// The slot a card mounts its field in, showing the placeholder while the line is empty.
-pub(crate) fn slot(value: &str, placeholder: &str, muted: gpui::Hsla) -> Div {
-    div().relative().flex_1().min_w_0().h_full().when(
-        value.is_empty() && !placeholder.is_empty(),
-        |slot| {
-            slot.child(
-                div()
-                    .absolute()
-                    .left(px(1.))
-                    .top_0()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .text_color(muted)
-                    .child(placeholder.to_owned()),
-            )
-        },
-    )
-}
+mod mount;
+pub(crate) use mount::{mount, mount_centered, mount_named, slot, slot_with_lift};
 
 use super::field_view::FieldView;
 
-struct Destination<V: FieldView>(Entity<V>, crate::list::Typeface);
+struct Destination<V: FieldView>(Entity<V>, crate::list::Typeface, Option<Pixels>);
 
 pub(super) struct Prepared {
     hitbox: Hitbox,
@@ -101,6 +34,7 @@ pub(crate) struct Paint {
     pub font: gpui::Font,
     pub pixels: Pixels,
     pub origin: Pixels,
+    pub text_top: Pixels,
     pub scroll: Pixels,
     pub selection: Option<Bounds<Pixels>>,
     pub caret: Option<Bounds<Pixels>>,
@@ -165,11 +99,12 @@ impl<V: FieldView> Element for Destination<V> {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Text) {
-        // GPUI rounds the measured leaf up and snaps its centred edge; paint keeps the fractional line.
+        // Dialog labels use GPUI's snapped line height before the leaf is centered.
         let height = window
             .text_style()
             .line_height
             .to_pixels(self.1.body.into(), window.rem_size());
+        let height = self.2.map_or(height, |_| window.pixel_snap(height));
         let leaf = window
             .request_measured_layout(Style::default(), move |_, _, _, _| size(px(0.), height));
         let style = Style {
@@ -229,10 +164,18 @@ impl<V: FieldView> Element for Destination<V> {
             let line = &mut drawn.line;
             let caret = super::field_view::caret(view, line, entry.cursor());
             line.reveal(caret, bounds.size.width);
-            let active = view.field_active(window, cx);
+            if view.field_align_right(window)
+                && let Some(run) = &line.run
+            {
+                let slack = bounds.size.width - run.line().width;
+                if slack >= px(0.) {
+                    line.scroll = -slack;
+                }
+            }
+            let focused = view.field_shows_focus(window) && view.field_active(window, cx);
             let metrics = super::geometry::Metrics::new(&self.1);
             let origin = bounds.left() - line.scroll;
-            let selection_bounds = (active && !entry.selected.is_empty()).then(|| {
+            let selection_bounds = (focused && !entry.selected.is_empty()).then(|| {
                 let (from, to) = super::field_view::span(view, line, &entry.selected);
                 Bounds::new(
                     point(
@@ -242,10 +185,10 @@ impl<V: FieldView> Element for Destination<V> {
                     size(to - from, px(metrics.selection)),
                 )
             });
-            let caret_bounds = (active && entry.selected.is_empty()).then(|| {
+            let caret_bounds = (focused && entry.selected.is_empty()).then(|| {
                 Bounds::new(
                     point(
-                        origin + caret,
+                        (origin + caret).min(bounds.right() - px(card::RULE)),
                         bounds.top() + (bounds.size.height - px(metrics.caret)) / 2.,
                     ),
                     size(px(card::RULE), px(metrics.caret)),
@@ -266,7 +209,7 @@ impl<V: FieldView> Element for Destination<V> {
         });
         Prepared {
             hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            text_top: window.layout_bounds(text.leaf).top(),
+            text_top: window.layout_bounds(text.leaf).top() - self.2.unwrap_or(px(0.)),
             selection,
             caret,
             #[cfg(test)]
@@ -285,13 +228,14 @@ impl<V: FieldView> Element for Destination<V> {
         cx: &mut App,
     ) {
         let metrics = super::geometry::Metrics::new(&self.1);
-        let (run, origin, active, palette, marked, focus, session) = {
+        let (run, origin, active, show_focus, palette, marked, focus, session) = {
             let view = Entity::read(&self.0, cx);
             let entry = view.field_entry();
             let drawn = view.field_drawn().borrow();
             let line = &drawn.line;
             let origin = bounds.left() - line.scroll;
             let active = view.field_active(window, cx);
+            let show_focus = active && view.field_shows_focus(window);
             let mid = bounds.top() + (bounds.size.height - px(metrics.selection)) / 2.;
             let marked = entry.marked.as_ref().filter(|_| active).map(|marked| {
                 let (from, to) = super::field_view::span(view, line, marked);
@@ -304,6 +248,7 @@ impl<V: FieldView> Element for Destination<V> {
                 line.run.clone(),
                 origin,
                 active,
+                show_focus,
                 view.field_palette(),
                 marked,
                 view.field_focus(),
@@ -335,7 +280,8 @@ impl<V: FieldView> Element for Destination<V> {
                     });
                 }
             }
-            if active {
+            // Window activation masks the cue without changing the input handler's session.
+            if show_focus {
                 // The preedit underline tells composing text from the committed draft.
                 if let Some(marked) = marked {
                     window.paint_quad(fill(marked, palette.foreground));
@@ -377,6 +323,7 @@ impl<V: FieldView> Element for Destination<V> {
                 font: self.1.font.clone(),
                 pixels: self.1.body,
                 origin,
+                text_top: prepared.text_top,
                 scroll: drawn.line.scroll,
                 selection: prepared.selection.as_ref().map(|(_, bounds)| *bounds),
                 caret: prepared.caret_bounds,

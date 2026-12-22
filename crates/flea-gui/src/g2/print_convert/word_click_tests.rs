@@ -32,6 +32,7 @@ fn a_double_click_in_the_combine_name_selects_one_word(cx: &mut TestAppContext) 
         if let Some(Card::Combine(c)) = &mut v.model.card {
             c.settings.layout = Layout::Grid;
         }
+        v.model.opening_focus = false;
         v.model.focus = Some(Focus::Name);
         v.flush(cx);
     });

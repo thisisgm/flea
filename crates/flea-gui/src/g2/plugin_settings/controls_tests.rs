@@ -177,7 +177,15 @@ fn the_focused_row_lifts_its_quiet_inks_against_the_focus_ground() {
         let lifted = rest.focused_row();
         let color = crate::palette::color;
         let ground = rest.focus_ground_solid();
-        assert!(ratio(color(lifted.muted).quantized(), ground) >= 4.5);
+        let surface = color(rest.row_ground(false));
+        let hover = color(rest.hover()).over(surface).quantized();
+        for (ink, ground) in [
+            (rest.muted, surface),
+            (rest.muted, hover),
+            (lifted.muted, ground),
+        ] {
+            assert!(ratio(color(ink).quantized(), ground) >= 5.55);
+        }
         assert!(ratio(color(lifted.muted_frame).quantized(), ground) >= 3.7);
         assert_eq!(
             (lifted.fg, lifted.surface, lifted.accent),

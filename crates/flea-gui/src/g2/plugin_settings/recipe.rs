@@ -66,11 +66,3 @@ pub fn corners(radius: f32) -> (f32, f32) {
         (radius, (radius - 3.).max(0.))
     }
 }
-
-pub(super) fn pill_radius(outer: f32, inset: f32) -> f32 {
-    if outer <= 0. {
-        0.
-    } else {
-        (outer - inset).max(2.).min(outer)
-    }
-}

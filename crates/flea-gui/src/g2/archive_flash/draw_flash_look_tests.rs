@@ -1,7 +1,7 @@
 //! design-hig flash.png as geometry: the strip, the caption titles at the 14 inset, the 31 rows and the 37 step row.
 use super::*;
+use crate::g2::archive_flash::cards::ROW_WASH;
 use crate::g2::archive_flash::flash::{SEL_CURSOR_EDGE, SEL_EMPTY_MARK, SEL_IMAGE_HINT};
-use crate::g2::archive_flash::{cards::ROW_WASH, draw_step::DISABLED_OPACITY};
 use gpui::{Bounds, Pixels};
 
 fn fit() -> wire::TargetRow {
@@ -177,7 +177,7 @@ fn a_file_that_is_not_a_disk_image_says_so_under_its_row() {
 }
 
 #[test]
-fn the_keyboard_cursor_marks_the_rows_and_outlines_the_filled_flash_action() {
+fn the_keyboard_cursor_marks_the_rows_and_fills_the_focused_flash_action() {
     let mut live = LiveFlash::with_targets(vec![fit(), small()], false);
     // Image, the chosen drive, then the Flash step.
     let mut tops = Vec::new();
@@ -218,23 +218,28 @@ fn the_keyboard_cursor_marks_the_rows_and_outlines_the_filled_flash_action() {
         "live step delegates focus to its action"
     );
     let frame = at(&mut visual, "op2-flash-frame");
-    visual.update(|window, _| {
-        let bounds = frame.scale(window.scale_factor());
-        assert_eq!(
-            window
-                .painted_quads()
-                .iter()
-                .filter(|q| {
-                    q.bounds == bounds
-                        && q.border_widths.left.0 == crate::controls::EDGE * window.scale_factor()
-                        && q.border_widths.left == q.border_widths.right
-                        && q.border_widths.top == q.border_widths.left
-                        && q.border_widths.bottom == q.border_widths.left
-                })
-                .count(),
-            1
-        );
+    let (scale, quads) = crate::presentation::frame_gate::capture(&mut visual);
+    let colors = visual.update(|window, cx| {
+        let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        Palette::inherited(&window.text_style(), theme).controls
     });
+    let paint = crate::controls::button_paint(
+        colors,
+        flea::ui_logic_file_ops::card::ButtonState {
+            primary: true,
+            focused: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(paint.ground, colors.focus);
+    crate::presentation::frame_gate::assert_button(
+        "Flash",
+        &quads,
+        frame.scale(scale),
+        scale,
+        8.,
+        &paint,
+    );
 }
 
 #[test]
@@ -363,11 +368,10 @@ fn the_greyed_flash_step_still_takes_the_keyboard_cursor() {
 }
 
 #[test]
-fn the_greyed_flash_step_dims_its_cursor_plate_and_edge() {
+fn the_greyed_flash_step_keeps_its_cursor_plate_and_uses_disabled_ink() {
     let mut live = LiveFlash::with_targets(Vec::new(), false);
     live.flash.move_cursor(1);
     let (mut visual, quads, palette, scale) = painted(live, latte());
-    // FlashStepRow.qml:46 dims the whole greyed row, its cursor plate and edge with it.
     let alphas = |b| -> Vec<f32> {
         quads_at(&quads, b, scale)
             .iter()
@@ -377,15 +381,11 @@ fn the_greyed_flash_step_dims_its_cursor_plate_and_edge() {
     };
     let near = |got: &[f32], want: f32| got.iter().any(|a| (a - want).abs() < 1e-3);
     let plate = alphas(at(&mut visual, "op2-flash-step"));
-    assert!(
-        near(&plate, ROW_WASH * DISABLED_OPACITY),
-        "step plate alphas {plate:?}"
-    );
-    let edge = alphas(at(&mut visual, SEL_CURSOR_EDGE));
-    assert!(
-        near(&edge, palette.accent_frame.a * DISABLED_OPACITY),
-        "step edge alphas {edge:?}"
-    );
+    assert!(near(&plate, ROW_WASH), "step plate alphas {plate:?}");
+    let edge = quads_at(&quads, at(&mut visual, SEL_CURSOR_EDGE), scale);
+    assert!(edge
+        .iter()
+        .any(|quad| quad.background.as_solid() == Some(palette.controls.disabled_ink)));
 }
 
 #[cfg(test)]

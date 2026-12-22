@@ -3,6 +3,7 @@ use gpui::{point, px, size, Bounds, Pixels, ScaledPixels, Window};
 
 #[derive(Debug, Default)]
 pub(crate) struct Marks {
+    pub focus_outlines: usize,
     pub focus_edges: usize,
     pub washes: Vec<Bounds<Pixels>>,
     pub carets: Vec<Bounds<Pixels>>,
@@ -45,6 +46,12 @@ pub(crate) fn marks(window: &Window, frame: Bounds<Pixels>) -> Marks {
             && marks.lands(bounds.top(), frame.top())
             && marks.lands(bounds.bottom(), frame.bottom())
             && marks.lands(bounds.right(), frame.left() + px(crate::controls::EDGE));
+        if own
+            && quad.border_color.a > 0.
+            && quad.border_widths == gpui::Edges::all(px(crate::controls::EDGE).scale(scale))
+        {
+            marks.focus_outlines += 1;
+        }
         if edge {
             marks.focus_edges += 1;
         }

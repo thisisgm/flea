@@ -102,9 +102,13 @@ impl Form {
         address.uri = address.uri.replacen("ftps://", "ftp://", 1);
         Ok(address)
     }
-    pub fn pick(&mut self, protocol: Protocol) {
+    pub fn pick(&mut self, protocol: Protocol) -> bool {
+        if self.protocol == protocol {
+            return false;
+        }
         self.protocol = protocol;
         self.port = protocol.port(self.tls).to_string();
+        true
     }
     pub fn toggle_tls(&mut self) {
         self.tls = !self.tls;
@@ -113,14 +117,14 @@ impl Form {
     pub fn uri(&self) -> Option<String> {
         if let Some(address) = &self.original
             && self.protocol.scheme(self.tls) == address.scheme
-                && self.host == address.host
-                && self.port == address.port.to_string()
-                && self.path == address.path.trim_start_matches('/')
-                && self.user == address.user
-                && self.domain == address.domain
-            {
-                return Some(address.uri.clone());
-            }
+            && self.host == address.host
+            && self.port == address.port.to_string()
+            && self.path == address.path.trim_start_matches('/')
+            && self.user == address.user
+            && self.domain == address.domain
+        {
+            return Some(address.uri.clone());
+        }
         if !networkaddress::valid_host(self.host.trim()) {
             return None;
         }

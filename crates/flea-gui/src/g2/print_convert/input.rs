@@ -34,6 +34,9 @@ impl OutputView {
     }
 
     pub(super) fn validate_edit(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.model.focus, Some(Focus::Name | Focus::Columns)) {
+            self.model.opening_focus = false;
+        }
         if let Some(Card::Combine(c)) = &mut self.model.card
             && let Some(columns) = c
                 .columns_text
@@ -79,13 +82,23 @@ impl OutputView {
             return;
         }
         cx.stop_propagation();
-        let key = event.keystroke.key.as_str();
+        let key = match event.keystroke.key.as_str() {
+            "return" | "kp_enter" => "enter",
+            key => key,
+        };
         if key == "escape" {
             self.model.cancel();
             self.flush(cx);
             return;
         }
         if self.model.busy {
+            if self.model.focus == Some(Focus::Cancel)
+                && !event.is_held
+                && matches!(key, "enter" | "space")
+            {
+                self.model.cancel();
+                self.flush(cx);
+            }
             return;
         }
         if key == "tab" {
@@ -117,54 +130,45 @@ impl OutputView {
             return;
         }
         self.body_scroll.request_reveal();
-        if matches!(key, "enter" | "space") && self.model.focus == Some(Focus::Printer) {
+        if self.model.focus == Some(Focus::Preview) {
+            self.preview_key(key);
+        } else if self.model.focus == Some(Focus::Formats) && matches!(key, "space" | "up" | "down")
+        {
+            if let Some(Card::Convert(c)) = &self.model.card {
+                let at = match key {
+                    "up" => c.cursor.saturating_sub(1),
+                    "down" => (c.cursor + 1).min(c.kind.formats().len() - 1),
+                    _ => c.cursor,
+                };
+                if at != c.cursor {
+                    self.model.choose_format(at, &self.catalog);
+                }
+            }
+        } else if matches!(key, "enter" | "space")
+            && matches!(
+                self.model.focus,
+                Some(Focus::Check | Focus::Duplex | Focus::Grayscale)
+            )
+        {
+            self.activate(Control::Check(self.model.focus.unwrap()), window, cx);
+        } else if matches!(key, "enter" | "space") && self.model.focus == Some(Focus::Printer) {
             self.activate(Control::Field(Focus::Printer), window, cx);
         } else if matches!(key, "enter" | "space") && self.model.focus == Some(Focus::Cancel) {
             self.model.close();
-        } else if matches!(key, "enter" | "space") && self.model.focus == Some(Focus::Submit) {
+        } else if self.model.focus == Some(Focus::Submit) && matches!(key, "enter" | "space")
+            || key == "enter"
+                && matches!(
+                    self.model.focus,
+                    Some(
+                        Focus::Formats
+                            | Focus::Name
+                            | Focus::Copies
+                            | Focus::Pages
+                            | Focus::Columns
+                    )
+                )
+        {
             self.model.submit(&self.catalog);
-        } else if key == "enter" {
-            if self.model.focus == Some(Focus::Cancel) {
-                self.model.close();
-            } else if matches!(
-                self.model.focus,
-                Some(Focus::Check | Focus::Duplex | Focus::Grayscale)
-            ) {
-                self.activate(Control::Check(self.model.focus.unwrap()), window, cx);
-            } else {
-                self.model.submit(&self.catalog);
-            }
-        } else if key == "space"
-            && matches!(
-                self.model.focus,
-                Some(Focus::Formats | Focus::Check | Focus::Duplex | Focus::Grayscale)
-            )
-        {
-            let was_formats = self.model.focus == Some(Focus::Formats);
-            let focus = if was_formats {
-                Focus::Check
-            } else {
-                self.model.focus.unwrap()
-            };
-            self.activate(Control::Check(focus), window, cx);
-            if was_formats {
-                self.model.focus = Some(Focus::Formats);
-            }
-        } else if self.model.focus == Some(Focus::Preview) {
-            self.preview_key(key);
-        } else if matches!(self.model.card, Some(Card::Convert(_)))
-            && self.model.focus != Some(Focus::Pages)
-            && matches!(key, "up" | "down")
-        {
-            if let Some(Card::Convert(c)) = &self.model.card {
-                let at = c.cursor;
-                let at = if key == "up" {
-                    at.saturating_sub(1)
-                } else {
-                    (at + 1).min(c.kind.formats().len() - 1)
-                };
-                self.model.choose_format(at, &self.catalog);
-            }
         } else if matches!(key, "left" | "right" | "up" | "down") {
             self.choice_key(key);
         } else if key == "space" {
@@ -181,7 +185,7 @@ impl OutputView {
         let Some(Card::Combine(c)) = &self.model.card else {
             return;
         };
-        let columns = if c.grid() {
+        let columns = if c.grid() && self.preview.borrow().thumbnails {
             c.settings.columns.max(1) as isize
         } else {
             1
@@ -194,9 +198,13 @@ impl OutputView {
             _ => return,
         };
         if matches!(key, "[" | "]") {
-            let at = c.focused.unwrap_or(0);
-            self.model
-                .move_image(at, at.saturating_add_signed(delta), &self.catalog);
+            if let Some(at) = c.focused
+                && let Some(to) = at.checked_add_signed(delta)
+                && self.preview.borrow().can_reorder(at, to)
+            {
+                self.model.move_image(at, to, &self.catalog);
+                self.preview.borrow_mut().marked = None;
+            }
         } else {
             self.model.focus_image(delta);
         }

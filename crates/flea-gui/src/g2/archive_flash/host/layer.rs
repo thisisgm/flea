@@ -44,6 +44,14 @@ impl Shell {
         true
     }
 
+    pub(crate) fn archive_key_events(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        root.on_key_up(cx.listener(|shell, event: &gpui::KeyUpEvent, _, cx| {
+            if event.keystroke.key == "space" && shell.operations.archive.card_open() {
+                shell.release_archive_eyes(cx);
+            }
+        }))
+    }
+
     fn release_archive_eyes(&mut self, cx: &mut Context<Self>) {
         let archive = &mut self.operations.archive;
         let held = archive.compress.as_mut().filter(|card| card.eye_held());
@@ -97,12 +105,24 @@ impl Shell {
                 Some(card) => card.card(&catalog),
                 None => archive.extract.card(&catalog),
             };
+            let active = window.is_window_active();
             for block in &mut card.body {
-                if let super::super::cards::Block::Field(field) = block
-                    && field.focused
-                {
-                    field.input = Some(cx.entity());
+                use super::super::cards::Block;
+                match block {
+                    Block::Field(field) => {
+                        if field.focused {
+                            field.input = Some(cx.entity());
+                        }
+                        field.focused &= active;
+                        field.eye_focused &= active;
+                    }
+                    Block::Chips(chips) => chips.focused &= active,
+                    Block::CheckLine(check) => check.focused &= active,
+                    _ => {}
                 }
+            }
+            for button in &mut card.buttons {
+                button.focused &= active;
             }
             let eyes = [archive.eye.clone(), archive.confirm_eye.clone()];
             let press = cx.listener(|shell: &mut Shell, hit: &Hit, window, cx| {
@@ -123,6 +143,7 @@ impl Shell {
                 radius,
                 &eyes,
                 Some(Rc::new(press)),
+                crate::list::hover_wash::HoverWash::on(cx),
             );
             let ground = cx.listener(|shell: &mut Shell, _: &MouseDownEvent, window, cx| {
                 let archive = &mut shell.operations.archive;
@@ -271,11 +292,7 @@ impl Shell {
         let slot = self.geometry(window).panes[self.operations.archive.flash_side];
         let archive = &mut self.operations.archive;
         let now = cx.background_executor().now();
-        let reduced = cx.reduce_motion();
         let press = *archive.flash.press_anim(now);
-        if !reduced && press.at(now) != press.to {
-            window.request_animation_frame();
-        }
         let drawn = StandIn.present_flash(FlashFrame {
             view: &view,
             i18n: &catalog,
@@ -285,8 +302,6 @@ impl Shell {
             radius,
             taps: &taps,
             press: &press,
-            now,
-            reduced,
             window,
             cx,
         });

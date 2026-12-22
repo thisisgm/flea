@@ -215,7 +215,7 @@ impl Shell {
         use flea::ui_logic_rail_places::rail::Kind;
         let join = self.rail.as_ref()?;
         let rail = &join.host.read(cx).rail;
-        if !rail.shown() || !rail.drawn(cx.background_executor().now()) {
+        if !rail.shown() || !rail.drawn() {
             return None;
         }
         let producer = join.places.read(cx);

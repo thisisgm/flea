@@ -41,7 +41,13 @@ fn delete_state(button: trash::Button, focus: trash::Button, disabled: bool) -> 
     )
 }
 
-pub(super) fn draw(dialog: &Dialog, emptying: bool, scene: &Scene, window: (f32, f32)) -> Div {
+pub(super) fn draw(
+    dialog: &Dialog,
+    active: bool,
+    emptying: bool,
+    scene: &Scene,
+    window: (f32, f32),
+) -> Div {
     let (palette, catalog) = (scene.palette, scene.catalog);
     let Dialog::Delete {
         review,
@@ -79,7 +85,10 @@ pub(super) fn draw(dialog: &Dialog, emptying: bool, scene: &Scene, window: (f32,
                 scene,
                 Press::Delete(*b),
                 catalog.tr(b.label_key(review.all)),
-                delete_state(*b, *focus, disabled),
+                ButtonState {
+                    focused: active && *b == *focus,
+                    ..delete_state(*b, *focus, disabled)
+                },
             )
         })
         .collect();
@@ -107,7 +116,12 @@ fn permanent_delete_keeps_cancel_secondary_and_focused_by_default() {
     disabled.pressed = true;
     let paint = crate::controls::button_paint(colors, disabled);
     assert_eq!(paint.ground, colors.fg.opacity(0.04));
-    assert!(paint.edge.is_none());
+    assert!(paint.frame(8.).is_none());
     let live = crate::controls::button_paint(colors, delete_state(Delete, Delete, false));
-    assert_eq!(live.edge, Some(colors.urgent_label));
+    assert_eq!(live.ground, colors.urgent);
+    assert_eq!(live.frame(8.), None);
+    assert_eq!(
+        crate::controls::button_paint(colors, cancel).frame(8.),
+        None
+    );
 }

@@ -67,8 +67,9 @@ pub(super) fn open_on(
             )
         })
     });
-    let rows = builtin::manifests()
+    let mut rows: Vec<_> = builtin::manifests()
         .into_iter()
+        .filter(|(manifest, _)| !extra.iter().any(|plugin| plugin.manifest.id == manifest.id))
         .map(|(manifest, enabled)| Plugin {
             manifest,
             enabled,
@@ -79,8 +80,8 @@ pub(super) fn open_on(
             settings: vec![],
             shelf: None,
         })
-        .chain(extra)
         .collect();
+    rows.extend(extra);
     plugins.update(cx, |view, cx| {
         view.receive(
             &listing_line(&Listing {
@@ -355,6 +356,7 @@ fn b02_a_click_on_the_remove_plugin_cancel_closes_the_card_and_sends_nothing(
 fn b02_a_click_on_remove_plugin_sends_what_enter_sends_once(cx: &mut TestAppContext) {
     let enter = {
         let (_, cx, wire) = remove_card(cx);
+        cx.simulate_keystrokes("tab");
         entered(cx, &wire)
     };
     let (plugins, cx, wire) = remove_card(cx);
@@ -380,3 +382,9 @@ fn b02_a_click_on_remove_plugin_sends_what_enter_sends_once(cx: &mut TestAppCont
     });
     assert!(busy, "the card waits on its answer, as after Enter");
 }
+
+#[path = "plugin_remove_focus_tests.rs"]
+mod remove_focus;
+
+#[path = "plugin_form_focus_tests.rs"]
+mod form_focus;

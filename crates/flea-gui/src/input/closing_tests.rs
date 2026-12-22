@@ -15,8 +15,9 @@ fn mounted(cx: &mut TestAppContext) -> (Entity<Shell>, &mut gpui::VisualTestCont
 }
 
 #[gpui::test]
-fn closing_bar_fade_requests_a_frame_at_the_hold_deadline(cx: &mut TestAppContext) {
+fn closing_bar_hides_at_the_hold_deadline_without_an_animation_frame(cx: &mut TestAppContext) {
     let (shell, cx) = mounted(cx);
+    cx.update(|_, cx| cx.set_reduce_motion(false));
     let frame = shell.read_with(cx, |shell, _| {
         shell.panes[0].as_ref().unwrap().input.frame.unwrap()
     });
@@ -41,24 +42,17 @@ fn closing_bar_fade_requests_a_frame_at_the_hold_deadline(cx: &mut TestAppContex
     let rest = Duration::from_millis(1000) - glide;
     cx.executor().advance_clock(rest);
     cx.run_until_parked();
-    let (elapsed, opacity, animating) = cx.update(|_, cx| {
-        shell.read_with(cx, |shell, cx| {
-            let input = &shell.panes[0].as_ref().unwrap().input;
-            let now = cx.background_executor().now();
-            (
-                now.saturating_duration_since(input.moved_at.unwrap())
-                    .as_millis(),
-                input.opacity(now, false),
-                input.animating(now, false),
-            )
-        })
+    shell.read_with(cx, |shell, cx| {
+        let input = &shell.panes[0].as_ref().unwrap().input;
+        let now = cx.background_executor().now();
+        assert_eq!(input.opacity(now, false), 0.);
+        assert!(!input.animating(now, false));
+        assert!(
+            input.moved_at.is_none(),
+            "the deadline callback clears the hold"
+        );
     });
-    let pending = cx.update(|window, cx| window.simulate_next_frame(cx));
-    eprintln!("CLOSING hold deadline elapsed={elapsed} opacity={opacity} animating={animating} requested_callbacks={pending}");
-    assert!(
-        pending > 0,
-        "the hold wake must schedule the 300ms fade without a forced refresh"
-    );
+    assert_eq!(cx.update(|window, cx| window.simulate_next_frame(cx)), 0);
 }
 
 #[gpui::test]

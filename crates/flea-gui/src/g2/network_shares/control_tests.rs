@@ -14,9 +14,8 @@ fn control(
     let node = card.update(cx, |view, cx| {
         let at = view
             .model
-            .ring()
-            .iter()
-            .position(|stop| *stop == focus)
+            .accessible_stops()
+            .position(|stop| stop == focus)
             .unwrap();
         let controls = view.accessible_controls(cx);
         let element = &controls[at];
@@ -32,11 +31,13 @@ fn control(
 }
 
 #[gpui::test]
-fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppContext) {
+fn protocol_track_has_one_tab_stop_and_arrows_move_the_visible_thumb(cx: &mut TestAppContext) {
     let (_root, catalog) = input_tests::catalog();
     let (card, cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(850.), px(770.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.update(|window, cx| {
         card.update(cx, |v, cx| {
             v.open(window, cx);
@@ -52,11 +53,21 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
             .unwrap()
             .1;
         let host = drawn.boxes.iter().find(|b| b.rect == rect).unwrap();
-        assert_eq!(host.border, view.palette.controls.bezel);
-        assert_eq!(host.edge, Some(view.palette.controls.focus));
-        assert_eq!(host.border_width, 1.);
+        assert_eq!(host.border, view.palette.controls.focus);
+        assert_eq!(host.edge, None);
+        assert!(!host.square_leading);
+        assert_eq!(host.border_width, 2.);
     });
-    for (key, index) in [("shift-tab shift-tab", 4), ("shift-tab", 3), ("tab", 4)] {
+    let mut previous_x = 0.;
+    for (key, index, mirrored) in [
+        ("shift-tab shift-tab", 0, false),
+        ("left", 4, false),
+        ("left", 3, false),
+        ("right", 4, false),
+        ("right", 3, true),
+        ("left", 4, true),
+    ] {
+        cx.update(|window, _| window.set_layout_mirrored(mirrored));
         cx.simulate_keystrokes(key);
         cx.update(|window, cx| {
             let label = card.read(cx).words.protocols[index].clone();
@@ -68,13 +79,17 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
                 &label,
                 Role::Button,
             );
-            assert_eq!(node.is_selected(), Some(false));
+            assert_eq!(node.is_selected(), Some(true));
             let v = card.read(cx);
-            assert_eq!(v.model.form.protocol, Protocol::Smb);
+            assert_eq!(v.model.form.protocol as usize, index);
             assert_eq!(v.model.focus, Focus::Protocol(index));
             let d = v.drawn.borrow();
             let colors = v.palette.controls;
-            let well = d.boxes.iter().find(|b| b.fill == colors.well).unwrap();
+            let well = d
+                .boxes
+                .iter()
+                .find(|b| b.fill == colors.segments.well)
+                .unwrap();
             assert!(!well.square_leading && well.edge.is_none());
             let hit = |focus| d.hits.iter().find(|(f, _)| *f == focus).unwrap().1;
             let field = hit(Focus::Label);
@@ -83,7 +98,7 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
             for at in 0..5 {
                 let segment = hit(Focus::Protocol(at));
                 assert!((segment.w - first.w).abs() <= 1.);
-                assert_eq!(segment.h, 36.);
+                assert_eq!(segment.h, 28.);
             }
             let last = hit(Focus::Protocol(4));
             assert!((last.x + last.w + 3. - field.x - field.w).abs() < 0.001);
@@ -91,32 +106,36 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
             let connect = hit(Focus::Connect);
             assert!((connect.x + connect.w - field.x - field.w).abs() < 0.001);
             assert_eq!(card.h - connect.y - connect.h, 17.);
-            let mut edges = d.boxes.iter().filter(|b| b.edge.is_some());
-            let edge = edges.next().expect("the focused option has a leading edge");
-            assert!(edges.next().is_none(), "only one protocol focus indicator");
-            let (hit, option) = d
-                .hits
-                .iter()
-                .find(|(f, _)| *f == Focus::Protocol(index))
-                .unwrap();
-            assert_eq!(*hit, v.model.focus);
-            assert_eq!(edge.rect.x, option.x);
-            assert_eq!(
-                edge.edge,
-                Some(crate::palette::control_ink(colors.well, colors.focus))
-            );
-            assert!(!d.boxes.iter().any(|b| b.fill == colors.pill_ink
-                && b.rect.h == crate::controls::EDGE
-                && b.edge.is_none()));
-            let (_, smb) = d
-                .hits
-                .iter()
-                .find(|(f, _)| *f == Focus::Protocol(0))
-                .unwrap();
-            assert!(d
+            let mut washes = d.boxes.iter().filter(|paint| paint.edge.is_some());
+            let wash = washes.next().expect("focused protocol row");
+            assert!(washes.next().is_none());
+            assert_eq!(wash.edge, Some(colors.focus));
+            assert_eq!(wash.border_width, 0.);
+            assert!(wash.square_leading);
+            assert!(wash.rect.x < well.rect.x);
+            assert!(wash.rect.x + wash.rect.w > well.rect.x + well.rect.w);
+            let clip = wash
+                .clip
+                .expect("protocol wash is clipped to the card body band");
+            let visible = super::geometry::intersect(wash.rect, clip);
+            assert_eq!(visible, wash.rect);
+            let edge = super::drawing::Rect { w: 2., ..wash.rect };
+            assert_eq!(super::geometry::intersect(edge, clip), edge);
+            let selected = hit(Focus::Protocol(index));
+            let thumb = d
                 .boxes
                 .iter()
-                .any(|b| b.rect.x == smb.x && b.fill == colors.pill));
+                .find(|b| b.fill == colors.segments.thumb)
+                .unwrap();
+            assert_eq!(thumb.rect.x, selected.x);
+            let mirrored_x = f32::from(window.viewport_size().width)
+                - d.origin.0
+                - thumb.rect.x
+                - thumb.rect.w / 2.;
+            if mirrored {
+                assert_eq!(mirrored_x > previous_x, key == "right");
+            }
+            previous_x = mirrored_x;
         });
     }
     cx.simulate_keystrokes("space tab");
@@ -133,6 +152,8 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
     let (card, cx) =
         cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
     cx.simulate_resize(size(px(850.), px(770.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.update(|window, cx| {
         card.update(cx, |v, cx| {
             v.open(window, cx);
@@ -176,15 +197,26 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
         assert_eq!(mark.edge, None);
         assert_eq!(mark.border, colors.off);
         assert_eq!(mark.border_width, if checked { 0. } else { 2. });
-        assert_eq!(mark.radius, crate::controls::radius(v.palette.radius, 3.));
+        assert_eq!(
+            mark.radius,
+            crate::controls::control_radius(v.palette.radius, crate::controls::Radius::Small)
+        );
         let row = d.boxes.iter().find(|b| b.rect == row).unwrap();
         assert_eq!(row.edge, (focused == Focus::Tls).then_some(colors.focus));
         if focused == Focus::Connect {
             let rect = hit(focused);
             let plate = d.boxes.iter().find(|b| b.rect == rect).unwrap();
             assert_eq!(plate.edge, None);
-            assert_eq!(plate.border, colors.on_accent);
-            assert_eq!(plate.border_width, crate::controls::EDGE);
+            assert_eq!(plate.fill, colors.focus);
+            assert_eq!(plate.border_width, 0.);
+            assert!(!d.boxes.iter().any(|ring| {
+                ring.rect.x == rect.x - 4.
+                    && ring.rect.y == rect.y - 4.
+                    && ring.rect.w == rect.w + 8.
+                    && ring.rect.h == rect.h + 8.
+                    && ring.border == colors.focus
+                    && ring.border_width == crate::controls::EDGE
+            }));
             let label = d.text.iter().find(|text| text.source == label).unwrap();
             let clip = label.clip.unwrap();
             let left = clip.x - rect.x;
@@ -204,9 +236,19 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
         for control in [Focus::Discover, Focus::Cancel, Focus::Host] {
             let rect = hit(control);
             let plate = d.boxes.iter().find(|b| b.rect == rect).unwrap();
-            assert!(plate.square_leading);
-            assert_eq!(plate.border_width, 1.);
-            assert_eq!(plate.border, colors.bezel);
+            assert!(!plate.square_leading);
+            let active = control == focused;
+            if active && control != Focus::Host {
+                assert_eq!(plate.border_width, 0.);
+                assert_eq!(plate.edge, None);
+                assert_eq!(plate.fill, colors.secondary_focus[0]);
+            } else {
+                assert_eq!(plate.border_width, if active { 2. } else { 1. });
+                assert_eq!(
+                    plate.border,
+                    if active { colors.focus } else { colors.bezel }
+                );
+            }
         }
     };
     cx.update(|window, cx| check(window, cx, Focus::Tls, false));
@@ -238,6 +280,8 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
         assert!((2. * label.rect.x + width - rect.w).abs() < 0.01);
     });
     cx.simulate_resize(size(px(515.), px(770.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.update(|window, cx| {
         card.update(cx, |view, cx| {
             view.words.connect = long_caption.into();
@@ -298,22 +342,25 @@ fn latte_hover_paints_the_resolved_protocol_fill_and_ink(cx: &mut TestAppContext
             .iter()
             .find(|t| t.source.as_ref() == view.words.protocols[4])
             .unwrap();
-        assert_eq!(plate.fill, view.palette.controls.hover_fill);
-        assert_eq!(label.ink, view.palette.controls.hover_ink);
+        assert_eq!(plate.fill, view.palette.controls.segments.hover);
+        assert_eq!(label.ink, view.palette.controls.segments.hover_ink);
         assert!(ratio(color(label.ink), color(plate.fill)) >= 4.5);
     });
 }
 
 #[gpui::test]
-fn protocol_focus_edge_paints_at_fifteen_pixel_rounding(cx: &mut TestAppContext) {
+fn protocol_focus_wash_keeps_square_leading_corners_at_fifteen_pixel_rounding(
+    cx: &mut TestAppContext,
+) {
     let (_root, catalog) = input_tests::catalog();
     let (card, cx) = cx.add_window_view(|_, cx| {
-        cx.set_reduce_motion(true);
         let mut palette = input_tests::palette();
         palette.radius = 15.;
         NetworkView::new(catalog, palette, cx)
     });
     cx.simulate_resize(size(px(850.), px(770.)));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.update(|window, cx| {
         card.update(cx, |view, cx| {
             view.open(window, cx);
@@ -324,77 +371,26 @@ fn protocol_focus_edge_paints_at_fifteen_pixel_rounding(cx: &mut TestAppContext)
         window.draw(cx).clear(cx);
         let view = card.read(cx);
         let drawn = view.drawn.borrow();
-        assert_eq!(view.scale, 1.);
-        let plate = drawn.boxes.iter().find(|b| b.edge.is_some()).unwrap();
-        assert_eq!(plate.rect.h, 30.);
-        assert_eq!(plate.radius, 12.);
+        let wash = drawn.boxes.iter().find(|b| b.edge.is_some()).unwrap();
+        assert!(wash.square_leading);
+        assert_eq!(wash.border_width, 0.);
+        assert_eq!(wash.edge, Some(view.palette.controls.focus));
         let scale = window.scale_factor();
-        let left = f32::from(window.pixel_snap(px(drawn.origin.0 + plate.rect.x))) * scale;
-        let top = (drawn.origin.1 + plate.rect.y) * scale;
-        let bottom = top + plate.rect.h * scale;
+        let trailing = px(wash.radius).scale(scale);
+        let leading = px(0.).scale(scale);
         assert!(window.painted_quads().iter().any(|quad| {
-            quad.background.as_solid() == plate.edge
-                && quad.bounds.left().0 == left
-                && quad.bounds.size.width.0 == crate::controls::EDGE * scale
-                && quad.bounds.size.height.0 >= 10. * scale
-                && quad.bounds.top().0 > top
-                && quad.bounds.bottom().0 < bottom
+            quad.background.as_solid() == Some(wash.fill)
+                && quad.border_widths == gpui::Edges::all(leading)
+                && quad.corner_radii
+                    == gpui::Corners {
+                        top_left: leading,
+                        bottom_left: leading,
+                        top_right: trailing,
+                        bottom_right: trailing,
+                    }
         }));
     });
 }
 
-#[gpui::test]
-fn compact_protocols_and_fields_keep_whole_pixel_insets(cx: &mut TestAppContext) {
-    use crate::list::Typeface;
-
-    let (_root, catalog) = input_tests::catalog();
-    let (card, cx) =
-        cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
-    cx.simulate_resize(size(px(1280.), px(800.)));
-    cx.update(|window, cx| {
-        cx.set_global(Typeface::omarchy_default().at_base(12));
-        cx.set_reduce_motion(true);
-        card.update(cx, |view, cx| view.open(window, cx));
-        window.refresh();
-        window.draw(cx).clear(cx);
-        let view = card.read(cx);
-        let drawn = view.drawn.borrow();
-        let well = drawn
-            .boxes
-            .iter()
-            .find(|paint| paint.fill == view.palette.controls.well)
-            .unwrap()
-            .rect;
-        assert_eq!((well.w, well.h), (398., 32.));
-        let options: Vec<_> = drawn
-            .boxes
-            .iter()
-            .filter(|paint| paint.rect.y == well.y + 3.)
-            .collect();
-        assert_eq!(options.len(), 5);
-        assert_eq!(options[0].rect.x, well.x + 3.);
-        let last = options.last().unwrap().rect;
-        assert_eq!(last.x + last.w + 3., well.x + well.w);
-        for option in &options {
-            assert_eq!(option.rect.y + option.rect.h + 3., well.y + well.h);
-        }
-        for focus in [
-            Focus::Label,
-            Focus::Host,
-            Focus::Port,
-            Focus::Path,
-            Focus::Domain,
-            Focus::User,
-            Focus::Password,
-        ] {
-            let (_, field) = drawn.hits.iter().find(|(hit, _)| *hit == focus).unwrap();
-            assert_eq!(field.h, 26., "{focus:?}");
-        }
-        let (_, button) = drawn
-            .hits
-            .iter()
-            .find(|(hit, _)| *hit == Focus::Connect)
-            .unwrap();
-        assert_eq!(drawn.card.unwrap().h - button.y - button.h, well.x);
-    });
-}
+#[path = "compact_control_tests.rs"]
+mod compact;

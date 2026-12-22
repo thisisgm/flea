@@ -320,6 +320,8 @@
   "device.ejecting": "%1 väljutamine. Ära seda veel eemalda.",
   "device.no_folder": "%1 haagiti, kuid Flea ei leidnud selle kausta.",
   "device.eject_unfinished": "%1 väljutamine ei lõppenud ja see on endiselt haagitud.",
+  "device.state.mounted": "Haagitud",
+  "device.state.unmounted": "Haakimata",
   "device.mount_failed": "%1 haakimine ebaõnnestus.",
   "device.damaged": "%1 haakimine ebaõnnestus: failisüsteem on kahjustatud või pole toetatud.",
   "device.unmount_failed": "%1 lahtihaakimine ebaõnnestus.",
@@ -1419,6 +1421,7 @@
   "card.esc": "esc",
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "Kustuta",
+  "card.show_password": "Näita parooli",
   "card.close": "Sulge",
   "delete.title": {
     "one": "Kas kustutada %1 üksus jäädavalt?",

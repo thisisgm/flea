@@ -298,7 +298,8 @@ fn trash_glassy_lifts_row_header_and_toolbar_inks() {
             assert_ne!(label, header(ink.metadata));
             assert_ne!(lifted.foreground, ink.foreground);
             assert_ne!(lifted.muted_frame, ink.muted_frame);
-            (lifted.foreground, label, lifted.muted_frame)
+            let disabled = producers::text_ink(ink.controls.disabled_ink, window, cx);
+            (lifted.foreground, label, disabled)
         })
         .unwrap();
 

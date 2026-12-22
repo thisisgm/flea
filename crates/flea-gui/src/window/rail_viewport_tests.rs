@@ -252,9 +252,8 @@ fn u08_overlay_reveal_does_not_reflow_and_withdrawn_rail_stops_work(cx: &mut Tes
     assert_eq!(ipc(&shell, "railCount", &[], cx).stdout.trim(), "0");
     cx.simulate_mouse_move(point(px(5.), px(100.)), None, Modifiers::none());
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
-        crate::rail::DWELL_MS + crate::rail::OPEN_MS,
-    ));
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::rail::DWELL_MS));
     frame(cx);
     let state = jsondoc::parse(&ipc(&shell, "railState", &[], cx).stdout).unwrap();
     assert_eq!(
@@ -274,9 +273,8 @@ fn u08_overlay_reveal_does_not_reflow_and_withdrawn_rail_stops_work(cx: &mut Tes
     let reads = producer.read_with(cx, |producer, _| producer.directory_reads);
     cx.simulate_mouse_move(point(px(500.), px(100.)), None, Modifiers::none());
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(
-        crate::rail::SETTLE_MS + crate::rail::CLOSE_MS,
-    ));
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::rail::SETTLE_MS));
     frame(cx);
     assert_eq!(ipc(&shell, "railCount", &[], cx).stdout.trim(), "0");
     producer.read_with(cx, |producer, _| {

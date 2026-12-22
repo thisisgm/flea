@@ -42,7 +42,6 @@ fn empty_omi_keeps_looping_between_caption_beats_without_rendering_the_panes(
         edit(cx, handle, |shell, _, cx| {
             [0, 1].map(|side| {
                 let hero = shell.surfaces[side].hero.as_ref().unwrap().read(cx);
-                assert!(!hero.rotation().caption_animating());
                 hero.counters.renders.get()
             })
         })

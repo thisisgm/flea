@@ -31,7 +31,7 @@ impl SettingsView {
                 self.panel.facts.corner,
                 &self.typeface,
                 s,
-                self.focus.is_focused(window),
+                self.focus.is_focused(window) && window.is_window_active(),
                 clear,
             );
             rail = rail.child(
@@ -55,7 +55,7 @@ impl SettingsView {
             .collect();
         // Keep hit targets stable and show the full section name in the title of short cards.
         let field = if editor_open {
-            s.of(g::FIELD_H) + s.of(g::GAP)
+            s.search_height() + s.of(g::GAP)
         } else {
             0.
         };
@@ -72,12 +72,16 @@ impl SettingsView {
                 .zip(titles)
                 .map(|(section, (title, extra))| {
                     let current = !searching && section.id == active_section;
-                    let keys = current && self.panel.side == Side::Rail && !editor_open;
+                    let keys = current
+                        && self.panel.side == Side::Rail
+                        && !editor_open
+                        && self.focus.is_focused(window)
+                        && window.is_window_active();
                     let id = section.id;
                     let wrap = expand && extra > 0.;
                     let row = self
                         .probe
-                        .attach(div(), format!("rail:{id}"))
+                        .attach(div().flex_none(), format!("rail:{id}"))
                         .id(SharedString::from(format!("settings-rail-{id}")))
                         .role(gpui::Role::Button)
                         .aria_label(title.clone())
@@ -90,14 +94,8 @@ impl SettingsView {
                         .gap(px(s.of(g::GAP)))
                         .mx(px(inset))
                         .px(px(s.of(PAD_X)))
-                        .when(current, |row| {
-                            let edge = if keys {
-                                ink.controls.focus
-                            } else {
-                                ink.controls.rail_quiet
-                            };
-                            row.bg(ink.controls.rail_wash).child(controls::edge(edge))
-                        });
+                        .when(current, |row| row.bg(ink.controls.rail_wash))
+                        .when(keys, |row| row.child(controls::edge(ink.controls.focus)));
                     controls::hover_row(
                         row,
                         ink.controls,

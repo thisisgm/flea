@@ -31,9 +31,7 @@ impl Render for Menu {
 // A menu opens on Reveal.qml's fade from clear (EY-555), so its frames are judged once the fade rests.
 fn settle_open_fade(vcx: &mut VisualTestContext) {
     painted(vcx);
-    vcx.executor().advance_clock(Duration::from_millis(
-        flea::ui_logic_status_feedback::OPEN_MS,
-    ));
+    vcx.executor().advance_clock(Duration::from_millis(180));
 }
 
 pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
@@ -69,8 +67,12 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         shell.chrome.view = Some(view.clone());
         view
     });
-    vcx.update(|window, cx| view.update(cx, |view, cx| window.focus(&view.focus[0], cx)));
-    // The focus ring is a control frame that follows the text size, so it keeps the half corner at every size.
+    vcx.update(|window, cx| {
+        window.activate_window();
+        view.update(cx, |view, cx| window.focus(&view.focus[0], cx));
+    });
+    vcx.run_until_parked();
+    // The tonal plate follows the text size and shared control corner.
     let ring =
         vcx.update(|window, cx| path::chrome::Sizes::at(&Typeface::for_window(window, cx)).ring);
     frames("chrome-focus-ring", &shell, vcx, corner, &[ring]);

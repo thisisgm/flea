@@ -37,10 +37,20 @@ fn uish_misc_network_backtab_moves_inside_the_modal_card(cx: &mut TestAppContext
     let (card, cx) = opened(cx);
     let first = cx.update(|_, cx| card.read(cx).model.focus);
     let focused = cx.update(|window, cx| window.focused(cx));
-    cx.simulate_keystrokes("tab");
+    let wayland_tab = |shift| {
+        let mut keystroke = gpui::Keystroke::parse("tab").unwrap();
+        keystroke.key_char = None;
+        keystroke.modifiers.shift = shift;
+        gpui::KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        }
+    };
+    cx.simulate_event(wayland_tab(false));
     frame(cx);
     assert_ne!(cx.update(|_, cx| card.read(cx).model.focus), first);
-    cx.simulate_keystrokes("backtab");
+    cx.simulate_event(wayland_tab(true));
     frame(cx);
     cx.update(|window, cx| {
         let view = card.read(cx);
@@ -300,7 +310,7 @@ fn fix_nettype_error_line_grows_the_card_and_keeps_chips_under_the_title(cx: &mu
             for (_, rect) in chips {
                 assert_eq!(
                     (rect.y, rect.h),
-                    (61., 36.),
+                    (61., 28.),
                     "a whole chip row sits below the title divider at y 48"
                 );
             }

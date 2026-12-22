@@ -344,6 +344,8 @@
   "device.ejecting": "%1 á dhíchur. Ná díphlugáil fós é.",
   "device.no_folder": "Feistíodh %1, ach níorbh fhéidir le Flea a fhillteán a aimsiú.",
   "device.eject_unfinished": "Níor chríochnaigh díchur %1 agus tá sé feistithe fós.",
+  "device.state.mounted": "Feistithe",
+  "device.state.unmounted": "Dífheistithe",
   "device.mount_failed": "Níorbh fhéidir %1 a fheistiú.",
   "device.damaged": "Níorbh fhéidir %1 a fheistiú: tá a chóras comhad damáistithe nó ní thacaítear leis.",
   "device.unmount_failed": "Níorbh fhéidir %1 a dhífheistiú.",
@@ -1539,6 +1541,7 @@
   "card.esc": "esc",
   "card.cancel": "omarchy:shell.common.cancel",
   "card.delete": "Scrios",
+  "card.show_password": "Taispeáin pasfhocal",
   "card.close": "Dún",
   "delete.title": {
     "one": "Scrios %1 mhír go buan?",

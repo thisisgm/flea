@@ -11,14 +11,13 @@ pub const ABOVE_BUTTONS: f32 = 10.;
 pub const TITLE: f32 = 16.;
 pub const CAPTION: f32 = 12.;
 pub const BUTTON_HEIGHT: f32 = 30.;
-pub const BUTTON_PAD: f32 = 9.;
+const FIELD_PAD: f32 = 9.;
 pub const ROW_GAP: f32 = 9.;
 /// Open With's application row, its eyebrows and the gaps the board sets over each eyebrow.
 pub const APP_ROW: f32 = 37.;
 pub const EYEBROW: f32 = 22.;
 pub const FIRST_EYEBROW_AIR: f32 = 11.;
 pub const LATER_EYEBROW_AIR: f32 = 5.;
-pub const ROW_INSET: f32 = 14.;
 pub const MARK: f32 = 18.;
 pub const CHECK: f32 = 18.;
 /// Permissions' subject, grid and owner lines, its grid head and label column.

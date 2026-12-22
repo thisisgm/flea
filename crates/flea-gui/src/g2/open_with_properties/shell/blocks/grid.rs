@@ -44,6 +44,7 @@ impl Draw<'_> {
                                     || name.clone(),
                                     |label| format!("{name} {label}"),
                                 ),
+                                false,
                             ),
                         ),
                     ),

@@ -8,10 +8,16 @@ fn cursor_paint(
     handle: WindowHandle<crate::state::Shell>,
     view: View,
     focused: bool,
+    covered: bool,
 ) {
     host::frame(cx, handle);
     host::change(cx, handle, |shell, window, cx| {
-        assert_eq!(shell.list_states(0, window, cx).focused, focused);
+        let rows = shell.list_states(0, window, cx);
+        assert_eq!(rows.focused, focused);
+        assert_eq!(
+            rows.cursor_edge == crate::controls::CursorEdge::Covered,
+            covered
+        );
         let host = shell.panes[0].as_ref().unwrap();
         let (bounds, foreground, colors) = match view {
             View::Grid => {
@@ -57,7 +63,7 @@ fn cursor_paint(
         if view == View::Grid && !focused {
             assert!(
                 plates.all(|ink| ink.a == 0.),
-                "inactive cursor should have only its quiet edge"
+                "inactive cursor keeps its transparent ground"
             );
         } else {
             let fill = if view == View::Grid {
@@ -79,13 +85,15 @@ fn cursor_paint(
                 bounds.size.height,
             ),
         );
-        assert!(
+        assert_eq!(
             quads.iter().any(|quad| {
                 matches(quad, edge_bounds)
-                    && quad.background.as_solid() == Some(edge)
+                    && [edge, colors.focus]
+                        .contains(&quad.background.as_solid().unwrap_or_default())
                     && quad.border_widths.top.0 == 0.
             }),
-            "{view:?} cursor edge focused={focused}"
+            !covered,
+            "{view:?} cursor edge focused={focused}, covered={covered}"
         );
     });
 }
@@ -108,7 +116,7 @@ fn focus_handoffs(view: View) {
         window.activate_window();
     });
     cx.run_until_parked();
-    cursor_paint(&mut cx, handle, view, true);
+    cursor_paint(&mut cx, handle, view, true, false);
     for stroke in ["m", ",", "tab"] {
         {
             let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
@@ -130,13 +138,13 @@ fn focus_handoffs(view: View) {
             }
             _ => unreachable!(),
         });
-        cursor_paint(&mut cx, handle, view, false);
+        cursor_paint(&mut cx, handle, view, false, stroke == ",");
         {
             let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
             vcx.simulate_keystrokes("escape");
             vcx.run_until_parked();
         }
-        cursor_paint(&mut cx, handle, view, true);
+        cursor_paint(&mut cx, handle, view, true, false);
     }
 }
 
@@ -162,7 +170,7 @@ fn columns_paints_the_active_cursor_while_navigation_holds_its_rows() {
         window.activate_window();
     });
     cx.run_until_parked();
-    cursor_paint(&mut cx, handle, View::Columns, true);
+    cursor_paint(&mut cx, handle, View::Columns, true, false);
     host::change(&mut cx, handle, |shell, window, cx| {
         assert!(shell
             .step(
@@ -175,5 +183,5 @@ fn columns_paints_the_active_cursor_while_navigation_holds_its_rows() {
         assert!(shell.pane(0).unwrap().swap.holding);
     });
     cx.run_until_parked();
-    cursor_paint(&mut cx, handle, View::Columns, true);
+    cursor_paint(&mut cx, handle, View::Columns, true, false);
 }
