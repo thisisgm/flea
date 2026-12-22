@@ -13,6 +13,16 @@ enum ImageStatus {
 }
 
 impl Map {
+    // The size of a Grid tile's picture once it is decoded for that tile, which needs no refinement.
+    fn exact(&self, row: usize) -> Option<(u32, u32)> {
+        let Some(Slot::Ready { picture, .. }) = self.slots.get(&row) else {
+            return None;
+        };
+        let size = picture.decoded();
+        let edge = self.target.filter(|_| !self.list)?;
+        super::quality::exact(size, edge).then_some(size)
+    }
+
     fn current(&self, held: &Held, row: usize) -> Option<&Slot> {
         let facts = held.row(row)?;
         if self.listing != held.listing || !self.policy.is_some_and(|policy| policy.allowed(facts))
@@ -59,16 +69,19 @@ impl Pictures {
     }
     pub(crate) fn trace(&self, row: usize) -> Option<(crate::preview_trace::Trace, bool)> {
         let map = self.map.borrow();
-        Some((
-            map.traces.get(&row)?.clone(),
-            map.refinements
+        let full = map.exact(row).is_some()
+            || map
+                .refinements
                 .get(&row)
-                .is_some_and(|refinement| refinement.ready),
-        ))
+                .is_some_and(|refinement| refinement.ready);
+        Some((map.traces.get(&row)?.clone(), full))
     }
 
     pub(crate) fn quality_pixels(&self, row: usize) -> Option<((u32, u32), bool)> {
         let map = self.map.borrow();
+        if let Some(size) = map.exact(row) {
+            return Some((size, true));
+        }
         let refinement = map.refinements.get(&row)?;
         Some((refinement.requested.as_ref()?.size, refinement.ready))
     }

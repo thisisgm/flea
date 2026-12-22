@@ -130,7 +130,7 @@ fn a_view_switch_keeps_the_one_lender_and_asks_nothing_again(cx: &mut TestAppCon
     });
     assert_eq!(
         lent,
-        (true, Some((1280, 64))),
+        (true, Some((128, 6))),
         "one lender per pane, drawn by the Grid tile"
     );
 }

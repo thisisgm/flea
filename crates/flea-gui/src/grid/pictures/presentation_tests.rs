@@ -92,6 +92,7 @@ fn sync(
                         languages: false,
                     },
                     target: None,
+                    list: false,
                 },
                 window,
                 cx,

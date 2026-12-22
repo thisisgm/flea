@@ -25,7 +25,7 @@ fn a_relist_of_the_same_folder_carries_each_picture_by_its_source_facts(cx: &mut
     step(cx, handle);
     assert_eq!(
         read(cx, handle, |shell| drawn(shell, 2).1),
-        Some((1280, 64)),
+        Some((128, 6)),
         "photo.png moved to row 2 with its picture"
     );
     assert_eq!(read(cx, handle, |shell| drawn(shell, 1).1), None);

@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(map.carried.len(), cap);
         let mut map = cached();
         map.remember(0, picture("b.png"));
-        super::super::quality::evict(&mut map, &[0], 64);
+        super::super::retain::evict(&mut map, &[0], 64);
         assert!(map.carried.is_empty());
         assert!(matches!(map.slots.get(&0), Some(Slot::Ready { .. })));
     }

@@ -83,6 +83,11 @@ pub(crate) fn begin_decode(app: &mut gpui::App) -> std::sync::Arc<DecodeLease> {
     std::sync::Arc::new(DecodeLease { state, executor })
 }
 
+/// Returns freed picture buffers once, after the evictions and decodes around them go quiet.
+pub(crate) fn give_back_when_quiet(app: &mut gpui::App) {
+    drop(begin_decode(app));
+}
+
 impl Drop for DecodeLease {
     fn drop(&mut self) {
         let mut burst = self

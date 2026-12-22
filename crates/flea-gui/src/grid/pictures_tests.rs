@@ -270,7 +270,7 @@ fn a_thumbed_file_is_decoded_off_the_ui_thread_and_replaces_the_mark(cx: &mut Te
     let (mark, decoded) = read(cx, handle, |shell| drawn(shell, 0));
     assert_eq!(
         decoded,
-        Some((1280, 64)),
+        Some((128, 6)),
         "the decoded picture draws on its tile"
     );
     assert_eq!(mark, None, "a drawn picture replaces the language mark");

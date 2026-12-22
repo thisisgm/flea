@@ -1,5 +1,6 @@
 //! Grid thumbnails refine only while their rows are drawn, keyed by file facts and physical size.
 use super::{
+    retain::{evict, pixel_budget},
     surface::{drawn_rows, Surface},
     Map, Pictures, Slot,
 };
@@ -14,18 +15,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-const EDGE: u64 = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u64;
+pub(super) const QUIET: Duration = Duration::from_millis(140);
 
-// Keep a 32 MiB working set beyond the exemption for currently drawn rasters.
-pub(super) const PIXELS: u64 = 128 * EDGE * EDGE;
-
-pub(super) fn pixel_budget(map: &Map) -> u64 {
-    map.target.map_or(PIXELS, |edge| {
-        (map.slot_cap() as u64) * u64::from(edge.max(1)).min(EDGE).pow(2)
-    })
+/// The device pixels along a square tile's or slot's edge: what its picture decodes to and draws 1:1.
+pub(crate) fn device_edge(side: f32, scale: f32) -> u32 {
+    ((side * scale).ceil() as u32).max(1)
 }
 
-pub(super) const QUIET: Duration = Duration::from_millis(140);
+/// A picture whose long edge is `edge` already holds one texel per device pixel of its tile.
+pub(super) fn exact((w, h): (u32, u32), edge: u32) -> bool {
+    w.max(h) == edge
+}
 
 #[derive(Default)]
 pub(super) struct Motion {
@@ -113,12 +113,17 @@ pub(super) fn refine(
         let Some(Slot::Ready {
             picture,
             capped: None,
+            redecoding: None,
             ..
         }) = map.slots.get(&row)
         else {
             continue;
         };
-        if !picture.identity.is(facts) {
+        if !picture.identity.is(facts)
+            || map
+                .target
+                .is_some_and(|edge| exact(picture.decoded(), edge))
+        {
             continue;
         }
         let (w, h) = map
@@ -130,6 +135,9 @@ pub(super) fn refine(
         }
         let fit = (side / w as f64).min(side / h as f64);
         let size = physical(w as f64 * fit, h as f64 * fit, window.scale_factor().into());
+        // Float error may round a fitted side one pixel past the tile, which would read as oversized.
+        let edge = map.target.unwrap_or(u32::MAX);
+        let size = (size.0.min(edge), size.1.min(edge));
         let refinement = map.refinements.entry(row).or_default();
         let Some(Ok(image)) = refinement.poll_with_seed_lazy(
             |old| path_matches_joined(old, &host.path, &facts.name),
@@ -177,42 +185,7 @@ pub(super) fn path_matches_joined(path: &std::path::Path, base: &str, name: &str
     }
 }
 
-/// Forgets the oldest rows no frame draws until Ready pixels fit `budget`; drawn rows always stay.
-pub(super) fn evict(map: &mut Map, wanted: &[usize], budget: u64) {
-    let mut pixels = map.retained_pixels();
-    if pixels <= budget {
-        return;
-    }
-    while pixels > budget {
-        let Some(slot) = map.carried.front() else {
-            break;
-        };
-        pixels -= slot.pixels();
-        map.evict_carried();
-    }
-    let mut keep: HashSet<usize> = wanted.iter().copied().collect();
-    if let Some(drawn) = &map.drawn {
-        keep.extend(drawn.rows());
-    }
-    let mut gone = HashSet::default();
-    for &row in &map.order {
-        if pixels <= budget {
-            break;
-        }
-        if !keep.contains(&row)
-            && let Some(slot @ Slot::Ready { .. }) = map.slots.get(&row)
-        {
-            pixels -= slot.pixels();
-            gone.insert(row);
-        }
-    }
-    map.order.retain(|row| !gone.contains(row));
-    for row in gone {
-        map.forget_slot(row);
-    }
-}
-
-/// A picture holding its source's own pixels draws at most 1:1 device pixels; every raster draws on a device-sized rect.
+/// A picture decoded for its tile or holding its source's own pixels draws at most 1:1 device pixels; every raster draws on a device-sized rect.
 pub(crate) fn picture_bounds(
     pictures: Option<&super::Pictures>,
     listing: usize,
@@ -233,12 +206,15 @@ pub(super) fn bounds(
     device: f64,
 ) -> crate::grid::geometry::Rect {
     let mut picture = crate::grid::geometry::fit_picture(slot, decoded.0, decoded.1);
-    let at_own_size = own
-        && decoded.0 > 0
-        && decoded.1 > 0
-        && f64::from(decoded.0) <= f64::from(picture.width) * device
+    let whole = decoded.0 > 0 && decoded.1 > 0;
+    let fits = f64::from(decoded.0) <= f64::from(picture.width) * device
         && f64::from(decoded.1) <= f64::from(picture.height) * device;
-    let (w, h) = if at_own_size {
+    let tile_sized = whole && exact(decoded, device_edge(slot.width, device as f32));
+    let (w, h) = if tile_sized && device.fract() == 0. {
+        // A whole scale lands every edge on the device grid, so the rect needs no slack.
+        let edge = |count: u32| (f64::from(count) / device) as f32;
+        (edge(decoded.0), edge(decoded.1))
+    } else if tile_sized || whole && own && fits {
         crate::preview_quality::own_size(decoded, device)
     } else {
         crate::preview_quality::logical_size(picture.width as f64, picture.height as f64, device)

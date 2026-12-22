@@ -1,6 +1,7 @@
 //! The browser connects its panes to the shared thumbnail demand owner.
 use super::{
     demand::Demand,
+    quality::device_edge,
     surface::{drawn_rows, estimated_rows, Surface},
     Key, Pictures,
 };
@@ -13,7 +14,7 @@ use crate::{
 use gpui::{Context, Window};
 use std::rc::Rc;
 
-// Physical pixel ceiling for the active surface: Grid decodes full thumbnails, List/Dual/Columns decode to slot size.
+// Physical pixel ceiling for the active surface: a Grid decodes to its tile, List/Dual/Columns to their slot.
 pub(super) fn decode_target(
     host: &PaneHost,
     surface: Surface,
@@ -21,7 +22,7 @@ pub(super) fn decode_target(
     scale: f32,
 ) -> Option<u32> {
     let side = match surface {
-        Surface::Grid => return None,
+        Surface::Grid => host.grid.as_ref()?.view.thumb.pixels(),
         Surface::List => {
             let metrics = host.list.borrow().file_metrics();
             if view == View::Dual {
@@ -32,7 +33,7 @@ pub(super) fn decode_target(
         }
         Surface::Columns => crate::columns::geometry::picture_box(host.columns_rows().1).2,
     };
-    Some(((side * scale).ceil() as u32).max(1))
+    Some(device_edge(side, scale))
 }
 
 impl Shell {
@@ -93,6 +94,7 @@ impl Shell {
                     want,
                     policy,
                     target,
+                    list: surface != Some(Surface::Grid),
                 },
                 window,
                 cx,

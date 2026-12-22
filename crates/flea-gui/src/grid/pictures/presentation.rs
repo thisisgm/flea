@@ -174,10 +174,12 @@ impl Pictures {
     fn presentation_frame(self: &Rc<Self>, window: &Window, cx: &mut App, owner: EntityId) {
         let limit = {
             let map = self.map.borrow();
-            match map.target {
-                Some(_) => usize::MAX,
-                None if map.motion.moving(cx.background_executor().now()) => PER_FRAME,
-                None => REST_PER_FRAME,
+            if map.list {
+                usize::MAX
+            } else if map.motion.moving(cx.background_executor().now()) {
+                PER_FRAME
+            } else {
+                REST_PER_FRAME
             }
         };
         let mut count = 0;
