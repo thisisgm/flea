@@ -224,11 +224,7 @@ impl Shell {
                     view.follow(None, false, false, window, cx);
                     return;
                 }
-                if split
-                    && subject
-                        .as_ref()
-                        .is_some_and(|subject| subject.row.dir && subject.selected_count <= 1)
-                {
+                if split && subject.as_ref().is_some_and(|subject| subject.row.dir) {
                     view.refinement_mode = next_mode;
                     view.follow_folder(subject, window, cx);
                     return;

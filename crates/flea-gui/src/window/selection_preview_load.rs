@@ -206,7 +206,7 @@ impl SelectionPreview {
             remote,
             _watch: watch,
         };
-        if !manual && kind != Kind::Multi {
+        if !manual {
             // PreviewColumn.qml: the meta reply carries the line count, the media probe and an archive's own index.
             let text = matches!(
                 kind,
@@ -346,9 +346,8 @@ impl SelectionPreview {
                     || frame.thumb_answered && (frame.source.is_none() || frame.image.is_some())
             }
         };
-        let ready = frame.manual
-            || matches!(frame.kind, Kind::Multi | Kind::Folder)
-            || (frame.meta.is_some() && renderer_ready);
+        let ready =
+            frame.manual || frame.kind == Kind::Folder || (frame.meta.is_some() && renderer_ready);
         let mut swap = self.port.0.borrow_mut();
         swap.now = now;
         let minimum = swap

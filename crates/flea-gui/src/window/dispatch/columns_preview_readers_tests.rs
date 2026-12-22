@@ -286,7 +286,7 @@ fn columns_picture_rect_reads_the_small_image_as_painted(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn columns_play_button_keeps_listing_keys_and_selection_retires_the_player(
+fn columns_play_button_keeps_listing_keys_and_a_cursor_move_retires_the_player(
     cx: &mut TestAppContext,
 ) {
     use super::quick_look_body_tests::{Fake, Script};
@@ -345,26 +345,21 @@ fn columns_play_button_keeps_listing_keys_and_selection_retires_the_player(
     );
     cx.simulate_keystrokes("ctrl-a");
     host::pump(cx);
-    let diagnostic = shell.read_with(cx, |shell, cx| {
+    shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
-        let view = shell.selection_preview(0).unwrap().read(cx);
-        (
-            host.selected.clone(),
-            host.input.band.is_some(),
-            host.input.shown.clone(),
-            view.pending
-                .as_ref()
-                .map(|frame| frame.subject.selected_count),
-            view.drawn
-                .as_ref()
-                .map(|frame| frame.subject.selected_count),
-        )
+        assert_eq!(
+            (host.selected.as_slice(), host.pane.cursor),
+            (&[0, 1][..], 0)
+        );
     });
+    assert_eq!(read(&shell, cx, "previewColumnState", &[]), "video");
     assert_eq!(
-        read(&shell, cx, "previewColumnState", &[]),
-        "multi",
-        "{diagnostic:?}"
+        read(&shell, cx, "columnPlayerLoaded", &[]),
+        "true",
+        "marking rows leaves the cursor's player alone"
     );
+    cx.simulate_keystrokes("down");
+    host::pump(cx);
     assert_eq!(read(&shell, cx, "columnPlayerLoaded", &[]), "false");
 }
 

@@ -311,8 +311,6 @@ fn sol_live_md_chrome_shown_and_pending_columns_refresh_cached_words(cx: &mut Te
                 listing: 1,
                 index: 0,
                 row: super::preview_tests::file("readme.md", "text-markdown"),
-                selected: Vec::new(),
-                selected_count: 1,
             },
             generation: 1,
             kind: Kind::Markdown,

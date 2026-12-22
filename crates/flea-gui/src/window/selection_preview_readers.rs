@@ -188,7 +188,7 @@ impl Adapter for Reader<'_> {
 }
 
 /// What a mounted document draws, as plain lines.
-fn doc_lines(frame: &Frame, cx: &App) -> Vec<String> {
+pub(crate) fn doc_lines(frame: &Frame, cx: &App) -> Vec<String> {
     match &frame.mounted {
         Mounted::Doc(doc) => doc.lines(cx),
         _ => Vec::new(),

@@ -45,8 +45,6 @@ mod lifetime;
 mod load;
 #[path = "selection_preview_loading.rs"]
 mod loading;
-#[path = "selection_preview_multi.rs"]
-pub(crate) mod multi;
 #[path = "selection_preview_observation.rs"]
 pub(crate) mod observation;
 #[path = "selection_preview_owner.rs"]
@@ -98,7 +96,6 @@ pub enum Kind {
     Symlink,
     Facts,
     Folder,
-    Multi,
 }
 impl Kind {
     /// The state ui/Ipc.qml previewColumnState reads: a document row keeps its row state's word.
@@ -116,7 +113,6 @@ impl Kind {
             Self::Symlink => "symlink",
             Self::Facts => "unsupported",
             Self::Folder => "folder",
-            Self::Multi => "multi",
         }
     }
     /// Facts.js tall(): text, code, an archive list and a PDF fill the column down to the name.
@@ -150,7 +146,6 @@ impl Kind {
             Self::Audio => State::Audio,
             Self::Archive => State::Archive,
             Self::Symlink => State::Symlink,
-            Self::Multi => State::Multi,
             Self::Model | Self::Office | Self::Facts | Self::Folder => State::Unsupported,
         }
     }
@@ -204,10 +199,9 @@ pub(crate) struct Subject {
     pub listing: usize,
     pub index: usize,
     pub row: RowFacts,
-    pub selected: Vec<RowFacts>,
-    pub selected_count: usize,
 }
 impl Subject {
+    /// The cursor's row, however many rows are selected: the footer counts and sizes the selection.
     pub(crate) fn for_pane(
         host: &super::pane::PaneHost,
         mode: super::startup::View,
@@ -215,11 +209,11 @@ impl Subject {
         let row = host.pane.held.row(host.pane.cursor).filter(|_| {
             !is_split_view(mode) || host.filter.shown_total(host.pane.held.total) > 0
         })?;
-        if row.name.is_empty() || (row.dir && host.selected.len() <= 1 && !is_split_view(mode)) {
+        if row.name.is_empty() || (row.dir && !is_split_view(mode)) {
             return None;
         }
         let mut row = row.clone();
-        if row.dir && host.selected.len() <= 1 {
+        if row.dir {
             row.inline = host
                 .sizes
                 .walked(host.pane.held.listing, host.pane.cursor)
@@ -230,32 +224,13 @@ impl Subject {
             listing: host.pane.held.listing,
             index: host.pane.cursor,
             row,
-            selected_count: host.selected.len(),
-            selected: if host.selected.len() > 1 {
-                host.pane
-                    .held
-                    .rows
-                    .iter()
-                    .enumerate()
-                    .filter(|(offset, _)| {
-                        host.selected
-                            .binary_search(&host.pane.held.index_at(*offset))
-                            .is_ok()
-                    })
-                    .map(|(_, row)| row.clone())
-                    .collect()
-            } else {
-                Vec::new()
-            },
         })
     }
     fn path(&self) -> String {
         crate::navigation::history::join(&self.directory, &self.row.name)
     }
     fn kind(&self) -> Kind {
-        if self.selected_count > 1 {
-            Kind::Multi
-        } else if self.row.dir {
+        if self.row.dir {
             Kind::Folder
         } else {
             match Kind::of(&self.row) {

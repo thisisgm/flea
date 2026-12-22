@@ -105,7 +105,7 @@ fn ey439_waits_stay_notices_and_failures_stay_errors() {
 
 #[gpui::test]
 fn selection_preview_name_ink_follows_the_selected_row(cx: &mut gpui::TestAppContext) {
-    use super::{Kind, Port, SelectionPreview, Subject};
+    use super::{Port, SelectionPreview, Subject};
     use crate::{list::bench::bench_typeface, palette::hidden_name_ink};
     use flea::protocol::RowFacts;
     use gpui::AppContext;
@@ -123,11 +123,10 @@ fn selection_preview_name_ink_follows_the_selected_row(cx: &mut gpui::TestAppCon
         for (_, _, roles) in themes() {
             let quiet = hidden_name_ink(roles.muted, roles.background);
             assert_ne!(quiet, roles.foreground);
-            for (name, rule_hidden, count, expected) in [
-                ("plain.txt", false, 1, roles.foreground),
-                (".dotfile", false, 1, quiet),
-                ("quiet.txt", true, 1, quiet),
-                (".dotfile", false, 2, roles.foreground),
+            for (name, rule_hidden, expected) in [
+                ("plain.txt", false, roles.foreground),
+                (".dotfile", false, quiet),
+                ("quiet.txt", true, quiet),
             ] {
                 preview.update(cx, |preview, cx| {
                     preview.follow(
@@ -140,8 +139,6 @@ fn selection_preview_name_ink_follows_the_selected_row(cx: &mut gpui::TestAppCon
                                 rule_hidden,
                                 ..RowFacts::default()
                             },
-                            selected: Vec::new(),
-                            selected_count: count,
                         }),
                         true,
                         false,
@@ -149,7 +146,6 @@ fn selection_preview_name_ink_follows_the_selected_row(cx: &mut gpui::TestAppCon
                         cx,
                     );
                     let frame = preview.pending.as_ref().or(preview.drawn.as_ref()).unwrap();
-                    assert_eq!(frame.kind == Kind::Multi, count == 2);
                     assert_eq!(
                         preview.name_ink(frame, &roles, window, cx),
                         expected,
