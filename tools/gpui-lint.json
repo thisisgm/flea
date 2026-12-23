@@ -1,7 +1,7 @@
 {
   "fork": {
     "url": "https://github.com/thisisgm/gpui-omarchy",
-    "rev": "1c2581d8614429cd389379b5f49fb5d7a99ceaca"
+    "rev": "cf99417e85442ec611d729d4d7fd5ea5e113beb0"
   },
   "ui_callbacks": [
     "flea_gui::window::open",

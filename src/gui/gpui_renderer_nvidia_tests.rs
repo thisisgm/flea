@@ -1,5 +1,6 @@
 use super::*;
 use crate::backend::testdir::TestDir;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 const NVIDIA: (u32, u32, u32) = (0x10de, 0x27e0, 2);

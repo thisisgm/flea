@@ -157,7 +157,7 @@ mkdir -p "$probe/config" "$probe/data/vulkan/icd.d" "$probe/home"
 # Mirrors present_devices in src/icdexclude.rs: decidable exactly when the code can decide.
 nvidia_id=0x10de; amd_id=0x1002; intel_id=0x8086
 nvidia_lib=libGLX_nvidia.so.0; amd_lib=libvulkan_radeon.so; intel_lib=libvulkan_intel.so
-hasvk_lib=libvulkan_intel_hasvk.so; hasvk_ceiling=0x1800; broxton_below=0x0a84; cherryview_ids="0x22b0 0x22b1 0x22b2 0x22b3"
+hasvk_lib=libvulkan_intel_hasvk.so; hasvk_floor=0x0150; hasvk_ceiling=0x1800; broxton_below=0x0a84; cherryview_ids="0x22b0 0x22b1 0x22b2 0x22b3"
 decidable=1; skip_reason=""; present=""; present_pairs=""; plant_lib=""
 for dev in /sys/bus/pci/devices/*; do
   [ -r "$dev/class" ] || { decidable=0; skip_reason="a PCI device class is unreadable"; break; }
@@ -189,14 +189,17 @@ if [ "$decidable" = 1 ]; then
   [ -n "$plant_lib" ] || { decidable=0; skip_reason="every known vendor is present"; }
 fi
 [ "$decidable" = 1 ] && printf '{"ICD":{"library_path":"%s"}}\n' "$plant_lib" > "$probe/data/vulkan/icd.d/flea_probe_absent_icd.json"
-# Mirrors is_hasvk_intel in src/vulkan.rs: a hasvk-class Intel device keeps the hasvk manifest, any other present set excludes it.
-hasvk_here=0
+# Mirrors is_hasvk_intel and unused_manifests_detail: only a mixed box holding a Gen7/Gen8 hasvk GPU beside another GPU keeps hasvk.
+hasvk_here=0; non_hasvk_here=0
 if [ "$decidable" = 1 ]; then
   for pair in $present_pairs; do
     v=${pair%%:*}; d=${pair##*:}
-    [ "$((v))" -eq "$((intel_id))" ] || continue
-    { [ "$((d))" -lt "$((hasvk_ceiling))" ] && [ "$((d))" -ne "$((broxton_below))" ]; } && hasvk_here=1
-    for c in $cherryview_ids; do [ "$((d))" -eq "$((c))" ] && hasvk_here=1; done
+    is_hasvk=0
+    if [ "$((v))" -eq "$((intel_id))" ]; then
+      { [ "$((d))" -ge "$((hasvk_floor))" ] && [ "$((d))" -lt "$((hasvk_ceiling))" ] && [ "$((d))" -ne "$((broxton_below))" ]; } && is_hasvk=1
+      for c in $cherryview_ids; do [ "$((d))" -eq "$((c))" ] && is_hasvk=1; done
+    fi
+    if [ "$is_hasvk" = 1 ]; then hasvk_here=1; else non_hasvk_here=1; fi
   done
   printf '{"ICD":{"library_path":"%s"}}\n' "$hasvk_lib" > "$probe/data/vulkan/icd.d/flea_probe_hasvk_icd.json"
 fi
@@ -206,10 +209,10 @@ if [ "$decidable" = 1 ]; then
   disabled=$(echo "$out" | sed -n 's/^DRIVERS_DISABLE //p')
   check "a planted absent-vendor manifest is excluded" "1" "$(echo "$disabled" | grep -c 'flea_probe_absent_icd.json')"
   check "and the marker names that same filter" "$disabled" "$(echo "$out" | sed -n 's/^DISABLE_MARKER //p')"
-  if [ "$hasvk_here" = 0 ]; then
-    check "a planted hasvk manifest is excluded without a hasvk-class GPU" "1" "$(echo "$disabled" | grep -c 'flea_probe_hasvk_icd.json')"
+  if [ "$hasvk_here" = 1 ] && [ "$non_hasvk_here" = 1 ]; then
+    check "a planted hasvk manifest is kept on a mixed hasvk box" "0" "$(echo "$disabled" | grep -c 'flea_probe_hasvk_icd.json')"
   else
-    check "a planted hasvk manifest is kept beside a hasvk-class GPU" "0" "$(echo "$disabled" | grep -c 'flea_probe_hasvk_icd.json')"
+    check "a planted hasvk manifest is excluded on a non-hasvk or hasvk-only box" "1" "$(echo "$disabled" | grep -c 'flea_probe_hasvk_icd.json')"
   fi
   mkdir -p "$probe/config/vulkan/loader_settings.d" && printf '{}\n' > "$probe/config/vulkan/loader_settings.d/vk_loader_settings.json"
   out=$(env XDG_CONFIG_HOME="$probe/config" XDG_CONFIG_DIRS="" XDG_DATA_HOME="$probe/data" XDG_DATA_DIRS="" HOME="$probe/home" \

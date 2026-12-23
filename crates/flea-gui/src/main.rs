@@ -120,7 +120,7 @@ fn main() {
         return;
     }
     // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below
-    // unless the operator (or hasvk fallback) explicitly asked for OpenGL.
+    // unless the operator explicitly asked for OpenGL.
     if !opengl_requested() {
         gpui_platform::prewarm_gpu();
     }

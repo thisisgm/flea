@@ -283,18 +283,7 @@ impl Store {
         }
         let link = PathBuf::from(format!("{}.{}.tmp", backup.display(), std::process::id()));
         let _ = fs::remove_file(&link);
-        let kept = match fs::hard_link(&self.file, &link) {
-            // protected_hardlinks or filesystems without hard links refuse link(); rename still keeps the backup.
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::Unsupported
-                ) =>
-            {
-                fs::rename(&self.file, &backup)
-            }
-            linked => linked.and_then(|()| fs::rename(&link, &backup)),
-        };
+        let kept = keep_backup_with(&self.file, &link, &backup, fs::hard_link);
         // A rename onto the name that already holds this file does nothing, so the link is removed either way.
         let _ = fs::remove_file(&link);
         kept.map_err(|e| {
@@ -317,6 +306,14 @@ impl Store {
                     e.kind()
                 )
             })
+    }
+}
+
+// protected_hardlinks or filesystems without hard links refuse link(); rename still keeps the backup.
+fn keep_backup_with(source: &Path, link: &Path, backup: &Path, link_file: impl FnOnce(&Path, &Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    match link_file(source, link) {
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::Unsupported) => fs::rename(source, backup),
+        linked => linked.and_then(|()| fs::rename(link, backup)),
     }
 }
 
