@@ -31,6 +31,10 @@ pub(super) fn emit_if_requested() -> bool {
         log::info!(target: CONTEXT, "  Adapter {:?} (Gl) failed: Failed to create wgpu device: Limit\n  'max_storage_buffer_binding_size' value 134217728 is better than allowed 0, trying next...", "Test GPU");
     } else if case == "vulkan" {
         log::info!(target: CONTEXT, "Selected GPU adapter: {:?} (Vulkan)", "Test GPU");
+    } else if case == "prewarmed" {
+        log::info!(target: CONTEXT, "Selected prewarmed GPU (configured=true): {} (Vulkan)", "Test GPU");
+    } else if case == "configured_gl" {
+        log::info!(target: CONTEXT, "Selected GPU (passed configuration test): {} (Gl)", "Test GPU");
     } else {
         log::info!(target: CONTEXT, "Selected GPU adapter: {:?} (Gl)", "Test GPU");
     }
@@ -55,6 +59,14 @@ fn s6_backend_log_reports_selection_without_info_flood() {
         (
             "vulkan",
             "flea: the window starts on Vulkan (\"Test GPU\")\n".to_owned(),
+        ),
+        (
+            "prewarmed",
+            "flea: the window starts on Vulkan (Test GPU)\n".to_owned(),
+        ),
+        (
+            "configured_gl",
+            "flea: the window starts on OpenGL (Test GPU)\n".to_owned(),
         ),
         (
             "gl",

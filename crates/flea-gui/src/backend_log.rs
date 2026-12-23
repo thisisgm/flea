@@ -73,9 +73,20 @@ fn vulkan_rejection(message: &str) -> Option<&str> {
         })
 }
 
-// Sample input: "Selected GPU adapter: \"AMD Radeon RX 7900 XTX\" (Vulkan)".
+// Sample input:
+// - "Selected GPU adapter: \"AMD Radeon RX 7900 XTX\" (Vulkan)"
+// - "Selected prewarmed GPU (configured=true): Mesa Intel(R) UHD Graphics 630 (Vulkan)"
+// - "Selected GPU (passed configuration test): Mesa Intel(R) UHD Graphics 630 (Gl)"
 fn selected(message: &str) -> Option<(String, &str)> {
-    let selected = message.strip_prefix("Selected GPU adapter: ")?;
+    let selected = message
+        .strip_prefix("Selected GPU adapter: ")
+        .or_else(|| message.strip_prefix("Selected GPU (passed configuration test): "))
+        .or_else(|| {
+            message
+                .strip_prefix("Selected prewarmed GPU (")
+                .and_then(|rest| rest.split_once("): "))
+                .map(|(_, rest)| rest)
+        })?;
     let (adapter, backend) = selected.rsplit_once(" (")?;
     Some((one_line(adapter), backend.strip_suffix(')')?))
 }

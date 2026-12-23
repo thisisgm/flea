@@ -283,7 +283,9 @@ impl Store {
         }
         let link = PathBuf::from(format!("{}.{}.tmp", backup.display(), std::process::id()));
         let _ = fs::remove_file(&link);
-        let kept = keep_backup_with(&self.file, &link, &backup, fs::hard_link);
+        let kept = keep_backup_with(&self.file, &link, &backup, |source, link| {
+            fs::hard_link(source, link)
+        });
         // A rename onto the name that already holds this file does nothing, so the link is removed either way.
         let _ = fs::remove_file(&link);
         kept.map_err(|e| {
