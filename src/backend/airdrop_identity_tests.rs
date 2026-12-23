@@ -19,9 +19,9 @@ printf '%s\n' "$@" >> "$root/sends"
 target=$2
 if [ -f "$root/wait" ]; then
   trap 'echo stopped > "$root/terminated"; exit 1' TERM
-  mv "$root/wait" "$root/waiting"
   sleep 30 &
   echo "$!" > "$root/descendant"
+  mv "$root/wait" "$root/waiting"
   wait
 fi
 while IFS='|' read -r mac name; do
@@ -207,13 +207,27 @@ fn cancelling_after_mdns_failure_never_tries_another_destination() {
         "SIGTERM ran the cleanup handler"
     );
     let pid = std::fs::read_to_string(root.join("descendant")).unwrap();
-    let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
-    assert!(
-        stat.is_err()
+    let proc_stat = format!("/proc/{}/stat", pid.trim());
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let gone = loop {
+        let stat = std::fs::read_to_string(&proc_stat);
+        if stat.is_err()
             || stat
                 .unwrap()
                 .split_once(") ")
                 .is_some_and(|(_, tail)| tail.starts_with("Z "))
+        {
+            break true;
+        }
+        if Instant::now() >= deadline {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        gone,
+        "descendant process {} still running after cancel",
+        pid.trim()
     );
     assert!(!root.join("destination").exists());
     assert_eq!(
