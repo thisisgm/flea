@@ -11,6 +11,9 @@ It applies the ICD filter for absent vendors and an idle NVIDIA GPU, but adds no
 or Vulkan probe cache; GPUI selects adapters using compositor feedback and the real window surface.
 A nonempty operator ICD override remains authoritative.
 
+The filter also leaves out Lavapipe, which maps LLVM into every window, where an awake GPU's own installed driver is sure
+to draw: Intel from Skylake on, and AMD under the `amdgpu` kernel driver. Every other GPU keeps it.
+
 On a hybrid laptop the filter also disables NVIDIA's Vulkan drivers while the NVIDIA GPU
 drives no display: no NVIDIA connector is connected, another GPU's connector is, that GPU has
 its own Vulkan driver installed, and the compositor's first `AQ_DRM_DEVICES` or `WLR_DRM_DEVICES` entry, when set, is that other GPU.

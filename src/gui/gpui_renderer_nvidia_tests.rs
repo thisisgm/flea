@@ -140,12 +140,12 @@ fn l_nvidia_render_node_only_nvidia_is_present_but_idle() {
     let filter = crate::icdexclude::decide_exclusion(|_| None, &pci, &drm, &data);
     assert_eq!(
         filter,
-        (Some("nvidia_icd.json,nvk.json,radeon.json".into()), true)
+        (Some("nvidia_icd.json,nvk.json,lvp.json,radeon.json".into()), true)
     );
     // Present all the same: asking for the dGPU keeps its drivers and disables only the absent vendor's.
     let keep = |name: &str| (name == "FLEA_VK_KEEP_NVIDIA").then(|| "1".into());
     let filter = crate::icdexclude::decide_exclusion(keep, &pci, &drm, &data);
-    assert_eq!(filter, (Some("radeon.json".into()), false));
+    assert_eq!(filter, (Some("lvp.json,radeon.json".into()), false));
 }
 
 #[test]

@@ -9,13 +9,16 @@ use std::process::Command;
 // The manifest inventory lives in its own file, read here and by the probe cache's key.
 #[path = "icdmanifests.rs"]
 pub(crate) mod manifests;
-use manifests::{manifests_in, Manifest};
+use manifests::{manifests_in, Manifest, VENDOR_SOFTWARE};
 // Whether no NVIDIA card drives a display while another card does, so an NVIDIA driver would only wake its GPU.
 #[path = "icdidle.rs"]
 mod idle;
 // Whether a GPU sleeps in runtime suspend and lights no display, so its driver would only wake it.
 #[path = "icdsleep.rs"]
 mod sleep;
+// Whether Mesa's own driver surely draws on a GPU here, so Lavapipe would only map LLVM into every window.
+#[path = "icdsoftware.rs"]
+mod software;
 
 use flea::vulkan_env::{owned, DISABLE, MARKER};
 // Each of these is the operator choosing drivers, which a launch never second-guesses.
@@ -137,7 +140,7 @@ fn unused_manifests(
         .collect();
     // An asleep GPU loses its drivers only beside an awake GPU that a hardware driver here drives, so the only GPU is never dropped.
     if sleep_rule && awake.len() < present.len() && driven(&manifests, &awake) {
-        present = awake;
+        present = awake.clone();
     }
     let others: Vec<(u32, u32)> = present
         .iter()
@@ -146,6 +149,9 @@ fn unused_manifests(
         .collect();
     if nvidia_idle && present.iter().any(is_nvidia) && driven(&manifests, &others) {
         present = others;
+    }
+    if !software::unneeded(pci, &awake, &manifests) {
+        present.push((VENDOR_SOFTWARE, 0));
     }
     (
         excluded(&manifests, &present),
@@ -247,3 +253,7 @@ mod manifest_tests;
 #[cfg(test)]
 #[path = "icdsleep_tests.rs"]
 mod sleep_tests;
+
+#[cfg(test)]
+#[path = "icdsoftware_tests.rs"]
+mod software_tests;
