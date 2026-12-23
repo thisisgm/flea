@@ -35,6 +35,14 @@ def deadline_seconds(value):
     return value
 
 
+def host_record(root, pid):
+    current = identity(pid)
+    supervisor = os.getpid()
+    return dict(root=str(root), pid=pid, group=pid,
+                start=current["start"], leader_start=current["start"],
+                supervisor=supervisor, supervisor_start=identity(supervisor)["start"])
+
+
 class Host:
     def __init__(self, driver, *, timeout=10):
         self.timeout = deadline_seconds(timeout)
@@ -90,9 +98,7 @@ class Host:
             self.remove_root(error)
             raise
         try:
-            current = identity(self.process.pid)
-            self.record = dict(root=str(self.root), pid=self.process.pid, group=self.process.pid,
-                               start=current["start"], leader_start=current["start"])
+            self.record = host_record(self.root, self.process.pid)
             self.selector.register(self.process.stdout, selectors.EVENT_READ)
             hello = self.receive(self.timeout)
             if hello["sequence"] is not None or hello["result"].get("value", {}).get("protocol") != "flea-uish-headless-v1":
