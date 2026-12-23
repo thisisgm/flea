@@ -135,15 +135,12 @@ impl Shell {
             return true;
         }
         self.focus_pane(target.side, cx);
-        self.trash_action(
-            if action == "open" {
-                "openTrash"
-            } else {
-                action
-            },
-            window,
-            cx,
-        );
+        let action: &str = if action == "open" {
+            "openTrash"
+        } else {
+            action
+        };
+        self.as_user_input(cx, |shell, cx| shell.trash_action(action, window, cx));
         true
     }
 }

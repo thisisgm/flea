@@ -155,7 +155,7 @@ impl Shell {
         if self.menu_key(event, window, cx) {
             return;
         }
-        if self.trash_key(event, window, cx) {
+        if self.as_user_input(cx, |shell, cx| shell.trash_key(event, window, cx)) {
             cx.stop_propagation();
             return;
         }
@@ -348,8 +348,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         if self.search_action(action, window, cx)
-            || self.trash_action(action, window, cx)
-            || self.trash_escape(action, window, cx)
+            || self.as_user_input(cx, |shell, cx| {
+                shell.trash_action(action, window, cx) || shell.trash_escape(action, window, cx)
+            })
             || self.settings_action(action, window, cx)
             || self.grid_key(action, cx)
             || ((action == "escape"

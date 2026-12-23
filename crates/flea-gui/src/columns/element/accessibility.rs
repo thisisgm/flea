@@ -152,7 +152,7 @@ impl Shell {
                 window.focus(&self.focus, cx);
                 self.keyboard.context = flea::keys::Context::Listing;
                 if *dir {
-                    let _ = self.step(side, Step::OpenPlace(path), window, cx);
+                    let _ = self.user_step(side, Step::OpenPlace(path), window, cx);
                 } else {
                     self.open_file(side, path, window, cx);
                 }

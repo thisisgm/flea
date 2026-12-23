@@ -79,6 +79,12 @@ impl Pending {
         self.delivery.is_none()
     }
 
+    /// Whether a shortcut's folder is still being checked.
+    #[cfg(test)]
+    pub(crate) fn waiting(&self) -> bool {
+        self.delivery.is_some()
+    }
+
     #[cfg(test)]
     pub(super) fn at_rest(&self) -> bool {
         let busy = |worker: &Worker| worker.busy.load(Ordering::Acquire);
@@ -237,6 +243,7 @@ impl Shell {
                 }
                 match checked {
                     Ok(Ok(false)) => {
+                        // A rail row chosen since would have cancelled this check, so none is newer.
                         let _ = shell.step(side, Step::OpenPlace(path), window, cx);
                     }
                     Ok(Err(error)) => shell.goto_io_error(&raw, &error, cx),

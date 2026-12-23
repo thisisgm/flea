@@ -167,7 +167,7 @@ impl Shell {
         let target = join(&view.path, &row.name);
         if row.dir && (view.slot != Slot::Child || self.launch.settings.single_click_open()) {
             if target != host.path {
-                let _ = self.step(side, Step::OpenPlace(target), window, cx);
+                let _ = self.user_step(side, Step::OpenPlace(target), window, cx);
             }
         } else {
             let tap = NeighbourTap {
@@ -207,7 +207,7 @@ impl Shell {
             if host.nav.pending_select.as_deref() == Some(&tap.path) {
                 host.nav.pending_select = None;
             }
-            let _ = self.step(side, Step::OpenPlace(tap.path), window, cx);
+            let _ = self.user_step(side, Step::OpenPlace(tap.path), window, cx);
         } else {
             self.open_file(side, tap.path, window, cx);
         }

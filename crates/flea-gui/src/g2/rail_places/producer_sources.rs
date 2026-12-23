@@ -166,23 +166,30 @@ impl Producer {
         )
     }
 
+    /// A re-read is no choice of the user's and moves no keyboard, but it still answers a choice waiting on its side.
     pub fn read_recent(&mut self, path: String, cx: &mut Context<Self>) {
+        let waiting = self
+            .recent_pending
+            .as_ref()
+            .filter(|ticket| ticket.side == self.side && !self.superseded(ticket));
+        let choice = waiting.map_or_else(
+            || Choice {
+                keyboard: false,
+                ..self.choice()
+            },
+            |ticket| ticket.choice,
+        );
+        self.ask_recent(choice, path, cx);
+    }
+
+    pub(super) fn ask_recent(&mut self, choice: Choice, path: String, cx: &mut Context<Self>) {
         // Places accepts only its newest read; a new ask cancels the older pending ticket.
-        self.recent_pending = Some(self.request(Event::Recent(Vec::new())));
+        let mut ticket = self.request(Event::Recent(Vec::new()));
+        ticket.choice = choice;
+        self.recent_pending = Some(ticket);
         self.history_seen = self.places.read(cx).history_reads;
         self.places
             .update(cx, |places, cx| places.reread_history(path, cx));
-    }
-
-    /// A navigation on the side whose ticket asked drops that ask, so its late reply finds no ticket.
-    pub fn cancel_recent(&mut self, side: usize) {
-        if self
-            .recent_pending
-            .as_ref()
-            .is_some_and(|ticket| ticket.side == side)
-        {
-            self.recent_pending = None;
-        }
     }
 
     pub fn replace_sections(&mut self, sections: Vec<RailSection>, cx: &mut Context<Self>) {
@@ -227,3 +234,7 @@ impl Producer {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "producer_recent_tests.rs"]
+mod recent_tests;

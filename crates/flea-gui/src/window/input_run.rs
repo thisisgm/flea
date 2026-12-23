@@ -99,14 +99,15 @@ impl Shell {
         if listing && action == "escape" && self.escape_cancels_arm(arm_live, cx) {
             return KeyRun::Kept;
         }
-        if matches!(action, "focusNext" | "focusPrevious")
-            && self.dual_tab(action == "focusNext", window, cx)
-        {
-            return KeyRun::Ran;
-        }
         // A listing out swallows every row action, modified or not, but the answered list.
         if matches!(action, "focusNext" | "focusPrevious") {
-            self.input_action(action, window, cx);
+            if !self.dual_tab(action == "focusNext", window, cx) {
+                self.input_action(action, window, cx);
+            }
+            // Focus out is reported at a draw, which a walk back within the same frame never shows.
+            if !self.dual_focus.rail.contains_focused(window, cx) {
+                self.keep_rail_keyboard();
+            }
             return KeyRun::Ran;
         }
         if listing && self.hold_cursor_key(action) {

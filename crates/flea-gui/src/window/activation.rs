@@ -6,10 +6,17 @@ impl Shell {
         self.subscribe_blur(window, cx);
         let mut front = Front::default();
         front.turn(window.is_window_active());
+        let rail = self.dual_focus.rail.clone();
+        cx.on_focus_out(&rail, window, |shell, _, _, _| shell.keep_rail_keyboard())
+            .detach();
         cx.observe_window_activation(window, move |shell, window, cx| {
             shell.plugin_rail_focus(window.is_window_active(), cx);
             if shell.properties.is_some() || shell.open_with.is_some() {
                 cx.notify();
+            }
+            // A hidden window draws no frame, and focus out is only reported by one.
+            if !window.is_window_active() {
+                shell.keep_rail_keyboard();
             }
             if front.turn(window.is_window_active()) {
                 if shell.settings.sheet.is_some() {

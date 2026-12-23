@@ -221,7 +221,7 @@ impl Shell {
             "up" => Some(Step::Up),
             _ => None,
         } {
-            let _ = self.step(self.focus_side, step, window, cx);
+            let _ = self.user_step(self.focus_side, step, window, cx);
         } else {
             let Some(host) = &self.panes[self.focus_side] else {
                 return;
@@ -246,7 +246,7 @@ impl Shell {
     fn path_out(&mut self, out: &Out, window: &mut Window, cx: &mut Context<Self>) {
         match out {
             Out::Open { side, path } => {
-                let _ = self.step(*side, Step::Open(path.clone()), window, cx);
+                let _ = self.user_step(*side, Step::Open(path.clone()), window, cx);
             }
             Out::Focus(side) => self.focus_pane(*side, cx),
             Out::Network(uri) if self.chrome.network => cx.emit(NetworkPath {

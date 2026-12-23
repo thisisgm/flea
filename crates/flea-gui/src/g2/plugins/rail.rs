@@ -1,5 +1,6 @@
 //! Plugin contributions use the built-in rail's sections, rows and polling gate.
 use super::Host;
+use crate::g2::rail_places::producer::Choice;
 use crate::state::Shell;
 use flea::jsondoc::Json;
 use flea::ui_logic_rail_places::{
@@ -156,6 +157,7 @@ impl Shell {
         &mut self,
         side: usize,
         row: &RailEntry,
+        choice: Choice,
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
@@ -173,15 +175,11 @@ impl Shell {
         };
         if path.starts_with("plugin://") || path.starts_with('/') {
             self.plugin_place_routes(window, cx);
-            let _ = self.step(
-                side,
-                crate::window::navigate::Step::OpenPlace(path),
-                window,
-                cx,
-            );
+            self.activate_rail_place(side, path, choice, window, cx);
         } else {
             let mut remote = row;
             remote.path = path;
+            self.claim_network_open(side, choice, window, cx);
             self.favourite_remote_activate(side, &remote, window, cx);
         }
     }

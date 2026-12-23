@@ -4,7 +4,7 @@ use crate::g2::device_rail::{
     source::{Activation, Request as DeviceRequest, Source},
 };
 pub use crate::g2::rail_places::producer::Request;
-use crate::g2::rail_places::producer::{Event, Producer};
+use crate::g2::rail_places::producer::{Choice, Event, PlaceChosen, Producer, Ranks};
 use crate::rail::host::{self, Host};
 use crate::rail::{geometry, Mode};
 use crate::state::Shell;
@@ -36,10 +36,15 @@ pub struct Join {
     pub devices: Entity<Source>,
     _devices: Subscription,
     _observe: Subscription,
+    _chosen: Subscription,
     _host: Subscription,
     pub(crate) focus_pending: Option<bool>,
     /// A keyboard rail open hands focus to the list only when its own accepted open lands.
     pub(crate) focus_on_open: Option<OpenClaim>,
+    /// The choice behind a network claim, which hands the keyboard over only while it is still the newest.
+    pub(crate) focus_choice: Choice,
+    /// The producer's own marks, for what happens outside it: a tab switch, a walk of the rail or a loss of focus.
+    pub(crate) ranks: Ranks,
     _trash: Subscription,
     /// The NETWORK service, card and rows, built on the first frame that can carry them.
     pub(crate) network: Option<crate::window::network::Network>,
@@ -148,32 +153,41 @@ impl Shell {
         if let Some(side) = added {
             self.network_plus(side, window, cx);
         }
-        let events = self
+        let requests = self
             .rail
             .as_ref()
             .map(|join| join.places.read(cx).drain_events())
             .unwrap_or_default();
-        for Request { side, id, event } in events {
+        for request in requests {
+            if self.rail_superseded(&request, cx) {
+                continue;
+            }
+            let Request {
+                side,
+                id,
+                choice,
+                event,
+            } = request;
+            let before = self.rail_progress(side, cx);
+            let request = |event| Request {
+                side,
+                id,
+                choice,
+                event,
+            };
             match event {
-                Event::Activate(entry)
+                Event::Activate(ref entry)
                     if entry.kind == flea::ui_logic_rail_places::rail::Kind::PluginRow =>
                 {
+                    let request = request(event);
                     cx.defer_in(window, move |shell, window, cx| {
-                        shell.plugin_rail_activate(side, &entry, window, cx)
+                        shell.deferred_request(request, window, cx)
                     });
                 }
                 Event::Activate(entry)
                     if entry.group == flea::ui_logic_rail_places::rail::Group::Network =>
                 {
-                    let keyboard = side == self.focus_side
-                        && self.dual_focus.rail.contains_focused(window, cx)
-                        && self
-                            .rail
-                            .as_ref()
-                            .is_some_and(|join| !join.places.read(cx).model.borrow().pointer_focus);
-                    if let Some(join) = &mut self.rail {
-                        join.focus_on_open = keyboard.then_some(OpenClaim::NetworkPending);
-                    }
+                    self.claim_network_open(side, choice, window, cx);
                     self.network_activate(side, &entry, window, cx);
                 }
                 Event::Menu(entry)
@@ -201,20 +215,7 @@ impl Shell {
                         self.keyboard.context = flea::keys::Context::Rail;
                     }
                 }
-                Event::Open(path) => {
-                    let accepted = self
-                        .step(side, Step::OpenPlace(path), window, cx)
-                        .is_ok_and(|opened| opened);
-                    let keyboard_open = self
-                        .rail
-                        .as_ref()
-                        .is_some_and(|join| !join.places.read(cx).model.borrow().pointer_focus);
-                    if accepted && keyboard_open && side == self.focus_side {
-                        self.rail_focus(false, cx);
-                        window.focus(&self.focus, cx);
-                        self.keyboard.context = flea::keys::Context::Listing;
-                    }
-                }
+                Event::Open(path) => self.activate_rail_place(side, path, choice, window, cx),
                 Event::Trash
                     if self.trash.is_some()
                         && side < 2
@@ -223,19 +224,16 @@ impl Shell {
                 {
                     self.focus_pane(side, cx);
                     self.trash_action("openTrash", window, cx);
+                    // Trash lists no folder, so a Recent chosen before it ends here instead.
+                    self.cancel_recent_ask(side, cx);
                 }
                 // The device source's notify is lost inside Shell::render, so its events would wait for an unrelated frame.
-                Event::Activate(entry)
+                Event::Activate(ref entry)
                     if entry.group == flea::ui_logic_rail_places::rail::Group::Device =>
                 {
-                    if let Some(join) = &mut self.rail {
-                        join.focus_on_open = (side == self.focus_side
-                            && !join.places.read(cx).model.borrow().pointer_focus)
-                            .then_some(OpenClaim::Device);
-                    }
-                    let event = Event::Activate(entry);
+                    let request = request(event);
                     cx.defer_in(window, move |shell, window, cx| {
-                        shell.device_request(Request { side, id, event }, window, cx)
+                        shell.deferred_request(request, window, cx)
                     });
                 }
                 // A remote Favorite mounts its share as a NETWORK row does, then its path opens.
@@ -249,14 +247,17 @@ impl Shell {
                 {
                     self.favourite_remote_activate(side, &entry, window, cx);
                 }
-                Event::Release(entry) => {
-                    let event = Event::Release(entry);
+                Event::Release(_) => {
+                    let request = request(event);
                     cx.defer_in(window, move |shell, window, cx| {
-                        shell.device_request(Request { side, id, event }, window, cx)
+                        shell.deferred_request(request, window, cx)
                     });
                 }
-                Event::Recent(visits) => self.recent_completed(side, visits, window, cx),
-                event => self.dispatch(Order::Place(Request { side, id, event }), window, cx),
+                Event::Recent(visits) => self.recent_completed(side, visits, choice, window, cx),
+                event => self.dispatch(Order::Place(request(event)), window, cx),
+            }
+            if self.rail_progress(side, cx) != before {
+                self.rail_taken(side, choice, cx);
             }
         }
     }
@@ -283,11 +284,29 @@ impl Shell {
         }
     }
 
-    /// A device row's Return or release, run after the draw that drained it.
-    fn device_request(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
-        let Request { side, id, event } = request;
+    /// A plugin or device row's Return, or a release, run after the draw that drained it unless a newer row took its side in that draw.
+    fn deferred_request(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rail_superseded(&request, cx) {
+            return;
+        }
+        let Request {
+            side,
+            id,
+            choice,
+            event,
+        } = request;
         match event {
+            Event::Activate(entry)
+                if entry.kind == flea::ui_logic_rail_places::rail::Kind::PluginRow =>
+            {
+                self.plugin_rail_activate(side, &entry, choice, window, cx)
+            }
             Event::Activate(entry) => {
+                // Claimed only once the row runs, so one a newer navigation outranked leaves no claim behind.
+                let keyboard = self.rail_hands_keyboard(side, choice, window, cx);
+                if let Some(join) = &mut self.rail {
+                    join.focus_on_open = keyboard.then_some(OpenClaim::Device);
+                }
                 let owned = self.rail.as_ref().map(|join| {
                     join.devices
                         .update(cx, |source, cx| source.activate(&entry, side, cx))
@@ -298,6 +317,7 @@ impl Shell {
                     _ => cx.emit(Request {
                         side,
                         id,
+                        choice,
                         event: Event::Activate(entry),
                     }),
                 }
@@ -338,6 +358,8 @@ impl Shell {
 impl EventEmitter<Request> for Shell {}
 impl EventEmitter<DeviceRequest> for Shell {}
 
+#[path = "rail_choice.rs"]
+mod choice;
 #[path = "rail_compose.rs"]
 mod compose;
 #[path = "rail_keys.rs"]

@@ -19,10 +19,16 @@ impl Shell {
         // Pane.qml act: every dispatched action ends a pending slow click.
         self.slow_cancel();
         self.retire_cursor_waits(cx);
-        if FAMILIES
+        // An action or a menu choice is the user's own; a place row's order carries its choice, and a device's is a reply.
+        let before =
+            matches!(order, Order::Action(_) | Order::Menu(_)).then(|| self.pane_moves(cx));
+        let ran = FAMILIES
             .iter()
-            .any(|family| family(self, &order, window, cx))
-        {
+            .any(|family| family(self, &order, window, cx));
+        if let Some(before) = before {
+            self.outrank_places(before, cx);
+        }
+        if ran {
             self.cancel_covered_input(cx);
             return true;
         }

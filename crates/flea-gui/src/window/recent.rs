@@ -1,6 +1,7 @@
 //! The active pane's Recent: the history listed as paths, the way back out, and the keys that leave it.
 use super::{navigate::Step, pane::PaneHost};
 use crate::{
+    g2::rail_places::producer::Choice,
     navigation::{folder_state::Order, Refusal},
     pane::swap::Options,
     state::Shell,
@@ -37,6 +38,8 @@ impl PaneHost {
         self.recent = RecentMode::default();
         self.nav.leave_paths();
         if was {
+            // Recent lists over "/", so leaving it for "/" is a move its path does not show.
+            self.pane.moves += 1;
             self.list.borrow_mut().set_recent_place(None);
         }
         was
@@ -85,11 +88,12 @@ fn sort_key(key: &str) -> &'static str {
 }
 
 impl Shell {
-    /// The history read landed for the side that asked; a navigation since then left no ticket to answer.
+    /// The history read landed for the side that asked; only the choice that asked can hand the keyboard to its list.
     pub(crate) fn recent_completed(
         &mut self,
         side: usize,
         visits: Vec<Visit>,
+        choice: Choice,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -98,7 +102,8 @@ impl Shell {
             .get(side)
             .is_some_and(|host| host.as_ref().is_some_and(|host| !host.stopped))
         {
-            self.recent_open(side, visits, window, cx);
+            self.network_landing(side, |shell| shell.recent_open(side, visits, window, cx));
+            self.hand_keyboard_to_list(side, choice, window, cx);
         }
     }
 
@@ -164,15 +169,6 @@ impl Shell {
             host.search.owner.session.leaving,
         );
         self.run_navigation(side, window, cx);
-        let keyboard_open = self
-            .rail
-            .as_ref()
-            .is_some_and(|join| !join.places.read(cx).model.borrow().pointer_focus);
-        if keyboard_open && side == self.focus_side {
-            self.rail_focus(false, cx);
-            window.focus(&self.focus, cx);
-            self.keyboard.context = flea::keys::Context::Listing;
-        }
         cx.notify();
     }
 

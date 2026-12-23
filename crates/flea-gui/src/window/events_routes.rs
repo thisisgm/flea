@@ -134,7 +134,7 @@ impl Shell {
         if !affected {
             return;
         }
-        self.search_leave(side, window, cx);
+        self.search_leave_async(side, window, cx);
         if self
             .menu
             .captured

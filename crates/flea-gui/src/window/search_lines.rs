@@ -1,7 +1,28 @@
 //! Backend search lines and listing landings reach the pane's search owner.
 use super::*;
+use crate::g2::file_search::{Host, Search};
 
 impl Shell {
+    pub(crate) fn search_update_async(
+        &mut self,
+        side: usize,
+        clipboard: Option<String>,
+        change: impl FnOnce(&mut Search, &mut dyn Host),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search_update_from(side, clipboard, false, change, window, cx);
+    }
+
+    pub(crate) fn search_leave_async(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search_leave_from(side, false, window, cx);
+    }
+
     pub(crate) fn search_line(
         &mut self,
         side: usize,
@@ -18,7 +39,7 @@ impl Shell {
             && flea::json::field_str(line, "where").as_deref() == Some("searchcontents")
         {
             let mut settled = false;
-            self.search_update(
+            self.search_update_async(
                 side,
                 None,
                 |search, host| settled = search.contents_failed(line, host),
@@ -38,7 +59,7 @@ impl Shell {
             return false;
         }
         let mut error = None;
-        self.search_update(
+        self.search_update_async(
             side,
             None,
             |search, host| {
@@ -84,7 +105,7 @@ impl Shell {
         {
             return;
         }
-        self.search_update(
+        self.search_update_async(
             side,
             None,
             |search, host| {

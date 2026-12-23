@@ -170,6 +170,9 @@ impl Shell {
             }
             if tab != previous {
                 self.user_keys.goto.cancel_side(side);
+                if let Some(join) = &self.rail {
+                    join.ranks.leave_tab(side);
+                }
             }
         }
         self.bind_tab_landings();

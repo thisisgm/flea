@@ -23,10 +23,24 @@ mod place_validation_tests;
 #[cfg(test)]
 mod plugin_place_paste_tests;
 #[cfg(test)]
+mod rail_activation_tests;
+#[cfg(test)]
+mod rail_covered_tests;
+#[cfg(test)]
 mod rail_focus_tests;
 #[cfg(test)]
+mod rail_handoff_tests;
+#[cfg(test)]
 mod rail_heading_tests;
+#[cfg(test)]
+mod rail_navigated_tests;
+#[cfg(test)]
+mod rail_outrank_tests;
 #[cfg(test)]
 mod rail_place_fixture;
 #[cfg(test)]
 mod rail_place_tests;
+#[cfg(test)]
+mod rail_queued_tests;
+#[cfg(test)]
+mod rail_superseded_tests;

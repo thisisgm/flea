@@ -1,5 +1,5 @@
 use super::{place_model::*, rail_place_fixture::*};
-use crate::{state::Shell, window::navigate::Step};
+use crate::{g2::rail_places::producer::Choice, state::Shell, window::navigate::Step};
 use flea::{
     jsondoc::{self, Json},
     ui_logic_plugin_settings::manifest::Invalid,
@@ -88,7 +88,11 @@ fn plugin_runtime_place_example_mounts_navigates_renames_and_revokes_rows(cx: &m
         .into_iter()
         .find(|r| r.label == "Example Files")
         .expect("place has one rail row");
-    cx.update(|window, cx| shell.update(cx, |s, cx| s.plugin_rail_activate(0, &row, window, cx)));
+    cx.update(|window, cx| {
+        shell.update(cx, |s, cx| {
+            s.plugin_rail_activate(0, &row, Choice::default(), window, cx)
+        })
+    });
     fixture.pump(cx);
     frame(cx);
     shell.read_with(cx, |s, _| {
@@ -173,7 +177,11 @@ fn plugin_runtime_local_place_opens_the_local_folder_without_list_runtime(cx: &m
         .into_iter()
         .find(|r| r.label == "Fixture Folder")
         .unwrap();
-    cx.update(|window, cx| shell.update(cx, |s, cx| s.plugin_rail_activate(0, &row, window, cx)));
+    cx.update(|window, cx| {
+        shell.update(cx, |s, cx| {
+            s.plugin_rail_activate(0, &row, Choice::default(), window, cx)
+        })
+    });
     fixture.pump(cx);
     shell.read_with(cx, |s, _| {
         assert_eq!(

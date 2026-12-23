@@ -163,7 +163,25 @@ fn raildrive_device_menu_mount_opens_an_unmounted_phone_through_gvfs(cx: &mut Te
         !before.iter().any(|job| job == mount),
         "no mount runs before the choice: {before:?}"
     );
-    choose(&shell, "enter", cx);
+    // An older folder shortcut still being checked must not move the pane the mount will open in.
+    cx.update(|window, cx| {
+        let key = |key| gpui::Keystroke::parse(key).unwrap();
+        let shortcut = gpui::KeyDownEvent {
+            keystroke: key("ctrl-shift-y"),
+            is_held: false,
+            prefer_character_input: false,
+        };
+        shell.update(cx, |shell, cx| {
+            let docs = env!("CARGO_MANIFEST_DIR").to_owned();
+            let goto = crate::window::user_keys::Bound::Goto(docs);
+            goto.dispatch(shell, &shortcut, window, cx);
+            assert!(shell.user_keys.goto.waiting());
+        });
+        window.dispatch_keystroke(key("enter"), cx);
+    });
+    let waiting = shell.read_with(cx, |shell, _| shell.user_keys.goto.waiting());
+    assert!(!waiting, "the menu's Mount ends the older check");
+    choose(&shell, "", cx);
     let jobs = argv_lines(&network);
     assert!(
         jobs.iter().any(|job| job == mount),
