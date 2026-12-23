@@ -89,7 +89,7 @@ impl Shell {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
         let blocked = modifiers.control || modifiers.alt || modifiers.platform;
-        if key == "tab" && !blocked {
+        if matches!(key, "tab" | "backtab") && !blocked {
             return false;
         }
         if blocked {

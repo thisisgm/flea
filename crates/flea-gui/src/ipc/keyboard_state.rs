@@ -135,7 +135,7 @@ impl KeyboardState<'_> {
         let host = self.shell.panes[self.shell.focus_side].as_ref()?;
         let number = |value: u64| Json::Num(value.to_string());
         let text = |value: &str| Json::Str(value.into());
-        let pending = self.shell.keyboard.pending();
+        let pending = self.shell.keyboard.pending_at(host.pane.now());
         let identity = pending.map_or_else(String::new, |(_, seat)| {
             let view = if seat.view == View::Grid as u64 {
                 "grid"

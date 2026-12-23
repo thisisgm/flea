@@ -1,7 +1,7 @@
 pub(crate) use flea::install_paths::data_dir_for;
 #[cfg(test)]
 use flea::install_paths::data_dir_with;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 
 // The Quickshell entry, in its own directory so ui/qmldir's singletons stay off the startup path.
@@ -72,6 +72,14 @@ pub fn percent_decode_bytes(s: &str) -> Vec<u8> {
     out
 }
 
+// Sample input: "/d/col%FF" answers the path /d/col<0xff>; a target already in exact text decodes as text_path reads it.
+pub fn uri_path(rest: &str) -> PathBuf {
+    match String::from_utf8(percent_decode_bytes(rest)) {
+        Ok(text) => flea::bytename::exact(text),
+        Err(raw) => PathBuf::from(std::ffi::OsString::from_vec(raw.into_bytes())),
+    }
+}
+
 fn hex_digit(b: u8) -> Option<u8> {
     match b {
         b'0'..=b'9' => Some(b - b'0'),
@@ -86,7 +94,7 @@ pub fn commandline_path(arg: &str) -> String {
     if arg.starts_with('/') || arg.contains("://") {
         return arg.to_string();
     }
-    let Ok(full) = crate::shelf::absolute(arg) else {
+    let Ok(full) = std::path::absolute(flea::bytename::view(arg)) else {
         return arg.to_string();
     };
     let trailing_slash = full.as_os_str().as_bytes().ends_with(b"/");
@@ -103,9 +111,7 @@ pub fn commandline_path(arg: &str) -> String {
     if trailing_slash && out.as_os_str().len() > 1 {
         out.push("");
     }
-    out.into_os_string()
-        .into_string()
-        .unwrap_or_else(|_| arg.to_string())
+    flea::bytename::path_text(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -280,6 +286,19 @@ mod tests {
         for kept in ["smb://host/share", "file://./a.png", "trash:///"] {
             assert_eq!(commandline_path(kept), kept);
         }
+    }
+
+    #[test]
+    fn a_name_that_is_not_utf8_stays_exact_text_when_it_is_made_absolute() {
+        let raw = |bytes: &[u8]| PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec()));
+        let text = |path: &Path| flea::bytename::path_text(path).into_owned();
+        let name = raw(b"d\xff/x");
+        let cwd = std::env::current_dir().unwrap();
+        assert_eq!(commandline_path(&text(&name)), text(&cwd.join(&name)));
+        assert_eq!(commandline_path(&text(&raw(b"/d\xff"))), text(&raw(b"/d\xff")));
+        assert_eq!(uri_path("/d/col%FF"), raw(b"/d/col\xff"));
+        assert_eq!(uri_path(&text(&raw(b"/d/col\xff"))), raw(b"/d/col\xff"));
+        assert_eq!(uri_path("/d/caf%C3%A9"), Path::new("/d/caf\u{e9}"));
     }
 
     #[test]

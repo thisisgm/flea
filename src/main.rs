@@ -86,7 +86,8 @@ mod vulkan;
 
 use crate::backend::proto::error_line;
 use claims::{claim_both, claim_picker, icons, release_both};
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write as _};
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::process::exit;
 pub(crate) use usage::usage;
@@ -94,9 +95,9 @@ pub(crate) use usage::usage;
 // A reveal names a file; the window opens on its parent with that entry selected.
 fn select_target(raw: &str) -> Option<(PathBuf, PathBuf)> {
     let path = if let Some(rest) = raw.strip_prefix("file://") {
-        PathBuf::from(paths::percent_decode(rest))
+        paths::uri_path(rest)
     } else {
-        PathBuf::from(raw)
+        flea::bytename::exact(raw)
     };
     let parent = path.parent()?.to_path_buf();
     Some((parent, path))
@@ -106,6 +107,19 @@ fn select_target(raw: &str) -> Option<(PathBuf, PathBuf)> {
 pub(crate) fn flash_picker(args: &[String]) -> bool {
     args.get(1).map(String::as_str) == Some("flash")
         && args.get(2).map(String::as_str) == Some("choose")
+}
+
+// Sample input: ["flea", "--gui", "--version"] is stray; ["flea", "--tui", "--", "--version"] and ["flea", "--open", "--version"] name a path.
+fn stray_version(args: &[String]) -> bool {
+    !matches!(args.get(1).map(String::as_str), Some("--open" | "--terminal"))
+        && args.iter().take_while(|a| *a != "--").any(|a| a == "--version")
+}
+// One window's backend over stdin and stdout.
+pub(crate) fn serve_backend() -> ! {
+    let code = backend::run::run();
+    backend::pluginruntime::shutdown();
+    backend::run::let_go_of_client();
+    exit(code)
 }
 #[cfg(test)]
 mod copysrc_tests;
@@ -143,19 +157,16 @@ fn main() {
         println!("{}", flea::build_info::version());
         exit(0);
     }
-    // Anywhere in argv, because this mode is read before the others and must refuse rather than win over one.
-    if args.iter().any(|a| a == "--version") {
+    // Beside another flag it is refused rather than winning over it; after `--`, or as the path a verb opens, it is a name.
+    if stray_version(&args) {
         usage("--version takes nothing");
     }
     if let Some(code) = update::run(&args[1..]) {
         exit(code);
     }
 
-    if args.iter().any(|a| a == "--backend") {
-        let code = backend::run::run();
-        backend::pluginruntime::shutdown();
-        backend::run::let_go_of_client();
-        exit(code);
+    if args.get(1).map(String::as_str) == Some("--backend") {
+        serve_backend();
     }
 
     if args.get(1).map(String::as_str) == Some("--preview-raster") {
@@ -187,7 +198,7 @@ fn main() {
     // flea --prewarm <path> <count> <dest>
     if args.len() == 5 && args[1] == "--prewarm" {
         let first: usize = args[3].parse().unwrap_or(0);
-        match launcher::prewarm::write_prewarm(&args[2], first, &PathBuf::from(&args[4])) {
+        match launcher::prewarm::write_prewarm(&args[2], first, &flea::bytename::exact(&args[4])) {
             Ok(()) => exit(0),
             Err(e) => {
                 eprintln!("{}", error_line(&e));
@@ -334,8 +345,8 @@ fn main() {
     if print_target {
         match select_raw.as_deref().and_then(select_target) {
             Some((parent, target)) => {
-                println!("{} {}", parent.display(), target.display());
-                exit(0);
+                let line = [parent.as_os_str(), target.as_os_str()].map(OsStrExt::as_bytes).join(&b' ');
+                exit(i32::from(std::io::stdout().write_all(&[&line[..], b"\n"].concat()).is_err()));
             }
             None => usage("--print-target needs --select <uri|path> naming a target with a parent"),
         }
@@ -344,8 +355,8 @@ fn main() {
     // A reveal opens the target's directory; a missing target still opens it, with nothing selected.
     let (open_path, select_path) = match select_raw.as_deref().and_then(select_target) {
         Some((parent, target)) => (
-            Some(parent.to_string_lossy().into_owned()),
-            Some(target.to_string_lossy().into_owned()),
+            Some(flea::bytename::path_text(&parent).into_owned()),
+            Some(flea::bytename::path_text(&target).into_owned()),
         ),
         None => (start, None),
     };

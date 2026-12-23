@@ -58,7 +58,7 @@ impl PickLaunch {
         }
         Ok(Self {
             req: logic::request(picker),
-            reply: PathBuf::from(reply),
+            reply: flea::bytename::exact(reply),
             home: home
                 .filter(|home| !home.is_empty())
                 .unwrap_or("/")

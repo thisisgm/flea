@@ -38,6 +38,7 @@ impl Held {
     /// Focus.js: any action but the second d ends the pair, including one a key-only handler takes.
     pub(crate) fn disarm(&mut self) {
         self.arm.disarm();
+        self.seat = None;
     }
 
     /// Focus.js: every listing key but the second d ends the dd arm, an unbound one too, before any handler can take it.
@@ -45,19 +46,11 @@ impl Held {
         if listing
             && !matches!(
                 dispatch,
-                Dispatch::Composition | Dispatch::Action("trashArm")
+                Dispatch::Composition | Dispatch::Held | Dispatch::Action("trashArm")
             )
         {
             self.disarm();
         }
-    }
-}
-
-impl Held {
-    pub(crate) fn armed_at_side(&self, side: usize) -> u64 {
-        self.seat
-            .filter(|seat| seat.focus == side as u64)
-            .map_or(0, |_| self.arm.stamp)
     }
 }
 
@@ -157,9 +150,9 @@ impl Shell {
     }
 
     /// Whether a dd arm or a vim pair is live before this key ends it; Focus.js escapeCancelsArm reads it first.
-    pub(crate) fn escape_arm_live(&self, seat: Seat) -> bool {
-        let pending = self.keyboard.pending();
-        self.operations.fileops.armed_at() > 0 || pending.is_some_and(|(_, held)| held == seat)
+    pub(crate) fn escape_arm_live(&self, seat: Seat, now: u64) -> bool {
+        let pending = self.keyboard.pending_at(now);
+        self.operations.fileops.live(now) || pending.is_some_and(|(_, held)| held == seat)
     }
 
     /// Focus.js escapeCancelsArm: with escape-up on, Escape ends a live dd arm or vim pair and stops, before it climbs.

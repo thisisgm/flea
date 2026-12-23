@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 #[derive(Default, Debug)]
@@ -55,7 +55,8 @@ impl Options {
         }
         if let Some(output) = &self.chooser_file {
             let Some(paths) = chosen else { return Ok(1); };
-            write_paths(output, paths.iter().map(Path::new))?;
+            let paths: Vec<PathBuf> = paths.iter().map(flea::bytename::exact).collect();
+            write_paths(output, paths.iter().map(PathBuf::as_path))?;
         }
         if !no_cwd
             && let (Some(output), Some(directory)) = (&self.cwd_file, directory) {
@@ -72,9 +73,12 @@ fn output_identity(path: &Path) -> Option<PathBuf> {
 pub fn write_paths<'a>(output: &Path, paths: impl IntoIterator<Item = &'a Path>) -> io::Result<()> {
     let mut body = Vec::new();
     for path in paths {
-        let text = path.to_str().filter(|s| path.is_absolute() && !s.contains(['\n', '\r']))
-            .ok_or_else(|| super::words::error("tui.cwd.a_chosen_path_cannot_be_represented_as_one_text_line"))?;
-        body.extend_from_slice(text.as_bytes());
+        // The bytes the kernel knows, UTF-8 or not: the shell that reads the line back hands them straight to cd.
+        let line = path.as_os_str().as_bytes();
+        if !path.is_absolute() || line.iter().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
+            return Err(super::words::error("tui.cwd.a_chosen_path_cannot_be_represented_as_one_text_line"));
+        }
+        body.extend_from_slice(line);
         body.push(b'\n');
     }
     if body.is_empty() { return Err(super::words::error("tui.cwd.no_paths_were_chosen")); }

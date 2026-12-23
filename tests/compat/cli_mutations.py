@@ -25,11 +25,11 @@ shutil.copyfile(repo / "Cargo.lock", root / "Cargo.lock")
 mutants = [
     ("unknown", "usage.rs", '    exit(2)\n}', '    exit(0)\n}'),
     ("shelf-bad", "shelfcli.rs", 'peers, paths, clip, places, choose', 'peers, paths, places, choose'),
-    ("backend", "main.rs", 'if args.iter().any(|a| a == "--backend") {', 'if false {'),
+    ("backend", "main.rs", 'if args.get(1).map(String::as_str) == Some("--backend") {', 'if false {'),
     ("gui-desktop", "launchargs.rs", 'let mut options = Self::default();', 'let mut options = Self { want_tui: true, ..Self::default() };'),
     ("tui-pipe", "main.rs", 'if !interactive {', 'if false {'),
-    ("select-path", "main.rs", 'Some(target.to_string_lossy().into_owned())', 'Some(String::new())'),
-    ("pick", "gui/launch.rs", 'cmd.arg("--pick").arg(reply);', 'cmd.arg("--pick").arg("");'),
+    ("select-path", "main.rs", 'Some(flea::bytename::path_text(&target).into_owned())', 'Some(String::new())'),
+    ("pick", "gui/launch.rs", 'cmd.arg("--pick").args(flea::bytename::args([reply]));', 'cmd.arg("--pick").arg("");'),
     ("open-folder", "main.rs", 'exit(open::open_many(&args[2..]));', 'exit(0);'),
     ("ui-state", "uistatecli.rs", 'print!("{}", jsondoc::render(&state));', 'print!("wrong state");'),
 ]

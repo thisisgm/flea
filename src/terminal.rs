@@ -14,7 +14,7 @@ pub const FAILED: i32 = 2;
 
 // Canonical, so a relative path and a symlink both name the one real directory the terminal sits in.
 fn resolved(path: &str) -> Option<PathBuf> {
-    std::fs::canonicalize(path).ok()
+    std::fs::canonicalize(flea::bytename::view(path)).ok()
 }
 
 // xdg-terminal-exec is the OEM route: `omarchy default terminal` configures what it reads,
@@ -23,7 +23,7 @@ pub fn open_terminal(path: &str) -> i32 {
     let target = match resolved(path) {
         Some(p) if p.is_dir() => Some(p),
         // A file row, a dangling link included, opens in the folder that lists it, not its link target's.
-        _ if Path::new(path).symlink_metadata().is_ok() => listing_folder(path),
+        _ if flea::bytename::view(path).symlink_metadata().is_ok() => listing_folder(path),
         _ => None,
     };
     let Some(target) = target.filter(|p| p.is_dir()) else {
@@ -74,7 +74,7 @@ pub fn open_ssh(target: &str) -> i32 {
 
 // A bare file name is listed in the folder flea was started in.
 fn listing_folder(path: &str) -> Option<PathBuf> {
-    match Path::new(path).parent() {
+    match flea::bytename::view(path).parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.canonicalize().ok(),
         _ => resolved("."),
     }
@@ -119,6 +119,20 @@ pub fn detach(child: &mut Command) {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+
+    #[test]
+    fn a_folder_that_is_not_utf8_opens_as_itself_and_a_file_in_it_opens_there() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = crate::backend::testdir::TestDir::new("terminal-raw");
+        let folder = dir.join("real").with_file_name(OsStr::from_bytes(b"d\xff"));
+        std::fs::create_dir(&folder).unwrap();
+        let folder = folder.canonicalize().unwrap();
+        let file = folder.join(OsStr::from_bytes(b"f\xfe.txt"));
+        std::fs::write(&file, "x").unwrap();
+        let text = |path: &Path| flea::bytename::path_text(path).into_owned();
+        assert_eq!(resolved(&text(&folder)).as_ref(), Some(&folder));
+        assert_eq!(listing_folder(&text(&file)).as_ref(), Some(&folder));
+    }
 
     #[test]
     fn an_ssh_host_is_one_argument_after_the_option_terminator() {

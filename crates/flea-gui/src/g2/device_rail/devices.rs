@@ -24,6 +24,8 @@ pub enum Proc {
 pub enum Effect {
     Start(Proc, Job),
     Kill(Proc),
+    /// Kills a hung child and frees its slot at once; its late exit answers nothing.
+    Retire(Proc),
     Opened(String),
     Message(Note, bool),
     /// A known limit, not a failure: the footer says it with the dismiss key after it.
@@ -117,6 +119,7 @@ pub struct Devices {
     pub(super) lock_backing: String,
     pub(super) lock_queue: Vec<(String, String)>,
     pub(super) lock_checks: Vec<(String, String, u64)>,
+    pub(super) children: super::release_deadline::ChildDeadlines,
 }
 
 impl Devices {
@@ -190,10 +193,7 @@ impl Devices {
         self.next_poll = now + POLL_MS;
         self.list_deadline = Some(now + LIST_TIMEOUT_MS);
         let mut out = vec![self.start(Proc::List, Job::plain(LSBLK_ARGV))];
-        if !self.power_disk.is_empty() {
-            let base = flea::ui_logic_device_rail::power::sys_base(&self.power_disk);
-            out.push(Effect::ReadSectors(format!("/sys/block/{base}/stat")));
-        }
+        out.extend(self.flush_stat().map(Effect::ReadSectors));
         out
     }
 
@@ -235,6 +235,7 @@ impl Devices {
             self.mount_deadline,
             self.verdict_deadline,
             self.power_deadline,
+            self.children.earliest(),
         ]
         .into_iter()
         .flatten()
@@ -282,6 +283,7 @@ impl Devices {
             self.power_deadline = None;
             out.extend(self.power_off_expired());
         }
+        out.extend(self.children_expired(now));
         out
     }
 

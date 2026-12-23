@@ -7,7 +7,7 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
         count(value, "gen") == 0
             && (m.pending.as_ref().is_some_and(|path| path != &form.folder)
                 || (!text(value, "path").is_empty()
-                    && std::path::Path::new(text(value, "path")) != form.folder))
+                    && flea::bytename::view(text(value, "path")) != form.folder))
     });
     if event == "listed" && navigation && m.printing.run.is_none() {
         cancel(m, w)?;
@@ -117,7 +117,7 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
         let printer = run.printer.clone();
         if ok {
             run.accepted.insert(path.into());
-            let name = path.rsplit('/').next().unwrap_or(path);
+            let name = flea::bytename::display(path.rsplit('/').next().unwrap_or(path)).into_owned();
             m.say_text(Text::Args(
                 "dialogs.output.sent",
                 vec![name.into(), printer.into()],

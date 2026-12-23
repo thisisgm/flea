@@ -25,6 +25,9 @@ pub(super) struct Fixture {
     pub calls: Vec<Json>,
     pub pane_calls: Vec<Json>,
     pub read_only: bool,
+    /// Operations the plugin has not answered yet, and the requests held for them.
+    pub hold: &'static [&'static str],
+    pub held: Vec<Json>,
     incoming: async_channel::Sender<Event>,
     requests: Box<dyn FnMut() -> Option<String>>,
     pane_incoming: async_channel::Sender<Event>,
@@ -113,6 +116,7 @@ impl Fixture {
             );
             shell.slots.rail = Some(AnyView::from(rail.host.clone()));
             shell.rail = Some(rail);
+            shell.observe_operations(window, cx);
             shell.follow_plugins(window, cx);
             shell
                 .plugins
@@ -128,6 +132,8 @@ impl Fixture {
             calls: Vec::new(),
             pane_calls: Vec::new(),
             read_only: false,
+            hold: &[],
+            held: Vec::new(),
             incoming,
             requests: Box::new(requests),
             pane_incoming,
@@ -221,6 +227,10 @@ impl Fixture {
                     "runtime" => {
                         let request = doc.get("request").unwrap();
                         self.calls.push(request.clone());
+                        if self.hold.contains(&text(request, "op")) {
+                            self.held.push(doc.clone());
+                            continue;
+                        }
                         let result = if text(request, "op") == "ready" {
                             self.runtime
                                 .ensure_ready()
@@ -260,6 +270,22 @@ impl Fixture {
         }
         cx.run_until_parked();
     }
+    /// Answers the oldest held request as the owner does: a refusal carries its sentence twice.
+    pub fn answer_held(&mut self, code: &str, message: Json, error: &str) {
+        let asked = self.held.remove(0);
+        let reply = object(&[
+            ("t", string("pluginruntime")),
+            ("id", number(num(&asked, "id"))),
+            ("plugin", string(&self.plugin.manifest.id)),
+            ("ok", Json::Bool(code.is_empty())),
+            ("message", message),
+            ("code", string(code)),
+            ("error", string(error)),
+        ]);
+        self.incoming
+            .try_send(Event::Plugins(wire::compact(&reply)))
+            .unwrap();
+    }
     pub fn count(&self, op: &str) -> usize {
         self.calls.iter().filter(|r| text(r, "op") == op).count()
     }
@@ -286,4 +312,13 @@ pub(super) fn navigate(
             shell.step(0, step, window, cx).unwrap();
         })
     });
+}
+/// The footer's receipt, then every refusal it still holds, oldest first: a refusal stays until it is read.
+pub(super) fn said(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (String, Vec<String>) {
+    shell.update(cx, |shell, cx| {
+        let line = shell.footer(cx).read(cx).message_line();
+        let messages = line.read(cx).messages();
+        let errors = messages.errors().iter().map(|e| e.text.clone()).collect();
+        (messages.notice().into(), errors)
+    })
 }

@@ -64,8 +64,8 @@ pub(crate) fn env_prefetch_from(
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)?;
     let path = get(PATH_ENV)
-        .and_then(|v| v.into_string().ok())
-        .filter(|v| !v.is_empty())?;
+        .filter(|v| !v.is_empty())
+        .map(|v| flea::bytename::path_text(Path::new(&v)).into_owned())?;
     let start_ms = get(START_ENV)?.into_string().ok()?.parse::<u64>().ok()?;
     Some(Prefetch {
         dest,

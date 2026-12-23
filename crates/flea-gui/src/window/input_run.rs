@@ -12,6 +12,32 @@ pub(crate) enum KeyRun {
     Unclaimed,
 }
 
+/// Actions that must never fire on OS key auto-repeat (`is_held == true`).
+pub(crate) fn held_blocked(action: &str) -> bool {
+    matches!(
+        action,
+        "trashArm"
+            | "trash"
+            | "deletePermanently"
+            | "cut"
+            | "paste"
+            | "movePaste"
+            | "duplicate"
+            | "open"
+            | "openTab"
+            | "newFolder"
+            | "newFile"
+            | "windowNew"
+            | "tabNew"
+            | "tabClose"
+            | "openTerminal"
+            | "openAgent"
+            | "undo"
+            | "redo"
+            | "escape"
+    )
+}
+
 impl Shell {
     /// A resolved key action from the point a key and an outside `flea --action` share; Unclaimed is the status line's refusal.
     pub(crate) fn run_key_action(
@@ -136,6 +162,56 @@ impl Shell {
         } else {
             KeyRun::Unclaimed
         }
+    }
+
+    /// The key-only handlers that run before the dispatch point; true when one took the action.
+    fn key_only_action(
+        &mut self,
+        action: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        use crate::window::startup::View;
+        if self.search_action(action, window, cx)
+            || self.as_user_input(cx, |shell, cx| {
+                shell.trash_action(action, window, cx) || shell.trash_escape(action, window, cx)
+            })
+            || self.settings_action(action, window, cx)
+            || self.grid_key(action, cx)
+            || ((action == "escape" || self.view != View::Dual || self.focus.is_focused(window))
+                && self.input_action(action, window, cx))
+            || self.operation_action(action, cx)
+            || self.clipboard_action(action, window, cx)
+        {
+            return true;
+        }
+        if action == "menu" {
+            self.cursor_menu_key(window, cx);
+        } else if action == "autofitColumns" {
+            self.fit_list_columns(window, cx);
+        } else if action == "pathBar" {
+            self.chrome_action(action, window, cx);
+        } else if action == "windowNew" {
+            self.new_window();
+        } else if action == "eject" {
+            self.release_device(false, cx);
+        } else if action == "print" {
+            // keys.toml's ctrl-p row (the menu's Print hint); Print claims a refusal as well as an opened card.
+            self.output_print_key(window, cx);
+        } else if action == flea::ui_logic_custom_actions::agent::ID {
+            self.agent_key(cx);
+        } else if let Some(view) = match action {
+            "viewList" => Some(View::List),
+            "viewColumns" => Some(View::Columns),
+            "viewGrid" => Some(View::Grid),
+            "viewDual" => Some(View::Dual),
+            _ => None,
+        } {
+            self.set_view(view, window, cx);
+        } else {
+            return false;
+        }
+        true
     }
 }
 

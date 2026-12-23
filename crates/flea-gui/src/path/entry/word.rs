@@ -45,6 +45,43 @@ impl Entry {
         true
     }
 
+    /// Linux single-line word delete: Ctrl+Backspace removes to the previous word start, Ctrl+Delete to the next word end.
+    pub fn control_erase(&mut self, key: &str, held: gpui::Modifiers) -> bool {
+        if !held.control
+            || held.alt
+            || held.platform
+            || held.function
+            || self.kind == Kind::Private
+            || self.marked.is_some()
+            || !matches!(key, "backspace" | "delete")
+        {
+            return false;
+        }
+        if !self.selected.is_empty() {
+            self.replace(None, "");
+            return true;
+        }
+        let at = self.cursor();
+        let to = if key == "backspace" {
+            self.text
+                .unicode_word_indices()
+                .map(|(start, _)| start)
+                .take_while(|&start| start < at)
+                .last()
+                .unwrap_or(0)
+        } else {
+            self.text
+                .unicode_word_indices()
+                .map(|(start, word)| start + word.len())
+                .find(|&end| end > at)
+                .unwrap_or(self.text.len())
+        };
+        if to != at {
+            self.replace(Some(at.min(to)..at.max(to)), "");
+        }
+        true
+    }
+
     /// Selects the word of the character at byte `at` as a text input does, the last one past the end; a password selects its whole line.
     pub fn select_word(&mut self, at: usize) {
         if self.kind == Kind::Private {

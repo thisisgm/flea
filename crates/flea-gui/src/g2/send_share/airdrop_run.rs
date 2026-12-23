@@ -5,29 +5,38 @@ use super::join::now_ms;
 use crate::state::Shell;
 use flea::ui_logic_send_share::{airdrop as cli, airdrop_ask};
 use gpui::{Context, Window};
+use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+// All a query may print: a few records, each within the CLI's own limit.
+const OUTPUT_LIMIT: usize = 4 * cli::EVENT_LIMIT;
 // How often a window looks at the machine's radio while it is up.
 const WATCH: Duration = Duration::from_secs(1);
 
+// A query answers in moments; stopping a receiver waits for its radio, which the CLI bounds itself.
+const QUERY: Duration = Duration::from_secs(30);
+
 pub(super) fn capture(argv: &[String]) -> std::io::Result<(i32, String)> {
-    let mut child = Command::new(flea::bytename::text_name(&argv[0]))
+    capture_within(argv, QUERY)
+}
+
+fn capture_within(argv: &[String], within: Duration) -> std::io::Result<(i32, String)> {
+    let deadline = std::time::Instant::now() + within;
+    let child = Command::new(flea::bytename::text_name(&argv[0]))
         .args(flea::bytename::args(&argv[1..]))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()?;
+    let output = flea::child_output::capture_output(child, deadline, [OUTPUT_LIMIT, 0])?;
     let mut answer = String::new();
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| std::io::Error::other("AirDrop stdout was closed"))?;
-    cli::lines(stdout, cli::EVENT_LIMIT, |line| {
+    cli::lines(output.stdout.as_slice(), cli::EVENT_LIMIT, |line| {
         answer.clear();
         answer.push_str(line);
     });
-    Ok((child.wait()?.code().unwrap_or(-1), answer))
+    Ok((output.status.code().unwrap_or(-1), answer))
 }
 
 impl Shell {
@@ -92,6 +101,7 @@ impl Shell {
                     let why = flea::json::escape(&format!("{}: {error}", argv[0]));
                     let _ = lines
                         .send_blocking(Ok(format!(r#"{{"event":"failed","reason":"{why}"}}"#)));
+                    super::airdrop_pids::reaped(&run);
                     let _ = lines.send_blocking(Err(-1));
                     return;
                 }
@@ -276,5 +286,25 @@ impl Shell {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script(body: &str) -> Vec<String> {
+        ["sh", "-c", body].map(String::from).to_vec()
+    }
+
+    #[test]
+    fn l8_a_query_keeps_its_last_record_and_a_hung_or_flooding_one_is_given_up() {
+        let limit = Duration::from_secs(20);
+        let (code, answer) = capture_within(&script("echo a; echo b; exit 3"), limit).unwrap();
+        assert_eq!((code, answer.as_str()), (3, "b"));
+        let hung = capture_within(&script("sleep 600"), Duration::from_millis(200)).unwrap_err();
+        assert_eq!(hung.kind(), std::io::ErrorKind::TimedOut);
+        let flood = capture_within(&script("yes"), limit).unwrap_err();
+        assert_eq!(flood.kind(), std::io::ErrorKind::InvalidData);
     }
 }

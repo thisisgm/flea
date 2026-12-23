@@ -1,10 +1,10 @@
 use super::{
     actions, combine, completion, convert, cwd, detail, drain_wire_events, external_editor,
-    frame_image, graphics, hold, keycaps, keymap, launch_notice, layout, media, model, preview,
+    frame_image, graphics, hold, hover, keycaps, keymap, launch_notice, layout, media, model, preview,
     render, settings, stage, taildrop, terminal, tmux, wait, warm, winsize, wire,
 };
+use flea::bytename::{exact, ExactText as _};
 use std::io;
-use std::path::PathBuf;
 
 unsafe extern "C" {
     fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
@@ -18,7 +18,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         unsafe {
             setlocale(0, c"".as_ptr());
         }
-        let path = path.map(PathBuf::from).unwrap_or(std::env::current_dir()?);
+        let path = path.map(exact).unwrap_or(std::env::current_dir()?);
         let path = if path.is_absolute() {
             path
         } else {
@@ -27,7 +27,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         // A start folder spelled with .. or a trailing slash opens under its own name, as Go to does.
         let path = completion::lexical(&path);
         // The gvfs head start, before the state settle: gio runs beside settle, spawn and the UI build.
-        let gvfs = warm::start(&path.to_string_lossy());
+        let gvfs = warm::start(&path.exact_text());
         let store = crate::uistore::Store::user().map_err(io::Error::other)?;
         // A refused settle (a lock another process keeps, a linked file) opens on what the file reads as and says why.
         let (settings, refused) = store.settle_and_read();
@@ -52,7 +52,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let mut size = terminal::size();
         model.resize_body(render::body_height(size.1));
         model.columns = size.0;
-        model.restore_path = select.map(PathBuf::from);
+        model.restore_path = select.map(exact);
         // The listing goes out before the terminal is entered, so gio runs beside raw mode, keymap and theme.
         model.open(path, &mut wire)?;
         let mut terminal = terminal::Terminal::enter()?;
@@ -70,7 +70,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let mut sixel_place = None;
         let mut sixel_playing = false;
         let mut shown = stage::Shown::default();
-        let mut menu_tracking = false;
+        let mut hover = hover::Hover::default();
         // The listing, peek and preview hold below owns painted and start.
         let mut hold = hold::Hold::new();
         let mut last_input = std::time::Instant::now();
@@ -97,6 +97,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                         model.fail_io(&error);
                     }
                 }
+                hover.reset();
                 model.refresh(&mut wire)?;
                 window.changed();
                 frame.clear();
@@ -130,6 +131,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                         ])?;
                     }
                 }
+                hover.reset();
                 window.changed();
                 frame.clear();
                 shown.forget();
@@ -171,26 +173,8 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                 || (model.printing.card.is_some()
                     || model.converting.card.is_some()
                     || model.combining.card.is_some());
-            if (model.menu
-                || model.deletion.is_some()
-                || (model.printing.card.is_some()
-                    || model.converting.card.is_some()
-                    || model.combining.card.is_some()))
-                != menu_tracking
-            {
-                menu_tracking = model.menu
-                    || model.deletion.is_some()
-                    || (model.printing.card.is_some()
-                        || model.converting.card.is_some()
-                        || model.combining.card.is_some());
-                print!(
-                    "{}",
-                    if menu_tracking {
-                        "\x1b[?1003h"
-                    } else {
-                        "\x1b[?1003l\x1b[?1002h"
-                    }
-                );
+            if let Some(motion) = hover.follow(&model) {
+                print!("{motion}");
                 std::io::Write::flush(&mut std::io::stdout())?;
             }
             window.refresh();
@@ -280,6 +264,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
             let bytes = terminal.read_with_config(wire.wake_fd(), locale.fd(), budget.ms)?;
             if terminal.take_resumed() {
+                hover.reset();
                 window.changed();
                 frame.clear();
                 keycaps.resume();

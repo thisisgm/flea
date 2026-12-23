@@ -512,7 +512,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
                 m.cursor = index;
                 m.window(w)?;
                 m.editor = Some(Editor::rename(
-                    row.name.clone(),
+                    row.shown().into_owned(),
                     m.row_path(&row),
                     row.directory,
                 )?);

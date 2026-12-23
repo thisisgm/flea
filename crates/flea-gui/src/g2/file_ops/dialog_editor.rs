@@ -159,6 +159,13 @@ impl Shell {
             // Tab committed the composition, so the card reads the line before focus moves.
             self.dialog_edited(cx);
         }
+        if self.rename.ime.entry.control_move(key, held)
+            || self.rename.ime.entry.control_erase(key, held)
+        {
+            cx.stop_propagation();
+            self.dialog_edited(cx);
+            return true;
+        }
         let entry = &mut self.rename.ime.entry;
         let at = entry.cursor();
         match key {

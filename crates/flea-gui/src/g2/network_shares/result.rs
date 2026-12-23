@@ -82,7 +82,9 @@ pub enum SayRole {
 pub fn say_role(key: &str) -> SayRole {
     match key {
         "network.bridge_starting" => SayRole::Opening,
-        "network.another_opening" | "network.unmounted" => SayRole::Notice,
+        "network.another_opening" | "network.unmounted" | "device.still_unmounting" => {
+            SayRole::Notice
+        }
         _ => SayRole::Error,
     }
 }

@@ -24,6 +24,7 @@ pub struct Service {
     child: Slot,
     child_generation: Option<u64>,
     release: Slot,
+    releasing: Option<release::Releasing>,
     check: Slot,
     check_busy: bool,
     bridge: Option<Wait>,
@@ -46,6 +47,7 @@ impl Service {
             child: Slot::default(),
             child_generation: None,
             release: Slot::default(),
+            releasing: None,
             check: Slot::default(),
             check_busy: false,
             bridge: None,
@@ -68,6 +70,7 @@ impl Service {
         self.child.kill();
         self.child_generation = None;
         self.release.kill();
+        self.releasing = None;
         self.check.kill();
         self.check_busy = false;
         let readers = std::mem::take(&mut self.readers);
@@ -179,15 +182,15 @@ impl Service {
                         self.apply(effects, now, cx);
                         continue;
                     }
-                    if self.bridge.is_some() {
-                        self.mounts.bridge_failed(generation);
-                        if self.bridge.as_ref().is_some_and(|b| b.path == path) {
-                            continue;
+                    if let Some(wait) = &self.bridge {
+                        // Only the pane already waiting for this folder needs no word: that wait opens it.
+                        let served = wait.path == path && wait.origin == origin;
+                        let note = Note::new("network.another_opening", &[]);
+                        let mut effects = self.mounts.bridge_failed(generation, &note);
+                        if !served {
+                            effects.push(Effect::Say { note, origin });
                         }
-                        cx.emit(ServiceEvent(Effect::Say {
-                            note: Note::new("network.another_opening", &[]),
-                            origin,
-                        }));
+                        self.apply(effects, now, cx);
                         continue;
                     }
                     let mut flow = Bridge::default();
@@ -312,12 +315,11 @@ impl Service {
                     self.bridge = None;
                     self.check.kill();
                     self.check_busy = false;
-                    self.mounts.bridge_failed(generation);
-                    cx.emit(ServiceEvent(Effect::Settled { origin }));
-                    cx.emit(ServiceEvent(Effect::Say {
-                        note: Note::new("network.bridge_failed_timeout", &[&label]),
-                        origin,
-                    }));
+                    let note = Note::new("network.bridge_failed_timeout", &[&label]);
+                    let mut effects = self.mounts.bridge_failed(generation, &note);
+                    effects.push(Effect::Settled { origin });
+                    effects.push(Effect::Say { note, origin });
+                    self.apply(effects, now, cx);
                 }
                 Action::Busy => cx.emit(ServiceEvent(Effect::Say {
                     note: Note::new("network.another_opening", &[]),
@@ -330,6 +332,7 @@ impl Service {
         let due = [
             self.mounts.deadline(),
             self.bridge.as_ref().and_then(|b| b.flow.deadline()),
+            self.releasing.as_ref().map(|r| r.due),
         ]
         .into_iter()
         .flatten()
@@ -350,6 +353,7 @@ impl Service {
                     .map(|b| b.flow.tick(now))
                     .unwrap_or_default();
                 this.bridge_actions(actions, now, cx);
+                this.release_expired(now, cx);
                 let effects = this.mounts.tick(now);
                 this.apply(effects, now, cx);
             });

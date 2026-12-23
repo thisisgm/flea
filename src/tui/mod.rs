@@ -44,6 +44,8 @@ mod editor;
 mod editor_input;
 mod editor_words;
 mod empty;
+#[cfg(test)]
+mod exact_name_tests;
 mod external_editor;
 mod filter;
 mod finder;
@@ -54,6 +56,7 @@ mod hold;
 #[cfg(test)]
 #[path = "hold_tests.rs"]
 mod hold_tests;
+mod hover;
 mod icons;
 mod input;
 mod job;

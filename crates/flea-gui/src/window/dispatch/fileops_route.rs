@@ -1,10 +1,22 @@
 //! The dd pair and where a trash key goes: Trash, the permanent review where there is none, or a refusal in a read-only folder.
-use super::ARM_OWNER;
+use super::{Held, ARM_OWNER};
 use crate::state::Shell;
 use flea::{
     keys::sequence::Seat, ui_logic_file_ops::trash, ui_logic_status_feedback::status::Hint,
 };
 use gpui::Context;
+
+impl Held {
+    pub(crate) fn armed_at_side(&self, side: usize) -> u64 {
+        self.seat
+            .filter(|seat| seat.focus == side as u64)
+            .map_or(0, |_| self.arm.stamp)
+    }
+
+    pub(crate) fn live(&self, now: u64) -> bool {
+        self.arm.live(now)
+    }
+}
 
 impl Shell {
     // Trash.js arm: the first press says what a second press inside ARM_MS does, the second trashes.

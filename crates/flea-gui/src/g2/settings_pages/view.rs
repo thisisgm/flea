@@ -6,7 +6,6 @@ use super::marks;
 use super::panel::{Panel, Side};
 use super::seams::{Ink, Request};
 use crate::list::Typeface;
-use crate::window::input::reading;
 use flea::ui_logic_settings_pages::{
     pages::SECTIONS,
     rows::{Kind, Row},
@@ -84,9 +83,8 @@ impl SettingsView {
         }
         // A query types its text; otherwise the panel navigates, mirrored with the window.
         let mirrored = window.layout_mirrored() && self.panel.query.is_none();
-        let text = reading(stroke.key_char.as_deref().unwrap_or(""), mirrored);
-        self.panel
-            .key(reading(&stroke.key, mirrored), text, stroke.modifiers.shift);
+        let (key, text) = self.panel.key_input(event, window.modifiers(), mirrored);
+        self.panel.key(&key, &text, stroke.modifiers.shift);
         self.flush(cx);
         cx.stop_propagation();
     }

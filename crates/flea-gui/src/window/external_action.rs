@@ -205,7 +205,10 @@ impl Shell {
         if listing && requests::swallows(busy, action) {
             return self.action_refused("pane.busy");
         }
-        let arm_live = self.escape_arm_live(seat);
+        let now = self.panes[self.focus_side]
+            .as_ref()
+            .map_or(0, |host| host.pane.now());
+        let arm_live = self.escape_arm_live(seat, now);
         // An outside action ends a half-typed pair the way any other key does.
         self.keyboard.disarm();
         self.operations

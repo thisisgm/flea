@@ -308,3 +308,24 @@ fn a_backend_plugin_route_records_the_line_it_takes() {
 
 #[path = "transfers_kind_tests.rs"]
 mod kind;
+
+#[test]
+fn l8_plugin_places_that_answer_out_of_order_each_end_their_own_transfer() {
+    let mut kept = Transfers::default();
+    let to = |volume: &str| {
+        format!(r#"{{"c":"transfer","op":"copy","paths":["plugin://p/a"],"dest":"{volume}"}}"#)
+    };
+    let (slow, quick) = (to("/media/s"), to("/media/t"));
+    for line in [&slow, &quick] {
+        let seq = kept.sent(line, None).unwrap();
+        kept.placed(seq, Ok(true));
+    }
+    kept.routed_done(&quick);
+    assert!(
+        kept.touch("/media/s"),
+        "the slow copy still holds its drive"
+    );
+    assert!(!kept.touch("/media/t"));
+    kept.routed_done(&slow);
+    assert!(!kept.touch("/media/s"));
+}

@@ -5,7 +5,7 @@ const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 // Fingerprints include the row-local colour and attribute resets used by the incremental renderer.
 const ANSI_TRUECOLOR: u64 = 0x5d0d_f894_81fa_c45d;
 const ANSI_INDEXED: u64 = 0xeecd_0b51_6cf8_f4c7;
-const ANSI_SIXTEEN: u64 = 0x127d_2b4d_c3c3_01f1;
+const ANSI_SIXTEEN: u64 = 0xa953_8797_7c33_c609;
 
 #[test]
 fn mono_colour_ansi_snapshots() {
