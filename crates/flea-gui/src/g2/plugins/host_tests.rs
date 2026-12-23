@@ -1,4 +1,5 @@
 use super::*;
+use flea::ui_logic_plugin_settings::builtin;
 use gpui::TestAppContext;
 use std::{cell::RefCell, rc::Rc};
 
@@ -227,4 +228,30 @@ fn plugin_host_tailnet_sleeps_through_a_switch_off_and_a_refused_change(cx: &mut
     assert_eq!(epoch(cx), before);
     reply(&f, tailnet_op("enable", true), cx);
     assert_eq!(epoch(cx), before + 1);
+}
+
+#[gpui::test]
+fn l8_a_lost_owner_keeps_the_built_in_providers_and_drops_its_own_plugins(cx: &mut TestAppContext) {
+    let f = fixture(cx);
+    let saved = jsondoc::parse(r#"{"plugins":{"flea.dropbox":{"enabled":false}}}"#).unwrap();
+    f.host.update(cx, |host, _| {
+        host.plugins = builtin::plugins(&saved).collect();
+        let mut user = host.plugins[0].clone();
+        user.manifest.id = PLUGIN.into();
+        user.source = Source::Folder("/plugins/checksums".into());
+        host.plugins.push(user);
+    });
+    f.output.try_send(Event::Drained).unwrap();
+    cx.run_until_parked();
+    f.host.read_with(cx, |host, _| {
+        assert!(host.backend.is_none());
+        let kept: Vec<_> = host
+            .plugins
+            .iter()
+            .map(|p| (&p.manifest.id, p.enabled))
+            .collect();
+        let before: Vec<_> = builtin::plugins(&saved).collect();
+        let before: Vec<_> = before.iter().map(|p| (&p.manifest.id, p.enabled)).collect();
+        assert_eq!(kept, before);
+    });
 }

@@ -143,8 +143,13 @@ fn plugin_runtime_place_delete_names_only_its_own_items_and_move_to_says_moving(
         let Action::Runtime { completion, .. } = model.command(&command).unwrap() else {
             panic!("transfer runtime route required")
         };
-        let replies = model.complete(&command, &doc(r#"{"op":"done"}"#), completion);
-        assert_eq!(replies[0].get("moving"), Some(&Json::Bool(moving)), "{op}");
+        let super::place_ops::Completion::Transfer(transfer) = &completion else {
+            panic!("transfer completion required")
+        };
+        let started = transfer.started();
+        assert_eq!(started.get("moving"), Some(&Json::Bool(moving)), "{op}");
+        let done = model.complete(&command, &doc(r#"{"op":"done"}"#), completion);
+        assert_eq!(done[0].get("id"), started.get("id"), "{op}");
     }
 }
 #[test]

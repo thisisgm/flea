@@ -141,6 +141,11 @@ impl Shell {
             self.menu.plugin_runtime.observers.push(cx.subscribe_in(
                 &host,
                 window,
+                |shell, _, _: &super::Closed, _, cx| shell.plugin_owner_closed(cx),
+            ));
+            self.menu.plugin_runtime.observers.push(cx.subscribe_in(
+                &host,
+                window,
                 |shell, host, line: &super::WireLine, _, cx| {
                     if matches!(
                         flea::ui_logic_plugin_settings::wire::parse(&line.0),

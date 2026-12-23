@@ -1,5 +1,5 @@
 //! Shared-host execution for local plugin places and plugin-owned virtual listings.
-use super::{place_model::*, place_ops::Action, Host};
+use super::{place_model::*, place_route, Host};
 use crate::{
     backend::{Backend, Event},
     state::Shell,
@@ -38,7 +38,7 @@ pub(super) fn rail_row(plugin: &Plugin) -> Option<flea::ui_logic_rail_places::ra
         .next()
 }
 
-fn enabled(host: &Host, id: &str) -> Option<Manifest> {
+pub(super) fn enabled(host: &Host, id: &str) -> Option<Manifest> {
     host.plugins
         .iter()
         .find(|p| p.manifest.id == id && host.healthy(p) && p.manifest.block("place").is_some())
@@ -98,81 +98,8 @@ impl Shell {
                 continue;
             };
             let host = host.clone();
-            self.plugins.routes[side] = Some(cx.spawn_in(window, async move |_, cx| {
-                let mut model = Model::default();
-                while let Ok((epoch, line)) = requests.recv().await {
-                    let Ok(doc) = jsondoc::parse(&line) else {
-                        continue;
-                    };
-                    let scoped = matches!(
-                        text(&doc, "c"),
-                        "list" | "window" | "sort" | "locate" | "paths"
-                    );
-                    if scoped && !route.current(epoch) {
-                        continue;
-                    }
-                    let action = match model.command(&doc) {
-                        Ok(action) => action,
-                        Err(error) => Action::Replies(vec![refusal(&doc, &model.path, &error)]),
-                    };
-                    let replies = match action {
-                        Action::Replies(replies) => replies,
-                        Action::Runtime {
-                            plugin,
-                            request,
-                            completion,
-                        } => {
-                            let requested = cx
-                                .update(|_, cx| {
-                                    host.update(cx, |host, cx| {
-                                        enabled(host, &plugin)?;
-                                        host.request_wait(&plugin, request, cx)
-                                    })
-                                })
-                                .ok()
-                                .flatten();
-                            let result = match requested {
-                                Some(receiver) => receiver.recv().await.ok(),
-                                None => None,
-                            };
-                            if scoped && !route.current(epoch) {
-                                continue;
-                            }
-                            let healthy = cx
-                                .update(|_, cx| enabled(host.read(cx), &plugin).is_some())
-                                .unwrap_or(false);
-                            match result.filter(|r| r.ok && healthy) {
-                                Some(response) => {
-                                    model.complete(&doc, &response.message, completion)
-                                }
-                                None => vec![refusal(
-                                    &doc,
-                                    &model.path,
-                                    "Plugin is unavailable. Enable it in Settings, Plugins.",
-                                )],
-                            }
-                        }
-                    };
-                    route.answered(&line);
-                    if scoped && !route.current(epoch) {
-                        continue;
-                    }
-                    for reply in replies {
-                        let envelope = object(&[
-                            ("t", string("pluginplace")),
-                            ("epoch", number(epoch)),
-                            ("scoped", Json::Bool(scoped)),
-                            ("line", string(compact(&reply))),
-                        ]);
-                        if output
-                            .send(Event::Producer(compact(&envelope)))
-                            .await
-                            .is_err()
-                        {
-                            return;
-                        }
-                    }
-                }
+            self.plugins.routes[side] = Some(cx.spawn_in(window, async move |this, cx| {
+                place_route::run(this, host, route, requests, output, cx).await;
             }));
         }
     }

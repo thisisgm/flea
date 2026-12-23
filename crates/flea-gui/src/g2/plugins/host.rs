@@ -332,7 +332,10 @@ impl Host {
                         .insert(plugin.clone(), (id, FileIconsReply::Ok));
                 }
             }
-        } else if !matches!(code, Some("busy" | "request" | "operation")) {
+        // A plugin stopped by a cancel is not broken: the owner starts it again for the next request.
+        } else if !matches!(code, Some("busy" | "request" | "operation"))
+            && error != "plugin stopped"
+        {
             self.ready.remove(&plugin);
             self.answers.retain(|(id, _), _| id != &plugin);
             if plugin == TAILSCALE {
@@ -373,7 +376,8 @@ impl Host {
         self.last_file_icons.clear();
         self.pending.clear();
         self.waiters.clear();
-        self.plugins.clear();
+        // Flea's own providers need no owner process, so only the plugins it ran go with it.
+        self.plugins.retain(|p| p.source == Source::Builtin);
         self.tailnet.clear(self.next);
         self.mark_reads.clear();
         self.marks = Arc::default();

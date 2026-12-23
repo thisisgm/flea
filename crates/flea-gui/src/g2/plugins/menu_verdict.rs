@@ -1,7 +1,7 @@
 use crate::state::Shell;
 use flea::{jsondoc::Json, ui_logic_status_feedback::status::Hint};
 use gpui::Context;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Hash, PartialEq, Eq)]
 pub(super) struct Owner {
@@ -57,6 +57,18 @@ pub(super) fn owner(side: usize, plugin: &str, request: &Json) -> Option<Owner> 
 }
 
 impl Shell {
+    // A closed owner answers nothing it was asked, so each side that waited is told once and every plugin can be asked again.
+    pub(super) fn plugin_owner_closed(&mut self, cx: &mut Context<Self>) {
+        let runtime = &mut self.menu.plugin_runtime;
+        runtime.target_pending.clear();
+        runtime.target_due.clear();
+        runtime.attempts = Attempts::default();
+        let sides: BTreeSet<usize> = runtime.pending.drain().map(|(_, side)| side).collect();
+        for side in sides {
+            self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx);
+        }
+    }
+
     fn prune_plugin_errors(&mut self, cx: &mut Context<Self>) {
         let live: HashSet<_> = self.status_messages(cx, |messages, _| {
             messages.errors().iter().map(|entry| entry.serial).collect()

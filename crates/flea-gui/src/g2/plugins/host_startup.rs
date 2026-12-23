@@ -37,9 +37,15 @@ fn scan_startup(state: &Json, user_plugins_dir: Option<&Path>) -> (Vec<Plugin>, 
     (plugins, start_host)
 }
 
+/// The built-in providers as the settings already in memory leave them; stock when none are loaded yet.
+fn seed(state: Option<&Json>) -> Vec<Plugin> {
+    builtin::plugins(state.unwrap_or(&Json::Null)).collect()
+}
+
 impl Host {
     #[cfg(not(test))]
     pub(super) fn startup(&mut self, state: Option<Json>, cx: &mut Context<Self>) {
+        let seed = seed(state.as_ref());
         let scan = cx.background_executor().spawn(async move {
             let state = state.unwrap_or_else(|| {
                 flea::uistore::Store::user().map_or(Json::Null, |store| store.read())
@@ -49,7 +55,7 @@ impl Host {
                 .map(|home| home.join("flea/plugins"));
             scan_startup(&state, dir.as_deref())
         });
-        self.apply_startup(cx, scan, tailnet::installed);
+        self.apply_startup(cx, seed, scan, tailnet::installed);
     }
 
     #[cfg(test)]
@@ -58,17 +64,19 @@ impl Host {
         F: FnOnce() -> (Vec<Plugin>, bool) + Send + 'static,
     {
         let scan = cx.background_executor().spawn(async move { scan() });
-        self.apply_startup(cx, scan, || false);
+        let seed = seed(None);
+        self.apply_startup(cx, seed, scan, || false);
     }
 
     fn apply_startup(
         &mut self,
         cx: &mut Context<Self>,
+        seed: Vec<Plugin>,
         scan: gpui::Task<(Vec<Plugin>, bool)>,
         installed: fn() -> bool,
     ) {
-        // Seed stock built-in providers without touching the filesystem on the GUI thread.
-        self.plugins = builtin::plugins(&Json::Null).collect();
+        // The settings already in memory seed the built-in providers, so a switched-off one never shows before the scan.
+        self.plugins = seed;
         self.tailnet.rest();
         let epoch = self.tailnet.epoch();
         let scan = cx.background_executor().spawn(async move {
@@ -214,13 +222,38 @@ mod tests {
             let host = cx.new(|cx| {
                 let mut host = Host::new(cx);
                 let scan = gpui::Task::ready((builtin::plugins(&Json::Null).collect(), false));
-                host.apply_startup(cx, scan, installed);
+                host.apply_startup(cx, Vec::new(), scan, installed);
                 assert!(host.tailnet.idle(), "nothing is asked before the scan");
                 host
             });
             cx.run_until_parked();
             assert_eq!(host.read_with(cx, |host, _| host.tailnet.idle()), idle);
         }
+    }
+
+    #[gpui::test]
+    fn l8_a_provider_switched_off_in_the_loaded_settings_never_shows_before_the_scan(
+        cx: &mut TestAppContext,
+    ) {
+        let saved =
+            flea::jsondoc::parse(r#"{"plugins":{"flea.airdrop":{"enabled":false}}}"#).unwrap();
+        let host = cx.new(|cx| {
+            let mut host = Host::new(cx);
+            let scan = gpui::Task::ready((Vec::new(), false));
+            host.apply_startup(cx, seed(Some(&saved)), scan, || false);
+            host
+        });
+        host.read_with(cx, |host, _| {
+            let airdrop = host
+                .plugins
+                .iter()
+                .find(|p| p.manifest.id == builtin::AIRDROP);
+            assert!(!airdrop.unwrap().enabled);
+        });
+        assert_eq!(
+            seed(None),
+            builtin::plugins(&Json::Null).collect::<Vec<_>>()
+        );
     }
 
     #[gpui::test]
@@ -250,7 +283,7 @@ mod tests {
         let host = cx.new(|cx| {
             let mut host = Host::new(cx);
             let scan = gpui::Task::ready((builtin::plugins(&Json::Null).collect(), false));
-            host.apply_startup(cx, scan, || true);
+            host.apply_startup(cx, Vec::new(), scan, || true);
             let epoch = host.tailnet.epoch();
             let (backend, _requests) = crate::backend::Backend::test_lines();
             host.test_attach(backend, cx);
