@@ -33,6 +33,7 @@ pub struct Surface {
     pub focused: bool,
     pub query_typing: bool,
     pub selection_fill: Option<gpui::Hsla>,
+    pub a11y_click: Option<crate::accessibility::listing::ClickRow>,
     // The listing whose held rows carried a tag: the folder-wide tag slot stays latched for it, as the window's slot does.
     pub(super) tagged: Option<usize>,
 }
@@ -48,6 +49,7 @@ impl Default for Surface {
             focused: true,
             query_typing: false,
             selection_fill: None,
+            a11y_click: None,
             tagged: None,
         }
     }
@@ -160,6 +162,10 @@ impl ListingView {
         self.surface.selection_fill = Some(fill);
     }
 
+    pub(crate) fn set_a11y_click(&mut self, click: crate::accessibility::listing::ClickRow) {
+        self.surface.a11y_click = Some(click);
+    }
+
     pub fn set_focused(&mut self, focused: bool) {
         self.surface.focused = focused;
     }
@@ -257,9 +263,9 @@ impl ListingView {
         use gpui::{canvas, div, point, prelude::*, px, size, Bounds};
         let held = self.listing().held();
         let selected = self.selected_indices();
-        let location = self.listing().row_base();
-        let recent = flea::ui_logic_picker_listing::is_recent(location);
-        let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location });
+        let location = self.listing().row_base().to_owned();
+        let recent = flea::ui_logic_picker_listing::is_recent(&location);
+        let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location.as_str() });
         self.settle_tags();
         if self.surface.mode == "list" {
             {
@@ -279,10 +285,14 @@ impl ListingView {
                 selected: Some(Rc::from(selected)),
                 ..Default::default()
             };
-            return ListElement::with_states(held, self.scroll_y, states, self.state.clone())
-                .with_icon_path(icon_base)
-                .with_filter(self.shown.clone())
-                .into_any_element();
+            let mut list =
+                ListElement::with_states(held, self.scroll_y, states, self.state.clone())
+                    .with_icon_path(icon_base)
+                    .with_filter(self.shown.clone());
+            if let Some(click) = self.surface.a11y_click.clone() {
+                list = list.with_a11y_click(click, Some(&location));
+            }
+            return list.into_any_element();
         }
         let view = self.grid_view();
         let focus = Rc::new(PickerFocus {
@@ -292,7 +302,7 @@ impl ListingView {
             selection_fill: self.surface.selection_fill,
         });
         let decor = self.state.borrow().pictures.clone();
-        let grid = GridElement::new(
+        let mut grid = GridElement::new(
             held.clone(),
             self.shown.clone(),
             view,
@@ -306,6 +316,9 @@ impl ListingView {
             self.surface.state.clone(),
         )
         .with_icon_path(icon_base);
+        if let Some(click) = self.surface.a11y_click.clone() {
+            grid = grid.with_a11y_click(click, location.to_owned());
+        }
         let state = self.surface.state.clone();
         let allowed = self.surface.marks_allowed;
         let directory = self.state.borrow().view.picker_directory;

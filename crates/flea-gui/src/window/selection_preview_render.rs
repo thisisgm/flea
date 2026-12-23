@@ -374,6 +374,7 @@ impl Render for SelectionPreview {
                         ink,
                         typeface: self.face.clone(),
                         cache: self.caches.strip.clone(),
+                        labels: media_preview::strip::StripLabels::from_catalog(&self.catalog),
                         on_input,
                     })
                     .child(record),

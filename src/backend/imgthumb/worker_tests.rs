@@ -5,59 +5,24 @@ use crate::backend::testdir::TestDir;
 use crate::backend::workerlink::{read_byte, Heard};
 use flea::forkjail::{confine, BAD_IMAGE, FAILED, JOB_MACHINE, NO_CODEC, NO_SPACE, SUCCEEDED};
 use std::os::fd::AsRawFd;
-use std::os::unix::process::ExitStatusExt;
-use std::process::Command;
+use std::process::{Command, Stdio};
+
+#[path = "worker_harness.rs"]
+mod harness;
+use harness::spawn_test_worker_on;
+pub(super) use harness::{finish_test_worker, send_job, spawn_test_worker};
 
 unsafe extern "C" {
     fn fork() -> c_int;
     fn _exit(code: c_int) -> !;
-    fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
     fn getrlimit(resource: c_int, limit: *mut RLimit) -> c_int;
     fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
 }
 
 const F_GETFD: c_int = 1;
-
-pub(super) fn spawn_test_worker(codecs: Codecs, abi: i64, idle: Duration) -> (c_int, OwnedFd) {
-    let (mine, theirs) = fdpass::pair().unwrap();
-    // SAFETY: fork starts an isolated worker child running serve_until_idle on the socketpair.
-    let pid = unsafe { fork() };
-    assert!(pid >= 0, "fork failed");
-    if pid == 0 {
-        drop(mine);
-        let code = serve_until_idle(&theirs, abi, idle, &|payload| plan(payload, codecs));
-        // SAFETY: forked test worker exits directly without running parent destructors.
-        unsafe { _exit(code) };
-    }
-    drop(theirs);
-    (pid, mine)
-}
-
-pub(super) fn send_job(
-    sock: &OwnedFd,
-    input: &std::path::Path,
-    output: &std::path::Path,
-    size: u32,
-    flags: u8,
-) -> Heard {
-    let in_f = std::fs::File::open(input).unwrap();
-    let out_f = std::fs::OpenOptions::new()
-        .write(true)
-        .open(output)
-        .unwrap();
-    let (reply, theirs) = fdpass::pair().unwrap();
-    let mut payload = [0u8; REQUEST_BYTES];
-    payload[..4].copy_from_slice(&size.to_le_bytes());
-    payload[4] = flags;
-    fdpass::send(
-        sock.as_raw_fd(),
-        &payload,
-        &[in_f.as_raw_fd(), out_f.as_raw_fd(), theirs.as_raw_fd()],
-    )
-    .unwrap();
-    drop(theirs);
-    read_byte(&reply, Duration::from_secs(10))
-}
+const CONFINE_HELPER_TEST: &str =
+    "backend::imgthumb::worker_tests::confined_image_child_enforces_landlock_seccomp_nofile_and_no_new_privs";
+const CONFINE_DIR_ENV: &str = "FLEA_IMGTHUMB_TEST_CONFINE_DIR";
 
 fn build_header_bomb_png(width: u32, height: u32) -> Vec<u8> {
     let mut ihdr = Vec::with_capacity(13);
@@ -138,7 +103,7 @@ fn adversarial_inputs_return_fallback_and_parent_worker_keeps_serving() {
         };
         assert!(
             matches!(heard, Heard::Byte(byte) if byte == expected),
-            "{path:?}"
+            "{path:?}: heard={heard:?}"
         );
         assert_eq!(std::fs::metadata(&out).unwrap().len(), 0);
     }
@@ -159,19 +124,12 @@ fn adversarial_inputs_return_fallback_and_parent_worker_keeps_serving() {
         256,
         ImageFormat::Png.as_byte(),
     );
-    assert!(matches!(heard, Heard::Byte(SUCCEEDED)));
+    assert!(matches!(heard, Heard::Byte(SUCCEEDED)), "heard={heard:?}");
     let written = std::fs::read(&good_out).unwrap();
     let dec = codecs.png.decode(&written).unwrap();
     assert_eq!((dec.width, dec.height), (256, 128));
 
     finish_test_worker(sock, pid);
-}
-
-pub(super) fn finish_test_worker(sock: OwnedFd, pid: c_int) {
-    drop(sock);
-    let mut status: c_int = 0;
-    // SAFETY: pid is the forked test worker child created by spawn_test_worker.
-    assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
 }
 
 #[test]
@@ -181,12 +139,61 @@ fn idle_worker_exits_cleanly_after_timeout() {
         return;
     };
     let codecs = Codecs::load().expect("codecs");
-    let (pid, _sock) = spawn_test_worker(codecs, abi, Duration::from_millis(120));
-    let mut status: c_int = 0;
-    // SAFETY: pid is the forked test worker child created above; wait until idle timeout exits it.
-    let reaped = unsafe { waitpid(pid, &mut status, 0) };
-    assert_eq!(reaped, pid);
-    assert_eq!(std::process::ExitStatus::from_raw(status).code(), Some(0));
+    let started = std::time::Instant::now();
+    let (mut child, _sock) = spawn_test_worker(codecs, abi, Duration::from_millis(120));
+    let status = child.wait().expect("wait idle worker");
+    assert_eq!(status.code(), Some(0));
+    assert!(
+        started.elapsed() >= Duration::from_millis(100),
+        "idle worker exited too early: {:?}",
+        started.elapsed()
+    );
+}
+
+fn run_confined_probe(dir: &std::path::Path, abi: i64) -> ! {
+    let in_f = std::fs::File::open(dir.join("in.bin")).unwrap();
+    let out_f = std::fs::OpenOptions::new()
+        .write(true)
+        .open(dir.join("report.txt"))
+        .unwrap();
+    let probe_path = dir.join("forbidden.txt");
+    let code = if confine(in_f.as_raw_fd(), out_f.as_raw_fd(), abi, LIMITS).is_some()
+        && tighten_nofile()
+    {
+        let status = std::fs::read_to_string("/proc/thread-self/status").unwrap_or_default();
+        let nnp = status.lines().any(|l| l.starts_with("NoNewPrivs:\t1"));
+        let seccomp = status.lines().any(|l| l.starts_with("Seccomp:\t2"));
+        let mut nofile = RLimit {
+            current: 0,
+            maximum: 0,
+        };
+        // SAFETY: nofile is a valid writable RLimit struct.
+        unsafe { getrlimit(RLIMIT_NOFILE, &mut nofile) };
+        let write_blocked = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/proc/self/fd/3")
+            .is_err();
+        let create_blocked = std::fs::write(&probe_path, b"x").is_err();
+        // SAFETY: fork inside seccomp filter must fail with EPERM.
+        let fork_blocked = unsafe { fork() } < 0;
+        let open_fds: Vec<c_int> = (0..64)
+            // SAFETY: fcntl(F_GETFD) queries fd existence without side effects.
+            .filter(|&fd| unsafe { fcntl(fd, F_GETFD, 0 as c_int) } >= 0)
+            .collect();
+        let line = format!(
+            "nnp={nnp} seccomp={seccomp} nofile={} write_blocked={write_blocked} create_blocked={create_blocked} fork_blocked={fork_blocked} fds={open_fds:?}",
+            nofile.current
+        );
+        // SAFETY: OUTPUT_FD holds the report file descriptor installed by confine().
+        let out_file = unsafe { std::fs::File::from_raw_fd(OUTPUT_FD) };
+        let mut out = std::mem::ManuallyDrop::new(out_file);
+        let _ = out.write_all(line.as_bytes());
+        CHILD_OK
+    } else {
+        CHILD_MACHINE
+    };
+    // SAFETY: confined probe child exits directly via _exit.
+    unsafe { _exit(code) };
 }
 
 #[test]
@@ -195,65 +202,27 @@ fn confined_image_child_enforces_landlock_seccomp_nofile_and_no_new_privs() {
         eprintln!("SKIP confined_image_child: no Landlock");
         return;
     };
-    let dir = TestDir::new("imgthumb-confine");
-    let input = dir.file("in.bin", "payload");
-    let report = dir.file("report.txt", "");
-    let in_f = std::fs::File::open(&input).unwrap();
-    let out_f = std::fs::OpenOptions::new()
-        .write(true)
-        .open(&report)
-        .unwrap();
-    let probe_path = dir.join("forbidden.txt");
-
-    // SAFETY: fork creates an isolated child to verify confinement without affecting the test runner.
-    let pid = unsafe { fork() };
-    assert!(pid >= 0);
-    if pid == 0 {
-        let code = if confine(in_f.as_raw_fd(), out_f.as_raw_fd(), abi, LIMITS).is_some()
-            && tighten_nofile()
-        {
-            let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-            let nnp = status.lines().any(|l| l.starts_with("NoNewPrivs:\t1"));
-            let seccomp = status.lines().any(|l| l.starts_with("Seccomp:\t2"));
-            let mut nofile = RLimit {
-                current: 0,
-                maximum: 0,
-            };
-            // SAFETY: nofile is a valid writable RLimit struct.
-            unsafe { getrlimit(RLIMIT_NOFILE, &mut nofile) };
-            let write_blocked = std::fs::OpenOptions::new()
-                .write(true)
-                .open("/proc/self/fd/3")
-                .is_err();
-            let create_blocked = std::fs::write(&probe_path, b"x").is_err();
-            // SAFETY: fork inside seccomp filter must fail with EPERM.
-            let fork_blocked = unsafe { fork() } < 0;
-            let open_fds: Vec<c_int> = (0..64)
-                // SAFETY: fcntl(F_GETFD) queries fd existence without side effects.
-                .filter(|&fd| unsafe { fcntl(fd, F_GETFD, 0 as c_int) } >= 0)
-                .collect();
-            let line = format!(
-                "nnp={nnp} seccomp={seccomp} nofile={} write_blocked={write_blocked} create_blocked={create_blocked} fork_blocked={fork_blocked} fds={open_fds:?}",
-                nofile.current
-            );
-            // SAFETY: OUTPUT_FD holds the report file descriptor installed by confine().
-            let out_file = unsafe { std::fs::File::from_raw_fd(OUTPUT_FD) };
-            let mut out = std::mem::ManuallyDrop::new(out_file);
-            let _ = out.write_all(line.as_bytes());
-            CHILD_OK
-        } else {
-            CHILD_MACHINE
-        };
-        // SAFETY: confined test child exits directly via _exit.
-        unsafe { _exit(code) };
+    if let Some(dir) = std::env::var_os(CONFINE_DIR_ENV) {
+        run_confined_probe(std::path::Path::new(&dir), abi);
     }
-    let mut status: c_int = 0;
-    // SAFETY: pid is the confined probe child forked above.
-    assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
-    assert_eq!(
-        std::process::ExitStatus::from_raw(status).code(),
-        Some(CHILD_OK)
-    );
+    let dir = TestDir::new("imgthumb-confine");
+    let _input = dir.file("in.bin", "payload");
+    let report = dir.file("report.txt", "");
+    let probe_path = dir.join("forbidden.txt");
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            CONFINE_HELPER_TEST,
+            "--test-threads=1",
+            "--nocapture",
+        ])
+        .env(CONFINE_DIR_ENV, dir.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(CHILD_OK));
     let got = std::fs::read_to_string(&report).unwrap();
     assert_eq!(
         got,
@@ -264,7 +233,7 @@ fn confined_image_child_enforces_landlock_seccomp_nofile_and_no_new_privs() {
 
 #[test]
 fn serve_until_idle_drains_request_queued_at_deadline() {
-    let Some(abi) = landlock_abi() else {
+    let Some(_abi) = landlock_abi() else {
         eprintln!("SKIP serve_until_idle_drains_request_queued_at_deadline: no Landlock");
         return;
     };
@@ -292,24 +261,12 @@ fn serve_until_idle_drains_request_queued_at_deadline() {
     )
     .unwrap();
     drop(reply_worker);
-    // SAFETY: fork runs serve_until_idle with a zero idle deadline while a request is already queued.
-    let pid = unsafe { fork() };
-    assert!(pid >= 0, "fork failed");
-    if pid == 0 {
-        drop(mine);
-        drop(reply);
-        let code = serve_until_idle(&theirs, abi, Duration::ZERO, &|p| plan(p, codecs));
-        // SAFETY: forked worker child exits directly without running parent destructors.
-        unsafe { _exit(code) };
-    }
-    drop(theirs);
+    let mut child = spawn_test_worker_on(theirs, codecs, Duration::ZERO);
     let heard = read_byte(&reply, Duration::from_secs(10));
-    assert!(matches!(heard, Heard::Byte(SUCCEEDED)));
+    assert!(matches!(heard, Heard::Byte(SUCCEEDED)), "heard={heard:?}");
     assert!(std::fs::metadata(&out).unwrap().len() > 0);
-    let mut status: c_int = 0;
-    // SAFETY: pid is the forked test worker child created above.
-    assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
-    assert_eq!(std::process::ExitStatus::from_raw(status).code(), Some(0));
+    let status = child.wait().expect("wait idle-boundary worker");
+    assert_eq!(status.code(), Some(0));
 }
 
 #[test]
@@ -373,16 +330,25 @@ fn packed_handoff_worker_preserves_png_and_bgra() {
     let full = std::path::Path::new("/dev/full");
     if full.exists() {
         let reply = send_job(&sock, &source, full, 256, format | RAW_PACK_FLAG);
-        assert!(matches!(reply, Heard::Byte(NO_SPACE)));
+        assert!(matches!(reply, Heard::Byte(NO_SPACE)), "reply={reply:?}");
         eprintln!("/dev/full produced NO_SPACE through the forked worker");
     }
     let unreadable = send_job(&sock, source.parent().unwrap(), &packed, 256, format);
-    assert!(matches!(unreadable, Heard::Byte(JOB_MACHINE)));
+    assert!(
+        matches!(unreadable, Heard::Byte(JOB_MACHINE)),
+        "unreadable={unreadable:?}"
+    );
     let packed_reply = send_job(&sock, &source, &packed, 256, format | RAW_PACK_FLAG);
     let png_reply = send_job(&sock, &source, &png, 256, format);
     finish_test_worker(sock, pid);
-    assert!(matches!(packed_reply, Heard::Byte(SUCCEEDED)));
-    assert!(matches!(png_reply, Heard::Byte(SUCCEEDED)));
+    assert!(
+        matches!(packed_reply, Heard::Byte(SUCCEEDED)),
+        "packed_reply={packed_reply:?}"
+    );
+    assert!(
+        matches!(png_reply, Heard::Byte(SUCCEEDED)),
+        "png_reply={png_reply:?}"
+    );
     let bytes = std::fs::read(packed).unwrap();
     let (w, h, bgra, png_bytes) = flea::rawthumb::unpack_pak(&bytes).unwrap();
     assert_eq!((w, h), (2, 1));

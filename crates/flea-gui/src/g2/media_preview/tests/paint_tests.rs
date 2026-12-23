@@ -177,6 +177,7 @@ impl Render for Card {
                     ink,
                     typeface,
                     cache: self.strip.clone(),
+                    labels: crate::g2::media_preview::strip::StripLabels::default(),
                     on_input: Rc::new(|_, _, _| {}),
                 },
                 self.spent.1.clone(),
@@ -237,6 +238,7 @@ impl Render for Bare {
             ),
             typeface: bench_typeface(),
             cache: self.cache.clone(),
+            labels: crate::g2::media_preview::strip::StripLabels::default(),
             on_input: Rc::new(move |input, _, _| heard.borrow_mut().push(input)),
         };
         div().w(px(902.)).h(px(board::STRIP)).child(strip)

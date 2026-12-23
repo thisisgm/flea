@@ -42,9 +42,9 @@ impl Render for NetworkView {
         if !self.model.opened {
             return root;
         }
+        let description = self.dialog_description();
         let root = root.when(self.model.opened, |root| {
-            root.role(gpui::Role::Dialog)
-                .aria_label(self.dialog_title().to_owned())
+            crate::accessibility::dialog(root, self.dialog_title().to_owned(), description)
         });
         let input = div()
             .debug_selector(|| "network-motion".into())
@@ -195,6 +195,14 @@ impl NetworkView {
         } else {
             &self.words.title
         }
+    }
+
+    pub(super) fn dialog_description(&self) -> String {
+        let status = self.model.status.map(|key| self.catalog.tr(key));
+        crate::accessibility::join_parts([
+            status.as_deref().unwrap_or(""),
+            self.model.detail.as_str(),
+        ])
     }
 
     pub(super) fn action_label(&self) -> &str {

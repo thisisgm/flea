@@ -65,13 +65,16 @@ pub(super) fn card(
         .child(field)
         .into_any_element()];
     // The refusal's sentence in the error role, or the working note while create is out; nothing otherwise.
-    if !error.is_empty() {
+    let description = if !error.is_empty() {
         body.push(caption(scene, error.into(), palette.error_on_surface).into_any_element());
+        error.to_owned()
     } else if busy {
-        body.push(
-            caption(scene, catalog.tr("jobs.newfile.working"), palette.muted).into_any_element(),
-        );
-    }
+        let working = catalog.tr("jobs.newfile.working");
+        body.push(caption(scene, working.clone(), palette.muted).into_any_element());
+        working
+    } else {
+        String::new()
+    };
     let buttons = vec![
         button(
             scene,
@@ -92,5 +95,13 @@ pub(super) fn card(
         ),
     ];
     let title = catalog.tr("jobs.newfile.title");
-    super::view::shell(scene, Kind::NewFile, window, title, body, buttons)
+    super::view::shell_described(
+        scene,
+        Kind::NewFile,
+        window,
+        title,
+        &description,
+        body,
+        buttons,
+    )
 }

@@ -60,70 +60,70 @@ impl Picker {
         let enabled = self.filter_enabled();
         let open = self.chrome.menu_view.is_some();
         let corner = crate::compositor::corner(cx);
+        let filter_label = self.filter_label();
         Some(
-            self.chrome
-                .probe
-                .attach(div().relative(), "picker-file-type")
-                .id("picker-file-type")
-                .debug_selector(|| "picker-file-type".into())
-                .track_focus(&self.chrome.filter)
-                .w(px(FILTER_WIDTH))
-                .flex_none()
-                .min_w_0()
-                .h(size.button_height())
-                .px(size.px(FILTER_INSET) + px(ANSWER_INSET))
-                .flex()
-                .items_center()
-                .gap(size.px(GAP))
-                .text_size(px(size.body))
-                .map(|button| {
-                    let state = ButtonState {
-                        focused,
-                        disabled: !enabled,
-                        pressed: open,
-                        ..Default::default()
-                    };
-                    if open {
-                        let paint = crate::controls::button_paint(palette.controls, state);
-                        crate::controls::button_fill(button, corner, state, &paint)
-                    } else {
-                        crate::controls::dialog_button(button, palette.controls, corner, state)
+            crate::accessibility::button(
+                self.chrome
+                    .probe
+                    .attach(div().relative(), "picker-file-type")
+                    .id("picker-file-type")
+                    .debug_selector(|| "picker-file-type".into()),
+                filter_label.clone(),
+                None,
+                enabled,
+            )
+            .track_focus(&self.chrome.filter)
+            .w(px(FILTER_WIDTH))
+            .flex_none()
+            .min_w_0()
+            .h(size.button_height())
+            .px(size.px(FILTER_INSET) + px(ANSWER_INSET))
+            .flex()
+            .items_center()
+            .gap(size.px(GAP))
+            .text_size(px(size.body))
+            .map(|button| {
+                let state = ButtonState {
+                    focused,
+                    disabled: !enabled,
+                    pressed: open,
+                    ..Default::default()
+                };
+                if open {
+                    let paint = crate::controls::button_paint(palette.controls, state);
+                    crate::controls::button_fill(button, corner, state, &paint)
+                } else {
+                    crate::controls::dialog_button(button, palette.controls, corner, state)
+                }
+            })
+            .child(div().flex_1().min_w_0().text_ellipsis().child(filter_label))
+            .child(
+                div()
+                    .debug_selector(|| "picker-filter-chevron".into())
+                    .w(size.px(CHEVRON))
+                    .h(size.px(CHEVRON))
+                    .flex_none()
+                    .children(crate::g2::settings_pages::glyphs::svg("chevron-down").map(
+                        |(key, data)| {
+                            div()
+                                .debug_selector(|| "picker-filter-chevron-glyph".into())
+                                .child(Glyph {
+                                    paint: Paint::Svg(key, data),
+                                    side: size.len(CHEVRON),
+                                    ink: palette.controls.bright,
+                                })
+                        },
+                    )),
+            )
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // Enter, Space and Down open the menu on their press in control_key; gpui's keyboard click on the release would reopen it after a pick.
+            .when(enabled, |view| {
+                view.on_click(cx.listener(|picker, event: &gpui::ClickEvent, window, cx| {
+                    if !event.is_keyboard() {
+                        picker.open_filter(window, cx);
                     }
-                })
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_ellipsis()
-                        .child(self.filter_label()),
-                )
-                .child(
-                    div()
-                        .debug_selector(|| "picker-filter-chevron".into())
-                        .w(size.px(CHEVRON))
-                        .h(size.px(CHEVRON))
-                        .flex_none()
-                        .children(crate::g2::settings_pages::glyphs::svg("chevron-down").map(
-                            |(key, data)| {
-                                div()
-                                    .debug_selector(|| "picker-filter-chevron-glyph".into())
-                                    .child(Glyph {
-                                        paint: Paint::Svg(key, data),
-                                        side: size.len(CHEVRON),
-                                        ink: palette.controls.bright,
-                                    })
-                            },
-                        )),
-                )
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                // Enter, Space and Down open the menu on their press in control_key; gpui's keyboard click on the release would reopen it after a pick.
-                .when(enabled, |view| {
-                    view.on_click(cx.listener(|picker, event: &gpui::ClickEvent, window, cx| {
-                        if !event.is_keyboard() {
-                            picker.open_filter(window, cx);
-                        }
-                    }))
-                }),
+                }))
+            }),
         )
     }
 }
@@ -179,27 +179,32 @@ pub(super) fn answer(
     drawn: &super::drawn::Drawn,
     slot: Slot,
 ) -> Stateful<Div> {
-    button(id, (palette, size, corner), state)
-        .children(drawn.probe(slot, [1.; 4]))
-        .when(!state.disabled, |button| {
-            let hover = drawn.clone();
-            let down = drawn.clone();
-            let up = drawn.clone();
-            let outside = drawn.clone();
-            button
-                .on_hover(move |hovered, _, _| hover.pointer(slot, Some(*hovered), None))
-                .on_mouse_down(MouseButton::Left, move |_, _, _| {
-                    down.pointer(slot, None, Some(true))
-                })
-                .on_mouse_up(MouseButton::Left, move |_, _, _| {
-                    up.pointer(slot, None, Some(false))
-                })
-                .on_mouse_up_out(MouseButton::Left, move |_, _, _| {
-                    outside.pointer(slot, None, Some(false))
-                })
-        })
-        .child(crate::controls::center_control_label(
-            div().min_w_0().truncate().child(label),
-            px(size.body),
-        ))
+    crate::accessibility::button(
+        button(id, (palette, size, corner), state),
+        label.clone(),
+        None,
+        !state.disabled,
+    )
+    .children(drawn.probe(slot, [1.; 4]))
+    .when(!state.disabled, |button| {
+        let hover = drawn.clone();
+        let down = drawn.clone();
+        let up = drawn.clone();
+        let outside = drawn.clone();
+        button
+            .on_hover(move |hovered, _, _| hover.pointer(slot, Some(*hovered), None))
+            .on_mouse_down(MouseButton::Left, move |_, _, _| {
+                down.pointer(slot, None, Some(true))
+            })
+            .on_mouse_up(MouseButton::Left, move |_, _, _| {
+                up.pointer(slot, None, Some(false))
+            })
+            .on_mouse_up_out(MouseButton::Left, move |_, _, _| {
+                outside.pointer(slot, None, Some(false))
+            })
+    })
+    .child(crate::controls::center_control_label(
+        div().min_w_0().truncate().child(label),
+        px(size.body),
+    ))
 }

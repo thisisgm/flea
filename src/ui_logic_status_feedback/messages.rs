@@ -51,6 +51,7 @@ pub struct Messages {
     owner_stamp: u64,
     activities: Vec<Activity>,
     search_line: String,
+    search_running: bool,
     retry_line: String,
     /// The three edges the notice clock follows: an error drawn, a sticky line, a running search.
     edges: (bool, bool, bool),
@@ -295,7 +296,12 @@ impl Messages {
     }
 
     pub fn set_search(&mut self, line: &str, now: u64) {
+        self.set_search_status(line, false, now);
+    }
+
+    pub fn set_search_status(&mut self, line: &str, running: bool, now: u64) {
         self.search_line = line.into();
+        self.search_running = running && !line.is_empty();
         self.follow(now);
     }
 

@@ -151,6 +151,8 @@ impl Shell {
                     } else if let Some(refusal) = errors::drive_refusal(message) {
                         // A drive's name refusal reads in the window's language, as the status line says it.
                         refusal.render(&self.locale.catalog)
+                    } else if let Some(key) = errors::plugin_reason(message) {
+                        self.locale.catalog.tr(key)
                     } else {
                         errors::capitalised(message)
                     };

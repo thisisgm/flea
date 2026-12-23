@@ -35,6 +35,43 @@ impl Picker {
         }
     }
 
+    pub(super) fn a11y_click_row(
+        &mut self,
+        target: &crate::accessibility::listing::ListingRow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.listing_input_blocked() || self.listing.state != "ready" {
+            return;
+        }
+        let view = self.browse.listing.read(cx);
+        let held = view.listing().held();
+        if held.listing != target.listing
+            || !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(target.index))
+            || !self.search.operable(&held, target.index)
+        {
+            return;
+        }
+        let Some(row) = held.row(target.index).filter(|row| row.name == target.name) else {
+            return;
+        };
+        let directory = flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon);
+        let path = view.listing().row_path(&row.name);
+        window.focus(&self.focus, cx);
+        self.end_range();
+        self.move_cursor(target.index, cx);
+        if logic::saving(&self.req) {
+            self.activate_row(target.index, cx);
+        } else {
+            match self.double_activate(Some(directory), &path, &path, cx) {
+                DoubleAction::Open => self.open_folder(&path, cx),
+                DoubleAction::Mark => self.toggle_mark(target.index, cx),
+                _ => {}
+            }
+        }
+        cx.notify();
+    }
+
     pub(super) fn row_pointer(
         &mut self,
         event: &MouseDownEvent,

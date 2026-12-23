@@ -86,75 +86,80 @@ impl StateMessage {
             ..Default::default()
         };
         let paint = crate::controls::button_paint(colors, state);
-        div()
-            .id("fb1-reload")
-            .debug_selector(|| "fb1-reload".into())
-            .track_focus(&focus)
-            .relative()
-            .flex_none()
-            .mt(px(ABOVE_FRAME * scale))
-            .w(px(width))
-            .h(px(height))
-            .px(px(crate::controls::button_pad(scale)))
-            .flex()
-            .items_center()
-            .font_family(self.typeface.font.family.clone())
-            .text_size(self.typeface.body)
-            .text_color(paint.label)
-            .rounded(px(crate::controls::control_radius(
-                self.corner,
-                crate::controls::Radius::Standard,
-            )))
-            .bg(paint.ground)
-            .children(crate::controls::button_frame(&paint, self.corner))
-            .child(super::caption::Tracked {
-                text: label,
-                font: self.typeface.font.clone(),
-                size: self.typeface.body,
-                // A line as tall as the frame, so label and frame round from one edge in every view.
-                line: px(height),
-                tracking: px(0.),
-                color: paint.label,
-            })
-            .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
+        crate::accessibility::button(
+            div()
+                .id("fb1-reload")
+                .debug_selector(|| "fb1-reload".into()),
+            label.clone(),
+            None,
+            true,
+        )
+        .track_focus(&focus)
+        .relative()
+        .flex_none()
+        .mt(px(ABOVE_FRAME * scale))
+        .w(px(width))
+        .h(px(height))
+        .px(px(crate::controls::button_pad(scale)))
+        .flex()
+        .items_center()
+        .font_family(self.typeface.font.family.clone())
+        .text_size(self.typeface.body)
+        .text_color(paint.label)
+        .rounded(px(crate::controls::control_radius(
+            self.corner,
+            crate::controls::Radius::Standard,
+        )))
+        .bg(paint.ground)
+        .children(crate::controls::button_frame(&paint, self.corner))
+        .child(super::caption::Tracked {
+            text: label,
+            font: self.typeface.font.clone(),
+            size: self.typeface.body,
+            // A line as tall as the frame, so label and frame round from one edge in every view.
+            line: px(height),
+            tracking: px(0.),
+            color: paint.label,
+        })
+        .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
+            if let Some(button) = &mut view.reload {
+                button.hovered = *hovered;
+                if !hovered {
+                    button.press(false);
+                }
+                cx.notify();
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|view, _, window, cx| {
+                let button = view.reload_state(cx);
+                window.focus(&button.focus, cx);
+                button.press(true);
+                cx.stop_propagation();
+                cx.notify();
+            }),
+        )
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(|view, _, _, cx| {
                 if let Some(button) = &mut view.reload {
-                    button.hovered = *hovered;
-                    if !hovered {
-                        button.press(false);
-                    }
-                    cx.notify();
+                    button.press(false);
                 }
-            }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|view, _, window, cx| {
-                    let button = view.reload_state(cx);
-                    window.focus(&button.focus, cx);
-                    button.press(true);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|view, _, _, cx| {
-                    if let Some(button) = &mut view.reload {
-                        button.press(false);
-                    }
-                    cx.notify();
-                }),
-            )
-            .on_click(cx.listener(|view, _, _, cx| view.activate_reload(cx)))
-            .on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
-                if event.keystroke.modifiers == gpui::Modifiers::none()
-                    && matches!(event.keystroke.key.as_str(), "enter" | "space")
-                {
-                    if !event.is_held {
-                        view.activate_reload(cx);
-                    }
-                    cx.stop_propagation();
+                cx.notify();
+            }),
+        )
+        .on_click(cx.listener(|view, _, _, cx| view.activate_reload(cx)))
+        .on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
+            if event.keystroke.modifiers == gpui::Modifiers::none()
+                && matches!(event.keystroke.key.as_str(), "enter" | "space")
+            {
+                if !event.is_held {
+                    view.activate_reload(cx);
                 }
-            }))
+                cx.stop_propagation();
+            }
+        }))
     }
 
     fn activate_reload(&mut self, cx: &mut Context<Self>) {

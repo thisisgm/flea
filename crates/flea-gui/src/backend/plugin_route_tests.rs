@@ -13,10 +13,10 @@ fn route(capacity: usize) -> (Route, async_channel::Receiver<(u64, String)>) {
     )
 }
 
-fn send(route: &Route, line: &str) -> Result<bool, String> {
+fn send(route: &Route, line: &str) -> Result<bool, &'static str> {
     route
         .intercept(&Control::Line(line.into()))
-        .map_err(|failure| failure.detail)
+        .map_err(|failure| failure.key)
 }
 
 fn state(route: &Route) -> (bool, u64) {
@@ -109,10 +109,7 @@ fn a_refused_list_leaves_the_route_where_it_was() {
         ),
         Ok(true)
     );
-    assert_eq!(
-        send(&route, PLACE),
-        Err("Plugin request queue is full.".into())
-    );
+    assert_eq!(send(&route, PLACE), Err("plugins.place.busy"));
     assert_eq!(state(&route), (false, 0), "the full queue moved nothing");
     assert_eq!(
         send(&route, WINDOW),
@@ -120,10 +117,7 @@ fn a_refused_list_leaves_the_route_where_it_was() {
         "the local listing keeps its backend"
     );
     drop(queued);
-    assert_eq!(
-        send(&route, PLACE),
-        Err("Plugin place owner has stopped.".into())
-    );
+    assert_eq!(send(&route, PLACE), Err("plugins.place.stopped"));
     assert_eq!(state(&route), (false, 0));
 }
 

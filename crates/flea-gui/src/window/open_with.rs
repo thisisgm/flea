@@ -162,7 +162,10 @@ impl Shell {
             let error = reply
                 .get("error")
                 .and_then(flea::jsondoc::Json::as_str)
-                .map(str::to_string)
+                .map(|msg| {
+                    flea::ui_logic_status_feedback::errors::plugin_reason(msg)
+                        .map_or_else(|| msg.to_string(), |k| self.locale.catalog.tr(k))
+                })
                 .unwrap_or_else(|| self.locale.catalog.tr("dialogs.file.openwith.open_failed"));
             self.menu_notice(side, error, cx);
         }

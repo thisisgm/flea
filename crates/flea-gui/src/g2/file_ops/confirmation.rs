@@ -1,7 +1,7 @@
 //! Permanent deletion keeps Cancel as its default and marks the irreversible action.
 use super::model::Dialog;
 use super::press::Press;
-use super::view::{button, caption, sentence, shell, state, Scene};
+use super::view::{button, caption, sentence, shell_described, state, Scene};
 use flea::i18n::I18n;
 use flea::ui_logic_file_ops::{
     card::{ButtonState, Kind},
@@ -60,16 +60,12 @@ pub(super) fn draw(
         unreachable!()
     };
     let enabled = !busy && trash::delete_enabled(review, emptying);
+    let description = delete_body(catalog, review, *scope, *busy);
     // A menu's refresh shows the working note in place of the reviewed facts, as v0.3.12 does.
     let body = if *busy {
-        vec![caption(
-            scene,
-            delete_body(catalog, review, *scope, true),
-            palette.muted,
-        )
-        .into_any_element()]
+        vec![caption(scene, description.clone(), palette.muted).into_any_element()]
     } else {
-        vec![sentence(delete_body(catalog, review, *scope, false)).into_any_element()]
+        vec![sentence(description.clone()).into_any_element()]
     };
     // While a menu refresh is out only Cancel is drawn, under the oracle's own title, as v0.3.12 does.
     let shown: &[trash::Button] = if *busy {
@@ -92,11 +88,12 @@ pub(super) fn draw(
             )
         })
         .collect();
-    shell(
+    shell_described(
         scene,
         Kind::Delete,
         window,
         delete_title(catalog, review, *busy),
+        &description,
         body,
         buttons,
     )

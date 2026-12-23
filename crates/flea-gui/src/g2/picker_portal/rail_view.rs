@@ -66,92 +66,97 @@ impl Render for RailView {
                 palette.foreground
             };
             let handle = picker.clone();
-            owner
-                .chrome
-                .probe
-                .masked(div().relative(), &format!("rail:{index}"))
-                .id(("picker-rail-row", index))
-                .debug_selector(move || format!("picker-rail-row-{index}"))
-                .relative()
-                .flex_none()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(size.px(GAP))
-                .h(size.px(ROW))
-                .px(size.px(SIDE))
-                .whitespace_nowrap()
-                .when(cursor, |row| {
-                    row.bg(palette.accent.opacity(CURSOR_WASH))
-                        .child(crate::controls::edge(palette.controls.focus))
+            crate::accessibility::button(
+                owner
+                    .chrome
+                    .probe
+                    .masked(div().relative(), &format!("rail:{index}"))
+                    .id(("picker-rail-row", index))
+                    .debug_selector(move || format!("picker-rail-row-{index}")),
+                label.clone(),
+                Some(cursor || place),
+                true,
+            )
+            .relative()
+            .flex_none()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(size.px(GAP))
+            .h(size.px(ROW))
+            .px(size.px(SIDE))
+            .whitespace_nowrap()
+            .when(cursor, |row| {
+                row.bg(palette.accent.opacity(CURSOR_WASH))
+                    .child(crate::controls::edge(palette.controls.focus))
+            })
+            .when(place, |row| row.bg(palette.foreground.opacity(PLACE_FILL)))
+            .child(owner.chrome.probe.mark(rail_row(index)))
+            .children(glyph::svg(entry.glyph).map(|(key, data)| {
+                div().flex_none().child(Glyph {
+                    paint: Paint::Svg(key, data),
+                    side: size.len(MARK),
+                    ink: palette.foreground,
                 })
-                .when(place, |row| row.bg(palette.foreground.opacity(PLACE_FILL)))
-                .child(owner.chrome.probe.mark(rail_row(index)))
-                .children(glyph::svg(entry.glyph).map(|(key, data)| {
-                    div().flex_none().child(Glyph {
-                        paint: Paint::Svg(key, data),
-                        side: size.len(MARK),
-                        ink: palette.foreground,
-                    })
-                }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .text_color(ink)
-                        .child(label),
-                )
-                .children(dot(entry).map(|mounted| {
-                    // SidebarRow.qml RailEject: a releasable row draws the eject mark in the square's own slot.
-                    if entry.releasable {
-                        let ink = if cursor {
-                            palette.foreground
-                        } else {
-                            palette.muted_frame
-                        };
-                        div()
-                            .flex_none()
-                            .debug_selector(move || format!("picker-rail-eject-{index}"))
-                            // SidebarRow.qml's row tap skips a press on the mark, and PickerPlaces.qml connects no eject.
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .children(glyph::svg("eject").map(|(key, data)| Glyph {
-                                paint: Paint::Svg(key, data),
-                                side: f32::from(caption),
-                                ink,
-                            }))
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .text_color(ink)
+                    .child(label),
+            )
+            .children(dot(entry).map(|mounted| {
+                // SidebarRow.qml RailEject: a releasable row draws the eject mark in the square's own slot.
+                if entry.releasable {
+                    let ink = if cursor {
+                        palette.foreground
                     } else {
-                        div()
-                            .flex_none()
-                            .debug_selector(move || format!("picker-rail-dot-{index}"))
-                            .mr(px(DOT_INSET))
-                            .size(square)
-                            .child(
-                                gpui::canvas(
-                                    |_, _, _| {},
-                                    move |bounds, _, window, cx| {
-                                        crate::g2::rail_places::rows::paint_mount_square(
-                                            mounted, bounds, window, cx,
-                                        );
-                                    },
-                                )
-                                .size_full(),
+                        palette.muted_frame
+                    };
+                    div()
+                        .flex_none()
+                        .debug_selector(move || format!("picker-rail-eject-{index}"))
+                        // SidebarRow.qml's row tap skips a press on the mark, and PickerPlaces.qml connects no eject.
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .children(glyph::svg("eject").map(|(key, data)| Glyph {
+                            paint: Paint::Svg(key, data),
+                            side: f32::from(caption),
+                            ink,
+                        }))
+                } else {
+                    div()
+                        .flex_none()
+                        .debug_selector(move || format!("picker-rail-dot-{index}"))
+                        .mr(px(DOT_INSET))
+                        .size(square)
+                        .child(
+                            gpui::canvas(
+                                |_, _, _| {},
+                                move |bounds, _, window, cx| {
+                                    crate::g2::rail_places::rows::paint_mount_square(
+                                        mounted, bounds, window, cx,
+                                    );
+                                },
                             )
-                    }
-                }))
-                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                    handle.update(cx, |picker, cx| {
-                        picker.rail.cursor = index;
-                        cx.notify();
-                    });
-                    // A press leaves the keyboard where it was, as SidebarRow's tap does: picker-recent-list keeps it on the files.
-                    cx.stop_propagation();
-                })
-                .on_click({
-                    let handle = picker.clone();
-                    move |_, _, cx| handle.update(cx, |picker, cx| picker.rail_choose(index, cx))
-                })
+                            .size_full(),
+                        )
+                }
+            }))
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                handle.update(cx, |picker, cx| {
+                    picker.rail.cursor = index;
+                    cx.notify();
+                });
+                // A press leaves the keyboard where it was, as SidebarRow's tap does: picker-recent-list keeps it on the files.
+                cx.stop_propagation();
+            })
+            .on_click({
+                let handle = picker.clone();
+                move |_, _, cx| handle.update(cx, |picker, cx| picker.rail_choose(index, cx))
+            })
         });
         div()
             .id("picker-rail")

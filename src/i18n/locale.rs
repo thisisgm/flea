@@ -93,24 +93,26 @@ pub(super) fn from_catalogs(dirs: &[std::path::PathBuf]) -> Vec<Locale> {
     codes.dedup();
     let mut locales = vec![Locale::default()];
     locales.extend(codes.into_iter().map(|code| {
-        let name = |key| {
+        let field = |key| {
             names
                 .get(&code)
                 .and_then(|entry| entry.get(key))
                 .and_then(Json::as_str)
-                .unwrap_or(&code)
-                .to_owned()
+                .filter(|s| !s.is_empty())
         };
-        Locale {
-            name: name("name"),
-            english_name: name("englishName"),
-            format_locale: code.clone(),
-            glibc_locale: "C".into(),
+        let mut locale = Locale {
+            name: field("name").unwrap_or(&code).to_owned(),
+            english_name: field("englishName").unwrap_or(&code).to_owned(),
+            format_locale: field("formatLocale").unwrap_or(&code).to_owned(),
+            glibc_locale: field("locale").unwrap_or("C").to_owned(),
+            decimal: field("decimal").unwrap_or(".").to_owned(),
             right_to_left: right_to_left(&code),
             zero_digit: zero_digit(&code),
             code,
             ..Locale::default()
-        }
+        };
+        super::format::set_grouping_fallback(&mut locale);
+        locale
     }));
     locales
 }
@@ -172,14 +174,30 @@ pub(super) fn pick_from_session(
     }
     let numeric = category(&get, "LC_NUMERIC").or_else(|| category(&get, "LC_MESSAGES"));
     if let Some(numeric) = numeric {
-        if let Some(mark) = super::format::decimal_mark(&numeric) {
-            locale.decimal = mark;
-        }
-        super::format::set_grouping_from(locale, &numeric);
-        locale.zero_digit =
-            session_locale(&numeric).map_or('0', |(language, _)| zero_digit(&language));
+        set_numeric(locale, &numeric);
+    } else {
+        super::format::set_grouping(locale);
     }
     matching.map(|_| locale.code.clone())
+}
+
+/// Apply an explicit session LC_ALL/LC_NUMERIC override to a saved standalone language preference.
+pub(super) fn apply_numeric(locale: &mut Locale, get: impl Fn(&str) -> Option<String>) {
+    let numeric = ["LC_ALL", "LC_NUMERIC"]
+        .iter()
+        .find_map(|key| get(key).filter(|value| !value.is_empty()));
+    if let Some(numeric) = numeric {
+        set_numeric(locale, &numeric);
+    }
+}
+
+fn set_numeric(locale: &mut Locale, numeric: &str) {
+    if let Some(mark) = super::format::decimal_mark(numeric) {
+        locale.decimal = mark;
+    }
+    super::format::set_grouping_from(locale, numeric);
+    locale.zero_digit =
+        session_locale(numeric).map_or('0', |(language, _)| zero_digit(&language));
 }
 
 // Sample input: {"de":{"name":"Deutsch","formatLocale":"de-DE","locale":"de_DE.UTF-8","decimal":","}}.

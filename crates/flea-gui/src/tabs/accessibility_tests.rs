@@ -62,9 +62,14 @@ fn pb_tabs_control_boxes_follow_the_painted_slots_and_device_scale() {
     assert!(frame.control_bounds(strip, 3).is_none());
     let one = Bounds::new(point(px(14.), px(27.)), size(px(100.), px(27.)));
     for (scale, expected) in [(1., [14., 27., 114., 54.]), (2., [28., 54., 228., 108.])] {
-        let rect = accessibility::device_bounds(one, scale);
+        let rect = accessibility::device_bounds(one, scale, None);
         assert_eq!([rect.x0, rect.y0, rect.x1, rect.y1], expected);
     }
+    let mirrored = accessibility::device_bounds(one, 1., Some(px(1000.)));
+    assert_eq!(
+        [mirrored.x0, mirrored.y0, mirrored.x1, mirrored.y1],
+        [886., 27., 986., 54.]
+    );
 }
 
 #[gpui::test]

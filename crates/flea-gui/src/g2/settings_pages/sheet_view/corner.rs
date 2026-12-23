@@ -55,12 +55,13 @@ impl SheetView {
     /// searching, in a window too small for the keyboard, and without one, the sheet's own Escape hint.
     fn corner_hint(&self, window: &Window, ink: &Ink) -> Div {
         let sheet = &self.sheet;
+        let esc = || SharedString::from(sheet.catalog.tr("card.esc"));
         // Without a drawn keyboard the corner keeps the sheet's own Escape hint.
         let (Some(keyboard), Some(_)) = (sheet.keyboard.as_ref(), self.unit(window)) else {
-            return div().child("esc");
+            return div().child(esc());
         };
         if self.editing() {
-            return div().child("esc");
+            return div().child(esc());
         }
         let hint = div().flex().gap(px(16.));
         if let Some(cap) = sheet
@@ -86,7 +87,7 @@ impl SheetView {
             None if sheet.held != 0 => {
                 hint.child(held::chord_line(&held_words(sheet.held).join(" + "), ink))
             }
-            None => hint.child("esc"),
+            None => hint.child(esc()),
         }
     }
 }

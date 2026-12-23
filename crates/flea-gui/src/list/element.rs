@@ -26,6 +26,7 @@ pub struct ListElement {
     search_feedback: Option<crate::window::search::Draw>,
     shown: Option<Rc<[usize]>>,
     owner: Option<crate::accessibility::PaneOwner>,
+    a11y_click: Option<crate::accessibility::listing::ClickRow>,
     accessible_path: Option<String>,
     icon_path: Option<Rc<str>>,
     covered: bool,
@@ -57,6 +58,7 @@ impl ListElement {
             search_feedback: None,
             shown: None,
             owner: None,
+            a11y_click: None,
             accessible_path: None,
             icon_path: None,
             covered: false,
@@ -70,6 +72,16 @@ impl ListElement {
 
     pub(crate) fn with_icon_path(mut self, path: Rc<str>) -> Self {
         self.icon_path = Some(path);
+        self
+    }
+
+    pub(crate) fn with_a11y_click(
+        mut self,
+        click: crate::accessibility::listing::ClickRow,
+        path: Option<&str>,
+    ) -> Self {
+        self.a11y_click = Some(click);
+        self.accessible_path = path.map(str::to_owned);
         self
     }
 

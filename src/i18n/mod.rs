@@ -123,7 +123,7 @@ impl I18n {
             }
         }
         let mut chars = BTreeSet::new();
-        for locale in &self.roster {
+        for locale in self.roster.iter().chain(std::iter::once(&self.locale)) {
             chars.extend(locale.name.chars());
             // Numbers shift every ASCII digit from zero_digit, so all ten are drawn, beside the decimal and group marks.
             chars.extend((0..10).filter_map(|n| char::from_u32(locale.zero_digit as u32 + n)));
@@ -313,6 +313,7 @@ impl I18n {
             .find(|l| l.code == code)
             .cloned()
             .unwrap_or_else(|| self.roster.iter().find(|l| l.code == "en").unwrap().clone());
+        self.apply_saved_numeric(&session);
         let code = self.locale.code.clone();
         let (english, matched) = self.flea_catalog("en", Some(BUILTIN_ENGLISH));
         let builtin = catalog::fallback_english(&english, BUILTIN_ENGLISH, matched);

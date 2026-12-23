@@ -100,6 +100,7 @@ impl Shell {
             return true;
         }
         let press = matches!(key, "enter" | "space");
+        let mirrored = window.layout_mirrored();
         if stop == "strip" {
             let count = self.strip.tabs[self.focus_side].count();
             if count <= 1 || self.slots.tabs.is_none() {
@@ -115,11 +116,7 @@ impl Shell {
                 };
                 self.input_action("escape", window, cx);
                 self.tab_tap_hit(hit, false, window, cx);
-            } else if let Some(to) = target(
-                crate::window::input::reading(key, window.layout_mirrored()),
-                Some(at),
-                count + 1,
-            ) {
+            } else if let Some(to) = target(key, Some(at), count + 1, mirrored) {
                 self.strip.bar.focused_index = to;
                 cx.notify();
             }
@@ -149,11 +146,7 @@ impl Shell {
                 .min_by_key(|(_, index)| index.abs_diff(focused.unwrap_or(0)))
                 .map(|(at, _)| at)
         } else {
-            target(
-                crate::window::input::reading(key, window.layout_mirrored()),
-                at,
-                live.len(),
-            )
+            target(key, at, live.len(), mirrored)
         };
         let handle = to.map(|to| chrome.focus[live[to]].clone());
         let activation = press.then(|| at.map(|at| live[at])).flatten();
@@ -181,8 +174,13 @@ impl Shell {
     }
 }
 
-fn target(key: &str, at: Option<usize>, count: usize) -> Option<usize> {
+fn target(key: &str, at: Option<usize>, count: usize, mirrored: bool) -> Option<usize> {
     let last = count.checked_sub(1)?;
+    let key = match (mirrored, key) {
+        (true, "left") => "right",
+        (true, "right") => "left",
+        _ => key,
+    };
     Some(match key {
         "home" => 0,
         "end" => last,
@@ -190,4 +188,15 @@ fn target(key: &str, at: Option<usize>, count: usize) -> Option<usize> {
         "right" => at.map_or(0, |at| (at + 1).min(last)),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn chrome_and_tab_focus_mirrors_left_and_right_in_rtl() {
+    assert_eq!(target("right", Some(1), 4, false), Some(2));
+    assert_eq!(target("left", Some(1), 4, false), Some(0));
+    assert_eq!(target("left", Some(1), 4, true), Some(2));
+    assert_eq!(target("right", Some(1), 4, true), Some(0));
+    assert_eq!(target("home", Some(2), 4, true), Some(0));
+    assert_eq!(target("end", Some(2), 4, true), Some(3));
 }

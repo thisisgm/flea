@@ -222,3 +222,50 @@ fn a_symlinked_language_preference_refuses_invalid_targets_and_non_regular_paths
     );
     assert!(preference.is_dir());
 }
+
+#[test]
+fn standalone_saved_language_keeps_bundled_glibc_locale_and_respects_lc_numeric() {
+    let f = Fixture::new();
+    f.write("source/i18n/ja/flea.json", "{}");
+    f.write("source/i18n/de/flea.json", "{}");
+    let preference = f.path("config/flea/language");
+    f.write("config/flea/language", "ja\n");
+    let ja = I18n::load_for_session(
+        f.paths(),
+        Some(session(&[("LANG", "en_US.UTF-8")])),
+        Some(preference.clone()),
+    );
+    assert_eq!(ja.language(), "ja");
+    assert_eq!(ja.locale().glibc_locale, "ja_JP.UTF-8");
+    assert_eq!(ja.locale().format_locale, "ja-JP");
+
+    let ja_c_numeric = I18n::load_for_session(
+        f.paths(),
+        Some(session(&[("LANG", "en_US.UTF-8"), ("LC_NUMERIC", "C")])),
+        Some(preference.clone()),
+    );
+    assert_eq!(ja_c_numeric.language(), "ja");
+    assert_eq!(ja_c_numeric.locale().glibc_locale, "ja_JP.UTF-8");
+    assert_eq!(ja_c_numeric.locale().format_count(1_234), "1234");
+
+    f.write("config/flea/language", "de\n");
+    let de = I18n::load_for_session(
+        f.paths(),
+        Some(session(&[("LANG", "en_US.UTF-8")])),
+        Some(preference),
+    );
+    assert_eq!(de.language(), "de");
+    assert_eq!(de.locale().glibc_locale, "de_DE.UTF-8");
+    assert_eq!(de.locale().decimal, ",");
+}
+
+#[test]
+fn held_text_includes_active_locale_separator_even_when_roster_differs() {
+    let f = Fixture::new();
+    let mut catalog = I18n::load(f.paths());
+    catalog.locale.separator = "\u{2019}".into();
+    assert!(
+        catalog.held_text().contains('\u{2019}'),
+        "held_text must include the active locale's live separator",
+    );
+}

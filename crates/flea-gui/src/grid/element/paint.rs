@@ -215,10 +215,11 @@ impl Element for GridElement {
         self.owner
             .as_ref()
             .map(|owner| ("file-grid", owner.side).into())
+            .or_else(|| self.a11y_click.as_ref().map(|_| "picker-file-grid".into()))
     }
 
     fn a11y_role(&self) -> Option<gpui::Role> {
-        self.owner.as_ref().map(|_| gpui::Role::List)
+        (self.owner.is_some() || self.a11y_click.is_some()).then_some(gpui::Role::List)
     }
 
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
@@ -273,7 +274,8 @@ impl Element for GridElement {
             state.shaped_labels = Some([move_, copy, link]);
         }
         state.frame_held = Some(Rc::clone(&self.held));
-        let viewport = self.owner.as_ref().map(|_| Viewport::new(bounds, window));
+        let viewport = (self.owner.is_some() || self.a11y_click.is_some())
+            .then(|| Viewport::new(bounds, window));
         (
             state.record_frame(
                 bounds,
@@ -293,8 +295,13 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let (Some(owner), Some(viewport)) = (&self.owner, viewport) {
-            viewport.register(window, owner.handler(crate::state::Shell::grid_a11y_open));
+        if let Some(viewport) = viewport {
+            if let Some(owner) = &self.owner {
+                viewport.register(window, owner.handler(crate::state::Shell::grid_a11y_open));
+            } else if let Some(click) = &self.a11y_click {
+                let click = click.clone();
+                viewport.register(window, move |target, window, cx| click(target, window, cx));
+            }
         }
         let ink = *ink;
         use crate::window::glass::producers;

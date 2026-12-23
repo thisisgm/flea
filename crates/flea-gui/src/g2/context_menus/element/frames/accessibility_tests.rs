@@ -132,3 +132,56 @@ fn open_folder_menu(shell: &mut Shell, window: &mut Window, cx: &mut Context<She
     assert!(shell.menu_opened());
     assert!(shell.menu.presentation.at.is_none());
 }
+
+#[test]
+fn menu_items_expose_tag_check_and_submenu_states() {
+    use flea::ui_logic_context_menus::entry::Entry;
+    use flea::ui_logic_rail_places::tags::State;
+
+    let applied = Entry {
+        tag_state: Some(State::Applied),
+        ..Default::default()
+    };
+    assert_eq!(
+        item_node(&applied, "Red", false).toggled(),
+        Some(Toggled::True)
+    );
+
+    let mixed = Entry {
+        tag_state: Some(State::Mixed),
+        ..Default::default()
+    };
+    assert_eq!(
+        item_node(&mixed, "Red", false).toggled(),
+        Some(Toggled::Mixed)
+    );
+
+    let absent = Entry {
+        tag_state: Some(State::Absent),
+        ..Default::default()
+    };
+    assert_eq!(
+        item_node(&absent, "Red", false).toggled(),
+        Some(Toggled::False)
+    );
+
+    let checked = Entry {
+        check: Some(true),
+        ..Default::default()
+    };
+    assert_eq!(
+        item_node(&checked, "Name", false).toggled(),
+        Some(Toggled::True)
+    );
+
+    let sub = Entry {
+        submenu: Some(Vec::new()),
+        ..Default::default()
+    };
+    let closed = item_node(&sub, "Sort By", false);
+    assert_eq!(closed.has_popup(), Some(HasPopup::Menu));
+    assert_eq!(closed.is_expanded(), Some(false));
+    let open = item_node(&sub, "Sort By", true);
+    assert_eq!(open.has_popup(), Some(HasPopup::Menu));
+    assert_eq!(open.is_expanded(), Some(true));
+}

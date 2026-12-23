@@ -145,89 +145,106 @@ impl PluginsPane {
         let i18n = self.page.catalog();
         let window_active = window.is_window_active();
         let focus = window_active.then(|| self.page.form_focus());
-        let (title, body, buttons): (String, Vec<Div>, Div) = match self.page.card() {
-            Card::None => return None,
-            Card::Add(card) => {
-                let name = i18n.tr("plugins.add.field");
-                let label = tracked(&name, i18n.language(), self.scale().line(m::FIELD_TRACKING))
-                    .text_size(self.input_typeface.caption)
-                    .line_height(self.px(14.))
-                    .text_color(t.muted)
-                    .mb(self.px(m::FIELD_LABEL_GAP));
-                let mut parts = vec![div().child(label).child(self.text_field(
-                    pane.clone(),
-                    &name,
-                    focus == Some(FormStop::Field),
-                    window,
-                ))];
-                parts.push(self.caption(&i18n.tr("plugins.add.warning"), t.muted));
-                if let Some(error) = &card.error {
-                    parts.push(self.caption(error, t.error));
+        let (title, description, body, buttons): (String, String, Vec<Div>, Div) =
+            match self.page.card() {
+                Card::None => return None,
+                Card::Add(card) => {
+                    let name = i18n.tr("plugins.add.field");
+                    let warning = i18n.tr("plugins.add.warning");
+                    let label =
+                        tracked(&name, i18n.language(), self.scale().line(m::FIELD_TRACKING))
+                            .text_size(self.input_typeface.caption)
+                            .line_height(self.px(14.))
+                            .text_color(t.muted)
+                            .mb(self.px(m::FIELD_LABEL_GAP));
+                    let mut parts = vec![div().child(label).child(self.text_field(
+                        pane.clone(),
+                        &name,
+                        focus == Some(FormStop::Field),
+                        window,
+                    ))];
+                    parts.push(self.caption(&warning, t.muted));
+                    if let Some(error) = &card.error {
+                        parts.push(self.caption(error, t.error));
+                    }
+                    let description = crate::accessibility::join_parts([
+                        warning.as_str(),
+                        card.error.as_deref().unwrap_or(""),
+                    ]);
+                    let buttons = self.buttons(
+                        pane,
+                        &i18n.tr("plugins.add.confirm"),
+                        self.page.form_action_enabled(),
+                        false,
+                        focus,
+                    );
+                    (i18n.tr("plugins.add.title"), description, parts, buttons)
                 }
-                let buttons = self.buttons(
-                    pane,
-                    &i18n.tr("plugins.add.confirm"),
-                    self.page.form_action_enabled(),
-                    false,
-                    focus,
-                );
-                (i18n.tr("plugins.add.title"), parts, buttons)
-            }
-            Card::Remove {
-                name,
-                stop,
-                busy,
-                error,
-                ..
-            } => {
-                let mut parts = vec![self.caption(&i18n.tr("plugins.remove.body"), t.muted)];
-                if let Some(error) = error {
-                    parts.push(self.caption(error, t.error));
+                Card::Remove {
+                    name,
+                    stop,
+                    busy,
+                    error,
+                    ..
+                } => {
+                    let body_text = i18n.tr("plugins.remove.body");
+                    let mut parts = vec![self.caption(&body_text, t.muted)];
+                    if let Some(error) = error {
+                        parts.push(self.caption(error, t.error));
+                    }
+                    let description = crate::accessibility::join_parts([
+                        body_text.as_str(),
+                        error.as_deref().unwrap_or(""),
+                    ]);
+                    let buttons = self.buttons(
+                        pane,
+                        &i18n.tr("plugins.remove.confirm"),
+                        !busy,
+                        true,
+                        (window_active && !busy).then_some(match stop {
+                            RemoveStop::Cancel => FormStop::Cancel,
+                            RemoveStop::Remove => FormStop::Action,
+                        }),
+                    );
+                    (
+                        i18n.tr_args("plugins.remove.title", &[name]),
+                        description,
+                        parts,
+                        buttons,
+                    )
                 }
-                let buttons = self.buttons(
-                    pane,
-                    &i18n.tr("plugins.remove.confirm"),
-                    !busy,
-                    true,
-                    (window_active && !busy).then_some(match stop {
-                        RemoveStop::Cancel => FormStop::Cancel,
-                        RemoveStop::Remove => FormStop::Action,
-                    }),
-                );
-                (
-                    i18n.tr_args("plugins.remove.title", &[name]),
-                    parts,
-                    buttons,
-                )
-            }
-            Card::Edit {
-                label,
-                placeholder,
-                error,
-                ..
-            } => {
-                let mut parts = vec![self.text_field(
-                    pane.clone(),
+                Card::Edit {
                     label,
-                    focus == Some(FormStop::Field),
-                    window,
-                )];
-                if !placeholder.is_empty() {
-                    parts.push(self.caption(placeholder, t.muted));
+                    placeholder,
+                    error,
+                    ..
+                } => {
+                    let mut parts = vec![self.text_field(
+                        pane.clone(),
+                        label,
+                        focus == Some(FormStop::Field),
+                        window,
+                    )];
+                    if !placeholder.is_empty() {
+                        parts.push(self.caption(placeholder, t.muted));
+                    }
+                    if let Some(error) = error {
+                        parts.push(self.caption(error, t.error));
+                    }
+                    let description = crate::accessibility::join_parts([
+                        placeholder.as_str(),
+                        error.as_deref().unwrap_or(""),
+                    ]);
+                    let buttons = self.buttons(
+                        pane,
+                        &i18n.tr("dialogs.file.apply"),
+                        self.page.form_action_enabled(),
+                        false,
+                        focus,
+                    );
+                    (label.clone(), description, parts, buttons)
                 }
-                if let Some(error) = error {
-                    parts.push(self.caption(error, t.error));
-                }
-                let buttons = self.buttons(
-                    pane,
-                    &i18n.tr("dialogs.file.apply"),
-                    self.page.form_action_enabled(),
-                    false,
-                    focus,
-                );
-                (label.clone(), parts, buttons)
-            }
-        };
+            };
         let header = div()
             .flex()
             .items_center()
@@ -252,29 +269,31 @@ impl PluginsPane {
             );
         Some(
             div().child(
-                div()
-                    .id("plugins-card")
-                    .debug_selector(|| "plugins-card".into())
-                    .when(self.card_owns_focus(), |card| {
-                        card.track_focus(self.focus_handle())
-                    })
-                    .role(gpui::Role::Dialog)
-                    .aria_label(title)
-                    .flex_none()
-                    .w(self.px(m::CARD_WIDTH))
-                    .max_w(gpui::relative(1.))
-                    .p(self.px(m::CARD_PAD))
-                    .flex()
-                    .flex_col()
-                    .gap(self.px(m::CARD_GAP))
-                    .bg(t.surface)
-                    .border_1()
-                    .border_color(t.frame())
-                    .rounded(px(self.radius))
-                    .child(header)
-                    .child(div().h(px(1.)).bg(t.rule()))
-                    .children(body)
-                    .child(buttons),
+                crate::accessibility::dialog(
+                    div()
+                        .id("plugins-card")
+                        .debug_selector(|| "plugins-card".into())
+                        .when(self.card_owns_focus(), |card| {
+                            card.track_focus(self.focus_handle())
+                        }),
+                    title,
+                    description,
+                )
+                .flex_none()
+                .w(self.px(m::CARD_WIDTH))
+                .max_w(gpui::relative(1.))
+                .p(self.px(m::CARD_PAD))
+                .flex()
+                .flex_col()
+                .gap(self.px(m::CARD_GAP))
+                .bg(t.surface)
+                .border_1()
+                .border_color(t.frame())
+                .rounded(px(self.radius))
+                .child(header)
+                .child(div().h(px(1.)).bg(t.rule()))
+                .children(body)
+                .child(buttons),
             ),
         )
     }
