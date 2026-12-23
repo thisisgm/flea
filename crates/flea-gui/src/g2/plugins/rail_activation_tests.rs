@@ -59,6 +59,16 @@ impl Mounts {
         cx.run_until_parked();
     }
 
+    /// Every child's whole command line but the rail's own listing, oldest first.
+    pub(super) fn started(&self) -> Vec<Vec<String>> {
+        let jobs = self.0.borrow();
+        jobs.iter()
+            .map(|(job, _)| job.command_line().map(|arg| arg.to_string_lossy().into()))
+            .map(Iterator::collect::<Vec<String>>)
+            .filter(|line| !line.iter().any(|arg| arg == "-li"))
+            .collect()
+    }
+
     /// Whether any mount child was started, which the rail's own listing is not.
     pub(super) fn mounting(&self) -> bool {
         let jobs = self.0.borrow();

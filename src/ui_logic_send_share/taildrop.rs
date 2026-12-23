@@ -20,7 +20,7 @@ pub struct Status {
 }
 
 // The file-sharing capability the account must carry before any peer can send.
-const FILE_SHARING: &str = "https://tailscale.com/cap/file-sharing";
+pub const FILE_SHARING: &str = "https://tailscale.com/cap/file-sharing";
 
 // Sample input: {"Self":{"UserID":1},"Peer":{"nodekey:a":{"HostName":"laptop","Online":true,"TaildropTarget":1,"UserID":1}}}.
 pub fn parse_peers(raw: &str) -> Vec<Peer> {

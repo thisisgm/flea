@@ -1,6 +1,7 @@
 use crate::backend::{Backend, Event};
 use flea::jsondoc::{self, Json};
 use flea::ui_logic_plugin_settings::{
+    builtin::TAILSCALE,
     wire::{self, Plugin, Reply, Source},
     PluginMark,
 };
@@ -39,6 +40,7 @@ pub(crate) struct Host {
     pub(crate) last_file_icons: HashMap<String, (u64, FileIconsReply)>,
     pub(super) marks: Arc<HashMap<String, PluginMark>>,
     pub(super) mark_reads: Vec<Task<()>>,
+    pub(crate) tailnet: super::tailnet::Tailnet,
     ready: HashSet<String>,
     pending: HashMap<u64, (String, Json)>,
     waiters: HashMap<u64, async_channel::Sender<Response>>,
@@ -82,6 +84,7 @@ impl Host {
             last_file_icons: HashMap::new(),
             marks: Arc::default(),
             mark_reads: Vec::new(),
+            tailnet: Default::default(),
             ready: HashSet::new(),
             pending: HashMap::new(),
             waiters: HashMap::new(),
@@ -104,6 +107,10 @@ impl Host {
         let replies = backend.replies.clone();
         self.backend = Some(backend);
         let generation = self.restart.attached();
+        // A host started before the startup scan ended drops that scan, so the section asks once itself.
+        if self.tailnet.idle() {
+            self.wake_tailnet();
+        }
         self.reader = Some(cx.spawn(async move |this, cx| {
             while let Ok(event) = replies.recv().await {
                 let _ = this.update(cx, |host, cx| host.handle_event(event, generation, cx));
@@ -163,7 +170,13 @@ impl Host {
         self.send_line(wire::request_line(0, "list", "", Vec::new()));
     }
 
+    /// Every window asks the Tailnet section again, and no answer still on its way counts.
+    pub(crate) fn wake_tailnet(&mut self) {
+        self.tailnet.wake(self.next);
+    }
+
     pub fn refresh_on_demand(&mut self, cx: &mut Context<Self>) {
+        self.wake_tailnet();
         if self.ensure_started(cx) {
             self.refresh();
         }
@@ -245,6 +258,9 @@ impl Host {
                 .retain(|(plugin, _), _| healthy.contains(plugin));
             self.last_file_icons
                 .retain(|plugin, _| healthy.contains(plugin));
+            if !healthy.contains(TAILSCALE) {
+                self.tailnet.clear(self.next);
+            }
             self.load_marks(cx);
             cx.notify();
             return;
@@ -253,6 +269,13 @@ impl Host {
             return;
         };
         if doc.get("t").and_then(Json::as_str) == Some("pluginop") {
+            // A switch-off, or a change that was refused, leaves nothing new to ask.
+            if doc.get("plugin").and_then(Json::as_str) == Some(TAILSCALE)
+                && doc.get("ok").and_then(Json::as_bool) == Some(true)
+                && doc.get("op").and_then(Json::as_str) != Some("disable")
+            {
+                self.wake_tailnet();
+            }
             self.refresh();
             cx.notify();
             return;
@@ -298,7 +321,9 @@ impl Host {
                 .any(|p| p.manifest.id == plugin && p.enabled && p.failure.is_none());
             if active {
                 self.ready.insert(plugin.clone());
-                if matches!(op, "section" | "targets" | "file-icons") {
+                let newest =
+                    plugin != TAILSCALE || op != "section" || self.tailnet.heard(id, &message);
+                if newest && matches!(op, "section" | "targets" | "file-icons") {
                     self.answers
                         .insert((plugin.clone(), op.into()), message.clone());
                 }
@@ -310,6 +335,9 @@ impl Host {
         } else if !matches!(code, Some("busy" | "request" | "operation")) {
             self.ready.remove(&plugin);
             self.answers.retain(|(id, _), _| id != &plugin);
+            if plugin == TAILSCALE {
+                self.tailnet.clear(id);
+            }
             self.last_file_icons.remove(&plugin);
             self.refresh();
         } else if op == "file-icons" {
@@ -346,6 +374,7 @@ impl Host {
         self.pending.clear();
         self.waiters.clear();
         self.plugins.clear();
+        self.tailnet.clear(self.next);
         self.mark_reads.clear();
         self.marks = Arc::default();
         self.backend = None;

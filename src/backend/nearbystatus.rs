@@ -2,7 +2,7 @@ use super::{networkaddress, Row, MAX_ROWS};
 use std::collections::BTreeMap;
 
 #[path = "nearbyjson.rs"]
-mod stream;
+pub(in crate::backend) mod stream;
 
 // Sample input: {"BackendState":"Running","Peer":{"one":{"Online":true,"DNSName":"nas.tail.ts.net."}}}
 pub(super) fn decode(input: &str, keep_going: &mut dyn FnMut() -> bool) -> Result<Vec<Row>, &'static str> {

@@ -3,6 +3,7 @@ use super::Host;
 use crate::g2::rail_places::producer::Choice;
 use crate::state::Shell;
 use flea::jsondoc::Json;
+use flea::ui_logic_plugin_settings::builtin::TAILSCALE;
 use flea::ui_logic_rail_places::{
     order::{Heading, RailSection},
     plugin,
@@ -21,6 +22,8 @@ pub(super) struct Rail {
     armed: Option<Instant>,
     // An inactive window asks no plugin for rows; its due times wait for the window's return.
     inactive: bool,
+    // The Tailnet epoch this window last asked in; a newer one makes its answer out of date.
+    tailnet: u64,
 }
 
 /// Each plugin's rows under its own title, empty when it names none; plugin::plugin_headings merges and files them.
@@ -97,11 +100,19 @@ impl Shell {
             host.prepare("place", cx);
         });
         let now = cx.background_executor().now();
+        let (idle, epoch) = {
+            let tailnet = &host.read(cx).tailnet;
+            (tailnet.idle(), tailnet.epoch())
+        };
+        if std::mem::replace(&mut self.plugins.rail.tailnet, epoch) != epoch {
+            self.plugins.rail.due.remove(TAILSCALE);
+        }
         let wanted: Vec<_> = host
             .read(cx)
             .plugins
             .iter()
             .filter(|p| host.read(cx).healthy(p))
+            .filter(|p| !idle || p.manifest.id != TAILSCALE)
             .filter_map(|p| {
                 p.manifest.block("rail-section").map(|block| {
                     (
@@ -168,6 +179,9 @@ impl Shell {
                 .find(|entry| entry.identity() == row.identity())
         });
         let Some(row) = current else { return };
+        if super::tailnet::owns(&row) {
+            return self.tailnet_activate(side, &row, choice, window, cx);
+        }
         let path = if !row.path.is_empty() {
             row.path.clone()
         } else {

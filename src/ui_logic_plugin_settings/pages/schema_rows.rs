@@ -44,6 +44,7 @@ pub(super) fn schema_rows(plugin: &Plugin) -> Vec<Row> {
             (Kind::Text { placeholder, .. }, Some(Value::Text(value))) => Row::Field {
                 id,
                 label,
+                glyph: String::new(),
                 value,
                 placeholder: placeholder.clone(),
                 available,

@@ -1,4 +1,6 @@
+use crate::backend::networkaddress;
 use flea::terminal_launch::{self, XdgExec};
+use std::ffi::OsString;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -40,6 +42,31 @@ pub fn open_terminal(path: &str) -> i32 {
                 target.display(),
                 terminal.program().to_string_lossy()
             );
+            FAILED
+        }
+    }
+}
+
+// The terminal runs ssh itself: the host is one argument after --, so no shell ever reads it.
+// Sample input: "gm@nas.tail.ts.net" gives ssh, --, gm@nas.tail.ts.net.
+fn ssh_payload(target: &str) -> Option<[OsString; 3]> {
+    let (login, host) = target.split_once('@').map_or((None, target), |(login, host)| (Some(login), host));
+    (login.is_none_or(networkaddress::valid_login) && networkaddress::valid_host(host))
+        .then(|| ["ssh", "--", target].map(OsString::from))
+}
+
+pub fn open_ssh(target: &str) -> i32 {
+    let Some(payload) = ssh_payload(target) else {
+        eprintln!("flea: that is not a host name ssh can open");
+        return FAILED;
+    };
+    let home = std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_dir());
+    let home = home.unwrap_or_else(|| PathBuf::from("/"));
+    let terminal = terminal_launch::resolve(&home, &payload, XdgExec::Separator);
+    match spawn(terminal.scoped_command("ssh")) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!("flea: could not open {}: {error}", terminal.program().to_string_lossy());
             FAILED
         }
     }
@@ -92,6 +119,16 @@ pub fn detach(child: &mut Command) {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+
+    #[test]
+    fn an_ssh_host_is_one_argument_after_the_option_terminator() {
+        let payload = ssh_payload("gm@nas.tail.ts.net").unwrap();
+        assert_eq!(payload, ["ssh", "--", "gm@nas.tail.ts.net"]);
+        assert!(ssh_payload("100.64.0.7").is_some());
+        for bad in ["", "-oProxyCommand=id", "nas;id", "$(id)", "a b", "@nas", "-l@nas", "gm@", "a@b@c", "nas/x"] {
+            assert!(ssh_payload(bad).is_none(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn a_detached_child_loses_every_tear_off_variable() {

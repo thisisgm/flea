@@ -186,3 +186,45 @@ fn plugin_host_failure_closes_waiters_and_emits_closed(cx: &mut TestAppContext) 
         assert!(host.backend.is_none());
     });
 }
+
+fn tailnet_op(op: &str, ok: bool) -> String {
+    format!(r#"{{"t":"pluginop","id":1,"op":"{op}","plugin":"{TAILSCALE}","ok":{ok}}}"#)
+}
+
+/// Asks the section, wakes it, then lets the older idle answer arrive before any window asked again.
+#[gpui::test]
+fn plugin_host_tailnet_wake_outlives_an_idle_answer_still_on_its_way(cx: &mut TestAppContext) {
+    let f = fixture(cx);
+    let ask = |cx: &mut TestAppContext| {
+        f.host.update(cx, |host, cx| {
+            host.plugins = flea::ui_logic_plugin_settings::builtin::plugins(&Json::Null).collect();
+            let section = Json::Obj(vec![("op".into(), Json::Str("section".into()))]);
+            host.request(TAILSCALE, section, cx).unwrap()
+        })
+    };
+    let answer = |id: u64| {
+        format!(
+            r#"{{"t":"pluginruntime","id":{id},"plugin":"{TAILSCALE}","ok":true,"message":{{"op":"section","rows":[],"peers":[],"idle":true}}}}"#
+        )
+    };
+    let idle = |cx: &mut TestAppContext| f.host.read_with(cx, |host, _| host.tailnet.idle());
+    let old = ask(cx);
+    reply(&f, tailnet_op("set", true), cx);
+    reply(&f, answer(old), cx);
+    assert!(!idle(cx), "the older answer silences nothing");
+    let new = ask(cx);
+    reply(&f, answer(new), cx);
+    assert!(idle(cx), "the newer one does");
+}
+
+#[gpui::test]
+fn plugin_host_tailnet_sleeps_through_a_switch_off_and_a_refused_change(cx: &mut TestAppContext) {
+    let f = fixture(cx);
+    let epoch = |cx: &mut TestAppContext| f.host.read_with(cx, |host, _| host.tailnet.epoch());
+    let before = epoch(cx);
+    reply(&f, tailnet_op("disable", true), cx);
+    reply(&f, tailnet_op("set", false), cx);
+    assert_eq!(epoch(cx), before);
+    reply(&f, tailnet_op("enable", true), cx);
+    assert_eq!(epoch(cx), before + 1);
+}

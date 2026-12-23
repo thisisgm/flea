@@ -1,5 +1,5 @@
 // The GUI can advertise shipped providers without launching their settings and runtime host.
-use super::{Context, Host};
+use super::{super::tailnet, Context, Host};
 use flea::{
     jsondoc::Json,
     ui_logic_plugin_settings::{builtin, store, wire::Plugin},
@@ -49,7 +49,7 @@ impl Host {
                 .map(|home| home.join("flea/plugins"));
             scan_startup(&state, dir.as_deref())
         });
-        self.apply_startup(cx, scan);
+        self.apply_startup(cx, scan, tailnet::installed);
     }
 
     #[cfg(test)]
@@ -58,17 +58,33 @@ impl Host {
         F: FnOnce() -> (Vec<Plugin>, bool) + Send + 'static,
     {
         let scan = cx.background_executor().spawn(async move { scan() });
-        self.apply_startup(cx, scan);
+        self.apply_startup(cx, scan, || false);
     }
 
-    fn apply_startup(&mut self, cx: &mut Context<Self>, scan: gpui::Task<(Vec<Plugin>, bool)>) {
+    fn apply_startup(
+        &mut self,
+        cx: &mut Context<Self>,
+        scan: gpui::Task<(Vec<Plugin>, bool)>,
+        installed: fn() -> bool,
+    ) {
         // Seed stock built-in providers without touching the filesystem on the GUI thread.
         self.plugins = builtin::plugins(&Json::Null).collect();
-        cx.spawn(async move |this, cx| {
+        self.tailnet.rest();
+        let epoch = self.tailnet.epoch();
+        let scan = cx.background_executor().spawn(async move {
             let (plugins, start_host) = scan.await;
+            let tailnet = tailnet::wanted(&plugins, installed);
+            (plugins, start_host, tailnet)
+        });
+        cx.spawn(async move |this, cx| {
+            let (plugins, start_host, tailnet) = scan.await;
             let _ = this.update(cx, |host, cx| {
                 if host.backend.is_none() && host.restart.is_current(0) {
                     host.plugins = plugins;
+                    // A settings change while the scan ran has already woken the section.
+                    if tailnet && host.tailnet.epoch() == epoch {
+                        host.wake_tailnet();
+                    }
                     if start_host {
                         host.ensure_started(cx);
                     }
@@ -188,6 +204,26 @@ mod tests {
     }
 
     #[gpui::test]
+    fn stock_startup_wakes_the_tailnet_section_only_where_tailscale_is_installed(
+        cx: &mut TestAppContext,
+    ) {
+        for (installed, idle) in [
+            ((|| true) as fn() -> bool, false),
+            ((|| false) as fn() -> bool, true),
+        ] {
+            let host = cx.new(|cx| {
+                let mut host = Host::new(cx);
+                let scan = gpui::Task::ready((builtin::plugins(&Json::Null).collect(), false));
+                host.apply_startup(cx, scan, installed);
+                assert!(host.tailnet.idle(), "nothing is asked before the scan");
+                host
+            });
+            cx.run_until_parked();
+            assert_eq!(host.read_with(cx, |host, _| host.tailnet.idle()), idle);
+        }
+    }
+
+    #[gpui::test]
     fn delayed_startup_scan_ignores_host_after_attach_generation_advances(cx: &mut TestAppContext) {
         let launches = Arc::new(AtomicUsize::new(0));
         let count = launches.clone();
@@ -205,5 +241,25 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(launches.load(Ordering::Relaxed), 0);
         assert!(host.read_with(cx, |host, _| host.plugins.is_empty()));
+    }
+
+    #[gpui::test]
+    fn a_host_attached_before_the_scan_ends_wakes_the_tailnet_itself_and_only_once(
+        cx: &mut TestAppContext,
+    ) {
+        let host = cx.new(|cx| {
+            let mut host = Host::new(cx);
+            let scan = gpui::Task::ready((builtin::plugins(&Json::Null).collect(), false));
+            host.apply_startup(cx, scan, || true);
+            let epoch = host.tailnet.epoch();
+            let (backend, _requests) = crate::backend::Backend::test_lines();
+            host.test_attach(backend, cx);
+            assert!(!host.tailnet.idle(), "the dropped scan strands no section");
+            assert_eq!(host.tailnet.epoch(), epoch + 1);
+            host
+        });
+        let epoch = host.read_with(cx, |host, _| host.tailnet.epoch());
+        cx.run_until_parked();
+        assert_eq!(host.read_with(cx, |host, _| host.tailnet.epoch()), epoch);
     }
 }

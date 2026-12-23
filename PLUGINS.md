@@ -971,6 +971,37 @@ They cannot be removed or updated with the plugin verbs.
 Shelf and AirDrop are off by default; LocalSend, Tailscale, Dropbox and Flux are on by default and depend on their installed applications or accounts.
 Shelf uses the `shelf.enabled` setting rather than a separate `plugins` switch.
 
+#### Tailscale
+
+The built-in Tailscale plugin sends files with Taildrop and lists your Tailnet machines in the sidebar under TAILNET.
+It reads `tailscale status --json` itself, once a minute while the window is active, and needs no other tool. When the
+section is hidden or Tailscale is not installed, Flea starts no process and arms no timer for it.
+
+The section lists the machines online now, sorted by name, each opening over SFTP, or over SMB when it runs Windows.
+It leaves out phones, tablets and Apple TVs, Mullvad exit nodes, expired machines and machines that only receive a share from you.
+Addresses use the MagicDNS name, or the Tailscale IPv4 address when MagicDNS is off. Settings > Plugins offers:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `showInSidebar` | on | Shows the TAILNET section. |
+| `showOffline` | off | Lists offline machines after the online ones. Opening one only says that it is offline. |
+| `protocol` | `auto` | `auto`, `sftp` or `smb` for every machine. |
+| `username` | empty | The login for SFTP and SSH. Empty uses your own. A name with characters outside letters, digits and `._-+=` is ignored. |
+
+A changed setting takes effect at once. If you install Tailscale while Flea is running, switch the plugin off and on or
+restart Flea.
+
+Right-click a machine, or press Menu or Shift+F10 on it, for Open, Open via SFTP, Open via SMB, Open Terminal (SSH),
+Copy Tailscale IP, Copy Hostname, Add to Favorites and Refresh Tailnet. An offline machine keeps only the rows that
+need no connection. Drag files onto an online machine that accepts Taildrop to send them. Folders, offline machines and
+machines that do not accept Taildrop refuse the drop.
+
+SFTP connects with your SSH keys. A machine that wants a password instead opens the Connect card with its address
+filled in. The first time you open a machine from the section, Flea accepts its SSH host key for you, because Tailscale
+has already authenticated the machine at that address. It does so once, only for the machine's own name at its own
+Tailscale address, and only after Tailscale has answered, at that moment, that the machine is online. An address you
+type or saved to Favorites never gets this, and a host key that has changed is always refused.
+
 Flea bundles Icons and nine cloud drive providers. They start disabled and update with Flea.
 Turn them on in Settings > Plugins. A user-installed copy with the same id takes precedence until removed.
 The built-in Dropbox uses your local `~/Dropbox` folder. For rclone access, install the

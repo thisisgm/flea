@@ -1,6 +1,6 @@
-//! A row drag held over or released on a rail place (RailDrop.qml, RailTrashRow.qml), aimed too at a pane's folder rows (RowDropTarget.qml) and the tabs (DropInto.qml): a place takes the transfer a folder row takes, Trash takes dd's trash request.
+//! A row drag held over or released on a rail place (RailDrop.qml, RailTrashRow.qml), aimed too at a pane's folder rows (RowDropTarget.qml) and the tabs (DropInto.qml): a place takes the transfer a folder row takes, Trash takes dd's trash request, and an online Tailnet machine a Taildrop.
 use super::*;
-use flea::ui_logic_drag_drop::{drop_label, line_to, rail_destination, PasteAsk, RailKind, Verb};
+use flea::ui_logic_drag_drop::{rail_destination, RailKind};
 use flea::ui_logic_rail_places::rail::Kind;
 use flea::ui_logic_trash_browser::dropping;
 
@@ -13,6 +13,10 @@ mod landing;
 mod reaim;
 #[path = "rail_rest_tab.rs"]
 mod rest_tab;
+#[path = "rail_taildrop.rs"]
+mod taildrop;
+#[path = "rail_words.rs"]
+mod words;
 
 /// RailDrop.js destination: Recent, a tag and every phone row (MTP, PTP, AFC) are never a drop folder.
 pub(crate) fn rail_kind(kind: Kind) -> RailKind {
@@ -22,11 +26,12 @@ pub(crate) fn rail_kind(kind: Kind) -> RailKind {
     }
 }
 
-/// Where a rail row sends a drop: a place's folder, or the Trash.
+/// Where a rail row sends a drop: a place's folder, the Trash, or a Tailnet machine by its row id.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Place {
     Folder(String),
     Trash,
+    Taildrop(String),
 }
 
 /// What a held drag rests on: a rail row, a folder row of the pane, or a tab of the strip.
@@ -86,6 +91,8 @@ impl Shell {
         let place = if entry.kind == Kind::Trash {
             flea::ui_logic_device_rail::mounts::trashable(&lift.marker.source, None)
                 .then_some(Place::Trash)?
+        } else if crate::g2::plugins::tailnet::owns(&entry) {
+            self.taildrop_place(&entry, lift)?
         } else {
             let kind = rail_kind(entry.kind);
             let urls: Vec<String> = paths.iter().map(|path| core::uri_for(path)).collect();
@@ -207,7 +214,7 @@ impl Shell {
         let serial = drags.serial;
         let folder = match &place {
             Place::Folder(dest) => Some(dest.clone()),
-            Place::Trash => None,
+            Place::Trash | Place::Taildrop(_) => None,
         };
         let sources = drags
             .lifts
@@ -263,31 +270,7 @@ impl Shell {
         let (Some(aim), Some(lift)) = (drags.aims.get(&key), drags.lifts.get(&key)) else {
             return;
         };
-        let said = match &aim.place {
-            Place::Trash => Some((
-                drop_label(&catalog, Verb::Move),
-                dropping::line(
-                    &catalog,
-                    Some(&dropping::Request::Paths(
-                        lift.paths.clone().unwrap_or_default(),
-                    )),
-                    "",
-                ),
-            )),
-            Place::Folder(dest) => aim.facts.and_then(|facts| {
-                let held = Dropping::own(lift, modifiers.control, modifiers.shift);
-                let verb = match decide(&held, dest, facts) {
-                    Landing::Ask(PasteAsk::Link { .. }) => Verb::Link,
-                    Landing::Ask(PasteAsk::Transfer { op, .. }) if op == "move" => Verb::Move,
-                    Landing::Ask(PasteAsk::Transfer { .. }) => Verb::Copy,
-                    _ => return None,
-                };
-                Some((
-                    drop_label(&catalog, verb),
-                    line_to(&catalog, lift.rows.len(), &aim.name, verb),
-                ))
-            }),
-        };
+        let said = words::said(&catalog, aim, lift, modifiers);
         let rail = match aim.spot {
             Spot::Rail(row) => Some(row),
             Spot::Row(_) | Spot::Tab(_) => None,

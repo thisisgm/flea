@@ -78,8 +78,17 @@ impl Service {
         })
     }
     pub fn open_share(&mut self, request: Request, now: u64, cx: &mut Context<Self>) {
+        self.open_verified(request, Vec::new(), now, cx);
+    }
+    pub fn open_verified(
+        &mut self,
+        request: Request,
+        identities: Vec<String>,
+        now: u64,
+        cx: &mut Context<Self>,
+    ) {
         let _ = self.now(cx);
-        let effects = self.mounts.open_share(request, now);
+        let effects = self.mounts.open_verified(request, identities, now);
         self.apply(effects, now, cx);
     }
     pub fn cancel(&mut self, id: u64, now: u64, cx: &mut Context<Self>) {

@@ -8,9 +8,26 @@ fn auth_program_for(exe: Option<&Path>, manual: &OsStr) -> PathBuf {
     flea::install_paths::helper_program_for(exe, Some(manual), "flea-gio-auth")
 }
 
+// The helper's own hard limit in seconds, above the thirty its prompts wait; the flight's deadline is the same.
+const HELPER_LIMIT: u64 = 35;
+
 fn auth_job(program: PathBuf, uri: String) -> Job {
-    let mut job = Job::c_locale(vec!["timeout".into(), "--".into(), "35".into()]);
-    job.native_args = vec![program.into_os_string(), uri.into()];
+    tailnet_job(program, &[], uri)
+}
+
+// The helper answers ssh's first-time host key question for these identities alone, see tools/flea-gio-auth.
+fn tailnet_job(program: PathBuf, identities: &[String], uri: String) -> Job {
+    let mut job = Job::c_locale(vec![
+        "timeout".into(),
+        "--".into(),
+        HELPER_LIMIT.to_string(),
+    ]);
+    job.native_args = vec![program.into_os_string()];
+    for identity in identities {
+        job.native_args.push("--tailnet-identity".into());
+        job.native_args.push(identity.into());
+    }
+    job.native_args.push(uri.into());
     job
 }
 
@@ -23,7 +40,8 @@ impl Mounts {
             return Vec::new();
         };
         f.phase = phase;
-        f.due = now + if phase == Phase::Auth { 35_000 } else { 15_000 };
+        let helper = phase == Phase::Auth || (phase == Phase::Mount && !f.identities.is_empty());
+        f.due = now + if helper { HELPER_LIMIT * 1000 } else { 15_000 };
         let uri = f.request.uri.clone();
         let mut job = match phase {
             Phase::Mount if flea::ui_logic_network_shares::protocols::scheme_of(&uri) == "smb" => {
@@ -35,6 +53,11 @@ impl Mounts {
                     uri,
                 ])
             }
+            Phase::Mount if !f.identities.is_empty() => tailnet_job(
+                auth_program_for(std::env::current_exe().ok().as_deref(), &self.auth_binary),
+                &f.identities,
+                uri,
+            ),
             Phase::Mount => Job::c_locale(vec!["gio".into(), "mount".into(), "--".into(), uri]),
             Phase::Auth => auth_job(
                 auth_program_for(std::env::current_exe().ok().as_deref(), &self.auth_binary),

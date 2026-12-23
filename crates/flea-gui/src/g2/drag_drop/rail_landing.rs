@@ -1,4 +1,4 @@
-//! The rail hands released drops to the existing transfer or Trash owner.
+//! The rail hands released drops to the existing transfer, Trash or Taildrop owner.
 use super::{super::wide::Then, *};
 
 impl Shell {
@@ -32,6 +32,7 @@ impl Shell {
         let modifiers = window.modifiers();
         let then = match place {
             Place::Trash => Then::Trash,
+            Place::Taildrop(id) => Then::Taildrop(id),
             Place::Folder(dest) => Then::Into(dest),
         };
         let owned = Owned::Own {

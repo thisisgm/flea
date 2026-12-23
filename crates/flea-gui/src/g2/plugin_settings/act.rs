@@ -168,6 +168,7 @@ impl PluginsPage {
                 value,
                 placeholder,
                 available: true,
+                ..
             } => {
                 self.form_stop = FormStop::Field;
                 self.card = Card::Edit {

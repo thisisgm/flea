@@ -314,6 +314,17 @@ impl Shell {
     ) {
         self.ensure_network(window, cx);
         let origin = self.network_origin(side);
+        self.remote_mount(origin, entry, Vec::new(), cx);
+    }
+
+    /// The mount itself, for the pane `origin` names; only a machine Tailscale has just proven online brings identities.
+    pub(super) fn remote_mount(
+        &mut self,
+        origin: u64,
+        entry: &rail::RailEntry,
+        identities: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(network) = self.network() else {
             return;
         };
@@ -329,7 +340,7 @@ impl Shell {
         };
         let generation = service.update(cx, |service, cx| {
             let now = service.now(cx);
-            service.open_share(request, now, cx);
+            service.open_verified(request, identities, now, cx);
             service.mounts.generation
         });
         self.bind_rail_network_open(Some(origin), Some(generation));

@@ -11,6 +11,8 @@ mod feedback_tests;
 #[cfg(test)]
 mod rail_drop_tests;
 #[cfg(test)]
+mod rail_taildrop_tests;
+#[cfg(test)]
 mod router_tests;
 #[cfg(test)]
 mod tests;

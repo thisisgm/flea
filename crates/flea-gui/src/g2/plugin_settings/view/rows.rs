@@ -139,6 +139,7 @@ impl PluginsPane {
             }
             Row::Field {
                 label,
+                glyph,
                 value,
                 available,
                 ..
@@ -151,7 +152,7 @@ impl PluginsPane {
                 };
                 let line = self
                     .line(index)
-                    .children(self.slot("", m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(
                         label,
                         if *available {

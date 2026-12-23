@@ -43,6 +43,14 @@ pub fn valid_host(host: &str) -> bool {
     })
 }
 
+// A login name safe in an address and in an ssh argument, never an option, an expansion or a second host.
+// Sample input: "gm", "backup.user" and "DOMAIN+gm" pass; "-oProxyCommand=x", "a b" and "a@b" do not.
+pub fn valid_login(name: &str) -> bool {
+    name.len() <= MAX_HOST
+        && name.starts_with(|c: char| c.is_alphanumeric() || c == '_')
+        && name.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-' | '+' | '='))
+}
+
 // Sample input: 00445
 pub fn decimal_port(input: &str) -> Option<u16> {
     if input.is_empty() || !input.bytes().all(|b| b.is_ascii_digit()) { return None; }

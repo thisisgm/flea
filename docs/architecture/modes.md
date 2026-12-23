@@ -28,6 +28,10 @@ could not be run at all answers `nothing on this system could be asked to open a
 so the pair tells a refusal from an unimplemented mode the way `--open`'s does. There is no third
 status: a terminal has no `IS_DIRECTORY` case to report. See "Opening a file".
 
+`--terminal-ssh` takes exactly one `host` or `user@host` and has the same two values. The terminal runs
+`ssh -- <argument>` itself, so no shell reads it. A login or host outside the allowlists in
+`src/backend/networkaddress.rs` answers `2` and starts nothing.
+
 `--update` and `--update check` are matched in their exact shapes (`args.len() == 2`, and
 `args.len() == 3` with `args[2] == "check"`), and a third check catches any other argv whose `args[1]`
 is `--update` with the usage error `--update takes nothing, or check`. `--update check` prints one line

@@ -62,6 +62,7 @@ pub enum Row {
     Field {
         id: String,
         label: String,
+        glyph: String,
         value: String,
         placeholder: String,
         available: bool,
@@ -293,6 +294,8 @@ pub fn page_rows_with_facts(
             });
             if *id == builtin::FLUX {
                 rows.extend(super::flux::rows(plugin, flux, i18n));
+            } else if *id == builtin::TAILSCALE {
+                rows.extend(super::tailscale::rows(schema_rows(plugin), i18n));
             } else {
                 rows.extend(schema_rows(plugin));
             }

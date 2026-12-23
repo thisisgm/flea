@@ -9,6 +9,7 @@ pub mod pages;
 pub mod schema;
 pub mod shelf;
 pub mod store;
+mod tailscale;
 pub mod wire;
 
 /// A plugin's SVG and the content fingerprint used to invalidate its cached raster.

@@ -1,19 +1,51 @@
 #!/usr/bin/env -S expect -f
 # Mounts one GIO URI with one password read from stdin and no secret output.
+#   flea-gio-auth URI < password
+#   flea-gio-auth --tailnet-identity "HOST (ADDRESS)" ... URI
+# The second form reads no password. It accepts one first-time host key, and only for that host at that Tailscale address,
+# which WireGuard has already authenticated. A changed key is refused by ssh before any question, and stays refused.
 log_user 0
 set timeout 30
 if {[info exists env(FLEA_GIO_AUTH_TIMEOUT)]} {
     set timeout $env(FLEA_GIO_AUTH_TIMEOUT)
 }
 
-if {$argc != 1 || [gets stdin password] < 0 || $password eq ""} {
+set identities {}
+while {[llength $argv] > 2 && [lindex $argv 0] eq "--tailnet-identity"} {
+    lappend identities [lindex $argv 1]
+    set argv [lrange $argv 2 end]
+}
+set tailnet [expr {[llength $identities] > 0}]
+set password ""
+if {[llength $argv] != 1 || (!$tailnet && ([gets stdin password] < 0 || $password eq ""))} {
     exit 2
 }
 set uri [lindex $argv 0]
-set password_sent 0
-# gvfsd-dav asks again only once the server refused the password; elsewhere a second prompt may be a second factor.
+# A Tailnet mount has no password to send, so any password prompt ends it as a second prompt would.
+set password_sent $tailnet
+
+# gvfs words the question in the session's language, so only what ssh itself wrote is read: the host, its address, the key.
+# Sample input: Verifying the identity of "nas.tail.ts.net (100.64.0.7)" failed ... "SHA256:<43 base64 characters>".
+proc first_meeting {text identities} {
+    regsub -all {\s+} $text { } text
+    if {![regexp {SHA256:[A-Za-z0-9+/]{43}} $text]} {
+        return 0
+    }
+    foreach identity $identities {
+        set at [string first $identity $text]
+        # A letter, digit, dot, hyphen or underscore before it makes it the tail of another host's name.
+        if {$at < 0 || [regexp {[[:alnum:]._-]$} [string range $text 0 $at-1]]} {
+            continue
+        }
+        # The host's own name may hold one of these words, so only the text around it is read for them.
+        return [expr {![regexp -nocase {differs|changed|offending} [string map [list $identity { }] $text]]}]
+    }
+    return 0
+}
+# 77 says the server wants a password: gvfsd-dav asks again only once it refused one, and a Tailnet mount brings none.
+# Elsewhere a second prompt may be a second factor.
 set refused_status 1
-if {[regexp -nocase {^davs?://} $uri]} {
+if {$tailnet || [regexp -nocase {^davs?://} $uri]} {
     # 77 is outside gio mount's 0 to 2, timeout's 124 to 127 and 137, and the shell's 128 and up.
     set refused_status 77
 }
@@ -21,9 +53,15 @@ if {[regexp -nocase {^davs?://} $uri]} {
 # Prompt labels are parsed below, so gettext must not translate them.
 set env(LC_ALL) C.UTF-8
 unset -nocomplain env(LANGUAGE)
-spawn -noecho gio mount $uri
+spawn -noecho gio mount -- $uri
 expect {
     -re {Choice: *$} {
+        if {[first_meeting $expect_out(buffer) $identities]} {
+            # One answer only: a second question is never the same first meeting.
+            set identities {}
+            send -- "1\r"
+            exp_continue
+        }
         set password ""
         catch {close}
         catch {wait}
@@ -34,6 +72,16 @@ expect {
         catch {close}
         catch {wait}
         exit 1
+    }
+    -re {(?i)\mUser( \[[^]]*\])?: *$} {
+        if {$tailnet} {
+            catch {close}
+            catch {wait}
+            exit $refused_status
+        }
+        # The address names no login, so gio's own default in the brackets stands, as it does for Domain below.
+        send -- "\r"
+        exp_continue
     }
     -re {Store password.*never/session/permanent} {
         send -- "never\r"

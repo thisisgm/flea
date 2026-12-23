@@ -52,6 +52,8 @@ mod runtime_tests;
 #[cfg(test)]
 mod store_tests;
 #[cfg(test)]
+mod tailnet_mount_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod word_click_tests;

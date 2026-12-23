@@ -175,6 +175,18 @@ pub fn taildrop_failed(i18n: &I18n, peer_label: &str, path: &str) -> String {
     i18n.tr_args("send.providers.taildrop_failed", &[leaf(path), peer_label])
 }
 
+// Several files go as one send, so its lines count them where one file is named.
+pub fn taildrop_subject(i18n: &I18n, paths: &[String]) -> String {
+    match paths {
+        [one] => crate::bytename::display(leaf(one)).into_owned(),
+        many => i18n.trn("items.count", many.len() as i64),
+    }
+}
+
+pub fn taildrop_sent(i18n: &I18n, peer_label: &str, subject: &str) -> String {
+    i18n.tr_args("send.providers.taildrop_sent", &[subject, peer_label])
+}
+
 fn leaf(path: &str) -> &str {
     path.rfind('/').map_or(path, |cut| &path[cut + 1..])
 }

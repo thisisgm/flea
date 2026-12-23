@@ -18,6 +18,7 @@ pub(super) fn run(
     };
     if !matches!(entry.kind, Kind::Home | Kind::Favourite | Kind::Favorite)
         && entry.group != Group::Device
+        && !crate::g2::plugins::tailnet::owns(entry)
     {
         return false;
     }
@@ -28,3 +29,7 @@ pub(super) fn run(
     });
     true
 }
+
+#[cfg(test)]
+#[path = "tailnet_menu_tests.rs"]
+mod tailnet_menu_tests;

@@ -7,13 +7,13 @@ const MAX_TOKENS: usize = 524_288;
 const MAX_DEPTH: usize = 32;
 const MAX_NUMBER: usize = 128;
 const CHECK_INTERVAL: usize = 1024;
-pub(super) const INTERRUPTED: &str = "Tailscale status decode was cancelled or timed out.";
+pub(in crate::backend) const INTERRUPTED: &str = "Tailscale status decode was cancelled or timed out.";
 const INVALID: &str = "Tailscale status could not be read.";
 const LIMITED: &str = "Tailscale status exceeded its decode limits.";
 
 // Visit direct members without building ignored objects or scanning preceding keys for duplicates.
 // Sample input: {"BackendState":"Running","Peer":{}}
-pub(super) fn object<'a>(input: &'a str, keep_going: &mut dyn FnMut() -> bool,
+pub(in crate::backend) fn object<'a>(input: &'a str, keep_going: &mut dyn FnMut() -> bool,
     mut visit: impl FnMut(String, &'a str, &mut dyn FnMut() -> bool) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
     if input.len() > MAX_BYTES { return Err(LIMITED); }
@@ -42,7 +42,7 @@ pub(super) fn object<'a>(input: &'a str, keep_going: &mut dyn FnMut() -> bool,
 }
 
 // Sample input: "nas.tail.ts.net."
-pub(super) fn text(input: &str) -> Option<String> {
+pub(in crate::backend) fn text(input: &str) -> Option<String> {
     parse_string(input.as_bytes(), &mut 0).ok()
 }
 

@@ -22,6 +22,8 @@ mod localsend;
 mod picker;
 pub(crate) mod reader;
 pub mod seams;
+mod taildrop_drop;
+pub(crate) use taildrop_drop::TaildropSender;
 #[cfg(test)]
 mod tests;
 pub mod view;

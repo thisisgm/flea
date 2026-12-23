@@ -11,6 +11,11 @@ pub(crate) struct Join {
     pub(super) routes: [Option<gpui::Task<()>>; 2],
     /// A plugin action's open input card.
     pub(crate) input: Option<super::input::Open>,
+    /// The Tailnet's machines as the host last heard them, for menus and drags that hold no app context.
+    pub(crate) tailnet: super::tailnet::Peers,
+    /// Each pane's machine waiting for Tailscale to say it is online now; a newer choice there drops it.
+    pub(crate) tailnet_checks: [Option<gpui::Task<()>>; 2],
+    pub(crate) taildrop: crate::g2::send_share::TaildropSender,
 }
 
 /// How long a new window waits before it starts the plugin owner, so the owner's start never runs inside the window's first build.
@@ -59,6 +64,7 @@ impl Shell {
                     .filter(|p| host.healthy(p))
                     .flat_map(|p| contributions::menu_actions(&p.manifest).unwrap_or_default())
                     .collect();
+                shell.plugins.tailnet = host.tailnet.peers.clone();
                 shell.airdrop_plugin_changed(air_enabled, window, cx);
                 shell.menu.actions.set_contributions(contributions);
                 shell.user_keys_changed(window, cx);
@@ -70,6 +76,7 @@ impl Shell {
                 cx.notify();
             }));
         self.settings.plugins.airdrop_enabled = airdrop_enabled(host.read(cx));
+        self.plugins.tailnet = host.read(cx).tailnet.peers.clone();
         self.plugins.host = Some(host);
         self.rail_tail(cx);
         self.plugin_file_icons_sync(window, cx);

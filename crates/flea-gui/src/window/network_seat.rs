@@ -63,6 +63,25 @@ impl Shell {
         (origin.seat == self.network_seat(side)).then_some(side)
     }
 
+    /// Whether this pane still waits for the open that asked at `token`, when `generation` was the last mount started.
+    pub(in crate::window) fn network_awaits(
+        &self,
+        token: u64,
+        generation: u64,
+        cx: &gpui::App,
+    ) -> bool {
+        let Some(side) = self.network_open_side(token) else {
+            return false;
+        };
+        let network = self.rail.as_ref().and_then(|join| join.network.as_ref());
+        network.is_some_and(|network| {
+            let newest = network.origins.iter().rfind(|origin| origin.side == side);
+            // A later ask in this pane outranks the token once it has started a mount; the other pane's never does.
+            newest.is_some_and(|origin| origin.token == token)
+                || network.service.read(cx).mounts.generation == generation
+        })
+    }
+
     /// Submitting the card or choosing a share asks again from what the pane shows now.
     pub(super) fn network_reseat(&mut self, token: u64) {
         let Some(side) = self.network_origin_side(token) else {
