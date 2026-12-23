@@ -70,7 +70,7 @@ impl Route {
             == epoch
     }
 
-    /// The place has answered `line`, the oldest it took, so an eject no longer waits for a transfer it named.
+    /// The place has answered `line`, so an eject no longer waits for a transfer it named.
     pub(crate) fn answered(&self, line: &str) {
         self.transfers
             .lock()
@@ -152,7 +152,15 @@ impl Route {
             },
             _ => *state,
         };
-        let passthrough = matches!(
+        // A cancel follows its transfer, wherever the pane has gone since: only a place's own ids are the place's.
+        let cancel = command == "transfercancel";
+        let place_cancel = cancel
+            && doc
+                .get("id")
+                .and_then(Json::as_f64)
+                .is_some_and(|id| id >= crate::g2::plugins::FIRST_TRANSFER as f64);
+        let passthrough = (cancel && !place_cancel)
+            || matches!(
             command,
             "clipGet" | "clipImage" | "clipSet" | "clipClear" | "clipWatch" | "plugins"
         ) || (!next.active
@@ -161,7 +169,11 @@ impl Route {
             // Only the pane's own backend opened the folders an undo or a settle is about.
             || (command == "outline" && (doc.get("undo").is_some() || doc.get("settle").is_some()));
         if passthrough
-            || (!next.active && !virtual_path("path") && !virtual_path("dest") && !virtual_paths)
+            || (!place_cancel
+                && !next.active
+                && !virtual_path("path")
+                && !virtual_path("dest")
+                && !virtual_paths)
         {
             *state = next;
             return Ok(false);

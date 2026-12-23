@@ -105,16 +105,14 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
                 && m.pending.is_none()
             {
                 let folder = flea::bytename::exact(text(value, "directory"));
-                let name = text(value, "name");
+                let name = flea::bytename::exact(text(value, "name"));
                 // A broken link says so; a link to / opens / itself, which has no folder to show it in.
-                if folder.is_absolute() && folder.join(name).symlink_metadata().is_err() {
+                if folder.is_absolute() && folder.join(&name).symlink_metadata().is_err() {
                     m.fail_key("dialogs.file.original.missing");
-                } else if folder.is_absolute() && name.is_empty() {
+                } else if folder.is_absolute() && name.as_os_str().is_empty() {
                     super::actions::navigate(m, folder, w)?;
                 } else if folder.is_absolute()
-                    && std::path::Path::new(name)
-                        .file_name()
-                        .is_some_and(|n| n == name)
+                    && name.file_name().is_some_and(|n| n == name)
                 {
                     m.restore_path = Some(folder.join(name));
                     super::actions::navigate(m, folder, w)?;

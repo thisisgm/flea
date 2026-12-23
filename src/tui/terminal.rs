@@ -172,6 +172,7 @@ impl Terminal {
         self.decoder = super::input::Decoder::new(negotiation);
         self.transport.publish();
         self.active = true;
+        panic_screen::hold(&self.saved);
         let mut stdout = io::stdout().lock();
         stdout.write_all(&bytes)?;
         stdout.flush()?;
@@ -186,6 +187,7 @@ impl Terminal {
         let keys = self.decoder.feed(bytes, idle);
         if self.decoder.negotiation.take_keyboard_enable() {
             self.keyboard_pushed = true;
+            panic_screen::keyboard_pushed();
             let mut stdout = io::stdout().lock();
             stdout.write_all(super::capabilities::KEYBOARD_ENABLE)?;
             stdout.flush()?;
@@ -218,10 +220,12 @@ impl Terminal {
     }
     pub fn ready(&self) -> bool { self.active }
     fn restore(&mut self, fault: &'static str) -> io::Result<()> {
-        self.active = false;
-        let screen = leave_screen(self.keyboard_pushed);
+        let reports = panic_screen::release();
+        // A screen already left, by a panic or an editor handoff, is not left again: that would move the cursor back over what printed since.
+        let screen = if std::mem::take(&mut self.active) && reports.is_some() { leave_screen(self.keyboard_pushed) } else { Ok(()) };
         self.keyboard_pushed = false;
         let mode = Command::new("stty").arg(&self.saved).status().and_then(|status| stty_result(status, fault));
+        for report in reports.iter().flatten() { eprintln!("flea: {report}"); }
         mode.and(screen)
     }
     pub fn stopped(&self) -> bool {
@@ -267,6 +271,8 @@ pub(super) fn wait_fds<const N: usize>(descriptors: [i32; N], timeout_ms: i32) -
     }
     Ok(fds[0].revents)
 }
+#[path = "terminal_panic.rs"]
+mod panic_screen;
 #[path = "terminal_editor.rs"]
 mod editor_job;
 use editor_job::EditorJob;
@@ -306,8 +312,9 @@ fn stty_result(status: std::process::ExitStatus, fault: &'static str) -> io::Res
 fn raw(fault: &'static str) -> io::Result<()> {
     stty_result(Command::new("stty").args(["raw", "-echo", "min", "0", "time", "0"]).status()?, fault)
 }
-const ENTER: &[u8] = b"\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?2004h";
-const LEAVE: &[u8] = b"\x1b[?1003l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[0m\x1b[0 q\x1b[?25h\x1b[?1049l";
+// Every row is addressed, so autowrap stays off: a glyph the terminal draws wider than its cells clips instead of scrolling the screen.
+const ENTER: &[u8] = b"\x1b[?1049h\x1b[?7l\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[?2004h";
+const LEAVE: &[u8] = b"\x1b[?1003l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[0m\x1b[0 q\x1b[?25h\x1b[?7h\x1b[?1049l";
 fn query_ids() -> (u32, u32) {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let id = std::process::id().wrapping_mul(1024).wrapping_add(NEXT.fetch_add(2, Ordering::Relaxed)).max(100);

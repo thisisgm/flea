@@ -44,6 +44,7 @@ impl Devices {
 
     pub fn mount_exited(&mut self, outcome: &Outcome, now: u64) -> Vec<Effect> {
         self.running[Proc::Mount as usize] = false;
+        self.children.clear(Proc::Mount);
         let label = self.pending_open_label.clone();
         let sentence = mount_error(Op::Mount, outcome.code, &outcome.stderr, &label);
         if mount_timer_start(outcome.code) || (sentence.is_none() && !label.is_empty()) {
@@ -56,8 +57,18 @@ impl Devices {
         vec![failure(Some(headline), &outcome.stderr)]
     }
 
+    /// gio never answered: the row's own wait ends with it, and a mount that lands later only lists.
+    pub(in crate::g2::device_rail) fn mount_abandoned(&mut self) -> Vec<Effect> {
+        self.running[Proc::Mount as usize] = false;
+        self.mount_deadline = None;
+        self.pending_open_device.clear();
+        let note = Note::new("device.mount_failed", &[&self.pending_open_label]);
+        vec![failure(Some(note), "")]
+    }
+
     pub fn unmount_exited(&mut self, outcome: &Outcome, now: u64) -> Vec<Effect> {
         self.running[Proc::Unmount as usize] = false;
+        self.children.clear(Proc::Unmount);
         self.unmounting = false;
         if std::mem::take(&mut self.unmount_ended_late) {
             return self.poll(now);

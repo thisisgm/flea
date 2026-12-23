@@ -1,17 +1,18 @@
 //! Files released on a Tailnet machine in the rail go out as one Taildrop send with its own outcome.
+use super::sends::Sends;
 use crate::{g2::plugins::tailnet::Peer, state::Shell};
 use flea::ui_logic_send_share::share;
 use gpui::Context;
 
 /// The blocking sender behind a drop; a test window never starts one unless it sets its own.
-pub(crate) struct TaildropSender(pub fn(&[String]) -> bool);
+pub(crate) struct TaildropSender(pub fn(&[String], &Sends) -> bool);
 
 impl Default for TaildropSender {
     fn default() -> Self {
         #[cfg(not(test))]
-        return Self(super::join::process::send_waits);
+        return Self(|argv, sends| sends.send(argv));
         #[cfg(test)]
-        return Self(|_| false);
+        return Self(|_, _| false);
     }
 }
 
@@ -41,6 +42,7 @@ impl Shell {
             peer.taildrop.clone(),
         ];
         let send = self.plugins.taildrop.0;
+        let sends = self.menu.providers.sends.clone();
         cx.spawn(async move |this, cx| {
             let (paths, files) = cx
                 .background_executor()
@@ -62,7 +64,7 @@ impl Shell {
             // A send may run for minutes, so it holds a thread of its own and never an executor's.
             let (done, outcome) = async_channel::bounded(1);
             std::thread::spawn(move || {
-                let _ = done.send_blocking(send(&argv));
+                let _ = done.send_blocking(send(&argv, &sends));
             });
             let ok = outcome.recv().await == Ok(true);
             let line = if ok { sent } else { failed };

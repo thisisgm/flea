@@ -56,3 +56,14 @@ fn a_flood_of_diagnostics_is_bounded_and_keeps_its_first_and_last_lines() {
     assert_eq!(super::ends::read_ends(&b"one\ntwo"[..]), "one\ntwo", "a short report is kept as it came");
     assert_eq!(super::ends::read_ends(&b"caf\xe9 failed\n"[..]), "caf\u{fffd} failed\n", "a name that is not UTF-8 does not lose the report");
 }
+
+#[test]
+fn l8_a_tool_that_floods_stderr_drains_whole_and_keeps_a_bounded_message() {
+    let mut child = std::process::Command::new("sh")
+        .args(["-c", "head -c 4194304 /dev/zero | tr '\\0' x >&2"])
+        .stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let reader = spawn_stderr_reader(child.stderr.take());
+    assert!(child.wait().unwrap().success());
+    // One endless line has no first part worth keeping, so only its last part stays.
+    assert_eq!(reader.join().unwrap().len(), super::ends::STDERR_TAIL);
+}

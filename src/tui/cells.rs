@@ -1,6 +1,6 @@
 use super::{icons, model::Row, theme::Theme};
 
-pub use crate::cellwidth::width;
+pub use crate::cellwidth::{step, width};
 #[cfg(test)]
 use crate::cellwidth::wcwidth;
 #[path = "visual.rs"]
@@ -24,14 +24,17 @@ pub fn safe(c: char) -> bool {
 }
 // Each untrusted run starts on its own base cell, never on the preceding column's blank or mark.
 pub(super) fn characters(text: &str) -> impl Iterator<Item = (char, usize)> + '_ {
-    let mut base = false;
+    let mut previous = None;
     text.chars().filter_map(move |c| {
         if !safe(c) {
             return None;
         }
-        let cells = width(c);
-        base |= cells > 0;
-        base.then_some((c, cells))
+        let cells = step(previous, c);
+        if previous.is_none() && cells == 0 {
+            return None;
+        }
+        previous = Some(c);
+        Some((c, cells))
     })
 }
 pub fn clean(text: &str) -> String {
@@ -207,8 +210,10 @@ impl<'a> Iterator for Wrapped<'a> {
             .take()?
             .trim_start_matches(|c| !safe(c) || width(c) == 0 || width(c) > self.columns);
         let mut used = 0;
+        let mut previous = None;
         for (offset, c) in text.char_indices() {
-            let cells = if safe(c) { width(c) } else { 0 };
+            let cells = if safe(c) { step(previous, c) } else { 0 };
+            previous = Some(c);
             if used + cells > self.columns {
                 self.remaining = Some(&text[offset..]);
                 return Some(&text[..offset]);
@@ -389,3 +394,6 @@ pub(super) fn match_range(text: &str, query: &str) -> Option<(usize, usize)> {
 #[cfg(test)]
 #[path = "cells_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "emoji_width_tests.rs"]
+mod emoji_width_tests;

@@ -264,7 +264,7 @@ pub fn draw(out: &mut String, m: &Model, theme: &Theme) {
         for (i, rect) in g.tiles.iter().enumerate() {
             let attribute = theme
                 .depth
-                .overlay_attribute(f.focus == 0 && f.image == i, false);
+                .row_attribute(f.focus == 0 && f.image == i, false);
             let ink = if f.focus == 0 && f.image == i {
                 &theme.foreground
             } else {

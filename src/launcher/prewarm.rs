@@ -22,7 +22,9 @@ const PREWARM_MODE: u32 = 0o600;
 // Overlaps Qt init instead of queueing behind it, see AGENTS.md "Prewarm".
 pub fn write_prewarm(path: &str, first: usize, dest: &Path) -> Result<(), FleaError> {
     // The pid keeps two launchers off each other's file, see AGENTS.md "Predictable path writes".
-    let tmp = PathBuf::from(format!("{}.{}.tmp", dest.display(), std::process::id()));
+    let mut tmp = dest.as_os_str().to_owned();
+    tmp.push(format!(".{}.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
     let wrote = write_to_tmp(path, first, dest, &tmp);
     if wrote.is_err() {
         // Our own temp file only: dest is the caller's path and exit status is the contract.
@@ -34,6 +36,7 @@ pub fn write_prewarm(path: &str, first: usize, dest: &Path) -> Result<(), FleaEr
 fn write_to_tmp(path: &str, first: usize, dest: &Path, tmp: &Path) -> Result<(), FleaError> {
     // Prewarm never asks for dotfiles: it mirrors list's own default, see docs/protocol.md.
     let (mut listing, read_ms) = scan(path, false)?;
+    let folder = flea::bytename::view(path);
     let sort_ms = sort_by_name(&mut listing, false, false);
 
     // corner: unlink our own leftover then create exclusively, see AGENTS.md.
@@ -46,14 +49,14 @@ fn write_to_tmp(path: &str, first: usize, dest: &Path, tmp: &Path) -> Result<(),
         .map_err(|e| from_io("prewarm", &tmp.display().to_string(), &e))?;
     let mut out = BufWriter::new(file);
 
-    writeln!(out, "{}", listed_line(listing.len(), read_ms, sort_ms, dev_of(&PathBuf::from(path)), path, crate::backend::ops::dir_writable(std::path::Path::new(path))))
+    writeln!(out, "{}", listed_line(listing.len(), read_ms, sort_ms, dev_of(&folder), path, crate::backend::ops::dir_writable(&folder)))
         .map_err(|e| from_io("prewarm", &tmp.display().to_string(), &e))?;
-    let (metas, ms) = stat_range(&PathBuf::from(path), &listing, 0, first);
+    let (metas, ms) = stat_range(&folder, &listing, 0, first);
     // Its own copy: prewarm is one shot, so there is no loop to hoist the load out of.
     let (mime, icons, aliases) = (Db::load(), Names::load(), Aliases::load());
     let thumbs = Thumbnailers::load(&aliases);
     let mut kinds = Kinds::new();
-    let rows = rows_line(&PathBuf::from(path), &listing, &metas, crate::backend::rows::Window { start: 0, ms }, crate::backend::rows::Services { mime: &mime, icons: &icons, aliases: &aliases, thumbs: &thumbs, kinds: &mut kinds });
+    let rows = rows_line(&folder, &listing, &metas, crate::backend::rows::Window { start: 0, ms }, crate::backend::rows::Services { mime: &mime, icons: &icons, aliases: &aliases, thumbs: &thumbs, kinds: &mut kinds });
     writeln!(out, "{}", stamped(rows, FIRST_LISTING))
         .map_err(|e| from_io("prewarm", &tmp.display().to_string(), &e))?;
     out.flush()
@@ -83,6 +86,25 @@ mod tests {
         let mut out = Vec::new();
         crate::backend::run::adopt_listed(&mut out, &mut st, &pool, &tb, path, done, false);
         field_usize(String::from_utf8(out).unwrap().lines().nth(1)?, "listing")
+    }
+
+    #[test]
+    fn a_folder_that_is_not_utf8_prewarms_with_its_own_facts() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = crate::backend::testdir::TestDir::new("prewarm-raw");
+        let listed = dir.path().join(std::ffi::OsStr::from_bytes(b"d\xff"));
+        fs::create_dir(&listed).unwrap();
+        fs::write(listed.join("a.txt"), "four").unwrap();
+        let dest = dir.path().join(std::ffi::OsStr::from_bytes(b"out\xfe.json"));
+        write_prewarm(&flea::bytename::path_text(&listed), 2, &dest).expect("prewarm");
+        let text = fs::read_to_string(&dest).unwrap();
+        let mut lines = text.lines().map(|line| crate::jsondoc::parse(line).unwrap());
+        let first = lines.next().unwrap();
+        assert_eq!(first.get("w").and_then(crate::jsondoc::Json::as_bool), Some(true), "{text}");
+        let rows = lines.next().unwrap();
+        let row = &rows.get("rows").and_then(crate::jsondoc::Json::as_array).unwrap()[0];
+        assert_eq!(row.get("s").and_then(crate::jsondoc::Json::as_f64), Some(4.0), "{text}");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3, "the folder, the file and the sandbox marker, no temporary file");
     }
 
     #[test]

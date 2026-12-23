@@ -9,7 +9,7 @@ const TEST: &str = "backend::renamework::tests::identity::backend_child";
 #[test]
 fn backend_child() {
     if std::env::var_os(CHILD).is_some() {
-        crate::main();
+        crate::serve_backend();
     }
 }
 

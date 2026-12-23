@@ -5,7 +5,7 @@ use flea::{jsondoc::Json, ui_logic_context_menus::build};
 pub(super) enum Completion {
     List,
     Rename(String),
-    Transfer { count: usize, moving: bool },
+    Transfer(super::place_jobs::Transfer),
     Delete(u64, usize),
 }
 pub(super) enum Action {
@@ -335,16 +335,13 @@ impl Model {
                 ),
                 ("overwrite", Json::Bool(false)),
             ]),
-            completion: Completion::Transfer {
-                count: paths.len(),
-                moving: op == "move",
-            },
+            completion: Completion::Transfer(super::place_jobs::Transfer::new(
+                &paths,
+                op == "move",
+            )),
         })
     }
     pub fn complete(&mut self, doc: &Json, message: &Json, completion: Completion) -> Vec<Json> {
-        if text(message, "op") == "error" {
-            return vec![refusal(doc, &self.path, text(message, "message"))];
-        }
         match completion {
             Completion::List => self
                 .accept(message, doc)
@@ -354,21 +351,7 @@ impl Model {
                 ("ok", Json::Bool(true)),
                 ("path", string(dest)),
             ])],
-            Completion::Transfer { count: n, moving } => vec![
-                object(&[
-                    ("t", string("transferstarted")),
-                    ("id", number(num(doc, "id"))),
-                    ("n", number(n)),
-                    ("moving", Json::Bool(moving)),
-                ]),
-                object(&[
-                    ("t", string("transferdone")),
-                    ("id", number(num(doc, "id"))),
-                    ("ok", number(n)),
-                    ("failed", number(0)),
-                    ("skipped", number(0)),
-                ]),
-            ],
+            Completion::Transfer(transfer) => vec![transfer.done()],
             Completion::Delete(id, n) => {
                 self.snapshots.remove(&id);
                 vec![menu(

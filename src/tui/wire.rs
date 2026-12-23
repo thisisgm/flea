@@ -29,7 +29,10 @@ pub(crate) fn backend_command(
     cmd.arg("--backend");
     if let Some(found) = prefetch {
         cmd.env(crate::gvfsprefetch::PREFETCH_ENV, &found.dest);
-        cmd.env(crate::gvfsprefetch::PATH_ENV, &found.path);
+        cmd.env(
+            crate::gvfsprefetch::PATH_ENV,
+            flea::bytename::exact(&found.path),
+        );
         cmd.env(crate::gvfsprefetch::START_ENV, found.start_ms.to_string());
     }
     cmd

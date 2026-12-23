@@ -1,5 +1,6 @@
 //! Platform quit: every pane backend is told to end before the window lets go of it.
 use crate::{navigation::folder_state::CLOSE_WRITES, state::Shell};
+use gpui::Context;
 use std::time::Instant;
 
 impl Shell {
@@ -10,8 +11,18 @@ impl Shell {
         self.stop_settings(until);
     }
 
+    /// A quit can end the process before any window drops, so the children a drop would end are signalled here first.
+    pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
+        self.network_shutdown(cx);
+        if let Some(rail) = &self.rail {
+            rail.devices.update(cx, |source, _| source.stop());
+        }
+        self.stop_for_app_quit();
+    }
+
     // Platform quit closes each backend's stdin and lets go of it, so its EOF cleanup outlives this process.
     pub(crate) fn stop_for_app_quit(&mut self) {
+        self.menu.providers.sends.stop();
         self.plugins.input = None;
         self.lifecycle.begin_close();
         self.stop_tabs();
@@ -38,3 +49,7 @@ impl Shell {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "events_quit_tests.rs"]
+mod tests;

@@ -126,3 +126,28 @@ fn a_refused_list_leaves_the_route_where_it_was() {
     );
     assert_eq!(state(&route), (false, 0));
 }
+
+#[test]
+fn l8_a_cancel_goes_to_the_owner_of_its_transfer_wherever_the_pane_is() {
+    let (route, queued) = route(8);
+    let jobs = r#"{"c":"transfercancel","id":12}"#;
+    let place = format!(
+        r#"{{"c":"transfercancel","id":{}}}"#,
+        crate::g2::plugins::FIRST_TRANSFER
+    );
+    assert_eq!(send(&route, jobs), Ok(false));
+    assert_eq!(
+        send(&route, &place),
+        Ok(true),
+        "the pane has left the place"
+    );
+    assert_eq!(queued.try_recv().unwrap(), (0, place.clone()));
+    assert_eq!(send(&route, PLACE), Ok(true));
+    queued.try_recv().unwrap();
+    assert_eq!(
+        send(&route, jobs),
+        Ok(false),
+        "a place never swallows the backend's cancel"
+    );
+    assert_eq!(send(&route, &place), Ok(true));
+}

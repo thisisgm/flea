@@ -336,7 +336,32 @@ fn guest(request: &Request) -> bool {
 }
 
 impl Mounts {
-    pub fn bridge_failed(&mut self, generation: u64) {
+    /// Ends the open that waited on the bridge, so its card hears `note` and the next open can start at once.
+    pub fn bridge_failed(&mut self, generation: u64, note: &Note) -> Vec<Effect> {
         self.bridges.retain(|b| b.generation != generation);
+        if generation != self.generation
+            || !self
+                .flight
+                .as_ref()
+                .is_some_and(|f| f.phase == Phase::Bridge)
+        {
+            return Vec::new();
+        }
+        let Some(f) = self.flight.take() else {
+            return Vec::new();
+        };
+        let mut effects = completion(&f.request, Some(note.key));
+        for effect in &mut effects {
+            if let Effect::Completed {
+                args,
+                connect_failed,
+                ..
+            } = effect
+            {
+                *args = note.args.clone();
+                *connect_failed = note.key != "network.another_opening";
+            }
+        }
+        effects
     }
 }

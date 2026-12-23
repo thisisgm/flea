@@ -5,7 +5,7 @@ use super::{
 };
 use crate::g2::send_share::seams::RunKind;
 use gpui::{Context, Window};
-use std::process::{Command, Stdio};
+use std::ffi::OsString;
 
 impl Shell {
     // Says go to the footer; runs leave the UI thread and answer back on this side's sender.
@@ -32,8 +32,9 @@ impl Shell {
                 // A send may run for minutes, so it waits on its own thread and answers through a channel.
                 Action::Spawn(argv, failed) => {
                     let (done, outcome) = async_channel::bounded(1);
+                    let sends = self.menu.providers.sends.clone();
                     std::thread::spawn(move || {
-                        let _ = done.send_blocking(send_waits(&argv));
+                        let _ = done.send_blocking(sends.send(&argv));
                     });
                     cx.spawn_in(window, async move |this, cx| {
                         if outcome.recv().await != Ok(true) {
@@ -67,24 +68,12 @@ impl Shell {
             self.flux_status_run(side, generation, argv, window, cx);
             return;
         }
-        let kind_is_clipboard = kind == RunKind::Clipboard;
-        let flux_send = matches!(kind, RunKind::FluxSend(_));
+        let limit = Limit::of(&kind);
         let refresh = matches!(kind, RunKind::TaildropStatus(_) | RunKind::DropboxStatus(_));
         cx.spawn_in(window, async move |this, cx| {
             let output = cx
                 .background_executor()
-                .spawn(async move {
-                    if flux_send {
-                        return flux_process::capture(&argv, SEND_TIMEOUT_SECS, None);
-                    }
-                    let mut command = subprocess(&argv);
-                    command.stdin(Stdio::null());
-                    // wl-copy leaves a server holding its stdout, so only its exit status is read.
-                    if kind_is_clipboard {
-                        command.stdout(Stdio::null()).stderr(Stdio::null());
-                    }
-                    command.output()
-                })
+                .spawn(async move { limit.run(&argv) })
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
                 let catalog = shell.locale.catalog.clone();
@@ -97,7 +86,8 @@ impl Shell {
                         String::from_utf8_lossy(&out.stderr),
                     ),
                     Err(error) => (
-                        false,
+                        // A helper given up at its bound did start, and its failure is said as such.
+                        error.kind() == std::io::ErrorKind::TimedOut,
                         flux_process::capture_code(error),
                         "".into(),
                         error.to_string().into(),
@@ -132,47 +122,67 @@ impl Shell {
     }
 }
 
-/// Blocking until the sender ends, which a large file makes minutes.
-pub(in crate::g2::send_share) fn send_waits(argv: &[String]) -> bool {
-    let status = send_command(argv).and_then(|mut command| {
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-    });
-    status.is_ok_and(|status| status.success())
+/// How long one helper may run and how much of its output is kept, so none can hold a worker or fill memory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Limit {
+    /// Its outcome alone, and what it says on stderr.
+    Quiet(usize),
+    Output(usize, usize),
+    /// wl-copy leaves a server holding its pipes, so only its exit status is read.
+    Exit(usize),
 }
 
-fn send_command(argv: &[String]) -> std::io::Result<Command> {
-    send_command_with(argv, || {
+impl Limit {
+    fn of(kind: &RunKind) -> Self {
+        // Each status argv carries its own shorter timeout; this one also ends what a descendant holds open.
+        const STATUS_SECS: usize = 30;
+        const LINK_SECS: usize = 30;
+        const COPY_SECS: usize = 5;
+        match kind {
+            RunKind::FluxSend(_) => Self::Quiet(SEND_TIMEOUT_SECS),
+            RunKind::Clipboard => Self::Exit(COPY_SECS),
+            RunKind::ShareLink => Self::Output(LINK_SECS, flux_process::SHORT_BYTES),
+            RunKind::TaildropStatus(_) | RunKind::DropboxStatus(_) | RunKind::FluxStatus(_) => {
+                Self::Output(STATUS_SECS, flux_process::STATUS_BYTES)
+            }
+        }
+    }
+
+    fn run(self, argv: &[String]) -> std::io::Result<std::process::Output> {
+        match self {
+            Self::Quiet(seconds) => flux_process::capture(argv, seconds, None),
+            Self::Output(seconds, bytes) => flux_process::capture(argv, seconds, Some(bytes)),
+            Self::Exit(seconds) => flux_process::exit(argv, seconds),
+        }
+    }
+}
+
+/// The sender's program and arguments in their exact bytes, its launcher alias resolved.
+pub(in crate::g2::send_share) fn sender_args(argv: &[String]) -> std::io::Result<Vec<OsString>> {
+    sender_args_with(argv, || {
         flea::taildrop_send::gui_sender(&crate::window::startup::binary())
             .inspect_err(|error| eprintln!("flea: {error}"))
     })
 }
 
-fn send_command_with(
+fn sender_args_with(
     argv: &[String],
     sender: impl FnOnce() -> std::io::Result<std::path::PathBuf>,
-) -> std::io::Result<Command> {
+) -> std::io::Result<Vec<OsString>> {
     use flea::{bytename, taildrop_send};
 
     let Some((program, arguments)) = argv.split_first() else {
         return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
     };
-    let mut command = if program == taildrop_send::GUI_SENDER {
-        Command::new(sender()?)
+    let program = if program == taildrop_send::GUI_SENDER {
+        sender()?.into_os_string()
     } else {
-        Command::new(bytename::text_path(program).as_ref())
+        bytename::text_path(program).as_ref().into()
     };
-    command.args(bytename::args(arguments));
-    Ok(command)
-}
-
-fn subprocess(argv: &[String]) -> Command {
-    let mut command = Command::new(argv.first().map_or("", String::as_str));
-    command.args(argv.iter().skip(1));
-    command
+    let arguments = bytename::args(arguments);
+    Ok(std::iter::once(program)
+        .chain(arguments.map(Into::into))
+        .collect())
 }
 
 // A signal death reads as 128 plus the signal, as a shell and ui/Taildrop.qml's exit code do.
@@ -201,11 +211,10 @@ mod send_tests {
     fn gui_sender_uses_the_resolved_alias_and_keeps_the_resolver_error() {
         let argv = [GUI_SENDER.into(), "peer".into()];
         let alias = PathBuf::from("/tmp/flea-fixture/flea-taildrop-send");
-        let command = send_command_with(&argv, || Ok(alias.clone())).unwrap();
-        assert_eq!(command.get_program(), alias.as_os_str());
-        assert_eq!(command.get_args().collect::<Vec<_>>(), ["peer"]);
+        let command = sender_args_with(&argv, || Ok(alias.clone())).unwrap();
+        assert_eq!(command, [alias.as_os_str(), OsStr::new("peer")]);
 
-        let denied = send_command_with(&argv, || {
+        let denied = sender_args_with(&argv, || {
             Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 "alias refused",
@@ -220,16 +229,36 @@ mod send_tests {
     fn send_command_decodes_exact_program_and_argument_bytes() {
         let program = OsStr::from_bytes(b"/tmp/sender\xff");
         let argument = OsStr::from_bytes(b"/tmp/file\xfe");
-        let command = send_command(&[
+        let command = sender_args(&[
             Path::new(program).exact_text().into_owned(),
             Path::new(argument).exact_text().into_owned(),
         ])
         .unwrap();
-        assert_eq!(command.get_program(), program);
-        assert_eq!(command.get_args().collect::<Vec<_>>(), [argument]);
+        assert_eq!(command, [program, argument]);
         assert_eq!(
-            send_command(&[]).unwrap_err().kind(),
+            sender_args(&[]).unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
+    }
+
+    #[test]
+    fn l8_a_hung_or_flooding_helper_is_given_up() {
+        let argv = |script: &str| ["sh", "-c", script].map(String::from).to_vec();
+        let hung = Limit::Output(1, 64).run(&argv("sleep 600")).unwrap_err();
+        assert_eq!(hung.kind(), io::ErrorKind::TimedOut);
+        let flood = Limit::Output(20, 64).run(&argv("yes")).unwrap_err();
+        assert_eq!(flood.kind(), io::ErrorKind::InvalidData);
+        let copy = Limit::Exit(1).run(&argv("sleep 600")).unwrap_err();
+        assert_eq!(copy.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn l8_a_clipboard_server_left_running_never_holds_the_copy() {
+        let argv = ["sh", "-c", "sleep 20 & exit 0"].map(String::from);
+        let started = std::time::Instant::now();
+        let limit = Limit::of(&RunKind::Clipboard);
+        assert_eq!(limit, Limit::Exit(5));
+        assert!(limit.run(&argv).unwrap().status.success());
+        assert!(started.elapsed() < std::time::Duration::from_secs(4));
     }
 }

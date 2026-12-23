@@ -89,6 +89,8 @@ pub struct Card {
     started: bool,
     running: [bool; 3],
     deadline: Option<u64>,
+    /// When the running mount, unmount or lock is given up, apart from the bound a queued submit waits on.
+    leg_due: Option<u64>,
 }
 
 impl Card {
@@ -104,9 +106,9 @@ impl Card {
         self.stage
     }
 
-    /// When the card's one bound next expires, if armed.
+    /// When the card's next bound expires, if any is armed.
     pub fn deadline(&self) -> Option<u64> {
-        self.deadline
+        self.deadline.into_iter().chain(self.leg_due).min()
     }
 
     pub fn queued(&self) -> bool {
@@ -210,7 +212,10 @@ impl Card {
             Stage::Mount => {
                 self.abandon();
                 if self.running(Proc::Mount) {
-                    out.push(Effect::Kill(Proc::Mount));
+                    // An unmount already on its way to the lock is let finish.
+                    if !matches!(self.mount_attempt, Some(MountAttempt::Release)) {
+                        out.push(Effect::Kill(Proc::Mount));
+                    }
                 } else {
                     let (device, label) = (self.abandon_device.clone(), self.abandon_label.clone());
                     out.push(self.lock_container(false, &device, &label));
@@ -304,6 +309,12 @@ impl Card {
 
     /// Bound the queued submit, unlock start and filesystem probe without timing out key derivation.
     pub fn tick(&mut self, now: u64) -> Vec<Effect> {
+        let mut out = self.leg_expired(now);
+        out.extend(self.bound_expired(now));
+        out
+    }
+
+    fn bound_expired(&mut self, now: u64) -> Vec<Effect> {
         if self.deadline.is_none_or(|at| now < at) {
             return Vec::new();
         }
@@ -339,7 +350,10 @@ impl Card {
 
     pub fn exited(&mut self, proc: Proc, outcome: &Outcome, now: u64) -> Vec<Effect> {
         self.running[proc as usize] = false;
-        match proc {
+        if proc != Proc::Unlock {
+            self.leg_due = None;
+        }
+        let out = match proc {
             Proc::Unlock => self.unlock_exited(outcome, now),
             Proc::Mount => self.mount_exited(outcome, now),
             Proc::Lock => {
@@ -347,7 +361,9 @@ impl Card {
                 out.extend(self.start_queued(now));
                 out
             }
-        }
+        };
+        self.arm_leg(now);
+        out
     }
 
     fn unlock_exited(&mut self, outcome: &Outcome, now: u64) -> Vec<Effect> {

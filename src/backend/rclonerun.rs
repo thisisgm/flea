@@ -280,7 +280,8 @@ fn prepare(
                 flea::bytename::display(path)
             ));
         }
-        if !names.insert(selected.path.file_name()) {
+        // The remote gets the lossy spelling, so two names that differ only in invalid bytes would land as one.
+        if !names.insert(selected.path.file_name().map(|name| name.to_string_lossy())) {
             return Err("Selected items have the same destination name.".into());
         }
     }

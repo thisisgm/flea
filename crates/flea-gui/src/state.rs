@@ -196,8 +196,8 @@ impl Shell {
             dual_blur: None,
         };
         // Drains queued folder and settings writes under one bound, then closes each backend's stdin without killing or waiting on it.
-        shell._app_quit = Some(cx.on_app_quit(|shell, _| {
-            shell.stop_for_app_quit();
+        shell._app_quit = Some(cx.on_app_quit(|shell, cx| {
+            shell.quit(cx);
             std::future::ready(())
         }));
         shell.subscribe_activation(window, cx);

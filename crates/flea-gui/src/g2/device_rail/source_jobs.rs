@@ -15,7 +15,7 @@ pub(super) enum Child {
 pub(super) const SLOTS: usize = 8;
 
 impl Child {
-    fn index(self) -> usize {
+    pub(super) fn index(self) -> usize {
         match self {
             Child::Device(Proc::List) => 0,
             Child::Device(Proc::Mount) => 1,
@@ -43,6 +43,7 @@ impl Source {
                         self.devices.resume_operation_polling(self.now(cx));
                     }
                     self.start(Child::Device(proc), job, cx);
+                    self.devices.child_started(proc, self.now(cx));
                 }
                 // The release child waits until the window has quiesced and moved the releasing pane.
                 Effect::Quiesce(path) => {
@@ -73,6 +74,7 @@ impl Source {
                     }
                     self.slots[Child::Device(proc).index()].stop();
                 }
+                Effect::Retire(proc) => self.slots[Child::Device(proc).index()].kill(),
                 effect => {
                     self.events.borrow_mut().push(Request {
                         side,
@@ -226,11 +228,17 @@ fn probe_failure(program: &str, outcome: &Outcome) -> Option<String> {
     ))
 }
 
+impl Source {
+    /// Ends every child this source runs, without waiting for one.
+    pub(crate) fn stop(&mut self) {
+        self.slots.iter_mut().for_each(Slot::kill);
+        self.timer = None;
+    }
+}
+
 impl Drop for Source {
     fn drop(&mut self) {
-        for slot in &mut self.slots {
-            slot.kill();
-        }
+        self.stop();
     }
 }
 

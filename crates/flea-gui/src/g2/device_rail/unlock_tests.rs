@@ -294,6 +294,15 @@ fn close_during_mount_kills_it_and_its_late_exit_locks_quietly() {
     ));
     let effects = card.exited(Proc::Mount, &out(-1, "", ""), 10);
     assert_eq!(
+        starts(&effects)
+            .first()
+            .map(|(_, job)| job.argv.join(" "))
+            .as_deref(),
+        Some("udisksctl unmount --block-device /dev/dm-0"),
+        "a killed mount may have landed, so it is unmounted before the lock"
+    );
+    let effects = card.exited(Proc::Mount, &out(1, "", "not mounted"), 12);
+    assert_eq!(
         lock_of(&effects).as_deref(),
         Some("udisksctl lock --block-device /dev/sdb1")
     );
@@ -318,6 +327,7 @@ fn close_during_mount_posts_a_refused_lock() {
     card.exited(Proc::Unlock, &unlocked(), 5);
     card.close();
     card.exited(Proc::Mount, &out(-1, "", ""), 10);
+    card.exited(Proc::Mount, &out(0, "", ""), 12);
     let effects = card.exited(Proc::Lock, &out(1, "", "busy"), 20);
     assert!(matches!(&effects[..], [Effect::LockFailed(n)] if *n == lock_note("Backup")));
 }
@@ -492,7 +502,8 @@ fn resubmit_behind_a_killed_mount_waits_for_its_lock() {
         card.queued() && card.stage() == Stage::Abandon,
         "resubmit behind a killed mount queues"
     );
-    let effects = card.exited(Proc::Mount, &out(-1, "", ""), 20);
+    card.exited(Proc::Mount, &out(-1, "", ""), 20);
+    let effects = card.exited(Proc::Mount, &out(1, "", "not mounted"), 25);
     assert_eq!(
         lock_of(&effects).as_deref(),
         Some("udisksctl lock --block-device /dev/sdb1"),
@@ -511,7 +522,8 @@ fn resubmit_behind_a_killed_mount_waits_for_its_lock() {
         "queued unlock runs after the killed mount"
     );
     card.close();
-    let effects = card.exited(Proc::Mount, &out(-1, "", ""), 50);
+    card.exited(Proc::Mount, &out(-1, "", ""), 50);
+    let effects = card.exited(Proc::Mount, &out(1, "", "not mounted"), 55);
     assert_eq!(
         lock_of(&effects).as_deref(),
         Some("udisksctl lock --block-device /dev/sdc1"),

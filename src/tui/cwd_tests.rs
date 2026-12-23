@@ -48,8 +48,7 @@ fn cwd_and_chooser_outputs_are_private_atomic_lines_and_never_follow_output_syml
     let mut old_body = String::new();
     std::io::Read::read_to_string(&mut &old, &mut old_body).unwrap();
     assert_eq!(old_body, format!("{}\n", dir.path().display()));
-    let bad = dir.path().join(OsString::from_vec(vec![0xff]));
-    for path in [bad, dir.join("new\nline"), PathBuf::from("relative")] {
+    for path in [dir.join("nul\0"), dir.join("new\nline"), PathBuf::from("relative")] {
         assert!(write_paths(&output, [path.as_path()]).is_err());
         assert_eq!(fs::read_to_string(&output).unwrap(), format!("{}\n{}\n", selected[0].display(), selected[1].display()));
     }
@@ -57,6 +56,22 @@ fn cwd_and_chooser_outputs_are_private_atomic_lines_and_never_follow_output_syml
     let folder = dir.dir("folder");
     assert!(write_paths(&folder, [dir.path()]).is_err());
     assert!(!fs::read_dir(dir.path()).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
+}
+
+#[test]
+fn a_name_that_is_not_utf8_reaches_both_outputs_as_its_own_bytes() {
+    let dir = TestDir::new("cwd-raw");
+    let raw = dir.path().join(OsString::from_vec(b"d\xff".to_vec()));
+    let line = [raw.as_os_str().as_bytes(), b"\n"].concat();
+    let (cwd, chooser) = (dir.join("cwd"), dir.join("chosen"));
+    let options = Options { cwd_file: Some(cwd.clone()), chooser_file: Some(chooser.clone()), keymap: None };
+    let chosen = [flea::bytename::path_text(&raw).into_owned()];
+    assert_eq!(options.finish(Some(&raw), Some(&chosen), true, false).unwrap(), 0);
+    assert_eq!(fs::read(&cwd).unwrap(), line);
+    assert_eq!(fs::read(&chooser).unwrap(), line);
+    // A forged tail names no file, so nothing is written for it.
+    assert!(options.finish(Some(&raw), Some(&["/x\u{fffd}\0zz".into()]), true, true).is_err());
+    assert_eq!(fs::read(&chooser).unwrap(), line);
 }
 
 #[test]
@@ -98,7 +113,7 @@ fn cwd_tracks_successful_listing_and_keeps_it_through_failure_search_and_last_ta
 #[test]
 fn cwd_chooser_confirms_backend_paths_and_refuses_a_short_or_multiline_reply() {
     for preset in ["default", "vim", "mac", "windows", "yazi"] {
-      for reply in [vec!["/listing/file"], vec![], vec!["/listing/new\nline"]] {
+      for reply in [vec!["/listing/file"], vec![], vec!["/listing/new\nline"], vec!["/listing/x\0zz"]] {
         let (mut wire, reader) = wire::echo_wire();
         let mut model = Model::new(PathBuf::from("/listing"), &Json::Null);
         model.choosing = true;

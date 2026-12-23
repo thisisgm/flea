@@ -5,7 +5,10 @@ use super::{
     Lift,
 };
 use crate::{
-    g2::{plugins::tailnet::Peer, send_share::TaildropSender},
+    g2::{
+        plugins::tailnet::Peer,
+        send_share::{Sends, TaildropSender},
+    },
     list::bench,
     state::Shell,
 };
@@ -37,7 +40,11 @@ fn peer(id: &str, label: &str, online: bool, taildrop: &str) -> Peer {
 }
 
 // The rail holds one machine that takes files, one that does not, and one that is offline.
-fn machines(cx: &mut TestAppContext, handle: WindowHandle<Shell>, sender: fn(&[String]) -> bool) {
+fn machines(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Shell>,
+    sender: fn(&[String], &Sends) -> bool,
+) {
     rail(cx, handle, "/home");
     let peers = [
         peer("n1", "nas", true, "nas.tail.ts.net"),
@@ -75,7 +82,7 @@ fn release(
     name: &str,
     row: usize,
     machine: usize,
-    sender: fn(&[String]) -> bool,
+    sender: fn(&[String], &Sends) -> bool,
 ) -> (Option<(usize, String)>, Vec<String>, String) {
     let root = Root::new(name);
     let mut cx = bench::real_cx();
@@ -117,7 +124,7 @@ fn release(
 #[test]
 fn taildrop_file_released_on_an_online_machine_is_sent_to_it() {
     static SENT: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
-    let (target, said, status) = release("taildrop-sent", FILE, NAS, |argv| {
+    let (target, said, status) = release("taildrop-sent", FILE, NAS, |argv, _| {
         SENT.lock().unwrap().push(argv.to_vec());
         true
     });
@@ -133,7 +140,7 @@ fn taildrop_file_released_on_an_online_machine_is_sent_to_it() {
 
 #[test]
 fn taildrop_send_that_fails_says_so() {
-    let (target, _, status) = release("taildrop-failed", FILE, NAS, |_| false);
+    let (target, _, status) = release("taildrop-failed", FILE, NAS, |_, _| false);
     assert!(target.is_some());
     assert!(
         status.contains("b.txt") && status.contains("nas"),
@@ -148,7 +155,7 @@ fn taildrop_release_on_a_machine_that_has_just_left_says_so() {
     let mut cx = bench::real_cx();
     let (handle, _lines) = open(&mut cx, root.src());
     frame(&mut cx, handle);
-    machines(&mut cx, handle, |_| panic!("nothing is sent"));
+    machines(&mut cx, handle, |_, _| panic!("nothing is sent"));
     for id in ["n9", "n3"] {
         let said = handle.update(&mut cx, |shell, _, cx| {
             let lift = Lift {
@@ -177,7 +184,7 @@ fn taildrop_refuses_a_folder_an_offline_machine_and_one_that_takes_no_files() {
         ("taildrop-none", FILE, TOWER),
         ("taildrop-offline", FILE, LAPTOP),
     ] {
-        let (target, said, _) = release(name, row, machine, |_| {
+        let (target, said, _) = release(name, row, machine, |_, _| {
             *SENT.lock().unwrap() += 1;
             true
         });

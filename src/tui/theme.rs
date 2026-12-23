@@ -120,7 +120,10 @@ impl Theme {
         let high = channels.into_iter().fold(0.0_f64, f64::max);
         let low = channels.into_iter().fold(1.0_f64, f64::min);
         let error = if high == 0.0 || (high - low) / high <= HUE_FLOOR { foreground.clone() } else { contrast(&error, &background) };
-        let encode = |hex: &str, bg| color(&if scrim { blend(hex, &background, SCRIM_ALPHA) } else { hex.to_owned() }, bg, depth);
+        let encode = |hex: &str, bg| {
+            let hex = if scrim { blend(hex, &background, SCRIM_ALPHA) } else { hex.to_owned() };
+            if bg { color(&hex, true, depth) } else { depth::ink(&hex, &background, depth) }
+        };
         let syntax = [["red", "color1"], ["green", "color2"], ["yellow", "color3"], ["blue", "color4"], ["magenta", "color5"], ["cyan", "color6"]]
             .map(|keys| encode(&contrast(&pick(&keys, &foreground), &background), false));
         Self {

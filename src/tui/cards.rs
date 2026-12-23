@@ -103,11 +103,14 @@ pub fn layout(columns: usize, lines: usize, need: usize, body: usize, buttons: &
     let content = need.min(room(columns));
     let inline = buttons.iter().sum::<usize>() + 2 * buttons.len().saturating_sub(1) <= content;
     let button_rows = if buttons.is_empty() { 0 } else if inline { 1 } else { buttons.len() };
-    let fixed = 2 + if button_rows > 0 { 1 + button_rows } else { 0 };
-    let shown = body.min(lines.saturating_sub(2 + fixed));
+    // The title, the rule, and a blank row over the buttons; a short screen gives up the blank, then the rule, never a border or a button.
+    let inside = lines.saturating_sub(2);
+    let full = 2 + if button_rows > 0 { 1 + button_rows } else { 0 };
+    let fixed = if inside > full { full } else { inside.min(2 + button_rows) };
+    let shown = body.min(inside - fixed);
     let (width, height) = (content + 2 * air, fixed + shown);
     let mut card = Card { x: columns.saturating_sub(width + 2) / 2, y: lines.saturating_sub(height + 2) / 2, width, height, air, top: scroll.min(body - shown), shown, buttons: Vec::new() };
-    let (end, row) = (card.left() + content, card.y + 4 + shown);
+    let (end, row) = (card.left() + content, card.y + 1 + height.saturating_sub(button_rows));
     let mut right = end;
     for (index, &w) in buttons.iter().enumerate().rev() {
         let w = w.min(content);
@@ -140,7 +143,10 @@ pub fn frame(out: &mut String, m: &Model, theme: &Theme, card: &Card, title: &st
         let x = column(m, card, title_width + 2, text_width(&esc));
         out.push_str(&format!("\x1b[{};{}H{}{}{}", card.y + 2, x + 1, theme.muted, esc, base));
     }
-    out.push_str(&format!("\x1b[{};{}H{}{}{}", card.y + 3, card.left() + 1, theme.rule, "─".repeat(content), base));
+    let rule = card.y + 2;
+    if card.height >= 2 && card.buttons.iter().all(|(_, y, _)| *y != rule) {
+        out.push_str(&format!("\x1b[{};{}H{}{}{}", rule + 1, card.left() + 1, theme.rule, "─".repeat(content), base));
+    }
 }
 pub fn buttons(out: &mut String, theme: &Theme, card: &Card, buttons: &[Button]) {
     let base = theme.base();
@@ -262,7 +268,7 @@ pub fn properties(value: &Json, i18n: &I18n) -> Vec<(String, String)> {
         description => description.into(),
     };
     let mut facts = vec![
-        fact("properties.path", text(value, "path").into()),
+        fact("properties.path", flea::bytename::display(text(value, "path")).into()),
         fact("properties.kind", kind),
         fact("properties.size", i18n.trn_args("properties.bytes", bytes as i64, &[&i18n.locale().format_size(bytes as u64)])),
         fact("properties.permissions", text(value, "mode").into()),
@@ -280,7 +286,7 @@ pub fn properties(value: &Json, i18n: &I18n) -> Vec<(String, String)> {
     }
     let deleted = crate::tui::calendar::localized_value(value.get("deleted").unwrap_or(&Json::Null), i18n.locale());
     if !deleted.is_empty() { facts.push(fact("properties.deleted", deleted)); }
-    if flag(value, "symlink") { facts.push(fact("properties.target", text(value, "target").into())); }
+    if flag(value, "symlink") { facts.push(fact("properties.target", flea::bytename::display(text(value, "target")).into())); }
     facts
 }
 // The label column takes at most half the room, so a long label leaves the value the other half.

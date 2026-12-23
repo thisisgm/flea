@@ -110,36 +110,104 @@ fn slow_radio(tag: &str, secs: &str) -> (std::path::PathBuf, std::process::Child
     (root, child)
 }
 
+// Stands in for the machine's radio lock: it says when it is let go.
+struct Lease(std::sync::mpsc::Sender<bool>, std::path::PathBuf);
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = self.0.send(self.1.join("gave-back").exists());
+    }
+}
+
+// Closes the window's runs and reads how long that took and whether Wi-Fi was back when the lock went.
+fn closed(pids: &mut Pids, root: &std::path::Path) -> (Duration, bool) {
+    let (send, let_go) = std::sync::mpsc::channel();
+    let lease = Lease(send, root.to_owned());
+    let started = Instant::now();
+    pids.close(move || lease);
+    let held = started.elapsed();
+    let back = let_go.recv_timeout(Duration::from_secs(20));
+    (held, back.expect("the lock is let go once the CLI exits"))
+}
+
 #[test]
-fn a_window_closing_waits_for_cli_to_give_wifi_back() {
-    let (root, mut radio) = slow_radio("close", "0.4");
+fn l8_a_closing_window_goes_at_once_and_its_lock_waits_for_wifi() {
+    let (root, mut radio) = slow_radio("close", "1.5");
     let mut pids = Pids::default();
     started(&pids.claim(Proc::Radio, 1), radio.id());
-    drop(pids);
-    let gave_back = root.join("gave-back").exists();
+    let (held, gave_back) = closed(&mut pids, &root);
     let _ = radio.wait();
     let _ = std::fs::remove_dir_all(&root);
     assert!(
+        held < Duration::from_secs(1),
+        "the UI thread waited {held:?}"
+    );
+    assert!(
         gave_back,
-        "the window let go before the radio's teardown finished"
+        "the lock went before the radio's teardown finished"
     );
 }
 
 #[test]
-fn a_radio_that_never_exits_holds_a_closing_window_only_the_teardown_bound() {
-    let (root, mut radio) = slow_radio("stuck", "30");
+fn l8_a_radio_already_stopping_still_holds_the_lock_of_a_closing_window() {
+    let (root, mut radio) = slow_radio("stopping", "1.5");
     let mut pids = Pids::default();
     started(&pids.claim(Proc::Radio, 1), radio.id());
-    let started = Instant::now();
-    drop(pids);
-    let held = started.elapsed();
-    let _ = radio.kill();
+    pids.stop(Proc::Radio);
+    let (held, gave_back) = closed(&mut pids, &root);
     let _ = radio.wait();
     let _ = std::fs::remove_dir_all(&root);
     assert!(
-        held >= TEARDOWN && held < TEARDOWN + Duration::from_secs(2),
-        "{held:?}"
+        held < Duration::from_secs(1),
+        "the UI thread waited {held:?}"
     );
+    assert!(gave_back, "a stopping radio was forgotten by the close");
+}
+
+#[test]
+fn l8_a_wedged_child_ignoring_sigterm_is_force_killed_and_lock_released() {
+    let mut child = Command::new("sh")
+        .args([
+            "-c",
+            "trap '' TERM; echo ready; while :; do sleep 0.05; done",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("sh starts");
+    let mut ready = [0u8; 6];
+    std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+    let mut pids = Pids::default();
+    started(&pids.claim(Proc::Radio, 1), child.id());
+    let (send, let_go) = std::sync::mpsc::channel();
+    let started_at = Instant::now();
+    pids.close_within(Duration::from_millis(250), move || {
+        Lease(send, "/nonexistent".into())
+    });
+    assert!(
+        started_at.elapsed() < Duration::from_secs(1),
+        "close_within must not block the caller"
+    );
+    assert!(
+        let_go.recv_timeout(Duration::from_secs(5)).is_ok(),
+        "radio lock must be released once SIGKILL ends the wedged child"
+    );
+    assert_eq!(ended_by(&mut child), Some(SIGKILL));
+}
+
+#[test]
+fn l8_a_window_without_runs_lets_its_lock_go_before_close_returns() {
+    let (send, let_go) = std::sync::mpsc::channel();
+    Pids::default().close(move || Lease(send, "/nonexistent".into()));
+    assert_eq!(let_go.try_recv(), Ok(false));
+}
+
+#[test]
+fn l8_a_run_past_the_last_slot_is_refused_not_dropped_unseen() {
+    let slots = [const { AtomicI32::new(-1) }; 2];
+    assert!(track(&slots, 7) && track(&slots, 8));
+    assert!(!track(&slots, 9));
+    slots[0].store(-1, Ordering::SeqCst);
+    assert!(track(&slots, 9), "a freed slot is used again");
 }
 
 // Runs only as the child of the next test: holds a slow radio, then SIGTERMs itself.

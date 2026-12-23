@@ -5,6 +5,7 @@ use crate::tui::{
     render::cards::{self, Button, Card},
     theme::Theme,
 };
+use flea::bytename::{display, ExactText as _};
 // The body row holding the Duplex and Grayscale checkboxes, which mute while unsupported or queried.
 const OPTION_ROW: usize = 6;
 
@@ -17,14 +18,14 @@ fn title(m: &Model) -> String {
         let path = form
             .paths
             .first()
-            .map(String::as_str)
-            .unwrap_or_else(|| m.menu_path.to_str().filter(|p| !p.is_empty()).unwrap_or(""));
+            .map_or_else(|| m.menu_path.exact_text(), |path| path.as_str().into());
         let name = if path.is_empty() {
             m.rows.get(&m.cursor).map_or("", |r| r.name.as_str())
         } else {
-            path.rsplit('/').next().unwrap_or(path)
+            path.rsplit('/').next().unwrap_or(&path)
         };
-        m.i18n.tr_args("dialogs.output.title.print", &[name])
+        m.i18n
+            .tr_args("dialogs.output.title.print", &[&display(name)])
     }
 }
 pub(super) fn no_printer(form: &Form) -> bool {
@@ -228,7 +229,7 @@ pub fn draw(out: &mut String, m: &Model, theme: &Theme) {
         let top = f.choice.saturating_sub(shown.saturating_sub(1));
         for (i, d) in f.destinations.iter().enumerate().skip(top).take(shown) {
             let selected = i == f.choice;
-            let attribute = theme.depth.overlay_attribute(selected, false);
+            let attribute = theme.depth.row_attribute(selected, false);
             let fill = if selected {
                 &theme.cursor
             } else {
