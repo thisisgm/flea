@@ -65,7 +65,7 @@ impl Render for SelectionPreview {
             && exposed
             && (replacing || navigation_mark || self.drawn.is_none());
         self.loading_mark.show(loading, theme.accent);
-        let ink = media_preview::ink::MediaInk::inherited(&window.text_style(), theme);
+        let ink = media_preview::ink::MediaInk::for_window(window, cx);
         let metrics = crate::list::Metrics::for_typeface(&self.face);
         let trace = self.drawn.as_ref().and_then(|frame| frame.trace.clone());
         if let Some(trace) = &trace {
