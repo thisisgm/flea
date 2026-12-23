@@ -128,3 +128,85 @@ fn odd_markup_is_read_to_its_end() {
     }
     assert_eq!(unescaped("a&amp;b&#39;c&#x64;&none;"), "a&b'cd&none;");
 }
+
+// CSS Syntax 3: up to six hex digits and one whitespace after them, or the next character as it is.
+#[test]
+fn css_escapes_are_decoded_before_the_file_is_looked_for() {
+    for (css, address) in [
+        (r#"url("my\20 image.png")"#, "my image.png"),
+        (r#"url("my\000020image.png")"#, "my image.png"),
+        ("url(my\\20\r\nimage.png)", "my image.png"),
+        (r"url(my\ image\(1\).png)", "my image(1).png"),
+        (r#"@import "caf\e9  a.css""#, "caf\u{e9} a.css"),
+        (r#"url("a\"b.png")"#, "a\"b.png"),
+        ("url('long\\\nname.png')", "longname.png"),
+        (
+            r"url(\0 \d800 \110000 .png)",
+            "\u{fffd}\u{fffd}\u{fffd}.png",
+        ),
+        ("url(end\\", "end"),
+    ] {
+        assert_eq!(urls(css), [address], "{css}");
+    }
+    let root = TestDir::new("htmlassets-escape");
+    std::fs::write(root.join("my image.png"), "x").unwrap();
+    for page in [
+        r#"<style>b { background: url("my\20 image.png") }</style>"#,
+        r"<p style='background: url(my\20 image.png)'>",
+    ] {
+        assert_eq!(names(page, root.path()), ["my image.png"], "{page}");
+    }
+}
+
+// Each value runs to the address limit and holds a thousand more like it, so reading it once per equals sign takes minutes.
+#[test]
+fn a_megabyte_of_repeated_attributes_is_read_once() {
+    for unit in ["style=&", "src=&&", "style=\"&", "href='&src=\"&"] {
+        let page = unit.repeat(1_048_576 / unit.len());
+        // The best of three, so a busy box does not count as a slow read.
+        let took = (0..3).map(|_| {
+            let started = std::time::Instant::now();
+            attributes(&page);
+            started.elapsed()
+        });
+        let took = took.min().unwrap();
+        assert!(took.as_millis() < 200, "{unit} took {took:?}");
+    }
+}
+
+#[test]
+fn an_equals_sign_inside_a_value_names_nothing_and_an_unclosed_quote_hides_nothing() {
+    let read = attributes(r#"<a href="?src=no.png"><img src = 'a=b.png'alt=""><img src=c.png>"#);
+    assert_eq!(read, ["?src=no.png", "a=b.png", "c.png"]);
+    let read = attributes(r#"src=" <img src='a.png'><img src=b.png>"#);
+    assert_eq!(read[1..], ["a.png", "b.png"]);
+}
+
+#[test]
+fn a_folder_swapped_for_a_link_since_the_path_was_resolved_is_refused() {
+    let root = TestDir::new("htmlassets-folder");
+    let real = root.dir("elsewhere").canonicalize().unwrap();
+    std::fs::write(real.join("a.png"), "secret").unwrap();
+    std::os::unix::fs::symlink(&real, root.join("img")).unwrap();
+    assert!(hold(&real.join("a.png")).is_some());
+    let base = root.path().canonicalize().unwrap();
+    assert!(hold(&base.join("img/a.png")).is_none());
+}
+
+#[test]
+fn files_past_what_the_jail_may_copy_are_left_out() {
+    let root = TestDir::new("htmlassets-large");
+    for (name, bytes) in [
+        ("over.mp4", MAX_ASSET_TOTAL + 1),
+        ("most.mp4", MAX_ASSET_TOTAL - 1),
+        ("two.png", 2),
+        ("one.png", 1),
+    ] {
+        File::create(root.join(name))
+            .unwrap()
+            .set_len(bytes)
+            .unwrap();
+    }
+    let page = "<video src=over.mp4><video src=most.mp4><img src=two.png><img src=one.png>";
+    assert_eq!(names(page, root.path()), ["most.mp4", "one.png"]);
+}

@@ -350,7 +350,9 @@ fn render(ask: &Ask, ticket: &codereq::Ticket, input: Input, qml: &Path) -> Opti
     let mut jailed = jail::spawn_jailed(&argv, |cmd| {
         cmd.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        sandbox::lend_assets(cmd, &assets);
     }).ok()?;
+    drop(assets);
     let stderr = jailed.child.stderr.take();
     if !ticket.attach(jailed) { return None }
     let reader = std::thread::spawn(move || stderr.map(drain_stderr).unwrap_or_default());

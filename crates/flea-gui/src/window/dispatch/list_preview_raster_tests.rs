@@ -347,3 +347,41 @@ fn list_preview_divider_defers_live_model_rasters_until_release(cx: &mut TestApp
     draw(cx);
     assert_eq!(count(cx), before + 1);
 }
+
+// The column names a missing sandbox as the card does, and any other failed open as before.
+#[gpui::test]
+fn list_preview_pdf_failure_names_a_missing_sandbox(cx: &mut TestAppContext) {
+    use crate::g2::doc_preview::poppler::Failure;
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    load(&shell, cx, "pages.pdf", "application-pdf", "PDF document");
+    let pdf = mount(&shell, cx, |child| match child {
+        Mounted::Pdf(pdf) => Some(pdf.clone()),
+        _ => None,
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        for _ in 0..2 {
+            cx.executor().advance_clock(Duration::from_millis(200));
+            draw(cx);
+        }
+    };
+    for (failure, key) in [
+        (Failure::NoSandbox, "actions.preview.no_sandbox"),
+        (Failure::Unreadable, "document.pdf_unreadable"),
+    ] {
+        pdf.update(cx, |pdf, cx| {
+            let doc = 93;
+            let mut surface = Surface::new(true, 66, 100);
+            surface.opening(doc);
+            surface.reply(Reply::OpenFailed { doc, failure }, 0);
+            pdf.surface = surface;
+            cx.notify();
+        });
+        settle(cx);
+        shell.read_with(cx, |shell, cx| {
+            let preview = shell.selection_preview(0).unwrap().read(cx);
+            let frame = preview.drawn.as_ref().expect("a failed PDF is drawn");
+            let drawn = preview.failure(frame, cx);
+            assert_eq!(drawn, Some(shell.locale.catalog.tr(key)));
+        });
+    }
+}

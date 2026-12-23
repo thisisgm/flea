@@ -221,7 +221,7 @@ fn preview_quality_look_pdf_reports_its_page_raster(cx: &mut TestAppContext) {
     };
     pdf.update(cx, |pdf, cx| {
         pdf.surface.doc = Some(DOC);
-        pdf.surface.open_failed = false;
+        pdf.surface.open_failed = None;
         pdf.surface.sizes = vec![(612., 792.)];
         cx.notify();
     });

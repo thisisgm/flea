@@ -120,6 +120,18 @@ fn an_animation_plays_inside_the_held_cap_and_stands_still_past_it() {
     assert_eq!((past.0.frame_count(), past.1), (1, (2000., 2000.)));
 }
 
+// The wire refuses an answer of more frames than its cap, so one frame past it must not cost the picture.
+#[test]
+fn an_animation_past_the_wires_frame_cap_stands_on_its_first_frame() {
+    use crate::g2::quick_look_overlay::jail::wire;
+    for (frames, drawn) in [(MAX_FRAMES, MAX_FRAMES), (MAX_FRAMES + 1, 1)] {
+        let picture = draw(&gif(1, frames), 1., STILL_PIXELS, &svg()).unwrap();
+        assert_eq!((picture.0.frame_count(), picture.1), (drawn, (1., 1.)));
+        let sent = wire::layout(&wire::views(&picture.0).unwrap());
+        assert!(sent.is_some(), "{frames} frames cross the wire");
+    }
+}
+
 #[test]
 fn an_svg_is_held_inside_the_raster_cap_and_reads_no_file() {
     let of = |width: u32, height: u32| {

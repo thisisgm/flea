@@ -258,7 +258,8 @@ item's sentence, the first entry and the count.
 The copy records a stamp of every file, folder and link as it reads it (`src/backend/movestamp.rs`: its path, kind, size, modification time and change time, hashed to eight bytes).
 Before any source goes, the destination is confirmed whatever kind of disk holds it (`src/backend/movesync.rs`): a single file is fsynced with its folder, several items or a folder take one `syncfs` per filesystem, and a FUSE mount, which never hears a `syncfs`, is synced file by file.
 An rclone mount keeps its folder fsync alone, because a file fsync there waits for the upload.
-The source tree is then walked against its stamps, and once more entry by entry as it is removed: a file changed or added since it was copied stops the move, keeps the source and says so.
+The source tree is then walked against its stamps, and once more entry by entry as it is removed: a file or a folder changed or added since it was copied stops the move, keeps the source and says so.
+Only a file the move holds under two names or more may show a newer change time in that second look, and only once one of its names has gone, since removing a name moves it; every other file is held to its whole stamp.
 A rename that has to copy, an item copied into the home Trash and an item restored from it take the same two steps.
 
 **A cross-device move of many items confirms its folders once per batch instead of once per item.**

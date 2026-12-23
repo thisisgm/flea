@@ -185,7 +185,7 @@ pub fn wrap_compile(inner: &[String], ro_binds: &[&Path], writable: &Path) -> Ve
     wrap_extra(inner, ro_binds, Some(writable))
 }
 
-pub use super::htmlsandbox::{assets::of as page_assets, wrap_html};
+pub use super::htmlsandbox::{assets::of as page_assets, lend_assets, wrap_html};
 
 fn wrap_extra(inner: &[String], ro_binds: &[&Path], writable: Option<&Path>) -> Vec<String> {
     let head_and_binds = READONLY_PREFIX_ARGS + ro_binds.len() * READONLY_BIND_ARGS + usize::from(writable.is_some()) * READONLY_BIND_ARGS;

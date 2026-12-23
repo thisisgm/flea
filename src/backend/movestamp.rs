@@ -1,7 +1,7 @@
 // What a move copied: one keyed hash per entry, so a source goes only while every entry in it is still the one the copy read.
 use super::deep;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
 use std::hash::{BuildHasher, RandomState};
 use std::io;
@@ -17,8 +17,10 @@ const S_IFMT: u32 = 0o170000;
 pub(crate) struct Stamps {
     keys: RandomState,
     seen: HashSet<u64>,
-    // The same entries without their ctime, which a removal moves on every other name of a hard-linked file.
-    loose: HashSet<u64>,
+    // The first name met of each file with several, by device and inode: its stamp without the ctime.
+    linked: HashMap<(u64, u64), u64>,
+    // The files this move holds under two names or more, without their ctime, and how many names each had when copied.
+    loose: HashMap<u64, u64>,
 }
 
 thread_local! {
@@ -34,13 +36,16 @@ pub(crate) fn begin() {
 pub(crate) fn note(named: &Path, meta: &Metadata) {
     OPEN.with(|open| {
         if let Some(stamps) = open.borrow_mut().as_mut() {
-            let (whole, loose) = (
-                stamps.stamp(named, meta, true),
-                stamps.stamp(named, meta, false),
-            );
-            stamps.seen.insert(whole);
-            if whole != loose {
-                stamps.loose.insert(loose);
+            stamps.seen.insert(stamps.stamp(named, meta, true));
+            if meta.is_dir() || meta.nlink() < 2 {
+                return;
+            }
+            let loose = stamps.stamp(named, meta, false);
+            let file = (meta.dev(), meta.ino());
+            let first = *stamps.linked.entry(file).or_insert(loose);
+            if first != loose {
+                stamps.loose.insert(first, meta.nlink());
+                stamps.loose.insert(loose, meta.nlink());
             }
         }
     });
@@ -65,10 +70,11 @@ impl Stamps {
         ))
     }
 
-    // Asked of each entry right before it goes, when earlier removals may have moved its ctime.
+    // Asked of each entry right before it goes. Only a file that lost another of its names since the copy may show a newer ctime.
     pub(crate) fn holds(&self, named: &Path, meta: &Metadata) -> bool {
-        let stamp = self.stamp(named, meta, false);
-        self.loose.contains(&stamp) || self.seen.contains(&stamp)
+        let names = || self.loose.get(&self.stamp(named, meta, false));
+        self.seen.contains(&self.stamp(named, meta, true))
+            || names().is_some_and(|names| meta.nlink() < *names)
     }
 
     // Refuses a source holding anything the copy never read, or read in an earlier state.

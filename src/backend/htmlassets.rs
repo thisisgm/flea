@@ -1,19 +1,30 @@
 // The files an HTML preview may see: the styles, pictures, fonts and clips the page itself names, each inside its folder.
-use super::super::{imagesize, regfile};
+use super::super::{imagesize, regfile, sandbox::STATUS_FD};
 use crate::oflags::O_NOFOLLOW;
+use flea::forkjail::F_DUPFD_CLOEXEC;
 use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
-use std::io::Read;
+use std::fs::File;
+use std::io::{Read, Seek};
+use std::iter::Peekable;
+use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Component, Path, PathBuf};
+use std::str::Chars;
 
-// More files than a page worth previewing names, and few enough that each can be its own mount.
+// More files than a page worth previewing names, and few enough that each can be its own mount and its own open descriptor.
 const MAX_ASSETS: usize = 128;
 // References read before the scan stops, so a page of a million dead links costs no more stats than this.
 const MAX_REFERENCES: usize = 4096;
 const MAX_CSS_BYTES: u64 = 1_048_576;
 const MAX_CSS_TOTAL: usize = 8 * 1_048_576;
 const HEADER_BYTES: u64 = 4096;
+// The jail copies each file into its own memory, so a page's files together stay under this; it is also the largest file bwrap may write there.
+pub const MAX_ASSET_TOTAL: u64 = 256 * 1_048_576;
+// The longest character reference after its ampersand, "#x10FFFF;", with room for a few leading zeros.
+const MAX_ENTITY: usize = 12;
+// CSS Syntax 3 reads at most six hex digits after a backslash.
+const MAX_ESCAPE_DIGITS: usize = 6;
 // The longest address read, so an unclosed quote or bracket never costs a pass over the rest of the page.
 const MAX_ADDRESS: usize = 4096;
 const ATTRIBUTES: &[&str] = &[
@@ -30,10 +41,14 @@ const KINDS: &[&str] = &[
     "m4a", "wav", "flac",
 ];
 
-#[derive(Debug, PartialEq, Eq)]
+unsafe extern "C" {
+    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+}
+
+#[derive(Debug)]
 pub struct Asset {
-    // The file itself, its links followed.
-    pub file: PathBuf,
+    // The checked file, held open at its first byte: whatever its name leads to later, the page gets this one.
+    pub held: File,
     // Where the page's own address for it lands, relative to the page's folder.
     pub at: PathBuf,
 }
@@ -48,6 +63,7 @@ pub fn of(page: &[u8], folder: &Path) -> Vec<Asset> {
         folder,
         seen: HashSet::new(),
         assets: Vec::new(),
+        bytes: 0,
     };
     let mut styles = VecDeque::new();
     let base = base_of(&text);
@@ -55,8 +71,12 @@ pub fn of(page: &[u8], folder: &Path) -> Vec<Asset> {
         found.take(&base, &reference, &mut styles);
     }
     let mut read = 0;
-    while let Some((file, at)) = styles.pop_front() {
-        let Some(css) = regfile::read_bytes(&file, MAX_CSS_BYTES, O_NOFOLLOW).ok() else {
+    while let Some(sheet) = styles.pop_front() {
+        let Asset { held, at } = &found.assets[sheet];
+        let from = at.parent().unwrap_or(Path::new("")).to_path_buf();
+        let Some(css) =
+            start(held, MAX_CSS_BYTES + 1).filter(|css| css.len() as u64 <= MAX_CSS_BYTES)
+        else {
             continue;
         };
         read += css.len();
@@ -64,11 +84,7 @@ pub fn of(page: &[u8], folder: &Path) -> Vec<Asset> {
             break;
         }
         for reference in urls(&String::from_utf8_lossy(&css)) {
-            found.take(
-                at.parent().unwrap_or(Path::new("")),
-                &reference,
-                &mut styles,
-            );
+            found.take(&from, &reference, &mut styles);
         }
     }
     found.assets
@@ -78,10 +94,11 @@ struct Scan {
     folder: PathBuf,
     seen: HashSet<PathBuf>,
     assets: Vec<Asset>,
+    bytes: u64,
 }
 
 impl Scan {
-    fn take(&mut self, from: &Path, reference: &str, styles: &mut VecDeque<(PathBuf, PathBuf)>) {
+    fn take(&mut self, from: &Path, reference: &str, styles: &mut VecDeque<usize>) {
         if self.assets.len() >= MAX_ASSETS || self.seen.len() >= MAX_REFERENCES {
             return;
         }
@@ -98,13 +115,20 @@ impl Scan {
         let Ok(inside) = file.strip_prefix(&self.folder) else {
             return;
         };
-        if hidden(inside) || !allowed(&file) {
+        if hidden(inside) {
             return;
         }
-        if kind(&file).as_deref() == Some("css") {
-            styles.push_back((file.clone(), at.clone()))
+        let Some((held, bytes)) = hold(&file) else {
+            return;
+        };
+        if self.bytes.saturating_add(bytes) > MAX_ASSET_TOTAL {
+            return;
         }
-        self.assets.push(Asset { file, at });
+        self.bytes += bytes;
+        if kind(&file).as_deref() == Some("css") {
+            styles.push_back(self.assets.len())
+        }
+        self.assets.push(Asset { held, at });
     }
 }
 
@@ -147,17 +171,32 @@ fn kind(file: &Path) -> Option<String> {
     Some(file.extension()?.to_str()?.to_ascii_lowercase())
 }
 
-// A saved page keeps some pictures under names with no known ending, and those show what they are in their first bytes.
-fn allowed(file: &Path) -> bool {
-    if kind(file).is_some_and(|kind| KINDS.contains(&kind.as_str())) {
-        return file.metadata().is_ok_and(|meta| meta.is_file());
-    }
-    let Ok(opened) = regfile::open_if_regular(file, O_NOFOLLOW) else {
-        return false;
-    };
-    let mut head = Vec::new();
-    opened.take(HEADER_BYTES).read_to_end(&mut head).is_ok()
-        && imagesize::from_header(&head).is_some()
+// Opens a resolved file and judges what it opened. A saved page keeps some pictures under names with no known ending, and those show what they are in their first bytes.
+fn hold(file: &Path) -> Option<(File, u64)> {
+    let (opened, meta) = regfile::open_if_regular_with_meta(file, O_NOFOLLOW).ok()?;
+    let held = parked(opened.as_file())?;
+    // O_NOFOLLOW guards the last name alone, so a folder swapped for a link since the path was resolved shows here.
+    let here = std::fs::read_link(format!("/proc/self/fd/{}", held.as_raw_fd())).ok()?;
+    let allowed = here == file
+        && (kind(file).is_some_and(|kind| KINDS.contains(&kind.as_str()))
+            || imagesize::from_header(&start(&held, HEADER_BYTES)?).is_some());
+    allowed.then_some((held, meta.len()))
+}
+
+// The same open file above the jail's status descriptor, which the child puts in place over whatever has that number.
+fn parked(file: &File) -> Option<File> {
+    // SAFETY: fcntl reads the caller's open descriptor and answers a new one, or -1.
+    let fd = unsafe { fcntl(file.as_raw_fd(), F_DUPFD_CLOEXEC, STATUS_FD + 1) };
+    // SAFETY: a descriptor F_DUPFD_CLOEXEC just made has no other owner.
+    (fd >= 0).then(|| unsafe { File::from_raw_fd(fd) })
+}
+
+// A file's first bytes, leaving it at its start, since the jail copies from wherever the descriptor stands.
+fn start(mut held: &File, limit: u64) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    held.take(limit).read_to_end(&mut bytes).ok()?;
+    held.rewind().ok()?;
+    Some(bytes)
 }
 
 // Sample input: <base href="site/index.html"> answers "site"; a page without one is its own folder.
@@ -177,8 +216,13 @@ fn base_of(text: &str) -> PathBuf {
 // The values of every attribute that names a file, wherever it stands: reading one too many only binds a file the page already names.
 fn attributes(text: &str) -> Vec<String> {
     let mut out = Vec::new();
+    // Where the last value read ends: an equals sign inside it names no attribute of its own, and no byte is read twice for one.
+    let mut read = 0;
     for (at, _) in text.match_indices('=') {
-        let before = text[..at].trim_end();
+        if at < read {
+            continue;
+        }
+        let before = text[read..at].trim_end();
         let name = before
             .rfind(|c: char| !(c.is_ascii_alphabetic() || c == ':' || c == '-'))
             .map_or(before, |end| {
@@ -189,12 +233,22 @@ fn attributes(text: &str) -> Vec<String> {
         if !style && !ATTRIBUTES.contains(&name.as_str()) {
             continue;
         }
-        let value = near(&text[at + 1..]);
-        let value = match value.chars().next() {
-            Some(quote @ ('"' | '\'')) => value[1..].split(quote).next(),
-            _ => value.split(|c: char| c.is_whitespace() || c == '>').next(),
+        let (skipped, value) = near(&text[at + 1..]);
+        let from = at + 1 + skipped;
+        let (value, end) = match value.chars().next() {
+            Some(quote @ ('"' | '\'')) => match value[1..].split_once(quote) {
+                Some((inside, _)) => (inside, from + inside.len() + 2),
+                // Nothing closes it, so what follows may still name files; the next quote like it is out of reach, which bounds the second reading.
+                None => (&value[1..], from + 1),
+            },
+            _ => {
+                let word = value.split(|c: char| c.is_whitespace() || c == '>').next();
+                let word = word.unwrap_or_default();
+                (word, from + word.len())
+            }
         };
-        let value = unescaped(value.unwrap_or_default());
+        read = end;
+        let value = unescaped(value);
         if style {
             out.extend(urls(&value));
         } else if name == "srcset" {
@@ -213,9 +267,11 @@ fn attributes(text: &str) -> Vec<String> {
     out
 }
 
-// What follows an attribute's equals sign or a url's bracket, as far as an address may run.
-fn near(text: &str) -> &str {
-    text[..text.floor_char_boundary(MAX_ADDRESS)].trim_start()
+// What follows an attribute's equals sign or a url's bracket, as far as an address may run, and the whitespace skipped before it.
+fn near(text: &str) -> (usize, &str) {
+    let window = &text[..text.floor_char_boundary(MAX_ADDRESS)];
+    let value = window.trim_start();
+    (window.len() - value.len(), value)
 }
 
 // Sample input: `@import "a.css"; b { background: url( 'c.png' ) }` answers a.css and c.png.
@@ -227,17 +283,57 @@ fn urls(css: &str) -> Vec<String> {
             if out.len() > MAX_REFERENCES {
                 break;
             }
-            let value = near(&css[at + word.len()..]);
+            let (_, value) = near(&css[at + word.len()..]);
             let value = match value.chars().next() {
-                Some(quote @ ('"' | '\'')) => value[1..].split(quote).next(),
-                _ if bare => value.split(')').next(),
-                _ => None,
+                Some(quote @ ('"' | '\'')) => css_text(&value[1..], quote),
+                _ if bare => css_text(value, ')'),
+                _ => continue,
             };
-            // A backslash in CSS keeps the character after it as it is.
-            out.extend(value.map(|value| value.trim().replace('\\', "")));
+            out.push(value.trim().to_string());
         }
     }
     out
+}
+
+// A CSS string or bare address up to its unescaped end. Sample input: `my\20 image.png")` up to '"' answers "my image.png".
+fn css_text(css: &str, end: char) -> String {
+    let mut out = String::new();
+    let mut rest = css.chars().peekable();
+    while let Some(c) = rest.next().filter(|c| *c != end) {
+        if c == '\\' {
+            out.extend(css_escape(&mut rest));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// What stands after a backslash: up to six hex digits and one whitespace, a line's end that joins two lines, or a character kept as it is.
+fn css_escape(rest: &mut Peekable<Chars>) -> Option<char> {
+    let (mut code, mut digits) = (0, 0);
+    while digits < MAX_ESCAPE_DIGITS
+        && let Some(digit) = rest.peek().and_then(|c| c.to_digit(16))
+    {
+        code = code * 16 + digit;
+        digits += 1;
+        rest.next();
+    }
+    let space = |c: &char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c');
+    let next = if digits == 0 {
+        rest.next()
+    } else {
+        rest.next_if(space)
+    };
+    // CSS counts a carriage return and its line feed as one line's end.
+    if next == Some('\r') {
+        rest.next_if_eq(&'\n');
+    }
+    if digits == 0 {
+        return next.filter(|c| !matches!(c, '\n' | '\r' | '\x0c'));
+    }
+    let known = char::from_u32(code).filter(|c| *c != '\0');
+    Some(known.unwrap_or(char::REPLACEMENT_CHARACTER))
 }
 
 // Sample input: "a&amp;b&#39;c" answers "a&b'c"; a reference it does not know stays as written.
@@ -247,7 +343,8 @@ fn unescaped(value: &str) -> String {
     while let Some(at) = rest.find('&') {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
-        let named = rest
+        // Only this far, or a page of bare ampersands is read to its end once for each.
+        let named = rest[..rest.floor_char_boundary(MAX_ENTITY + 1)]
             .find(';')
             .and_then(|end| Some((character(&rest[1..end])?, end)));
         let (character, end) = named.unwrap_or(('&', 0));

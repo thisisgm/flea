@@ -22,9 +22,9 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 300] /Contents 6 0 R /Resources << >> >>
 endobj
 5 0 obj
-<< /Length 62 >>
+<< /Length 59 >>
 stream
-0 g 0 0 200 20 re f BT /F 12 Tf 20 50 Td (Alpha beta) Tj ET   
+0 g 0 0 200 20 re f BT /F 12 Tf 20 50 Td (Alpha beta) Tj ET
 endstream
 endobj
 6 0 obj

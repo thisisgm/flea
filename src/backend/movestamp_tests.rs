@@ -179,6 +179,69 @@ fn a_file_added_once_the_removal_began_stays_and_says_so() {
     assert_eq!(text(&tree.join("sub/new.txt")), "new");
 }
 
+// What a test does to the source tree in the gap it names.
+type Edit = fn(&Path);
+
+// Copies as a move does and passes the walk of the whole source, so what `edit` does lands in the gap before the removal.
+fn edited_after_the_walk(tag: &str, edit: Edit) -> (TestDir, super::Stamps, String) {
+    let d = TestDir::new(tag);
+    let tree = album(&d);
+    std::fs::hard_link(tree.join("a.txt"), d.join("outside.txt")).unwrap();
+    std::fs::write(tree.join("pair.txt"), "p").unwrap();
+    std::fs::hard_link(tree.join("pair.txt"), tree.join("sub/pair.txt")).unwrap();
+    let flag = AtomicBool::new(false);
+    let mut sink = |_: u64, _: u64| {};
+    copy_any(&tree, &d.join("copy"), &mut moving(&flag, &mut sink)).unwrap();
+    let seen = take().unwrap();
+    seen.unchanged(&tree).unwrap();
+    edit(&tree);
+    let (Err(super::super::Unremoved::Part(e)) | Err(super::super::Unremoved::Whole(e))) =
+        super::super::remove_moved(&tree, Some(&seen))
+    else {
+        panic!("the edit went with the source");
+    };
+    (d, seen, e.msg)
+}
+
+// Same length and the mtime put back, which only the ctime tells apart.
+fn rewrite(at: &Path) {
+    let was = at.metadata().unwrap().modified().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(at, "z").unwrap();
+    let file = std::fs::File::options().write(true).open(at).unwrap();
+    file.set_modified(was).unwrap();
+}
+
+#[test]
+fn an_edit_after_the_walk_that_puts_the_mtime_back_is_never_deleted() {
+    // One name, one name in the move and one outside it, and two names in the move of which none has gone yet.
+    let edits: [(&str, Edit); 3] = [
+        ("sub/b.txt", |tree| rewrite(&tree.join("sub/b.txt"))),
+        ("a.txt", |tree| rewrite(&tree.join("a.txt"))),
+        ("pair.txt", |tree| rewrite(&tree.join("pair.txt"))),
+    ];
+    for (name, edit) in edits {
+        let (d, seen, msg) = edited_after_the_walk("stamp-gap", edit);
+        assert!(msg.starts_with("changed during the move"), "{name}: {msg}");
+        let at = d.join("album").join(name);
+        assert_eq!(text(&at), "z", "{name} stays");
+        assert!(!seen.holds(&at, &at.symlink_metadata().unwrap()), "{name}");
+    }
+}
+
+#[test]
+fn an_empty_folder_made_after_the_walk_is_never_deleted() {
+    for name in ["made", "sub/made"] {
+        let edit: Edit = match name {
+            "made" => |tree| std::fs::create_dir(tree.join("made")).unwrap(),
+            _ => |tree| std::fs::create_dir(tree.join("sub/made")).unwrap(),
+        };
+        let (d, _, msg) = edited_after_the_walk("stamp-made", edit);
+        assert!(msg.starts_with("changed during the move"), "{name}: {msg}");
+        assert!(d.join("album").join(name).is_dir(), "{name} stays");
+    }
+}
+
 // Notes are kept for a move alone, and a failed copy leaves none for the next one.
 #[test]
 fn a_plain_copy_and_a_failed_move_leave_no_notes() {

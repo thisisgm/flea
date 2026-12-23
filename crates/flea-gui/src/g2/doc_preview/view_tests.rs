@@ -76,6 +76,40 @@ fn with_pdf_copy_limit(
 }
 
 #[gpui::test]
+fn a_missing_sandbox_is_named_and_another_failure_is_not(cx: &mut TestAppContext) {
+    use super::super::poppler::Failure;
+    let i18n = I18n::load(flea::i18n::Paths {
+        omarchy: "/nonexistent/omarchy".into(),
+        language_file: "/nonexistent/language".into(),
+        catalogs: Vec::new(),
+    });
+    let background = crate::palette::Theme::default().background;
+    let metrics = Metrics {
+        gap: PREVIEW_GAP,
+        margin: PREVIEW_MARGIN,
+        row_height: PREVIEW_ROW_HEIGHT,
+    };
+    let pdf = render::without_threads(|| {
+        cx.new(|cx| PdfView::new(false, Palette { background }, metrics, cx))
+    });
+    let mut said = |failure| {
+        pdf.update(cx, |pdf, _| {
+            pdf.surface.opening(PDF_DOC_ID);
+            let doc = PDF_DOC_ID;
+            pdf.surface
+                .reply(Reply::OpenFailed { doc, failure }, INITIAL_TIME);
+            pdf.fail_sentence(&i18n)
+        })
+    };
+    assert_eq!(
+        said(Failure::NoSandbox).as_deref(),
+        Some("Preview sandbox unavailable.")
+    );
+    let unreadable = i18n.tr("document.pdf_unreadable");
+    assert_eq!(said(Failure::Unreadable), Some(unreadable));
+}
+
+#[gpui::test]
 fn close_withdraws_the_pdf_copy_limit(cx: &mut TestAppContext) {
     with_pdf_copy_limit(cx, |pdf, _, cx| pdf.close(cx));
 }

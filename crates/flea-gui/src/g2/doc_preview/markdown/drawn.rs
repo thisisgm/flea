@@ -2,6 +2,7 @@
 use crate::g2::quick_look_overlay::{
     decode::decode_picture,
     jail::art::{MAX_EDGE, MAX_HELD_BYTES},
+    jail::wire::MAX_FRAMES,
     photo_frames::{each_frame, resized_bgra},
 };
 use flea::ui_logic_preview_core::pixels::{
@@ -97,7 +98,7 @@ fn inside((w, h): (u32, u32), pixels: u32) -> (u32, u32) {
     (side(fw), side(fh))
 }
 
-// An animated GIF or WebP at its own size; past the held cap it stands still on its first frame. None for a still picture.
+// An animated GIF or WebP at its own size; past the held cap or the frames one answer carries it stands still on its first frame. None for a still picture.
 fn animation(bytes: &[u8], format: image::ImageFormat, size: (u32, u32)) -> Option<Drawn> {
     // An animation is never reduced, so one whose frames alone pass the still cap is drawn as a still.
     if inside(size, STILL_PIXELS) != size {
@@ -107,7 +108,7 @@ fn animation(bytes: &[u8], format: image::ImageFormat, size: (u32, u32)) -> Opti
     let mut whole = true;
     let read = each_frame(Cursor::new(bytes), format, size, &|| true, &mut |frame| {
         held += frame.buffer().as_raw().len() as u64;
-        whole = frames.is_empty() || held <= MAX_HELD_BYTES;
+        whole = frames.is_empty() || (held <= MAX_HELD_BYTES && frames.len() < MAX_FRAMES);
         if whole {
             frames.push(frame);
         }

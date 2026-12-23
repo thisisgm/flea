@@ -218,7 +218,11 @@ fn clear(
         let entry = entry?;
         let name = entry.file_name();
         match entry.file_type() {
-            Ok(kind) if kind.is_dir() => folders.push(name),
+            // A folder made since the copy is not this removal's either, even an empty one.
+            Ok(kind) if kind.is_dir() => {
+                known(&at.join(&name), &named.join(&name), vouch)?;
+                folders.push(name);
+            }
             Ok(_) => {
                 known(&at.join(&name), &named.join(&name), vouch)?;
                 retry_fixed(dir, fix, || std::fs::remove_file(at.join(&name)))?;
@@ -249,7 +253,8 @@ pub(crate) fn changed_since() -> io::Error {
 }
 
 pub(crate) fn is_changed(e: &io::Error) -> bool {
-    e.get_ref().is_some_and(|cause| cause.to_string() == CHANGED)
+    e.get_ref()
+        .is_some_and(|cause| cause.to_string() == CHANGED)
 }
 
 // Something already gone counts as removed; a refusal from the folder's own mode is fixed once when allowed.

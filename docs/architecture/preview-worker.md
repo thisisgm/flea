@@ -86,15 +86,15 @@ user's home is not visible in the sandbox.
 **A Markdown document's picture is drawn at its own size, inside caps.** `markdown/contained.rs` follows the
 file's links and opens it only when it lives under the document's real folder. The child (`jail/art.rs`,
 drawing with `markdown/drawn.rs`) refuses a header past 64 Mi pixels before it decodes, reduces a still past
-16 Mi pixels and keeps its natural size, lets an animation hold 256 MiB and otherwise stands it on its first
-frame, and holds an SVG to 4 MiB of text and 16 Mi pixels, with no file of the user's reachable from its
-`<image>`. One document's pictures hold 1 GiB before the rest are drawn at 1 Mi pixels, and 2 GiB before no
+16 Mi pixels and keeps its natural size, lets an animation hold 256 MiB in at
+most 4,096 frames, what one answer carries, and otherwise stands it on its first frame, and holds an SVG to
+4 MiB of text and 16 Mi pixels, with no file of the user's reachable from its `<image>`. One document's pictures hold 1 GiB before the rest are drawn at 1 Mi pixels, and 2 GiB before no
 more are drawn. A figure's or a formula's SVG, which the figure helper wrote, is drawn in the window under
 the same SVG caps.
 
 **No sandbox means no picture and no page.** When bubblewrap is missing or cannot start, every picture and PDF answers
-`NoSandbox` and the card shows the existing "Preview sandbox unavailable." sentence. There is no
-in-process fallback, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail_closed.rs` checks with an empty `PATH`.
+`NoSandbox` and the card, a PDF's through `PdfView::fail_sentence`, shows the existing "Preview sandbox
+unavailable." sentence. There is no in-process fallback, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail_closed.rs` checks with an empty `PATH`.
 
 **Tests.** Unit tests decode in process through `jail::worker::decode_open`, the function the child
 runs; a PDF's and a Markdown picture's child loop runs on a thread there, over the same sockets and memfds. The integration suites point the client at the built binary with `jail::use_worker`, so they
