@@ -35,6 +35,7 @@ pub(super) fn emit_if_requested() -> bool {
         log::info!(target: CONTEXT, "Selected prewarmed GPU (configured=true): {} (Vulkan)", "Test GPU");
     } else if case == "configured_gl" {
         log::info!(target: CONTEXT, "Selected GPU (passed configuration test): {} (Gl)", "Test GPU");
+        log::info!(target: CONTEXT, "Selected GPU adapter: {:?} (Gl)", "Test GPU");
     } else {
         log::info!(target: CONTEXT, "Selected GPU adapter: {:?} (Gl)", "Test GPU");
     }
@@ -66,7 +67,7 @@ fn s6_backend_log_reports_selection_without_info_flood() {
         ),
         (
             "configured_gl",
-            "flea: the window starts on OpenGL (Test GPU)\n".to_owned(),
+            "flea: the window starts on OpenGL (\"Test GPU\")\n".to_owned(),
         ),
         (
             "gl",
