@@ -1,0 +1,57 @@
+// Opening a machine that shares over SMB with SSH switched off.
+use super::tests::{node, plugin, HEAD, LIMIT};
+use super::*;
+use crate::backend::testdir::TestDir;
+
+#[test]
+fn opening_a_machine_finds_out_whether_it_shares_over_smb_alone() {
+    let dir = TestDir::new("tailnet-smb-alone");
+    let bin = dir.dir("bin");
+    let peers = [
+        node("a", "nas", "linux", true, ""),
+        node("bb", "tower", "windows", true, ""),
+        node("ccc", "asleep", "linux", false, ""),
+    ]
+    .join(",");
+    let status = dir.file("status.json", &format!("{{{HEAD},\"Peer\":{{{peers}}}}}"));
+    let script = format!("#!/bin/sh\nexec /bin/cat '{}'\n", status.display());
+    dir.script("bin/tailscale", &script);
+    let ask = |settings: &str, opening: Option<&str>, listening: &[u16]| {
+        let knocks = std::cell::RefCell::new(Vec::new());
+        let knock = |ip: &str, port: u16, _: Duration| {
+            knocks.borrow_mut().push((ip.to_owned(), port));
+            listening.contains(&port)
+        };
+        let message = answer_in(&plugin(settings), opening, &knock, Some(&bin), LIMIT).message;
+        let alone = message.get("smbAlone").and_then(Json::as_str);
+        (alone.map(str::to_owned), knocks.take())
+    };
+    let nas = |port| ("100.64.0.1".to_owned(), port);
+    let smb_only = ask("", Some("na"), &[SMB]);
+    assert_eq!(smb_only, (Some("na".into()), vec![nas(SSH), nas(SMB)]));
+    // SSH answers, so SFTP opens it as before and SMB is never tried.
+    assert_eq!(ask("", Some("na"), &[SSH, SMB]), (None, vec![nas(SSH)]));
+    // Neither answers: SFTP stays, and its own error is the one shown.
+    assert_eq!(ask("", Some("na"), &[]).0, None);
+    for (settings, opening) in [
+        ("", None),
+        ("", Some("nbb")),
+        ("", Some("gone")),
+        (r#""showOffline":true"#, Some("nccc")),
+        (r#""protocol":"sftp""#, Some("na")),
+        (r#""protocol":"smb""#, Some("na")),
+    ] {
+        let quiet = ask(settings, opening, &[SMB]);
+        assert_eq!(quiet, (None, vec![]), "{settings} {opening:?}");
+    }
+}
+
+#[test]
+fn a_knock_tells_a_listening_port_from_a_closed_one() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    assert!(knock("127.0.0.1", port, KNOCK));
+    drop(listener);
+    assert!(!knock("127.0.0.1", port, KNOCK));
+    assert!(!knock("127.0.0.1", port, Duration::ZERO) && !knock("nas", port, KNOCK));
+}

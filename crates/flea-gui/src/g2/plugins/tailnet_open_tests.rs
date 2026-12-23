@@ -186,3 +186,24 @@ fn tailnet_machine_chosen_twice_mounts_once_on_the_newer_answer(cx: &mut TestApp
     answer(&mut tailnet, second, MACHINES, cx);
     assert_eq!(tailnet.mounting().len(), 1);
 }
+
+/// A NAS with SSH switched off: only the answer to this open knows it, so the row still says SFTP.
+#[gpui::test]
+fn tailnet_open_goes_over_smb_when_only_smb_answers(cx: &mut TestAppContext) {
+    let (mut tailnet, shell, asked, cx) = waiting(cx);
+    let alone = MACHINES.replacen('{', r#"{"smbAlone":"n1","#, 1);
+    answer(&mut tailnet, asked, &alone, cx);
+    let started = tailnet.mounting();
+    assert_eq!(started.len(), 1, "{started:?}");
+    assert_eq!(started[0].last().unwrap(), "smb://nas.tail.ts.net/");
+    assert!(!vouched(&started[0]), "no ssh key to vouch for");
+    assert!(claimed(&shell, cx), "the keyboard still lands with it");
+}
+
+#[gpui::test]
+fn tailnet_open_ignores_smb_news_about_another_machine(cx: &mut TestAppContext) {
+    let (mut tailnet, _shell, asked, cx) = waiting(cx);
+    let other = MACHINES.replacen('{', r#"{"smbAlone":"n9","#, 1);
+    answer(&mut tailnet, asked, &other, cx);
+    assert_eq!(tailnet.mounting()[0].last().unwrap(), NAS);
+}

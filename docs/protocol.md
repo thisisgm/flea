@@ -2277,7 +2277,10 @@ hidden or Tailscale is not installed. The GUI then asks nothing more and arms no
 or its switch changes, or Refresh Tailnet asks. A stopped, signed-out or slow Tailscale answers with no rows and no
 `idle`, so the next minute asks again. `"unread":true` marks such an answer when the status could not be read at all, so
 it proves no machine offline. Opening a machine over SFTP asks the section again and lets SSH accept a first-time host key
-only when that answer lists the machine online. None of these fields is read from any other plugin.
+only when that answer lists the machine online. The request for such an
+open carries `"opening":"<id>"`. With the protocol on `auto` the answer then holds `"smbAlone":"<id>"` when that machine
+has nothing listening for SSH but does share over SMB, and it opens over SMB; no other request tries a port.
+None of these fields is read from any other plugin.
 
 For a preview, the backend envelope names the actual selected local file:
 

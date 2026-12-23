@@ -4,11 +4,11 @@ use crate::backend::testdir::TestDir;
 use flea::jsondoc;
 use flea::ui_logic_plugin_settings::builtin;
 
-const LIMIT: Duration = Duration::from_secs(3);
-const HEAD: &str = r#""BackendState":"Running","CurrentTailnet":{"MagicDNSEnabled":true},
+pub(super) const LIMIT: Duration = Duration::from_secs(3);
+pub(super) const HEAD: &str = r#""BackendState":"Running","CurrentTailnet":{"MagicDNSEnabled":true},
 "Self":{"Online":true,"UserID":7,"CapMap":{"https://tailscale.com/cap/file-sharing":null}}"#;
 
-fn plugin(settings: &str) -> Plugin {
+pub(super) fn plugin(settings: &str) -> Plugin {
     let state = format!(r#"{{"plugins":{{"flea.tailscale":{{"settings":{{{settings}}}}}}}}}"#);
     builtin::plugins(&jsondoc::parse(&state).unwrap())
         .find(|plugin| plugin.manifest.id == builtin::TAILSCALE)
@@ -33,7 +33,7 @@ fn column<'a>(message: &'a Json, list_key: &str, key: &str) -> Vec<&'a str> {
 }
 
 // Sample input: node("a", "NAS", "linux", true, "") is one peer entry with its own address.
-fn node(id: &str, host: &str, os: &str, online: bool, more: &str) -> String {
+pub(super) fn node(id: &str, host: &str, os: &str, online: bool, more: &str) -> String {
     format!(
         r#""nodekey:{id}":{{"ID":"n{id}","HostName":"{host}","DNSName":"{}.tail.ts.net.","OS":"{os}","UserID":7,
 "TailscaleIPs":["100.64.0.{}","fd7a:115c:a1e0::{}"],"Online":{online}{more}}}"#,
@@ -41,6 +41,11 @@ fn node(id: &str, host: &str, os: &str, online: bool, more: &str) -> String {
         id.len(),
         id.len(),
     )
+}
+
+// No test may reach a real machine: one that only draws the section must never knock.
+fn silent(ip: &str, port: u16, _: Duration) -> bool {
+    panic!("knocked on {ip}:{port}")
 }
 
 #[test]
@@ -309,12 +314,12 @@ fn a_hidden_section_and_a_missing_tailscale_go_idle_without_a_process() {
         &format!("#!/bin/sh\n: > '{}'\n", ran.display()),
     );
     for (plugin, path) in [(&hidden, &bin), (&plugin(""), &dir.dir("empty"))] {
-        let message = answer_in(plugin, Some(path), LIMIT).message;
+        let message = answer_in(plugin, None, &silent, Some(path), LIMIT).message;
         assert_eq!(message.get("idle").and_then(Json::as_bool), Some(true));
         assert!(list(&message, "rows").is_empty() && list(&message, "peers").is_empty());
     }
     assert!(!ran.exists(), "a hidden section starts nothing");
-    answer_in(&plugin(""), Some(&bin), LIMIT);
+    answer_in(&plugin(""), None, &silent, Some(&bin), LIMIT);
     assert!(ran.exists(), "a shown one asks");
 }
 
@@ -329,7 +334,7 @@ fn a_status_that_fails_hangs_or_is_malformed_draws_an_empty_section_that_asks_ag
     let status = dir.file("status.json", &good);
     let run = |body: &str, limit| {
         dir.script("bin/tailscale", &format!("#!/bin/sh\n{body}\n"));
-        answer_in(&plugin(""), Some(&bin), limit).message
+        answer_in(&plugin(""), None, &silent, Some(&bin), limit).message
     };
     let cat = format!("exec /bin/cat '{}'", status.display());
     let read = run(&cat, LIMIT);

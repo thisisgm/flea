@@ -91,7 +91,7 @@ impl Shell {
         // An older open gives up the keyboard and any waiting Tailnet check, even when this row is offline.
         self.place_chosen(side, false);
         if peer.online {
-            self.tailnet_open(side, entry, uri, window, cx);
+            self.tailnet_open(side, entry, uri, action == OPEN, window, cx);
         } else {
             self.tailnet_offline(side, &peer.label, cx);
         }
