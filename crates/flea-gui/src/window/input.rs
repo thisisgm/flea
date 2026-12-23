@@ -350,7 +350,7 @@ impl Shell {
         self.operations
             .fileops
             .end_for_listing_key(listing, &Dispatch::Action(action));
-        if event.is_held && listing && run::held_blocked(action) {
+        if event.is_held && run::held_blocked(action) {
             cx.stop_propagation();
             return;
         }

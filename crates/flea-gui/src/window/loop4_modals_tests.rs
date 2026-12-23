@@ -1,4 +1,4 @@
-//! Loop 4 modal backtab, non-Latin shortcuts, RTL chrome arrows, rename/filter editing, and Trash user keys.
+//! Loop 4 modal backtab, non-Latin shortcuts, and rename/filter editing tests.
 use crate::{
     g2::{
         archive_flash,

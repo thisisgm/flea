@@ -12,13 +12,14 @@ pub(crate) enum KeyRun {
     Unclaimed,
 }
 
-/// Listing actions that must never fire on OS key auto-repeat (`is_held == true`).
+/// Actions that must never fire on OS key auto-repeat (`is_held == true`).
 pub(crate) fn held_blocked(action: &str) -> bool {
     matches!(
         action,
         "trashArm"
             | "trash"
             | "deletePermanently"
+            | "cut"
             | "paste"
             | "movePaste"
             | "duplicate"

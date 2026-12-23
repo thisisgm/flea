@@ -92,7 +92,8 @@ impl Shell {
                 }
                 return true;
             }
-            return false;
+            // Keep OS auto-repeat inside the filter editor after cutting/copying selected text.
+            return event.is_held;
         }
         if held.control || held.alt || held.platform {
             return false;
