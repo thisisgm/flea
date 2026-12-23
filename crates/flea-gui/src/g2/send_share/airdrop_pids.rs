@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 // How long a quit or a SIGTERM waits for the CLI to release its lease before Flea goes on.
 pub const TEARDOWN: Duration = Duration::from_secs(5);
+const SIGKILL: i32 = 9;
 pub(super) const SIGTERM: i32 = 15;
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
@@ -284,6 +285,19 @@ fn gone(held: &Held) -> bool {
     unsafe { poll(&mut exit, 1, 0) > 0 }
 }
 
+// Escalates to SIGKILL through the run's pidfd (or pid fallback) if SIGTERM did not exit it within TEARDOWN.
+fn force_kill(held: &Held) {
+    let run = held.lock().unwrap_or_else(PoisonError::into_inner);
+    if run.exited {
+        return;
+    }
+    if let Some(pidfd) = run.pidfd {
+        send(pidfd, SIGKILL);
+    } else if let Some(pid) = run.pid {
+        send_pid(pid, SIGKILL);
+    }
+}
+
 impl Pids {
     // A closing window signals its runs and goes on at once. What `leave` returns, the radio's lock, is held off this
     // thread until every run has exited, one already stopping included.
@@ -300,7 +314,17 @@ impl Pids {
         }
         let reaper = move || {
             let held = leave();
+            let kill_at = Instant::now() + TEARDOWN;
+            let mut killed = false;
             while !runs.iter().all(gone) {
+                if !killed && Instant::now() >= kill_at {
+                    killed = true;
+                    for run in &runs {
+                        if !gone(run) {
+                            force_kill(run);
+                        }
+                    }
+                }
                 std::thread::sleep(REAP);
             }
             drop(held);

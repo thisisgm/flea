@@ -38,7 +38,7 @@ fn a_missing_sandbox_names_the_package_to_install() {
 
 #[test]
 fn l8_a_tool_that_floods_stderr_drains_whole_and_keeps_a_bounded_message() {
-    let mut child = std::process::Command::new("/bin/sh")
+    let mut child = std::process::Command::new("sh")
         .args(["-c", "head -c 4194304 /dev/zero | tr '\\0' x >&2"])
         .stderr(std::process::Stdio::piped()).spawn().unwrap();
     let reader = spawn_stderr_reader(child.stderr.take());
