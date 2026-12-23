@@ -4,12 +4,17 @@ use flea::keys::{
     sequence::{Seat, Sequence},
     Context, Frontend, Input, Match,
 };
-use gpui::{KeyDownEvent, Modifiers, MouseButton, MouseDownEvent};
+use gpui::{KeyDownEvent, Modifiers};
+
+#[path = "keyboard_paste.rs"]
+mod paste;
+pub use paste::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dispatch {
     Unbound,
     Suppressed,
+    Held,
     Armed,
     Composition,
     Action(&'static str),
@@ -64,9 +69,20 @@ impl Keyboard {
         self.sequence.live(seat, self.context, keys::preset(name))
     }
 
+    /// Whether a pair arm is still within its timeout window for this seat.
+    pub fn pair_armed_at(&self, name: &str, seat: Seat, now_ms: u64) -> bool {
+        self.sequence
+            .live_at(seat, self.context, keys::preset(name), now_ms)
+    }
+
     /// The armed pair and its seat, for keyDeliveryState.
     pub fn pending(&self) -> Option<(&'static str, Seat)> {
         self.sequence.pending()
+    }
+
+    /// The armed pair and its seat when still within its timeout window.
+    pub fn pending_at(&self, now_ms: u64) -> Option<(&'static str, Seat)> {
+        self.sequence.pending_at(now_ms)
     }
 
     /// `held` is the window's modifier state, which keeps the Shift the platform drops from a symbol key.
@@ -77,6 +93,19 @@ impl Keyboard {
         held: Modifiers,
         mirrored: bool,
         seat: Seat,
+    ) -> Dispatch {
+        self.resolve_at(name, event, held, mirrored, seat, None)
+    }
+
+    /// Like `resolve`, with a monotonic millisecond timestamp to expire stale paired sequences.
+    pub fn resolve_at(
+        &mut self,
+        name: &str,
+        event: &KeyDownEvent,
+        held: Modifiers,
+        mirrored: bool,
+        seat: Seat,
+        now_ms: Option<u64>,
     ) -> Dispatch {
         if self.composing(event) {
             self.sequence.clear();
@@ -91,10 +120,28 @@ impl Keyboard {
                 self.sequence.clear();
                 Dispatch::Suppressed
             }
-            Match::Action(action) => self
-                .sequence
-                .advance(action, seat, self.context, keys::preset(name))
-                .map_or(Dispatch::Armed, Dispatch::Action),
+            Match::Action(action) => {
+                if event.is_held
+                    && keys::SEQUENCES
+                        .iter()
+                        .any(|row| row.arm == action && row.paired)
+                {
+                    return Dispatch::Held;
+                }
+                match now_ms {
+                    Some(now) => self.sequence.advance_at(
+                        action,
+                        seat,
+                        self.context,
+                        keys::preset(name),
+                        now,
+                    ),
+                    None => self
+                        .sequence
+                        .advance(action, seat, self.context, keys::preset(name)),
+                }
+                .map_or(Dispatch::Armed, Dispatch::Action)
+            }
         }
     }
 
@@ -311,77 +358,6 @@ fn caseless(key: &str) -> bool {
         .next()
         .is_some_and(|only| only.to_lowercase().eq(only.to_uppercase()))
         && chars.next().is_none()
-}
-
-pub fn pointer(
-    place: &str,
-    row: &str,
-    event: &MouseDownEvent,
-) -> Option<&'static keys::PointerBinding> {
-    let button = match event.button {
-        MouseButton::Left => "left",
-        MouseButton::Right => "right",
-        MouseButton::Middle => "middle",
-        MouseButton::Navigate(gpui::NavigationDirection::Back) => "back",
-        MouseButton::Navigate(gpui::NavigationDirection::Forward) => "forward",
-    };
-    keys::pointer(
-        place,
-        row,
-        button,
-        modifiers(event.modifiers),
-        u8::try_from(event.click_count).ok()?,
-    )
-}
-
-pub fn printable(text: &str) -> bool {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .is_some_and(|first| first >= ' ' && first != '\u{7f}' && first.len_utf16() == 1)
-        && chars.next().is_none()
-}
-
-pub fn paste_key(event: &KeyDownEvent) -> bool {
-    paste_input(event_input(event, event.keystroke.modifiers))
-}
-
-pub fn paste_input(input: Input<'_>) -> bool {
-    const CONTROL_SHIFT: u8 = keys::CONTROL | keys::SHIFT;
-    let mask = input.modifiers & keys::MODIFIER_MASK;
-    (matches!(mask, keys::CONTROL | CONTROL_SHIFT | keys::SUPER)
-        && input.key.eq_ignore_ascii_case("v"))
-        || (mask == keys::SHIFT && input.key.eq_ignore_ascii_case("insert"))
-}
-
-pub fn clean_paste(text: &str) -> String {
-    text.split(['\r', '\n'])
-        .next()
-        .unwrap_or("")
-        .chars()
-        .filter(|value| *value >= ' ' && *value != '\u{7f}')
-        .collect()
-}
-
-pub(crate) fn clean_dialog_paste(text: &str) -> String {
-    let mut text = clean_paste(text);
-    text.retain(|ch| !ch.is_control());
-    text
-}
-
-pub(crate) fn read_dialog_paste(cx: &gpui::App) -> Option<String> {
-    cx.read_from_clipboard()
-        .and_then(|item| item.text())
-        .map(|text| clean_dialog_paste(&text))
-        .filter(|text| !text.is_empty())
-}
-
-pub fn paste_into(text: &str, type_text: impl FnOnce(&str)) -> bool {
-    let text = clean_paste(text);
-    if !text.is_empty() {
-        type_text(&text);
-    }
-    true
 }
 
 #[cfg(test)]

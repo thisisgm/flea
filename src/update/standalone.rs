@@ -142,7 +142,15 @@ fn arrange(source: &Path, target: &Path) -> io::Result<()> {
     for name in ["flea", "flea-gui"] {
         fs::rename(source.join(name), bin.join(name))?;
     }
+    let airdrop = source.join("flea-airdrop");
+    if airdrop.is_file() {
+        fs::rename(airdrop, bin.join("flea-airdrop"))?;
+    }
     fs::rename(source.join("tools"), lib.join("flea"))?;
+    let airdropd = source.join("flea-airdropd");
+    if airdropd.is_file() {
+        fs::rename(airdropd, lib.join("flea/flea-airdropd"))?;
+    }
     let bundled = source.join("examples/plugins");
     if bundled.is_dir() {
         fs::rename(bundled, share.join("plugins"))?;
@@ -185,9 +193,14 @@ fn validate(version: &Path) -> io::Result<()> {
             ))
         })?;
     }
-    for program in [version.join("bin/flea"), version.join("bin/flea-gui")]
-        .into_iter()
-        .chain(HELPERS.map(|name| helpers.join(name)))
+    for program in [
+        version.join("bin/flea"),
+        version.join("bin/flea-gui"),
+        version.join("bin/flea-airdrop"),
+        helpers.join("flea-airdropd"),
+    ]
+    .into_iter()
+    .chain(HELPERS.map(|name| helpers.join(name)))
     {
         executable(&program)?;
     }

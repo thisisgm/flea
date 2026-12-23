@@ -73,6 +73,17 @@ fn prepare_window(
     Ok((launch, work, server))
 }
 
+fn opengl_backend_value(value: Option<&str>) -> bool {
+    value.is_some_and(|raw| {
+        let trimmed = raw.trim();
+        trimmed.eq_ignore_ascii_case("opengl") || trimmed.eq_ignore_ascii_case("gl")
+    })
+}
+
+fn opengl_requested() -> bool {
+    opengl_backend_value(std::env::var("FLEA_GPUI_BACKEND").ok().as_deref())
+}
+
 fn main() {
     flea::heap::pin_mmap_threshold();
     flea::heap::cap_arenas(GUI_ARENA_MAX);
@@ -108,8 +119,11 @@ fn main() {
     if backend_log_tests::emit_if_requested() {
         return;
     }
-    // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below.
-    gpui_platform::prewarm_gpu();
+    // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below
+    // unless the operator explicitly asked for OpenGL.
+    if !opengl_requested() {
+        gpui_platform::prewarm_gpu();
+    }
     flea::gvfs_paths::start_discovery();
     let paths = flea::i18n::Paths::default();
     if words.first().map(String::as_str) == Some("--pick") {
@@ -205,4 +219,19 @@ fn main() {
     // A quit can end the event loop before any window drops, so the AirDrop CLI releases its leases here, within the bound.
     use flea_gui::g2::send_share::airdrop_pids;
     airdrop_pids::teardown(airdrop_pids::TEARDOWN);
+}
+
+#[cfg(test)]
+mod backend_env_tests {
+    use super::opengl_backend_value;
+
+    #[test]
+    fn opengl_backend_override_parses_opengl_and_gl_case_insensitively() {
+        for yes in ["opengl", "OpenGL", " GL ", "gl"] {
+            assert!(opengl_backend_value(Some(yes)), "{yes:?}");
+        }
+        for no in [None, Some(""), Some("   "), Some("vulkan"), Some("metal")] {
+            assert!(!opengl_backend_value(no), "{no:?}");
+        }
+    }
 }

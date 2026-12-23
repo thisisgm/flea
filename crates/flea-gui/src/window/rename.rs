@@ -105,7 +105,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let quit_chord = !event.is_held
+            && !event.prefer_character_input
+            && super::input::modifiers(event.keystroke.modifiers) == flea::keys::CONTROL
+            && event.keystroke.key.eq_ignore_ascii_case("q");
         if self.rename.opening.is_some() {
+            if quit_chord {
+                return false;
+            }
             if event.keystroke.key == "escape" {
                 self.rename_abandon(cx);
                 self.rename_sync_gate(window, cx);
@@ -133,13 +140,16 @@ impl Shell {
         let Some(edit) = self.rename.edit.as_mut().filter(|edit| edit.entry.editing) else {
             return false;
         };
+        if edit.pending.is_some() && quit_chord {
+            return false;
+        }
         let stroke = &event.keystroke;
         let held = stroke.modifiers;
         let command = held.control || held.platform;
         let entry = &mut edit.entry;
         let paste = paste_key(event);
         if entry.marked.is_some()
-            && (paste || command && matches!(stroke.key.as_str(), "a" | "c" | "x"))
+            && (paste || command && matches!(stroke.key.as_str(), "a" | "c" | "x" | "z"))
         {
             cx.stop_propagation();
             return true;
@@ -159,7 +169,9 @@ impl Shell {
             cx.stop_propagation();
             return true;
         }
-        if edit.pending.is_none() && entry.control_move(&stroke.key, held) {
+        if edit.pending.is_none()
+            && (entry.control_move(&stroke.key, held) || entry.control_erase(&stroke.key, held))
+        {
             cx.notify();
             cx.stop_propagation();
             return true;
@@ -181,7 +193,7 @@ impl Shell {
                 return true;
             }
             _ if edit.pending.is_some() => {}
-            "backspace" | "delete" => entry.erase(stroke.key == "delete"),
+            "backspace" | "delete" if !command && !held.alt => entry.erase(stroke.key == "delete"),
             key @ ("left" | "right" | "home" | "end") => {
                 let to = match key {
                     "left" if !held.shift && !entry.selected.is_empty() => entry.selected.start,
@@ -198,7 +210,7 @@ impl Shell {
                 }
             }
             "a" if command && !held.alt => entry.select_all(),
-            "z" if command => entry.undo(),
+            "z" if command && !held.alt && !held.shift => entry.undo(),
             "c" | "x" if command && !held.alt && !entry.selected.is_empty() => {
                 cx.write_to_clipboard(ClipboardItem::new_string(
                     entry.text[entry.selected.clone()].to_owned(),

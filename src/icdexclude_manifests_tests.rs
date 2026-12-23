@@ -97,9 +97,33 @@ fn the_search_covers_every_loader_root_and_keeps_a_path_that_is_not_utf8() {
         "XDG_DATA_HOME" => Some(OsString::new()),
         _ => None,
     });
-    for want in ["/home/u/.config", "/cfg/a", "/cfg/b", "/etc/xdg", "/etc", "/home/u/.local/share", "/opt/share", "/usr/local/share", "/usr/share"] {
+    for want in [
+        "/home/u/.config",
+        "/cfg/a",
+        "/cfg/b",
+        "/etc/xdg",
+        "/etc",
+        "/home/u/.local/share",
+        "/opt/share",
+        "/usr/local/share",
+        "/usr/share",
+        "/run/opengl-driver/share",
+        "/run/opengl-driver-32/share",
+    ] {
         assert!(roots.contains(&PathBuf::from(want)), "{want} missing from {roots:?}");
     }
     assert!(roots.contains(&PathBuf::from(odd)), "the non-UTF-8 data dir");
     assert!(!roots.contains(&PathBuf::new()), "an empty list entry is no root");
+}
+
+#[test]
+fn nixos_opengl_driver_roots_discover_and_exclude_absent_vendor_manifests() {
+    let t = TestDir::new("icdexclude-nixos");
+    let (pci, drm, _) = amd_box(&t);
+    let nix_driver = t.dir("run/opengl-driver/share");
+    let icd_dir = nix_driver.join("vulkan/icd.d");
+    std::fs::create_dir_all(&icd_dir).unwrap();
+    std::fs::write(icd_dir.join("nvidia_icd.json"), NVIDIA).unwrap();
+    let (filter, _) = decide_exclusion(|_| None, &pci, &drm, &[nix_driver]);
+    assert_eq!(filter.as_deref(), Some("nvidia_icd.json"));
 }

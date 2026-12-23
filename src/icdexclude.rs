@@ -32,13 +32,14 @@ pub(crate) const PCI_CLASS_SHIFT: u32 = 16;
 // The loader reads only the first 16 entries of its filter (MAX_ADDITIONAL_FILTERS) and drops the rest silently.
 const LOADER_FILTERS: usize = 16;
 
-/// Apply exclusions to the child command and return its effective filter and whether the idle or asleep NVIDIA rule applied.
+/// Apply exclusions to the child command and return its effective filter, whether the idle or asleep NVIDIA rule applied,
+/// and whether the Gen7/Gen8 hasvk-only rule disabled hasvk so GPUI prefers OpenGL while keeping Lavapipe fallback.
 pub fn exclude_absent_vendors(
     cmd: &mut Command,
     var: impl Fn(&str) -> Option<OsString>,
-) -> (Option<OsString>, bool) {
+) -> (Option<OsString>, bool, bool) {
     let roots = xdg_roots(&var);
-    let (filter, idle) = decide_exclusion(
+    let (filter, idle, hasvk_disabled) = decide_exclusion_detail(
         &var,
         Path::new("/sys/bus/pci/devices"),
         Path::new("/sys/class/drm"),
@@ -57,29 +58,54 @@ pub fn exclude_absent_vendors(
     if let Some(filter) = filter {
         cmd.env(DISABLE, &filter);
         cmd.env(MARKER, &filter);
-        return (Some(OsString::from(filter)), idle);
+        return (Some(OsString::from(filter)), idle, hasvk_disabled);
     }
-    (if stale { None } else { current }, idle)
+    (if stale { None } else { current }, idle, hasvk_disabled)
 }
 
 // The filter to write, or None, and whether the idle or asleep rule added NVIDIA to it: a stale marker is re-decided, an operator choice or settings file wins.
-pub(crate) fn decide_exclusion(var: impl Fn(&str) -> Option<OsString>, pci: &Path, drm: &Path, roots: &[PathBuf]) -> (Option<String>, bool) {
+#[cfg(test)]
+pub(crate) fn decide_exclusion(
+    var: impl Fn(&str) -> Option<OsString>,
+    pci: &Path,
+    drm: &Path,
+    roots: &[PathBuf],
+) -> (Option<String>, bool) {
+    let (filter, idle, _) = decide_exclusion_detail(var, pci, drm, roots);
+    (filter, idle)
+}
+
+// Same decision plus whether a Gen7/Gen8 hasvk-only box disabled hasvk manifests, computed in one sysfs walk.
+pub(crate) fn decide_exclusion_detail(
+    var: impl Fn(&str) -> Option<OsString>,
+    pci: &Path,
+    drm: &Path,
+    roots: &[PathBuf],
+) -> (Option<String>, bool, bool) {
     let stale = owned(var(DISABLE).as_deref(), var(MARKER).as_deref());
     if operator_chose_drivers(|name| if stale && name == DISABLE { None } else { var(name) }) {
-        return (None, false);
+        return (None, false, false);
     }
     if roots.iter().any(|root| root.join(SETTINGS_FILE).exists()) {
-        return (None, false);
+        return (None, false, false);
     }
     let dirs: Vec<PathBuf> = roots.iter().map(|root| root.join("vulkan/icd.d")).collect();
-    let (names, idle) = unused_manifests(
+    let drop_hasvk_only = !operator_chose_backend(&var);
+    let (names, idle, hasvk_disabled) = unused_manifests_detail(
         pci,
         drm,
         &dirs,
         idle::nvidia_idle(&var, drm),
         !idle::keeps_dgpu(&var),
+        drop_hasvk_only,
     );
-    ((!names.is_empty()).then(|| names.join(",")), idle)
+    ((!names.is_empty()).then(|| names.join(",")), idle, hasvk_disabled)
+}
+
+// A nonempty FLEA_GPUI_BACKEND is the operator's renderer choice, so the hasvk-only OpenGL preference stands down.
+fn operator_chose_backend(var: &impl Fn(&str) -> Option<OsString>) -> bool {
+    var("FLEA_GPUI_BACKEND")
+        .is_some_and(|value| value.to_str().is_none_or(|text| !text.trim().is_empty()))
 }
 
 
@@ -100,7 +126,15 @@ pub(crate) fn xdg_roots(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> 
     roots.extend(["/etc/xdg", "/etc"].map(PathBuf::from));
     roots.extend(set("XDG_DATA_HOME").or_else(|| home.as_ref().map(|h| h.join(".local/share"))));
     roots.extend(list("XDG_DATA_DIRS"));
-    roots.extend(["/usr/local/share", "/usr/share"].map(PathBuf::from));
+    roots.extend(
+        [
+            "/usr/local/share",
+            "/usr/share",
+            "/run/opengl-driver/share",
+            "/run/opengl-driver-32/share",
+        ]
+        .map(PathBuf::from),
+    );
     let mut unique: Vec<PathBuf> = Vec::new();
     for root in roots {
         if !unique.contains(&root) {
@@ -110,13 +144,13 @@ pub(crate) fn xdg_roots(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> 
     unique
 }
 
-// The absent-vendor and asleep rules, so a test can drive them against a fake sysfs and fake manifest directories.
+// The absent-vendor, asleep and hasvk-only rules, so a test can drive them against a fake sysfs and fake manifest directories.
 #[cfg(test)]
 fn absent_vendor_manifests(pci: &Path, drm: &Path, dirs: &[PathBuf]) -> Vec<String> {
-    unused_manifests(pci, drm, dirs, false, true).0
+    unused_manifests_detail(pci, drm, dirs, false, true, true).0
 }
 
-// The absent vendors' manifests, then those of a GPU that is asleep or an idle NVIDIA one, with whether NVIDIA's GPU was dropped.
+#[cfg(test)]
 fn unused_manifests(
     pci: &Path,
     drm: &Path,
@@ -124,14 +158,29 @@ fn unused_manifests(
     nvidia_idle: bool,
     sleep_rule: bool,
 ) -> (Vec<String>, bool) {
+    let (names, idle, _) = unused_manifests_detail(pci, drm, dirs, nvidia_idle, sleep_rule, true);
+    (names, idle)
+}
+
+// The absent vendors' manifests, then those of a GPU that is asleep, an idle NVIDIA one, or a lone Gen7/Gen8 hasvk GPU.
+fn unused_manifests_detail(
+    pci: &Path,
+    drm: &Path,
+    dirs: &[PathBuf],
+    nvidia_idle: bool,
+    sleep_rule: bool,
+    drop_hasvk_only: bool,
+) -> (Vec<String>, bool, bool) {
     let Some(gpus) = present_devices(pci, drm) else {
-        return (Vec::new(), false);
+        return (Vec::new(), false, false);
     };
     let Some(manifests) = manifests_in(dirs) else {
-        return (Vec::new(), false);
+        return (Vec::new(), false, false);
     };
     let is_nvidia = |gpu: &(u32, u32)| gpu.0 == PCI_VENDOR_NVIDIA;
     let mut present: Vec<(u32, u32)> = gpus.iter().map(|(gpu, _)| *gpu).collect();
+    let all_hasvk = present.iter().all(|gpu| is_hasvk_intel(*gpu));
+    let drop_hasvk = drop_hasvk_only && all_hasvk;
     let nvidia_here = present.iter().any(is_nvidia);
     let awake: Vec<(u32, u32)> = gpus
         .iter()
@@ -153,9 +202,17 @@ fn unused_manifests(
     if !software::unneeded(pci, &awake, &manifests) {
         present.push((VENDOR_SOFTWARE, 0));
     }
+    let names = excluded(&manifests, &present, !drop_hasvk);
+    let hasvk_disabled = drop_hasvk
+        && names.iter().any(|name| {
+            manifests
+                .iter()
+                .any(|entry| entry.2 && entry.0.eq_ignore_ascii_case(name))
+        });
     (
-        excluded(&manifests, &present),
+        names,
         nvidia_here && !present.iter().any(is_nvidia),
+        hasvk_disabled,
     )
 }
 
@@ -214,10 +271,10 @@ fn present_devices(pci: &Path, drm: &Path) -> Option<Vec<((u32, u32), bool)>> {
     (!devices.is_empty()).then_some(devices)
 }
 
-// Disabled only when every case-insensitive namesake names an absent vendor or a hasvk with no hasvk-class GPU here, NVIDIA's names first.
-fn excluded(manifests: &[Manifest], present: &[(u32, u32)]) -> Vec<String> {
+// Disabled only when every case-insensitive namesake names an absent vendor or a hasvk driver this launch does not keep, NVIDIA's names first.
+fn excluded(manifests: &[Manifest], present: &[(u32, u32)], keep_hasvk: bool) -> Vec<String> {
     let absent = |vendor: &Option<u32>| vendor.is_some_and(|id| !present.iter().any(|(held, _)| *held == id));
-    let hasvk_class_here = present.iter().any(|id| is_hasvk_intel(*id));
+    let hasvk_class_here = keep_hasvk && present.iter().any(|id| is_hasvk_intel(*id));
     let useless = |entry: &Manifest| absent(&entry.1) || (entry.2 && !hasvk_class_here);
     let mut names: Vec<(bool, String)> = manifests
         .iter()

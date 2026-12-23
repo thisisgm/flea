@@ -61,3 +61,71 @@ fn stop_within_runs_exit_rule_when_ruled_is_active() {
         "hyprctl eval did not receive the expected exit rule: {calls}"
     );
 }
+
+#[test]
+fn non_omarchy_sessions_and_invalid_signatures_are_skipped() {
+    use super::super::events::{event_socket, omarchy_present_for};
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = crate::dirwake::tests::scratch("glass-omarchy-gate");
+    let home = dir.path().join("home");
+    let state = dir.path().join("state");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&state).unwrap();
+    assert!(!omarchy_present_for(
+        Some(home.as_os_str()),
+        Some(state.as_os_str())
+    ));
+    std::fs::create_dir_all(home.join(".local/state/omarchy")).unwrap();
+    assert!(omarchy_present_for(
+        Some(home.as_os_str()),
+        Some(state.as_os_str())
+    ));
+
+    let runtime = Some(OsStr::new("/run/user/1000"));
+    assert_eq!(
+        event_socket(runtime, Some(OsStr::new("valid_sig"))),
+        Some(PathBuf::from("/run/user/1000/hypr/valid_sig/.socket2.sock"))
+    );
+    for bad in [
+        OsStr::new(""),
+        OsStr::new("."),
+        OsStr::new(".."),
+        OsStr::new("../escape"),
+        OsStr::new("a/b"),
+        OsStr::from_bytes(b"a\0b"),
+    ] {
+        assert_eq!(event_socket(runtime, Some(bad)), None, "{bad:?}");
+    }
+}
+
+#[test]
+fn stalled_hyprctl_times_out_and_is_reaped() {
+    let dir = crate::dirwake::tests::scratch("glass-stalled-hyprctl");
+    let pid_file = dir.path().join("pid");
+    let script = dir.path().join("hyprctl");
+    let body = format!(
+        "#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n",
+        pid_file.display()
+    );
+    flea::executable_file::write(&script, body.as_bytes(), 0o700).unwrap();
+
+    let tagger = Tagger::new(
+        std::process::id(),
+        script.into_os_string(),
+        Sources::under(dir.path(), dir.path()),
+    )
+    .with_timeout(Duration::from_secs(1));
+    let started = Instant::now();
+    tagger.pass();
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "stalled hyprctl must time out promptly"
+    );
+    let pid = std::fs::read_to_string(&pid_file).expect("stalled helper recorded pid");
+    assert!(
+        !Path::new("/proc").join(pid.trim()).exists(),
+        "stalled hyprctl process was not reaped"
+    );
+}

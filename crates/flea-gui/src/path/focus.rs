@@ -89,7 +89,7 @@ impl Shell {
         let key = event.keystroke.key.as_str();
         let modifiers = event.keystroke.modifiers;
         let blocked = modifiers.control || modifiers.alt || modifiers.platform;
-        if key == "tab" && !blocked {
+        if matches!(key, "tab" | "backtab") && !blocked {
             return false;
         }
         if blocked {
@@ -115,7 +115,11 @@ impl Shell {
                 };
                 self.input_action("escape", window, cx);
                 self.tab_tap_hit(hit, false, window, cx);
-            } else if let Some(to) = target(key, Some(at), count + 1) {
+            } else if let Some(to) = target(
+                crate::window::input::reading(key, window.layout_mirrored()),
+                Some(at),
+                count + 1,
+            ) {
                 self.strip.bar.focused_index = to;
                 cx.notify();
             }
@@ -145,7 +149,11 @@ impl Shell {
                 .min_by_key(|(_, index)| index.abs_diff(focused.unwrap_or(0)))
                 .map(|(at, _)| at)
         } else {
-            target(key, at, live.len())
+            target(
+                crate::window::input::reading(key, window.layout_mirrored()),
+                at,
+                live.len(),
+            )
         };
         let handle = to.map(|to| chrome.focus[live[to]].clone());
         let activation = press.then(|| at.map(|at| live[at])).flatten();

@@ -94,6 +94,9 @@ impl Shell {
             if !(plain && event.keystroke.key == "escape") {
                 return false;
             }
+            if event.is_held {
+                return true;
+            }
             // Focus.js:187: Escape closes the filter and keeps the marks; the list's next Escape clears them.
             self.filter_update(
                 side,

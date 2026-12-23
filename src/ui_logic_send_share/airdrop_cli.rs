@@ -87,16 +87,14 @@ pub const DIAGNOSTIC_LIMIT: usize = 4096;
 pub fn discover() -> Option<String> {
     use crate::bytename::ExactText as _;
     use std::path::Path;
-    resolve(
-        std::env::current_exe().ok().as_deref(),
-        std::env::var_os("PATH").as_deref(),
-    )
-    .or_else(|| {
-        ["/usr/local/bin/flea-airdrop", "/usr/bin/flea-airdrop"]
-            .iter()
-            .find_map(|p| crate::runtime_program::find_in(std::ffi::OsStr::new(p), None))
-    })
-    .map(|found| Path::new(&found).exact_text().into_owned())
+    let exe = crate::install_paths::current_exe().or_else(|| std::env::current_exe().ok());
+    resolve(exe.as_deref(), std::env::var_os("PATH").as_deref())
+        .or_else(|| {
+            ["/usr/local/bin/flea-airdrop", "/usr/bin/flea-airdrop"]
+                .iter()
+                .find_map(|p| crate::runtime_program::find_in(std::ffi::OsStr::new(p), None))
+        })
+        .map(|found| Path::new(&found).exact_text().into_owned())
 }
 
 pub fn resolve(
@@ -104,9 +102,30 @@ pub fn resolve(
     path: Option<&std::ffi::OsStr>,
 ) -> Option<std::path::PathBuf> {
     use std::ffi::OsStr;
-    exe.and_then(std::path::Path::parent)
-        .and_then(|dir| crate::runtime_program::find_in(dir.join(PROGRAM).as_os_str(), None))
-        .or_else(|| crate::runtime_program::find_in(OsStr::new(PROGRAM), path))
+    let canonical = exe.and_then(|current| current.canonicalize().ok());
+    let candidates = exe.into_iter().chain(
+        canonical
+            .as_deref()
+            .filter(|resolved| Some(*resolved) != exe),
+    );
+    for candidate in candidates {
+        let Some(dir) = candidate.parent() else {
+            continue;
+        };
+        if let Some(found) = crate::runtime_program::find_in(dir.join(PROGRAM).as_os_str(), None) {
+            return Some(found);
+        }
+        // Standalone 0.5.2's updater misplaced flea-airdrop into share/flea/.
+        if let Some(prefix) = dir.parent()
+            && let Some(found) = crate::runtime_program::find_in(
+                prefix.join("share/flea").join(PROGRAM).as_os_str(),
+                None,
+            )
+        {
+            return Some(found);
+        }
+    }
+    crate::runtime_program::find_in(OsStr::new(PROGRAM), path)
 }
 
 pub fn query_argv(program: &str, args: &[&str]) -> Vec<String> {

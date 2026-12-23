@@ -120,6 +120,24 @@ class BinTarball(unittest.TestCase):
         )
         self.assertEqual(built.returncode, 0, built.stderr)
         package, = out.glob("*.deb")
+        depends = subprocess.check_output(
+            ["dpkg-deb", "--field", package, "Depends"], text=True,
+        )
+        for dep in (
+            "libegl1",
+            "libwayland-egl1",
+            "libwayland-cursor0",
+            "fontconfig",
+            "xdg-utils",
+            "shared-mime-info",
+            "hicolor-icon-theme",
+            "util-linux",
+        ):
+            self.assertIn(dep, depends)
+        recommends = subprocess.check_output(
+            ["dpkg-deb", "--field", package, "Recommends"], text=True,
+        )
+        self.assertIn("mesa-vulkan-drivers", recommends)
         install_root = self.scratch / "deb-root"
         subprocess.run(["dpkg-deb", "--extract", package, install_root], check=True)
         for path in ("usr/bin/flea-airdrop", "usr/lib/flea/flea-airdropd"):

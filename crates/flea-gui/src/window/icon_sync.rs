@@ -9,15 +9,11 @@ use std::{
 
 const HELPER: &str = "omarchy-theme-set-icons";
 
-/// Only the ordinary window arms this; the picker and headless commands never do.
+/// Only the ordinary window arms this; the picker, headless commands and non-Omarchy desktops never do.
 pub fn after_first_frame(window: &mut Window, cx: &App) {
-    once_presented(window, cx, || {
-        let started = std::thread::Builder::new()
-            .name("flea-icon-sync".into())
-            .spawn(run);
-        if let Err(error) = started {
-            eprintln!("flea-gui: icon sync could not start: {error}");
-        }
+    let executor = cx.background_executor().clone();
+    once_presented(window, cx, move || {
+        executor.spawn(async move { run() }).detach();
     });
 }
 

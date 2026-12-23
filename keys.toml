@@ -1979,6 +1979,16 @@ frontend = "all"
 context = "listing"
 
 [[preset]]
+name = "vim"
+mods = "ctrlshift"
+key = "Z"
+keys = "ctrl-shift-z"
+action = "redo"
+label = "Redo"
+frontend = "all"
+context = "listing"
+
+[[preset]]
 name = "mac"
 mods = "supershift"
 key = "Z"

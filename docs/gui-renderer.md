@@ -1,8 +1,8 @@
 # GUI renderer fallback
 
-The GPUI window tries hardware Vulkan adapters, software Vulkan (Mesa Lavapipe,
-provided by `vulkan-swrast`), and then GL (via `libglvnd` and a GL driver such as `mesa`). Each adapter must
-create a device and configure the actual window surface before it is accepted.
+The GPUI window tries hardware Vulkan adapters, hardware GL (via `libglvnd` and a GL driver such
+as `mesa`), software Vulkan (Mesa Lavapipe, provided by `vulkan-swrast`), and then software GL.
+Each adapter must create a device and configure the actual window surface before it is accepted.
 The pinned GPUI fork implements this device and surface check and the GL retry.
 
 The launcher clears Qt renderer settings and drops a legacy `FLEA_VK_PIN` and its
@@ -14,6 +14,14 @@ A nonempty operator ICD override remains authoritative.
 The filter also leaves out Lavapipe, which maps LLVM into every window, where an awake GPU's own installed driver is sure
 to draw: Intel from Skylake on under `i915` or `xe`, and AMD under `amdgpu`. Every other GPU keeps it, and so does one
 held by `vfio-pci` for a virtual machine.
+
+On a box whose only GPU is Gen7 or Gen8 Intel (Ivy Bridge, Haswell, Bay Trail, Broadwell or
+Cherryview), the filter also disables `libvulkan_intel_hasvk.so` while keeping Lavapipe
+available, and prints a notice on stderr. That steers GPUI onto hardware OpenGL without cutting
+off software fallback if GL fails. Older Gen5/Gen6 Intel GPUs (Ironlake, Sandy Bridge) are not
+classified as hasvk and keep Lavapipe available. Setting `FLEA_GPUI_BACKEND=vulkan` keeps the
+hasvk driver enabled, and `FLEA_GPUI_BACKEND=opengl` (or `gl`) forces OpenGL and skips Vulkan
+prewarm.
 
 On a hybrid laptop the filter also disables NVIDIA's Vulkan drivers while the NVIDIA GPU
 drives no display: no NVIDIA connector is connected, another GPU's connector is, that GPU has
