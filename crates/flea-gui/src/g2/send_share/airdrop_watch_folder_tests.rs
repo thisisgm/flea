@@ -9,7 +9,7 @@ fn plugin_settings_reader_watch_survives_a_restart(cx: &mut TestAppContext) {
     let new = root.join("new");
     let folder = new.to_str().unwrap();
     fs::write(root.join("hold-radio-exit"), "").unwrap();
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
     open_pane(cx, reader);
@@ -44,7 +44,7 @@ fn plugin_settings_read_ending_during_same_owner_stop_drops_the_saved_sample(
     let new = root.join("new");
     let folder = new.to_str().unwrap();
     fs::write(root.join("hold-radio-exit"), "").unwrap();
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
 
@@ -144,7 +144,7 @@ fn plugin_settings_disable_suppresses_the_readers_saved_folder_status(cx: &mut T
     let (root, windows) = fixture(cx, "reader-disabled-before-release");
     let (owner, reader) = (windows[0].0, windows[1].0);
     let log = root.join("argv.log");
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
     open_pane(cx, reader);
@@ -180,7 +180,7 @@ fn plugin_settings_disable_discards_queued_and_late_folder_reads(cx: &mut TestAp
     let (root, windows) = fixture(cx, "reader-disabled-with-held-status");
     let (owner, reader) = (windows[0].0, windows[1].0);
     let log = root.join("argv.log");
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
     open_pane(cx, reader);
@@ -219,7 +219,7 @@ fn plugin_settings_reader_reconciles_when_a_restart_and_off_both_land_between_ti
     let (owner, reader) = (windows[0].0, windows[1].0);
     let log = root.join("argv.log");
     let new = root.join("new");
-    open_pane(cx, owner);
+    open_settled(cx, owner);
     pick(cx, owner, "everyone");
     until(cx, || count(&log, "receive --json") == 1);
     open_pane(cx, reader);

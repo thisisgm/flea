@@ -1,6 +1,7 @@
 //! The native picture must reuse the window's faces without a process-wide SVG font scan, and its code must be read from disk before the first drag.
 use super::{raster, REHEARSED, REHEARSES_IN_TESTS, SETTLE};
 use crate::{g2::file_clipboard::carry, list::bench, list::Palette, row::marks::Mark};
+use gpui::{ExternalDragImage, Window};
 use std::{
     ffi::c_void,
     fs::File,
@@ -46,6 +47,26 @@ fn fresh_process(name: &str, child: &str, done: &str) -> bool {
         line.expect("the fresh process must report that it passed")
     );
     false
+}
+
+/// Calls `raster` directly; a warm-up call with `run = false` runs prologue and epilogue to map this helper's own pages without calling `raster`.
+#[inline(never)]
+fn timed_raster(
+    run: bool,
+    flock: &carry::Flock,
+    font: &gpui::Font,
+    palette: Palette,
+    window: &Window,
+    app: &gpui::App,
+) -> (Option<ExternalDragImage>, u64) {
+    let before = major_faults();
+    let picture = if run {
+        raster(flock, font, palette, window, app)
+    } else {
+        None
+    };
+    let faults = major_faults() - before;
+    (picture, faults)
 }
 
 /// This thread's major page faults so far, each one a read from disk it waited for: proc(5) stat, the tenth field after the name.
@@ -215,9 +236,11 @@ fn cold_drag(rehearsed: bool) {
                 marks: vec![Mark::Image],
                 name: "photo_2026-11-06_23-43-51.jpg".into(),
             };
-            let before = major_faults();
-            raster(&flock, &font, palette, window, cx).unwrap();
-            major_faults() - before
+            let app: &gpui::App = cx;
+            let _ = timed_raster(false, &flock, &font, palette, window, app);
+            let (picture, faults) = timed_raster(true, &flock, &font, palette, window, app);
+            picture.unwrap();
+            faults
         })
         .unwrap();
     if !rehearsed {
