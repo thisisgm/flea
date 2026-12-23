@@ -1,6 +1,6 @@
 //! What ends a swap still on its way: a place the user opens over its listing, and a right backend that dies before its turn.
-//! Each is taken down as it happens, so no late reply decides which folder the user meant.
-use super::{failed, resting, same, Kind, Shell, Stage, Swap};
+//! Each is taken down as it happens, so no late reply decides which folder the user meant. The right side's turn is here too.
+use super::{failed, leaving, resting, same, Kind, Shell, Stage, Swap};
 use gpui::App;
 
 impl Shell {
@@ -65,5 +65,24 @@ impl Shell {
             stand.folder.clone_from(&host.pane.state.target);
         }
         swap.lost || (stand == own.stand && host.nav.history == own.before)
+    }
+
+    /// The right side leaves now, so its Back step is the row and line it shows now, not those at the press.
+    pub(super) fn swap_turn(&mut self) {
+        let (Some(swap), Some(host)) = (&mut self.dual_focus.swap, &mut self.panes[1]) else {
+            return;
+        };
+        swap.stage = Stage::Right;
+        let own = &mut swap.sides[1];
+        // A folder refused since the press was never stood in: its step stays the one it was owed.
+        if failed(host) {
+            return;
+        }
+        let (entry, stood) = leaving(host, &own.stand.folder);
+        // Asked for again with no row owed and none drawn, it leaves only a blank step, so the press's stays then too.
+        let known = stood || !entry.name.is_empty();
+        if known && same(&entry.path, &own.stand.folder) {
+            (own.entry, own.stood) = (entry, stood);
+        }
     }
 }

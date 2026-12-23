@@ -211,3 +211,21 @@ fn a_located_row_leaves_no_landing_outside_grid(cx: &mut TestAppContext) {
         close(&shell, cx);
     }
 }
+
+// The result lists the folder a Back is already out for, and starts at the top all the same.
+#[gpui::test]
+fn an_archive_result_takes_over_a_back_still_out(cx: &mut TestAppContext) {
+    let (shell, cx, _) = open_deep(cx, "list", 217.);
+    step(&shell, cx, 0, Step::OpenCursor);
+    serve(&shell, cx, 0, &format!("/files/{}", name(DEEP)), &child());
+    step(&shell, cx, 0, Step::Back);
+    wait_out(&shell, cx, "/files");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            assert_eq!(shell.step(0, Step::Fresh, window, cx), Ok(false));
+        })
+    });
+    serve(&shell, cx, 0, "/files", &folders(TOTAL));
+    assert_eq!(stood(&shell, cx, 0).0, name(0));
+    close(&shell, cx);
+}

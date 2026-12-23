@@ -14,18 +14,18 @@ fn supersede() -> Options {
 }
 
 impl Navigator {
-    // The place a listing still out asked for, with the cursor its Back, Forward or Up owes it.
+    // The place a listing still out or refused never drew, with the cursor its Back, Forward or Up owes it.
     pub fn pending_entry(&self, pane: &Pane) -> Option<Entry> {
-        if !pane.busy() {
+        let undrawn = matches!(pane.state.kind, Kind::Error | Kind::Locked | Kind::Waiting);
+        if !pane.busy() && !undrawn {
             return None;
         }
         let place = pane.place();
-        // The Waiting screen publishes the place before its rows land, so what is owed answers before the path does.
         match &self.restore {
             Some(owed) if owed.entry.path == place => Some(owed.entry.clone()),
             _ => match self.climb.as_ref().filter(|climb| climb.is_out(pane)) {
                 Some(climb) => Some(climb.entry()),
-                None => (place != pane.path()).then(|| Entry::new(place, "", 0)),
+                None => (!self.stands(pane)).then(|| Entry::new(place, "", 0)),
             },
         }
     }

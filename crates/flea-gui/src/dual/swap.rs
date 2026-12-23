@@ -29,6 +29,8 @@ struct Side {
     stand: Stand,
     /// The Back step the swap owes this side.
     entry: Entry,
+    /// The side stood in that folder, so writing the step makes its older visits stale.
+    stood: bool,
     /// The history a failed swap gives back.
     before: History,
     order: Order,
@@ -96,13 +98,13 @@ fn asked(host: &PaneHost) -> &str {
     }
 }
 
-/// The Back step out of `folder`; the rows of a history or a search name no row of it.
-fn leaving(host: &PaneHost, folder: &str) -> Entry {
+/// The Back step out of `folder` and whether the pane stood there; the rows of a history or a search name no row of it.
+fn leaving(host: &mut PaneHost, folder: &str) -> (Entry, bool) {
     if over(host) {
-        Entry::new(folder, "", 0)
-    } else {
-        host.nav.capture(&host.pane)
+        return (Entry::new(folder, "", 0), true);
     }
+    host.prepare_grid_anchor();
+    host.nav.leaving(&host.pane)
 }
 
 impl Swap {
@@ -146,8 +148,7 @@ impl Shell {
     }
 
     /// A side ready to take part: its backend is alive and its Trash waits on no answer.
-    fn swap_side(&self, side: usize, cx: &App) -> Option<Side> {
-        let host = self.panes[side].as_ref()?;
+    fn swap_side(&mut self, side: usize, cx: &App) -> Option<Side> {
         let confirming = self
             .trash
             .as_ref()
@@ -156,8 +157,11 @@ impl Shell {
             return None;
         }
         let stand = self.swap_stand(side, cx)?;
+        let host = self.panes[side].as_mut()?;
+        let (entry, stood) = leaving(host, &stand.folder);
         Some(Side {
-            entry: leaving(host, &stand.folder),
+            entry,
+            stood,
             before: host.nav.history.clone(),
             order: host.folder_order(),
             stand,
@@ -202,6 +206,9 @@ impl Shell {
         };
         let own = &swap.sides[side];
         let mut history = own.before.clone();
+        if own.stood {
+            history.leave(&own.entry.path);
+        }
         history.push(Stack::Back, own.entry.clone());
         history.forward.clear();
         let to = swap.to(side).to_owned();
@@ -259,9 +266,7 @@ impl Shell {
             &swap.sides[1].stand.folder,
         );
         if !crossed && partner {
-            if let Some(swap) = &mut self.dual_focus.swap {
-                swap.stage = Stage::Right;
-            }
+            self.swap_turn();
             self.swap_open(1, window, cx);
         } else if !crossed && kept {
             // The right side keeps what was opened over its folder, so the left one gives that folder back.
@@ -363,21 +368,25 @@ impl Shell {
         let trashed = self.panes[side].as_ref().is_some_and(failed)
             && self.swap_stand(side, cx).is_some_and(|stand| stand.trash);
         if !trashed {
+            // Owed before the step, which may start a new backend: either request then names the row it returns to.
+            if let Some(host) = self.panes[side].as_mut() {
+                host.nav.returning = Some(Restore {
+                    entry: own.entry,
+                    pushed_onto: Stack::Forward,
+                    locate: None,
+                    total: 0,
+                    fetched: false,
+                });
+            }
             let _ = self.step(side, Step::Open(folder.clone()), window, cx);
         }
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
         host.nav.history = own.before;
-        if host.pane.busy() {
-            host.nav.restore = Some(Restore {
-                entry: own.entry,
-                pushed_onto: Stack::Forward,
-                locate: None,
-                total: 0,
-                fetched: false,
-            });
-        } else {
+        host.nav.returning = None;
+        if !host.pane.busy() {
+            host.nav.restore = None;
             // A pane that cannot list at all reloads its own folder, never the one it failed to open.
             host.pane.state.target = folder;
         }

@@ -96,6 +96,8 @@ pub struct Counters {
 pub struct Navigator {
     pub history: History,
     pub restore: Option<Restore>,
+    /// The landing an undone swap owes the folder it gives back, held while that folder is asked for so the request names its row.
+    pub(crate) returning: Option<Restore>,
     pub anchor: Option<Anchor>,
     reread_after_paths: Option<Anchor>,
     pub(crate) deletion_anchor: Option<Anchor>,
@@ -104,6 +106,8 @@ pub struct Navigator {
     /// The cursor row's line as the step under way found it.
     pub(crate) line: Option<f32>,
     climb: Option<line::Climb>,
+    /// The visit the listing out reloads, as it stood when asked; a new destination has none.
+    visit: Option<history::Entry>,
     /// The row a return landed on, owed its line until the view it returns to is drawn.
     pub(crate) landing: Option<line::Landing>,
     pub preference: Option<Preference>,
@@ -302,12 +306,13 @@ impl Navigator {
         restore: Option<Restore>,
         want_changed: bool,
     ) -> Result<bool, Refusal> {
-        if pane.busy() {
-            if !options.supersede {
-                return Err(Refusal::Busy);
-            }
-            self.restore = None;
+        if pane.busy() && !options.supersede {
+            return Err(Refusal::Busy);
         }
+        let restore = restore.or_else(|| {
+            let owed = self.returning.as_ref();
+            owed.filter(|owed| owed.entry.path == path).cloned()
+        });
         // A hop elsewhere drops a waiting background menu, while the armed hop keeps its own request.
         self.menus.hop(path);
         options.restore_name = restore
@@ -336,9 +341,11 @@ impl Navigator {
             });
         }
         let now = pane.now();
+        let visit = self.reloaded_visit(pane, path);
         if !pane.begin(path.into(), options, now) {
             return Ok(false);
         }
+        self.visit = visit;
         self.clear_size_sort();
         self.reread_after_paths = None;
         // This read covers prior notices; a later notice can still race the read and must survive.
@@ -348,6 +355,7 @@ impl Navigator {
         self.refresh_owed = None;
         self.select_locate = None;
         self.relisting = relisting;
+        // Set only once the pane took the request: the place already out, asked for again, keeps the row it owes.
         self.restore = restore;
         self.retire_climb(path);
         self.pending_sort = None;

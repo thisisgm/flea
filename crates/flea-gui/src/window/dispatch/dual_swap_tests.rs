@@ -27,6 +27,14 @@ fn step(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, step: St
     });
 }
 
+// The step out of a folder left on its first row, drawn at the viewport's top.
+fn at_top(folder: &str) -> Entry {
+    Entry {
+        line: Some(0.),
+        ..Entry::new(folder, "a", 0)
+    }
+}
+
 fn asked(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [String; 2] {
     [asked_on(shell, cx, 0), asked_on(shell, cx, 1)]
 }
@@ -176,7 +184,7 @@ fn each_pane_goes_back_to_its_own_folder_after_a_swap(cx: &mut TestAppContext) {
     lands(&shell, cx, 1, "/left");
     for (side, from) in [(0, "/left"), (1, "/right")] {
         let mut want = before[side].clone();
-        want.push(Entry::new(from, "a", 0));
+        want.push(at_top(from));
         assert_eq!(back(&shell, cx, side), want, "one Back step");
     }
     focused_on(&shell, cx, 1);

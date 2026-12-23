@@ -6,7 +6,7 @@ use super::{
 use crate::{
     columns::geometry::active_content,
     list::Metrics,
-    pane::Pane,
+    pane::{Kind, Pane},
     state::Shell,
     window::{pane::PaneHost, startup::View},
 };
@@ -73,14 +73,48 @@ impl Climb {
     }
 }
 
+fn draws_rows(pane: &Pane) -> bool {
+    matches!(pane.state.kind, Kind::Ready | Kind::Empty)
+}
+
 impl Navigator {
     // The place a step leaves; a listing still out was never stood in, so only the drawn folder is departed.
     pub(super) fn capture(&mut self, pane: &Pane) -> Entry {
-        self.pending_entry(pane).unwrap_or_else(|| {
-            let entry = self.drawn(pane);
+        let (entry, stood) = self.leaving(pane);
+        if stood {
             self.history.leave(&entry.path);
-            entry
-        })
+        }
+        entry
+    }
+
+    /// The place a step would leave and whether the pane stood in it, with no visit marked: a swap may still be undone.
+    pub(crate) fn leaving(&self, pane: &Pane) -> (Entry, bool) {
+        match self.pending_entry(pane) {
+            Some(owed) => (owed, false),
+            None => {
+                let cleared = self.cleared_visit(pane).cloned();
+                (cleared.unwrap_or_else(|| self.drawn(pane)), true)
+            }
+        }
+    }
+
+    /// Whether the folder the listing out asked for is the one being visited. The last folder listed cannot tell: a step
+    /// that was refused or never answered left it, and only rows on screen begin a new visit.
+    pub(super) fn stands(&self, pane: &Pane) -> bool {
+        let drawn = pane.busy() && pane.place() == pane.path() && draws_rows(pane);
+        drawn || self.cleared_visit(pane).is_some()
+    }
+
+    // The visit a slow reload still stands in after its wait cleared the rows.
+    fn cleared_visit(&self, pane: &Pane) -> Option<&Entry> {
+        self.visit
+            .as_ref()
+            .filter(|visit| pane.busy() && !draws_rows(pane) && visit.path == pane.place())
+    }
+
+    /// The visit a listing of `path` reloads: none when the pane has left that folder or draws no rows of it.
+    pub(super) fn reloaded_visit(&self, pane: &Pane, path: &str) -> Option<Entry> {
+        (!pane.busy() && path == pane.path() && draws_rows(pane)).then(|| self.drawn(pane))
     }
 
     pub(super) fn climb(

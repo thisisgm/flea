@@ -17,6 +17,7 @@ impl Navigator {
             pending.options.restore_name = None;
             pending.retained_start = None;
             pending.retained_cursor = None;
+            self.restore = None;
         }
         let options = Options {
             kept_query: pane.state.query.clone(),

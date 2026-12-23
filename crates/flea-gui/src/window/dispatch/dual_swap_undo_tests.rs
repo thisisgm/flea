@@ -197,7 +197,7 @@ fn a_right_backend_that_dies_with_its_folder_still_out_gives_the_left_one_back(
         step(&shell, cx, 1, out);
         let out = asked_on(&shell, cx, 1);
         let before = stacks(&shell, cx);
-        assert_eq!(before[0].forward, [Entry::new("/deep", "a", 0)]);
+        assert_eq!(before[0].forward, [at_top("/deep")]);
         assert_eq!(before[1].forward.len(), if opens { 0 } else { 2 });
         let session = saved(&shell, cx);
         cx.simulate_keystrokes(KEY);
