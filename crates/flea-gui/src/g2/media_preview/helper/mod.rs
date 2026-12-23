@@ -5,7 +5,7 @@ mod mpv_api;
 
 use flea::ui_logic_media_preview::frame::{header, Command, Event, Failure, Record};
 use std::io::{self, BufRead, Write};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::Instant;
 
 /// The argument that turns the GUI binary into its own decoder helper.
@@ -93,21 +93,26 @@ impl Output {
     }
 }
 
-/// Commands from the GUI, a closed stdin read as quit.
-fn commands() -> Receiver<Command> {
+/// Commands from the GUI, a closed stdin read as quit; each delivered command wakes the helper loop.
+fn commands(wake: SyncSender<()>) -> Receiver<Command> {
     let (send, receive) = mpsc::sync_channel(32);
-    std::thread::spawn(move || {
-        for line in io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            if let Some(command) = Command::parse(&line)
-                && send.send(command).is_err()
-            {
+    std::thread::spawn(move || read_commands(io::stdin().lock(), &send, &wake));
+    receive
+}
+
+fn read_commands<R: BufRead>(reader: R, send: &SyncSender<Command>, wake: &SyncSender<()>) {
+    for line in reader.lines() {
+        let Ok(line) = line else { break };
+        if let Some(command) = Command::parse(&line) {
+            if send.send(command).is_err() {
                 return;
             }
+            let _ = wake.try_send(());
         }
-        let _ = send.send(Command::Quit);
-    });
-    receive
+    }
+    if send.send(Command::Quit).is_ok() {
+        let _ = wake.try_send(());
+    }
 }
 
 /// The sandbox mounts the input read-only; a helper that could open it for writing refuses to run.
@@ -126,7 +131,11 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         return Some(2);
     };
     let mut output = Output::new();
-    let result = refuse_writes().and_then(|()| mpv::run(&options, &mut output, &commands()));
+    let result = refuse_writes().and_then(|()| {
+        let (notify, notified) = mpsc::sync_channel::<()>(1);
+        let rx = commands(notify.clone());
+        mpv::run(&options, &mut output, &rx, notify, &notified)
+    });
     Some(match result {
         Ok(()) => 0,
         Err(failure) => {

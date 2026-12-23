@@ -2,10 +2,10 @@
 use super::mpv_api::{Event as MpvEvent, *};
 use super::{opaque, Options, Output, INPUT};
 use flea::ui_logic_media_preview::frame::{Command, Event, Failure};
-use flea::ui_logic_media_preview::tonemap::stall_due;
+use flea::ui_logic_media_preview::tonemap::{stall_due, STALL};
 use std::ffi::{c_int, c_void};
 use std::ptr;
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::{Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
 #[path = "mpv_state.rs"]
@@ -74,6 +74,8 @@ pub fn run(
     options: &Options,
     out: &mut Output,
     commands: &Receiver<Command>,
+    notify: SyncSender<()>,
+    notified: &Receiver<()>,
 ) -> Result<(), String> {
     let api = Api::load()?;
     // SAFETY: mpv_create has no preconditions; the handle is checked.
@@ -109,7 +111,6 @@ pub fn run(
     }
     // SAFETY: a created, not yet initialized handle.
     check(unsafe { (api.initialize)(handle) }, "initialize")?;
-    let (notify, notified) = mpsc::sync_channel::<()>(1);
     let notify = Box::new(notify);
     let notify_ptr = (&*notify as *const SyncSender<()>).cast_mut().cast();
     let mut context: Handle = ptr::null_mut();
@@ -156,7 +157,7 @@ pub fn run(
             )?;
         }
         command(&api, handle, &["loadfile", INPUT])?;
-        play(&api, handle, context, options, out, commands, &notified)
+        play(&api, handle, context, options, out, commands, notified)
     });
     // SAFETY: callbacks are cleared and the render context freed before the core is destroyed.
     unsafe {
@@ -339,8 +340,24 @@ fn play(
             state.presented += 1;
             continue;
         }
-        let _ = notified.recv_timeout(Duration::from_millis(10));
+        match wait_timeout(
+            state.tonemap.on(),
+            state.tonemap.on() && moving(api, handle),
+            progress.elapsed(),
+        ) {
+            Some(wait) => {
+                let _ = notified.recv_timeout(wait);
+            }
+            None => {
+                let _ = notified.recv();
+            }
+        }
     }
+}
+
+/// Only active playback under the HDR tone map needs a deadline; idle, paused, and SDR clips sleep until woken.
+fn wait_timeout(tonemap_on: bool, is_moving: bool, elapsed: Duration) -> Option<Duration> {
+    (tonemap_on && is_moving).then(|| STALL.saturating_sub(elapsed))
 }
 
 /// Seeks now, or once the file loads; a seek mpv refuses is dropped as Qt drops it, never the end of the helper.

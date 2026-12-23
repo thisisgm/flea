@@ -171,3 +171,64 @@ fn pv3_a_map_at_its_floor_steps_again_once_the_box_grows() {
     starve(&mut state, &mut look);
     assert_eq!(state.tonemap.level(), 2);
 }
+
+#[test]
+fn idle_helper_blocks_without_polling_unless_hdr_tonemap_is_playing() {
+    assert_eq!(wait_timeout(false, false, Duration::ZERO), None);
+    assert_eq!(wait_timeout(false, true, Duration::ZERO), None);
+    assert_eq!(wait_timeout(true, false, Duration::ZERO), None);
+    assert_eq!(
+        wait_timeout(true, true, Duration::from_millis(500)),
+        Some(STALL - Duration::from_millis(500))
+    );
+    assert_eq!(
+        wait_timeout(true, true, STALL + Duration::from_millis(10)),
+        Some(Duration::ZERO)
+    );
+}
+
+struct StreamPipe {
+    chunks: std::sync::mpsc::Receiver<Vec<u8>>,
+    pending: std::io::Cursor<Vec<u8>>,
+}
+
+impl std::io::Read for StreamPipe {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let pos = self.pending.position() as usize;
+        if pos >= self.pending.get_ref().len() {
+            let Ok(next) = self.chunks.recv() else {
+                return Ok(0);
+            };
+            self.pending = std::io::Cursor::new(next);
+        }
+        std::io::Read::read(&mut self.pending, buf)
+    }
+}
+
+#[test]
+fn command_reader_wakes_the_helper_on_every_command_and_on_eof() {
+    let (write_tx, write_rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (send, rx) = std::sync::mpsc::sync_channel(8);
+    let (wake, notified) = std::sync::mpsc::sync_channel(1);
+    let reader = std::io::BufReader::new(StreamPipe {
+        chunks: write_rx,
+        pending: std::io::Cursor::new(Vec::new()),
+    });
+    let thread = std::thread::spawn(move || super::super::read_commands(reader, &send, &wake));
+
+    // Each command must wake the helper while the stream stays open (before EOF).
+    let timeout = Duration::from_secs(2);
+    write_tx.send(b"play\n".to_vec()).unwrap();
+    assert_eq!(notified.recv_timeout(timeout), Ok(()));
+    assert_eq!(rx.try_recv(), Ok(Command::Play));
+
+    write_tx.send(b"pause\n".to_vec()).unwrap();
+    assert_eq!(notified.recv_timeout(timeout), Ok(()));
+    assert_eq!(rx.try_recv(), Ok(Command::Pause));
+
+    // Closing the stream (EOF) must wake the helper and queue Quit independently.
+    drop(write_tx);
+    assert_eq!(notified.recv_timeout(timeout), Ok(()));
+    assert_eq!(rx.try_recv(), Ok(Command::Quit));
+    thread.join().unwrap();
+}
