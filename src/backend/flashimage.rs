@@ -153,8 +153,11 @@ fn zip_probe(path: &Path, bytes: u64) -> Probe {
         known: false,
         member: String::new(),
     };
+    let Some(bsdtar) = crate::backend::sandbox::programs::bsdtar() else {
+        return refused;
+    };
     let inner = vec![
-        "bsdtar".to_string(),
+        bsdtar.exact_text().into_owned(),
         "-tvf".to_string(),
         path.exact_text().to_string(),
     ];
@@ -180,8 +183,11 @@ fn zip_probe(path: &Path, bytes: u64) -> Probe {
 
 // An .iso member earns its kind only when its head holds CD001, read through the member pipe.
 fn zip_member_is_iso(path: &Path, member: &str) -> bool {
+    let Some(bsdtar) = crate::backend::sandbox::programs::bsdtar() else {
+        return false;
+    };
     let inner = vec![
-        "bsdtar".to_string(),
+        bsdtar.exact_text().into_owned(),
         "-xOf".to_string(),
         path.exact_text().to_string(),
         crate::backend::flashpipe::escape_member(member),

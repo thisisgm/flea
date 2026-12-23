@@ -14,6 +14,7 @@ fn first(
 }
 
 pub(crate) const BAT_NAMES: &[&str] = &["bat", "batcat"];
+const BSDTAR_NAMES: &[&str] = &["bsdtar"];
 const SEVEN_ZIP_NAMES: &[&str] = &["7z", "7zz"];
 
 pub(crate) fn bat(path: &OsStr) -> Option<PathBuf> {
@@ -83,6 +84,17 @@ fn mounted_path(path: &OsStr, roots: &[&Path]) -> OsString {
         }
     }
     std::env::join_paths(dirs).unwrap_or_default()
+}
+
+pub(crate) fn bsdtar() -> Option<PathBuf> {
+    bsdtar_for(&std::env::var_os("PATH").unwrap_or_default(), visible)
+}
+
+pub(crate) fn bsdtar_for(
+    path: &OsStr,
+    check: impl Fn(PathBuf) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    first(path, BSDTAR_NAMES, check)
 }
 
 pub(crate) fn seven_zip() -> Option<PathBuf> {
@@ -167,6 +179,26 @@ mod tests {
             mounted_path(&host, &[&root.join("usr"), &root.join("nix/store")]),
             std::env::join_paths([&store, &usr]).unwrap(),
         );
+    }
+
+    #[test]
+    fn bsdtar_for_resolves_a_nix_profile_and_rejects_unmounted_candidates() {
+        let root = TestDir::new("bsdtar-nix");
+        let store = root.join("nix/store");
+        let pkg = store.join("abc-bsdtar/bin");
+        std::fs::create_dir_all(&pkg).unwrap();
+        let source = root.script("bsdtar-source", "#!/bin/sh\nexit 0\n");
+        let stored = pkg.join("bsdtar");
+        std::fs::rename(source, &stored).unwrap();
+        let profile = root.dir("profile/bin");
+        symlink(&stored, profile.join("bsdtar")).unwrap();
+        let check = |path: PathBuf| visible_under(path, [&*store]);
+        assert_eq!(bsdtar_for(profile.as_os_str(), check), Some(stored));
+        let outside = root.script("outside-bsdtar", "#!/bin/sh\nexit 0\n");
+        let search = root.dir("plain/bin");
+        symlink(&outside, search.join("bsdtar")).unwrap();
+        let unmounted = |path: PathBuf| visible_under(path, [&*store]);
+        assert_eq!(bsdtar_for(search.as_os_str(), unmounted), None);
     }
 
 }
