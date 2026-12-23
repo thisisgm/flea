@@ -27,6 +27,21 @@ pub fn activate(entry: &RailEntry, origin: u64) -> Open {
     })
 }
 
+/// A FUSE filesystem as the mount table names it: bare `fuse`, or `fuse.` and its helper.
+fn fuse(fstype: &str) -> bool {
+    let fstype = fstype.to_ascii_lowercase();
+    fstype == "fuse" || fstype.starts_with("fuse.")
+}
+
+/// FUSE 3's helper, or FUSE 2's on a system that installs only that one.
+fn fusermount(find: impl Fn(&std::ffi::OsStr) -> Option<std::path::PathBuf>) -> &'static str {
+    if find("fusermount3".as_ref()).is_none() && find("fusermount".as_ref()).is_some() {
+        "fusermount"
+    } else {
+        "fusermount3"
+    }
+}
+
 pub fn unmount(
     entry: &RailEntry,
     gio_listing: &str,
@@ -34,12 +49,12 @@ pub fn unmount(
     if !entry.mounted || entry.kind != flea::ui_logic_device_rail::Kind::Share {
         return None;
     }
-    let argv = if entry.fstype.starts_with("fuse.") {
+    let argv = if fuse(&entry.fstype) {
         if !super::validate::valid_mount_path(&entry.path) {
             return None;
         }
         vec![
-            "fusermount3".into(),
+            fusermount(flea::runtime_program::find).into(),
             "-u".into(),
             "--".into(),
             entry.path.clone(),
@@ -73,4 +88,37 @@ pub fn rows(entry: &RailEntry) -> Vec<Entry> {
             Entry::row(id, Text::Key(key), glyph)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fuse, fusermount};
+
+    #[test]
+    fn l8_a_bare_or_capitalised_fuse_type_is_fuse_and_a_lookalike_is_not() {
+        for fstype in ["fuse", "FUSE", "fuse.rclone", "Fuse.sshfs"] {
+            assert!(fuse(fstype), "{fstype}");
+        }
+        for fstype in ["fuseblk", "cifs", "nfs4", ""] {
+            assert!(!fuse(fstype), "{fstype}");
+        }
+    }
+
+    #[test]
+    fn l8_fuse_2_only_systems_release_with_its_own_helper() {
+        let installed = |names: &'static [&'static str]| {
+            move |name: &std::ffi::OsStr| {
+                names
+                    .iter()
+                    .any(|installed| name == *installed)
+                    .then(|| name.into())
+            }
+        };
+        assert_eq!(fusermount(installed(&["fusermount"])), "fusermount");
+        assert_eq!(
+            fusermount(installed(&["fusermount", "fusermount3"])),
+            "fusermount3"
+        );
+        assert_eq!(fusermount(installed(&[])), "fusermount3");
+    }
 }
