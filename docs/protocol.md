@@ -55,7 +55,15 @@ remote scan can finish without answering, so counting outstanding replies cannot
 the current list. Replies without the field, such as `window` rows, are handled as before.
 Requests without `pickerGen` retain their existing reply format.
 The main window sends the same field on its lists of `/` and on `listpaths`, which answers
-over `/` too, and drops a reply to any request but its newest.
+over `/` too, and drops a reply to any request but its newest. An `outline` line that re-lists
+`/` carries it as well: the re-list echoes the number on that line, or none when it names none,
+and never the number of the list it repeats. An `outline` that is refused before it re-lists
+answers its error without the field. An `outline` naming rows with `"defer":true` opens or closes
+them without a re-list and answers nothing; the next `list` draws it. The window sends it ahead of
+`searchopen`, whose session a re-list would end. A sort of `/` answers without
+the field, so until the first numbered line of a `listpaths` answer arrives the window also
+drops every unnumbered `listed` and `rows` line and every unnumbered `scan`, `outline` or
+`window` error.
 
 `{"c":"list","path":"<string>","first":<uint>,"hidden":<bool>}`
 

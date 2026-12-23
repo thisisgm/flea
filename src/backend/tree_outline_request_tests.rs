@@ -49,3 +49,6 @@ fn tree_outline_one_request_opens_every_named_folder_and_keeps_the_anchor_row() 
     assert_eq!(outline::request(&mut state, &[link], None, true, None, 32), Err(format!("row {link} is not a folder in this listing")));
     assert!(!state.outline.open.contains(&dir.join("L")), "a symlinked folder never opens in place");
 }
+
+#[path = "tree_outline_undo_tests.rs"]
+mod undo;

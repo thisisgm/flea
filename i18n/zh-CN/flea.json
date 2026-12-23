@@ -719,6 +719,7 @@
   "settings.row.empty_omi": "在空文件夹中显示 Omi",
   "settings.row.empty_rotate": "轮换空文件夹提示语",
   "settings.row.open_while_dragging": "拖动时打开文件夹",
+  "settings.row.outline": "在列表中展开文件夹",
   "settings.row.sort_by": "排序方式",
   "settings.row.folders_first": "文件夹优先",
   "settings.row.group_by_kind": "按种类分组",

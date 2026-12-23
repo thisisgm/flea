@@ -250,7 +250,9 @@ pub(super) fn land_on(
                     listing,
                 },
             ] {
-                shell.receive(side, BackendEvent::Reply(reply), window, cx);
+                let pane = &shell.panes[side].as_ref().unwrap().pane;
+                let event = BackendEvent::test_answer(reply, pane);
+                shell.receive(side, event, window, cx);
             }
         })
     });

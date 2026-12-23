@@ -745,6 +745,7 @@
   "settings.row.empty_omi": "Omi in leeren Ordnern anzeigen",
   "settings.row.empty_rotate": "Meldungen in leeren Ordnern wechseln",
   "settings.row.open_while_dragging": "Ordner beim Ziehen öffnen",
+  "settings.row.outline": "Ordner direkt in der Liste aufklappen",
   "settings.row.sort_by": "Sortieren nach",
   "settings.row.folders_first": "Ordner zuerst",
   "settings.row.group_by_kind": "Nach Art gruppieren",

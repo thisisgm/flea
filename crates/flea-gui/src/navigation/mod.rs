@@ -100,6 +100,8 @@ pub struct Navigator {
     pub(crate) returning: Option<Restore>,
     pub anchor: Option<Anchor>,
     reread_after_paths: Option<Anchor>,
+    /// The re-read waiting for names is one an outline line asked for.
+    outline_reread: bool,
     pub(crate) deletion_anchor: Option<Anchor>,
     pub(crate) viewport: Option<anchor::Viewport>,
     pub(crate) grid_landing: Option<line::Landing>,

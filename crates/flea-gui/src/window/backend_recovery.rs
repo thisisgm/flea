@@ -61,6 +61,8 @@ impl Shell {
         host.nav.watch.clear();
         host.nav.reset_paths();
         host.outline_request = None;
+        host.outline_opening = Default::default();
+        host.outline_mode = Default::default();
         host.watch_task = None;
         host.garbled_wait = None;
         host.pane.requests.clear_retired();

@@ -16,7 +16,18 @@ impl Shell {
         }
         self.settle_size_order(side, window, cx);
         self.run_navigation(side, window, cx);
+        self.rows_released(side, window, cx);
+    }
+
+    /// Input held for the rows goes first, then a view switch that waited for them, then the watch.
+    pub(crate) fn rows_released(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.replay_queued(side, window, cx);
+        self.settle_outline_mode(side, window, cx);
         self.arm_watch(side, window, cx);
     }
 
@@ -40,6 +51,7 @@ impl Shell {
         }) {
             host.cancel_pending_input();
         }
+        let in_place = outline::opens_in_place(&self.launch.settings.data);
         let mut listed = false;
         let fresh = commands
             .iter()
@@ -58,7 +70,7 @@ impl Shell {
                 state_reload::requested(host);
                 host.changed(&self.locale);
             }
-            let Some(sent) = outline::send_navigation(host, command) else {
+            let Some(sent) = outline::send_navigation(host, command, in_place) else {
                 continue;
             };
             if matches!(command, Command::List(_))

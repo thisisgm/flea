@@ -29,7 +29,7 @@ pub enum Request {
     Git {
         line: String,
     },
-    Outline { rows: Vec<usize>, anchor: Option<usize>, open: bool, enabled: Option<bool>, first: usize },
+    Outline { rows: Vec<usize>, anchor: Option<usize>, open: bool, enabled: Option<bool>, first: usize, undo: bool, settle: Vec<usize> },
     List {
         path: String,
         first: usize,

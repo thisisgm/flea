@@ -193,6 +193,12 @@ fn adopt_listed_as(
     } else {
         listed
     };
+    // Ahead of the pair, so a client that adopts it already knows which opens it drew; a session's folder answer draws none.
+    if r#gen.is_none()
+        && let Some(drew) = st.outline.drew(&st.base, &st.listing, st.generation)
+    {
+        writeln!(out, "{}", drew).ok();
+    }
     writeln!(out, "{}", listed).ok();
     tb.kinds.borrow_mut().recheck();
     let line = tb.rows_line(

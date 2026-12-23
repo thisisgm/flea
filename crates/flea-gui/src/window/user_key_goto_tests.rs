@@ -68,9 +68,12 @@ fn land_listing(
     facts: &str,
 ) {
     shell.update_in(cx, |shell, window, cx| {
-        let listing = shell.panes[side].as_ref().unwrap().pane.held.listing + 1;
+        let pane = &shell.panes[side].as_ref().unwrap().pane;
+        let listing = pane.held.listing + 1;
+        let request = pane.test_request();
+        let request = request.map_or_else(String::new, |n| format!(r#","pickerGen":{n}"#));
         let header = format!(
-            r#"{{"t":"listed","path":"{}","n":0{facts}}}"#,
+            r#"{{"t":"listed","path":"{}","n":0{facts}{request}}}"#,
             flea::json::escape(path)
         );
         shell.receive(side, Backend::test_wire_line(&header), window, cx);
@@ -79,7 +82,8 @@ fn land_listing(
             rows: vec![],
             listing,
         };
-        shell.receive(side, Event::Reply(rows), window, cx);
+        let event = Event::test_answer(rows, &shell.panes[side].as_ref().unwrap().pane);
+        shell.receive(side, event, window, cx);
     });
     cx.run_until_parked();
     shell.update(cx, |shell, _| {

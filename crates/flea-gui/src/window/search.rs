@@ -109,6 +109,14 @@ impl Shell {
         }
         let mut relisted = false;
         let mut send_failed = false;
+        if host.search.owner.active() && !was.0 {
+            let in_place = super::outline::opens_in_place(&self.launch.settings.data);
+            if let Err(error) = super::outline::yield_to_strip(host, in_place) {
+                host.stopped = true;
+                send_failed = true;
+                host.record_error(error, &self.locale);
+            }
+        }
         for effect in pending.effects {
             match effect {
                 Effect::Send(line) => {

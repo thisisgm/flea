@@ -31,6 +31,7 @@ pub(super) const OPENING: &[&str] = &[
     "New tabs open in",
     "Open items with",
     "Open folders while dragging",
+    "Open folders in place",
 ];
 
 pub(super) const PLACES: &[&str] = &[

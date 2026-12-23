@@ -6,6 +6,20 @@ use std::sync::{atomic::AtomicUsize, mpsc, Arc, Mutex};
 #[path = "test_completion.rs"]
 mod completion;
 
+impl crate::pane::Pane {
+    /// The number a listing still out over "/" was asked with, which every line of its answer echoes.
+    pub(crate) fn test_request(&self) -> Option<usize> {
+        (self.busy() && self.place() == "/").then_some(self.list_requests)
+    }
+}
+
+impl Event {
+    /// One line of the answer to what the pane last asked for.
+    pub(crate) fn test_answer(reply: flea::protocol::Reply, pane: &crate::pane::Pane) -> Self {
+        Self::Reply(reply).numbered(pane.test_request())
+    }
+}
+
 impl Backend {
     pub(crate) fn test_output(&self) -> async_channel::Sender<Event> {
         self.plugin_output.clone()
