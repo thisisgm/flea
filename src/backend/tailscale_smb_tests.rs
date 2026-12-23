@@ -30,7 +30,11 @@ fn opening_a_machine_finds_out_whether_it_shares_over_smb_alone() {
     let v6 = "fd7a:115c:a1e0::1";
     let nas4 = |port| (v4.to_owned(), port);
     let nas6 = |port| (v6.to_owned(), port);
-    let smb_only = ask("", Some("na"), &[(v4, SMB)]);
+    let req = flea::jsondoc::parse(r#"{"op":"section","opening":"na"}"#).unwrap();
+    assert_eq!(opening(&req), Some("na"));
+    assert_eq!(opening(&flea::jsondoc::parse(r#"{"op":"section"}"#).unwrap()), None);
+    assert_eq!(opening(&flea::jsondoc::parse(r#"{"op":"section","opening":7}"#).unwrap()), None);
+    let smb_only = ask("", opening(&req), &[(v4, SMB)]);
     assert_eq!(
         smb_only,
         (Some("na".into()), vec![nas4(SSH), nas6(SSH), nas4(SMB)])
@@ -72,7 +76,8 @@ fn a_knock_tells_a_listening_port_from_a_closed_one() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     assert!(knock("127.0.0.1", port, KNOCK));
+    // Checked while the port is still listening so a zero timeout or non-IP host cannot pass by accident.
+    assert!(!knock("127.0.0.1", port, Duration::ZERO) && !knock("nas", port, KNOCK));
     drop(listener);
     assert!(!knock("127.0.0.1", port, KNOCK));
-    assert!(!knock("127.0.0.1", port, Duration::ZERO) && !knock("nas", port, KNOCK));
 }

@@ -16,7 +16,7 @@ use peers::Machine;
 const STEP: Duration = Duration::from_millis(10);
 const SSH: u16 = 22;
 const SMB: u16 = 445;
-// A machine that is online answers or refuses within a round trip; a firewall that drops the call costs this once.
+// A machine that is online answers or refuses within a round trip; each probe waits at most this long within the shared 3 s deadline.
 const KNOCK: Duration = Duration::from_millis(800);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +54,11 @@ impl Settings {
                 .unwrap_or_default(),
         }
     }
+}
+
+/// Reads the optional `"opening"` machine id from a `section` request.
+pub(super) fn opening(message: &Json) -> Option<&str> {
+    message.get("opening").and_then(Json::as_str)
 }
 
 /// `opening` is the machine the person is opening right now, the one time its ports are tried.

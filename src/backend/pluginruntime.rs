@@ -292,8 +292,10 @@ fn request_with_progress(
         let section = message.get("op").and_then(Json::as_str) == Some("section");
         if section && id == TAILSCALE {
             protocol::operation(&found.plugin.manifest, message).map_err(|e| Invalid::new("request", e))?;
-            let opening = message.get("opening").and_then(Json::as_str);
-            return Ok(tailscale_section::answer(&found.plugin, opening));
+            return Ok(tailscale_section::answer(
+                &found.plugin,
+                tailscale_section::opening(message),
+            ));
         }
         return super::pluginshelf::builtin(env, &found, message);
     }
