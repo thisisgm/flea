@@ -284,8 +284,13 @@ impl Store {
         let link = PathBuf::from(format!("{}.{}.tmp", backup.display(), std::process::id()));
         let _ = fs::remove_file(&link);
         let kept = match fs::hard_link(&self.file, &link) {
-            // protected_hardlinks refuses a link to a file this user does not own, and a rename still keeps it.
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            // protected_hardlinks or filesystems without hard links refuse link(); rename still keeps the backup.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::Unsupported
+                ) =>
+            {
                 fs::rename(&self.file, &backup)
             }
             linked => linked.and_then(|()| fs::rename(&link, &backup)),

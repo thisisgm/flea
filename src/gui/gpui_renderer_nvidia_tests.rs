@@ -296,3 +296,40 @@ fn l_nvidia_inherited_flea_pin_is_reconsidered() {
     root.file("inherit", "inherited Flea pin fixture");
     assert!(configured_pin(&root, false).is_empty());
 }
+
+#[test]
+fn hasvk_only_box_sets_opengl_backend_unless_operator_overrides() {
+    let root = TestDir::new("gpui-hasvk-fallback");
+    let pci = root.dir("pci");
+    let drm = root.dir("drm");
+    let haswell = (0x8086, 0x0412, 1);
+    card(&drm, "card0", haswell, true);
+
+    let mut cmd = Command::new("flea-gui");
+    clear_qt_renderer(&mut cmd);
+    assert!(!cmd
+        .get_envs()
+        .any(|(name, _)| name == OsStr::new("FLEA_GPUI_BACKEND")));
+    assert!(apply_hasvk_fallback(&mut cmd, &|_| None, &pci, &drm));
+    assert!(cmd
+        .get_envs()
+        .any(|(name, value)| name == OsStr::new("FLEA_GPUI_BACKEND")
+            && value == Some(OsStr::new("opengl"))));
+
+    // An operator override is preserved untouched.
+    let mut overridden = Command::new("flea-gui");
+    assert!(!apply_hasvk_fallback(
+        &mut overridden,
+        &|name| (name == "FLEA_GPUI_BACKEND").then(|| OsString::from("vulkan")),
+        &pci,
+        &drm,
+    ));
+    assert!(!overridden
+        .get_envs()
+        .any(|(name, _)| name == OsStr::new("FLEA_GPUI_BACKEND")));
+
+    // Adding a modern GPU disables the hasvk-only OpenGL fallback.
+    card(&drm, "card1", INTEL, false);
+    let mut mixed = Command::new("flea-gui");
+    assert!(!apply_hasvk_fallback(&mut mixed, &|_| None, &pci, &drm));
+}

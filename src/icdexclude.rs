@@ -100,7 +100,15 @@ pub(crate) fn xdg_roots(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> 
     roots.extend(["/etc/xdg", "/etc"].map(PathBuf::from));
     roots.extend(set("XDG_DATA_HOME").or_else(|| home.as_ref().map(|h| h.join(".local/share"))));
     roots.extend(list("XDG_DATA_DIRS"));
-    roots.extend(["/usr/local/share", "/usr/share"].map(PathBuf::from));
+    roots.extend(
+        [
+            "/usr/local/share",
+            "/usr/share",
+            "/run/opengl-driver/share",
+            "/run/opengl-driver-32/share",
+        ]
+        .map(PathBuf::from),
+    );
     let mut unique: Vec<PathBuf> = Vec::new();
     for root in roots {
         if !unique.contains(&root) {
@@ -170,6 +178,12 @@ fn driven(manifests: &[Manifest], gpus: &[(u32, u32)]) -> bool {
     };
     gpus.iter()
         .any(|gpu| manifests.iter().any(|entry| drives(*gpu, entry)))
+}
+
+// True when at least one PCI display GPU is present and every present GPU is Gen7/Gen8 Intel (hasvk).
+pub(crate) fn hasvk_only(pci: &Path, drm: &Path) -> bool {
+    present_devices(pci, drm)
+        .is_some_and(|gpus| !gpus.is_empty() && gpus.iter().all(|(gpu, _)| is_hasvk_intel(*gpu)))
 }
 
 // Every display device as ((vendor, device), asleep), or None when the box holds a GPU this cannot name, so nothing is excluded.

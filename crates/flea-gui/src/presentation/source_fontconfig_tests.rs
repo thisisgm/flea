@@ -296,5 +296,91 @@ fn standalone_probe_failure_and_timeout_preserve_the_supplied_family() {
     fixture.cleanup();
 }
 
+#[test]
+fn fontconfig_path_override_bypasses_the_cache_and_preserves_the_match() {
+    const CHILD: &str = "FLEA_TEST_FONTCONFIG_PATH_OVERRIDE";
+    if std::env::var_os(CHILD).is_some() {
+        let sources = Sources::current();
+        assert_eq!(resolved(&sources, face::fc_match), "DejaVu Sans Mono");
+        assert!(!sources.cache.exists());
+        return;
+    }
+    let fixture = Fixture::new("fontconfig-path-override");
+    let custom_dir = fixture.path().join("etc-fonts");
+    let input = custom_dir.join("99-mono.conf");
+    fixture.write(&input, preference("DejaVu Sans Mono"));
+    let config = probe_config(&fixture, &input);
+    fixture.write(
+        &custom_dir.join("fonts.conf"),
+        fs::read_to_string(&config).unwrap(),
+    );
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            &format!(
+                "{}::fontconfig_path_override_bypasses_the_cache_and_preserves_the_match",
+                module_path!().split_once("::").unwrap().1
+            ),
+        ])
+        .env(CHILD, "1")
+        .env_remove("FONTCONFIG_FILE")
+        .env("FONTCONFIG_PATH", &custom_dir)
+        .env("HOME", fixture.path())
+        .env("XDG_CONFIG_HOME", fixture.path().join("config"))
+        .env("XDG_STATE_HOME", fixture.path().join("state"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{stdout}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    fixture.cleanup();
+}
+
+#[test]
+fn system_fontconfig_changes_invalidate_the_warm_font_cache() {
+    let fixture = Fixture::new("system-fontconfig-invalidate");
+    let sys_dir = fixture.path().join("etc-fonts");
+    let sys_conf = sys_dir.join("fonts.conf");
+    let sys_dropins = sys_dir.join("conf.d");
+    fixture.write(&sys_conf, "<fontconfig/>");
+    fixture.mkdir(&sys_dropins);
+    let mut sources = standalone(&fixture);
+    sources
+        .fontconfig
+        .set_system_paths(vec![sys_conf.clone()], vec![sys_dropins.clone()]);
+    let probe = |family: &'static str| {
+        move || {
+            let mut cmd = Command::new("printf");
+            cmd.arg(family);
+            cmd
+        }
+    };
+
+    // System /etc/fonts files alone do not count as a user preference override.
+    assert_eq!(
+        resolved(&sources, probe("DejaVu Sans Mono")),
+        BUNDLED_FAMILY
+    );
+    assert_eq!(
+        resolved(&sources, || panic!("expected warm cache hit")),
+        BUNDLED_FAMILY
+    );
+
+    // Updating a system drop-in invalidates the cache key so the next launch re-probes.
+    let dropin = sys_dropins.join("60-latin.conf");
+    fixture.write(&dropin, preference("Fira Code"));
+    assert_eq!(resolved(&sources, probe("Fira Code")), "Fira Code");
+    assert_eq!(
+        resolved(&sources, || panic!(
+            "expected cache hit after system update"
+        )),
+        "Fira Code"
+    );
+    fixture.cleanup();
+}
+
 #[path = "source_fontconfig_worker_tests.rs"]
 mod worker_tests;

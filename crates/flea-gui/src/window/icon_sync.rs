@@ -9,8 +9,11 @@ use std::{
 
 const HELPER: &str = "omarchy-theme-set-icons";
 
-/// Only the ordinary window arms this; the picker and headless commands never do.
+/// Only the ordinary window arms this; the picker, headless commands and non-Omarchy desktops never do.
 pub fn after_first_frame(window: &mut Window, cx: &App) {
+    if !std::env::var_os("PATH").is_some_and(|path| on_path(&path)) {
+        return;
+    }
     once_presented(window, cx, || {
         let started = std::thread::Builder::new()
             .name("flea-icon-sync".into())

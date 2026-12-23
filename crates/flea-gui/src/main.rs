@@ -73,6 +73,13 @@ fn prepare_window(
     Ok((launch, work, server))
 }
 
+fn opengl_requested() -> bool {
+    std::env::var("FLEA_GPUI_BACKEND").is_ok_and(|value| {
+        let value = value.trim();
+        value.eq_ignore_ascii_case("opengl") || value.eq_ignore_ascii_case("gl")
+    })
+}
+
 fn main() {
     flea::heap::pin_mmap_threshold();
     flea::heap::cap_arenas(GUI_ARENA_MAX);
@@ -108,8 +115,11 @@ fn main() {
     if backend_log_tests::emit_if_requested() {
         return;
     }
-    // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below.
-    gpui_platform::prewarm_gpu();
+    // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below
+    // unless the operator (or hasvk fallback) explicitly asked for OpenGL.
+    if !opengl_requested() {
+        gpui_platform::prewarm_gpu();
+    }
     flea::gvfs_paths::start_discovery();
     let paths = flea::i18n::Paths::default();
     if words.first().map(String::as_str) == Some("--pick") {

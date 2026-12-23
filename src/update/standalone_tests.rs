@@ -46,6 +46,8 @@ pub(super) fn make_bundle(
     )
     .unwrap();
     flea::executable_file::write(&source.join("flea-gui"), b"gui", 0o755).unwrap();
+    flea::executable_file::write(&source.join("flea-airdrop"), b"airdrop", 0o755).unwrap();
+    flea::executable_file::write(&source.join("flea-airdropd"), b"airdropd", 0o755).unwrap();
     fs::create_dir(source.join("tools")).unwrap();
     for helper in HELPERS {
         flea::executable_file::write(&source.join("tools").join(helper), b"helper", 0o755).unwrap();

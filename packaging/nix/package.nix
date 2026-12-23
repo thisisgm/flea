@@ -75,6 +75,7 @@ let
     ffmpegthumbnailer
     libnotify
     glib.bin
+    fontconfig.bin
   ];
 
   giTypelibPath = lib.makeSearchPath "lib/girepository-1.0" [

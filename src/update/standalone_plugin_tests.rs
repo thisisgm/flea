@@ -56,6 +56,10 @@ fn update_standalone_swaps_current_after_smoke_and_retains_the_previous_version(
     );
     assert!(root.join("flea/versions/0.4.3/bin/flea").is_file());
     assert!(root.join("flea/current/lib/flea/flea-portal").is_file());
+    executable(&root.join("flea/versions/0.4.4/bin/flea-airdrop")).unwrap();
+    executable(&root.join("flea/versions/0.4.4/lib/flea/flea-airdropd")).unwrap();
+    assert!(!root.join("flea/versions/0.4.4/share/flea/flea-airdrop").exists());
+    assert!(!root.join("flea/versions/0.4.4/share/flea/flea-airdropd").exists());
     assert!(Install::detect(&root.join("flea/versions/0.4.4/bin/flea")).is_some());
     assert!(installed
         .apply(
@@ -67,4 +71,43 @@ fn update_standalone_swaps_current_after_smoke_and_retains_the_previous_version(
         .unwrap_err()
         .to_string()
         .contains("changed on disk"));
+}
+
+#[test]
+fn update_standalone_refuses_missing_or_non_executable_airdrop_binaries() {
+    use std::os::unix::fs::PermissionsExt;
+    type Damage = fn(&Path) -> io::Result<()>;
+    let cases: [(&str, &str, Damage); 4] = [
+        ("bin/flea-airdrop", "could not open", |path| {
+            fs::remove_file(path)
+        }),
+        ("bin/flea-airdrop", "is not executable", |path| {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o644))
+        }),
+        ("lib/flea/flea-airdropd", "could not open", |path| {
+            fs::remove_file(path)
+        }),
+        ("lib/flea/flea-airdropd", "is not executable", |path| {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o644))
+        }),
+    ];
+    for (relative, reason, damage) in cases {
+        let root = TestDir::new("update-airdrop-validate");
+        let installed = installed(&root);
+        let bundle = make_bundle(&root, "good", "0.4.4", "", |_| {});
+        installed
+            .apply(bundle.try_clone().unwrap(), "0.4.4", "checksum", || Ok(()))
+            .unwrap();
+        let current = root.join("flea/current");
+        fs::remove_file(&current).unwrap();
+        symlink("versions/0.4.3", &current).unwrap();
+        let path = root.join("flea/versions/0.4.4").join(relative);
+        damage(&path).unwrap();
+        let error = installed
+            .apply(bundle, "0.4.4", "checksum", || Ok(()))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(reason), "{error}");
+        assert!(error.contains(path.to_str().unwrap()), "{error}");
+    }
 }

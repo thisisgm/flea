@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::fs;
+use std::io;
 use std::os::unix::fs::FileTypeExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -34,6 +35,10 @@ fn reload_session_bus() -> Reload {
     if !bus_available(address.as_deref(), runtime.as_deref()) {
         return Reload::Unavailable;
     }
+    reload_with(busctl_command(), dbus_send_command(), WAIT_LIMIT)
+}
+
+fn busctl_command() -> Command {
     let mut command = Command::new("busctl");
     command.args([
         "--user",
@@ -44,7 +49,28 @@ fn reload_session_bus() -> Reload {
         "org.freedesktop.DBus",
         "ReloadConfig",
     ]);
-    wait_for_reload(command, WAIT_LIMIT)
+    command
+}
+
+fn dbus_send_command() -> Command {
+    let mut command = Command::new("dbus-send");
+    command.args([
+        "--session",
+        "--dest=org.freedesktop.DBus",
+        "--type=method_call",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus.ReloadConfig",
+    ]);
+    command
+}
+
+// Fall back to dbus-send on non-systemd systems where busctl is not installed.
+fn reload_with(primary: Command, fallback: Command, limit: Duration) -> Reload {
+    match try_wait_for_reload(primary, limit) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => wait_for_reload(fallback, limit),
+        Err(_) => Reload::Failed,
+        Ok(result) => result,
+    }
 }
 
 fn bus_available(address: Option<&OsStr>, runtime: Option<&OsStr>) -> bool {
@@ -54,20 +80,21 @@ fn bus_available(address: Option<&OsStr>, runtime: Option<&OsStr>) -> bool {
         })
 }
 
-fn wait_for_reload(mut command: Command, limit: Duration) -> Reload {
-    let Ok(mut child) = command
+fn wait_for_reload(command: Command, limit: Duration) -> Reload {
+    try_wait_for_reload(command, limit).unwrap_or(Reload::Failed)
+}
+
+fn try_wait_for_reload(mut command: Command, limit: Duration) -> io::Result<Reload> {
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn()
-    else {
-        return Reload::Failed;
-    };
+        .spawn()?;
     let start = Instant::now();
     let result = loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Reload::Done,
-            Ok(Some(_)) => return Reload::Failed,
+            Ok(Some(status)) if status.success() => return Ok(Reload::Done),
+            Ok(Some(_)) => return Ok(Reload::Failed),
             Ok(None) if start.elapsed() < limit => std::thread::sleep(POLL_INTERVAL),
             Ok(None) => break Reload::TimedOut,
             Err(_) => break Reload::Failed,
@@ -75,7 +102,7 @@ fn wait_for_reload(mut command: Command, limit: Duration) -> Reload {
     };
     let _ = child.kill();
     let _ = child.wait();
-    result
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -119,5 +146,23 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(3));
         let pid = fs::read_to_string(pid_file).expect("helper wrote its PID");
         assert!(!Path::new("/proc").join(pid.trim()).exists());
+    }
+
+    #[test]
+    fn missing_busctl_falls_back_to_dbus_send() {
+        let dir = TestDir::new("bus-fallback");
+        let marker = dir.join("called");
+        let mut fallback = Command::new("sh");
+        fallback.args(["-c", "printf ok > \"$1\"", "sh"]);
+        fallback.arg(&marker);
+        assert_eq!(
+            reload_with(
+                Command::new("/nonexistent/flea-no-busctl"),
+                fallback,
+                Duration::from_secs(2)
+            ),
+            Reload::Done
+        );
+        assert_eq!(fs::read_to_string(marker).unwrap(), "ok");
     }
 }

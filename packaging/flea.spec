@@ -4,12 +4,22 @@ Name:           flea
 Version:        %{flea_version}
 Release:        1%{?dist}
 Summary:        Fast keyboard-first file manager for Linux
-License:        MIT
+License:        Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND MIT AND OFL-1.1 AND Unicode-3.0 AND Zlib
 URL:            https://github.com/thisisgm/flea
 Source0:        %{name}-v%{version}-linux-%{_arch}.tar.gz
 ExclusiveArch:  x86_64 aarch64
 BuildRequires:  make
 BuildRequires:  systemd-rpm-macros
+Requires:       libvulkan.so.1()(64bit)
+Requires:       libEGL.so.1()(64bit)
+Requires:       libwayland-client.so.0()(64bit)
+Requires:       libwayland-egl.so.1()(64bit)
+Requires:       libwayland-cursor.so.0()(64bit)
+Requires:       fontconfig
+Requires:       xdg-utils
+Requires:       shared-mime-info
+Requires:       hicolor-icon-theme
+Requires:       util-linux
 Requires:       python3
 Requires:       python3-gobject
 Requires:       expect
@@ -17,8 +27,10 @@ Requires:       bubblewrap
 Recommends:     polkit
 %if 0%{?suse_version}
 Recommends:     libnotify-tools
+Recommends:     libvulkan_lvp
 %else
 Recommends:     libnotify
+Recommends:     mesa-vulkan-drivers
 %endif
 Suggests:       bluez
 Suggests:       hostapd
