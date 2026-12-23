@@ -164,6 +164,37 @@ fn l8_a_radio_already_stopping_still_holds_the_lock_of_a_closing_window() {
 }
 
 #[test]
+fn l8_a_wedged_child_ignoring_sigterm_is_force_killed_and_lock_released() {
+    let mut child = Command::new("sh")
+        .args([
+            "-c",
+            "trap '' TERM; echo ready; while :; do sleep 0.05; done",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("sh starts");
+    let mut ready = [0u8; 6];
+    std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+    let mut pids = Pids::default();
+    started(&pids.claim(Proc::Radio, 1), child.id());
+    let (send, let_go) = std::sync::mpsc::channel();
+    let started_at = Instant::now();
+    pids.close_within(Duration::from_millis(250), move || {
+        Lease(send, "/nonexistent".into())
+    });
+    assert!(
+        started_at.elapsed() < Duration::from_secs(1),
+        "close_within must not block the caller"
+    );
+    assert!(
+        let_go.recv_timeout(Duration::from_secs(5)).is_ok(),
+        "radio lock must be released once SIGKILL ends the wedged child"
+    );
+    assert_eq!(ended_by(&mut child), Some(SIGKILL));
+}
+
+#[test]
 fn l8_a_window_without_runs_lets_its_lock_go_before_close_returns() {
     let (send, let_go) = std::sync::mpsc::channel();
     Pids::default().close(move || Lease(send, "/nonexistent".into()));

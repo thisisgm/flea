@@ -108,10 +108,15 @@ impl Control {
         self.child.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Signals the group on the caller's thread, so an app that exits next still ends it.
+    /// Signals the group on the caller's thread without blocking on a stalled spawn, so an app that exits next still ends it.
     fn kill(&self) {
         self.kill.store(true, Ordering::SeqCst);
-        if let Some(pid) = *self.child() {
+        let pid = match self.child.try_lock() {
+            Ok(guard) => *guard,
+            Err(std::sync::TryLockError::Poisoned(error)) => *error.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        };
+        if let Some(pid) = pid {
             kill_group(pid);
         }
         self.bell.ring();
@@ -223,16 +228,12 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     } else {
         Stdio::null()
     });
-    let mut held = control.child();
     // Killed before it ran, as by an app that is quitting.
     if control.kill.load(Ordering::SeqCst) {
-        drop(held);
         let _ = send.send_blocking(Event::Exited(Outcome::code(-1)));
         return;
     }
     let spawned = command.spawn();
-    *held = spawned.as_ref().ok().map(std::process::Child::id);
-    drop(held);
     let mut child = match spawned {
         Ok(child) => child,
         Err(error) => {
@@ -245,6 +246,14 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
             return;
         }
     };
+    {
+        let mut held = control.child();
+        *held = Some(child.id());
+        // If kill() raced during spawn() or while taking the lock, end the new group immediately.
+        if control.kill.load(Ordering::SeqCst) {
+            kill_group(child.id());
+        }
+    }
     let _ = send.send_blocking(Event::Started);
     let mut input = Input::new(child.stdin.take(), job.stdin.take());
     let mut pipes = match output::pipes(&mut child) {

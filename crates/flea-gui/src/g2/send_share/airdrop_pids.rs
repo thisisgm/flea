@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 // How long a quit or a SIGTERM waits for the CLI to release its lease before Flea goes on.
 pub const TEARDOWN: Duration = Duration::from_secs(5);
+// Window-close grace matches the CLI's 30 s Wi-Fi restore budget plus margin before escalating to SIGKILL.
+const CLOSE_GRACE: Duration = Duration::from_secs(35);
 const SIGKILL: i32 = 9;
 pub(super) const SIGTERM: i32 = 15;
 const SIGHUP: i32 = 1;
@@ -302,6 +304,14 @@ impl Pids {
     // A closing window signals its runs and goes on at once. What `leave` returns, the radio's lock, is held off this
     // thread until every run has exited, one already stopping included.
     pub(super) fn close<T: Send + 'static>(&mut self, leave: impl FnOnce() -> T + Send + 'static) {
+        self.close_within(CLOSE_GRACE, leave);
+    }
+
+    fn close_within<T: Send + 'static>(
+        &mut self,
+        grace: Duration,
+        leave: impl FnOnce() -> T + Send + 'static,
+    ) {
         let mut runs: Vec<Held> = self.1.take().into_iter().map(|(_, run)| run).collect();
         runs.extend(self.0.iter().flatten().map(|(_, run)| run.clone()));
         for proc in Proc::ALL {
@@ -314,7 +324,7 @@ impl Pids {
         }
         let reaper = move || {
             let held = leave();
-            let kill_at = Instant::now() + TEARDOWN;
+            let kill_at = Instant::now() + grace;
             let mut killed = false;
             while !runs.iter().all(gone) {
                 if !killed && Instant::now() >= kill_at {

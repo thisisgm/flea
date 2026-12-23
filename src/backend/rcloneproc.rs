@@ -238,7 +238,7 @@ mod tests {
 
     // Cancels once the script has said it is ready, and returns the answer with how long the cancel took.
     fn cancel_when_ready(script: &str) -> (Result<Output, String>, Duration) {
-        let mut command = Command::new("/bin/sh");
+        let mut command = Command::new("sh");
         command.args(["-c", script]);
         let cancel = AtomicBool::new(false);
         let mut asked = None;
@@ -253,15 +253,14 @@ mod tests {
 
     #[test]
     fn l8_a_cancel_lets_rclone_remove_its_partial_upload() {
-        let partial = std::env::temp_dir().join(format!("flea-l8-partial-{}", std::process::id()));
-        std::fs::write(&partial, "half").unwrap();
+        let dir = crate::backend::testdir::TestDir::new("l8-partial");
+        let partial = dir.file("partial", "half");
         let script = format!(
-            "trap 'sleep 0.3; unlink {0}; exit 1' TERM; echo ready; while :; do sleep 0.05; done",
+            "trap 'sleep 0.3; unlink \"{0}\"; exit 1' TERM; echo ready; while :; do sleep 0.05; done",
             partial.display()
         );
         let (result, took) = cancel_when_ready(&script);
         let left = partial.exists();
-        let _ = std::fs::remove_file(&partial);
         assert_eq!(result.err().unwrap(), "Send cancelled.");
         assert!(!left, "the handler ran to its end");
         assert!(took < CANCEL_GRACE, "an rclone that ends is not waited for: {took:?}");
