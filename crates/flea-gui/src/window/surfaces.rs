@@ -234,12 +234,10 @@ impl Shell {
         let Some(host) = &self.panes[side] else {
             return;
         };
-        let session = &host.search.owner.session;
-        if session.live()
-            && !session.running
-            && !session.leaving
+        // A search that holds no rows, walking, settled or leaving, is never an empty folder; its failure still draws.
+        if host.pane.state.search
             && host.pane.held.total == 0
-            && host.pane.state.search
+            && matches!(host.pane.state.kind, Kind::Empty | Kind::Ready)
         {
             self.drop_surfaces(side, cx);
             return;
