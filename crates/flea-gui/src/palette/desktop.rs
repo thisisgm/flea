@@ -1,5 +1,8 @@
 use super::{role, ParsedTheme, Theme};
-use crate::list::{CURSOR_WASH, GREY_CURSOR, HOVER, NORMAL};
+use crate::{
+    controls::ROW_FOCUS,
+    list::{CURSOR_WASH, GREY_CURSOR, HOVER, NORMAL},
+};
 use flea::{
     desktop_theme::{Palette, ACCENT_RATIO, HIGH_CONTRAST_ACCENT_RATIO, TEXT_RATIO},
     theme::{ensure_ratio, ratio, Color},
@@ -77,6 +80,8 @@ impl Theme {
             self.error = error(self.error, view);
             self.error_on_surface = error(self.error_on_surface, surface);
         }
+        let row = |ground: Color| ground.mix(foreground, ROW_FOCUS.into()).quantized();
+        self.fit_semantic_names(view, &[surface, header, row(view), row(surface)]);
         if light || palette.gtk {
             self.metadata = self.muted;
             self.metadata_frame = self.muted;
