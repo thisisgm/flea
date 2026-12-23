@@ -5,7 +5,7 @@ use crate::{
     state::Shell,
 };
 use gpui::{
-    accesskit::{Action, Node},
+    accesskit::{Action, HasPopup, Node, Toggled},
     point, px, size, A11ySubtreeBuilder, App, Bounds, Context, Element, ElementId, GlobalElementId,
     InspectorElementId, LayoutId, Pixels, Role, Window,
 };
@@ -113,14 +113,13 @@ impl Element for Surface {
             if y + height <= 0 || y >= card.view_h {
                 continue;
             }
-            let mut node = Node::new(Role::MenuItem);
-            node.set_label(label.text.as_str());
+            let expanded = self.part == Part::Card
+                && menu
+                    .flyout
+                    .as_ref()
+                    .is_some_and(|flyout| flyout.parent == Some(index));
+            let node = item_node(entry, label.text.as_str(), expanded);
             let enabled = entry.steppable();
-            if enabled {
-                node.add_action(Action::Click);
-            } else {
-                node.set_disabled();
-            }
             let target = enabled.then(|| Choice::new(self.part, card, index, &label.text));
             let id = builder.synthetic_node_id((card.access_id, &entry.action, &entry.id, index));
             let row = Bounds::new(
@@ -159,6 +158,39 @@ impl Element for Surface {
             cx,
         );
     }
+}
+
+fn item_node(
+    entry: &flea::ui_logic_context_menus::entry::Entry,
+    label: &str,
+    expanded: bool,
+) -> Node {
+    let mut node = Node::new(Role::MenuItem);
+    node.set_label(label);
+    if let Some(tag_state) = entry.tag_state {
+        use flea::ui_logic_rail_places::tags::State;
+        node.set_toggled(match tag_state {
+            State::Applied => Toggled::True,
+            State::Mixed => Toggled::Mixed,
+            State::Absent => Toggled::False,
+        });
+    } else if let Some(checked) = entry.check {
+        node.set_toggled(if checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        });
+    }
+    if entry.submenu.is_some() {
+        node.set_has_popup(HasPopup::Menu);
+        node.set_expanded(expanded);
+    }
+    if entry.steppable() {
+        node.add_action(Action::Click);
+    } else {
+        node.set_disabled();
+    }
+    node
 }
 
 impl Choice {

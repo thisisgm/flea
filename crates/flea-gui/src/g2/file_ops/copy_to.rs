@@ -73,6 +73,7 @@ pub(super) fn card(
     let error = send
         .and_then(|card| card.error.clone())
         .or_else(|| (!error.is_empty()).then(|| error.to_owned()));
+    let description = error.clone().unwrap_or_default();
     if let Some(error) = error {
         body.push(super::view::caption(scene, error, palette.error_on_surface).into_any_element());
     }
@@ -118,5 +119,13 @@ pub(super) fn card(
         },
         |card| card.title.clone(),
     );
-    super::view::shell(scene, Kind::CopyTo, window, title, body, buttons)
+    super::view::shell_described(
+        scene,
+        Kind::CopyTo,
+        window,
+        title,
+        &description,
+        body,
+        buttons,
+    )
 }

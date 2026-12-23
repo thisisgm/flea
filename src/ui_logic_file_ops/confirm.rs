@@ -219,6 +219,9 @@ impl Confirm {
             };
             let error = if r.error.is_empty() {
                 catalog.tr(fallback)
+            } else if let Some(key) = crate::ui_logic_status_feedback::errors::plugin_reason(&r.error)
+            {
+                catalog.tr(key)
             } else {
                 r.error.clone()
             };

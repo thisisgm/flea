@@ -56,10 +56,14 @@ impl Browse {
             .try_global::<Typeface>()
             .cloned()
             .unwrap_or_else(Typeface::omarchy_default);
+        let owner = cx.entity().downgrade();
         let listing = cx.new(|_| ListingView::new(catalog.clone(), typeface));
         listing.update(cx, |view, _| {
             view.set_marks(Default::default(), req.multiple && !logic::saving(req));
             view.configure_picker(logic::folder_mode(req));
+            view.set_a11y_click(std::rc::Rc::new(move |target, window, cx| {
+                let _ = owner.update(cx, |picker, cx| picker.a11y_click_row(target, window, cx));
+            }));
         });
         let pictures = cx.subscribe(
             &listing,

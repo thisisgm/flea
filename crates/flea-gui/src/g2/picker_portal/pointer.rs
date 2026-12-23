@@ -35,6 +35,31 @@ impl Picker {
         }
     }
 
+    pub(super) fn a11y_click_row(
+        &mut self,
+        target: &crate::accessibility::listing::ListingRow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.listing_input_blocked() || self.listing.state != "ready" {
+            return;
+        }
+        let held = self.browse.listing.read(cx).listing().held();
+        if held.listing != target.listing
+            || !self.search.operable(&held, target.index)
+            || held
+                .row(target.index)
+                .is_none_or(|row| row.name != target.name)
+        {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        self.end_range();
+        self.move_cursor(target.index, cx);
+        self.activate_row(target.index, cx);
+        cx.notify();
+    }
+
     pub(super) fn row_pointer(
         &mut self,
         event: &MouseDownEvent,

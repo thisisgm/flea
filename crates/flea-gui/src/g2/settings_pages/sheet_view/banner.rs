@@ -29,10 +29,10 @@ impl SheetView {
         if count == 0 {
             return self.preset_name();
         }
-        self.sheet.catalog.tr_args(
-            "keys.edit.preset",
-            &[&self.preset_name(), &count.to_string()],
-        )
+        let formatted = self.sheet.catalog.locale().format_count(count as i64);
+        self.sheet
+            .catalog
+            .tr_args("keys.edit.preset", &[&self.preset_name(), &formatted])
     }
 
     pub(super) fn banner(&self, line: Div, ink: &Ink, cx: &Context<Self>) -> Div {
@@ -56,7 +56,17 @@ impl SheetView {
                 &[&self.preset_name()],
             ),
             Edit::Error(key) => catalog.tr(key),
-            Edit::Saving => return line.child(SharedString::from(catalog.tr("network.saving"))),
+            Edit::Saving => {
+                let text = catalog.tr("network.saving");
+                return line
+                    .relative()
+                    .child(crate::accessibility::announcement(
+                        "sheet-banner-live",
+                        text.clone(),
+                        false,
+                    ))
+                    .child(SharedString::from(text));
+            }
             Edit::Idle => return line,
         };
         let primary = match self.edit {
@@ -66,7 +76,8 @@ impl SheetView {
         };
         let warning = primary.is_some() || matches!(self.edit, Edit::Error(_));
         let banner = banner_ink(ink, warning);
-        line.debug_selector(|| "sheet-recording".into())
+        line.relative()
+            .debug_selector(|| "sheet-recording".into())
             .bg(banner.surface)
             .rounded(px(self.corner / 2.))
             .border_1()
@@ -74,6 +85,11 @@ impl SheetView {
             .border_color(banner.accent)
             .px(px(12.))
             .text_color(banner.foreground)
+            .child(crate::accessibility::announcement(
+                "sheet-banner-live",
+                message.clone(),
+                warning,
+            ))
             .child(
                 div()
                     .flex_1()

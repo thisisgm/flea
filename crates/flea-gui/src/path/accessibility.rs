@@ -29,7 +29,7 @@ struct Target {
 impl Frame {
     pub(super) fn empty(bounds: Bounds<Pixels>, window: &Window) -> Self {
         Self {
-            viewport: Viewport::new(bounds, window),
+            viewport: Viewport::new_unmirrored(bounds, window),
             label: String::new(),
             children: Vec::new(),
         }

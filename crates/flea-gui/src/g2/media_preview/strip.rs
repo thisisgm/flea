@@ -15,6 +15,7 @@ use std::{cell::RefCell, rc::Rc};
 
 mod pointer;
 mod volume;
+pub use volume::StripLabels;
 pub(crate) use volume::{VolumeControl, VOLUME_STEP};
 
 /// What the strip shows this frame.
@@ -84,6 +85,7 @@ pub struct StripElement {
     pub ink: MediaInk,
     pub typeface: Typeface,
     pub cache: Rc<RefCell<StripCache>>,
+    pub labels: StripLabels,
     pub on_input: OnInput,
 }
 
@@ -93,7 +95,7 @@ pub struct Placed {
     content: Bounds<Pixels>,
     seek: Hitbox,
     viewport: crate::accessibility::Viewport<()>,
-    slider: Option<gpui::accesskit::NodeId>,
+    nodes: volume::Nodes,
 }
 
 pub fn metrics(typeface: &Typeface) -> Metrics {
@@ -136,11 +138,11 @@ impl Element for StripElement {
     type PrepaintState = Placed;
 
     fn id(&self) -> Option<ElementId> {
-        self.has_slider().then(|| "media-strip".into())
+        Some("media-strip".into())
     }
 
     fn a11y_role(&self) -> Option<gpui::Role> {
-        self.has_slider().then_some(gpui::Role::Group)
+        Some(gpui::Role::Group)
     }
 
     fn a11y_synthetic_children(
@@ -148,7 +150,7 @@ impl Element for StripElement {
         placed: &mut Placed,
         builder: &mut gpui::A11ySubtreeBuilder,
     ) {
-        self.volume_node(placed, builder);
+        self.transport_nodes(placed, builder);
     }
 
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
@@ -237,8 +239,8 @@ impl Element for StripElement {
             layout,
             content,
             seek,
-            viewport: crate::accessibility::Viewport::new(bounds, window),
-            slider: None,
+            viewport: crate::accessibility::Viewport::new_unmirrored(bounds, window),
+            nodes: volume::Nodes::default(),
         }
     }
 
@@ -252,6 +254,7 @@ impl Element for StripElement {
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.register_transport_actions(placed, window);
         let (ink, view, caption) = (self.ink, self.view, f32::from(self.typeface.caption));
         let Placed {
             layout, content, ..

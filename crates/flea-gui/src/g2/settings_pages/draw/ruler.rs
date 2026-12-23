@@ -2,17 +2,8 @@
 use super::*;
 use crate::controls::SegmentedTrack;
 
-fn stop_label(size: u32) -> SharedString {
-    match size {
-        9 => SharedString::new_static("9"),
-        10 => SharedString::new_static("10"),
-        11 => SharedString::new_static("11"),
-        12 => SharedString::new_static("12"),
-        14 => SharedString::new_static("14"),
-        16 => SharedString::new_static("16"),
-        20 => SharedString::new_static("20"),
-        _ => size.to_string().into(),
-    }
+fn stop_label(size: u32, catalog: &flea::i18n::I18n) -> SharedString {
+    catalog.locale().localize_number(&size.to_string()).into()
 }
 
 impl Rows<'_> {
@@ -32,6 +23,8 @@ impl Rows<'_> {
             corner: self.corner(),
             metrics: self.s().segments(),
         };
+        let catalog = &self.view.panel.catalog;
+        let setting = catalog.tr("settings.row.text_size");
         base.flex()
             .items_center()
             .pl(px(self.s().label_x()))
@@ -45,12 +38,17 @@ impl Rows<'_> {
                     .flex_1()
                     .children(row.stops.iter().enumerate().map(|(stop, size)| {
                         let marked = stop == row.index;
-                        let option = self
-                            .view
-                            .probe
-                            .masked(div(), &format!("ruler-hit:{size}"))
-                            .id(("settings-stop", stop));
                         let size = *size;
+                        let label = stop_label(size, catalog);
+                        let option = crate::accessibility::button(
+                            self.view
+                                .probe
+                                .masked(div(), &format!("ruler-hit:{size}"))
+                                .id(("settings-stop", stop)),
+                            format!("{setting}: {label}"),
+                            Some(marked),
+                            enabled,
+                        );
                         track
                             .option(
                                 option,
@@ -58,7 +56,7 @@ impl Rows<'_> {
                                     .probe
                                     .masked(div().relative(), &format!("ruler-label:{size}"))
                                     .id(("settings-stop-label", stop))
-                                    .child(SegmentedTrack::label(stop_label(size), marked)),
+                                    .child(SegmentedTrack::label(label, marked)),
                                 marked,
                                 enabled,
                                 crate::list::hover_wash::HoverWash::on(cx),

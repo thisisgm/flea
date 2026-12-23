@@ -348,6 +348,11 @@ impl StandIn {
                 drawn.on_click(move |_, window, cx| press(&Hit::Button(at), window, cx))
             }));
         }
+        let description =
+            crate::accessibility::join_parts(card.body.iter().filter_map(|block| match block {
+                Block::Note { text, .. } => Some(text.as_str()),
+                _ => None,
+            }));
         div()
             .debug_selector(|| format!("op2-radius-{}", draw.r))
             .size_full()
@@ -355,11 +360,12 @@ impl StandIn {
             .items_center()
             .justify_center()
             .child(
-                frame
-                    .id("op2-dialog")
-                    .role(gpui::Role::Dialog)
-                    .aria_label(card.title.clone())
-                    .child(buttons),
+                crate::accessibility::dialog(
+                    frame.id("op2-dialog"),
+                    card.title.clone(),
+                    description,
+                )
+                .child(buttons),
             )
             .into_any_element()
     }

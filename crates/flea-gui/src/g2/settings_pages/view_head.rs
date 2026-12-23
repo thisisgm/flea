@@ -105,7 +105,11 @@ impl SettingsView {
                     }
                 }))
             })
-            .child(div().text_color(ink.muted).child("esc"))
+            .child(
+                div()
+                    .text_color(ink.muted)
+                    .child(SharedString::from(self.panel.catalog.tr("card.esc"))),
+            )
             .child(
                 button(
                     self.probe

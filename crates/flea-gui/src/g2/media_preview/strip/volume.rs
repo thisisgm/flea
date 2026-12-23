@@ -1,13 +1,15 @@
-//! The unframed strip's volume slider shares its track with the pointer.
-use super::{span_bounds, Placed, StripElement};
+//! The media strip's accessible transport controls: play/pause, seek, mute and volume.
+use super::{span_bounds, Placed, StripElement, StripInput};
 use crate::accessibility::set_active_descendant;
+use flea::i18n::I18n;
 use gpui::{
-    accesskit::{Action, Node},
-    A11ySubtreeBuilder, App, Bounds, Pixels, Role, Window,
+    accesskit::{Action, Node, NodeId, Toggled},
+    A11ySubtreeBuilder, App, Bounds, Pixels, Role, SharedString, Window,
 };
 use std::rc::Rc;
 
 pub(crate) const VOLUME_STEP: i32 = 5;
+const SEEK_STEP_MS: i64 = 5_000;
 
 pub(crate) type AdjustVolume = Rc<dyn Fn(i32, &mut App)>;
 
@@ -17,9 +19,91 @@ pub(crate) struct VolumeControl {
     pub adjust: AdjustVolume,
 }
 
-fn slider(level: u8) -> Node {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StripLabels {
+    pub play: SharedString,
+    pub pause: SharedString,
+    pub seek: SharedString,
+    pub mute: SharedString,
+    pub unmute: SharedString,
+    pub volume: SharedString,
+}
+
+impl Default for StripLabels {
+    fn default() -> Self {
+        Self {
+            play: SharedString::new_static("Play"),
+            pause: SharedString::new_static("Pause"),
+            seek: SharedString::new_static("Seek"),
+            mute: SharedString::new_static("Mute"),
+            unmute: SharedString::new_static("Unmute"),
+            volume: SharedString::new_static("Volume"),
+        }
+    }
+}
+
+impl StripLabels {
+    pub fn from_catalog(catalog: &I18n) -> Self {
+        Self {
+            play: catalog.tr("media.play").into(),
+            pause: catalog.tr("media.pause").into(),
+            seek: catalog.tr("media.seek").into(),
+            mute: catalog.tr("keys.action.mute").into(),
+            unmute: catalog.tr("media.unmute").into(),
+            volume: catalog.tr("media.volume").into(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Nodes {
+    play: Option<NodeId>,
+    seek: Option<NodeId>,
+    mute: Option<NodeId>,
+    volume: Option<NodeId>,
+}
+
+fn play_node(playing: bool, labels: &StripLabels) -> Node {
+    let mut node = Node::new(Role::Button);
+    node.set_label(if playing {
+        labels.pause.as_ref()
+    } else {
+        labels.play.as_ref()
+    });
+    node.add_action(Action::Click);
+    node
+}
+
+fn seek_node(position: i64, duration: i64, labels: &StripLabels) -> Node {
     let mut node = Node::new(Role::Slider);
-    node.set_label("Volume");
+    node.set_label(labels.seek.as_ref());
+    node.set_min_numeric_value(0.);
+    let max = duration.max(0) as f64;
+    node.set_max_numeric_value(max);
+    node.set_numeric_value((position.max(0) as f64).min(max));
+    node.set_numeric_value_step(SEEK_STEP_MS as f64);
+    if duration > 0 {
+        node.add_action(Action::Increment);
+        node.add_action(Action::Decrement);
+    }
+    node
+}
+
+fn mute_node(muted: bool, labels: &StripLabels) -> Node {
+    let mut node = Node::new(Role::Button);
+    node.set_label(if muted {
+        labels.unmute.as_ref()
+    } else {
+        labels.mute.as_ref()
+    });
+    node.set_toggled(if muted { Toggled::True } else { Toggled::False });
+    node.add_action(Action::Click);
+    node
+}
+
+fn slider(level: u8, label: &str) -> Node {
+    let mut node = Node::new(Role::Slider);
+    node.set_label(label);
     node.set_min_numeric_value(0.);
     node.set_max_numeric_value(100.);
     node.set_numeric_value(f64::from(level));
@@ -30,24 +114,77 @@ fn slider(level: u8) -> Node {
 }
 
 impl StripElement {
-    pub(super) fn has_slider(&self) -> bool {
-        !self.view.framed && self.cache.borrow().volume.is_some()
-    }
-
-    pub(super) fn volume_node(&self, placed: &mut Placed, builder: &mut A11ySubtreeBuilder) {
-        let cache = self.cache.borrow();
-        let (Some(volume), Some(span)) = (&cache.volume, placed.layout.volume) else {
-            return;
-        };
-        let id = builder.synthetic_node_id("volume");
-        placed.slider = placed.viewport.push(
+    pub(super) fn transport_nodes(&self, placed: &mut Placed, builder: &mut A11ySubtreeBuilder) {
+        let play_id = builder.synthetic_node_id("play");
+        placed.nodes.play = placed.viewport.push(
             builder,
-            id,
-            span_bounds(span, placed.content),
-            slider(self.view.level),
+            play_id,
+            span_bounds(placed.layout.play, placed.content),
+            play_node(self.view.playing, &self.labels),
             None,
         );
-        set_active_descendant(builder.parent_node(), placed.slider, volume.focused);
+        let seek_id = builder.synthetic_node_id("seek");
+        placed.nodes.seek = placed.viewport.push(
+            builder,
+            seek_id,
+            span_bounds(placed.layout.seek, placed.content),
+            seek_node(self.view.position, self.view.duration, &self.labels),
+            None,
+        );
+        let mute_id = builder.synthetic_node_id("mute");
+        placed.nodes.mute = placed.viewport.push(
+            builder,
+            mute_id,
+            span_bounds(placed.layout.mute, placed.content),
+            mute_node(self.view.muted, &self.labels),
+            None,
+        );
+        let cache = self.cache.borrow();
+        if !self.view.framed
+            && let (Some(volume), Some(span)) = (&cache.volume, placed.layout.volume)
+        {
+            let id = builder.synthetic_node_id("volume");
+            placed.nodes.volume = placed.viewport.push(
+                builder,
+                id,
+                span_bounds(span, placed.content),
+                slider(self.view.level, self.labels.volume.as_ref()),
+                None,
+            );
+            set_active_descendant(builder.parent_node(), placed.nodes.volume, volume.focused);
+        }
+    }
+
+    pub(super) fn register_transport_actions(&self, placed: &Placed, window: &mut Window) {
+        if let Some(id) = placed.nodes.play {
+            let on_input = self.on_input.clone();
+            window.on_a11y_action(id, Action::Click, move |_, window, cx| {
+                on_input(StripInput::Toggle, window, cx);
+            });
+        }
+        if let Some(id) = placed.nodes.seek
+            && self.view.duration > 0
+        {
+            let (position, duration) = (self.view.position, self.view.duration);
+            for (action, delta) in [
+                (Action::Increment, SEEK_STEP_MS),
+                (Action::Decrement, -SEEK_STEP_MS),
+            ] {
+                let on_input = self.on_input.clone();
+                window.on_a11y_action(id, action, move |_, window, cx| {
+                    let target = (position + delta).clamp(0, duration);
+                    let fraction = (target as f32 / duration as f32).clamp(0., 1.);
+                    on_input(StripInput::ScrubPress(fraction), window, cx);
+                    on_input(StripInput::ScrubRelease, window, cx);
+                });
+            }
+        }
+        if let Some(id) = placed.nodes.mute {
+            let on_input = self.on_input.clone();
+            window.on_a11y_action(id, Action::Click, move |_, window, cx| {
+                on_input(StripInput::Mute, window, cx);
+            });
+        }
     }
 
     pub(super) fn paint_volume(
@@ -58,7 +195,7 @@ impl StripElement {
         window: &mut Window,
     ) {
         let cache = self.cache.borrow();
-        if let (Some(volume), Some(id)) = (&cache.volume, placed.slider) {
+        if let (Some(volume), Some(id)) = (&cache.volume, placed.nodes.volume) {
             for (action, step) in [
                 (Action::Increment, VOLUME_STEP),
                 (Action::Decrement, -VOLUME_STEP),
@@ -112,14 +249,44 @@ fn volume_focus_changes_thumb_size_and_track_luminance() {
 }
 
 #[test]
-fn volume_slider_exposes_its_name_level_range_and_adjustments() {
-    let node = slider(35);
-    assert_eq!(node.role(), Role::Slider);
-    assert_eq!(node.label(), Some("Volume"));
-    assert_eq!(node.numeric_value(), Some(35.));
-    assert_eq!(node.min_numeric_value(), Some(0.));
-    assert_eq!(node.max_numeric_value(), Some(100.));
-    assert_eq!(node.numeric_value_step(), Some(5.));
-    assert!(node.supports_action(Action::Increment));
-    assert!(node.supports_action(Action::Decrement));
+fn transport_controls_expose_localized_labels_and_actions() {
+    let labels = StripLabels {
+        play: "Abspielen".into(),
+        pause: "Pause".into(),
+        seek: "Position".into(),
+        mute: "Stummschalten".into(),
+        unmute: "Stummschaltung aufheben".into(),
+        volume: "Lautstärke".into(),
+    };
+    let play = play_node(false, &labels);
+    assert_eq!(play.role(), Role::Button);
+    assert_eq!(play.label(), Some("Abspielen"));
+    assert!(play.supports_action(Action::Click));
+
+    let pause = play_node(true, &labels);
+    assert_eq!(pause.label(), Some("Pause"));
+
+    let seek = seek_node(10_000, 60_000, &labels);
+    assert_eq!(seek.role(), Role::Slider);
+    assert_eq!(seek.label(), Some("Position"));
+    assert_eq!(seek.numeric_value(), Some(10_000.));
+    assert_eq!(seek.max_numeric_value(), Some(60_000.));
+    assert!(seek.supports_action(Action::Increment));
+    assert!(seek.supports_action(Action::Decrement));
+
+    let mute = mute_node(true, &labels);
+    assert_eq!(mute.role(), Role::Button);
+    assert_eq!(mute.label(), Some("Stummschaltung aufheben"));
+    assert_eq!(mute.toggled(), Some(Toggled::True));
+    assert!(mute.supports_action(Action::Click));
+
+    let volume = slider(35, labels.volume.as_ref());
+    assert_eq!(volume.role(), Role::Slider);
+    assert_eq!(volume.label(), Some("Lautstärke"));
+    assert_eq!(volume.numeric_value(), Some(35.));
+    assert_eq!(volume.min_numeric_value(), Some(0.));
+    assert_eq!(volume.max_numeric_value(), Some(100.));
+    assert_eq!(volume.numeric_value_step(), Some(5.));
+    assert!(volume.supports_action(Action::Increment));
+    assert!(volume.supports_action(Action::Decrement));
 }

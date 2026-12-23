@@ -2,7 +2,7 @@
 use super::ink::{size, MediaInk};
 use super::player::MediaPlayer;
 use super::sound::MediaSound;
-use super::strip::{StripCache, StripElement, StripInput, StripView};
+use super::strip::{StripCache, StripElement, StripInput, StripLabels, StripView};
 use super::view::{MediaElement, Picture, ViewCache};
 use crate::list::Typeface;
 use flea::i18n::I18n;
@@ -218,6 +218,7 @@ impl QuickLook<'_> {
                             ink: self.ink,
                             typeface: self.typeface,
                             cache: self.caches.strip.clone(),
+                            labels: StripLabels::from_catalog(self.catalog),
                             on_input,
                         }),
                 )

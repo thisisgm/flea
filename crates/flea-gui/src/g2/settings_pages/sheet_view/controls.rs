@@ -175,7 +175,9 @@ impl SheetView {
                             .text_ellipsis()
                             .child(SharedString::from(label)),
                     )
-                    .when(self.card(window).2 >= 600., |line| line.child("CTRL + F"))
+                    .when(self.card(window).2 >= 600., |line| {
+                        line.child(SharedString::from(catalog.keycap("CTRL + F")))
+                    })
                     .on_click(cx.listener(|view, _, window, cx| {
                         window.focus(&view.focus, cx);
                         view.sheet.typing = true;
@@ -222,7 +224,10 @@ impl SheetView {
             ("all", catalog.tr("dialogs.output.all"), Filter::All),
             (
                 "custom",
-                format!("{} {count}", catalog.tr("keys.edit.custom")),
+                catalog.tr_args(
+                    "keys.edit.custom_count",
+                    &[&catalog.locale().format_count(count as i64)],
+                ),
                 Filter::Custom,
             ),
             ("unbound", catalog.tr("keys.edit.unbound"), Filter::Unbound),

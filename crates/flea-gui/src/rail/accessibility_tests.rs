@@ -204,3 +204,48 @@ fn network_heading_exposes_one_add_share_action_even_without_rows(cx: &mut TestA
         assert_eq!(view.model.borrow().add_presses, 1);
     });
 }
+
+#[test]
+fn tailnet_sidebar_rows_announce_online_or_offline_not_mounted() {
+    let rect = crate::rail::geometry::Rect {
+        x: 0.,
+        y: 0.,
+        width: 180.,
+        height: 28.,
+    };
+    let mut row = LaidRow {
+        index: 0,
+        label: "workstation".into(),
+        rect,
+        label_rect: rect,
+        detail_rect: rect,
+        indicator_rect: rect,
+        indicator_visible: true,
+        eject: false,
+        label_width: 80.,
+        label_needs: 80.,
+        elided: false,
+        detail: String::new(),
+        detail_color: None,
+        detail_width: 0.,
+        font_size: 14.,
+        glyph: "",
+        owned: None,
+        mark: RowMark::Square(flea::ui_logic_rail_places::rail::Square::On),
+        error: false,
+        mounted: None,
+        editor: None,
+    };
+    let catalog = crate::test_catalogs::english();
+    let model = RowsModel::default();
+    let online = row_node(&row, Group::Plugin, &model, true, &catalog);
+    assert_eq!(online.description(), Some("Online"));
+    row.mark = RowMark::Square(flea::ui_logic_rail_places::rail::Square::Off);
+    let offline = row_node(&row, Group::Plugin, &model, true, &catalog);
+    assert_eq!(offline.description(), Some("Offline"));
+    let device_unmounted = row_node(&row, Group::Device, &model, true, &catalog);
+    assert_eq!(device_unmounted.description(), Some("Unmounted"));
+    row.mounted = Some(true);
+    let device_mounted = row_node(&row, Group::Device, &model, true, &catalog);
+    assert_eq!(device_mounted.description(), Some("Mounted"));
+}

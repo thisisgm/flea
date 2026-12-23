@@ -193,14 +193,12 @@ pub fn card(
         .when(matches!(card, Card::Convert(_)), |element| {
             view.observed.retain_convert(element)
         });
-    Some(
-        div().child(
-            frame
-                .id("op4-dialog")
-                .role(gpui::Role::Dialog)
-                .aria_label(model.title(&view.catalog)),
-        ),
-    )
+    let description = crate::accessibility::join_parts([model.error.as_str()]);
+    Some(div().child(crate::accessibility::dialog(
+        frame.id("op4-dialog"),
+        model.title(&view.catalog),
+        description,
+    )))
 }
 
 fn convert(

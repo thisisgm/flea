@@ -81,6 +81,11 @@ impl ListElement {
             accessible
                 .viewport
                 .register(window, owner.handler(Shell::list_a11y_open));
+        } else if let Some(click) = &self.a11y_click {
+            let click = click.clone();
+            accessible
+                .viewport
+                .register(window, move |target, window, cx| click(target, window, cx));
         }
     }
 }

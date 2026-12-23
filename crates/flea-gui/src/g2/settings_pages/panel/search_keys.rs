@@ -219,37 +219,14 @@ impl Rows<'_> {
         }
         let generation = self.view.panel.generation;
         if let Some(hit) = line.hit {
-            return base.cursor(row_cursor(row)).on_click(cx.listener(
-                move |view, event, window, cx| {
-                    let Some(row) = view.shown_row(generation, hit, Some(hit)) else {
-                        return;
-                    };
-                    if matches!(event, gpui::ClickEvent::Mouse(_))
-                        && !view.probe.row_has_pointer_room(&row.id)
-                    {
-                        return;
-                    }
-                    let inert = row.inert;
-                    if menu && view.open_choice(generation, hit, Some(hit), window, cx) {
-                        window.focus(&view.focus, cx);
-                        return;
-                    }
-                    if clicks && !inert {
-                        view.panel.press_hit(hit, Press::Row);
-                    } else {
-                        view.panel.hit = hit;
-                        view.panel.open_hit();
-                    }
-                    view.flush(cx);
-                },
-            ));
-        }
-        let Some(index) = line.index.filter(|_| focusable(row) && !row.inert) else {
-            return base;
-        };
-        base.cursor(row_cursor(row)).when(clicks, |base| {
-            base.on_click(cx.listener(move |view, event, window, cx| {
-                let Some(row) = view.shown_row(generation, index, None) else {
+            let base = crate::accessibility::button(
+                base.cursor(row_cursor(row)),
+                self.text(row),
+                Some(line.lifted),
+                true,
+            );
+            return base.on_click(cx.listener(move |view, event, window, cx| {
+                let Some(row) = view.shown_row(generation, hit, Some(hit)) else {
                     return;
                 };
                 if matches!(event, gpui::ClickEvent::Mouse(_))
@@ -257,17 +234,48 @@ impl Rows<'_> {
                 {
                     return;
                 }
-                if menu {
-                    if view.open_choice(generation, index, None, window, cx) {
-                        window.focus(&view.focus, cx);
-                    }
+                let inert = row.inert;
+                if menu && view.open_choice(generation, hit, Some(hit), window, cx) {
+                    window.focus(&view.focus, cx);
                     return;
                 }
-                if focusable(row) && !row.inert {
-                    view.panel.press(index, Press::Row);
-                    view.flush(cx);
+                if clicks && !inert {
+                    view.panel.press_hit(hit, Press::Row);
+                } else {
+                    view.panel.hit = hit;
+                    view.panel.open_hit();
                 }
-            }))
+                view.flush(cx);
+            }));
+        }
+        let Some(index) = line.index.filter(|_| focusable(row) && !row.inert) else {
+            return base;
+        };
+        base.cursor(row_cursor(row)).when(clicks, |base| {
+            crate::accessibility::button(base, self.text(row), Some(line.lifted), true)
+                .when(line.lifted && self.view.panel.query.is_none(), |base| {
+                    base.aria_active_descendant()
+                })
+                .on_click(cx.listener(move |view, event, window, cx| {
+                    let Some(row) = view.shown_row(generation, index, None) else {
+                        return;
+                    };
+                    if matches!(event, gpui::ClickEvent::Mouse(_))
+                        && !view.probe.row_has_pointer_room(&row.id)
+                    {
+                        return;
+                    }
+                    if menu {
+                        if view.open_choice(generation, index, None, window, cx) {
+                            window.focus(&view.focus, cx);
+                        }
+                        return;
+                    }
+                    if focusable(row) && !row.inert {
+                        view.panel.press(index, Press::Row);
+                        view.flush(cx);
+                    }
+                }))
         })
     }
 }

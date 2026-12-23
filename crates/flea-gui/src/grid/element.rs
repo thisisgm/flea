@@ -333,6 +333,7 @@ impl GridState {
 
 pub struct GridElement {
     owner: Option<crate::accessibility::PaneOwner>,
+    a11y_click: Option<crate::accessibility::listing::ClickRow>,
     accessible_label: Option<String>,
     icon_path: Option<Rc<str>>,
     held: Rc<Held>,
@@ -382,6 +383,7 @@ impl GridElement {
     ) -> Self {
         Self {
             owner: None,
+            a11y_click: None,
             accessible_label: None,
             icon_path: None,
             held,

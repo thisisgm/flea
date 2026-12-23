@@ -202,18 +202,20 @@ impl QuickLook {
         };
         let framed = shown.framed(cx);
         let look = &look.on_ground(framed, window, cx);
-        let mut surface = div()
-            .id(id)
-            .debug_selector(move || id.into())
-            .absolute()
-            .left(card.origin.x)
-            .top(card.origin.y)
-            .w(card.size.width)
-            .h(card.size.height)
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .children(self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)));
+        let mut surface = crate::accessibility::dialog(
+            div().id(id).debug_selector(move || id.into()),
+            self.i18n.tr("keys.preview"),
+            crate::row::shown_name(&subject.name).as_ref(),
+        )
+        .absolute()
+        .left(card.origin.x)
+        .top(card.origin.y)
+        .w(card.size.width)
+        .h(card.size.height)
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .children(self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)));
         surface = if framed {
             surface
                 .bg(look.surface)

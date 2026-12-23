@@ -91,7 +91,7 @@ impl PluginsPane {
                     .map(|(n, (value, text))| {
                         self.chip(
                             index,
-                            (n, text.as_str()),
+                            (n, label.as_str(), text.as_str()),
                             (value == selected, cursor),
                             &track,
                             cx,
@@ -150,7 +150,7 @@ impl PluginsPane {
                         let dot = swatches.get(n).copied().flatten();
                         self.cell(
                             index,
-                            (n, text),
+                            (n, label.as_str(), text.as_str()),
                             dot,
                             (value == selected, cursor),
                             ground,
@@ -221,7 +221,7 @@ impl PluginsPane {
     fn cell(
         &self,
         index: usize,
-        (n, text): (usize, &str),
+        (n, setting, text): (usize, &str, &str),
         dot: Option<u32>,
         (on, cursor): (bool, bool),
         ground: Hsla,
@@ -258,6 +258,7 @@ impl PluginsPane {
         let sample = self.probe.masked(sample, &format!("swatch:{index}:{n}"));
         let hover = t.hover();
         crate::accessibility::button(cell, text.to_owned(), Some(on), self.page.stops(index))
+            .aria_description(setting.to_owned())
             // GPUI snaps space-between positions at layout. Integer padding keeps both edges in step.
             .size(px(side + 2. * pad))
             .p(px(pad))
@@ -284,7 +285,7 @@ impl PluginsPane {
     fn chip(
         &self,
         index: usize,
-        (n, text): (usize, &str),
+        (n, setting, text): (usize, &str, &str),
         (on, cursor): (bool, bool),
         track: &SegmentedTrack,
         cx: &mut Context<Self>,
@@ -299,7 +300,8 @@ impl PluginsPane {
         };
         let chip = chip.id(("st2-chip", index * 64 + n));
         let live = self.page.stops(index);
-        let chip = crate::accessibility::button(chip, text.to_owned(), Some(on), live);
+        let chip = crate::accessibility::button(chip, text.to_owned(), Some(on), live)
+            .aria_description(setting.to_owned());
         track
             .option(
                 chip.text_size(self.input_typeface.caption),

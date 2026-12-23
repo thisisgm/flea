@@ -56,6 +56,22 @@ impl I18n {
         };
         locale::pick_from_session(&mut self.roster, get)
     }
+
+    pub(super) fn apply_saved_numeric(&mut self, session_code: &str) {
+        if !self.standalone || self.locale.code == session_code {
+            return;
+        }
+        let Some(values) = self.session.as_ref() else {
+            return;
+        };
+        let get = |key: &str| {
+            values
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v.clone())
+        };
+        locale::apply_numeric(&mut self.locale, get);
+    }
 }
 
 fn preference_path(config: PathBuf) -> PathBuf {

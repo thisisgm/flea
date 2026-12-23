@@ -20,13 +20,17 @@ pub struct Painted {
     bounds: Bounds<Pixels>,
     actions: Vec<(NodeId, Press)>,
     scale: f32,
+    mirrored_width: Option<Pixels>,
 }
 
 impl Painted {
-    pub(super) fn new(bounds: Bounds<Pixels>, scale: f32) -> Self {
+    pub(super) fn new(bounds: Bounds<Pixels>, window: &Window) -> Self {
         Self {
             bounds,
-            scale,
+            scale: window.scale_factor(),
+            mirrored_width: window
+                .layout_mirrored()
+                .then(|| window.viewport_size().width),
             ..Self::default()
         }
     }
@@ -104,7 +108,7 @@ impl Controls {
             let press = self.press(index);
             let id = builder.synthetic_node_id((self.side, press.identity));
             let mut child = node(frame, index, &self.new_label);
-            child.set_bounds(device_bounds(bounds, painted.scale));
+            child.set_bounds(device_bounds(bounds, painted.scale, painted.mirrored_width));
             if builder.push_child(id, child) {
                 painted.actions.push((id, press));
             }
@@ -122,10 +126,32 @@ impl Controls {
     }
 }
 
-pub(super) fn device_bounds(bounds: Bounds<Pixels>, scale: f32) -> Rect {
+pub(super) fn device_bounds(
+    bounds: Bounds<Pixels>,
+    scale: f32,
+    mirrored_width: Option<Pixels>,
+) -> Rect {
+    let bounds = match mirrored_width {
+        Some(width) => Bounds::new(point(width - bounds.right(), bounds.top()), bounds.size),
+        None => bounds,
+    };
     let [left, top, right, bottom] = [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
         .map(|value| f64::from(f32::from(value) * scale));
     Rect::new(left, top, right, bottom)
+}
+
+#[cfg(test)]
+#[test]
+fn tab_device_bounds_reflect_in_a_mirrored_window() {
+    let bounds = Bounds::new(point(px(0.), px(4.)), size(px(100.), px(28.)));
+    assert_eq!(
+        device_bounds(bounds, 1., Some(px(1000.))),
+        Rect::new(900., 4., 1000., 32.)
+    );
+    assert_eq!(
+        device_bounds(bounds, 2., None),
+        Rect::new(0., 8., 200., 64.)
+    );
 }
 
 impl Shell {
