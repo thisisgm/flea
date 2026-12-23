@@ -194,6 +194,13 @@ impl Source {
         self.phone_effects(effects, side, cx);
     }
 
+    pub(super) fn phones_due(&mut self, now: u64, cx: &mut Context<Self>) {
+        let effects = self.phones.tick(now);
+        if !effects.is_empty() {
+            self.phone_effects(effects, self.mount_side, cx);
+        }
+    }
+
     pub(super) fn phone_effects(
         &mut self,
         effects: Vec<phones::Effect>,
@@ -202,7 +209,11 @@ impl Source {
     ) {
         for effect in effects {
             match effect {
-                phones::Effect::Start(job) => self.start(jobs::Child::Phone, job, cx),
+                phones::Effect::Start(job) => {
+                    self.start(jobs::Child::Phone, job, cx);
+                    self.phones.started(self.now(cx));
+                }
+                phones::Effect::Retire => self.slots[jobs::Child::Phone.index()].kill(),
                 phones::Effect::Message(note, error) => {
                     self.events.borrow_mut().push(Request {
                         side,

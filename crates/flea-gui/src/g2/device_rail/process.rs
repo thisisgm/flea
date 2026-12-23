@@ -4,15 +4,21 @@ use super::secret::Secret;
 mod input;
 #[path = "process_io.rs"]
 mod output;
+#[path = "process_slot.rs"]
+mod slot;
 use async_channel::{Receiver, Sender};
 use input::Input;
 use output::Pipe;
+pub(crate) use slot::Cancel;
+#[cfg(test)]
+pub use slot::KillProbe;
+pub use slot::Slot;
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -93,6 +99,23 @@ struct Control {
     kill: AtomicBool,
     withhold: AtomicBool,
     bell: output::Bell,
+    /// The unreaped child's pid; its group is signalled only under this lock, so the id cannot be reused.
+    child: Mutex<Option<u32>>,
+}
+
+impl Control {
+    fn child(&self) -> std::sync::MutexGuard<'_, Option<u32>> {
+        self.child.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Signals the group on the caller's thread, so an app that exits next still ends it.
+    fn kill(&self) {
+        self.kill.store(true, Ordering::SeqCst);
+        if let Some(pid) = *self.child() {
+            kill_group(pid);
+        }
+        self.bell.ring();
+    }
 }
 
 /// The running job's controls and its event stream.
@@ -115,8 +138,7 @@ impl Handle {
     }
 
     pub fn kill(&self) {
-        self.control.kill.store(true, Ordering::SeqCst);
-        self.control.bell.ring();
+        self.control.kill();
     }
 
     pub(crate) fn cancel(&self) -> Cancel {
@@ -150,70 +172,6 @@ impl Handle {
 
     pub fn withheld(&self) -> bool {
         self.control.withhold.load(Ordering::SeqCst)
-    }
-}
-
-/// One running job per slot, each start numbered, so a late exit of an older job never clears a newer one.
-#[derive(Default)]
-pub struct Slot {
-    run: u64,
-    handle: Option<Handle>,
-}
-
-impl Slot {
-    /// Holds a new job's handle and returns the number its exit must carry.
-    pub fn start(&mut self, handle: Handle) -> u64 {
-        self.run += 1;
-        self.handle = Some(handle);
-        self.run
-    }
-
-    pub fn handle(&self) -> Option<&Handle> {
-        self.handle.as_ref()
-    }
-
-    /// Kills the held job and retires its number, so its exit is never taken as an answer.
-    pub fn kill(&mut self) {
-        if let Some(handle) = self.handle.take() {
-            handle.kill();
-        }
-        self.run += 1;
-    }
-
-    /// Kills the held job but keeps its number, so its exit still arrives as the current job's.
-    pub fn stop(&self) {
-        if let Some(handle) = &self.handle {
-            handle.kill();
-        }
-    }
-
-    /// True when job `run` is the one held, which then ends; false for an exit a later start or a kill retired.
-    pub fn ended(&mut self, run: u64) -> bool {
-        if run != self.run {
-            return false;
-        }
-        self.handle = None;
-        true
-    }
-}
-
-/// Reads, from a test, whether the job behind a probed handle was killed.
-pub(crate) struct Cancel(Arc<Control>);
-
-impl Cancel {
-    pub(crate) fn kill(&self) {
-        self.0.kill.store(true, Ordering::SeqCst);
-        self.0.bell.ring();
-    }
-}
-
-#[cfg(test)]
-pub struct KillProbe(Arc<Control>);
-
-#[cfg(test)]
-impl KillProbe {
-    pub fn killed(&self) -> bool {
-        self.0.kill.load(Ordering::SeqCst)
     }
 }
 
@@ -265,7 +223,17 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     } else {
         Stdio::null()
     });
-    let mut child = match command.spawn() {
+    let mut held = control.child();
+    // Killed before it ran, as by an app that is quitting.
+    if control.kill.load(Ordering::SeqCst) {
+        drop(held);
+        let _ = send.send_blocking(Event::Exited(Outcome::code(-1)));
+        return;
+    }
+    let spawned = command.spawn();
+    *held = spawned.as_ref().ok().map(std::process::Child::id);
+    drop(held);
+    let mut child = match spawned {
         Ok(child) => child,
         Err(error) => {
             let missing = error.kind() == io::ErrorKind::NotFound;
@@ -285,6 +253,7 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
             drop(input);
             kill_group(child.id());
             let _ = child.kill();
+            *control.child() = None;
             let _ = child.wait();
             let _ = send.send_blocking(Event::Exited(Outcome {
                 code: -1,
@@ -341,6 +310,7 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
         output::read_ready(&mut pipes, &mut input, watch, &control.bell, left);
     }
     let [stdout, stderr] = pipes.map(Pipe::into_text);
+    *control.child() = None;
     let status = child.wait().ok();
     let outcome = Outcome {
         code: status.and_then(|s| s.code()).unwrap_or(-1),

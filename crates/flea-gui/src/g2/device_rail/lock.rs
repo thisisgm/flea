@@ -39,6 +39,7 @@ impl Devices {
 
     pub fn lock_exited(&mut self, outcome: &Outcome, now: u64) -> Vec<Effect> {
         self.running[Proc::Lock as usize] = false;
+        self.children.clear(Proc::Lock);
         let backing = std::mem::take(&mut self.lock_backing);
         let label = std::mem::take(&mut self.lock_label);
         if outcome.code != 0 && !backing.is_empty() {
