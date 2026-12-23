@@ -30,11 +30,10 @@ pub(super) fn pixel_budget(map: &Map) -> u64 {
 pub(super) fn evict(map: &mut Map, wanted: &[usize], budget: u64) {
     let mut pixels = map.retained_pixels();
     while pixels > budget {
-        let Some(slot) = map.carried.front() else {
+        let Some(freed) = map.evict_spare() else {
             break;
         };
-        pixels -= slot.pixels();
-        map.evict_carried();
+        pixels -= freed;
     }
     if pixels <= budget {
         return;
@@ -67,7 +66,9 @@ impl Map {
     /// Holds the record cap and the pixel budget now, so no decode waits for a refinement pass to be paid for.
     pub(super) fn trim(&mut self) {
         let cap = self.slot_cap();
-        while self.order.len() + self.carried.len() > cap && self.evict_carried() {}
+        while self.order.len() + self.carried.len() + self.left_len() > cap
+            && self.evict_spare().is_some()
+        {}
         let over = self.order.len().saturating_sub(cap);
         if over > 0 {
             // An asked row keeps its record until the demand owner cancels the backend job.

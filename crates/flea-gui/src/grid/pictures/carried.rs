@@ -1,7 +1,22 @@
-//! Completed pictures remain reusable across query generations in the same folder.
+//! Completed pictures remain reusable across query generations in the same folder, and across a visit to another.
 use super::{Map, Slot};
 use crate::list::pane::Held;
 use std::collections::{hash_map::Entry, HashMap, VecDeque};
+
+/// The folders a pane just left whose visible pictures stay ready: Back and Forward, or down and up again.
+const LEFT_FOLDERS: usize = 2;
+
+/// A left folder's visible pictures, which its next listing takes back when their names, sizes and times still match.
+pub(super) struct Left {
+    path: String,
+    slots: VecDeque<Slot>,
+}
+
+impl Left {
+    pub(super) fn slots(&self) -> &VecDeque<Slot> {
+        &self.slots
+    }
+}
 
 impl Map {
     pub(super) fn follow(&mut self, held: &Held, path: &str) {
@@ -18,12 +33,88 @@ impl Map {
             }
         } else {
             self.names.clear();
+            self.leave_folder();
+            if let Some(at) = self.left.iter().position(|left| left.path == path) {
+                kept = self
+                    .left
+                    .remove(at)
+                    .map(|left| left.slots)
+                    .unwrap_or_default();
+            }
         }
         self.clear();
         self.listing = held.listing;
         self.path = path.to_owned();
         self.restore_records(held, kept);
         self.sweep_faded();
+    }
+
+    // Only what the last frame drew is worth its share of the cap; every other picture goes with the folder.
+    fn leave_folder(&mut self) {
+        let mut slots = VecDeque::new();
+        let drawn = self
+            .drawn
+            .as_ref()
+            .map_or_else(Vec::new, |want| want.rows());
+        for row in drawn {
+            if !matches!(self.slots.get(&row), Some(Slot::Ready { .. })) {
+                continue;
+            }
+            if let Some(mut slot) = self.slots.remove(&row) {
+                if let Slot::Ready { redecoding, .. } = &mut slot {
+                    *redecoding = None;
+                }
+                slots.push_back(slot);
+            }
+        }
+        if slots.is_empty() {
+            return;
+        }
+        let path = self.path.clone();
+        while let Some(at) = self.left.iter().position(|left| left.path == path) {
+            self.retire_left(at);
+        }
+        self.left.push_back(Left { path, slots });
+        while self.left.len() > LEFT_FOLDERS {
+            self.retire_left(0);
+        }
+    }
+
+    fn retire_left(&mut self, at: usize) {
+        for slot in self.left.remove(at).into_iter().flat_map(|left| left.slots) {
+            if let Slot::Ready { picture, .. } = slot {
+                self.retire(&picture);
+            }
+        }
+    }
+
+    pub(super) fn forget_left(&mut self) {
+        while !self.left.is_empty() {
+            self.retire_left(0);
+        }
+    }
+
+    pub(super) fn left_len(&self) -> usize {
+        self.left.iter().map(|left| left.slots.len()).sum()
+    }
+
+    /// Drops left folders' pictures above the active surface's ceiling, as the pane's own offscreen ones go.
+    pub(super) fn retire_oversized_left(&mut self, edge: u32) {
+        for mut left in std::mem::take(&mut self.left) {
+            for slot in std::mem::take(&mut left.slots) {
+                match &slot {
+                    Slot::Ready { picture, .. }
+                        if super::decode::oversized(picture.decoded(), Some(edge)) =>
+                    {
+                        self.retire(picture);
+                    }
+                    _ => left.slots.push_back(slot),
+                }
+            }
+            if !left.slots.is_empty() {
+                self.left.push_back(left);
+            }
+        }
     }
 
     pub(super) fn restore(&mut self, held: &Held) {
@@ -64,6 +155,22 @@ impl Map {
             }
             self.carried.push_back(slot);
         }
+    }
+
+    /// Lets go of the picture the open folder can best spare, the oldest left folder's first, and says the pixels it held.
+    pub(super) fn evict_spare(&mut self) -> Option<u64> {
+        let slot = match self.left.front_mut() {
+            Some(left) => left.slots.pop_front(),
+            None => self.carried.pop_front(),
+        }?;
+        if self.left.front().is_some_and(|left| left.slots.is_empty()) {
+            self.left.pop_front();
+        }
+        let freed = slot.pixels();
+        if let Slot::Ready { picture, .. } = slot {
+            self.retire(&picture);
+        }
+        Some(freed)
     }
 
     pub(super) fn evict_carried(&mut self) -> bool {
@@ -178,6 +285,93 @@ mod tests {
         map.remember(0, picture("b.png"));
         super::super::retain::evict(&mut map, &[0], 64);
         assert!(map.carried.is_empty());
+        assert!(matches!(map.slots.get(&0), Some(Slot::Ready { .. })));
+    }
+
+    fn at(path: &str, listing: usize, name: &str) -> Map {
+        let mut map = Map {
+            listing,
+            path: path.into(),
+            drawn: Some(super::super::surface::Want {
+                span: (0, 0),
+                only: None,
+            }),
+            ..Default::default()
+        };
+        map.remember(0, picture(name));
+        map
+    }
+
+    // Lists `path`, then draws its first row with a picture of its own.
+    fn visit(map: &mut Map, path: &str, name: &str) {
+        let listing = map.listing + 1;
+        map.follow(&held(listing, name), path);
+        map.drawn = Some(super::super::surface::Want {
+            span: (0, 0),
+            only: None,
+        });
+        if map.slots.is_empty() {
+            map.remember(0, picture(name));
+        }
+    }
+
+    #[test]
+    fn a_left_folders_drawn_pictures_come_back_and_only_the_last_two_folders_keep_theirs() {
+        let mut map = at("/a", 1, "a.png");
+        let Some(Slot::Ready { picture, .. }) = map.slots.get(&0) else {
+            panic!("a drawn picture");
+        };
+        let first = Arc::clone(picture);
+        visit(&mut map, "/b", "b.png");
+        assert_eq!((map.left_len(), map.counters.retired), (1, 0));
+        visit(&mut map, "/a", "a.png");
+        assert!(
+            matches!(map.slots.get(&0), Some(Slot::Ready { picture, .. }) if Arc::ptr_eq(picture, &first)),
+            "the same texture, never a second decode"
+        );
+        visit(&mut map, "/c", "c.png");
+        visit(&mut map, "/d", "d.png");
+        assert_eq!(
+            (map.left_len(), map.counters.retired),
+            (2, 1),
+            "/b leaves first"
+        );
+        map.release();
+        assert_eq!((map.left_len(), map.counters.retired), (0, 4));
+    }
+
+    #[test]
+    fn a_left_picture_whose_size_or_time_changed_is_retired_on_return() {
+        for change in [
+            |row: &mut RowFacts| row.size += 1,
+            |row: &mut RowFacts| row.mtime += 1,
+        ] {
+            let mut map = at("/a", 1, "a.png");
+            map.follow(&held(2, "b.png"), "/b");
+            let mut back = held(3, "a.png");
+            change(&mut back.rows[0]);
+            map.follow(&back, "/a");
+            assert!(map.slots.is_empty() && map.carried.is_empty());
+            assert_eq!((map.left_len(), map.counters.retired), (0, 1));
+        }
+    }
+
+    #[test]
+    fn left_pictures_count_in_the_cap_and_the_pixel_budget_and_go_before_the_open_folders() {
+        let mut map = at("/a", 1, "a.png");
+        map.follow(&held(2, "b.png"), "/b");
+        let cap = map.slot_cap();
+        for row in 0..cap {
+            map.remember(row, picture(&format!("{row}.png")));
+            assert!(map.order.len() + map.left_len() <= cap);
+        }
+        assert_eq!((map.order.len(), map.left_len()), (cap, 0));
+        let mut map = at("/a", 1, "a.png");
+        map.follow(&held(2, "b.png"), "/b");
+        map.remember(0, picture("b.png"));
+        assert_eq!(map.retained_pixels(), 128);
+        super::super::retain::evict(&mut map, &[0], 64);
+        assert_eq!((map.left_len(), map.retained_pixels()), (0, 64));
         assert!(matches!(map.slots.get(&0), Some(Slot::Ready { .. })));
     }
 }
