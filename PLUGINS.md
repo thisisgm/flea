@@ -978,7 +978,8 @@ It reads `tailscale status --json` itself, once a minute while the window is act
 section is hidden or Tailscale is not installed, Flea starts no process and arms no timer for it.
 
 The section lists the machines online now, sorted by name, each opening over SFTP, or over SMB when it runs Windows
-or has SSH switched off.
+or has nothing listening on SSH port 22 while sharing over SMB. Machines using a non-standard SSH port can be opened
+with Open via SFTP or by setting `protocol` to `sftp`.
 It leaves out phones, tablets and Apple TVs, Mullvad exit nodes, expired machines and machines that only receive a share from you.
 Addresses use the MagicDNS name, or the Tailscale IPv4 address when MagicDNS is off. Settings > Plugins offers:
 
