@@ -101,11 +101,8 @@ impl Tailnet {
                         assert_eq!(text(req, "op"), "section");
                         let id = num(&doc, "id");
                         self.asked.push(id);
-                        self.asked_opening.push(
-                            req.get("opening")
-                                .and_then(Json::as_str)
-                                .map(str::to_owned),
-                        );
+                        self.asked_opening
+                            .push(req.get("opening").and_then(Json::as_str).map(str::to_owned));
                         if !self.hold {
                             self.reply(id, &self.answer);
                         }
