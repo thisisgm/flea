@@ -36,6 +36,8 @@ pub(crate) struct Tailnet {
     pub answer: String,
     /// The section questions asked so far, as request ids.
     pub asked: Vec<u64>,
+    /// The optional `opening` machine id sent with each section question.
+    pub asked_opening: Vec<Option<String>>,
     /// Leaves section questions unanswered, for a test that answers them itself.
     pub hold: bool,
     pub(super) mounts: Rc<Mounts>,
@@ -73,6 +75,7 @@ impl Tailnet {
             state: Json::Null,
             answer: answer.into(),
             asked: Vec::new(),
+            asked_opening: Vec::new(),
             hold: false,
             mounts,
             incoming,
@@ -94,9 +97,15 @@ impl Tailnet {
                 match text(&doc, "op") {
                     "list" => self.list(),
                     "runtime" if text(&doc, "plugin") == TAILSCALE => {
-                        assert_eq!(text(doc.get("request").unwrap(), "op"), "section");
+                        let req = doc.get("request").unwrap();
+                        assert_eq!(text(req, "op"), "section");
                         let id = num(&doc, "id");
                         self.asked.push(id);
+                        self.asked_opening.push(
+                            req.get("opening")
+                                .and_then(Json::as_str)
+                                .map(str::to_owned),
+                        );
                         if !self.hold {
                             self.reply(id, &self.answer);
                         }

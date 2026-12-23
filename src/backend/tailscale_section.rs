@@ -165,14 +165,32 @@ fn smb_alone(settings: &Settings, machine: &Machine, knock: &Knock<'_>, deadline
     if matches!(settings.protocol.as_str(), "sftp" | "smb") || !machine.online || windows(machine) {
         return false;
     }
-    let ip = if machine.ip.is_empty() {
-        &machine.ip6
+    let ips: Vec<&str> = if machine.dns.is_empty() {
+        let single = if machine.ip.is_empty() {
+            machine.ip6.as_str()
+        } else {
+            machine.ip.as_str()
+        };
+        if single.is_empty() {
+            Vec::new()
+        } else {
+            vec![single]
+        }
     } else {
-        &machine.ip
+        [machine.ip.as_str(), machine.ip6.as_str()]
+            .into_iter()
+            .filter(|ip| !ip.is_empty())
+            .collect()
     };
+    if ips.is_empty() {
+        return false;
+    }
     let left = || KNOCK.min(deadline.saturating_duration_since(Instant::now()));
     // A zero timeout is an error to connect_timeout, so a spent deadline finds nothing listening.
-    !knock(ip, SSH, left()) && knock(ip, SMB, left())
+    if ips.iter().any(|ip| knock(ip, SSH, left())) {
+        return false;
+    }
+    ips.iter().any(|ip| knock(ip, SMB, left()))
 }
 
 fn row(settings: &Settings, machine: &Machine) -> Json {
