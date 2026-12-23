@@ -25,14 +25,15 @@ pub(crate) fn icd_library(body: &str) -> Option<String> {
     crate::jsondoc::parse(library).ok()?.as_str().filter(|path| !path.contains('\0')).map(str::to_owned)
 }
 
-// Mesa's hasvk drives Gen7 and Gen8 Intel (Ivy Bridge to Broadwell, Bay Trail), whose ids all sit below this one.
+// Mesa's hasvk drives Gen7 and Gen8 Intel (Ivy Bridge to Broadwell, Bay Trail), whose ids sit in this range.
+const HASVK_ID_FLOOR: u32 = 0x0150;
 const HASVK_ID_CEILING: u32 = 0x1800;
 // Cherryview and Braswell are Gen8 on hasvk but carry ids above the ceiling.
 const CHERRYVIEW_IDS: [u32; 4] = [0x22b0, 0x22b1, 0x22b2, 0x22b3];
 // Broxton's first id is Gen9, which ANV drives, although it sits below the ceiling.
 const BROXTON_BELOW_CEILING: u32 = 0x0a84;
 
-// Sample input: (0x8086, 0x0412) Haswell GT2 and (0x8086, 0x22b0) Cherryview true, (0x8086, 0xa788) false.
+// Sample input: (0x8086, 0x0412) Haswell GT2 and (0x8086, 0x22b0) Cherryview true, (0x8086, 0x0126) Sandy Bridge and (0x8086, 0xa788) false.
 pub(crate) fn is_hasvk_intel(id: (u32, u32)) -> bool {
     if id.0 != PCI_VENDOR_INTEL {
         return false;
@@ -40,7 +41,7 @@ pub(crate) fn is_hasvk_intel(id: (u32, u32)) -> bool {
     if CHERRYVIEW_IDS.contains(&id.1) {
         return true;
     }
-    id.1 < HASVK_ID_CEILING && id.1 != BROXTON_BELOW_CEILING
+    id.1 >= HASVK_ID_FLOOR && id.1 < HASVK_ID_CEILING && id.1 != BROXTON_BELOW_CEILING
 }
 
 // Sample input: "card1" is a card, "card1-DP-1" is one of its connectors, "renderD128" is a render node.
@@ -98,9 +99,15 @@ mod tests {
         }
     }
 
-    // Issue #160: hasvk is Mesa's driver for Gen7 and Gen8 Intel; Gen9 and later are ANV's.
+    // Issue #160: hasvk is Mesa's driver for Gen7 and Gen8 Intel; older Gen5/Gen6 and newer Gen9+ stay outside it.
     #[test]
-    fn hasvk_covers_gen7_and_gen8_intel_and_nothing_newer() {
+    fn hasvk_covers_gen7_and_gen8_intel_and_nothing_older_or_newer() {
+        for older in [
+            0x0042, 0x0046, // Ironlake, Gen5
+            0x0102, 0x0106, 0x010a, 0x0112, 0x0116, 0x0122, 0x0126, // Sandy Bridge, Gen6
+        ] {
+            assert!(!is_hasvk_intel((PCI_VENDOR_INTEL, older)), "pre-Gen7 {older:#06x}");
+        }
         assert!(is_hasvk_intel((PCI_VENDOR_INTEL, 0x0412)), "Haswell GT2");
         assert!(is_hasvk_intel((PCI_VENDOR_INTEL, 0x0166)), "Ivy Bridge GT2");
         assert!(is_hasvk_intel((PCI_VENDOR_INTEL, 0x0f31)), "Bay Trail");

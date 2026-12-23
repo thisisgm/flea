@@ -2,8 +2,8 @@
 use log::{Level, LevelFilter, Log, Metadata, Record, SetLoggerError};
 use std::cell::RefCell;
 
-const RENDERER: &str = "gpui_wgpu::wgpu_renderer";
-const CONTEXT: &str = "gpui_wgpu::wgpu_context";
+const RENDERER: &str = "gpui_renderer_wgpu::wgpu_renderer";
+const CONTEXT: &str = "gpui_renderer_wgpu::wgpu_context";
 static LOGGER: BackendLog = BackendLog;
 
 thread_local! {
@@ -39,10 +39,9 @@ impl Log for BackendLog {
         }
         let message = record.args().to_string();
         if record.target() == RENDERER {
-            // Sample input: "No usable Backends(VULKAN) adapter for this window: Failed to create surface: ...".
-            if let Some(reason) =
-                message.strip_prefix("No usable Backends(VULKAN) adapter for this window: ")
-            {
+            // Sample input: "No usable Backends(VULKAN) adapter for this window: Failed to create surface: ..."
+            // or "No usable hardware Backends(VULKAN) adapter for this window: ...".
+            if let Some(reason) = vulkan_rejection(&message) {
                 VULKAN_REJECTION.with(|held| *held.borrow_mut() = Some(one_line(reason)));
             }
             return;
@@ -66,9 +65,24 @@ impl Log for BackendLog {
     fn flush(&self) {}
 }
 
-// Sample input: "Selected GPU adapter: \"AMD Radeon RX 7900 XTX\" (Vulkan)".
+fn vulkan_rejection(message: &str) -> Option<&str> {
+    message
+        .strip_prefix("No usable Backends(VULKAN) adapter for this window: ")
+        .or_else(|| {
+            message.strip_prefix("No usable hardware Backends(VULKAN) adapter for this window: ")
+        })
+}
+
+// Sample input:
+// - "Selected GPU adapter: \"AMD Radeon RX 7900 XTX\" (Vulkan)"
+// - "Selected prewarmed GPU (configured=true): Mesa Intel(R) UHD Graphics 630 (Vulkan)"
 fn selected(message: &str) -> Option<(String, &str)> {
-    let selected = message.strip_prefix("Selected GPU adapter: ")?;
+    let selected = message.strip_prefix("Selected GPU adapter: ").or_else(|| {
+        message
+            .strip_prefix("Selected prewarmed GPU (")
+            .and_then(|rest| rest.split_once("): "))
+            .map(|(_, rest)| rest)
+    })?;
     let (adapter, backend) = selected.rsplit_once(" (")?;
     Some((one_line(adapter), backend.strip_suffix(')')?))
 }

@@ -6,14 +6,19 @@ use super::{
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
+use std::io;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 // A request that lands mid-pass waits this long, then asks again, as the QML tagger's rerun timer does.
 const RERUN_GAP: Duration = Duration::from_millis(100);
+// Bound each hyprctl call so a wedged compositor never stalls pass_gate or leaks a child.
+const HYPRCTL_TIMEOUT: Duration = Duration::from_secs(2);
+const HYPRCTL_MAX_BYTES: usize = 2 * 1024 * 1024;
 // One warning per process, so a missing hyprctl or socket is never retried into a log storm.
 static WARNED: AtomicBool = AtomicBool::new(false);
 
@@ -105,6 +110,7 @@ pub(crate) struct Tagger {
     pid: u32,
     hyprctl: OsString,
     sources: Sources,
+    timeout: Duration,
     state: Arc<Mutex<State>>,
     pass_gate: Arc<Mutex<()>>,
 }
@@ -115,9 +121,16 @@ impl Tagger {
             pid,
             hyprctl,
             sources,
+            timeout: HYPRCTL_TIMEOUT,
             state: Arc::default(),
             pass_gate: Arc::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
@@ -282,13 +295,24 @@ impl Tagger {
         }
     }
 
+    fn run_hyprctl(&self, args: &[&str]) -> io::Result<Output> {
+        let child = Command::new(&self.hyprctl)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .process_group(0)
+            .spawn()?;
+        flea::child_output::capture_output(
+            child,
+            Instant::now() + self.timeout,
+            [HYPRCTL_MAX_BYTES, 0],
+        )
+    }
+
     /// Runs hyprctl for its stdout; a failure logs once and reads as no answer.
     fn query(&self, args: &[&str]) -> Option<String> {
-        match Command::new(&self.hyprctl)
-            .args(args)
-            .stderr(Stdio::null())
-            .output()
-        {
+        match self.run_hyprctl(args) {
             Ok(Output { status, stdout, .. }) if status.success() => {
                 Some(String::from_utf8_lossy(&stdout).into_owned())
             }
@@ -328,11 +352,7 @@ impl Tagger {
 
     // The reply decides, never the exit status: hyprctl exits 0 when a dispatcher refuses.
     fn dispatched(&self, args: &[&str]) -> Result<(), String> {
-        let output = Command::new(&self.hyprctl)
-            .args(args)
-            .stderr(Stdio::null())
-            .output()
-            .map_err(|error| error.to_string())?;
+        let output = self.run_hyprctl(args).map_err(|error| error.to_string())?;
         let reply = String::from_utf8_lossy(&output.stdout);
         if dispatch_ran(&reply) {
             Ok(())

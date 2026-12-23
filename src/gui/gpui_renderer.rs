@@ -15,7 +15,12 @@ pub(super) fn configure(cmd: &mut Command) {
             std::env::var_os(name)
         }
     };
-    let (filter, idle) = crate::icdexclude::exclude_absent_vendors(cmd, var);
+    let (filter, idle, hasvk_disabled) = crate::icdexclude::exclude_absent_vendors(cmd, var);
+    if hasvk_disabled {
+        eprintln!(
+            "flea: Intel Gen7/Gen8 (hasvk) GPU detected; disabling hasvk Vulkan driver so GPUI prefers OpenGL (set FLEA_GPUI_BACKEND=vulkan to override)"
+        );
+    }
     // GPUI reads compositor dmabuf/DRI3 feedback and tests adapters against its real surface.
     // A Qt connector pin would hide adapters from that selection and its GL fallback.
     if std::env::var_os("FLEA_GPU_REPORT").as_deref() == Some(OsStr::new("1")) {

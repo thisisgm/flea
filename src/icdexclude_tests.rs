@@ -78,16 +78,68 @@ fn a_modern_intel_gpu_excludes_hasvk_and_keeps_anv() {
     assert_eq!(absent_vendor_manifests(&pci, &drm, &[icd]), vec!["intel_hasvk_icd.x86_64.json"]);
 }
 
-// A Haswell GPU is hasvk-class, so its box keeps the hasvk driver for the probe and the pin to decide on.
+// Issue #160: a Gen7/Gen8 hasvk-only box disables hasvk so GPUI prefers hardware OpenGL while keeping Lavapipe available.
 #[test]
-fn a_hasvk_class_gpu_keeps_hasvk() {
-    let t = TestDir::new("icdexclude-hasvk-old");
-    let (pci, drm, icd) = (t.dir("pci"), t.dir("drm"), t.dir("icd"));
-    pci_device(&pci, "0000:00:02.0", 0x030000, 0x8086, 0x0412);
-    drm_card(&drm, "card0", "pci", Some(0x8086), Some(0x0412));
-    std::fs::write(icd.join("intel_icd.x86_64.json"), INTEL).unwrap();
-    std::fs::write(icd.join("intel_hasvk_icd.x86_64.json"), HASVK).unwrap();
-    assert!(absent_vendor_manifests(&pci, &drm, &[icd]).is_empty(), "a Haswell box");
+fn a_hasvk_only_box_disables_hasvk_and_keeps_lavapipe() {
+    for (label, id) in [
+        ("ivy-bridge", 0x0166),
+        ("haswell", 0x0412),
+        ("bay-trail", 0x0f31),
+        ("broadwell", 0x1616),
+        ("cherryview", 0x22b0),
+    ] {
+        let t = TestDir::new(&format!("icdexclude-hasvk-{label}"));
+        let (pci, drm) = (t.dir("pci"), t.dir("drm"));
+        let root = t.dir("data");
+        let icd = t.dir("data/vulkan/icd.d");
+        pci_device(&pci, "0000:00:02.0", 0x030000, 0x8086, id);
+        drm_card(&drm, "card0", "pci", Some(0x8086), Some(id));
+        std::fs::write(icd.join("intel_icd.x86_64.json"), INTEL).unwrap();
+        std::fs::write(icd.join("intel_hasvk_icd.x86_64.json"), HASVK).unwrap();
+        std::fs::write(icd.join("lvp_icd.x86_64.json"), LAVAPIPE).unwrap();
+
+        let (filter, idle, hasvk_disabled) =
+            decide_exclusion_detail(|_| None, &pci, &drm, std::slice::from_ref(&root));
+        assert_eq!(filter.as_deref(), Some("intel_hasvk_icd.x86_64.json"), "{label}");
+        assert!(!idle, "{label}");
+        assert!(hasvk_disabled, "{label}");
+
+        // Explicit FLEA_GPUI_BACKEND=vulkan keeps hasvk enabled.
+        let (override_filter, _, override_disabled) = decide_exclusion_detail(
+            |name| (name == "FLEA_GPUI_BACKEND").then(|| OsString::from("vulkan")),
+            &pci,
+            &drm,
+            &[root],
+        );
+        assert_eq!(override_filter, None, "{label} vulkan override");
+        assert!(!override_disabled, "{label} vulkan override");
+    }
+}
+
+// Ironlake (Gen5) and Sandy Bridge (Gen6) are older than hasvk: exclude hasvk as absent, keep Lavapipe, and do not trigger the hasvk-only notice.
+#[test]
+fn pre_gen7_intel_keeps_lavapipe_and_does_not_trigger_hasvk_only() {
+    for (label, id) in [
+        ("ironlake-0042", 0x0042),
+        ("ironlake-0046", 0x0046),
+        ("sandy-bridge-0102", 0x0102),
+        ("sandy-bridge-0126", 0x0126),
+    ] {
+        let t = TestDir::new(&format!("icdexclude-pregen7-{label}"));
+        let (pci, drm) = (t.dir("pci"), t.dir("drm"));
+        let root = t.dir("data");
+        let icd = t.dir("data/vulkan/icd.d");
+        pci_device(&pci, "0000:00:02.0", 0x030000, 0x8086, id);
+        drm_card(&drm, "card0", "pci", Some(0x8086), Some(id));
+        std::fs::write(icd.join("intel_icd.x86_64.json"), INTEL).unwrap();
+        std::fs::write(icd.join("intel_hasvk_icd.x86_64.json"), HASVK).unwrap();
+        std::fs::write(icd.join("lvp_icd.x86_64.json"), LAVAPIPE).unwrap();
+
+        let (filter, idle, hasvk_disabled) = decide_exclusion_detail(|_| None, &pci, &drm, &[root]);
+        assert_eq!(filter.as_deref(), Some("intel_hasvk_icd.x86_64.json"), "{label}");
+        assert!(!idle, "{label}");
+        assert!(!hasvk_disabled, "{label} must not trigger hasvk-only rule");
+    }
 }
 
 // One hasvk-class GPU beside a modern one still keeps hasvk.

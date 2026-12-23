@@ -1,5 +1,6 @@
 use super::*;
 use crate::backend::testdir::TestDir;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 const NVIDIA: (u32, u32, u32) = (0x10de, 0x27e0, 2);
@@ -295,4 +296,63 @@ fn l_nvidia_inherited_flea_pin_is_reconsidered() {
     manifests(&root);
     root.file("inherit", "inherited Flea pin fixture");
     assert!(configured_pin(&root, false).is_empty());
+}
+
+#[test]
+fn hasvk_only_box_disables_hasvk_without_forcing_backend_or_hiding_lavapipe() {
+    let root = TestDir::new("gpui-hasvk-fallback");
+    let pci = root.dir("pci");
+    let drm = root.dir("drm");
+    let icd = manifests(&root);
+    std::fs::write(
+        icd.join("intel_hasvk.json"),
+        r#"{"ICD":{"library_path":"libvulkan_intel_hasvk.so"}}"#,
+    )
+    .unwrap();
+    let haswell = (0x8086, 0x0412, 1);
+    card(&drm, "card0", haswell, true);
+    let data = [root.path().join("data")];
+
+    let (filter, idle, hasvk_disabled) =
+        crate::icdexclude::decide_exclusion_detail(|_| None, &pci, &drm, &data);
+    let filter = filter.expect("hasvk and absent-vendor manifests excluded");
+    assert!(
+        filter.split(',').any(|entry| entry == "intel_hasvk.json"),
+        "{filter}"
+    );
+    assert!(
+        !filter.split(',').any(|entry| entry == "lvp.json"),
+        "Lavapipe must remain available: {filter}"
+    );
+    assert!(!idle);
+    assert!(hasvk_disabled);
+
+    // Explicit FLEA_GPUI_BACKEND=vulkan keeps hasvk enabled.
+    let (override_filter, _, override_disabled) = crate::icdexclude::decide_exclusion_detail(
+        |name| (name == "FLEA_GPUI_BACKEND").then(|| OsString::from("vulkan")),
+        &pci,
+        &drm,
+        &data,
+    );
+    let override_filter = override_filter.unwrap_or_default();
+    assert!(
+        !override_filter
+            .split(',')
+            .any(|entry| entry == "intel_hasvk.json"),
+        "vulkan override must keep hasvk: {override_filter}"
+    );
+    assert!(!override_disabled);
+
+    // Adding a modern GPU keeps hasvk enabled.
+    card(&drm, "card1", INTEL, false);
+    let (mixed_filter, _, mixed_disabled) =
+        crate::icdexclude::decide_exclusion_detail(|_| None, &pci, &drm, &data);
+    let mixed_filter = mixed_filter.unwrap_or_default();
+    assert!(
+        !mixed_filter
+            .split(',')
+            .any(|entry| entry == "intel_hasvk.json"),
+        "mixed box must keep hasvk: {mixed_filter}"
+    );
+    assert!(!mixed_disabled);
 }

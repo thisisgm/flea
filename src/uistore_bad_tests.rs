@@ -315,3 +315,21 @@ fn a_repeated_name_is_the_later_value_in_the_later_place() {
     );
     assert_eq!(len, Ok(Some(50_000)));
 }
+
+#[test]
+fn unsupported_hard_link_falls_back_to_rename_and_keeps_bytes() {
+    let d = TestDir::new("uistore-unsupported-link");
+    let source = d.join("ui.json");
+    let link = d.join("ui.json.broken.tmp");
+    let backup = d.join("ui.json.broken");
+    fs::write(&source, b"corrupt-state-bytes").expect("write source");
+    keep_backup_with(&source, &link, &backup, |_, _| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "hard links unsupported",
+        ))
+    })
+    .expect("unsupported hard link falls back to rename");
+    assert!(!source.exists());
+    assert_eq!(fs::read(&backup).expect("backup"), b"corrupt-state-bytes");
+}

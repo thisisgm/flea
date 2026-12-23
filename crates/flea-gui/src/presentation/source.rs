@@ -82,6 +82,8 @@ pub(super) type Stamp = Option<FileStamp>;
 pub(super) struct FontconfigStamps {
     files: Vec<(PathBuf, FileStamp)>,
     dropin_dirs: Vec<Stamp>,
+    system_files: Vec<(PathBuf, FileStamp)>,
+    system_dropin_dirs: Vec<Stamp>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -155,9 +157,12 @@ impl Sources {
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/state"));
         let mut sources = Self::from_dirs(home, config, state);
+        sources.fontconfig.set_system_defaults();
         sources.fontconfig.override_file = std::env::var_os("FONTCONFIG_FILE")
             .filter(|value| !value.is_empty())
             .map(PathBuf::from);
+        sources.fontconfig.override_path_set =
+            std::env::var_os("FONTCONFIG_PATH").is_some_and(|value| !value.is_empty());
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         sources.kde_first = desktop_theme::is_kde(&desktop);
         sources
@@ -250,7 +255,8 @@ impl Sources {
             required[OPAQUE].is_some(),
             required[GLASSY].is_some(),
         );
-        let overridden = self.fontconfig.override_file.is_some();
+        let overridden =
+            self.fontconfig.override_file.is_some() || self.fontconfig.override_path_set;
         let scan = &input.fontconfig;
         self.report_fontconfig_overflow(scan.overflow);
         // Probe directly when an override or a capped scan can leave inputs untracked.

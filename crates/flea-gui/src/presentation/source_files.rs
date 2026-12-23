@@ -1,6 +1,7 @@
 use super::{
     FileStamp, FontconfigScan, FontconfigStamps, Inputs, OptionalInputs, OptionalOutcome,
-    RequiredFailure, RequiredInputs, Sources, Stamps, INPUT_CAP, OMARCHY_COLOURS, REQUIRED_COUNT,
+    RequiredFailure, RequiredInputs, Sources, Stamp, Stamps, INPUT_CAP, OMARCHY_COLOURS,
+    REQUIRED_COUNT,
 };
 use crate::presentation::wake::DirWatch;
 use std::{
@@ -17,7 +18,10 @@ pub(super) const FONTCONFIG_DROPIN_CAP: usize = 256;
 pub(super) struct FontconfigPaths {
     files: Vec<PathBuf>,
     dropins: Vec<PathBuf>,
+    system_files: Vec<PathBuf>,
+    system_dropins: Vec<PathBuf>,
     pub override_file: Option<PathBuf>,
+    pub override_path_set: bool,
 }
 
 impl FontconfigPaths {
@@ -28,8 +32,25 @@ impl FontconfigPaths {
                 home.join(".fonts.conf"),
             ],
             dropins: vec![config.join("fontconfig/conf.d"), home.join(".fonts.conf.d")],
+            system_files: Vec::new(),
+            system_dropins: Vec::new(),
             override_file: None,
+            override_path_set: false,
         }
+    }
+
+    pub fn set_system_defaults(&mut self) {
+        self.system_files = vec![
+            PathBuf::from("/etc/fonts/fonts.conf"),
+            PathBuf::from("/etc/fonts/local.conf"),
+        ];
+        self.system_dropins = vec![PathBuf::from("/etc/fonts/conf.d")];
+    }
+
+    #[cfg(test)]
+    pub fn set_system_paths(&mut self, files: Vec<PathBuf>, dropins: Vec<PathBuf>) {
+        self.system_files = files;
+        self.system_dropins = dropins;
     }
 
     fn files(&self) -> impl Iterator<Item = &PathBuf> {
@@ -39,53 +60,79 @@ impl FontconfigPaths {
     }
 
     fn scan(&self) -> FontconfigScan {
-        let dropin_dirs = self
-            .dropins
-            .iter()
-            .map(|dir| fs::metadata(dir).ok().map(|meta| stamp(&meta)))
-            .collect();
-        let mut scanned = 0;
-        let dropins = self
-            .dropins
-            .iter()
-            .filter_map(|dir| fs::read_dir(dir).ok())
-            .flatten()
-            .take(FONTCONFIG_DROPIN_CAP)
-            .inspect(|_| scanned += 1)
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.extension() == Some(OsStr::new("conf")));
-        let mut files: Vec<_> = self
-            .files()
-            .filter_map(|path| {
-                let meta = fs::metadata(path).ok()?;
-                meta.is_file().then(|| (path.clone(), stamp(&meta)))
-            })
-            .collect();
-        let mut links = Vec::new();
-        for path in dropins {
-            let Ok(mut meta) = fs::symlink_metadata(&path) else {
+        let user = scan_group(self.files(), &self.dropins, true);
+        let system = scan_group(self.system_files.iter(), &self.system_dropins, false);
+        FontconfigScan {
+            stamps: FontconfigStamps {
+                files: user.files,
+                dropin_dirs: user.dropin_dirs,
+                system_files: system.files,
+                system_dropin_dirs: system.dropin_dirs,
+            },
+            links: user.links,
+            overflow: user.overflow || system.overflow,
+        }
+    }
+}
+
+struct GroupScan {
+    files: Vec<(PathBuf, FileStamp)>,
+    dropin_dirs: Vec<Stamp>,
+    links: Vec<PathBuf>,
+    overflow: bool,
+}
+
+fn scan_group<'a>(
+    base_files: impl Iterator<Item = &'a PathBuf>,
+    dropin_paths: &[PathBuf],
+    track_links: bool,
+) -> GroupScan {
+    let dropin_dirs = dropin_paths
+        .iter()
+        .map(|dir| fs::metadata(dir).ok().map(|meta| stamp(&meta)))
+        .collect();
+    let mut scanned = 0;
+    let dropins = dropin_paths
+        .iter()
+        .filter_map(|dir| fs::read_dir(dir).ok())
+        .flatten()
+        .take(FONTCONFIG_DROPIN_CAP)
+        .inspect(|_| scanned += 1)
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension() == Some(OsStr::new("conf")));
+    let mut files: Vec<_> = base_files
+        .filter_map(|path| {
+            let meta = fs::metadata(path).ok()?;
+            meta.is_file().then(|| (path.clone(), stamp(&meta)))
+        })
+        .collect();
+    let mut links = Vec::new();
+    for path in dropins {
+        let Ok(mut meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            if track_links {
+                links.push(path.clone());
+            }
+            let Ok(target) = fs::metadata(&path) else {
                 continue;
             };
-            if meta.file_type().is_symlink() {
-                links.push(path.clone());
-                let Ok(target) = fs::metadata(&path) else {
-                    continue;
-                };
-                meta = target;
-            }
-            if meta.is_file() {
-                files.push((path, stamp(&meta)));
-            }
+            meta = target;
         }
-        files.sort_unstable();
-        links.sort_unstable();
-        // At the cap, another read would be needed to distinguish exhaustion from truncation.
-        FontconfigScan {
-            stamps: FontconfigStamps { files, dropin_dirs },
-            links,
-            overflow: scanned == FONTCONFIG_DROPIN_CAP,
+        if meta.is_file() {
+            files.push((path, stamp(&meta)));
         }
+    }
+    files.sort_unstable();
+    links.sort_unstable();
+    // At the cap, another read would be needed to distinguish exhaustion from truncation.
+    GroupScan {
+        files,
+        dropin_dirs,
+        links,
+        overflow: scanned == FONTCONFIG_DROPIN_CAP,
     }
 }
 

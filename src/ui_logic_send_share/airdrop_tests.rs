@@ -266,3 +266,44 @@ fn the_send_request_and_its_answer_round_trip_and_each_answer_has_its_sentence()
     );
     assert_eq!(radio_failed(&i18n, ""), "AirDrop could not turn on.");
 }
+
+#[test]
+fn resolve_finds_sibling_and_legacy_standalone_share_fallback() {
+    use crate::backend::testdir::TestDir;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let dir = TestDir::new("airdrop-resolve");
+    dir.dir("share/flea/versions/0.6.0/bin");
+    dir.dir("share/flea/versions/0.6.0/share/flea");
+    let exe = dir.executable("share/flea/versions/0.6.0/bin/flea", b"#!/bin/sh\n", 0o755);
+    let legacy = dir.executable(
+        "share/flea/versions/0.6.0/share/flea/flea-airdrop",
+        b"#!/bin/sh\n",
+        0o755,
+    );
+    let path_bin = dir.dir("path-bin");
+    let from_path = dir.executable("path-bin/flea-airdrop", b"#!/bin/sh\n", 0o755);
+    let launcher_dir = dir.dir("local-bin");
+    let launcher = launcher_dir.join("flea");
+    symlink(&exe, &launcher).unwrap();
+
+    // Missing bin/flea-airdrop falls back to share/flea/flea-airdrop (0.5.2 updater layout), even via symlink.
+    assert_eq!(resolve(Some(&exe), Some(path_bin.as_os_str())), Some(legacy.clone()));
+    assert_eq!(
+        resolve(Some(&launcher), Some(path_bin.as_os_str())),
+        Some(legacy.canonicalize().unwrap())
+    );
+
+    // A non-executable file in share/flea/ is skipped in favor of PATH.
+    std::fs::set_permissions(&legacy, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(resolve(Some(&exe), Some(path_bin.as_os_str())), Some(from_path));
+
+    // Normal bin/flea-airdrop wins over both share/flea/ and PATH.
+    std::fs::set_permissions(&legacy, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let sibling = dir.executable(
+        "share/flea/versions/0.6.0/bin/flea-airdrop",
+        b"#!/bin/sh\n",
+        0o755,
+    );
+    assert_eq!(resolve(Some(&exe), Some(path_bin.as_os_str())), Some(sibling));
+}

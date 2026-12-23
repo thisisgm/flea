@@ -1,9 +1,10 @@
 //! Hyprland's event socket, which runs one pass at start and one per config reload or own window opening.
 use super::retags;
 use super::run::{warn_once, Sources, Tagger};
+use crate::compositor::valid_signature;
+use flea::ipc::connect::with_timeout;
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -13,6 +14,7 @@ static TAGGER: OnceLock<Tagger> = OnceLock::new();
 
 // Hyprland names its event socket this way inside its instance directory.
 const SOCKET_NAME: &str = ".socket2.sock";
+const CONNECT_TIMEOUT: Duration = Duration::from_millis(250);
 
 /// Hyprland's event socket, placed under XDG_RUNTIME_DIR, or under /tmp when that is unset.
 pub(crate) fn socket2_path(runtime: Option<&OsStr>, signature: &OsStr) -> PathBuf {
@@ -22,12 +24,37 @@ pub(crate) fn socket2_path(runtime: Option<&OsStr>, signature: &OsStr) -> PathBu
     base.join("hypr").join(signature).join(SOCKET_NAME)
 }
 
-/// Starts the tagger when this process runs under Hyprland; a headless run has no compositor to ask.
+/// Validated event socket path; rejects empty or path-traversal signatures.
+pub(crate) fn event_socket(runtime: Option<&OsStr>, signature: Option<&OsStr>) -> Option<PathBuf> {
+    let signature = signature.filter(|value| valid_signature(value))?;
+    Some(socket2_path(runtime, signature))
+}
+
+/// True only when an Omarchy state directory exists; vanilla Hyprland sessions keep their own rules.
+pub(crate) fn omarchy_present_for(home: Option<&OsStr>, state: Option<&OsStr>) -> bool {
+    let home_dir = home
+        .filter(|value| !value.is_empty())
+        .map(|value| PathBuf::from(value).join(".local/state/omarchy"));
+    let state_dir = state
+        .filter(|value| !value.is_empty())
+        .map(|value| PathBuf::from(value).join("omarchy"));
+    home_dir.is_some_and(|dir| dir.is_dir()) || state_dir.is_some_and(|dir| dir.is_dir())
+}
+
+/// Starts the tagger when this process runs under Omarchy on Hyprland; headless or non-Omarchy sessions skip it.
 pub fn start(inputs: crate::window::glass::Inputs) {
-    let Some(signature) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") else {
+    if !omarchy_present_for(
+        std::env::var_os("HOME").as_deref(),
+        std::env::var_os("XDG_STATE_HOME").as_deref(),
+    ) {
+        return;
+    }
+    let Some(socket) = event_socket(
+        std::env::var_os("XDG_RUNTIME_DIR").as_deref(),
+        std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").as_deref(),
+    ) else {
         return;
     };
-    let socket = socket2_path(std::env::var_os("XDG_RUNTIME_DIR").as_deref(), &signature);
     let tagger = TAGGER
         .get_or_init(|| {
             Tagger::new(
@@ -75,7 +102,7 @@ pub fn stop_within(timeout: Duration) -> bool {
 
 // The first pass covers a window already open; after that each config reload or own window opening asks again.
 fn listen(tagger: &Tagger, socket: &Path) {
-    let stream = match UnixStream::connect(socket) {
+    let stream = match with_timeout(socket, CONNECT_TIMEOUT) {
         Ok(stream) => stream,
         Err(error) => {
             warn_once(&format!(
