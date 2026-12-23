@@ -72,6 +72,8 @@ struct Projection {
     rtl: bool,
     label: Option<String>,
     indices: filename::Indices,
+    /// The byte in the shaped label where a link's target starts.
+    target: Option<usize>,
 }
 
 fn fit_letters<S>(
@@ -108,6 +110,9 @@ fn fit_letters<S>(
         rtl: projection.rtl,
         label: None,
         indices: filename::Indices::default(),
+        target: arrow
+            .and_then(|at| super::link_line::target_at(&name, at, &drawn))
+            .map(|at| projection.display(&drawn).1.span((at, at)).0),
     };
     if run.is_some() {
         let (label, indices) = projection.display(&drawn);
@@ -261,6 +266,7 @@ fn prepare_with(
         rtl,
         label: shaped_label,
         indices,
+        target,
     } = projection;
     let letters: Vec<_> = letters
         .into_iter()
@@ -275,6 +281,7 @@ fn prepare_with(
         date_text,
         created_text,
         location,
+        link: target.map(|at| super::link_line::split(&name, at)),
         name: GlyphRun::new(name),
         size,
         date,

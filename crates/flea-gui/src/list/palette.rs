@@ -73,6 +73,12 @@ impl Palette {
         }
         let lifted = crate::window::glass::producers::chrome_theme(window, cx);
         self.hidden_name = crate::window::glass::producers::hidden_name(window, cx);
+        self.controls.bright = crate::window::glass::producers::cursor_name(
+            self.controls.bright,
+            self.foreground,
+            window,
+            cx,
+        );
         self.foreground = lifted.foreground;
         self.muted = lifted.muted;
         self.metadata = lifted.metadata;
