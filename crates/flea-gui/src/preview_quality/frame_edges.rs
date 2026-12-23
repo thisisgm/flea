@@ -58,8 +58,25 @@ pub(super) fn preserve(pixels: &mut RgbaImage, seed: &RenderImage) {
         let Some(strip) = RgbaImage::from_raw(width, h, strip_bytes) else {
             return;
         };
-        let strip = resize(&strip, edge, pixels.height(), FilterType::CatmullRom);
+        let mut strip = resize(&strip, edge, pixels.height(), FilterType::CatmullRom);
+        sharpen(&mut strip, f64::from(edge) / f64::from(width));
         image::imageops::replace(pixels, &strip, i64::from(to), 0);
+    }
+}
+
+// Enlarging spreads each perforation edge over as many pixels as the scale. Steepening the ramp around its
+// midpoint by that same scale brings the edge back to about one pixel, still antialiased.
+fn sharpen(strip: &mut RgbaImage, scale: f64) {
+    const MIDPOINT: f64 = 127.5;
+    if scale <= 1. {
+        return;
+    }
+    for pixel in strip.pixels_mut() {
+        for value in &mut pixel.0[..3] {
+            *value = ((f64::from(*value) - MIDPOINT) * scale + MIDPOINT)
+                .round()
+                .clamp(0., 255.) as u8;
+        }
     }
 }
 
@@ -67,6 +84,90 @@ pub(super) fn preserve(pixels: &mut RgbaImage, seed: &RenderImage) {
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    /// The most partly lit pixels one perforation edge spans on the lines through the perforations' centres.
+    fn widest_edge(pixels: &RgbaImage, edge: u32) -> u32 {
+        let run = |values: &mut dyn Iterator<Item = u8>| {
+            let (mut run, mut widest) = (0, 0);
+            for value in values {
+                run = if (16..240).contains(&value) {
+                    run + 1
+                } else {
+                    0
+                };
+                widest = widest.max(run);
+            }
+            widest
+        };
+        let scale = pixels.height() / 144;
+        let across = (8 * scale..pixels.height())
+            .step_by(16 * scale as usize)
+            .map(|y| run(&mut (0..edge).map(|x| pixels.get_pixel(x, y).0[0])))
+            .max()
+            .unwrap();
+        let down = run(&mut (0..pixels.height()).map(|y| pixels.get_pixel(edge / 2, y).0[0]));
+        across.max(down)
+    }
+
+    #[test]
+    fn preview_quality_movie_perforations_keep_crisp_edges_at_every_size() {
+        const STRIP: u32 = 12;
+        // Real thumbnails antialias each perforation, so its corners hold middle greys.
+        let grey = |x: u32, y: u32| match (x, y % 16) {
+            (3..9, 5..11) => 255,
+            (2..10, 4..12) => 128,
+            _ => 0,
+        };
+        let seed = RgbaImage::from_fn(256, 144, |x, y| {
+            let x = x.min(255 - x);
+            if x < STRIP {
+                let value = grey(x, y);
+                image::Rgba([value, value, value, 255])
+            } else {
+                image::Rgba([10, 20, 30, 255])
+            }
+        });
+        let seed = RenderImage::new(vec![image::Frame::new(seed)]);
+        for scale in [2, 3, 5] {
+            let picture = image::Rgba([80, 90, 100, 255]);
+            let mut full = RgbaImage::from_pixel(256 * scale, 144 * scale, picture);
+            preserve(&mut full, &seed);
+            let strip = STRIP * scale;
+            let widest = widest_edge(&full, strip);
+            // One antialiased seed pixel covers `scale` pixels, with at most one more on each side.
+            assert!(
+                widest <= scale + 2,
+                "{scale}x: an edge spans {widest} pixels"
+            );
+            let centre = (6 * scale, 8 * scale);
+            assert_eq!(full.get_pixel(centre.0, centre.1).0, [255, 255, 255, 255]);
+            assert_eq!(full.get_pixel(scale / 2, 8 * scale).0, [0, 0, 0, 255]);
+            assert_eq!(full.get_pixel(strip, 8 * scale).0, picture.0);
+        }
+    }
+
+    #[test]
+    fn preview_quality_hard_perforations_enlarge_within_two_pixels_of_grey() {
+        let seed = RgbaImage::from_fn(256, 144, |x, y| {
+            let light = (4..12).contains(&(y % 16)) && (2..6).contains(&x.min(255 - x));
+            let edge = x.min(255 - x) < 8;
+            let value = if light { 255 } else { 0 };
+            let picture = image::Rgba([10, 20, 30, 255]);
+            if edge {
+                image::Rgba([value, value, value, 255])
+            } else {
+                picture
+            }
+        });
+        let seed = RenderImage::new(vec![image::Frame::new(seed)]);
+        for scale in [2, 4, 7] {
+            let picture = image::Rgba([80, 90, 100, 255]);
+            let mut full = RgbaImage::from_pixel(256 * scale, 144 * scale, picture);
+            preserve(&mut full, &seed);
+            let widest = widest_edge(&full, 8 * scale);
+            assert!(widest <= 2, "{scale}x: an edge spans {widest} pixels");
+        }
+    }
     #[test]
     fn preview_quality_movie_framing_keeps_its_size_and_sharp_content() {
         let mut seed = RgbaImage::from_pixel(256, 144, image::Rgba([10, 20, 30, 255]));
