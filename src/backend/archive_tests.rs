@@ -258,7 +258,7 @@ fn the_selected_alias_is_shared_by_archive_commands() {
     let dir = crate::backend::testdir::TestDir::new("archive-seven-alias");
     let tool = dir.script("7zz", "#!/bin/sh\nexit 0\n");
     let tool = tool.to_str().unwrap();
-    let formats = Formats::with_tools(false, Some(tool.into()));
+    let formats = Formats::with_tools(None, Some(tool.into()));
     let input = Path::new("/fixture/a.7z");
     let dest = Path::new("/fixture");
     let names = ["a.txt".into()];
@@ -273,4 +273,72 @@ fn the_selected_alias_is_shared_by_archive_commands() {
     for command in commands {
         assert_eq!(command[0], tool);
     }
+}
+
+#[test]
+fn a_resolved_bsdtar_path_is_emitted_by_every_bsdtar_argv() {
+    let tool = "/run/current-system/sw/bin/bsdtar";
+    let f = Formats::with_tools(Some(tool.to_string()), None);
+    let list = f.list_argv(Path::new("/x/a.tar.gz")).unwrap().0;
+    let extract = f.extract_argv(Path::new("/x/a.tar.gz"), Path::new("/out")).unwrap();
+    let compress = f.compress_argv("tar.gz", Path::new("/x/out.tar.gz"), Path::new("/src"), &["a".to_string()]).unwrap();
+    let zip_list = f.list_argv(Path::new("/x/a.zip")).unwrap().0;
+    let zip_compress = f.compress_argv("zip", Path::new("/x/out.zip"), Path::new("/src"), &["a".to_string()]).unwrap();
+    for argv in [list, extract, compress, zip_list, zip_compress] {
+        assert_eq!(argv[0], tool, "{argv:?}");
+    }
+}
+
+#[test]
+fn without_bsdtar_no_bsdtar_format_or_argv_is_offered() {
+    let none = Formats::with_tools(None, None);
+    assert!(none.names().is_empty());
+    assert!(!none.zip_readable());
+    assert_eq!(none.reader_for(Path::new("/x/a.tar.gz")), None);
+    assert!(none.list_argv(Path::new("/x/a.tar.gz")).is_none());
+    assert!(none.extract_argv(Path::new("/x/a.tar.gz"), Path::new("/out")).is_none());
+    assert!(none.compress_argv("tar.gz", Path::new("/x/out.tar.gz"), Path::new("/src"), &["a".to_string()]).is_none());
+    let seven_only = Formats::with_tools(None, Some("7z".to_string()));
+    assert!(seven_only.names().iter().all(|name| name != "tar" && name != "tar.gz"));
+    assert_eq!(seven_only.extract_argv(Path::new("/x/a.zip"), Path::new("/out")).unwrap()[0], "7z");
+    assert!(seven_only.extract_argv(Path::new("/x/a.tar.gz"), Path::new("/out")).is_none());
+}
+
+#[test]
+fn a_tar_extracts_through_a_profile_bsdtar_path_that_bare_bsdtar_cannot_reach() {
+    if crate::backend::sandboxprobe::skipped() { return; }
+    let host = crate::backend::sandbox::programs::bsdtar().expect("the fixture needs a visible host bsdtar");
+    let d = crate::backend::testdir::TestDir::new("archive-nix-bsdtar");
+    d.dir("src");
+    d.file("src/hello.txt", "hello");
+    let archive = d.join("bundle.tar.gz");
+    let made = std::process::Command::new(&host).arg("-a").arg("-cf").arg(&archive)
+        .arg("-C").arg(d.join("src")).arg("hello.txt").status().unwrap();
+    assert!(made.success());
+    let profile = "/run/current-system/sw/bin/bsdtar";
+    let mounts = crate::backend::sandbox::programs::profile_only_mounts(&[("bsdtar", host.as_path())]);
+    let extract = |program: String, out: &Path| {
+        let inner = Formats::with_tools(Some(program), None)
+            .extract_argv(&archive, out)
+            .unwrap();
+        let mut full = crate::backend::sandbox::wrap_archive(&inner, &archive, out);
+        let at = full.len() - inner.len();
+        full.splice(at..at, mounts.clone());
+        crate::backend::jail::spawn_jailed(&full, |cmd| {
+            cmd.stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped());
+        })
+        .unwrap()
+        .child
+        .wait_with_output()
+        .unwrap()
+    };
+    let good = d.dir("out-resolved");
+    let output = extract(profile.to_string(), &good);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(std::fs::read_to_string(good.join("hello.txt")).unwrap(), "hello");
+    let bad = d.dir("out-bare");
+    let output = extract("bsdtar".to_string(), &bad);
+    assert!(!output.status.success(), "bare bsdtar is not found on an empty /usr/bin: {output:?}");
 }

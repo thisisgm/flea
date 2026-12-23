@@ -16,12 +16,15 @@ fn decompressor_argv(kind: &str, image: &std::path::Path, member: &str) -> Optio
         "zst" => Some(vec!["zstd".to_string(), "-dc".to_string()]),
         "gz" => Some(vec!["gzip".to_string(), "-dc".to_string()]),
         "bz2" => Some(vec!["bzip2".to_string(), "-dc".to_string()]),
-        "zip" => Some(vec![
-            "bsdtar".to_string(),
-            "-xOf".to_string(),
-            image.exact_text().to_string(),
-            escape_member(member),
-        ]),
+        "zip" => {
+            let bsdtar = crate::backend::sandbox::programs::bsdtar()?;
+            Some(vec![
+                bsdtar.exact_text().into_owned(),
+                "-xOf".to_string(),
+                image.exact_text().to_string(),
+                escape_member(member),
+            ])
+        }
         _ => None,
     }
 }
@@ -82,7 +85,13 @@ pub(crate) fn spawn_producer(job: &Job) -> Result<(std::process::Child, Option<s
     if !crate::backend::sandbox::available() {
         return Err(Fail::Sandbox);
     }
-    let Some(inner) = decompressor_argv(kind, image, member) else { return Err(Fail::Decompress("no producer for a raw image".to_string())) };
+    let inner = match decompressor_argv(kind, image, member) {
+        Some(argv) => argv,
+        None if kind == "zip" => {
+            return Err(Fail::Decompress("bsdtar is not available inside the sandbox".to_string()));
+        }
+        None => return Err(Fail::Decompress("no producer for a raw image".to_string())),
+    };
     let full = producer_jail(&inner, kind, image);
     // The parent keeps a handle on the child's description, so lseek reads the consumed input offset without moving it.
     let input = if kind == "zip" { None } else { std::fs::File::open(image).ok() };

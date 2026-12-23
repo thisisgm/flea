@@ -4,6 +4,7 @@ use crate::backend::archivespec::{seven_spec, tar_spec, ListSpec};
 use flea::bytename::ExactText as _;
 use std::path::Path;
 
+#[cfg(test)]
 const BSDTAR: &str = "bsdtar";
 #[cfg(test)]
 const SEVENZIP: &str = "7z";
@@ -38,7 +39,7 @@ pub enum Reader {
 
 pub struct Formats {
     names: Vec<String>,
-    have_bsdtar: bool,
+    bsdtar: Option<String>,
     seven_zip: Option<String>,
     // Test seam: with the probe set, compress() itself runs the RLIMIT_CPU check (see K1).
     #[cfg(test)]
@@ -60,17 +61,10 @@ struct Stub {
     indexed: std::sync::atomic::AtomicUsize,
 }
 
-fn on_path(prog: &str) -> bool {
-    let path = std::env::var("PATH").unwrap_or_default();
-    path.split(':')
-        .filter(|d| !d.is_empty())
-        .any(|d| flea::bytename::view(d).join(prog).is_file())
-}
-
 impl Formats {
     pub fn probe() -> Formats {
         Self::with_tools(
-            on_path(BSDTAR),
+            super::sandbox::programs::bsdtar().map(|path| path.exact_text().into_owned()),
             super::sandbox::programs::seven_zip().map(|path| path.exact_text().into_owned()),
         )
     }
@@ -80,12 +74,15 @@ impl Formats {
     // is separate and needs neither that tool nor a flag, see extract_argv below.
     #[cfg(test)]
     pub fn from_tools(have_bsdtar: bool, have_7z: bool) -> Formats {
-        Self::with_tools(have_bsdtar, have_7z.then(|| SEVENZIP.to_string()))
+        Self::with_tools(
+            have_bsdtar.then(|| BSDTAR.to_string()),
+            have_7z.then(|| SEVENZIP.to_string()),
+        )
     }
 
-    fn with_tools(have_bsdtar: bool, seven_zip: Option<String>) -> Formats {
+    fn with_tools(bsdtar: Option<String>, seven_zip: Option<String>) -> Formats {
         let mut names = Vec::new();
-        if have_bsdtar {
+        if bsdtar.is_some() {
             names.extend(TAR_FORMATS.iter().map(|s| s.to_string()));
         }
         if seven_zip.is_some() {
@@ -93,7 +90,7 @@ impl Formats {
         }
         Formats {
             names,
-            have_bsdtar,
+            bsdtar,
             seven_zip,
             #[cfg(test)]
             probe: false,
@@ -110,7 +107,7 @@ impl Formats {
         Self {
             names: vec!["zip".to_string()],
             probe: true,
-            ..Self::with_tools(true, None)
+            ..Self::with_tools(Some(BSDTAR.to_string()), None)
         }
     }
 
@@ -120,7 +117,7 @@ impl Formats {
         Self {
             names: vec!["zip".to_string()],
             block: true,
-            ..Self::with_tools(true, None)
+            ..Self::with_tools(Some(BSDTAR.to_string()), None)
         }
     }
 
@@ -136,7 +133,7 @@ impl Formats {
         };
         Formats {
             names: vec![SEVENZIP_FORMAT.to_string()],
-            have_bsdtar: false,
+            bsdtar: None,
             seven_zip: Some(SEVENZIP.to_string()),
             probe: false,
             block: false,
@@ -223,7 +220,7 @@ impl Formats {
             );
             return Some(a);
         }
-        a.push(BSDTAR.to_string());
+        a.push(self.bsdtar.clone()?);
         a.push("-a".to_string());
         a.push("-c".to_string());
         a.push("-f".to_string());
@@ -247,11 +244,12 @@ impl Formats {
     // The one reader choice, shared by extract_argv and list_argv; None when no tool reads it.
     pub fn reader_for(&self, archive: &Path) -> Option<Reader> {
         let name = archive.to_string_lossy().to_lowercase();
+        let have_bsdtar = self.bsdtar.is_some();
         if name.ends_with(".7z") {
             return self.has_7z().then_some(Reader::SevenZip);
         }
         if ZIP_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
-            if self.have_bsdtar {
+            if have_bsdtar {
                 // A rar prefers 7z's reference reader; a zip stays with libarchive where it was.
                 return Some(if name.ends_with(".rar") && self.has_7z() {
                     Reader::SevenZip
@@ -262,11 +260,11 @@ impl Formats {
             return self.has_7z().then_some(Reader::SevenZip);
         }
         if TAR_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
-            return self.have_bsdtar.then_some(Reader::Bsdtar);
+            return have_bsdtar.then_some(Reader::Bsdtar);
         }
         if SEVEN_SUFFIXES.iter().any(|suffix| name.ends_with(*suffix)) {
             // libarchive has no squashfs reader, so an AppImage waits for 7z instead of failing in bsdtar.
-            let libarchive_reads = self.have_bsdtar && !name.ends_with(SQUASHFS_SUFFIX);
+            let libarchive_reads = have_bsdtar && !name.ends_with(SQUASHFS_SUFFIX);
             return if self.has_7z() {
                 Some(Reader::SevenZip)
             } else {
@@ -274,12 +272,12 @@ impl Formats {
             };
         }
         // An unrecognised name keeps the libarchive attempt; the client only asks about the classes above.
-        self.have_bsdtar.then_some(Reader::Bsdtar)
+        have_bsdtar.then_some(Reader::Bsdtar)
     }
 
     // The zip-class bit the client's Extract row reads; see formats_line in archivereq.rs.
     pub fn zip_readable(&self) -> bool {
-        self.have_bsdtar || self.has_7z()
+        self.bsdtar.is_some() || self.has_7z()
     }
 
     // A disk image the client lists but never extracts; the extract refusal names this.
@@ -302,7 +300,7 @@ impl Formats {
             Reader::SevenZip => self.seven_extract(archive, dest),
             // bsdtar's secure-extraction default is exercised by the native archive tests.
             Reader::Bsdtar => Some(vec![
-                BSDTAR.to_string(),
+                self.bsdtar.clone()?,
                 "-x".to_string(),
                 "-f".to_string(),
                 archive.exact_text().to_string(),
@@ -370,7 +368,7 @@ impl Formats {
             )),
             Reader::Bsdtar => Some((
                 vec![
-                    BSDTAR.to_string(),
+                    self.bsdtar.clone()?,
                     "-t".to_string(),
                     "-v".to_string(),
                     "-f".to_string(),
