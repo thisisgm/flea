@@ -187,6 +187,7 @@ impl Shell {
             });
             self.chrome.network = true;
         }
+        self.rail_take_seeds(cx);
         self.network_sync_mounts(cx);
     }
 
@@ -376,6 +377,8 @@ mod seat;
 
 #[path = "network_cloud.rs"]
 mod cloud;
+#[path = "network_seed.rs"]
+pub(crate) mod seed;
 
 #[cfg(test)]
 #[path = "network_tests.rs"]

@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 /// lsblk answers in about 5 ms; one that is slower is killed and the rail's own poll lists instead.
 const WAIT: Duration = Duration::from_millis(60);
+/// Nothing waits on the off-thread probe, so it may answer after the mount; the rail's own listing releases it sooner.
+const LATE_WAIT: Duration = Duration::from_secs(1);
 /// Linux HOST_NAME_MAX is 64 bytes (POSIX 255); bound /etc/hostname to a small regular file.
 const HOSTNAME_LIMIT: u64 = 1024;
 
@@ -119,11 +121,39 @@ impl ReadyProbe {
         }
     }
 
-    /// Takes a completed seed without blocking; any unfinished probe is cancelled and reaped off-thread.
-    pub fn mount_ready(self) {
-        if let Ok(seed) = self.ready.try_recv() {
-            *SEED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(seed);
+    /// Takes a completed seed without blocking and hands back a probe still running; dropping one cancels and reaps it off-thread.
+    #[must_use]
+    pub fn mount_ready(self) -> Option<Self> {
+        match self.ready.try_recv() {
+            Ok(seed) => {
+                *SEED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(seed);
+                None
+            }
+            Err(async_channel::TryRecvError::Empty) => Some(self),
+            Err(async_channel::TryRecvError::Closed) => None,
         }
+    }
+
+    pub(super) fn answer(&self) -> async_channel::Receiver<Seed> {
+        self.ready.clone()
+    }
+
+    /// A probe with no child: the answer's sender, and the receiver that closes when the probe is let go.
+    #[cfg(test)]
+    pub(crate) fn fixture() -> (
+        async_channel::Sender<Seed>,
+        async_channel::Receiver<()>,
+        Self,
+    ) {
+        let (send, ready) = async_channel::bounded(1);
+        let (_cancel, held) = async_channel::bounded(1);
+        let (_, done) = async_channel::bounded(1);
+        let probe = Self {
+            ready,
+            _cancel,
+            done,
+        };
+        (send, held, probe)
     }
 
     #[cfg(test)]
@@ -134,7 +164,7 @@ impl ReadyProbe {
 
 /// Starts lsblk off-thread before opening the window so its wait and cleanup never block GUI callbacks.
 pub fn start_ready() -> ReadyProbe {
-    ReadyProbe::from_handle(ThreadRunner.start(Job::plain(LSBLK_ARGV)), WAIT)
+    ReadyProbe::from_handle(ThreadRunner.start(Job::plain(LSBLK_ARGV)), LATE_WAIT)
 }
 
 /// Starts lsblk before opening the window so its work overlaps renderer setup.
@@ -204,7 +234,7 @@ mod tests {
             ),
             "done channel closes immediately when no worker started"
         );
-        probe.mount_ready();
+        assert!(probe.mount_ready().is_none(), "a dead probe is not kept");
     }
 }
 

@@ -1,0 +1,81 @@
+//! The launch's saved places and kernel mounts, read beside lsblk so NETWORK draws in frame one and gio refines it in place.
+use super::{bookmarks_path, cloud::Sources, *};
+use std::{collections::HashMap, path::Path};
+
+pub(crate) struct Seed {
+    rows: Vec<RailEntry>,
+    labels: HashMap<String, String>,
+}
+
+impl Seed {
+    pub(super) fn read(sources: &Sources, bookmarks: &Path) -> Self {
+        let marks = std::fs::read_to_string(bookmarks).unwrap_or_default();
+        Self {
+            rows: sources.load_rows("", &marks, &sources.read_mountinfo()),
+            labels: crate::path::aliases::saved_labels(&marks),
+        }
+    }
+}
+
+/// The off-thread read, which no caller waits on: gio's own rebuild supersedes one that never answers.
+pub(crate) struct Probe(async_channel::Receiver<Seed>);
+
+impl Probe {
+    pub(crate) fn start() -> Self {
+        let (send, ready) = async_channel::bounded(1);
+        let _ = std::thread::Builder::new()
+            .name("flea-net-seed".into())
+            .spawn(move || send.try_send(Seed::read(&Sources::default(), &bookmarks_path())));
+        Self(ready)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture() -> (async_channel::Sender<Seed>, Self) {
+        let (send, ready) = async_channel::bounded(1);
+        (send, Self(ready))
+    }
+}
+
+impl Shell {
+    /// The first render's last look at both launch probes, so an answer that landed since the mount still makes frame one.
+    pub(crate) fn rail_take_seeds(&mut self, cx: &mut Context<Self>) {
+        let Some(join) = &mut self.rail else {
+            return;
+        };
+        let network = join.network_seed.take();
+        let devices = join.devices.clone();
+        if devices.update(cx, |source, cx| source.take_late(cx)) {
+            self.rail_tail(cx);
+        }
+        let Some(Probe(ready)) = network else {
+            return;
+        };
+        if let Ok(seed) = ready.try_recv() {
+            self.network_seeded(seed, cx);
+            return;
+        }
+        let task = cx.spawn(async move |this, cx| {
+            if let Ok(seed) = ready.recv().await {
+                let _ = this.update(cx, |shell, cx| shell.network_seeded(seed, cx));
+            }
+        });
+        if let Some(network) = self.network() {
+            network.tasks.push(task);
+        }
+    }
+
+    // A rebuild that has started reads the same files again and gio with them, so a later seed has nothing to add.
+    fn network_seeded(&mut self, seed: Seed, cx: &mut Context<Self>) {
+        let Some(network) = self
+            .network()
+            .filter(|network| network.rows_generation == 0)
+        else {
+            return;
+        };
+        network.sources.keep_order(&seed.rows);
+        if self.path_saved_labels(seed.labels) {
+            cx.notify();
+        }
+        self.network_publish(Some(seed.rows), cx);
+    }
+}

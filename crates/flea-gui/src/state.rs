@@ -209,6 +209,7 @@ impl Shell {
         shell.follow_tab_drags(window, cx);
         work.mount_rail_seed();
         shell.mount_rail(cx);
+        work.follow_rail(&mut shell, cx);
         shell.mount_trash(window, cx);
         if let Some(host) = &shell.trash {
             #[cfg(test)]
