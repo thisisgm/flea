@@ -1,10 +1,11 @@
 // The video worker link and its bounded retry across an idle exit.
 use super::{
-    gone_because, open_job_files, read_byte, spawn_worker_process, worker_exited_cleanly, Heard,
-    JobFiles, State, WorkerLink, IDLE_EXIT_WAIT,
+    gone_because, open_job_files, read_byte, reap_exited, settle_on_exit, spawn_worker_process,
+    worker_exited_cleanly, Exit, Heard, JobFiles, State, WorkerLink, IDLE_EXIT_WAIT,
 };
 use crate::backend::{
     child::Ran,
+    jail::AtomicSandboxPid,
     thumbreq::identity,
     thumbworker::{FAILED, IDLE_ENV, REQUEST_BYTES, SONAME, SUCCEEDED, VIDEO_CANCELLED},
     workerlink::Cancelled,
@@ -25,7 +26,7 @@ impl WorkerLink {
     pub fn new() -> WorkerLink {
         let off = std::env::var(OFF_SWITCH).is_ok_and(|v| v == "off");
         WorkerLink {
-            state: Mutex::new(if off { State::Gone } else { State::Unstarted }),
+            state: Arc::new(Mutex::new(if off { State::Gone } else { State::Unstarted })),
             image: crate::backend::imgthumb::link::ImageWorkerLink::new(),
             #[cfg(test)]
             spawner: None,
@@ -41,7 +42,7 @@ impl WorkerLink {
         image: crate::backend::imgthumb::link::ImageWorkerLink,
     ) -> Self {
         WorkerLink {
-            state: Mutex::new(State::Gone),
+            state: Arc::new(Mutex::new(State::Gone)),
             image,
             spawner: None,
         }
@@ -65,7 +66,23 @@ impl WorkerLink {
             "--thumb-worker",
             idle.as_deref().map(|value| (IDLE_ENV, value)),
             &SONAME.to_string_lossy(),
+            settle_on_exit(Arc::downgrade(&self.state), Self::settle_exit),
         )
+    }
+
+    // A job that was in flight still hears its reply close, and Unstarted or Gone decides its retry.
+    pub(super) fn settle_exit(state: &mut State, exited: &Arc<AtomicSandboxPid>) -> bool {
+        let running = match state {
+            State::Running { jailed, .. } => Some(jailed),
+            _ => None,
+        };
+        match reap_exited(running, exited) {
+            Exit::Pending => return false,
+            Exit::Replaced => {}
+            Exit::Clean => *state = State::Unstarted,
+            Exit::Failed => Self::retire(state, "exited with a failure"),
+        }
+        true
     }
 
     fn recycle_if_idle_exited(state: &mut State) -> bool {

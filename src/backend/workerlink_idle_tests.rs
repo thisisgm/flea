@@ -32,10 +32,10 @@ fn clean_exit_retries_closed_replies_and_failed_sends_but_crashes_retire() {
         let spawns = Arc::new(AtomicUsize::new(0));
         let launched = spawns.clone();
         let link = WorkerLink {
-            state: Mutex::new(State::Running {
+            state: Arc::new(Mutex::new(State::Running {
                 jailed: dummy_jailed(child),
                 requests: Arc::new(mine),
-            }),
+            })),
             image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
             spawner: Some(Box::new(move || {
                 launched.fetch_add(1, Ordering::Relaxed);
@@ -101,10 +101,10 @@ fn two_consecutive_clean_exits_fall_back_once_without_retiring_worker() {
         let spawns = Arc::new(AtomicUsize::new(0));
         let launched = spawns.clone();
         let link = WorkerLink {
-            state: Mutex::new(State::Running {
+            state: Arc::new(Mutex::new(State::Running {
                 jailed: dummy_jailed(first_child),
                 requests: Arc::new(mine),
-            }),
+            })),
             image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
             spawner: Some(Box::new(move || {
                 let n = launched.fetch_add(1, Ordering::Relaxed);

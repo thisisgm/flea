@@ -294,3 +294,6 @@ fn stale_generation_machine_error_does_not_retire_newer_worker() {
         h.join().unwrap();
     }
 }
+
+#[path = "link_reap_tests.rs"]
+mod reap_tests;

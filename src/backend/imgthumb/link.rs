@@ -1,18 +1,19 @@
 // Backend link to `flea --image-thumb-worker`: lazy start, idle-exit respawn, and seamless exec fallback.
 use super::{routes, zip_thumb, ImageFormat, PackReply, IDLE_ENV, RAW_PACK_FLAG, REQUEST_BYTES};
 use crate::backend::child::Ran;
+use crate::backend::jail::AtomicSandboxPid;
 use crate::backend::thumbs::source::Source;
 use crate::backend::thumbspec::Spec;
 use crate::backend::workerlink::{
-    gone_because, open_job_files, read_byte, spawn_worker_process, worker_exited_cleanly, Heard,
-    JobFiles, IDLE_EXIT_WAIT,
+    gone_because, open_job_files, read_byte, reap_exited, settle_on_exit, spawn_worker_process,
+    worker_exited_cleanly, Exit, Heard, JobFiles, IDLE_EXIT_WAIT,
 };
 use crate::fdpass;
 use flea::forkjail::{BAD_IMAGE, FAILED, JOB_MACHINE, NO_CODEC, NO_SPACE, SUCCEEDED};
 use std::io::Seek;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const REPLY_GRACE: Duration = Duration::from_secs(5);
@@ -20,9 +21,8 @@ const WORKER_OFF_SWITCH: &str = "FLEA_THUMB_WORKER";
 const IMAGE_OFF_SWITCH: &str = "FLEA_IMAGE_THUMB_WORKER";
 
 #[cfg(test)]
-type TestSpawner = std::sync::Arc<
-    dyn Fn() -> Result<(crate::backend::jail::Jailed, OwnedFd), String> + Send + Sync,
->;
+type TestSpawner =
+    Arc<dyn Fn() -> Result<(crate::backend::jail::Jailed, OwnedFd), String> + Send + Sync>;
 
 enum State {
     Unstarted,
@@ -40,7 +40,7 @@ struct Inner {
 }
 
 pub struct ImageWorkerLink {
-    inner: Mutex<Inner>,
+    inner: Arc<Mutex<Inner>>,
     #[cfg(test)]
     spawner: Option<TestSpawner>,
 }
@@ -110,10 +110,10 @@ impl ImageWorkerLink {
         let off = std::env::var(WORKER_OFF_SWITCH).is_ok_and(|v| v == "off")
             || std::env::var(IMAGE_OFF_SWITCH).is_ok_and(|v| v == "off");
         Self {
-            inner: Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner {
                 state: if off { State::Gone } else { State::Unstarted },
                 next_gen: 1,
-            }),
+            })),
             #[cfg(test)]
             spawner: None,
         }
@@ -122,10 +122,10 @@ impl ImageWorkerLink {
     #[cfg(test)]
     pub(crate) fn disabled() -> Self {
         Self {
-            inner: Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner {
                 state: State::Gone,
                 next_gen: 1,
-            }),
+            })),
             spawner: None,
         }
     }
@@ -137,14 +137,14 @@ impl ImageWorkerLink {
         spawner: Option<TestSpawner>,
     ) -> Self {
         Self {
-            inner: Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner {
                 state: State::Running {
                     jailed,
                     requests,
                     generation: 1,
                 },
                 next_gen: 2,
-            }),
+            })),
             spawner,
         }
     }
@@ -189,7 +189,22 @@ impl ImageWorkerLink {
             .ok()
             .filter(|v| v.parse::<u64>().is_ok());
         let env_pair = idle_val.as_deref().map(|v| (IDLE_ENV, v));
-        spawn_worker_process("--image-thumb-worker", env_pair, "libpng16.so.16")
+        let on_exit = settle_on_exit(Arc::downgrade(&self.inner), Self::settle_exit);
+        spawn_worker_process("--image-thumb-worker", env_pair, "libpng16.so.16", on_exit)
+    }
+
+    fn settle_exit(inner: &mut Inner, exited: &Arc<AtomicSandboxPid>) -> bool {
+        let running = match &mut inner.state {
+            State::Running { jailed, .. } => Some(jailed),
+            _ => None,
+        };
+        match reap_exited(running, exited) {
+            Exit::Pending => return false,
+            Exit::Replaced => {}
+            Exit::Clean => inner.state = State::Unstarted,
+            Exit::Failed => Self::retire(&mut inner.state, "exited with a failure"),
+        }
+        true
     }
 
     // Waits up to wait_limit for bwrap teardown after an idle exit so a clean exit 0 recycles instead of retiring.
@@ -253,7 +268,10 @@ impl ImageWorkerLink {
 
     fn retire(state: &mut State, why: &str) {
         if let State::Running { jailed, .. } = state {
-            crate::backend::jail::kill_tree(jailed);
+            // A reaped child's pid may already name another process, so only an unreaped one is signalled.
+            if !matches!(jailed.child.try_wait(), Ok(Some(_))) {
+                crate::backend::jail::kill_tree(jailed);
+            }
             eprintln!(
                 "flea: the image thumbnail worker {}, so images use the thumbnailer program",
                 why

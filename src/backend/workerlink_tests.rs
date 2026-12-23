@@ -39,10 +39,10 @@ fn answered_by(verdict: u8) -> (WorkerLink, std::thread::JoinHandle<()>) {
     let (mine, theirs) = fdpass::pair().unwrap();
     let child = Command::new("true").spawn().unwrap();
     let link = WorkerLink {
-        state: Mutex::new(State::Running {
+        state: Arc::new(Mutex::new(State::Running {
             jailed: dummy_jailed(child),
             requests: Arc::new(mine),
-        }),
+        })),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
         spawner: None,
     };
@@ -101,10 +101,10 @@ fn arm_oflags_output_symlinks_never_reach_the_worker() {
     let (mine, theirs) = fdpass::pair().unwrap();
     let child = Command::new("true").spawn().unwrap();
     let link = WorkerLink {
-        state: Mutex::new(State::Running {
+        state: Arc::new(Mutex::new(State::Running {
             jailed: dummy_jailed(child),
             requests: Arc::new(mine),
-        }),
+        })),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
         spawner: None,
     };
@@ -152,10 +152,10 @@ fn an_input_that_is_not_a_file_to_judge_never_reaches_the_worker() {
     let (mine, theirs) = fdpass::pair().unwrap();
     let child = Command::new("true").spawn().unwrap();
     let link = std::sync::Arc::new(WorkerLink {
-        state: Mutex::new(State::Running {
+        state: Arc::new(Mutex::new(State::Running {
             jailed: dummy_jailed(child),
             requests: Arc::new(mine),
-        }),
+        })),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
         spawner: None,
     });
