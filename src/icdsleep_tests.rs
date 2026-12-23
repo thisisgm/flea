@@ -292,12 +292,12 @@ fn an_asleep_radeon_beside_a_lit_intel_igpu_loses_its_driver() {
     let (pci, drm, icd) = hybrid(&t, (XE, RADEON_DGPU), Some("suspended"), "disconnected");
     assert_eq!(
         asleep_rule(&pci, &drm, &icd),
-        (names(&["nvidia_icd.json", "lvp_icd.x86_64.json", "radeon_icd.x86_64.json"]), false)
+        (names(&["nvidia_icd.json", "radeon_icd.x86_64.json"]), false)
     );
     // With the rule off the Radeon keeps its driver, and Intel's stays in both.
     assert_eq!(
         unused_manifests(&pci, &drm, std::slice::from_ref(&icd), false, false),
-        (names(&["nvidia_icd.json", "lvp_icd.x86_64.json"]), false)
+        (names(&["nvidia_icd.json"]), false)
     );
 }
 

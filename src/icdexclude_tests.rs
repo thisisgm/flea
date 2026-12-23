@@ -63,7 +63,7 @@ fn a_gpu_the_pci_bus_or_a_drm_card_names_keeps_its_driver() {
     assert_eq!(absent_vendor_manifests(&pci, &drm, &dirs), vec!["intel_hasvk_icd.x86_64.json", "intel_icd.x86_64.json"]);
     std::fs::remove_dir_all(pci.join("0000:01:00.0")).unwrap();
     drm_card(&drm, "card2", "pci", Some(0x8086), Some(0xa788));
-    assert_eq!(absent_vendor_manifests(&pci, &drm, &dirs), vec!["nvidia_icd.json", "intel_hasvk_icd.x86_64.json", "lvp_icd.x86_64.json"]);
+    assert_eq!(absent_vendor_manifests(&pci, &drm, &dirs), vec!["nvidia_icd.json", "intel_hasvk_icd.x86_64.json"]);
 }
 
 // hasvk drives Gen7 and Gen8 Intel only, so a Raptor Lake iGPU keeps ANV and loses hasvk.

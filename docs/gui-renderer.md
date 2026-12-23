@@ -12,7 +12,8 @@ or Vulkan probe cache; GPUI selects adapters using compositor feedback and the r
 A nonempty operator ICD override remains authoritative.
 
 The filter also leaves out Lavapipe, which maps LLVM into every window, where an awake GPU's own installed driver is sure
-to draw: Intel from Skylake on, and AMD under the `amdgpu` kernel driver. Every other GPU keeps it.
+to draw: Intel from Skylake on under `i915` or `xe`, and AMD under `amdgpu`. Every other GPU keeps it, and so does one
+held by `vfio-pci` for a virtual machine.
 
 On a hybrid laptop the filter also disables NVIDIA's Vulkan drivers while the NVIDIA GPU
 drives no display: no NVIDIA connector is connected, another GPU's connector is, that GPU has
