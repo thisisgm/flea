@@ -1,7 +1,7 @@
 // Tree walks that keep their place on the heap and hold a bounded number of descriptors at any depth.
-use super::{held_path, open_dir};
+use super::{held_path, open_dir, stamps::Stamps};
 use std::ffi::{OsStr, OsString};
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::io;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -151,30 +151,27 @@ impl Chain {
 mod walked;
 pub(crate) use walked::walk;
 
-// Whether an entry about to go is still the one its copy read; its path is the one a person knows.
-pub(crate) type Vouch<'a> = &'a dyn Fn(&Path, &std::fs::Metadata) -> bool;
-
 // `fix` lends a folder whose mode refuses removal the owner's bits, for a copy this run made; a move's source gets none.
 pub(crate) fn remove_deep(path: &Path, fix: bool) -> io::Result<()> {
     remove_counting(path, fix, &mut 0, None)
 }
 
 // The same removal, counting what it removed, so a caller can tell a refusal before anything went from one partway.
-// An entry `vouch` does not know stays, and ends the removal there.
+// An entry that is no longer the one its copy read, by `seen`, stays and ends the removal there.
 pub(crate) fn remove_counting(
     path: &Path,
     fix: bool,
     gone: &mut usize,
-    vouch: Option<Vouch>,
+    seen: Option<&Stamps>,
 ) -> io::Result<()> {
     let meta = path.symlink_metadata()?;
     if !meta.is_dir() {
-        known(path, path, vouch)?;
+        known(path, path, seen)?;
         return std::fs::remove_file(path);
     }
     let mut named = path.to_path_buf();
     let mut chain = Chain::new(open_fixing(path, fix)?);
-    let mut pending = vec![clear(chain.top(), &named, fix, gone, vouch)?];
+    let mut pending = vec![clear(chain.top(), &named, fix, gone, seen)?];
     while let Some(folders) = pending.last_mut() {
         if let Some(name) = folders.pop() {
             let opened = open_fixing(&held_path(chain.top()).join(&name), fix);
@@ -182,7 +179,7 @@ pub(crate) fn remove_counting(
                 Ok(dir) => {
                     chain.push_open(&name, dir)?;
                     named.push(&name);
-                    pending.push(clear(chain.top(), &named, fix, gone, vouch)?);
+                    pending.push(clear(chain.top(), &named, fix, gone, seen)?);
                 }
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e),
@@ -210,7 +207,7 @@ fn clear(
     named: &Path,
     fix: bool,
     gone: &mut usize,
-    vouch: Option<Vouch>,
+    seen: Option<&Stamps>,
 ) -> io::Result<Vec<OsString>> {
     let at = held_path(dir);
     let mut folders = Vec::new();
@@ -220,13 +217,17 @@ fn clear(
         match entry.file_type() {
             // A folder made since the copy is not this removal's either, even an empty one.
             Ok(kind) if kind.is_dir() => {
-                known(&at.join(&name), &named.join(&name), vouch)?;
+                known(&at.join(&name), &named.join(&name), seen)?;
                 folders.push(name);
             }
             Ok(_) => {
-                known(&at.join(&name), &named.join(&name), vouch)?;
+                let named = named.join(&name);
+                let was = known(&at.join(&name), &named, seen)?;
                 retry_fixed(dir, fix, || std::fs::remove_file(at.join(&name)))?;
                 *gone += 1;
+                if let Some((seen, was)) = seen.zip(was) {
+                    seen.gone(&named, &was);
+                }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
@@ -236,12 +237,12 @@ fn clear(
 }
 
 // An entry changed or added since it was copied is not this removal's to take.
-fn known(at: &Path, named: &Path, vouch: Option<Vouch>) -> io::Result<()> {
-    let Some(vouch) = vouch else { return Ok(()) };
+fn known(at: &Path, named: &Path, seen: Option<&Stamps>) -> io::Result<Option<Metadata>> {
+    let Some(seen) = seen else { return Ok(None) };
     match at.symlink_metadata() {
-        Ok(meta) if !vouch(named, &meta) => Err(changed_since()),
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Ok(meta) if !seen.holds(named, &meta) => Err(changed_since()),
+        Ok(meta) => Ok(Some(meta)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -295,7 +296,7 @@ fn open_fixing(path: &Path, fix: bool) -> io::Result<File> {
 }
 
 // A move may take `item` out only if the folder lets this process remove entries, and a sticky one owns or holds it.
-pub(crate) fn removable_from(folder: &Path, item: &std::fs::Metadata) -> io::Result<()> {
+pub(crate) fn removable_from(folder: &Path, item: &Metadata) -> io::Result<()> {
     writable(folder)?;
     let me = unsafe { geteuid() };
     let meta = folder.metadata()?;
@@ -333,6 +334,17 @@ pub(crate) fn open_long(path: &Path) -> io::Result<File> {
         Some(dir) if stretch.as_os_str().is_empty() => Ok(dir),
         held => File::open(within(held.as_ref(), &stretch)),
     }
+}
+
+// What a name shows, a link itself and never what it leads to, however long its path.
+pub(crate) fn look_at(path: &Path) -> io::Result<Metadata> {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return path.symlink_metadata();
+    };
+    if path.as_os_str().len() < PATH_MAX {
+        return path.symlink_metadata();
+    }
+    held_path(&open_long(folder)?).join(name).symlink_metadata()
 }
 
 fn within(held: Option<&File>, stretch: &Path) -> PathBuf {

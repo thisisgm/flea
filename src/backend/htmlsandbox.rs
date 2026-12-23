@@ -9,8 +9,9 @@ use std::process::Command;
 pub mod assets;
 use assets::Asset;
 
-// The tallest and widest page is 125 MiB of raw pixels, so no picture the helper writes comes near this; bwrap's copies of the page's files are held to it too.
-const FILE_BYTES: u64 = assets::MAX_ASSET_TOTAL;
+// The tallest and widest page is 125 MiB of raw pixels, so no picture the helper writes comes near this. bwrap's copies are held to it too,
+// far above what the scan lets a page's files add up to, so one still being written when the page is drawn does not end the whole render.
+const FILE_BYTES: u64 = 256 * 1_048_576;
 // fcntl(2) F_SETFD.
 const F_SETFD: i32 = 2;
 

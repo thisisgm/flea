@@ -72,3 +72,30 @@ fn a_link_swapped_in_between_the_scan_and_the_mount_shows_the_page_nothing_new()
     let wanted = format!("{STYLE}{PICTURE}\n640\na.css\nindex.html\n4\nkept\n");
     assert_eq!(said, wanted);
 }
+
+#[test]
+fn a_file_that_grows_after_the_scan_does_not_end_the_page() {
+    if sandboxprobe::skipped() {
+        return;
+    }
+    let root = TestDir::new("htmlsandbox-grown");
+    root.dir("work");
+    std::fs::write(root.join("work/input.html"), "page").unwrap();
+    std::fs::write(root.join("clip.mp4"), "x").unwrap();
+    let assets = assets::of(b"<video src=clip.mp4>", root.path());
+    assert_eq!(assets.len(), 1);
+    let grown = assets::MAX_ASSET_TOTAL + 1;
+    let clip = root.join("clip.mp4");
+    let file = std::fs::File::options().write(true).open(clip).unwrap();
+    file.set_len(grown).unwrap();
+    let inner = ["/usr/bin/cat", "/page/index.html"].map(String::from);
+    let page = Path::new("/site/index.html");
+    let mut argv = wrap_html(&inner, page, &root.join("work"), &assets);
+    sandbox::add_status(&mut argv, inner.len());
+    let mut jailed = jail::spawn_jailed(&argv, |cmd| {
+        cmd.stdin(Stdio::null()).stdout(Stdio::null());
+        lend_assets(cmd, &assets);
+    })
+    .unwrap();
+    assert!(jailed.child.wait().unwrap().success());
+}

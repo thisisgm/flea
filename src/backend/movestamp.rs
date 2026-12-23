@@ -1,26 +1,36 @@
 // What a move copied: one keyed hash per entry, so a source goes only while every entry in it is still the one the copy read.
 use super::deep;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::Metadata;
 use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 // The file-type bits of st_mode.
 const S_IFMT: u32 = 0o170000;
 
-// Eight bytes an entry, so a tree of a million files costs a few megabytes until its source is gone.
+// Eight bytes an entry, so a tree of a million files costs a few megabytes until its source is gone; a hard-linked file also keeps its name.
 #[derive(Default)]
 pub(crate) struct Stamps {
     keys: RandomState,
     seen: HashSet<u64>,
-    // The first name met of each file with several, by device and inode: its stamp without the ctime.
-    linked: HashMap<(u64, u64), u64>,
-    // The files this move holds under two names or more, without their ctime, and how many names each had when copied.
+    // The first name met of each file with several, by device and inode, and its stamp without the ctime.
+    linked: HashMap<(u64, u64), (u64, PathBuf)>,
+    // The names this move holds of a file it holds under two or more: each one's stamp without the ctime, and the first one's, which names the file.
     loose: HashMap<u64, u64>,
+    // By that first stamp, the names not yet removed, and how the last removal left the file.
+    names: RefCell<HashMap<u64, BTreeSet<PathBuf>>>,
+    left: RefCell<HashMap<u64, Left>>,
+}
+
+// A file's ctime and count of names right after this move took one name away: any later edit moves the ctime again.
+type Left = ((i64, i64), u64);
+
+fn left(meta: &Metadata) -> Left {
+    ((meta.ctime(), meta.ctime_nsec()), meta.nlink())
 }
 
 thread_local! {
@@ -42,10 +52,14 @@ pub(crate) fn note(named: &Path, meta: &Metadata) {
             }
             let loose = stamps.stamp(named, meta, false);
             let file = (meta.dev(), meta.ino());
-            let first = *stamps.linked.entry(file).or_insert(loose);
-            if first != loose {
-                stamps.loose.insert(first, meta.nlink());
-                stamps.loose.insert(loose, meta.nlink());
+            let (first, name) = stamps
+                .linked
+                .entry(file)
+                .or_insert_with(|| (loose, named.to_path_buf()));
+            if *first != loose {
+                stamps.loose.extend([(*first, *first), (loose, *first)]);
+                let names = stamps.names.get_mut().entry(*first).or_default();
+                names.extend([name.clone(), named.to_path_buf()]);
             }
         }
     });
@@ -70,11 +84,38 @@ impl Stamps {
         ))
     }
 
-    // Asked of each entry right before it goes. Only a file that lost another of its names since the copy may show a newer ctime.
+    // Asked of each entry right before it goes. Only a file this move took another name from may show a newer ctime, and only the one that removal left.
     pub(crate) fn holds(&self, named: &Path, meta: &Metadata) -> bool {
-        let names = || self.loose.get(&self.stamp(named, meta, false));
+        let file = || self.loose.get(&self.stamp(named, meta, false));
         self.seen.contains(&self.stamp(named, meta, true))
-            || names().is_some_and(|names| meta.nlink() < *names)
+            || file().is_some_and(|file| self.left.borrow().get(file) == Some(&left(meta)))
+    }
+
+    // Told of each entry right after it went, with what it was right before. Its file is read through a name that remains: a descriptor
+    // held across the removal would make NFS keep the name. Anything but one name fewer leaves no note, so the other names stay.
+    pub(crate) fn gone(&self, named: &Path, was: &Metadata) {
+        if was.nlink() < 2 {
+            return;
+        }
+        let Some(file) = self.loose.get(&self.stamp(named, was, false)) else {
+            return;
+        };
+        let mut names = self.names.borrow_mut();
+        let Some(names) = names.get_mut(file) else {
+            return;
+        };
+        names.remove(named);
+        let Some((name, now)) = names
+            .first()
+            .and_then(|name| Some((name, deep::look_at(name).ok()?)))
+        else {
+            return;
+        };
+        let same = (now.dev(), now.ino()) == (was.dev(), was.ino())
+            && self.loose.get(&self.stamp(name, &now, false)) == Some(file);
+        if same && now.nlink() + 1 == was.nlink() {
+            self.left.borrow_mut().insert(*file, left(&now));
+        }
     }
 
     // Refuses a source holding anything the copy never read, or read in an earlier state.

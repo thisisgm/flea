@@ -147,9 +147,8 @@ pub(crate) fn movable(src: &Path) -> Result<(), FleaError> {
 pub(crate) fn remove_moved(src: &Path, seen: Option<&Stamps>) -> Result<(), Unremoved> {
     let mut gone = 0;
     let mut changed = false;
-    let known = |named: &Path, meta: &std::fs::Metadata| seen.is_none_or(|seen| seen.holds(named, meta));
     let removed = movable(src).and_then(|()| {
-        deep::remove_counting(src, false, &mut gone, Some(&known)).map_err(|e| {
+        deep::remove_counting(src, false, &mut gone, seen).map_err(|e| {
             changed = deep::is_changed(&e);
             from_io("move", &src.to_string_lossy(), &e)
         })

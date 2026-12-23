@@ -229,6 +229,37 @@ fn an_edit_after_the_walk_that_puts_the_mtime_back_is_never_deleted() {
     }
 }
 
+// The first name goes, which moves the ctime of the second; only an edit after that may keep the second.
+#[test]
+fn an_edit_to_a_hard_link_once_its_other_name_went_is_never_deleted() {
+    for edited in [false, true] {
+        let d = TestDir::new("stamp-second-name");
+        let tree = album(&d);
+        let (first, second) = (tree.join("sub/pair.txt"), tree.join("pair.txt"));
+        std::fs::write(&second, "p").unwrap();
+        std::fs::hard_link(&second, &first).unwrap();
+        let flag = AtomicBool::new(false);
+        let mut sink = |_: u64, _: u64| {};
+        copy_any(&tree, &d.join("copy"), &mut moving(&flag, &mut sink)).unwrap();
+        let seen = take().unwrap();
+        seen.unchanged(&tree).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        super::deep::remove_counting(&tree.join("sub"), false, &mut 0, Some(&seen)).unwrap();
+        assert!(!first.exists());
+        let now = second.symlink_metadata().unwrap();
+        assert!(seen.holds(&second, &now), "the removal's own ctime");
+        if edited {
+            rewrite(&second);
+        }
+        let removed = super::super::remove_moved(&tree, Some(&seen));
+        assert_eq!(removed.is_err(), edited);
+        assert_eq!(second.exists(), edited);
+        if edited {
+            assert_eq!(text(&second), "z", "the edit stays");
+        }
+    }
+}
+
 #[test]
 fn an_empty_folder_made_after_the_walk_is_never_deleted() {
     for name in ["made", "sub/made"] {

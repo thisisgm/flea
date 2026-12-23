@@ -1,5 +1,5 @@
 use super::*;
-use crate::backend::testdir::TestDir;
+use crate::backend::{fifotest, testdir::TestDir};
 
 fn names(page: &str, folder: &Path) -> Vec<String> {
     of(page.as_bytes(), folder)
@@ -122,7 +122,7 @@ fn odd_markup_is_read_to_its_end() {
         "\u{1F600}src='\u{1F600}",
     ] {
         assert!(names(page, Path::new("/nonexistent")).is_empty());
-        attributes(page);
+        attributes(page, DRAWN_HREFS);
         urls(page);
         base_of(page);
     }
@@ -161,12 +161,20 @@ fn css_escapes_are_decoded_before_the_file_is_looked_for() {
 // Each value runs to the address limit and holds a thousand more like it, so reading it once per equals sign takes minutes.
 #[test]
 fn a_megabyte_of_repeated_attributes_is_read_once() {
-    for unit in ["style=&", "src=&&", "style=\"&", "href='&src=\"&"] {
+    for unit in [
+        "style=&",
+        "src=&&",
+        "style=\"&",
+        "href='&src=\"&",
+        "<a href=&",
+        "<link href='&",
+        "alt=<",
+    ] {
         let page = unit.repeat(1_048_576 / unit.len());
         // The best of three, so a busy box does not count as a slow read.
         let took = (0..3).map(|_| {
             let started = std::time::Instant::now();
-            attributes(&page);
+            attributes(&page, DRAWN_HREFS);
             started.elapsed()
         });
         let took = took.min().unwrap();
@@ -176,9 +184,10 @@ fn a_megabyte_of_repeated_attributes_is_read_once() {
 
 #[test]
 fn an_equals_sign_inside_a_value_names_nothing_and_an_unclosed_quote_hides_nothing() {
-    let read = attributes(r#"<a href="?src=no.png"><img src = 'a=b.png'alt=""><img src=c.png>"#);
-    assert_eq!(read, ["?src=no.png", "a=b.png", "c.png"]);
-    let read = attributes(r#"src=" <img src='a.png'><img src=b.png>"#);
+    let read = |text: &str| attributes(text, DRAWN_HREFS);
+    let page = r#"<a href="?src=no.png"><img src = 'a=b.png'alt=""><img src=c.png>"#;
+    assert_eq!(read(page), ["a=b.png", "c.png"]);
+    let read = read(r#"src=" <img src='a.png'><img src=b.png>"#);
     assert_eq!(read[1..], ["a.png", "b.png"]);
 }
 
@@ -209,4 +218,71 @@ fn files_past_what_the_jail_may_copy_are_left_out() {
     }
     let page = "<video src=over.mp4><video src=most.mp4><img src=two.png><img src=one.png>";
     assert_eq!(names(page, root.path()), ["most.mp4", "one.png"]);
+}
+
+// A link is somewhere to go: the clip or archive behind it is never copied for a picture of the page.
+#[test]
+fn an_href_names_a_file_only_on_an_element_that_draws_it() {
+    let root = TestDir::new("htmlassets-href");
+    for name in [
+        "clip.mp4",
+        "area.png",
+        "deep.mp4",
+        "quoted.png",
+        "style.css",
+        "pic.png",
+        "old.png",
+        "icons.svg",
+    ] {
+        std::fs::write(root.join(name), "x").unwrap();
+    }
+    let drawn = r##"<link rel="stylesheet" href="style.css"><svg><image href="pic.png"/><IMAGE width=1
+        xlink:href='old.png'/><use href="icons.svg#a"/></svg>"##;
+    let linked = r##"<a href="clip.mp4">clip</a><area shape=rect href=area.png><a title="x" xlink:href='deep.mp4'>
+        <a class=link href="quoted.png?src=icons.svg">"##;
+    assert!(names(linked, root.path()).is_empty());
+    let wanted = ["style.css", "pic.png", "old.png", "icons.svg"];
+    for page in [format!("{linked}{drawn}"), format!("{drawn}{linked}")] {
+        assert_eq!(names(&page, root.path()), wanted);
+    }
+}
+
+#[test]
+fn a_page_on_a_network_or_phone_mount_is_held_to_a_smaller_total() {
+    for kind in ["fuse.gvfsd-fuse", "fuse.rclone", "cifs", "nfs4", "fuse"] {
+        assert_eq!(limit_on(Some(kind)), MAX_REMOTE_TOTAL, "{kind}");
+    }
+    for kind in [Some("ext4"), Some("btrfs"), Some("fuseblk"), None] {
+        assert_eq!(limit_on(kind), MAX_ASSET_TOTAL, "{kind:?}");
+    }
+    let root = TestDir::new("htmlassets-remote");
+    let sized = |name: &str, bytes| {
+        let file = File::create(root.join(name)).unwrap();
+        file.set_len(bytes).unwrap();
+    };
+    sized("clip.mp4", MAX_REMOTE_TOTAL);
+    sized("a.png", 1);
+    let page = b"<img src=a.png><video src=clip.mp4>";
+    let named = |limit| of_within(page, root.path().canonicalize().unwrap(), limit).len();
+    assert_eq!(named(MAX_REMOTE_TOTAL), 1);
+    assert_eq!(named(MAX_ASSET_TOTAL), 2);
+}
+
+// Opening the read end lets a waiting writer through, and closing it again ends that writer with SIGPIPE.
+#[test]
+fn a_fifo_a_page_names_is_never_opened() {
+    let root = TestDir::new("htmlassets-fifo");
+    let fifo = root.join("pipe.png");
+    fifotest::mkfifo(&fifo);
+    let (tx, through) = std::sync::mpsc::channel();
+    let end = fifo.clone();
+    std::thread::spawn(move || tx.send(std::fs::write(end, "whole").is_ok()));
+    // Many looks across the time the writer needs to reach its open, so one of them finds it waiting.
+    for _ in 0..50 {
+        assert!(names("<img src=pipe.png>", root.path()).is_empty());
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(through.try_recv().is_err(), "the writer still waits");
+    assert_eq!(fifotest::peek(fifo), b"whole");
+    assert!(through.recv_timeout(fifotest::BOUND).unwrap());
 }

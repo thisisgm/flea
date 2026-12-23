@@ -350,7 +350,7 @@ fn take_original(original: &Path, files_path: &Path, info_path: &Path, seen: &St
         return Err(if deep::is_changed(&e) { HOME_TRASH_CHANGED } else { sentence_for_io(&e) }.to_string());
     }
     let mut gone = 0;
-    let Err(e) = deep::remove_counting(original, true, &mut gone, Some(&|named, meta| seen.holds(named, meta))) else {
+    let Err(e) = deep::remove_counting(original, true, &mut gone, Some(seen)) else {
         return Ok(());
     };
     let stands = original.symlink_metadata().is_ok();
