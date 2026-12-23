@@ -364,11 +364,12 @@ impl Picker {
             .track_focus(&self.chrome.folder_create),
         ];
         let viewport = window.viewport_size();
-        let card = view::shell(
+        let card = view::shell_described(
             &scene,
             Kind::NewFile,
             (f32::from(viewport.width), f32::from(viewport.height)),
             catalog.tr("menu.row.new_folder"),
+            &self.chrome.folder_error,
             vec![field.into_any_element(), line.into_any_element()],
             buttons,
         )

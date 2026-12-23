@@ -239,7 +239,7 @@ impl Element for StripElement {
             layout,
             content,
             seek,
-            viewport: crate::accessibility::Viewport::new_unmirrored(bounds, window),
+            viewport: crate::accessibility::Viewport::new(bounds, window),
             nodes: volume::Nodes::default(),
         }
     }

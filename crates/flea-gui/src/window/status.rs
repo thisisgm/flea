@@ -45,6 +45,7 @@ pub(crate) struct Footer {
     folder_counts: counts::FolderCache,
     // The search receipt last handed to the message line, so a frame at rest says nothing new.
     search: String,
+    search_running: bool,
     pane_line: Option<handoff::PaneLine>,
     pub border_width: gpui::Pixels,
     pub width: f32,
@@ -75,6 +76,7 @@ impl Footer {
             lines: Default::default(),
             folder_counts: Default::default(),
             search: String::new(),
+            search_running: false,
             pane_line: None,
             border_width: px(0.),
             width: 0.,
@@ -175,7 +177,7 @@ impl Shell {
         }
         let filesystem = fs.label(recent, kind, &self.locale);
         // HIG search.png: the landed receipt stands before the disk facts while search lives.
-        let (path, state_message, retry, search) = if in_trash || in_flash {
+        let (path, state_message, retry, search, search_running) = if in_trash || in_flash {
             (
                 catalog.tr(if in_trash {
                     "trash.title"
@@ -185,6 +187,7 @@ impl Shell {
                 String::new(),
                 String::new(),
                 String::new(),
+                false,
             )
         } else {
             // StatusBar.qml keyHint compares against the sentence the state slot draws, a refusal's own when there is one.
@@ -202,6 +205,7 @@ impl Shell {
                 ),
                 host.retry_text(),
                 crate::g2::file_search::Search::status(&host.search.owner, catalog).0,
+                host.search.owner.session.live() && host.search.owner.session.running,
             )
         };
         let scan_errors = self
@@ -229,6 +233,7 @@ impl Shell {
                 catalog,
                 probe,
                 search,
+                search_running,
                 line: handoff::PaneLine {
                     state_message,
                     retry,

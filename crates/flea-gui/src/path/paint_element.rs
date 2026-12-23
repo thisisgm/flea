@@ -4,6 +4,26 @@ use super::*;
 
 type Layout = (Hitbox, Ink, bool, Accessible, Option<Rc<GlyphRun>>);
 
+impl CrumbElement {
+    pub(super) fn line_bounds(
+        &self,
+        bounds: Bounds<Pixels>,
+        pad: f32,
+        strip_width: f32,
+        trail: f32,
+    ) -> Bounds<Pixels> {
+        let height = if self.place != Place::Chrome {
+            bounds.size.height - PANE_HAIRLINE
+        } else {
+            bounds.size.height
+        };
+        Bounds::new(
+            point(bounds.origin.x + px(pad), bounds.origin.y),
+            size(px(strip_width + trail), height),
+        )
+    }
+}
+
 impl Element for CrumbElement {
     type RequestLayoutState = ();
     type PrepaintState = Layout;
@@ -66,7 +86,7 @@ impl Element for CrumbElement {
                 window.insert_hitbox(bounds, HitboxBehavior::Normal),
                 ink,
                 false,
-                Accessible::empty(bounds, window),
+                Accessible::empty(bounds, bounds, window),
                 None,
             );
         }
@@ -125,7 +145,7 @@ impl Element for CrumbElement {
             window.insert_hitbox(bounds, HitboxBehavior::Normal),
             ink,
             focused,
-            self.accessible_frame(bounds, pad, window, cx),
+            self.accessible_frame(bounds, pad, git_width, window, cx),
             git,
         )
     }
@@ -174,7 +194,8 @@ impl Element for CrumbElement {
             _ => CursorStyle::IBeam,
         };
         window.set_cursor_style(style, hitbox);
-        let left = bounds.origin.x + px(self.pad(&paint.scale()));
+        let pad = self.pad(&paint.scale());
+        let left = bounds.origin.x + px(pad);
         let height = if pane {
             bounds.size.height - PANE_HAIRLINE
         } else {
@@ -185,10 +206,7 @@ impl Element for CrumbElement {
             .as_ref()
             .map_or(0., |run| GIT_GAP + f32::from(run.line().width));
         // A path keeps its reading order in a mirrored window: its crumbs move as one line.
-        let line = Bounds::new(
-            point(left, bounds.origin.y),
-            size(px(strip.width() + trail), height),
-        );
+        let line = self.line_bounds(bounds, pad, strip.width(), trail);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             window.with_unmirrored(line, |window| {
                 for (index, (crumb, run)) in

@@ -61,6 +61,7 @@ impl I18n {
         if !self.standalone || self.locale.code == session_code {
             return;
         }
+        super::format::set_grouping(&mut self.locale);
         let Some(values) = self.session.as_ref() else {
             return;
         };

@@ -116,3 +116,77 @@ fn state_reload_button_exposes_accessible_button_role_and_label(cx: &mut TestApp
         );
     });
 }
+
+#[gpui::test]
+fn status_live_region_stays_silent_for_searching_and_activity_progress_until_settled(
+    cx: &mut TestAppContext,
+) {
+    let catalog = Arc::new(crate::test_catalogs::english());
+    let (host, cx) = cx.add_window_view(|_, cx| {
+        Host(cx.new(|cx| MessageLine::new("default", catalog.clone(), cx)))
+    });
+    let line = host.read_with(cx, |host, _| host.0.clone());
+    cx.simulate_accessibility_activation();
+
+    let live_label = |window: &mut Window, cx: &mut gpui::App| -> Option<(String, String)> {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        a11y_nodes(window).into_iter().find_map(|(_, node)| {
+            let role = node_role(&node)?;
+            matches!(role, "Status" | "Alert")
+                .then(|| Some((role.to_owned(), node_label(&node)?.to_owned())))?
+        })
+    };
+
+    for progress in [
+        "1 found · Searching, 12 scanned",
+        "4 found · Searching, 88 scanned",
+        "9 found · Searching, 240 scanned",
+    ] {
+        line.update(cx, |line, cx| {
+            line.update(cx, |messages, now| {
+                messages.set_search_status(progress, true, now);
+                messages.set_activity(1, "Copying 1/10", 1, true, false, now);
+                messages.set_activity(2, "Moving 2/20", 2, true, false, now);
+            });
+        });
+        cx.update(|window, cx| {
+            assert_eq!(
+                live_label(window, cx),
+                None,
+                "live searching and running activity progress must not chatter: {progress}"
+            );
+        });
+    }
+
+    line.update(cx, |line, cx| {
+        line.update(cx, |messages, now| {
+            messages.set_search_status("9 found in 0.6 s", false, now);
+        });
+    });
+    cx.update(|window, cx| {
+        assert_eq!(
+            live_label(window, cx),
+            Some(("Status".into(), "9 found in 0.6 s".into())),
+            "landed search result must announce once"
+        );
+    });
+
+    line.update(cx, |line, cx| {
+        line.update(cx, |messages, now| {
+            messages.say("Permission denied", true, "", Hint::None, now);
+        });
+    });
+    let before = cx.update(live_label).expect("standing alert");
+    assert_eq!(before.0, "Alert");
+    line.update(cx, |line, cx| {
+        line.update(cx, |messages, now| {
+            messages.set_activity(2, "Moving 15/20", 2, true, false, now);
+        });
+    });
+    let after = cx.update(live_label).expect("standing alert unchanged");
+    assert_eq!(
+        after, before,
+        "background activity progress in extra must not repeat a standing Alert"
+    );
+}

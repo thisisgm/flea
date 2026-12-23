@@ -28,6 +28,7 @@ pub type Undo = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct Drawn {
     pub primary: SharedString,
     pub error: bool,
+    pub announce: bool,
     pub hint: SharedString,
     pub extra: SharedString,
     pub undo: SharedString,
@@ -50,6 +51,7 @@ impl From<Line> for Drawn {
         Self {
             primary: primary.into(),
             error: line.error,
+            announce: line.announce,
             hint: one_line(&line.hint).into(),
             extra: one_line(&line.extra).into(),
             undo: one_line(&line.undo).into(),
@@ -203,6 +205,7 @@ impl MessageLine {
             drawn = Drawn {
                 primary: self.state_message.clone().into(),
                 error: true,
+                announce: !self.state_message.is_empty(),
                 ..Default::default()
             };
         }
@@ -286,13 +289,16 @@ impl Render for MessageLine {
             .ceil()
         };
         let undo = self.undo.clone();
-        let spoken = crate::accessibility::join_parts([
-            drawn.primary.as_ref(),
-            drawn.hint.as_ref(),
-            drawn.extra.as_ref(),
-            drawn.undo.as_ref(),
-            drawn.detail.as_ref(),
-        ]);
+        let spoken = if drawn.announce {
+            crate::accessibility::join_parts([
+                drawn.primary.as_ref(),
+                drawn.hint.as_ref(),
+                drawn.undo.as_ref(),
+                drawn.detail.as_ref(),
+            ])
+        } else {
+            String::new()
+        };
         div()
             .relative()
             .size_full()

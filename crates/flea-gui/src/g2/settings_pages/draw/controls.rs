@@ -169,12 +169,7 @@ impl Rows<'_> {
                             ),
                             self.s().of(MARK_SLOT),
                             ink.muted_frame,
-                        ))
-                        .when(steps, |chevron| {
-                            let label =
-                                format!("{} ({})", self.text(row), row.value.resolve(catalog));
-                            self.control_target(chevron, line, Press::Step, label, None, cx)
-                        }),
+                        )),
                 )
             })
             .when(row.kind == Kind::Lock, |line| {

@@ -44,19 +44,31 @@ impl Picker {
         if self.listing_input_blocked() || self.listing.state != "ready" {
             return;
         }
-        let held = self.browse.listing.read(cx).listing().held();
+        let view = self.browse.listing.read(cx);
+        let held = view.listing().held();
         if held.listing != target.listing
+            || !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(target.index))
             || !self.search.operable(&held, target.index)
-            || held
-                .row(target.index)
-                .is_none_or(|row| row.name != target.name)
         {
             return;
         }
+        let Some(row) = held.row(target.index).filter(|row| row.name == target.name) else {
+            return;
+        };
+        let directory = flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon);
+        let path = view.listing().row_path(&row.name);
         window.focus(&self.focus, cx);
         self.end_range();
         self.move_cursor(target.index, cx);
-        self.activate_row(target.index, cx);
+        if logic::saving(&self.req) {
+            self.activate_row(target.index, cx);
+        } else {
+            match self.double_activate(Some(directory), &path, &path, cx) {
+                DoubleAction::Open => self.open_folder(&path, cx),
+                DoubleAction::Mark => self.toggle_mark(target.index, cx),
+                _ => {}
+            }
+        }
         cx.notify();
     }
 

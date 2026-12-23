@@ -63,6 +63,10 @@ pub(super) fn set_grouping_from(locale: &mut Locale, numeric: &str) {
         }
         return;
     }
+    set_grouping_fallback(locale);
+}
+
+pub(super) fn set_grouping_fallback(locale: &mut Locale) {
     // Omarchy normally generates the locale first; keep useful grouping on a bare development host too.
     let language = locale.format_locale.split('-').next().unwrap_or("en");
     locale.separator = match language {

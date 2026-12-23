@@ -111,7 +111,7 @@ pub fn shell(
     shell_described(scene, kind, window, title, "", body, buttons)
 }
 
-pub(super) fn shell_described(
+pub fn shell_described(
     scene: &Scene,
     kind: Kind,
     window: (f32, f32),

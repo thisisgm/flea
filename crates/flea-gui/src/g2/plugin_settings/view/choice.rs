@@ -257,25 +257,30 @@ impl PluginsPane {
         #[cfg(test)]
         let sample = self.probe.masked(sample, &format!("swatch:{index}:{n}"));
         let hover = t.hover();
-        crate::accessibility::button(cell, text.to_owned(), Some(on), self.page.stops(index))
-            .aria_description(setting.to_owned())
-            // GPUI snaps space-between positions at layout. Integer padding keeps both edges in step.
-            .size(px(side + 2. * pad))
-            .p(px(pad))
-            .flex_none()
-            .rounded(px(corners(self.radius).1))
-            .when(on, |cell| cell.bg(t.lifted(ground)))
-            .when(!on && self.page.stops(index), |cell| {
-                cell.hover(move |style| style.bg(hover))
-            })
-            .when(self.page.stops(index), |cell| {
-                cell.active(move |style| style.bg(t.controls.focus))
-            })
-            .child(sample)
-            .on_click(cx.listener(move |pane, _, _, cx| {
-                cx.stop_propagation();
-                pane.pick_option(index, n, cx);
-            }))
+        crate::accessibility::button_described(
+            cell,
+            text.to_owned(),
+            setting.to_owned(),
+            Some(on),
+            self.page.stops(index),
+        )
+        // GPUI snaps space-between positions at layout. Integer padding keeps both edges in step.
+        .size(px(side + 2. * pad))
+        .p(px(pad))
+        .flex_none()
+        .rounded(px(corners(self.radius).1))
+        .when(on, |cell| cell.bg(t.lifted(ground)))
+        .when(!on && self.page.stops(index), |cell| {
+            cell.hover(move |style| style.bg(hover))
+        })
+        .when(self.page.stops(index), |cell| {
+            cell.active(move |style| style.bg(t.controls.focus))
+        })
+        .child(sample)
+        .on_click(cx.listener(move |pane, _, _, cx| {
+            cx.stop_propagation();
+            pane.pick_option(index, n, cx);
+        }))
     }
 
     // One option of a segment: its label; a click picks it. The picked option is a lifted pill with bright ink;
@@ -300,8 +305,13 @@ impl PluginsPane {
         };
         let chip = chip.id(("st2-chip", index * 64 + n));
         let live = self.page.stops(index);
-        let chip = crate::accessibility::button(chip, text.to_owned(), Some(on), live)
-            .aria_description(setting.to_owned());
+        let chip = crate::accessibility::button_described(
+            chip,
+            text.to_owned(),
+            setting.to_owned(),
+            Some(on),
+            live,
+        );
         track
             .option(
                 chip.text_size(self.input_typeface.caption),

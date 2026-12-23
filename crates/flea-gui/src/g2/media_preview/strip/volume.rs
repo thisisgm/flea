@@ -3,7 +3,7 @@ use super::{span_bounds, Placed, StripElement, StripInput};
 use crate::accessibility::set_active_descendant;
 use flea::i18n::I18n;
 use gpui::{
-    accesskit::{Action, Node, NodeId, Toggled},
+    accesskit::{Action, Node, NodeId},
     A11ySubtreeBuilder, App, Bounds, Pixels, Role, SharedString, Window,
 };
 use std::rc::Rc;
@@ -96,7 +96,6 @@ fn mute_node(muted: bool, labels: &StripLabels) -> Node {
     } else {
         labels.mute.as_ref()
     });
-    node.set_toggled(if muted { Toggled::True } else { Toggled::False });
     node.add_action(Action::Click);
     node
 }
@@ -277,8 +276,12 @@ fn transport_controls_expose_localized_labels_and_actions() {
     let mute = mute_node(true, &labels);
     assert_eq!(mute.role(), Role::Button);
     assert_eq!(mute.label(), Some("Stummschaltung aufheben"));
-    assert_eq!(mute.toggled(), Some(Toggled::True));
+    assert_eq!(mute.toggled(), None);
     assert!(mute.supports_action(Action::Click));
+
+    let unmuted = mute_node(false, &labels);
+    assert_eq!(unmuted.label(), Some("Stummschalten"));
+    assert_eq!(unmuted.toggled(), None);
 
     let volume = slider(35, labels.volume.as_ref());
     assert_eq!(volume.role(), Role::Slider);
@@ -289,4 +292,88 @@ fn transport_controls_expose_localized_labels_and_actions() {
     assert_eq!(volume.numeric_value_step(), Some(5.));
     assert!(volume.supports_action(Action::Increment));
     assert!(volume.supports_action(Action::Decrement));
+}
+
+#[gpui::test]
+fn mirrored_strip_play_a11y_bounds_match_painted_rectangle(cx: &mut gpui::TestAppContext) {
+    use super::{StripCache, StripView};
+    use crate::g2::media_preview::ink::{size as board, MediaInk};
+    use crate::list::bench::bench_typeface;
+    use gpui::{canvas, div, point, prelude::*, px, size, Element, Render};
+    use std::cell::{Cell, RefCell};
+
+    struct MirroredStrip {
+        checked: Rc<Cell<bool>>,
+    }
+
+    impl Render for MirroredStrip {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            let checked = self.checked.clone();
+            div().size_full().child(
+                canvas(
+                    move |_, window, cx| {
+                        if !window.is_a11y_active() || window.viewport_size().width != px(1000.) {
+                            return;
+                        }
+                        let bounds =
+                            Bounds::new(point(px(50.), px(10.)), size(px(902.), px(board::STRIP)));
+                        let cache = Rc::new(RefCell::new(StripCache::default()));
+                        let mut element = StripElement {
+                            view: StripView {
+                                playing: false,
+                                muted: false,
+                                framed: false,
+                                position: 0,
+                                duration: 2_000,
+                                scrub: None,
+                                level: 100,
+                            },
+                            ink: MediaInk::inherited(
+                                &window.text_style(),
+                                crate::palette::Theme::default(),
+                            ),
+                            typeface: bench_typeface(),
+                            cache: cache.clone(),
+                            labels: StripLabels::default(),
+                            on_input: Rc::new(|_, _, _| {}),
+                        };
+                        let placed = element.prepaint(None, None, bounds, &mut (), window, cx);
+                        let a11y_play = placed
+                            .viewport
+                            .clipped_device_bounds(span_bounds(placed.layout.play, placed.content))
+                            .expect("play a11y bounds");
+                        let painted_play = span_bounds(placed.layout.play, placed.content);
+                        let vw = f32::from(window.viewport_size().width);
+                        let scale = f64::from(window.scale_factor());
+                        let expected_left = f64::from(vw - f32::from(painted_play.right())) * scale;
+                        let expected_right = f64::from(vw - f32::from(painted_play.left())) * scale;
+                        assert_eq!(a11y_play.x0, expected_left);
+                        assert_eq!(a11y_play.x1, expected_right);
+                        assert!(
+                            a11y_play.x0 > 500. * scale,
+                            "Play in a mirrored strip paints and reports on the physical right"
+                        );
+                        checked.set(true);
+                    },
+                    |_, (), _, _| {},
+                )
+                .size_full(),
+            )
+        }
+    }
+
+    let checked = Rc::new(Cell::new(false));
+    let (_, cx) = cx.add_window_view(|window, _| {
+        window.set_layout_mirrored(true);
+        MirroredStrip {
+            checked: checked.clone(),
+        }
+    });
+    cx.simulate_resize(size(px(1000.), px(120.)));
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    assert!(checked.get(), "mirrored strip check must run");
 }

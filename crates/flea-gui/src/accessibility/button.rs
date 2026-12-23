@@ -12,17 +12,33 @@ pub(crate) fn button(
     selected: Option<bool>,
     enabled: bool,
 ) -> Stateful<Div> {
+    button_described(control, label, "", selected, enabled)
+}
+
+pub(crate) fn button_described(
+    control: Stateful<Div>,
+    label: impl Into<SharedString>,
+    description: impl Into<SharedString>,
+    selected: Option<bool>,
+    enabled: bool,
+) -> Stateful<Div> {
     let label = label.into();
+    let description = description.into();
+    let described = (!description.trim().is_empty()).then_some(description);
     if !enabled {
         return control.child(Inert {
             id: "disabled-control",
             label,
+            description: described,
             state: State::Button(selected),
         });
     }
     control
         .role(Role::Button)
         .aria_label(label)
+        .when_some(described, |button, description| {
+            button.aria_description(description)
+        })
         .when_some(selected, |button, selected| button.aria_selected(selected))
 }
 
@@ -41,6 +57,7 @@ pub(crate) fn checkbox(
         control.child(Inert {
             id: "disabled-control",
             label: label.into(),
+            description: None,
             state: State::Check(value),
         })
     }
@@ -50,6 +67,7 @@ pub(super) fn live_node(id: &'static str, label: SharedString, assertive: bool) 
     Inert {
         id,
         label,
+        description: None,
         state: State::Live(assertive),
     }
 }
@@ -63,6 +81,7 @@ enum State {
 pub(crate) struct Inert {
     id: &'static str,
     label: SharedString,
+    description: Option<SharedString>,
     state: State,
 }
 
@@ -89,6 +108,9 @@ impl Element for Inert {
 
     fn write_a11y_info(&self, node: &mut Node) {
         node.set_label(self.label.as_str());
+        if let Some(description) = &self.description {
+            node.set_description(description.as_str());
+        }
         match self.state {
             State::Button(Some(selected)) => {
                 node.set_disabled();
@@ -163,12 +185,14 @@ mod tests {
         let disabled = Inert {
             id: "disabled-control",
             label: "List".into(),
+            description: Some("View mode".into()),
             state: State::Button(Some(true)),
         };
         let mut node = Node::new(disabled.a11y_role().unwrap());
         disabled.write_a11y_info(&mut node);
         assert_eq!(node.role(), Role::Button);
         assert_eq!(node.label(), Some("List"));
+        assert_eq!(node.description(), Some("View mode"));
         assert_eq!(node.is_selected(), Some(true));
         assert!(node.is_disabled());
         assert!(!node.supports_action(Action::Click));
@@ -180,6 +204,7 @@ mod tests {
         let disabled = Inert {
             id: "disabled-control",
             label: "Updates".into(),
+            description: None,
             state: State::Check(Toggled::True),
         };
         let mut node = Node::new(disabled.a11y_role().unwrap());

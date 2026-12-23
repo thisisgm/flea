@@ -201,10 +201,20 @@ impl Rows<'_> {
         cx: &mut Context<SettingsView>,
     ) -> Stateful<Div> {
         let row = line.row;
-        let menu = row.kind == Kind::Choice && !line.segment && !row.labels.is_empty();
-        let clicks = menu
-            || matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite)
-            || (row.kind == Kind::Choice && row.labels.is_empty() && row.values.is_empty());
+        let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
+        let steps = row.kind == Kind::Choice && !segment;
+        let menu = steps && !row.labels.is_empty();
+        let clicks = steps || matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite);
+        let row_label = if steps {
+            let value = row.value.resolve(&self.view.panel.catalog);
+            if value.is_empty() {
+                self.text(row)
+            } else {
+                format!("{} ({value})", self.text(row))
+            }
+        } else {
+            self.text(row)
+        };
         let base =
             crate::controls::hover_row(base, self.ink.controls, line.lifted, line.hoverable(cx));
         if line.checkbox_state().is_some() {
@@ -221,8 +231,8 @@ impl Rows<'_> {
         if let Some(hit) = line.hit {
             let base = crate::accessibility::button(
                 base.cursor(row_cursor(row)),
-                self.text(row),
-                Some(line.lifted),
+                row_label,
+                (!steps).then_some(line.lifted),
                 true,
             );
             return base.on_click(cx.listener(move |view, event, window, cx| {
@@ -249,10 +259,12 @@ impl Rows<'_> {
             }));
         }
         let Some(index) = line.index.filter(|_| focusable(row) && !row.inert) else {
-            return base;
+            return base.when(steps, |base| {
+                crate::accessibility::button(base, row_label, None, false)
+            });
         };
         base.cursor(row_cursor(row)).when(clicks, |base| {
-            crate::accessibility::button(base, self.text(row), Some(line.lifted), true)
+            crate::accessibility::button(base, row_label, (!steps).then_some(line.lifted), true)
                 .when(line.lifted && self.view.panel.query.is_none(), |base| {
                     base.aria_active_descendant()
                 })

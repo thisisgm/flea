@@ -27,9 +27,9 @@ struct Target {
 }
 
 impl Frame {
-    pub(super) fn empty(bounds: Bounds<Pixels>, window: &Window) -> Self {
+    pub(super) fn empty(bounds: Bounds<Pixels>, region: Bounds<Pixels>, window: &Window) -> Self {
         Self {
-            viewport: Viewport::new_unmirrored(bounds, window),
+            viewport: Viewport::new_unmirrored(bounds, region, window),
             label: String::new(),
             children: Vec::new(),
         }
@@ -65,15 +65,19 @@ impl CrumbElement {
         &self,
         bounds: Bounds<Pixels>,
         pad: f32,
+        trail: f32,
         window: &Window,
         cx: &App,
     ) -> Frame {
-        let mut frame = Frame::empty(bounds, window);
-        if window.is_a11y_active() && self.a11y_visible {
-            let view = self.view.read(cx);
-            frame.label = view.catalog.tr("properties.path");
-            frame.children = controls(view, self.place, bounds, pad);
+        if !(window.is_a11y_active() && self.a11y_visible) {
+            return Frame::empty(bounds, bounds, window);
         }
+        let view = self.view.read(cx);
+        let strip_width = view.strips[self.place.slot()].width();
+        let line = self.line_bounds(bounds, pad, strip_width, trail);
+        let mut frame = Frame::empty(bounds, line, window);
+        frame.label = view.catalog.tr("properties.path");
+        frame.children = controls(view, self.place, bounds, pad);
         frame
     }
 }

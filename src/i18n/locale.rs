@@ -111,7 +111,7 @@ pub(super) fn from_catalogs(dirs: &[std::path::PathBuf]) -> Vec<Locale> {
             code,
             ..Locale::default()
         };
-        super::format::set_grouping(&mut locale);
+        super::format::set_grouping_fallback(&mut locale);
         locale
     }));
     locales
@@ -175,6 +175,8 @@ pub(super) fn pick_from_session(
     let numeric = category(&get, "LC_NUMERIC").or_else(|| category(&get, "LC_MESSAGES"));
     if let Some(numeric) = numeric {
         set_numeric(locale, &numeric);
+    } else {
+        super::format::set_grouping(locale);
     }
     matching.map(|_| locale.code.clone())
 }

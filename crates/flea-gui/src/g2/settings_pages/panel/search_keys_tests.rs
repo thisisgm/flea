@@ -61,3 +61,70 @@ fn stale_row_and_search_hit_generations_are_rejected(cx: &mut gpui::TestAppConte
         assert!(view.shown_row(slash_two, row_at, None).is_none());
     });
 }
+
+#[gpui::test]
+fn focused_unsegmented_choice_row_claims_single_active_descendant_with_value(
+    app: &mut gpui::TestAppContext,
+) {
+    use flea::jsondoc::{self, Json};
+    use gpui::{px, size};
+
+    app.update(|cx| cx.set_global(crate::palette::Theme::default()));
+    let (view, cx) = app.add_window_view(|window, cx| {
+        window.activate_window();
+        let mut panel = crate::g2::settings_pages::geometry_tests::settings_in("en");
+        panel.show_section("preview");
+        let target = panel
+            .rows
+            .iter()
+            .position(|row| row.id == "preview.thumbSize")
+            .expect("unsegmented choice row");
+        panel.cursor = target;
+        panel.side = Side::Pane;
+        let view = SettingsView::new(panel, cx);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    cx.simulate_accessibility_activation();
+    let expected = view.read_with(cx, |view, _| {
+        assert!(view.panel.query.is_none());
+        let row = &view.panel.rows[view.panel.cursor];
+        assert_eq!(row.id, "preview.thumbSize");
+        format!(
+            "{} ({})",
+            row.label.resolve(&view.panel.catalog),
+            row.value.resolve(&view.panel.catalog)
+        )
+    });
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let tree = jsondoc::parse(&window.debug_a11y_tree_json().expect("a11y tree")).unwrap();
+        let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
+        let active_id = tree
+            .get("active_descendant_focus")
+            .and_then(Json::as_str)
+            .expect("single active descendant");
+        let active = nodes
+            .iter()
+            .find_map(|(id, node)| (id == active_id).then_some(node))
+            .expect("active descendant node");
+        let aria = active.get("aria").unwrap();
+        assert_eq!(aria.get("role").and_then(Json::as_str), Some("Button"));
+        assert_eq!(
+            aria.get("label").and_then(Json::as_str),
+            Some(expected.as_str())
+        );
+        let matching = nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.get("aria")
+                    .and_then(|aria| aria.get("label"))
+                    .and_then(Json::as_str)
+                    == Some(expected.as_str())
+            })
+            .count();
+        assert_eq!(matching, 1, "unsegmented choice must emit one Button node");
+    });
+}

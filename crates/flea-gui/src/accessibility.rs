@@ -1,6 +1,6 @@
 //! Synthetic controls share their painted viewport and a frame-local Click listener.
 mod button;
-pub(crate) use button::{button, checkbox};
+pub(crate) use button::{button, button_described, checkbox};
 pub(crate) mod listing;
 mod live;
 pub(crate) use live::{announcement, dialog, join_parts};
@@ -41,7 +41,7 @@ pub(crate) fn fill_layout(window: &mut Window, cx: &mut App) -> LayoutId {
 #[derive(Clone, Copy)]
 enum Mirror {
     Window(Pixels),
-    Shift(Pixels),
+    Shift { width: Pixels, delta: Pixels },
 }
 
 pub struct Viewport<T> {
@@ -65,14 +65,20 @@ impl<T: 'static> Viewport<T> {
         }
     }
 
-    /// A synthetic subtree painted inside `unmirrored(...)` keeps LTR order inside its shifted box.
-    pub(crate) fn new_unmirrored(bounds: Bounds<Pixels>, window: &Window) -> Self {
+    /// A synthetic subtree painted inside `with_unmirrored(region, ...)` shifts by `region` while clipping to `bounds`.
+    pub(crate) fn new_unmirrored(
+        bounds: Bounds<Pixels>,
+        region: Bounds<Pixels>,
+        window: &Window,
+    ) -> Self {
         Self {
             bounds,
             clip: bounds.intersect(&window.content_mask().bounds),
             scale: window.scale_factor(),
             mirror: window.layout_mirrored().then(|| {
-                Mirror::Shift(window.viewport_size().width - bounds.right() - bounds.left())
+                let width = window.viewport_size().width;
+                let delta = window.pixel_snap(width - region.right() - region.left());
+                Mirror::Shift { width, delta }
             }),
             clicks: Vec::new(),
         }
@@ -96,22 +102,31 @@ impl<T: 'static> Viewport<T> {
         Some(id)
     }
 
-    fn clipped_device_bounds(&self, bounds: Bounds<Pixels>) -> Option<Rect> {
-        let bounds = bounds.intersect(&self.clip);
+    pub(crate) fn clipped_device_bounds(&self, bounds: Bounds<Pixels>) -> Option<Rect> {
+        let bounds = match self.mirror {
+            None => bounds.intersect(&self.clip),
+            Some(Mirror::Window(width)) => {
+                let bounds = bounds.intersect(&self.clip);
+                Bounds::new(
+                    gpui::point(width - bounds.right(), bounds.top()),
+                    bounds.size,
+                )
+            }
+            Some(Mirror::Shift { width, delta }) => {
+                let shifted = Bounds::new(
+                    gpui::point(bounds.left() + delta, bounds.top()),
+                    bounds.size,
+                );
+                let clip = Bounds::new(
+                    gpui::point(width - self.clip.right(), self.clip.top()),
+                    self.clip.size,
+                );
+                shifted.intersect(&clip)
+            }
+        };
         if bounds.size.width <= px(0.) || bounds.size.height <= px(0.) {
             return None;
         }
-        let bounds = match self.mirror {
-            None => bounds,
-            Some(Mirror::Window(width)) => Bounds::new(
-                gpui::point(width - bounds.right(), bounds.top()),
-                bounds.size,
-            ),
-            Some(Mirror::Shift(delta)) => Bounds::new(
-                gpui::point(bounds.left() + delta, bounds.top()),
-                bounds.size,
-            ),
-        };
         let [left, top, right, bottom] =
             [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
                 .map(|value| f64::from(f32::from(value) * self.scale));
@@ -228,12 +243,30 @@ mod tests {
             bounds: rect(100., 0., 400., 40.),
             clip: rect(100., 0., 400., 40.),
             scale: 1.,
-            mirror: Some(Mirror::Shift(px(1000. - 500. - 100.))),
+            mirror: Some(Mirror::Shift {
+                width: px(1000.),
+                delta: px(1000. - 500. - 100.),
+            }),
             clicks: Vec::new(),
         };
         assert_eq!(
             unmirrored.clipped_device_bounds(rect(100., 0., 30., 40.)),
             Some(Rect::new(500., 0., 530., 40.))
+        );
+        // A short unmirrored region inside a wide bar shifts by the region, not the bar.
+        let short_in_wide: Viewport<()> = Viewport {
+            bounds: rect(100., 0., 800., 32.),
+            clip: rect(100., 0., 800., 32.),
+            scale: 1.,
+            mirror: Some(Mirror::Shift {
+                width: px(1000.),
+                delta: px(1000. - 220. - 100.),
+            }),
+            clicks: Vec::new(),
+        };
+        assert_eq!(
+            short_in_wide.clipped_device_bounds(rect(100., 0., 40., 32.)),
+            Some(Rect::new(780., 0., 820., 32.))
         );
     }
 }
