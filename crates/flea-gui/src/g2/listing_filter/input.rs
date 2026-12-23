@@ -61,6 +61,40 @@ impl Shell {
             return CANDIDATE_KEYS.contains(&key);
         }
         let held = event.keystroke.modifiers;
+        if entry.control_move(key, held) {
+            drop(entry);
+            self.filter_update(side, |_, _| None, cx);
+            return true;
+        }
+        if entry.control_erase(key, held) {
+            let generation = entry.generation;
+            drop(entry);
+            self.filter_update(
+                side,
+                |filter, pane| filter.commit_query(generation, pane),
+                cx,
+            );
+            return true;
+        }
+        let command = held.control || held.platform;
+        if command && !held.alt && !held.shift && matches!(key, "c" | "x") {
+            if let Some(text) = entry.copyable().map(str::to_owned) {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                if key == "x" {
+                    entry.replace(None, "");
+                    let generation = entry.generation;
+                    drop(entry);
+                    self.filter_update(
+                        side,
+                        |filter, pane| filter.commit_query(generation, pane),
+                        cx,
+                    );
+                }
+                return true;
+            }
+            // Keep OS auto-repeat inside the filter editor after cutting/copying selected text.
+            return event.is_held;
+        }
         if held.control || held.alt || held.platform {
             return false;
         }

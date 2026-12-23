@@ -32,11 +32,12 @@ pub fn act(card: &Card, key: Key) -> Act {
     };
     match key.name {
         "escape" => Act::Close,
-        "enter" | "return" if key.held => Act::Ignore,
-        "enter" | "return" => press(card.focus),
+        "enter" | "return" | "kp_enter" if key.held => Act::Ignore,
+        "enter" | "return" | "kp_enter" => press(card.focus),
         "space" if card.focus == Some(Part::Eye) && key.plain => Act::Reveal,
         "space" if !field && key.held => Act::Ignore,
         "space" if !field => press(card.focus),
+        "backtab" => Act::Tab { back: true },
         "tab" => Act::Tab { back: key.shift },
         "backspace" if field => Act::Backspace,
         _ => match key.text {

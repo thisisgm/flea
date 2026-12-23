@@ -5,9 +5,12 @@ use super::words::{self, MenuTarget, Route};
 use crate::i18n::I18n;
 
 impl View {
-
     pub fn select_all(&mut self) {
-        if self.operation_active || self.confirming || self.pending_op == "select" || self.total == 0 {
+        if self.operation_active
+            || self.confirming
+            || self.pending_op == "select"
+            || self.total == 0
+        {
             return;
         }
         self.selection.clear();
@@ -39,21 +42,45 @@ impl View {
     }
 
     pub fn restore(&mut self, all: bool) {
-        if self.busy() || if all { self.total == 0 } else { self.selection.is_empty() } {
+        if self.busy()
+            || if all {
+                self.total == 0
+            } else {
+                self.selection.is_empty()
+            }
+        {
             return;
         }
         self.confirming = false;
         let uris = self.selection.uris();
-        let token = if !all && self.selection.all { self.selection.token } else { 0 };
-        let excluded = if all { Vec::new() } else { self.selection.excluded() };
+        let token = if !all && self.selection.all {
+            self.selection.token
+        } else {
+            0
+        };
+        let excluded = if all {
+            Vec::new()
+        } else {
+            self.selection.excluded()
+        };
         let identities = self.selection.identities_of(&uris);
-        let line = Self::browse().flag("all", all).number("selectionToken", token).texts("uris", &uris)
-            .texts("exclude", &excluded).texts("identities", &identities);
+        let line = Self::browse()
+            .flag("all", all)
+            .number("selectionToken", token)
+            .texts("uris", &uris)
+            .texts("exclude", &excluded)
+            .texts("identities", &identities);
         self.send("restore", line);
     }
 
     pub fn prepare(&mut self, all: bool) {
-        if self.busy() || if all { self.total == 0 } else { self.selection.is_empty() } {
+        if self.busy()
+            || if all {
+                self.total == 0
+            } else {
+                self.selection.is_empty()
+            }
+        {
             return;
         }
         self.prepare_review(all);
@@ -67,15 +94,28 @@ impl View {
         self.review = Review {
             all,
             selection_all: all,
-            selection_token: if !all && self.selection.all { self.selection.token } else { 0 },
+            selection_token: if !all && self.selection.all {
+                self.selection.token
+            } else {
+                0
+            },
             identities: self.selection.identities_of(&uris),
-            excluded: if all { Vec::new() } else { self.selection.excluded() },
+            excluded: if all {
+                Vec::new()
+            } else {
+                self.selection.excluded()
+            },
             uris,
             token: 0,
         };
         let r = &self.review;
-        let line = Self::browse().flag("all", r.selection_all).flag("emptyTrash", all).texts("uris", &r.uris)
-            .texts("exclude", &r.excluded).texts("identities", &r.identities).number("selectionToken", r.selection_token);
+        let line = Self::browse()
+            .flag("all", r.selection_all)
+            .flag("emptyTrash", all)
+            .texts("uris", &r.uris)
+            .texts("exclude", &r.excluded)
+            .texts("identities", &r.identities)
+            .number("selectionToken", r.selection_token);
         self.send("prepare", line);
     }
 
@@ -87,7 +127,9 @@ impl View {
         if self.arm.press(now_ms) {
             self.prepare(false);
         } else {
-            self.signals.push(Signal::Arm(words::review_prompt(i18n, keys.arm, keys.alone)));
+            self.signals.push(Signal::Arm(words::review_prompt(
+                i18n, keys.arm, keys.alone,
+            )));
         }
     }
 
@@ -103,7 +145,9 @@ impl View {
 
     /// The check timer: an open card asks whether its reviewed items are unchanged.
     pub fn check(&mut self) {
-        let Some(token) = self.confirmation.as_ref().map(|c| c.token) else { return };
+        let Some(token) = self.confirmation.as_ref().map(|c| c.token) else {
+            return;
+        };
         if !self.busy() {
             self.send("check", Self::browse().number("token", token));
         }
@@ -120,10 +164,16 @@ impl View {
                 self.choose(self.cursor as isize, Extend::No);
             }
             self.contain(self.cursor);
-            return self.signals.push(Signal::Context { at: Anchor::Row(self.cursor), selection: true });
+            return self.signals.push(Signal::Context {
+                at: Anchor::Row(self.cursor),
+                selection: true,
+            });
         }
         let selection = !self.selection.is_empty();
-        self.signals.push(Signal::Context { at: Anchor::Top, selection });
+        self.signals.push(Signal::Context {
+            at: Anchor::Top,
+            selection,
+        });
     }
 
     /// Keys.onPressed: Trash owns this focus context, so every key is taken; an open card holds the focus itself, a review in flight does not.
@@ -136,13 +186,22 @@ impl View {
             Press::Backspace => "escape",
             Press::F5 => "reload",
         };
-        if action == "trashArm" && repeat {
+        if repeat
+            && matches!(
+                action,
+                "trashArm" | "trash" | "deletePermanently" | "escape"
+            )
+        {
             return;
         }
         if action != "trashArm" {
             self.arm.clear();
         }
-        let page = self.page().min(super::view::WINDOW_CAP).saturating_sub(2).max(1) as isize;
+        let page = self
+            .page()
+            .min(super::view::WINDOW_CAP)
+            .saturating_sub(2)
+            .max(1) as isize;
         let cursor = self.cursor as isize;
         match action {
             "escape" => self.close(),
@@ -159,7 +218,9 @@ impl View {
             "trashArm" => self.arm_delete(now_ms, i18n, keys),
             "deletePermanently" | "trash" => self.prepare(false),
             "focusNext" => self.signals.push(Signal::FocusRail),
-            _ if action == "quit" || words::route(action) != Route::Trash => self.signals.push(Signal::Action(action.into())),
+            _ if action == "quit" || words::route(action) != Route::Trash => {
+                self.signals.push(Signal::Action(action.into()))
+            }
             "reload" => self.refresh(),
             "menu" => self.open_menu(),
             _ => {}

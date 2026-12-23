@@ -85,6 +85,36 @@ impl Panel {
         self.bump_generation();
     }
 
+    /// Resolves key and text for `Panel::key`, using US-position fallback on non-Latin layouts when not searching.
+    pub(crate) fn key_input(
+        &self,
+        event: &gpui::KeyDownEvent,
+        held: gpui::Modifiers,
+        mirrored: bool,
+    ) -> (String, String) {
+        use crate::window::input::{read_inputs, reading};
+        let stroke = &event.keystroke;
+        let key = reading(&stroke.key, mirrored).to_owned();
+        let raw = reading(stroke.key_char.as_deref().unwrap_or(""), mirrored);
+        if self.query.is_some()
+            || event.prefer_character_input
+            || matches!(raw, "/" | "x" | "j" | "k" | "h" | "l" | "J" | "K")
+        {
+            return (key, raw.to_owned());
+        }
+        let fallback = read_inputs(event, held, mirrored)
+            .into_iter()
+            .flatten()
+            .find_map(|input| {
+                let non_shift =
+                    input.modifiers & (flea::keys::CONTROL | flea::keys::ALT | flea::keys::SUPER);
+                (non_shift == 0
+                    && matches!(input.text, "/" | "x" | "j" | "k" | "h" | "l" | "J" | "K"))
+                .then_some(input.text)
+            });
+        (key, fallback.unwrap_or(raw).to_owned())
+    }
+
     /// One key press in GPUI's key names; every key stops here, so nothing reaches the listing behind the panel.
     pub fn key(&mut self, key: &str, text: &str, shift: bool) {
         if self.query.is_some() {
@@ -96,7 +126,7 @@ impl Panel {
             }
             return self.requests.push(Request::Close);
         }
-        if key == "tab" {
+        if matches!(key, "tab" | "backtab") {
             self.side = if self.side == Side::Rail {
                 Side::Pane
             } else {

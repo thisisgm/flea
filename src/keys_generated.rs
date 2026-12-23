@@ -70,6 +70,7 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("mac", "super", "D", "super-d", "duplicate", "listing", "all", 8, 1, "keys.action.duplicate", true),
     Binding::new("mac", "super", "Z", "super-z", "undo", "listing", "all", 8, 1, "keys.action.undo", true),
     Binding::new("default", "ctrlshift", "Z", "ctrl-shift-z", "redo", "listing", "all", 3, 1, "keys.action.redo", true),
+    Binding::new("vim", "ctrlshift", "Z", "ctrl-shift-z", "redo", "listing", "all", 3, 1, "keys.action.redo", true),
     Binding::new("mac", "supershift", "Z", "supershift-z", "redo", "listing", "all", 10, 1, "keys.action.redo", true),
     Binding::new("mac", "super", "A", "super-a", "selectAll", "listing", "all", 8, 1, "keys.action.selectAll", true),
     Binding::new("mac", "ctrl", "I", "ctrl-i", "properties", "listing", "gui", 1, 1, "keys.action.properties", true),

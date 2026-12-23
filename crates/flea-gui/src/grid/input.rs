@@ -3,10 +3,7 @@ use super::{arrow_with_wrap, host::GridHost, Arrow, Shown};
 use crate::{
     list::pane::page_items,
     state::Shell,
-    window::{
-        input::{modifiers, reading},
-        startup::View,
-    },
+    window::{input::read_inputs, startup::View},
 };
 use gpui::{Context, KeyDownEvent, MouseDownEvent, MouseMoveEvent, Window};
 
@@ -14,6 +11,7 @@ impl Shell {
     pub(crate) fn grid_sideways(
         &self,
         event: &KeyDownEvent,
+        held: gpui::Modifiers,
         mirrored: bool,
     ) -> Option<&'static str> {
         if self.view != View::Grid
@@ -22,20 +20,21 @@ impl Shell {
         {
             return None;
         }
-        let mask = modifiers(event.keystroke.modifiers);
-        match (
-            mask,
-            reading(event.keystroke.key.as_str(), mirrored),
-            event
-                .keystroke
-                .key_char
-                .as_deref()
-                .map(|text| reading(text, mirrored)),
-        ) {
-            (0, "left", _) | (0, _, Some("h")) => Some("cursorLeft"),
-            (0, "right", _) | (0, _, Some("l")) => Some("cursorRight"),
-            _ => None,
-        }
+        read_inputs(event, held, mirrored)
+            .into_iter()
+            .flatten()
+            .find_map(|input| {
+                if input.modifiers & flea::keys::MODIFIER_MASK != 0 {
+                    return None;
+                }
+                if input.key.eq_ignore_ascii_case("left") || input.text == "h" {
+                    Some("cursorLeft")
+                } else if input.key.eq_ignore_ascii_case("right") || input.text == "l" {
+                    Some("cursorRight")
+                } else {
+                    None
+                }
+            })
     }
 
     pub(crate) fn grid_key(&mut self, action: &str, cx: &mut Context<Self>) -> bool {

@@ -28,11 +28,11 @@ fn i50_rtl_the_production_grid_decoder_swaps_sideways_navigation(cx: &mut TestAp
             shell.view = crate::window::startup::View::Grid;
             shell.keyboard.context = flea::keys::Context::Listing;
             assert_eq!(
-                shell.grid_sideways(&key("left"), window.layout_mirrored()),
+                shell.grid_sideways(&key("left"), window.modifiers(), window.layout_mirrored()),
                 Some("cursorRight")
             );
             assert_eq!(
-                shell.grid_sideways(&key("right"), window.layout_mirrored()),
+                shell.grid_sideways(&key("right"), window.modifiers(), window.layout_mirrored()),
                 Some("cursorLeft")
             );
         })
@@ -191,5 +191,53 @@ fn i50_rtl_the_production_rail_adapter_enters_and_leaves_the_eject_mark(cx: &mut
             producer.read_with(cx, |producer, _| producer.model.borrow().mark_focused),
             marked
         );
+    }
+}
+
+#[gpui::test]
+fn i50_rtl_tab_strip_arrows_follow_reading_order(cx: &mut TestAppContext) {
+    use gpui::{AppContext as _, IntoElement, Render};
+    struct DummyTabStrip;
+    impl Render for DummyTabStrip {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            gpui::Empty
+        }
+    }
+    let (shell, cx, _lines) = ready_root(cx, "default");
+    arabic(&shell, cx);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.key(
+            &KeyDownEvent {
+                keystroke: Keystroke {
+                    key: "t".into(),
+                    key_char: Some("t".into()),
+                    us_key: Some("t".into()),
+                    is_keypad: false,
+                    modifiers: Modifiers::none(),
+                },
+                is_held: false,
+                prefer_character_input: false,
+            },
+            window,
+            cx,
+        );
+        shell.slots.tabs = Some(gpui::AnyView::from(cx.new(|_| DummyTabStrip)));
+        shell.sync_chrome_stops(window, cx);
+        let strip = shell.dual_focus.strip.clone();
+        window.focus(&strip, cx);
+        shell.strip.bar.focused_index = 0;
+    });
+    cx.run_until_parked();
+    for (physical, expected) in [("left", 1), ("right", 0)] {
+        cx.update(|window, app| {
+            shell.update(app, |shell, cx| {
+                assert!(shell.chrome_key(&key(physical), window, cx));
+                assert_eq!(shell.strip.bar.focused_index, expected);
+            })
+        });
     }
 }

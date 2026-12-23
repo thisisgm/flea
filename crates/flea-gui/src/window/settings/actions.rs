@@ -1,7 +1,4 @@
-use crate::{
-    state::Shell,
-    window::{dispatch::Order, input::ActionEvent, startup::View},
-};
+use crate::{state::Shell, window::startup::View};
 use flea::{
     jsondoc::Json,
     ui_logic_rail_places::{favourites::Operation, js_trim, rail::RailEntry},
@@ -89,7 +86,7 @@ impl Shell {
         true
     }
 
-    pub(super) fn settings_host_action(
+    pub(in crate::window) fn settings_host_action(
         &mut self,
         id: &str,
         window: &mut Window,
@@ -189,20 +186,31 @@ impl Shell {
                     cx,
                 );
             }
-        } else {
-            let Some(action) = flea::keys::binding_rows("default", flea::keys::Frontend::Gui)
-                .find(|action| action.action == id)
-            else {
+        } else if let Some(flea::keys::actions::Id::Builtin(action)) =
+            flea::keys::actions::parse(id)
+        {
+            if self.settings_action(action, window, cx) {
                 return;
-            };
-            if !self.settings_action(action.action, window, cx) {
-                let event = ActionEvent {
-                    action: action.action,
-                    context: self.keyboard.context,
-                    seat: flea::keys::sequence::Seat::default(),
-                    pair_armed: false,
-                };
-                self.dispatch(Order::Action(event), window, cx);
+            }
+            let previous = self.keyboard.context;
+            let from_rail = previous == flea::keys::Context::Rail
+                && !matches!(action, "eject" | "addNetwork")
+                && flea::keys::actions::available_in(action, flea::keys::Context::Listing);
+            if from_rail {
+                self.keyboard.context = flea::keys::Context::Listing;
+            }
+            let reply = self.run_builtin_action(action, window, cx);
+            if from_rail && self.keyboard.context == flea::keys::Context::Listing {
+                if self.dual_focus.rail.contains_focused(window, cx) {
+                    self.keyboard.context = previous;
+                } else {
+                    self.focus_rail(false, cx);
+                }
+            }
+            if reply.code != flea::keys::actions::RAN
+                && let Some(text) = reply.stderr.strip_prefix("flea: ")
+            {
+                self.status_note(text, cx);
             }
         }
     }

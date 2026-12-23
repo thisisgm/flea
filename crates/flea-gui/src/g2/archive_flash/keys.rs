@@ -41,16 +41,17 @@ pub fn key_of(event: &KeyDownEvent) -> Option<Key> {
     let shift = stroke.modifiers.shift;
     let plain = !stroke.modifiers.control && !stroke.modifiers.alt && !stroke.modifiers.platform;
     Some(match stroke.key.as_str() {
-        "up" => Key::Up,
-        "down" => Key::Down,
-        "left" => Key::Left,
-        "right" => Key::Right,
-        "tab" if shift => Key::Backtab,
-        "tab" => Key::Tab,
+        "up" if plain => Key::Up,
+        "down" if plain => Key::Down,
+        "left" if plain => Key::Left,
+        "right" if plain => Key::Right,
+        "backtab" if plain => Key::Backtab,
+        "tab" if plain && shift => Key::Backtab,
+        "tab" if plain => Key::Tab,
         "enter" | "return" | "kp_enter" if plain => Key::Enter,
-        "escape" => Key::Escape,
+        "escape" if plain => Key::Escape,
         "space" if plain => Key::Space,
-        "backspace" => Key::Backspace,
+        "backspace" if plain => Key::Backspace,
         _ if plain => Key::Text(
             stroke
                 .key_char
