@@ -4,9 +4,38 @@ use crate::backend::testdir::TestDir;
 use flea::forkjail::NOT_STARTED;
 use std::io::Write;
 use std::os::fd::FromRawFd;
+use std::os::raw::c_int;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
+
+const SHUT_RDWR: c_int = 2;
+
+unsafe extern "C" {
+    fn shutdown(fd: c_int, how: c_int) -> c_int;
+}
+
+// Parallel tests in this binary fork() without exec(), which duplicates live fds even with CLOEXEC.
+// Severing a socket peer via shutdown() and unblocking `read _x` with a newline keep close/EOF instant.
+fn sever(fd: &OwnedFd) {
+    // SAFETY: `fd` is a live borrowed `OwnedFd` kept open for the duration of the call; `shutdown`
+    // only marks the kernel socket endpoint closed and neither takes ownership nor touches memory.
+    unsafe {
+        shutdown(fd.as_raw_fd(), SHUT_RDWR);
+    }
+}
+
+fn sever_reply(req: fdpass::Received) {
+    if let Some(reply) = req.fds.get(2) {
+        sever(reply);
+    }
+    drop(req);
+}
+
+fn release_gate(mut gate: std::process::ChildStdin) {
+    let _ = gate.write_all(b"\n");
+    drop(gate);
+}
 
 fn dummy_jailed(child: std::process::Child) -> crate::backend::jail::Jailed {
     crate::backend::jail::Jailed {
@@ -60,8 +89,8 @@ fn idle_exit_closed_and_epipe_respawn_with_delayed_child_exit() {
     let (child1, gate1) = spawn_gated_exit(Some("0.3"));
     let worker1 = std::thread::spawn(move || {
         let req = fdpass::recv(theirs1.as_raw_fd()).unwrap().expect("req1");
-        drop(req);
-        drop(gate1);
+        sever_reply(req);
+        release_gate(gate1);
     });
     let spawner_handles = Arc::clone(&handles);
     let spawner_count = Arc::clone(&spawns);
@@ -93,9 +122,10 @@ fn idle_exit_closed_and_epipe_respawn_with_delayed_child_exit() {
     let handles2: Arc<StdMutex<Vec<std::thread::JoinHandle<()>>>> = Arc::new(StdMutex::new(vec![]));
     let spawns2 = Arc::new(AtomicUsize::new(0));
     let (mine2, theirs2) = fdpass::pair().unwrap();
+    sever(&theirs2);
     drop(theirs2);
     let (child2, gate2) = spawn_gated_exit(Some("0.3"));
-    drop(gate2);
+    release_gate(gate2);
     let spawner_handles2 = Arc::clone(&handles2);
     let spawner_count2 = Arc::clone(&spawns2);
     let spawner2: TestSpawner = Arc::new(move || {
@@ -137,9 +167,9 @@ fn concurrent_closed_at_idle_boundary_does_not_kill_respawned_worker() {
     let worker1 = std::thread::spawn(move || {
         let req1 = fdpass::recv(theirs1.as_raw_fd()).unwrap().expect("req1");
         let req2 = fdpass::recv(theirs1.as_raw_fd()).unwrap().expect("req2");
-        drop(req1);
-        drop(req2);
-        drop(gate1);
+        sever_reply(req1);
+        sever_reply(req2);
+        release_gate(gate1);
     });
     let spawner_handles = Arc::clone(&handles);
     let spawner_count = Arc::clone(&spawns);
@@ -235,9 +265,9 @@ fn stale_generation_machine_error_does_not_retire_newer_worker() {
     let worker1 = std::thread::spawn(move || {
         let req1 = fdpass::recv(theirs1.as_raw_fd()).unwrap().expect("req1");
         let req2 = fdpass::recv(theirs1.as_raw_fd()).unwrap().expect("req2");
-        // Drop req1 and exit gen 1 cleanly so Thread 1 respawns gen 2, then send stale NOT_STARTED to req2.
-        drop(req1);
-        drop(gate1);
+        // Sever req1 and exit gen 1 cleanly so Thread 1 respawns gen 2, then send stale NOT_STARTED to req2.
+        sever_reply(req1);
+        release_gate(gate1);
         gen2_ready_rx
             .recv_timeout(Duration::from_secs(10))
             .expect("gen 2 spawned");
