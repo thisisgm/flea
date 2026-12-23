@@ -140,3 +140,71 @@ fn sidebar_toggle_keeps_the_address_reserve_in_a_narrow_toolbar() {
         );
     }
 }
+
+fn painted(
+    cx: &mut TestAppContext,
+    view: View,
+) -> (gpui::Entity<ChromeView>, &mut gpui::VisualTestContext) {
+    let catalog = Arc::new(crate::test_catalogs::english());
+    let path = cx.new(|cx| PathView::new(catalog, Box::new(Unranked), cx));
+    let inputs = super::super::Inputs {
+        view,
+        preview: Some(true),
+        sidebar: None,
+        live: true,
+        back: true,
+        up: true,
+        filter: true,
+        sort: true,
+        corner: 0.,
+    };
+    cx.add_window_view(|_, cx| ChromeView::new(path, inputs, cx))
+}
+
+/// The solid fills drawn exactly inside each control's slot, by control.
+fn plates(
+    chrome: &gpui::Entity<ChromeView>,
+    cx: &mut gpui::VisualTestContext,
+) -> Vec<(usize, gpui::Hsla)> {
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let ring = Sizes::at(&crate::list::Typeface::for_window(window, cx)).ring;
+        let scale = window.scale_factor();
+        let frame = chrome.read(cx).frame.clone();
+        let frame = frame.borrow();
+        let quads = window.painted_quads();
+        let sized = |side: f32| (side / scale - ring).abs() < 0.6;
+        (0..frame.controls.len())
+            .filter_map(|index| {
+                let slot = frame.controls[index].bounds?;
+                let fill = quads.iter().find_map(|quad| {
+                    let centre = quad.bounds.center();
+                    let centre = gpui::point(px(centre.x.0 / scale), px(centre.y.0 / scale));
+                    let own = sized(quad.bounds.size.width.0)
+                        && sized(quad.bounds.size.height.0)
+                        && slot.contains(&centre);
+                    quad.background.as_solid().filter(|_| own)
+                })?;
+                Some((index, fill))
+            })
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn only_the_view_in_effect_rests_on_a_plate_and_hover_steps_above_it(cx: &mut TestAppContext) {
+    let theme = crate::palette::Theme::default();
+    let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+    let [rest, hover, ..] = colors.secondary;
+    assert_ne!(rest, hover);
+    for (index, view) in MODES {
+        let (chrome, cx) = painted(cx, view);
+        cx.simulate_resize(gpui::size(px(1200.), px(40.)));
+        assert_eq!(plates(&chrome, cx), [(index, rest)], "{view:?} at rest");
+        let slot = chrome.read_with(cx, |chrome, _| chrome.frame.borrow().controls[index].bounds);
+        cx.simulate_mouse_move(slot.unwrap().center(), None, gpui::Modifiers::none());
+        assert_eq!(plates(&chrome, cx), [(index, hover)], "{view:?} hovered");
+        cx.update(|window, _| window.remove_window());
+    }
+}

@@ -62,13 +62,16 @@ impl ChromeView {
             colors,
             flea::ui_logic_file_ops::card::ButtonState {
                 focused,
-                hovered: control.pointer_over,
+                hovered: control.pointer_over && live,
                 pressed: control.pressed,
                 ..Default::default()
             },
         );
-        let fill =
-            (live && (focused || control.pointer_over || control.pressed)).then_some(paint.ground);
+        let mode = MODES.iter().find(|(slot, _)| *slot == index);
+        let mode = mode.map(|(_, mode)| self.inputs.view == *mode);
+        // The view in effect keeps the button family's resting plate; hover, press and focus step up from it.
+        let lifted = live && (focused || control.pointer_over || control.pressed);
+        let fill = (lifted || mode == Some(true)).then_some(paint.ground);
         let ink = if focused { paint.label } else { ink };
         let plate = || {
             div()
@@ -81,10 +84,7 @@ impl ChromeView {
                     crate::controls::Radius::Standard,
                 )))
         };
-        let selected = MODES
-            .iter()
-            .find(|(slot, _)| *slot == index)
-            .map(|(_, mode)| self.inputs.view == *mode)
+        let selected = mode
             .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten())
             .or_else(|| (index == SIDEBAR).then_some(self.inputs.sidebar).flatten());
         let label = self.labels.words[index].clone();
