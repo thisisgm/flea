@@ -108,17 +108,18 @@ impl Control {
         self.child.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Signals the group on the caller's thread without blocking on a stalled spawn, so an app that exits next still ends it.
+    /// Signals the group on the caller's thread without blocking on a stalled spawn, keeping the lock across kill_group so the pid cannot be reaped and reused.
     fn kill(&self) {
         self.kill.store(true, Ordering::SeqCst);
-        let pid = match self.child.try_lock() {
-            Ok(guard) => *guard,
-            Err(std::sync::TryLockError::Poisoned(error)) => *error.into_inner(),
+        let guard = match self.child.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(std::sync::TryLockError::Poisoned(error)) => Some(error.into_inner()),
             Err(std::sync::TryLockError::WouldBlock) => None,
         };
-        if let Some(pid) = pid {
+        if let Some(pid) = guard.as_deref().copied().flatten() {
             kill_group(pid);
         }
+        drop(guard);
         self.bell.ring();
     }
 }

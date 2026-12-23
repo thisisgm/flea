@@ -287,7 +287,7 @@ fn gone(held: &Held) -> bool {
     unsafe { poll(&mut exit, 1, 0) > 0 }
 }
 
-// Escalates to SIGKILL through the run's pidfd (or pid fallback) if SIGTERM did not exit it within TEARDOWN.
+// Escalates to SIGKILL through the run's pidfd (or pid fallback) if SIGTERM did not exit it within its close grace.
 fn force_kill(held: &Held) {
     let run = held.lock().unwrap_or_else(PoisonError::into_inner);
     if run.exited {
