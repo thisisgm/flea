@@ -1,6 +1,7 @@
 //! Legend sizes: text size 14 draws the board's sizes, and a larger text size scales every size and floor with it.
 //! Cap geometry: one gap between neighbours at every unit, and ISO Enter's two pieces joined as one key.
-use super::{join_areas, legend_size, row_top, span, CAP_GAP};
+use super::legends::{inner_height, legend_size, line_box, stack, BORDER, CLEAR, LIP};
+use super::{join_areas, row_top, span, CAP_GAP};
 use flea::keys::physical::Part;
 
 #[test]
@@ -229,7 +230,7 @@ fn faint_printing_keys_and_function_keys_are_enabled_unlike_locks() {
 
 #[test]
 fn legends_use_centered_weights_and_scaled_sizes() {
-    use super::{legend_style, shifted_size, FontWeight};
+    use super::{legend_style, FontWeight};
     use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
     let sheet = opened(1100., 700.);
     sheet.view.read_with(&sheet.cx, |view, _| {
@@ -246,13 +247,98 @@ fn legends_use_centered_weights_and_scaled_sizes() {
             for (unit, scale) in [(28., 1.), (32., 10. / 12.), (56., 17. / 12.)] {
                 let (size, weight) = legend_style(key, unit, scale);
                 assert_eq!(weight, Some(FontWeight::MEDIUM), "{}", key.cap.id);
-                assert!((size - (unit * 0.30).max(10. * scale)).abs() < 1e-3);
-                let top = shifted_size(unit, scale);
-                assert!((top - (unit * 0.22).max(8. * scale)).abs() < 1e-3);
+                assert_eq!(size, stack(unit, scale).base, "{}", key.cap.id);
             }
         }
         let sclk = legend_style(face("SCLK"), 32., 1.);
         assert_eq!(sclk.1, None);
         assert!((7.5..=8.).contains(&sclk.0), "sclk {}", sclk.0);
     });
+}
+
+#[test]
+fn a_pair_of_legends_keeps_clear_of_itself_and_the_borders_at_every_unit() {
+    // JetBrains Mono inks a bracket 0.12 em below its baseline to 0.84 em above; its line centers 0.36 em above it.
+    let ink = |top: f32, size: f32| {
+        let baseline = (top + line_box(size) / 2. + 0.36 * size).round();
+        (baseline - 0.84 * size, baseline + 0.12 * size)
+    };
+    // Every text size from 12 to 17, from the unit its smallest legends need.
+    let sizes = (12..=17).flat_map(|text| (28 * text / 12..=56).map(move |unit| (unit, text)));
+    for (unit, text) in sizes {
+        let (unit, scale) = (unit as f32, text as f32 / 12.);
+        let inner = inner_height(unit);
+        let pair = stack(unit, scale);
+        let budget = pair.shifted + pair.gap + pair.base + 2. * CLEAR + LIP;
+        assert!(budget <= inner + 1e-3, "{budget} in {inner} at unit {unit}");
+        assert!(pair.shifted >= 8. * scale - 1e-3 && pair.base >= 9. * scale - 1e-3);
+        assert!(pair.shifted < pair.base, "unit {unit}");
+        let (over, under) = ink(pair.top, pair.shifted);
+        let (from, to) = ink(pair.top + line_box(pair.shifted) + pair.gap, pair.base);
+        assert!(
+            over >= CLEAR,
+            "the shifted legend's top {over} at unit {unit}"
+        );
+        assert!(from - under >= CLEAR, "{under} meets {from} at unit {unit}");
+        assert!(
+            to <= inner - LIP,
+            "the base's foot {to} in {inner} at unit {unit}"
+        );
+        let off = (over + to) / 2. - inner / 2.;
+        assert!(
+            off.abs() <= 1.,
+            "the pair sits {off} off centre at unit {unit}"
+        );
+    }
+}
+
+#[test]
+fn named_caps_keep_room_beside_their_letters_at_every_unit() {
+    // Every monospace cell here is 0.6 em; a tenth of the cap stays clear on each side.
+    let caps = flea::keys::physical::caps(true);
+    for name in [
+        "PGUP", "PGDN", "HOME", "SCRL", "PAUS", "SUPER", "MENU", "CTRL",
+    ] {
+        let cap = caps.iter().find(|cap| cap.name == name).unwrap();
+        for unit in 28..=56 {
+            let unit = unit as f32;
+            let (_, wide) = span(cap.x, cap.w, unit);
+            let inside = wide - 2. * BORDER;
+            let size = legend_size(name, cap.w, unit, 1.);
+            let side = (inside - name.len() as f32 * 0.6 * size) / 2.;
+            assert!(side >= 0.1 * inside, "{name} keeps {side} at unit {unit}");
+            assert!(size >= 7., "{name} reads at {size} at unit {unit}");
+        }
+    }
+}
+
+#[test]
+fn drawn_legends_are_centered_on_their_caps() {
+    use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
+    for (width, height) in [(1100., 700.), (2560., 1400.)] {
+        let mut sheet = opened(width, height);
+        for (cap, legends) in [
+            ("sheet-cap-PGUP", ["sheet-legend-PGUP"].as_slice()),
+            ("sheet-cap-AD01", &["sheet-legend-AD01"]),
+            (
+                "sheet-cap-AD11",
+                &["sheet-shifted-AD11", "sheet-legend-AD11"],
+            ),
+        ] {
+            let cap = sheet.cx.debug_bounds(cap).unwrap();
+            let boxes: Vec<_> = legends
+                .iter()
+                .map(|id| sheet.cx.debug_bounds(id).unwrap())
+                .collect();
+            for legend in &boxes {
+                assert_eq!(legend.center().x, cap.center().x, "{legends:?}");
+                assert!(legend.top() > cap.top() && legend.bottom() < cap.bottom());
+            }
+            if let [shifted, base] = boxes[..] {
+                assert!(base.top() - shifted.bottom() >= gpui::px(2.));
+            } else {
+                assert_eq!(boxes[0].center().y, cap.center().y, "{legends:?}");
+            }
+        }
+    }
 }

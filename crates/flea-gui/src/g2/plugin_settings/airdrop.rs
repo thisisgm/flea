@@ -3,7 +3,7 @@ use super::page::PluginsPage;
 use super::seam::Effect;
 use super::view::PluginsPane;
 use flea::ui_logic_plugin_settings::airdrop::{Page, RECEIVING};
-use flea::ui_logic_plugin_settings::builtin::AIRDROP;
+use flea::ui_logic_plugin_settings::builtin::{AIRDROP, FLUX};
 use gpui::Context;
 
 impl PluginsPage {
@@ -20,11 +20,13 @@ impl PluginsPage {
         self.effect = Effect::AirdropReceiving(choice, self.airdrop_page().folder);
     }
 
-    // Board 0401-airdrop-page sets its facts at the right edge, as does a page without marks, whose values share
-    // the controls' right rail; plugin-git-page keeps a plugin's source after its label.
+    // Board 0401-airdrop-page sets its facts at the right edge. So do Flux, whose status ends with its folder's path,
+    // and a page without marks, whose values share the controls' right rail; plugin-git-page keeps a plugin's source
+    // after its label.
     pub(super) fn facts_right(&self) -> bool {
-        self.open_plugin()
-            .is_some_and(|plugin| plugin.manifest.id == AIRDROP || !self.gutter())
+        self.open_plugin().is_some_and(|plugin| {
+            [AIRDROP, FLUX].contains(&plugin.manifest.id.as_str()) || !self.gutter()
+        })
     }
 
     pub fn set_airdrop(&mut self, page: Page) -> bool {

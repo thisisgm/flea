@@ -1,4 +1,6 @@
 //! Draws the keyboard's caps with the theme's inks: each cap a role at an alpha.
+#[path = "legends.rs"]
+mod legends;
 use super::super::{fit, SheetView};
 use super::{keyboard_height, keyboard_width, CAP_GAP, ROW_GAP, TRAY_PAD};
 use crate::g2::settings_pages::seams::Ink;
@@ -8,6 +10,7 @@ use crate::palette::{color, on_ground};
 use flea::keys::physical::{Cap, Part};
 use flea::ui_logic_settings_pages::sheet_keyboard::{Face, Look};
 use gpui::{div, prelude::*, px, Context, Div, FontWeight, Hsla, SharedString, Window};
+use legends::{inner_height, legend_line, legend_style, line_box, stack, BORDER, LIP};
 
 fn radius(corner: f32) -> f32 {
     crate::controls::control_radius(corner, crate::controls::Radius::Keycap)
@@ -87,37 +90,14 @@ fn inks(look: Look, ink: &Ink) -> Inks {
         lip,
         text,
         shifted,
-        width: 1.,
+        width: BORDER,
     }
-}
-
-/// Named keys shrink to fit their cap while keeping a floor tied to the user's text size.
-fn legend_size(legend: &str, width: f32, unit: f32, scale: f32) -> f32 {
-    let chars = legend.chars().count() as f32;
-    if chars <= 1. {
-        return (unit * 0.34).max(10. * scale);
-    }
-    let room = width * unit - CAP_GAP - 2. * unit * 0.14;
-    (unit * 0.25).min(room / (chars * 0.62)).max(7.5 * scale)
-}
-
-fn shifted_size(unit: f32, scale: f32) -> f32 {
-    (unit * 0.22).max(8. * scale)
-}
-
-fn legend_style(face: &Face, unit: f32, scale: f32) -> (f32, Option<FontWeight>) {
-    // Both corners inherit one font, including when a layer changes the cap's role.
-    if !face.shifted.is_empty() {
-        return ((unit * 0.30).max(10. * scale), Some(FontWeight::MEDIUM));
-    }
-    let size = legend_size(&face.legend, face.cap.w, unit, scale);
-    let weight = clickable(face).then_some(FontWeight::MEDIUM);
-    (size, weight)
 }
 
 /// One cap as its look draws it: its surface, legend, and shifted legend stacked above.
 fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks) -> Div {
     let cap = &face.cap;
+    let id = cap.id;
     let round = px(radius(corner));
     let Inks {
         edge,
@@ -136,49 +116,38 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
         .top(px(top))
         .w(px(wide))
         .h(px(unit - CAP_GAP))
-        .flex()
-        .items_center()
-        .justify_center()
+        .text_center()
         .bg(fill)
         .border_color(edge)
         .text_color(text)
         .when_some(weight, |key, weight| key.font_weight(weight))
-        .text_size(px(size))
-        .line_height(px(size + 2.))
         .whitespace_nowrap()
         .overflow_hidden()
-        .debug_selector({
-            let id = cap.id;
-            move || format!("sheet-cap-{id}")
-        });
+        .debug_selector(move || format!("sheet-cap-{id}"));
     if face.shifted.is_empty() {
-        // Monospace glyphs carry a trailing right sidebearing; 1px left inset keeps centered labels optically symmetric.
-        key = key
-            .pl(px(1.))
-            .child(SharedString::from(face.legend.clone()));
+        // The line fills the cap, so the baseline rounds once from the true centre.
+        key = key.child(
+            legend_line(0., inner_height(unit), size, &face.legend)
+                .debug_selector(move || format!("sheet-legend-{id}")),
+        );
     } else {
-        let shifted = shifted_size(unit, scale);
+        let pair = stack(unit, scale);
+        let below = pair.top + line_box(pair.shifted) + pair.gap;
         key = key
-            .flex_col()
-            .gap(px(1.))
             .child(
-                div()
-                    .flex()
-                    .justify_center()
-                    .text_color(shifted_text)
-                    .text_size(px(shifted))
-                    .line_height(px(shifted))
-                    .font_weight(FontWeight::NORMAL)
-                    .child(SharedString::from(face.shifted.clone())),
+                legend_line(
+                    pair.top,
+                    line_box(pair.shifted),
+                    pair.shifted,
+                    &face.shifted,
+                )
+                .text_color(shifted_text)
+                .font_weight(FontWeight::NORMAL)
+                .debug_selector(move || format!("sheet-shifted-{id}")),
             )
             .child(
-                div()
-                    .flex()
-                    .justify_center()
-                    .text_size(px(size))
-                    .line_height(px(size))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(SharedString::from(face.legend.clone())),
+                legend_line(below, line_box(pair.base), pair.base, &face.legend)
+                    .debug_selector(move || format!("sheet-legend-{id}")),
             );
     }
     key = match cap.part {
@@ -200,7 +169,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
                 .left(px(1.))
                 .right(px(1.))
                 .bottom_0()
-                .h(px(1.))
+                .h(px(LIP))
                 .bg(lip),
         );
     }

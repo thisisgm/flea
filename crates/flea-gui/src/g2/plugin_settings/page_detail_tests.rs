@@ -167,6 +167,9 @@ fn st2_gui_a_failed_plugin_keeps_its_row_word_and_page() {
         "Checksums",
         "its chevron stays, so Enter still opens its page"
     );
+    assert!(page.rows().contains(&Row::Failure {
+        text: "bin/flea-checksums did not answer hello within five seconds".into()
+    }));
     assert!(
         page.rows().iter().any(|r| r.id() == UPDATE_ID)
             && page.rows().iter().any(|r| r.id() == REMOVE_ID)

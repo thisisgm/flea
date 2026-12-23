@@ -2,7 +2,7 @@
 use super::pages::Row;
 use super::wire::Plugin;
 use crate::i18n::I18n;
-use crate::ui_logic_send_share::airdrop::{adapter_value, Adapter};
+use crate::ui_logic_send_share::airdrop::{adapter_value, Adapter, Readiness};
 
 pub const RECEIVING_ID: &str = "airdrop.receiving";
 pub const FOLDER_ID: &str = "airdrop.folder";
@@ -45,6 +45,12 @@ fn leaf(path: &str) -> String {
 pub fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
     let on = plugin.enabled;
     let available = on && (page.adapter.ready() || page.receiving);
+    // Nothing asks the adapter while AirDrop is off, so an unasked one says so rather than Checking.
+    let adapter = if !on && page.adapter.readiness == Readiness::Checking {
+        i18n.tr("send.rclone.not_checked")
+    } else {
+        adapter_value(&page.adapter, i18n)
+    };
     let labels = [
         i18n.tr("plugins.airdrop.receiving.off"),
         i18n.tr("plugins.airdrop.receiving.everyone"),
@@ -95,7 +101,7 @@ pub fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
         },
         Row::Fact {
             text: i18n.tr("plugins.airdrop.adapter"),
-            value: adapter_value(&page.adapter, i18n),
+            value: adapter,
         },
     ]
 }

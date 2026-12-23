@@ -170,5 +170,54 @@ fn issue_805_drawn_khmer_tiles_grow_inside_their_cell_and_tagged_ones_keep_the_b
     }
 }
 
+#[test]
+fn a_descender_on_the_second_caption_line_is_not_cut() {
+    for density in [Density::Tight, Density::Compact, Density::Comfortable] {
+        let mut cx = crate::list::bench::real_cx();
+        let state = Rc::new(RefCell::new(GridState::new(gpui::font("JetBrains Mono"))));
+        let held = crate::list::bench::held(vec![RowFacts {
+            name: "quarterly-numbers-jpg-gypsy.jpg".into(),
+            ..Default::default()
+        }]);
+        let host = Rc::clone(&state);
+        let handle = cx.add_window(|_, _| Host {
+            held,
+            state: host,
+            density,
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        let state = state.borrow();
+        let tile = state.drawn_row(0).unwrap();
+        assert_eq!(tile.lines, 2);
+        // The baseline stands two pixels under the font's own top, so the last descent ends below the caption box.
+        let last = tile.caption.y + tile.pitch + 2.;
+        let foot = (last + ascent_and_descent()).ceil();
+        let clip = tile.caption_clip();
+        assert!(
+            foot > tile.caption.bottom(),
+            "{density:?}: the box alone cuts it"
+        );
+        assert!(foot <= clip.bottom(), "{density:?}: {foot} past {clip:?}");
+        assert!(clip.bottom() <= tile.cell.bottom(), "{density:?}");
+        assert_eq!(
+            (clip.x, clip.y, clip.width),
+            (tile.caption.x, tile.caption.y, tile.caption.width)
+        );
+    }
+}
+
+fn ascent_and_descent() -> f32 {
+    let mut height = 0.;
+    with_tile("g", 13, |tile, _| {
+        let line = tile.lines[0].run.line();
+        height = f32::from(line.ascent) + f32::from(line.descent).abs();
+    });
+    height
+}
+
 #[path = "tile_tag_tests.rs"]
 mod tags;
