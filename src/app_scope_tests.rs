@@ -5,6 +5,7 @@ fn command_in(program: &OsStr, label: &str, config: &Config<'_>) -> Command {
 }
 use crate::backend::testdir::TestDir;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixListener;
 use std::thread::{self, JoinHandle};
@@ -338,7 +339,13 @@ fn rejects_a_stale_socket_and_a_symlink_to_a_live_socket() {
     let mut config = fixture.config();
     let runtime = fixture.dir.dir("stale");
     let socket = fixture.dir.dir("stale/systemd").join("private");
-    drop(UnixListener::bind(&socket).unwrap());
+    let listener = UnixListener::bind(&socket).unwrap();
+    // Shutdown stops listening through every descriptor, including one a concurrent fork inherited.
+    assert_eq!(
+        unsafe { libc::shutdown(listener.as_raw_fd(), libc::SHUT_RDWR) },
+        0
+    );
+    drop(listener);
     config.runtime_dir = Some(runtime.as_os_str());
     direct(command_in(target, "test", &config), target);
 
