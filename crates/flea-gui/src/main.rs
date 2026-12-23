@@ -73,11 +73,15 @@ fn prepare_window(
     Ok((launch, work, server))
 }
 
-fn opengl_requested() -> bool {
-    std::env::var("FLEA_GPUI_BACKEND").is_ok_and(|value| {
-        let value = value.trim();
-        value.eq_ignore_ascii_case("opengl") || value.eq_ignore_ascii_case("gl")
+fn opengl_backend_value(value: Option<&str>) -> bool {
+    value.is_some_and(|raw| {
+        let trimmed = raw.trim();
+        trimmed.eq_ignore_ascii_case("opengl") || trimmed.eq_ignore_ascii_case("gl")
     })
+}
+
+fn opengl_requested() -> bool {
+    opengl_backend_value(std::env::var("FLEA_GPUI_BACKEND").ok().as_deref())
 }
 
 fn main() {
@@ -215,4 +219,19 @@ fn main() {
     // A quit can end the event loop before any window drops, so the AirDrop CLI releases its leases here, within the bound.
     use flea_gui::g2::send_share::airdrop_pids;
     airdrop_pids::teardown(airdrop_pids::TEARDOWN);
+}
+
+#[cfg(test)]
+mod backend_env_tests {
+    use super::opengl_backend_value;
+
+    #[test]
+    fn opengl_backend_override_parses_opengl_and_gl_case_insensitively() {
+        for yes in ["opengl", "OpenGL", " GL ", "gl"] {
+            assert!(opengl_backend_value(Some(yes)), "{yes:?}");
+        }
+        for no in [None, Some(""), Some("   "), Some("vulkan"), Some("metal")] {
+            assert!(!opengl_backend_value(no), "{no:?}");
+        }
+    }
 }

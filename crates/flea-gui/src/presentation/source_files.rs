@@ -40,7 +40,10 @@ impl FontconfigPaths {
     }
 
     pub fn set_system_defaults(&mut self) {
-        self.system_files = vec![PathBuf::from("/etc/fonts/fonts.conf")];
+        self.system_files = vec![
+            PathBuf::from("/etc/fonts/fonts.conf"),
+            PathBuf::from("/etc/fonts/local.conf"),
+        ];
         self.system_dropins = vec![PathBuf::from("/etc/fonts/conf.d")];
     }
 

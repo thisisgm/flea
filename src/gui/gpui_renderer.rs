@@ -1,6 +1,5 @@
 use crate::vulkan;
-use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::ffi::OsStr;
 use std::process::Command;
 
 pub(super) fn configure(cmd: &mut Command) {
@@ -16,15 +15,10 @@ pub(super) fn configure(cmd: &mut Command) {
             std::env::var_os(name)
         }
     };
-    let (filter, idle) = crate::icdexclude::exclude_absent_vendors(cmd, var);
-    if apply_hasvk_fallback(
-        cmd,
-        &var,
-        Path::new("/sys/bus/pci/devices"),
-        Path::new("/sys/class/drm"),
-    ) {
+    let (filter, idle, hasvk_disabled) = crate::icdexclude::exclude_absent_vendors(cmd, var);
+    if hasvk_disabled {
         eprintln!(
-            "flea: Intel Gen7/Gen8 (hasvk) GPU detected; starting on OpenGL (set FLEA_GPUI_BACKEND=vulkan to override)"
+            "flea: Intel Gen7/Gen8 (hasvk) GPU detected; disabling hasvk Vulkan driver so GPUI prefers OpenGL (set FLEA_GPUI_BACKEND=vulkan to override)"
         );
     }
     // GPUI reads compositor dmabuf/DRI3 feedback and tests adapters against its real surface.
@@ -38,23 +32,6 @@ pub(super) fn configure(cmd: &mut Command) {
             "flea-gpu-policy: excluded={filter:?} operator_icd={operator} nvidia_idle_disabled={idle} selection=compositor-feedback"
         );
     }
-}
-
-// Issue #160: when every GPU on the box is Gen7/Gen8 Intel (hasvk), prefer OpenGL unless the operator chose a backend.
-fn apply_hasvk_fallback(
-    cmd: &mut Command,
-    var: &impl Fn(&str) -> Option<OsString>,
-    pci: &Path,
-    drm: &Path,
-) -> bool {
-    if var("FLEA_GPUI_BACKEND").is_some_and(|value| !value.is_empty()) {
-        return false;
-    }
-    if crate::icdexclude::hasvk_only(pci, drm) {
-        cmd.env("FLEA_GPUI_BACKEND", "opengl");
-        return true;
-    }
-    false
 }
 
 fn clear_qt_renderer(cmd: &mut Command) {

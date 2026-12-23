@@ -56,6 +56,7 @@ fn dbus_send_command() -> Command {
     let mut command = Command::new("dbus-send");
     command.args([
         "--session",
+        "--print-reply",
         "--dest=org.freedesktop.DBus",
         "--type=method_call",
         "/org/freedesktop/DBus",
@@ -146,6 +147,13 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(3));
         let pid = fs::read_to_string(pid_file).expect("helper wrote its PID");
         assert!(!Path::new("/proc").join(pid.trim()).exists());
+    }
+
+    #[test]
+    fn dbus_send_fallback_waits_for_reply() {
+        let cmd = dbus_send_command();
+        let args: Vec<_> = cmd.get_args().collect();
+        assert!(args.contains(&OsStr::new("--print-reply")), "{args:?}");
     }
 
     #[test]

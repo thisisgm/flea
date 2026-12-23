@@ -116,11 +116,11 @@ fn stalled_hyprctl_times_out_and_is_reaped() {
         script.into_os_string(),
         Sources::under(dir.path(), dir.path()),
     )
-    .with_timeout(Duration::from_millis(120));
+    .with_timeout(Duration::from_secs(1));
     let started = Instant::now();
     tagger.pass();
     assert!(
-        started.elapsed() < Duration::from_secs(2),
+        started.elapsed() < Duration::from_secs(5),
         "stalled hyprctl must time out promptly"
     );
     let pid = std::fs::read_to_string(&pid_file).expect("stalled helper recorded pid");

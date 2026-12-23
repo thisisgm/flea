@@ -15,6 +15,14 @@ The filter also leaves out Lavapipe, which maps LLVM into every window, where an
 to draw: Intel from Skylake on under `i915` or `xe`, and AMD under `amdgpu`. Every other GPU keeps it, and so does one
 held by `vfio-pci` for a virtual machine.
 
+On a box whose only GPU is Gen7 or Gen8 Intel (Ivy Bridge, Haswell, Bay Trail, Broadwell or
+Cherryview), the filter also disables `libvulkan_intel_hasvk.so` while keeping Lavapipe
+available, and prints a notice on stderr. That steers GPUI onto hardware OpenGL without cutting
+off software fallback if GL fails. Older Gen5/Gen6 Intel GPUs (Ironlake, Sandy Bridge) are not
+classified as hasvk and keep Lavapipe available. Setting `FLEA_GPUI_BACKEND=vulkan` keeps the
+hasvk driver enabled, and `FLEA_GPUI_BACKEND=opengl` (or `gl`) forces OpenGL and skips Vulkan
+prewarm.
+
 On a hybrid laptop the filter also disables NVIDIA's Vulkan drivers while the NVIDIA GPU
 drives no display: no NVIDIA connector is connected, another GPU's connector is, that GPU has
 its own Vulkan driver installed, and the compositor's first `AQ_DRM_DEVICES` or `WLR_DRM_DEVICES` entry, when set, is that other GPU.

@@ -108,8 +108,11 @@ established the invariant.
    exclusion; an inherited filter still matching Flea's marker is reconsidered.
    `src/open.rs` and `src/terminal.rs` remove Flea's marked filter and legacy display pin
    from programs they launch, preserving an operator's unmarked choices.
-   The remaining hasvk classification in `src/vulkan.rs` serves the absent-driver filter,
-   rather than selecting an OpenGL launch for an older Intel GPU.
+   On a Gen7 or Gen8 Intel (hasvk-only) box, `src/icdexclude.rs` also disables
+   `libvulkan_intel_hasvk.so` while keeping Lavapipe available so GPUI prefers hardware OpenGL
+   without losing software fallback; `FLEA_GPUI_BACKEND=vulkan` keeps hasvk enabled, and
+   `FLEA_GPUI_BACKEND=opengl` (or `gl`) forces OpenGL. Gen5/Gen6 Intel GPUs stay outside the
+   hasvk class and keep Lavapipe fallback untouched.
 
 6. **Inactive views must not do live model, layout, or input work.** Only the active view mode
    renders, binds focus, and schedules viewport work in `crates/flea-gui`. Keeping hidden views
