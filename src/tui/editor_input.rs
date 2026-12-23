@@ -81,6 +81,9 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
                 }
             }
             "rename" => {
+                if editor.opening.as_deref() == Some(value.as_str()) {
+                    return Ok(());
+                }
                 w.send(vec![
                     ("c", word("rename")),
                     ("path", word(&editor.path.exact_text())),

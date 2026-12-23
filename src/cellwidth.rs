@@ -1,6 +1,20 @@
 // Terminal cell widths from glibc C.UTF-8, shared by the TUI and the backend screen readers.
+use icu_properties::{props::Emoji, CodePointSetData};
+
 unsafe extern "C" {
     pub(crate) fn wcwidth(c: i32) -> i32;
+}
+
+const EMOJI_STYLE: char = '\u{fe0f}';
+
+// U+FE0F asks for the emoji drawing of the character before it, which takes two cells even when the plain drawing takes one.
+pub fn widens(base: char, mark: char) -> bool {
+    mark == EMOJI_STYLE && width(base) == 1 && CodePointSetData::new::<Emoji>().contains(base)
+}
+// The cells c adds after previous, so a text-style emoji and its U+FE0F add up to the two cells terminals give the pair.
+// Sample input: '\u{26a0}' then '\u{fe0f}' adds 1 and then 1; 'a' then '\u{fe0f}' adds 1 and then 0.
+pub fn step(previous: Option<char>, c: char) -> usize {
+    if previous.is_some_and(|base| widens(base, c)) { 1 } else { width(c) }
 }
 
 // Preserve the Unicode range groups as a readable data table.

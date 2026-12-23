@@ -14,7 +14,7 @@ const CHILD_TEST: &str = "backend::copyfile::wire_tests::backend_child";
 #[test]
 fn backend_child() {
     if std::env::var_os(CHILD).is_some() {
-        crate::main();
+        crate::serve_backend();
     }
 }
 

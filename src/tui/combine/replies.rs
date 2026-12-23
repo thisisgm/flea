@@ -58,7 +58,7 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
             }
             let f = m.combining.card.as_mut().unwrap();
             f.paths = paths.unwrap();
-            f.format = output::combined_format(Path::new(&f.paths[0])).into();
+            f.format = output::combined_format(&flea::bytename::view(&f.paths[0])).into();
             if f.format == "jpg" {
                 f.settings.background = Background::White;
             }
@@ -134,7 +134,7 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
         } else {
             m.say_text(Text::Args(
                 "dialogs.output.completed",
-                vec![text(value, "path").into()],
+                vec![flea::bytename::display(text(value, "path")).into_owned().into()],
             ));
         }
         if run.folder == m.path {

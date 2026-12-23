@@ -319,3 +319,32 @@ fn the_backend_inherits_the_prefetch_only_when_one_waits() {
         ]
     );
 }
+
+#[test]
+fn backend_command_spawns_with_non_utf8_gvfs_prefetch_path() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let raw_dir =
+        std::ffi::OsStr::from_bytes(b"/run/user/1000/gvfs/smb-share:server=x,share=y/col\xff");
+    let exact_wire = flea::bytename::path_text(std::path::Path::new(raw_dir)).into_owned();
+    assert!(exact_wire.contains('\0'));
+    let found = crate::gvfsprefetch::Prefetch {
+        dest: PathBuf::from("/run/flea/gvfs-raw.list"),
+        path: exact_wire,
+        start_ms: 1728000000000,
+    };
+    let mut cmd = backend_command(&std::env::current_exe().unwrap(), Some(&found));
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("backend_command must decode NUL-bearing bytename before setting env");
+    let _ = child.wait();
+    let decoded = crate::gvfsprefetch::env_prefetch_from(|name| {
+        cmd.get_envs()
+            .find(|(k, _)| *k == std::ffi::OsStr::new(name))
+            .and_then(|(_, v)| v.map(std::ffi::OsStr::to_os_string))
+    })
+    .expect("env_prefetch_from must round-trip raw non-UTF-8 GVFS env path");
+    assert_eq!(decoded.path, found.path);
+}

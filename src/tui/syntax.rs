@@ -98,8 +98,10 @@ pub fn paint(m: &Model, index: usize, row: &str, width: usize, theme: &Theme) ->
     let mut out = theme.foreground.clone();
     let mut used = 0;
     let mut role = 0;
+    let mut previous = None;
     for (at, c) in row.char_indices() {
-        let cell = super::cells::width(c);
+        let cell = super::cells::step(previous, c);
+        previous = Some(c);
         if used + cell > width {
             break;
         }

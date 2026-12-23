@@ -54,7 +54,8 @@ impl Arguments {
     pub fn absolutize(&mut self, cwd: &Path) {
         for value in [&mut self.path, &mut self.select].into_iter().flatten() {
             if !value.is_empty() && !value.starts_with('/') && !value.contains("://") {
-                *value = cwd.join(&*value).to_string_lossy().into_owned();
+                *value = flea::bytename::path_text(&cwd.join(flea::bytename::view(&*value)))
+                    .into_owned();
             }
         }
         if self.path.is_none() {
@@ -337,13 +338,16 @@ pub fn new_window_command(path: &str) -> Command {
     let mut command = Command::new(binary());
     crate::tabs::transfer::fresh_launch(&mut command);
     command
-        .args(["--gui", path])
+        .args(flea::bytename::args(["--gui", "--", path]))
         .env("FLEA_FRONTEND", "gpui")
         .env_remove("FLEA_PATH")
         .env_remove("FLEA_SELECT");
     command
 }
 
+#[cfg(test)]
+#[path = "startup_exact_tests.rs"]
+mod startup_exact_tests;
 #[cfg(test)]
 mod startup_view_tests {
     use super::*;

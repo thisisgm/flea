@@ -171,7 +171,7 @@ fn contents_line(m: &Model, index: usize, columns: usize, style: RowStyle, theme
     if let Some(start) = matched {
         let end = start + query.len();
         out.push_str(&line[..start]);
-        out.push_str(if style.cursor || style.marked { "\x1b[1m" } else { &theme.match_fill });
+        out.push_str(if style.cursor || style.marked { "\x1b[1m" } else if theme.depth.reverses() { "\x1b[1;4m" } else { &theme.match_fill });
         out.push_str(&line[start..end]);
         out.push_str(&reset);
         out.push_str(&line[end..]);

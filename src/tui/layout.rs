@@ -47,10 +47,17 @@ fn sort_cells(sort: &str, width: usize) -> String {
     }
     fit(sort, width)
 }
+// The cells left of the sort label in a header of columns, and how many of them stay blank before it.
+fn header_room(m: &Model, columns: usize) -> (usize, usize) {
+    let room = columns.saturating_sub(text_width(&sort_label(m)));
+    (room, room.min(2))
+}
 // The leading non-tab span preserves the existing mouse hit map; tab() refuses its sentinel index.
 pub fn tab_layout(m: &Model, columns: usize) -> Vec<(usize, String)> {
     if m.tabs.len() < 2 { return Vec::new(); }
-    let available = columns.saturating_sub(text_width(&sort_label(m)) + 2).max(1);
+    let (room, gap) = header_room(m, columns);
+    let available = room - gap;
+    if available == 0 { return Vec::new(); }
     let label = |i: usize| format!(" {} {} ", m.i18n.locale().format_count((i + 1) as i64), m.tabs[i].path.file_name().unwrap_or_default().to_string_lossy());
     let mut first = m.tab;
     let mut used = text_width(&label(first)).min(available);
@@ -86,8 +93,7 @@ pub fn header(m: &Model, theme: &Theme, columns: usize) -> String {
     let inner = columns.saturating_sub(2);
     let sort = sort_label(m);
     let sort_width = text_width(&sort).min(inner);
-    let room = inner.saturating_sub(sort_width);
-    let gap = room.min(2);
+    let (room, gap) = header_room(m, inner);
     let mut out = format!("{} ", theme.base());
     let tabs = tab_layout(m, inner);
     if tabs.is_empty() { out.push_str(&crumbs(&display_path(m), room - gap, theme)); }
@@ -97,7 +103,7 @@ pub fn header(m: &Model, theme: &Theme, columns: usize) -> String {
             else {
                 out.push_str(if index == m.tab { &theme.tab } else { &theme.background });
                 out.push_str(if index == m.tab { &theme.foreground } else { &theme.muted });
-                out.push_str(theme.depth.overlay_attribute(index == m.tab, false));
+                out.push_str(theme.depth.row_attribute(index == m.tab, false));
                 out.push_str(&text);
                 out.push_str(&theme.base());
             }

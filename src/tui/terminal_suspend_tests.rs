@@ -1,3 +1,6 @@
+#[path = "terminal_panic_tests.rs"]
+mod panics;
+
 #[test]
 fn review_suspend_child() {
     let Some(root) = std::env::var_os("FLEA_T1_REVIEW_SUSPEND_ROOT") else { return; };
@@ -7,6 +10,17 @@ fn review_suspend_child() {
     let mut terminal = Terminal::enter_at(&root).unwrap();
     terminal.decode(b"\x1b[?0u", false).unwrap();
     println!("REVIEW_READY");
+    match std::env::var("FLEA_T1_REVIEW_SUSPEND_MODE").as_deref() {
+        Ok("panic") => {
+            let _output = io::stdout().lock();
+            panic!("the interface broke");
+        }
+        Ok("worker-panic") => {
+            assert!(std::thread::spawn(|| panic!("a worker broke")).join().is_err());
+            println!("WORKER_ENDED");
+        }
+        _ => {}
+    }
     if std::env::var("FLEA_T1_REVIEW_SUSPEND_MODE").as_deref() == Ok("editor") {
         let result = terminal.run_editor("true", &root.join("names"));
         assert!(terminal.stopped(), "the editor handoff ended without a stop: {result:?}");

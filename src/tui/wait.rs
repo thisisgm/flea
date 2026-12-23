@@ -90,6 +90,10 @@ impl Wait {
         prepared: Instant,
         frame_at: Instant,
     ) {
+        // A chooser's reply sets quit with no key behind it, so the loop must not wait for one.
+        if model.quit {
+            self.at(Some(self.now));
+        }
         if !model.held
             && !model.find.waiting
             && !model.find.cancelling

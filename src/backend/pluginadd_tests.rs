@@ -61,7 +61,7 @@ fn st2_backend_update_refuses_a_plugin_added_from_a_folder() {
 #[test]
 fn backend_child() {
     if std::env::var_os(CHILD).is_some() {
-        crate::main();
+        crate::serve_backend();
     }
 }
 

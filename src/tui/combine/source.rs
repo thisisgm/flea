@@ -36,18 +36,19 @@ pub struct Source {
 pub fn load(paths: &[String], native: bool, cancel: &AtomicBool) -> Result<Vec<Source>, Text> {
     let mut sources = Vec::new();
     for path in paths {
+        let exact = flea::bytename::view(path);
         let mut loaded = None;
         for _ in 0..SOURCE_ATTEMPTS {
             if cancel.load(Ordering::Relaxed) {
                 return Err(Text::Key("tui.combine.cancelled"));
             }
             let input =
-                HeldSource::open(Path::new(path)).map_err(|e| crate::error::io_message(&e))?;
+                HeldSource::open(&exact).map_err(|e| crate::error::io_message(&e))?;
             let revision =
                 Revision::of(&input.metadata().map_err(|e| crate::error::io_message(&e))?);
             let result = probe(path, native, &input, cancel);
             let unchanged = input.metadata().is_ok_and(|m| Revision::of(&m) == revision)
-                && std::fs::symlink_metadata(path).is_ok_and(|m| Revision::of(&m) == revision);
+                && std::fs::symlink_metadata(&exact).is_ok_and(|m| Revision::of(&m) == revision);
             if unchanged {
                 loaded = Some(result?);
                 break;

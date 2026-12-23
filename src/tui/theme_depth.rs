@@ -31,20 +31,12 @@ impl Depth {
             ""
         }
     }
-    // Overlays keep their colour recipes; only NO_COLOR needs the listing's attribute fallback.
-    pub fn overlay_attribute(self, cursor: bool, marked: bool) -> &'static str {
-        if self == Self::Mono {
-            self.row_attribute(cursor, marked)
-        } else {
-            ""
-        }
-    }
     // Without colour a disabled control dims and drops its selection mark, but keeps its focus cue.
     pub fn control_attribute(self, enabled: bool, cursor: bool, marked: bool) -> &'static str {
         match (self, enabled, cursor) {
             (Self::Mono, false, true) => "\x1b[2;7m",
             (Self::Mono, false, false) => "\x1b[2m",
-            _ => self.overlay_attribute(cursor, marked),
+            _ => self.row_attribute(cursor, marked),
         }
     }
     pub fn detect(cancel: &AtomicBool) -> Self {
@@ -115,6 +107,16 @@ pub(super) fn color(hex: &str, background: bool, depth: Depth) -> String {
             if background { 40 } else { 30 } + index % 8 + if index >= 8 { 60 } else { 0 }
         )
     }
+}
+// A blended ink can quantise to the ground's own colour at 16 colours, so it takes bright black there, or white on a grey ground.
+// Sample input: border "#2a2f33" on ground "#101315" answers "\x1b[90m", never the ground's own "\x1b[30m".
+pub(super) fn ink(hex: &str, ground: &str, depth: Depth) -> String {
+    let ink = color(hex, false, depth);
+    if depth != Depth::Sixteen || ink != color(ground, false, depth) {
+        return ink;
+    }
+    const BRIGHT_BLACK: &str = "\x1b[90m";
+    if ink == BRIGHT_BLACK { "\x1b[97m" } else { BRIGHT_BLACK }.into()
 }
 fn indexed(index: usize) -> [i32; 3] {
     const BASIC: [[i32; 3]; 16] = [

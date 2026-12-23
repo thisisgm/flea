@@ -258,9 +258,6 @@
     "path .file_name() .unwrap_or_default() .to_string_lossy()",
     "path .file_stem() .unwrap_or_default() .to_string_lossy()"
   ],
-  "src/tui/run.rs": [
-    "path.to_string_lossy()"
-  ],
   "src/ui_logic_custom_actions/plugins.rs": [
     "path.to_string_lossy()"
   ]
