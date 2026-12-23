@@ -163,7 +163,7 @@ impl Place {
             let Some(ahead) = ahead else {
                 return true;
             };
-            let _ = future::or(ahead.recv(), left.recv()).await;
+            let _ = future::or(async { ahead.recv().await }, async { left.recv().await }).await;
             if self.stale(command) {
                 return false;
             }
@@ -228,7 +228,7 @@ impl Place {
             let Some(ahead) = ahead.filter(|_| !halted.is_closed()) else {
                 break;
             };
-            let _ = future::or(ahead.recv(), halted.recv()).await;
+            let _ = future::or(async { ahead.recv().await }, async { halted.recv().await }).await;
         }
         // A pane that closed while its job waited has nobody left to ask for it.
         if self.output.is_closed() || !self.jobs.borrow_mut().ask(id) {
