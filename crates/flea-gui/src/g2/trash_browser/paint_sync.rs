@@ -42,7 +42,7 @@ impl TrashPane {
                 mark: if row.directory {
                     Mark::Folder
                 } else {
-                    Mark::for_row(&row.icon, 0o100644)
+                    Mark::for_file(&row.name(), false, 0o100644, &row.icon, false)
                 },
                 marked: view.is_selected(&row.uri),
                 thumb: Some(view.thumbs.file_for(view.first + at, view.policy))

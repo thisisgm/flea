@@ -24,16 +24,18 @@ impl PluginsPane {
         for path in wanted {
             self.marks.insert(path.clone(), None);
             let read = path.clone();
+            let renderer = cx.svg_renderer();
             cx.spawn(async move |this, cx| {
                 let data = cx
                     .background_executor()
-                    .spawn(async move { read_mark(&read) })
+                    .spawn(async move {
+                        read_mark(&read).filter(|bytes| renderer.parse_svg(bytes).is_ok())
+                    })
                     .await;
                 let _ = this.update(cx, |pane, cx| {
-                    if let Some(data) = data {
-                        pane.marks.insert(path, Some(data));
-                        cx.notify();
-                    }
+                    // An unreadable or malformed mark is kept empty so its plugin falls back cleanly.
+                    pane.marks.insert(path, Some(data.unwrap_or_default()));
+                    cx.notify();
                 });
             })
             .detach();

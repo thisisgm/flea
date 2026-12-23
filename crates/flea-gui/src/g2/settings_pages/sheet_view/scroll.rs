@@ -30,6 +30,11 @@ impl SheetView {
 
     /// The clipped body under the card's head, its content drawn at the sheet's scroll.
     pub(super) fn body(&self, content: Div, cx: &mut Context<Self>) -> Div {
+        self.body_to(None, content, cx)
+    }
+
+    /// The same body with its content shown only down to a cut, clear ground below it.
+    pub(super) fn body_to(&self, cut: Option<f32>, content: Div, cx: &mut Context<Self>) -> Div {
         let content = content
             .absolute()
             .left_0()
@@ -42,7 +47,19 @@ impl SheetView {
             .relative()
             .overflow_hidden()
             .on_scroll(cx.listener(Self::wheel))
-            .child(self.probe.attach(content, "content"))
+            .child(
+                div()
+                    .debug_selector(|| "sheet-shown".into())
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top_0()
+                    .map(|shown| match cut {
+                        Some(cut) => shown.h(px(cut)).overflow_hidden(),
+                        None => shown.bottom_0(),
+                    })
+                    .child(self.probe.attach(content, "content")),
+            )
     }
 
     /// How far the body can scroll, from the latest frame's boxes.

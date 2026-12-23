@@ -133,18 +133,49 @@ impl PluginsPane {
     }
 
     // A page without marks draws no mark column at all, so its labels start on the headings' edge.
-    pub(super) fn slot(&self, glyph: &str, size: f32, mark_path: &str) -> Option<Div> {
+    pub(super) fn slot(&self, glyph: &str, size: f32) -> Option<Div> {
+        self.mark_slot(Mark::named(
+            glyph,
+            self.scale().of(size),
+            self.tokens.muted_frame,
+        ))
+    }
+
+    /// The installed list's slot, which no plugin leaves empty.
+    pub(super) fn plugin_slot(&self, glyph: &str, path: &str) -> Option<Div> {
+        self.mark_slot(self.plugin_mark(
+            glyph,
+            path,
+            self.scale().of(m::MARK),
+            self.tokens.muted_frame,
+        ))
+    }
+
+    /// A plugin's own mark, else the glyph it names, else the Plugins plug once neither can be drawn.
+    pub(super) fn plugin_mark(
+        &self,
+        glyph: &str,
+        path: &str,
+        size: f32,
+        ink: Hsla,
+    ) -> Option<Mark> {
+        let loading = matches!(self.marks.get(path), Some(None));
+        let owned = self
+            .marks
+            .get(path)
+            .cloned()
+            .flatten()
+            .filter(|data| !data.is_empty())
+            .map(|data| Mark::owned(path, data, size, ink));
+        owned
+            .or_else(|| Mark::named(glyph, size, ink))
+            .or_else(|| Mark::named("plug", size, ink).filter(|_| !loading))
+    }
+
+    fn mark_slot(&self, mark: Option<Mark>) -> Option<Div> {
         if !self.page.gutter() {
             return None;
         }
-        let size = self.scale().of(size);
-        let ink = self.tokens.muted_frame;
-        let owned = self
-            .marks
-            .get(mark_path)
-            .cloned()
-            .flatten()
-            .map(|data| Mark::owned(mark_path, data, size, ink));
         let slot = div()
             .w(self.px(m::SLOT))
             .h(self.px(m::BOX))
@@ -152,7 +183,7 @@ impl PluginsPane {
             .flex()
             .items_center()
             .justify_center();
-        Some(slot.children(owned.or_else(|| Mark::named(glyph, size, ink))))
+        Some(slot.children(mark))
     }
 
     pub(super) fn heading(

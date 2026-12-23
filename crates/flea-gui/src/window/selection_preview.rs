@@ -156,10 +156,7 @@ impl Kind {
         if state == State::Symlink {
             return Self::Symlink;
         }
-        if matches!(
-            ext,
-            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode" | "glb" | "gltf"
-        ) {
+        if flea::ui_logic_model_preview::is_model(&name) {
             return Self::Model;
         }
         if flea::ui_logic_doc_preview::office::Group::of(&name).is_some() {

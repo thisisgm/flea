@@ -27,6 +27,7 @@ pub struct Facts {
     pub built: String,
     pub source: Text,
     pub package: Option<String>,
+    /// The default file manager's own name, or its desktop id when no entry names it.
     pub handler: String,
     pub update: Status,
 }
@@ -204,6 +205,41 @@ fn package_text(package: Option<&str>) -> Text {
     }
 }
 
+/// A desktop entry's size bound; every real one is a few KiB.
+const ENTRY_BYTES: u64 = 256 * 1024;
+
+/// The name a desktop id's entry gives itself, or the id where none of the XDG data dirs holds a readable entry.
+/// Sample input: "com.thisisgm.flea.desktop" answers "Flea".
+pub fn handler_name(id: &str) -> String {
+    handler_name_from(id, crate::userfile::data_file)
+}
+
+fn handler_name_from(id: &str, find: impl Fn(&str) -> Option<std::path::PathBuf>) -> String {
+    if id.is_empty() || id.contains(['/', '\0']) {
+        return id.to_owned();
+    }
+    crate::userfile::desktop_spellings(id)
+        .into_iter()
+        .filter(|spelling| !spelling.split('/').any(|part| part == ".."))
+        .find_map(|spelling| find(&spelling))
+        .and_then(|path| crate::userfile::read_text(&path, ENTRY_BYTES).ok())
+        .and_then(|entry| entry_name(&entry))
+        .unwrap_or_else(|| id.to_owned())
+}
+
+// Sample input: "[Desktop Entry]\nName=Folio\n[Desktop Action new]\nName=New Window" answers "Folio".
+fn entry_name(entry: &str) -> Option<String> {
+    entry
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != "[Desktop Entry]")
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .find_map(|line| line.split_once('=').filter(|(key, _)| key.trim_end() == "Name"))
+        .map(|(_, name)| name.trim().replace("\\s", " "))
+        .filter(|name| !name.is_empty())
+}
+
 // src/update.rs kind_for over pacman -Qqo's owner, "" when no package owns Flea.
 pub fn install_kind(owner: &str, signed: bool) -> &'static str {
     if owner.is_empty() {
@@ -248,6 +284,9 @@ pub fn package_facts(text: &str) -> PackageFacts {
     facts
 }
 
+#[cfg(test)]
+#[path = "about_handler_tests.rs"]
+mod handler_tests;
 #[cfg(test)]
 #[path = "about_tests.rs"]
 mod tests;

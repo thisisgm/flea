@@ -183,10 +183,12 @@ pub fn description(plugin: &Plugin, i18n: &I18n) -> String {
 }
 
 pub fn failure_word(plugin: &Plugin, i18n: &I18n) -> Option<String> {
-    plugin
-        .failure
-        .as_ref()
-        .map(|_| i18n.tr("plugins.state.failed"))
+    let failure = plugin.failure.as_ref()?;
+    Some(if failure.in_manifest() {
+        i18n.tr("plugins.state.invalid")
+    } else {
+        i18n.tr("plugins.state.failed")
+    })
 }
 
 // A refusal in words: its code picks the sentence, its detail fills the sentence.
@@ -292,9 +294,8 @@ pub fn page_rows_with_facts(
         rows.extend(super::airdrop::credit_rows(i18n));
     }
     let origin = match &plugin.source {
-        Source::Builtin | Source::Bundled => None,
         Source::Git(origin) | Source::Folder(origin) => Some(origin.as_str()),
-        Source::Unknown => Some(""),
+        Source::Builtin | Source::Bundled | Source::Unknown => None,
     };
     if plugin.source == Source::Bundled {
         rows.push(Row::Fact {
@@ -302,6 +303,7 @@ pub fn page_rows_with_facts(
             value: i18n.tr("settings.choice.icons_builtin"),
         });
     }
+    let removable = !matches!(plugin.source, Source::Builtin | Source::Bundled);
     if let Some(origin) = origin {
         rows.push(Row::Group {
             id: "plugins.source".into(),
@@ -326,6 +328,11 @@ pub fn page_rows_with_facts(
                 available: true,
             });
         }
+    } else if removable {
+        // A folder nobody recorded an origin for says nothing under SOURCE, so the rule alone sets Remove apart.
+        rows.push(Row::Rule);
+    }
+    if removable {
         rows.push(Row::Action {
             id: REMOVE_ID.into(),
             label: i18n.tr("plugins.remove.label"),

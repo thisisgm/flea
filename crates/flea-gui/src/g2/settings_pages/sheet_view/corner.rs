@@ -57,10 +57,10 @@ impl SheetView {
         let sheet = &self.sheet;
         // Without a drawn keyboard the corner keeps the sheet's own Escape hint.
         let (Some(keyboard), Some(_)) = (sheet.keyboard.as_ref(), self.unit(window)) else {
-            return div().child("ESC");
+            return div().child("esc");
         };
         if self.editing() {
-            return div().child("ESC");
+            return div().child("esc");
         }
         let hint = div().flex().gap(px(16.));
         if let Some(cap) = sheet
@@ -86,7 +86,7 @@ impl SheetView {
             None if sheet.held != 0 => {
                 hint.child(held::chord_line(&held_words(sheet.held).join(" + "), ink))
             }
-            None => hint.child("ESC"),
+            None => hint.child("esc"),
         }
     }
 }

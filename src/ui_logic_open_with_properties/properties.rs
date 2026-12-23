@@ -16,6 +16,8 @@ pub struct Facts {
     pub mode: String,
     pub owner: String,
     pub uid: u64,
+    /// Empty when /etc/group does not list the gid.
+    pub group: String,
     pub gid: u64,
     pub tags: Vec<String>,
     /// The photo object the reply read from the file's EXIF, kept as sent; None for null or a reply without one.
@@ -48,6 +50,7 @@ impl Facts {
             mode: text(reply, "mode"),
             owner: text(reply, "owner"),
             uid: number(reply, "uid").max(0.) as u64,
+            group: text(reply, "group"),
             gid: number(reply, "gid").max(0.) as u64,
             tags: reply.get("tags").and_then(Json::as_array).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect(),
             photo: reply.get("photo").filter(|photo| photo.as_object().is_some()).cloned(),
@@ -227,6 +230,15 @@ pub fn kind_word(i18n: &I18n, facts: &Facts, mime_kind: &str) -> String {
     }
 }
 
+/// "gm (gid 1000)" as Owner reads, or the number alone for a group with no name here.
+fn group_value(i18n: &I18n, group: &str, gid: u64) -> String {
+    let gid = gid.to_string();
+    if group.is_empty() {
+        return i18n.tr_args("dialogs.file.properties.group_value", &[&gid]);
+    }
+    i18n.tr_args("dialogs.file.properties.group_named", &[group, &gid])
+}
+
 /// Board order: Path, Kind, Size, Contains for a folder, the facts view's extras, Tags, Modified, Permissions, Owner, Group, Link target.
 pub fn pairs(i18n: &I18n, facts: &Facts, walk: Option<Walk>, extras: &[(String, String)], mime_kind: &str) -> Vec<Pair> {
     let mut out = vec![pair(Label::Path, facts.path.clone()), pair(Label::Kind, kind_word(i18n, facts, mime_kind))];
@@ -244,7 +256,7 @@ pub fn pairs(i18n: &I18n, facts: &Facts, walk: Option<Walk>, extras: &[(String, 
     out.push(pair(Label::Permissions, facts.mode.clone()));
     let owner = if facts.owner.is_empty() { i18n.tr("dialogs.file.properties.unknown") } else { facts.owner.clone() };
     out.push(pair(Label::Owner, i18n.tr_args("dialogs.file.properties.owner_value", &[&owner, &facts.uid.to_string()])));
-    out.push(pair(Label::Group, i18n.tr_args("dialogs.file.properties.group_value", &[&facts.gid.to_string()])));
+    out.push(pair(Label::Group, group_value(i18n, &facts.group, facts.gid)));
     if facts.symlink {
         out.push(pair(Label::LinkTarget, facts.target.clone()));
     }

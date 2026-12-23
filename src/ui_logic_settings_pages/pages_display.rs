@@ -191,18 +191,19 @@ pub fn key_preview(preset: &str) -> Vec<KeyItem> {
             } else {
                 "settings.keys.move_cursor"
             }),
-            glyph: "",
+            glyph: "move-horizontal",
         },
         KeyItem {
             keys: "enter".into(),
             label: label_of(preset, enter),
-            glyph: "",
+            // The mac preset renames on Enter, as Finder does.
+            glyph: if enter == "rename" { "rename" } else { "folder-open" },
             ..KeyItem::default()
         },
         KeyItem {
             keys: "space".into(),
             label: Text::Key("keys.action.preview"),
-            glyph: "",
+            glyph: "preview",
             ..KeyItem::default()
         },
     ];
@@ -219,7 +220,7 @@ pub fn key_preview(preset: &str) -> Vec<KeyItem> {
             let glyph = match action {
                 "copy" => "copy",
                 "paste" => "clipboard",
-                _ => "",
+                _ => "trash",
             };
             items.push(KeyItem {
                 keys: binding.keys.into(),

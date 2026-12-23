@@ -238,7 +238,7 @@ impl RowsAdapter<'_> {
                         self.list
                             .rows
                             .facts(index)
-                            .map(|facts| Mark::for_row(&facts.icon, facts.mode).name().to_owned())
+                            .map(|facts| Mark::for_facts(facts, false).name().to_owned())
                             .unwrap_or_default()
                     }
                 })

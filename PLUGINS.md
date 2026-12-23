@@ -150,7 +150,7 @@ plus plug chevron-left chevron-right folder file
 
 A menu row's mark name, listed under menu-action below, also draws on the Settings row. For example, Checksums'
 `hash` gives its row the same mark as its Verify Checksum&hellip; menu row.
-An unknown glyph draws no mark. Glyph names are not manifest validation errors.
+In Settings, an unknown or absent glyph falls back to the default `plug` mark; in the rail and file menu it draws no mark. Glyph names are not manifest validation errors.
 A plugin can instead set the top-level `mark` path to its own SVG.
 The Settings view loads the file once, in the background, with a 65,536-byte limit.
 It paints the SVG as an alpha mask in the row's ink, at 16 pixels inside a 19-pixel slot.
@@ -161,7 +161,8 @@ Use a regular file in the plugin folder. Flea refuses symlinks along the mark pa
 Use a self-contained SVG with a `viewBox`, transparent background and simple opaque shapes.
 Colors in the SVG do not provide a multicolor row icon.
 The manifest validator does not parse SVG, check its extension or require the mark file to exist.
-An absent or unreadable mark falls back to the named glyph; malformed loaded SVG can draw nothing.
+An absent or unreadable mark falls back to the named glyph (and in Settings to the `plug` mark when no named glyph resolves).
+In Settings, malformed SVG is rejected on load and follows the same named-glyph-then-`plug` fallback; in the rail and file menu, malformed loaded SVG can draw nothing.
 The file menu and rail reload marks when Flea refreshes the plugin list after changes in Settings or when Flea restarts.
 Restart Flea to see a changed mark in the Settings row, which can keep its cached mark when Settings is reopened.
 

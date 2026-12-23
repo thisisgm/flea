@@ -41,3 +41,37 @@ fn clip_marks_answer_one_lookup_per_row_and_an_empty_clipboard_none() {
     let (key, _) = ClipMark::Cut.svg();
     assert_eq!(key.as_ref(), "flea-mark:scissors");
 }
+
+#[test]
+fn a_3d_model_wears_the_cube_quick_look_draws_for_it() {
+    let regular = 0o100644;
+    let icon = "application-octet-stream";
+    for name in [
+        "cube.stl",
+        "Benchy.STL",
+        "plate.3mf",
+        "part.gcode",
+        "mesh.obj",
+    ] {
+        for languages in [false, true] {
+            assert_eq!(
+                Mark::for_file(name, false, regular, icon, languages),
+                Mark::Model,
+                "{name}"
+            );
+        }
+    }
+    assert_eq!(
+        Mark::for_file("cube.stl", true, 0o040755, "folder", false),
+        Mark::Folder
+    );
+    assert_eq!(
+        Mark::for_file("cube.stl", false, 0o120777, icon, false),
+        Mark::Symlink
+    );
+    assert_eq!(
+        Mark::for_file("cube.bin", false, regular, icon, false),
+        Mark::File
+    );
+    assert_eq!(Mark::Model.svg().0.as_ref(), "flea-mark:model");
+}

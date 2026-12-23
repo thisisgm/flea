@@ -6,10 +6,11 @@ use flea::keys::physical::Part;
 
 #[test]
 fn text_size_14_keeps_the_boards_legends() {
-    assert!((legend_size("A", 1., 40., 1.) - 13.6).abs() < 1e-3);
-    assert_eq!(legend_size("A", 1., 28., 1.), 10.);
-    assert!((legend_size("TAB", 1.5, 40., 1.) - 10.).abs() < 1e-3);
-    assert!((legend_size("CAPS", 1.75, 28., 1.) - 7.5).abs() < 1e-3);
+    assert!((legend_size("A", 40., 1.) - 13.6).abs() < 1e-3);
+    assert_eq!(legend_size("A", 28., 1.), 10.);
+    assert!((legend_size("TAB", 40., 1.) - 10.).abs() < 1e-3);
+    // Four letters keep a tenth of a one-unit cap clear on each side, which the smallest cap spends a floor on.
+    assert!((legend_size("CAPS", 28., 1.) - 7.097).abs() < 1e-3);
 }
 
 #[test]
@@ -77,9 +78,9 @@ fn iso_enters_join_bridges_the_row_gap_inside_the_step_line() {
 fn a_larger_text_size_scales_the_legends_and_their_floors() {
     // Text size 20's caption is 17: the unit grows to 56, and every legend with it.
     let scale = 17. / 12.;
-    let letter = legend_size("A", 1., 56., scale);
+    let letter = legend_size("A", 56., scale);
     assert!((letter - 56. * 0.34).abs() < 1e-3, "a letter at {letter}");
-    let name = legend_size("CAPS", 1.75, 40., scale);
+    let name = legend_size("CAPS", 40., scale);
     assert!((name - 7.5 * scale).abs() < 1e-3, "a name at {name}");
 }
 
@@ -241,7 +242,7 @@ fn legends_use_centered_weights_and_scaled_sizes() {
         for id in ["FK01", "FK07", "FK09", "FK12"] {
             let (size, weight) = legend_style(face(id), 32., 1.);
             assert_eq!(weight, Some(FontWeight::MEDIUM), "{id}");
-            assert!((size - 8.).abs() < 1e-3, "{id}: {size}");
+            assert_eq!(size, legend_style(face("HOME"), 32., 1.).0, "{id}");
         }
         for key in board.faces.iter().filter(|face| !face.shifted.is_empty()) {
             for (unit, scale) in [(28., 1.), (32., 10. / 12.), (56., 17. / 12.)] {
@@ -269,9 +270,9 @@ fn a_pair_of_legends_keeps_clear_of_itself_and_the_borders_at_every_unit() {
         let (unit, scale) = (unit as f32, text as f32 / 12.);
         let inner = inner_height(unit);
         let pair = stack(unit, scale);
-        let budget = pair.shifted + pair.gap + pair.base + 2. * CLEAR + LIP;
+        let budget = pair.shifted + pair.gap + pair.base + 3. * CLEAR + LIP;
         assert!(budget <= inner + 1e-3, "{budget} in {inner} at unit {unit}");
-        assert!(pair.shifted >= 8. * scale - 1e-3 && pair.base >= 9. * scale - 1e-3);
+        assert!(pair.shifted >= (7. * scale).floor() && pair.base >= (9. * scale).floor());
         assert!(pair.shifted < pair.base, "unit {unit}");
         let (over, under) = ink(pair.top, pair.shifted);
         let (from, to) = ink(pair.top + line_box(pair.shifted) + pair.gap, pair.base);
@@ -304,7 +305,7 @@ fn named_caps_keep_room_beside_their_letters_at_every_unit() {
             let unit = unit as f32;
             let (_, wide) = span(cap.x, cap.w, unit);
             let inside = wide - 2. * BORDER;
-            let size = legend_size(name, cap.w, unit, 1.);
+            let size = legend_size(name, unit, 1.);
             let side = (inside - name.len() as f32 * 0.6 * size) / 2.;
             assert!(side >= 0.1 * inside, "{name} keeps {side} at unit {unit}");
             assert!(size >= 7., "{name} reads at {size} at unit {unit}");

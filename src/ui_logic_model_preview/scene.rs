@@ -15,8 +15,12 @@ pub const MAX_BED_MM: f32 = 10_000.;
 pub const FEATURE_DEGREES: f32 = 25.;
 /// The plate's hairline cell.
 pub const CELL_MM: f32 = 10.;
-/// An STL names no printer, so its plate is its footprint and this many cells around it.
+/// An STL names no printer, so its plate is its footprint and at most this many cells around it.
 pub const FOOTPRINT_CELLS: f32 = 2.;
+/// The share of the footprint's longer side its plate keeps around it, so a small part still fills its plate.
+pub const FOOTPRINT_SHARE: f32 = 1. / 3.;
+/// A plate too small for this many cells is ruled in finer ones.
+const PLATE_CELLS: f32 = 5.;
 
 /// One toolpath move; travel is kept so a layer's approach stays in its range, and is never drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,9 +162,12 @@ impl PlateRect {
     }
 }
 
-/// Where the plate sits: the printer's whole plate when the file names one, else the footprint and two cells around it; a plate whose objects lie outside the printer's rectangle (a later plate laid beside the first) centres it on them. The bed sits at minus `offset`, the scene's recentring.
+/// Where the plate sits: the printer's whole plate when the file names one, else the footprint and a third of its longer side around it, two cells at most; a plate whose objects lie outside the printer's rectangle (a later plate laid beside the first) centres it on them. The bed sits at minus `offset`, the scene's recentring.
 pub fn plate_rect(lo: V3, hi: V3, bed: Option<[f32; 2]>, offset: [f32; 2]) -> PlateRect {
-    let margin = FOOTPRINT_CELLS * CELL_MM;
+    let span = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    let most = FOOTPRINT_CELLS * CELL_MM;
+    // A model standing on a point has no footprint to take a share of.
+    let margin = if span > 0. { (span * FOOTPRINT_SHARE).min(most) } else { most };
     match bed {
         Some([w, h]) => {
             let (x0, y0) = (-offset[0], -offset[1]);
@@ -174,6 +181,16 @@ pub fn plate_rect(lo: V3, hi: V3, bed: Option<[f32; 2]>, offset: [f32; 2]) -> Pl
         }
         None => PlateRect { x: lo[0] - margin, y: lo[1] - margin, w: hi[0] - lo[0] + 2. * margin, h: hi[1] - lo[1] + 2. * margin },
     }
+}
+
+/// The plate's hairline cell in millimetres: 10, or the next 5, 2 or 1 of its decade that rules a small plate.
+pub fn cell_mm(rect: &PlateRect) -> f32 {
+    let most = rect.w.max(rect.h) / PLATE_CELLS;
+    if !(most > 0. && most < CELL_MM) {
+        return CELL_MM;
+    }
+    let decade = 10f32.powf(most.log10().floor());
+    [5., 2., 1.].into_iter().map(|step| step * decade).find(|cell| *cell <= most).unwrap_or(decade)
 }
 
 /// The printer's plate from slicer metadata: PrusaSlicer `bed_shape`, Bambu and Orca `printable_area`, Cura's machine size, sample input ("bed_shape", "0x0,250x0,250x210,0x210") answers [250, 210]; a side past 10 m answers None.

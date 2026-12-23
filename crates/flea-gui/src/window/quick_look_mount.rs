@@ -47,11 +47,7 @@ impl Mount {
             .rsplit_once('.')
             .map_or("", |(_, e)| e)
             .to_ascii_lowercase();
-        // The column's model list (selection_preview.rs Kind::of), so G-code and PLY open the same viewer there and here.
-        if matches!(
-            ext.as_str(),
-            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode" | "glb" | "gltf"
-        ) {
+        if flea::ui_logic_model_preview::is_model(name) {
             return Some(Mount::Model);
         }
         if flea::ui_logic_doc_preview::office::Group::of(name).is_some() {

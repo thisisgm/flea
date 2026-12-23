@@ -1,5 +1,5 @@
 use crate::{g2::settings_pages::claim::Claim, state::Shell};
-use flea::ui_logic_settings_pages::{rows::Role, Text};
+use flea::ui_logic_settings_pages::{about::handler_name, rows::Role, Text};
 use gpui::{Context, Window};
 use std::{path::PathBuf, process::Command, sync::Mutex};
 
@@ -65,6 +65,7 @@ pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
                 .success()
                 .then(|| std::thread::spawn(flea::chooser_startup::restart));
             claim.handler = read.join().unwrap_or_default();
+            claim.name = handler_name(&claim.handler);
             let restarted = restart.is_none_or(|job| job.join().unwrap_or(false));
             claim.note = if status == 3 {
                 claim.packaged = false;
@@ -106,7 +107,7 @@ impl Shell {
         let claim = &self.settings.claim;
         if let Some(view) = &self.settings.panel {
             view.update(cx, |view, cx| {
-                view.panel.facts.about.handler = claim.handler.clone();
+                view.panel.facts.about.handler = claim.shown();
                 view.panel.make_default = claim.rows();
                 view.panel.rebuild();
                 cx.notify();
@@ -145,14 +146,19 @@ impl Shell {
         })
         .detach();
         cx.spawn_in(window, async move |this, cx| {
-            let (handler, (owner, package, standalone)) = cx
+            let (handler, name, (owner, package, standalone)) = cx
                 .background_executor()
-                .spawn(async { (handler(), super::provenance::probe()) })
+                .spawn(async {
+                    let handler = handler();
+                    let name = handler_name(&handler);
+                    (handler, name, super::provenance::probe())
+                })
                 .await;
             let _ = this.update(cx, |shell, cx| {
                 shell.settings_owner(&owner, &package, standalone, cx);
                 if shell.settings.claim.revision == revision {
                     shell.settings.claim.handler = handler;
+                    shell.settings.claim.name = name;
                 }
                 shell.sync_settings_claim(cx);
             });

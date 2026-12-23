@@ -19,6 +19,7 @@ pub enum Mark {
     Terminal,
     Table,
     Presentation,
+    Model,
     Symlink,
     /// A source file's language logo on the cut file page, ui/js/LangMarks.js.
     Language(Language),
@@ -83,7 +84,11 @@ impl Mark {
         {
             return Self::Language(language);
         }
-        Self::for_row(icon, mode)
+        let mark = Self::for_row(icon, mode);
+        if !dir && mark != Self::Symlink && flea::ui_logic_model_preview::is_model(name) {
+            return Self::Model;
+        }
+        mark
     }
 
     /// The Lucide name Icons.js binds, which Ipc.rowGlyph() reads through for_row(); a language logo is drawn on the file page.
@@ -102,6 +107,7 @@ impl Mark {
             Self::Terminal => "terminal",
             Self::Table => "table",
             Self::Presentation => "presentation",
+            Self::Model => "box",
             Self::Symlink => "symlink",
         }
     }
@@ -146,6 +152,10 @@ impl Mark {
             Self::Presentation => (
                 "flea-mark:presentation",
                 svg!("M2 3h20 M3 3v13h18V3 M7 21l5-5 5 5"),
+            ),
+            Self::Model => (
+                "flea-mark:model",
+                svg!("M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10"),
             ),
             Self::Symlink => ("flea-mark:symlink", svg!("M7 17L17 7 M8 7h9v9")),
         };

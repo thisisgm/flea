@@ -186,7 +186,7 @@ pub fn prepare(
         widest: lines.iter().map(|line| line.centred).fold(0., f32::max),
         caption,
         lines,
-        mark: Mark::for_row(&row.icon, row.mode),
+        mark: Mark::for_facts(row, false),
         elided,
         tall,
     }

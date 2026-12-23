@@ -68,7 +68,7 @@ impl PluginsPane {
                     }));
                 let line = self
                     .line(index)
-                    .children(self.slot(glyph, m::MARK, mark))
+                    .children(self.plugin_slot(glyph, mark))
                     .child(self.label(name, t.fg))
                     .children(failure.as_deref().map(|word| row_value(word, t.error)))
                     .child(switch)
@@ -84,7 +84,7 @@ impl PluginsPane {
             } => {
                 let line = self
                     .control_line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH))
                     .child(self.label(
                         label,
                         if *available {
@@ -117,7 +117,7 @@ impl PluginsPane {
                 };
                 let line = self
                     .line(index)
-                    .children(self.slot("", m::ROW_GLYPH, ""))
+                    .children(self.slot("", m::ROW_GLYPH))
                     .child(self.label(
                         label,
                         if *available {
@@ -153,7 +153,7 @@ impl PluginsPane {
                 };
                 let line = self
                     .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH))
                     .child(self.label(
                         label,
                         if *available {
@@ -177,7 +177,7 @@ impl PluginsPane {
             }
             Row::Fact { text, value } => self
                 .line(index)
-                .children(self.slot("", m::ROW_GLYPH, ""))
+                .children(self.slot("", m::ROW_GLYPH))
                 .child(
                     self.label(text, t.muted)
                         .when(!value.is_empty(), |label| label.flex_none().flex_shrink(1.)),
@@ -202,7 +202,7 @@ impl PluginsPane {
                 let ink = if id == UPDATE_ID { t.fg } else { t.muted };
                 let line = self
                     .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH))
                     .child(
                         self.label(
                             label,
@@ -241,7 +241,7 @@ impl PluginsPane {
             } => {
                 let line = self
                     .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH))
                     .child(self.label(
                         label,
                         if *available {

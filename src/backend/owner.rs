@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::{collections::HashSet, sync::{LazyLock, Mutex}};
 
 const PASSWD: &str = "/etc/passwd";
+const GROUP: &str = "/etc/group";
 // A timed-out stat keeps its slot until it returns: one per mount, eight across all mounts.
 const MAX_REMOTE_READS: usize = 8;
 fn active_mounts() -> &'static Mutex<HashSet<PathBuf>> {
@@ -57,20 +58,29 @@ pub fn spawn(row: usize, path: Option<std::path::PathBuf>, token: usize, tx: std
 }
 
 pub fn name(uid: u32) -> String {
-    match std::fs::read_to_string(PASSWD) {
-        Ok(text) => name_in(&text, uid),
+    name_from(PASSWD, uid)
+}
+
+// The group's name from /etc/group, for the same reason; empty when that file does not list it.
+pub fn group(gid: u32) -> String {
+    name_from(GROUP, gid)
+}
+
+fn name_from(file: &str, id: u32) -> String {
+    match std::fs::read_to_string(file) {
+        Ok(text) => name_in(&text, id),
         Err(_) => String::new(),
     }
 }
 
-// Sample input: gm:x:1000:1000::/home/gm:/usr/bin/bash
-// A uid the file does not list answers the empty string, never the number dressed as a name.
-fn name_in(passwd: &str, uid: u32) -> String {
-    for line in passwd.lines() {
+// Sample input: gm:x:1000:1000::/home/gm:/usr/bin/bash, or from /etc/group: gm:x:1000:gm
+// An id the file does not list answers the empty string, never the number dressed as a name.
+fn name_in(table: &str, id: u32) -> String {
+    for line in table.lines() {
         let mut fields = line.split(':');
         let login = fields.next().unwrap_or("");
-        // Field three is the uid; a line too short or non-numeric there is skipped, not a match.
-        if fields.nth(1).and_then(|f| f.parse::<u32>().ok()) == Some(uid) {
+        // Field three is the uid or gid; a line too short or non-numeric there is skipped, not a match.
+        if fields.nth(1).and_then(|f| f.parse::<u32>().ok()) == Some(id) {
             return login.to_string();
         }
     }
@@ -96,6 +106,15 @@ gm:x:1000:1000::/home/gm:/usr/bin/bash\n";
         assert_eq!(name_in(SAMPLE, 1), "bin");
         assert_eq!(name_in(SAMPLE, 4242), "", "an unknown uid is empty, never a number");
         assert_eq!(name_in("", 0), "");
+    }
+
+    #[test]
+    fn a_group_line_answers_its_name_by_the_same_column() {
+        let groups = "root:x:0:root\nwheel:x:998:gm\nbroken\ngm:x:1000:\n";
+        assert_eq!(name_in(groups, 1000), "gm");
+        assert_eq!(name_in(groups, 998), "wheel");
+        assert_eq!(name_in(groups, 4242), "", "an unknown gid is empty, never a number");
+        assert_eq!(group(0), "root");
     }
 
     // corner: every Linux box lists uid 0 as root in /etc/passwd, so this reads the real file.

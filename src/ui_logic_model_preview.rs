@@ -13,6 +13,8 @@ mod guard_tests;
 mod locale_tests;
 pub mod motion;
 pub mod place;
+#[cfg(test)]
+mod plate_tests;
 pub mod raster;
 #[cfg(test)]
 mod raster_tests;
@@ -27,6 +29,15 @@ pub mod wire;
 use color::Palette;
 use raster::{Prepared, Raster, Style};
 use scene::Scene;
+
+/// The files Quick Look and the preview column open in the 3D view, which a listing marks as models.
+pub fn is_model(name: &str) -> bool {
+    const MODELS: [&str; 10] = [
+        "stl", "3mf", "obj", "ply", "amf", "gcode", "gco", "bgcode", "glb", "gltf",
+    ];
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| MODELS.iter().any(|model| ext.eq_ignore_ascii_case(model)))
+}
 
 /// Flea's own isometric picture of plate `plate`, `w` by `h` RGBA on a transparent ground, for a file without an embedded one, `None` for a scene that fails its check; it draws in the two shades of the foreground role, so it follows the palette it is given.
 pub fn render_thumbnail(

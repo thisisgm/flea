@@ -23,6 +23,7 @@ pub mod geometry;
 #[cfg(test)]
 mod geometry_tests;
 pub(crate) mod glyphs;
+mod head_marks;
 pub(crate) mod hint_bidi;
 #[cfg(test)]
 mod hover_tests;
