@@ -12,6 +12,7 @@ pub(crate) const VOLUME_STEP: i32 = 5;
 const SEEK_STEP_MS: i64 = 5_000;
 
 pub(crate) type AdjustVolume = Rc<dyn Fn(i32, &mut App)>;
+type MediaAction = Box<dyn Fn(&mut Window, &mut App)>;
 
 pub(crate) struct VolumeControl {
     pub generation: u64,
@@ -154,55 +155,63 @@ impl StripElement {
         }
     }
 
-    pub(super) fn register_transport_actions(&self, placed: &Placed, window: &mut Window) {
-        if let Some(id) = placed.nodes.play {
+    /// Every control's assistive action, each counted as activity first so a host that hides its idle strip keeps it up.
+    fn media_actions(&self, nodes: &Nodes) -> Vec<(NodeId, Action, MediaAction)> {
+        let mut actions: Vec<(NodeId, Action, MediaAction)> = Vec::new();
+        let mut add = |id, action, run: MediaAction| {
             let on_input = self.on_input.clone();
-            window.on_a11y_action(id, Action::Click, move |_, window, cx| {
-                on_input(StripInput::Toggle, window, cx);
+            let touched: MediaAction = Box::new(move |window, cx| {
+                on_input(StripInput::Touched, window, cx);
+                run(window, cx);
             });
+            actions.push((id, action, touched));
+        };
+        let send = |inputs: Vec<StripInput>| -> MediaAction {
+            let on_input = self.on_input.clone();
+            Box::new(move |window, cx| {
+                for input in &inputs {
+                    on_input(*input, window, cx);
+                }
+            })
+        };
+        if let Some(id) = nodes.play {
+            add(id, Action::Click, send(vec![StripInput::Toggle]));
         }
-        if let Some(id) = placed.nodes.seek
-            && self.view.duration > 0
-        {
-            let (position, duration) = (self.view.position, self.view.duration);
+        let (position, duration) = (self.view.position, self.view.duration);
+        if let Some(id) = nodes.seek.filter(|_| duration > 0) {
             for (action, delta) in [
                 (Action::Increment, SEEK_STEP_MS),
                 (Action::Decrement, -SEEK_STEP_MS),
             ] {
-                let on_input = self.on_input.clone();
-                window.on_a11y_action(id, action, move |_, window, cx| {
-                    let target = (position + delta).clamp(0, duration);
-                    let fraction = (target as f32 / duration as f32).clamp(0., 1.);
-                    on_input(StripInput::ScrubPress(fraction), window, cx);
-                    on_input(StripInput::ScrubRelease, window, cx);
-                });
+                let target = (position + delta).clamp(0, duration);
+                let fraction = (target as f32 / duration as f32).clamp(0., 1.);
+                let inputs = vec![StripInput::ScrubPress(fraction), StripInput::ScrubRelease];
+                add(id, action, send(inputs));
             }
         }
-        if let Some(id) = placed.nodes.mute {
-            let on_input = self.on_input.clone();
-            window.on_a11y_action(id, Action::Click, move |_, window, cx| {
-                on_input(StripInput::Mute, window, cx);
-            });
+        if let Some(id) = nodes.mute {
+            add(id, Action::Click, send(vec![StripInput::Mute]));
         }
-    }
-
-    pub(super) fn paint_volume(
-        &self,
-        placed: &Placed,
-        span: Bounds<Pixels>,
-        caption: f32,
-        window: &mut Window,
-    ) {
-        let cache = self.cache.borrow();
-        if let (Some(volume), Some(id)) = (&cache.volume, placed.nodes.volume) {
+        if let (Some(volume), Some(id)) = (&self.cache.borrow().volume, nodes.volume) {
             for (action, step) in [
                 (Action::Increment, VOLUME_STEP),
                 (Action::Decrement, -VOLUME_STEP),
             ] {
                 let adjust = volume.adjust.clone();
-                window.on_a11y_action(id, action, move |_, _, cx| adjust(step, cx));
+                add(id, action, Box::new(move |_, cx| adjust(step, cx)));
             }
         }
+        actions
+    }
+
+    pub(super) fn register_media_actions(&self, placed: &Placed, window: &mut Window) {
+        for (id, action, run) in self.media_actions(&placed.nodes) {
+            window.on_a11y_action(id, action, move |_, window, cx| run(window, cx));
+        }
+    }
+
+    pub(super) fn paint_volume(&self, span: Bounds<Pixels>, caption: f32, window: &mut Window) {
+        let cache = self.cache.borrow();
         let focused =
             window.is_window_active() && cache.volume.as_ref().is_some_and(|volume| volume.focused);
         let (handle, colors) = appearance(caption, self.ink, focused);
@@ -217,6 +226,10 @@ impl StripElement {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "volume_touch_tests.rs"]
+mod touch_tests;
 
 fn appearance(caption: f32, ink: super::MediaInk, focused: bool) -> (f32, [gpui::Hsla; 3]) {
     let handle = super::geometry::handle(caption);

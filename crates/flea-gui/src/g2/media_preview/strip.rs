@@ -254,7 +254,7 @@ impl Element for StripElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.register_transport_actions(placed, window);
+        self.register_media_actions(placed, window);
         let (ink, view, caption) = (self.ink, self.view, f32::from(self.typeface.caption));
         let Placed {
             layout, content, ..
@@ -315,7 +315,7 @@ impl Element for StripElement {
             window,
         );
         if let Some(volume) = layout.volume {
-            self.paint_volume(placed, span_bounds(volume, content), caption, window);
+            self.paint_volume(span_bounds(volume, content), caption, window);
         }
         if let Some((_, run)) = self.cache.borrow().clock.as_ref() {
             let line = run.line();
