@@ -8,6 +8,7 @@ pub struct Editor {
     pub path: PathBuf,
     pub pending: bool,
     pub default_base: Option<String>,
+    pub opening: Option<String>,
     pub error: String,
     error_text: Option<(super::words::Text, String)>,
     cursor: usize,
@@ -29,6 +30,7 @@ impl Editor {
             full_name: true,
             pending: false,
             default_base: None,
+            opening: None,
             error: String::new(),
             error_text: None,
             identity: None,
@@ -44,6 +46,7 @@ impl Editor {
     pub fn rename(value: String, path: PathBuf, directory: bool) -> std::io::Result<Self> {
         let meta = path.symlink_metadata()?;
         let mut editor = Self::new("rename", value, path);
+        editor.opening = Some(editor.value.clone());
         editor.identity = Some((meta.dev(), meta.ino(), meta.mode() & 0o170000));
         editor.cursor = if directory {
             editor.value.len()

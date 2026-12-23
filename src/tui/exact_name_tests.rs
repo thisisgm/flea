@@ -10,7 +10,7 @@ use super::{
     wire,
 };
 use crate::jsondoc::{self, Json};
-use flea::bytename::{exact, name_text};
+use flea::bytename::{exact, name_text, ExactText as _};
 use std::path::Path;
 
 fn raw_name() -> String {
@@ -34,6 +34,28 @@ fn rename_edits_the_lossy_spelling_and_keeps_the_exact_source() {
     let editor = m.editor.as_ref().expect("the rename field opens");
     assert_eq!(editor.value, "bad\u{fffd}.txt");
     assert_eq!(editor.path, m.path.join(exact(raw_name())));
+    // Pressing Return without editing must close the field without sending a rename.
+    actions::key(&mut m, &Key::named("Return", ""), &Map::load(), &mut w).unwrap();
+    assert!(m.editor.is_none());
+    let emitted = drain(&mut w);
+    assert!(
+        emitted.iter().all(|v| wire::text(v, "c") != "rename"),
+        "unedited Enter on non-UTF-8 name must not send rename: {emitted:?}"
+    );
+    // Editing the name and pressing Return sends rename with the exact raw source path.
+    actions::key(&mut m, &Key::character('r', ""), &Map::load(), &mut w).unwrap();
+    m.editor.as_mut().unwrap().value = "fixed.txt".into();
+    actions::key(&mut m, &Key::named("Return", ""), &Map::load(), &mut w).unwrap();
+    let emitted = drain(&mut w);
+    let rename = emitted
+        .iter()
+        .find(|v| wire::text(v, "c") == "rename")
+        .expect("edited rename must emit rename command");
+    assert_eq!(
+        wire::text(rename, "path"),
+        m.path.join(exact(raw_name())).exact_text()
+    );
+    assert_eq!(wire::text(rename, "to"), "fixed.txt");
     wire::finish(w, reader);
 }
 

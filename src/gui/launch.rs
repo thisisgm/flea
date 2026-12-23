@@ -205,7 +205,10 @@ impl Warm {
         if let Some((dest, start_ms)) = &self.gvfs {
             cmd.env(crate::gvfsprefetch::PREFETCH_ENV, dest);
             // The window's backend inherits this, so the first scan of this path can adopt the file.
-            cmd.env(crate::gvfsprefetch::PATH_ENV, start.unwrap_or_default());
+            cmd.env(
+                crate::gvfsprefetch::PATH_ENV,
+                flea::bytename::exact(start.unwrap_or_default()),
+            );
             cmd.env(crate::gvfsprefetch::START_ENV, start_ms.to_string());
         }
     }
