@@ -349,5 +349,7 @@ fn l_and_enter_browse_into_a_symlink_drawn_as_a_folder(cx: &mut TestAppContext) 
     }
 }
 
+#[path = "opener_extract_tests.rs"]
+mod extract;
 #[path = "opener_kept_cursor_tests.rs"]
 mod kept_cursor;

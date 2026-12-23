@@ -765,6 +765,7 @@
   "settings.row.empty_rotate": "Rotate empty folder messages",
   "settings.row.open_while_dragging": "Open folders while dragging",
   "settings.row.outline": "Open folders in place",
+  "settings.row.extract_on_open": "Extract archives when opened",
   "settings.row.sort_by": "Sort by",
   "settings.row.folders_first": "Folders first",
   "settings.row.group_by_kind": "Group by kind",

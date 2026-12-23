@@ -922,6 +922,7 @@
   "settings.row.empty_rotate": "Gilir pesan folder kosong",
   "settings.row.open_while_dragging": "Buka folder saat menyeret",
   "settings.row.outline": "Bentangkan folder di dalam daftar",
+  "settings.row.extract_on_open": "Ekstrak arsip saat dibuka",
   "settings.row.sort_by": "Urutkan menurut",
   "settings.row.folders_first": "Folder lebih dahulu",
   "settings.row.group_by_kind": "Kelompokkan menurut jenis",

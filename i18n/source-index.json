@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "edc274881f2e2ac90bc9da1494023ff37cd3313bc5ec56499e6f169cf5490f6e",
-  "catalog_sha256": "5cee84cbdac9b60aac5e5d72f50be984b390072985845fef7b14358b8948d21c",
+  "catalog_file_sha256": "1ac4933c5f2e87b6d35e07fa5eb8171bd4326957a69bbff173a3cb9355d969e3",
+  "catalog_sha256": "097939d7b68d86d03983e47730d1d7a3133b46342e8a27a12e304fe73f11ce23",
   "counts": {
     "direct_references": 0,
-    "keys": 2477,
+    "keys": 2478,
     "plurals": 115
   },
   "direct_references": {},
@@ -127756,6 +127756,28 @@
       "resolved_sha256": "9fdbe5eaa82b6e55d03b12e87c487298cf1e015b575ddb9d60504eb0f4d13f17",
       "resolved_source_hash": "8e66d002140e",
       "source_hash": "8e66d002140e"
+    },
+    "settings.row.extract_on_open": {
+      "call_sites": [
+        {
+          "excerpt": "\"settings.row.extract_on_open\",",
+          "line": 203,
+          "path": "src/ui_logic_settings_pages/pages_view.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.row.extract_on_open: src/ui_logic_settings_pages/pages_view.rs:203",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Extract archives when opened",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Extract archives when opened",
+      "resolved_sha256": "9c86083ce0d41c9bd9d1acc75947be0d2af4022f6a66608a90e1905f47aa48d2",
+      "resolved_source_hash": "c706ec21316d",
+      "source_hash": "c706ec21316d"
     },
     "settings.row.folders_first": {
       "call_sites": [

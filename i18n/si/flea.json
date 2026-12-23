@@ -2343,6 +2343,7 @@
   "settings.row.open_mode": "අයිතම විවෘත කරන ක්‍රමය",
   "settings.row.open_while_dragging": "ඇදගෙන යන අතරතුර ෆෝල්ඩර විවෘත කරන්න",
   "settings.row.outline": "ලැයිස්තුව තුළම ෆෝල්ඩර දිගහරින්න",
+  "settings.row.extract_on_open": "විවෘත කරන විට සංරක්ෂිත උපුටන්න",
   "settings.row.preset": "යතුරු බන්ධන පෙරසැකසුම",
   "settings.row.preview_column": "පෙරදසුන් තීරුව පෙන්වන්න",
   "settings.row.preview_list": "ලැයිස්තු දසුනේ පෙරදසුන් කවුළුව පෙන්වන්න",

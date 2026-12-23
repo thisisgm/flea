@@ -198,6 +198,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "",
             not_false(data, &["outline"]),
         ),
+        check(
+            "extractOnOpen",
+            "settings.row.extract_on_open",
+            "",
+            is_true(data, &["extractOnOpen"]),
+        ),
         match &state.save_error {
             Some(error) => Row {
                 footer: true,

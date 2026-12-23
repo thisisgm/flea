@@ -32,6 +32,7 @@ pub(super) const OPENING: &[&str] = &[
     "Open items with",
     "Open folders while dragging",
     "Open folders in place",
+    "Extract archives when opened",
 ];
 
 pub(super) const PLACES: &[&str] = &[

@@ -37,6 +37,7 @@ pub const DEFAULTS: &str = r#"{
   "openFoldersWhileDragging": false,
   "scrollKeepsCursor": false,
   "outline": true,
+  "extractOnOpen": false,
   "keyHints": false,
   "startIn": "home",
   "startFolder": "",
@@ -275,6 +276,8 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("scrollKeepsCursor", Rule::Bool),
     // The List view opens a folder in place from its mark and from openInPlace; on until switched off.
     ("outline", Rule::Bool),
+    // Opening an archive extracts it beside itself instead of previewing it; off until switched on.
+    ("extractOnOpen", Rule::Bool),
     // The Menus section's "Show keyboard hints" row: every menu's key column and the empty
     // directory's own tip, off until it is switched on.
     ("keyHints", Rule::Bool),

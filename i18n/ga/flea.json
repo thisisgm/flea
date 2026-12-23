@@ -812,6 +812,7 @@
   "settings.row.empty_rotate": "Athraigh na teachtaireachtaí i bhfillteáin fholmha",
   "settings.row.open_while_dragging": "Oscail fillteáin le linn tarraingthe",
   "settings.row.outline": "Leathnaigh fillteáin sa liosta",
+  "settings.row.extract_on_open": "Eastósc cartlanna nuair a osclaítear iad",
   "settings.row.sort_by": "Sórtáil de réir",
   "settings.row.folders_first": "Fillteáin ar dtús",
   "settings.row.group_by_kind": "Grúpáil de réir cineáil",

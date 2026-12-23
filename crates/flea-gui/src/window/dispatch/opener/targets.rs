@@ -185,6 +185,10 @@ impl Shell {
                 // One marked archive stays inside Flea: Quick Look opens on its own row once that row is loaded.
                 Some(paths) if count == 1 && !directory && archive_path(&paths[0]) => {
                     let (listing, path) = (*listing, path.clone());
+                    if self.extract_opened(side, &paths[0], window, cx) {
+                        self.open_selection_end(side, id, cx);
+                        return true;
+                    }
                     let rows = self.panes[side]
                         .as_ref()
                         .map(|host| host.selected.clone())

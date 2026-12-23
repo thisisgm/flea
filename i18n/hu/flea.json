@@ -764,6 +764,7 @@
   "settings.row.empty_rotate": "Üres mappa üzeneteinek váltogatása",
   "settings.row.open_while_dragging": "Mappák megnyitása áthúzás közben",
   "settings.row.outline": "Mappák kibontása a listában",
+  "settings.row.extract_on_open": "Archívumok kibontása megnyitáskor",
   "settings.row.sort_by": "Rendezés alapja",
   "settings.row.folders_first": "Mappák előre",
   "settings.row.group_by_kind": "Csoportosítás típus szerint",

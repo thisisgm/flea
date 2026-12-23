@@ -127,6 +127,9 @@ impl Shell {
         if !idle || !chosen.captured.ready {
             return;
         }
+        if self.extract_opened(side, target, window, cx) {
+            return;
+        }
         // The cursor's own file keeps Enter's path.
         if let Some((path, archive)) = file_row(self, side).filter(|(path, _)| path == target) {
             self.open_cursor_file(side, path, archive, window, cx);

@@ -198,6 +198,9 @@ classifier is the icon rather than an extension table because the icon is what t
 reads; measured here, all eight extensions in `ui/js/Archive.js` resolve through
 `/usr/share/mime/globs2` to a type whose `/usr/share/mime/generic-icons` row is `package-x-generic`,
 and so do `.deb`, `.rpm`, `.jar`, `.cab`, `.gz` and `.xz`.
+Settings > View > Opening "Extract archives when opened" (`extractOnOpen`, off by default) is the one
+exception: while it is on, every open of an archive the menu offers Extract for runs that same extract
+through `Shell::extract_opened`, and Space still previews it.
 
 **That one icon covers the whole Nautilus class on this box, derived rather than assumed.**
 `org.gnome.Nautilus.desktop` lists 26 `MimeType` entries; 25 resolve to it as the default and the

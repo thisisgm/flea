@@ -1,5 +1,7 @@
 //! Menu choices the archive host claims: compress, a password card, extract and flash.
 use super::*;
+use crate::backend::transfers::Kind;
+use flea::{ui_logic_open_with_properties::opener::busy_text, ui_logic_settings_pages::pages};
 
 impl Shell {
     /// A captured menu choice this host owns; true once it claimed the snapshot.
@@ -89,16 +91,7 @@ impl Shell {
             // Issue 397: several archives run one of today's extracts each, into its own folder with its own card.
             let mut effects = Vec::with_capacity(chosen.paths.len());
             for path in &chosen.paths {
-                let dest = join(parent(path), &archive::extract_dir(&logic::leaf_of(path)));
-                self.operations
-                    .archive
-                    .extracts
-                    .retain(|(s, p, d)| !(*s == side && p == path && *d == dest));
-                self.operations
-                    .archive
-                    .extracts
-                    .push((side, path.clone(), dest.clone()));
-                effects.push(Effect::Send(wire::extract_request(path, &dest, menu)));
+                effects.push(self.extract_beside(side, path, menu));
             }
             self.archive_effects(side, effects, window, cx);
             self.archive_menu_close(side, menu, cx);
@@ -124,6 +117,51 @@ impl Shell {
             self.archive_effects(side, effects, window, cx);
         }
         cx.notify();
+        true
+    }
+
+    /// One archive's extract into its own folder beside it, remembered so its answer may open the password card.
+    fn extract_beside(&mut self, side: usize, path: &str, menu: u64) -> Effect {
+        let dest = join(parent(path), &archive::extract_dir(&logic::leaf_of(path)));
+        let line = wire::extract_request(path, &dest, menu);
+        let asked = (side, path.to_owned(), dest);
+        let extracts = &mut self.operations.archive.extracts;
+        extracts.retain(|extract| *extract != asked);
+        extracts.push(asked);
+        Effect::Send(line)
+    }
+
+    /// Settings > View > Opening: an opened archive runs the menu's Extract; false leaves the open to its usual route.
+    pub(crate) fn extract_opened(
+        &mut self,
+        side: usize,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let leaf = logic::leaf_of(path);
+        let formats = &self.operations.archive.formats[side];
+        // An AppImage is a program first, and an archive no installed tool extracts still previews.
+        if !pages::is_true(&self.launch.settings.data, &["extractOnOpen"])
+            || leaf.to_ascii_lowercase().ends_with(".appimage")
+            || !archive::is_archive(&leaf)
+            || !formats.known
+            || !archive::can_extract(&leaf, formats.caps)
+        {
+            return false;
+        }
+        // A second press while this archive unpacks would leave a copy beside the first folder.
+        let running = self.panes[side]
+            .as_ref()
+            .and_then(|host| host.backend.as_ref())
+            .and_then(|backend| backend.transfers_where(&|at| at == path));
+        if running == Some(Kind::Archive) {
+            let busy = busy_text(&self.locale.catalog);
+            self.opener_say(side, busy, false, cx);
+            return true;
+        }
+        let extract = self.extract_beside(side, path, 0);
+        self.archive_effects(side, vec![extract], window, cx);
         true
     }
 }
