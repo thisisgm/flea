@@ -1,4 +1,5 @@
 // The backend's side of `flea --thumb-worker`: one worker for the pool, started on demand and recycled after an idle exit; see AGENTS.md "Thumbnail worker".
+use crate::backend::jail::{AtomicSandboxPid, Jailed};
 use crate::backend::sandbox;
 use crate::backend::thumbspec::Spec;
 use crate::backend::thumbworker::{NOT_STARTED, NO_LANDLOCK, NO_LIBRARY, READY};
@@ -8,7 +9,7 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 // The worker answers READY after one dlopen and one Landlock probe, measured at tens of milliseconds.
@@ -42,7 +43,7 @@ enum State {
 pub(crate) struct Cancelled;
 
 pub struct WorkerLink {
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
     image: crate::backend::imgthumb::link::ImageWorkerLink,
     #[cfg(test)]
     spawner: Option<TestSpawner>,
@@ -119,6 +120,7 @@ pub(crate) fn spawn_worker_process(
     flag: &str,
     extra_env: Option<(&str, &str)>,
     lib_name: &str,
+    on_exit: impl FnOnce(&Arc<AtomicSandboxPid>) + Send + 'static,
 ) -> Result<(crate::backend::jail::Jailed, OwnedFd), String> {
     let exe = std::fs::canonicalize("/proc/self/exe")
         .map_err(|e| format!("/proc/self/exe did not resolve: {}", e))?;
@@ -135,12 +137,13 @@ pub(crate) fn spawn_worker_process(
     }
     sandbox::add_status(&mut argv, inner.len());
     // corner: bwrap's --die-with-parent follows the thread that spawns it, and a pool thread lives as long as the backend.
-    let mut jailed = crate::backend::jail::spawn_jailed(&argv, |cmd| {
+    let setup = |cmd: &mut std::process::Command| {
         cmd.stdin(Stdio::from(theirs));
         cmd.stdout(Stdio::null());
         cmd.stderr(Stdio::null());
-    })
-    .map_err(|e| format!("bwrap did not start: {}", e))?;
+    };
+    let mut jailed = crate::backend::jail::spawn_watched(&argv, setup, on_exit)
+        .map_err(|e| format!("bwrap did not start: {}", e))?;
     let heard = read_byte(&mine, READY_LIMIT);
     if matches!(heard, Heard::Byte(READY)) {
         return Ok((jailed, mine));
@@ -231,9 +234,59 @@ pub(crate) fn worker_exited_cleanly(
     }
 }
 
+// The retry waits between a status pipe's EOF and the child turning reapable, doubling from the first to the last.
+const REAP_FIRST_WAIT: Duration = Duration::from_millis(1);
+const REAP_LAST_WAIT: Duration = Duration::from_millis(100);
+
+pub(crate) enum Exit {
+    // The state no longer holds the jail that exited.
+    Replaced,
+    // The status pipe closed but the child is not reapable yet.
+    Pending,
+    Clean,
+    Failed,
+}
+
+// Reaps the exited jail's child if the link still runs that jail; the handle is compared by address, and the hook's own clone keeps that address from being reused.
+pub(crate) fn reap_exited(running: Option<&mut Jailed>, exited: &Arc<AtomicSandboxPid>) -> Exit {
+    let Some(jailed) = running.filter(|jailed| Arc::ptr_eq(&jailed.sandbox_pid, exited)) else {
+        return Exit::Replaced;
+    };
+    match jailed.child.try_wait() {
+        Ok(None) => Exit::Pending,
+        Ok(Some(status)) if status.success() => Exit::Clean,
+        _ => Exit::Failed,
+    }
+}
+
+// The jail's exit hook: settles the link's state without waiting for a next job. settle answers false while the child is not reapable, and the lock is free between its calls.
+// Past IDLE_EXIT_WAIT the next job's send still reaps the child.
+pub(crate) fn settle_on_exit<S: Send + 'static>(
+    link: Weak<Mutex<S>>,
+    settle: fn(&mut S, &Arc<AtomicSandboxPid>) -> bool,
+) -> impl FnOnce(&Arc<AtomicSandboxPid>) + Send + 'static {
+    move |exited| {
+        let deadline = std::time::Instant::now() + IDLE_EXIT_WAIT;
+        let mut wait = REAP_FIRST_WAIT;
+        while let Some(state) = link.upgrade() {
+            let settled = settle(&mut state.lock().unwrap_or_else(|e| e.into_inner()), exited);
+            drop(state);
+            if settled || std::time::Instant::now() >= deadline {
+                return;
+            }
+            std::thread::sleep(wait);
+            wait = (wait * 2).min(REAP_LAST_WAIT);
+        }
+    }
+}
+
 #[path = "workerlink_video.rs"]
 mod video;
 
 #[cfg(test)]
 #[path = "workerlink_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "workerlink_reap_tests.rs"]
+pub(crate) mod reap_tests;

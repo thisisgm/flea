@@ -152,6 +152,15 @@ fn status_reader(fd: OwnedFd, out: Arc<AtomicSandboxPid>) {
 
 // Sample argv: ["prlimit","bwrap","--json-status-fd","7",...] with STATUS_FD open.
 pub fn spawn_jailed(full: &[String], setup: impl FnOnce(&mut std::process::Command)) -> std::io::Result<Jailed> {
+    spawn_watched(full, setup, |_| {})
+}
+
+// on_exit runs on the status thread at the pipe's EOF, which bwrap's exit causes a moment before the child can be reaped; the handle it gets is this jail's own sandbox_pid.
+pub(crate) fn spawn_watched(
+    full: &[String],
+    setup: impl FnOnce(&mut std::process::Command),
+    on_exit: impl FnOnce(&Arc<AtomicSandboxPid>) + Send + 'static,
+) -> std::io::Result<Jailed> {
     if full.is_empty() {
         return Err(std::io::Error::other("empty jail argv"));
     }
@@ -207,7 +216,10 @@ pub fn spawn_jailed(full: &[String], setup: impl FnOnce(&mut std::process::Comma
     // A reader that never starts leaves the child running, so it is killed here and the caller answers NotStarted.
     if std::thread::Builder::new()
         .name("flea-jail-status".to_string())
-        .spawn(move || status_reader(read_fd, reader_pid))
+        .spawn(move || {
+            status_reader(read_fd, Arc::clone(&reader_pid));
+            on_exit(&reader_pid);
+        })
         .is_err()
     {
         let mut jailed = Jailed { child, sandbox_pid: pid };

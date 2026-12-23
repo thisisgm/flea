@@ -322,3 +322,29 @@ fn proc_with_token(token: &str) -> bool {
         Err(_) => false,
     })
 }
+
+// bwrap holds the status pipe for its whole life and the jailed process never does, so the hook runs at the exit and the child is reapable a moment later.
+#[test]
+fn the_exit_hook_runs_once_bwrap_exits_and_not_before() {
+    if crate::backend::sandboxprobe::skipped() {
+        return;
+    }
+    let inner = ["/usr/bin/sh", "-c", "echo up; read _x; exit 3"].map(String::from);
+    let mut full = crate::backend::sandbox::wrap_readonly(&inner, std::path::Path::new("/usr/bin/sleep"));
+    crate::backend::sandbox::add_status(&mut full, inner.len());
+    let (exited, seen) = std::sync::mpsc::channel();
+    let setup = |cmd: &mut std::process::Command| {
+        cmd.stdin(std::process::Stdio::piped());
+        cmd.stdout(std::process::Stdio::piped());
+        cmd.stderr(std::process::Stdio::null());
+    };
+    let mut jailed = spawn_watched(&full, setup, move |jail| exited.send(Arc::clone(jail)).unwrap())
+        .expect("jailed shell did not start");
+    let mut up = [0u8; 3];
+    std::io::Read::read_exact(jailed.child.stdout.as_mut().unwrap(), &mut up).expect("the jailed shell never ran");
+    assert!(seen.try_recv().is_err(), "the hook ran while bwrap was alive");
+    std::io::Write::write_all(jailed.child.stdin.as_mut().unwrap(), b"\n").unwrap();
+    let handle = seen.recv_timeout(Duration::from_secs(10)).expect("the hook never ran");
+    assert!(Arc::ptr_eq(&handle, &jailed.sandbox_pid));
+    assert_eq!(jailed.child.wait().unwrap().code(), Some(3));
+}

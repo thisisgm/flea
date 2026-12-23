@@ -26,7 +26,7 @@ fn cancellation_before_socket_arming_never_starts_a_worker() {
     let (st, shared) = context(&input);
     assert!(identity::cancel_video(&st, &input));
     let link = WorkerLink {
-        state: Mutex::new(State::Unstarted),
+        state: Arc::new(Mutex::new(State::Unstarted)),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
         spawner: None,
     };
@@ -60,10 +60,10 @@ fn cancellation_discards_partial_output_without_cache_marker_or_exec_retry() {
         let (mine, theirs) = fdpass::pair().unwrap();
         let child = Command::new("true").spawn().unwrap();
         let link = WorkerLink {
-            state: Mutex::new(State::Running {
+            state: Arc::new(Mutex::new(State::Running {
                 jailed: dummy_jailed(child),
                 requests: Arc::new(mine),
-            }),
+            })),
             image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
             spawner: None,
         };
@@ -159,10 +159,10 @@ fn the_pool_registers_a_taken_video_so_a_cancel_before_its_socket_is_kept() {
         specs,
         cache: Cache::at(dir.join("cache")),
         worker: Some(WorkerLink {
-            state: Mutex::new(State::Running {
+            state: Arc::new(Mutex::new(State::Running {
                 jailed: dummy_jailed(child),
                 requests: Arc::new(mine),
-            }),
+            })),
             image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
             spawner: None,
         }),
