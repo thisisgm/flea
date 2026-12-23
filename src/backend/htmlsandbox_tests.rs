@@ -53,8 +53,15 @@ fn a_link_swapped_in_between_the_scan_and_the_mount_shows_the_page_nothing_new()
         return;
     }
     let (root, assets) = site("htmlsandbox-swap");
-    let script = "cat /page/a.css /page/640; echo; ls /page; ls /proc/self/fd | wc -l; (: > /page/640) 2>/dev/null || echo kept";
-    let inner = ["/usr/bin/sh", "-c", script].map(String::from);
+    let fds = assets
+        .iter()
+        .map(|asset| asset.held.as_raw_fd().to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let script = format!(
+        "cat /page/a.css /page/640; echo; ls /page; for fd in {fds}; do test ! -e /proc/self/fd/$fd || echo leaked:$fd; done; echo fds-ok; (: > /page/640) 2>/dev/null || echo kept"
+    );
+    let inner = ["/usr/bin/sh", "-c", script.as_str()].map(String::from);
     let page = Path::new("/site/index.html");
     let mut argv = wrap_html(&inner, page, &root.join("work"), &assets);
     sandbox::add_status(&mut argv, inner.len());
@@ -68,8 +75,8 @@ fn a_link_swapped_in_between_the_scan_and_the_mount_shows_the_page_nothing_new()
     let mut out = jailed.child.stdout.take().unwrap();
     out.read_to_string(&mut said).unwrap();
     assert!(jailed.child.wait().unwrap().success());
-    // ls holds its three streams and the folder it lists; no asset's descriptor is left beside them.
-    let wanted = format!("{STYLE}{PICTURE}\n640\na.css\nindex.html\n4\nkept\n");
+    // None of the lent asset descriptors remain open in the jailed child.
+    let wanted = format!("{STYLE}{PICTURE}\n640\na.css\nindex.html\nfds-ok\nkept\n");
     assert_eq!(said, wanted);
 }
 
