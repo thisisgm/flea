@@ -216,7 +216,6 @@ impl ChromeView {
         let allowed = match index {
             0 => self.inputs.back,
             1 => self.inputs.up,
-            2 => self.inputs.view != super::View::Grid,
             3 => self.inputs.view == super::View::Grid && self.inputs.filter,
             4 => self.inputs.view == super::View::Grid && self.inputs.sort,
             PREVIEW => self.inputs.preview.is_some(),

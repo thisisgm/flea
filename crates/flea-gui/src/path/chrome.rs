@@ -57,6 +57,8 @@ impl Control {
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 use crate::controls::HIT_MIN;
 const MIN_ADDRESS_CAPTIONS: f32 = 6.;
+/// Grid shows Search beside its Filter and Sort only while the path keeps room for this many captions.
+const SEARCH_ADDRESS_CAPTIONS: f32 = 3. * MIN_ADDRESS_CAPTIONS;
 // Grid has the most controls, including Filter, Sort, Preview and Copy.
 const TOOLBAR_BUTTONS: f32 = 11.;
 const TOOLBAR_DIVIDER_WIDTH: f32 = 3.;
@@ -113,6 +115,18 @@ impl Sizes {
             .floor()
             .clamp(min, sizes.pad);
         sizes
+    }
+
+    /// Whether the Grid toolbar can add Search without shrinking a gap or cutting the path short.
+    fn grid_search(face: &Typeface, width: Pixels, sidebar: bool) -> bool {
+        let sizes = Self::at(face);
+        let sidebar = f32::from(u8::from(sidebar));
+        let used = (TOOLBAR_BUTTONS + 1. + sidebar) * sizes.slot
+            + (TOOLBAR_GAPS + 1. + 2. * sidebar) * sizes.gap
+            + TOOLBAR_DIVIDER_WIDTH
+            + sidebar
+            + TOOLBAR_END_PADS * sizes.pad;
+        f32::from(width) >= used + SEARCH_ADDRESS_CAPTIONS * f32::from(face.caption)
     }
 
     /// Keep the mark's parity so centring never puts an odd-sized mark half a pixel high.
@@ -203,11 +217,10 @@ impl Render for ChromeView {
                 control.focused = focus.is_focused(window);
             }
         }
-        let sizes = Sizes::toolbar(
-            &Typeface::for_window(window, cx),
-            window.viewport_size().width,
-            self.inputs.sidebar.is_some(),
-        );
+        let face = Typeface::for_window(window, cx);
+        let width = window.viewport_size().width;
+        let sidebar = self.inputs.sidebar.is_some();
+        let sizes = Sizes::toolbar(&face, width, sidebar);
         let ink = |enabled| resting_ink(enabled, true, &palette);
         let mut right = div()
             .h_full()
@@ -215,33 +228,16 @@ impl Render for ChromeView {
             .items_center()
             .gap(px(sizes.gap))
             .flex_none();
-        if self.inputs.view == View::Grid {
-            right = right
-                .child(self.button(
-                    sizes,
-                    3,
-                    self.inputs.filter,
-                    ink(self.inputs.filter),
-                    palette.foreground,
-                    cx,
-                ))
-                .child(self.button(
-                    sizes,
-                    4,
-                    self.inputs.sort,
-                    ink(self.inputs.sort),
-                    palette.foreground,
-                    cx,
-                ));
-        } else {
-            right = right.child(self.button(
-                sizes,
-                2,
-                true,
-                palette.foreground,
-                palette.foreground,
-                cx,
-            ));
+        // Search leads in every view; Grid adds the Filter and Sort its missing header would hold.
+        let lit = palette.foreground;
+        let grid = self.inputs.view == View::Grid;
+        if !grid || Sizes::grid_search(&face, width, sidebar) {
+            right = right.child(self.button(sizes, 2, true, lit, lit, cx));
+        }
+        if grid {
+            for (index, on) in [(3, self.inputs.filter), (4, self.inputs.sort)] {
+                right = right.child(self.button(sizes, index, on, ink(on), lit, cx));
+            }
         }
         let cover = self.frame.borrow().cover.clone();
         let hair = theme.rule(palette.foreground, crate::list::HAIRLINE);
