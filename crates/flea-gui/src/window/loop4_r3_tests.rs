@@ -176,18 +176,6 @@ fn sidebar_focused_held_tab_close_does_not_repeat(cx: &mut TestAppContext) {
 #[gpui::test]
 fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
     let (shell, cx) = ready(cx, "default");
-    for (action, expected) in [
-        ("viewGrid", View::Grid),
-        ("viewColumns", View::Columns),
-        ("viewList", View::List),
-    ] {
-        shell.update_in(cx, |s, window, cx| {
-            s.keyboard.context = flea::keys::Context::Rail;
-            s.settings_host_action(action, window, cx);
-        });
-        cx.run_until_parked();
-        assert_eq!(shell.read_with(cx, |s, _| s.view), expected, "{action}");
-    }
 
     // Shared-key listing actions (selectAll) and listing-only actions (redo) from
     // Command Palette while sidebar is focused must run cleanly and keep rail context
@@ -260,6 +248,19 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
         flea::keys::Context::Listing,
         "filter moving focus off rail must not restore Rail context"
     );
+
+    for (action, expected) in [
+        ("viewGrid", View::Grid),
+        ("viewColumns", View::Columns),
+        ("viewList", View::List),
+    ] {
+        shell.update_in(cx, |s, window, cx| {
+            s.keyboard.context = flea::keys::Context::Rail;
+            s.settings_host_action(action, window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(shell.read_with(cx, |s, _| s.view), expected, "{action}");
+    }
 }
 
 #[gpui::test]

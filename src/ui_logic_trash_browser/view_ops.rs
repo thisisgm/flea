@@ -156,11 +156,7 @@ impl View {
     /// m: the cursor row's own menu, the marked rows' menu, or the whole-Trash menu when nothing lists.
     pub fn open_menu(&mut self) {
         let target = match self.row_at(self.cursor) {
-            Some(row) => words::menu_target(
-                self.total,
-                self.selected_count(),
-                self.is_selected(&row.uri),
-            ),
+            Some(row) => words::menu_target(self.total, self.selected_count(), self.is_selected(&row.uri)),
             None => MenuTarget::Strip,
         };
         if target == MenuTarget::Cursor {
