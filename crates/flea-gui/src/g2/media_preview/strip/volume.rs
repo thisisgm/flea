@@ -328,7 +328,7 @@ fn mirrored_strip_play_a11y_bounds_match_painted_rectangle(cx: &mut gpui::TestAp
                                 scrub: None,
                                 level: 100,
                             },
-                            ink: MediaInk::inherited(
+                            ink: MediaInk::solid(
                                 &window.text_style(),
                                 crate::palette::Theme::default(),
                             ),
