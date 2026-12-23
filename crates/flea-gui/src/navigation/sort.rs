@@ -159,10 +159,9 @@ impl super::Navigator {
         &mut self,
         pane: &mut crate::pane::Pane,
         order: Order,
-        selected: &mut Vec<usize>,
         failure: String,
     ) -> Result<bool, super::Refusal> {
-        self.reorder(pane, order, selected, failure, true)
+        self.reorder(pane, order, failure, true)
     }
 
     // A tab coming back on the same folder shows its own order without replacing what the folder remembers.
@@ -170,9 +169,8 @@ impl super::Navigator {
         &mut self,
         pane: &mut crate::pane::Pane,
         order: Order,
-        selected: &mut Vec<usize>,
     ) -> Result<bool, super::Refusal> {
-        self.reorder(pane, order, selected, String::new(), false)
+        self.reorder(pane, order, String::new(), false)
     }
 
     // Only an order the backend produces moves the mark; the same order is not asked for at all.
@@ -180,7 +178,6 @@ impl super::Navigator {
         &mut self,
         pane: &mut crate::pane::Pane,
         order: Order,
-        selected: &mut Vec<usize>,
         failure: String,
         chosen: bool,
     ) -> Result<bool, super::Refusal> {
@@ -216,8 +213,6 @@ impl super::Navigator {
                 self.persist(patch, failure);
             }
         }
-        // Clear row-indexed marks now; keep the retained cursor and viewport until sorted rows land.
-        selected.clear();
         // While a pair is armed, a request out at the resorted top answers before this sort's listed line, so the pair takes it at its own count.
         if pane.swap.unheld_total.is_none()
             || pane
@@ -238,11 +233,10 @@ impl super::Navigator {
         &mut self,
         pane: &mut crate::pane::Pane,
         key: &str,
-        selected: &mut Vec<usize>,
         failure: String,
     ) -> Result<bool, super::Refusal> {
         match column_order(self.order, key) {
-            Some(order) => self.resort(pane, order, selected, failure),
+            Some(order) => self.resort(pane, order, failure),
             None => Ok(false),
         }
     }
@@ -250,21 +244,19 @@ impl super::Navigator {
     pub fn sort_next(
         &mut self,
         pane: &mut crate::pane::Pane,
-        selected: &mut Vec<usize>,
         failure: String,
     ) -> Result<bool, super::Refusal> {
         let order = next_order(self.order);
-        self.resort(pane, order, selected, failure)
+        self.resort(pane, order, failure)
     }
 
     pub fn sort_reverse(
         &mut self,
         pane: &mut crate::pane::Pane,
-        selected: &mut Vec<usize>,
         failure: String,
     ) -> Result<bool, super::Refusal> {
         let order = reverse_order(self.order);
-        self.resort(pane, order, selected, failure)
+        self.resort(pane, order, failure)
     }
 
     // The flyout's last row forgets the folder and lists it on the default order.
@@ -298,15 +290,14 @@ impl super::Navigator {
     pub fn apply_pending_sort(
         &mut self,
         pane: &mut crate::pane::Pane,
-        selected: &mut Vec<usize>,
         failure: String,
     ) -> Result<bool, super::Refusal> {
         if self.holds_sort() || pane.busy() {
             return Ok(false);
         }
         match self.pending_sort.take() {
-            Some(Request::Order(order)) => self.resort(pane, order, selected, failure),
-            Some(Request::Restore(order)) => self.restore_order(pane, order, selected),
+            Some(Request::Order(order)) => self.resort(pane, order, failure),
+            Some(Request::Restore(order)) => self.restore_order(pane, order),
             Some(Request::Forget) => self.forget_sort(pane, failure),
             None => Ok(false),
         }

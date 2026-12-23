@@ -34,10 +34,7 @@ fn m9_g1rows_05_forget_joins_the_old_sort_and_default_list_to_their_own_rows() {
             key: "size",
             desc: true,
         };
-        assert_eq!(
-            nav.resort(&mut pane, size, &mut Vec::new(), String::new()),
-            Ok(true)
-        );
+        assert_eq!(nav.resort(&mut pane, size, String::new()), Ok(true));
         nav.take();
         if listed {
             pane.receive(Reply::Listed {

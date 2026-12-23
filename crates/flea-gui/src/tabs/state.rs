@@ -480,6 +480,8 @@ impl TabState {
         pane.set_hidden(item.hidden);
         if same {
             if pane.order() != item.order {
+                // The marks belong to the tab being left, so a standing select-all never crosses into this one.
+                pane.clear_selection();
                 pane.restore_order(item.order);
                 if let Some(pending) = self.pending_mut() {
                     pending.cursor = Some(item.cursor);

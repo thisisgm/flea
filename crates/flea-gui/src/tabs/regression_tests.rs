@@ -182,3 +182,22 @@ fn u25_a_cancelled_geometry_query_answers_nothing() {
     assert_eq!(geometry.rect, None);
     assert_eq!(geometry.asked, None);
 }
+
+#[test]
+fn a_tab_with_its_own_order_never_takes_the_last_tabs_select_all() {
+    use crate::navigation::folder_state::Order;
+    let mut world = World::new(1);
+    world.tabs.open_new(&mut world.pane, None);
+    world.pane.busy = false;
+    world.pane.order = Order {
+        key: "size",
+        desc: true,
+    };
+    world.pane.selected = vec![0, 1, 2];
+    world.tabs.select_at(&mut world.pane, 0);
+    assert_eq!(world.pane.order, Order::default());
+    assert!(
+        world.pane.selected.is_empty(),
+        "the marks stay with their tab"
+    );
+}
