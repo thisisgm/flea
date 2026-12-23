@@ -1,0 +1,201 @@
+// A cross-device move of a folder takes away only what its copy holds (Loop 5, folder move data loss).
+use super::super::{copy_any, finish_move, move_any, test_force_exdev, Progress};
+use super::{begin, take};
+use crate::backend::testdir::TestDir;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+fn moving<'a>(flag: &'a AtomicBool, sink: &'a mut dyn FnMut(u64, u64)) -> Progress<'a> {
+    Progress {
+        cancel: flag,
+        on_bytes: sink,
+        partial: None,
+        tree: None,
+        manifest: None,
+        durability: None,
+        for_move: true,
+    }
+}
+
+fn album(d: &TestDir) -> std::path::PathBuf {
+    let tree = d.dir("album");
+    std::fs::create_dir(tree.join("sub")).unwrap();
+    std::fs::write(tree.join("a.txt"), "a").unwrap();
+    std::fs::write(tree.join("sub/b.txt"), "b").unwrap();
+    std::os::unix::fs::symlink("a.txt", tree.join("link")).unwrap();
+    tree
+}
+
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+// Copies as a move does, lets `edit` touch the source in the gap before the removal, then finishes the move.
+fn finish_after(tag: &str, edit: fn(&Path)) -> (TestDir, String) {
+    let d = TestDir::new(tag);
+    let (tree, copy) = (album(&d), d.join("copy"));
+    let flag = AtomicBool::new(false);
+    let mut sink = |_: u64, _: u64| {};
+    copy_any(&tree, &copy, &mut moving(&flag, &mut sink)).expect("the copy lands");
+    let seen = take().expect("a move notes what it copied");
+    edit(&tree);
+    let unmoved = finish_move(&tree, &copy, Some(&seen), None).expect_err("the source changed");
+    assert!(
+        unmoved.copy_to_undo,
+        "the copy stays and undo can take it back"
+    );
+    assert_eq!(text(&copy.join("a.txt")), "a", "the copy stays whole");
+    assert_eq!(
+        text(&tree.join("sub/b.txt")),
+        "b",
+        "nothing of the source went"
+    );
+    (d, unmoved.error.msg)
+}
+
+const KEPT: &str = "changed during the move; both kept";
+
+#[test]
+fn a_file_added_after_the_copy_keeps_the_whole_source() {
+    let (d, msg) = finish_after("stamp-added", |tree| {
+        std::fs::write(tree.join("sub/new.txt"), "new").unwrap();
+    });
+    assert_eq!(msg, KEPT);
+    assert_eq!(text(&d.join("album/sub/new.txt")), "new");
+}
+
+#[test]
+fn a_file_edited_after_the_copy_keeps_the_whole_source() {
+    let (d, msg) = finish_after("stamp-edited", |tree| {
+        std::fs::write(tree.join("a.txt"), "edited").unwrap();
+    });
+    assert_eq!(msg, KEPT);
+    assert_eq!(text(&d.join("album/a.txt")), "edited");
+}
+
+// Same length and an mtime put back, as an editor or rsync leaves it: only the ctime tells.
+#[test]
+fn an_edit_that_puts_the_mtime_back_is_still_seen() {
+    let (d, msg) = finish_after("stamp-mtime", |tree| {
+        let at = tree.join("a.txt");
+        let was = at.metadata().unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&at, "z").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&at)
+            .unwrap()
+            .set_modified(was)
+            .unwrap();
+    });
+    assert_eq!(msg, KEPT);
+    assert_eq!(text(&d.join("album/a.txt")), "z");
+}
+
+#[test]
+fn an_empty_folder_or_a_link_added_after_the_copy_keeps_the_source() {
+    let (d, msg) = finish_after("stamp-folder", |tree| {
+        std::fs::create_dir(tree.join("made")).unwrap();
+    });
+    assert_eq!(msg, KEPT);
+    assert!(d.join("album/made").is_dir());
+    let (d, msg) = finish_after("stamp-link", |tree| {
+        std::os::unix::fs::symlink("b.txt", tree.join("sub/late")).unwrap();
+    });
+    assert_eq!(msg, KEPT);
+    assert!(d.join("album/sub/late").symlink_metadata().is_ok());
+}
+
+// The same race through the whole move: a file lands in a folder whose listing the copy already read.
+#[test]
+fn a_file_added_while_the_move_copies_is_never_deleted() {
+    let d = TestDir::new("stamp-live");
+    let (tree, out) = (album(&d), d.dir("out"));
+    let late = tree.join("late.txt");
+    let flag = AtomicBool::new(false);
+    let mut sink = |_: u64, _: u64| {
+        if !late.exists() {
+            std::fs::write(&late, "late").unwrap();
+        }
+    };
+    test_force_exdev(true);
+    let mut p = moving(&flag, &mut sink);
+    let outcome = move_any(&tree, &out.join("album"), &mut p);
+    let partial = p.partial.take();
+    test_force_exdev(false);
+    drop(p);
+    assert!(
+        late.exists(),
+        "the added file is still where it was written"
+    );
+    if !out.join("album/late.txt").exists() {
+        assert_eq!(outcome.expect_err("the source stays").msg, KEPT);
+        assert_eq!(
+            partial,
+            Some(out.join("album")),
+            "undo can take the copy back"
+        );
+        assert_eq!(text(&tree.join("a.txt")), "a");
+    }
+}
+
+// Removing one name of a hard-linked file moves the ctime of the other, which is this move's own doing.
+#[test]
+fn a_folder_holding_two_names_of_one_file_moves_whole() {
+    let d = TestDir::new("stamp-hardlink");
+    let (tree, out) = (album(&d), d.dir("out"));
+    std::fs::hard_link(tree.join("a.txt"), tree.join("again.txt")).unwrap();
+    std::fs::hard_link(tree.join("a.txt"), tree.join("sub/deep.txt")).unwrap();
+    let flag = AtomicBool::new(false);
+    let mut sink = |_: u64, _: u64| {};
+    test_force_exdev(true);
+    let outcome = move_any(&tree, &out.join("album"), &mut moving(&flag, &mut sink));
+    test_force_exdev(false);
+    outcome.expect("nothing else touched the folder");
+    assert!(!tree.exists(), "the source went");
+    for name in ["a.txt", "again.txt", "sub/deep.txt", "link"] {
+        assert_eq!(text(&out.join("album").join(name)), "a", "{name}");
+    }
+}
+
+// The check beside each unlink: what appears once the removal has begun stays, and the reason never claims the copy has it.
+#[test]
+fn a_file_added_once_the_removal_began_stays_and_says_so() {
+    let d = TestDir::new("stamp-partway");
+    let tree = album(&d);
+    let flag = AtomicBool::new(false);
+    let mut sink = |_: u64, _: u64| {};
+    copy_any(&tree, &d.join("copy"), &mut moving(&flag, &mut sink)).unwrap();
+    let seen = take().unwrap();
+    std::fs::write(tree.join("sub/new.txt"), "new").unwrap();
+    let Err(super::super::Unremoved::Part(e)) = super::super::remove_moved(&tree, Some(&seen))
+    else {
+        panic!("the folder's own files went before the added one was met");
+    };
+    assert_eq!(
+        e.msg,
+        "changed during the move; part of it was removed, and the rest stays where it was"
+    );
+    assert_eq!(text(&tree.join("sub/new.txt")), "new");
+}
+
+// Notes are kept for a move alone, and a failed copy leaves none for the next one.
+#[test]
+fn a_plain_copy_and_a_failed_move_leave_no_notes() {
+    let d = TestDir::new("stamp-none");
+    let tree = album(&d);
+    let flag = AtomicBool::new(false);
+    let mut sink = |_: u64, _: u64| {};
+    let mut p = moving(&flag, &mut sink);
+    p.for_move = false;
+    copy_any(&tree, &d.join("copy"), &mut p).unwrap();
+    assert!(take().is_none(), "a plain copy notes nothing");
+    p.for_move = true;
+    copy_any(&tree, &d.join("copy"), &mut p).expect_err("the name is taken");
+    assert!(take().is_none(), "a failed move drops its notes");
+    begin();
+    assert!(
+        take().is_some_and(|seen| seen.unchanged(&tree).is_err()),
+        "an empty note set vouches for nothing"
+    );
+}

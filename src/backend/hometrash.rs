@@ -1,4 +1,7 @@
 // Issue 261: Replace on a location with no Trash keeps the old item in the home Trash.
+use crate::backend::copyfile::deep;
+use crate::backend::copyfile::stamps::{self, Stamps};
+use crate::backend::copyfile::sync::sync_tree;
 use crate::backend::opsreq::destdir::spelled;
 use crate::backend::trash::Entry;
 use std::ffi::{OsStr, OsString};
@@ -68,6 +71,10 @@ pub(crate) const HOME_TRASH_FAILED: &str = "the item already there could not be 
 pub(crate) const HOME_TRASH_FULL: &str = "there is not enough room in the home Trash for the item already there, so nothing was replaced";
 // The whole sentence a home Trash move refuses with when the original folder came away only in part.
 pub(crate) const HOME_TRASH_PARTIAL: &str = "the folder was only partly removed from its place, and its complete copy is in the home Trash";
+// The whole sentence a home Trash move refuses with when the original changed while its copy was made.
+pub(crate) const HOME_TRASH_CHANGED: &str = "the item already there changed while it was being moved to the home Trash, so nothing was replaced";
+// The whole sentence for a folder something was still writing to while it was being removed.
+pub(crate) const HOME_TRASH_PART_CHANGED: &str = "the folder changed while it was being moved to the home Trash, so what changed stays in its place and the rest is in the home Trash";
 
 // Names the refusal for a failed copy once the free room on the home Trash's filesystem is known.
 pub(crate) fn sentence_after_copy(free_bytes: u64) -> &'static str {
@@ -116,24 +123,6 @@ fn candidate_names(file_name: &OsStr) -> Vec<OsString> {
         out.push(OsString::from_vec([stem, format!(".{n}").as_bytes(), ext].concat()));
     }
     out
-}
-
-// Confirms every byte the copy laid down, files and the folders holding them, before the original goes.
-fn sync_tree(root: &Path) -> std::io::Result<()> {
-    let meta = root.symlink_metadata()?;
-    if meta.file_type().is_symlink() {
-        return Ok(());
-    }
-    if meta.is_dir() {
-        for entry in std::fs::read_dir(root)? {
-            sync_tree(&entry?.path())?;
-        }
-    }
-    // A fifo's open waits for a writer, so only files and folders are synced.
-    if meta.is_file() || meta.is_dir() {
-        std::fs::File::open(root)?.sync_all()?;
-    }
-    Ok(())
 }
 
 // Makes the home Trash's two folders owner-only, the way gio does on first use.
@@ -216,7 +205,10 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
     let (candidate, info_path) = reserve(&files, &info, original, name, true).map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
-    if let Err(reason) = place_copy(original, &files_path, &files, cancel) {
+    stamps::begin();
+    let placed = place_copy(original, &files_path, &files, cancel);
+    let seen = stamps::take().unwrap_or_default();
+    if let Err(reason) = placed {
         drop_orphan(&files_path, &info_path);
         return Err(reason);
     }
@@ -224,7 +216,7 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
         drop_orphan(&files_path, &info_path);
         return Err(sentence_for_io(&e).to_string());
     }
-    take_original(original, &files_path, &info_path)?;
+    take_original(original, &files_path, &info_path, &seen)?;
     Ok(home_entry(original, &candidate))
 }
 
@@ -348,31 +340,31 @@ pub(crate) fn sync_dir(dir: &Path) -> std::io::Result<()> {
 // Deletes a Trash copy and its info file, which is safe only because the original still stands.
 fn drop_orphan(files_path: &Path, info_path: &Path) {
     let _ = std::fs::remove_file(info_path);
-    match files_path.symlink_metadata() {
-        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
-            let _ = std::fs::remove_dir_all(files_path);
-        }
-        Ok(_) => {
-            let _ = std::fs::remove_file(files_path);
-        }
-        Err(_) => {}
-    }
+    let _ = deep::remove_deep(files_path, true);
 }
 
-// Removes the original only after its copy synced, keeping a half-removed folder's copy for its owner.
-fn take_original(original: &Path, files_path: &Path, info_path: &Path) -> Result<(), String> {
-    let is_dir = original.symlink_metadata().map(|m| m.is_dir() && !m.file_type().is_symlink()).unwrap_or(false);
-    let removed = if is_dir { std::fs::remove_dir_all(original).map(|_| ()) } else { std::fs::remove_file(original) };
-    match removed {
-        Ok(()) => Ok(()),
-        Err(e) if !is_dir && original.symlink_metadata().is_ok() => {
-            drop_orphan(files_path, info_path);
-            Err(sentence_for_io(&e).to_string())
-        }
-        // A folder that came away only in part keeps its complete Trash copy, which stays restorable.
-        Err(_) if is_dir && original.symlink_metadata().is_ok() => Err(HOME_TRASH_PARTIAL.to_string()),
-        Err(e) => Err(sentence_for_io(&e).to_string()),
+// Removes the original only after its copy synced and only what that copy holds, read-only folders included, keeping a half-removed folder's copy for its owner.
+fn take_original(original: &Path, files_path: &Path, info_path: &Path, seen: &Stamps) -> Result<(), String> {
+    if let Err(e) = seen.unchanged(original) {
+        drop_orphan(files_path, info_path);
+        return Err(if deep::is_changed(&e) { HOME_TRASH_CHANGED } else { sentence_for_io(&e) }.to_string());
     }
+    let mut gone = 0;
+    let Err(e) = deep::remove_counting(original, true, &mut gone, Some(&|named, meta| seen.holds(named, meta))) else {
+        return Ok(());
+    };
+    let stands = original.symlink_metadata().is_ok();
+    if stands && gone == 0 {
+        drop_orphan(files_path, info_path);
+    }
+    // A folder that came away only in part keeps its Trash copy, which stays restorable.
+    Err(match (stands && gone > 0, deep::is_changed(&e)) {
+        (true, true) => HOME_TRASH_PART_CHANGED,
+        (true, false) => HOME_TRASH_PARTIAL,
+        (false, true) => HOME_TRASH_CHANGED,
+        (false, false) => sentence_for_io(&e),
+    }
+    .to_string())
 }
 
 #[cfg(test)]

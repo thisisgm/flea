@@ -4,7 +4,7 @@ use crate::backend::archivework::{Work, WORK_PREFIX};
 use crate::backend::fsinfo;
 use crate::backend::mountinfo::mount_type_in;
 use crate::backend::opsreq::op_err;
-use crate::error::{from_io, FleaError};
+use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -78,7 +78,7 @@ fn choose(
         if need > info.free {
             continue;
         }
-        match Work::new(&root, tag).and_then(private) {
+        match Work::new(&root, tag) {
             Ok(work) => return Ok(work),
             Err(error) => unusable = Some(error),
         }
@@ -172,7 +172,7 @@ pub(crate) fn sweep(root: &Path, now: SystemTime) -> usize {
     cleared
 }
 
-// Sample input: ".flea-work-ext-4123-7" is pid 4123's seventh stage (Work::new); any other name is not a stage.
+// Sample input: ".flea-work-ext-4123-7" is a stage of pid 4123 (Work::new); any other name is not a stage.
 fn stage_pid(name: &str) -> Option<u32> {
     let mut parts = name.strip_prefix(WORK_PREFIX)?.rsplitn(3, '-');
     parts.next()?.parse::<usize>().ok()?;
@@ -198,14 +198,6 @@ fn local_roots() -> Vec<PathBuf> {
         roots.push(temp);
     }
     roots
-}
-
-// /var/tmp and /tmp are shared, so the work folder in them shows nothing of the job to another user.
-fn private(work: Work) -> Result<Work, FleaError> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&work.dir, std::fs::Permissions::from_mode(0o700))
-        .map_err(|e| from_io("archive", &work.dir.to_string_lossy(), &e))?;
-    Ok(work)
 }
 
 // Only the cache's own folder is made, and it is the user's alone; /var/tmp and /tmp already exist.

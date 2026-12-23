@@ -3,7 +3,6 @@ use super::{archivework::Work, codereq, htmlcache, htmldeps, jail, opsreq::OpMsg
 use crate::json::{escape, field_bool, field_str, field_usize};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::mpsc::Sender;
@@ -328,7 +327,6 @@ fn render(ask: &Ask, ticket: &codereq::Ticket, input: Input, qml: &Path) -> Opti
     }
     std::fs::create_dir_all(&cache).ok()?;
     let work = Work::new(&cache, "html").ok()?;
-    std::fs::set_permissions(&work.dir, std::fs::Permissions::from_mode(0o700)).ok()?;
     exclusive(&work.dir.join("render.qml"), HELPER.as_bytes())?;
     exclusive(&work.dir.join("input.html"), &confined_html(&bytes))?;
     exclusive(&work.dir.join("page.png"), &[])?;
@@ -344,9 +342,11 @@ fn render(ask: &Ask, ticket: &codereq::Ticket, input: Input, qml: &Path) -> Opti
         format!("--max-height={}", htmlcache::MAX_HEIGHT),
         format!("--max-resources={}", htmldeps::MAX_RESOURCES),
     ];
-    let mut argv = sandbox::wrap_html(&inner, &path, &work.dir);
-    sandbox::add_status(&mut argv, inner.len());
+    // Taken before the scan, so a file that changes under it never enters the cache's record.
     let started = SystemTime::now();
+    let assets = sandbox::page_assets(&bytes, folder);
+    let mut argv = sandbox::wrap_html(&inner, &path, &work.dir, &assets);
+    sandbox::add_status(&mut argv, inner.len());
     let mut jailed = jail::spawn_jailed(&argv, |cmd| {
         cmd.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());

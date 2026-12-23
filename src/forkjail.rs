@@ -41,6 +41,7 @@ const PR_SET_NO_NEW_PRIVS: c_int = 38;
 // setrlimit(2) resources, and the two values prlimit applies on the exec path.
 pub const RLIMIT_CPU: c_int = 0;
 pub const RLIMIT_AS: c_int = 9;
+pub const RLIMIT_FSIZE: c_int = 1;
 // Landlock's two syscalls, numbered alike on x86_64 and aarch64, and the flag that asks create_ruleset for the ABI version.
 const SYS_LANDLOCK_CREATE_RULESET: c_long = 444;
 const SYS_LANDLOCK_RESTRICT_SELF: c_long = 446;
@@ -108,11 +109,13 @@ unsafe extern "C" {
     fn close_range(first: u32, last: u32, flags: c_int) -> c_int;
 }
 
-/// The two resource limits a job child runs under.
+/// The resource limits a job child runs under.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub cpu_seconds: u32,
     pub address_space: u64,
+    // The largest file the child may write; a memfd counts as one.
+    pub file_size: u64,
 }
 
 /// One job the worker agreed to start: its limits, its wall clock, and what its confined child does.
@@ -238,6 +241,7 @@ pub fn confine(input: RawFd, output: RawFd, abi: i64, limits: Limits) -> Option<
     keep_only_the_job(input, output)?;
     set_limit(RLIMIT_CPU, u64::from(limits.cpu_seconds))?;
     set_limit(RLIMIT_AS, limits.address_space)?;
+    set_limit(RLIMIT_FSIZE, limits.file_size)?;
     lock_down(abi)?;
     install_call_filter()
 }

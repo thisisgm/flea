@@ -9,7 +9,7 @@ use crate::g2::quick_look_overlay::RasterRefusal;
 use gpui::RenderImage;
 use std::collections::VecDeque;
 use std::fs::File;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -215,7 +215,11 @@ pub fn decode(
         return Err(RasterRefusal::Unreadable);
     }
     let (mine, theirs) = fdpass::pair().map_err(|_| RasterRefusal::Unreadable)?;
-    send(&wire::request(mode, target), file.as_file(), &theirs)?;
+    let reply = theirs.as_raw_fd();
+    send(
+        &wire::request(mode, target),
+        [file.as_file().as_raw_fd(), reply, reply],
+    )?;
     // The worker's child now holds the only other copies, so its end closing reads as end of file here.
     drop(theirs);
     drop(file);
@@ -285,11 +289,10 @@ pub fn sent_here() -> u64 {
 }
 
 // Hands the job to the worker, starting a new one once when the running one has gone.
-fn send(request: &[u8], file: &File, reply: &OwnedFd) -> Result<(), RasterRefusal> {
+pub(super) fn send(request: &[u8], fds: [RawFd; 3]) -> Result<(), RasterRefusal> {
     let mut client = CLIENT.lock().map_err(|_| RasterRefusal::Unreadable)?;
     for _ in 0..2 {
         let requests = client.ready().ok_or(RasterRefusal::NoSandbox)?;
-        let fds = [file.as_raw_fd(), reply.as_raw_fd(), reply.as_raw_fd()];
         if fdpass::send(requests.as_raw_fd(), request, &fds).is_ok() {
             SENT.with(|sent| sent.set(sent.get() + 1));
             return Ok(());

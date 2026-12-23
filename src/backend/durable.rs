@@ -423,22 +423,6 @@ impl Durability {
         dirs
     }
 
-    // Only dst's touched folders; held files settle first so no source goes before its bytes.
-    pub fn flush_dirs_for(&mut self, dst: &Path) -> std::io::Result<()> {
-        self.settle_held()?;
-        let mut first: Option<std::io::Error> = None;
-        for dir in self.ordered() {
-            if (dir.starts_with(dst) || Some(dir.as_path()) == dst.parent())
-                && let Err(e) = fsync_dir(&dir) {
-                    first.get_or_insert(e);
-                }
-        }
-        match first {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
-    }
-
     // One confirm for a whole batch; held files settle first so no source goes before its bytes.
     pub fn flush_dirs_for_many(&mut self, dsts: &[PathBuf]) -> std::io::Result<()> {
         self.settle_held()?;
@@ -590,11 +574,9 @@ fn syncfs_fd(file: &std::fs::File) -> std::io::Result<()> {
     Ok(())
 }
 
-// Test-only path probe; production confirms on the held-file clone.
-#[cfg(test)]
-pub fn syncfs_dir(path: &Path) -> std::io::Result<()> {
-    let file = std::fs::File::open(path)?;
-    syncfs_fd(&file)
+// The filesystem holding `path`, for a move whose copy synced nothing on the way.
+pub fn syncfs_at(path: &Path) -> std::io::Result<()> {
+    syncfs_fd(&std::fs::File::open(path)?)
 }
 
 // Sample input: "smb-share:server=nas,share=media" answers "media".

@@ -147,26 +147,42 @@ impl Chain {
     }
 }
 
+#[path = "deepwalk.rs"]
+mod walked;
+pub(crate) use walked::walk;
+
+// Whether an entry about to go is still the one its copy read; its path is the one a person knows.
+pub(crate) type Vouch<'a> = &'a dyn Fn(&Path, &std::fs::Metadata) -> bool;
+
 // `fix` lends a folder whose mode refuses removal the owner's bits, for a copy this run made; a move's source gets none.
 pub(crate) fn remove_deep(path: &Path, fix: bool) -> io::Result<()> {
-    remove_counting(path, fix, &mut 0)
+    remove_counting(path, fix, &mut 0, None)
 }
 
 // The same removal, counting what it removed, so a caller can tell a refusal before anything went from one partway.
-pub(crate) fn remove_counting(path: &Path, fix: bool, gone: &mut usize) -> io::Result<()> {
+// An entry `vouch` does not know stays, and ends the removal there.
+pub(crate) fn remove_counting(
+    path: &Path,
+    fix: bool,
+    gone: &mut usize,
+    vouch: Option<Vouch>,
+) -> io::Result<()> {
     let meta = path.symlink_metadata()?;
     if !meta.is_dir() {
+        known(path, path, vouch)?;
         return std::fs::remove_file(path);
     }
+    let mut named = path.to_path_buf();
     let mut chain = Chain::new(open_fixing(path, fix)?);
-    let mut pending = vec![clear(chain.top(), fix, gone)?];
+    let mut pending = vec![clear(chain.top(), &named, fix, gone, vouch)?];
     while let Some(folders) = pending.last_mut() {
         if let Some(name) = folders.pop() {
             let opened = open_fixing(&held_path(chain.top()).join(&name), fix);
             match opened {
                 Ok(dir) => {
                     chain.push_open(&name, dir)?;
-                    pending.push(clear(chain.top(), fix, gone)?);
+                    named.push(&name);
+                    pending.push(clear(chain.top(), &named, fix, gone, vouch)?);
                 }
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e),
@@ -178,6 +194,7 @@ pub(crate) fn remove_counting(path: &Path, fix: bool, gone: &mut usize) -> io::R
             break;
         };
         chain.pop()?;
+        named.pop();
         retry_fixed(chain.top(), fix, || {
             std::fs::remove_dir(held_path(chain.top()).join(&name))
         })?;
@@ -188,7 +205,13 @@ pub(crate) fn remove_counting(path: &Path, fix: bool, gone: &mut usize) -> io::R
 }
 
 // Removes everything in the folder that is not a folder and answers the folders, which the caller enters next.
-fn clear(dir: &File, fix: bool, gone: &mut usize) -> io::Result<Vec<OsString>> {
+fn clear(
+    dir: &File,
+    named: &Path,
+    fix: bool,
+    gone: &mut usize,
+    vouch: Option<Vouch>,
+) -> io::Result<Vec<OsString>> {
     let at = held_path(dir);
     let mut folders = Vec::new();
     for entry in std::fs::read_dir(&at)? {
@@ -197,6 +220,7 @@ fn clear(dir: &File, fix: bool, gone: &mut usize) -> io::Result<Vec<OsString>> {
         match entry.file_type() {
             Ok(kind) if kind.is_dir() => folders.push(name),
             Ok(_) => {
+                known(&at.join(&name), &named.join(&name), vouch)?;
                 retry_fixed(dir, fix, || std::fs::remove_file(at.join(&name)))?;
                 *gone += 1;
             }
@@ -205,6 +229,27 @@ fn clear(dir: &File, fix: bool, gone: &mut usize) -> io::Result<Vec<OsString>> {
         }
     }
     Ok(folders)
+}
+
+// An entry changed or added since it was copied is not this removal's to take.
+fn known(at: &Path, named: &Path, vouch: Option<Vouch>) -> io::Result<()> {
+    let Some(vouch) = vouch else { return Ok(()) };
+    match at.symlink_metadata() {
+        Ok(meta) if !vouch(named, &meta) => Err(changed_since()),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+const CHANGED: &str = "changed during the move";
+
+pub(crate) fn changed_since() -> io::Error {
+    io::Error::other(CHANGED)
+}
+
+pub(crate) fn is_changed(e: &io::Error) -> bool {
+    e.get_ref().is_some_and(|cause| cause.to_string() == CHANGED)
 }
 
 // Something already gone counts as removed; a refusal from the folder's own mode is fixed once when allowed.

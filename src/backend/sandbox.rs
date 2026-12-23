@@ -16,6 +16,10 @@ pub(crate) const ADDRESS_SPACE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const F3D_ADDRESS_SPACE_BYTES: u64 = 3 * 1024 * 1024 * 1024;
 // Full-font Office conversion peaked at 3,477,811,200 bytes on minipc; 8 GiB holds more than twice that and stays finite.
 pub(crate) const OFFICE_ADDRESS_SPACE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+// A 256 px PNG or pak with room to spare, for the decoders whose only file is the thumbnail itself.
+pub(crate) const THUMB_FILE_BYTES: u64 = 32 * 1024 * 1024;
+// glycin hands each full frame over in a memfd, which this limit counts too, and a 200 megapixel photo's frame is 800 MB; the published file is held to 8 MiB by thumbwrite::stamp.
+const FRAME_FILE_BYTES: u64 = 1024 * 1024 * 1024;
 // wrap_readonly_extra leads with prlimit, its CPU flag, its address-space flag and bwrap.
 const READONLY_PREFIX_ARGS: usize = 4;
 // One read-only bind takes three arguments: the flag, the source and the destination.
@@ -91,11 +95,19 @@ fn available_on(path: &str) -> bool {
 
 // The decoder's wrapper; the CPU cap is its runaway bound (see AGENTS.md "Thumbnail sandbox").
 pub fn wrap(inner: &[String], input: &Path, out: &Path) -> Vec<String> {
-    let address_space = match inner.first().and_then(|p| Path::new(p).file_name()) {
-        Some(name) if name == "f3d" => F3D_ADDRESS_SPACE_BYTES,
-        _ => ADDRESS_SPACE_BYTES,
+    let (address_space, file_size) = match inner.first().and_then(|p| Path::new(p).file_name()) {
+        Some(name) if name == "f3d" => (F3D_ADDRESS_SPACE_BYTES, FRAME_FILE_BYTES),
+        Some(name) if name == "ffmpegthumbnailer" => (ADDRESS_SPACE_BYTES, THUMB_FILE_BYTES),
+        _ => (ADDRESS_SPACE_BYTES, FRAME_FILE_BYTES),
     };
-    wrap_with(inner, input, out, Some(CPU_SECONDS), address_space)
+    limit_files(wrap_with(inner, input, out, Some(CPU_SECONDS), address_space), file_size)
+}
+
+// The largest file anything in the jail may write, given to the prlimit every wrapper leads with.
+pub(crate) fn limit_files(mut argv: Vec<String>, bytes: u64) -> Vec<String> {
+    let program = argv.iter().position(|word| word == "bwrap").unwrap_or(1);
+    argv.insert(program, format!("--fsize={bytes}"));
+    argv
 }
 
 // Issue #211: the archive jail for extract and compress, same boundary and address-space cap but no CPU cap.
@@ -173,7 +185,7 @@ pub fn wrap_compile(inner: &[String], ro_binds: &[&Path], writable: &Path) -> Ve
     wrap_extra(inner, ro_binds, Some(writable))
 }
 
-pub use super::htmlsandbox::wrap_html;
+pub use super::htmlsandbox::{assets::of as page_assets, wrap_html};
 
 fn wrap_extra(inner: &[String], ro_binds: &[&Path], writable: Option<&Path>) -> Vec<String> {
     let head_and_binds = READONLY_PREFIX_ARGS + ro_binds.len() * READONLY_BIND_ARGS + usize::from(writable.is_some()) * READONLY_BIND_ARGS;
@@ -229,6 +241,19 @@ mod tests {
             "-o".to_string(),
             "/out/x.png".to_string(),
         ]
+    }
+
+    // Loop 5: a decoder that writes without end is stopped by the kernel, not by a full disk.
+    #[test]
+    fn a_decoder_cannot_write_a_file_past_its_limit() {
+        let limit = |program: &str| {
+            let argv = wrap(&[program.to_string()], Path::new("/in/a"), Path::new("/out"));
+            let bwrap = argv.iter().position(|a| a == BWRAP).unwrap();
+            argv[..bwrap].iter().find_map(|a| a.strip_prefix("--fsize=")?.parse::<u64>().ok())
+        };
+        assert_eq!(limit("/usr/bin/ffmpegthumbnailer"), Some(32 << 20));
+        assert_eq!(limit("/usr/bin/glycin-thumbnailer"), Some(1 << 30), "room for a 200 megapixel frame's memfd");
+        assert_eq!(limit("/usr/bin/f3d"), Some(1 << 30));
     }
 
     // The brief's "no argument contains sh" is false against a correct argv, because --unshare-all does.
@@ -357,7 +382,7 @@ fn every_backend_jail_has_the_optional_nix_system_binds() {
         wrap_readonly(&inner, input),
         wrap_compile(&inner, &[input], output),
         wrap_stream(&inner, Some(input)),
-        wrap_html(&inner, input, output),
+        wrap_html(&inner, input, output, &[]),
     ] {
         for path in ["/nix/store", "/run/current-system"] {
             assert_eq!(

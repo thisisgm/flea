@@ -66,7 +66,7 @@ fn pb_rest_rest_builds_the_closed_quick_look_card_before_space(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn pb_rest_only_a_rested_image_cursor_warms_the_worker(cx: &mut TestAppContext) {
+fn pb_rest_only_a_rested_picture_or_pdf_cursor_warms_the_worker(cx: &mut TestAppContext) {
     use crate::g2::quick_look_overlay::jail;
 
     let before = jail::warm_calls();
@@ -79,6 +79,7 @@ fn pb_rest_only_a_rested_image_cursor_warms_the_worker(cx: &mut TestAppContext) 
             super::preview_tests::file("one.jpg", "image-x-generic"),
             super::preview_tests::file("two.jpg", "image-x-generic"),
             super::preview_tests::file("z.txt", "text-plain"),
+            super::preview_tests::file("zz.pdf", "application-pdf"),
         ],
         1,
     );
@@ -104,6 +105,14 @@ fn pb_rest_only_a_rested_image_cursor_warms_the_worker(cx: &mut TestAppContext) 
     cx.executor().advance_clock(rest(200));
     cx.run_until_parked();
     assert_eq!(jail::warm_calls(), before + 1, "rested image");
+
+    for _ in 0..2 {
+        cx.simulate_keystrokes("down");
+        super::preview_tests::draw(cx);
+    }
+    cx.executor().advance_clock(rest(200));
+    cx.run_until_parked();
+    assert_eq!(jail::warm_calls(), before + 2, "rested PDF");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 

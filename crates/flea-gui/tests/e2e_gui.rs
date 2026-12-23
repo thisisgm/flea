@@ -13,6 +13,8 @@ mod g2_pv1_jail_closed;
 mod g2_pv1_jail_early_exit;
 #[path = "e2e_gui/g2_pv1_jail_owner.rs"]
 mod g2_pv1_jail_owner;
+#[path = "e2e_gui/g2_pv1_jail_pdf.rs"]
+mod g2_pv1_jail_pdf;
 #[path = "e2e_gui/gpui_scheduler_lock_order.rs"]
 mod gpui_scheduler_lock_order;
 #[path = "e2e_gui/office_inputs.rs"]

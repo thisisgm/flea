@@ -4,7 +4,7 @@ use super::regular::TreeFile;
 use super::space::{SourceFs, Space};
 use super::{
     cancel_err, cancelled, copy_file_with, drop_folder, held_path, keep_mtime, mode_for_source,
-    mtp, open_dir, remove_tree, touch, At, Progress,
+    mtp, open_dir, remove_tree, stamps, touch, At, Progress,
 };
 use crate::backend::copystage::Folder;
 use crate::backend::unheld::{self, Kind};
@@ -259,6 +259,9 @@ impl Walk {
     ) -> Result<(), FleaError> {
         let from =
             open_dir(src.at).map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
+        if let Ok(meta) = from.metadata() {
+            stamps::note(src.named, &meta);
+        }
         if p.for_move {
             writable(&from, src.named)?;
         }

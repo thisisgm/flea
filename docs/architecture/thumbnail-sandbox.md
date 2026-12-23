@@ -22,7 +22,7 @@ once at startup and prints one line on stderr, so the cause is stated rather tha
 fatal, because listing directories does not need the sandbox. `tests/thumbs.sh` runs the real binary
 with `PATH` pointed at an empty directory and asserts the empty `file`, no cache entry and no marker.
 
-The default decoder's shape is `prlimit --cpu=30 --as=2147483648 bwrap <flags> <inner>`; the archive class
+The default decoder's shape is `prlimit --cpu=30 --as=2147483648 --fsize=<bytes> bwrap <flags> <inner>`, where the file limit is 32 MiB for `ffmpegthumbnailer` and 1 GiB for a decoder whose raw frames cross in a memfd, which counts as a file; the archive class
 below is that same argv with the `--cpu=` argument dropped and nothing else. **`prlimit` is the
 outermost program because `bwrap` has no rlimit option**, verified against `bwrap --help`
 on bubblewrap 0.11.2 here. Setting the limits from Rust would need raw `setrlimit`, which

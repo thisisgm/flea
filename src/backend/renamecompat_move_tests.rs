@@ -276,7 +276,7 @@ fn a_source_that_no_longer_stats_keeps_the_copy_rather_than_taking_it_back() {
     let d = TestDir::new("copyrenamevanished");
     let to = d.file("target.txt", "body");
     let from = d.join("source.txt");
-    let removal = crate::backend::copyfile::remove_moved(&from)
+    let removal = crate::backend::copyfile::remove_moved(&from, None)
         .expect_err("a source that is not there cannot be removed");
     let error = after_failed_removal(&from, &to, removal);
     assert_eq!(
@@ -297,7 +297,7 @@ fn a_source_removed_partway_keeps_the_whole_copy_under_its_own_kind() {
         std::fs::write(root.join("shut/b.txt"), "b").unwrap();
     }
     std::fs::set_permissions(source.join("shut"), std::fs::Permissions::from_mode(0o555)).unwrap();
-    let error = remove_source(&source, &target, Source::Item)
+    let error = remove_source(&source, &target, Source::Item, None)
         .expect_err("the shut folder keeps b.txt");
     std::fs::set_permissions(source.join("shut"), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(
@@ -320,7 +320,7 @@ fn a_copy_shown_short_goes_back_and_the_source_stays() {
     let d = TestDir::new("copyrenameshort");
     let from = d.file("source.txt", "body");
     let to = d.file("target.txt", "bo");
-    let error = remove_source(&from, &to, Source::Item)
+    let error = remove_source(&from, &to, Source::Item, None)
         .expect_err("a short copy never lets its source go");
     assert_eq!(
         (error.where_.as_str(), error.msg.as_str()),

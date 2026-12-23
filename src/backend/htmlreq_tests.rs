@@ -121,13 +121,18 @@ fn the_html_request_preserves_identity_and_bounds_width() {
 }
 
 #[test]
-fn the_html_jail_keeps_cpu_network_readonly_folder_and_only_one_writable_directory() {
+fn the_html_jail_keeps_cpu_network_named_assets_and_only_one_writable_directory() {
     let inner = vec!["/usr/bin/qml6".into(), "/output/render.qml".into()];
-    let argv = sandbox::wrap_html(&inner, Path::new("/files/index.html"), Path::new("/cache/work"));
-    assert_eq!(&argv[..3], ["prlimit", "--cpu=30", "bwrap"]);
+    let argv = sandbox::wrap_html(&inner, Path::new("/files/index.html"), Path::new("/cache/work"), &[
+        crate::backend::htmlsandbox::assets::Asset { file: "/files/css/a.css".into(), at: "css/a.css".into() },
+    ]);
+    assert_eq!(&argv[..4], ["prlimit", "--cpu=30", "--fsize=268435456", "bwrap"]);
     assert!(!argv.iter().any(|a| a.starts_with("--as=")));
     for flag in ["--unshare-all", "--die-with-parent", "--clearenv"] { assert!(argv.iter().any(|a| a == flag)); }
-    assert!(argv.windows(3).any(|w| w == ["--ro-bind", "/files", "/page"]));
+    assert!(!argv.iter().any(|a| a == "/files"), "the page's folder is never mounted");
+    let page: Vec<_> = argv.windows(3).filter(|w| w[0].starts_with("--ro-bind") && w[2].starts_with("/page")).collect();
+    assert_eq!(page.len(), 2, "the page and the one file it names: {page:?}");
+    assert_eq!(page[0], ["--ro-bind-try", "/files/css/a.css", "/page/css/a.css"]);
     assert!(argv.windows(3).any(|w| w == ["--ro-bind", "/cache/work/input.html", "/page/index.html"]));
     assert!(argv.windows(3).any(|w| w == ["--bind", "/cache/work", "/output"]));
     assert_eq!(argv.iter().filter(|a| a.as_str() == "--bind").count(), 1);

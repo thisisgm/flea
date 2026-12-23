@@ -1,5 +1,4 @@
 // A font's facts from its own tables, with no decoder: family and style from `name`, glyphs from `maxp`; the sample job and wire lines are fontinfo/render.rs.
-use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::Path;
 
@@ -16,7 +15,7 @@ pub struct Facts {
 
 // The facts of the font at path; a file that cannot be opened, or that holds no sfnt, has none.
 pub fn read(path: &Path) -> Facts {
-    let Ok(mut file) = File::open(path) else { return Facts::default() };
+    let Some(mut file) = crate::backend::regfile::open_regular(path) else { return Facts::default() };
     let Ok(len) = file.metadata().map(|m| m.len()) else { return Facts::default() };
     parse(&mut file, len)
 }
