@@ -227,10 +227,15 @@ fn base_of(text: &str) -> PathBuf {
     while let Some(open) = rest.find('<') {
         let after = &rest[open + 1..];
         if let Some(body) = after.strip_prefix("!--") {
-            let Some((_, tail)) = body.split_once("-->") else {
+            rest = if let Some(tail) = body.strip_prefix('>') {
+                tail
+            } else if let Some(tail) = body.strip_prefix("->") {
+                tail
+            } else if let Some(tail) = comment_end(body) {
+                tail
+            } else {
                 break;
             };
-            rest = tail;
             continue;
         }
         if after.len() >= 4
@@ -239,16 +244,34 @@ fn base_of(text: &str) -> PathBuf {
                 .as_bytes()
                 .get(4)
                 .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/' || *b == b'>')
-            && let Some(tag) = rest[open..].split('>').next()
-            && let Some(href) = attributes(tag, &["base"]).into_iter().next()
         {
-            return relative(Path::new(""), &format!("{href}x"))
-                .and_then(|whole| Some(whole.parent()?.to_path_buf()))
-                .unwrap_or_default();
+            let (tag, tail) = rest[open..].split_once('>').unwrap_or((&rest[open..], ""));
+            if let Some(href) = attributes(tag, &["base"]).into_iter().next() {
+                return relative(Path::new(""), &format!("{href}x"))
+                    .and_then(|whole| Some(whole.parent()?.to_path_buf()))
+                    .unwrap_or_default();
+            }
+            rest = tail;
+            continue;
         }
         rest = after;
     }
     PathBuf::new()
+}
+
+// One forward pass to the end of an HTML comment (`-->` or `--!>`), never rescanning past bytes.
+fn comment_end(mut body: &str) -> Option<&str> {
+    while let Some(at) = body.find("--") {
+        let after = &body[at + 2..];
+        if let Some(tail) = after.strip_prefix('>') {
+            return Some(tail);
+        }
+        if let Some(tail) = after.strip_prefix("!>") {
+            return Some(tail);
+        }
+        body = &body[at + 1..];
+    }
+    None
 }
 
 // The values of every attribute that names a file, wherever it stands, an href only on the elements in `hrefs`.

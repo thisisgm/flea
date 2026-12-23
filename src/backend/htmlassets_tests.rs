@@ -86,13 +86,16 @@ fn a_base_moves_the_page_and_a_picture_without_an_ending_is_known_by_its_bytes()
         ["files/640"]
     );
     assert!(names(r#"<!-- <base href="files/"> --><img src=640>"#, root.path()).is_empty());
-    assert_eq!(
-        names(
-            r#"<!-- <base href="old/"> --><base target="_blank"><base href="files/"><img src=640>"#,
-            root.path(),
-        ),
-        ["files/640"]
-    );
+    assert!(names(r#"<!-- <base href="files/"><img src=640>"#, root.path()).is_empty());
+    assert!(names(r#"<baseline href="files/"><img src=640>"#, root.path()).is_empty());
+    for page in [
+        r#"<!-- <base href="old/"> --><base target="_blank"><base href="files/"><img src=640>"#,
+        r#"<!--><BASE HREF="files/"><img src=640>"#,
+        r#"<!---><base href="files/"><img src=640>"#,
+        r#"<!-- x --!><base href="files/"><img src=640>"#,
+    ] {
+        assert_eq!(names(page, root.path()), ["files/640"], "{page}");
+    }
 }
 
 #[test]
@@ -188,6 +191,27 @@ fn a_megabyte_of_repeated_attributes_is_read_once() {
         let took = took.min().unwrap();
         // Still 30x below the quadratic blowup (>60 s), while tolerating loaded debug CI runners.
         assert!(took.as_millis() < 2000, "{unit} took {took:?}");
+    }
+    for unit in [
+        "<base ",
+        "<base/",
+        "<base x=",
+        "<base x=<",
+        "<!--",
+        "<!-- -->",
+        "<!-->",
+        "<!-- x --!>",
+    ] {
+        let page = unit.repeat(1_048_576 / unit.len());
+        let took = (0..3)
+            .map(|_| {
+                let started = std::time::Instant::now();
+                base_of(&page);
+                started.elapsed()
+            })
+            .min()
+            .unwrap();
+        assert!(took.as_millis() < 2000, "base_of {unit} took {took:?}");
     }
 }
 
