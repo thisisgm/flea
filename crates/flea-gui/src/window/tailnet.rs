@@ -30,7 +30,7 @@ impl Shell {
             return self.tailnet_offline(side, &row.label, cx);
         }
         self.claim_network_open(side, choice, window, cx);
-        self.tailnet_open(side, row, &row.uri, window, cx);
+        self.tailnet_open(side, row, &row.uri, true, window, cx);
     }
 
     pub(super) fn tailnet_offline(&mut self, side: usize, label: &str, cx: &mut Context<Self>) {
@@ -39,12 +39,14 @@ impl Shell {
     }
 
     /// Mounts one of this machine's own addresses. The rows may be minutes old, and with Tailscale down its addresses lead
-    /// anywhere, so an SFTP open asks again first and ssh may meet the machine only on that answer.
+    /// anywhere, so an SFTP open asks again first and ssh may meet the machine only on that answer. `auto` is false where the
+    /// person named the protocol; otherwise a machine that answers on SMB alone opens over SMB.
     pub(super) fn tailnet_open(
         &mut self,
         side: usize,
         row: &RailEntry,
         uri: &str,
+        auto: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -67,7 +69,11 @@ impl Shell {
             return;
         };
         let answer = self.plugins.host.clone().and_then(|host| {
-            let section = Json::Obj(vec![("op".into(), Json::Str("section".into()))]);
+            let mut section = vec![("op".into(), Json::Str("section".into()))];
+            if auto {
+                section.push(("opening".into(), Json::Str(row.id.clone())));
+            }
+            let section = Json::Obj(section);
             host.update(cx, |host, cx| host.request_wait(TAILSCALE, section, cx))
         });
         self.plugins.tailnet_checks[side] = Some(cx.spawn_in(window, async move |this, cx| {
@@ -107,6 +113,13 @@ impl Shell {
         let identities = match state {
             Live::Proven(identities) => identities,
             Live::Unproven => Vec::new(),
+            Live::SmbAlone(smb) => {
+                let entry = RailEntry {
+                    path: smb,
+                    ..entry.clone()
+                };
+                return self.remote_mount(origin, &entry, Vec::new(), cx);
+            }
             Live::Offline => {
                 self.drop_rail_network_open(origin);
                 return self.tailnet_offline(side, &entry.label, cx);

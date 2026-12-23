@@ -5,6 +5,7 @@ use flea::jsondoc::Json;
 use flea::plugin_runtime::Reply;
 use flea::ui_logic_plugin_settings::{schema::Value, wire::Plugin};
 use std::ffi::OsStr;
+use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -13,6 +14,10 @@ mod peers;
 use peers::Machine;
 
 const STEP: Duration = Duration::from_millis(10);
+const SSH: u16 = 22;
+const SMB: u16 = 445;
+// A machine that is online answers or refuses within a round trip; a firewall that drops the call costs this once.
+const KNOCK: Duration = Duration::from_millis(800);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Settings {
@@ -51,11 +56,26 @@ impl Settings {
     }
 }
 
-pub(super) fn answer(plugin: &Plugin) -> Reply {
-    answer_in(plugin, None, nearby::LIMIT)
+/// `opening` is the machine the person is opening right now, the one time its ports are tried.
+pub(super) fn answer(plugin: &Plugin, opening: Option<&str>) -> Reply {
+    answer_in(plugin, opening, &knock, None, nearby::LIMIT)
 }
 
-fn answer_in(plugin: &Plugin, path: Option<&Path>, limit: Duration) -> Reply {
+// Whether something listens there. The address comes from Tailscale, so no name is looked up.
+fn knock(ip: &str, port: u16, limit: Duration) -> bool {
+    ip.parse::<IpAddr>()
+        .is_ok_and(|ip| TcpStream::connect_timeout(&SocketAddr::new(ip, port), limit).is_ok())
+}
+
+type Knock<'a> = dyn Fn(&str, u16, Duration) -> bool + 'a;
+
+fn answer_in(
+    plugin: &Plugin,
+    opening: Option<&str>,
+    knock: &Knock<'_>,
+    path: Option<&Path>,
+    limit: Duration,
+) -> Reply {
     let settings = Settings::read(plugin);
     let search = path
         .map(|path| path.as_os_str().to_owned())
@@ -69,7 +89,14 @@ fn answer_in(plugin: &Plugin, path: Option<&Path>, limit: Duration) -> Reply {
     let machines = status(path, deadline).and_then(|output| {
         peers::machines(&output, settings.offline, &mut || running(deadline)).ok()
     });
-    let mut answer = reply(&settings, machines.as_deref().unwrap_or_default(), false);
+    let shown = machines.as_deref().unwrap_or_default();
+    let mut answer = reply(&settings, shown, false);
+    let opened = shown.iter().find(|m| Some(m.id.as_str()) == opening);
+    if let Some(machine) = opened.filter(|m| smb_alone(&settings, m, knock, deadline))
+        && let Json::Obj(fields) = &mut answer.message
+    {
+        fields.push(("smbAlone".into(), text(&machine.id)));
+    }
     // An empty list may mean every machine is offline, so a reading that failed says so itself.
     if let (None, Json::Obj(fields)) = (machines, &mut answer.message) {
         fields.push(("unread".into(), Json::Bool(true)));
@@ -131,6 +158,21 @@ fn addresses(settings: &Settings, machine: &Machine) -> Addresses {
 
 fn windows(machine: &Machine) -> bool {
     machine.os.eq_ignore_ascii_case("windows")
+}
+
+// Auto opens everything but Windows over SFTP, and a NAS often shares over SMB with SSH switched off.
+fn smb_alone(settings: &Settings, machine: &Machine, knock: &Knock<'_>, deadline: Instant) -> bool {
+    if matches!(settings.protocol.as_str(), "sftp" | "smb") || !machine.online || windows(machine) {
+        return false;
+    }
+    let ip = if machine.ip.is_empty() {
+        &machine.ip6
+    } else {
+        &machine.ip
+    };
+    let left = || KNOCK.min(deadline.saturating_duration_since(Instant::now()));
+    // A zero timeout is an error to connect_timeout, so a spent deadline finds nothing listening.
+    !knock(ip, SSH, left()) && knock(ip, SMB, left())
 }
 
 fn row(settings: &Settings, machine: &Machine) -> Json {
@@ -197,3 +239,6 @@ fn reply(settings: &Settings, machines: &[Machine], idle: bool) -> Reply {
 #[cfg(test)]
 #[path = "tailscale_section_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "tailscale_smb_tests.rs"]
+mod smb_tests;

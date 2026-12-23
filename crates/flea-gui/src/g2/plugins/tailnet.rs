@@ -73,6 +73,8 @@ impl Peer {
 pub(crate) enum Live {
     /// Online now at this address, so ssh may meet it for the first time under these names.
     Proven(Vec<String>),
+    /// Online, with nothing listening for SSH and file sharing on: this is its SMB address.
+    SmbAlone(String),
     /// Tailscale answered and the machine is not online.
     Offline,
     /// Nothing answered, or not about this address: a key ssh already knows still opens it, a new one does not.
@@ -96,6 +98,11 @@ pub(crate) fn live(answer: Option<&Json>, id: &str, sftp: &str) -> Live {
     let peer = peers.iter().filter_map(Peer::read).find(|p| p.id == id);
     match peer.filter(|peer| peer.online) {
         None => Live::Offline,
+        Some(peer)
+            if peer.sftp == sftp && answer.get("smbAlone").and_then(Json::as_str) == Some(id) =>
+        {
+            Live::SmbAlone(peer.smb)
+        }
         Some(peer) if peer.sftp == sftp => Live::Proven(peer.identities()),
         Some(_) => Live::Unproven,
     }
