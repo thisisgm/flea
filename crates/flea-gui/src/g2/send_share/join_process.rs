@@ -33,14 +33,7 @@ impl Shell {
                 Action::Spawn(argv, failed) => {
                     let (done, outcome) = async_channel::bounded(1);
                     std::thread::spawn(move || {
-                        let status = send_command(&argv).and_then(|mut command| {
-                            command
-                                .stdin(Stdio::null())
-                                .stdout(Stdio::null())
-                                .stderr(Stdio::null())
-                                .status()
-                        });
-                        let _ = done.send_blocking(status.is_ok_and(|status| status.success()));
+                        let _ = done.send_blocking(send_waits(&argv));
                     });
                     cx.spawn_in(window, async move |this, cx| {
                         if outcome.recv().await != Ok(true) {
@@ -137,6 +130,18 @@ impl Shell {
         })
         .detach();
     }
+}
+
+/// Blocking until the sender ends, which a large file makes minutes.
+pub(in crate::g2::send_share) fn send_waits(argv: &[String]) -> bool {
+    let status = send_command(argv).and_then(|mut command| {
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+    });
+    status.is_ok_and(|status| status.success())
 }
 
 fn send_command(argv: &[String]) -> std::io::Result<Command> {

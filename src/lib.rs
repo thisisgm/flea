@@ -69,6 +69,7 @@ pub mod runtime_program;
 pub mod sandbox_layout;
 pub mod shelfplugin;
 pub mod taildrop_send;
+pub mod tailnet_address;
 pub mod terminal_launch;
 pub mod textdecode;
 pub mod theme;

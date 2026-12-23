@@ -15,6 +15,7 @@ mod place;
 mod place_model;
 mod place_ops;
 pub(crate) mod rail;
+pub(crate) mod tailnet;
 
 #[cfg(test)]
 mod outline_undo_route_tests;
@@ -44,3 +45,9 @@ mod rail_place_tests;
 mod rail_queued_tests;
 #[cfg(test)]
 mod rail_superseded_tests;
+#[cfg(test)]
+pub(crate) mod tailnet_fixture;
+#[cfg(test)]
+mod tailnet_open_tests;
+#[cfg(test)]
+mod tailnet_rail_tests;

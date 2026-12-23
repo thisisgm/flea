@@ -7,11 +7,12 @@ pub(super) struct Ask {
     listing: usize,
 }
 
-/// Where a released lift lands: the pane spot under a point, a resolved folder, or the rail's Trash.
+/// Where a released lift lands: the pane spot under a point, a resolved folder, the rail's Trash or a Tailnet machine.
 pub(super) enum Then {
     Tab(super::tab_drop::Destination),
     Into(String),
     Trash,
+    Taildrop(String),
 }
 
 // A release that came before the paths answer: it lands once the paths arrive.
@@ -126,7 +127,10 @@ impl Shell {
                 }
             }
             (Then::Trash, Owned::Own { lift, .. }) => self.trash_lift(&lift, cx),
-            (Then::Trash, Owned::Native(_)) => {}
+            (Then::Taildrop(id), Owned::Own { lift, .. }) => {
+                self.taildrop_lift(side, &id, lift, cx)
+            }
+            (Then::Trash | Then::Taildrop(_), Owned::Native(_)) => {}
         }
     }
 

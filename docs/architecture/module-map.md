@@ -3,6 +3,7 @@
 - `main.rs` dispatches on argv, and this is every flag it matches: `--backend` runs the command
   loop, `--prewarm <path> <first> <dest>` writes the prewarm file, `--open <path>` hands one file
   to the desktop's handler, `--terminal <dir>` opens the configured terminal there,
+  `--terminal-ssh <user@host>` opens it on `ssh -- <user@host>` for a Tailnet machine,
   `--run <path> <dev> <ino> <size> <mtime_s> <mtime_ns>` and `--run-terminal` with the same identity
   start the card's program outside or inside a terminal, answering `0`, `2`, `6` for a file changed
   since the ask, `7` for a noexec volume or `8` for a spawn failure, `--open-text <path>` opens

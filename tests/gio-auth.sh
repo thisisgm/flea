@@ -15,6 +15,8 @@ identity_status='unset'
 certificate_status='unset'
 cat > "$dir/bin/gio" <<'EOS'
 #!/bin/sh
+# The address always follows "--", so none is ever read as an option.
+[ "$#" -eq 3 ] && [ "$1" = mount ] && [ "$2" = -- ] || exit 90
 record_answer() {
     IFS= read -r answer || answer=
     printf '%s\n' "$answer" >> "$FAKE_GIO_RECEIVED"
@@ -95,6 +97,46 @@ refused-key)
     printf '\nEnter passphrase for key /home/tom/.ssh/id_ed25519: '
     record_answer
     exit 2
+    ;;
+first-meeting|first-meeting-twice|first-meeting-password)
+    # gvfs's own words around what ssh wrote; the first word stands for any translation.
+    ask() {
+        printf 'Identity Verification Failed\nVerifying the identity of "%s" failed, this happens when you log in to a computer the first time.\n\n' "$FAKE_GIO_HOST"
+        printf 'The identity sent by the remote computer is "%s". If you want to be absolutely sure it is safe to continue, contact the system administrator.\n' "$FAKE_GIO_KEY"
+        printf '[1] Log In Anyway\n[2] Cancel Login\nChoice: '
+        record_answer
+    }
+    ask
+    [ "$answer" = 1 ] || exit 2
+    [ "$FAKE_GIO_FLOW" = first-meeting-twice ] && ask
+    if [ "$FAKE_GIO_FLOW" = first-meeting-password ]; then
+        printf 'Password: '
+        record_answer
+    fi
+    exit 0
+    ;;
+changed-key)
+    printf 'Identity Verification Failed\nThe host key for "%s" differs from the key for the IP address "100.64.0.7". The identity sent is "%s".\n' "$FAKE_GIO_HOST" "$FAKE_GIO_KEY"
+    printf '[1] Log In Anyway\n[2] Cancel Login\nChoice: '
+    record_answer
+    exit 0
+    ;;
+changed-host)
+    printf 'WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! "%s" "%s"\n[1] Log In Anyway\n[2] Cancel Login\nChoice: ' "$FAKE_GIO_HOST" "$FAKE_GIO_KEY"
+    record_answer
+    exit 0
+    ;;
+user-password)
+    printf 'Authentication Required\nEnter user and password for "nas":\nUser [gm]: '
+    record_answer
+    printf 'Password: '
+    record_answer
+    exit 0
+    ;;
+ask-user)
+    printf 'Enter user and password\nUser [gm]: '
+    record_answer
+    exit 0
     ;;
 *) exit 2 ;;
 esac
@@ -195,6 +237,16 @@ rc=$?
 [[ ! -s "$output" ]] \
     || { printf 'gio-auth: FAIL passphrase helper produced output\n'; exit 1; }
 
+# An address with no login: gio offers its own default user, which stands, and the secret answers the password alone.
+received="$dir/user-password.received"
+output="$dir/user-password.output"
+run_helper user-password "$received" "$output" 'sftp://nas.tail.ts.net/'
+user_password_status=$?
+[[ "$user_password_status" -eq 0 ]] \
+    || { printf 'gio-auth: FAIL default user helper=%s\n' "$user_password_status"; exit 1; }
+[[ "$(sed -n '1p' "$received")" == "" && "$(sed -n '2p' "$received")" == "$fake_secret" && ! -s "$output" ]] \
+    || { printf 'gio-auth: FAIL default user prompt was answered wrong\n'; exit 1; }
+
 # gvfsd-dav asks again only when the server refused the password, so dav and davs name the refusal with 77.
 for uri in 'dav://user@example.test/' 'davs://user@example.test/dav' 'DAVS://user@example.test/'; do
     received="$dir/refused.received"
@@ -227,5 +279,53 @@ refused_key_status=$?
 [[ "$(grep -Fxc -- "$fake_secret" "$received")" -eq 1 && ! -s "$output" ]] \
     || { printf 'gio-auth: FAIL second key prompt was answered or printed\n'; exit 1; }
 
-printf 'gio-auth: identity=%s certificate=%s no-prompt=%s password=%s smb=ok header=refused crlf=ok passphrase=ok once=ok storage=never redaction=ok dav-refused=%s second-prompt=%s second-key=%s\n' \
+# A Tailnet mount answers one first-time host key, for its own host at its own Tailscale address, and nothing else.
+nas='nas.tail.ts.net (100.64.0.7)'
+key='SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO12'
+# A closed prompt may leave an empty line, so only what was typed counts. Arguments: flow, the host ssh names, the key it shows, the status wanted, the answers wanted, then the helper's own arguments.
+tailnet() {
+    local flow=$1 host=$2 shown=$3 want=$4 answers=$5 rc
+    shift 5
+    received="$dir/tailnet.received"
+    output="$dir/tailnet.output"
+    : > "$received"
+    printf '%s\n' "$fake_secret" | FAKE_GIO_FLOW="$flow" FAKE_GIO_RECEIVED="$received" FAKE_GIO_HOST="$host" \
+        FAKE_GIO_KEY="$shown" FLEA_GIO_AUTH_TIMEOUT=5 PATH="$dir/bin:/usr/bin:/bin" \
+        ./tools/flea-gio-auth "$@" sftp://nas.tail.ts.net/ > "$output" 2>&1
+    rc=$?
+    if [[ "$rc" -ne "$want" || "$(tr -d '\n' < "$received")" != "$answers" || -s "$output" ]]; then
+        printf 'gio-auth: FAIL tailnet %s for %s: status %s, answered %s\n' "$flow" "$host" "$rc" "$(tr -d '\n' < "$received")"
+        exit 1
+    fi
+}
+named=(--tailnet-identity "$nas" --tailnet-identity 'nas.tail.ts.net (fd7a:115c:a1e0::7)')
+tailnet first-meeting "$nas" "$key" 0 '1' "${named[@]}"
+tailnet first-meeting 'nas.tail.ts.net (fd7a:115c:a1e0::7)' "$key" 0 '1' "${named[@]}"
+# The host at any other address, another host at that address, and an answer that shows no key are all refused.
+tailnet first-meeting 'nas.tail.ts.net (192.168.1.9)' "$key" 1 '' "${named[@]}"
+tailnet first-meeting 'other.tail.ts.net (100.64.0.7)' "$key" 1 '' "${named[@]}"
+tailnet first-meeting "$nas" 'unknown' 1 '' "${named[@]}"
+# A host whose name only ends in the machine's name is another host, however its own label is joined on.
+for evil in "evil-$nas" "evil.$nas" "evil_$nas" "evil$nas" "9$nas"; do
+    tailnet first-meeting "$evil" "$key" 1 '' "${named[@]}"
+done
+east='east.tail.ts.net (100.64.0.7)'
+tailnet first-meeting "$east" "$key" 0 '1' --tailnet-identity "$east"
+tailnet first-meeting "evil-$east" "$key" 1 '' --tailnet-identity "$east"
+# A host may carry one of the refused words in its own name; a changed key is still refused for it.
+exchanged='exchanged.tail.ts.net (100.64.0.7)'
+tailnet first-meeting "$exchanged" "$key" 0 '1' --tailnet-identity "$exchanged"
+tailnet changed-key "$exchanged" "$key" 1 '' --tailnet-identity "$exchanged"
+tailnet changed-host "$exchanged" "$key" 1 '' --tailnet-identity "$exchanged"
+# A key that changed stays refused even when the text names the host, its address and a key.
+tailnet changed-key "$nas" "$key" 1 '' "${named[@]}"
+tailnet changed-host "$nas" "$key" 1 '' "${named[@]}"
+# One question only, and neither a user nor a password is ever given; 77 says the machine asked for one.
+tailnet first-meeting-twice "$nas" "$key" 1 '1' "${named[@]}"
+tailnet first-meeting-password "$nas" "$key" 77 '1' "${named[@]}"
+tailnet ask-user "$nas" "$key" 77 '' "${named[@]}"
+# With no identity named, which is every typed or saved address, the same first meeting is refused.
+tailnet first-meeting "$nas" "$key" 1 ''
+
+printf 'gio-auth: tailnet=ok identity=%s certificate=%s no-prompt=%s password=%s smb=ok header=refused crlf=ok passphrase=ok once=ok storage=never redaction=ok dav-refused=%s second-prompt=%s second-key=%s\n' \
     "$identity_status" "$certificate_status" "$no_prompt_status" "$rc" "$refused_status" "$unclassified_status" "$refused_key_status"

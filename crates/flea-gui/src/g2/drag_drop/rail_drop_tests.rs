@@ -96,7 +96,7 @@ pub(super) fn hold_keys(vcx: &mut VisualTestContext, at: Point<Pixels>, keys: Mo
     vcx.run_until_parked();
 }
 
-fn cue(
+pub(super) fn cue(
     vcx: &mut VisualTestContext,
     handle: WindowHandle<Shell>,
 ) -> (Option<(usize, String)>, Vec<String>) {

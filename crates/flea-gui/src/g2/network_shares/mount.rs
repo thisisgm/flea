@@ -106,6 +106,8 @@ pub(super) struct Flight {
     pub(super) path: String,
     pub(super) root: String,
     pub(super) bridged: bool,
+    /// How ssh names an online Tailnet machine it has never met, empty for every other open.
+    pub(super) identities: Vec<String>,
 }
 #[derive(Debug)]
 pub(super) struct BridgeWait {
@@ -134,7 +136,16 @@ impl Mounts {
     pub fn busy(&self) -> bool {
         self.flight.is_some()
     }
-    pub fn open_share(&mut self, mut request: Request, now: u64) -> Vec<Effect> {
+    pub fn open_share(&mut self, request: Request, now: u64) -> Vec<Effect> {
+        self.open_verified(request, Vec::new(), now)
+    }
+    /// An open whose host Tailscale has already authenticated; only a live Tailnet row may name identities, never a typed address.
+    pub fn open_verified(
+        &mut self,
+        mut request: Request,
+        identities: Vec<String>,
+        now: u64,
+    ) -> Vec<Effect> {
         if let Some(effects) = super::validate::refused(&request) {
             return effects;
         }
@@ -187,6 +198,7 @@ impl Mounts {
             path: String::new(),
             root: String::new(),
             bridged: false,
+            identities,
         });
         if phase == Phase::Auth
             && self
@@ -211,8 +223,16 @@ impl Mounts {
         }
         match phase {
             Phase::Mount => {
-                self.flight.as_mut().unwrap().failed = out.code != 0;
-                self.run(Phase::Info, now)
+                let f = self.flight.as_mut().unwrap();
+                f.failed = out.code != 0;
+                // Only the helper of a Tailnet mount says why it stopped; its refusal of a host key still asks gio info.
+                match out.code {
+                    _ if f.identities.is_empty() => self.run(Phase::Info, now),
+                    77 => self.fail("network.password_needed"),
+                    124 => self.fail("network.no_answer"),
+                    -1 | 126 | 127 => self.fail("network.no_prompt"),
+                    _ => self.run(Phase::Info, now),
+                }
             }
             Phase::Auth if out.code == 0 => self.run(Phase::Info, now),
             Phase::Auth => self.fail(match out.code {
@@ -252,11 +272,16 @@ impl Mounts {
                     effects.push(effect);
                     return effects;
                 }
-                if f.failed && logic::keyless(&f.request.uri) && logic::credentialed(&f.request.uri)
+                let uri = &f.request.uri;
+                let refused = f.failed && logic::keyless(uri);
+                // An sftp server that let no key in, with or without a login in the address, wants a password; it has no shares to list.
+                if refused
+                    && f.identities.is_empty()
+                    && (logic::credentialed(uri) || logic::bare_root(uri))
                 {
                     return self.fail("network.password_needed");
                 }
-                if logic::bare_root(&f.request.uri) {
+                if !refused && logic::bare_root(uri) {
                     return self.run(Phase::Shares, now);
                 }
                 let key = if f.failed {

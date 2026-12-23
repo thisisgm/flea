@@ -2254,7 +2254,7 @@ and an absolute path without NUL. If supplied, `paths` is an array of at most 51
 | `targets` | `send-target` | `targets`, with a `targets` array. |
 | `send` | `send-target` | `done`. |
 | `run` | `menu-action` | `done`. |
-| `section` | `rail-section` | `section`, with a `rows` array. |
+| `section` | `rail-section` | `section`, with a `rows` array. Flea's own `flea.tailscale` adds `peers`, `idle` and `unread`, described below. |
 | `list` | `place` | `list`, with an `entries` array. |
 | `copy`, `move`, `rename`, `delete` | `place` | `done`. |
 | `preview` | `previewer` | `preview`. |
@@ -2264,6 +2264,20 @@ and an absolute path without NUL. If supplied, `paths` is an array of at most 51
 Every ordinary operation may finish with `{"op":"error","message":"..."}` instead. An operation whose normal
 terminal response is `done` may emit progress before that response. See [PLUGINS.md](../PLUGINS.md) for the
 operation-specific request and response fields and the shelf routing rules.
+
+The built-in Tailnet section answers from inside the plugin owner, with no plugin process:
+
+```json
+{"op":"section","rows":[{"id":"n1","label":"nas","opens":"sftp://nas.tail.ts.net/","state":"on","glyph":"server"}],"peers":[{"id":"n1","label":"nas","dns":"nas.tail.ts.net","ip":"100.64.0.7","ip6":"fd7a:115c:a1e0::7","os":"linux","online":true,"taildropTarget":"nas.tail.ts.net","sftpUri":"sftp://nas.tail.ts.net/","smbUri":"smb://nas.tail.ts.net/","sshTarget":"nas.tail.ts.net"}]}
+```
+
+`peers` holds one entry for each row, matched by `id`, for its menu, its drops and its first SSH connection. A machine that
+takes no files has an empty `taildropTarget`. `"idle":true` accompanies empty `rows` and `peers` when the section is
+hidden or Tailscale is not installed. The GUI then asks nothing more and arms no timer until a `flea.tailscale` setting
+or its switch changes, or Refresh Tailnet asks. A stopped, signed-out or slow Tailscale answers with no rows and no
+`idle`, so the next minute asks again. `"unread":true` marks such an answer when the status could not be read at all, so
+it proves no machine offline. Opening a machine over SFTP asks the section again and lets SSH accept a first-time host key
+only when that answer lists the machine online. None of these fields is read from any other plugin.
 
 For a preview, the backend envelope names the actual selected local file:
 

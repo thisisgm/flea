@@ -319,9 +319,10 @@ impl PluginsPage {
         };
         self.has_marks = self.rows.iter().any(|row| match row {
             Row::Plugin { .. } | Row::Favourite { .. } => true,
-            Row::Check { glyph, .. } | Row::Choice { glyph, .. } | Row::Action { glyph, .. } => {
-                !glyph.is_empty()
-            }
+            Row::Check { glyph, .. }
+            | Row::Choice { glyph, .. }
+            | Row::Field { glyph, .. }
+            | Row::Action { glyph, .. } => !glyph.is_empty(),
             _ => false,
         });
         let wanted = self

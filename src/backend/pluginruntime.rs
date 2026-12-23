@@ -2,6 +2,7 @@
 use super::plugins::{self, checkout, Env, Installed};
 use flea::jsondoc::Json;
 use flea::plugin_runtime::{protocol, Config, Reply, Runtime};
+use flea::ui_logic_plugin_settings::builtin::TAILSCALE;
 use flea::ui_logic_plugin_settings::manifest::{Invalid, Manifest};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -288,6 +289,11 @@ fn request_with_progress(
         return Err(Invalid::new("start", id));
     }
     if found.folder.is_none() {
+        let section = message.get("op").and_then(Json::as_str) == Some("section");
+        if section && id == TAILSCALE {
+            protocol::operation(&found.plugin.manifest, message).map_err(|e| Invalid::new("request", e))?;
+            return Ok(tailscale_section::answer(&found.plugin));
+        }
         return super::pluginshelf::builtin(env, &found, message);
     }
     if message.get("op").and_then(Json::as_str) == Some("ready") {
@@ -366,6 +372,9 @@ pub(super) fn settings(env: &Env, id: &str) {
             }
         }
 }
+
+#[path = "tailscale_section.rs"]
+mod tailscale_section;
 
 #[path = "pluginruntime_wire.rs"]
 mod replies;

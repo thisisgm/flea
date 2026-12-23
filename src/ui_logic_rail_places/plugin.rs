@@ -37,7 +37,7 @@ pub fn clamp_refresh(sec: Option<f64>) -> u32 {
 }
 
 // A C0, C1 or bidirectional control, which a plugin's text may never carry into the rail.
-fn unsafe_text(text: &str) -> bool {
+pub fn unsafe_text(text: &str) -> bool {
     has_control(text)
         || text.chars().any(|c| matches!(c, '\u{80}'..='\u{9f}' | '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }

@@ -76,6 +76,8 @@ mod state_reload;
 pub(crate) mod status;
 mod status_undo;
 pub(crate) mod surfaces;
+pub(crate) mod tailnet;
+mod tailnet_menu;
 #[path = "../state/text_input.rs"]
 pub(crate) mod text_input;
 #[cfg(test)]

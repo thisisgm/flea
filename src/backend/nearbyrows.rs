@@ -3,7 +3,7 @@ use crate::json::escape;
 use std::collections::BTreeMap;
 
 #[path = "nearbystatus.rs"]
-mod status;
+pub(super) mod status;
 
 pub const MAX_ROWS: usize = 256;
 const MAX_LINE: usize = 8192;
@@ -79,7 +79,7 @@ fn txt_path(input: &str) -> Option<String> {
 
 // Discovery rejects underscores only to preserve its existing behavior; typed addresses keep legacy underscore support.
 // Sample input: nas-1.local
-fn valid_discovery_host(host: &str) -> bool {
+pub(super) fn valid_discovery_host(host: &str) -> bool {
     !host.contains('_') && networkaddress::valid_host(host)
 }
 

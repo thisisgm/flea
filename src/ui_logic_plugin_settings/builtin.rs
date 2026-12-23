@@ -1,7 +1,7 @@
 //! The features that ship as plugins inside Flea's package: 0.3.12's four in its order and states, then AirDrop.
 use super::{
     manifest::{self, Manifest},
-    store,
+    schema, store,
     wire::{Plugin, Source},
 };
 use crate::jsondoc::Json;
@@ -9,6 +9,7 @@ use crate::jsondoc::Json;
 pub const SHELF: &str = "flea.shelf";
 pub const FLUX: &str = "flea.flux";
 pub const AIRDROP: &str = "flea.airdrop";
+pub const TAILSCALE: &str = "flea.tailscale";
 
 // The Shelf and AirDrop ship off; the other built-ins ship on and still show their rows only where their app is.
 pub const BUILTINS: [(&str, bool); 6] = [
@@ -27,8 +28,15 @@ pub const BUILTINS: [(&str, bool); 6] = [
     ),
     (
         r#"{"schemaVersion":1,"id":"flea.tailscale","name":"Tailscale","version":"0.4.0","author":"Flea","license":"MIT",
-"description":"Send files to your devices with Taildrop.","kinds":["send-target"],
-"sendTargets":{"label":"Taildrop","glyph":"tailscale"},"access":["selection","network","exec:tailscale"]}"#,
+"description":"Browse your Tailnet machines in the sidebar and send files with Taildrop.",
+"kinds":["send-target","rail-section"],
+"sendTargets":{"label":"Taildrop","glyph":"tailscale"},"railSection":{"title":"Tailnet","refreshSec":60},
+"access":["selection","network","exec:tailscale"],
+"schema":[{"key":"showInSidebar","type":"boolean","label":"Show Tailnet in sidebar","defaultValue":true},
+{"key":"showOffline","type":"boolean","label":"Show offline machines","defaultValue":false},
+{"key":"protocol","type":"choice","label":"Default protocol","options":[{"value":"auto","label":"Auto (SFTP / SMB)"},
+{"value":"sftp","label":"SFTP"},{"value":"smb","label":"SMB"}],"defaultValue":"auto"},
+{"key":"username","type":"string","label":"SSH username","defaultValue":"","placeholder":"Current user"}]}"#,
         true,
     ),
     (
@@ -71,12 +79,12 @@ pub fn plugins(state: &Json) -> impl Iterator<Item = Plugin> + '_ {
         .into_iter()
         .map(move |(manifest, shipped_on)| Plugin {
             enabled: store::enabled(state, &manifest.id, shipped_on),
+            settings: schema::settings(&manifest.schema, store::stored_settings(state, &manifest.id)),
             manifest,
             source: Source::Builtin,
             identity: "builtin".into(),
             failure: None,
             mark_path: String::new(),
-            settings: Vec::new(),
             shelf: None,
         })
 }

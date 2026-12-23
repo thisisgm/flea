@@ -51,6 +51,9 @@ impl Shell {
                 _ => None,
             };
         }
+        if let Some(menu) = self.tailnet_menu(entry) {
+            return Some(menu);
+        }
         match self.rail_favourite_menu(entry) {
             RailMenu::Place { key, mut rows } | RailMenu::LegacyFavourite { key, mut rows } => {
                 if entry.error.is_some() {
@@ -238,6 +241,9 @@ impl Shell {
         }
         if let Some(device) = &place.device {
             self.device_choice(side, &action, &place.entry, device, window, cx);
+            return true;
+        }
+        if self.tailnet_choice(side, &action, &place.entry, window, cx) {
             return true;
         }
         match choice {

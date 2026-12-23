@@ -305,6 +305,20 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let failed = self.locale.catalog.tr("dialogs.file.terminal.failed");
+        self.launch_terminal(side, "--terminal", path, failed, window, cx);
+    }
+
+    /// One terminal launch per pane at a time, through flea's own mode for it.
+    pub(crate) fn launch_terminal(
+        &mut self,
+        side: usize,
+        mode: &str,
+        target: String,
+        failed: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.opener[side].terminal.is_some() {
             let busy = self.locale.catalog.tr("dialogs.file.terminal.busy");
             self.opener_say(side, busy, false, cx);
@@ -313,7 +327,7 @@ impl Shell {
         let flea = crate::window::startup::binary()
             .to_string_lossy()
             .into_owned();
-        let argv = vec![flea, "--terminal".into(), path];
+        let argv = vec![flea, mode.into(), target];
         let launch = self.opener[side].launch;
         let exit = cx.background_executor().spawn(async move { launch(&argv) });
         self.opener[side].terminal = Some(cx.spawn_in(window, async move |this, cx| {
@@ -321,7 +335,6 @@ impl Shell {
             let _ = this.update(cx, |shell, cx| {
                 shell.opener[side].terminal = None;
                 if status != Some(0) {
-                    let failed = shell.locale.catalog.tr("dialogs.file.terminal.failed");
                     shell.opener_say(side, failed, true, cx);
                 }
             });

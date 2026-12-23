@@ -215,6 +215,14 @@ fn main() {
         usage("--terminal takes one directory");
     }
 
+    // flea --terminal-ssh <user@host>: the Tailnet row's Open Terminal.
+    if args.len() == 3 && args[1] == "--terminal-ssh" {
+        exit(terminal::open_ssh(&args[2]));
+    }
+    if args.get(1).map(String::as_str) == Some("--terminal-ssh") {
+        usage("--terminal-ssh takes one host");
+    }
+
     // flea --unlock <device>: the encrypted-drive dialog, see src/unlock.rs.
     if let Some(code) = unlock::dispatch(&args) {
         exit(code);

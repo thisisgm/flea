@@ -6,10 +6,13 @@ use crate::pane::swap::Generation;
 type Sent = Option<(usize, Generation)>;
 
 impl Shell {
-    /// A place row was chosen: an older remote open gives up the keyboard now, an older folder shortcut still being checked opens nothing, and Recent outranks that open before its history is read.
+    /// A place row was chosen: an older remote open gives up the keyboard now, an older folder shortcut or Tailnet machine still being checked opens nothing, and Recent outranks that open before its history is read.
     pub(crate) fn place_chosen(&mut self, side: usize, recent: bool) {
         self.drop_rail_network_claim();
         self.user_keys.goto.cancel_side(side);
+        if let Some(check) = self.plugins.tailnet_checks.get_mut(side) {
+            *check = None;
+        }
         if recent && let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) {
             host.pane.moves += 1;
         }
