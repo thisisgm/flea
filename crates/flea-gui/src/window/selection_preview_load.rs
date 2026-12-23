@@ -296,10 +296,14 @@ impl SelectionPreview {
             Self::load_animation(frame, window, cx);
         }
         let now = self.now(cx);
-        let (width, height) = self.frame_size(
-            self.pending.as_ref().map_or(Kind::Facts, |f| f.kind),
-            if self.full_facts { 3 } else { 1 },
-        );
+        let (kind, rows) = self.pending.as_ref().map_or((Kind::Facts, 1), |frame| {
+            let full = self.full_facts || !frame.kind.tall();
+            (
+                frame.kind,
+                if full { self.facts(frame, cx).len() } else { 1 },
+            )
+        });
+        let (width, height) = self.frame_size(kind, rows);
         let Some(frame) = self.pending.as_mut() else {
             return;
         };

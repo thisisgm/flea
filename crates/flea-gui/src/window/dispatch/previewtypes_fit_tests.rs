@@ -96,6 +96,32 @@ fn a_code_preview_keeps_its_name_and_facts_inside_the_column_at_every_height(
     }
 }
 
+/// A wide, short window gives the 16:10 frame only the height the name and facts leave it.
+#[gpui::test]
+fn a_video_preview_keeps_its_name_and_facts_inside_a_short_wide_column(cx: &mut TestAppContext) {
+    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let rows = vec![file("clip.webm", "video-webm", "WebM video", 0o100644)];
+    super::test_shell::land(&shell, cx, "/files", rows, 1);
+    let lines = local(&shell, cx, "/files");
+    meta(&shell, cx, &lines, r#","w":640,"h":360,"ms":4000"#);
+    thumbed(&shell, cx, &lines, 0, "");
+    for (w, h, capped) in [
+        (2560., 600., true),
+        (1500., 420., true),
+        (1280., 1013., false),
+    ] {
+        cx.simulate_resize(size(px(w), px(h)));
+        pump(cx);
+        assert_fits(&shell, cx, &format!("{w}x{h}"));
+        let frame: Vec<f32> = read(&shell, cx, "columnFrameRect", &[])
+            .split(' ')
+            .map(|side| side.parse().unwrap())
+            .collect();
+        let aspect = (frame[2] * 10. / 16.).round();
+        assert_eq!(frame[3] < aspect - 1., capped, "{w}x{h}: {frame:?}");
+    }
+}
+
 /// cols-preview-video.html at text 14: 18 px rows 21 px apart, values at the 71 px label column, no play mark on the frame.
 #[gpui::test]
 fn video_facts_take_the_board_pitch_and_the_frame_draws_no_play_mark(cx: &mut TestAppContext) {
