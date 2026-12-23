@@ -100,7 +100,14 @@ pub fn hidden(n: &Json) -> bool {
     if is_container(&fs) {
         return false;
     }
-    (is_firmware_part(n) && !is_isohybrid_keep(n)) || is_recovery_label(n) || is_system_mount_only(n)
+    (is_firmware_part(n) && !is_isohybrid_keep(n)) || is_recovery_label(n) || is_system_mount_only(n) || is_snap_mount_only(n)
+}
+
+/// An installed snap is a package snapd mounts read-only from a loop device: no drive, and nothing to eject.
+fn is_snap_mount_only(n: &Json) -> bool {
+    let snap = |p: &String| p.starts_with("/snap/") || p.starts_with("/var/lib/snapd/snap/");
+    let points: Vec<String> = mountpoints(n).into_iter().filter(|p| p.starts_with('/')).collect();
+    text(n, "fstype") == "squashfs" && !points.is_empty() && points.iter().all(snap)
 }
 
 fn is_firmware_part(n: &Json) -> bool {

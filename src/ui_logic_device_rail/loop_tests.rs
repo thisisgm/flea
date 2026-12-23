@@ -111,3 +111,20 @@ fn unmounted_loop_partition_with_a_filesystem_is_not_a_row() {
 fn unmounted_bare_loop_device_is_not_a_device_row() {
     assert_eq!(parse_devices(BARE_LOOP, false).len(), 1, "an unmounted bare loop device is still not a device row");
 }
+
+// Two installed snaps as lsblk lists them on Ubuntu and on Fedora, and a squashfs somebody mounted to look inside.
+const SNAPS: &str = concat!(
+    r#"{"blockdevices":["#,
+    r#"{"name":"loop0","path":"/dev/loop0","label":null,"mountpoints":["/snap/core24/1643"],"rm":false,"ro":true,"size":69738496,"type":"loop","model":null,"fstype":"squashfs"},"#,
+    r#"{"name":"loop1","path":"/dev/loop1","label":null,"mountpoints":["/var/lib/snapd/snap/snapd/28332"],"rm":false,"ro":true,"size":53399552,"type":"loop","model":null,"fstype":"squashfs"},"#,
+    r#"{"name":"loop2","path":"/dev/loop2","label":"LIVE","mountpoints":["/run/media/user/LIVE"],"rm":false,"ro":true,"size":53399552,"type":"loop","model":null,"fstype":"squashfs"}"#,
+    r#"]}"#,
+);
+
+#[test]
+fn an_installed_snap_is_no_device_and_a_mounted_squashfs_image_still_is() {
+    let labels: Vec<_> = parse_devices(SNAPS, false).into_iter().map(|e| e.label).collect();
+    assert_eq!(labels, ["LIVE"]);
+    let unmounted: Vec<_> = parse_devices(SNAPS, true).into_iter().map(|e| e.label).collect();
+    assert_eq!(unmounted, ["LIVE"], "nor when unmounted volumes are asked for");
+}
