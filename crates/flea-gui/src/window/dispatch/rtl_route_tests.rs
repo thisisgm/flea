@@ -214,10 +214,10 @@ fn i50_rtl_tab_strip_arrows_follow_reading_order(cx: &mut TestAppContext) {
             &KeyDownEvent {
                 keystroke: Keystroke {
                     key: "t".into(),
-                    key_char: None,
+                    key_char: Some("t".into()),
                     us_key: Some("t".into()),
                     is_keypad: false,
-                    modifiers: Modifiers::control(),
+                    modifiers: Modifiers::none(),
                 },
                 is_held: false,
                 prefer_character_input: false,

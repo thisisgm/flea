@@ -194,6 +194,7 @@ impl Shell {
             }
             let previous = self.keyboard.context;
             let from_rail = previous == flea::keys::Context::Rail
+                && !matches!(action, "eject" | "addNetwork")
                 && flea::keys::actions::available_in(action, flea::keys::Context::Listing);
             if from_rail {
                 self.keyboard.context = flea::keys::Context::Listing;

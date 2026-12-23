@@ -104,7 +104,12 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
     });
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().filter.owner.typing()),
+        shell.read_with(cx, |s, _| s.panes[0]
+            .as_ref()
+            .unwrap()
+            .filter
+            .owner
+            .typing()),
         "held Ctrl+X repeat must keep filter editor active"
     );
     assert_eq!(
@@ -132,7 +137,7 @@ fn sidebar_focused_held_tab_close_does_not_repeat(cx: &mut TestAppContext) {
     let (shell, cx) = ready(cx, "default");
     shell.update_in(cx, |s, window, cx| {
         s.key(
-            &press("t", None, Some("t"), Modifiers::control(), false),
+            &press("t", Some("t"), Some("t"), Modifiers::none(), false),
             window,
             cx,
         );
@@ -204,8 +209,9 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
         flea::keys::Context::Rail
     );
 
-    let unavailable =
-        shell.read_with(cx, |s, _| s.locale.catalog.tr("feedback.action.unavailable"));
+    let unavailable = shell.read_with(cx, |s, _| {
+        s.locale.catalog.tr("feedback.action.unavailable")
+    });
     shell.update_in(cx, |s, window, cx| {
         s.panes[0].as_mut().unwrap().status = "".into();
         s.keyboard.context = flea::keys::Context::Rail;
@@ -218,6 +224,20 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
         "Command Palette redo from sidebar must not fail with unavailable"
     );
 
+    // Rail-scoped palette actions (eject, addNetwork) must keep Rail context.
+    shell.update_in(cx, |s, window, cx| {
+        let rail = s.dual_focus.rail.clone();
+        window.focus(&rail, cx);
+        s.keyboard.context = flea::keys::Context::Rail;
+        s.settings_host_action("eject", window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        shell.read_with(cx, |s, _| s.keyboard.context),
+        flea::keys::Context::Rail,
+        "eject from sidebar palette must keep Rail context"
+    );
+
     // Actions that move GPUI focus off the rail (filter) must leave context as Listing.
     shell.update_in(cx, |s, window, cx| {
         let rail = s.dual_focus.rail.clone();
@@ -227,7 +247,12 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().filter.owner.typing()),
+        shell.read_with(cx, |s, _| s.panes[0]
+            .as_ref()
+            .unwrap()
+            .filter
+            .owner
+            .typing()),
         "Command Palette filter from sidebar must open filter editor"
     );
     assert_eq!(
@@ -290,12 +315,11 @@ fn trash_view_honors_user_override_replacement_and_removal(cx: &mut TestAppConte
     shell.read_with(cx, |s, cx| {
         let view = s.trash.as_ref().unwrap().pane.read(cx).view();
         assert_eq!(view.cursor, 0, "replaced j must not run cursorDown");
-        assert_eq!(
-            view.selection.len(),
-            2,
-            "replaced j must run replacement selectAll"
-        );
     });
+    assert!(
+        sent().iter().any(|line| line.contains(r#""op":"select""#)),
+        "replaced j must send Trash selectAll request"
+    );
 
     // Removed d must not arm or delete Trash items even on double press.
     for _ in 0..2 {
