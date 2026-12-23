@@ -89,6 +89,8 @@ fn a_turned_sheet_clears_the_reading_mark_on_the_frame_its_rows_draw(cx: &mut Te
     assert!(!mark(cx), "nothing flashes inside the turn's hold");
     wait(cx, SHOW_AFTER_MS + 50);
     assert!(mark(cx), "a sheet still out past the hold draws the mark");
+    // Once drawn, the mark stays for its minimum; past it the answer's own frame clears it.
+    wait(cx, crate::pane::swap::MIN_SHOW_MS);
     answer_sheet_one_frame(&shell, cx, &mut requests, &["x,y", "3,4", "5,6"]);
     assert!(drawn_rows(&shell, cx) > 0, "Second's rows draw");
     assert!(

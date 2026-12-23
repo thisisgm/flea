@@ -6,13 +6,20 @@ use super::{
     look::{self, Look},
     Body, QuickLook,
 };
-use crate::feedback::delay;
+use crate::{feedback::delay, pane::swap::MIN_SHOW_MS};
 use gpui::{div, prelude::*, px, AnyElement, App, Bounds, Context, Hsla, Pixels};
 
 impl QuickLook {
     /// A new subject starts its hold; the mark may draw once `delay::SHOW_AFTER_MS` passes with the answer still out.
-    pub(super) fn arm_waiting(&mut self, cx: &mut Context<Self>) {
-        self.waiting_due = false;
+    /// A card already drawn stays up for the new subject instead, so a step during a wait never blanks the overlay.
+    pub(super) fn arm_waiting(&mut self, drawn: bool, cx: &mut Context<Self>) {
+        if drawn {
+            self.waiting_due = true;
+            self.waiting_hold = None;
+            self.observe_reveal(true, cx);
+            return;
+        }
+        self.end_waiting();
         self.waiting_hold = Some(delay::wake(delay::SHOW_AFTER_MS, cx, |look, cx| {
             look.waiting_hold = None;
             look.reveal_waiting(cx);
@@ -32,12 +39,45 @@ impl QuickLook {
     pub(super) fn end_waiting(&mut self) {
         self.waiting_due = false;
         self.waiting_hold = None;
+        self.waiting_since = None;
+    }
+
+    /// The waiting card is on screen, or its minimum time is not over: it stays until the subject reveals.
+    pub(super) fn waiting_drawn(&self, cx: &App) -> bool {
+        self.waiting_due && (!self.revealed || self.waiting(cx) || self.waiting_left(cx).is_some())
+    }
+
+    /// The minimum starts in the frame that first draws the card, never when its delay merely expires.
+    pub(super) fn waiting_painted(&mut self, cx: &App) {
+        self.waiting_since
+            .get_or_insert_with(|| cx.background_executor().now());
+    }
+
+    /// What is left of the drawn card's `MIN_SHOW_MS`.
+    fn waiting_left(&self, cx: &App) -> Option<u64> {
+        let now = cx.background_executor().now();
+        let drawn = now
+            .saturating_duration_since(self.waiting_since?)
+            .as_millis() as u64;
+        MIN_SHOW_MS.checked_sub(drawn).filter(|left| *left > 0)
+    }
+
+    /// An answer that lands inside the card's minimum reveals when it ends, so the card never shows for one frame.
+    pub(super) fn holds_waiting(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(left) = self.waiting_left(cx).filter(|_| self.waiting_due) else {
+            return false;
+        };
+        self.waiting_hold = Some(delay::wake(left, cx, |look, cx| {
+            look.waiting_hold = None;
+            look.reveal(cx);
+        }));
+        true
     }
 
     /// A step inside the subject that takes its answer back, a sheet turn or a word, holds the mark as a new subject does.
     pub(super) fn rearm_waiting(&mut self, waiting: bool, cx: &mut Context<Self>) {
         if !waiting && self.waiting(cx) {
-            self.arm_waiting(cx);
+            self.arm_waiting(false, cx);
         }
     }
 
