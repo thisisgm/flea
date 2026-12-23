@@ -169,35 +169,19 @@ pub(crate) fn remove_counting(
         known(path, path, seen)?;
         return std::fs::remove_file(path);
     }
-    let mut named = path.to_path_buf();
-    let mut chain = Chain::new(open_fixing(path, fix)?);
-    let mut pending = vec![clear(chain.top(), &named, fix, gone, seen)?];
-    while let Some(folders) = pending.last_mut() {
-        if let Some(name) = folders.pop() {
-            let opened = open_fixing(&held_path(chain.top()).join(&name), fix);
-            match opened {
-                Ok(dir) => {
-                    chain.push_open(&name, dir)?;
-                    named.push(&name);
-                    pending.push(clear(chain.top(), &named, fix, gone, seen)?);
-                }
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
-            }
-            continue;
-        }
-        pending.pop();
-        let Some(name) = chain.top_name().map(OsStr::to_os_string) else {
-            break;
-        };
-        chain.pop()?;
-        named.pop();
-        retry_fixed(chain.top(), fix, || {
-            std::fs::remove_dir(held_path(chain.top()).join(&name))
-        })?;
-        *gone += 1;
-    }
-    drop(chain);
+    walked::descend(
+        path,
+        gone,
+        |at| open_fixing(at, fix),
+        |gone, dir, named| clear(dir, named, fix, gone, seen),
+        |gone, parent, name, _| {
+            retry_fixed(parent, fix, || {
+                std::fs::remove_dir(held_path(parent).join(name))
+            })?;
+            *gone += 1;
+            Ok(())
+        },
+    )?;
     std::fs::remove_dir(path)
 }
 

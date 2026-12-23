@@ -9,21 +9,39 @@ use std::path::Path;
 // `named` is the path a person knows and `at` reaches the same entry through a held descriptor, so no depth is too long to open.
 pub(crate) type See<'a> = &'a mut dyn FnMut(&Path, &Path, &Metadata) -> io::Result<()>;
 
-pub(crate) fn walk(root: &Path, see: See) -> io::Result<()> {
+pub(crate) fn walk(root: &Path, mut see: See) -> io::Result<()> {
     let meta = root.symlink_metadata()?;
     if !meta.is_dir() {
         return see(root, root, &meta);
     }
+    descend(
+        root,
+        &mut see,
+        open_dir,
+        |see, dir, named| look(dir, named, *see),
+        |see, parent, name, named| seen(&held_path(parent).join(name), named, *see),
+    )?;
+    see(root, root, &meta)
+}
+
+// Walks one directory tree children-first through `Chain`, sharing the loop between walk and removal.
+pub(super) fn descend<S>(
+    root: &Path,
+    state: &mut S,
+    mut open: impl FnMut(&Path) -> io::Result<File>,
+    mut enter: impl FnMut(&mut S, &File, &Path) -> io::Result<Vec<OsString>>,
+    mut leave: impl FnMut(&mut S, &File, &OsStr, &Path) -> io::Result<()>,
+) -> io::Result<()> {
     let mut named = root.to_path_buf();
-    let mut chain = Chain::new(open_dir(root)?);
-    let mut pending = vec![look(chain.top(), &named, see)?];
+    let mut chain = Chain::new(open(root)?);
+    let mut pending = vec![enter(state, chain.top(), &named)?];
     while let Some(folders) = pending.last_mut() {
         if let Some(name) = folders.pop() {
-            match open_dir(&held_path(chain.top()).join(&name)) {
+            match open(&held_path(chain.top()).join(&name)) {
                 Ok(dir) => {
                     chain.push_open(&name, dir)?;
                     named.push(&name);
-                    pending.push(look(chain.top(), &named, see)?);
+                    pending.push(enter(state, chain.top(), &named)?);
                 }
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e),
@@ -35,10 +53,10 @@ pub(crate) fn walk(root: &Path, see: See) -> io::Result<()> {
             break;
         };
         chain.pop()?;
-        seen(&held_path(chain.top()).join(&name), &named, see)?;
+        leave(state, chain.top(), &name, &named)?;
         named.pop();
     }
-    see(root, root, &meta)
+    Ok(())
 }
 
 // Shows everything in the folder that is not a folder and answers the folders, which the walk enters next.
