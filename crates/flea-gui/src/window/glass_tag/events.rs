@@ -60,10 +60,6 @@ pub fn start(inputs: crate::window::glass::Inputs) {
     else {
         return;
     };
-    if !valid_signature(&signature) {
-        warn_once("no Hyprland event socket: HYPRLAND_INSTANCE_SIGNATURE is not a plain name");
-        return;
-    }
     // Only this user's own runtime folder is trusted to hold the compositor's socket.
     let runtime = match flea::ipc::endpoint::runtime() {
         Ok(runtime) => runtime,
@@ -72,7 +68,7 @@ pub fn start(inputs: crate::window::glass::Inputs) {
             return;
         }
     };
-    let Some(socket) = socket2_path(&runtime, &signature) else {
+    let Some(socket) = event_socket(Some(runtime.as_os_str()), Some(&signature)) else {
         warn_once("no Hyprland event socket: HYPRLAND_INSTANCE_SIGNATURE is not a plain name");
         return;
     };
