@@ -166,18 +166,18 @@ impl Devices {
 
     /// A grown write counter is progress, so the deadline restarts instead of ending the chain.
     pub fn note_power_sectors(&mut self, body: &str, now: u64) {
-        if self.power_disk.is_empty() {
+        if self.flush_stat().is_none() {
             return;
         }
         let sectors = written_sectors(body);
         if sectors.is_empty() {
             return;
         }
-        if !self.power_sectors.is_empty()
-            && sectors != self.power_sectors
-            && self.power_deadline.is_some()
-        {
-            self.power_deadline = Some(now + POWER_OFF_WAIT_MS);
+        if !self.power_sectors.is_empty() && sectors != self.power_sectors {
+            if self.power_deadline.is_some() {
+                self.power_deadline = Some(now + POWER_OFF_WAIT_MS);
+            }
+            self.release_progressed(now);
         }
         self.power_sectors = sectors;
     }
@@ -240,6 +240,7 @@ impl Devices {
     pub fn abandon(&mut self) {
         self.running[Proc::Unmount as usize] = false;
         self.running[Proc::Eject as usize] = false;
+        self.children.clear(Proc::Eject);
         self.unmounting = false;
         self.verdict_deadline = None;
         self.end_chain();
@@ -328,6 +329,7 @@ impl Devices {
 
     pub fn eject_exited(&mut self, outcome: &Outcome, now: u64) -> Vec<Effect> {
         self.running[Proc::Eject as usize] = false;
+        self.children.clear(Proc::Eject);
         if std::mem::take(&mut self.eject_ended_late) {
             return self.poll(now);
         }

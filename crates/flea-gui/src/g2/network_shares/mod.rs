@@ -48,6 +48,8 @@ mod locale_tests;
 #[cfg(test)]
 mod mount_peek_tests;
 #[cfg(test)]
+mod release_tests;
+#[cfg(test)]
 mod runtime_tests;
 #[cfg(test)]
 mod store_tests;

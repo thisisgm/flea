@@ -4,6 +4,7 @@ use flea::json::{field_bool, field_str, field_str_array, field_usize};
 use flea::ui_logic_device_rail::mounts::inside;
 use std::sync::PoisonError;
 mod merges;
+mod routed;
 
 /// What a transfer does, which an eject it refuses names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,11 +80,7 @@ impl Transfers {
     /// Sample input: {"c":"transfer","op":"copy","paths":["/a/f"],"dest":"/media/S"}; `folder` stands for a menu's selection.
     pub(crate) fn sent(&mut self, line: &str, folder: Option<&str>) -> Option<u64> {
         let command = kept(line).filter(|_| !self.stopped)?;
-        let dest = field_str(line, "dest").unwrap_or_default();
-        let mut paths = field_str_array(line, "paths");
-        paths.extend(field_str(line, "path"));
-        paths.push(dest.clone());
-        paths.retain(|path| !path.is_empty());
+        let (dest, paths) = routed::named(line);
         let kind = match command {
             "transfer" => Kind::named(&field_str(line, "op").unwrap_or_default()),
             other => Kind::named(other),
@@ -116,14 +113,6 @@ impl Transfers {
                 }
             }
             Ok(false) => {}
-        }
-    }
-
-    /// A plugin place answers the lines it took in the order it took them; `line` is the one it has just answered.
-    pub(crate) fn routed_done(&mut self, line: &str) {
-        let oldest = self.sent.iter().position(|sent| sent.routed);
-        if let Some(index) = oldest.filter(|_| kept(line).is_some()) {
-            self.sent.remove(index);
         }
     }
 

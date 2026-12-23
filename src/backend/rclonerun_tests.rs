@@ -50,3 +50,28 @@ fn rclone_skip_notices_fail_even_when_the_child_exits_successfully() {
         }
     }
 }
+
+#[test]
+fn l8_two_names_the_remote_would_spell_alike_are_refused_before_anything_is_sent() {
+    use flea::bytename::ExactText as _;
+    use std::os::unix::ffi::OsStrExt;
+    let dir = crate::backend::testdir::TestDir::new("rclonelossy");
+    let paths: Vec<String> = [b"clip-\xff.txt", b"clip-\xfe.txt"]
+        .iter()
+        .map(|name| {
+            let path = dir.path().join(std::ffi::OsStr::from_bytes(*name));
+            std::fs::write(&path, "x").unwrap();
+            path.exact_text().into_owned()
+        })
+        .collect();
+    let items: Vec<_> = paths.iter().map(|path| Selected::inspect(path).unwrap()).collect();
+    let send = Send {
+        remote: "nas".into(),
+        folder: String::new(),
+        paths,
+        request: 1,
+        selection: None,
+    };
+    let refused = prepare(&send, &items, &AtomicBool::new(false)).err().unwrap();
+    assert_eq!(refused, "Selected items have the same destination name.");
+}

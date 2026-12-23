@@ -19,3 +19,16 @@ fn withheld_input_closes_stdin_empty() {
     );
     assert!(outcome.stderr.is_empty());
 }
+
+#[test]
+fn l8_kill_returns_immediately_even_when_child_lock_is_held() {
+    let (handle, _send) = Handle::detached();
+    let _held = handle.control.child();
+    let started = Instant::now();
+    handle.kill();
+    assert!(
+        started.elapsed() < Duration::from_millis(200),
+        "Control::kill must never block the caller while child lock is held"
+    );
+    assert!(handle.killed());
+}

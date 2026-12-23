@@ -1,5 +1,5 @@
 //! What a window changed in the machine's AirDrop state, written off its thread in the order it changed.
-use super::{Lock, Radio, Seen, Shared, STATE, STOP};
+use super::{Lock, Probe, Radio, Seen, Shared, STATE, STOP};
 use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
@@ -58,6 +58,32 @@ pub(super) fn read_state(dir: &Path) -> Option<Seen> {
 pub(crate) enum Claim {
     Lock(Lock),
     Local,
+}
+
+// The radio of a window that has gone, still locked until the runs that drive it exit.
+pub(crate) struct LetGo {
+    probe: Probe,
+    lock: Option<Lock>,
+}
+
+impl Shared {
+    // A closing window's radio, for the thread that waits its runs out.
+    pub(crate) fn let_go(&mut self) -> LetGo {
+        LetGo {
+            probe: self.probe(),
+            lock: self.lock.take(),
+        }
+    }
+}
+
+impl LetGo {
+    // Other windows read a stop asked of this owner as stopping, not as a radio still on.
+    pub(crate) fn announced(self) -> Option<Lock> {
+        if self.lock.is_some() {
+            self.probe.ask_stop();
+        }
+        self.lock
+    }
 }
 
 // One change to the machine's state, carried to the background executor with all it needs.

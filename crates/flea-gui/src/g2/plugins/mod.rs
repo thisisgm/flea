@@ -12,13 +12,18 @@ pub(crate) use join::Join;
 
 pub(crate) mod menu;
 mod place;
+mod place_jobs;
 mod place_model;
 mod place_ops;
+mod place_route;
+pub(crate) use place_jobs::FIRST_TRANSFER;
 pub(crate) mod rail;
 pub(crate) mod tailnet;
 
 #[cfg(test)]
 mod outline_undo_route_tests;
+#[cfg(test)]
+mod place_route_tests;
 #[cfg(test)]
 mod place_validation_tests;
 #[cfg(test)]

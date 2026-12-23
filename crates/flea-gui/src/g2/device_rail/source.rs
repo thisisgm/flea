@@ -23,6 +23,9 @@ pub mod seed;
 mod watch;
 
 #[cfg(test)]
+#[path = "source_deadline_tests.rs"]
+mod deadline_tests;
+#[cfg(test)]
 #[path = "source_fixture.rs"]
 pub(crate) mod fixture;
 
@@ -314,6 +317,7 @@ impl Source {
         self.apply(effects, cx);
         let effects = self.listing.tick(now);
         self.listing_effects(effects, cx);
+        self.phones_due(now, cx);
         self.publish(cx);
         self.arm(cx);
     }
@@ -327,6 +331,7 @@ impl Source {
             .into_iter()
             .chain(gate)
             .chain(self.listing.due(now))
+            .chain(self.phones.deadline())
             .min();
         self.timer = due.map(|due| {
             cx.spawn(async move |this, cx| {

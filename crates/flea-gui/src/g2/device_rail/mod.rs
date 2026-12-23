@@ -12,6 +12,7 @@ pub mod mark;
 pub mod phones;
 pub mod probes;
 pub mod process;
+mod release_deadline;
 pub mod seams;
 pub mod secret;
 pub mod source;
@@ -46,6 +47,10 @@ mod lock_tests;
 mod process_tests;
 #[cfg(test)]
 mod recovery_key_tests;
+#[cfg(test)]
+mod release_deadline_tests;
+#[cfg(test)]
+mod unlock_leg_tests;
 #[cfg(test)]
 mod unlock_tests;
 #[cfg(test)]

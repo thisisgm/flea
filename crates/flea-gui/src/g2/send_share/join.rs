@@ -28,12 +28,21 @@ pub(crate) struct Senders {
     pub(super) account: [dropbox::Account; 2],
     pub(super) destination: [Option<bool>; 2],
     pub(super) activation: Option<super::activation::Activation>,
-    // Dropped first: a closing window waits for AirDrop teardown before it lets go of the machine's radio.
+    pub(crate) sends: super::sends::Sends,
     pub(crate) airdrop_pids: super::airdrop_pids::Pids,
     pub(crate) airdrop: super::airdrop::AirDrop,
     // The host name the AirDrop page shows, read each time Settings shows the page.
     pub(crate) airdrop_host: String,
     chosen: Option<Subscription>,
+}
+
+impl Drop for Senders {
+    // The radio's lock leaves with its runs, so no other window claims it while this one's still gives Wi-Fi back.
+    fn drop(&mut self) {
+        self.sends.stop();
+        let radio = self.airdrop.shared.let_go();
+        self.airdrop_pids.close(move || radio.announced());
+    }
 }
 
 // The pane backend's ordered pipe; false when that backend is gone.

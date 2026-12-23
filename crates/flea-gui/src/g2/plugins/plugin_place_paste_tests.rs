@@ -66,12 +66,10 @@ fn paste(cx: &mut TestAppContext, cutting: bool, read_only: bool) {
     assert_eq!(request.get("overwrite"), Some(&Json::Bool(false)));
     if read_only {
         assert_eq!(names(&shell, cx), ["lake.png"]);
+        let (_, refused) = said(&shell, cx);
+        assert_eq!(refused.len(), 1, "one refusal, said once: {refused:?}");
+        assert!(refused[0].contains("This operation is unavailable in a plugin place."));
         shell.read_with(cx, |s, cx| {
-            assert!(s.panes[0]
-                .as_ref()
-                .unwrap()
-                .status
-                .contains("This operation is unavailable in a plugin place."));
             let operations = &s.operation_view(0).unwrap().read(cx).model;
             assert!(!operations.wire.transfer.running);
             assert_eq!(operations.collide.state(), "idle");

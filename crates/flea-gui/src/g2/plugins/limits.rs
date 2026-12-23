@@ -16,6 +16,8 @@ pub(crate) const WINDOW_ROWS: usize = 1024;
 pub(crate) const SNAPSHOTS: usize = 32;
 /// Pane commands queued for a plugin place's owner.
 pub(crate) const ROUTE_QUEUE: usize = 64;
+/// Commands one plugin place holds while its plugin answers an earlier one.
+pub(crate) const PLACE_BACKLOG: usize = 1024;
 /// A send target's refresh interval when it names none, and the range it is held to, in seconds.
 pub(crate) const REFRESH_SECONDS: f64 = 10.;
 pub(crate) const REFRESH_RANGE: (f64, f64) = (1., 3600.);
