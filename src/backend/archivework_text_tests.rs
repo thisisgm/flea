@@ -35,3 +35,13 @@ fn a_missing_sandbox_names_the_package_to_install() {
     let password = crate::backend::archivepass::run_boxed_cancellable_password("archive", "out.7z", inner, d.path(), &mut work, None, &cancel).unwrap_err();
     assert_eq!(password.msg, "the sandbox is unavailable: bubblewrap or prlimit is not installed");
 }
+
+#[test]
+fn l8_a_tool_that_floods_stderr_drains_whole_and_keeps_a_bounded_message() {
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "head -c 4194304 /dev/zero | tr '\\0' x >&2"])
+        .stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let reader = spawn_stderr_reader(child.stderr.take());
+    assert!(child.wait().unwrap().success());
+    assert_eq!(reader.join().unwrap().len() as u64, STDERR_KEEP);
+}

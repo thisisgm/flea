@@ -139,15 +139,20 @@ fn drain_reader(reader: std::thread::JoinHandle<String>) -> bool {
     true
 }
 
-// A jailed tool's stderr, read whole on its own thread so a full pipe never stalls the tool.
+// What one failed tool's message is read from; a tool that prints more still drains.
+const STDERR_KEEP: u64 = 256 * 1024;
+
+// A jailed tool's stderr, drained on its own thread so a full pipe never stalls the tool.
 pub(crate) fn spawn_stderr_reader(stderr: Option<std::process::ChildStderr>) -> std::thread::JoinHandle<String> {
     #[cfg(test)]
     let hold_ms = READER_HOLD_MS.with(|c| c.get());
     std::thread::spawn(move || {
-        let mut text = String::new();
+        let mut kept = Vec::new();
         if let Some(mut pipe) = stderr {
-            pipe.read_to_string(&mut text).ok();
+            pipe.by_ref().take(STDERR_KEEP).read_to_end(&mut kept).ok();
+            std::io::copy(&mut pipe, &mut std::io::sink()).ok();
         }
+        let text = String::from_utf8_lossy(&kept).into_owned();
         #[cfg(test)]
         if hold_ms > 0 {
             std::thread::sleep(Duration::from_millis(hold_ms));

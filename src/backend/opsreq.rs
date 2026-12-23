@@ -261,7 +261,7 @@ pub(crate) fn spawn_total(paths: &[String], dest: &Path, skipping: Option<Skippi
             if !counted(raw, &dest, skipping.as_ref()) {
                 continue;
             }
-            let meta = match std::fs::symlink_metadata(raw) {
+            let meta = match std::fs::symlink_metadata(&*flea::bytename::view(raw)) {
                 Ok(meta) => meta,
                 Err(_) => return,
             };

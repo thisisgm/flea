@@ -17,6 +17,11 @@ const EXIT_POLL: Duration = Duration::from_millis(10);
 // Reads per stream after the child is reaped, bounding the final drain.
 const DRAIN_READS: usize = 128;
 const SIGKILL: i32 = 9;
+const SIGTERM: i32 = 15;
+// rclone deletes its partial upload when it is asked to end, which takes a round trip to the remote.
+const CANCEL_GRACE: Duration = Duration::from_secs(5);
+// A closing window's drain still sees the group killed and reaped.
+const _: () = assert!(CANCEL_GRACE.as_secs() < super::run::DRAIN_LIMIT.as_secs());
 
 pub(super) struct Output {
     pub success: bool,
@@ -137,10 +142,15 @@ fn drive(
         line(value);
     };
     let mut buffer = [0u8; READ_CHUNK];
+    let mut grace: Option<Instant> = None;
     loop {
         let stdout_error = out.drain(&mut buffer, READS_PER_WAIT, &mut |v| keep(v, true));
         let stderr_error = err.drain(&mut buffer, READS_PER_WAIT, &mut |v| keep(v, false));
-        let cancelled = cancel.load(Ordering::Relaxed);
+        if grace.is_none() && cancel.load(Ordering::Relaxed) {
+            let _ = crate::procsignal::signal_group(child.id() as i32, SIGTERM);
+            grace = Some(Instant::now() + CANCEL_GRACE);
+        }
+        let cancelled = grace.is_some();
         let expired = limit.is_some_and(|limit| started.elapsed() >= limit);
         let mut failure = stdout_error.or(stderr_error);
         let exited = match super::child::wait_for_exit(&child, Instant::now() + EXIT_POLL) {
@@ -151,7 +161,8 @@ fn drive(
                 false
             }
         };
-        if cancelled || expired || exited || failure.is_some() {
+        let ended = grace.map_or(expired, |until| Instant::now() >= until);
+        if ended || exited || failure.is_some() {
             // Kill before reaping so the group id cannot have been reused by another child.
             let _ = crate::procsignal::signal_group(child.id() as i32, SIGKILL);
             let status = child.wait().map_err(|e| e.to_string())?;
@@ -223,5 +234,44 @@ mod tests {
         assert_eq!(lines, 2 * FLOOD_LINES + 1);
         let (result, _) = flood("FLOOD; FLOOD >&2", true);
         assert_eq!(result.err().unwrap(), "rclone returned too much output.");
+    }
+
+    // Cancels once the script has said it is ready, and returns the answer with how long the cancel took.
+    fn cancel_when_ready(script: &str) -> (Result<Output, String>, Duration) {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]);
+        let cancel = AtomicBool::new(false);
+        let mut asked = None;
+        let result = drive(command, &cancel, Some(FLOOD_LIMIT), false, |line| {
+            if line == "ready" {
+                asked = Some(Instant::now());
+                cancel.store(true, Ordering::Relaxed);
+            }
+        });
+        (result, asked.expect("the script started").elapsed())
+    }
+
+    #[test]
+    fn l8_a_cancel_lets_rclone_remove_its_partial_upload() {
+        let partial = std::env::temp_dir().join(format!("flea-l8-partial-{}", std::process::id()));
+        std::fs::write(&partial, "half").unwrap();
+        let script = format!(
+            "trap 'sleep 0.3; unlink {0}; exit 1' TERM; echo ready; while :; do sleep 0.05; done",
+            partial.display()
+        );
+        let (result, took) = cancel_when_ready(&script);
+        let left = partial.exists();
+        let _ = std::fs::remove_file(&partial);
+        assert_eq!(result.err().unwrap(), "Send cancelled.");
+        assert!(!left, "the handler ran to its end");
+        assert!(took < CANCEL_GRACE, "an rclone that ends is not waited for: {took:?}");
+    }
+
+    #[test]
+    fn l8_an_rclone_that_ignores_the_cancel_is_killed_after_its_grace() {
+        let (result, took) = cancel_when_ready("trap '' TERM; echo ready; while :; do sleep 0.05; done");
+        assert_eq!(result.err().unwrap(), "Send cancelled.");
+        assert!(took >= CANCEL_GRACE, "{took:?}");
+        assert!(took < CANCEL_GRACE * 2, "{took:?}");
     }
 }
