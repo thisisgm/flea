@@ -338,6 +338,7 @@ pub fn parse_request(line: &str) -> Request {
             paths: field_str_array(line, "paths"),
         },
         Some("clipGet") => Request::ClipGet,
+        Some("clipImage") => Request::ClipImage { id: field_usize(line, "id").unwrap_or(0) },
         Some("clipClear") => Request::ClipClear {
             token: field_str(line, "token").unwrap_or_default(),
             cut: field_str_array(line, "cut"),

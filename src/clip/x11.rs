@@ -222,16 +222,22 @@ fn watch_loop(
     last: &mut String,
     retries_left: &mut usize,
 ) -> XResult<()> {
+    let mut selected = false;
     loop {
+        let mut image = false;
         let line = match get() {
-            Ok(got) => reply::changed(&got.op, &got.paths, &got.token, got.skipped),
+            Ok(got) => {
+                image = got.op == "image";
+                reply::changed(&got.op, &got.paths, &got.token, got.skipped)
+            }
             Err(error) => {
                 // Separate an unreadable selection from a dropped watcher connection.
                 display.owner()?;
                 reply::none_error(&error)
             }
         };
-        if line != *last {
+        // An image is named by its type alone, so one selected again may be another image.
+        if line != *last || (selected && image) {
             *last = line.clone();
             if replies.send(OpMsg::Meta { line }).is_err() {
                 return Ok(());
@@ -242,6 +248,7 @@ fn watch_loop(
                 display.conn.wait_for_event()?,
                 Event::XfixesSelectionNotify(_)
             ) {}
+            selected = true;
         } else {
             std::thread::sleep(WATCH_POLL_INTERVAL);
             display.owner()?;

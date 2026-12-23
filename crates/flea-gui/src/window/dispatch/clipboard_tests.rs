@@ -64,7 +64,7 @@ fn copy_path_and_the_folder_path_reach_the_text_clipboard(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn an_empty_clipboard_pastes_an_image_and_paste_as_says_there_is_nothing(cx: &mut TestAppContext) {
+fn paste_and_paste_as_say_an_empty_clipboard_holds_nothing(cx: &mut TestAppContext) {
     let (shell, cx) = open(cx, "default");
     home(&shell, cx);
     press(cx, "default", "pasteAs", "text", "P");
@@ -84,11 +84,14 @@ fn an_empty_clipboard_pastes_an_image_and_paste_as_says_there_is_nothing(cx: &mu
         );
         lines = sent();
     }
+    // The read behind the paste was empty, so no later image is asked for.
     assert!(
-        lines.iter().any(|line| line
-            .starts_with(r#"{"c":"pasteimage","dest":"/files","name":"Pasted image "#)
-            && line.ends_with(r#".png"}"#)),
+        lines.iter().all(|line| !line.contains("pasteimage")),
         "{lines:?}"
+    );
+    assert_eq!(
+        status(&shell, cx),
+        "There is nothing to paste; y copies and x cuts."
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

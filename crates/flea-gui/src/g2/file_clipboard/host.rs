@@ -92,7 +92,33 @@ impl Clipboard {
                 let outs = self.session.on_clear(i18n, ok, &error);
                 self.drain(outs, wire, sink, owner)
             }
+            core::ClipEvent::Image { id, hash } => {
+                // A later ask replaced the waiter, so an older answer never stands in for its image.
+                if self
+                    .hashes
+                    .get(&backend)
+                    .is_some_and(|(asked, _)| *asked == id)
+                    && let Some((_, waiter)) = self.hashes.remove(&backend)
+                {
+                    let _ = waiter.try_send(hash);
+                }
+                Vec::new()
+            }
         }
+    }
+
+    /// Asks the backend for the hash of the PNG offered now; None where the backend has stopped.
+    pub(crate) fn hash_image(
+        &mut self,
+        backend: u64,
+        wire: &dyn Wire,
+    ) -> Option<async_channel::Receiver<Result<String, String>>> {
+        self.hash_id += 1;
+        let (waiter, answer) = async_channel::bounded(1);
+        wire.send(core::clip_image_line(self.hash_id)).then(|| {
+            self.hashes.insert(backend, (self.hash_id, waiter));
+            answer
+        })
     }
 
     // Copy As over rows resolves through the backend as clip does; over paths the text goes out at once, and the shared paths slot refuses another asker (refuseWhileBusy). Relative Path reads from take.path, the listed folder, kept on the claim.

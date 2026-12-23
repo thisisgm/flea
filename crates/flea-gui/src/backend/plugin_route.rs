@@ -154,7 +154,7 @@ impl Route {
         };
         let passthrough = matches!(
             command,
-            "clipGet" | "clipSet" | "clipClear" | "clipWatch" | "plugins"
+            "clipGet" | "clipImage" | "clipSet" | "clipClear" | "clipWatch" | "plugins"
         ) || (!next.active
             && command == "menuaction"
             && doc.get("op").and_then(Json::as_str) == Some("validate"))

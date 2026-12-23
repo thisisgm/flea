@@ -1,10 +1,19 @@
 //! The window's one file selection: what it published, what a watcher or foreign read reports, and which late reply may still land; a port of ui/js/Clipboard.js where dual panes share one session per backend id.
 use super::paste::PendingPaste;
-use super::entry::EntryHandle;
-use super::wire::{clip_clear_line, clip_get_line, clip_set_line};
+use super::entry::{Beside, EntryHandle};
+use super::owned::Owned;
+use super::wire::{clip_get_line, clip_set_line};
 use super::{words, Out, Said};
 use crate::i18n::I18n;
-use std::collections::HashSet;
+use reports::View;
+use spends::Spends;
+use std::sync::Arc;
+
+mod reports;
+mod spends;
+
+// The host's own reader, which watches beside the backends and takes no backend's id.
+const HOST: u64 = u64::MAX;
 
 // Sample input: { paths: [], moving: false, token: "" } is the empty selection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -38,6 +47,8 @@ pub struct SetEntry {
     pub backend: u64,
     pub clip: Clip,
     entry: EntryHandle,
+    // The generation this publish took, which orders it among the window's others.
+    order: u64,
 }
 
 /// One unanswered fallback read, whose reply may still serve a waiting paste.
@@ -46,6 +57,10 @@ pub struct GetWait {
     pub backend: u64,
     pub generation: u64,
     pub sequence: u64,
+    // Another backend answered a publish or a read meanwhile, so which of the two came last is unknown.
+    crossed: bool,
+    // The newest publish its own backend answered meanwhile; reads run beside writes, so only an answer that names it came after it.
+    passed: String,
 }
 
 /// A paste held for a fallback read, with the destination it captured; it fires from whatever the selection is when the read answers, as ready does.
@@ -53,13 +68,6 @@ pub struct GetWait {
 pub struct PasteWait {
     pub backend: u64,
     pub pending: PendingPaste,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Deferred {
-    clip: String,
-    paths: Vec<String>,
-    token: String,
 }
 
 /// Whether a paste may run now or must wait for a fallback read.
@@ -72,19 +80,32 @@ pub enum ReadOut {
 
 #[derive(Default)]
 pub struct Session {
-    current: Clip,
-    image_available: bool,
+    current: Arc<Clip>,
+    beside: Beside,
     current_entry: EntryHandle,
+    // The last entry the system clipboard refused; it matches the current one only while that one lives here alone.
+    refused: EntryHandle,
     sets: Vec<SetEntry>,
-    own_tokens: HashSet<String>,
+    owned: Owned,
+    spends: Spends,
     generation: u64,
     revision: u64,
     failed: Vec<u64>,
     gets: Vec<GetWait>,
     paste_waits: Vec<PasteWait>,
-    deferred: Option<Deferred>,
+    // What each watcher said last since the anchor, the newest thing this window knows for itself: its last publish or read.
+    views: Vec<View>,
+    // The backend that made the anchor; None before there is one.
+    anchor: Option<u64>,
+    // The order of the publish that is the anchor; zero for any other.
+    published: u64,
+    // The order of the publish the current selection is or was, until another owner's is shown; zero for none.
+    held: u64,
+    // The current selection is not the anchor, or a publish from another backend may have landed after it.
+    displaced: bool,
     get_sequence: u64,
-    accepted_get_sequence: u64,
+    // The last read asked before the newest copy, or the last accepted one; no older read may land.
+    settled_get_sequence: u64,
 }
 
 impl Session {
@@ -119,7 +140,29 @@ impl Session {
     }
 
     pub fn image_available(&self) -> bool {
-        self.image_available
+        self.beside == Beside::Image
+    }
+
+    /// Text without files or an image; it may name a path, which only the paste itself reads.
+    pub fn text_available(&self) -> bool {
+        self.beside == Beside::Text
+    }
+
+    /// Whether the files held are this window's own and never reached the system clipboard, so no offer can name them.
+    pub fn held_alone(&self) -> bool {
+        self.published != 0 && self.refused == self.current_entry
+    }
+
+    /// Whether a paste is answered from what is already known, with no read of the clipboard first. A publish that still is the selection vouches for itself while no watcher names another owner's; anything else needs a live watch and every watcher's word, which never vouches for a cut already spent.
+    pub fn reads_now(&self, backend: u64) -> bool {
+        let watched = !self.failed.contains(&backend);
+        let own = self.publishing() || (watched && self.held_alone());
+        (own && self.unrivalled())
+            || (watched && self.settled() && !self.holds_spent())
+    }
+
+    fn publishing(&self) -> bool {
+        self.sets.iter().any(|set| set.entry == self.current_entry)
     }
 
     pub fn pending_sets(&self) -> usize {
@@ -130,16 +173,30 @@ impl Session {
         self.gets.len()
     }
 
+    /// Whether a paste on this backend still waits for its fallback read.
+    pub fn paste_waiting(&self, backend: u64) -> bool {
+        self.paste_waits.iter().any(|wait| wait.backend == backend)
+    }
+
     /// A backend cannot answer after it ends; its replacement must read afresh.
     pub fn disconnected(&mut self, backend: u64) {
+        if !self.failed.contains(&backend) {
+            self.failed.push(backend);
+        }
+        let pending = self.sets.len();
+        let lost = self
+            .sets
+            .iter()
+            .any(|set| set.backend == backend && set.order == self.published);
         self.sets.retain(|entry| entry.backend != backend);
         self.gets.retain(|wait| wait.backend != backend);
         self.paste_waits.retain(|wait| wait.backend != backend);
-        if let Some(deferred) = self.deferred.take() {
-            self.selection(&deferred.clip, deferred.paths, deferred.token);
+        if self.sets.len() < pending {
+            // Whether it reached the clipboard first is never answered.
+            self.unsettle();
         }
-        if !self.failed.contains(&backend) {
-            self.failed.push(backend);
+        if lost {
+            self.follow(false, false);
         }
     }
 
@@ -171,50 +228,26 @@ impl Session {
         }
     }
 
-    // A watcher echo of a publish still in flight: answered later, applied then.
-    fn pending_echo(&self, clip: &str, paths: &[String], token: &str) -> bool {
-        if token.is_empty() {
-            return false;
-        }
-        self.sets.iter().any(|entry| {
-            entry.clip.moving == (clip == "cut")
-                && entry.clip.paths.len() == paths.len()
-                && entry.clip.paths.iter().zip(paths.iter()).all(|(a, b)| a == b)
-        })
-    }
-
-    fn selection(&mut self, clip: &str, paths: Vec<String>, token: String) {
-        self.deferred = None;
-        if !token.is_empty() && self.own_tokens.contains(&token) {
-            return;
-        }
-        if self.pending_echo(clip, &paths, &token) {
-            self.deferred = Some(Deferred { clip: clip.into(), paths, token });
-            return;
-        }
-        self.generation += 1;
-        self.revision += 1;
-        self.current = Self::replace(clip, paths, token);
-        self.image_available = clip == "image";
-        self.current_entry = EntryHandle::new(&self.current.token);
-        // Another owner holds the clipboard now, so a later offer of an older own token is that owner's choice to apply; sets still in flight have no token yet and add theirs when answered.
-        self.own_tokens.clear();
-    }
-
     // Sample input: copy ["/a/f1"] publishes clipSet and keeps the paths locally at once.
     pub fn set(&mut self, backend: u64, paths: Vec<String>, moving: bool) -> Vec<Out> {
         self.generation += 1;
         self.revision += 1;
-        self.deferred = None;
+        self.settled_get_sequence = self.get_sequence;
+        self.views.clear();
+        self.anchor = Some(backend);
+        self.published = self.generation;
+        self.held = self.generation;
+        self.displaced = false;
         let clip = Clip { paths, moving, token: String::new() };
         let line = clip_set_line(clip.file_op(), &clip.paths);
-        self.current = clip.clone();
-        self.image_available = false;
+        self.current = Arc::new(clip.clone());
+        self.beside = Beside::Nothing;
         self.current_entry = EntryHandle::default();
         self.sets.push(SetEntry {
             backend,
             clip,
             entry: self.current_entry.clone(),
+            order: self.generation,
         });
         vec![Out::Send(line)]
     }
@@ -234,20 +267,17 @@ impl Session {
         let mut out = Vec::new();
         let mut publish = None;
         if !ok {
+            self.refused = entry.entry.clone();
             out.push(Out::Say(Said { text: words::set_failed(i18n, error), error: true, paste_hint: false }));
         } else {
             entry.entry.stamp(token);
-            if !token.is_empty() {
-                self.own_tokens.insert(token.to_string());
-            }
+            self.owned.answered(token, entry.order);
             if self.current_entry == entry.entry {
-                self.current.token = token.to_string();
-                publish = Some(self.current.clone());
+                Arc::make_mut(&mut self.current).token = token.to_string();
+                publish = Some(self.current().clone());
             }
         }
-        if let Some(deferred) = self.deferred.take() {
-            self.selection(&deferred.clip, deferred.paths, deferred.token);
-        }
+        self.answered(&entry, if ok { token } else { "" });
         (out, publish)
     }
 
@@ -266,35 +296,39 @@ impl Session {
             }
             return Vec::new();
         }
-        if let Some(at) = self.failed.iter().position(|id| *id == backend) {
-            self.failed.remove(at);
-        }
-        self.selection(clip, paths, token);
+        self.failed.retain(|id| *id != backend);
+        self.report(backend, clip, paths, token);
         Vec::new()
     }
 
-    // A foreign selection the host already ordered in the fork's own monotonic generation: apply it subject to the own-token and echo rules.
+    // A foreign selection the host already ordered in the fork's own monotonic generation: it counts as one more watcher.
     pub fn foreign(&mut self, clip: &str, paths: Vec<String>, token: String) {
-        self.selection(clip, paths, token);
+        self.report(HOST, clip, paths, token);
     }
 
-    // A paste reads the system selection first only while its own watch is down.
+    // A paste reads the system selection first while its own watch is down or the watchers disagree.
     pub fn read_for_paste(&mut self, i18n: &I18n, backend: u64, pending: PendingPaste) -> (Vec<Out>, ReadOut) {
-        if !self.sets.is_empty() || !self.failed.contains(&backend) {
+        if self.reads_now(backend) {
             return (Vec::new(), ReadOut::Now);
         }
-        if self.paste_waits.iter().any(|wait| wait.backend == backend) {
+        if self.paste_waiting(backend) {
             let said = Said { text: words::reading(i18n), error: false, paste_hint: false };
             return (vec![Out::Say(said.clone())], ReadOut::Busy(said));
         }
         self.get_sequence += 1;
-        let wait = GetWait { backend, generation: self.generation, sequence: self.get_sequence };
+        let wait = GetWait {
+            backend,
+            generation: self.generation,
+            sequence: self.get_sequence,
+            crossed: false,
+            passed: String::new(),
+        };
         self.gets.push(wait);
         self.paste_waits.push(PasteWait { backend, pending });
         (vec![Out::Send(clip_get_line())], ReadOut::Wait)
     }
 
-    // A newer local set, a newer watcher selection or a later accepted read outranks this reply.
+    // A newer local set, a later accepted read or a selection from a watcher past the anchor outranks this reply, unless it names that very selection; a displaced set still unanswered or a slower watcher does not.
     pub fn on_get(
         &mut self,
         backend: u64,
@@ -310,20 +344,13 @@ impl Session {
         if let Some(wait) = self.take_paste_wait(backend) {
             pendings.push(wait.pending);
         }
-        if ok
-            && self.sets.is_empty()
-            && waiting.generation == self.generation
-            && waiting.sequence > self.accepted_get_sequence
-        {
-            self.accepted_get_sequence = waiting.sequence;
-            if !self.own_tokens.contains(&token) {
-                self.own_tokens.clear();
-            }
-            self.current = Self::replace(clip, paths, token);
-            self.image_available = clip == "image";
-            self.current_entry = EntryHandle::new(&self.current.token);
-            self.revision += 1;
+        let mut named = None;
+        if ok {
+            let clip_read = Arc::new(Self::replace(clip, paths, token));
+            self.read(&waiting, Arc::clone(&clip_read), Beside::read(clip));
+            named = Some(clip_read);
         }
+        self.drop_spent(named.as_deref());
         (Vec::new(), pendings)
     }
 
@@ -333,27 +360,6 @@ impl Session {
             return Vec::new();
         }
         vec![Out::Say(Said { text: words::clear_failed(i18n, error), error: true, paste_hint: false })]
-    }
-
-    // Every capture shares its entry's eventual token; only a matching entry can empty the current selection.
-    pub fn spent(&mut self, captured: &Clip, entry: &EntryHandle, spends_cut: bool) -> Vec<Out> {
-        if !(spends_cut && captured.moving) {
-            return Vec::new();
-        }
-        let same_entry = self.current_entry == *entry;
-        let token = if entry.token().is_empty() { &captured.token } else { entry.token() };
-        let mut out = Vec::new();
-        if !token.is_empty() {
-            out.push(Out::Send(clip_clear_line(token, &[])));
-        } else {
-            out.push(Out::Send(clip_clear_line("", &captured.paths)));
-        }
-        if same_entry {
-            self.current = Clip::empty();
-            self.current_entry = EntryHandle::default();
-            self.revision += 1;
-        }
-        out
     }
 }
 

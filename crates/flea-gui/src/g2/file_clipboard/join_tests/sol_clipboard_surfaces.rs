@@ -159,22 +159,37 @@ fn sol_clipboard_disconnect_reconciles_the_other_panes_deferred_offer(cx: &mut T
                 );
             }
         }
-        let clip = edit(cx, handle, |shell, _, _| {
-            shell.clipboard.board.current().clone()
+        let (clip, unread) = edit(cx, handle, |shell, _, _| {
+            let board = &shell.clipboard.board;
+            (board.current().clone(), board.reads_now(1))
         });
+        if disconnect_source {
+            // Neither the ended watcher's word nor the cut it never answered is trusted by the other pane.
+            assert_eq!(clip.paths, ["/files/b.txt"]);
+            assert!(!unread);
+            continue;
+        }
         assert_eq!(
             clip.paths,
             ["/files/a.txt"],
-            "the latest observed selection survives either backend ending"
+            "the latest observed selection survives the other backend ending"
         );
         assert_eq!(clip.token, "foreign-A");
-        if !disconnect_source {
-            lines();
-            key(cx, handle, "ctrl-v");
-            assert!(lines()
-                .iter()
-                .any(|line| line.contains("collisions") && line.contains("/files/a.txt")));
-        }
+        lines();
+        let offer = super::super::paste_offer_tests::files(&["/files/a.txt"], true);
+        cx.update(|cx| cx.write_to_clipboard(offer));
+        key(cx, handle, "ctrl-v");
+        // The offer was named before the watcher reached this window's last cut, so it is read again.
+        assert!(lines().iter().any(|line| line.contains("clipGet")));
+        reply(
+            cx,
+            handle,
+            r#"{"t":"clip","op":"get","ok":true,"clip":"cut","paths":["/files/a.txt"],"token":"foreign-A"}"#,
+        );
+        cx.run_until_parked();
+        assert!(lines()
+            .iter()
+            .any(|line| line.contains("collisions") && line.contains("/files/a.txt")));
     }
 }
 

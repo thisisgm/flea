@@ -21,6 +21,7 @@ impl Shell {
             self.menu.tags.retire();
             host.record_error(error, &self.locale);
             self.menu.pending = None;
+            self.menu.paste = None;
             self.menu.activating = false;
             self.menu.reading = false;
             self.menu.menu.borrow_mut().close();

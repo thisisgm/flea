@@ -217,6 +217,7 @@ impl Picker {
     }
 
     fn open_search_destination(&mut self, path: &str, select: String, cx: &mut Context<Self>) {
+        self.drop_paste();
         self.browse.route.leaf.clear();
         self.browse.route.select_only = !select.is_empty();
         self.browse.route.leaf = select;

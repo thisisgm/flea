@@ -865,6 +865,15 @@ check "and those are the clipboard's own bytes" "4" "$(wc -c < "$CO/to/Pasted im
 check "and leaves no temp behind" "0" "$(ls -A "$CO/to" | grep -c 'flea-paste' || true)"
 out=$(PATH="$SB/pastebin:$PATH" backend_steps "$(printf '{"c":"pasteimage","dest":"%s/to","name":"second.png"}' "$CO")" 'wait:"t":"made"' '{"c":"undo"}' 'wait:"t":"undone"')
 check "and undo takes the pasted file back" "no" "$([ -e "$CO/to/second.png" ] && echo yes || echo no)"
+# An ask may name the one image it means by SHA-256, which clipImage answers; a newer image is then refused.
+out=$(PATH="$SB/pastebin:$PATH" backend_steps '{"c":"clipImage","id":7}' 'wait:"op":"image"')
+png_sha=$(printf '\211PNG' | sha256sum | cut -d' ' -f1)
+check "clipImage names the clipboard's PNG by hash" '{"t":"clip","op":"image","id":7,"ok":true,"sha256":"'"$png_sha"'"}' "$(echo "$out" | grep '"op":"image"')"
+out=$(PATH="$SB/pastebin:$PATH" backend_steps "$(printf '{"c":"pasteimage","dest":"%s/to","name":"named.png","sha256":"%s"}' "$CO" "$png_sha")" 'wait:"t":"made"')
+check "a paste naming that image writes it" "yes" "$([ -e "$CO/to/named.png" ] && echo yes || echo no)"
+out=$(PATH="$SB/pastebin:$PATH" backend_steps "$(printf '{"c":"pasteimage","dest":"%s/to","name":"newer.png","sha256":"%064d"}' "$CO" 0)" 'wait:"where":"pasteimage"')
+check "a paste naming another image is refused" "the clipboard image changed before it was pasted" "$(echo "$out" | grep -oE 'the clipboard image changed before it was pasted')"
+check "and writes nothing" "no" "$([ -e "$CO/to/newer.png" ] && echo yes || echo no)"
 out=$(printf '{"c":"pasteimage","dest":"%s/to","name":"a/b.png"}\n{"c":"quit"}\n' "$CO" | $BIN --backend)
 check "a name no file can take is refused before anything runs" '"where":"pasteimage"' "$(echo "$out" | grep -oE '"where":"[a-z]+"')"
 

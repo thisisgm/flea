@@ -23,6 +23,10 @@ impl Shell {
         let Some((action, leaf)) = self.menu.pending.clone() else {
             return;
         };
+        // A choice that came from outside the drawn menu made its paste just now.
+        if self.menu.paste.is_none() {
+            self.menu_paste_made(&action, cx);
+        }
         if self.menu.activating || self.menu.reading {
             return;
         }

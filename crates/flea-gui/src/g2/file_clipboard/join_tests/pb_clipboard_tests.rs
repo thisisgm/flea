@@ -9,6 +9,24 @@ mod sol_clipboard_tests;
 #[path = "image_paste_tests.rs"]
 mod image_paste_tests;
 
+#[path = "paste_path_tests.rs"]
+mod paste_path_tests;
+
+#[path = "paste_origin_tests.rs"]
+mod paste_origin_tests;
+
+#[path = "paste_dual_tests.rs"]
+mod paste_dual_tests;
+
+#[path = "paste_offer_tests.rs"]
+mod paste_offer_tests;
+
+#[path = "paste_image_tests.rs"]
+mod paste_image_tests;
+
+#[path = "paste_menu_tests.rs"]
+mod paste_menu_tests;
+
 const FORMS: [(&str, &str); 7] = [
     ("copyPath", "/files/a.txt\n/files/b.txt"),
     ("copyRelative", "a.txt\nb.txt"),
@@ -279,6 +297,8 @@ fn pb_clipboard_paste_as_hidden_leaves_reach_the_file_clipboard(cx: &mut TestApp
                 flea::jsondoc::parse(r#"{"keys":"default","menu":{"hidden":["pasteAs"]}}"#)
                     .unwrap();
         });
+        let copied = paste_offer_tests::files(&["/other/a.txt"], false);
+        paste_offer_tests::write(cx, &copied);
         reply(
             cx,
             handle,
@@ -304,6 +324,7 @@ fn pb_clipboard_paste_as_hidden_leaves_reach_the_file_clipboard(cx: &mut TestApp
                 r#"{{"t":"menuaction","id":{id},"op":"validate","ok":true,"action":"{chosen}","paths":["/files/b.txt"]}}"#
             ),
         );
+        cx.run_until_parked();
         let asked = lines();
         assert!(
             asked.iter().any(|line| line.contains("/other/a.txt")),

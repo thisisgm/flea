@@ -4,6 +4,7 @@ use flea::{
     jsondoc::Json,
     ui_logic_context_menus::{build::Context as MenuContext, inventory},
 };
+use gpui::Context;
 
 impl Shell {
     /// The rows Settings hides, which the menu and the provider gating read alike.
@@ -104,6 +105,7 @@ impl Shell {
             open_with_loaded: background,
             clipboard_available,
             clipboard_image_available: self.clipboard.board.image_available(),
+            clipboard_text_available: self.clipboard.board.text_available(),
             clipboard_watch_failed,
             can_link,
             can_trash: flea::ui_logic_device_rail::mounts::trashable(&host.path, None),
@@ -115,6 +117,41 @@ impl Shell {
             recent: host.recent.on || flea::ui_logic_picker_portal::is_recent(host.pane.place()),
             ..MenuContext::default()
         }
+    }
+
+    /// Captures the offer a chosen paste row was made on; the backend checks that choice later.
+    pub(super) fn menu_paste_made(&mut self, action: &str, cx: &mut Context<Self>) {
+        if let Some(capture) = &self.menu.captured
+            && matches!(action, "paste" | "pasteAs")
+        {
+            self.menu.paste = self.paste_gesture(capture.side, action == "paste", true, cx);
+        }
+    }
+
+    /// Takes the clipboard as it is now into the open menu; true when a row's state may have changed.
+    pub(crate) fn menu_clipboard_moved(&mut self, side: usize) -> bool {
+        let (files, failed, _) = self.clipboard_menu_facts(side);
+        let board = &self.clipboard.board;
+        let now = (
+            files,
+            board.image_available(),
+            board.text_available(),
+            failed,
+        );
+        let context = &mut self.menu.context;
+        let shown = (
+            context.clipboard_available,
+            context.clipboard_image_available,
+            context.clipboard_text_available,
+            context.clipboard_watch_failed,
+        );
+        (
+            context.clipboard_available,
+            context.clipboard_image_available,
+            context.clipboard_text_available,
+            context.clipboard_watch_failed,
+        ) = now;
+        shown != now
     }
 
     /// The facts a formats reply or an update check may change while the menu is open.

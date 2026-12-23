@@ -157,8 +157,8 @@ fn ey241_copy_as_path_leaf_after_c_copies_the_path(cx: &mut TestAppContext) {
 fn ey241_paste_as_leaves_over_an_empty_folder_run(cx: &mut TestAppContext) {
     for letter in ["L", "a", "H"] {
         let mut fixture = Fixture::empty(cx);
-        let source = flea::json::escape(&fixture.root.join("../notes.txt").to_string_lossy());
-        fixture.receive(cx, &format!(r#"{{"t":"clip","op":"changed","clip":"copy","paths":["{source}"],"token":"flyleaf","skipped":0}}"#));
+        let source = fixture.root.join("../notes.txt");
+        fixture.copied(cx, &source);
         fixture.drain();
         typed(cx, &fixture, "P");
         let opened = state(cx, &fixture);
@@ -223,8 +223,8 @@ fn ey241_paste_as_leaves_over_a_row_run(cx: &mut TestAppContext) {
 fn ey241_paste_as_leaves_after_return_into_an_empty_folder_run(cx: &mut TestAppContext) {
     for letter in ["L", "a", "H"] {
         let mut fixture = Fixture::new(cx, 0o644);
-        let source = flea::json::escape(&fixture.root.join("notes.txt").to_string_lossy());
-        fixture.receive(cx, &format!(r#"{{"t":"clip","op":"changed","clip":"copy","paths":["{source}"],"token":"flyleaf","skipped":0}}"#));
+        let source = fixture.root.join("notes.txt");
+        fixture.copied(cx, &source);
         fixture.drain();
         let folder = fixture.root.join("Empty");
         std::fs::create_dir_all(&folder).unwrap();

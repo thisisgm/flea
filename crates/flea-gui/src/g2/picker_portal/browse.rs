@@ -21,6 +21,10 @@ pub(super) struct Route {
     pub(super) leaf_parent: String,
     pub(super) leaf_index: i64,
     pub(super) select_only: bool,
+    // The asked path came from the clipboard: it only selects, it says nothing when it names nothing, and any newer input drops it.
+    pub(super) pasted: bool,
+    // The clipboard read a paste waits for.
+    pub(super) reading: Option<gpui::Task<()>>,
 }
 
 pub struct Browse {
@@ -152,6 +156,7 @@ impl Picker {
             self.cancel_network(cx);
         }
         self.remember_folder(path, travel);
+        self.browse.route.reading = None;
         self.browse.route.asked.clear();
         self.selection_reset();
         self.validate_marks(false);

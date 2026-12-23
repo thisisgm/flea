@@ -19,6 +19,7 @@ impl Shell {
         self.menu.header = false;
         self.menu.tags_reading = false;
         self.menu.pending = None;
+        self.menu.paste = None;
         self.menu.from_sheet = false;
         self.menu.external = None;
         self.menu.activating = false;

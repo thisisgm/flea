@@ -24,6 +24,7 @@ impl Default for Context {
             cursor_is_target: false,
             clipboard_available: false,
             clipboard_image_available: false,
+            clipboard_text_available: false,
             clipboard_watch_failed: false,
             can_trash: true,
             can_link: true,

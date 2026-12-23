@@ -77,6 +77,8 @@ pub struct Joined {
     pub(crate) rail: Option<crate::window::dispatch::rail_menu::Target>,
     pub context: MenuContext,
     pub pending: Option<(String, String)>,
+    /// The paste a chosen row made, held while the backend validates that choice.
+    pub(crate) paste: Option<crate::window::paste_offer::Armed>,
     pub(crate) from_sheet: bool,
     /// An outside `flea --action` waiting on this capture's row; retiring the menu unanswered refuses it.
     pub(crate) external: Option<crate::window::external_action::Waiting>,

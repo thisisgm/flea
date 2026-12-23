@@ -112,11 +112,12 @@ pub(in crate::backend::run) fn route(
             fat,
             (&tb.mime, &tb.icons),
         ),
-        Request::PasteImage(ask) => crate::backend::pasteimage::start(out, ops, &ask),
+        Request::PasteImage(ask) => crate::backend::pasteimage::start(out, ops, ask),
         Request::ClipSet { op, paths } => {
             crate::backend::clipreq::request_set(ops.tx.clone(), op, paths)
         }
         Request::ClipGet => crate::backend::clipreq::request_get(ops.tx.clone()),
+        Request::ClipImage { id } => crate::backend::pasteimage::request_hash(ops.tx.clone(), id),
         Request::ClipClear { token, cut } => {
             crate::backend::clipreq::request_clear(ops.tx.clone(), token, cut)
         }

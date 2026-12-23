@@ -339,6 +339,8 @@ impl Shell {
                     return true;
                 }
                 host.cancel_pending_input();
+                // A folder still being checked would open over the line and drop it.
+                self.user_keys.goto.cancel();
                 self.filter_update(
                     side,
                     |filter, _| {

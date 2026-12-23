@@ -1,7 +1,11 @@
+use super::paste_image_tests::{mixed, name_image, SHA};
+use super::paste_offer_tests::write;
 use super::{edit, frame, key, open, reply, Handle};
 use gpui::{point, px, MouseButton, TestAppContext, VisualTestContext};
 
+// A browser offers the image's address beside its PNG.
 fn image(cx: &mut TestAppContext, handle: Handle) {
+    write(cx, &mixed("https://example.org/a.png"));
     reply(
         cx,
         handle,
@@ -15,11 +19,8 @@ fn paste_image_ctrl_v_uses_png_after_browser_offer(cx: &mut TestAppContext) {
     image(cx, handle);
     lines();
     key(cx, handle, "ctrl-v");
-    let sent = lines();
-    assert!(
-        sent.iter().any(|line| line.contains(r#""c":"pasteimage""#)),
-        "{sent:?}"
-    );
+    name_image(cx, handle, &lines(), SHA);
+    assert_image_request(&lines(), "/files");
 }
 
 #[gpui::test]
@@ -156,12 +157,15 @@ fn menu_paste(cx: &mut TestAppContext, row: Option<usize>, empty_folder: bool) {
                 r#"{{"t":"menuaction","id":{id},"op":"validate","ok":true,"action":"paste","paths":["/files/a.txt"]}}"#
             ),
         );
+        cx.run_until_parked();
         lines()
     } else {
         sent
     };
-    assert_image_request(&sent, dest);
+    name_image(cx, handle, &sent, SHA);
+    assert_image_request(&lines(), dest);
     key(cx, handle, "ctrl-v");
+    name_image(cx, handle, &lines(), SHA);
     assert_image_request(&lines(), dest);
 }
 
@@ -190,6 +194,7 @@ fn assert_image_request(sent: &[String], dest: &str) {
         .find(|line| flea::json::field_str(line, "c").as_deref() == Some("pasteimage"))
         .unwrap_or_else(|| panic!("Paste must request the clipboard PNG: {sent:?}"));
     assert_eq!(flea::json::field_str(image, "dest").as_deref(), Some(dest));
+    assert_eq!(flea::json::field_str(image, "sha256").as_deref(), Some(SHA));
     let name = flea::json::field_str(image, "name").unwrap();
     assert!(name.starts_with("Pasted image ") && name.ends_with(".png"));
     assert!(

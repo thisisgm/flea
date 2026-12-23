@@ -1,5 +1,5 @@
 //! The wire builders and the t:clip parser: every line the window sends and every reply shape the backend prints, from src/clip/reply.rs.
-use super::{clip_clear_line, clip_get_line, clip_set_line, clip_watch_line, parse_clip, paste_image_line, ClipEvent};
+use super::{clip_clear_line, clip_get_line, clip_image_line, image_hash, clip_set_line, clip_watch_line, parse_clip, paste_image_line, ClipEvent};
 
 #[test]
 fn set_get_and_clear_lines_match_the_backend() {
@@ -18,8 +18,8 @@ fn set_get_and_clear_lines_match_the_backend() {
         r#"{"c":"clipClear","cut":["/foreign/f2"]}"#
     );
     assert_eq!(
-        paste_image_line("/dest", "Pasted image 2026-09-23 at 10.14.32.png"),
-        r#"{"c":"pasteimage","dest":"/dest","name":"Pasted image 2026-09-23 at 10.14.32.png"}"#
+        paste_image_line("/dest", "Pasted image 2026-09-23 at 10.14.32.png", "ab12"),
+        r#"{"c":"pasteimage","dest":"/dest","name":"Pasted image 2026-09-23 at 10.14.32.png","sha256":"ab12"}"#
     );
 }
 
@@ -72,4 +72,19 @@ fn other_lines_are_none_and_unknown_ops_refuse() {
     assert_eq!(parse_clip(r#"{"t":"job","op":"update"}"#).unwrap(), None);
     assert!(parse_clip(r#"{"t":"clip","op":"take"}"#).is_err());
     assert!(parse_clip(r#"{"t":"clip","op":"set","ok":true,"token":1}"#).is_err());
+}
+
+#[test]
+fn an_image_hash_is_asked_for_and_answered_by_id() {
+    assert_eq!(clip_image_line(7), r#"{"c":"clipImage","id":7}"#);
+    assert_eq!(
+        image_hash(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    for (line, hash) in [
+        (r#"{"t":"clip","op":"image","id":7,"ok":true,"sha256":"ab"}"#, Ok("ab".to_string())),
+        (r#"{"t":"clip","op":"image","id":7,"ok":false,"error":"no"}"#, Err("no".to_string())),
+    ] {
+        assert_eq!(parse_clip(line), Ok(Some(ClipEvent::Image { id: 7, hash })));
+    }
 }

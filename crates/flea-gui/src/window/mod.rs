@@ -44,6 +44,9 @@ pub(crate) mod outline;
 pub(crate) mod output;
 pub mod overlay;
 pub(crate) mod pane;
+mod paste_image;
+pub(crate) mod paste_offer;
+mod paste_path;
 pub(crate) mod path_host;
 pub(crate) mod permissions;
 #[cfg(test)]
