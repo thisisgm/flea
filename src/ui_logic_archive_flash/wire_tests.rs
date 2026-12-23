@@ -27,11 +27,30 @@ fn flash_builders_carry_identity_fields() {
 }
 
 #[test]
-fn archivedone_arrives_with_path_and_dest() {
+fn archivedone_arrives_with_path_dest_and_landed() {
     let reply = parse(r#"{"t":"archivedone","id":7,"ok":false,"verified":true,"err":"encrypted","path":"/a/backup.7z","dest":"/a/backup"}"#).unwrap();
     assert_eq!(
         parse_archivedone(&reply),
-        ArchiveDone { id: 7, ok: false, err: "encrypted".into(), path: "/a/backup.7z".into(), dest: "/a/backup".into() }
+        ArchiveDone {
+            id: 7,
+            ok: false,
+            err: "encrypted".into(),
+            path: "/a/backup.7z".into(),
+            dest: "/a/backup".into(),
+            landed: String::new(),
+        }
+    );
+    let ok = parse(r#"{"t":"archivedone","id":8,"ok":true,"verified":true,"err":"","path":"/a/backup.7z","dest":"/a/backup","landed":"/a/backup copy"}"#).unwrap();
+    assert_eq!(
+        parse_archivedone(&ok),
+        ArchiveDone {
+            id: 8,
+            ok: true,
+            err: String::new(),
+            path: "/a/backup.7z".into(),
+            dest: "/a/backup".into(),
+            landed: "/a/backup copy".into(),
+        }
     );
 }
 

@@ -32,6 +32,7 @@ impl Shell {
         };
         let catalog = self.locale.catalog.clone();
         let archive = &mut self.operations.archive;
+        let target = archive.extract.target();
         let (side, effects) =
             if let Some(card) = archive.compress.as_mut().filter(|card| card.opened()) {
                 (archive.card_side, card.key(&catalog, key))
@@ -40,6 +41,7 @@ impl Shell {
             } else {
                 (archive.flash_side, archive.flash.key(key))
             };
+        self.clear_closed_extract(side, target, &effects);
         self.archive_effects(side, effects, window, cx);
         true
     }
@@ -129,10 +131,12 @@ impl Shell {
                 let catalog = shell.locale.catalog.clone();
                 let archive = &mut shell.operations.archive;
                 let side = archive.card_side;
+                let target = archive.extract.target();
                 let effects = match archive.compress.as_mut().filter(|card| card.opened()) {
                     Some(card) => card.click(&catalog, *hit),
                     None => archive.extract.click(&catalog, *hit),
                 };
+                shell.clear_closed_extract(side, target, &effects);
                 shell.archive_effects(side, effects, window, cx);
             });
             let drawn = StandIn.present_probed(
@@ -148,6 +152,7 @@ impl Shell {
             let ground = cx.listener(|shell: &mut Shell, _: &MouseDownEvent, window, cx| {
                 let archive = &mut shell.operations.archive;
                 let side = archive.card_side;
+                let target = archive.extract.target();
                 let effects = match archive.compress.as_mut().filter(|card| card.opened()) {
                     Some(card) => card.press(&shell.locale.catalog.clone(), compress::Stop::Cancel),
                     None => archive.extract.press(
@@ -155,6 +160,7 @@ impl Shell {
                         super::super::extract::Stop::Cancel,
                     ),
                 };
+                shell.clear_closed_extract(side, target, &effects);
                 shell.archive_effects(side, effects, window, cx);
             });
             // DialogField's pressed state: a press held on a field's eye reveals that field alone until any release.

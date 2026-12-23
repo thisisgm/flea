@@ -90,7 +90,7 @@ fn flag(reply: &Json, key: &str) -> bool {
     reply.get(key).and_then(Json::as_bool) == Some(true)
 }
 
-/// The terminal line an extract's routing reads: its error code with the path and destination it names.
+/// The terminal line an extract's routing reads: its error code with the path, asked destination and landed path.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArchiveDone {
     pub id: u64,
@@ -98,9 +98,10 @@ pub struct ArchiveDone {
     pub err: String,
     pub path: String,
     pub dest: String,
+    pub landed: String,
 }
 
-// Sample input: {"t":"archivedone","id":7,"ok":false,"verified":true,"err":"encrypted","path":"/a/backup.7z","dest":"/a/backup"}.
+// Sample input: {"t":"archivedone","id":7,"ok":true,"verified":true,"err":"","path":"/a/backup.7z","dest":"/a/backup","landed":"/a/backup copy"}.
 pub fn parse_archivedone(reply: &Json) -> ArchiveDone {
     ArchiveDone {
         id: number(reply, "id"),
@@ -108,6 +109,7 @@ pub fn parse_archivedone(reply: &Json) -> ArchiveDone {
         err: text(reply, "err"),
         path: text(reply, "path"),
         dest: text(reply, "dest"),
+        landed: text(reply, "landed"),
     }
 }
 

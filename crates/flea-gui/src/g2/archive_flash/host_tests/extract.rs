@@ -245,3 +245,115 @@ fn a_drive_name_refusal_reads_in_the_window_language_for_rename() {
         "the rename refusal is said in German: {status}"
     );
 }
+
+#[test]
+fn archivedone_with_landed_refreshes_and_selects_landed_folder_including_copy_name() {
+    let mut cx = crate::list::bench::real_cx();
+    let (handle, mut requests, _other) = start(&mut cx);
+    choose(&mut cx, handle, 44, "extract", "", &["/files/photos.zip"]);
+    drain(&mut requests);
+    receive(
+        &mut cx,
+        handle,
+        0,
+        r#"{"t":"archivedone","id":10,"ok":true,"verified":true,"err":"","path":"/files/photos.zip","dest":"/files/photos","landed":"/files/photos copy"}"#,
+    );
+    let sent = drain(&mut requests);
+    let list_req = sent
+        .iter()
+        .find(|line| line.contains(r#""c":"list""#))
+        .expect("archivedone with landed refreshes the current folder");
+    assert!(
+        list_req.contains(r#""path":"/files""#)
+            && list_req.contains(r#""select":"/files/photos copy""#),
+        "refresh requests selection of the landed folder: {list_req}"
+    );
+    // Landing the refreshed listing puts cursor and selection on "photos copy", not row 0.
+    edit(&mut cx, handle, |shell, window, cx| {
+        for reply in [
+            flea::protocol::Reply::Listed {
+                path: "/files".into(),
+                total: 3,
+            },
+            flea::protocol::Reply::Rows {
+                start: 0,
+                listing: 4,
+                rows: vec![
+                    flea::protocol::RowFacts {
+                        name: "notes.txt".into(),
+                        ..Default::default()
+                    },
+                    flea::protocol::RowFacts {
+                        name: "photos copy".into(),
+                        dir: true,
+                        ..Default::default()
+                    },
+                    flea::protocol::RowFacts {
+                        name: "photos.zip".into(),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ] {
+            shell.receive(0, BackendEvent::Reply(reply), window, cx);
+        }
+    });
+    edit(&mut cx, handle, |shell, _, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.cursor, 1, "cursor lands on photos copy");
+        assert_eq!(host.selected, [1], "selection lands on photos copy");
+    });
+}
+
+#[test]
+fn archivedone_with_landed_does_not_hijack_when_pane_navigated_elsewhere() {
+    let mut cx = crate::list::bench::real_cx();
+    let (handle, mut requests, _other) = start(&mut cx);
+    choose(&mut cx, handle, 45, "extract", "", &["/files/photos.zip"]);
+    drain(&mut requests);
+    // User navigates away to /elsewhere while the extract runs.
+    edit(&mut cx, handle, |shell, window, cx| {
+        let pane = &mut shell.panes[0].as_mut().unwrap().pane;
+        assert!(pane.begin("/elsewhere".into(), Default::default(), pane.now()));
+        for reply in [
+            flea::protocol::Reply::Listed {
+                path: "/elsewhere".into(),
+                total: 2,
+            },
+            flea::protocol::Reply::Rows {
+                start: 0,
+                listing: 4,
+                rows: vec![
+                    flea::protocol::RowFacts {
+                        name: "a.txt".into(),
+                        ..Default::default()
+                    },
+                    flea::protocol::RowFacts {
+                        name: "b.txt".into(),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ] {
+            shell.receive(0, BackendEvent::Reply(reply), window, cx);
+        }
+        shell.panes[0].as_mut().unwrap().pane.cursor = 1;
+    });
+    drain(&mut requests);
+    receive(
+        &mut cx,
+        handle,
+        0,
+        r#"{"t":"archivedone","id":11,"ok":true,"verified":true,"err":"","path":"/files/photos.zip","dest":"/files/photos","landed":"/files/photos"}"#,
+    );
+    let sent = drain(&mut requests);
+    assert!(
+        !sent.iter().any(|line| line.contains(r#""c":"list""#)),
+        "navigated-away pane must not be hijacked or refreshed: {sent:?}"
+    );
+    edit(&mut cx, handle, |shell, _, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.path(), "/elsewhere");
+        assert_eq!(host.pane.cursor, 1, "cursor stays undisturbed");
+    });
+}

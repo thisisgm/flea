@@ -94,6 +94,15 @@ pub fn can_extract(name: &str, caps: Caps) -> bool {
     caps.archive
 }
 
+// Only real archive formats in EXTENSIONS auto-extract when opened; packages, disk images and AppImages keep their existing open/preview behavior.
+pub fn can_extract_on_open(name: &str, caps: Caps) -> bool {
+    let lower = name.to_lowercase();
+    EXTENSIONS
+        .iter()
+        .any(|ext| lower.len() > ext.len() && lower.ends_with(ext))
+        && can_extract(name, caps)
+}
+
 // Sample input: "7z" is offered first even when the backend reports "zip" first.
 pub fn board_formats(reported: &[&str]) -> Vec<String> {
     let offered: Vec<String> =

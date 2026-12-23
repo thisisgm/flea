@@ -258,6 +258,7 @@ impl Shell {
             match effect {
                 Effect::Send(line) => {
                     if !self.archive_send(side, line, cx) {
+                        self.operations.archive.extracts.retain(|(s, _, _)| *s != side);
                         let stopped = archive::backend_stopped_line(&self.locale.catalog, None);
                         self.archive_say(&stopped, true, cx);
                         self.archive_flash_failed(side, cx);
@@ -290,6 +291,23 @@ impl Shell {
         }
         self.sync_dialog_editor();
         cx.notify();
+    }
+
+    /// Cancelling the password card drops its pending extract entry so the user can retry cleanly.
+    fn clear_closed_extract(
+        &mut self,
+        side: usize,
+        target: Option<(String, String)>,
+        effects: &[Effect],
+    ) {
+        if let Some((path, dest)) = target
+            && effects.iter().any(|effect| matches!(effect, Effect::Close))
+        {
+            self.operations
+                .archive
+                .extracts
+                .retain(|(s, p, d)| !(*s == side && *p == path && *d == dest));
+        }
     }
 
     fn archive_pick_image(&mut self, side: usize, window: &mut Window, cx: &mut Context<Self>) {

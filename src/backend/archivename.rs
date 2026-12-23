@@ -43,6 +43,32 @@ pub(crate) fn candidate(dest: &Path, format: Option<&str>, n: usize) -> Option<P
 // A path with no last name (/ or one ending in ..) has no copy name.
 pub(crate) const NO_COPY_NAME: &str = "that name is taken and no copy name can be made from it";
 
+// Smart single-folder unwrap: if the staged extract holds exactly one real non-hidden directory
+// whose name differs from the archive filename, publish that inner directory directly into parent.
+pub(crate) fn unwrap_single_dir(
+    staged: &Path,
+    archive: &Path,
+    parent: &Path,
+) -> Option<(PathBuf, PathBuf)> {
+    let mut entries = std::fs::read_dir(staged).ok()?;
+    let entry = entries.next()?.ok()?;
+    if entries.next().is_some() {
+        return None;
+    }
+    let inner_path = entry.path();
+    if !inner_path.symlink_metadata().ok()?.is_dir() {
+        return None;
+    }
+    let inner_name = entry.file_name();
+    if inner_name.is_empty() || inner_name.as_bytes().starts_with(b".") {
+        return None;
+    }
+    if archive.file_name() == Some(inner_name.as_os_str()) {
+        return None;
+    }
+    Some((inner_path, parent.join(&inner_name)))
+}
+
 // The rename refuses a taken name, so a name taken between the check and the rename is passed over too.
 pub(crate) fn publish(
     staged: &Path,

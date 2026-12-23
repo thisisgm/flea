@@ -111,6 +111,7 @@
     "other": "%1 kép egyesítése"
   },
   "app.name": "Flea",
+  "archive.already_extracting": "Ez az archívum már kibontás alatt áll.",
   "archive.backend_stopped": "%1 nem nyitható meg, mert a Flea háttérfolyamata leállt. Nyisd meg újra a Fleát, és próbáld újra.",
   "archive.backend_stopped_plain": "Az archívum nem nyitható meg, mert a Flea háttérfolyamata leállt. Nyisd meg újra a Fleát, és próbáld újra.",
   "archive.busy": "Egy másik archívum a jelszavára vár. Add meg, majd próbáld újra.",
@@ -764,6 +765,7 @@
   "settings.row.empty_rotate": "Üres mappa üzeneteinek váltogatása",
   "settings.row.open_while_dragging": "Mappák megnyitása áthúzás közben",
   "settings.row.outline": "Mappák kibontása a listában",
+  "settings.row.extract_on_open": "Archívumok kibontása megnyitáskor",
   "settings.row.sort_by": "Rendezés alapja",
   "settings.row.folders_first": "Mappák előre",
   "settings.row.group_by_kind": "Csoportosítás típus szerint",

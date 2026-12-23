@@ -212,9 +212,7 @@ impl Shell {
         message: &str,
         cx: &mut Context<Self>,
     ) {
-        if place == "backend" {
-            self.archive_failed(side, cx);
-        }
+        self.archive_operation_failed(side, place, input, cx);
         let related = flea::ui_logic_file_ops::collide::dropped_pending(place, input)
             || (place == "stale" && input == "transfer")
             || matches!(

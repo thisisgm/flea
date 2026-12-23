@@ -9,7 +9,7 @@ use std::rc::Rc;
 const REGULAR_FILE_KIND: u32 = 0o100000;
 
 // The menu's Open chosen on the left pane's cursor row with these marked paths; answers whether the opener claimed it.
-fn menu_open(
+pub(super) fn menu_open(
     shell: &Entity<crate::state::Shell>,
     cx: &mut VisualTestContext,
     cursor: usize,

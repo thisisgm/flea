@@ -277,7 +277,7 @@ fn an_extract_onto_a_copy_fallback_mount_never_stages_on_it() {
         "verified"
     );
     assert_eq!(
-        std::fs::read(dest.join("almappa/olvass-el.txt")).unwrap(),
+        std::fs::read(drive.join("almappa/olvass-el.txt")).unwrap(),
         b"hello\n"
     );
     assert_staged_locally(&drive, &local);

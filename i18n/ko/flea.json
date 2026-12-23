@@ -150,6 +150,7 @@
     "other": "이미지 %1개 합치기"
   },
   "app.name": "Flea",
+  "archive.already_extracting": "해당 압축 파일의 압축을 이미 푸는 중입니다.",
   "archive.backend_stopped": "Flea 백엔드가 멈춰 %1을(를) 열 수 없습니다. Flea를 다시 열고 시도하세요.",
   "feedback.error.archive_stopped_named": "Flea 백엔드가 멈춰 %1을(를) 열 수 없습니다. Flea를 다시 열고 시도하세요.",
   "archive.backend_stopped_plain": "Flea 백엔드가 멈춰 이 압축 파일을 열 수 없습니다. Flea를 다시 열고 시도하세요.",
@@ -910,6 +911,7 @@
   "settings.row.empty_rotate": "빈 폴더 메시지 순환",
   "settings.row.open_while_dragging": "끌어놓는 동안 폴더 열기",
   "settings.row.outline": "목록 안에서 폴더 펼치기",
+  "settings.row.extract_on_open": "압축 파일을 열 때 압축 풀기",
   "settings.row.sort_by": "정렬 기준",
   "settings.row.folders_first": "폴더 먼저",
   "settings.row.group_by_kind": "종류별로 묶기",
