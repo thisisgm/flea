@@ -29,19 +29,14 @@ unsafe extern "C" {
 /// Start a single nonblocking attempt. The caller must wait for writability before sending.
 pub(crate) fn once_nonblocking(path: &Path) -> io::Result<UnixStream> {
     let (socket, address, length) = nonblocking_socket(path)?;
-    loop {
-        // SAFETY: the address holds a NUL-terminated path of the given length.
-        if unsafe { connect_raw(socket.as_raw_fd(), &address, length) } < 0 {
-            let error = io::Error::last_os_error();
-            if error.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            if error.raw_os_error() != Some(EINPROGRESS) {
-                return Err(error);
-            }
+    // SAFETY: the address holds a NUL-terminated path of the given length.
+    if unsafe { connect_raw(socket.as_raw_fd(), &address, length) } < 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(EINPROGRESS) {
+            return Err(error);
         }
-        return Ok(UnixStream::from(socket));
     }
+    Ok(UnixStream::from(socket))
 }
 
 fn nonblocking_socket(path: &Path) -> io::Result<(OwnedFd, SockaddrUn, u32)> {
@@ -93,12 +88,10 @@ pub fn with_timeout(path: &Path, timeout: Duration) -> io::Result<UnixStream> {
             return Ok(stream);
         }
         let error = error.unwrap();
-        // A signal interrupting connect(2) is neither a refusal nor a timeout, even on a zero-timeout probe.
-        if error.kind() == io::ErrorKind::Interrupted {
-            continue;
-        }
-        if error.kind() != io::ErrorKind::WouldBlock
-            && !matches!(error.raw_os_error(), Some(EINPROGRESS | EALREADY))
+        if !matches!(
+            error.kind(),
+            io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+        ) && !matches!(error.raw_os_error(), Some(EINPROGRESS | EALREADY))
         {
             return Err(error);
         }
