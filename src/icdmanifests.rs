@@ -9,14 +9,17 @@ use std::path::{Path, PathBuf};
 pub(super) const MAX_MANIFESTS: usize = 256;
 // hasvk drives Gen7 and Gen8 Intel only, so it is matched whole and apart from the vendor table.
 const HASVK_LIBRARY: &str = "libvulkan_intel_hasvk.so";
+// Khronos lists Mesa's software drivers under this id, which no PCI device can carry.
+pub(super) const VENDOR_SOFTWARE: u32 = 0x10005;
 // Only these drive one vendor alone, matched whole; any other name, however vendor-like, is kept.
-const KNOWN_LIBRARIES: [(&str, u32); 6] = [
+const KNOWN_LIBRARIES: [(&str, u32); 7] = [
     ("libGLX_nvidia.so.0", PCI_VENDOR_NVIDIA),
     ("libvulkan_nouveau.so", PCI_VENDOR_NVIDIA),
     ("libvulkan_radeon.so", PCI_VENDOR_AMD),
     ("amdvlk64.so", PCI_VENDOR_AMD),
     ("amdvlk32.so", PCI_VENDOR_AMD),
     ("libvulkan_intel.so", PCI_VENDOR_INTEL),
+    ("libvulkan_lvp.so", VENDOR_SOFTWARE),
 ];
 
 // Every manifest file in those directories, or None when the inventory cannot be had whole.
@@ -78,7 +81,7 @@ fn manifest_library(path: &Path) -> Option<String> {
     Path::new(&library).file_name()?.to_str().map(str::to_owned)
 }
 
-// Sample input: libGLX_nvidia.so.0 names NVIDIA, and libvulkan_lvp.so names no vendor at all.
+// Sample input: libGLX_nvidia.so.0 names NVIDIA, and libvulkan_virtio.so names no vendor at all.
 fn manifest_vendor(library: &str) -> Option<u32> {
     KNOWN_LIBRARIES.iter().find(|(known, _)| *known == library).map(|(_, vendor)| *vendor)
 }
