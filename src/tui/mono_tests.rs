@@ -18,6 +18,8 @@ use support::*;
 
 #[path = "mono_raster_tests.rs"]
 mod mono_raster_tests;
+#[path = "short_screen_tests.rs"]
+mod short_screen_tests;
 
 #[test]
 fn mono_menu_cursor_moves_without_marking_neighbours_or_frame() {

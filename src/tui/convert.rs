@@ -203,7 +203,7 @@ pub fn submit(m: &mut Model, w: &mut Wire) -> io::Result<()> {
         request,
         menu: m.action_id,
         source: f.paths[0].clone(),
-        folder: Path::new(&f.paths[0])
+        folder: flea::bytename::view(&f.paths[0])
             .parent()
             .unwrap_or(Path::new("/"))
             .into(),

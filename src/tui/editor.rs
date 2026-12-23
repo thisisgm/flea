@@ -287,7 +287,7 @@ impl Editor {
             if !render::safe(c) {
                 continue;
             }
-            let cells = super::cells::width(c);
+            let cells = super::cells::step(shown.chars().next_back(), c);
             if used + cells > room {
                 break;
             }

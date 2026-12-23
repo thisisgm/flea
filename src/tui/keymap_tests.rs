@@ -137,6 +137,9 @@ fn hints_name_the_shipped_keys_as_the_sheet_spells_them() {
     assert_eq!(hints.load_preview, "Ctrl+Space");
     assert_eq!(hints.delete_permanently, "Shift+Delete");
     assert_eq!(hints.trash, "Delete");
+    assert_eq!(hints.undo, "z");
+    let vim = Hints::new(&map, "vim");
+    assert_eq!((vim.trash.as_str(), vim.undo.as_str()), ("D", "u"), "the footer names Vim's own letters");
     assert_eq!(map.chord("trashArm", "default", "listing").as_deref(), Some("d"));
     assert_eq!(map.chord("noSuchAction", "default", "listing"), None);
 }

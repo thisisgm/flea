@@ -1,5 +1,6 @@
 //! Resolve terminal text once, after logical fitting and before writing cells.
 use super::width;
+use crate::cellwidth::widens;
 use icu_properties::{props::BidiMirroringGlyph, CodePointMapData};
 use std::sync::Arc;
 use unicode_bidi::{bidi_class, BidiClass, BidiInfo, Level};
@@ -112,8 +113,10 @@ pub fn caret(text: &str, boundary: usize) -> usize {
     let mut cells = 0;
     let mut end = 0;
     let mut base = 0;
-    for (offset, c, rtl) in order(&isolated) {
-        let length = width(c);
+    let ordered = order(&isolated);
+    for (index, &(offset, c, rtl)) in ordered.iter().enumerate() {
+        let wide = ordered.get(index + 1).is_some_and(|next| widens(c, next.1));
+        let length = width(c) + usize::from(wide);
         if length > 0 {
             base = cells;
         }

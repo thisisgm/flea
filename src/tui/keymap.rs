@@ -153,7 +153,9 @@ impl Map {
     pub fn chord(&self, action: &str, preset: &str, context: &str) -> Option<String> { self.chord_where(action, preset, context, |_| true) }
     // The first key or prefix sequence of action whose modifiers keep accepts.
     pub fn chord_where(&self, action: &str, preset: &str, context: &str, keep: fn(&Key) -> bool) -> Option<String> {
-        let direct = self.blocks.iter().filter(|(_, block)| get(block, "action") == action)
+        // A letter the preset itself binds is the one its users know, so it comes before the shared keys.
+        let own = |(kind, block): &&(String, Block)| matches!(kind.as_str(), "preset" | "tui") && get(block, "name") == preset && get(block, "mods") == "text";
+        let direct = self.blocks.iter().filter(own).chain(&self.blocks).filter(|(_, block)| get(block, "action") == action)
             .filter_map(|(kind, block)| block_key(kind, block))
             .find(|(_, key)| keep(key) && self.in_context(key, preset, context) == action)
             .map(|(name, key)| spell(&key, name));

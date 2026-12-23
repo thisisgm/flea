@@ -96,7 +96,7 @@ impl Form {
     fn rename_default(&mut self) {
         if !self.custom_name
             && let Some(first) = self.paths.first() {
-                self.name = output::combined_name(Path::new(first), &self.format);
+                self.name = output::combined_name(&flea::bytename::view(first), &self.format);
             }
     }
     fn reorder(&mut self, from: usize, to: usize) {
@@ -227,7 +227,7 @@ pub fn submit(m: &mut Model, w: &mut Wire) -> io::Result<()> {
         request,
         menu: m.action_id,
         source: f.paths[0].clone(),
-        folder: Path::new(&f.paths[0])
+        folder: flea::bytename::view(&f.paths[0])
             .parent()
             .unwrap_or(Path::new("/"))
             .into(),

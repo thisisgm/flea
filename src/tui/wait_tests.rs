@@ -47,6 +47,15 @@ fn the_loop_holds_the_decoders_lone_escape_for_the_rest_of_the_timeout() {
 }
 
 #[test]
+fn a_chosen_file_ends_the_loop_without_another_key() {
+    let mut model = tui::render::frame_tests::model();
+    let graphics = tui::graphics::Graphics::new();
+    assert_eq!(model_wait(&model, &graphics, Instant::now()), -1);
+    model.quit = true;
+    assert_eq!(model_wait(&model, &graphics, Instant::now()), 0);
+}
+
+#[test]
 fn caption_deadline_survives_long_input_waits_and_ends_on_the_last_caption() {
     let mut model = tui::render::frame_tests::model();
     model.total = 0;

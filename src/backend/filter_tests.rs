@@ -10,7 +10,7 @@ const CHILD_TEST: &str = "backend::filter_tests::backend_child";
 #[test]
 fn backend_child() {
     if std::env::var_os(CHILD).is_some() {
-        crate::main();
+        crate::serve_backend();
     }
 }
 

@@ -38,12 +38,12 @@ const ROWS: &[Row] = &[
     ("find", &["sortReverse"], "keys.sortReverse", &["S"]),
     ("find", &["pathBar"], "keys.pathBar", &[":", "ctrl-l"]),
     ("change", &["copy"], "keys.copy", &["y", "ctrl-c"]),
-    ("change", &["cut"], "keys.cut", &["x", "ctrl-x"]),
+    ("change", &["cut"], "keys.cut", &["dd", "x", "ctrl-x"]),
     ("change", &["paste"], "keys.paste", &["p", "ctrl-v"]),
     ("change", &["rename"], "keys.rename", &["r", "f2"]),
-    ("change", &["trash"], "keys.trash", &["dd", "delete"]),
+    ("change", &["trash"], "keys.trash", &["dd", "D", "delete"]),
     ("change", &["deletePermanently"], "keys.deletePermanently", &["shift-delete"]),
-    ("change", &["undo"], "keys.undo", &["z", "ctrl-z"]),
+    ("change", &["undo"], "keys.undo", &["u", "z", "ctrl-z"]),
     ("change", &["redo"], "keys.redo", &["ctrl-shift-z", "ctrl-y"]),
     ("change", &["newFolder"], "keys.newFolder", &["ctrl-shift-n", "N"]),
     ("change", &["toggleSelect"], "keys.toggleSelect", &["v"]),
@@ -290,3 +290,6 @@ pub fn draw(out: &mut String, m: &Model, theme: &Theme, map: &Map) {
 #[cfg(test)]
 #[path = "key_sheet_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "key_sheet_vim_tests.rs"]
+mod vim_tests;

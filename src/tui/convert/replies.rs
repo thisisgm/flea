@@ -73,12 +73,12 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
                 f.count = m
                     .pdf
                     .as_ref()
-                    .filter(|pdf| pdf.source == Path::new(&paths[0]))
+                    .filter(|pdf| pdf.source == flea::bytename::view(&paths[0]))
                     .and_then(|pdf| u32::try_from(pdf.pages).ok())
                     .filter(|n| *n > 0);
                 if f.count.is_none() {
                     f.info = Some(super::super::job::Job::start(
-                        paths[0].clone().into(),
+                        flea::bytename::exact(&paths[0]),
                         vec!["pdfinfo".into(), "{input}".into()],
                     ));
                 }
@@ -158,7 +158,7 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
         } else {
             m.say_text(Text::Args(
                 "dialogs.output.completed",
-                vec![text(value, "path").into()],
+                vec![flea::bytename::display(text(value, "path")).into_owned().into()],
             ));
         }
         if run.folder == m.path {

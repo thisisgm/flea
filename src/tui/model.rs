@@ -920,7 +920,7 @@ impl Model {
                             self.preview.push(format!(
                                 "{} {}",
                                 if flag(row, "d") { "›" } else { "□" },
-                                text(row, "n")
+                                flea::bytename::display(text(row, "n"))
                             ));
                         }
                         if count(&value, "n") == 0 && self.preview_rows.is_empty() {
@@ -977,7 +977,7 @@ impl Model {
                     .collect();
                 if self.choose_pending {
                     self.choose_pending = false;
-                    if paths.len() != self.choose_count || paths.iter().any(|p| !std::path::Path::new(p).is_absolute() || p.contains(['\n', '\r'])) {
+                    if paths.len() != self.choose_count || paths.iter().any(|p| !std::path::Path::new(p).is_absolute() || p.contains(['\n', '\r']) || flea::bytename::is_refused(p)) {
                         self.fail_key("tui.model.the_selection_changed_or_cannot_be_written_one_path_per_line_choose_it");
                     } else {
                         self.chosen = Some(paths.clone());
@@ -1032,7 +1032,7 @@ impl Model {
             }
             "transferitem" => {
                 if !flag(&value, "ok") {
-                    self.fail_text(super::words::Text::Joined(vec![format!("{}: ", text(&value, "name")).into(), super::words::Text::Cause(text(&value, "err").into())]));
+                    self.fail_text(super::words::Text::Joined(vec![format!("{}: ", flea::bytename::display(text(&value, "name"))).into(), super::words::Text::Cause(text(&value, "err").into())]));
                 }
             }
             "renamed" if self.bulk.is_some() && self.menu_action == "bulkRename" => {

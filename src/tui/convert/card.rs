@@ -5,7 +5,7 @@ use crate::tui::{
     render::cards::{self, Button, Card},
     theme::Theme,
 };
-use flea::bytename::ExactText as _;
+use flea::bytename::{display, view, ExactText as _};
 
 pub fn title(m: &Model) -> String {
     let f = m.converting.card.as_ref().unwrap();
@@ -17,15 +17,15 @@ pub fn title(m: &Model) -> String {
     let path = f
         .paths
         .first()
-        .map(String::as_str)
-        .unwrap_or_else(|| m.menu_path.to_str().unwrap_or(""));
+        .map_or_else(|| m.menu_path.exact_text(), |path| path.as_str().into());
+    let path = display(&path);
     m.i18n.tr_args(
         if f.kind == Kind::Office {
             "dialogs.output.title.office"
         } else {
             "dialogs.output.title.convert"
         },
-        &[path.rsplit('/').next().unwrap_or(path)],
+        &[path.rsplit('/').next().unwrap_or(&path)],
     )
 }
 fn labels(m: &Model) -> [Button; 2] {
@@ -54,7 +54,7 @@ pub fn output_paths(f: &Form) -> Vec<String> {
     let Some(first) = f.paths.first() else {
         return Vec::new();
     };
-    let path = Path::new(first);
+    let path = &*view(first);
     let parent = path.parent().unwrap_or(Path::new("/"));
     if f.kind == Kind::Pdf {
         let Some(pages) = f
@@ -86,7 +86,7 @@ pub fn output_paths(f: &Form) -> Vec<String> {
             .iter()
             .map(|source| {
                 parent
-                    .join(output::converted_name(Path::new(source), f.format()))
+                    .join(output::converted_name(&view(source), f.format()))
                     .exact_text()
                     .into_owned()
             })
@@ -141,7 +141,10 @@ fn body(m: &Model, width: usize) -> Vec<Line> {
     }
     let output = m.i18n.tr("dialogs.output.output");
     let lead = text_width(&output).min(width.saturating_sub(1));
-    let paths = output_paths(f);
+    let paths: Vec<String> = output_paths(f)
+        .iter()
+        .map(|path| display(path).into_owned())
+        .collect();
     let range = if f.kind == Kind::Pdf && paths.len() == 2 {
         vec![
             paths[0].clone(),
@@ -231,7 +234,7 @@ pub fn draw(out: &mut String, m: &Model, theme: &Theme) {
         match row.kind {
             1 => {
                 let chosen = i == f.choice;
-                out.push_str(theme.depth.overlay_attribute(chosen, false));
+                out.push_str(theme.depth.row_attribute(chosen, false));
                 let mark = if f.kind.formats()[i] == "pdf" {
                     "\u{eaeb}"
                 } else {

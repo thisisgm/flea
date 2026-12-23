@@ -173,3 +173,16 @@ fn rename_preserves_extension_unicode_and_changed_identity() {
     sandbox.file("café.txt", "replacement");
     assert!(!editor.valid());
 }
+
+#[test]
+fn a_name_with_an_emoji_variation_selector_fits_its_field_and_places_the_caret() {
+    let sandbox = TestDir::new("tui-editor-emoji");
+    let name = "\u{26a0}\u{fe0f}.txt";
+    let mut editor = Editor::rename(name.into(), sandbox.file(name, "x"), false).unwrap();
+    editor.update(&Key::named("End", ""));
+    let theme = Theme::from_text("");
+    let (line, used, caret) = editor.field("", 20, &theme);
+    assert_eq!((used, caret), (7, Some(2)), "the caret stands after the pair: {line:?}");
+    assert_eq!(render::text_width(&plain(&line)), used);
+    assert!(editor.field("", 6, &theme).1 <= 6);
+}

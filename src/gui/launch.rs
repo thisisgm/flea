@@ -213,7 +213,7 @@ impl Warm {
 
 fn gpui_pick_argv(binary: &Path, reply: &str) -> Command {
     let mut cmd = Command::new(binary);
-    cmd.arg("--pick").arg(reply);
+    cmd.arg("--pick").args(flea::bytename::args([reply]));
     cmd
 }
 
@@ -281,6 +281,10 @@ mod tests {
         assert_eq!(cmd.get_program(), "/usr/bin/flea-gui");
         let args: Vec<_> = cmd.get_args().collect();
         assert_eq!(args, ["--pick", "/run/user/1/flea-picker-x/reply.json"]);
+        let raw = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"/run/r\xff.json");
+        let text = flea::bytename::path_text(Path::new(raw));
+        let cmd = gpui_pick_argv(Path::new("/usr/bin/flea-gui"), &text);
+        assert_eq!(cmd.get_args().nth(1), Some(raw), "the reply path crosses argv as its own bytes");
     }
 
     #[test]

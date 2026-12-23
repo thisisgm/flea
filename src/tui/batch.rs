@@ -96,7 +96,7 @@ impl Batch {
     pub fn complete(&mut self, path: &str) -> io::Result<()> {
         let Some((source, name)) = self.pending.front() else { return Err(failure("tui.batch.unexpected")); };
         let expected = source.parent().unwrap().join(name);
-        if expected != Path::new(path) { return Err(failure("tui.batch.mismatched")); }
+        if expected != flea::bytename::view(path) { return Err(failure("tui.batch.mismatched")); }
         self.pending.pop_front();
         self.completed += 1;
         self.last = Some(expected);
@@ -199,6 +199,20 @@ mod tests {
         let joined = settle(Err(failure("first")), Err(failure("second"))).unwrap_err();
         assert_eq!(rendered(joined), "first; cleanup could not finish: second");
         assert_eq!(rendered(settle(Ok(()), Err(failure("second"))).unwrap_err()), "second");
+    }
+    #[test]
+    fn a_batch_in_a_folder_that_is_not_utf8_accepts_its_own_answers() {
+        use std::os::unix::ffi::OsStrExt;
+        let directory = TestDir::new("tui-bulk-raw");
+        let folder = directory.path().join(std::ffi::OsStr::from_bytes(b"d\xff"));
+        fs::create_dir(&folder).unwrap();
+        let paths = ["a", "b"].map(|name| folder.join(name));
+        for path in &paths { fs::write(path, "x").unwrap(); }
+        let mut batch = Batch::new(paths.to_vec()).unwrap();
+        batch.validate("a2\nb2\n").unwrap();
+        assert!(batch.complete(&folder.join("a2").to_string_lossy()).is_err(), "a lossy path names another file");
+        for name in ["a2", "b2"] { batch.complete(&folder.join(name).exact_text()).unwrap(); }
+        assert_eq!((batch.completed, batch.pending.len()), (2, 0));
     }
     // A temporary folder that changed, a cleanup aimed outside it and one that cannot empty it: each refuses without deleting a thing, in its own sentence.
     #[test]
