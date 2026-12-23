@@ -4,7 +4,6 @@ use flea::i18n::I18n;
 use flea::jsondoc::Json;
 use flea::ui_logic_plugin_settings::manifest::Invalid;
 use flea::ui_logic_plugin_settings::pages::{self, AddCard, Row, Update};
-use flea::ui_logic_plugin_settings::sentence_key;
 use flea::ui_logic_plugin_settings::wire::{self, Plugin, Reply};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -186,8 +185,7 @@ impl PluginsPage {
     }
 
     fn sentence(&self, error: &Invalid) -> String {
-        self.i18n
-            .tr_args(&sentence_key(error.code), &[&error.detail])
+        pages::sentence(error, &self.i18n)
     }
 
     /// One reply line; false when it changed nothing, as for a malformed or stale line.

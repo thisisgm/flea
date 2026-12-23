@@ -3,7 +3,7 @@ use super::page::{Key, PluginsPage};
 use super::page_tests::{builtins, go, labels, opened, Recorder};
 use super::seam::Effect;
 use flea::ui_logic_plugin_settings::airdrop::{Page, FOLDER_ID, RECEIVING_ID};
-use flea::ui_logic_plugin_settings::builtin::AIRDROP;
+use flea::ui_logic_plugin_settings::builtin::{AIRDROP, FLUX};
 use flea::ui_logic_plugin_settings::pages::Row;
 use flea::ui_logic_plugin_settings::schema::Value;
 use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
@@ -54,6 +54,13 @@ fn the_airdrop_page_sets_its_fact_values_at_the_right_edge_and_the_shelf_does_no
     shelf.key(Key::Enter, &wire);
     assert_eq!(shelf.title(), "Shelf");
     assert!(!shelf.facts_right());
+    let mut flux = opened(&wire, builtins("{}"));
+    go(&mut flux, &wire, FLUX);
+    flux.key(Key::Enter, &wire);
+    assert!(
+        flux.gutter() && flux.facts_right(),
+        "its status ends on the right rail"
+    );
 }
 
 fn receiving_available(page: &PluginsPage) -> bool {

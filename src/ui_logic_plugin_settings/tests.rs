@@ -300,4 +300,5 @@ fn st2_the_shelf_switch_is_shelf_enabled_and_the_rest_ship_as_drawn() {
     );
 }
 
+mod failure_page;
 mod wire_and_pages;

@@ -65,3 +65,32 @@ fn a_radio_that_cannot_start_says_which_program_and_why(cx: &mut TestAppContext)
         "{said:?}"
     );
 }
+
+#[gpui::test]
+fn the_page_names_the_computer_while_airdrop_is_off_and_asks_the_cli_nothing(
+    cx: &mut TestAppContext,
+) {
+    cx.executor().allow_parking();
+    let (backend, _lines) = Backend::test_lines();
+    let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
+    shell.update_in(cx, |shell, window, cx| {
+        assert!(!shell.settings.plugins.airdrop_enabled, "AirDrop ships off");
+        shell.airdrop_settings_shown(window, cx);
+        assert!(!shell.menu.providers.airdrop.queries.reading);
+    });
+    for _ in 0..500 {
+        cx.run_until_parked();
+        if shell.read_with(cx, |shell, _| !shell.menu.providers.airdrop_host.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    shell.read_with(cx, |shell, _| {
+        let providers = &shell.menu.providers;
+        let page = providers.airdrop.page("/d", &providers.airdrop_host);
+        assert!(!page.shown_as.is_empty());
+        assert_eq!(page.shown_as, super::host_name());
+        assert!(!providers.airdrop.queries.reading, "no status read starts");
+        assert_eq!(page.adapter, Adapter::default(), "doctor is not asked");
+    });
+}

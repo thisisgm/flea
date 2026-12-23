@@ -202,3 +202,32 @@ fn folder_and_audience_actions_share_the_same_availability() {
         }
     }
 }
+
+#[test]
+fn an_airdrop_that_ships_off_names_the_computer_and_settles_its_adapter() {
+    let page = Page {
+        shown_as: "minipc".into(),
+        ..Page::default()
+    };
+    assert_eq!(page.adapter.readiness, Readiness::Checking);
+    let facts = |on| {
+        let rows = pages::page_rows_with(&airdrop(on), &Update::Idle, Some(&page), &english());
+        let mut lines = lines(&rows);
+        lines.retain(|line| line.starts_with("fact Shown") || line.starts_with("fact Wi-Fi"));
+        lines
+    };
+    assert_eq!(
+        facts(false),
+        ["fact Shown as minipc", "fact Wi-Fi adapter not checked"]
+    );
+    assert_eq!(
+        facts(true),
+        [
+            "fact Shown as minipc",
+            "fact Wi-Fi adapter Checking\u{2026}"
+        ]
+    );
+    // An adapter asked before the switch went off keeps its answer.
+    let rows = pages::page_rows_with(&airdrop(false), &Update::Idle, Some(&ready()), &english());
+    assert!(lines(&rows).contains(&"fact Wi-Fi adapter Intel AX210, works with AirDrop".into()));
+}

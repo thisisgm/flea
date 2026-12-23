@@ -224,7 +224,24 @@ impl Shell {
 
     fn airdrop_settings_probe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.airdrop_page(cx);
+        self.airdrop_computer(window, cx);
         self.airdrop_status(true, window, cx);
+    }
+
+    // What the page names without the CLI, so it settles while AirDrop is off. Both reads leave the window's thread.
+    fn airdrop_computer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            let (host, folder) = cx
+                .background_executor()
+                .spawn(async { (host_name(), downloads()) })
+                .await;
+            let _ = this.update_in(cx, |shell, _, cx| {
+                shell.menu.providers.airdrop_host = host;
+                shell.menu.providers.airdrop.downloads = folder;
+                shell.airdrop_page(cx);
+            });
+        })
+        .detach();
     }
 
     // The Settings page asks doctor when it shows, so its adapter fact is current.
@@ -242,19 +259,6 @@ impl Shell {
             shell.airdrop_acts(side, acts, window, cx);
         });
         self.airdrop_page(cx);
-        // The host name is read off the window's thread; the page redraws once it is known.
-        cx.spawn_in(window, async move |this, cx| {
-            let (host, folder) = cx
-                .background_executor()
-                .spawn(async { (host_name(), downloads()) })
-                .await;
-            let _ = this.update_in(cx, |shell, _, cx| {
-                shell.menu.providers.airdrop_host = host;
-                shell.menu.providers.airdrop.downloads = folder;
-                shell.airdrop_page(cx);
-            });
-        })
-        .detach();
     }
 
     pub(crate) fn airdrop_page(&mut self, cx: &mut Context<Self>) {

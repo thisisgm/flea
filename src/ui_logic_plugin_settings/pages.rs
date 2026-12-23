@@ -1,9 +1,12 @@
 //! The rows Settings draws for Plugins: the installed list, one plugin's page and the Add card's state.
 use super::builtin;
+use super::manifest::Invalid;
 use super::wire::{Plugin, Source};
 use crate::i18n::I18n;
 
+mod access;
 mod schema_rows;
+pub use access::access_lines;
 use schema_rows::schema_rows;
 
 // One Settings row as plain data; the Settings host paints every kind in its own row look.
@@ -20,6 +23,10 @@ pub enum Row {
     Rule,
     // The muted line under the pane's title.
     Description {
+        text: String,
+    },
+    // Why the plugin cannot run, in error ink under its description.
+    Failure {
         text: String,
     },
     // A plugin in the installed list: its mark, name, enable checkbox and chevron, with a state word in error ink when it failed.
@@ -106,7 +113,11 @@ impl Row {
             | Row::Field { id, .. }
             | Row::Action { id, .. }
             | Row::Favourite { id, .. } => id,
-            Row::Rule | Row::Description { .. } | Row::Hint { .. } | Row::Fact { .. } => "",
+            Row::Rule
+            | Row::Description { .. }
+            | Row::Failure { .. }
+            | Row::Hint { .. }
+            | Row::Fact { .. } => "",
         }
     }
 
@@ -114,7 +125,11 @@ impl Row {
     pub fn focusable(&self) -> bool {
         match self {
             Row::Group { switch, action, .. } => switch.is_some() || action.is_some(),
-            Row::Rule | Row::Description { .. } | Row::Hint { .. } | Row::Fact { .. } => false,
+            Row::Rule
+            | Row::Description { .. }
+            | Row::Failure { .. }
+            | Row::Hint { .. }
+            | Row::Fact { .. } => false,
             Row::Check { available, .. }
             | Row::Choice { available, .. }
             | Row::Number { available, .. }
@@ -174,6 +189,11 @@ pub fn failure_word(plugin: &Plugin, i18n: &I18n) -> Option<String> {
         .map(|_| i18n.tr("plugins.state.failed"))
 }
 
+// A refusal in words: its code picks the sentence, its detail fills the sentence.
+pub fn sentence(error: &Invalid, i18n: &I18n) -> String {
+    i18n.tr_args(&super::sentence_key(error.code), &[&error.detail])
+}
+
 pub fn list_rows(plugins: &[Plugin], i18n: &I18n) -> Vec<Row> {
     let mut rows = vec![Row::Group {
         id: ADD_ID.into(),
@@ -194,58 +214,6 @@ pub fn list_rows(plugins: &[Plugin], i18n: &I18n) -> Vec<Row> {
     rows
 }
 
-// Sample input: ["sha256sum","sha1sum","md5sum"] gives "sha256sum, sha1sum or md5sum".
-fn joined(items: &[&str], i18n: &I18n) -> String {
-    match items {
-        [] => String::new(),
-        [one] => (*one).to_string(),
-        [rest @ .., last] => i18n.tr_args(
-            "plugins.list.or",
-            &[&rest.join(&i18n.tr("plugins.list.comma")), last],
-        ),
-    }
-}
-
-// Each declared access is one plain line; every exec: entry folds into one "Runs" line where the first one stood.
-pub fn access_lines(access: &[String], i18n: &I18n) -> Vec<String> {
-    let programs: Vec<&str> = access
-        .iter()
-        .filter_map(|a| a.strip_prefix("exec:"))
-        .filter(|p| !p.is_empty())
-        .collect();
-    let mut lines = Vec::new();
-    let mut ran = false;
-    for entry in access {
-        let key = match entry.as_str() {
-            "selection" => "plugins.access.selection",
-            "write:selection" => "plugins.access.write_selection",
-            "folder" => "plugins.access.folder",
-            "network" => "plugins.access.network",
-            "notify" => "plugins.access.notify",
-            "shelf:pile" => "plugins.access.shelf_pile",
-            "shelf:bar" => "plugins.access.shelf_bar",
-            "shelf:captures" => "plugins.access.shelf_captures",
-            "airdrop:send" => "plugins.access.airdrop_send",
-            "airdrop:wifi" => "plugins.access.airdrop_wifi",
-            "airdrop:receive" => "plugins.access.airdrop_receive",
-            e if e.starts_with("exec:") && !ran && !programs.is_empty() => {
-                ran = true;
-                lines.push(i18n.tr_args("plugins.access.exec", &[&joined(&programs, i18n)]));
-                continue;
-            }
-            // Later exec: entries are already in the one Runs line.
-            e if e.starts_with("exec:") => continue,
-            // An entry this Flea cannot name in plain words is still shown, as the plugin wrote it.
-            other => {
-                lines.push(i18n.tr_args("plugins.access.other", &[other]));
-                continue;
-            }
-        };
-        lines.push(i18n.tr(key));
-    }
-    lines
-}
-
 fn update_value(update: &Update, i18n: &I18n) -> (String, bool) {
     match update {
         Update::Idle => (i18n.tr("plugins.update.check"), true),
@@ -255,7 +223,7 @@ fn update_value(update: &Update, i18n: &I18n) -> (String, bool) {
     }
 }
 
-// The plugin's page: description, its heading carrying the enable, its settings, ACCESS, SOURCE when added, and Back.
+// The plugin's page: description, why it failed, its heading carrying the enable, its settings, ACCESS, SOURCE when added, and Back.
 pub fn page_rows(plugin: &Plugin, update: &Update, i18n: &I18n) -> Vec<Row> {
     page_rows_with(plugin, update, None, i18n)
 }
@@ -277,9 +245,15 @@ pub fn page_rows_with_facts(
     flux: &super::flux::Page,
     i18n: &I18n,
 ) -> Vec<Row> {
-    let mut rows = vec![Row::Description {
-        text: description(plugin, i18n),
-    }];
+    let mut rows = Vec::new();
+    // A manifest Flea could not read describes nothing, and an empty line would stand as a blank strip.
+    let text = description(plugin, i18n);
+    if !text.is_empty() {
+        rows.push(Row::Description { text });
+    }
+    rows.extend(plugin.failure.as_ref().map(|failure| Row::Failure {
+        text: sentence(failure, i18n),
+    }));
     let id = &plugin.manifest.id;
     let airdrop = airdrop.filter(|_| *id == builtin::AIRDROP);
     match (&plugin.shelf, airdrop) {

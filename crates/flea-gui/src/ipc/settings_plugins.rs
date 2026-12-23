@@ -7,6 +7,7 @@ pub(super) fn model(row: &Row, catalog: &flea::i18n::I18n) -> Json {
         }
         Row::Rule => ("rule", String::new(), String::new()),
         Row::Description { text } | Row::Hint { text } => ("hint", text.clone(), String::new()),
+        Row::Failure { text } => ("failure", text.clone(), String::new()),
         Row::Plugin { name, failure, .. } => {
             ("plugin", name.clone(), failure.clone().unwrap_or_default())
         }

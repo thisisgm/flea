@@ -197,3 +197,23 @@ fn a_live_built_in_alternative_joins_its_listed_action_once() {
     let (keys, ..) = drawn.settings.expect("Settings is found");
     assert_eq!(keys.matches("CTRL + SHIFT + U").count(), 1, "{keys}");
 }
+
+#[test]
+fn the_keyboard_is_centered_over_the_search_bar_at_every_unit() {
+    use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
+    let mut units = Vec::new();
+    for width in (600..=1000).step_by(37) {
+        let mut sheet = opened(width as f32, 900.);
+        let unit = sheet
+            .cx
+            .update(|window, cx| sheet.view.read(cx).unit(window));
+        let Some(unit) = unit else { continue };
+        units.push(unit);
+        let [board, tray, search] = ["sheet-keyboard", "sheet-tray", "sheet-search"]
+            .map(|id| sheet.cx.debug_bounds(id).unwrap());
+        assert_eq!(board.center().x, search.center().x, "unit {unit}");
+        assert_eq!((tray.left(), tray.right()), (search.left(), search.right()));
+    }
+    units.dedup();
+    assert!(units.len() >= 4, "several sizes are drawn: {units:?}");
+}

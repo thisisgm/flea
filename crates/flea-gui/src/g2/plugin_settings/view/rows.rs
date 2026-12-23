@@ -39,6 +39,7 @@ impl PluginsPane {
                 .border_t_1()
                 .border_color(t.rule()),
             Row::Description { text } => note(text, &m::DESCRIPTION, 1.5),
+            Row::Failure { text } => note(text, &m::DESCRIPTION, 1.5).text_color(t.error),
             Row::Hint { text } => note(text, &m::HINT, 1.3).mt(-self.px(m::HINT_TUCK)),
             Row::Plugin {
                 name,

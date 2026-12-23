@@ -125,11 +125,7 @@ impl GridElement {
         let name_ink = ink.name(self.held.row(drawn.listing), drawn, window, cx);
         let line = layout.metrics.caption_line;
         let caption = bounds_of(origin, drawn.caption);
-        let mut mask = caption;
-        if tile.tall {
-            // A subscript hangs under its own line, so only the cell's foot cuts it.
-            mask.size.height = px(drawn.cell.bottom() - drawn.caption.y).max(mask.size.height);
-        }
+        let mask = bounds_of(origin, drawn.caption_clip());
         window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
             for at in 0..tile.lines.len().min(drawn.lines) {
                 let Some(shaped) = caption_line(state, drawn, at) else {
@@ -178,6 +174,14 @@ impl GridElement {
 }
 
 impl Drawn {
+    /// Where the caption may ink: a descender or subscript hangs under its own line, so only the cell's foot cuts it.
+    pub(in crate::grid) fn caption_clip(&self) -> crate::grid::geometry::Rect {
+        crate::grid::geometry::Rect {
+            height: (self.cell.bottom() - self.caption.y).max(self.caption.height),
+            ..self.caption
+        }
+    }
+
     fn mark_svg(&self) -> (gpui::SharedString, &'static [u8]) {
         self.language.clone().unwrap_or_else(|| {
             self.tile
