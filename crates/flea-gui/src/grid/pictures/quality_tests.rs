@@ -165,7 +165,8 @@ fn fx477_record_eviction_keeps_visible_matches_and_pending_cancellation() {
         }),
         ..Default::default()
     };
-    for row in 0..super::CAP {
+    let cap = map.slot_cap();
+    for row in 0..cap {
         map.remember(row, ready(row, 1, 1));
     }
     for row in (150..900).step_by(6) {
@@ -177,7 +178,7 @@ fn fx477_record_eviction_keeps_visible_matches_and_pending_cancellation() {
             "visible row {row}"
         );
     }
-    assert_eq!(map.order.len(), super::CAP);
+    assert_eq!(map.order.len(), cap);
     let pending = 1000;
     map.remember(
         pending,

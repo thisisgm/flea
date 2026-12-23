@@ -72,7 +72,7 @@ use std::{
 
 const SETTLE_MS: u64 = 120;
 const FIRST_SETTLE_MS: u64 = 70;
-const CAP: usize = 256;
+const CAP: usize = 1024;
 const LIST_CAP: usize = 128;
 const GRID_CUSHION: usize = 192;
 

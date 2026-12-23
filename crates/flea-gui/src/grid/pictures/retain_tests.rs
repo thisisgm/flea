@@ -205,14 +205,18 @@ fn a_decoded_tile_is_paid_for_at_once_and_a_tight_budget_keeps_scroll_back() {
     }
     assert_eq!(held(&pictures.map.borrow()), (44..108).collect::<Vec<_>>());
 
-    // Medium tiles: every record the cap allows fits, well past the 128 full-size thumbnails held before.
-    for (edge, mib) in [(64, 4), (128, 16)] {
+    // Medium tiles: every record the cap and pixel budget allow fits, well past the 128 full-size thumbnails held before.
+    for (edge, mib) in [(64, 5), (128, 16)] {
         let mut map = grid(edge, 100, 139);
-        assert!(pixel_budget(&map) * 4 <= mib << 20);
-        for row in 0..300 {
+        let budget = pixel_budget(&map);
+        assert!(budget * 4 <= mib << 20);
+        let expected = map
+            .slot_cap()
+            .min((budget / (u64::from(edge) * u64::from(edge))) as usize);
+        for row in 0..(expected + 40) {
             map.remember(row, ready(row, edge));
         }
-        assert_eq!(map.order.len(), super::CAP);
+        assert_eq!(map.order.len(), expected);
     }
 
     let mut moved = grid(256, 0, 63);
@@ -227,6 +231,46 @@ fn a_decoded_tile_is_paid_for_at_once_and_a_tight_budget_keeps_scroll_back() {
     moved.trim();
     assert!(moved.retained_pixels() <= pixel_budget(&moved));
     assert!((40..48).all(|row| moved.slots.contains_key(&row)));
+}
+
+#[test]
+fn a_large_qhd_grid_holds_one_full_screen_of_scroll_back() {
+    // A 2560x1440 Grid draws 150 tiles (15x10); scrolling one full screen down and back must keep every first-screen tile.
+    for edge in [64, 96] {
+        let mut map = grid(edge, 0, 149);
+        assert!(
+            map.slot_cap() >= 300,
+            "slot cap must cover two full screens"
+        );
+        for row in 0..150 {
+            map.remember(row, ready(row, edge));
+        }
+        map.drawn = Some(Want {
+            span: (150, 299),
+            only: None,
+        });
+        for row in 150..300 {
+            map.remember(row, ready(row, edge));
+        }
+        assert!(map.retained_pixels() <= pixel_budget(&map));
+        for row in 0..150 {
+            assert!(
+                matches!(map.slots.get(&row), Some(Slot::Ready { .. })),
+                "edge={edge}: first-screen row {row} was evicted during one-screen scroll-down"
+            );
+        }
+        map.drawn = Some(Want {
+            span: (0, 149),
+            only: None,
+        });
+        map.trim();
+        for row in 0..150 {
+            assert!(
+                matches!(map.slots.get(&row), Some(Slot::Ready { .. })),
+                "edge={edge}: first-screen row {row} was missing after scroll-back"
+            );
+        }
+    }
 }
 
 #[gpui::test]
