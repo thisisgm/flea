@@ -77,7 +77,7 @@ fn a_knock_tells_a_listening_port_from_a_closed_one() {
     let port = listener.local_addr().unwrap().port();
     assert!(knock("127.0.0.1", port, KNOCK));
     // Checked while the port is still listening so a zero timeout or non-IP host cannot pass by accident.
-    assert!(!knock("127.0.0.1", port, Duration::ZERO) && !knock("nas", port, KNOCK));
+    assert!(!knock("127.0.0.1", port, Duration::ZERO) && !knock("localhost", port, KNOCK));
     drop(listener);
     assert!(!knock("127.0.0.1", port, KNOCK));
 }
