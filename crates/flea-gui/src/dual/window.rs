@@ -95,6 +95,13 @@ impl Shell {
         self.dual_blur = Some(cx.observe_window_activation(window, |shell, window, cx| {
             if !window.is_window_active() {
                 shell.cancel_pending_input();
+                shell.keyboard.disarm();
+                if shell.operations.fileops.armed_at() > 0 {
+                    shell.operations.fileops.disarm();
+                    shell.status_messages(cx, |messages, now| messages.owner_stamp(0, now));
+                } else {
+                    shell.operations.fileops.disarm();
+                }
                 crate::g2::doc_preview::selection::blur(window, cx);
                 if let Some(edit) = shell.rename.edit.as_mut() {
                     edit.line.end_selection_drag();

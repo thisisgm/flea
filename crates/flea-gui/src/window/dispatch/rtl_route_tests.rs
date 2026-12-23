@@ -28,11 +28,11 @@ fn i50_rtl_the_production_grid_decoder_swaps_sideways_navigation(cx: &mut TestAp
             shell.view = crate::window::startup::View::Grid;
             shell.keyboard.context = flea::keys::Context::Listing;
             assert_eq!(
-                shell.grid_sideways(&key("left"), window.layout_mirrored()),
+                shell.grid_sideways(&key("left"), window.modifiers(), window.layout_mirrored()),
                 Some("cursorRight")
             );
             assert_eq!(
-                shell.grid_sideways(&key("right"), window.layout_mirrored()),
+                shell.grid_sideways(&key("right"), window.modifiers(), window.layout_mirrored()),
                 Some("cursorLeft")
             );
         })

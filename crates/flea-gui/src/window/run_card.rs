@@ -89,6 +89,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         let mirrored = window.layout_mirrored();
+        let held = window.modifiers();
         let Some(open) = self.run_card.as_mut() else {
             return false;
         };
@@ -97,6 +98,22 @@ impl Shell {
             let key = match key {
                 Key::Text(ref text) if text == "h" => Key::Left,
                 Key::Text(ref text) if text == "l" => Key::Right,
+                Key::Text(_) if !event.prefer_character_input => {
+                    crate::window::input::read_inputs(event, held, false)
+                        .into_iter()
+                        .flatten()
+                        .find_map(|input| {
+                            if input.modifiers & flea::keys::MODIFIER_MASK != 0 {
+                                return None;
+                            }
+                            match input.text {
+                                "h" => Some(Key::Left),
+                                "l" => Some(Key::Right),
+                                _ => None,
+                            }
+                        })
+                        .unwrap_or(key)
+                }
                 key => key,
             };
             key.read(mirrored)

@@ -33,6 +33,10 @@ mod list_preview_divider;
 pub mod locale;
 #[cfg(test)]
 mod locale_tests;
+#[cfg(test)]
+mod loop4_keys_tests;
+#[cfg(test)]
+mod loop4_modals_tests;
 pub(crate) mod motion_frame;
 #[cfg(test)]
 #[path = "../name_tip/shell_tests.rs"]

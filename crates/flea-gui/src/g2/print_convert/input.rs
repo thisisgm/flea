@@ -101,9 +101,14 @@ impl OutputView {
             }
             return;
         }
-        if key == "tab" {
+        if matches!(key, "tab" | "backtab")
+            && !event.keystroke.modifiers.control
+            && !event.keystroke.modifiers.alt
+            && !event.keystroke.modifiers.platform
+        {
             self.body_scroll.request_reveal();
-            self.model.tab(event.keystroke.modifiers.shift);
+            self.model
+                .tab(event.keystroke.modifiers.shift || key == "backtab");
             self.select_all = false;
             self.sync_editor();
             cx.notify();

@@ -144,7 +144,11 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
-        if event.keystroke.modifiers.control && event.keystroke.key == "q" {
+        if !event.is_held
+            && !event.prefer_character_input
+            && modifiers(event.keystroke.modifiers) == flea::keys::CONTROL
+            && event.keystroke.key.eq_ignore_ascii_case("q")
+        {
             self.close(window, cx);
             cx.stop_propagation();
             return;
@@ -187,14 +191,16 @@ impl Shell {
             return;
         }
         // Modal cards, menus and fields have already had first refusal on Escape.
-        if event.keystroke.key == "escape"
+        if !event.is_held
+            && event.keystroke.key == "escape"
             && modifiers(event.keystroke.modifiers) == 0
             && self.carry_escape(window, cx)
         {
             cx.stop_propagation();
             return;
         }
-        if event.keystroke.key == "escape"
+        if !event.is_held
+            && event.keystroke.key == "escape"
             && modifiers(event.keystroke.modifiers) == 0
             && self.keyboard.context == flea::keys::Context::Listing
             && self.status_escape(cx)
@@ -261,75 +267,93 @@ impl Shell {
         } else {
             false
         };
-        let pair_armed = self.keyboard.pair_armed(name, seat);
-        let arm_live = self.escape_arm_live(seat);
-        let resolved = self.keyboard.resolve(
-            name,
-            event,
-            window.modifiers(),
-            window.layout_mirrored(),
-            seat,
-        );
-        let dispatch = if resolved == Dispatch::Composition {
-            resolved
-        } else {
-            self.grid_sideways(event, window.layout_mirrored())
-                .map(Dispatch::Action)
-                .unwrap_or(resolved)
-        };
+        let now = host.pane.now();
+        let pair_armed = self.keyboard.pair_armed_at(name, seat, now);
+        let arm_live = self.escape_arm_live(seat, now);
+        let held = window.modifiers();
+        let mirrored = window.layout_mirrored();
+        let resolved = self
+            .keyboard
+            .resolve_at(name, event, held, mirrored, seat, Some(now));
         let listing = self.keyboard.context == flea::keys::Context::Listing;
-        self.operations
-            .fileops
-            .end_for_listing_key(listing, &dispatch);
-        let action = match dispatch {
-            Dispatch::Unbound => {
-                let bound = if listing {
-                    self.user_key(name, event, window.modifiers())
-                } else {
-                    None
-                };
-                match bound {
-                    Some(bound) => {
-                        let Some(action) = bound.dispatch(self, event, window, cx) else {
-                            return;
-                        };
-                        action
-                    }
-                    None => {
-                        self.unbound_listing_key(event, cx);
-                        return;
-                    }
-                }
-            }
+        let action = match resolved {
             Dispatch::Composition => return,
+            Dispatch::Held => {
+                cx.stop_propagation();
+                return;
+            }
             Dispatch::Suppressed | Dispatch::Armed => {
-                if dispatch == Dispatch::Armed {
+                self.operations
+                    .fileops
+                    .end_for_listing_key(listing, &resolved);
+                if resolved == Dispatch::Armed {
                     self.keyboard.capture_sequence_path(host.pane.path());
                 }
                 cx.stop_propagation();
                 return;
             }
+            Dispatch::Unbound => {
+                let bound = if listing {
+                    self.user_key(name, event, held)
+                } else {
+                    None
+                };
+                match bound {
+                    Some(bound) => match bound.dispatch(self, event, window, cx) {
+                        Some(action) => action,
+                        None => {
+                            self.operations
+                                .fileops
+                                .end_for_listing_key(listing, &resolved);
+                            return;
+                        }
+                    },
+                    None => match self.grid_sideways(event, held, mirrored) {
+                        Some(action) => action,
+                        None => {
+                            self.operations
+                                .fileops
+                                .end_for_listing_key(listing, &resolved);
+                            self.unbound_listing_key(event, cx);
+                            return;
+                        }
+                    },
+                }
+            }
             Dispatch::Action(action) => {
                 let user = if listing {
-                    self.user_override(name, event, window.modifiers(), action)
+                    self.user_override(name, event, held, action)
                 } else {
                     None
                 };
                 match user {
-                    None => action,
-                    Some(Some(bound)) => {
-                        let Some(action) = bound.dispatch(self, event, window, cx) else {
+                    None => self.grid_sideways(event, held, mirrored).unwrap_or(action),
+                    Some(Some(bound)) => match bound.dispatch(self, event, window, cx) {
+                        Some(action) => action,
+                        None => {
+                            self.operations
+                                .fileops
+                                .end_for_listing_key(listing, &resolved);
                             return;
-                        };
-                        action
-                    }
+                        }
+                    },
                     Some(None) => {
+                        self.operations
+                            .fileops
+                            .end_for_listing_key(listing, &Dispatch::Unbound);
                         self.unbound_listing_key(event, cx);
                         return;
                     }
                 }
             }
         };
+        self.operations
+            .fileops
+            .end_for_listing_key(listing, &Dispatch::Action(action));
+        if event.is_held && listing && run::held_blocked(action) {
+            cx.stop_propagation();
+            return;
+        }
         // A focused column preview keeps Tab and Shift+Tab on its own surface.
         if column_focused && matches!(action, "focusNext" | "focusPrevious") {
             cx.stop_propagation();
@@ -338,56 +362,5 @@ impl Shell {
         if self.run_key_action(action, seat, pair_armed, arm_live, window, cx) != KeyRun::Kept {
             cx.stop_propagation();
         }
-    }
-
-    /// The key-only handlers that run before the dispatch point; true when one took the action.
-    fn key_only_action(
-        &mut self,
-        action: &'static str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if self.search_action(action, window, cx)
-            || self.as_user_input(cx, |shell, cx| {
-                shell.trash_action(action, window, cx) || shell.trash_escape(action, window, cx)
-            })
-            || self.settings_action(action, window, cx)
-            || self.grid_key(action, cx)
-            || ((action == "escape"
-                || self.view != startup::View::Dual
-                || self.focus.is_focused(window))
-                && self.input_action(action, window, cx))
-            || self.operation_action(action, cx)
-            || self.clipboard_action(action, window, cx)
-        {
-            return true;
-        }
-        if action == "menu" {
-            self.cursor_menu_key(window, cx);
-        } else if action == "autofitColumns" {
-            self.fit_list_columns(window, cx);
-        } else if action == "pathBar" {
-            self.chrome_action(action, window, cx);
-        } else if action == "windowNew" {
-            self.new_window();
-        } else if action == "eject" {
-            self.release_device(false, cx);
-        } else if action == "print" {
-            // keys.toml's ctrl-p row (the menu's Print hint); Print claims a refusal as well as an opened card.
-            self.output_print_key(window, cx);
-        } else if action == flea::ui_logic_custom_actions::agent::ID {
-            self.agent_key(cx);
-        } else if let Some(view) = match action {
-            "viewList" => Some(startup::View::List),
-            "viewColumns" => Some(startup::View::Columns),
-            "viewGrid" => Some(startup::View::Grid),
-            "viewDual" => Some(startup::View::Dual),
-            _ => None,
-        } {
-            self.set_view(view, window, cx);
-        } else {
-            return false;
-        }
-        true
     }
 }

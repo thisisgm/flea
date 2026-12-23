@@ -150,7 +150,8 @@ impl Shell {
             // A focused button takes Return and Space in every preset, as a click.
             Some("activate")
         } else {
-            match self.keyboard.lookup(
+            let held = window.modifiers();
+            let table = match self.keyboard.lookup(
                 preset,
                 if menu_open {
                     KeyContext::Menu
@@ -158,11 +159,27 @@ impl Shell {
                     KeyContext::Listing
                 },
                 event,
-                window.modifiers(),
+                held,
                 window.layout_mirrored(),
             ) {
                 Match::Action(action) => Some(action),
                 _ => None,
+            };
+            if menu_open {
+                table
+            } else {
+                use crate::window::user_keys::Bound;
+                match table {
+                    Some(action) => match self.user_override(preset, event, held, action) {
+                        None => Some(action),
+                        Some(Some(Bound::Builtin(user))) => Some(user),
+                        Some(_) => None,
+                    },
+                    None => match self.user_key(preset, event, held) {
+                        Some(Bound::Builtin(user)) => Some(user),
+                        _ => None,
+                    },
+                }
             }
         };
         // The window's Settings chord is not the Trash view's to operate, so it reaches the window.
