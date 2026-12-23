@@ -91,20 +91,40 @@ fn tailnet_menu_opens_from_the_keyboard_and_escape_closes_it(cx: &mut TestAppCon
 
 #[gpui::test]
 fn tailnet_menu_open_rows_mount_the_address_they_name(cx: &mut TestAppContext) {
-    for (label, action, uri, vouched) in [
-        ("nas", "tailnet.open", "sftp://gm@nas.tail.ts.net/", true),
-        ("nas", "tailnet.sftp", "sftp://gm@nas.tail.ts.net/", true),
-        ("nas", "tailnet.smb", "smb://nas.tail.ts.net/", false),
+    for (label, action, uri, vouched, opening) in [
+        (
+            "nas",
+            "tailnet.open",
+            "sftp://gm@nas.tail.ts.net/",
+            true,
+            vec![None, Some("n1".into())],
+        ),
+        (
+            "nas",
+            "tailnet.sftp",
+            "sftp://gm@nas.tail.ts.net/",
+            true,
+            vec![None, None],
+        ),
+        (
+            "nas",
+            "tailnet.smb",
+            "smb://nas.tail.ts.net/",
+            false,
+            vec![None],
+        ),
         (
             "tower",
             "tailnet.sftp",
             "sftp://gm@tower.tail.ts.net/",
             true,
+            vec![None, None],
         ),
     ] {
         let (mut tailnet, shell, cx) = menu(label, cx);
         choose(&shell, cx, action);
         tailnet.pump(cx);
+        assert_eq!(tailnet.asked_opening, opening, "{label} {action}");
         let started = tailnet.mounting();
         let line = started.last().expect("a mount started");
         assert_eq!(line.last().unwrap(), uri, "{action}");

@@ -191,6 +191,11 @@ fn tailnet_machine_chosen_twice_mounts_once_on_the_newer_answer(cx: &mut TestApp
 #[gpui::test]
 fn tailnet_open_goes_over_smb_when_only_smb_answers(cx: &mut TestAppContext) {
     let (mut tailnet, shell, asked, cx) = waiting(cx);
+    assert_eq!(
+        tailnet.asked_opening,
+        vec![None, Some("n1".into())],
+        "the initial refresh omits opening and the automatic open sends the chosen machine id"
+    );
     let alone = MACHINES.replacen('{', r#"{"smbAlone":"n1","#, 1);
     answer(&mut tailnet, asked, &alone, cx);
     let started = tailnet.mounting();
