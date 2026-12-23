@@ -128,3 +128,23 @@ fn an_installed_snap_is_no_device_and_a_mounted_squashfs_image_still_is() {
     let unmounted: Vec<_> = parse_devices(SNAPS, true).into_iter().map(|e| e.label).collect();
     assert_eq!(unmounted, ["LIVE"], "nor when unmounted volumes are asked for");
 }
+
+#[test]
+fn only_a_squashfs_mounted_nowhere_but_as_a_snap_is_hidden() {
+    let rows = |node: &str| parse_devices(&format!(r#"{{"blockdevices":[{node}]}}"#), true).len();
+    assert_eq!(
+        rows(r#"{"name":"loop3","path":"/dev/loop3","mountpoints":["/snap/x/1","/mnt/x"],"fstype":"squashfs"}"#),
+        1,
+        "also mounted elsewhere"
+    );
+    assert_eq!(
+        rows(r#"{"name":"loop4","path":"/dev/loop4","mountpoints":["/snap/x"],"fstype":"ext4"}"#),
+        1,
+        "not a squashfs"
+    );
+    assert_eq!(
+        rows(r#"{"name":"sdb1","path":"/dev/sdb1","mountpoints":[null],"rm":true,"fstype":"squashfs"}"#),
+        1,
+        "not mounted"
+    );
+}
