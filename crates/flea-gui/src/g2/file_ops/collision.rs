@@ -2,7 +2,7 @@
 use super::geometry::Metrics;
 use super::model::Dialog;
 use super::press::Press;
-use super::view::{button, caption, mark, shell, state, Scene};
+use super::view::{button, caption, mark, shell_described, state, Scene};
 use flea::ui_logic_file_ops::{card::Kind, collide};
 use gpui::{div, prelude::*, px};
 
@@ -45,18 +45,20 @@ pub(super) fn draw(dialog: &Dialog, active: bool, scene: &Scene, window: (f32, f
                 .child(more.clone()),
         );
     }
+    let explain = collide::explain(catalog);
     let body = vec![
         list.into_any_element(),
         scene
             .track(
-                caption(scene, collide::explain(catalog), palette.foreground)
+                caption(scene, explain.clone(), palette.foreground)
                     .relative()
                     .debug_selector(|| "op1-explain".into()),
                 "explain",
-                collide::explain(catalog),
+                explain.clone(),
             )
             .into_any_element(),
     ];
+    let description = crate::accessibility::join_parts([more.as_str(), explain.as_str()]);
     let buttons = collide::shown(*merge)
         .into_iter()
         .map(|b| {
@@ -73,5 +75,13 @@ pub(super) fn draw(dialog: &Dialog, active: bool, scene: &Scene, window: (f32, f
             )
         })
         .collect();
-    shell(scene, Kind::Collide, window, title.clone(), body, buttons)
+    shell_described(
+        scene,
+        Kind::Collide,
+        window,
+        title.clone(),
+        &description,
+        body,
+        buttons,
+    )
 }

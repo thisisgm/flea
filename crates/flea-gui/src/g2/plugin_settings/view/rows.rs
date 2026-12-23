@@ -66,13 +66,17 @@ impl PluginsPane {
                         pane.page.toggle(index, pane.wire.as_ref());
                         cx.notify();
                     }));
-                let line = self
-                    .line(index)
-                    .children(self.plugin_slot(glyph, mark))
-                    .child(self.label(name, t.fg))
-                    .children(failure.as_deref().map(|word| row_value(word, t.error)))
-                    .child(switch)
-                    .children(self.chevron());
+                let line = crate::accessibility::button(
+                    self.line(index),
+                    name.clone(),
+                    Some(cursor),
+                    true,
+                )
+                .children(self.plugin_slot(glyph, mark))
+                .child(self.label(name, t.fg))
+                .children(failure.as_deref().map(|word| row_value(word, t.error)))
+                .child(switch)
+                .children(self.chevron());
                 self.interactive(line, index, cursor, true, cx)
             }
             Row::Check {
@@ -126,7 +130,7 @@ impl PluginsPane {
                             t.controls.disabled_ink
                         },
                     ))
-                    .child(self.step_button(index, false, *available && value > min, cx))
+                    .child(self.step_button(index, label, false, *available && value > min, cx))
                     .child(row_value(
                         &shown,
                         if *available {
@@ -135,7 +139,7 @@ impl PluginsPane {
                             t.controls.disabled_ink
                         },
                     ))
-                    .child(self.step_button(index, true, *available && value < max, cx));
+                    .child(self.step_button(index, label, true, *available && value < max, cx));
                 self.interactive(line, index, cursor, *available, cx)
             }
             Row::Field {
@@ -151,28 +155,32 @@ impl PluginsPane {
                 } else {
                     (value.clone(), t.fg)
                 };
-                let line = self
-                    .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH))
-                    .child(self.label(
-                        label,
+                let line = crate::accessibility::button(
+                    self.line(index),
+                    format!("{label}: {shown}"),
+                    None,
+                    *available,
+                )
+                .children(self.slot(glyph, m::ROW_GLYPH))
+                .child(self.label(
+                    label,
+                    if *available {
+                        t.fg
+                    } else {
+                        t.controls.disabled_ink
+                    },
+                ))
+                .child(self.probe.attach(
+                    row_value(
+                        &shown,
                         if *available {
-                            t.fg
+                            ink
                         } else {
                             t.controls.disabled_ink
                         },
-                    ))
-                    .child(self.probe.attach(
-                        row_value(
-                            &shown,
-                            if *available {
-                                ink
-                            } else {
-                                t.controls.disabled_ink
-                            },
-                        ),
-                        format!("value:{index}"),
-                    ));
+                    ),
+                    format!("value:{index}"),
+                ));
                 self.interactive(line, index, cursor, *available, cx)
             }
             Row::Fact { text, value } => self
@@ -200,36 +208,41 @@ impl PluginsPane {
                 available,
             } => {
                 let ink = if id == UPDATE_ID { t.fg } else { t.muted };
-                let line = self
-                    .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH))
-                    .child(
-                        self.label(
-                            label,
-                            if *available {
-                                t.fg
+                let a11y_label = if value.is_empty() {
+                    label.clone()
+                } else {
+                    format!("{label}: {value}")
+                };
+                let line =
+                    crate::accessibility::button(self.line(index), a11y_label, None, *available)
+                        .children(self.slot(glyph, m::ROW_GLYPH))
+                        .child(
+                            self.label(
+                                label,
+                                if *available {
+                                    t.fg
+                                } else {
+                                    t.controls.disabled_ink
+                                },
+                            )
+                            .when(!value.is_empty(), |label| {
+                                label.flex_none().max_w(gpui::relative(0.6))
+                            }),
+                        )
+                        .when(!value.is_empty(), |line| {
+                            let ink = if *available {
+                                ink
                             } else {
                                 t.controls.disabled_ink
-                            },
-                        )
-                        .when(!value.is_empty(), |label| {
-                            label.flex_none().max_w(gpui::relative(0.6))
-                        }),
-                    )
-                    .when(!value.is_empty(), |line| {
-                        let ink = if *available {
-                            ink
-                        } else {
-                            t.controls.disabled_ink
-                        };
-                        let value = if id == flea::ui_logic_plugin_settings::flux::FOLDER_ID {
-                            self.received_folder_value(value, ink)
-                        } else {
-                            row_value(value, ink).text_right().text_ellipsis_middle()
-                        };
-                        line.child(value.flex_1().min_w_0())
-                    })
-                    .when(*chevron, |line| line.children(self.action_chevron()));
+                            };
+                            let value = if id == flea::ui_logic_plugin_settings::flux::FOLDER_ID {
+                                self.received_folder_value(value, ink)
+                            } else {
+                                row_value(value, ink).text_right().text_ellipsis_middle()
+                            };
+                            line.child(value.flex_1().min_w_0())
+                        })
+                        .when(*chevron, |line| line.children(self.action_chevron()));
                 self.interactive(line, index, cursor, *available, cx)
             }
             Row::Favourite {
@@ -239,20 +252,20 @@ impl PluginsPane {
                 available,
                 ..
             } => {
-                let line = self
-                    .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH))
-                    .child(self.label(
-                        label,
-                        if *available {
-                            t.fg
-                        } else {
-                            t.controls.disabled_ink
-                        },
-                    ))
-                    .when(!error.is_empty(), |line| {
-                        line.child(row_value(error, t.error))
-                    });
+                let line =
+                    crate::accessibility::button(self.line(index), label.clone(), None, *available)
+                        .children(self.slot(glyph, m::ROW_GLYPH))
+                        .child(self.label(
+                            label,
+                            if *available {
+                                t.fg
+                            } else {
+                                t.controls.disabled_ink
+                            },
+                        ))
+                        .when(!error.is_empty(), |line| {
+                            line.child(row_value(error, t.error))
+                        });
                 self.interactive(line, index, cursor, *available, cx)
             }
         }

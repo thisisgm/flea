@@ -251,3 +251,60 @@ fn a_child_whose_lines_close_without_stopped_still_lets_the_window_exit(cx: &mut
         "the answered window waited on a closed channel"
     );
 }
+
+#[gpui::test]
+fn a11y_click_on_unmarked_row_in_multiple_open_includes_or_marks_that_row(cx: &mut TestAppContext) {
+    for single_click in [false, true] {
+        let mut f = fixture(cx, r#"{"multiple":true,"folder":"/d"}"#, None);
+        f.cx.run_until_parked();
+        f.update(|picker, _| {
+            picker.preferences.followed.single_click = single_click;
+        });
+        f.listing.say(Line::Reply(
+            r#"{"t":"listed","n":2,"read":0.000,"sort":0.000,"v":1,"w":true,"path":"/d"}"#.into(),
+        ));
+        f.listing.say(Line::Reply(
+            r#"{"t":"rows","start":0,"rows":[{"n":"a.txt","d":false,"s":10,"m":0,"p":33188,"i":"text-x-generic"},{"n":"b.txt","d":false,"s":20,"m":0,"p":33188,"i":"text-x-generic"}],"listing":1}"#
+                .into(),
+        ));
+        f.cx.run_until_parked();
+        let target = f.update(|picker, cx| {
+            picker.marks = logic::Mark::reviewed(&[], &[("/d/a.txt".into(), 10)]);
+            picker.mark_changed(cx);
+            let held = picker.browse.listing.read(cx).listing().held();
+            let row = held.row(1).expect("row b.txt");
+            crate::accessibility::listing::ListingRow::new(held.listing, 1, 1, row)
+        });
+        f.cx.update(|window, cx| {
+            f.picker.update(cx, |picker, cx| {
+                picker.a11y_click_row(&target, window, cx);
+            });
+        });
+        assert_eq!(
+            f.checks.sent(),
+            [
+                r#"{"op":"mark","path":"/d/b.txt","directory":false,"multiple":true,"c":"picker","id":1}"#
+            ],
+            "a11y click must mark B rather than validating/submitting A alone",
+        );
+        f.checks.say(Line::Reply(
+            r#"{"t":"picker","id":1,"op":"mark","ok":true,"marks":[{"path":"/d/a.txt","bytes":10},{"path":"/d/b.txt","bytes":20}],"removed":0,"skipped":0}"#
+                .into(),
+        ));
+        if single_click {
+            assert!(!f.read(|picker| picker.accept_marks));
+            f.settle(|f| f.read(|picker| picker.marks.len() == 2));
+            assert!(
+                f.written().is_none(),
+                "single-click a11y click must mark B without closing the dialog",
+            );
+        } else {
+            assert!(f.read(|picker| picker.accept_marks));
+            f.settle(|f| f.written().is_some());
+            assert_eq!(
+                f.written().as_deref(),
+                Some(r#"{"response":0,"uris":["file:///d/a.txt","file:///d/b.txt"],"filter":-1}"#),
+            );
+        }
+    }
+}

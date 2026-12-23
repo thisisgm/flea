@@ -2,7 +2,8 @@
 use super::Messages;
 use crate::i18n::I18n;
 use crate::ui_logic_status_feedback::status::{
-    centre_role, centre_text, displayed_starting, secondary_text, Hint, Role, DISMISS_KEY, SEP,
+    centre_role, centre_text, displayed_starting, error_here, prompt_here, secondary_text, Hint,
+    Role, DISMISS_KEY, SEP,
 };
 
 /// The status centre as drawn: primary in its role, the muted lane, the undo target and the error detail.
@@ -10,6 +11,8 @@ use crate::ui_logic_status_feedback::status::{
 pub struct Line {
     pub primary: String,
     pub error: bool,
+    /// Whether `primary` is a settled/actionable announcement (receipt, error, armed prompt, landed search) rather than live progress.
+    pub announce: bool,
     /// The whole muted lane, as one string.
     pub secondary: String,
     /// Its leading key hint, which never elides, and the rest of the lane after it, which may.
@@ -66,9 +69,16 @@ impl Messages {
                 &self.retry_line,
             )
         };
+        let primary = centre_text(&slot);
+        let live_search = !error_here(&slot)
+            && !prompt_here(&slot)
+            && !slot.sticky_here
+            && slot.searching
+            && self.search_running;
         Line {
-            primary: centre_text(&slot).into(),
+            primary: primary.into(),
             error: centre_role(&slot) == Role::Error,
+            announce: !primary.is_empty() && !live_search,
             secondary: lane(&key_hint),
             hint: if key_hint.is_empty() {
                 String::new()

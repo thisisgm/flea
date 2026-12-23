@@ -123,6 +123,7 @@ impl Shell {
             if live {
                 let message = doc.get("error").and_then(Json::as_str).unwrap_or("");
                 let reason = super::replies::identity_refusal(&self.locale.catalog, message)
+                    .or_else(|| errors::plugin_reason(message).map(|k| self.locale.catalog.tr(k)))
                     .unwrap_or_else(|| errors::capitalised(message));
                 self.rename_say(reason, true, cx);
             }

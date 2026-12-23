@@ -84,12 +84,13 @@ impl PluginsPane {
     }
 
     pub(super) fn received_folder_value(&self, path: &str, ink: Hsla) -> Div {
-        let Some(slash) = path.trim_end_matches('/').rfind('/') else {
-            return super::row_value(path, ink)
+        let clean = crate::row::shown_name(path);
+        let Some(slash) = clean.trim_end_matches('/').rfind('/') else {
+            return super::row_value(&clean, ink)
                 .text_right()
                 .text_ellipsis_middle();
         };
-        let (parent, leaf) = path.split_at(slash);
+        let (parent, leaf) = clean.split_at(slash);
         let parent = super::row_value(parent, ink);
         let leaf = super::row_value(leaf, ink)
             .flex_none()
@@ -100,7 +101,9 @@ impl PluginsPane {
             self.probe.attach(parent.relative(), "flux-folder-parent"),
             self.probe.attach(leaf.relative(), "flux-folder-leaf"),
         );
-        div().flex().justify_end().child(parent).child(leaf)
+        div().child(crate::locale_geometry::unmirrored(
+            div().flex().justify_end().child(parent).child(leaf),
+        ))
     }
 
     pub(super) fn checkbox(&self, on: bool, index: usize) -> Stateful<Div> {
@@ -286,7 +289,7 @@ impl PluginsPane {
                     .flex()
                     .items_center()
                     .h(if pin_folder { height } else { self.px(14.) });
-            row = row.child(
+            row = crate::accessibility::button(row, action.to_owned(), None, live).child(
                 slot.child(
                     action_plate
                         .flex()
@@ -342,6 +345,7 @@ impl PluginsPane {
     pub(super) fn step_button(
         &self,
         index: usize,
+        setting: &str,
         up: bool,
         live: bool,
         cx: &mut Context<Self>,
@@ -369,12 +373,18 @@ impl PluginsPane {
                 ..Default::default()
             },
         );
-        crate::accessibility::button(button, if up { "+" } else { "-" }, None, live).on_click(
-            cx.listener(move |pane, _, _, cx| {
+        let key = if up {
+            "plugins.step.increase"
+        } else {
+            "plugins.step.decrease"
+        };
+        let label = self.page.catalog().tr_args(key, &[setting]);
+        crate::accessibility::button(button, label, None, live).on_click(cx.listener(
+            move |pane, _, _, cx| {
                 cx.stop_propagation();
                 pane.page.nudge(index, up, pane.wire.as_ref());
                 pane.after(Effect::None, cx);
-            }),
-        )
+            },
+        ))
     }
 }

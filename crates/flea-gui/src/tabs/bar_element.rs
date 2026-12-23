@@ -65,7 +65,7 @@ impl Element for StripElement {
         (
             palette,
             window.insert_hitbox(pointer, HitboxBehavior::Normal),
-            Painted::new(bounds, window.scale_factor()),
+            Painted::new(bounds, window),
         )
     }
 

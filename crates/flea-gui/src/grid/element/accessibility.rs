@@ -18,6 +18,16 @@ impl GridElement {
         self
     }
 
+    pub(crate) fn with_a11y_click(
+        mut self,
+        click: crate::accessibility::listing::ClickRow,
+        label: String,
+    ) -> Self {
+        self.a11y_click = Some(click);
+        self.accessible_label = Some(label);
+        self
+    }
+
     pub(super) fn accessible_tiles(
         &self,
         bounds: Bounds<Pixels>,

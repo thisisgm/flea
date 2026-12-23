@@ -108,6 +108,18 @@ pub fn shell(
     body: Vec<AnyElement>,
     buttons: Vec<Stateful<Div>>,
 ) -> Div {
+    shell_described(scene, kind, window, title, "", body, buttons)
+}
+
+pub fn shell_described(
+    scene: &Scene,
+    kind: Kind,
+    window: (f32, f32),
+    title: String,
+    description: &str,
+    body: Vec<AnyElement>,
+    buttons: Vec<Stateful<Div>>,
+) -> Div {
     let palette = scene.palette;
     let m = Metrics::new(scene.typeface);
     let header = div()
@@ -162,11 +174,7 @@ pub fn shell(
         .overflow_y_scroll()
         .children(body);
     let body = scene.track(body.relative(), "body", String::new());
-    let card = div()
-        .relative()
-        .id("op1-dialog")
-        .role(gpui::Role::Dialog)
-        .aria_label(title)
+    let card = crate::accessibility::dialog(div().relative().id("op1-dialog"), title, description)
         .debug_selector(|| "op1-card".into())
         .min_w(px(m.width(kind, window.0)))
         .max_w(px(m.widest(kind, window.0)))
@@ -291,10 +299,16 @@ pub(super) fn dialog_snapshot(
                                         .min_w_0()
                                         .truncate()
                                         .text_color(palette.muted)
-                                        .child(r.old.clone()),
+                                        .child(crate::locale_geometry::isolate_auto(
+                                            &crate::row::shown_name(&r.old),
+                                        )),
                                 )
                                 .child(div().flex_none().child(catalog.tr("jobs.fat.arrow")))
-                                .child(div().flex_1().min_w_0().truncate().child(r.new.clone())),
+                                .child(div().flex_1().min_w_0().truncate().child(
+                                    crate::locale_geometry::isolate_auto(&crate::row::shown_name(
+                                        &r.new,
+                                    )),
+                                )),
                         ),
                 )
             });
@@ -313,7 +327,15 @@ pub(super) fn dialog_snapshot(
                     )
                 })
                 .collect();
-            shell(scene, Kind::Collide, window, title.clone(), body, buttons)
+            shell_described(
+                scene,
+                Kind::Collide,
+                window,
+                title.clone(),
+                note,
+                body,
+                buttons,
+            )
         }
         Dialog::Delete { .. } => super::confirmation::draw(dialog, active, emptying, scene, window),
         Dialog::CopyTo {

@@ -4,6 +4,9 @@ use crate::i18n::I18n;
 #[path = "drive_names.rs"]
 mod drive_names;
 pub use drive_names::drive_refusal;
+#[path = "plugin_place.rs"]
+mod plugin_place;
+pub use plugin_place::reason as plugin_reason;
 #[path = "unheld.rs"]
 mod unheld;
 
@@ -138,6 +141,9 @@ pub fn passthrough(message: &str) -> Sentence {
     if let Some(key) = os_reason(message) {
         return Sentence::key(key);
     }
+    if let Some(key) = plugin_place::reason(message) {
+        return Sentence::key(key);
+    }
     if let Some(sentence) = extract_refusal(message) {
         return sentence;
     }
@@ -159,6 +165,8 @@ pub fn passthrough(message: &str) -> Sentence {
 /// A cause set inside another sentence: a fixed one in the catalog's language without its closing stop where that language has other words, anything else as the backend said it.
 pub fn clause(message: &str, catalog: &I18n) -> String {
     let said = if let Some(key) = os_reason(message) {
+        catalog.tr(key)
+    } else if let Some(key) = plugin_place::reason(message) {
         catalog.tr(key)
     } else if let Some(refusal) = drive_refusal(message) {
         refusal.render(catalog)
@@ -274,6 +282,9 @@ fn share_silent(message: &str) -> bool {
 
 /// The sentence for a failed request; `named` is the failing directory's leaf, empty when the breadcrumb already names it.
 pub fn sentence(place: &str, message: &str, named: &str) -> Sentence {
+    if let Some(key) = plugin_place::reason(message) {
+        return Sentence::key(key);
+    }
     let pick = |named_key: &'static str, bare: &'static str| {
         if named.is_empty() {
             Sentence::key(bare)

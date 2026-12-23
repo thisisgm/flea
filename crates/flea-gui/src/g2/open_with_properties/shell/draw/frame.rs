@@ -43,47 +43,50 @@ pub(super) fn present(
     .when(bounded, |d| d.flex_none());
     // The buttons close the frame; a measured card also ends on its own tracking canvas.
     let tail = 1 + usize::from(draw.measure.is_some());
-    let frame = div()
-        .on_children_prepainted({
-            let probe = probe.cloned();
-            move |children, _, _| {
-                if let (Some(probe), Some(bounds)) = (
-                    probe.as_ref(),
-                    children
-                        .get(2..children.len().saturating_sub(tail))
-                        .and_then(|body| body.iter().copied().reduce(|a, b| a.union(&b))),
-                ) {
-                    probe.probe.record("body", bounds);
+    let description = card_description(&card.body);
+    let frame = crate::accessibility::dialog(
+        div()
+            .on_children_prepainted({
+                let probe = probe.cloned();
+                move |children, _, _| {
+                    if let (Some(probe), Some(bounds)) = (
+                        probe.as_ref(),
+                        children
+                            .get(2..children.len().saturating_sub(tail))
+                            .and_then(|body| body.iter().copied().reduce(|a, b| a.union(&b))),
+                    ) {
+                        probe.probe.record("body", bounds);
+                    }
                 }
-            }
-        })
-        .id("op3-frame")
-        .role(gpui::Role::Dialog)
-        .aria_label(card.title.clone())
-        .relative()
-        .when(bounded, |d| d.max_h_full())
-        .debug_selector(|| "op3-card".into())
-        .w(px(scaled(card.width, f32::from(typeface.body), room)))
-        .flex()
-        .flex_col()
-        .gap(draw.px(GAP))
-        .py(pad)
-        .px(pad)
-        .bg(t.surface)
-        .border_1()
-        .border_color(t.muted_frame)
-        .rounded(px(draw.corner))
-        .font_family(draw.typeface.font.family.clone())
-        .text_size(draw.px(BOARD_BODY))
-        .line_height(relative(1.2))
-        .occlude()
-        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-        .on_scroll(|_, _, cx| cx.stop_propagation())
-        .child(head)
-        .child(draw.track(
-            draw.hairline().when(card.bleed, |d| d.mx(-pad)),
-            "titleRule",
-        ));
+            })
+            .id("op3-frame"),
+        card.title.clone(),
+        description,
+    )
+    .relative()
+    .when(bounded, |d| d.max_h_full())
+    .debug_selector(|| "op3-card".into())
+    .w(px(scaled(card.width, f32::from(typeface.body), room)))
+    .flex()
+    .flex_col()
+    .gap(draw.px(GAP))
+    .py(pad)
+    .px(pad)
+    .bg(t.surface)
+    .border_1()
+    .border_color(t.muted_frame)
+    .rounded(px(draw.corner))
+    .font_family(draw.typeface.font.family.clone())
+    .text_size(draw.px(BOARD_BODY))
+    .line_height(relative(1.2))
+    .occlude()
+    .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+    .on_scroll(|_, _, cx| cx.stop_propagation())
+    .child(head)
+    .child(draw.track(
+        draw.hairline().when(card.bleed, |d| d.mx(-pad)),
+        "titleRule",
+    ));
     if let Some(probe) = probe {
         probe.clear();
     }
@@ -160,4 +163,36 @@ pub(super) fn present(
         })
         .child(draw.track(frame, "card"))
         .into_any_element()
+}
+
+fn card_description(blocks: &[Block]) -> String {
+    let mut parts = Vec::new();
+    collect_description(blocks, &mut parts);
+    crate::accessibility::join_parts(parts.iter().map(String::as_str))
+}
+
+fn collect_description(blocks: &[Block], out: &mut Vec<String>) {
+    for block in blocks {
+        match block {
+            Block::Note { text, .. } | Block::Scope(text) | Block::Program { text, .. } => {
+                out.push(text.clone());
+            }
+            Block::Subject { name, kind, .. } => {
+                out.push(name.clone());
+                out.push(kind.clone());
+            }
+            Block::Info { label, value, tail } => {
+                out.push(label.clone());
+                out.push(value.clone());
+                out.push(tail.clone());
+            }
+            Block::Section { head, lines } => {
+                out.push(head.clone());
+                out.extend(lines.iter().cloned());
+            }
+            Block::Names { error, .. } => out.push(error.clone()),
+            Block::Stack(inner) => collect_description(inner, out),
+            _ => {}
+        }
+    }
 }

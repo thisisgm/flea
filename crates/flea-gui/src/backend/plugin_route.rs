@@ -183,14 +183,12 @@ impl Route {
                 *state = next;
                 Ok(true)
             }
-            Err(async_channel::TrySendError::Full(_)) => Err(super::failure(
-                "pane.row_request",
-                "Plugin request queue is full.",
-            )),
-            Err(async_channel::TrySendError::Closed(_)) => Err(super::failure(
-                "pane.row_request",
-                "Plugin place owner has stopped.",
-            )),
+            Err(async_channel::TrySendError::Full(_)) => {
+                Err(super::failure("plugins.place.busy", ""))
+            }
+            Err(async_channel::TrySendError::Closed(_)) => {
+                Err(super::failure("plugins.place.stopped", ""))
+            }
         }
     }
 }

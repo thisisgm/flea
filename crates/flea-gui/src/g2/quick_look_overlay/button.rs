@@ -44,49 +44,54 @@ pub fn open_with(
         )))
         .bg(paint.ground)
         .children(crate::controls::button_frame(&paint, corner));
-    div()
-        .id("pv1-open-with")
-        .debug_selector(|| "pv1-open-with".into())
-        .relative()
-        .mt(ql.scale.px(look::GAP))
-        .w(width)
-        .h(px(crate::controls::button_height(ql.scale.body)))
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(plate)
-        .child(crate::controls::center_control_label(
-            super::card::text(&label, ql.scale.body, paint.label),
-            px(ql.scale.body),
-        ))
-        .when(!is_held, |button| {
-            button
-                .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {
+    crate::accessibility::button(
+        div()
+            .id("pv1-open-with")
+            .debug_selector(|| "pv1-open-with".into()),
+        label.clone(),
+        None,
+        !is_held,
+    )
+    .relative()
+    .mt(ql.scale.px(look::GAP))
+    .w(width)
+    .h(px(crate::controls::button_height(ql.scale.body)))
+    .flex()
+    .items_center()
+    .justify_center()
+    .child(plate)
+    .child(crate::controls::center_control_label(
+        super::card::text(&label, ql.scale.body, paint.label),
+        px(ql.scale.body),
+    ))
+    .when(!is_held, |button| {
+        button
+            .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {
+                if !ql.is_open() {
+                    return;
+                }
+                let now = hovered.then_some(Hit::OpenWith);
+                if ql.hovered != now {
+                    ql.hovered = now;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|ql, _, _, cx| {
                     if !ql.is_open() {
                         return;
                     }
-                    let now = hovered.then_some(Hit::OpenWith);
-                    if ql.hovered != now {
-                        ql.hovered = now;
-                        cx.notify();
-                    }
-                }))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|ql, _, _, cx| {
-                        if !ql.is_open() {
-                            return;
-                        }
-                        ql.pressed = Some(Hit::OpenWith);
-                        cx.notify();
-                    }),
-                )
-                .on_click(cx.listener(|ql, _: &ClickEvent, _, cx| {
-                    ql.pressed = None;
-                    if ql.held.is_none() {
-                        ql.activate(Hit::OpenWith, cx);
-                    }
-                }))
-        })
-        .into_any_element()
+                    ql.pressed = Some(Hit::OpenWith);
+                    cx.notify();
+                }),
+            )
+            .on_click(cx.listener(|ql, _: &ClickEvent, _, cx| {
+                ql.pressed = None;
+                if ql.held.is_none() {
+                    ql.activate(Hit::OpenWith, cx);
+                }
+            }))
+    })
+    .into_any_element()
 }

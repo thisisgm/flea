@@ -169,12 +169,7 @@ impl Rows<'_> {
                             ),
                             self.s().of(MARK_SLOT),
                             ink.muted_frame,
-                        ))
-                        .when(steps, |chevron| {
-                            let label =
-                                format!("{} ({})", self.text(row), row.value.resolve(catalog));
-                            self.control_target(chevron, line, Press::Step, label, None, cx)
-                        }),
+                        )),
                 )
             })
             .when(row.kind == Kind::Lock, |line| {
@@ -214,10 +209,7 @@ impl Rows<'_> {
                 .relative()
                 .text_size(self.view.typeface.caption);
             let label = if glyphs {
-                let glyph = row
-                    .values
-                    .get(stop)
-                    .map_or("file", |value| view_mark(value));
+                let glyph = row.values.get(stop).map_or("file", |v| view_mark(v));
                 // At 16px the thin list strokes straddle pixel boundaries on the raised plate.
                 let glyph = if current && glyph == "list" {
                     "list-bold"
@@ -237,7 +229,8 @@ impl Rows<'_> {
                 row.available && !row.inert,
                 crate::list::hover_wash::HoverWash::on(cx),
             );
-            self.control_target(cell, line, Press::Pick(stop), name, Some(current), cx)
+            let accessible = format!("{}: {name}", self.text(row));
+            self.control_target(cell, line, Press::Pick(stop), accessible, Some(current), cx)
         });
         track.well().children(cells)
     }

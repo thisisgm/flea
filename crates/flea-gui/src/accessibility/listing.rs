@@ -10,8 +10,10 @@ use gpui::{
     App, Context, Role, Window,
 };
 
+pub(crate) type ClickRow = std::rc::Rc<dyn Fn(&ListingRow, &mut Window, &mut App)>;
+
 pub struct ListingRow {
-    listing: usize,
+    pub(crate) listing: usize,
     pub index: usize,
     pub position: usize,
     pub name: String,

@@ -5,13 +5,16 @@ use flea::i18n::I18n;
 use flea::ui_logic_status_feedback::messages::{Line, Messages};
 use flea::ui_logic_status_feedback::status::{Arm, SEP};
 use gpui::{
-    div, prelude::*, px, App, Context, EventEmitter, IntoElement, Render, RenderOnce, SharedString,
-    Task, Window,
+    div, prelude::*, px, App, Context, EventEmitter, IntoElement, Render, SharedString, Task,
+    Window,
 };
 use std::{rc::Rc, sync::Arc, time::Instant};
 
 #[path = "line_busy.rs"]
 mod busy;
+#[path = "line_detail.rs"]
+mod detail;
+pub use detail::{Detail, DETAIL_LINE, DETAIL_PAD_X, DETAIL_PAD_Y};
 
 /// The bar ended an arm on its own clock or by a move, so its owner must zero that stamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +28,7 @@ pub type Undo = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct Drawn {
     pub primary: SharedString,
     pub error: bool,
+    pub announce: bool,
     pub hint: SharedString,
     pub extra: SharedString,
     pub undo: SharedString,
@@ -47,6 +51,7 @@ impl From<Line> for Drawn {
         Self {
             primary: primary.into(),
             error: line.error,
+            announce: line.announce,
             hint: one_line(&line.hint).into(),
             extra: one_line(&line.extra).into(),
             undo: one_line(&line.undo).into(),
@@ -200,6 +205,7 @@ impl MessageLine {
             drawn = Drawn {
                 primary: self.state_message.clone().into(),
                 error: true,
+                announce: !self.state_message.is_empty(),
                 ..Default::default()
             };
         }
@@ -283,7 +289,18 @@ impl Render for MessageLine {
             .ceil()
         };
         let undo = self.undo.clone();
+        let spoken = if drawn.announce {
+            crate::accessibility::join_parts([
+                drawn.primary.as_ref(),
+                drawn.hint.as_ref(),
+                drawn.undo.as_ref(),
+                drawn.detail.as_ref(),
+            ])
+        } else {
+            String::new()
+        };
         div()
+            .relative()
             .size_full()
             .flex()
             .flex_row()
@@ -291,6 +308,11 @@ impl Render for MessageLine {
             .justify_end()
             .min_w_0()
             .overflow_hidden()
+            .child(crate::accessibility::announcement(
+                "fb1-live",
+                spoken,
+                drawn.error,
+            ))
             .when(drawn.busy, |row| {
                 row.child(busy::element(self.spinner.clone()))
             })
@@ -334,63 +356,22 @@ impl Render for MessageLine {
             .when(!drawn.undo.is_empty(), |row| {
                 row.child(text("undo-dot", SEP.into(), ink.muted).flex_none())
                     .child(
-                        text("undo", drawn.undo.clone(), ink.muted)
-                            .id("fb1-undo")
-                            .debug_selector(|| "fb1-undo".into())
-                            .flex_none()
-                            .map(|button| crate::controls::toolbar(button, palette.controls))
-                            .on_click(move |_, window, cx| {
-                                if let Some(undo) = &undo {
-                                    undo(window, cx);
-                                }
-                            }),
+                        crate::accessibility::button(
+                            text("undo", drawn.undo.clone(), ink.muted)
+                                .id("fb1-undo")
+                                .debug_selector(|| "fb1-undo".into()),
+                            drawn.undo.clone(),
+                            None,
+                            true,
+                        )
+                        .flex_none()
+                        .map(|button| crate::controls::toolbar(button, palette.controls))
+                        .on_click(move |_, window, cx| {
+                            if let Some(undo) = &undo {
+                                undo(window, cx);
+                            }
+                        }),
                     )
             })
-    }
-}
-
-/// StatusBar.qml's detailView: the whole width under the strip, the row padding round wrapped caption text, at most a third of the window, scrolling past that.
-#[derive(IntoElement)]
-pub struct Detail {
-    text: SharedString,
-    typeface: Typeface,
-}
-
-/// Row padding, Theme.spacing.rowPaddingX and rowPaddingY at body 14.
-pub const DETAIL_PAD_X: f32 = 14.;
-pub const DETAIL_PAD_Y: f32 = 7.;
-/// A caption line, as the hero's caption draws it.
-pub const DETAIL_LINE: f32 = 16.;
-
-impl RenderOnce for Detail {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let palette = Palette::inherited(&window.text_style(), theme);
-        let ink = Ink::interim(&palette);
-        let cap = window.viewport_size().height / 3.;
-        #[cfg(test)]
-        let observed_text = self.text.clone();
-        let text = div()
-            .debug_selector(|| "fb1-detail-text".into())
-            .mx(px(DETAIL_PAD_X))
-            .my(px(DETAIL_PAD_Y))
-            .font_family(self.typeface.font.family.clone())
-            .text_size(self.typeface.caption)
-            .line_height(px(DETAIL_LINE))
-            .text_color(ink.error)
-            .child(self.text);
-        #[cfg(test)]
-        let text = super::detail_tests::typography::watch(text, observed_text, cx);
-        div()
-            .id("fb1-detail")
-            .debug_selector(|| "fb1-detail".into())
-            .w_full()
-            .max_h(cap)
-            .overflow_y_scroll()
-            .bg(palette.background)
-            .child(text)
     }
 }

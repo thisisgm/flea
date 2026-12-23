@@ -98,6 +98,10 @@ impl Operations {
                 *busy = false;
                 *error = if reply.error.is_empty() {
                     catalog.tr("jobs.delete.failed")
+                } else if let Some(key) =
+                    flea::ui_logic_status_feedback::errors::plugin_reason(&reply.error)
+                {
+                    catalog.tr(key)
                 } else {
                     reply.error.clone()
                 };

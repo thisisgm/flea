@@ -2,7 +2,6 @@
 use super::board::Glyph;
 use super::controls::track;
 use super::glyph::GlyphBox;
-use super::list::TrashList;
 use super::pane::TrashPane;
 use crate::window::glass::producers::{backdrop, text_ink, Producer};
 use flea::ui_logic_trash_browser::words;
@@ -27,6 +26,7 @@ impl TrashPane {
         glyph: Glyph,
         enabled: bool,
         id: &'static str,
+        label: String,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -47,17 +47,20 @@ impl TrashPane {
         };
         #[cfg(test)]
         super::paint_tests::record_ink(id, mark.ink);
-        let button = div()
-            .id(id)
-            .debug_selector(|| id.into())
-            .w(px(board.cbtn_w))
-            .h(px(board.strip_h))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(mark)
-            .child(track(&self.controls, id));
+        let button = crate::accessibility::button(
+            div().id(id).debug_selector(|| id.into()),
+            label,
+            None,
+            enabled,
+        )
+        .w(px(board.cbtn_w))
+        .h(px(board.strip_h))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(mark)
+        .child(track(&self.controls, id));
         if enabled {
             crate::controls::toolbar(button, ink.controls)
                 .on_click(cx.listener(|pane, _, _, cx| pane.back_pressed(cx)))
@@ -127,8 +130,22 @@ impl TrashPane {
                     .border_color(ink.hair())
                     .text_size(board.caption)
                     .text_color(foreground)
-                    .child(self.chrome_button(Glyph::Back, true, "trash-back", window, cx))
-                    .child(self.chrome_button(Glyph::Up, false, "trash-up", window, cx))
+                    .child(self.chrome_button(
+                        Glyph::Back,
+                        true,
+                        "trash-back",
+                        catalog.tr("keys.action.historyBack"),
+                        window,
+                        cx,
+                    ))
+                    .child(self.chrome_button(
+                        Glyph::Up,
+                        false,
+                        "trash-up",
+                        catalog.tr("keys.action.parent"),
+                        window,
+                        cx,
+                    ))
                     .child(
                         div()
                             .flex_none()
@@ -297,7 +314,11 @@ impl Render for TrashPane {
             .flex_1()
             .min_h(px(0.))
             .when(!self.presentation_loading, |list| {
-                list.child(TrashList(self.paint.clone()))
+                list.child(super::list_accessibility::AccessibleList::new(
+                    self.paint.clone(),
+                    cx.entity().downgrade(),
+                    self.catalog.tr("trash.title"),
+                ))
             })
             .when(self.presentation_loading, |list| {
                 list.child(backdrop(Producer::Listing, ink.background))

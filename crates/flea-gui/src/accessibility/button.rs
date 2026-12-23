@@ -1,6 +1,6 @@
 //! A disabled button or checkbox exposes one inert node covering its hit box.
 use gpui::{
-    accesskit::{Node, Toggled},
+    accesskit::{Live, Node, Toggled},
     prelude::*,
     relative, size, App, Bounds, Div, Element, ElementId, GlobalElementId, InspectorElementId,
     LayoutId, Pixels, Position, Role, SharedString, Stateful, Style, Window,
@@ -12,16 +12,33 @@ pub(crate) fn button(
     selected: Option<bool>,
     enabled: bool,
 ) -> Stateful<Div> {
+    button_described(control, label, "", selected, enabled)
+}
+
+pub(crate) fn button_described(
+    control: Stateful<Div>,
+    label: impl Into<SharedString>,
+    description: impl Into<SharedString>,
+    selected: Option<bool>,
+    enabled: bool,
+) -> Stateful<Div> {
     let label = label.into();
+    let description = description.into();
+    let described = (!description.trim().is_empty()).then_some(description);
     if !enabled {
-        return control.child(Disabled {
+        return control.child(Inert {
+            id: "disabled-control",
             label,
+            description: described,
             state: State::Button(selected),
         });
     }
     control
         .role(Role::Button)
         .aria_label(label)
+        .when_some(described, |button, description| {
+            button.aria_description(description)
+        })
         .when_some(selected, |button, selected| button.aria_selected(selected))
 }
 
@@ -37,45 +54,81 @@ pub(crate) fn checkbox(
             .aria_label(label)
             .aria_toggled(value)
     } else {
-        control.child(Disabled {
+        control.child(Inert {
+            id: "disabled-control",
             label: label.into(),
+            description: None,
             state: State::Check(value),
         })
+    }
+}
+
+pub(super) fn live_node(id: &'static str, label: SharedString, assertive: bool) -> Inert {
+    Inert {
+        id,
+        label,
+        description: None,
+        state: State::Live(assertive),
     }
 }
 
 enum State {
     Button(Option<bool>),
     Check(Toggled),
+    Live(bool),
 }
 
-struct Disabled {
+pub(crate) struct Inert {
+    id: &'static str,
     label: SharedString,
+    description: Option<SharedString>,
     state: State,
 }
 
-impl Element for Disabled {
+impl Element for Inert {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
-        Some("disabled-control".into())
+        if matches!(self.state, State::Live(_)) && self.label.trim().is_empty() {
+            return None;
+        }
+        Some(self.id.into())
     }
 
     fn a11y_role(&self) -> Option<Role> {
         Some(match self.state {
             State::Button(_) => Role::Button,
             State::Check(_) => Role::CheckBox,
+            State::Live(_) if self.label.trim().is_empty() => return None,
+            State::Live(true) => Role::Alert,
+            State::Live(false) => Role::Status,
         })
     }
 
     fn write_a11y_info(&self, node: &mut Node) {
         node.set_label(self.label.as_str());
-        node.set_disabled();
+        if let Some(description) = &self.description {
+            node.set_description(description.as_str());
+        }
         match self.state {
-            State::Button(Some(selected)) => node.set_selected(selected),
-            State::Button(None) => (),
-            State::Check(value) => node.set_toggled(value),
+            State::Button(Some(selected)) => {
+                node.set_disabled();
+                node.set_selected(selected);
+            }
+            State::Button(None) => node.set_disabled(),
+            State::Check(value) => {
+                node.set_disabled();
+                node.set_toggled(value);
+            }
+            State::Live(assertive) => {
+                node.set_live(if assertive {
+                    Live::Assertive
+                } else {
+                    Live::Polite
+                });
+                node.set_live_atomic();
+            }
         }
     }
 
@@ -129,14 +182,17 @@ mod tests {
 
     #[test]
     fn disabled_button_reports_state_without_advertising_activation() {
-        let disabled = Disabled {
+        let disabled = Inert {
+            id: "disabled-control",
             label: "List".into(),
+            description: Some("View mode".into()),
             state: State::Button(Some(true)),
         };
         let mut node = Node::new(disabled.a11y_role().unwrap());
         disabled.write_a11y_info(&mut node);
         assert_eq!(node.role(), Role::Button);
         assert_eq!(node.label(), Some("List"));
+        assert_eq!(node.description(), Some("View mode"));
         assert_eq!(node.is_selected(), Some(true));
         assert!(node.is_disabled());
         assert!(!node.supports_action(Action::Click));
@@ -145,8 +201,10 @@ mod tests {
 
     #[test]
     fn disabled_checkbox_keeps_its_value_without_an_activation_action() {
-        let disabled = Disabled {
+        let disabled = Inert {
+            id: "disabled-control",
             label: "Updates".into(),
+            description: None,
             state: State::Check(Toggled::True),
         };
         let mut node = Node::new(disabled.a11y_role().unwrap());

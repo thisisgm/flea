@@ -181,7 +181,8 @@ impl Operations {
         let error = if reply.error.is_empty() {
             catalog.tr("jobs.delete.failed")
         } else {
-            reply.error.clone()
+            flea::ui_logic_status_feedback::errors::plugin_reason(&reply.error)
+                .map_or_else(|| reply.error.clone(), |key| catalog.tr(key))
         };
         if let Some(Dialog::NewFile {
             busy, error: shown, ..

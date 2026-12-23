@@ -53,6 +53,7 @@ pub(super) struct Snapshot {
     pub catalog: std::sync::Arc<flea::i18n::I18n>,
     pub probe: Option<crate::visual::Probe>,
     pub search: String,
+    pub search_running: bool,
     pub line: PaneLine,
 }
 
@@ -77,7 +78,7 @@ pub(super) fn sync(
         || drawn.filesystem != next.filesystem
         || drawn.width != next.width
         || drawn.revision != next.revision;
-    let search = drawn.search != next.search;
+    let search = drawn.search != next.search || drawn.search_running != next.search_running;
     let line = drawn.pane_line.as_ref() != Some(&next.line);
     if !(changed || search || line || drawn.probe != next.probe) {
         return false;
@@ -98,7 +99,9 @@ pub(super) fn sync(
                 line.set_pane_state(&next.line.state_message, waiting, next.line.scan_errors, cx);
                 line.set_retry_line(&next.line.retry, cx);
                 if search {
-                    line.update(cx, |m, now| m.set_search(&next.search, now));
+                    line.update(cx, |m, now| {
+                        m.set_search_status(&next.search, next.search_running, now)
+                    });
                 }
             });
         }
@@ -112,6 +115,7 @@ pub(super) fn sync(
         footer.probe = next.probe;
         footer.zone_width = ((next.width - 28.).max(0.) / 3.).round();
         footer.search = next.search;
+        footer.search_running = next.search_running;
         footer.pane_line = Some(next.line);
         footer.revision = next.revision;
     });
