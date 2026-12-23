@@ -37,6 +37,7 @@ use std::borrow::Cow;
 use cells::units;
 pub use cells::{cell_count, cells_of};
 pub(crate) use cells::{is_tall, unit_cells, wrap_cells};
+pub(crate) use elide::elide_around_at;
 pub use elide::{elide_around, letters_drawn};
 pub use fit::{fit_budget, fitted};
 pub(crate) use fit::{fitted_shaped, FIT_SLACK};
@@ -124,15 +125,50 @@ pub fn shown_name(name: &str) -> Cow<'_, str> {
 
 /// Format.middleElide(): the head takes the odd cell, so a 49-cell budget keeps 24 and 24.
 pub fn middle_elide(text: &str, max_cells: usize) -> Cow<'_, str> {
+    middle_elide_at(text, max_cells, None).0
+}
+
+/// `middle_elide`, carrying a byte offset `mark` (a link's arrow) into the drawn string when bytes at or after `mark` survive.
+pub(crate) fn middle_elide_at(
+    text: &str,
+    max_cells: usize,
+    mark: Option<usize>,
+) -> (Cow<'_, str>, Option<usize>) {
     // A char never paints more cells than its UTF-8 bytes, so a short name fits without a scan.
     if text.len() <= max_cells || units(text).map(|unit| unit.1).sum::<usize>() <= max_cells {
-        return text.into();
+        let at = mark.filter(|&at| at > 0 && at < text.len());
+        return (text.into(), at);
     }
     let keep = max_cells.saturating_sub(1);
-    middle_elide_with(text, keep.div_ceil(2), keep / 2)
+    let (drawn, head_end, tail_start) = middle_elide_parts(text, keep.div_ceil(2), keep / 2);
+    let at = mark.and_then(|mark| {
+        if mark == 0 {
+            return None;
+        }
+        let at = if mark <= head_end {
+            mark
+        } else if mark <= tail_start {
+            if tail_start >= text.len() {
+                return None;
+            }
+            head_end + '\u{2026}'.len_utf8()
+        } else {
+            head_end + '\u{2026}'.len_utf8() + (mark - tail_start)
+        };
+        (at > 0 && at < drawn.len()).then_some(at)
+    });
+    (drawn, at)
 }
 
 fn middle_elide_with(text: &str, head_budget: usize, tail_budget: usize) -> Cow<'_, str> {
+    middle_elide_parts(text, head_budget, tail_budget).0
+}
+
+fn middle_elide_parts(
+    text: &str,
+    head_budget: usize,
+    tail_budget: usize,
+) -> (Cow<'_, str>, usize, usize) {
     let units: Vec<(usize, usize)> = units(text).collect();
     let (mut used, mut head) = (0, 0);
     while head < units.len() && used + units[head].1 <= head_budget {
@@ -146,7 +182,11 @@ fn middle_elide_with(text: &str, head_budget: usize, tail_budget: usize) -> Cow<
     }
     let head_end = units.get(head).map_or(text.len(), |unit| unit.0);
     let tail_start = units.get(tail).map_or(text.len(), |unit| unit.0);
-    format!("{}\u{2026}{}", &text[..head_end], &text[tail_start..]).into()
+    (
+        format!("{}\u{2026}{}", &text[..head_end], &text[tail_start..]).into(),
+        head_end,
+        tail_start,
+    )
 }
 
 /// MatchText's ElideRight for a name holding a match run: the head keeps every cell it can and the tail becomes one ellipsis.

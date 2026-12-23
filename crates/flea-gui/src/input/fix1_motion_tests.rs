@@ -140,6 +140,46 @@ fn fix1_scrollbar_hides_on_the_first_frame_after_the_hold(cx: &mut TestAppContex
     });
 }
 
+// A long listing keeps a thin thumb at rest, as Grid does, so its depth and place stay visible.
+#[gpui::test]
+fn a_resting_list_keeps_a_thin_thumb_that_use_widens(cx: &mut TestAppContext) {
+    let (shell, cx) = mounted(cx);
+    let thumb = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let shell = shell.read(cx);
+            let input = &shell.panes[0].as_ref().unwrap().input;
+            let drawn = input.drawn.unwrap();
+            assert!(drawn.visible, "the fixture overflows");
+            let scale = window.scale_factor();
+            let near = |a: f32, b: gpui::Pixels| (a / scale - f32::from(b)).abs() < 0.6;
+            let ink = window.painted_quads().iter().find_map(|quad| {
+                let same = near(quad.bounds.origin.x.0, drawn.knob.left())
+                    && near(quad.bounds.size.width.0, drawn.knob.size.width)
+                    && near(quad.bounds.size.height.0, drawn.knob.size.height);
+                quad.background.as_solid().filter(|_| same)
+            });
+            let theme = cx.try_global::<crate::palette::Theme>().copied();
+            let rest = theme.unwrap_or_default().metadata;
+            (drawn.knob.size.width, ink.map(|ink| ink == rest))
+        })
+    };
+    assert_eq!(thumb(cx), (px(2.), Some(true)), "at rest");
+    let at = shell.read_with(cx, |shell, _| {
+        let frame = shell.panes[0].as_ref().unwrap().input.frame.unwrap();
+        frame.bounds.center()
+    });
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Lines(gpui::point(0., -1.)),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(thumb(cx), (px(6.), Some(false)), "in use");
+}
+
 // r1-8: the list frame starts where the composition puts the pane's rows.
 #[gpui::test]
 fn fix1_list_frame_follows_the_composition_rows(cx: &mut TestAppContext) {

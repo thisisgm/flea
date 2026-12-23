@@ -65,13 +65,15 @@ pub fn drawn_letters(
     (label, run, letters)
 }
 
-type Elision<'a> = (Cow<'a, str>, Option<Span>);
+type Elision<'a> = (Cow<'a, str>, (Option<Span>, Option<usize>));
 type FittedLetters<S> = (String, Option<Span>, Vec<Span>, S, Projection);
 
 struct Projection {
     rtl: bool,
     label: Option<String>,
     indices: filename::Indices,
+    /// The byte in the shaped label where a link's target starts.
+    target: Option<usize>,
 }
 
 fn fit_letters<S>(
@@ -84,7 +86,7 @@ fn fit_letters<S>(
         usize,
         filename::Label<'a>,
         &dyn Fn(usize) -> Elision<'a>,
-    ) -> (Cow<'a, str>, Option<Span>, S),
+    ) -> (Cow<'a, str>, (Option<Span>, Option<usize>), S),
 ) -> FittedLetters<S> {
     let display = super::outline::display(facts);
     let budget = if extra.clipped {
@@ -101,13 +103,17 @@ fn fit_letters<S>(
         .map(|(first, last)| (first.0, last.1));
     let (name, arrow) = row::decorate(shown, display.link.as_deref());
     let projection = filename::Label::new(&name, arrow);
-    let elide = |cells| projection.elide(cells, run);
-    let (drawn, run, shaped) = fit(&name, budget, projection, &elide);
+    let elide = |cells| {
+        let (drawn, run, target) = projection.elide_with_target(cells, run);
+        (drawn, (run, target))
+    };
+    let (drawn, (run, target), shaped) = fit(&name, budget, projection, &elide);
     let letters = run.map_or_else(Vec::new, |run| row::letters_drawn(&name, &letters, run));
     let mut projection_info = Projection {
         rtl: projection.rtl,
         label: None,
         indices: filename::Indices::default(),
+        target: target.map(|at| projection.display(&drawn).1.span((at, at)).0),
     };
     if run.is_some() {
         let (label, indices) = projection.display(&drawn);
@@ -261,6 +267,7 @@ fn prepare_with(
         rtl,
         label: shaped_label,
         indices,
+        target,
     } = projection;
     let letters: Vec<_> = letters
         .into_iter()
@@ -275,6 +282,7 @@ fn prepare_with(
         date_text,
         created_text,
         location,
+        link: target.map(|at| super::link_line::split(&name, at)),
         name: GlyphRun::new(name),
         size,
         date,

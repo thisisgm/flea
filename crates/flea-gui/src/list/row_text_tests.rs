@@ -102,6 +102,7 @@ fn reference(
             shape(&filename::display_path(&location), shaping.caption)
         },
         name: shape(&drawn, shaping.body),
+        link: None,
         size: cell(Column::Size, &|| {
             format::size_text(facts, extra.walked, words)
         }),

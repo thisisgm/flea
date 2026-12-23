@@ -107,12 +107,14 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
                 };
                 if cursor && !selected {
                     for active in [false, true] {
-                        let wash = plate(&drawn, &ink, active).unwrap();
-                        assert!(wash.a <= crate::controls::ROW_HOVER);
+                        assert_eq!(
+                            plate(&drawn, &ink, active),
+                            Some(crate::controls::cursor_wash(ink.foreground, active))
+                        );
                     }
                 }
                 let lit = if selected { ink.selection.ink } else { primary };
-                assert_eq!(ink.name(Some(&plain), &drawn, window, cx), lit);
+                assert_eq!(ink.name(Some(&plain), &drawn, false, window, cx), lit);
                 let expected = if cursor || selected || hovered && hover_wash {
                     lit
                 } else {
@@ -120,7 +122,7 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
                 };
                 for row in [&dot, &rule] {
                     assert_eq!(
-                        ink.name(Some(row), &drawn, window, cx),
+                        ink.name(Some(row), &drawn, false, window, cx),
                         expected,
                         "{}",
                         row.name

@@ -22,6 +22,8 @@ pub(crate) struct Selection {
     pub matched: Hsla,
     pub icon: Hsla,
     pub cut_icon: Hsla,
+    /// A selected link's target: quieter than its name, still readable text.
+    pub quiet: Hsla,
     pub(crate) custom: bool,
 }
 
@@ -33,6 +35,7 @@ impl Selection {
             matched: accent.opacity(list::MATCH_WASH),
             icon: foreground,
             cut_icon: foreground.opacity(list::CUT_DIM),
+            quiet: foreground,
             custom: false,
         }
     }
@@ -132,6 +135,7 @@ impl Selection {
         if ink != original || self.ink.a != 1. {
             self.ink = role(ink);
         }
+        self.quiet = quiet_ink(self.ink, grounds);
         // A selected glyph reads like its name, never as grey on a grey plate.
         if !reads(self.icon, grounds) {
             self.icon = self.ink;
@@ -208,6 +212,21 @@ fn cut_ink(ink: Hsla, grounds: Grounds) -> Hsla {
     (0..=CUT_OPACITY_STEPS)
         .map(|step| ink.opacity((list::CUT_DIM + CUT_OPACITY_STEP * f32::from(step)).min(1.)))
         .find(|&candidate| clears(candidate, grounds))
+        .unwrap_or(ink)
+}
+
+fn quiet_ink(ink: Hsla, grounds: Grounds) -> Hsla {
+    const FAINTEST: f32 = 0.7;
+    const STEP: f32 = 0.05;
+    const STEPS: u8 = 5;
+    let reads = |candidate: Hsla| {
+        grounds
+            .into_iter()
+            .all(|ground| ratio(color(candidate).over(ground).quantized(), ground) >= TARGET)
+    };
+    (0..=STEPS)
+        .map(|step| ink.opacity(FAINTEST + STEP * f32::from(step)))
+        .find(|&candidate| reads(candidate))
         .unwrap_or(ink)
 }
 

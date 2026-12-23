@@ -9,16 +9,17 @@ fn positions(width: f32, share: f32, handle: f32) -> (f32, f32) {
     )
 }
 
+/// `inked_on` is the opaque color the track contrasts with; it is the ground itself unless that is translucent.
 pub(crate) fn paint_slider(
     span: Bounds<Pixels>,
     share: f32,
     thickness: f32,
     handle: f32,
-    ground: Hsla,
+    (ground, inked_on): (Hsla, Hsla),
     accent: Hsla,
     window: &mut Window,
 ) {
-    let (rest, ink) = crate::palette::controls::track(ground, accent);
+    let (rest, ink) = crate::palette::controls::track(inked_on, accent);
     paint_slider_parts(
         span,
         share,
@@ -41,13 +42,21 @@ pub(crate) fn paint_slider_parts(
 ) {
     let (played, offset) = positions(span.size.width.into(), share, handle);
     let top = window.pixel_snap(span.origin.y + (span.size.height - px(thickness)) / 2.);
-    let mut track = Bounds::new(
-        point(span.left(), top),
-        size(span.size.width, px(thickness)),
-    );
-    window.paint_quad(fill(track, rest));
-    track.size.width = px(played);
-    window.paint_quad(fill(track, ink));
+    let part = |from: f32, to: f32| {
+        Bounds::new(
+            point(span.left() + px(from), top),
+            size(px((to - from).max(0.)), px(thickness)),
+        )
+    };
+    let end = f32::from(span.size.width);
+    if ground.a < 1. {
+        // A translucent ground cannot hide the track again, so the gap around the handle is left undrawn.
+        window.paint_quad(fill(part(offset + handle + 1., end), rest));
+        window.paint_quad(fill(part(0., offset - 1.), ink));
+    } else {
+        window.paint_quad(fill(part(0., end), rest));
+        window.paint_quad(fill(part(0., played), ink));
+    }
     let mark = Bounds::new(
         point(
             span.left() + px(offset),
@@ -55,7 +64,9 @@ pub(crate) fn paint_slider_parts(
         ),
         size(px(handle), px(handle)),
     );
-    window.paint_quad(fill(mark.dilate(px(1.)), ground));
+    if ground.a == 1. {
+        window.paint_quad(fill(mark.dilate(px(1.)), ground));
+    }
     window.paint_quad(fill(mark, thumb));
 }
 

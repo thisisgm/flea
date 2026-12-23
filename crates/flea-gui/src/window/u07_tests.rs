@@ -103,24 +103,20 @@ fn u07_live_buttons_report_drawn_state_and_pointer_changes_the_view(cx: &mut Tes
         0,
         "a disabled Back never submits navigation"
     );
-    let before = read(&shell, cx, "chromeButtonState", &["search"]);
-    assert!(flea::jsondoc::parse(&before)
-        .unwrap()
-        .get("visible")
-        .unwrap()
-        .as_bool()
-        .unwrap());
+    let visible = |cx: &mut VisualTestContext, name: &str| {
+        let state = flea::jsondoc::parse(&read(&shell, cx, "chromeButtonState", &[name])).unwrap();
+        state.get("visible").and_then(flea::jsondoc::Json::as_bool)
+    };
+    assert_eq!(visible(cx, "search"), Some(true));
+    assert_eq!(visible(cx, "filter"), Some(false));
     let centre = read(&shell, cx, "chromeButtonCentre", &["grid"]);
     press(cx, &centre, 1);
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.view),
         super::startup::View::Grid
     );
-    let after = flea::jsondoc::parse(&read(&shell, cx, "chromeButtonState", &["search"])).unwrap();
-    assert_eq!(
-        after.get("visible").and_then(flea::jsondoc::Json::as_bool),
-        Some(false)
-    );
+    assert_eq!(visible(cx, "search"), Some(true));
+    assert_eq!(visible(cx, "filter"), Some(true));
     shell.update(cx, |shell, cx| {
         let (backend, _requests) = Backend::test_channel();
         let mut right =

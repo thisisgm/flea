@@ -45,7 +45,7 @@ pub(super) fn facts(
         ink,
     };
     if let Some(facts) = facts {
-        let label_width = preview.label_column(frame.kind, &facts, width, window);
+        let (label_width, column_gap) = preview.label_column(frame.kind, &facts, width, window);
         let mut table = div()
             .debug_selector(|| "column-preview-facts".into())
             .flex()
@@ -57,12 +57,14 @@ pub(super) fn facts(
                 div()
                     .debug_selector(move || format!("column-preview-fact-{index}"))
                     .flex()
+                    .gap(px(column_gap))
                     .w_full()
                     .h(px(row))
                     .pt(px(1.))
                     .line_height(px(line_height))
                     .child(
                         div()
+                            .debug_selector(move || format!("column-preview-label-{index}"))
                             .w(px(label_width))
                             .flex_none()
                             .overflow_hidden()
