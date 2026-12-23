@@ -5,7 +5,7 @@ use crate::backend::testdir::TestDir;
 
 const LAVAPIPE: &str = "lvp.json";
 
-// The GPUs with their kernel drivers, and the Vulkan drivers a desktop installs, minus the one left out.
+// The GPUs with their kernel drivers ("" for none, "xe asleep" for one in runtime suspend), and the Vulkan drivers a desktop installs, minus the one left out.
 fn dropped(case: &str, gpus: &[((u32, u32), &str)], missing: &str) -> bool {
     let t = TestDir::new(&format!("icdsoftware-{case}"));
     let (pci, drm, icd) = (t.dir("pci"), t.dir("drm"), t.dir("icd.d"));
@@ -14,7 +14,12 @@ fn dropped(case: &str, gpus: &[((u32, u32), &str)], missing: &str) -> bool {
         for (name, value) in [("class", 0x030000), ("vendor", gpu.0), ("device", gpu.1)] {
             std::fs::write(device.join(name), format!("{value:#06x}\n")).unwrap();
         }
-        std::os::unix::fs::symlink(format!("../../../bus/pci/drivers/{kernel}"), device.join("driver")).unwrap();
+        let (kernel, asleep) = kernel.strip_suffix(" asleep").map_or((*kernel, false), |kernel| (kernel, true));
+        if !kernel.is_empty() {
+            std::os::unix::fs::symlink(format!("../../../bus/pci/drivers/{kernel}"), device.join("driver")).unwrap();
+        }
+        let power = t.dir(&format!("pci/0000:0{slot}:00.0/power"));
+        std::fs::write(power.join("runtime_status"), if asleep { "suspended\n" } else { "active\n" }).unwrap();
     }
     for library in ["intel", "intel_hasvk", "radeon", "nouveau", "lvp"].iter().filter(|name| **name != missing) {
         let body = format!("{{\"ICD\":{{\"library_path\":\"libvulkan_{library}.so\"}}}}");
@@ -43,6 +48,8 @@ fn any_doubt_keeps_lavapipe() {
         ("pineview", (PCI_VENDOR_INTEL, 0xa011), "i915", ""),
         ("cherryview", (PCI_VENDOR_INTEL, 0x22b0), "i915", ""),
         ("arc-in-a-guest", (PCI_VENDOR_INTEL, 0x56a0), "vfio-pci", ""),
+        ("arc-without-a-driver", (PCI_VENDOR_INTEL, 0x56a0), "", ""),
+        ("radeon-without-a-driver", (PCI_VENDOR_AMD, 0x13c0), "", ""),
         ("radeon-in-a-guest", (PCI_VENDOR_AMD, 0x13c0), "vfio-pci", ""),
         ("terascale", (PCI_VENDOR_AMD, 0x68c0), "radeon", ""),
         ("nvidia", (PCI_VENDOR_NVIDIA, 0x28b8), "nouveau", ""),
@@ -60,4 +67,13 @@ fn a_gpu_lent_to_a_virtual_machine_does_not_speak_for_the_host() {
     let arc = (PCI_VENDOR_INTEL, 0x56a0);
     assert!(!dropped("sandy-bridge-lends-arc", &[sandy_bridge, (arc, "vfio-pci")], ""));
     assert!(dropped("sandy-bridge-keeps-arc", &[sandy_bridge, (arc, "xe")], ""));
+}
+
+// The compositor's GPU is the awake one, so a sleeping Arc's driver proves nothing about what draws here.
+#[test]
+fn a_sleeping_gpu_does_not_speak_for_the_awake_one() {
+    let sandy_bridge = ((PCI_VENDOR_INTEL, 0x0126), "i915");
+    let arc = (PCI_VENDOR_INTEL, 0x56a0);
+    assert!(!dropped("sandy-bridge-arc-asleep", &[sandy_bridge, (arc, "xe asleep")], ""));
+    assert!(dropped("sandy-bridge-arc-awake", &[sandy_bridge, (arc, "xe")], ""));
 }
