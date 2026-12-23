@@ -223,16 +223,32 @@ fn start(mut held: &File, limit: u64) -> Option<Vec<u8>> {
 
 // Sample input: <base href="site/index.html"> answers "site"; a page without one is its own folder.
 fn base_of(text: &str) -> PathBuf {
-    let lower = text.to_ascii_lowercase();
-    lower
-        .find("<base")
-        .and_then(|at| text[at..].split('>').next())
-        .and_then(|tag| attributes(tag, &["base"]).into_iter().next())
-        .and_then(|href| {
-            let whole = relative(Path::new(""), &format!("{href}x"))?;
-            Some(whole.parent()?.to_path_buf())
-        })
-        .unwrap_or_default()
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        let after = &rest[open + 1..];
+        if let Some(body) = after.strip_prefix("!--") {
+            let Some((_, tail)) = body.split_once("-->") else {
+                break;
+            };
+            rest = tail;
+            continue;
+        }
+        if after.len() >= 4
+            && after.as_bytes()[..4].eq_ignore_ascii_case(b"base")
+            && after
+                .as_bytes()
+                .get(4)
+                .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/' || *b == b'>')
+            && let Some(tag) = rest[open..].split('>').next()
+            && let Some(href) = attributes(tag, &["base"]).into_iter().next()
+        {
+            return relative(Path::new(""), &format!("{href}x"))
+                .and_then(|whole| Some(whole.parent()?.to_path_buf()))
+                .unwrap_or_default();
+        }
+        rest = after;
+    }
+    PathBuf::new()
 }
 
 // The values of every attribute that names a file, wherever it stands, an href only on the elements in `hrefs`.
@@ -260,9 +276,12 @@ fn attributes(text: &str, hrefs: &[&str]) -> Vec<String> {
             .map_or(before, |end| {
                 &before[end + before[end..].chars().next().map_or(1, char::len_utf8)..]
             });
-        let name = name.to_ascii_lowercase();
-        let style = name == "style";
-        if !style && !ATTRIBUTES.contains(&name.as_str()) {
+        let style = name.eq_ignore_ascii_case("style");
+        if !style
+            && !ATTRIBUTES
+                .iter()
+                .any(|attr| name.eq_ignore_ascii_case(attr))
+        {
             continue;
         }
         let (skipped, value) = near(&text[at + 1..]);
@@ -281,13 +300,14 @@ fn attributes(text: &str, hrefs: &[&str]) -> Vec<String> {
         };
         read = end;
         let drawn = hrefs.iter().any(|name| element.eq_ignore_ascii_case(name));
-        if name.ends_with("href") && !drawn {
+        let is_href = name.len() >= 4 && name[name.len() - 4..].eq_ignore_ascii_case("href");
+        if is_href && !drawn {
             continue;
         }
         let value = unescaped(value);
         if style {
             out.extend(urls(&value));
-        } else if name == "srcset" {
+        } else if name.eq_ignore_ascii_case("srcset") {
             out.extend(
                 value
                     .split(',')

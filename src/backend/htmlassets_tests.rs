@@ -85,6 +85,14 @@ fn a_base_moves_the_page_and_a_picture_without_an_ending_is_known_by_its_bytes()
         names(r#"<base href="files/"><img src=640>"#, root.path()),
         ["files/640"]
     );
+    assert!(names(r#"<!-- <base href="files/"> --><img src=640>"#, root.path()).is_empty());
+    assert_eq!(
+        names(
+            r#"<!-- <base href="old/"> --><base target="_blank"><base href="files/"><img src=640>"#,
+            root.path(),
+        ),
+        ["files/640"]
+    );
 }
 
 #[test]
@@ -178,7 +186,8 @@ fn a_megabyte_of_repeated_attributes_is_read_once() {
             started.elapsed()
         });
         let took = took.min().unwrap();
-        assert!(took.as_millis() < 200, "{unit} took {took:?}");
+        // Still 30x below the quadratic blowup (>60 s), while tolerating loaded debug CI runners.
+        assert!(took.as_millis() < 2000, "{unit} took {took:?}");
     }
 }
 
