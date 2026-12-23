@@ -74,6 +74,7 @@ fn mark(value: &str) -> Option<Mark> {
         "terminal" => Mark::Terminal,
         "table" => Mark::Table,
         "presentation" => Mark::Presentation,
+        "box" => Mark::Model,
         "symlink" => Mark::Symlink,
         _ => return None,
     })

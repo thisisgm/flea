@@ -115,6 +115,33 @@ pub fn replace_file(path: &Path, text: &str) -> Result<(), String> {
     written
 }
 
+// The most dashes that split independently: 2^8 readings is 256 probes, where one more dash each doubles them.
+const DESKTOP_SPLIT_DASHES: usize = 8;
+
+// Every dash to slash reading of a desktop id under applications/, verbatim first.
+pub fn desktop_spellings(id: &str) -> Vec<String> {
+    if id.matches('-').count() > DESKTOP_SPLIT_DASHES {
+        return vec![
+            format!("applications/{}", id),
+            format!("applications/{}", id.replace('-', "/")),
+        ];
+    }
+    let mut forms = vec![id.to_string()];
+    for (at, _) in id.match_indices('-') {
+        let n = forms.len();
+        for i in 0..n {
+            // Both spellings are one byte, so an earlier split never moves a later dash.
+            let mut split = forms[i].clone();
+            split.replace_range(at..at + 1, "/");
+            forms.push(split);
+        }
+    }
+    forms
+        .into_iter()
+        .map(|form| format!("applications/{}", form))
+        .collect()
+}
+
 // A file this process is creating for the first time: O_EXCL, so a symlink planted at the path is
 // refused rather than followed, and an existing file is a failure and not a silent overwrite.
 pub fn create_file(path: &Path, text: &str) -> Result<(), String> {

@@ -98,7 +98,7 @@ impl PluginsPane {
                         )
                     });
                 self.control_line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH))
                     .child(self.label(
                         label,
                         if *available {
@@ -112,7 +112,7 @@ impl PluginsPane {
             Look::Menu => {
                 let row = self
                     .line(index)
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH))
                     .child(self.label(
                         label,
                         if *available {
@@ -131,7 +131,7 @@ impl PluginsPane {
                     .flex()
                     .items_center()
                     .gap(self.px(m::GAP))
-                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH))
                     .child(self.label(
                         label,
                         if *available {

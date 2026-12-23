@@ -45,19 +45,6 @@ fn reason(meta: &Metadata, uid: u32) -> String {
     String::new()
 }
 
-// Sample input, /etc/group: "gm:x:1000:gm".
-fn group_name(gid: u32) -> String {
-    let text = std::fs::read_to_string("/etc/group").unwrap_or_default();
-    for line in text.lines() {
-        let mut fields = line.split(':');
-        let name = fields.next().unwrap_or("");
-        if fields.nth(1).and_then(|s| s.parse::<u32>().ok()) == Some(gid) {
-            return name.into();
-        }
-    }
-    String::new()
-}
-
 // A batch failure carries what stayed applied, or nothing when the batch rolled back whole.
 #[derive(Debug)]
 pub struct BatchError {
@@ -331,7 +318,7 @@ impl Permissions {
             meta.uid(),
             meta.gid(),
             escape(&super::owner::name(meta.uid())),
-            escape(&group_name(meta.gid())),
+            escape(&crate::backend::owner::group(meta.gid())),
             escape(&why)
         );
         self.held = Some(Reviewed {

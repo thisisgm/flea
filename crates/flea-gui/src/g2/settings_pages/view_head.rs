@@ -1,6 +1,6 @@
 use super::{
     geometry::{self as g, PAD_X},
-    marks::{inherited_mark, mark, washed},
+    marks::{inherited_mark, washed},
     seams::{Ink, Request},
     view::SettingsView,
 };
@@ -22,7 +22,7 @@ impl SettingsView {
             .aria_label(self.panel.catalog.tr("settings.title"))
     }
 
-    /// The head: the title's sliders mark in its own ink, the pane's name, search toggle, esc and the close mark.
+    /// The head: the pane's own mark in the title's ink, the pane's name, search toggle, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
         let size = px(s.even(24.).max(crate::controls::HIT_MIN));
@@ -53,7 +53,7 @@ impl SettingsView {
             .border_color(ink.rule)
             .text_size(self.typeface.caption)
             .text_color(ink.foreground)
-            .child(mark("sliders", glyph, ink.foreground))
+            .children(self.head_marks(ink, size, glyph, cx))
             .child(
                 // The probe boxes the title text itself, so its centre is the drawn title's, not the head row's.
                 div().flex_1().flex().child(

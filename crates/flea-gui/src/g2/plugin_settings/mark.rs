@@ -123,6 +123,11 @@ impl Mark {
         Some(div().flex_none().mr(px(-bearing)).child(mark))
     }
 
+    #[cfg(test)]
+    pub(super) fn key(&self) -> &str {
+        &self.key
+    }
+
     pub(super) fn tick(ink: Hsla, size: f32) -> Self {
         let (key, data) = crate::glyph_cut::styled(TICK.0, TICK.1);
         Self {

@@ -39,6 +39,8 @@ mod layout_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]
+mod plugin_mark_tests;
+#[cfg(test)]
 mod preview_tests;
 #[cfg(test)]
 mod recipe_tests;

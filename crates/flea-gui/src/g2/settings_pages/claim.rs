@@ -8,6 +8,8 @@ pub const DESKTOP: &str = "com.thisisgm.flea.desktop";
 #[derive(Clone, Default)]
 pub struct Claim {
     pub handler: String,
+    /// What the handler's desktop entry calls itself, read beside it off the UI thread.
+    pub name: String,
     pub packaged: bool,
     pub running: bool,
     pub claiming: bool,
@@ -16,6 +18,14 @@ pub struct Claim {
     pub probed: bool,
 }
 impl Claim {
+    /// The file manager as About shows it: by its own name, or by its id until one is read.
+    pub fn shown(&self) -> String {
+        if self.name.is_empty() {
+            self.handler.clone()
+        } else {
+            self.name.clone()
+        }
+    }
     pub fn start(&mut self) -> Option<bool> {
         if self.running || !self.packaged {
             return None;

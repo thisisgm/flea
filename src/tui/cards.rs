@@ -267,7 +267,10 @@ pub fn properties(value: &Json, i18n: &I18n) -> Vec<(String, String)> {
         fact("properties.size", i18n.trn_args("properties.bytes", bytes as i64, &[&i18n.locale().format_size(bytes as u64)])),
         fact("properties.permissions", text(value, "mode").into()),
         fact("properties.owner", i18n.tr_args("properties.ownerValue", &[text(value, "owner"), &count(value, "uid").to_string()])),
-        fact("properties.group", i18n.tr_args("properties.groupValue", &[&count(value, "gid").to_string()])),
+        fact("properties.group", match text(value, "group") {
+            "" => i18n.tr_args("properties.groupValue", &[&count(value, "gid").to_string()]),
+            group => i18n.tr_args("dialogs.file.properties.group_named", &[group, &count(value, "gid").to_string()]),
+        }),
     ];
     let modified = crate::tui::calendar::localized_value(value.get("modified").unwrap_or(&Json::Null), i18n.locale());
     if !modified.is_empty() { facts.insert(3, fact("properties.modified", modified)); }

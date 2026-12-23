@@ -2,24 +2,12 @@
 use std::path::PathBuf;
 
 // The most dashes that split independently: 2^8 readings is 256 probes, where one more dash each doubles them.
+#[cfg(test)]
 const SPLIT_DASHES: usize = 8;
 
 // Every dash to slash reading of the id, verbatim first; a dash is one subdir or one of the name, so resolve tries each split. Past SPLIT_DASHES only the verbatim and the all-slash reading remain.
 pub(crate) fn spellings(id: &str) -> Vec<String> {
-    if id.matches('-').count() > SPLIT_DASHES {
-        return vec![format!("applications/{}", id), format!("applications/{}", id.replace('-', "/"))];
-    }
-    let mut forms = vec![id.to_string()];
-    for (at, _) in id.match_indices('-') {
-        let n = forms.len();
-        for i in 0..n {
-            // Both spellings are one byte, so an earlier split never moves a later dash.
-            let mut split = forms[i].clone();
-            split.replace_range(at..at + 1, "/");
-            forms.push(split);
-        }
-    }
-    forms.into_iter().map(|form| format!("applications/{}", form)).collect()
+    crate::userfile::desktop_spellings(id)
 }
 
 // Sample id: "nvim.desktop" answers its applications/ file; "org-gnome-Nautilus.desktop" also tries the dash to slash subdir spelling, the way the data dirs themselves lay vendor files out.

@@ -2,7 +2,7 @@
 use super::camera::View;
 use super::color::{from_bytes, mix, tone_index, Ink, Palette, Rgb};
 use pixels::{pack, unpack};
-use super::scene::{Edge, PlateRect, Scene, CELL_MM};
+use super::scene::{cell_mm, Edge, PlateRect, Scene};
 use super::vec::{dot, V3};
 use std::collections::HashMap;
 
@@ -124,17 +124,17 @@ fn faces_front(front: &[bool], f: u32, first: usize) -> bool {
     f != u32::MAX && (f as usize).checked_sub(first).and_then(|k| front.get(k).copied()).unwrap_or(false)
 }
 
-// The spacing in millimetres between drawn hairlines across `side`, stepping `across` with lines running `along`: a whole number of cells at least `GRID_MIN_PX` apart on screen and at most `GRID_MAX_LINES` a side; `None` draws only the plate's edge.
-fn grid_step(view: &View, basis: &super::camera::Basis, side: f32, across: V3, along: V3, ss: f32) -> Option<f32> {
+// The spacing in millimetres between drawn hairlines across `side`, stepping `across` with lines running `along`: a whole number of `cell`s at least `GRID_MIN_PX` apart on screen and at most `GRID_MAX_LINES` a side; `None` draws only the plate's edge.
+fn grid_step(view: &View, basis: &super::camera::Basis, side: f32, cell: f32, across: V3, along: V3, ss: f32) -> Option<f32> {
     if !(side.is_finite() && side > 0.) {
         return None;
     }
     let screen = |v: V3| [view.scale * dot(v, basis.r), view.scale * dot(v, basis.u)];
     let (step, run) = (screen(across), screen(along));
     let length = (run[0] * run[0] + run[1] * run[1]).sqrt();
-    let apart = if length > 1e-6 { (step[0] * run[1] - step[1] * run[0]).abs() / length } else { (step[0] * step[0] + step[1] * step[1]).sqrt() } * CELL_MM;
-    let cells = (GRID_MIN_PX * ss / apart).max(side / CELL_MM / GRID_MAX_LINES).ceil().max(1.);
-    (cells.is_finite() && apart.is_finite() && apart > 0.).then_some(cells * CELL_MM)
+    let apart = if length > 1e-6 { (step[0] * run[1] - step[1] * run[0]).abs() / length } else { (step[0] * step[0] + step[1] * step[1]).sqrt() } * cell;
+    let cells = (GRID_MIN_PX * ss / apart).max(side / cell / GRID_MAX_LINES).ceil().max(1.);
+    (cells.is_finite() && apart.is_finite() && apart > 0.).then_some(cells * cell)
 }
 
 impl Raster {
@@ -244,13 +244,14 @@ impl Raster {
             raster.line(p, q, ss, color, alpha, false);
         };
         let (x1, y1) = (rect.x + rect.w, rect.y + rect.h);
-        if let Some(step) = grid_step(view, &basis, rect.w, [1., 0., 0.], [0., 1., 0.], ss) {
+        let cell = cell_mm(&rect);
+        if let Some(step) = grid_step(view, &basis, rect.w, cell, [1., 0., 0.], [0., 1., 0.], ss) {
             for k in 0..=(rect.w / step) as usize {
                 let x = rect.x + k as f32 * step;
                 seg(self, [x, rect.y, 0.], [x, y1, 0.], palette.muted, grid);
             }
         }
-        if let Some(step) = grid_step(view, &basis, rect.h, [0., 1., 0.], [1., 0., 0.], ss) {
+        if let Some(step) = grid_step(view, &basis, rect.h, cell, [0., 1., 0.], [1., 0., 0.], ss) {
             for k in 0..=(rect.h / step) as usize {
                 let y = rect.y + k as f32 * step;
                 seg(self, [rect.x, y, 0.], [x1, y, 0.], palette.muted, grid);

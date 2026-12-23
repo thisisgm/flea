@@ -258,6 +258,13 @@ fn every_preset_previews_six_bound_examples() {
             .unwrap()
             .label_key;
         assert_eq!(preview.items[1].label.key(), Some(label), "{preset}");
+        let marks: Vec<_> = preview.items.iter().map(|item| item.glyph).collect();
+        let enter = if enter == "rename" { "rename" } else { "folder-open" };
+        assert_eq!(
+            marks,
+            ["move-horizontal", enter, "preview", "copy", "clipboard", "trash"],
+            "{preset}"
+        );
         for item in &preview.items[3..] {
             assert!(
                 binding_rows(preset, Frontend::Gui)

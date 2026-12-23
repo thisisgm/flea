@@ -14,17 +14,19 @@ pub(super) fn inner_height(unit: f32) -> f32 {
     unit - CAP_GAP - 2. * BORDER
 }
 
-/// Named keys shrink to fit their cap while keeping a floor tied to the user's text size, which itself yields where
-/// four letters on a one-unit cap would crowd the border.
-pub(super) fn legend_size(legend: &str, width: f32, unit: f32, scale: f32) -> f32 {
-    let chars = legend.chars().count() as f32;
-    if chars <= 1. {
+/// The width of four letters over their type size, the longest name a one-unit cap carries.
+const NAME_EM: f32 = 4. * 0.62;
+
+/// Every named key wears the size four letters take on a one-unit cap, so F1, DEL and HOME read as one line of type.
+/// Its floor follows the user's text size and yields where four letters would crowd the border.
+pub(super) fn legend_size(legend: &str, unit: f32, scale: f32) -> f32 {
+    if legend.chars().count() <= 1 {
         return (unit * 0.34).max(10. * scale);
     }
-    let room = width * unit - CAP_GAP - 2. * unit * 0.14;
-    let inside = width * unit - CAP_GAP - 2. * BORDER;
-    let floor = (7.5 * scale).min(inside * 0.8 / (chars * 0.62));
-    (unit * 0.25).min(room / (chars * 0.62)).max(floor)
+    let room = unit - CAP_GAP - 2. * unit * 0.14;
+    let inside = unit - CAP_GAP - 2. * BORDER;
+    let floor = (7.5 * scale).min(inside * 0.8 / NAME_EM);
+    (unit * 0.25).min(room / NAME_EM).max(floor)
 }
 
 /// A shifted legend over its base: two type sizes, the gap between their em boxes, and the pair's top in the cap.
@@ -41,14 +43,15 @@ pub(super) fn line_box(size: f32) -> f32 {
     (size - 1e-3).ceil()
 }
 
-/// Brackets and slashes ink their whole em box, so the two boxes and their gap share what the cap has inside its
-/// clear rows and lip.
+/// Brackets and slashes ink their whole em box, and hinting gives a small one a row more, so the two boxes and their
+/// gap share what the cap has inside its clear rows, one of them spare for that row, and its lip.
 pub(super) fn stack(unit: f32, scale: f32) -> Stack {
     let inner = inner_height(unit);
     let gap = (unit * 0.07).round().max(1.);
-    let room = inner - LIP - 2. * CLEAR - gap;
-    let shifted = (unit * 0.22).max(8. * scale).min(room * 8. / 17.);
-    let base = (unit * 0.30).max(10. * scale).min(room - shifted);
+    let room = inner - LIP - 3. * CLEAR - gap;
+    // Whole sizes: hinting rounds a fractional one up a row, into the clear rows.
+    let shifted = (unit * 0.22).max(8. * scale).min(room * 7. / 16.).floor();
+    let base = (unit * 0.30).max(10. * scale).min(room - shifted).floor();
     // Whole-pixel boxes: a baseline rounds once, never against its neighbour's. An odd spare pixel goes above the
     // pair, unless that would put the base on the lip.
     let spare = inner - line_box(shifted) - gap - line_box(base);
@@ -67,7 +70,7 @@ pub(super) fn legend_style(face: &Face, unit: f32, scale: f32) -> (f32, Option<F
     if !face.shifted.is_empty() {
         return (stack(unit, scale).base, Some(FontWeight::MEDIUM));
     }
-    let size = legend_size(&face.legend, face.cap.w, unit, scale);
+    let size = legend_size(&face.legend, unit, scale);
     let weight = clickable(face).then_some(FontWeight::MEDIUM);
     (size, weight)
 }
@@ -84,3 +87,7 @@ pub(super) fn legend_line(top: f32, height: f32, size: f32, text: &str) -> Div {
         .line_height(px(height))
         .child(SharedString::from(text.to_owned()))
 }
+
+#[cfg(test)]
+#[path = "legend_ink_tests.rs"]
+mod tests;

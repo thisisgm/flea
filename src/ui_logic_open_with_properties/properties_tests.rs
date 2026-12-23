@@ -140,6 +140,8 @@ fn owner_group_and_kind_words_read_as_the_board_draws_them() {
     let shown = pairs(&i18n, &facts(&[]), None, &[], "");
     assert_eq!(shown[5].line.value, "gm (uid 1000)");
     assert_eq!(shown[6].line.value, "gid 1000");
+    let named = Facts::from_reply(&parse(r#"{"path":"/fx/a","kind":"File","owner":"gm","uid":1000,"group":"wheel","gid":998}"#).unwrap());
+    assert_eq!(pairs(&i18n, &named, None, &[], "")[6].line.value, "wheel (gid 998)");
     let anonymous = pairs(&i18n, &Facts { owner: String::new(), ..facts(&[]) }, None, &[], "");
     assert_eq!(anonymous[5].line.value, "Unknown (uid 1000)");
     assert_eq!(kind_word(&i18n, &Facts { kind: "Symbolic link".into(), ..Facts::default() }, "Plain text document"), "Symbolic link", "a link is named as a link");

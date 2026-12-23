@@ -45,7 +45,7 @@ pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String>
         String::new()
     };
     Ok(format!(
-        r#""path":"{}","kind":"{}","directory":{},"symlink":{},"target":"{}","bytes":{},"modified":{},"birth":{},"mode":"{:04o}","owner":"{}","uid":{},"gid":{},"tags":{},"photo":{}"#,
+        r#""path":"{}","kind":"{}","directory":{},"symlink":{},"target":"{}","bytes":{},"modified":{},"birth":{},"mode":"{:04o}","owner":"{}","uid":{},"group":"{}","gid":{},"tags":{},"photo":{}"#,
         escape(&item.path.exact_text()),
         kind,
         meta.is_dir(),
@@ -57,6 +57,7 @@ pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String>
         meta.mode() & 0o7777,
         escape(&super::owner::name(meta.uid())),
         meta.uid(),
+        escape(&super::owner::group(meta.gid())),
         meta.gid(),
         super::tags::names_json(&item.path),
         super::metareq::photo_json(&super::metareq::photo(&item.path, true))

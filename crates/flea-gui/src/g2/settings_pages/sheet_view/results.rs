@@ -59,15 +59,21 @@ impl SheetView {
             [*ink, *ink, focused]
         };
         let mut fade = 0.;
+        let mut cut = None;
         // Leave spacers for offscreen rows. Only mounted rows need shaped text and input listeners.
         let mut top = 0.;
         let scroll = self.sheet.scroll;
         let rows = self.sheet.ranked.iter().enumerate().map(|(index, row)| {
             let foot = scroll + measured.body;
-            // Fade only the clipped slot, including when the cut falls inside a heading.
-            let mut advance = |height| {
+            // Fade only the clipped slot, including when the cut falls inside a heading. Less than half of one reads as
+            // a stray button edge, so the list ends on the slot before it instead.
+            let mut advance = |height: f32| {
                 if top < foot && top + height > foot {
-                    fade = (foot - top).min(COLUMN_FADE);
+                    if foot - top < height / 2. {
+                        cut = Some(top - scroll);
+                    } else {
+                        fade = (foot - top).min(COLUMN_FADE);
+                    }
                 }
                 top += height;
             };
@@ -187,7 +193,8 @@ impl SheetView {
                 )
             })
         });
-        self.body(self.with_heads(rows, ink), cx)
+        let list = self.with_heads(rows, ink);
+        self.body_to(cut, list, cx)
             .when(measured.most - scroll > 1. && fade > 0., |body| {
                 body.child(Self::fade(0, measured.body, fade, ink))
             })

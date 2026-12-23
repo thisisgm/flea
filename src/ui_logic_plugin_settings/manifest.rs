@@ -49,6 +49,14 @@ impl Invalid {
         Self { code, detail: detail.into() }
     }
 
+    // True when manifest.json itself is at fault, so nothing of the plugin was ever started.
+    pub fn in_manifest(&self) -> bool {
+        matches!(
+            self.code,
+            "json" | "schema_version" | "missing" | "id" | "reserved" | "kind" | "block" | "run" | "field" | "long" | "manifest"
+        )
+    }
+
     pub fn key(&self) -> String {
         super::sentence_key(self.code)
     }

@@ -94,7 +94,27 @@ impl PluginsPane {
     }
 
     pub fn loaded_marks(&self) -> usize {
-        self.marks.values().filter(|m| m.is_some()).count()
+        self.marks
+            .values()
+            .flatten()
+            .filter(|mark| !mark.is_empty())
+            .count()
+    }
+
+    /// The mark of the plugin whose page is open, for the Settings head; the installed list has none of its own.
+    pub(crate) fn head_mark(&self, size: f32, ink: gpui::Hsla) -> Option<super::mark::Mark> {
+        let plugin = self.page.open_plugin()?;
+        self.plugin_mark(&plugin.manifest.glyph, &plugin.mark_path, size, ink)
+    }
+
+    /// The head's back button: the open page gives way to the installed list, as Escape does on its rows.
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page.open_plugin().is_none() || *self.page.card() != Card::None {
+            return;
+        }
+        self.menu.dismiss();
+        self.key(Key::Escape, cx);
+        window.focus(&self.focus, cx);
     }
 
     pub fn focus_handle(&self) -> &FocusHandle {
