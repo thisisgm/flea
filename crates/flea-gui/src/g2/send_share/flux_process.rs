@@ -10,8 +10,28 @@ use std::{
     time::{Duration, Instant},
 };
 
-const STATUS_BYTES: usize = 4 * 1024 * 1024;
+pub(super) const STATUS_BYTES: usize = 4 * 1024 * 1024;
 pub(super) const SHORT_BYTES: usize = 256 * 1024;
+
+/// Runs a command for its exit status alone; one still running at the bound is killed.
+pub(super) fn exit(argv: &[String], seconds: usize) -> io::Result<Output> {
+    let deadline = Instant::now() + Duration::from_secs(seconds as u64);
+    let child = command(argv)?.spawn()?;
+    child_output::capture_output(child, deadline, [0, 0])
+}
+
+/// The command in its own process group, silent until a caller opens a pipe.
+fn command(argv: &[String]) -> io::Result<Command> {
+    let (program, args) = argv.split_first().ok_or(io::ErrorKind::InvalidInput)?;
+    let mut command = Command::new(flea::bytename::text_path(program).as_ref());
+    command
+        .args(flea::bytename::args(args))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    Ok(command)
+}
 
 pub(super) fn capture(
     argv: &[String],
@@ -19,18 +39,11 @@ pub(super) fn capture(
     stdout: Option<usize>,
 ) -> io::Result<Output> {
     let deadline = Instant::now() + Duration::from_secs(seconds as u64);
-    let (program, args) = argv.split_first().ok_or(io::ErrorKind::InvalidInput)?;
-    let child = Command::new(flea::bytename::text_path(program).as_ref())
-        .args(flea::bytename::args(args))
-        .stdin(Stdio::null())
-        .stdout(if stdout.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()?;
+    let mut command = command(argv)?;
+    if stdout.is_some() {
+        command.stdout(Stdio::piped());
+    }
+    let child = command.stderr(Stdio::piped()).spawn()?;
     child_output::capture_output(child, deadline, [stdout.unwrap_or_default(), SHORT_BYTES])
 }
 

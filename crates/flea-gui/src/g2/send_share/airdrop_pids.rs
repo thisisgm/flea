@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
 
-// How long a closing window, a quit or a SIGTERM waits for the CLI to release its lease before Flea goes on.
+// How long a quit or a SIGTERM waits for the CLI to release its lease before Flea goes on.
 pub const TEARDOWN: Duration = Duration::from_secs(5);
 pub(super) const SIGTERM: i32 = 15;
 const SIGHUP: i32 = 1;
@@ -15,7 +15,9 @@ const SYS_PIDFD_SEND_SIGNAL: i64 = 424;
 const SYS_PIDFD_OPEN: i64 = 434;
 const POLLIN: i16 = 1;
 const SLICE_MS: i32 = 50;
-const SLOTS: usize = 8;
+const REAP: Duration = Duration::from_millis(20);
+// Three runs a window, so more than twenty windows fit; one past that is refused, never run untracked.
+const SLOTS: usize = 64;
 
 #[repr(C)]
 struct PollFd {
@@ -27,7 +29,6 @@ struct PollFd {
 unsafe extern "C" {
     fn syscall(number: i64, ...) -> i64;
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
-    fn dup(fd: i32) -> i32;
     fn close(fd: i32) -> i32;
     fn signal(signum: i32, handler: usize) -> usize;
     fn raise(signum: i32) -> i32;
@@ -48,6 +49,8 @@ pub(crate) struct Run {
     // Only on a kernel without pidfd_open: the pid, until the run's thread reaps it.
     pid: Option<u32>,
     stopped: bool,
+    // Its thread has reaped it, or never got to spawn it.
+    exited: bool,
 }
 
 pub(crate) type Held = Arc<Mutex<Run>>;
@@ -108,20 +111,29 @@ pub(super) fn started(run: &Held, pid: u32) {
     }
     let fd = fd as i32;
     run.pidfd = Some(fd);
-    let _ = LIVE.iter().any(|slot| {
-        slot.compare_exchange(-1, fd, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-    });
+    let tracked = track(&LIVE, fd);
+    if !tracked {
+        eprintln!("flea: AirDrop ends CLI process {pid}: {SLOTS} runs are already live");
+    }
     arm();
-    if run.stopped {
+    if run.stopped || !tracked {
         terminate(fd);
     }
+}
+
+// False when every slot is taken: a quit could then not reach the run to give Wi-Fi back.
+fn track(slots: &[AtomicI32], fd: i32) -> bool {
+    slots.iter().any(|slot| {
+        slot.compare_exchange(-1, fd, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    })
 }
 
 // The run's thread reaped its child; the pidfd closes under the lock, so no later Stop can reach anything.
 pub(super) fn reaped(run: &Held) {
     let mut run = run.lock().unwrap_or_else(PoisonError::into_inner);
     run.pid = None;
+    run.exited = true;
     if let Some(fd) = run.pidfd.take() {
         forget(fd);
     }
@@ -257,23 +269,52 @@ fn install() {
     }
 }
 
-impl Drop for Pids {
-    // A window that closes with AirDrop on hands the radio back and waits, bounded, until the CLI exits.
-    fn drop(&mut self) {
-        let mut mine = [-1; SLOTS];
-        for (fd, (_, run)) in mine.iter_mut().zip(self.0.iter().flatten()) {
-            let run = run.lock().unwrap_or_else(PoisonError::into_inner);
-            // SAFETY: a copy of the run's pidfd, so its thread closing the original never pulls it from under the wait.
-            *fd = run.pidfd.map_or(-1, |pidfd| unsafe { dup(pidfd) });
-        }
+// Whether a run holds nothing any more. A run whose thread died before spawning it has no other holder.
+fn gone(held: &Held) -> bool {
+    let run = held.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(fd) = run.pidfd else {
+        return run.exited || Arc::strong_count(held) == 1;
+    };
+    let mut exit = PollFd {
+        fd,
+        events: POLLIN,
+        revents: 0,
+    };
+    // SAFETY: one live entry and no wait; the run's lock keeps its descriptor open.
+    unsafe { poll(&mut exit, 1, 0) > 0 }
+}
+
+impl Pids {
+    // A closing window signals its runs and goes on at once. What `leave` returns, the radio's lock, is held off this
+    // thread until every run has exited, one already stopping included.
+    pub(super) fn close<T: Send + 'static>(&mut self, leave: impl FnOnce() -> T + Send + 'static) {
+        let mut runs: Vec<Held> = self.1.take().into_iter().map(|(_, run)| run).collect();
+        runs.extend(self.0.iter().flatten().map(|(_, run)| run.clone()));
         for proc in Proc::ALL {
             self.stop(proc);
         }
-        wait_all(&mine, TEARDOWN);
-        for fd in mine.into_iter().filter(|fd| *fd >= 0) {
-            // SAFETY: the copies made above, closed once.
-            unsafe { close(fd) };
+        self.1 = None;
+        if runs.is_empty() {
+            drop(leave());
+            return;
         }
+        let reaper = move || {
+            let held = leave();
+            while !runs.iter().all(gone) {
+                std::thread::sleep(REAP);
+            }
+            drop(held);
+        };
+        let spawned = std::thread::Builder::new().name("flea-airdrop-reap".into());
+        if let Err(error) = spawned.spawn(reaper) {
+            eprintln!("flea: AirDrop could not wait for its radio: {error}");
+        }
+    }
+}
+
+impl Drop for Pids {
+    fn drop(&mut self) {
+        self.close(|| ());
     }
 }
 
