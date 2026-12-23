@@ -62,13 +62,7 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
             cx,
         );
         s.filter_update(0, |filter, pane| filter.typed("alpha beta", pane), cx);
-        let mut entry = s.panes[0]
-            .as_ref()
-            .unwrap()
-            .filter
-            .owner
-            .entry
-            .borrow_mut();
+        let mut entry = s.panes[0].as_ref().unwrap().filter.owner.entry.borrow_mut();
         entry.move_to(6);
         entry.select_to(10);
     });
@@ -110,7 +104,7 @@ fn filter_held_ctrl_x_repeat_stays_in_editor_and_does_not_cut_files(cx: &mut Tes
     });
     cx.run_until_parked();
     assert!(
-        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().filter.typing()),
+        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().filter.owner.typing()),
         "held Ctrl+X repeat must keep filter editor active"
     );
     assert_eq!(
@@ -177,36 +171,44 @@ fn sidebar_focused_held_tab_close_does_not_repeat(cx: &mut TestAppContext) {
 #[gpui::test]
 fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
     let (shell, cx) = ready(cx, "default");
+    for (action, expected) in [
+        ("viewGrid", View::Grid),
+        ("viewColumns", View::Columns),
+        ("viewList", View::List),
+    ] {
+        shell.update_in(cx, |s, window, cx| {
+            s.keyboard.context = flea::keys::Context::Rail;
+            s.settings_host_action(action, window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(shell.read_with(cx, |s, _| s.view), expected, "{action}");
+    }
+
+    // Shared-key listing actions (selectAll) and listing-only actions (redo) from
+    // Command Palette while sidebar is focused must run cleanly and keep rail context
+    // only while GPUI focus stays on the rail.
     shell.update_in(cx, |s, window, cx| {
+        let rail = s.dual_focus.rail.clone();
+        window.focus(&rail, cx);
         s.keyboard.context = flea::keys::Context::Rail;
-        s.settings_host_action("viewGrid", window, cx);
+        s.settings_host_action("selectAll", window, cx);
     });
     cx.run_until_parked();
-    assert_eq!(shell.read_with(cx, |s, _| s.view), View::Grid);
+    assert_eq!(
+        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().selected.len()),
+        3,
+        "Command Palette selectAll from sidebar must select all listing rows"
+    );
     assert_eq!(
         shell.read_with(cx, |s, _| s.keyboard.context),
         flea::keys::Context::Rail
     );
 
-    shell.update_in(cx, |s, window, cx| {
-        s.settings_host_action("viewColumns", window, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(shell.read_with(cx, |s, _| s.view), View::Columns);
-
-    shell.update_in(cx, |s, window, cx| {
-        s.settings_host_action("viewList", window, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(shell.read_with(cx, |s, _| s.view), View::List);
-
-    // Listing-only actions like redo invoked from Command Palette while sidebar is focused
-    // must not be refused as unavailable.
-    let unavailable = shell.read_with(cx, |s, _| {
-        s.locale.catalog.tr("feedback.action.unavailable")
-    });
+    let unavailable =
+        shell.read_with(cx, |s, _| s.locale.catalog.tr("feedback.action.unavailable"));
     shell.update_in(cx, |s, window, cx| {
         s.panes[0].as_mut().unwrap().status = "".into();
+        s.keyboard.context = flea::keys::Context::Rail;
         s.settings_host_action("redo", window, cx);
     });
     cx.run_until_parked();
@@ -215,9 +217,23 @@ fn command_palette_from_sidebar_runs_views_and_redo(cx: &mut TestAppContext) {
         unavailable,
         "Command Palette redo from sidebar must not fail with unavailable"
     );
+
+    // Actions that move GPUI focus off the rail (filter) must leave context as Listing.
+    shell.update_in(cx, |s, window, cx| {
+        let rail = s.dual_focus.rail.clone();
+        window.focus(&rail, cx);
+        s.keyboard.context = flea::keys::Context::Rail;
+        s.settings_host_action("filter", window, cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().filter.owner.typing()),
+        "Command Palette filter from sidebar must open filter editor"
+    );
     assert_eq!(
         shell.read_with(cx, |s, _| s.keyboard.context),
-        flea::keys::Context::Rail
+        flea::keys::Context::Listing,
+        "filter moving focus off rail must not restore Rail context"
     );
 }
 

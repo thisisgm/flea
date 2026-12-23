@@ -194,14 +194,17 @@ impl Shell {
             }
             let previous = self.keyboard.context;
             let from_rail = previous == flea::keys::Context::Rail
-                && !flea::keys::actions::available_in(action, previous)
                 && flea::keys::actions::available_in(action, flea::keys::Context::Listing);
             if from_rail {
                 self.keyboard.context = flea::keys::Context::Listing;
             }
             let reply = self.run_builtin_action(action, window, cx);
             if from_rail && self.keyboard.context == flea::keys::Context::Listing {
-                self.keyboard.context = previous;
+                if self.dual_focus.rail.contains_focused(window, cx) {
+                    self.keyboard.context = previous;
+                } else {
+                    self.focus_rail(false, cx);
+                }
             }
             if reply.code != flea::keys::actions::RAN
                 && let Some(text) = reply.stderr.strip_prefix("flea: ")

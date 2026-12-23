@@ -196,6 +196,17 @@ fn i50_rtl_the_production_rail_adapter_enters_and_leaves_the_eject_mark(cx: &mut
 
 #[gpui::test]
 fn i50_rtl_tab_strip_arrows_follow_reading_order(cx: &mut TestAppContext) {
+    use gpui::{AppContext as _, IntoElement, Render};
+    struct DummyTabStrip;
+    impl Render for DummyTabStrip {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            gpui::Empty
+        }
+    }
     let (shell, cx, _lines) = ready_root(cx, "default");
     arabic(&shell, cx);
     shell.update_in(cx, |shell, window, cx| {
@@ -214,7 +225,7 @@ fn i50_rtl_tab_strip_arrows_follow_reading_order(cx: &mut TestAppContext) {
             window,
             cx,
         );
-        shell.slots.tabs = Some(gpui::AnyView::from(cx.new(|_| gpui::Empty)));
+        shell.slots.tabs = Some(gpui::AnyView::from(cx.new(|_| DummyTabStrip)));
         shell.sync_chrome_stops(window, cx);
         let strip = shell.dual_focus.strip.clone();
         window.focus(&strip, cx);
