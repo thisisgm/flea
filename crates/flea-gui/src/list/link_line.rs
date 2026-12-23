@@ -4,22 +4,6 @@ use crate::row::cache::Prepared;
 use gpui::{GlyphRun, Hsla, LineLayout, Pixels, ShapedGlyphs, ShapedRun, Window};
 use std::sync::Arc;
 
-/// Where the drawn label stops being the name: at the arrow, or at the target letters an elision kept.
-// Sample input: "a-long-name -> /srv/target" drawn as "a-lon\u{2026}/srv/target" yields byte 8.
-pub(super) fn target_at(full: &str, arrow: usize, drawn: &str) -> Option<usize> {
-    if drawn.starts_with(&full[..arrow]) {
-        return (drawn.len() > arrow).then_some(arrow);
-    }
-    let kept: usize = full[arrow..]
-        .chars()
-        .rev()
-        .zip(drawn.chars().rev())
-        .take_while(|(source, shown)| source == shown)
-        .map(|(source, _)| source.len_utf8())
-        .sum();
-    (kept > 0).then(|| drawn.len() - kept)
-}
-
 /// Glyphs keep their place in the whole line, so painting both halves draws exactly what one run drew.
 pub(super) fn split(line: &LineLayout, at: usize) -> [GlyphRun; 2] {
     [false, true].map(|target| {

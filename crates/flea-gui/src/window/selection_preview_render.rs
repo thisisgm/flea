@@ -363,7 +363,7 @@ impl Render for SelectionPreview {
                     .relative()
                     .w_full()
                     .h(px(media_preview::ink::size::STRIP))
-                    .when(is_split_view(self.mode), |strip| strip.flex_none())
+                    .flex_none()
                     .debug_selector(|| "column-preview-transport".into())
                     .child(StripElement {
                         view: media_preview::surface::column_view(

@@ -119,6 +119,13 @@ fn a_video_preview_keeps_its_name_and_facts_inside_a_short_wide_column(cx: &mut 
             .collect();
         let aspect = (frame[2] * 10. / 16.).round();
         assert_eq!(frame[3] < aspect - 1., capped, "{w}x{h}: {frame:?}");
+        if let Some(strip) = cx.debug_bounds("column-preview-transport") {
+            assert_eq!(
+                f32::from(strip.size.height),
+                crate::g2::media_preview::ink::size::STRIP,
+                "{w}x{h}: transport strip must keep its full height"
+            );
+        }
     }
 }
 
@@ -265,6 +272,102 @@ fn a_label_wider_than_the_board_column_widens_it_to_hold_that_label(cx: &mut Tes
             "every value starts at one x"
         );
     }
+}
+
+/// The shipped mounted preview reserves an explicit gap for Points at, scaled text, and narrow tables without board overriding half-width.
+#[gpui::test]
+fn mounted_preview_facts_keep_clear_gap_for_points_at_scaled_and_narrow_tables(
+    cx: &mut TestAppContext,
+) {
+    // 1. Symlink "Points at" -> "File" at default text 14 keeps >= 12 px clearance and whole label.
+    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let mut link = file("photo-link", "text-x-generic", "Symbolic link", 0o120777);
+    link.link = Some("/elsewhere/photo.png".into());
+    super::test_shell::land(&shell, cx, "/files", vec![link], 1);
+    let lines = local(&shell, cx, "/files");
+    meta(&shell, cx, &lines, r#","target":"/elsewhere/photo.png""#);
+    thumbed(&shell, cx, &lines, 0, "");
+    cx.simulate_resize(size(px(1500.), px(900.)));
+    pump(cx);
+    assert!(read(&shell, cx, "previewFacts", &[]).contains("Points at=File|"));
+    let face = shell.read_with(cx, |shell, cx| {
+        shell.selection_preview(0).unwrap().read(cx).face.clone()
+    });
+    let points_px = cx.update(|window, _| {
+        crate::g2::status_feedback::caption::measure(
+            "Points at".into(),
+            face.font,
+            face.caption,
+            px(0.),
+            window,
+        )
+    });
+    const LINK_ROWS: [(&str, &str); 4] = [
+        ("column-preview-label-0", "column-preview-value-0"),
+        ("column-preview-label-1", "column-preview-value-1"),
+        ("column-preview-label-2", "column-preview-value-2"),
+        ("column-preview-label-3", "column-preview-value-3"),
+    ];
+    for (label_sel, value_sel) in LINK_ROWS {
+        let (label, value) = (bounds(cx, label_sel), bounds(cx, value_sel));
+        let gap = f32::from(value.left() - label.right());
+        assert!(gap >= 12., "{label_sel}: gap {gap} < 12");
+        let w = f32::from(label.size.width);
+        assert!(w >= points_px, "{label_sel}: label {w} < {points_px}");
+    }
+
+    // 2. Narrow table (table < 2 * board) caps at half the table and keeps strictly positive clearance.
+    let (narrow_label, narrow_gap) = cx.update(|window, cx| {
+        let preview = shell.read(cx).selection_preview(0).unwrap().read(cx);
+        preview.label_column(
+            crate::window::selection_preview::Kind::Symlink,
+            &[("A very long localized label".into(), "File".into())],
+            100.,
+            window,
+        )
+    });
+    assert_eq!(narrow_label + narrow_gap, 50., "half-table cap holds");
+    assert!(narrow_gap > 0., "narrow table keeps gap: {narrow_gap}");
+    cx.update(|window, _| window.remove_window());
+
+    // 3. Scaled text (20 px) with Tamil long labels keeps scaled positive clearance on mounted preview.
+    let (shell, cx) = open_at(cx, "/files", Some(14.));
+    let base =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/window/dispatch/fixtures/tamil");
+    let tamil = flea::i18n::I18n::load(flea::i18n::Paths {
+        omarchy: base.clone(),
+        language_file: base.join("language"),
+        catalogs: vec![base],
+    });
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            let patch = flea::jsondoc::parse(r#"{"display":{"textSize":{"mode":20}}}"#).unwrap();
+            shell.change_settings(patch, window, cx);
+            let locale = crate::window::locale::Snapshot {
+                revision: 2,
+                catalog: std::sync::Arc::new(tamil),
+            };
+            shell.apply_locale(locale, cx);
+        });
+    });
+    let rows = vec![file("clip.webm", "video-webm", "WebM video", 0o100644)];
+    super::test_shell::land(&shell, cx, "/files", rows, 1);
+    let lines = local(&shell, cx, "/files");
+    meta(&shell, cx, &lines, r#","w":640,"h":360,"ms":4000"#);
+    thumbed(&shell, cx, &lines, 0, "");
+    cx.simulate_resize(size(px(1500.), px(1013.)));
+    pump(cx);
+    let row0 = bounds(cx, "column-preview-fact-0");
+    let (label0, value0) = (
+        bounds(cx, "column-preview-label-0"),
+        bounds(cx, "column-preview-value-0"),
+    );
+    let gap = f32::from(value0.left() - label0.right());
+    assert!(gap > 12., "scaled text widens the gap: {gap}");
+    assert!(
+        f32::from(value0.left() - row0.left()) <= (f32::from(row0.size.width) / 2.).floor(),
+        "scaled long label stays within half the table"
+    );
 }
 
 #[test]

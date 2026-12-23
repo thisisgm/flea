@@ -262,4 +262,31 @@ fn a_narrow_grid_toolbar_gives_search_up_before_the_path(cx: &mut TestAppContext
     }
     assert!(!shown[0] && *shown.last().unwrap());
     assert!(shown.is_sorted(), "Search appears once as the window grows");
+    // Without the Preview toggle, Search fits at narrower widths while keeping the same path reserve.
+    let first_with_preview = shown.iter().position(|&v| v).unwrap();
+    chrome.update(cx, |chrome, _| chrome.inputs.preview = None);
+    let mut without_preview = Vec::new();
+    for width in (350..=900).step_by(10) {
+        cx.simulate_resize(gpui::size(px(width as f32), px(40.)));
+        plates(&chrome, cx);
+        let (search, path, caption) = cx.update(|window, cx| {
+            let caption = f32::from(crate::list::Typeface::for_window(window, cx).caption);
+            let controls = chrome.read(cx).frame.borrow().controls;
+            let next = if controls[2].visible { 2 } else { 3 };
+            let path = controls[next].bounds.unwrap().left() - controls[1].bounds.unwrap().right();
+            (controls[2].visible, f32::from(path), caption)
+        });
+        if search {
+            assert!(
+                path >= super::super::SEARCH_ADDRESS_CAPTIONS * caption,
+                "no-preview {width}: {path}"
+            );
+        }
+        without_preview.push(search);
+    }
+    let first_without_preview = without_preview.iter().position(|&v| v).unwrap();
+    assert!(
+        first_without_preview < first_with_preview,
+        "absent Preview lets Search appear earlier: {first_without_preview} vs {first_with_preview}"
+    );
 }

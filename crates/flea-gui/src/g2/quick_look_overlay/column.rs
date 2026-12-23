@@ -48,14 +48,14 @@ fn caption(content: &str, ink: gpui::Hsla, scale: TypeScale) -> gpui::Div {
         .child(SharedString::from(content.to_owned()))
 }
 
-/// The board's label column, widened to hold the widest label whole, at most half the table.
+/// The label text box and inter-column gap, capped together at half the table so an elided label keeps clear of its value.
 fn label_column(
     rows: &[Fact],
     table: f32,
     face: &Typeface,
     scale: TypeScale,
     window: &Window,
-) -> f32 {
+) -> (f32, f32) {
     let measure = |text: &str| {
         crate::g2::status_feedback::caption::measure(
             text.to_owned().into(),
@@ -66,16 +66,15 @@ fn label_column(
         )
     };
     let board = scale.of(look::FACT_LABEL_W);
+    let gutter = scale.of(look::FACT_LABEL_GAP);
     let widest = rows
         .iter()
         .map(|fact| measure(&fact.label))
         .fold(0., f32::max);
-    let wanted = if widest <= board {
-        board
-    } else {
-        (widest + measure(" ")).ceil()
-    };
-    wanted.min((table / 2.).floor().max(0.))
+    let half = (table / 2.).floor().max(0.);
+    let total = (widest + gutter).ceil().max(board).min(half);
+    let gap = gutter.min(total);
+    (total - gap, gap)
 }
 
 #[derive(gpui::IntoElement)]
@@ -94,7 +93,7 @@ impl RenderOnce for ColumnElement {
                 let table = self.view.width - 2. * scale.of(look::COLUMN_INSET);
                 label_column(rows, table, &face, scale, window)
             }
-            Facts::Line { .. } => 0.,
+            Facts::Line { .. } => (0., 0.),
         };
         let device = f64::from(window.scale_factor());
         render_column(self.view, &look, (scale, labels), device)
@@ -109,7 +108,7 @@ pub fn column(view: Column, look: &Look) -> AnyElement {
 fn render_column(
     view: Column,
     look: &Look,
-    (scale, labels): (TypeScale, f32),
+    (scale, (label_width, label_gap)): (TypeScale, (f32, f32)),
     device: f64,
 ) -> AnyElement {
     let frame_height = scale.of(look::COLUMN_FRAME);
@@ -215,9 +214,10 @@ fn render_column(
                     .h(scale.px(look::FACT_ROW))
                     .pt(px(1.))
                     .flex()
+                    .gap(px(label_gap))
                     .child(
                         caption(&fact.label, look.muted, scale)
-                            .w(px(labels))
+                            .w(px(label_width))
                             .flex_none()
                             .debug_selector(|| "pv1-column-label".into()),
                     )
@@ -332,6 +332,7 @@ mod tests {
     fn wide_fact_labels_never_run_into_their_values(cx: &mut TestAppContext) {
         for label in [
             "Size",
+            "Points at",
             "\u{c4}nderungsdatum",
             "A label far wider than half of the whole table",
         ] {
@@ -343,16 +344,27 @@ mod tests {
             });
             let name = cx.debug_bounds("pv1-column-label").unwrap();
             let value = cx.debug_bounds("pv1-column-value").unwrap();
-            assert_eq!(value.left(), name.right(), "{label}");
             let scale = cx.update(|window, cx| TypeScale::at(&Typeface::for_window(window, cx)));
+            let gutter = scale.of(look::FACT_LABEL_GAP);
+            assert!(
+                value.left() - name.right() >= px(gutter),
+                "{label}: clearance {:?} < {gutter}",
+                value.left() - name.right()
+            );
             let inset = scale.of(look::COLUMN_INSET);
             assert!(value.right() <= px(300. - inset), "{label}");
             let (board, half) = (scale.of(look::FACT_LABEL_W), (150. - inset).floor());
-            let width = f32::from(name.size.width);
+            let total = f32::from(value.left() - name.left());
             match label {
-                "Size" => assert_eq!(width, board, "a short label keeps the board's column"),
-                "\u{c4}nderungsdatum" => assert!((board..=half).contains(&width), "{width}"),
-                _ => assert_eq!(width, half, "a long label ends at half the table"),
+                "Size" => assert_eq!(total, board, "a short label keeps the board's column"),
+                "Points at" => assert!(total >= board && total <= half, "{total}"),
+                "\u{c4}nderungsdatum" => {
+                    assert!(
+                        total > board && total <= half,
+                        "{label}: {total} must widen past {board} within {half}"
+                    )
+                }
+                _ => assert_eq!(total, half, "a long label ends at half the table"),
             }
             cx.update(|window, _| window.remove_window());
         }

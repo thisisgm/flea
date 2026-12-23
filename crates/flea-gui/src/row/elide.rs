@@ -47,6 +47,18 @@ pub fn elide_around(
     max_cells: usize,
     run: (usize, usize),
 ) -> (Cow<'_, str>, (usize, usize)) {
+    let (drawn, run, _) = elide_around_at(text, max_cells, run, None);
+    (drawn, run)
+}
+
+/// `elide_around`, carrying a byte offset `mark` (a link's arrow) into the drawn string when bytes at or after `mark` survive.
+pub(crate) fn elide_around_at(
+    text: &str,
+    max_cells: usize,
+    run: (usize, usize),
+    mark: Option<usize>,
+) -> (Cow<'_, str>, (usize, usize), Option<usize>) {
+    let valid = |at: usize, len: usize| (at > 0 && at < len).then_some(at);
     // A run that ends inside a cluster, a Thai base matched without its vowel, takes the whole cluster; an empty run stays empty.
     let run = if run.0 < run.1 {
         (cluster_start(text, run.0), cluster_end(text, run.1))
@@ -55,11 +67,14 @@ pub fn elide_around(
     };
     let (start, end) = run;
     let Some((kept, _)) = cut(text, max_cells) else {
-        return (text.into(), run);
+        return (text.into(), run, mark.and_then(|m| valid(m, text.len())));
     };
     if end <= kept || start == 0 || max_cells < 2 {
         let drawn = format!("{}{ELLIPSIS}", &text[..kept]);
-        return (drawn.into(), (start.min(kept), end.min(kept)));
+        let target = mark
+            .filter(|&m| m <= kept)
+            .and_then(|m| valid(m, drawn.len()));
+        return (drawn.into(), (start.min(kept), end.min(kept)), target);
     }
     let mut drawn = String::with_capacity(text.len() + 2 * ELLIPSIS.len_utf8());
     let room = max_cells.saturating_sub(cell_count(&text[start..end]));
@@ -67,7 +82,10 @@ pub fn elide_around(
         drawn.push(ELLIPSIS);
         let shown = push_elided(&mut drawn, &text[start..], max_cells - 1);
         let at = ELLIPSIS.len_utf8();
-        return (drawn.into(), (at, at + (end - start).min(shown)));
+        let target = mark
+            .filter(|&m| m >= start && m - start <= shown)
+            .and_then(|m| valid(at + (m - start), drawn.len()));
+        return (drawn.into(), (at, at + (end - start).min(shown)), target);
     }
     let (before, after) = (&text[..start], &text[end..]);
     // A whole head that fills the room gives one cell back, so a cut tail still shows its ellipsis.
@@ -91,10 +109,28 @@ pub fn elide_around(
     };
     let at = drawn.len();
     drawn.push_str(&text[start..end]);
-    if rest > 0 {
-        push_elided(&mut drawn, after, rest);
-    }
-    (drawn.into(), (at, at + end - start))
+    let after_at = drawn.len();
+    let shown = if rest > 0 {
+        push_elided(&mut drawn, after, rest)
+    } else {
+        0
+    };
+    let target = mark.and_then(|m| {
+        if m <= start {
+            match head {
+                Some((head_end, _)) if m <= head_end => valid(m, drawn.len()),
+                Some(_) => valid(at, drawn.len()),
+                None => valid(m, drawn.len()),
+            }
+        } else if m <= end {
+            valid(at + (m - start), drawn.len())
+        } else if rest > 0 && m - end <= shown {
+            valid(after_at + (m - end), drawn.len())
+        } else {
+            None
+        }
+    });
+    (drawn.into(), (at, at + end - start), target)
 }
 
 /// Each matched stretch inside a run carried to where `elide_around` drew that run, clipped to it; `text` is the name the run was found in.
