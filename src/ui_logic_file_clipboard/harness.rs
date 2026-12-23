@@ -1,6 +1,6 @@
 //! The JS tests' pane double: a shared window session, one queue per pane, sent and said lines, transfer asks, text publishes and paths asks; it mirrors tests/js/clipboard.js pane() and fork shares the session for the dual-pane races.
 use super::clipboard::ReadOut;
-use super::paste::{copy_as_resolved, copy_as_text, plan, CopyAsOut, PendingPaste, Stamp};
+use super::paste::{copy_as_resolved, copy_as_text, CopyAsOut, PendingPaste, Showing, Stamp};
 use super::{words, Clip, EntryHandle, Out, PasteAsk, Queue, Said, Session, TakeOut, View};
 use crate::i18n::{I18n, Paths};
 use crate::ui_logic_context_menus::copyas::Format;
@@ -173,7 +173,8 @@ impl Pane {
     fn fire(&mut self, en: &I18n, pending: &PendingPaste) {
         let stamp = Stamp { year: 2026, month: 9, day: 23, hour: 10, minute: 14, second: 32 };
         let path = self.path.clone();
-        let outs = plan(&self.session.borrow().current().clone(), en, pending, &path, self.list_in_flight, self.recent, stamp);
+        let showing = Showing { path: &path, listing: self.listing as usize, list_in_flight: self.list_in_flight, recent: self.recent, stamp };
+        let outs = self.session.borrow().plan(en, pending, showing);
         self.apply(outs);
     }
 

@@ -16,6 +16,11 @@ pub(crate) fn rebase_step(step: &mut Step, change: &mut impl FnMut(&mut ItemIden
             change(created);
         }
         Step::MadeFile { identity, .. } | Step::MadeDir { identity, .. } | Step::Linked { identity, .. } => change(identity),
+        Step::Trashed(entry) => {
+            if let Some(folder) = &mut entry.folder {
+                change(folder);
+            }
+        }
         _ => {}
     }
 }

@@ -76,6 +76,7 @@ pub(crate) fn with_test_bridge(path: &str, check: impl FnOnce()) {
 
 // The kernel resolves ".." after a symlink, so a text that names a share keeps it; the lexical fold decides only a text whose segment under gvfs/ is empty, "." or "..", or that is off the mount root.
 fn mounted(path: &Path) -> Option<(String, String)> {
+    let path = &*crate::backend::opsreq::destdir::spelled(path);
     let text = path.exact_text();
     let initial = gvfs_split(&text);
     if let Some((root, share)) = initial {

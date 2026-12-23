@@ -26,7 +26,7 @@ pub(in crate::backend::run) fn land<W: Write>(
         poller.set_children(
             st.listing
                 .outline_open
-                .iter()
+                .keys()
                 .map(|name| st.base.join(flea::bytename::view(name))),
         );
     }

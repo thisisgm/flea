@@ -173,12 +173,15 @@ fn outline_a_return_from_a_plugin_place_waits_for_the_listing_after_the_undo(
                 rows,
                 listing: 11,
             };
-            let identity = (1, 2);
+            let folder = flea::protocol::FolderFacts {
+                identity: Some((1, 2)),
+                ..Default::default()
+            };
             for event in [
                 Event::Producer(drew.into()),
                 Event::FolderListed {
                     reply: listed,
-                    identity,
+                    folder,
                 },
                 Event::Reply(rows),
             ] {

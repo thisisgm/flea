@@ -17,6 +17,7 @@ fn moved(from: &Path, to: &Path, dir: &Path) -> ReplayStep {
         step,
         input: Some(before),
         parent: Some((dir.to_path_buf(), ItemIdentity::inspect(dir).unwrap())),
+        folder: None,
     }
 }
 
@@ -38,7 +39,7 @@ fn a_destination_that_is_the_source_itself_is_free_for_a_redone_rename() {
         steps: vec![saved],
     };
     let (tx, _rx) = channel();
-    let (_, _, result) = replay.run(1, &AtomicBool::new(false), &tx);
+    let Ran { result, .. } = replay.run(1, &AtomicBool::new(false), &tx);
     assert_eq!(
         result.unwrap_err().msg,
         "an item with that name is already here"

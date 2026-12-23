@@ -23,7 +23,7 @@ impl Table {
 
     // A name one component under dest sits on dest's mount unless it is a mountpoint itself, so the table is asked about that name alone.
     pub(super) fn remote(&self, dst: &Path) -> bool {
-        self.points.get(dst).copied().unwrap_or(self.dest_remote)
+        self.points.get(&*crate::backend::opsreq::destdir::spelled(dst)).copied().unwrap_or(self.dest_remote)
     }
 }
 

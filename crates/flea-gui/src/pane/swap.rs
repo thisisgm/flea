@@ -47,7 +47,7 @@ pub struct Options {
 pub struct Pending {
     pub path: String,
     pub total: Option<usize>,
-    pub(crate) folder_identity: Option<(u64, u64)>,
+    pub(crate) folder: flea::protocol::FolderFacts,
     pub first: usize,
     pub ready: Option<Held>,
     pub following: Option<Held>,
@@ -191,7 +191,7 @@ impl Swap {
         self.pending = Some(Pending {
             path,
             total: None,
-            folder_identity: None,
+            folder: Default::default(),
             first,
             ready: None,
             following: None,

@@ -126,6 +126,18 @@
 - `backend/watch.rs` the one inotify watch on the directory the current listing came from, its
   reader thread and the `changed` line it answers with, see "The open directory is watched".
 - `backend/copyfile.rs` the copy primitives every transfer is built from: streaming, preserving symlinks and refusing to overwrite.
+- `backend/destdir.rs` the destination a transfer, a link or a pasted image was shown, held open by descriptor: its
+  `destDev` and `destIno` check, the path every write below it takes, and the shown name for records and messages.
+- `backend/privatedir.rs` the owner-only folder a new link or pasted image is made in before it takes its name, and an item is
+  checked in before undo or a rollback removes it. A drive that cannot keep one refuses, and neither move ever replaces a name.
+  The emptied folder is removed only where its parent is this user's and closed to other writers; in a shared parent it stays.
+- `backend/privateplace.rs` where that folder stands when the one it serves is shared: on the same mount, in `flea-stage` under
+  `$XDG_RUNTIME_DIR`, in `flea/stage` under the cache home, or in the nearest folder above that is this user's and closed to
+  other writers. Only a mount with none of these keeps it inside the shared folder, as does a drive that refuses the move.
+- `backend/inherited.rs` the group and default access list a shared folder gives its items, copied to a private folder outside it.
+- `backend/pasteimage_landing.rs` a pasted image written in that private folder and published under its free name.
+- `backend/redolink.rs` a link's redo: the folder its undo took it from is recorded by identity beside its name, checked before
+  the redo's first step, held open, and checked again before the link is made and after it has its name. An older record whose parent is a link to that folder is refused.
 - `backend/copyread.rs` the copy source reader: at most four FUSE reads use workers, with Cancel polled every 25 ms while a source read is stalled.
   Local sources read directly, as do FUSE sources when the worker cap is full or a spawn fails.
   A cancel still unlinks the partial destination synchronously, so a destination on a device that stops answering waits for it, as in 0.3.10.
@@ -139,7 +151,7 @@
   writer's file, or garbage) and `Staged` renders each entry once, so trimming to the cap sums piece sizes and a write
   is a join. `backend/undorebase.rs` is `RebaseMap`, one walk of the document for a whole batch of moves.
 - `backend/undopass.rs` is one undo or redo of the newest entry, sharing one mount table read across its steps;
-  `backend/undoreverse.rs` puts one step back, `backend/undoidentity.rs` is what a step remembers of its item, and
+  `backend/undoreverse.rs` puts one step back, `backend/undopair.rs` returns the item a link replaced to the held folder the link was taken from, `backend/undoidentity.rs` is what a step remembers of its item, and
   `backend/undofiling.rs` joins an entry to the journal.
 - `backend/trashentries.rs` tells the entry a trash call added from the ones already there, `backend/trashstep.rs` is
   its journal record and `backend/trashrestore.rs` puts one entry back.

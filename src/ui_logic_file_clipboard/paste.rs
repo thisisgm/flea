@@ -32,25 +32,47 @@ impl LinkKind {
     }
 }
 
-/// A paste with the destination it captured; the host checks it still stands.
+/// A folder opened in place that takes a paste: the listing that drew it, and what reading it answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Opened {
+    pub listing: usize,
+    pub writable: bool,
+    pub identity: Option<(u64, u64)>,
+}
+
+/// The folder a paste lands in; `opened` is None for the listed folder itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Folder {
+    pub path: String,
+    pub opened: Option<Opened>,
+}
+
+/// A paste with the destination it captured and the listed folder it was asked in; the host checks that listing still stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingPaste {
     pub dest: String,
+    pub listed: String,
+    pub opened: Option<Opened>,
     pub link: Option<LinkKind>,
     pub force_move: bool,
 }
 
 impl PendingPaste {
     pub fn transfer(dest: &str) -> Self {
-        Self { dest: dest.into(), link: None, force_move: false }
+        Self { dest: dest.into(), listed: dest.into(), opened: None, link: None, force_move: false }
     }
 
     pub fn forced_move(dest: &str) -> Self {
-        Self { dest: dest.into(), link: None, force_move: true }
+        Self { dest: dest.into(), listed: dest.into(), opened: None, link: None, force_move: true }
     }
 
     pub fn link(dest: &str, kind: LinkKind) -> Self {
-        Self { dest: dest.into(), link: Some(kind), force_move: false }
+        Self { dest: dest.into(), listed: dest.into(), opened: None, link: Some(kind), force_move: false }
+    }
+
+    /// The same paste landing in a folder opened in place inside the listed one.
+    pub fn into_folder(self, dest: &str, opened: Option<Opened>) -> Self {
+        Self { dest: dest.into(), opened, ..self }
     }
 }
 
@@ -141,26 +163,43 @@ pub fn copy_as_resolved(list: &[String], format: Format, base: &str) -> CopyAsOu
     }
 }
 
-// Every paste verb reads the same file selection, including the no-watcher fallback; a paste whose destination moved, listed or entered Recent refuses instead of landing elsewhere.
+/// What the pane shows when a paste fires, which can be long after it was asked.
+#[derive(Clone, Copy, Debug)]
+pub struct Showing<'a> {
+    pub path: &'a str,
+    pub listing: usize,
+    pub list_in_flight: bool,
+    pub recent: bool,
+    pub stamp: Stamp,
+}
+
+// Every paste verb reads the same file selection, including the no-watcher fallback; a paste whose destination moved, listed or entered Recent refuses instead of landing elsewhere, and one into a folder open in place needs the very listing that drew it and the directory that listing read. `image` is whether the clipboard is known to hold one.
 pub fn plan(
     current: &Clip,
+    image: bool,
     i18n: &I18n,
     pending: &PendingPaste,
-    path_now: &str,
-    list_in_flight: bool,
-    recent_mode: bool,
-    stamp: Stamp,
+    showing: Showing<'_>,
 ) -> Vec<Out> {
     use super::words;
-    if pending.dest != path_now || list_in_flight || recent_mode {
+    let unproven = pending
+        .opened
+        .is_some_and(|opened| opened.listing != showing.listing || opened.identity.is_none());
+    // With nothing known to write, the text may still name a path, which opens from any folder.
+    let path_only = unproven && !image && current.paths.is_empty() && pending.link.is_none();
+    let moved = pending.listed != showing.path || showing.list_in_flight || showing.recent;
+    if moved || (unproven && !path_only) {
         let said = Said { text: words::dest_changed(i18n), error: false, paste_hint: false };
         return vec![Out::Say(said)];
     }
+    let held = pending.opened.and_then(|opened| opened.identity);
     if current.paths.is_empty() && pending.link.is_none() {
         // No paths: the backend pastes an image as a stamped file, or answers its own sentence.
         return vec![Out::Ask(PasteAsk::Image {
             dest: pending.dest.clone(),
-            name: image_name(stamp),
+            name: image_name(showing.stamp),
+            held,
+            path_only,
         })];
     }
     if current.paths.is_empty() {
@@ -172,6 +211,7 @@ pub fn plan(
             kind,
             paths: current.paths.clone(),
             dest: pending.dest.clone(),
+            held,
         })];
     }
     let op = if pending.force_move || current.moving { "move" } else { "copy" };
@@ -180,5 +220,6 @@ pub fn plan(
         paths: current.paths.clone(),
         dest: pending.dest.clone(),
         spends_cut: current.moving,
+        held,
     })]
 }

@@ -114,6 +114,12 @@ impl Shell {
                 .backend
                 .as_ref()
                 .is_none_or(|backend| backend.dir_writable(host.pane.path())),
+            // A folder open in place answers for itself; one nothing has answered for takes no paste.
+            paste_writable: self
+                .paste_folder(side, (!background).then_some(cursor))
+                .map_or(Some(false), |folder| {
+                    folder.opened.map(|opened| opened.writable)
+                }),
             recent: host.recent.on || flea::ui_logic_picker_portal::is_recent(host.pane.place()),
             ..MenuContext::default()
         }

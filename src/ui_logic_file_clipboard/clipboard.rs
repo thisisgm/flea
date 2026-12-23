@@ -1,5 +1,5 @@
 //! The window's one file selection: what it published, what a watcher or foreign read reports, and which late reply may still land; a port of ui/js/Clipboard.js where dual panes share one session per backend id.
-use super::paste::PendingPaste;
+use super::paste::{PendingPaste, Showing};
 use super::entry::{Beside, EntryHandle};
 use super::owned::Owned;
 use super::wire::{clip_get_line, clip_set_line};
@@ -137,6 +137,11 @@ impl Session {
 
     pub fn available(&self) -> bool {
         !self.current.is_empty()
+    }
+
+    /// What a paste does with the selection as it is now.
+    pub fn plan(&self, i18n: &I18n, pending: &PendingPaste, showing: Showing<'_>) -> Vec<Out> {
+        super::paste::plan(&self.current, self.image_available(), i18n, pending, showing)
     }
 
     pub fn image_available(&self) -> bool {

@@ -1,6 +1,7 @@
 //! List folders share the pane's numbering, anchor restoration and ordinary backend list path.
 use crate::{navigation::Command, pane::Kind, state::Shell, window::startup::View};
 use flea::jsondoc::Json;
+use flea::ui_logic_file_clipboard::{Folder, Opened};
 use gpui::{Context, Pixels, Window};
 
 #[path = "outline_undo.rs"]
@@ -139,6 +140,45 @@ impl Shell {
         };
         let left = list.drawn.bounds.origin.x;
         x >= left && x < left + gpui::px(right)
+    }
+
+    /// Whether this side's List may hold folders opened in place.
+    pub(crate) fn outlined(&self, side: usize) -> bool {
+        self.view == View::List
+            && self.panes[side]
+                .as_ref()
+                .is_some_and(|host| host.outline_used && !host.recent.on && !host.pane.state.search)
+    }
+
+    /// The folder a paste from `row` lands in: one opened in place, else the pane's own; None while an outline has not read that row or its folder yet.
+    pub(crate) fn paste_folder(&self, side: usize, row: Option<usize>) -> Option<Folder> {
+        let host = self.panes[side].as_ref()?;
+        let row = row.filter(|&row| {
+            self.outlined(side) && row < host.pane.held.total && host.row_shown(row)
+        });
+        let nested = match row {
+            Some(row) => crate::list::outline::paste_folder(host.pane.held.row(row)?),
+            None => None,
+        };
+        let Some(name) = nested else {
+            return Some(Folder {
+                path: host.path.clone(),
+                opened: None,
+            });
+        };
+        let folder = host
+            .pane
+            .open_folders
+            .iter()
+            .find(|open| open.name == name)?;
+        Some(Folder {
+            path: crate::navigation::history::join(&host.path, name),
+            opened: Some(Opened {
+                listing: host.pane.held.listing,
+                writable: folder.writable,
+                identity: folder.identity,
+            }),
+        })
     }
 
     pub(crate) fn outline_mode(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {

@@ -49,7 +49,7 @@ fn landed_writes_map_to_their_touched_paths() {
         result: Ok("rename".to_string()),
         touched: crate::backend::undo::Reached {
             dirs: vec![PathBuf::from("/scope/back.txt")],
-            tags: Vec::new(),
+            ..Default::default()
         },
     };
     assert_eq!(

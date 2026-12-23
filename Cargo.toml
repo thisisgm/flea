@@ -39,10 +39,13 @@ toml_edit = { version = "=0.25.17", default-features = false, features = ["parse
 
 # Linux descriptor-relative file operations use the target's stat layout.
 libc = "=0.2.191"
+# Safe calls for a folder's access list; already in the lock through x11rb, so no new crate version.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
 
 [dev-dependencies]
 image = { version = "=0.25.10", default-features = false }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["process"] }
 
 [features]
 # Bench-only: the flasher's loop-device seam for a marked root, never enabled by packaging or any default build.

@@ -1,7 +1,7 @@
 //! A pane's backend child; all process and pipe work stays off the UI thread.
 use crate::pane::requests::RowAction;
 use async_channel::Receiver;
-use flea::protocol::Reply;
+use flea::protocol::{FolderFacts, Reply};
 use std::io::{self, Write};
 use std::os::unix::net::UnixStream;
 use std::process::Command;
@@ -47,7 +47,7 @@ pub enum Event {
     Reply(Reply),
     FolderListed {
         reply: Reply,
-        identity: (u64, u64),
+        folder: FolderFacts,
     },
     /// The answer to a numbered listing request, which only the pane's newest request may take.
     Numbered {

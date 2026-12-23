@@ -53,10 +53,18 @@ pub fn clip_image_line(id: u64) -> String {
     format!("{{\"c\":\"clipImage\",\"id\":{id}}}")
 }
 
-// The hash is the paste's own image, so the backend writes no other.
-pub fn paste_image_line(dest: &str, name: &str, sha256: &str) -> String {
+// The hash is the paste's own image, so the backend writes no other; `held` is the folder open in place that `dest` must still be.
+pub fn paste_image_line(
+    dest: &str,
+    name: &str,
+    held: Option<(u64, u64)>,
+    sha256: &str,
+) -> String {
+    let held = held.map_or_else(String::new, |(dev, ino)| {
+        format!(",\"destDev\":{dev},\"destIno\":{ino}")
+    });
     format!(
-        "{{\"c\":\"pasteimage\",\"dest\":\"{}\",\"name\":\"{}\",\"sha256\":\"{}\"}}",
+        "{{\"c\":\"pasteimage\",\"dest\":\"{}\",\"name\":\"{}\",\"sha256\":\"{}\"{held}}}",
         escape(dest),
         escape(name),
         escape(sha256)

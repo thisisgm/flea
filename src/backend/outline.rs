@@ -12,6 +12,13 @@ use std::{
     sync::Arc,
 };
 
+#[path = "outline_facts.rs"]
+mod facts;
+pub use facts::{watched, with_open, Opened};
+#[cfg(test)]
+#[path = "outline_facts_tests.rs"]
+mod facts_tests;
+
 #[path = "outline_undo.rs"]
 mod undo;
 pub use undo::UNDONE;
@@ -244,7 +251,16 @@ pub fn expand(
                         path.display()
                     );
                 }
-                out.outline_open.insert(listing.name(index).to_owned());
+                out.outline_open.insert(
+                    listing.name(index).to_owned(),
+                    Opened {
+                        writable: child.writable,
+                        identity: child
+                            .listing
+                            .base_ino
+                            .map(|ino| (child.listing.base_dev, ino)),
+                    },
+                );
                 out.outline_watches.push(child.watch_wd);
                 out.outline_watches
                     .extend(child.listing.outline_watches.iter().copied());
@@ -254,8 +270,8 @@ pub fn expand(
                         expanded_sizes.push(child.sized.get(i).copied().flatten());
                     }
                 }
-                for name in child.listing.outline_open {
-                    out.outline_open.insert(format!("{prefix}{name}"));
+                for (name, opened) in child.listing.outline_open {
+                    out.outline_open.insert(format!("{prefix}{name}"), opened);
                 }
             }
             // A folder that cannot be read stays closed; the listed folder and its other open folders still land.
@@ -283,7 +299,7 @@ pub fn row_fields(listing: &Listing, index: usize) -> String {
     format!(
         ",\"depth\":{},\"open\":{}",
         name.bytes().filter(|&c| c == b'/').count(),
-        listing.outline_open.contains(name)
+        listing.outline_open.contains_key(name)
     )
 }
 
@@ -380,13 +396,4 @@ pub fn ordered(
         sized.clear();
     }
     Ok((pass, sort, sized))
-}
-
-pub fn watched(listing: &Listing, base: &Path, path: &Path) -> bool {
-    path == base
-        || path
-            .strip_prefix(base)
-            .ok()
-            .and_then(Path::to_str)
-            .is_some_and(|name| listing.outline_open.contains(name))
 }

@@ -9,10 +9,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
+#[path = "redolink.rs"]
+mod redolink;
+pub(crate) use redolink::{reopen, undone_in};
+
 struct ReplayStep {
     step: Step,
     input: Option<ItemIdentity>,
     parent: Option<(PathBuf, ItemIdentity)>,
+    // The folder a link was undone in, as its undo held it. The parent's name may itself be a link to it.
+    folder: Option<ItemIdentity>,
+}
+
+// What one replay did: the steps that landed, the identities they moved, how it ended, and what a landed step left behind.
+pub(crate) struct Ran {
+    pub entry: Entry,
+    pub changes: Vec<(ItemIdentity, ItemIdentity)>,
+    pub result: Result<String, FleaError>,
+    pub left: String,
 }
 
 pub(crate) struct Replay {
@@ -21,8 +35,11 @@ pub(crate) struct Replay {
 }
 
 // One alias for the wire form steps_data and from_steps share, so neither signature repeats it.
-pub(crate) type SavedStep = (Step, Option<ItemIdentity>, Option<(PathBuf, ItemIdentity)>);
+pub(crate) type SavedStep = (Step, Option<ItemIdentity>, Option<(PathBuf, ItemIdentity)>, Option<ItemIdentity>);
 pub(crate) type SavedSteps = Vec<SavedStep>;
+
+// For each link an undo took back, newest first: the folder it was in, or why its redo is refused.
+pub(crate) type Folders = Vec<Result<ItemIdentity, FleaError>>;
 
 fn error(path: &Path, message: &str) -> FleaError {
     FleaError { where_: "redo".into(), path: path.to_string_lossy().into(), msg: message.into() }
@@ -54,6 +71,8 @@ fn destination(step: &Step) -> Option<&Path> {
     }
 }
 
+const CHANGED: &str = "the original item changed or was replaced; redo left it in place";
+
 // linux/magic.h's exFAT magic: that driver moves a folder's birth time when a redone step writes into it.
 const EXFAT_SUPER_MAGIC: i64 = 0x2011BAB0;
 
@@ -68,11 +87,17 @@ fn vacates(vacated: &HashSet<&Path>, path: &Path) -> bool {
 }
 
 impl Replay {
-    pub fn capture(entry: Entry) -> Result<Self, FleaError> {
+    // None when nothing is left to do again: an item a failed link or redo left in the Trash is only ever brought back.
+    pub fn capture(mut entry: Entry, folders: Folders) -> Option<Result<Self, FleaError>> {
+        entry.steps.retain(|step| !matches!(step, Step::Trashed(trashed) if trashed.folder.is_some()));
+        (!entry.steps.is_empty()).then(|| Self::captured(entry, folders))
+    }
+    fn captured(entry: Entry, mut folders: Folders) -> Result<Self, FleaError> {
         let mut steps = Vec::new();
         for step in entry.steps {
             // A convert's step names the file it read, and a copy of that file is not the conversion.
-            if matches!(step, Step::Created { .. } | Step::Barrier) || entry.op == "convert" {
+            // Redo makes a MadeFile empty, and a pasted image's bytes left with the clipboard.
+            if matches!(step, Step::Created { .. } | Step::Barrier) || matches!(entry.op.as_str(), "convert" | undo::PASTE_OP) {
                 return Err(error(Path::new(""), "this operation cannot be redone"));
             }
             let input = match &step {
@@ -84,7 +109,12 @@ impl Replay {
                     .ok_or_else(|| error(path, "the destination has no absolute parent"))?;
                 Ok::<_, FleaError>((parent.to_path_buf(), ItemIdentity::inspect(parent)?))
             }).transpose()?;
-            steps.push(ReplayStep { step, input, parent });
+            // An undo goes from the newest step to the oldest, so the oldest link's folder is the last one.
+            let folder = match &step {
+                Step::Linked { path, .. } => Some(folders.pop().unwrap_or_else(|| Err(error(path, redolink::UNPROVEN)))?),
+                _ => None,
+            };
+            steps.push(ReplayStep { step, input, parent, folder });
         }
         Ok(Self { op: entry.op, steps })
     }
@@ -92,10 +122,10 @@ impl Replay {
     pub fn len(&self) -> usize { self.steps.len() }
     // Every field the file needs to rebuild this replay for a redo in another window.
     pub(crate) fn steps_data(&self) -> (String, SavedSteps) {
-        (self.op.clone(), self.steps.iter().map(|saved| (saved.step.clone(), saved.input.clone(), saved.parent.clone())).collect())
+        (self.op.clone(), self.steps.iter().map(|saved| (saved.step.clone(), saved.input.clone(), saved.parent.clone(), saved.folder.clone())).collect())
     }
     pub(crate) fn from_steps(op: String, steps: SavedSteps) -> Self {
-        Self { op, steps: steps.into_iter().map(|(step, input, parent)| ReplayStep { step, input, parent }).collect() }
+        Self { op, steps: steps.into_iter().map(|(step, input, parent, folder)| ReplayStep { step, input, parent, folder }).collect() }
     }
     pub fn rebase(&mut self, old: &ItemIdentity, new: &ItemIdentity) {
         self.rebase_with(
@@ -108,6 +138,7 @@ impl Replay {
         for saved in &mut self.steps {
             if let Some(identity) = &mut saved.input { moved(identity); }
             if let Some((_, identity)) = &mut saved.parent { item(identity); }
+            if let Some(identity) = &mut saved.folder { item(identity); }
             super::undorebase::rebase_step(&mut saved.step, moved);
         }
     }
@@ -116,12 +147,12 @@ impl Replay {
             // A tag write moves the file's ctime, so a tag step is judged by the item alone and its replay compares the tags.
             let judge: fn(&ItemIdentity, &ItemIdentity) -> bool = if matches!(saved.step, Step::Tags { .. }) { ItemIdentity::same_item } else { ItemIdentity::unchanged_for_move };
             if !path.is_absolute() || !judge(identity, &ItemIdentity::inspect(path)?) {
-                return Err(error(path, "the original item changed or was replaced; redo left it in place"));
+                return Err(error(path, CHANGED));
             }
         }
         if let Some((path, identity)) = &saved.parent
             && !same_folder(identity, &ItemIdentity::inspect(path)?, || super::fsinfo::magic_of(path)) {
-                return Err(error(path, "the destination folder was replaced, so nothing was redone"));
+                return Err(error(path, redolink::REPLACED));
             }
         super::mergeapply::check_emptied(&saved.step)?;
         if let Some(path) = destination(&saved.step).filter(|_| !vacated && !matches!(saved.step, Step::RemovedEmptyDir { .. })) {
@@ -135,24 +166,31 @@ impl Replay {
         }
         Ok(())
     }
-    pub fn run(self, id: usize, cancel: &AtomicBool, tx: &Sender<OpMsg>)
-        -> (Entry, Vec<(ItemIdentity, ItemIdentity)>, Result<String, FleaError>) {
+    pub fn run(self, id: usize, cancel: &AtomicBool, tx: &Sender<OpMsg>) -> Ran {
         let mut entry = Entry { op: self.op.clone(), steps: Vec::new() };
         let mut changes = Vec::new();
+        let mut notes: Vec<String> = Vec::new();
         let result = (|| {
             // A replace trashes the old item before its copy lands, so a name an earlier Trashed step empties is free only once redo reaches it.
             let mut vacated = HashSet::new();
+            let mounts = super::iomount::mountinfo().unwrap_or_default();
             for saved in &self.steps {
                 if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(""), "redo cancelled")); }
                 Self::check(saved, destination(&saved.step).is_some_and(|path| vacates(&vacated, path)))?;
+                // Asked before the first step, since a replace trashes the original before its link is made.
+                redolink::check(saved, &mounts)?;
                 if let Step::Trashed(entry) = &saved.step { vacated.insert(entry.original.as_path()); }
             }
             let mut skipped: Vec<String> = Vec::new();
             for (index, saved) in self.steps.iter().enumerate() {
                 if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(""), "redo cancelled")); }
-                Self::check(saved, false)?;
+                // The item a link replaced goes to the Trash on the link's own turn, from the folder the link holds open.
+                if redolink::replaces(self.steps.get(index + 1), saved) { continue; }
+                let original = index.checked_sub(1).map(|at| &self.steps[at]).filter(|original| redolink::replaces(Some(saved), original));
+                if let Some(original) = original { Self::check(original, false)?; }
+                Self::check(saved, original.is_some())?;
                 let before = entry.steps.len();
-                match apply(saved, id, index, cancel, tx, &mut entry.steps) {
+                match apply((saved, original), id, index, cancel, tx, &mut entry.steps, &mut notes) {
                     Ok(()) => {}
                     Err(e) if matches!(saved.step, Step::Mode { .. } | Step::Tags { .. }) => {
                         skipped.push(format!("{}: {}", e.path, e.msg));
@@ -160,7 +198,7 @@ impl Replay {
                     }
                     Err(e) => return Err(e),
                 }
-                if let Some(step) = entry.steps.get(before) {
+                if let Some(step) = entry.steps.get(before..).and_then(<[Step]>::last) {
                     match (&saved.step, step) {
                         (Step::Copied { created: old, .. }, Step::Copied { created: new, .. }) => changes.push((old.clone(), new.clone())),
                         (Step::MadeFile { identity: old, .. }, Step::MadeFile { identity: new, .. }) => changes.push((old.clone(), new.clone())),
@@ -178,11 +216,19 @@ impl Replay {
             }
             Ok(self.op.clone())
         })();
-        (entry, changes, result.map_err(|mut e| { e.where_ = "redo".into(); e }))
+        // What a landed step left behind is said beside any failure, and by itself it is none: the redo is done.
+        let result = result.map_err(|mut e| {
+            e.where_ = "redo".into();
+            notes.insert(0, std::mem::take(&mut e.msg));
+            e.msg = std::mem::take(&mut notes).join("; ");
+            e
+        });
+        Ran { entry, changes, result, left: notes.join("; ") }
     }
 }
 
-fn apply(saved: &ReplayStep, id: usize, index: usize, cancel: &AtomicBool, tx: &Sender<OpMsg>, steps: &mut Vec<Step>) -> Result<(), FleaError> {
+// `original` is the step whose item a link replaces, which only a link has.
+fn apply((saved, original): (&ReplayStep, Option<&ReplayStep>), id: usize, index: usize, cancel: &AtomicBool, tx: &Sender<OpMsg>, steps: &mut Vec<Step>, notes: &mut Vec<String>) -> Result<(), FleaError> {
     match &saved.step {
         Step::Copied { from, to, .. } | Step::Moved { from, to, .. } => {
             let identity = ItemIdentity::inspect(from)?;
@@ -243,18 +289,7 @@ fn apply(saved: &ReplayStep, id: usize, index: usize, cancel: &AtomicBool, tx: &
         Step::Created { path } => Err(error(path, "this operation cannot be redone")),
         // A barrier never reaches a replay; refusing here keeps it from running as a file.
         Step::Barrier => Err(error(Path::new(""), "That operation was too large to undo.")),
-        // A link replays through the same exclusive create, so a name taken
-        // since refuses honestly and a fresh identity is recorded.
-        Step::Linked { path, source, kind, .. } => {
-            match kind {
-                super::link::LinkKind::Absolute => super::link::create_absolute(source, path),
-                super::link::LinkKind::Hard => super::link::create_hard(source, path),
-                super::link::LinkKind::Relative => super::link::create_relative(source, path),
-            }.map_err(|e| error(path, &e.msg))?;
-            steps.push(Step::Linked { path: path.clone(), source: source.clone(),
-                kind: kind.clone(), identity: ItemIdentity::inspect(path)? });
-            Ok(())
-        }
+        Step::Linked { path, source, kind, .. } => redolink::replay((saved, original), (path, source, kind), steps, notes),
         Step::Mode { path, before, after, dev, ino, born, generation } => {
             super::permissions::chmod_pinned(path, *dev, *ino, (*born, *generation), *before, *after)
                 .map_err(|msg| error(path, &msg))?;

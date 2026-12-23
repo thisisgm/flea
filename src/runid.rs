@@ -65,7 +65,7 @@ unsafe extern "C" {
     fn getgroups(size: std::os::raw::c_int, list: *mut u32) -> std::os::raw::c_int;
 }
 
-fn caller_uid() -> u32 {
+pub(crate) fn caller_uid() -> u32 {
     unsafe { geteuid() }
 }
 

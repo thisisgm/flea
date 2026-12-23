@@ -226,12 +226,12 @@ fn optional_rows_and_counts() {
             .collect::<Vec<_>>(),
         vec![true; 3],
     );
-    for writable in [true, false] {
+    for (listed, nested) in [(true, None), (false, None), (true, Some(false))] {
         let text = listing_entries(&st(|p| {
             p.has_row = false;
             p.hidden.clear();
             p.clipboard_text_available = true;
-            p.dir_writable = writable
+            (p.dir_writable, p.paste_writable) = (listed, nested)
         }));
         check(
             "copied text enables Paste, which only opens its path, and never Paste As",
@@ -242,6 +242,20 @@ fn optional_rows_and_counts() {
             (false, true),
         );
     }
+    let paste_in = |listed, nested| {
+        let rows = listing_entries(&st(|p| {
+            p.hidden.clear();
+            p.clipboard_available = true;
+            p.dir_writable = listed;
+            p.paste_writable = Some(nested)
+        }));
+        ["paste", "pasteAs", "rename"].map(|a| entry(&rows, a).unwrap().disabled)
+    };
+    check(
+        "Paste follows the open folder it lands in, and the other writes the listed one",
+        (paste_in(false, true), paste_in(true, false)),
+        ([false, false, true], [true, true, false]),
+    );
     let ro = listing_entries(&st(|p| {
         p.hidden.clear();
         p.dir_writable = false

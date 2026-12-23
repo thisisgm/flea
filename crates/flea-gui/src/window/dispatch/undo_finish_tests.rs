@@ -242,3 +242,26 @@ fn an_unsuccessful_undo_or_redo_does_not_list(cx: &mut TestAppContext) {
     run.shell
         .update(run.cx, |shell, _| shell.stop_for_app_quit());
 }
+
+// The redo landed, so it is said as one, and what it left behind is an error line that keeps the whole path.
+#[gpui::test]
+fn a_redo_that_left_something_behind_says_it_whole(cx: &mut TestAppContext) {
+    let mut run = ready(cx);
+    for (note, errors) in [("", 0), (r#","note":"it was kept as /files/.p/a""#, 1)] {
+        let line = format!(r#"{{"t":"redone","op":"link","ok":true{note}}}"#);
+        run.receive(Backend::test_reply_line(&line));
+        run.quiesce();
+        let said = run.shell.update(run.cx, |shell, cx| {
+            shell.status_messages(cx, |messages, _| {
+                let texts = messages.errors().iter().map(|error| error.text.clone());
+                texts.collect::<Vec<_>>()
+            })
+        });
+        assert_eq!(said.len(), errors, "{said:?}");
+        let whole = |text: &String| text.ends_with("it was kept as /files/.p/a");
+        assert!(said.iter().all(whole), "{said:?}");
+    }
+    assert!(lists(&run) > 0, "the landed redo refreshes the listing");
+    run.shell
+        .update(run.cx, |shell, _| shell.stop_for_app_quit());
+}

@@ -1,5 +1,6 @@
 //! A complete answer publishes once; an in-place update retains the viewport.
 use super::*;
+use flea::protocol::FolderFacts;
 
 // The GUI holds a window of rows, so use the old listing's total to identify large folders.
 const TRIM_MIN_ROWS: usize = 10_000;
@@ -14,13 +15,13 @@ impl Drop for Held {
 
 impl Pane {
     pub fn receive_at(&mut self, reply: Reply, now: u64) -> Result<bool, String> {
-        self.receive_listing_reply(reply, None, now)
+        self.receive_listing_reply(reply, FolderFacts::default(), now)
     }
 
     pub(crate) fn receive_listing_reply(
         &mut self,
         reply: Reply,
-        identity: Option<(u64, u64)>,
+        folder: FolderFacts,
         now: u64,
     ) -> Result<bool, String> {
         match reply {
@@ -28,8 +29,11 @@ impl Pane {
                 if let Some(pending) = &mut self.swap.pending {
                     if pending.ready.is_none() {
                         pending.total = (path.is_empty() || path == pending.path).then_some(total);
-                        pending.folder_identity =
-                            if path == pending.path { identity } else { None };
+                        pending.folder = if path == pending.path {
+                            folder
+                        } else {
+                            FolderFacts::default()
+                        };
                     }
                 } else {
                     self.swap.unheld_total =
@@ -189,7 +193,8 @@ impl Pane {
         self.path = pending.path;
         self.named = true;
         self.listed = Some(self.path.clone());
-        self.folder_identity = pending.folder_identity;
+        self.folder_identity = pending.folder.identity;
+        self.open_folders = pending.folder.open;
         self.swap.listing_first = pending.first;
         // Wire numbering still changes so stale row actions cannot address newly inserted files.
         self.greatest_listing = held.listing;

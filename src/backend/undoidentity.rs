@@ -104,10 +104,11 @@ impl ItemIdentity {
     }
     // A batched move removes its source only while it still holds the bytes its copy took.
     pub fn unchanged_for_move(&self, current: &Self) -> bool {
-        self.same_item(current)
-            && self.len == current.len
-            && self.mtime == current.mtime
-            && self.changed == current.changed
+        self.unedited(current) && self.changed == current.changed
+    }
+    // A rename moves the ctime and nothing else, so an item read on both sides of one is judged without it.
+    pub(crate) fn unedited(&self, current: &Self) -> bool {
+        self.same_item(current) && self.len == current.len && self.mtime == current.mtime
     }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {

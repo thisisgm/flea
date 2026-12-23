@@ -85,6 +85,49 @@ pub struct RowFacts {
     pub tags: Option<Vec<String>>,
 }
 
+/// A folder opened in place in a listing, with what its own read answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenFolder {
+    /// Its row's name under the listed folder, `A/B` when nested.
+    pub name: String,
+    /// Whether this user can create entries in it; false when the reply does not say.
+    pub writable: bool,
+    /// Device and inode of the directory that was read.
+    pub identity: Option<(u64, u64)>,
+}
+
+/// What a folder listing's `listed` line says beside its path and count.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderFacts {
+    /// Device and inode from the directory handle that produced the listing.
+    pub identity: Option<(u64, u64)>,
+    pub open: Vec<OpenFolder>,
+}
+
+// Sample input: [{"n":"A","w":false,"dev":56,"ino":12},{"n":"A/B","w":true,"dev":56,"ino":14}]
+fn open_folders(line: &str, at: &mut usize) -> Result<Vec<OpenFolder>, String> {
+    use crate::jsondoc::{parse, Json};
+    let from = *at;
+    scan::skip_value(line, at, 1)?;
+    let Ok(Json::Arr(folders)) = parse(&line[from..*at]) else {
+        return Ok(Vec::new());
+    };
+    Ok(folders
+        .iter()
+        .filter_map(|folder| {
+            let number = |key| match folder.get(key) {
+                Some(Json::Num(text)) => text.parse::<u64>().ok(),
+                _ => None,
+            };
+            Some(OpenFolder {
+                name: folder.get("n")?.as_str()?.to_owned(),
+                writable: folder.get("w").and_then(Json::as_bool) == Some(true),
+                identity: number("dev").zip(number("ino")),
+            })
+        })
+        .collect())
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Reply {
     Listed {
@@ -119,8 +162,8 @@ pub struct ReplyEnvelope<'a> {
     pub changed: Option<usize>,
     /// The root `"pickerGen"` field: the number of the listing request this line answers.
     pub request: Option<usize>,
-    /// Device and inode from the directory handle that produced a folder listing.
-    pub folder_identity: Option<(u64, u64)>,
+    /// The root `"folderDev"`, `"folderIno"` and `"open"` fields.
+    pub folder: FolderFacts,
 }
 
 /// Reads fields from their own object, so nested row keys cannot impersonate the envelope.

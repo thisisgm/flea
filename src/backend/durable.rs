@@ -73,6 +73,7 @@ pub fn fat_magic_is_durable(magic: i64) -> bool {
 
 #[cfg(test)]
 fn forced(dest: &Path) -> bool {
+    let dest = &*crate::backend::opsreq::destdir::spelled(dest);
     FORCE.with(|v| v.borrow().iter().any(|p| dest == p || dest.starts_with(p)))
 }
 
@@ -614,6 +615,7 @@ fn gvfs_drive_name(root: &Path) -> Option<String> {
 
 // Sample input: dest "/run/media/gm/128GB/photos" with mount "/run/media/gm/128GB" answers "128GB".
 pub fn drive_name_in(dest: &Path, body: &str) -> String {
+    let dest = &*crate::backend::opsreq::destdir::spelled(dest);
     if let Some(root) = crate::backend::extclass::gvfs_root(dest)
         && let Some(name) = gvfs_drive_name(&root) {
             return name;

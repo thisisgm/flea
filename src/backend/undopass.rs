@@ -1,6 +1,8 @@
 // One undo or redo of the newest entry, over the session's own journal or the shared one.
-use super::reversal::reverse_in;
+use super::pair::Freed;
+use super::reversal::{reverse_in, Reversed};
 use super::{err, is_barrier, Entry, Journal, Reached, Step, UndoToken};
+use crate::backend::redo::Ran;
 use crate::error::FleaError;
 
 impl Journal {
@@ -69,16 +71,19 @@ impl Journal {
             }
             let op = entry.op.clone();
             self.last_touched = Reached::of(&entry.steps);
-            let mut changes = Vec::new();
+            let (mut changes, mut folders) = (Vec::new(), Vec::new());
+            // Declared before the syncs, so a folder it holds is still open when they run.
+            let mut freed = Freed::default();
             // Every home restore below syncs its folders once at close, before the journal records the undo.
             let syncs = crate::backend::homerestore::SyncBatch::open();
             for step in entry.steps.iter().rev() {
-                match reverse_in(step, &mounts) {
-                    Ok(Some((old, new))) => {
-                        changes.push((old.clone(), new.clone()));
+                match reverse_in(step, &entry.op, &mounts, &mut freed) {
+                    Ok(Reversed::Moved(old, new)) => {
                         self.rebase(&old, &new);
+                        changes.push((old, new));
                     }
-                    Ok(None) => {}
+                    Ok(Reversed::Unlinked(folder)) => folders.push(folder),
+                    Ok(Reversed::Done) => {}
                     Err(error) => {
                         syncs.close();
                         let _ = crate::backend::undoshare::finish_undone(
@@ -90,7 +95,8 @@ impl Journal {
                 }
             }
             syncs.close();
-            let _ = crate::backend::undoshare::finish_undone(&shared, Some(entry), &changes, r#gen);
+            let undone = Some((entry, folders));
+            let _ = crate::backend::undoshare::finish_undone(&shared, undone, &changes, r#gen);
             self.prune();
             return Ok(op);
         }
@@ -105,18 +111,22 @@ impl Journal {
         self.last_touched = Reached::of(&entry.steps);
         let mut skipped: Vec<String> = Vec::new();
         let mut restored: Vec<Step> = Vec::new();
+        let mut folders = Vec::new();
+        let mut freed = Freed::default();
         let syncs = crate::backend::homerestore::SyncBatch::open();
         for step in entry.steps.iter().rev() {
             if matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
-                if let Err(e) = reverse_in(step, &mounts) {
+                if let Err(e) = reverse_in(step, &entry.op, &mounts, &mut freed) {
                     skipped.push(format!("{}: {}", e.path, e.msg));
                 } else {
                     restored.push(step.clone());
                 }
                 continue;
             }
-            if let Some((old, new)) = reverse_in(step, &mounts)? {
-                self.rebase(&old, &new);
+            match reverse_in(step, &entry.op, &mounts, &mut freed)? {
+                Reversed::Moved(old, new) => self.rebase(&old, &new),
+                Reversed::Unlinked(folder) => folders.push(folder),
+                Reversed::Done => {}
             }
         }
         syncs.close();
@@ -129,7 +139,7 @@ impl Journal {
                     steps: restored.clone(),
                 };
                 self.redo
-                    .push(crate::backend::redo::Replay::capture(partial));
+                    .extend(crate::backend::redo::Replay::capture(partial, folders));
             }
             return Err(FleaError {
                 where_: "undo".into(),
@@ -148,7 +158,8 @@ impl Journal {
             });
         }
         let op = entry.op.clone();
-        self.redo.push(crate::backend::redo::Replay::capture(entry));
+        self.redo
+            .extend(crate::backend::redo::Replay::capture(entry, folders));
         Ok(op)
     }
 
@@ -202,11 +213,19 @@ impl Journal {
             path: String::new(),
             msg: "there is nothing to redo".into(),
         })??;
-        let (entry, changes, result) = replay.run(id, cancel, tx);
+        let Ran {
+            entry,
+            changes,
+            result,
+            left,
+        } = replay.run(id, cancel, tx);
         for (old, new) in changes {
             self.rebase(&old, &new);
         }
-        self.last_touched = Reached::of(&entry.steps);
+        self.last_touched = Reached {
+            left,
+            ..Reached::of(&entry.steps)
+        };
         if !entry.steps.is_empty() {
             self.entries.push(entry);
         }

@@ -229,18 +229,22 @@ fn plugin_place_paste_wire_trace_resolves_rows_before_transfer() {
     };
     let effects = clip::plan(
         &current,
+        false,
         &crate::test_catalogs::english(),
         &PendingPaste::transfer(PHOTOS),
-        PHOTOS,
-        false,
-        false,
-        Stamp {
-            year: 2026,
-            month: 11,
-            day: 1,
-            hour: 0,
-            minute: 0,
-            second: 0,
+        clip::Showing {
+            path: PHOTOS,
+            listing: 1,
+            list_in_flight: false,
+            recent: false,
+            stamp: Stamp {
+                year: 2026,
+                month: 11,
+                day: 1,
+                hour: 0,
+                minute: 0,
+                second: 0,
+            },
         },
     );
     let wire = match &effects[0] {

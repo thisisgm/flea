@@ -73,4 +73,8 @@ fn perf_list_grid_file_ops_ignores_non_operation_frames() {
         parse(r#"{"t":"undone","ok":true,"op":"thumbed"}"#),
         Some(Event::Undone { op, ok: true }) if op == "thumbed"
     ));
+    assert!(matches!(
+        parse(r#"{"t":"redone","ok":true,"op":"link","note":"kept"}"#),
+        Some(Event::Redone { ok: true, note, .. }) if note == "kept"
+    ));
 }

@@ -2,7 +2,8 @@
 use super::{failure, Event, Failure, Located};
 use crate::navigation::{folder_state::Order, Command, Listing};
 use crate::pane::requests::RowAction;
-use flea::{json::escape, jsondoc, protocol::parse_reply_envelope, protocol::Reply};
+use flea::protocol::{parse_reply_envelope, FolderFacts, Reply};
+use flea::{json::escape, jsondoc};
 use std::io::{self, Write};
 
 pub(super) fn failed(output: &async_channel::Sender<Event>, error: Failure) {
@@ -107,11 +108,11 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
             } else {
                 None
             };
-            let event = match (generation, envelope.folder_identity) {
-                (0, Some(identity)) if listed_folder.is_some() => {
-                    Event::FolderListed { reply, identity }
-                }
-                (0, _) => Event::Reply(reply),
+            let folder = envelope.folder;
+            let told = listed_folder.is_some() && folder != FolderFacts::default();
+            let event = match generation {
+                0 if told => Event::FolderListed { reply, folder },
+                0 => Event::Reply(reply),
                 _ => Event::Session { generation, reply },
             };
             Ok(ParsedLine {

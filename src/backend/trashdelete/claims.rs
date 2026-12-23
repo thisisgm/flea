@@ -1,5 +1,7 @@
 // Shared claims preserve the same checks for single operations and bounded restore batches.
 use super::*;
+use crate::backend::opsreq::destdir::{is_held, spelled};
+use crate::backend::undo::privatedir::hold_folder;
 
 #[path = "restore_many.rs"]
 mod many;
@@ -23,7 +25,7 @@ impl Reviewed {
         recovery_root: &Path,
         before_claim: impl FnOnce(),
     ) -> Result<(), Refusal> {
-        self.prepare_claim(Op::Restore, recovery_root, Some(original), None)
+        self.prepare_claim(Op::Restore, recovery_root, Some(&spelled(original)), None)
             .and_then(|prepared| self.restore_prepared(original, prepared, before_claim))
             .map_err(Refusal::logged)
     }
@@ -58,7 +60,7 @@ impl Reviewed {
                     .and_then(Path::parent)
                     .changed("Missing Trash root.")?,
             )?;
-            if destination != original
+            if destination != spelled(original)
                 || Identity::of(
                     &metadata
                         .metadata()
@@ -74,17 +76,23 @@ impl Reviewed {
                 .parent()
                 .changed("Original parent is missing.")?;
             // A gone original folder is recreated first, as undo and gio restore do.
-            let destination_parent = std::fs::create_dir_all(parent)
-                .and_then(|()| parent.canonicalize())
-                .map_err(|e| {
-                    Refusal::os(
-                        Outcome::Blocked,
-                        &format!("Could not open original location {}", destination.display()),
-                        &e,
-                    )
-                })?;
-            let destination_directory =
-                open_dir(&destination_parent).map_err(|refusal| refusal.wrap(Outcome::Blocked))?;
+            let unopened = |e: std::io::Error| {
+                Refusal::os(
+                    Outcome::Blocked,
+                    &format!("Could not open original location {}", destination.display()),
+                    &e,
+                )
+            };
+            // A held folder is reached through its own descriptor, never again by its name.
+            let destination_directory = if is_held(original) {
+                hold_folder(original.parent().changed("Original parent is missing.")?)
+                    .map_err(unopened)?
+            } else {
+                let destination_parent = std::fs::create_dir_all(parent)
+                    .and_then(|()| parent.canonicalize())
+                    .map_err(unopened)?;
+                open_dir(&destination_parent).map_err(|refusal| refusal.wrap(Outcome::Blocked))?
+            };
             rename(
                 quarantine,
                 OsStr::new("payload"),

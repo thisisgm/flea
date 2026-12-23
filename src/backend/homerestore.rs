@@ -1,12 +1,13 @@
 // Undo puts a home Trash entry back in-process, the way gvfsd-trash restores it, when the entry's own record proves it.
 use crate::backend::hometrash::{home_trash_root, info_name, sync_folders};
+use crate::backend::opsreq::destdir::{is_held, spelled};
 use crate::backend::trash::Entry;
 use crate::paths::percent_decode_bytes;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 // The whole sentence undo refuses with when an item already has the trashed item's name.
 pub(crate) const RESTORE_TAKEN: &str = "an item with that name is already there, so undo left it in the Trash";
@@ -23,7 +24,7 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
     let (files, info) = (root.join("files"), root.join("info"));
     let (kept, record) = (files.join(name), info.join(info_name(name)));
     kept.symlink_metadata().ok()?;
-    if recorded_path(&std::fs::read(&record).ok()?)? != entry.original.as_os_str().as_bytes() {
+    if recorded_path(&std::fs::read(&record).ok()?)? != spelled(&entry.original).as_os_str().as_bytes() {
         return None;
     }
     let parent = entry.original.parent()?;
@@ -32,6 +33,12 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
     match crate::backend::renamecompat::rename_noreplace(&kept, &entry.original) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Some(Err(RESTORE_TAKEN.to_string())),
+        // gio cannot reach a held folder, so an item from another drive is copied back here.
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices && is_held(&entry.original) => {
+            if let Err(e) = move_back(&kept, &entry.original) {
+                return Some(Err(e.msg));
+            }
+        }
         // EXDEV or any other failure leaves the item in the Trash for gio.
         Err(_) => return None,
     }
@@ -43,6 +50,13 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
         None => sync_folders(&mut dirs),
     });
     Some(Ok(()))
+}
+
+fn move_back(kept: &Path, original: &Path) -> Result<(), crate::error::FleaError> {
+    let (never, mut sink) = (std::sync::atomic::AtomicBool::new(false), |_: u64, _: u64| {});
+    let mut progress = crate::backend::copyfile::Progress { cancel: &never, on_bytes: &mut sink, tree: None,
+        partial: None, manifest: None, durability: None, for_move: true };
+    crate::backend::copyfile::move_any(kept, original, &mut progress)
 }
 
 thread_local! {
@@ -95,7 +109,6 @@ mod tests {
     use super::*;
     use crate::backend::hometrash::{percent_encode, set_test_trash_root};
     use crate::backend::testdir::TestDir;
-    use std::path::Path;
 
     // Sample input: uri "trash:///sub%2Ff.txt" names sub/f.txt under files/, which only gio's own restore handles.
     #[test]
@@ -108,7 +121,7 @@ mod tests {
             let body = format!("[Trash Info]\nPath={}\nDeletionDate=2026-10-09T00:00:00\n", percent_encode(original.as_os_str().as_bytes()));
             d.file(&format!("Trash/info/{name}"), &body)
         };
-        let entry = |uri: &str, original: &Path| Entry { original: original.to_path_buf(), uri: uri.to_string(), before: Vec::new(), trashed_at: String::new() };
+        let entry = |uri: &str, original: &Path| Entry { original: original.to_path_buf(), uri: uri.to_string(), before: Vec::new(), trashed_at: String::new(), folder: None };
         set_test_trash_root(Some(trash));
         // A top-level entry restores, so the refusals below come from the guard and not from a lookup that finds nothing.
         let home = d.join("to/g.txt");

@@ -51,6 +51,7 @@ mod tests {
             uri: format!("trash:///{uri}"),
             before: Vec::new(),
             trashed_at: String::new(),
+            folder: None,
         }
     }
 

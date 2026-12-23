@@ -84,14 +84,18 @@ impl Shell {
                 }
                 let catalog = self.locale.catalog.clone();
                 let preset = self.fileops_preset();
-                let said = if kind == "made" {
+                // A pasted image that left a second name behind says where, as an error.
+                let note = text("note");
+                let said = if !note.is_empty() {
+                    lines::made_noted(&catalog, &path, note)
+                } else if kind == "made" {
                     lines::made(&catalog, &preset, &path)
                 } else {
                     let leaf = flea::ui_logic_file_ops::leaf(&path);
                     let line = catalog.tr_args("jobs.done.duplicated", &[leaf]);
                     lines::with_undo(&catalog, &preset, line)
                 };
-                self.fileops_say(side, &said, false, cx);
+                self.fileops_say(side, &said, !note.is_empty(), cx);
                 if flea::json::field_usize(line, "request").unwrap_or(0) > 0 {
                     return true;
                 }

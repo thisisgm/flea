@@ -294,5 +294,7 @@ fn a_search_root_is_statted_through_the_bound() {
     );
 }
 
+#[path = "dest_identity_tests.rs"]
+mod dest_identity_tests;
 #[path = "sort_size_tests.rs"]
 mod sort_size_tests;

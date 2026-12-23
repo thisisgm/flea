@@ -2,6 +2,7 @@
 use super::*;
 use crate::backend::opsdispatch::Ops;
 use crate::backend::testdir::TestDir;
+use std::os::unix::fs::MetadataExt;
 use std::sync::{mpsc, Arc, Mutex};
 
 const PNG_A: &[u8] = b"\x89PNG A";
@@ -9,6 +10,17 @@ const PNG_B: &[u8] = b"\x89PNG B";
 
 // Pastes over image A, swaps in `now` while the worker's read is held, and returns the reply, the names in the folder and the journal's size.
 fn swapped(case: &str, sha256: Option<String>, now: &[u8]) -> (String, Vec<Vec<u8>>, usize) {
+    swapped_in(case, sha256, now, |_| None, |_| {})
+}
+
+// The same paste into the folder `held` names, which `change` alters while the read is held.
+fn swapped_in(
+    case: &str,
+    sha256: Option<String>,
+    now: &[u8],
+    held_as: impl FnOnce(&Path) -> Option<(u64, u64)>,
+    change: impl FnOnce(&Path),
+) -> (String, Vec<Vec<u8>>, usize) {
     let sandbox = TestDir::new(case);
     let dest = sandbox.dir("dest");
     let selection = Arc::new(Mutex::new(PNG_A.to_vec()));
@@ -20,6 +32,7 @@ fn swapped(case: &str, sha256: Option<String>, now: &[u8]) -> (String, Vec<Vec<u
         dest: dest.to_str().unwrap().into(),
         name: "a.png".into(),
         sha256,
+        held: Ok(held_as(&dest)),
     };
     let offered = Arc::clone(&selection);
     start_with(&mut out, &mut ops, ask, move || {
@@ -27,6 +40,7 @@ fn swapped(case: &str, sha256: Option<String>, now: &[u8]) -> (String, Vec<Vec<u
         Ok(offered.lock().unwrap().clone())
     });
     *selection.lock().unwrap() = now.to_vec();
+    change(&dest);
     release.send(()).unwrap();
     let Ok(OpMsg::Pasted { line, entry }) = landed.recv_timeout(Duration::from_secs(10)) else {
         panic!("the paste never answered");
@@ -60,6 +74,32 @@ fn the_named_image_is_written_and_an_ask_without_a_hash_takes_what_is_there() {
         assert!(said.contains(r#""t":"made""#), "{case}: {said}");
         assert_eq!((written, journal), (vec![now.to_vec()], 1), "{case}");
     }
+}
+
+fn identity(dest: &Path) -> Option<(u64, u64)> {
+    let meta = dest.symlink_metadata().unwrap();
+    Some((meta.dev(), meta.ino()))
+}
+
+#[test]
+fn an_open_folder_takes_only_the_named_image_and_only_while_it_stands() {
+    let named = || Some(image_hash(PNG_A));
+    let (said, written, journal) =
+        swapped_in("pasteimage-open", named(), PNG_A, identity, |_| {});
+    assert!(said.contains(r#""t":"made""#), "{said}");
+    assert_eq!((written, journal), (vec![PNG_A.to_vec()], 1));
+    let (said, written, journal) =
+        swapped_in("pasteimage-open-newer", named(), PNG_B, identity, |_| {});
+    assert!(said.contains(CHANGED_MSG), "{said}");
+    assert!(written.is_empty() && journal == 0);
+    let replace = |dest: &Path| {
+        std::fs::rename(dest, dest.with_extension("aside")).unwrap();
+        std::fs::create_dir(dest).unwrap();
+    };
+    let (said, written, journal) =
+        swapped_in("pasteimage-open-gone", named(), PNG_A, identity, replace);
+    assert!(said.contains(r#""where":"pasteimage""#), "{said}");
+    assert!(written.is_empty() && journal == 0);
 }
 
 #[test]

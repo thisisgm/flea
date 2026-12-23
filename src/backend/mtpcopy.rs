@@ -95,7 +95,8 @@ fn copy(
     let uri = uri::target_uri(dst.named)
         .ok_or_else(|| copy_err(dst.named, "invalid MTP destination path"))?;
     let held = held.map_err(|e| parent_error(dst.named, &e))?;
-    let named_parent = dst.named.parent().expect("MTP file has a named parent");
+    let named = crate::backend::opsreq::destdir::spelled(dst.named);
+    let named_parent = named.parent().expect("MTP file has a named parent");
     // GVFS MTP takes a URI, so check its parent before and after GIO and confirm landing through the held tree path.
     check_parent(dst.named, &held, fs::metadata(named_parent))?;
     // GVFS opens the source in its own process, so give it the backend's pinned regular-file descriptor.

@@ -22,7 +22,7 @@ pub(super) fn step(pairs: &[(String, Json)]) -> Option<()> {
         "cp" => &["k", "from", "to", "src", "made", "nonce", "merge", "fat"],
         "md" | "mf" => &["k", "path", "id"],
         "re" => &["k", "path", "mode"],
-        "t" => &["k", "path", "uri", "before", "time"],
+        "t" => &["k", "path", "uri", "before", "time", "dir"],
         "pm" | "tg" => &["k", "path", "before", "after", "dev", "ino", "born", "gen"],
         "barrier" => &["k"],
         _ => return None,

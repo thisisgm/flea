@@ -256,3 +256,24 @@ fn ey379_delayed_creation_result_preserves_later_navigation(cx: &mut TestAppCont
         shell.update(cx, |shell, _| shell.stop_for_app_quit());
     }
 }
+
+#[gpui::test]
+fn a_made_item_with_a_note_says_it_whole(cx: &mut TestAppContext) {
+    let (shell, mut view) = opened(cx);
+    let cx = &mut view;
+    reply(
+        &shell,
+        cx,
+        r#"{"t":"made","ok":true,"path":"/files/a.png","note":"a second name was kept as /files/.p/a.png"}"#,
+    );
+    let said = shell.update(cx, |shell, cx| {
+        shell.status_messages(cx, |messages, _| {
+            messages.errors().last().unwrap().text.clone()
+        })
+    });
+    assert!(said.contains("a.png"), "{said}");
+    assert!(
+        said.ends_with("a second name was kept as /files/.p/a.png"),
+        "{said}"
+    );
+}

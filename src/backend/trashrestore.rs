@@ -1,19 +1,39 @@
 // Undo's half of the Trash: one entry back to where it came from, or the reason it stays.
 use super::{gio, list, Entry};
+use crate::backend::homerestore::{restore_from_home, RESTORE_TAKEN};
+use crate::backend::opsreq::destdir::{is_held, spelled, NOT_RETURNED};
+use crate::backend::topdirtrash::restore_from_topdir;
+use crate::backend::trashdelete::Reviewed;
 use crate::error::FleaError;
+use crate::paths::percent_decode_bytes;
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
+use std::path::PathBuf;
 
 pub fn restore(entry: &Entry) -> Result<(), FleaError> {
+    if is_held(&entry.original) {
+        let mut held = entry.clone();
+        if held.uri.is_empty() {
+            held.uri = listed(entry)?.uri;
+        }
+        return restore_held(&held).map_err(|msg| err(&msg));
+    }
     if !entry.uri.is_empty() {
         // A home Trash entry whose own record names this path goes back in-process, so undo spawns no gio for it.
-        if let Some(done) = crate::backend::homerestore::restore_from_home(entry) {
+        if let Some(done) = restore_from_home(entry) {
             return done.map_err(|msg| err(&msg));
         }
         // A topdir Trash entry on a mount gio refuses to name restores in-process the same way, on its own record's proof.
-        if let Some(done) = crate::backend::topdirtrash::restore_from_topdir(entry) {
+        if let Some(done) = restore_from_topdir(entry) {
             return done.map_err(|msg| err(&msg));
         }
         return restore_uri(entry);
     }
+    restore_uri(&listed(entry)?)
+}
+
+// The Trash's own entry for a step no list named when it was trashed, or why none is certain to be it.
+fn listed(entry: &Entry) -> Result<Entry, FleaError> {
     // A step with no time (a record from before the time was kept) cannot be told from another item of the same path.
     if entry.trashed_at.is_empty() {
         return Err(err(
@@ -28,7 +48,7 @@ pub fn restore(entry: &Entry) -> Result<(), FleaError> {
     };
     let fresh: Vec<&Entry> = after
         .iter()
-        .filter(|e| e.original == entry.original && !entry.before.contains(&e.uri))
+        .filter(|e| e.original == *spelled(&entry.original) && !entry.before.contains(&e.uri))
         .collect();
     // Two new entries for one path cannot be told apart, so undo refuses rather than guess.
     if fresh.len() > 1 {
@@ -47,7 +67,42 @@ pub fn restore(entry: &Entry) -> Result<(), FleaError> {
     if !matches_time(&entry.trashed_at, one) {
         return Err(err(&format!("that item was trashed at {} but the Trash holds no item from that time, so it cannot be restored", shown(&entry.trashed_at))));
     }
-    restore_uri(one)
+    Ok((*one).clone())
+}
+
+// gio looks a name up again in its own process, so for a held folder it only says where the Trash keeps the item, and the
+// Trash view's checked claim moves that item back here.
+fn restore_held(entry: &Entry) -> Result<(), String> {
+    if let Some(done) = restore_from_home(entry).or_else(|| restore_from_topdir(entry)) {
+        return done;
+    }
+    let (backing, _at) = backing(&entry.uri).ok_or(NOT_RETURNED)?;
+    if entry.original.symlink_metadata().is_ok() {
+        return Err(RESTORE_TAKEN.into());
+    }
+    #[cfg(not(test))]
+    let recovery = crate::backend::trashdelete::recovery_root()?;
+    #[cfg(test)]
+    let recovery = _at.with_file_name("recovery");
+    backing
+        .restore(&entry.original, &recovery)
+        .map_err(String::from)
+}
+
+// The item a Trash entry keeps, checked against its record, and its path.
+// Sample gio line: "  standard::target-uri: file:///mnt/.Trash-1000/files/a%20b.txt".
+fn backing(uri: &str) -> Option<(Reviewed, PathBuf)> {
+    let wanted = "--attributes=id::file,standard::target-uri";
+    let out = gio(&["info", "--nofollow-symlinks", wanted, uri])?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let value = |name| {
+        text.lines()
+            .find_map(|line| line.trim_start().strip_prefix(name))
+    };
+    let path = percent_decode_bytes(value("standard::target-uri: file://")?);
+    let path = PathBuf::from(OsString::from_vec(path));
+    let item = Reviewed::inspect(path.clone(), value("id::file: ")?).ok()?;
+    Some((item, path))
 }
 
 // The app's one date form, YYYY-MM-DD HH:MM, cut from a DeletionDate stamp; a stamp of another shape prints as it is.

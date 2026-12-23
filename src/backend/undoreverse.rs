@@ -1,24 +1,44 @@
 // One step put back, only while the item is still the one the step made or moved.
-use super::{ItemIdentity, Step};
+use super::leafclaim::{self, Refused};
+use super::pair::Freed;
+use super::{ItemIdentity, Step, PASTE_OP};
+use crate::backend::link::{self, LinkKind, Unlike};
+use crate::backend::redo::undone_in;
 use crate::backend::renamecompat::rename_path;
-use crate::backend::trash;
 use crate::error::{from_io, FleaError};
+use std::fs::File;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]
 pub(crate) fn reverse(step: &Step) -> Result<Option<(ItemIdentity, ItemIdentity)>, FleaError> {
-    reverse_in(
-        step,
-        &crate::backend::iomount::mountinfo().unwrap_or_default(),
+    let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
+    Ok(
+        match reverse_in(step, "", &mounts, &mut Freed::default())? {
+            Reversed::Moved(old, new) => Some((old, new)),
+            _ => None,
+        },
     )
 }
 
-// The mount table is the pass's own, read once for every step.
+// What a reversed step leaves for the rest of the history.
+pub(super) enum Reversed {
+    Done,
+    // The item's identity on either side of the move, for every record that names it.
+    Moved(ItemIdentity, ItemIdentity),
+    // The folder a link was taken from, for its redo, or why that redo is refused.
+    Unlinked(Result<ItemIdentity, FleaError>),
+}
+
+// The mount table is the pass's own, read once for every step; op is the entry's, which tells a pasted image from New File.
+// `freed` is the pass's own too: what a link gave up is there for the very next step and no later one.
 pub(super) fn reverse_in(
     step: &Step,
+    op: &str,
     mounts: &str,
-) -> Result<Option<(ItemIdentity, ItemIdentity)>, FleaError> {
+    freed: &mut Freed,
+) -> Result<Reversed, FleaError> {
+    let name = freed.name.take();
     match step {
         // Back the way it came, and still refusing to clobber: something may occupy the old name now.
         // Only a RemovedEmptyDir step this entry recorded recreates a folder; a missing parent fails the rename and creates nothing.
@@ -35,9 +55,9 @@ pub(super) fn reverse_in(
             }
             rename_path(to, from)?;
             return Ok(if after.unchanged_for_move(&current) {
-                Some((current, ItemIdentity::inspect_in(from, mounts)?))
+                Reversed::Moved(current, ItemIdentity::inspect_in(from, mounts)?)
             } else {
-                None
+                Reversed::Done
             });
         }
         Step::RemovedEmptyDir { path, mode } => {
@@ -50,7 +70,11 @@ pub(super) fn reverse_in(
             source,
             kind,
             ..
-        } => remove_link(path, identity, source, kind)?,
+        } => {
+            let (dir, folder) = remove_link(path, identity, source, kind)?;
+            freed.by_link(path, dir, &folder);
+            return Ok(Reversed::Unlinked(undone_in(path, folder, mounts)));
+        }
         Step::Copied {
             to,
             created,
@@ -76,13 +100,13 @@ pub(super) fn reverse_in(
                     }
                     // Unreadable before anything went: today's check, never a wider delete.
                     crate::backend::copymanifest::Outcome::Fallback => {
-                        return remove_copied(to, created, mounts)
+                        remove_copied(to, created, mounts)?
                     }
                 }
             } else if *merge {
                 return Err(crate::backend::mergeapply::merge_foreign_undo(to));
             } else {
-                return remove_copied(to, created, mounts);
+                remove_copied(to, created, mounts)?;
             }
         }
         Step::MadeDir { path, identity } => {
@@ -95,8 +119,8 @@ pub(super) fn reverse_in(
             }
             remove_empty(path)?;
         }
-        Step::MadeFile { path, identity } => remove_new_file(path, identity)?,
-        Step::Trashed(entry) => trash::restore(entry)?,
+        Step::MadeFile { path, identity } => remove_new_file(path, identity, op == PASTE_OP)?,
+        Step::Trashed(entry) => freed.restore(name, entry)?,
         Step::Mode {
             path,
             before,
@@ -130,15 +154,11 @@ pub(super) fn reverse_in(
             (*born, *generation),
         )?,
     }
-    Ok(None)
+    Ok(Reversed::Done)
 }
 
 // Today's whole-tree check, kept for successes and for a manifest that never verified a record.
-fn remove_copied(
-    to: &PathBuf,
-    created: &ItemIdentity,
-    mounts: &str,
-) -> Result<Option<(ItemIdentity, ItemIdentity)>, FleaError> {
+fn remove_copied(to: &PathBuf, created: &ItemIdentity, mounts: &str) -> Result<(), FleaError> {
     if !created.unchanged_for_move(&ItemIdentity::inspect_in(to, mounts)?) {
         return Err(FleaError {
             where_: "undo".into(),
@@ -150,25 +170,36 @@ fn remove_copied(
         return Err(FleaError { where_: "undo".into(), path: newer.to_string_lossy().into(),
             msg: "something inside the copied folder changed since this operation, so undo left it in place".into() });
     }
-    remove(to)?;
-    Ok(None)
+    remove(to)
 }
 
-fn remove_new_file(path: &PathBuf, identity: &ItemIdentity) -> Result<(), FleaError> {
+fn remove_new_file(path: &Path, identity: &ItemIdentity, pasted: bool) -> Result<(), FleaError> {
+    let refuse = |msg: String| FleaError {
+        where_: "undo".into(),
+        path: path.to_string_lossy().into(),
+        msg,
+    };
+    let changed = || refuse("the new file changed since creation, so undo left it in place".into());
     let meta = path
         .symlink_metadata()
         .map_err(|e| from_io("undo", &path.to_string_lossy(), &e))?;
+    // New File reads its identity after creation, so a writer may already be in it: only an empty one goes.
     if !meta.is_file()
-        || meta.len() != 0
+        || (!pasted && meta.len() != 0)
         || !identity.unchanged_for_move(&ItemIdentity::record(&meta))
     {
-        return Err(FleaError {
-            where_: "undo".into(),
-            path: path.to_string_lossy().into(),
-            msg: "the new file changed since creation, so undo left it in place".into(),
-        });
+        return Err(changed());
     }
-    std::fs::remove_file(path).map_err(|e| from_io("undo", &path.to_string_lossy(), &e))
+    let failed = |e: std::io::Error| from_io("undo", &path.to_string_lossy(), &e);
+    if !pasted {
+        return std::fs::remove_file(path).map_err(failed);
+    }
+    let removed = leafclaim::remove(path, |there| identity.unedited(there));
+    removed.map(drop).map_err(|refused| match refused {
+        Refused::Io(e) => failed(e),
+        Refused::Replaced => changed(),
+        kept => refuse(format!("the new file changed since creation: {kept}")),
+    })
 }
 
 // Issue 111: a directory keeps its own ctime while a file inside it is edited, and the copy sets the root mode last, so the root identity alone cannot prove the tree untouched.
@@ -217,52 +248,37 @@ fn remove(path: &PathBuf) -> Result<(), FleaError> {
     r.map_err(|e| from_io("undo", &path.to_string_lossy(), &e))
 }
 
-// A link undo removes only the link made, never a folder put at its name since.
+// A link undo removes only the link made, never what was put at its name since, and it is judged again once claimed. The
+// answer is the folder the claim was made in, held open.
 fn remove_link(
     path: &Path,
     identity: &ItemIdentity,
     source: &Path,
-    kind: &crate::backend::link::LinkKind,
-) -> Result<(), FleaError> {
+    kind: &LinkKind,
+) -> Result<(File, ItemIdentity), FleaError> {
+    let shown = path.to_string_lossy();
+    let refuse = |msg: String| FleaError {
+        where_: "undo".into(),
+        path: shown.to_string(),
+        msg,
+    };
+    let left = |why: Unlike| {
+        let what = if why == Unlike::Changed {
+            "it"
+        } else {
+            "the last name"
+        };
+        refuse(format!("{}, so undo left {what} in place", why.why()))
+    };
     let meta = path
         .symlink_metadata()
-        .map_err(|e| from_io("undo", &path.to_string_lossy(), &e))?;
-    let current = ItemIdentity::record(&meta);
-    let still_link = match kind {
-        crate::backend::link::LinkKind::Hard => !meta.is_dir(),
-        _ => meta.file_type().is_symlink(),
-    };
-    if !identity.same_item(&current) || !still_link {
-        return Err(FleaError {
-            where_: "undo".into(),
-            path: path.to_string_lossy().into(),
-            msg: "the link changed since this operation, so undo left it in place".into(),
-        });
-    }
-    if *kind == crate::backend::link::LinkKind::Hard {
-        // A hard link is removed only while its source still holds the same dev and inode.
-        match source.symlink_metadata() {
-            Ok(smeta) => {
-                let s = ItemIdentity::record(&smeta);
-                if (s.parts().0, s.parts().1) != (identity.parts().0, identity.parts().1) {
-                    return Err(FleaError {
-                        where_: "undo".into(),
-                        path: path.to_string_lossy().into(),
-                        msg: "the link source was replaced, so undo left the last name in place"
-                            .into(),
-                    });
-                }
-            }
-            Err(_) => {
-                return Err(FleaError {
-                    where_: "undo".into(),
-                    path: path.to_string_lossy().into(),
-                    msg: "the link source is gone, so undo left the last name in place".into(),
-                });
-            }
-        }
-    }
-    std::fs::remove_file(path).map_err(|e| from_io("undo", &path.to_string_lossy(), &e))
+        .map_err(|e| from_io("undo", &shown, &e))?;
+    link::judge(&ItemIdentity::record(&meta), identity, source, kind).map_err(left)?;
+    link::take_back(path, identity, source, kind).map_err(|(refused, why)| match refused {
+        Refused::Io(e) => from_io("undo", &shown, &e),
+        Refused::Replaced => left(why),
+        kept => refuse(format!("{}: {kept}", why.why())),
+    })
 }
 
 // Only ever an empty directory this operation made.

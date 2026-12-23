@@ -370,3 +370,20 @@ fn a_numbered_answer_keeps_the_request_it_names() {
     let nested = r#"{"t":"rows","start":0,"listing":2,"rows":[{"n":"a","pickerGen":3,"d":false,"s":0,"m":0,"p":33188,"i":"file"}]}"#;
     assert!(matches!(transport::parse(nested), Ok(Event::Reply(_))));
 }
+
+// One line that carries all three: the request it answers, the folder it lists and the folders open in it.
+#[test]
+fn a_numbered_listing_keeps_its_folder_and_the_ones_open_in_it() {
+    let line = r#"{"t":"listed","path":"/d","n":1,"folderDev":7,"folderIno":9,"open":[{"n":"A","w":true,"dev":7,"ino":12}],"pickerGen":3}"#;
+    let Ok(Event::Numbered { request: 3, event }) = transport::parse(line) else {
+        panic!("the request was lost")
+    };
+    let Event::FolderListed { reply, folder } = *event else {
+        panic!("the folder was lost: {event:?}")
+    };
+    assert!(matches!(reply, Reply::Listed { total: 1, .. }));
+    let unnumbered = line.replace(r#","pickerGen":3"#, "");
+    let alone = flea::protocol::parse_reply_envelope(&unnumbered).unwrap();
+    assert_eq!(folder, alone.folder);
+    assert_ne!(folder, Default::default());
+}

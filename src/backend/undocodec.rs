@@ -3,6 +3,7 @@ use flea::bytename::ExactText as _;
 use super::undoshare::StoredRedo;
 #[cfg(test)]
 use super::undoshare::Doc;
+use crate::backend::redo::SavedStep;
 use crate::backend::undo::{Entry, ItemIdentity, Step};
 use crate::jsondoc::Json;
 use std::path::PathBuf;
@@ -11,7 +12,7 @@ use std::path::PathBuf;
 mod read;
 #[cfg(test)]
 pub(crate) use read::decode;
-pub(crate) use read::{decode_born, decode_pairs};
+pub(crate) use read::{decode_born, decode_identity, decode_pairs};
 
 #[path = "undoshape.rs"]
 mod shape;
@@ -39,7 +40,7 @@ pub(crate) fn arr(items: Vec<Json>) -> Json {
     Json::Arr(items)
 }
 
-fn identity(id: &ItemIdentity) -> Json {
+pub(crate) fn identity(id: &ItemIdentity) -> Json {
     let (dev, ino, kind, len, mtime, changed, born) = id.to_parts();
     obj(vec![
         ("d", n(dev)),
@@ -178,7 +179,7 @@ pub(crate) fn entry(entry: &Entry) -> Json {
     ])
 }
 
-fn replay_step(st: &Step, input: &Option<ItemIdentity>, parent: &Option<(PathBuf, ItemIdentity)>) -> Json {
+fn replay_step((st, input, parent, folder): &SavedStep) -> Json {
     let mut pairs = vec![("s", step(st))];
     match input {
         Some(id) => pairs.push(("in", identity(id))),
@@ -187,6 +188,9 @@ fn replay_step(st: &Step, input: &Option<ItemIdentity>, parent: &Option<(PathBuf
     match parent {
         Some((path, id)) => pairs.push(("parent", arr(vec![s(&path.exact_text()), identity(id)]))),
         None => pairs.push(("parent", Json::Null)),
+    }
+    if let Some(id) = folder {
+        pairs.push(("dir", identity(id)));
     }
     obj(pairs)
 }
@@ -197,7 +201,7 @@ pub(crate) fn stored_redo(stored: &StoredRedo) -> Json {
             let (op, steps) = replay.steps_data();
             obj(vec![
                 ("op", s(&op)),
-                ("steps", arr(steps.iter().map(|(st, input, parent)| replay_step(st, input, parent)).collect())),
+                ("steps", arr(steps.iter().map(replay_step).collect())),
             ])
         }
         StoredRedo::Err(error) => obj(vec![

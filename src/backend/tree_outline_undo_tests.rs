@@ -83,6 +83,6 @@ fn tree_outline_a_folder_whose_name_is_not_utf8_settles() {
     let name = state.listing.name(0).to_owned();
     outline::request(&mut state, &[0], None, true, None, 32).unwrap();
     state.listing = listed(&dir, &[&name], "").listing;
-    assert!(state.listing.outline_open.contains(&name));
+    assert!(state.listing.outline_open.contains_key(&name));
     assert!(drew(&state).unwrap().contains(r#""drawn":[1],"left":[]"#));
 }

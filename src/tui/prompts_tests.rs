@@ -219,6 +219,11 @@ fn trash_keeps_the_scroll_and_its_undo_lands_on_the_restored_file() {
         );
         assert_eq!(m.message, said);
     }
+    // A redo that left something behind keeps its receipt and says what stayed as an error.
+    assert_eq!(m.error, "");
+    event(&mut m, &mut w, r#"{"t":"redone","op":"rename","ok":true,"note":"the unfinished link was kept as /a/b"}"#);
+    assert!(m.message.starts_with("Redid Rename"), "{}", m.message);
+    assert_eq!(m.error, "the unfinished link was kept as /a/b");
     finish(w, reader);
 }
 // A selection trashes as "them"; a trash that failed says so in one sentence and claims no receipt.

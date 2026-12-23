@@ -258,7 +258,7 @@ fn every_step_kind_round_trips_with_exact_integers() {
             Step::Copied { from: dir.join("f"), to: dir.join("g"), source: id.clone(), created: id.clone(), manifest: None, manifest_nonce: None, merge: false, rename_fat: false },
             Step::MadeDir { path: dir.join("h"), identity: id.clone() },
             Step::MadeFile { path: dir.join("i"), identity: unborn.clone() },
-            Step::Trashed(crate::backend::trash::Entry { original: dir.join("j"), uri: "trash:///j".to_string(), before: Vec::new(), trashed_at: String::new() }),
+            Step::Trashed(crate::backend::trash::Entry { original: dir.join("j"), uri: "trash:///j".to_string(), before: Vec::new(), trashed_at: String::new(), folder: None }),
             Step::Mode { path: dir.join("k"), before: 0o644, after: 0o600, dev: u64::MAX, ino: 1 << 60, born: Some((1 << 62, u32::MAX)), generation: Some(u64::MAX) },
             Step::Mode { path: dir.join("l"), before: 0o644, after: 0o600, dev: u64::MAX, ino: 1 << 60, born: None, generation: None },
             Step::Barrier,
@@ -551,7 +551,7 @@ fn a_push_between_claim_and_finish_drops_the_stale_replay() {
     let (claimed, r#gen) = super::claim_undo(&shared).unwrap().unwrap();
     assert_eq!(claimed.op, "first");
     super::push_entry(&shared, &made("second")).unwrap();
-    super::finish_undone(&shared, Some(claimed), &[], r#gen).unwrap();
+    super::finish_undone(&shared, Some((claimed, Vec::new())), &[], r#gen).unwrap();
     let info = super::redo_info(&shared).unwrap_err();
     assert_eq!(info.msg, "there is nothing to redo", "stale replay dropped");
     let (top, _) = super::claim_undo(&shared).unwrap().unwrap();

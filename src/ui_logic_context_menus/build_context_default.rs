@@ -29,6 +29,7 @@ impl Default for Context {
             can_trash: true,
             can_link: true,
             dir_writable: true,
+            paste_writable: None,
             archive_formats: Vec::new(),
             can_extract: false,
             can_convert: false,

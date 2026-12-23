@@ -52,7 +52,8 @@ impl Span {
 
 #[derive(Debug, Clone)]
 pub struct Listing {
-    pub outline_open: std::collections::BTreeSet<String>,
+    // Each folder open in place by its row name, with what its own read answered.
+    pub outline_open: std::collections::BTreeMap<String, super::outline::Opened>,
     pub outline_watches: Vec<i32>,
     pub(super) search_reset: Option<super::listwork::folder::Stamp>,
     pub(super) search_links: bool,

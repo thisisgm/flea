@@ -1,5 +1,6 @@
 // One request line from the window, parsed into its Request; an unknown command is Request::Unknown, a missing field its default.
 use super::{Request, TRANSFER_CANCEL};
+use crate::backend::opsreq::destdir;
 use crate::json::{field_bool, field_str, field_str_array, field_usize, field_usize_array};
 
 // Sample input: {"c":"list","path":"/home/gm","first":350,"hidden":false}
@@ -39,15 +40,19 @@ pub fn parse_request(line: &str) -> Request {
             modes: field_str_array(line, "modes"),
             id: field_usize(line, "id").unwrap_or(0),
         },
-        Some("link") => Request::Link {
-            held: crate::jsondoc::parse(line).ok().and_then(|v| v.get("held").cloned()),
-            // Anything that is not "absolute" or "hard" is a relative link, never an absolute path by accident.
-            op: field_str(line, "op").unwrap_or_default(),
-            paths: field_str_array(line, "paths"),
-            rows: field_usize_array(line, "rows"),
-            dest: field_str(line, "dest").unwrap_or_default(),
-            collide: crate::backend::collide::Ask::parse(line),
-        },
+        Some("link") => {
+            let doc = crate::jsondoc::parse(line).unwrap_or(crate::jsondoc::Json::Null);
+            Request::Link {
+                held: doc.get("held").cloned(),
+                // Anything that is not "absolute" or "hard" is a relative link, never an absolute path by accident.
+                op: field_str(line, "op").unwrap_or_default(),
+                paths: field_str_array(line, "paths"),
+                rows: field_usize_array(line, "rows"),
+                dest: field_str(line, "dest").unwrap_or_default(),
+                into: destdir::held_dest(&doc),
+                collide: crate::backend::collide::Ask::parse(line),
+            }
+        }
         Some("linktarget") => Request::LinkTarget {
             expected: field_str(line, "target"),
             path: field_str(line, "path").unwrap_or_default(),
@@ -163,19 +168,24 @@ pub fn parse_request(line: &str) -> Request {
         Some("dirsizecancel") => Request::DirSizeCancel {
             rows: field_usize_array(line, "rows"),
         },
-        Some("transfer") => Request::Transfer {
-            // Anything that is not "move" is a copy, so a malformed op can never delete a source.
-            op: field_str(line, "op").unwrap_or_default(),
-            paths: field_str_array(line, "paths"),
-            // The client can only name rows inside the window it holds, so a wide selection is sent as indices instead.
-            rows: field_usize_array(line, "rows"),
-            dest: field_str(line, "dest").unwrap_or_default(),
-            menu_id: field_usize(line, "menuId").unwrap_or(0),
+        Some("transfer") => {
             // A drop out of the shelf carries its single-use token here and names no paths of its own.
-            shelf: field_str(line, "shelf").unwrap_or_default(),
-            // Absent is today's refusal of an existing name, so an older client's transfer is unchanged.
-            collide: crate::backend::collide::Ask::parse(line),
-        },
+            let doc = crate::jsondoc::parse(line).unwrap_or(crate::jsondoc::Json::Null);
+            let (shelf, menu_id, into) = destdir::transfer_source(&doc);
+            Request::Transfer {
+                // Anything that is not "move" is a copy, so a malformed op can never delete a source.
+                op: field_str(line, "op").unwrap_or_default(),
+                paths: field_str_array(line, "paths"),
+                // The client can only name rows inside the window it holds, so a wide selection is sent as indices instead.
+                rows: field_usize_array(line, "rows"),
+                dest: field_str(line, "dest").unwrap_or_default(),
+                menu_id,
+                shelf,
+                into,
+                // Absent is today's refusal of an existing name, so an older client's transfer is unchanged.
+                collide: crate::backend::collide::Ask::parse(line),
+            }
+        }
         Some(word @ ("collisions" | "mergecollisions")) => Request::Collisions {
             id: field_usize(line, "id").unwrap_or(0),
             paths: field_str_array(line, "paths"),

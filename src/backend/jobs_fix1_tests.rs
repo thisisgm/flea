@@ -317,8 +317,8 @@ fn review_r2_overlapping_undos_keep_both_redo_entries() {
         root.assert_contains(to);
         std::fs::rename(to, from).unwrap();
     }
-    super::undoshare::finish_undone(&shared, Some(older), &[], older_gen).unwrap();
-    super::undoshare::finish_undone(&shared, Some(newer), &[], newer_gen).unwrap();
+    super::undoshare::finish_undone(&shared, Some((older, Vec::new())), &[], older_gen).unwrap();
+    super::undoshare::finish_undone(&shared, Some((newer, Vec::new())), &[], newer_gen).unwrap();
     let text = std::fs::read_to_string(shared_dir.join(super::undoshare::JOURNAL_FILE)).unwrap();
     let doc = super::undocodec::decode(&text).unwrap();
     eprintln!(

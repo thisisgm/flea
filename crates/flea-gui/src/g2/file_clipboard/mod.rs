@@ -72,9 +72,25 @@ pub struct Take<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct Landing<'a> {
     pub path: &'a str,
+    /// The folder a paste lands in: `path`, or a folder opened in place inside it.
+    pub dest: &'a str,
+    pub opened: Option<core::Opened>,
+    pub listing: usize,
     pub list_in_flight: bool,
     pub recent: bool,
     pub stamp: core::Stamp,
+}
+
+impl<'a> Landing<'a> {
+    fn showing(&self) -> core::Showing<'a> {
+        core::Showing {
+            path: self.path,
+            listing: self.listing,
+            list_in_flight: self.list_in_flight,
+            recent: self.recent,
+            stamp: self.stamp,
+        }
+    }
 }
 
 // The core queue checks landing requests against these same facts.

@@ -212,10 +212,6 @@
     "path.to_string_lossy()",
     "path.to_string_lossy()",
     "path.to_string_lossy()",
-    "path.to_string_lossy()",
-    "path.to_string_lossy()",
-    "path.to_string_lossy()",
-    "path.to_string_lossy()",
     "path.to_string_lossy()"
   ],
   "src/backend/workhome.rs": [

@@ -1,6 +1,7 @@
 // The topdir Trash handles subvolume and bind mounts that gio refuses without copying between devices.
 use crate::backend::hometrash::{info_name, percent_encode, reserve};
 use crate::backend::mountinfo;
+use crate::backend::opsreq::destdir::spelled;
 use crate::backend::trash::Entry;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -37,6 +38,7 @@ impl Batch {
 
 // The home filesystem keeps its fast path; mount roots and paths through aliases stay with gio.
 fn topdir_root_for(batch: &mut Batch, original: &Path) -> Option<PathBuf> {
+    let original = &*spelled(original);
     original.file_name()?;
     if !original.is_absolute()
         || original.components().any(|part| {
@@ -99,7 +101,8 @@ pub(crate) fn rename_to_topdir(
 ) -> Option<Result<Entry, String>> {
     let top = topdir_root_for(batch, original)?;
     let name = original.file_name()?;
-    let relative = original.strip_prefix(&top).ok()?;
+    let shown = spelled(original);
+    let relative = shown.strip_prefix(&top).ok()?;
     let confirm = *batch
         .durable
         .entry(top.clone())
@@ -133,6 +136,7 @@ pub(crate) fn rename_to_topdir(
             uri,
             before: Vec::new(),
             trashed_at: String::new(),
+            folder: None,
         }));
     }
     None
@@ -146,7 +150,7 @@ pub(crate) fn restore_from_topdir(entry: &Entry) -> Option<Result<(), String>> {
     Some((|| {
         let record = resolve(&entry.uri)
             .ok_or_else(|| "the Trash entry could not be verified".to_string())?;
-        if record.entry.original != entry.original {
+        if record.entry.original != spelled(&entry.original) {
             return Err("the Trash entry's original location changed".into());
         }
         if entry.original.symlink_metadata().is_ok() {

@@ -81,6 +81,7 @@ pub(super) fn read(location: &locations::Location, name: &OsStr) -> Option<Recor
             uri: uri(&path),
             before: Vec::new(),
             trashed_at: String::new(),
+            folder: None,
         },
         path,
         deleted,

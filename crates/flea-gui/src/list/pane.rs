@@ -171,6 +171,8 @@ pub struct Pane {
     /// The folder the held rows came from, which a waiting place can leave behind `path`; None before any lands.
     pub(crate) listed: Option<String>,
     pub(crate) folder_identity: Option<(u64, u64)>,
+    /// The folders open in place in the held listing, on screen or not.
+    pub(crate) open_folders: Vec<flea::protocol::OpenFolder>,
     pub(crate) clock: crate::pane::clock::Clock,
 }
 
@@ -198,6 +200,7 @@ impl Pane {
             named: false,
             listed: None,
             folder_identity: None,
+            open_folders: Vec::new(),
             clock: Default::default(),
         };
         pane.begin(path, Options::default(), 0);

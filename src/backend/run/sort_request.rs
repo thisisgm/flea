@@ -99,6 +99,7 @@ pub(super) fn answer(
         &flea::bytename::path_text(&st.base),
         sorted.writable,
     );
+    let listed = crate::backend::outline::with_open(listed, &st.listing);
     let listed = match anchor {
         // The listing is a snapshot, so only a path it never held answers -1.
         Some(anchor) => {

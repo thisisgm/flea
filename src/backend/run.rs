@@ -23,7 +23,7 @@ use crate::backend::listpaths;
 use crate::backend::listwork::{self, Gate};
 use crate::backend::opsdispatch::{
     cancel_transfer, do_mkdir, do_newfile, do_permissions_batch, do_undo, report_op, resolve_rows,
-    start_duplicate, start_menu_transfer, start_redo, start_transfer, start_trash, Ops,
+    start_duplicate, start_menu_transfer, start_redo, start_trash, Ops,
 };
 use crate::backend::opsreq::OpMsg;
 use crate::backend::peekwatch::PeekWatch;

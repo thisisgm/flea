@@ -1,6 +1,6 @@
 //! The paste verbs and Copy As: every verb reads the same file selection, link pastes never spend the cut, and Copy As reaches the text clipboard only.
 use super::harness::{english, Pane};
-use super::{image_name, LinkKind, PasteAsk, PendingPaste, Stamp};
+use super::{image_name, LinkKind, Opened, PasteAsk, PendingPaste, Stamp};
 use crate::ui_logic_context_menus::copyas::Format;
 
 fn paths(list: &[&str]) -> Vec<String> {
@@ -68,6 +68,8 @@ fn an_empty_clipboard_pastes_an_image_but_a_link_refuses() {
         PasteAsk::Image {
             dest: "/dest".into(),
             name: "Pasted image 2026-09-23 at 10.14.32.png".into(),
+            held: None,
+            path_only: false,
         }
     );
     pane.paste(&en, PendingPaste::link("/dest", LinkKind::Relative));
@@ -117,6 +119,125 @@ fn a_fallback_plain_text_pastes_no_files() {
     pane.paste(&en, PendingPaste::transfer("/dest"));
     pane.get_ok(&en, "none", Vec::new(), "");
     assert_eq!(pane.pasted(), "image");
+}
+
+// The harness pane shows listing 1.
+fn opened(listing: usize) -> Opened {
+    Opened { listing, writable: true, identity: Some((7, 12)) }
+}
+
+#[test]
+fn a_paste_into_an_open_folder_refuses_once_its_listing_is_replaced() {
+    let en = english();
+    let asks = [
+        PendingPaste::transfer("/dest"),
+        PendingPaste::forced_move("/dest"),
+        PendingPaste::link("/dest", LinkKind::Hard),
+    ];
+    for (ask, clip, held) in asks
+        .iter()
+        .map(|ask| (ask, "copy", paths(&["/a/f"])))
+        .chain([(&asks[0], "image", Vec::new())])
+    {
+        let mut pane = Pane::new();
+        pane.watch_error();
+        pane.paste(&en, ask.clone().into_folder("/dest/open", Some(opened(1))));
+        pane.listing += 1;
+        pane.get_ok(&en, clip, held.clone(), "");
+        assert!(pane.asked.is_empty(), "{ask:?} landed after a relist: {:?}", pane.asked);
+        assert_eq!(pane.said.last().unwrap().text, "The paste destination changed; try again.");
+        // The listed folder itself is still that path after a relist.
+        pane.paste(&en, ask.clone());
+        pane.listing += 1;
+        pane.get_ok(&en, clip, held, "");
+        assert_eq!(pane.asked.len(), 1, "{ask:?}");
+    }
+}
+
+// Sample input: a writable open folder on a mount whose listing carries no device and inode.
+#[test]
+fn a_paste_into_an_open_folder_with_no_identity_refuses_before_any_request() {
+    let en = english();
+    let nameless = Opened { listing: 1, writable: true, identity: None };
+    let asks = [
+        PendingPaste::transfer("/dest"),
+        PendingPaste::forced_move("/dest"),
+        PendingPaste::link("/dest", LinkKind::Relative),
+        PendingPaste::link("/dest", LinkKind::Absolute),
+        PendingPaste::link("/dest", LinkKind::Hard),
+    ];
+    for ask in asks {
+        let nested = || ask.clone().into_folder("/dest/A", Some(nameless));
+        let mut pane = Pane::new();
+        pane.clip(&en, false, Some(paths(&["/a/f"])), vec![]);
+        pane.set_ok("t");
+        pane.paste(&en, nested());
+        assert!(pane.asked.is_empty(), "{ask:?} landed at once: {:?}", pane.asked);
+        assert_eq!(pane.said.last().unwrap().text, "The paste destination changed; try again.");
+        // The listed folder itself never carried an identity, and it still takes the same paste.
+        pane.paste(&en, ask.clone());
+        assert_eq!(pane.asked.len(), 1, "{ask:?}");
+        for (clip, held) in [("copy", paths(&["/a/f"])), ("cut", paths(&["/a/f"])), ("image", Vec::new())] {
+            let mut pane = Pane::new();
+            pane.watch_error();
+            pane.paste(&en, nested());
+            pane.get_ok(&en, clip, held, "");
+            assert!(pane.asked.is_empty(), "{ask:?} {clip} landed late: {:?}", pane.asked);
+            assert_eq!(pane.said.last().unwrap().text, "The paste destination changed; try again.");
+        }
+    }
+}
+
+#[test]
+fn an_unproven_folder_leaves_only_a_pasted_path_to_open() {
+    let en = english();
+    let nameless = Opened { listing: 1, writable: true, identity: None };
+    let nested = |ask: PendingPaste| ask.into_folder("/dest/A", Some(nameless));
+    let mut pane = Pane::new();
+    pane.changed("text", Vec::new(), "");
+    pane.paste(&en, nested(PendingPaste::transfer("/dest")));
+    assert!(matches!(&pane.asked[..], [PasteAsk::Image { held: None, path_only: true, .. }]), "{:?}", pane.asked);
+    pane.paste(&en, nested(PendingPaste::link("/dest", LinkKind::Hard)));
+    pane.changed("image", Vec::new(), "");
+    pane.paste(&en, nested(PendingPaste::transfer("/dest")));
+    assert_eq!(pane.asked.len(), 1, "a link and a known image are refused at once");
+}
+
+#[test]
+fn a_paste_into_an_open_folder_names_the_directory_it_was_shown() {
+    let en = english();
+    let mut pane = Pane::new();
+    let open = |ask: PendingPaste| ask.into_folder("/dest/open", Some(opened(1)));
+    pane.paste(&en, open(PendingPaste::transfer("/dest")));
+    pane.clip(&en, false, Some(paths(&["/a/f"])), vec![]);
+    pane.paste(&en, open(PendingPaste::transfer("/dest")));
+    pane.paste(&en, open(PendingPaste::link("/dest", LinkKind::Relative)));
+    pane.paste(&en, PendingPaste::transfer("/dest"));
+    let held: Vec<_> = pane
+        .asked
+        .iter()
+        .map(|ask| match ask {
+            PasteAsk::Transfer { held, .. } | PasteAsk::Link { held, .. } | PasteAsk::Image { held, .. } => *held,
+        })
+        .collect();
+    assert_eq!(held, [Some((7, 12)), Some((7, 12)), Some((7, 12)), None]);
+}
+
+#[test]
+fn a_paste_into_an_open_folder_needs_only_its_listing_to_stand() {
+    let en = english();
+    let mut pane = Pane::new();
+    pane.watch_error();
+    pane.paste(&en, PendingPaste::transfer("/dest").into_folder("/dest/open", Some(opened(1))));
+    pane.get_ok(&en, "copy", paths(&["/a/f"]), "");
+    match &pane.asked[0] {
+        PasteAsk::Transfer { dest, .. } => assert_eq!(dest, "/dest/open"),
+        other => panic!("a transfer into the open folder, got {other:?}"),
+    }
+    pane.paste(&en, PendingPaste::transfer("/dest").into_folder("/dest/open", Some(opened(1))));
+    pane.path = "/elsewhere".into();
+    pane.get_ok(&en, "copy", paths(&["/a/f"]), "");
+    assert_eq!(pane.asked.len(), 1, "a pane that moved on pastes nothing");
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::opsreq::destdir;
 
 pub(in crate::backend::run) fn route(
     request: Request,
@@ -67,15 +68,26 @@ pub(in crate::backend::run) fn route(
             dest,
             menu_id,
             shelf,
+            into,
             collide,
         } => {
+            let Some(held) = destdir::asked_dest(out, "transfer", &dest, into) else {
+                return Control::Continue;
+            };
             if !shelf.is_empty() {
                 crate::backend::shelfdrop::start(out, ops, &shelf, &dest, collide)
             } else if menu_id != 0 {
                 start_menu_transfer(out, ops, &op, menu_id, &dest, collide)
             } else {
                 let named = resolve_rows(paths, &rows, &st.base, &st.listing);
-                start_transfer(out, ops, &op, named, &dest, collide)
+                crate::backend::opsdispatch::start_transfer_into(
+                    out,
+                    ops,
+                    &op,
+                    named,
+                    (&dest, held),
+                    collide,
+                )
             }
         }
         Request::Collisions {
@@ -130,10 +142,14 @@ pub(in crate::backend::run) fn route(
             paths,
             rows,
             dest,
+            into,
             collide,
         } => {
             let named = resolve_rows(paths, &rows, &st.base, &st.listing);
-            crate::backend::linkheld::start(out, ops, held, &op, named, &dest, collide)
+            if let Some(shown) = destdir::asked_dest(out, "link", &dest, into) {
+                let dest = (dest.as_str(), shown);
+                crate::backend::linkheld::start(out, ops, held, &op, named, dest, collide)
+            }
         }
         Request::LinkTarget { path, id, expected } => {
             crate::backend::linkheld::target(ops, &path, id, expected)

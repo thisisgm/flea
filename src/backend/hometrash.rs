@@ -1,4 +1,5 @@
 // Issue 261: Replace on a location with no Trash keeps the old item in the home Trash.
+use crate::backend::opsreq::destdir::spelled;
 use crate::backend::trash::Entry;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -164,7 +165,7 @@ pub(crate) fn reserve(
             let _ = std::fs::remove_file(&info_path);
             continue;
         }
-        let body = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", percent_encode(original.as_os_str().as_bytes()), deletion_date_local());
+        let body = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", percent_encode(spelled(original).as_os_str().as_bytes()), deletion_date_local());
         if let Err(e) = std::io::Write::write_all(&mut info_file, body.as_bytes()).and_then(|()| if sync { sync_record(&info_file) } else { Ok(()) }) {
             let _ = std::fs::remove_file(&info_path);
             return Err(e);
@@ -201,7 +202,7 @@ pub(crate) fn info_name(name: &OsStr) -> OsString {
 
 // The entry a home Trash move answers, under the file name it took.
 fn home_entry(original: &Path, candidate: &OsStr) -> Entry {
-    Entry { original: original.to_path_buf(), uri: format!("trash:///{}", percent_encode(candidate.as_bytes())), before: Vec::new(), trashed_at: String::new() }
+    Entry { original: original.to_path_buf(), uri: format!("trash:///{}", percent_encode(candidate.as_bytes())), before: Vec::new(), trashed_at: String::new(), folder: None }
 }
 
 // Moves one replaced item into the home Trash the freedesktop way and answers its trash:/// entry.
@@ -258,7 +259,7 @@ fn rename_target(original: &Path) -> Option<(PathBuf, &OsStr)> {
     let root = home_trash_root()?;
     let name = original.file_name()?;
     // A record's Path= is absolute in the home Trash, so a relative path is gio's too.
-    if !original.is_absolute() || original.starts_with(&root) || !same_filesystem(original, &root) {
+    if !original.is_absolute() || spelled(original).starts_with(&root) || !same_filesystem(original, &root) {
         return None;
     }
     Some((root, name))

@@ -1069,6 +1069,9 @@ impl Model {
                 }
                 let line = super::prompts::receipt(self, &value);
                 if !line.is_empty() { self.say_text(super::prompts::receipt_text(self, &value)); }
+                // A redo that landed and left something behind says so as an error, beside its receipt.
+                let note = text(&value, "note");
+                if operation == "redone" && !note.is_empty() { self.fail_text(super::words::Text::Cause(note.into())); }
                 if matches!(operation, "renamed" | "made" | "duplicated") {
                     self.restore_path = Some(flea::bytename::exact(text(&value, "path")));
                     self.editor = None;

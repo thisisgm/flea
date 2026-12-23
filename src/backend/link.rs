@@ -1,6 +1,13 @@
 // Paste as links: one exclusive link per source, journaled for undo.
+use super::undo::leafclaim::{self, Refused};
+use super::undo::privatedir::{Kept, PrivateDir};
+use super::undo::ItemIdentity;
 use crate::error::{from_io, FleaError};
+use std::fs::File;
 use std::path::{Component, Path, PathBuf};
+
+// What a caller says when the name no longer holds the link it placed.
+pub(crate) const TAKEN: &str = "another item took the link's name";
 
 // The Paste as leaf kind, journaled so redo recreates it.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,7 +27,10 @@ pub fn relative_target(dest_dir: &Path, source: &Path) -> PathBuf {
     let dest_parts: Vec<Component> = dest_dir.components().collect();
     let src_parts: Vec<Component> = source.components().collect();
     let mut common = 0;
-    while common < dest_parts.len() && common < src_parts.len() && dest_parts[common] == src_parts[common] {
+    while common < dest_parts.len()
+        && common < src_parts.len()
+        && dest_parts[common] == src_parts[common]
+    {
         common += 1;
     }
     // Different roots cannot be relativized; the absolute source still links.
@@ -45,9 +55,11 @@ fn dest_dir_of(file: &Path) -> &Path {
     file.parent().unwrap_or(Path::new("/"))
 }
 
-pub fn create_relative(source: &Path, dest_file: &Path) -> Result<(), FleaError> {
+// What a relative link in `dest_dir` says to reach the source, read before the link exists.
+fn relative_text(source: &Path, dest_dir: &Path) -> Result<PathBuf, FleaError> {
     // Both folders are canonicalized but never the source leaf, so a symlink source stays the item named.
-    source.symlink_metadata()
+    source
+        .symlink_metadata()
         .map_err(|e| from_io("link", &source.to_string_lossy(), &e))?;
     let base = match source.parent().filter(|p| !p.as_os_str().is_empty()) {
         Some(parent) => match parent.canonicalize() {
@@ -56,47 +68,232 @@ pub fn create_relative(source: &Path, dest_file: &Path) -> Result<(), FleaError>
         },
         None => source.to_path_buf(),
     };
-    let target = match dest_dir_of(dest_file).canonicalize() {
+    Ok(match dest_dir.canonicalize() {
         Ok(canonical_dest) => relative_target(&canonical_dest, &base),
-        Err(_) => base.clone(),
-    };
-    std::os::unix::fs::symlink(&target, dest_file)
-        .map_err(|e| link_err(dest_file, &e))
+        Err(_) => base,
+    })
 }
 
-pub fn create_absolute(source: &Path, dest_file: &Path) -> Result<(), FleaError> {
-    std::os::unix::fs::symlink(source, dest_file)
-        .map_err(|e| link_err(dest_file, &e))
+// A link that did not land: why, and where an unfinished one had to stay.
+#[derive(Debug)]
+pub(crate) struct Unplaced {
+    pub error: FleaError,
+    pub kept: Option<String>,
+}
+
+impl From<FleaError> for Unplaced {
+    fn from(error: FleaError) -> Unplaced {
+        Unplaced { error, kept: None }
+    }
+}
+
+// The source a hard link was asked for, as far as it was recorded.
+#[derive(Clone, Copy)]
+pub(crate) enum Asked<'a> {
+    // The clipboard's record: which item it was, and nothing about what it held.
+    Item(&'a ItemIdentity),
+    // A redo's record: its length and times too, but for the ctime, which making the link moves.
+    Snapshot(&'a ItemIdentity),
+}
+
+impl Asked<'_> {
+    fn is(self, made: &ItemIdentity) -> bool {
+        match self {
+            Asked::Item(item) => item.same_item(made),
+            Asked::Snapshot(item) => item.unedited(made),
+        }
+    }
+}
+
+// What stops a staged link: the drive, or another item where the source was.
+enum Stop {
+    Drive(std::io::Error),
+    Replaced,
+}
+
+// Makes the link in a private folder, reads its identity there, and only then gives it its name, so a caller
+// never takes another item that holds the name for the link. `input` is the source a hard link was asked for, when
+// one was recorded. The text says what a landed link left in that folder.
+pub(crate) fn place(
+    kind: &LinkKind,
+    source: &Path,
+    dest_file: &Path,
+    input: Option<Asked>,
+) -> Result<(ItemIdentity, Option<String>), Unplaced> {
+    let failed = |e: std::io::Error| match kind {
+        LinkKind::Hard if e.raw_os_error() == Some(EXDEV) => crosses_drives(source, dest_file),
+        _ => link_err(dest_file, &e),
+    };
+    let dest_dir = dest_dir_of(dest_file);
+    let text = match kind {
+        LinkKind::Relative => Some(relative_text(source, dest_dir)?),
+        LinkKind::Absolute => Some(source.to_path_buf()),
+        LinkKind::Hard => {
+            refuse_folder(source, dest_file)?;
+            None
+        }
+    };
+    let link = Staging {
+        kind,
+        source,
+        text,
+        dest_file,
+        input,
+    };
+    let leaf = dest_file.file_name().unwrap_or_default();
+    let private = PrivateDir::within(dest_dir, leaf).map_err(failed)?;
+    let placed = match link.land(&private) {
+        Err((Stop::Drive(e), None)) if private.crosses(&e) => {
+            link.land(&private.inside().map_err(failed)?)
+        }
+        placed => placed,
+    };
+    placed.map_err(|(stop, kept)| Unplaced {
+        error: match stop {
+            Stop::Drive(e) => failed(e),
+            Stop::Replaced => FleaError {
+                where_: "link".into(),
+                path: dest_file.to_string_lossy().into(),
+                msg: "the link source changed before the link was made".into(),
+            },
+        },
+        kept: kept.map(|kept| format!("the unfinished link was {kept}")),
+    })
+}
+
+struct Staging<'a> {
+    kind: &'a LinkKind,
+    source: &'a Path,
+    // What a symlink says; a hard link says nothing.
+    text: Option<PathBuf>,
+    dest_file: &'a Path,
+    input: Option<Asked<'a>>,
+}
+
+impl Staging<'_> {
+    fn land(
+        &self,
+        private: &PrivateDir,
+    ) -> Result<(ItemIdentity, Option<String>), (Stop, Option<Kept>)> {
+        let staged = private.item();
+        match &self.text {
+            Some(text) => std::os::unix::fs::symlink(text, &staged),
+            None => std::fs::hard_link(self.source, &staged),
+        }
+        .map_err(|e| (Stop::Drive(e), None))?;
+        let made = private
+            .identify(staged.symlink_metadata())
+            .map_err(|(e, kept)| (Stop::Drive(e), Some(kept)))?;
+        // Taken back under the same rule as a landed one, so the last name of the user's file is never the one that goes.
+        let back = |stop| {
+            let ours = |there: &ItemIdentity| judge(there, &made, self.source, self.kind).is_ok();
+            (stop, private.discard_if(ours).err())
+        };
+        // The source is looked up again by the link itself, so only the link made tells which item that was.
+        if self.text.is_none() && self.input.is_some_and(|input| !input.is(&made)) {
+            return Err(back(Stop::Replaced));
+        }
+        // A key of its own, so the steps at the link's name keep their count.
+        #[cfg(test)]
+        crate::backend::opsreq::destdir::test_hook::passed(
+            &self.dest_file.with_extension("staged"),
+        );
+        let left = private
+            .publish(self.dest_file)
+            .map_err(|e| back(Stop::Drive(e)))?;
+        #[cfg(test)]
+        crate::backend::opsreq::destdir::test_hook::passed(self.dest_file);
+        Ok((made, left))
+    }
+}
+
+// Why what holds a link's name is not to be removed as that link.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Unlike {
+    Changed,
+    SourceGone,
+    SourceReplaced,
+}
+
+impl Unlike {
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Unlike::Changed => "the link changed since this operation",
+            Unlike::SourceGone => "the link source is gone",
+            Unlike::SourceReplaced => "the link source was replaced",
+        }
+    }
+}
+
+// Whether `there` is the link that was made, and one whose removal leaves the source's own name.
+pub(crate) fn judge(
+    there: &ItemIdentity,
+    made: &ItemIdentity,
+    source: &Path,
+    kind: &LinkKind,
+) -> Result<(), Unlike> {
+    const S_IFLNK: u32 = 0o120000;
+    let still_link = match kind {
+        LinkKind::Hard => !there.is_dir(),
+        _ => there.parts().2 == S_IFLNK,
+    };
+    if !made.same_item(there) || !still_link {
+        return Err(Unlike::Changed);
+    }
+    if *kind != LinkKind::Hard {
+        return Ok(());
+    }
+    // A hard link is removed only while its source still holds the same dev and inode.
+    let source = source.symlink_metadata().map_err(|_| Unlike::SourceGone)?;
+    if ItemIdentity::record(&source).parts() != made.parts() {
+        return Err(Unlike::SourceReplaced);
+    }
+    Ok(())
+}
+
+// Takes a made link back, judged once more where nobody else can reach it, and answers the folder it was in, held open.
+// An error is how the claim ended and why.
+pub(crate) fn take_back(
+    path: &Path,
+    made: &ItemIdentity,
+    source: &Path,
+    kind: &LinkKind,
+) -> Result<(File, ItemIdentity), (Refused, Unlike)> {
+    let why = std::cell::Cell::new(Unlike::Changed);
+    let ours = |there: &ItemIdentity| {
+        let judged = judge(there, made, source, kind);
+        why.set(judged.err().unwrap_or(Unlike::Changed));
+        judged.is_ok()
+    };
+    leafclaim::remove(path, ours).map_err(|refused| (refused, why.get()))
 }
 
 // Refused before the syscall so the sentence names the refusal, not the errno.
-pub fn create_hard(source: &Path, dest_file: &Path) -> Result<(), FleaError> {
-    let body = super::iomount::mount_body();
+fn refuse_folder(source: &Path, dest_file: &Path) -> Result<(), FleaError> {
     let from = source.to_path_buf();
-    let is_dir = super::iomount::call(source, &body, "link", move || {
+    let is_dir = super::iomount::call(source, &super::iomount::mount_body(), "link", move || {
         from.symlink_metadata().map(|m| m.is_dir()).unwrap_or(false)
     })
     .unwrap_or(false);
-    if is_dir {
-        return Err(FleaError {
-            where_: "link".to_string(),
-            path: dest_file.to_string_lossy().to_string(),
-            msg: "a hard link cannot point to a folder".to_string(),
-        });
+    if !is_dir {
+        return Ok(());
     }
-    std::fs::hard_link(source, dest_file).map_err(|e| {
-        if e.raw_os_error() == Some(EXDEV) {
-            let from = fs_name_in(source, &body);
-            let to = fs_name_in(dest_dir_of(dest_file), &body);
-            FleaError {
-                where_: "link".to_string(),
-                path: dest_file.to_string_lossy().to_string(),
-                msg: cross_drive_sentence(&from, &to),
-            }
-        } else {
-            link_err(dest_file, &e)
-        }
+    Err(FleaError {
+        where_: "link".to_string(),
+        path: dest_file.to_string_lossy().to_string(),
+        msg: "a hard link cannot point to a folder".to_string(),
     })
+}
+
+fn crosses_drives(source: &Path, dest_file: &Path) -> FleaError {
+    let body = super::iomount::mount_body();
+    let from = fs_name_in(source, &body);
+    let to = fs_name_in(dest_dir_of(dest_file), &body);
+    FleaError {
+        where_: "link".to_string(),
+        path: dest_file.to_string_lossy().to_string(),
+        msg: cross_drive_sentence(&from, &to),
+    }
 }
 
 // EXDEV without a libc dependency: the one errno this module names, as in four other modules.
@@ -109,7 +306,11 @@ fn link_err(dest_file: &Path, e: &std::io::Error) -> FleaError {
         let parent = dest_file.parent().unwrap_or(dest_file);
         let magic = crate::backend::fsinfo::magic_of(parent);
         if let Some(sentence) = no_links_sentence(magic) {
-            return FleaError { where_: "link".to_string(), path: dest_file.to_string_lossy().to_string(), msg: sentence.to_string() };
+            return FleaError {
+                where_: "link".to_string(),
+                path: dest_file.to_string_lossy().to_string(),
+                msg: sentence.to_string(),
+            };
         }
     }
     from_io("link", &dest_file.to_string_lossy(), e)
@@ -132,135 +333,10 @@ fn no_links_sentence(magic: Option<i64>) -> Option<&'static str> {
 
 // Sample input: "/run/user/1000/gvfs/smb-share:server=1,share=d" is matched by prefix on the decoded mount.
 fn fs_name_in(path: &Path, mountinfo: &str) -> String {
-    crate::backend::mountinfo::mount_type_in(path, mountinfo).unwrap_or_else(|| "unknown".to_string())
+    crate::backend::mountinfo::mount_type_in(path, mountinfo)
+        .unwrap_or_else(|| "unknown".to_string())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::testdir::TestDir;
-
-    #[test]
-    fn fat_link_failures_name_the_missing_capability() {
-        // Sample magics: vfat and exfat hold no links, ext4 and unknown do.
-        assert_eq!(no_links_sentence(Some(0x4D44)), Some("this drive cannot hold links"));
-        assert_eq!(no_links_sentence(Some(0x2011BAB0)), Some("this drive cannot hold links"));
-        assert_eq!(no_links_sentence(Some(0xEF53)), None);
-        assert_eq!(no_links_sentence(None), None);
-    }
-
-    #[test]
-    fn a_hard_link_across_drives_names_both_drives() {
-        assert_eq!(cross_drive_sentence("ext4", "vfat"), "a hard link cannot cross drives (ext4 to vfat)");
-    }
-
-    #[test]
-    fn relative_link_points_inside_dest() {
-        let d = TestDir::new("link-relative");
-        d.dir("src");
-        let src = d.file("src/a.txt", "a");
-        let dest = d.dir("dest");
-        let at = dest_path(&dest, &src).expect("a name is always joined");
-        assert_eq!(at, dest.join("a.txt"));
-        create_relative(&src, &at).expect("a fresh name links");
-        assert_eq!(std::fs::read_to_string(&at).unwrap(), "a");
-        assert_eq!(std::fs::read_link(&at).unwrap(), relative_target(&dest, &src));
-    }
-
-    #[test]
-    fn an_existing_name_is_refused_and_kept() {
-        let d = TestDir::new("link-existing");
-        d.dir("src");
-        let src = d.file("src/a.txt", "a");
-        let dest = d.dir("dest");
-        let at = dest_path(&dest, &src).unwrap();
-        std::fs::write(&at, "someone else").unwrap();
-        assert!(create_relative(&src, &at).is_err());
-        assert_eq!(std::fs::read_to_string(&at).unwrap(), "someone else");
-    }
-
-    #[test]
-    fn a_hard_link_to_a_directory_is_refused() {
-        let d = TestDir::new("link-hard-dir");
-        let src = d.dir("src");
-        let dest = d.dir("dest");
-        let at = dest_path(&dest, &src).unwrap();
-        assert_eq!(create_hard(&src, &at).unwrap_err().msg, "a hard link cannot point to a folder");
-        assert!(!at.exists() && std::fs::symlink_metadata(&at).is_err());
-    }
-
-    #[test]
-    fn shared_parser_keeps_optional_fields_and_non_ascii_mountpoints() {
-        // Sample mountinfo: one optional field plus a UTF-8 mountpoint escaped as octal bytes.
-        let body = "1 0 8:1 / / rw - ext4 /dev/a rw\n\
-                    2 1 8:17 / /caf\\303\\251 rw shared:2 - vfat /dev/b rw\n";
-        assert_eq!(fs_name_in(Path::new("/café/photo.jpg"), body), "vfat");
-        assert_eq!(fs_name_in(Path::new("/elsewhere"), body), "ext4");
-        assert_eq!(fs_name_in(Path::new("/nowhere"), "junk\n"), "unknown");
-    }
-
-    #[test]
-    fn an_absolute_link_points_at_the_source_path() {
-        let d = TestDir::new("link-absolute");
-        d.dir("src");
-        let src = d.file("src/a.txt", "a");
-        let dest = d.dir("dest");
-        let at = dest_path(&dest, &src).unwrap();
-        create_absolute(&src, &at).expect("a fresh name links");
-        assert_eq!(std::fs::read_link(&at).unwrap(), src);
-        assert_eq!(std::fs::read_to_string(&at).unwrap(), "a");
-    }
-
-    #[test]
-    fn a_relative_link_into_a_symlinked_folder_resolves() {
-        let d = TestDir::new("link-symdir");
-        d.dir("docs");
-        let src = d.file("docs/a.txt", "a");
-        d.dir("mnt");
-        let real = d.dir("mnt/pics");
-        let alias = d.join("pics");
-        std::os::unix::fs::symlink(&real, &alias).unwrap();
-        let at = dest_path(&alias, &src).unwrap();
-        create_relative(&src, &at).expect("a fresh name links");
-        assert_eq!(std::fs::read_to_string(&at).unwrap(), "a",
-            "reported ok but the link dangles: {:?}", std::fs::read_link(&at));
-    }
-
-    #[test]
-    fn a_relative_link_to_a_symlink_names_the_symlink() {
-        let d = TestDir::new("link-rel-symleaf");
-        d.dir("src");
-        let target = d.file("src/v2.txt", "two");
-        let leaf = d.join("src/current.txt");
-        std::os::unix::fs::symlink(&target, &leaf).unwrap();
-        let dest = d.dir("dest");
-        let at = dest_path(&dest, &leaf).unwrap();
-        create_relative(&leaf, &at).expect("a fresh name links");
-        let text = std::fs::read_link(&at).unwrap();
-        assert!(text.to_string_lossy().ends_with("current.txt"), "link text followed the leaf: {:?}", text);
-        assert_eq!(std::fs::read_to_string(&at).unwrap(), "two");
-    }
-
-    #[test]
-    fn a_relative_link_to_a_dangling_symlink_still_links() {
-        let d = TestDir::new("link-rel-dangle");
-        d.dir("src");
-        let leaf = d.join("src/gone-target.txt");
-        std::os::unix::fs::symlink("no-such.txt", &leaf).unwrap();
-        let dest = d.dir("dest");
-        let at = dest_path(&dest, &leaf).unwrap();
-        create_relative(&leaf, &at).expect("a dangling leaf still links");
-        let text = std::fs::read_link(&at).unwrap();
-        assert!(text.to_string_lossy().ends_with("gone-target.txt"), "link text lost the leaf: {:?}", text);
-    }
-
-    #[test]
-    fn a_relative_link_to_a_missing_source_is_refused() {
-        let d = TestDir::new("link-rel-missing");
-        let gone = d.join("gone.txt");
-        let dest = d.dir("dest");
-        let at = dest_path(&dest, &gone).unwrap();
-        assert!(create_relative(&gone, &at).is_err());
-        assert!(std::fs::symlink_metadata(&at).is_err(), "a link to nothing was never made");
-    }
-}
+#[path = "link_tests.rs"]
+mod tests;

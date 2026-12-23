@@ -18,8 +18,12 @@ fn set_get_and_clear_lines_match_the_backend() {
         r#"{"c":"clipClear","cut":["/foreign/f2"]}"#
     );
     assert_eq!(
-        paste_image_line("/dest", "Pasted image 2026-09-23 at 10.14.32.png", "ab12"),
+        paste_image_line("/dest", "Pasted image 2026-09-23 at 10.14.32.png", None, "ab12"),
         r#"{"c":"pasteimage","dest":"/dest","name":"Pasted image 2026-09-23 at 10.14.32.png","sha256":"ab12"}"#
+    );
+    assert_eq!(
+        paste_image_line("/dest/open", "a.png", Some((7, 12)), "ab12"),
+        r#"{"c":"pasteimage","dest":"/dest/open","name":"a.png","sha256":"ab12","destDev":7,"destIno":12}"#
     );
 }
 

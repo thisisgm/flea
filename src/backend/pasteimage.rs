@@ -1,20 +1,25 @@
 // The backend reads the clipboard image and saves it as a named file without sending bytes over JSON.
-use crate::backend::opsreq::{op_err, usable_dest, OpMsg};
+use crate::backend::menu_actions::Selected;
+use crate::backend::opsreq::destdir::{checked_dest, held_dest, spelled, DestDir};
+use crate::backend::opsreq::{op_err, OpMsg};
 use crate::backend::proto::{error_line, error_line_with_code};
-use crate::backend::undo::{Entry, Step};
+use crate::backend::undo::{Entry, Step, PASTE_OP};
 use crate::clip::x11::PngReadError;
-use crate::json::{escape, field_str};
+use crate::error::FleaError;
+use crate::json::escape;
+use crate::jsondoc::{self, Json};
 use flea::bytename::ExactText as _;
 use flea::ui_logic_file_clipboard::image_hash;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
+
+#[path = "pasteimage_landing.rs"]
+mod landing;
 
 // The code an empty clipboard answers with; the UI shows Menu.EMPTY_CLIPBOARD for it, so the sentence has one copy.
 const EMPTY_CODE: &str = "emptyclipboard";
@@ -28,8 +33,6 @@ const WAYLAND_PACKAGE: &str = "wl-clipboard";
 const IMAGE_MAX_BYTES: usize = 256 * 1024 * 1024;
 // A clipboard owner that never answers must not hold the paste thread indefinitely.
 const PASTE_TIMEOUT: Duration = Duration::from_secs(30);
-// A rename that loses a same-name race takes the next free name and tries again, up to this many landings.
-const PASTE_LAND_TRIES: u32 = 1000;
 // One pipe read, so a huge image crosses the cap in bounded steps rather than one allocation.
 const PASTE_READ_CHUNK: usize = 65536;
 // The suffixes unique() tries past the leaf: stem (2) through stem (999), so a second paste in the same second lands beside the first.
@@ -39,16 +42,20 @@ const PASTE_UNIQUE_END: u32 = 1000;
 pub struct Ask {
     dest: String,
     name: String,
+    held: Result<Option<(u64, u64)>, FleaError>,
     sha256: Option<String>,
 }
 
 impl Ask {
     // Sample input: {"c":"pasteimage","dest":"/home/gm/Pictures","name":"Pasted image 2026-09-23 at 10.14.32.png"}
     pub fn parse(line: &str) -> Ask {
+        let doc = jsondoc::parse(line).unwrap_or(Json::Null);
+        let text = |key| doc.get(key).and_then(Json::as_str).unwrap_or_default();
         Ask {
-            dest: field_str(line, "dest").unwrap_or_default(),
-            name: field_str(line, "name").unwrap_or_default(),
-            sha256: field_str(line, "sha256"),
+            dest: text("dest").to_string(),
+            name: text("name").to_string(),
+            held: held_dest(&doc).map_err(|why| op_err("pasteimage", text("dest"), why)),
+            sha256: doc.get("sha256").and_then(Json::as_str).map(str::to_string),
         }
     }
 }
@@ -92,10 +99,14 @@ fn start_with(
     read: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
 ) {
     let (dest, name) = (ask.dest.as_str(), ask.name.as_str());
-    let dest_path = match usable_dest(dest) {
+    let checked = match &ask.held {
+        Ok(held) => checked_dest(dest, true, *held).map_err(|e| error_line(&e)),
+        Err(malformed) => Err(error_line(malformed)),
+    };
+    let dest_path = match checked {
         Ok(d) => d,
-        Err(e) => {
-            writeln!(out, "{}", error_line(&e)).ok();
+        Err(line) => {
+            writeln!(out, "{line}").ok();
             out.flush().ok();
             return;
         }
@@ -112,6 +123,8 @@ fn start_with(
         return;
     };
     let tx = ops.tx.clone();
+    let held = ask.held.as_ref().map_or(None, |held| *held);
+    let shown = held.map(|held| Selected::opened(dest, held));
     std::thread::spawn(move || {
         let own = |png: Vec<u8>| match &ask.sha256 {
             // The clipboard is read after the paste was asked for, so it may hold a newer image by now.
@@ -120,7 +133,8 @@ fn start_with(
             }
             _ => Ok(png),
         };
-        let (line, entry) = execute_with_reader(&dest_path, &ask.name, || read().and_then(own));
+        let (line, entry) =
+            execute_with_reader(&dest_path, shown, &ask.name, || read().and_then(own));
         let _ = tx.send(OpMsg::Pasted { line, entry });
     });
 }
@@ -175,12 +189,13 @@ fn unique(dest: &Path, leaf: &str) -> String {
 
 #[cfg(test)]
 fn execute(dest: &Path, name: &str, argv: &[String]) -> (String, Option<Entry>) {
-    execute_with_reader(dest, name, || read_paste(argv, PASTE_TIMEOUT))
+    execute_with_reader(dest, None, name, || read_paste(argv, PASTE_TIMEOUT))
 }
 
 // The clipboard answers before the free name is chosen and the no-replace rename publishes the file.
-fn execute_with_reader(
+pub(super) fn execute_with_reader(
     dest: &Path,
+    shown: Option<Selected>,
     name: &str,
     read_bytes: impl FnOnce() -> Result<Vec<u8>, String>,
 ) -> (String, Option<Entry>) {
@@ -198,51 +213,29 @@ fn execute_with_reader(
         }
         Err(e) => return fail(&e),
     };
+    // The read can take the whole timeout, so the shown folder is opened only now, and every step below goes through it.
+    let folder = match shown.map(DestDir::open).transpose() {
+        Ok(folder) => folder,
+        Err(gone) => return fail(gone),
+    };
+    if let Some(Err(gone)) = folder.as_ref().map(DestDir::stands) {
+        return fail(gone);
+    }
+    let dest = folder.as_ref().map_or(dest, DestDir::at);
     let Some(leaf) = valid_name(name, dest) else {
         return fail("a name cannot be empty, . or .., or contain /.");
     };
-    // Per paste, so two pastes in flight never share a temp and neither unlinks the other's.
-    static PASTE_TMP_NEXT: AtomicUsize = AtomicUsize::new(0);
-    let tmp = dest.join(format!(
-        ".flea-paste-{}-{}.tmp",
-        std::process::id(),
-        PASTE_TMP_NEXT.fetch_add(1, Ordering::SeqCst)
-    ));
-    let write = (|| -> Result<std::path::PathBuf, String> {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o666)
-            .open(&tmp)
-            .map_err(|e| format!("could not write a temp file: {}", io_message(&e)))?;
-        file.write_all(&bytes)
-            .map_err(|e| format!("could not write a temp file: {}", io_message(&e)))?;
-        // A FAT destination has no hard links, so the temp moves into its name and never replaces one.
-        let mut target = dest.join(&leaf);
-        for _ in 0..PASTE_LAND_TRIES {
-            match crate::backend::renamecompat::rename_noreplace(&tmp, &target) {
-                Ok(()) => return Ok(target),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    target = dest.join(unique(dest, &leaf))
-                }
-                Err(e) => return Err(format!("could not write {}: {}", leaf, io_message(&e))),
-            }
-        }
-        Err(format!("{} is already there", leaf))
-    })();
-    let target = match write {
-        Ok(target) => target,
-        Err(msg) => {
-            std::fs::remove_file(&tmp).ok();
-            return fail(&msg);
-        }
+    let (target, identity, left) = match landing::place(dest, &leaf, &bytes) {
+        Ok(landed) => landed,
+        Err(msg) => return fail(&msg),
     };
-    let line = super::opsreq::made_line(true, &target.exact_text());
+    let path = spelled(&target).into_owned();
+    let line = super::opsreq::made_note_line(&path.exact_text(), left.as_deref());
     (
         line,
         Some(Entry {
-            op: "paste".to_string(),
-            steps: vec![Step::Created { path: target }],
+            op: PASTE_OP.to_string(),
+            steps: vec![Step::MadeFile { path, identity }],
         }),
     )
 }
@@ -346,6 +339,14 @@ fn io_message(e: &std::io::Error) -> String {
 #[cfg(test)]
 #[path = "pasteimage_tests.rs"]
 mod paste_tests;
+
+#[cfg(test)]
+#[path = "pasteimage_stage_tests.rs"]
+mod stage_tests;
+
+#[cfg(test)]
+#[path = "pasteimage_undo_tests.rs"]
+mod undo_tests;
 
 #[cfg(test)]
 #[path = "pasteimage_helper_tests.rs"]

@@ -157,7 +157,7 @@ fn an_undo_of_a_thousand_moves_visits_each_stored_step_once() {
     let (entry, r#gen) = claimed.unwrap().unwrap();
     assert_eq!((counts.decodes, counts.renders), (1, 1), "a claim decodes and renders once");
     let changes: Vec<_> = pairs_of(&entry).into_iter().map(|(old, new)| (new, old)).collect();
-    let (done, counts) = measured(|| finish_undone(&shared, Some(entry), &changes, r#gen));
+    let (done, counts) = measured(|| finish_undone(&shared, Some((entry, Vec::new())), &changes, r#gen));
     assert!(done.is_ok());
     // The undone entry is gone before the rebase walks, so it visits exactly the fixture's steps.
     assert_eq!(counts.visits, stored, "rebase visits every stored step once");

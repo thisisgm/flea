@@ -2,7 +2,7 @@
 use super::undorebase::RebaseMap;
 use super::undostage::{read, Read, Staged};
 use crate::backend::manifestdir::current_uid;
-use crate::backend::redo::Replay;
+use crate::backend::redo::{Folders, Ran, Replay};
 use crate::backend::undo::{Entry, ItemIdentity, Step, DEPTH};
 use crate::error::FleaError;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -287,7 +287,7 @@ pub(crate) fn live_nonces(shared: &Shared) -> Option<std::collections::HashSet<u
     }
     for stored in &doc.redo {
         if let StoredRedo::Ok(replay) = stored {
-            for (step, _, _) in replay.steps_data().1 {
+            for (step, ..) in replay.steps_data().1 {
                 if let Step::Copied { manifest_nonce: Some(nonce), .. } = &step {
                     live.insert(*nonce);
                 }
@@ -323,15 +323,16 @@ pub(crate) fn claim_undo_matching(
 }
 
 // The entry is spent whether the reversal worked or not; a replay lands only with no push since claim.
-pub(crate) fn finish_undone(shared: &Shared, entry: Option<Entry>, changes: &[(ItemIdentity, ItemIdentity)], claimed_gen: u64) -> Result<(), ()> {
+pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, changes: &[(ItemIdentity, ItemIdentity)], claimed_gen: u64) -> Result<(), ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut doc = load(shared)?;
     rebase_doc(&mut doc, changes.iter().map(|(old, new)| (old, new)));
-    if let Some(entry) = entry
+    if let Some((entry, folders)) = undone
         && doc.push_gen == claimed_gen {
-            match Replay::capture(entry) {
-                Ok(replay) => doc.redo.push(StoredRedo::Ok(replay)),
-                Err(error) => doc.redo.push(StoredRedo::Err(error)),
+            match Replay::capture(entry, folders) {
+                Some(Ok(replay)) => doc.redo.push(StoredRedo::Ok(replay)),
+                Some(Err(error)) => doc.redo.push(StoredRedo::Err(error)),
+                None => {}
             }
             while doc.redo.len() > MAX_REDOS {
                 doc.redo.remove(0);
@@ -424,10 +425,10 @@ pub(crate) fn redo_newest(slot: &mut Option<Shared>, id: usize, cancel: &std::sy
         Some(StoredRedo::Err(error)) => return (Err(error), Default::default()),
         None => return (Err(redo_error("there is nothing to redo")), Default::default()),
     };
-    let (entry, changes, result) = replay.run(id, cancel, tx);
+    let Ran { entry, changes, result, left } = replay.run(id, cancel, tx);
     let failed = result.is_err();
     // The entry moves into the shared doc, so its paths are read before the finish takes it.
-    let touched = super::undo::Reached::of(&entry.steps);
+    let touched = super::undo::Reached { left, ..super::undo::Reached::of(&entry.steps) };
     let _ = finish_redone(&shared, entry, &changes, failed);
     (result, touched)
 }

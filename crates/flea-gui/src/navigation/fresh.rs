@@ -33,7 +33,7 @@ impl Navigator {
             return;
         };
         pending.total = None;
-        pending.folder_identity = None;
+        pending.folder = Default::default();
         pending.ready = None;
         pending.following = None;
         pending.parked_until = None;
