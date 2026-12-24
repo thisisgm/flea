@@ -99,6 +99,7 @@
 - `backend/thumbcache.rs` names and reads entries in the shared thumbnail cache, see
   "Thumbnail cache".
 - `backend/thumbwrite.rs` creates the temp, stamps the PNG and writes the fail marker.
+- `backend/thumbmemory.rs` holds a video worker's PNG in memory until it is stamped.
 - `backend/sandbox.rs` wraps a thumbnailer's argv in bwrap and prlimit, and the extract's argv in
   that same jail without the CPU cap, see "Thumbnail sandbox".
 - `backend/child.rs` runs one argv under a deadline and says whether it succeeded, failed or

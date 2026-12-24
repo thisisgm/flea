@@ -6,6 +6,9 @@ use crate::backend::thumbcache::TABLE_KEY;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+#[path = "thumbmemory.rs"]
+pub(crate) mod memory;
+
 // An exclusive create only loses to a name already on disk, so a handful of tries is already a certainty.
 const TEMP_TRIES: usize = 8;
 // The entries the rest of the desktop wrote here are 0600, so a published thumbnail matches them.

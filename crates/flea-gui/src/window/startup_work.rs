@@ -1,8 +1,8 @@
 //! Begin the first live listings and the docked rail probe ahead of window creation.
 use super::startup::{Launch, View};
 use crate::{
-    backend::Backend, g2::device_rail::source::seed, grid::element::pictures::policy::Mode,
-    navigation::folder_state::Folders, navigation::Listing, tabs::transfer,
+    backend::Backend, g2::device_rail::source::seed, navigation::folder_state::Folders,
+    navigation::Listing, tabs::transfer,
 };
 use std::io;
 
@@ -21,18 +21,10 @@ impl StartupWork {
     pub fn start(launch: &Launch) -> Self {
         let tear_off =
             transfer::Launch::read(|key| std::env::var(key).ok(), &launch.paths[launch.focus]);
-        let videos = launch.settings.render().pictures.mode == Mode::Media;
         let panes = Self::listings(launch, &tear_off).map(|listing| {
-            listing.map(|listing| {
-                let backend = Backend::start_listing(&listing);
-                if let Some(backend) = backend.as_ref().ok().filter(|_| videos) {
-                    // Behind the first rows, so the video worker starts while the window is still opening.
-                    let _ = backend.line(r#"{"c":"thumbwarm"}"#.into());
-                }
-                StartingPane {
-                    backend: Some(backend),
-                    listing,
-                }
+            listing.map(|listing| StartingPane {
+                backend: Some(Backend::start_listing(&listing)),
+                listing,
             })
         });
         let devices =

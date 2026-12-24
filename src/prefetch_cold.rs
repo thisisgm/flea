@@ -97,6 +97,16 @@ pub fn warm_window(list: Option<&Path>) {
     });
 }
 
+/// Reads libraries a process is about to open by name, and everything they link, and returns when they are queued.
+pub fn warm_libraries(names: &[&str]) {
+    let queue = Queue::default();
+    for name in names {
+        let name = name.to_string();
+        queue.first(move |queue| queue_library(queue, &name));
+    }
+    queue.run();
+}
+
 pub(super) fn queue_binary(queue: &Queue, binary: &Path) {
     let binary = binary.to_path_buf();
     queue.first(move |queue| {

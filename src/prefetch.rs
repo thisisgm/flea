@@ -64,7 +64,7 @@ mod jobs;
 mod list;
 #[path = "prefetch_shaders.rs"]
 mod shaders;
-pub use cold::{do_warm, warm_window};
+pub use cold::{do_warm, warm_libraries, warm_window};
 use list::{recorded_by, recorded_window, window_identity, write_list};
 
 // Linux caps one WILLNEED call at the device's readahead size, 128 KiB by default, so a longer range is asked in parts.

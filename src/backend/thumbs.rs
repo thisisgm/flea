@@ -234,11 +234,11 @@ impl Pool {
         dropped
     }
 
+    // Oldest first: a client asks for the rows it shows from the top and cancels the ones that leave.
     fn take(queue: &mut VecDeque<Job>, model_worker: bool) -> Option<Job> {
-        if model_worker {
-            return queue.pop_back();
-        }
-        let index = queue.iter().rposition(|job| job.mime != model::MIME)?;
+        let index = queue
+            .iter()
+            .position(|job| model_worker || job.mime != model::MIME)?;
         queue.remove(index)
     }
 

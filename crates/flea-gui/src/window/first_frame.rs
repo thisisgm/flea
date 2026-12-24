@@ -76,6 +76,8 @@ impl Shell {
         {
             return;
         }
+        // Never sooner: the compositor reads its own files to show the window, and a cold disk serves both.
+        self.warm_video_worker(cx);
         self.ask_first_pictures(cx);
         // Ahead of the rest, because a drag or a key can follow the first frame at once.
         self.follow_file_drags(window, cx);

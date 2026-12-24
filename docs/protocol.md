@@ -941,8 +941,9 @@ afterwards. See [Thumbnail requests in the GUI](architecture/thumbnail-requests.
 `{"c":"thumbwarm"}`
 
 Starts the video thumbnail worker when the held window has a video near its top that has no thumbnail in the
-shared cache, on a local directory only. The window sends it once, behind its first `list`, and only while
-video thumbnails are on, so the worker's start overlaps the window opening. No response line.
+shared cache, on a local directory only, and reads the worker's libraries ahead. The window sends it once,
+once its first frame is on screen, and only while video thumbnails are on, so the worker's start never
+competes with the cold reads of the window or the compositor. No response line.
 
 ### thumbcancel
 

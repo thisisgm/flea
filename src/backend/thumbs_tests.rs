@@ -34,8 +34,8 @@ impl TestPool {
             cache: Cache::at(sandbox.path().to_path_buf()),
             worker: None,
         });
-        let (sender, receiver) = channel();
-        let worker = std::thread::spawn(move || worker(inner, &<_>::default(), sender, tables, true));
+        let (sent, receiver) = channel();
+        let worker = std::thread::spawn(move || worker(inner, &<_>::default(), sent, tables, true));
         Self {
             sandbox,
             pool,
@@ -359,7 +359,7 @@ fn a_decoder_failure_records_its_marker_under_the_loaded_table() {
 }
 
 #[test]
-fn queued_thumbnails_take_newest_and_trace_the_remaining_depth() {
+fn queued_thumbnails_take_oldest_and_trace_the_remaining_depth() {
     let pool = Pool::idle();
     for row in 0..MAX_QUEUE * 2 {
         let mut job = job(&row.to_string());
@@ -382,18 +382,16 @@ fn queued_thumbnails_take_newest_and_trace_the_remaining_depth() {
     }
     assert_eq!(pool.pending(), MAX_QUEUE);
     assert!(pool.cancel(Path::new("0"), None).is_empty());
-    assert_eq!(
-        pool.cancel(Path::new(&(MAX_QUEUE * 2 - 1).to_string()), None)
-            .len(),
-        1
-    );
+    let last = MAX_QUEUE * 2 - 1;
+    assert_eq!(pool.cancel(Path::new(&last.to_string()), None).len(), 1);
     let aliases = Arc::new(Aliases::load());
     let specs = Arc::new(Thumbnailers::from_entries(&[], &aliases));
     let fixture = TestPool::start("thumbs-depth", aliases, specs, pool);
     let receiver = fixture.receiver.as_ref().unwrap();
     for depth in (0..MAX_QUEUE - 1).rev() {
         let done = receiver.recv_timeout(Duration::from_secs(10)).unwrap();
-        assert_eq!(done.path, Path::new(&(MAX_QUEUE + depth).to_string()));
+        // The last row was canceled, so the one before it is taken with nothing left behind it.
+        assert_eq!(done.path, Path::new(&(last - 1 - depth).to_string()));
         assert_eq!(done.trace.unwrap().depth, depth);
     }
 }

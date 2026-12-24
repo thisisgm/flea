@@ -1,4 +1,4 @@
-// Starts the video thumbnail worker while the window is still opening, so the first video does not wait for bwrap and the library.
+// Starts the video thumbnail worker as soon as the window's first frame is on screen, so the first video does not wait for bwrap and the library.
 use crate::backend::meta::thumbnailable;
 use crate::backend::state::{State, Tables};
 use crate::backend::thumbcache::{Cache, Hit};
@@ -7,9 +7,15 @@ use crate::backend::workerlink::worker_shape;
 
 // A client asks for its visible rows first, so a video further down is not worth a process yet.
 const ROWS: usize = 64;
+// The two names thumbworker opens; a system has one of them.
+const DECODER: [&str; 2] = ["libffmpegthumbnailer.so.4", "libffmpegthumbnailer.so.5"];
 
 pub(crate) fn start(st: &State, tb: &Tables, pool: &Pool, cache: &Cache) {
     if wanted(st, tb, cache) {
+        // On its own thread, because the worker reads the same files from its start and overlaps it.
+        let _ = std::thread::Builder::new()
+            .name("flea-decoder-warm".into())
+            .spawn(|| flea::prefetch::warm_libraries(&DECODER));
         pool.warm_video();
     }
 }

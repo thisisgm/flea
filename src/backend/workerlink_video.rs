@@ -1,7 +1,7 @@
 // The video worker link and its bounded retry across an idle exit.
 use super::{
-    gone_because, open_job_files, read_byte, reap_exited, settle_on_exit, spawn_worker_process,
-    worker_exited_cleanly, Exit, Heard, JobFiles, State, WorkerLink, IDLE_EXIT_WAIT,
+    gone_because, open_input, read_byte, reap_exited, settle_on_exit, spawn_worker_process,
+    worker_exited_cleanly, Exit, Heard, State, WorkerLink, IDLE_EXIT_WAIT,
 };
 use crate::backend::{
     child::Ran,
@@ -12,6 +12,7 @@ use crate::backend::{
 };
 use crate::fdpass;
 use std::{
+    fs::File,
     io::Seek,
     os::fd::{AsRawFd, OwnedFd},
     path::Path,
@@ -182,10 +183,10 @@ impl WorkerLink {
     }
 
     // Some only for a thumbnail the worker made or an input that is not a file to judge; None sends the job down the exec path; the caller settles cancellation first.
-    pub fn generate(
+    pub(crate) fn generate_into(
         &self,
         input: &Path,
-        output: &Path,
+        mut output: &File,
         size: u32,
         film_strip: bool,
         limit: Duration,
@@ -203,10 +204,8 @@ impl WorkerLink {
         ) {
             return Ok(None);
         }
-        let (input, mut output) = match open_job_files(input, output) {
-            JobFiles::Ready(i, o) => (i, o),
-            JobFiles::NotRegular => return Ok(Some(Ran::NotStarted)),
-            JobFiles::OutputUnopened => return Ok(None),
+        let Some(input) = open_input(input) else {
+            return Ok(Some(Ran::NotStarted));
         };
         let mut payload = [0u8; REQUEST_BYTES];
         payload[..4].copy_from_slice(&size.to_le_bytes());

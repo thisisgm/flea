@@ -153,6 +153,16 @@ impl Shell {
         self.send_picture_lines(side, lines, cx);
     }
 
+    /// Frame 1 is on screen, so the video worker starts and its cold libraries never compete with the window's own reads.
+    pub(crate) fn warm_video_worker(&mut self, cx: &mut Context<Self>) {
+        if self.launch.settings.render().pictures.mode != super::policy::Mode::Media {
+            return;
+        }
+        for side in 0..2 {
+            self.send_picture_lines(side, vec![r#"{"c":"thumbwarm"}"#.into()], cx);
+        }
+    }
+
     /// Frame 1 is on screen, so the first viewport's pictures are asked now, not after the guard that kept them off it.
     pub(crate) fn ask_first_pictures(&mut self, cx: &mut Context<Self>) {
         for side in 0..2 {

@@ -1,5 +1,8 @@
 ## Thumbnail pool
 
+Workers take the oldest job first. A client names the rows it shows from the top and cancels the ones that
+leave, so a row asked later never passes one that is still waiting on screen.
+
 `backend/thumbs.rs` is the only thing that generates a thumbnail, directly or through the
 worker above, and it generates one only for a `Job` a caller submits. **Nothing in it enumerates
 a directory**, at any

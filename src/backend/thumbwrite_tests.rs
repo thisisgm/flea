@@ -15,8 +15,8 @@ fn last_text(bytes: &[u8], key: &str) -> Option<String> {
     let mut at = PNG_SIGNATURE_BYTES;
     let mut found = None;
     while at + CHUNK_HEADER_BYTES <= bytes.len() {
-        let len = u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-            as usize;
+        let len =
+            u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]) as usize;
         let end = at + CHUNK_HEADER_BYTES + len;
         if end + CHUNK_CRC_BYTES > bytes.len() {
             break;
@@ -153,6 +153,56 @@ fn an_oversized_or_swapped_output_is_refused() {
     stamp(&big, "file:///a", FIXTURE_MTIME).expect("a real thumbnail is stamped");
     std::os::unix::fs::symlink(&big, &link).unwrap();
     assert!(stamp(&link, "file:///a", FIXTURE_MTIME).is_err());
-    std::fs::File::options().write(true).open(&big).unwrap().set_len(MAX_PNG_BYTES as u64 + 1).unwrap();
-    assert!(stamp(&big, "file:///a", FIXTURE_MTIME).is_err_and(|e| e.kind() == std::io::ErrorKind::InvalidData));
+    std::fs::File::options()
+        .write(true)
+        .open(&big)
+        .unwrap()
+        .set_len(MAX_PNG_BYTES as u64 + 1)
+        .unwrap();
+    assert!(stamp(&big, "file:///a", FIXTURE_MTIME)
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::InvalidData));
+}
+
+#[test]
+fn a_png_held_in_memory_is_stamped_before_its_one_write() {
+    use crate::backend::thumbwrite::memory::Memory;
+    use std::io::Write;
+    let dir = TestDir::new("thumbwrite-memory");
+    let temp = exclusive_temp(dir.path()).unwrap();
+    let memory = Memory::new().unwrap();
+    // A worker that died part way leaves its bytes behind, and the next one starts over.
+    memory.file().write_all(b"partial").unwrap();
+    memory.file().set_len(0).unwrap();
+    std::io::Seek::rewind(&mut memory.file()).unwrap();
+    memory.file().write_all(&ONE_PIXEL).unwrap();
+    assert_eq!(
+        std::fs::metadata(&temp).unwrap().len(),
+        0,
+        "nothing reaches the disk yet"
+    );
+    let png = memory.into_png(MAX_PNG_BYTES).unwrap();
+    assert_eq!(png, ONE_PIXEL);
+    write_stamped_png(&temp, &png, "file:///clip.mp4", FIXTURE_MTIME).unwrap();
+    let by_memory = std::fs::read(&temp).unwrap();
+    assert_eq!(
+        png_text(&by_memory, "Thumb::URI").as_deref(),
+        Some("file:///clip.mp4")
+    );
+    let on_disk = dir.join("disk.png");
+    std::fs::write(&on_disk, ONE_PIXEL).unwrap();
+    stamp(&on_disk, "file:///clip.mp4", FIXTURE_MTIME).unwrap();
+    assert_eq!(
+        by_memory,
+        std::fs::read(&on_disk).unwrap(),
+        "both routes publish the same bytes"
+    );
+}
+
+#[test]
+fn a_png_in_memory_past_the_limit_is_refused() {
+    let memory = crate::backend::thumbwrite::memory::Memory::new().unwrap();
+    memory.file().set_len(MAX_PNG_BYTES as u64 + 1).unwrap();
+    assert!(memory
+        .into_png(MAX_PNG_BYTES)
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::InvalidData));
 }
