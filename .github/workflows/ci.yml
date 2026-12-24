@@ -34,6 +34,7 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - id: filter
         env:
