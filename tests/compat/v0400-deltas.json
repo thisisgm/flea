@@ -477,6 +477,13 @@
       "reason": "41a1b755b adds Shelf clipboard copy and lists the clip verb in its usage error."
     }
   ],
+  "cli-stderr:usage-default": [
+    {
+      "from": "flea: --default takes nothing, or off\n",
+      "to": "flea: --default takes nothing, off, or --no-udiskie\n",
+      "reason": "Issue 694 adds the opt-out that keeps udiskie out of the default file manager claim."
+    }
+  ],
   "cli-stderr:usage-update": [
     {
       "from": "flea: --update takes nothing, or check\n",
@@ -487,8 +494,13 @@
   "cli-usage:actions": [
     {
       "from": "       flea --picker [off]\n",
-      "to": "       flea --icons [sync|off]\n       flea --picker [off]\n",
-      "reason": "The Omarchy icon templates have a command of their own beside --default, which a window also runs after its first frame."
+      "to": "       flea --icons [sync|off]\n       flea --udiskie [off]\n       flea --picker [off]\n",
+      "reason": "The Omarchy icon templates have a command of their own beside --default, which a window also runs after its first frame, and the udiskie rule has its own switch."
+    },
+    {
+      "from": "       flea --default [off]\n",
+      "to": "       flea --default [off] [--no-udiskie]\n",
+      "reason": "Issue 694 adds the opt-out that keeps udiskie out of the default file manager claim."
     },
     {
       "from": "       flea --update [check]\n",

@@ -12,11 +12,17 @@ flag "--select <target>" help="Open parent directory with the given file URI or 
 flag "--cwd-file <path>" help="Write the final working directory to PATH when exiting TUI mode" requires="--tui"
 flag "--chooser-file <path>" help="Write chosen paths to PATH when exiting TUI mode" requires="--tui"
 flag "--tui-keymap <preset>" help="Select the TUI keymap preset" requires="--tui"
-flag "--default [mode]" value_optional=#true help="Claim Flea as default file manager and chooser, or pass optional 'off' to release" {
+flag "--default [mode]" value_optional=#true help="Claim Flea as default file manager and chooser, or pass optional 'off' to release; add '--no-udiskie' to leave udiskie's encrypted-drive rule alone" {
   arg "[mode]" required=#false {
     choices "off"
   }
 }
+flag "--udiskie [mode]" value_optional=#true help="Write udiskie's encrypted-drive rule so Flea asks for passphrases, or pass optional 'off' to remove it" {
+  arg "[mode]" required=#false {
+    choices "off"
+  }
+}
+flag "--no-udiskie" help="With --default or --default off, leave udiskie's encrypted-drive rule alone" requires="--default"
 flag "--icons [mode]" value_optional=#true help="Install Flea's themed Omarchy dock and titlebar icons, or pass optional 'sync' to refresh or 'off' to remove them" {
   arg "[mode]" required=#false {
     choices "sync" "off"

@@ -113,6 +113,7 @@ jobs:
           version: "2.2.0"
           cache-generation: build-v2
           cache-key-suffix: build-${{ matrix.arch }}
+          incremental: "false"
           raise-dirty-page-limits: "false"
 
       - name: Install what GPUI and the test suite need

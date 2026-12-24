@@ -126,6 +126,8 @@ impl Shell {
             self.launch_settings_program("xdg-open", vec![id.into()], window, cx);
         } else if id == "makeDefault" {
             self.toggle_settings_claim(window, cx);
+        } else if id == "unlockEncryptedDrives" {
+            self.toggle_settings_udiskie(window, cx);
         } else if id == "addFavourite" {
             // Recent and other virtual views name no folder to pin.
             let Some(host) = self.panes[self.focus_side]

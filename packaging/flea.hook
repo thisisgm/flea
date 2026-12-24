@@ -8,4 +8,4 @@ Target = flea
 Description = Noting what Flea leaves in each user's config
 # Pre, because pacman reads its hooks again after the transaction, when this file is already gone.
 When = PreTransaction
-Exec = /usr/bin/printf %s\n "Flea: if you are removing Flea for good, its per-user settings from flea --default, flea --icons and flea --picker stay behind." "Flea: then each user undoes them with flea --default off, flea --icons off and flea --picker off, which need Flea installed." "Flea: once Flea is gone, delete by hand what github.com/thisisgm/flea/blob/main/docs/install.md says pacman leaves behind."
+Exec = /usr/bin/printf %s\n "Flea: if you are removing Flea for good, its per-user settings from flea --default, flea --udiskie, flea --icons and flea --picker stay behind." "Flea: then each user undoes them with flea --default off, flea --udiskie off, flea --icons off and flea --picker off, which need Flea installed." "Flea: once Flea is gone, delete by hand what github.com/thisisgm/flea/blob/main/docs/install.md says pacman leaves behind."

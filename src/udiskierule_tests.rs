@@ -2,6 +2,9 @@ use super::*;
 use crate::backend::testdir::TestDir;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
+#[path = "udiskierule/restart_tests.rs"]
+mod restart_step;
+
 // Every entry under the sandbox with its bytes, so set then restore can be compared whole.
 fn tree(root: &Path) -> Vec<(PathBuf, Option<Vec<u8>>)> {
     let mut out = Vec::new();

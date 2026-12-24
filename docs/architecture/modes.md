@@ -63,13 +63,17 @@ started it (`setsid` gives it a session of its own). It exits `0` when a newer c
 `2` for a payload it refuses (one `flea:` sentence on stderr, before `ready`) or a compositor
 connection that is lost.
 
-`--default` and `--default off` are matched the same way, in their own exact shape
-(`args.len() == 2`, and `args.len() == 3` with `args[2] == "off"`), dispatching to `main.rs`'s own
-`claim_both()` and `release_both()` rather than straight into `defaults`: a box updating from 0.1.3
-carries a Flea with no chooser routing at all, so one command finishes the job. Like `--prewarm`
-and `--open`, a malformed `--default` does not fall through to the unknown-flag branch: a third
-check catches any argv with `args[1] == "--default"` that matched neither shape and names its own
-usage error, `--default takes nothing, or off`, before exiting 2. `defaults::claim()` refuses and
+`--default` accepts nothing, `off`, `--no-udiskie`, or `off --no-udiskie`, in those exact shapes
+(`args.len() == 2`; `args.len() == 3` with `args[2]` as the one word; or `args.len() == 4` with
+`off --no-udiskie`), dispatching through
+`claims::default_command()` to `claim_both(udiskie)` and to `release_both()` or
+`release_both_without_udiskie()` rather than straight into `defaults`: a box updating from 0.1.3
+carries a Flea with no chooser routing at all, so one command finishes the job. Plain `--default` and `--default off` keep their old behavior, including
+the udiskie step; the `--no-udiskie` forms skip that step, and `--default off --no-udiskie` leaves
+udiskie's rule alone. Like `--prewarm` and `--open`, a malformed `--default` does not fall through
+to the unknown-flag branch: a check catches any argv with `args[1] == "--default"` that matched no
+shape and names its own usage error, `--default takes nothing, off, or --no-udiskie`, before
+exiting 2. `defaults::claim()` refuses and
 writes nothing when Flea's own desktop entry, `com.thisisgm.flea.desktop` (`defaults::DESKTOP_ID`),
 is not installed under `$XDG_DATA_HOME` (or `~/.local/share`) or any of `$XDG_DATA_DIRS` (default
 `/usr/local/share:/usr/share`): the packaged entry is the proof the pacman package landed, and
@@ -101,7 +105,7 @@ the portal file the session reads, `~/.config/xdg-desktop-portal/portals.conf` o
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
 `~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and that portal file.
 
-**The udiskie half creates its file or writes nothing.** Omarchy's autostart runs
+**The udiskie half creates its file or writes nothing, and `--udiskie` runs it alone.** Omarchy's autostart runs
 `udiskie --automount`, whose own passphrase dialog would open for a plugged-in encrypted drive before
 Flea's Unlock. `src/udiskierule.rs` writes a `device_config` rule that turns udiskie's automount off
 for a locked crypto container only, and only when no `config.yml` or `config.json` is there and the
@@ -112,6 +116,12 @@ and `XDG_CONFIG_HOME` name that folder, through `omarchy-restart-app` with its o
 when no other udiskie of this user runs, because that helper's `pkill -x` stops every one; a udiskie
 that does not come back is a failed step. The release removes the file, prunes the folder when it is
 empty and restarts udiskie the same way.
+**`--udiskie` is the udiskie step alone.** `claims::udiskie_flag` accepts nothing or `off`;
+`flea --udiskie` calls `udiskierule::claim()` and `flea --udiskie off` calls `udiskierule::release()`,
+printing the step's one line on stdout (`udiskie: ...`) and exiting 0 on success. A malformed shape
+is a usage error with status 2 and `--udiskie takes nothing, or off`. It touches no file manager,
+Show in folder, binding, dock, icon or file chooser state, and `--default --no-udiskie` omits this
+step while leaving the separate switch in Settings > About to invoke it independently.
 **A refused handler claim stops the command there**, so
 the chooser half never writes behind a step that wrote nothing. `release_both()` is
 unconditional and runs every step back, each half a no-op when it was never claimed; no half's
@@ -125,7 +135,8 @@ so a handler the operator had pinned is never written back, and on a box that ha
 `flea --default off` leaves a `[Default Applications]` section that no longer names it.
 The `undo both with:` line
 belongs to the invocation and not to a step, so `main.rs` prints it once, after the steps it ran,
-and `--default off` prints none at all.
+naming `flea --default off` for the default claim and `flea --default off --no-udiskie` when
+udiskie was skipped, and `--default off` prints none at all.
 
 **`--icons` is the icon step alone, and `--icons sync` is the only part of `--default` that runs
 unasked.** `claims::icons` takes nothing, `sync` or `off`; anything else is a usage error and exits 2.

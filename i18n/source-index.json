@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "11ae079690f96635c5bc2c6d6f4ec5606b55420ccd19b21291467abbd486a68d",
-  "catalog_sha256": "ce4093ac792c62bf83360a0a2059f826f59b815bdef43269494915f8ab735a01",
+  "catalog_file_sha256": "0fb2b7453d2e174a49f1dc87a955351d523160527a5a33fa7dc91fb8f77fbb5d",
+  "catalog_sha256": "06a6a6d6194bd917ad830f82b3cb8c338662b9278f9e3ab010972ca7a98b1ed8",
   "counts": {
     "direct_references": 0,
-    "keys": 2505,
+    "keys": 2513,
     "plurals": 115
   },
   "direct_references": {},
@@ -1966,7 +1966,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "error.key()",
-      "line": 161,
+      "line": 163,
       "path": "crates/flea-gui/src/window/settings/actions.rs",
       "pattern": null,
       "possible_keys": [],
@@ -100632,14 +100632,14 @@
         },
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"menu.refusal.unavailable\"), cx);",
-          "line": 312,
+          "line": 314,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"menu.refusal.unavailable\"), cx);",
-          "line": 321,
+          "line": 323,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -108250,7 +108250,7 @@
       "call_sites": [
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"places.favorite.busy\"), cx);",
-          "line": 325,
+          "line": 327,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -108347,7 +108347,7 @@
       "call_sites": [
         {
           "excerpt": "self.locale.catalog.tr(\"places.favorite.changed_reopen\"),",
-          "line": 336,
+          "line": 338,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -108942,7 +108942,7 @@
         },
         {
           "excerpt": "\"places.favorite.open_failed\",",
-          "line": 160,
+          "line": 162,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -125625,7 +125625,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.default.claiming\"",
-          "line": 38,
+          "line": 125,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125646,8 +125646,8 @@
     "settings.default.exited": {
       "call_sites": [
         {
-          "excerpt": "\"settings.default.exited\",",
-          "line": 82,
+          "excerpt": "Some(failed(&stderr, status, \"settings.default.exited\"))",
+          "line": 99,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125671,7 +125671,7 @@
       "call_sites": [
         {
           "excerpt": "..Row::new(Kind::Check, Text::Key(\"settings.default.label\"))",
-          "line": 51,
+          "line": 138,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125693,7 +125693,7 @@
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.on\"), Role::Foreground))",
-          "line": 57,
+          "line": 144,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125715,7 +125715,7 @@
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.partly\"), Role::Foreground))",
-          "line": 93,
+          "line": 103,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125737,7 +125737,7 @@
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.portal\"), Role::Foreground))",
-          "line": 95,
+          "line": 105,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125759,7 +125759,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.default.releasing\"",
-          "line": 40,
+          "line": 127,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125777,18 +125777,196 @@
       "resolved_source_hash": "180b604abaa0",
       "source_hash": "180b604abaa0"
     },
+    "settings.default.udiskie_absent": {
+      "call_sites": [
+        {
+          "excerpt": "(\"settings.default.udiskie_absent\", Role::Foreground)",
+          "line": 77,
+          "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_absent: crates/flea-gui/src/g2/settings_pages/claim.rs:77",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "udiskie is not installed, so Flea has no drive prompt to replace.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "udiskie is not installed, so Flea has no drive prompt to replace.",
+      "resolved_sha256": "59b6dfd887906fe31fdaf3aded4ac52868209d916b475d1992d93961d0404eeb",
+      "resolved_source_hash": "f840b50ba1ac",
+      "source_hash": "f840b50ba1ac"
+    },
+    "settings.default.udiskie_exited": {
+      "call_sites": [
+        {
+          "excerpt": "drive.note = Some(failed(&stderr, status, \"settings.default.udiskie_exited\"));",
+          "line": 138,
+          "path": "crates/flea-gui/src/window/settings/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_exited: crates/flea-gui/src/window/settings/claim.rs:138",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "flea --udiskie exited %1",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "flea --udiskie exited %1",
+      "resolved_sha256": "85362e2c5cf1813c417a9af0860352483b9f18215f658026569d6b6f5f1df054",
+      "resolved_source_hash": "173625026cc3",
+      "source_hash": "173625026cc3"
+    },
+    "settings.default.udiskie_label": {
+      "call_sites": [
+        {
+          "excerpt": "..Row::new(Kind::Check, Text::Key(\"settings.default.udiskie_label\"))",
+          "line": 72,
+          "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_label: crates/flea-gui/src/g2/settings_pages/claim.rs:72",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Unlock encrypted drives in Flea",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Unlock encrypted drives in Flea",
+      "resolved_sha256": "fb6a30a3c240154d51770cedd115bcaf148e907eca102b592c8adf4916924e9a",
+      "resolved_source_hash": "36e537a65538",
+      "source_hash": "36e537a65538"
+    },
+    "settings.default.udiskie_off": {
+      "call_sites": [
+        {
+          "excerpt": "_ => (\"settings.default.udiskie_off\", Role::None),",
+          "line": 83,
+          "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_off: crates/flea-gui/src/g2/settings_pages/claim.rs:83",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Updates udiskie so Flea asks for encrypted drive passphrases instead of a second prompt.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Updates udiskie so Flea asks for encrypted drive passphrases instead of a second prompt.",
+      "resolved_sha256": "dcfe6d1c4170d753d5670a447fd0f02e133c2fd56480f9cca165c9a2d94bcadc",
+      "resolved_source_hash": "541bc25cf3a4",
+      "source_hash": "541bc25cf3a4"
+    },
+    "settings.default.udiskie_on": {
+      "call_sites": [
+        {
+          "excerpt": "_ if self.on() => (\"settings.default.udiskie_on\", Role::Foreground),",
+          "line": 82,
+          "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_on: crates/flea-gui/src/g2/settings_pages/claim.rs:82",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Flea asks for encrypted drive passphrases, and udiskie no longer prompts.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Flea asks for encrypted drive passphrases, and udiskie no longer prompts.",
+      "resolved_sha256": "1e70b31da76c651c34174d6578c47f414f45a1460e266fb346d5fb25fcca12b8",
+      "resolved_source_hash": "2ce4fc385d19",
+      "source_hash": "2ce4fc385d19"
+    },
+    "settings.default.udiskie_owned": {
+      "call_sites": [
+        {
+          "excerpt": "(\"settings.default.udiskie_owned\", Role::Foreground)",
+          "line": 80,
+          "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_owned: crates/flea-gui/src/g2/settings_pages/claim.rs:80",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "udiskie has its own config, so Flea leaves its passphrase prompt alone.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "udiskie has its own config, so Flea leaves its passphrase prompt alone.",
+      "resolved_sha256": "c4c283bb2ebc8c359a7272490f691bbe1d3c8da77a65933f8b9b2a238b5346eb",
+      "resolved_source_hash": "f0538c0f363f",
+      "source_hash": "f0538c0f363f"
+    },
+    "settings.default.udiskie_restart": {
+      "call_sites": [
+        {
+          "excerpt": "Text::Key(\"settings.default.udiskie_restart\"),",
+          "line": 133,
+          "path": "crates/flea-gui/src/window/settings/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_restart: crates/flea-gui/src/window/settings/claim.rs:133",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Restart udiskie to apply this change.",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Restart udiskie to apply this change.",
+      "resolved_sha256": "65dc2a6108c450ff4d3b4a325e6556416648324966814539809f0286671a1efe",
+      "resolved_source_hash": "1a7b17656e27",
+      "source_hash": "1a7b17656e27"
+    },
+    "settings.default.udiskie_working": {
+      "call_sites": [
+        {
+          "excerpt": "self.note = Some((Text::Key(\"settings.default.udiskie_working\"), Role::None));",
+          "line": 56,
+          "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.default.udiskie_working: crates/flea-gui/src/g2/settings_pages/claim.rs:56",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Updating udiskie's prompt",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Updating udiskie's prompt",
+      "resolved_sha256": "27df22f762a370263571d3cb522e5106efd0dcdd2d853de5153390ad078290a3",
+      "resolved_source_hash": "14907dbc08a7",
+      "source_hash": "14907dbc08a7"
+    },
     "settings.default.uninstalled": {
       "call_sites": [
         {
           "excerpt": "Some((Text::Key(\"settings.default.uninstalled\"), Role::Foreground))",
-          "line": 55,
+          "line": 142,
           "path": "crates/flea-gui/src/g2/settings_pages/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "Some((Text::Key(\"settings.default.uninstalled\"), Role::Foreground))",
-          "line": 72,
+          "line": 97,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -125809,8 +125987,8 @@
     "settings.default.unstarted": {
       "call_sites": [
         {
-          "excerpt": "\"settings.default.unstarted\",",
-          "line": 51,
+          "excerpt": "let note = Text::args(\"settings.default.unstarted\", vec![Text::data(name)]);",
+          "line": 59,
           "path": "crates/flea-gui/src/window/settings/claim.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -126011,7 +126189,7 @@
         },
         {
           "excerpt": "return Err(Text::Key(\"settings.error.not_saved\"));",
-          "line": 152,
+          "line": 169,
           "path": "crates/flea-gui/src/g2/settings_pages/seams.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -126025,7 +126203,7 @@
         },
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"settings.error.not_saved\"), cx);",
-          "line": 329,
+          "line": 331,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -137920,7 +138098,7 @@
         },
         {
           "excerpt": ".tr_args(\"window.open_failed\", &[program])",
-          "line": 240,
+          "line": 242,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -157970,7 +158148,7 @@
     },
     {
       "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"square\" stroke-linejoin=\"miter\"><path d=\"\"#,",
-      "line": 63,
+      "line": 64,
       "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"square\" stroke-linejoin=\"miter\"><path d=\"",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/option_icons.rs",
@@ -157979,7 +158157,7 @@
     },
     {
       "excerpt": "\"link\" => option!(\"link\", \"M9 14l6-6 M7 10l-3 3a5 5 0 0 0 7 7l3-3 M10 7l3-3a5 5 0 0 1 7 7l-3 3\"),",
-      "line": 109,
+      "line": 111,
       "literal": "link",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/option_icons.rs",
@@ -157988,7 +158166,7 @@
     },
     {
       "excerpt": "\"link\" => option!(\"link\", \"M9 14l6-6 M7 10l-3 3a5 5 0 0 0 7 7l3-3 M10 7l3-3a5 5 0 0 1 7 7l-3 3\"),",
-      "line": 109,
+      "line": 111,
       "literal": "link",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/option_icons.rs",
@@ -157997,7 +158175,7 @@
     },
     {
       "excerpt": "assert!(alpha.iter().any(|v| *v >= 128), \"{id} empty at {size}\");",
-      "line": 179,
+      "line": 181,
       "literal": "{id} empty at {size}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/option_icons.rs",
@@ -166412,7 +166590,7 @@
     },
     {
       "excerpt": ".args([\"query\", \"default\", \"inode/directory\"])",
-      "line": 18,
+      "line": 31,
       "literal": "default",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
@@ -166421,7 +166599,7 @@
     },
     {
       "excerpt": "command.arg(\"off\");",
-      "line": 45,
+      "line": 78,
       "literal": "off",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
@@ -166430,8 +166608,17 @@
     },
     {
       "excerpt": "\"no file chooser service is installed, so Flea could not become the file chooser\",",
-      "line": 91,
+      "line": 101,
       "literal": "no file chooser service is installed, so Flea could not become the file chooser",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/window/settings/claim.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "command.arg(\"off\");",
+      "line": 119,
+      "literal": "off",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/claim.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -202006,8 +202193,80 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "_ => usage(\"unknown default command\"),",
+      "line": 10,
+      "literal": "unknown default command",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "[\"off\"] => release_both(),",
+      "line": 18,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "[\"off\", \"--no-udiskie\"] => release_both_without_udiskie(),",
+      "line": 20,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => usage(\"--default takes nothing, off, or --no-udiskie\"),",
+      "line": 21,
+      "literal": "--default takes nothing, off, or --no-udiskie",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "[\"off\"] => udiskierule::release(),",
+      "line": 29,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => usage(\"--udiskie takes nothing, or off\"),",
+      "line": 30,
+      "literal": "--udiskie takes nothing, or off",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "(\"flea --default\", \"flea --default off\")",
+      "line": 59,
+      "literal": "flea --default off",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "(\"flea --default --no-udiskie\", \"flea --default off --no-udiskie\")",
+      "line": 61,
+      "literal": "flea --default off --no-udiskie",
+      "owner": "controller",
+      "path": "src/claims.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"flea: no file chooser service is installed, so Flea could not become the file chooser\"",
-      "line": 16,
+      "line": 68,
       "literal": "flea: no file chooser service is installed, so Flea could not become the file chooser",
       "owner": "controller",
       "path": "src/claims.rs",
@@ -202015,9 +202274,9 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "println!(\"undo both with: flea --default off\");",
-      "line": 21,
-      "literal": "undo both with: flea --default off",
+      "excerpt": "println!(\"undo both with: {undo}\");",
+      "line": 73,
+      "literal": "undo both with: {undo}",
       "owner": "controller",
       "path": "src/claims.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -202025,7 +202284,7 @@
     },
     {
       "excerpt": "println!(\"undo both with: flea --picker off\");",
-      "line": 30,
+      "line": 82,
       "literal": "undo both with: flea --picker off",
       "owner": "controller",
       "path": "src/claims.rs",
@@ -202034,7 +202293,7 @@
     },
     {
       "excerpt": "[\"off\"] => omarchyicons::release(),",
-      "line": 47,
+      "line": 105,
       "literal": "off",
       "owner": "controller",
       "path": "src/claims.rs",
@@ -202043,7 +202302,7 @@
     },
     {
       "excerpt": "_ => usage(\"--icons takes nothing, sync, or off\"),",
-      "line": 48,
+      "line": 106,
       "literal": "--icons takes nothing, sync, or off",
       "owner": "controller",
       "path": "src/claims.rs",
@@ -202970,7 +203229,7 @@
     },
     {
       "excerpt": "\"flea: {} is not installed in any applications folder, so nothing was made the default. Install the package first.\",",
-      "line": 57,
+      "line": 66,
       "literal": "flea: {} is not installed in any applications folder, so nothing was made the default. Install the package first.",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -202979,7 +203238,7 @@
     },
     {
       "excerpt": "xdg_mime(&[\"default\", DESKTOP_ID, MIME])?;",
-      "line": 99,
+      "line": 124,
       "literal": "default",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -202988,7 +203247,7 @@
     },
     {
       "excerpt": "\"xdg-mime default exited 0 but {} still resolves to {}. {} defines it in [Default Applications] and takes precedence over mimeapps.list\",",
-      "line": 109,
+      "line": 134,
       "literal": "xdg-mime default exited 0 but {} still resolves to {}. {} defines it in [Default Applications] and takes precedence over mimeapps.list",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -202997,7 +203256,7 @@
     },
     {
       "excerpt": "\"xdg-mime default exited 0 but {} still resolves to {}; the desktop skips an entry whose Exec is not on PATH, so check that flea is\",",
-      "line": 117,
+      "line": 142,
       "literal": "xdg-mime default exited 0 but {} still resolves to {}; the desktop skips an entry whose Exec is not on PATH, so check that flea is",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203006,7 +203265,7 @@
     },
     {
       "excerpt": "\"{}: {}, was {}; written to {} by xdg-mime\",",
-      "line": 124,
+      "line": 149,
       "literal": "{}: {}, was {}; written to {} by xdg-mime",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203015,7 +203274,7 @@
     },
     {
       "excerpt": "return Ok(format!(\"{}: nothing to undo, {} does not exist\", MIME, path.display()));",
-      "line": 137,
+      "line": 162,
       "literal": "{}: nothing to undo, {} does not exist",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203024,7 +203283,7 @@
     },
     {
       "excerpt": "Err(e) => return Err(format!(\"{} could not be read: {}\", path.display(), io_message(&e)).into()),",
-      "line": 139,
+      "line": 164,
       "literal": "{} could not be read: {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203033,7 +203292,7 @@
     },
     {
       "excerpt": "return Ok(format!(\"{}: nothing to undo, {} does not name {}\", MIME, path.display(), DESKTOP_ID));",
-      "line": 142,
+      "line": 167,
       "literal": "{}: nothing to undo, {} does not name {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203042,7 +203301,7 @@
     },
     {
       "excerpt": "Ok(format!(\"{}: now {}, Flea's line removed from {}\", MIME, handler_name(&now), path.display()))",
-      "line": 146,
+      "line": 171,
       "literal": "{}: now {}, Flea's line removed from {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203051,7 +203310,7 @@
     },
     {
       "excerpt": "return Ok(format!(\"{}: skipped, {} is not installed in any data folder\", BUS_NAME, PACKAGED_SERVICE));",
-      "line": 155,
+      "line": 180,
       "literal": "{}: skipped, {} is not installed in any data folder",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203060,7 +203319,7 @@
     },
     {
       "excerpt": "Ok(held) if held == want => format!(\"{}: already Flea's, in {}\", BUS_NAME, path.display()),",
-      "line": 159,
+      "line": 184,
       "literal": "{}: already Flea's, in {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203069,7 +203328,7 @@
     },
     {
       "excerpt": "\"{}: Flea's, {} rewritten because the packaged registration changed\",",
-      "line": 163,
+      "line": 188,
       "literal": "{}: Flea's, {} rewritten because the packaged registration changed",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203078,7 +203337,7 @@
     },
     {
       "excerpt": "\"{} is already there and Flea did not write it, so it was left alone; remove it yourself to let Flea answer {}\",",
-      "line": 170,
+      "line": 195,
       "literal": "{} is already there and Flea did not write it, so it was left alone; remove it yourself to let Flea answer {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203087,7 +203346,7 @@
     },
     {
       "excerpt": "format!(\"{} could not be created: {}\", dir.display(), io_message(&e))",
-      "line": 178,
+      "line": 203,
       "literal": "{} could not be created: {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203096,7 +203355,7 @@
     },
     {
       "excerpt": "\"{}: Flea, written to {}, which is read before every system folder\",",
-      "line": 182,
+      "line": 207,
       "literal": "{}: Flea, written to {}, which is read before every system folder",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203105,7 +203364,7 @@
     },
     {
       "excerpt": "\"{} could not be read: {}\",",
-      "line": 189,
+      "line": 214,
       "literal": "{} could not be read: {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203114,7 +203373,7 @@
     },
     {
       "excerpt": "return Ok(format!(\"{}: nothing to undo, {} does not exist\", BUS_NAME, path.display()));",
-      "line": 203,
+      "line": 228,
       "literal": "{}: nothing to undo, {} does not exist",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203123,7 +203382,7 @@
     },
     {
       "excerpt": "Err(e) => return Err(format!(\"{} could not be read: {}\", path.display(), io_message(&e))),",
-      "line": 205,
+      "line": 230,
       "literal": "{} could not be read: {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203132,7 +203391,7 @@
     },
     {
       "excerpt": "return Ok(format!(\"{}: nothing to undo, Flea did not write {}\", BUS_NAME, path.display()));",
-      "line": 208,
+      "line": 233,
       "literal": "{}: nothing to undo, Flea did not write {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203141,7 +203400,7 @@
     },
     {
       "excerpt": "fs::remove_file(&path).map_err(|e| format!(\"{} could not be removed: {}\", path.display(), io_message(&e)))?;",
-      "line": 210,
+      "line": 235,
       "literal": "{} could not be removed: {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203150,7 +203409,7 @@
     },
     {
       "excerpt": "\"{}: Flea's registration and the folders it created removed from {}\",",
-      "line": 218,
+      "line": 243,
       "literal": "{}: Flea's registration and the folders it created removed from {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203159,7 +203418,7 @@
     },
     {
       "excerpt": "\"{}: Flea's registration removed from {}\",",
-      "line": 224,
+      "line": 249,
       "literal": "{}: Flea's registration removed from {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203168,7 +203427,7 @@
     },
     {
       "excerpt": "let text = fs::read_to_string(packaged).map_err(|e| format!(\"{} could not be read: {}\", packaged.display(), io_message(&e)))?;",
-      "line": 234,
+      "line": 259,
       "literal": "{} could not be read: {}",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203177,7 +203436,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| format!(\"{} names no Exec, so there is nothing for {} to run\", packaged.display(), BUS_NAME))",
-      "line": 237,
+      "line": 262,
       "literal": "{} names no Exec, so there is nothing for {} to run",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203186,7 +203445,7 @@
     },
     {
       "excerpt": "format!(\"{}\\n[D-BUS Service]\\nName={}\\nExec={}\\n\", MARK, BUS_NAME, exec)",
-      "line": 254,
+      "line": 279,
       "literal": "{}\n[D-BUS Service]\nName={}\nExec={}\n",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203195,7 +203454,7 @@
     },
     {
       "excerpt": "xdg_mime(&[\"query\", \"default\", MIME])",
-      "line": 274,
+      "line": 299,
       "literal": "default",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203204,7 +203463,7 @@
     },
     {
       "excerpt": "Refusal { text: \"xdg-mime is not installed. Install xdg-utils.\".to_string(), status: EXIT_XDG_MIME }",
-      "line": 297,
+      "line": 322,
       "literal": "xdg-mime is not installed. Install xdg-utils.",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203213,7 +203472,7 @@
     },
     {
       "excerpt": "Refusal { text: format!(\"xdg-mime {} could not finish (exit status {})\", args.join(\" \"), code.unwrap_or(-1)), status: EXIT_XDG_MIME }",
-      "line": 302,
+      "line": 327,
       "literal": "xdg-mime {} could not finish (exit status {})",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203222,7 +203481,7 @@
     },
     {
       "excerpt": "in_defaults = trimmed == \"[Default Applications]\";",
-      "line": 326,
+      "line": 351,
       "literal": "[Default Applications]",
       "owner": "controller",
       "path": "src/defaults.rs",
@@ -203231,10 +203490,10 @@
     },
     {
       "excerpt": "in_defaults = body == \"[Default Applications]\";",
-      "line": 362,
+      "line": 14,
       "literal": "[Default Applications]",
       "owner": "controller",
-      "path": "src/defaults.rs",
+      "path": "src/defaults/drop.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -209009,7 +209268,7 @@
     },
     {
       "excerpt": "usage(\"--version takes nothing\");",
-      "line": 162,
+      "line": 161,
       "literal": "--version takes nothing",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209018,7 +209277,7 @@
     },
     {
       "excerpt": "usage(\"--launch-warm takes a list, a gvfs path and a destination\");",
-      "line": 195,
+      "line": 194,
       "literal": "--launch-warm takes a list, a gvfs path and a destination",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209027,7 +209286,7 @@
     },
     {
       "excerpt": "usage(\"--prewarm takes a path, a first index and a destination\");",
-      "line": 210,
+      "line": 209,
       "literal": "--prewarm takes a path, a first index and a destination",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209036,7 +209295,7 @@
     },
     {
       "excerpt": "usage(\"--terminal takes one directory\");",
-      "line": 226,
+      "line": 225,
       "literal": "--terminal takes one directory",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209045,7 +209304,7 @@
     },
     {
       "excerpt": "usage(\"--terminal-ssh takes one host\");",
-      "line": 234,
+      "line": 233,
       "literal": "--terminal-ssh takes one host",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209053,26 +209312,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if args.len() == 3 && args[1] == \"--default\" && args[2] == \"off\" {",
-      "line": 251,
-      "literal": "off",
-      "owner": "controller",
-      "path": "src/main.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "usage(\"--default takes nothing, or off\");",
-      "line": 255,
-      "literal": "--default takes nothing, or off",
-      "owner": "controller",
-      "path": "src/main.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "usage(\"--youleftmeforstrata takes nothing\");",
-      "line": 263,
+      "line": 256,
       "literal": "--youleftmeforstrata takes nothing",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209081,7 +209322,7 @@
     },
     {
       "excerpt": "if args.len() == 3 && args[1] == \"--picker\" && args[2] == \"off\" {",
-      "line": 275,
+      "line": 268,
       "literal": "off",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209090,7 +209331,7 @@
     },
     {
       "excerpt": "usage(\"--picker takes nothing, or off\");",
-      "line": 279,
+      "line": 272,
       "literal": "--picker takes nothing, or off",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209099,7 +209340,7 @@
     },
     {
       "excerpt": "usage(\"--pick takes one reply file\");",
-      "line": 287,
+      "line": 280,
       "literal": "--pick takes one reply file",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209108,7 +209349,7 @@
     },
     {
       "excerpt": "usage(\"--clip-own takes nothing\");",
-      "line": 295,
+      "line": 288,
       "literal": "--clip-own takes nothing",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209117,7 +209358,7 @@
     },
     {
       "excerpt": "usage(\"--clip takes get, set copy|cut, or clear TOKEN\");",
-      "line": 313,
+      "line": 306,
       "literal": "--clip takes get, set copy|cut, or clear TOKEN",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209126,7 +209367,7 @@
     },
     {
       "excerpt": "None => usage(\"--print-target needs --select <uri|path> naming a target with a parent\"),",
-      "line": 351,
+      "line": 344,
       "literal": "--print-target needs --select <uri|path> naming a target with a parent",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209135,7 +209376,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: the terminal interface needs a terminal on stdin and stdout\");",
-      "line": 368,
+      "line": 361,
       "literal": "flea: the terminal interface needs a terminal on stdin and stdout",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209144,7 +209385,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: the terminal interface cannot draw on a dumb terminal (TERM=dumb)\");",
-      "line": 372,
+      "line": 365,
       "literal": "flea: the terminal interface cannot draw on a dumb terminal (TERM=dumb)",
       "owner": "controller",
       "path": "src/main.rs",
@@ -209153,7 +209394,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: there is no graphical session to open a window in\");",
-      "line": 386,
+      "line": 379,
       "literal": "flea: there is no graphical session to open a window in",
       "owner": "controller",
       "path": "src/main.rs",
@@ -216983,7 +217224,7 @@
     },
     {
       "excerpt": "const MARK: &str = \"# Written by `flea --default`; `flea --default off` removes it.\";",
-      "line": 15,
+      "line": 17,
       "literal": "# Written by `flea --default`; `flea --default off` removes it.",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -216991,8 +217232,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "pub const RESTART_YOURSELF: &str = \"so restart it yourself: \";",
+      "line": 28,
+      "literal": "so restart it yourself: ",
+      "owner": "controller",
+      "path": "src/udiskierule.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"{}\\n# Flea asks for the passphrase itself, so udiskie no longer prompts for a locked drive; it still mounts what is unlocked.\\ndevice_config:\\n- is_crypto: true\\n  is_unlocked: false\\n  automount: false\\n\",",
-      "line": 30,
+      "line": 34,
       "literal": "{}\n# Flea asks for the passphrase itself, so udiskie no longer prompts for a locked drive; it still mounts what is unlocked.\ndevice_config:\n- is_crypto: true\n  is_unlocked: false\n  automount: false\n",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217001,7 +217251,7 @@
     },
     {
       "excerpt": "\"{}: skipped, it is not installed, so nothing else asks for a drive's passphrase\",",
-      "line": 60,
+      "line": 64,
       "literal": "{}: skipped, it is not installed, so nothing else asks for a drive's passphrase",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217010,7 +217260,7 @@
     },
     {
       "excerpt": "\"{}: skipped, it runs as \\\"{}\\\", which reads no {}; add this rule to its own config instead:\\n{}\",",
-      "line": 66,
+      "line": 70,
       "literal": "{}: skipped, it runs as \"{}\", which reads no {}; add this rule to its own config instead:\n{}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217019,7 +217269,7 @@
     },
     {
       "excerpt": "\"{}: already Flea's, in {}\",",
-      "line": 108,
+      "line": 112,
       "literal": "{}: already Flea's, in {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217028,7 +217278,7 @@
     },
     {
       "excerpt": "format!(\"{} could not be created: {}\", dir.display(), io_message(&e))",
-      "line": 121,
+      "line": 127,
       "literal": "{} could not be created: {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217037,7 +217287,7 @@
     },
     {
       "excerpt": "\"{}: no passphrase prompt of its own for a locked drive, so Flea asks; written to {}\",",
-      "line": 125,
+      "line": 131,
       "literal": "{}: no passphrase prompt of its own for a locked drive, so Flea asks; written to {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217046,7 +217296,7 @@
     },
     {
       "excerpt": "\"{} could not be read: {}\",",
-      "line": 131,
+      "line": 137,
       "literal": "{} could not be read: {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217055,7 +217305,7 @@
     },
     {
       "excerpt": "\"{}: skipped, {} is already there and Flea did not write it, so it was left alone; add this rule to it yourself:\\n{}\",",
-      "line": 140,
+      "line": 160,
       "literal": "{}: skipped, {} is already there and Flea did not write it, so it was left alone; add this rule to it yourself:\n{}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217064,7 +217314,7 @@
     },
     {
       "excerpt": "\"{}: skipped, {} was changed after Flea wrote it, so it is yours now and was left alone\",",
-      "line": 149,
+      "line": 169,
       "literal": "{}: skipped, {} was changed after Flea wrote it, so it is yours now and was left alone",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217073,7 +217323,7 @@
     },
     {
       "excerpt": "\"{}: nothing to undo, {} does not exist\",",
-      "line": 169,
+      "line": 189,
       "literal": "{}: nothing to undo, {} does not exist",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217082,7 +217332,7 @@
     },
     {
       "excerpt": "\"{} could not be read: {}\",",
-      "line": 176,
+      "line": 196,
       "literal": "{} could not be read: {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217091,7 +217341,7 @@
     },
     {
       "excerpt": ".map_err(|e| format!(\"{} could not be read: {}\", path.display(), io_message(&e)))?;",
-      "line": 184,
+      "line": 204,
       "literal": "{} could not be read: {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217100,7 +217350,7 @@
     },
     {
       "excerpt": "\"{}: skipped, {} was changed after Flea wrote it, so it was left alone; to get udiskie's own prompt back, remove the device_config entry Flea wrote if it is still there\",",
-      "line": 189,
+      "line": 209,
       "literal": "{}: skipped, {} was changed after Flea wrote it, so it was left alone; to get udiskie's own prompt back, remove the device_config entry Flea wrote if it is still there",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217109,7 +217359,7 @@
     },
     {
       "excerpt": "\" and its folder\"",
-      "line": 203,
+      "line": 223,
       "literal": " and its folder",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217118,7 +217368,7 @@
     },
     {
       "excerpt": "\"{}: Flea's rule{} removed from {}, so udiskie prompts for a locked drive again\",",
-      "line": 208,
+      "line": 228,
       "literal": "{}: Flea's rule{} removed from {}, so udiskie prompts for a locked drive again",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217127,7 +217377,7 @@
     },
     {
       "excerpt": "\"{}: nothing to undo, Flea did not write {}\",",
-      "line": 217,
+      "line": 237,
       "literal": "{}: nothing to undo, Flea did not write {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217135,18 +217385,18 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\". udiskie reads its config when it starts, so restart it yourself: {}\",",
-      "line": 335,
-      "literal": ". udiskie reads its config when it starts, so restart it yourself: {}",
+      "excerpt": "\". udiskie reads its config when it starts, {}{}\",",
+      "line": 355,
+      "literal": ". udiskie reads its config when it starts, {}{}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "\". {} could not be started: {}, so restart udiskie yourself: {}\",",
-      "line": 349,
-      "literal": ". {} could not be started: {}, so restart udiskie yourself: {}",
+      "excerpt": "\". {} could not be started ({}). udiskie reads its config when it starts, {}{}\",",
+      "line": 370,
+      "literal": ". {} could not be started ({}). udiskie reads its config when it starts, {}{}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -217154,7 +217404,7 @@
     },
     {
       "excerpt": "return Ok(\", and udiskie restarted\".to_string());",
-      "line": 362,
+      "line": 384,
       "literal": ", and udiskie restarted",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -217163,7 +217413,7 @@
     },
     {
       "excerpt": "\". udiskie did not come back from {}, so start it again: {}\",",
-      "line": 367,
+      "line": 389,
       "literal": ". udiskie did not come back from {}, so start it again: {}",
       "owner": "controller",
       "path": "src/udiskierule.rs",
@@ -228737,7 +228987,7 @@
     },
     {
       "excerpt": "\"       flea --ui-state [<json patch>]\",",
-      "line": 10,
+      "line": 11,
       "literal": "       flea --ui-state [<json patch>]",
       "owner": "controller",
       "path": "src/usage.rs",
@@ -228746,7 +228996,7 @@
     },
     {
       "excerpt": "\"       flea --update [check [--channel stable|nightly] [--json] | relaunch]\",",
-      "line": 12,
+      "line": 13,
       "literal": "       flea --update [check [--channel stable|nightly] [--json] | relaunch]",
       "owner": "controller",
       "path": "src/usage.rs",
@@ -228755,7 +229005,7 @@
     },
     {
       "excerpt": "\"       flea --open-handler <path> <desktop id> <dev> <ino> <size> <mtime_s> <mtime_ns>\",",
-      "line": 16,
+      "line": 17,
       "literal": "       flea --open-handler <path> <desktop id> <dev> <ino> <size> <mtime_s> <mtime_ns>",
       "owner": "controller",
       "path": "src/usage.rs",
@@ -228764,7 +229014,7 @@
     },
     {
       "excerpt": "\"       flea --clip get|set copy|cut|clear TOKEN\",",
-      "line": 17,
+      "line": 18,
       "literal": "       flea --clip get|set copy|cut|clear TOKEN",
       "owner": "controller",
       "path": "src/usage.rs",
@@ -228773,7 +229023,7 @@
     },
     {
       "excerpt": "\"       flea flash choose [start]\",",
-      "line": 18,
+      "line": 19,
       "literal": "       flea flash choose [start]",
       "owner": "controller",
       "path": "src/usage.rs",
@@ -228782,7 +229032,7 @@
     },
     {
       "excerpt": "\"       flea plugin list [--json] | add <git url|folder> | enable|disable|update|remove <id> | validate <folder>\",",
-      "line": 19,
+      "line": 20,
       "literal": "       flea plugin list [--json] | add <git url|folder> | enable|disable|update|remove <id> | validate <folder>",
       "owner": "controller",
       "path": "src/usage.rs",
@@ -228791,7 +229041,7 @@
     },
     {
       "excerpt": "\"       flea ipc [--pid N|--any] call <target> <function> [args...] | show\",",
-      "line": 21,
+      "line": 22,
       "literal": "       flea ipc [--pid N|--any] call <target> <function> [args...] | show",
       "owner": "controller",
       "path": "src/usage.rs",
@@ -293937,9 +294187,9 @@
     "crates/flea-gui/src/g2/settings_pages/board_strings/commands.rs": "4a7a5350929d1f8561d2a6076a79b05f4651d988a6343a32f28602025a496f1b",
     "crates/flea-gui/src/g2/settings_pages/board_strings/marks.rs": "e6e1cdb11f4845ccabc7ab9ccf68868ef413ded0454b4195ad01afcf23f27a25",
     "crates/flea-gui/src/g2/settings_pages/choice_menu.rs": "1fdd9ef9546077885e64f0815525b2d721fdc094f122003ec398a7c02cba7ba7",
-    "crates/flea-gui/src/g2/settings_pages/claim.rs": "d279b38ede179a4e27c71260fc91c38ea56721e916abfa75d84d0e90e7d269ae",
+    "crates/flea-gui/src/g2/settings_pages/claim.rs": "5051f7656b610890e847640ce67e6ac56484c19e7d08fe0abe221001230f587a",
     "crates/flea-gui/src/g2/settings_pages/cover.rs": "6f8745c8ef28954388260c9889e8a8d58d3891638d107bf25a56d72945bd89f2",
-    "crates/flea-gui/src/g2/settings_pages/draw.rs": "b80b3bb5029d1e62c7d7bb91362927a065506a0c8dc77aaec9801231cbb1b76d",
+    "crates/flea-gui/src/g2/settings_pages/draw.rs": "bca3f5e883f6e6d3bc6f848549c58a5e7b806c89e25d1d6212c892c6ec01c93c",
     "crates/flea-gui/src/g2/settings_pages/draw/checkbox.rs": "9012707ba0142040fc984632a3d566e1ebd387430403eb150e4f588a8bfc96de",
     "crates/flea-gui/src/g2/settings_pages/draw/controls.rs": "3ddabfc53c59c5a1daec2972876d0d494d41ca46c5c46a7191f1fc6286923e00",
     "crates/flea-gui/src/g2/settings_pages/draw/favourite.rs": "0645874d65c787abbc0a6eb662af08d05c36228b2c22cf5a4ef43700abdf742c",
@@ -293960,7 +294210,7 @@
     "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs": "e2377dae5c5446f3e9a1df13619623f3e8be25c2fa6b39cb74d8961f7c0ebc6b",
     "crates/flea-gui/src/g2/settings_pages/marks.rs": "e8d1254ad1ccb3f115afcd49a5a8bc90e8b1d7546ae30e6347cea55a832b9ad1",
     "crates/flea-gui/src/g2/settings_pages/mod.rs": "8672d768ae837ad1d36658314531cba79e84e985f3a363a2f45631e428beb81a",
-    "crates/flea-gui/src/g2/settings_pages/option_icons.rs": "63b7f11b8fdcf2c9d6cba232f9f0072fda5e6a38ae2e0c7423bbe3e46744af7e",
+    "crates/flea-gui/src/g2/settings_pages/option_icons.rs": "e220baeb5e0d01b6105064489af33b79db9135cbdef9aba8840795309c0f6f63",
     "crates/flea-gui/src/g2/settings_pages/panel.rs": "5404db572b18b2bfcf776f3c3a97ae17e3817b991115471382116efefd33e899",
     "crates/flea-gui/src/g2/settings_pages/panel/icons.rs": "8b914323d20b0a27f8058a8e47e5ad3ea528993a5bf1aaa04767f88f5534c29f",
     "crates/flea-gui/src/g2/settings_pages/panel/navigation.rs": "263d52df0bbd11f95735d4b16d3f98cc67568f971603a7f9bdab7d4efd04c9a1",
@@ -293970,7 +294220,7 @@
     "crates/flea-gui/src/g2/settings_pages/plugins.rs": "111afe76b85c8dc6a65eefdbc3b708f157deae35c602973a4881e748136b9299",
     "crates/flea-gui/src/g2/settings_pages/probe.rs": "9a00c717b4a05ae60080740e1cd18920a7ed1fb36335e4c994c17412b994dcf5",
     "crates/flea-gui/src/g2/settings_pages/probe_pointer.rs": "f7ce66662cf9bbc101d028af5ec96264ab9798c5a12ee0b8dc7fb8cbe16a3a3d",
-    "crates/flea-gui/src/g2/settings_pages/seams.rs": "2d0c5365cefe697d0aa8e69d81d85253ea4aebff62ead0a89893e0f23df59f0a",
+    "crates/flea-gui/src/g2/settings_pages/seams.rs": "b6c86696ea17e91eb858a99cd98525182ed1c6f3e6320db68d53d24e76d48f5a",
     "crates/flea-gui/src/g2/settings_pages/search_input_tests/hit_targets.rs": "137d82cfb5651e8353985df43e12510554674b8ddb140d1d4fe95011d0ae32bf",
     "crates/flea-gui/src/g2/settings_pages/sections.rs": "e0de8dc308ff229833e10be96263b896736f9d3eea6a546eacd5679c11d95005",
     "crates/flea-gui/src/g2/settings_pages/sheet.rs": "a6138766624dbe000a1df409f1c42eaedfd317fa126ed0b007594cba9c794eb5",
@@ -294677,9 +294927,9 @@
     "crates/flea-gui/src/window/selection_preview_text.rs": "3704be15076937c85a3a952080869d77194e07d714a9c99299587b602253326b",
     "crates/flea-gui/src/window/selection_preview_thumbnail_observer.rs": "63dbd85cf9b194b4529e08198af5aac4e8bcd96807992b2cdf708477ad15b31a",
     "crates/flea-gui/src/window/selection_preview_wire.rs": "fd6825ec2e6a7542371ef5fb3cad9e0fcf10dbce3b647623e2325df58a219312",
-    "crates/flea-gui/src/window/settings/actions.rs": "d048267d8e7481694aca23d5f4bb4bf102d08ba458bb7bebf38592f6c3679a23",
+    "crates/flea-gui/src/window/settings/actions.rs": "d3738f05c9d13ffb89bdc40c8d6ed733ad2ab99b2ca74ec57825ab928c6eb26c",
     "crates/flea-gui/src/window/settings/apply.rs": "5b0612c4f084ec35f6ca6558491ae85d63d7f79adcde6e2a993111564d609518",
-    "crates/flea-gui/src/window/settings/claim.rs": "5894cf14dc4e2d4c8aaf6eca8faa6bd5a3ee73b645e59cb55b32649d51a80de5",
+    "crates/flea-gui/src/window/settings/claim.rs": "4e0f8e2a6a6a8b1f2fef7ea96b925a8587aab6eaa78fef6f6ef01fa72df2d5c6",
     "crates/flea-gui/src/window/settings/facts.rs": "edc8e688270371b75a6c829b30dddc6a594e03058b22271b8f4d0557072d6040",
     "crates/flea-gui/src/window/settings/initial.rs": "e754d3121dd9ec8e88e48ef4cba06748943cb3299303fdfabb1f6960bbaa7454",
     "crates/flea-gui/src/window/settings/locale.rs": "2cbecf14f3083bb5c654dd33794530e72f887648b92d0828ad67e1313b5d63d3",
@@ -295320,7 +295570,7 @@
     "src/chooser_conf.rs": "9b745f34c9849d8c1683420ce2762729db5b47f8d761059f5b0b8e561b11c5ef",
     "src/chooser_inherited.rs": "723e3f892886f3e852e4e6c608d84c721afb6a12423adbf40be6fb7022c2e85b",
     "src/chooser_startup.rs": "23ed20f75be0e83642d4a78fdeb2b09ecb8399f8f6a2406e3692ff3e2f1df7ce",
-    "src/claims.rs": "57b6e35cc3e26c409b3b12b869ae4aa57eefebef1627dce7f3f266432d76fc87",
+    "src/claims.rs": "8cd3d046c219388ba59026feb13e44e7b7e69a4cbdd00d4345872af1d08bf850",
     "src/clip/cli.rs": "763ff765608537c25ba001898244b018abd8ef4a2944b658149eab875e685d2b",
     "src/clip/control.rs": "2e002b26e079fcc4e5092082546d2fbf47f27118c1d411a929e947c8a35b9ca0",
     "src/clip/end.rs": "15fe786198d984b3e2956e70e8ae379b20968b6fd392b8f3e4219f0d041d958a",
@@ -295347,7 +295597,8 @@
     "src/custom_icons/pack_glob.rs": "d0872f0d02f1af38a29a8d2b8288157e594cdc407064c3c5e666c9e6215cd840",
     "src/custom_icons/packs.rs": "51f14b57b82e4e717a4986082691f54e98d9173ef96a1a99316e887fa667b161",
     "src/custom_icons/probe.rs": "82157c78d8d605d2fa1e0a095dfb8104d91d5a4b78b6db2bb2cbc7c895ea529a",
-    "src/defaults.rs": "f4e694a5dc97cf151a299d446574562d4db6441d34d45219b0dc1ea09c80bb97",
+    "src/defaults.rs": "9fbe8d3b3447acc5b2209504172f2d4eadff23817ee6b991da73f4e58ca17393",
+    "src/defaults/drop.rs": "87b0a0e954925c534e71054210e0a244a4f24c1892e17c29a52ec3e1f62558b2",
     "src/defaults_bus.rs": "3e1bfbb77c01bfd7ba05da2ddd3389108e00891f95e48974dda325dccc44273c",
     "src/desktop_font.rs": "87037fbaa338db0d6580cf2d2fdf811af796c85f8f26945e87ff2cb84d6ad305",
     "src/desktop_ini.rs": "5ac62efe0be00716366af2927553195e850dcf559fecbc2e1d9c4ecbf6471434",
@@ -295448,8 +295699,8 @@
     "src/launchargs.rs": "40831d17fc2da1aa5043bb25fbba3049e759f734fcd6bb00eb202eef9c974a02",
     "src/launcher/mod.rs": "7068625788f93dff5a0e078350d5004caab8c78dd4c5fdcd0e9b118dd7fcaaa2",
     "src/launcher/prewarm.rs": "0f17dec6fadddbbda82221442c3527487ce43cfd5dfb1a7141afaec3af98a893",
-    "src/lib.rs": "320ce86fe835a6897ebd5464ed975a22c981f24ff89ad66b9afe1172784ae12c",
-    "src/main.rs": "ab1a570a506867e5beeaf9efcd1ca25471fce23eb2a3f730f36b258f873c1798",
+    "src/lib.rs": "a9084aaa740f4598fa063ff6c61fde8a280bd11fbc4ea42bf66c865074454391",
+    "src/main.rs": "a0ae0fd24c576a9ce4513c83f036cffbc8489d72510db16fd2ac93f8e5d2c81f",
     "src/mcp/batch.rs": "176d7b8807c6e0f18cd01f2ea83c1c026f35c0bacee85b83a0436877fb2d4853",
     "src/mcp/bridge.rs": "4190d7cf37677d1a8ac33774dd3c0d5ce0173273f9adce5b45fea257dffcf3fb",
     "src/mcp/bridge/socket.rs": "f70821abb4a9ccdcb206a5370910feb3082ed99133197f5e3d305008f29cad4e",
@@ -295653,7 +295904,8 @@
     "src/tui/wire.rs": "801a544f327b6ffd55e592d44d642e9bdc7dbb59e1faffa13fd6b9562a2dda99",
     "src/tui/words.rs": "230d832d4f9fccd879b3eaa3bbc740eb00728bf194c4eeeb8f918c8fed120bd4",
     "src/tui/words_title.rs": "9c5be74507e350db1c798149dece9a195656a81c00e4a5c06daa91e42cfa0656",
-    "src/udiskierule.rs": "3239f7184b087b4e622051f6831064f270c94e969c4907319225f41e1fc4255f",
+    "src/udiskierule.rs": "9e6f143686dda13506f6a7c9700fe7d0032c43eb080adf3daee315d14fcafa57",
+    "src/udiskierule/facts.rs": "f2d9681cef046df480e476612ab2d654bf3b58e8b8a77a18c5c645474fc84e87",
     "src/udiskierule/release.rs": "598a35a05fb2807f38f9c8b8d4990b819c5c86871ffdeacdc1aa42d1adbbfc1e",
     "src/ui_logic_archive_flash.rs": "720205cbebdbdea05a26c1660436dc9ad81060d08de9422ede26279098798808",
     "src/ui_logic_archive_flash/archive.rs": "71183595583211f00ba36cb67cbcef2ceb5525b1bf5c56aa5809599777d4185f",
@@ -295981,7 +296233,7 @@
     "src/ui_logic_settings_pages/about.rs": "7faf7bdba885901f14cdb90c2bae61888fd5fb4774154398be99ae470dd001f9",
     "src/ui_logic_settings_pages/caps.rs": "54f200e440c6ce6aa50c297f9886a5f312232070a784f75b49b549de7805ebd9",
     "src/ui_logic_settings_pages/combined.rs": "2c24693b9f7f5d13ab79ef161d59dab38febfb69b7483a7ae7ca525eec429907",
-    "src/ui_logic_settings_pages/edit.rs": "0a9722d6ecf7c047e6e0c1f11c5e130a9816f3b7386a83635cc3238697884e8e",
+    "src/ui_logic_settings_pages/edit.rs": "fac7d40b5dd74fdad514ae46b72cf4fe3b84a495ba6c576b6e3bb256cf6126c2",
     "src/ui_logic_settings_pages/menus.rs": "2b0881827d6574ab33e943536c393d2b88153dd831cfd84f711e67400725e556",
     "src/ui_logic_settings_pages/pages.rs": "232410c999c016604796bead88c601b0787e71ca59da9886a0be1f5e53f060fa",
     "src/ui_logic_settings_pages/pages_display.rs": "be71708c5b9e451a1cbaed442b87f3ae1b416d25858613f347fb2705c45df6fa",
@@ -296055,7 +296307,7 @@
     "src/update/transport.rs": "57da380bd15cf1a925956c6843e9010bba1f72ab1da0cfdd2ad722da1612154d",
     "src/update/version.rs": "df1b4cf17b1ba3f5c884bdb673e8d5819af8bf0adb7ad33b2e78043012c8735f",
     "src/update/workdir.rs": "cb13fd61ab46f92adb4ec1cf05491b6f35df37378b7dcfcfab7f98ab2b0991fd",
-    "src/usage.rs": "d036f8d88eb8136fb23595798b3649bb6d55895a7e8c34784e79b932bd2adbc7",
+    "src/usage.rs": "bc6c9d1d95ec49f3c5bbff614b309aacb177dd8201c629afa513ae86d1179e47",
     "src/userfile.rs": "e7728d22166edca2760f530edd3fe6a7035eacd05a9631aa1640cfead45038e1",
     "src/vulkan.rs": "110a65163025f79301f3d913364915af715eb2ff4c9acfd453881b21ff7e77ef",
     "src/vulkan_env.rs": "d5e45e923cafcef2717861ea7298c5de66882f78987d2759b35fa2bbbaafdce6",
@@ -296657,13 +296909,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "c9f7ecfbe6287239eab7f6bb5148b1ef73030cb1",
-  "source_sha": "c9f7ecfbe6287239eab7f6bb5148b1ef73030cb1",
+  "source_ref_sha": "386ba4ccd6c51e6beec6408339ed983b024332b8",
+  "source_sha": "386ba4ccd6c51e6beec6408339ed983b024332b8",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1398,
-      "missing_literal_candidates": 6389,
-      "source_files": 1344
+      "missing_literal_candidates": 6396,
+      "source_files": 1346
     },
     "generated/tooling": {
       "keys_with_occurrences": 161,
@@ -296671,8 +296923,8 @@
       "source_files": 182
     },
     "gui": {
-      "keys_with_occurrences": 794,
-      "missing_literal_candidates": 2643,
+      "keys_with_occurrences": 802,
+      "missing_literal_candidates": 2644,
       "source_files": 1565
     },
     "qml-reference": {

@@ -247,7 +247,11 @@ fn an_unknown_desktop_asks_for_the_command_the_user_ran() {
         PathBuf::from("/h/hyprland-portals.conf"),
         PathBuf::from("/h/sway-portals.conf"),
     ];
-    for command in ["flea --picker", "flea --default"] {
+    for command in [
+        "flea --picker",
+        "flea --default",
+        "flea --default --no-udiskie",
+    ] {
         let asked = unknown_desktop(&found, command);
         assert!(
             asked.contains("reads /h/hyprland-portals.conf or /h/sway-portals.conf. "),
@@ -266,10 +270,22 @@ fn an_unknown_desktop_asks_for_the_command_the_user_ran() {
         1,
         "the picker route names itself"
     );
+    // One claim serves both default forms, and the pair above it holds the form the user ran with its own undo.
+    assert_eq!(claims.matches("chooser::claim(command)").count(), 1);
+    assert_eq!(claims.matches("chooser::claim(").count(), 2);
+    let (_, chosen) = claims
+        .split_once("let (command, undo) = if udiskie {")
+        .expect("the default route picks its command by the udiskie choice");
+    let (chosen, _) = chosen.split_once("};").expect("the end of the choice");
+    let words: Vec<&str> = chosen.split('"').skip(1).step_by(2).collect();
     assert_eq!(
-        claims.matches("chooser::claim(\"flea --default\")").count(),
-        1,
-        "the default route names itself"
+        words,
+        [
+            "flea --default",
+            "flea --default off",
+            "flea --default --no-udiskie",
+            "flea --default off --no-udiskie",
+        ]
     );
 }
 
