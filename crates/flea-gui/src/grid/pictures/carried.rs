@@ -33,7 +33,6 @@ impl Map {
             }
         } else {
             self.names.clear();
-            self.leave_folder();
             if let Some(at) = self.left.iter().position(|left| left.path == path) {
                 kept = self
                     .left
@@ -41,6 +40,7 @@ impl Map {
                     .map(|left| left.slots)
                     .unwrap_or_default();
             }
+            self.leave_folder();
         }
         self.clear();
         self.listing = held.listing;
@@ -330,6 +330,12 @@ mod tests {
             "the same texture, never a second decode"
         );
         visit(&mut map, "/c", "c.png");
+        visit(&mut map, "/a", "a.png");
+        assert!(
+            matches!(map.slots.get(&0), Some(Slot::Ready { picture, .. }) if Arc::ptr_eq(picture, &first)),
+            "returning to the oldest of two cached folders takes it back before saving the one left"
+        );
+        assert_eq!((map.left_len(), map.counters.retired), (2, 0));
         visit(&mut map, "/d", "d.png");
         assert_eq!(
             (map.left_len(), map.counters.retired),
