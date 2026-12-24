@@ -30,7 +30,7 @@ pub fn set_prefetch_target(list: PathBuf, shell_pid: u32) {
         .unwrap_or_else(PoisonError::into_inner) = Some((list, shell_pid));
 }
 
-fn record_prefetch() {
+fn record_prefetch(presented: bool) {
     let target = PREFETCH_TARGET
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -38,7 +38,7 @@ fn record_prefetch() {
     if let Some((list, pid)) = target {
         let _ = std::thread::Builder::new()
             .name("flea-prefetch-record".into())
-            .spawn(move || flea::prefetch::record_self_after_present(list, pid));
+            .spawn(move || flea::prefetch::record_self_after_present(list, pid, presented));
     }
 }
 
@@ -53,7 +53,7 @@ pub(super) fn arm(shell: &Entity<Shell>, window: &mut Window, cx: &mut gpui::App
         cx.background_executor()
             .timer(RECORD_FALLBACK - SERVICES_FALLBACK)
             .await;
-        record_prefetch();
+        record_prefetch(false);
     });
     let fallback = Rc::new(RefCell::new(Some(fallback)));
     let shell = shell.downgrade();
@@ -63,7 +63,7 @@ pub(super) fn arm(shell: &Entity<Shell>, window: &mut Window, cx: &mut gpui::App
             if fallback.borrow_mut().take().is_none() {
                 return;
             }
-            record_prefetch();
+            record_prefetch(true);
             let _ = shell.update(cx, |shell, cx| shell.start_after_first_frame(window, cx));
         })
         .detach();

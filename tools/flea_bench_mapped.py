@@ -44,10 +44,9 @@ def mapped_failure(rows, limit):
 
 
 def commit_failure(rows, columns):
-    """Every run must commit once before its first buffer; a CSV without the column was not measured."""
+    """Every run must commit once before its first buffer; fail closed if the CSV did not measure it."""
     if "pre_attach_commits" not in columns:
-        print("pre_attach_commits: not measured, this CSV has no such column")
-        return None
+        return "pre_attach_commits was required but this CSV does not measure it"
     wrong = [f"run {row.get('run')}: {row.get('pre_attach_commits') or 'empty'}"
              for row in rows if number(row.get("pre_attach_commits")) != 1]
     if wrong:
@@ -71,7 +70,10 @@ def main():
     try:
         rows, columns = clean_rows(args.results, args.entrant)
     except OSError as error:
-        print(f"PERF GATE FAIL: {args.results}: {error.strerror}", file=sys.stderr)
+        print(f"PERF GATE FAIL: {args.results}: {error.strerror or error}", file=sys.stderr)
+        return 1
+    except (UnicodeDecodeError, csv.Error) as error:
+        print(f"PERF GATE FAIL: {args.results}: {error}", file=sys.stderr)
         return 1
     if not rows:
         print(f"PERF GATE FAIL: {args.results} has no write-clean row for {args.entrant}", file=sys.stderr)

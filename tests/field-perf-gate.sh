@@ -42,6 +42,7 @@ csv commits flea,1,180,1,1 flea,2,180,1,2
 csv unmapped flea,1,180,1,1 flea,2,-,1,1
 csv others dolphin,1,100,1,1
 printf 'id,run,mapped_ms,write_clean\nflea,1,150,1\n' > "$scratch/uncounted.csv"
+printf 'id,run,mapped_ms\n\xff\xfe\n' > "$scratch/badutf8.csv"
 
 check "a median under the limit passes" "0 PERF GATE PASS: flea" "$(verdict good --max-mapped-ms 200 --require-single-commit)"
 check "a median equal to the limit passes" "0 PERF GATE PASS: flea" "$(verdict good --max-mapped-ms 190)"
@@ -51,8 +52,11 @@ check "a second commit before attach fails" "1 PERF GATE FAIL: flea: pre_attach_
 check "the commit count is read only when asked" "0 PERF GATE PASS: flea" "$(verdict commits --max-mapped-ms 200)"
 check "a run that never mapped fails" "1 PERF GATE FAIL: flea: no mapped_ms in run 2" "$(verdict unmapped --max-mapped-ms 200)"
 check "no flea row fails" "1 PERF GATE FAIL: $scratch/others.csv has no write-clean row for flea" "$(verdict others --max-mapped-ms 200)"
-check "a CSV without the column says so and passes" "0 pre_attach_commits: not measured, this CSV has no such column" \
-  "$(python3 -B "$gate" --require-single-commit "$scratch/uncounted.csv" > "$scratch/said"; printf '%s %s' "$?" "$(head -1 "$scratch/said")")"
+check "a CSV without the column fails closed when required" \
+  "1 PERF GATE FAIL: flea: pre_attach_commits was required but this CSV does not measure it" \
+  "$(verdict uncounted --require-single-commit)"
+check "an undecodable CSV fails cleanly without traceback" "1 1" \
+  "$(out=$(python3 -B "$gate" --max-mapped-ms 200 "$scratch/badutf8.csv" 2>&1); rc=$?; printf '%s %s' "$rc" "$(printf '%s\n' "$out" | grep -c '^PERF GATE FAIL:')")"
 
 options=$(sed -n '/^# perf gate options begin$/,/^# perf gate options end$/p' "$bench")
 ending=$(sed -n '/^# perf gate begin$/,/^# perf gate end$/p' "$bench")
@@ -69,7 +73,7 @@ check "without an option the bench gates nothing" 0 "$(bench_case "" "$scratch/s
 check "--max-mapped-ms passes a fast run" 0 "$(bench_case "" --max-mapped-ms 200 "$scratch/good.csv")"
 check "--max-mapped-ms fails a slow run" 3 "$(bench_case "" --max-mapped-ms=200 "$scratch/slow.csv")"
 check "FLEA_BENCH_MAX_MAPPED_MS fails a slow run" 3 "$(bench_case 200 "$scratch/slow.csv")"
-check "--require-single-commit fails a double commit" 3 "$(bench_case "" --require-single-commit "$scratch/commits.csv")"
+check "--require-single-commit is refused by the bench until it records commits" 1 "$(bench_case "" --require-single-commit "$scratch/commits.csv")"
 check "a limit that is no number is refused before the run" 1 "$(bench_case "" --max-mapped-ms fast "$scratch/good.csv")"
 check "a limit without its value is refused" 1 "$(bench_case "" "$scratch/good.csv" --max-mapped-ms)"
 

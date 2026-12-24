@@ -206,7 +206,7 @@ case $FLEA_BENCH_OBSERVE_TREE_PSS in
   *) printf 'FAIL: FLEA_BENCH_OBSERVE_TREE_PSS must be 0 or 1, got %s\n' "$FLEA_BENCH_OBSERVE_TREE_PSS" >&2; exit 1 ;;
 esac
 # perf gate options begin
-# Opt-in: after the run, flea's median mapped_ms must be at or under the limit, and each run must commit once before it attaches.
+# Opt-in: after the run, flea's median mapped_ms must be at or under the limit.
 PERF_GATE=()
 MAX_MAPPED_MS=${FLEA_BENCH_MAX_MAPPED_MS:-}
 OUT=""
@@ -219,7 +219,6 @@ for arg in "$@"; do
       --observe-tree-pss) FLEA_BENCH_OBSERVE_TREE_PSS=1; continue ;;
       --max-mapped-ms) want_ms=1; continue ;;
       --max-mapped-ms=*) MAX_MAPPED_MS=${arg#*=}; continue ;;
-      --require-single-commit) PERF_GATE=(--require-single-commit); continue ;;
       --) end_opts=1; continue ;;
       -*) printf 'FAIL: unknown option %s\n' "$arg" >&2; exit 1 ;;
     esac

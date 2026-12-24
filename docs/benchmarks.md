@@ -255,16 +255,16 @@ printf '%s\n' "$SUDO_PASS" \
     tools/flea-field-bench ~/bench/strata.csv
 
 # The perf gate, opt-in: the same run, then a non-zero exit when flea's median mapped_ms is over the
-# limit or a run committed more than once before its first buffer.
+# limit.
 printf '%s\n' "$SUDO_PASS" \
-  | ONLY=flea tools/flea-field-bench --max-mapped-ms 200 --require-single-commit ~/bench/gate.csv
+  | ONLY=flea tools/flea-field-bench --max-mapped-ms 200 ~/bench/gate.csv
 ```
 
 The gate reads only flea's write-clean rows and prints the median, the range and the limit.
-`FLEA_BENCH_MAX_MAPPED_MS` sets the limit without the option. The bench itself does not count commits:
-`--require-single-commit` checks a `pre_attach_commits` column when the CSV has one and otherwise says
-it was not measured. `python3 tools/flea_bench_mapped.py --max-mapped-ms 200 FILE.csv` gates a CSV that
-already exists.
+`FLEA_BENCH_MAX_MAPPED_MS` sets the limit without the option. `python3 tools/flea_bench_mapped.py
+--max-mapped-ms 200 FILE.csv` gates a CSV that already exists, and `--require-single-commit`
+verifies a `pre_attach_commits` column when a CSV records Wayland commit counts (failing closed if
+the column is absent).
 
 `tools/flea-field-bench` launches the tree it measures, so it is meant to be run from a copy of
 the checkout kept outside the tree under active development (the whole `tools/` directory, since the

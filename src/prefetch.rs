@@ -158,7 +158,7 @@ fn start_time(stat: &str) -> Option<&str> {
 
 // Records the GUI process's own resident file pages once after the first presented frame so
 // Vulkan, Mesa ICD, fontconfig, and font pages are captured even when small listings finish early.
-pub fn record_self_after_present(list: PathBuf, shell_pid: u32) {
+pub fn record_self_after_present(list: PathBuf, shell_pid: u32, presented: bool) {
     let pid = std::process::id();
     if pid != shell_pid {
         return;
@@ -184,11 +184,21 @@ pub fn record_self_after_present(list: PathBuf, shell_pid: u32) {
     if ranges.is_empty() {
         return;
     }
-    // Shaders are read, never mapped, so they come from their own folder.
-    if let Some(cache) = list.parent().and_then(Path::parent) {
-        ranges.extend(shaders::resident(&shaders::dir(cache)));
-    }
-    let line = window.map_or(shell.clone(), |window| format!("{shell} {window}"));
+    // Shaders are read, never mapped, so they come from their own folder; reserve room before the cap.
+    let shader_ranges = list
+        .parent()
+        .and_then(Path::parent)
+        .map(|cache| shaders::resident(&shaders::dir(cache)))
+        .unwrap_or_default();
+    let keep = MAX_RANGES.saturating_sub(shader_ranges.len());
+    ranges.truncate(keep);
+    ranges.extend(shader_ranges.into_iter().take(MAX_RANGES));
+    // A slow-frame fallback skips the window identity so the next presented launch records a complete list.
+    let line = if presented {
+        window.map_or(shell.clone(), |window| format!("{shell} {window}"))
+    } else {
+        shell.clone()
+    };
     write_list(&list, &line, &ranges);
 }
 
