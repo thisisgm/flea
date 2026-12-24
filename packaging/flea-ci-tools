@@ -29,26 +29,46 @@ case "$mode" in
     version=7.1.1-43
     commit=a2d96f40e707ba54b57e7d98c3277d3ea6611ace
     archive_sha256=b0e4188a2245a0996a07f0d7cd8e3fdd64251afa4eb60eef7fd44e42248f59fc
-    build_jobs=2
+    build_jobs=$(nproc)
     tile_size=2x1
     combined_size='4 1'
     mkdir -p "$repo/.superpowers"
     build=$(mktemp -d "$repo/.superpowers/ci-imagemagick.XXXXXXXX")
     printf 'flea CI ImageMagick source and raw proof\n' > "$build/.flea-ci-owned"
-    archive="$build/source.tar.gz"
-    curl --fail --location --retry 3 --connect-timeout 10 --max-time 120 \
-      "https://codeload.github.com/ImageMagick/ImageMagick/tar.gz/$commit" -o "$archive"
-    printf '%s  %s\n' "$archive_sha256" "$archive" | sha256sum -c -
-    mkdir "$build/source"
-    tar -xzf "$archive" --strip-components=1 -C "$build/source"
-    (
-      cd "$build/source"
-      # Keep the unused RAW delegate off, matching the Noble CI dependency set.
-      ./configure --prefix="$prefix" --disable-shared --disable-openmp --disable-docs \
-        --without-perl --without-x --without-magick-plus-plus --without-raw --with-png=yes --with-jpeg=yes --with-tiff=yes --with-webp=yes --with-heic=yes --enable-legacy-support
-      make -j"$build_jobs"
-      make install
-    )
+    font="$repo/crates/flea-gui/tests/fonts/JetBrainsMono-Regular.ttf"
+    font_config="$prefix/etc/ImageMagick-7"
+    # The stamp is written only after every check below passed, so a restored prefix is complete.
+    if [ "$(cat "$prefix/.flea-ci-source" 2>/dev/null)" = "$(printf '%s\n' "$version" "$commit" "$archive_sha256")" ] \
+      && cmp -s "$font" "$font_config/JetBrainsMono-Regular.ttf"; then
+      printf 'CI_IMAGEMAGICK_REUSED %s\n' "$prefix"
+    else
+      archive="$build/source.tar.gz"
+      curl --fail --location --retry 3 --connect-timeout 10 --max-time 120 \
+        "https://codeload.github.com/ImageMagick/ImageMagick/tar.gz/$commit" -o "$archive"
+      printf '%s  %s\n' "$archive_sha256" "$archive" | sha256sum -c -
+      mkdir "$build/source"
+      tar -xzf "$archive" --strip-components=1 -C "$build/source"
+      (
+        cd "$build/source"
+        # Keep the unused RAW delegate off, matching the Noble CI dependency set.
+        ./configure --prefix="$prefix" --disable-shared --disable-openmp --disable-docs \
+          --without-perl --without-x --without-magick-plus-plus --without-raw --with-png=yes --with-jpeg=yes --with-tiff=yes --with-webp=yes --with-heic=yes --enable-legacy-support
+        make -j"$build_jobs"
+        make install
+      )
+      # Unqualified montage needs a scalable default even when the ambient fallback is a bitmap font.
+      install -m644 "$font" "$font_config/"
+      font_xml="$font_config/JetBrainsMono-Regular.ttf"
+      font_xml=${font_xml//&/\&amp;}
+      font_xml=${font_xml//</\&lt;}
+      font_xml=${font_xml//\"/\&quot;}
+      # Inline the font policy directly instead of using <include>, which triggers
+      # an ImageMagick 7.1.1-43 FORTIFY buffer overflow under bwrap --clearenv.
+      grep -Fq '</policymap>' "$font_config/policy.xml"
+      policy_upstream=$(cat "$font_config/policy.xml")
+      printf '%s\n  <policy domain="system" name="font" value="%s" />\n</policymap>\n' \
+        "${policy_upstream%</policymap>*}" "$font_xml" > "$font_config/policy.xml"
+    fi
     case $(uname -m) in
       x86_64) machine='Advanced Micro Devices X86-64' ;;
       aarch64) machine=AArch64 ;;
@@ -68,19 +88,6 @@ case "$mode" in
         echo "flea-ci-tools: required native ImageMagick codec $codec missing: $native_delegates" >&2; exit 1 ;;
       esac
     done
-    # Unqualified montage needs a scalable default even when the ambient fallback is a bitmap font.
-    font_config="$prefix/etc/ImageMagick-7"
-    install -m644 "$repo/crates/flea-gui/tests/fonts/JetBrainsMono-Regular.ttf" "$font_config/"
-    font_xml="$font_config/JetBrainsMono-Regular.ttf"
-    font_xml=${font_xml//&/\&amp;}
-    font_xml=${font_xml//</\&lt;}
-    font_xml=${font_xml//\"/\&quot;}
-    # Inline the font policy directly instead of using <include>, which triggers
-    # an ImageMagick 7.1.1-43 FORTIFY buffer overflow under bwrap --clearenv.
-    grep -Fq '</policymap>' "$font_config/policy.xml"
-    policy_upstream=$(cat "$font_config/policy.xml")
-    printf '%s\n  <policy domain="system" name="font" value="%s" />\n</policymap>\n' \
-      "${policy_upstream%</policymap>*}" "$font_xml" > "$font_config/policy.xml"
     printf 'CI_IMAGEMAGICK_DEFAULT_FONT %s\n' "$font_config/JetBrainsMono-Regular.ttf"
     sha256sum "$font_config/JetBrainsMono-Regular.ttf"
     "$prefix/bin/magick" -size "$tile_size" xc:red "$build/red.png"

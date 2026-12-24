@@ -196,7 +196,7 @@ jobs:
           save-on-pull-request: "false"
 
       - name: Install native build dependencies
-        run: packaging/flea-release-build install-deps
+        run: packaging/flea-release-build install-compile-deps
 
       - name: Clippy baseline and strict GUI check
         run: tools/flea-clippy tools/clippy-baseline.txt /tmp/ci-clippy
@@ -237,6 +237,15 @@ jobs:
           cache-key-suffix: build-${{ matrix.arch }}
           raise-dirty-page-limits: "false"
           save-on-pull-request: "false"
+
+      - name: Prepare the ImageMagick prefix
+        run: sudo install -d -o "$(id -u)" -g "$(id -g)" /usr/local/lib/flea-ci-imagemagick
+
+      - name: Cache the ImageMagick build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /usr/local/lib/flea-ci-imagemagick
+          key: imagemagick-v1-${{ matrix.arch }}-${{ hashFiles('packaging/flea-ci-tools', 'packaging/flea-release-build', 'crates/flea-gui/tests/fonts/JetBrainsMono-Regular.ttf') }}
 
       - name: Install native build and test dependencies
         run: packaging/flea-release-build install-deps
