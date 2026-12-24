@@ -128,13 +128,20 @@ watch on its own thread. That code was on no list, so 731 launch functions, 538 
 file-backed pages of `flea-gui`. The lists now also carry what five traced launches ran on a machine without
 Intel PT, each new function placed after the one that ran before it, and lines that named nothing in the build
 are gone. With the refreshed lists the same Grid launch holds 2.6 MiB less PSS cold (60 interleaved pairs) and
-4.0 MiB less warm (16 pairs) than the build before the change, under software rendering. The next
-`tools/flea-startup-order record` on an Intel machine replaces both lists whole.
+4.0 MiB less warm (16 pairs) than the build before the change, under software rendering. On 2026-12-23
+`tools/flea-startup-order record` and `record-flea` replaced both lists whole on minipc.
 
 **A cold Grid launch still applies its rows about 3 ms later (2026-12-22).** Over 60 pairs the paired median is
 +3.3 ms, 95% interval +0.8 to +5.5, against +0.3 for a second build of the old code. The listing is ready about
 60 ms earlier, so the window thread sets the time. It runs for as long as before but waits longer while the
 renderer starts. The loss appears when `flea-gui` is evicted from the page cache and not when only `flea` is.
+
+**A mapped window is not a shown one (2026-12-23).** Hyprland's `openwindow` event comes ahead of the frame,
+and on a cold disk the compositor still reads its own files to show it. A build that started the video worker
+and its library readahead (about 70 MB) right behind Frame 1's commit mapped at the same time, 148 against
+144 ms, but Frame 1 reached the screen at 346 ms rather than 187 (medians of five cold launches of the media
+fixture), with Hyprland's main thread waiting on the disk. So pictures start from the presented frame. Check a
+change to this order with the field profile's polled clock too, since the engine profile's event clock cannot see it.
 
 **The early listing is adopted or reaped.** `StartupWork::start` sends `list` from the same settings and folder
 order the pane will use, with a first window sized from the shortest row. The pane adopts that backend only when
