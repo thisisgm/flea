@@ -14,7 +14,7 @@ pub(super) fn emit_if_requested() -> bool {
     };
     if case == "startup_env" {
         assert_eq!(std::env::var_os("XDG_ACTIVATION_TOKEN"), None);
-        let child = Command::new("/usr/bin/env").output().unwrap();
+        let child = Command::new("env").output().unwrap();
         assert!(child.status.success());
         let env_text = String::from_utf8_lossy(&child.stdout);
         assert!(

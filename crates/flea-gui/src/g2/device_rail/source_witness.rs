@@ -3,7 +3,7 @@ use super::{seed::Seed, Source};
 use crate::g2::device_rail::process::Outcome;
 use std::path::{Path, PathBuf};
 
-/// Bounds a mount table read on the window's thread; a longer one is listed again instead.
+/// Bounds a mount table read checked off the window's thread; a longer one is listed again instead.
 const TABLE_LIMIT: u64 = 1 << 20;
 const COUNT_LIMIT: u64 = 64;
 

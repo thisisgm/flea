@@ -68,11 +68,15 @@ fn serve(list: Option<PathBuf>, binary: &Path, told: PipeReader) -> ! {
 
 // Moves a kept reader above 0..=2 so redirecting standard descriptors to /dev/null never overwrites it.
 fn relocate_above_stdio(told: PipeReader) -> Option<PipeReader> {
-    if told.as_raw_fd() > 2 {
+    relocate_to_at_least(told, 3)
+}
+
+fn relocate_to_at_least(told: PipeReader, min_fd: i32) -> Option<PipeReader> {
+    if told.as_raw_fd() >= min_fd {
         return Some(told);
     }
-    // SAFETY: told is an open descriptor owned by this process; F_DUPFD_CLOEXEC returns a new descriptor >= 3.
-    let moved = unsafe { libc::fcntl(told.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    // SAFETY: told is an open descriptor owned by this process; F_DUPFD_CLOEXEC returns a new descriptor >= min_fd.
+    let moved = unsafe { libc::fcntl(told.as_raw_fd(), libc::F_DUPFD_CLOEXEC, min_fd) };
     if moved < 0 {
         return None;
     }
@@ -162,7 +166,10 @@ mod tests {
         let (told, mut writer) = std::io::pipe().unwrap();
         writer.write_all(b"=nvidia_icd.json").unwrap();
         drop(writer);
-        let moved = relocate_above_stdio(told).unwrap();
+        let original = told.as_raw_fd();
+        let moved = relocate_to_at_least(told, original + 1).unwrap();
+        assert!(moved.as_raw_fd() > original);
+        let moved = relocate_above_stdio(moved).unwrap();
         assert!(moved.as_raw_fd() > 2);
         assert_eq!(heard(moved).as_deref(), Some("nvidia_icd.json"));
     }

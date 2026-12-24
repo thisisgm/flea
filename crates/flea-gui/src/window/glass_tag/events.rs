@@ -121,7 +121,8 @@ pub fn stop_within(timeout: Duration) -> bool {
         .is_none_or(|tagger| tagger.stop_within(timeout))
 }
 
-// Listens for config reloads and own window opens; start() already kicks off the initial pass.
+// Listens for config reloads and own window opens; runs a follow-up pass once connected so
+// a window that mapped between start() and socket connect cannot miss tagging.
 fn listen(tagger: &Tagger, socket: &Path) {
     let stream = match with_timeout(socket, CONNECT_TIMEOUT) {
         Ok(stream) => stream,
@@ -130,9 +131,11 @@ fn listen(tagger: &Tagger, socket: &Path) {
                 "no Hyprland event socket at {}: {error}",
                 socket.display()
             ));
+            tagger.retag();
             return;
         }
     };
+    tagger.retag();
     read_events(BufReader::new(stream), socket, |opened| {
         if opened {
             tagger.retag_now();

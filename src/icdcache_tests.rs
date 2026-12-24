@@ -109,9 +109,11 @@ fn every_change_runs_the_scan_again() {
             write(machine.dir.join("drm/card1/device/uevent"), "DRIVER=xe\n")
         }),
         ("runtime-status", |machine| {
+            // Pad to 4096 bytes to match real Linux sysfs st_size = PAGE_SIZE.
+            let padded = format!("suspended\n{}", " ".repeat(4096 - "suspended\n".len()));
             write(
                 machine.dir.join("drm/card1/device/power/runtime_status"),
-                "suspended\n",
+                &padded,
             )
         }),
         ("connector", |machine| {
