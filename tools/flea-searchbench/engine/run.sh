@@ -50,6 +50,7 @@ PY
         "${source_mount[@]}" \
         --env FINDBENCH_RUNS="${FINDBENCH_RUNS:-30}" \
         --env FINDBENCH_FIXTURES="$fixtures" \
+        --env FINDBENCH_CONFIGS="${FINDBENCH_CONFIGS:-}" \
         --env FINDBENCH_STORAGE="${FINDBENCH_STORAGE:-local}" \
         --env FINDBENCH_CACHE="${FINDBENCH_CACHE:-warm}" \
         "$image_id" /bin/bash /work/tools/flea-searchbench/engine/run.sh --inside \

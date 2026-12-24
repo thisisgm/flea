@@ -151,10 +151,10 @@ color fallbacks (0.5.0+), and drag modifiers ([appearance and desktop guide](doc
 
 ## Performance
 
-Medians measured 2026-12-18 on Flea 0.5.2 (`a5a86ae5`, Rust 1.100.1). Flea leads all speed and
+Medians measured 2026-12-24 on Flea 0.6.0 (`8fa6f737`, Rust 1.100.1). Flea leads all speed and
 memory metrics on 100,000 files and 1,000,000-file search, and records the lowest first-window
-time, PSS, and CPU on 2,000 media files (settle times are observed but not ranked across the
-15.29x shared-cache thumbnail spread).
+time, PSS, and CPU among ranked apps on 2,000 media files (settle times are observed but not
+ranked across the 15.29x shared-cache thumbnail spread).
 
 ### 100,000 files
 
@@ -163,14 +163,14 @@ apps use their installed icon views.
 
 | File manager | Version | First window | Settled | PSS | CPU |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **Flea** | 0.5.2 | **279 ms** | **1.26 s** | **43.6 MiB** | **0.46 s** |
-| Dolphin | 26.08.3 | 688 ms | 5.41 s | 219.3 MiB | 7.74 s |
-| Folio | 0.8.7 | 858 ms | 2.93 s | 259.6 MiB | 2.24 s |
-| Nautilus | 51.2.0 | 647 ms | 6.35 s | 242.5 MiB | 7.15 s |
-| Nemo | 6.8.5 | 871 ms | unsettled | 328.3 MiB | 121.79 s |
-| PCManFM | 1.4.0 | 437 ms | 33.94 s | 114.6 MiB | 23.24 s |
-| Strata | 1.4.0 | 528 ms | 1.32 s | 173.8 MiB | 0.99 s |
-| Thunar | 4.20.10 | 563 ms | 19.52 s | 381.8 MiB | 19.63 s |
+| **Flea** | 0.6.0 | **182 ms** | **376 ms** | **40.1 MiB** | **0.45 s** |
+| Dolphin | 26.08.3 | 613 ms | 5.47 s | 207.1 MiB | 7.71 s |
+| Folio | 0.8.7 | 720 ms | 2.68 s | 232.5 MiB | 2.16 s |
+| Nautilus | 51.2.0 | 629 ms | 6.26 s | 238.5 MiB | 7.06 s |
+| Nemo | 6.8.5 | 886 ms | 20.25 s | 465.8 MiB | 23.45 s |
+| PCManFM | 1.4.0 | 448 ms | 33.91 s | 109.2 MiB | 23.37 s |
+| Strata | 1.5.1 | 275 ms | 1.06 s | 156.4 MiB | 1.12 s |
+| Thunar | 4.20.10 | 583 ms | 19.21 s | 373.2 MiB | 19.32 s |
 
 *First window: time until the compositor registers the window; Settled: time to the last CPU tick
 before CPU stays quiet for 500 ms (120 s timeout); PSS: peak Proportional Set Size of the window
@@ -186,14 +186,14 @@ different thumbnail counts (`Thumbs`).
 
 | File manager | Version | First window | Settled | PSS | CPU | Thumbs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| **Flea** | 0.5.2 | **290 ms** | 1.60 s | **42.2 MiB** | **4.79 s** | 42 |
-| Dolphin | 26.08.3 | 673 ms | 15.10 s | 108.5 MiB | 73.43 s | 642 |
-| Folio | 0.8.7 | 856 ms | 5.24 s | 157.0 MiB | 23.46 s | 105 |
-| Nautilus | 51.2.0 | 673 ms | 7.89 s | 114.8 MiB | 37.56 s | 205 |
-| Nemo | 6.8.5 | 895 ms | 4.10 s | 60.8 MiB | 9.72 s | 60 |
-| PCManFM *(unranked)* | 1.4.0 | 468 ms | unsettled | 44.2 MiB | 152.87 s | 676 |
-| Strata | 1.4.0 | 459 ms | 3.77 s | 93.0 MiB | 9.36 s | 53 |
-| Thunar | 4.20.10 | 572 ms | 13.81 s | 103.2 MiB | 22.16 s | 221 |
+| **Flea** | 0.6.0 | **149 ms** | 1.29 s | **39.4 MiB** | **5.82 s** | 42 |
+| Dolphin | 26.08.3 | 630 ms | 15.08 s | 97.5 MiB | 73.48 s | 642 |
+| Folio | 0.8.7 | 640 ms | 5.16 s | 122.4 MiB | 23.68 s | 105 |
+| Nautilus | 51.2.0 | 669 ms | 7.94 s | 110.4 MiB | 37.35 s | 205 |
+| Nemo | 6.8.5 | 947 ms | 3.89 s | 54.2 MiB | 9.24 s | 60 |
+| PCManFM *(unranked)* | 1.4.0 | 433 ms | unsettled | 38.1 MiB | 152.04 s | 676 |
+| Strata | 1.5.1 | 261 ms | 3.19 s | 67.5 MiB | 8.48 s | 53 |
+| Thunar | 4.20.10 | 533 ms | 14.17 s | 95.1 MiB | 22.22 s | 221 |
 
 *`Thumbs`: median files written to the shared thumbnail cache before settling (in-process image
 thumbnails not written to the shared cache are not counted; Nemo decoded still images only, and
@@ -209,19 +209,19 @@ standalone file-search tools. Flea and `noahdunnagan/fsearch` both place all fiv
 rank 1; on the benchmark's mixed typed-first rank-1 score across 99 prefixes, Flea (44.4%, up
 from 39.4% in 0.4.0) trails `fff` (56.6%) and `noahdunnagan/fsearch` (48.5%) and leads `FSearch`
 (29.3%), while leading on file rank-1 (83.8%) and target-in-head (87.9%)
-([details](docs/bench/0.5.2-20261218.md#method-and-scope)).
+([details](docs/bench/0.6.0-20261224.md#method-and-scope)).
 
 | Search engine | Version | First result | Full index | Backend PSS after indexing |
 | --- | --- | ---: | ---: | ---: |
-| **Flea** | 0.5.2 | **42.1 ms** | **311 ms** | **68.9 MiB** |
-| [noahdunnagan/fsearch](https://github.com/noahdunnagan/fsearch) | 0.2.2 | 1012 ms | 1021 ms | 134.6 MiB |
-| [fff](https://github.com/dmtrKovalenko/fff) | 0.9.6 | 2106 ms | 1963 ms | 225.6 MiB |
-| [FSearch](https://github.com/cboxdoerfer/fsearch) | 0.3.2 | 3626 ms | 3609 ms | 159.3 MiB |
+| **Flea** | 0.6.0 | **41.9 ms** | **312 ms** | **68.6 MiB** |
+| [noahdunnagan/fsearch](https://github.com/noahdunnagan/fsearch) | 0.2.2 | 1023 ms | 1028 ms | 130.7 MiB |
+| [fff](https://github.com/dmtrKovalenko/fff) | 0.12.1 | 2181 ms | 2024 ms | 217.5 MiB |
+| [FSearch](https://github.com/cboxdoerfer/fsearch) | 0.3.3 | 4067 ms | 4073 ms | 165.9 MiB |
 
 *`noahdunnagan/fsearch` (`nd` in the CSVs, source `4bc11cef`) is a macOS tool whose core search
 library was driven on Linux.*
 
-[Data, ranges, and exact builds](docs/bench/0.5.2-20261218.md) | [Version format](docs/bench/0.5.2-20261218.md#readme-version-format) | [Field method](docs/benchmarks.md)
+[Data, ranges, and exact builds](docs/bench/0.6.0-20261224.md) | [Version format](docs/bench/0.6.0-20261224.md#readme-version-format) | [Field method](docs/benchmarks.md)
 
 ## Keyboard
 

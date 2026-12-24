@@ -13,6 +13,7 @@ Flea's documentation is grouped by audience below.
 
 ## Benchmarks
 
+- [0.6.0 benchmarks (2026-12-24)](bench/0.6.0-20261224.md) - 8-app field medians (Strata 1.5.1, Folio 0.8.7), 1M-file search (`fff` 0.12.1, FSearch 0.3.3), observed ranges, and CSVs.
 - [0.5.2 benchmarks (2026-12-18)](bench/0.5.2-20261218.md) - 8-app field medians (including Folio 0.8.7), 1M-file search, observed ranges, and CSVs.
 - [0.4.0 candidate benchmarks (2026-11-02)](bench/0.4.0-20261102.md) - medians, observed ranges, CSVs, and methodology notes.
 - [Benchmark methodology](benchmarks.md) - field benchmark fixtures, settling criteria, and measurement harness.

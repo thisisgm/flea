@@ -67,14 +67,14 @@ class SearchbenchParity(unittest.TestCase):
     def test_current_rival_inputs(self):
         pins = json.loads((BENCH / 'upstream-inputs.json').read_text())['rivals']
         expected = {'fsearch-nd': ('v0.2.2', '4bc11cef48db33c45cff6578037cadb3a22bdd91'),
-                    'fff': ('v0.9.6', '00999514be020a3b5236131849c85206681cbf72'),
-                    'fsearch': ('0.3.2', '4113a5bb44f2217ebba53658ba19a1efa764bf21')}
-        # Sample input: fff<TAB>00999514be020a3b5236131849c85206681cbf72
+                    'fff': ('v0.12.1', 'a0ad633f6a2657752dab89b4819249a3115faaf6'),
+                    'fsearch': ('0.3.3', '426fd883b616ae1661c31bb0fd435d2e01756e43')}
+        # Sample input: fff<TAB>a0ad633f6a2657752dab89b4819249a3115faaf6
         build_pins = dict(row.split('\t') for row in (BENCH / 'engine/rival-pins.tsv').read_text().splitlines())
         for name, (tag, commit) in expected.items():
             self.assertEqual((pins[name]['version'], pins[name]['commit'], build_pins[name]), (tag, commit, commit))
-        self.assertNotIn('fsearch_database_index_event.c',
-                         (BENCH / 'engine/fsearch-driver/sources.txt').read_text().splitlines())
+        self.assertIn('fsearch_database_index_event.c',
+                      (BENCH / 'engine/fsearch-driver/sources.txt').read_text().splitlines())
 
     def test_timing_hosts(self):
         self.assertTrue(campaign.host_allowed('minipc'))
