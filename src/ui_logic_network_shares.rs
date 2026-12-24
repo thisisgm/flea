@@ -3,6 +3,7 @@ pub mod bridge;
 pub mod browser;
 pub mod cloud;
 pub mod form;
+mod fstab;
 pub mod heading;
 mod kernel_mounts;
 pub mod places;
@@ -35,6 +36,8 @@ pub fn bare_root(uri: &str) -> bool {
 
 #[cfg(test)]
 mod fix1_tests;
+#[cfg(test)]
+mod fstab_tests;
 #[cfg(test)]
 mod gh374_tests;
 #[cfg(test)]

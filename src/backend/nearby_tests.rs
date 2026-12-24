@@ -71,6 +71,9 @@ fn stubs_receive_exact_argv_and_discovery_is_idle_until_asked() {
 case "$6" in _smb._tcp) printf '=;eth0;IPv4;NAS;_smb._tcp;local;nas.local;192.0.2.1;445;\n' ;; esac"#);
     fixture.script("tailscale", r#"[ "$#" = 2 ] && [ "$1 $2" = 'status --json' ] || exit 43
 printf '%s\n' '{"BackendState":"Running","Peer":{"a":{"Online":true,"DNSName":"pi.tail.ts.net.","HostName":"pi","OS":"linux"}}}'"#);
+    fixture.script("gio", r#"[ "$#" = 5 ] && [ "$1 $2 $3 $4 $5" = 'list -u -a standard::display-name,standard::target-uri network:///' ] || exit 44
+[ "$LC_ALL $CHARSET" = 'C UTF-8' ] || exit 45
+printf 'network:///smb-server-NAS\t0\t(shortcut)\tstandard::display-name=NAS standard::target-uri=smb://NAS/\n'"#);
     let (tx, rx) = crate::backend::events::channel();
     let mut discovery = Discovery::default();
     assert!(discovery.worker.is_none());
@@ -82,11 +85,11 @@ printf '%s\n' '{"BackendState":"Running","Peer":{"a":{"Online":true,"DNSName":"p
     assert!(discovery.accept(ticket));
     assert_eq!(field(&reply, "state"), "found");
     let rows = reply.get("rows").and_then(Json::as_array).unwrap();
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 2, "the NAS both LAN helpers found is one row");
     assert_eq!(field(&rows[0], "host"), "nas.local");
     assert_eq!(field(&rows[1], "host"), "pi.tail.ts.net");
     assert!(reply.get("errors").and_then(Json::as_array).unwrap().is_empty());
-    assert_eq!(fixture.calls().lines().count(), 7);
+    assert_eq!(fixture.calls().lines().count(), 8);
     for service in SERVICES { assert!(fixture.calls().contains(&format!("-p -r -t -k -- {service}"))); }
     discovery.close();
 }
@@ -100,7 +103,7 @@ fn missing_tools_return_nothing_nearby_and_keep_errors() {
     let (_, reply) = result(&rx);
     assert_eq!(field(&reply, "state"), "empty");
     assert_eq!(field(&reply, "message"), NOTHING);
-    assert_eq!(reply.get("errors").and_then(Json::as_array).unwrap().len(), 2);
+    assert_eq!(reply.get("errors").and_then(Json::as_array).unwrap().len(), 3);
 }
 
 #[test]

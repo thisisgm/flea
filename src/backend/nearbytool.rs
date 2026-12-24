@@ -45,11 +45,29 @@ pub(super) fn nonblocking(pipe: &impl AsRawFd) -> io::Result<()> {
     Ok(())
 }
 
+/// The discovery answer a helper gives; its rows are parsed by it, and its problems are reported under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Source {
+    Mdns(&'static str),
+    Tailnet,
+    Gio,
+}
+
+impl Source {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Mdns(service) => service,
+            Self::Tailnet => "tailscale",
+            Self::Gio => "gio",
+        }
+    }
+}
+
 pub(super) struct Tool {
     child: Option<Child>,
     stdout: ChildStdout,
     stderr: ChildStderr,
-    pub service: Option<&'static str>,
+    pub source: Source,
     output: Vec<u8>,
     error: Vec<u8>,
     pub problem: Option<String>,
@@ -57,15 +75,16 @@ pub(super) struct Tool {
 }
 
 impl Tool {
-    pub fn spawn(program: &str, args: &[&str], service: Option<&'static str>, path: Option<&Path>) -> Result<Self, String> {
+    pub fn spawn(program: &str, args: &[&str], source: Source, path: Option<&Path>) -> Result<Self, String> {
         let mut command = Command::new(program);
-        command.args(args).env("LC_ALL", "C").process_group(0)
+        // GLib reads CHARSET, so gio prints a UTF-8 server name under the C locale instead of question marks.
+        command.args(args).env("LC_ALL", "C").env("CHARSET", "UTF-8").process_group(0)
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         if let Some(path) = path { command.env("PATH", path); }
         let mut child = command.spawn().map_err(|e| format!("{program} could not start: {e}"))?;
         let stdout = child.stdout.take().expect("piped stdout");
         let stderr = child.stderr.take().expect("piped stderr");
-        let mut tool = Self { child: Some(child), stdout, stderr, service, output: Vec::new(), error: Vec::new(), problem: None, ended: false };
+        let mut tool = Self { child: Some(child), stdout, stderr, source, output: Vec::new(), error: Vec::new(), problem: None, ended: false };
         if let Err(error) = nonblocking(&tool.stdout).and_then(|_| nonblocking(&tool.stderr)) {
             tool.terminate();
             return Err(format!("{program} output could not be read: {error}"));
@@ -125,7 +144,8 @@ impl Tool {
             if detail.is_empty() { format!("{problem}.") } else { format!("{problem}: {detail}") }
         });
         let mut output = String::from_utf8_lossy(&self.output).into_owned();
-        if self.service.is_some() && !output.ends_with('\n') {
+        // Whole lines survive a cutoff; the tailnet's one JSON document does not.
+        if self.source != Source::Tailnet && !output.ends_with('\n') {
             output.truncate(output.rfind('\n').map_or(0, |at| at + 1));
         }
         (output, problem)

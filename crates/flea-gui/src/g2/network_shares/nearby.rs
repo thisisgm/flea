@@ -2,7 +2,7 @@
 use flea::i18n::I18n;
 use flea::jsondoc::{self, Json};
 use flea::ui_logic_context_menus::{Brand, Entry, Text};
-use flea::ui_logic_network_shares::networkaddress::{self, Address};
+use flea::ui_logic_network_shares::{form::Form, networkaddress::Address};
 
 /// The menu's width floor in nominal pixels, so a host's meta keeps its trailing column as hosts join.
 pub const MENU_MIN: f32 = 368.;
@@ -60,7 +60,7 @@ pub fn parse(line: &str) -> Option<Reply> {
         .iter()
         .filter_map(|row| {
             let name = row.get("name").and_then(Json::as_str)?;
-            let address = networkaddress::parse(row.get("uri").and_then(Json::as_str)?).ok()?;
+            let address = Form::saved_address(row.get("uri").and_then(Json::as_str)?).ok()?;
             (!name.is_empty()).then(|| Host {
                 name: name.to_owned(),
                 tailnet: row.get("source").and_then(Json::as_str) == Some("tailscale"),

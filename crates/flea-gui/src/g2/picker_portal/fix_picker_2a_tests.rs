@@ -199,7 +199,7 @@ fn fix_picker_2a_ey506_the_rail_lists_no_gvfs_root() {
         "36 25 0:45 / /home/u/.r/gvfs rw,nosuid,nodev,relatime shared:1 - fuse.gvfsd-fuse gvfsd-fuse rw,user_id=1000\n",
         "37 25 0:46 / /mnt/nas rw,relatime shared:2 - cifs //nas/data rw\n",
     );
-    let rows: Vec<_> = super::network::share_rows(gio, "", mountinfo)
+    let rows: Vec<_> = super::network::share_rows(gio, "", mountinfo, "")
         .into_iter()
         .flat_map(|section| section.rows)
         .collect();

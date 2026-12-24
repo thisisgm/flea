@@ -4,7 +4,7 @@ use super::rail::rebuild;
 const MAC: &str = include_str!("fixtures/gh374.mountinfo");
 
 fn paths(info: &str) -> Vec<String> {
-    rebuild("", &[], info)
+    rebuild("", &[], info, "")
         .into_iter()
         .map(|row| row.path)
         .collect()
@@ -64,7 +64,7 @@ fn sol_gh374_375_cifs_subroots_and_intermediate_mounts_use_real_ancestry() {
 fn sol_gh374_375_kernel_gio_labels_survive_and_child_file_rows_do_not_duplicate() {
     let gio = "Mount(0): My Mac -> file:///fixture/MacMini\n\
 Mount(1): Documents -> file:///fixture/MacMini/System/Volumes/Data/Users/test/Library/Mobile%20Documents/com~apple~app0/Documents\n";
-    let rows = rebuild(gio, &[], MAC);
+    let rows = rebuild(gio, &[], MAC, "");
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].label, "My Mac");
     assert_eq!(rows[0].uri, "file:///fixture/MacMini");
@@ -75,7 +75,7 @@ fn sol_gh374_375_cycles_and_stacked_mounts_are_bounded_and_keep_latest_path() {
     let info = "100 101 0:40 / /fixture/Mac rw - cifs //mac/share rw\n\
 101 100 0:41 / /fixture/Other rw - cifs //other/share rw\n\
 102 1 0:42 / /fixture/Mac rw - smb3 //new/share rw\n";
-    let rows = rebuild("", &[], info);
+    let rows = rebuild("", &[], info, "");
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].fstype, "smb3");
 }
@@ -101,7 +101,7 @@ fn gh701_gvfs_fuse_bridge_outside_run_never_lists_as_a_share() {
 42 1 0:45 / /run/user/1000/gvfs rw,nosuid,nodev - fuse.gvfsd-fuse gvfsd-fuse rw\n\
 43 1 0:46 / /mnt/nas rw - nfs4 nas:/media rw\n";
     let gio = "Mount(0): photos on nas -> smb://nas/photos/\n";
-    let rows = rebuild(gio, &[], info);
+    let rows = rebuild(gio, &[], info, "");
     assert_eq!(
         rows.iter().map(|r| r.uri.as_str()).collect::<Vec<_>>(),
         ["smb://nas/photos/", "/mnt/nas"]

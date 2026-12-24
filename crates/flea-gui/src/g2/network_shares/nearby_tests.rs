@@ -104,7 +104,7 @@ fn every_protocol_names_the_card_chip_it_fills() {
         let host = Host {
             name: "h".into(),
             tailnet: false,
-            address: networkaddress::parse(uri).unwrap(),
+            address: Form::saved_address(uri).unwrap(),
         };
         assert_eq!(meta(&host, &catalog), format!("{word} · h.local"), "{uri}");
     }

@@ -67,14 +67,16 @@ fn n343_option_off_plus_opens_the_card_at_rest_and_asks_the_network_nothing(
 ) {
     let recorder = Rc::new(Recorder::default());
     let (shell, cx, mut lines) = open(recorder.clone(), cx);
-    // The default file and an explicit off both keep 0.4.0's plus.
-    for on in [None, Some(false)] {
-        if let Some(on) = on {
-            tick(&shell, cx, on);
-        }
-        assert!(!crate::window::network::nearby::enabled(
-            &shell.read_with(cx, |s, _| s.launch.settings.data.clone())
-        ));
+    let enabled = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
+        shell.read_with(cx, |s, _| {
+            crate::window::network::nearby::enabled(&s.launch.settings.data)
+        })
+    };
+    assert!(enabled(&shell, cx), "a file without the key lists hosts");
+    tick(&shell, cx, false);
+    // An explicit off keeps 0.4.0's plus every time.
+    for _ in 0..2 {
+        assert!(!enabled(&shell, cx));
         press_plus(&shell, cx);
         let card = card(&shell, cx);
         assert!(

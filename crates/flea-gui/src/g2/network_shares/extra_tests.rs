@@ -69,7 +69,7 @@ fn pl2_alias_delivery_and_saved_relabels_stay_independent() {
 fn pl2_network_rows_use_mountinfo_without_touching_mountpoints() {
     let gio = "Mount(0): photos -> file:///mnt/photos\nMount(1): USB -> file:///run/media/gm/USB\nMount(2): isos en nas -> smb://nas/isos/\n";
     let info = "30 1 0:45 / /mnt/photos rw - nfs4 nas:/photos rw\n31 1 0:46 / /mnt/fuse\\040drive rw - fuse.rclone remote: rw\n32 1 8:2 / /run/media/gm/USB rw - ext4 /dev/sdb1 rw\n33 1 0:47 / /mnt/idle rw - autofs systemd-1 rw\n34 1 0:48 / /mnt/live rw - autofs systemd-1 rw\n35 34 0:49 / /mnt/live rw - nfs4 nas:/live rw\n36 1 0:50 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n";
-    let rows = rail::rebuild(gio, &[], info);
+    let rows = rail::rebuild(gio, &[], info, "");
     assert_eq!(rows.len(), 4);
     assert_eq!(
         (&*rows[1].label, &*rows[1].uri, &*rows[1].fstype),
@@ -84,7 +84,7 @@ fn pl2_network_rows_use_mountinfo_without_touching_mountpoints() {
         uri: "smb://nas:445/isos".into(),
         label: "My NAS".into(),
     }];
-    assert_eq!(rail::rebuild(gio, &saved, "")[0].label, "My NAS");
+    assert_eq!(rail::rebuild(gio, &saved, "", "")[0].label, "My NAS");
     assert!(rail::covers("sftp://u@host/", "sftp://u@host/path"));
     assert!(!rail::covers("smb://host/", "smb://host/share"));
     assert!(!rail::covers("sftp://u@host/", "sftp://v@host/path"));

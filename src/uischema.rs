@@ -51,7 +51,7 @@ pub const DEFAULTS: &str = r#"{
     "favourites": [],
     "showHome": true, "showRecent": false, "showNetwork": true,
     "showDevices": true, "showTrash": true,
-    "driveSize": false, "trashCount": false, "showUnmounted": true, "nearbyHosts": false, "showTags": false, "rail": "shown", "autoHide": false, "sidebarWidth": 192
+    "driveSize": false, "trashCount": false, "showUnmounted": true, "nearbyHosts": true, "showTags": false, "rail": "shown", "autoHide": false, "sidebarWidth": 192
   },
   "shelf": {
     "enabled": false, "bar": true, "rail": "off",
@@ -73,6 +73,7 @@ pub const DEFAULTS: &str = r#"{
             "toggleHidden", "toggleLangMarks"] },
   "updates": { "autoCheck": true, "channel": "stable", "channelSetByUser": false },
   "plugins": {},
+  "nearbyVersion": 1,
   "emptyVersion": 1,
   "menuVersion": 2,
   "stateVersion": 4
@@ -128,6 +129,7 @@ pub enum Rule {
 pub const STATE_VERSION: &str = "stateVersion";
 pub const MENU_VERSION: &str = "menuVersion";
 pub const EMPTY_VERSION: &str = "emptyVersion";
+pub const NEARBY_VERSION: &str = "nearbyVersion";
 
 pub const COLUMN_KEYS: &[&str] = &["name", "mode", "size", "date", "created", "kind"];
 // Left to right as shipped; the name leads every order, so no order names it.
@@ -309,6 +311,8 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("menu", Rule::Group(MENU)),
     ("updates", Rule::Group(UPDATES)),
     ("plugins", Rule::Plugins),
+    // Not a setting: 0.6.2's nearby hosts stamp, apart from stateVersion for the same reason.
+    (NEARBY_VERSION, Rule::Version),
     // Not a setting: 0.6.0's empty folder stamp, apart from stateVersion for the reason MENU_VERSION is.
     (EMPTY_VERSION, Rule::Version),
     // Not a setting: 0.4.1's menu stamp, apart from stateVersion because 0.4.0 refuses a stateVersion above 4.

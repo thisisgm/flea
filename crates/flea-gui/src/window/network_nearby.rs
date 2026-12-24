@@ -26,14 +26,14 @@ pub(crate) struct Nearby {
 /// Past the backend's three-second scan, with room for its helpers to be reaped.
 const QUIET: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The option ships off, and it rides the NETWORK group, so an unticked Network turns it off too.
+/// The option ships on from 0.6.2, so an absent key reads as on; it rides the NETWORK group, so an unticked Network turns it off too.
 pub(crate) fn enabled(state: &Json) -> bool {
     super::shown(state)
         && state
             .get("places")
             .and_then(|places| places.get("nearbyHosts"))
             .and_then(Json::as_bool)
-            == Some(true)
+            != Some(false)
 }
 
 impl Shell {

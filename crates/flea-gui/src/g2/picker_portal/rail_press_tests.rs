@@ -211,3 +211,41 @@ fn mount_refusal_releases_new_folder_in_the_original_directory(cx: &mut TestAppC
     f.cx.run_until_parked();
     assert!(f.read(|p| p.listing.location == "/d" && p.can_new_folder()));
 }
+
+#[gpui::test]
+fn an_idle_fstab_automount_is_drawn_on_the_rail_and_a_click_opens_its_folder(
+    cx: &mut TestAppContext,
+) {
+    let (mut f, service) = open(cx);
+    let fstab = f.root.0.join("fstab");
+    let line =
+        "//nas/media /fixture/nas cifs noauto,x-systemd.automount,x-gvfs-name=My%20NAS 0 0\n";
+    std::fs::write(&fstab, line).unwrap();
+    f.update(|picker, cx| {
+        picker.rail.network.as_mut().unwrap().fstab = fstab;
+        picker.read_network(cx);
+    });
+    f.cx.run_until_parked();
+    super::ey313_tests::draw(&mut f);
+    let row = f.read(|picker| {
+        let labels: Vec<_> = picker.rail.labels.iter().map(|row| row.as_ref()).collect();
+        assert_eq!(labels[2..], ["My NAS", "Alpha", "Beta"]);
+        picker.rail.entries[2].clone()
+    });
+    assert_eq!((&*row.path, row.mounted), ("/fixture/nas", Some(false)));
+    let drawn = f.cx.debug_bounds("picker-rail-row-2");
+    let at = drawn.expect("the row is painted").center();
+    f.cx.simulate_click(at, gpui::Modifiers::none());
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.read(|picker| picker.listing.location.clone()),
+        "/fixture/nas",
+        "listing the folder is what triggers the automount"
+    );
+    let jobs = service.jobs.borrow();
+    assert!(
+        jobs.iter()
+            .all(|(argv, _, _)| !argv.contains(&"/fixture/nas".to_owned())),
+        "no helper is asked to mount it"
+    );
+}
