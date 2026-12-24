@@ -257,7 +257,8 @@ class SearchbenchParity(unittest.TestCase):
             rows = Mock(blocked=False)
             fixture = root, tree, [('exact', 'alpha', 'alpha')], {'entries': 1}
             argv = ['runner.py', '--build', path, '--output', path, '--fixtures', '1', '--runs', '5']
-            with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), patch.multiple(
+            clean_env = {k: v for k, v in os.environ.items() if k != 'FINDBENCH_CONFIGS'}
+            with patch.dict(os.environ, clean_env, clear=True), patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), patch.multiple(
                 runner, Engine=Mock(side_effect=selected), Measurements=Mock(return_value=rows),
                 CONFIGURATIONS=[('flea', 'native')], run_controls=Mock(), prepare=Mock(), synthetic=Mock(return_value=fixture),
                 cpu_ticks=Mock(return_value=0), process_cpu_ns=Mock(return_value=0),
@@ -270,6 +271,55 @@ class SearchbenchParity(unittest.TestCase):
             rows.invalidate.assert_not_called()
             self.assert_audited_before_close(engine, order, 6)
             engine.close_search.assert_called_once_with(cancel=True, sample_memory=True)
+
+    def test_findbench_configs_selection_and_validation(self):
+        all_configs = list(runner.CONFIGURATIONS)
+        self.assertEqual(runner.selected_configurations(None), all_configs)
+        self.assertEqual(runner.selected_configurations('   '), all_configs)
+        self.assertEqual(
+            runner.selected_configurations('flea/native, fff/bare , flea/native'),
+            [('flea', 'native'), ('fff', 'bare')],
+        )
+        with self.assertRaisesRegex(SystemExit, 'unknown FINDBENCH_CONFIGS entry'):
+            runner.selected_configurations('flea/native,bogus/profile')
+        with self.assertRaisesRegex(SystemExit, 'selected no configurations'):
+            runner.selected_configurations(' , , ')
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            (root / '.findbench-root').touch()
+            tree = root / 'tree'
+            tree.mkdir()
+            (tree / 'alpha').touch()
+            seen = []
+
+            def fake_engine(name, profile, *args, **kwargs):
+                seen.append((name, profile))
+                return timed_engine(root)
+
+            controls = Mock()
+            argv = ['runner.py', '--build', path, '--output', path, '--fixtures', '1', '--runs', '5']
+            with patch.dict(os.environ, {'FINDBENCH_CONFIGS': 'bogus/nope'}), patch.object(sys, 'argv', argv), patch.object(
+                runner, 'run_controls', controls
+            ):
+                with self.assertRaisesRegex(SystemExit, 'unknown FINDBENCH_CONFIGS entry'):
+                    runner.main()
+            controls.assert_not_called()
+
+            fixture = root, tree, [('exact', 'alpha', 'alpha')], {'entries': 1}
+            rows = Mock(blocked=False)
+            with patch.dict(os.environ, {'FINDBENCH_CONFIGS': 'flea/native,fsearch-nd/linux-core,flea/native'}), patch.object(
+                sys, 'argv', argv
+            ), contextlib.redirect_stdout(io.StringIO()), patch.multiple(
+                runner, Engine=Mock(side_effect=fake_engine), Measurements=Mock(return_value=rows),
+                run_controls=Mock(), prepare=Mock(), synthetic=Mock(return_value=fixture),
+                cpu_ticks=Mock(return_value=0), process_cpu_ns=Mock(return_value=0),
+                process_memory=Mock(return_value=(1, 1)), peak_memory=Mock(return_value=1),
+                record_query=Mock(), update_probe=Mock(), event_probe=Mock(), build_cancel_probe=Mock(),
+            ), patch.object(runner.os, 'sched_setaffinity'), patch.object(runner.os, 'sched_getaffinity', return_value={0, 1}):
+                self.assertEqual(runner.main(), 0)
+            self.assertEqual(set(seen), {('flea', 'native'), ('fsearch-nd', 'linux-core')})
+            env_doc = json.loads((root / 'environment.json').read_text())
+            self.assertEqual(env_doc['configurations'], ['flea/native', 'fsearch-nd/linux-core'])
 
     def test_accuracy_floor_accepts_complete_receipt_and_rejects_regression(self):
         suite = {

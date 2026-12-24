@@ -167,7 +167,7 @@ apps use their installed icon views.
 | Dolphin | 26.08.3 | 613 ms | 5.47 s | 207.1 MiB | 7.71 s |
 | Folio | 0.8.7 | 720 ms | 2.68 s | 232.5 MiB | 2.16 s |
 | Nautilus | 51.2.0 | 629 ms | 6.26 s | 238.5 MiB | 7.06 s |
-| Nemo | 6.8.5 | 886 ms | 20.25 s | 465.8 MiB | 23.45 s |
+| Nemo | 6.8.5 | 886 ms | 20.25 s | 465.7 MiB | 23.45 s |
 | PCManFM | 1.4.0 | 448 ms | 33.91 s | 109.2 MiB | 23.37 s |
 | Strata | 1.5.1 | 275 ms | 1.06 s | 156.4 MiB | 1.12 s |
 | Thunar | 4.20.10 | 583 ms | 19.21 s | 373.2 MiB | 19.32 s |
