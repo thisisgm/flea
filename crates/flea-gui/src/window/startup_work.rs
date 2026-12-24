@@ -1,13 +1,15 @@
 //! Begin the first live listings and the docked rail probe ahead of window creation.
 use super::startup::{Launch, View};
 use crate::{
-    backend::Backend, g2::device_rail::source::seed, navigation::folder_state::Folders,
-    navigation::Listing, tabs::transfer,
+    backend::Backend, g2::device_rail::source::seed, grid::element::pictures::policy::Mode,
+    navigation::folder_state::Folders, navigation::Listing, tabs::transfer,
 };
 use std::io;
 
 pub const WINDOW_HEIGHT: f32 = 600.;
 const ESTIMATED_ROW_HEIGHT: f32 = 16.;
+// The first rows of a list cover a 3,000 px tall window of Compact rows; scrolling asks for the full window size.
+const FIRST_LIST_ROWS: usize = 128;
 
 #[derive(Default)]
 pub struct StartupWork {
@@ -19,10 +21,18 @@ impl StartupWork {
     pub fn start(launch: &Launch) -> Self {
         let tear_off =
             transfer::Launch::read(|key| std::env::var(key).ok(), &launch.paths[launch.focus]);
+        let videos = launch.settings.render().pictures.mode == Mode::Media;
         let panes = Self::listings(launch, &tear_off).map(|listing| {
-            listing.map(|listing| StartingPane {
-                backend: Some(Backend::start_listing(&listing)),
-                listing,
+            listing.map(|listing| {
+                let backend = Backend::start_listing(&listing);
+                if let Some(backend) = backend.as_ref().ok().filter(|_| videos) {
+                    // Behind the first rows, so the video worker starts while the window is still opening.
+                    let _ = backend.line(r#"{"c":"thumbwarm"}"#.into());
+                }
+                StartingPane {
+                    backend: Some(backend),
+                    listing,
+                }
             })
         });
         let devices =
@@ -33,8 +43,12 @@ impl StartupWork {
     // What each pane will list first; the pane a tear-off opens lists for itself, with what the hand-off carries.
     fn listings(launch: &Launch, tear_off: &transfer::Launch) -> [Option<Listing>; 2] {
         let folders = Folders::from_settings(&launch.settings.data, launch.settings.newest.clone());
-        let first =
-            crate::list::pane::window_size((WINDOW_HEIGHT / ESTIMATED_ROW_HEIGHT).ceil() as usize);
+        // A Grid draws many tiles a row, so only the row views take the shorter first window.
+        let first = if launch.settings.view == View::Grid {
+            crate::list::pane::window_size((WINDOW_HEIGHT / ESTIMATED_ROW_HEIGHT).ceil() as usize)
+        } else {
+            FIRST_LIST_ROWS
+        };
         std::array::from_fn(|side| {
             if side == 1 && launch.settings.view != View::Dual
                 || side == launch.focus && tear_off.changes_listing()
@@ -74,11 +88,12 @@ pub(crate) struct StartingPane {
 }
 
 impl StartingPane {
-    /// A larger first window is valid; the pane records the count actually sent.
+    /// Any first window that fills the pane is valid; the pane records the count actually sent.
     pub(crate) fn adopt(mut self, listing: &mut Listing) -> Option<io::Result<Backend>> {
         let requested = listing.first;
         listing.first = self.listing.first;
-        if listing.first >= requested && *listing == self.listing {
+        let visible = requested.saturating_sub(2 * crate::pane::requests::BUFFER);
+        if listing.first >= visible && *listing == self.listing {
             return self.backend.take();
         }
         listing.first = requested;

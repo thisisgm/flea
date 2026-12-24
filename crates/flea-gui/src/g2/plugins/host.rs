@@ -9,7 +9,7 @@ use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, Subscription,
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-struct Service(Entity<Host>);
+pub(super) struct Service(Entity<Host>);
 impl Global for Service {}
 
 #[derive(Clone)]

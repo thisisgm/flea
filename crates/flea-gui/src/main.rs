@@ -99,6 +99,19 @@ fn main() {
         .and_then(|pid| pid.parse::<i32>().ok());
     // SAFETY: The startup thread still owns the environment exclusively.
     unsafe { std::env::remove_var(flea::launch_child::WARM_PID) };
+    let prefetch_list = flea::userfile::env_dir(flea::prefetch::LIST_ENV);
+    let prefetch_shell = std::env::var(flea::prefetch::SHELL_ENV)
+        .ok()
+        .and_then(|pid| pid.parse::<u32>().ok());
+    if let (Some(list), Some(shell_pid)) = (prefetch_list.as_ref(), prefetch_shell)
+        && shell_pid == std::process::id()
+    {
+        // Remove SHELL_ENV before spawning the backend so recording runs after Frame 1 present
+        // (capturing Vulkan, Mesa, and font pages) rather than at early first_rows_sent().
+        // SAFETY: Still on the sole startup thread before any worker or GPUI thread starts.
+        unsafe { std::env::remove_var(flea::prefetch::SHELL_ENV) };
+        window::set_prefetch_target(list.clone(), shell_pid);
+    }
     if let Some(pid) = warm.filter(|pid| *pid > 0) {
         std::thread::spawn(move || flea::launch_child::reap(pid));
     }
@@ -118,6 +131,13 @@ fn main() {
     #[cfg(test)]
     if backend_log_tests::emit_if_requested() {
         return;
+    }
+    // Page readahead goes first, so the Vulkan and font threads find their pages already on the way in.
+    if warm.is_none() {
+        let list = prefetch_list.filter(|path| path.is_file());
+        let _ = std::thread::Builder::new()
+            .name("flea-page-warm".into())
+            .spawn(move || flea::prefetch::warm_window(list.as_deref()));
     }
     // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below
     // unless the operator explicitly asked for OpenGL.
@@ -156,31 +176,28 @@ fn main() {
             startup_failed(&locale, "window.settings_failed", &error.to_string());
         }
     };
+    let locale_ready = std::thread::Builder::new()
+        .name("flea-locale-startup".into())
+        .spawn(move || Service::first(catalogs));
     let opened = std::panic::catch_unwind(|| prepare_window(args, unlock_device));
-    let catalogs = Service::first(catalogs);
-    // Join even on error so the font probe has finished and reaped its child.
-    let presented = presenting.join();
-    let (service, locale) = match catalogs {
-        Ok(first) => first,
-        Err(error) => {
-            drop(opened);
-            drop(presented);
-            locale_failed(error);
-        }
-    };
     let (launch, work, server) = match opened {
         Ok(Ok(opened)) => opened,
         Ok(Err((key, error))) => {
-            drop(presented);
+            let _ = presenting.join();
+            let (_, locale) = match locale_ready {
+                Ok(worker) => worker
+                    .join()
+                    .unwrap_or_else(|_| std::process::exit(2))
+                    .unwrap_or_else(|e| locale_failed(e)),
+                Err(e) => locale_failed(e),
+            };
             startup_failed(&locale, key, &error);
         }
-        Err(_) => std::process::exit(2),
-    };
-    let (presentation_service, presentation) = match presented {
-        Ok(prepared) => prepared.start(),
         Err(_) => {
-            drop(work);
-            drop(server);
+            let _ = presenting.join();
+            if let Ok(worker) = locale_ready {
+                let _ = worker.join();
+            }
             std::process::exit(2);
         }
     };
@@ -188,8 +205,37 @@ fn main() {
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
+            // Joined inside run() so catalog loading and font resolution overlap gpui_platform::application() setup.
+            let (presentation_service, presentation) = match presenting.join() {
+                Ok(prepared) => prepared.start(),
+                Err(_) => {
+                    drop(work);
+                    drop(server);
+                    std::process::exit(2);
+                }
+            };
             cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
             presentation.install(cx);
+            // The UI font loads off the main thread from here, so it overlaps the locale join, window and GPU setup.
+            let prewarm_text = cx.text_system().clone();
+            let prewarm_font =
+                gpui::font(gpui::SharedString::from(presentation.fonts.family.clone()));
+            cx.background_executor()
+                .spawn(async move {
+                    prewarm_text.prewarm_fonts(&[prewarm_font]);
+                })
+                .detach();
+            let (service, locale) = match locale_ready.map(|worker| worker.join()) {
+                Ok(Ok(Ok(first))) => first,
+                failed => {
+                    drop(work);
+                    drop(server);
+                    match failed {
+                        Ok(Ok(Err(error))) | Err(error) => locale_failed(error),
+                        _ => std::process::exit(2),
+                    }
+                }
+            };
             presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
             let notice = DriverNotice::new(&locale.catalog);
             // Hyprland's rule and tagger are armed before the window maps, so the first frame lands in its glass.

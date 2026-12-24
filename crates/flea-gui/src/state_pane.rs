@@ -1,7 +1,7 @@
 #[cfg(not(test))]
 use super::Backend;
 use super::{Context, Failure, PaneHost, Shell, Window};
-use crate::window::startup_work::StartingPane;
+use crate::window::{first_frame::FirstFrame, startup_work::StartingPane};
 
 #[cfg(test)]
 use super::constructor_fixture;
@@ -115,9 +115,15 @@ impl Shell {
                 self.lifecycle.drained(side);
             }
         }
+        host.list
+            .borrow()
+            .pictures
+            .start_presented(self.first_frame == FirstFrame::Presented);
         self.panes[side] = Some(host);
         #[cfg(not(test))]
-        self.archive_ask_formats(side, cx);
+        if self.first_frame == FirstFrame::Presented {
+            self.archive_ask_formats(side, cx);
+        }
         self.arm_transition(side, window, cx);
         self.arm_listing_wait(side, window, cx);
     }

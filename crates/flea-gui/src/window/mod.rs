@@ -14,6 +14,7 @@ mod events;
 pub(crate) mod external_action;
 pub(crate) mod external_action_ipc;
 pub(crate) mod filter;
+pub(crate) mod first_frame;
 mod folder_follow;
 pub(crate) mod frame_feedback;
 mod frame_style;
@@ -113,6 +114,7 @@ mod u07_tests;
 mod uish2a_capture_tests;
 
 use crate::{ipc::server::Event, state::Shell};
+pub use first_frame::set_prefetch_target;
 use gpui::{
     px, size, App, AppContext, Entity, Render, Task, TitlebarOptions, Window, WindowBounds,
     WindowHandle, WindowOptions,
@@ -177,8 +179,6 @@ pub fn open_following(
     };
     opening(options, cx, move |window, cx| {
         glass::mount(window, appearance, cx);
-        // Wayland holds its callbacks through draw, so the first presented-frame hook must be taken before any frame.
-        window.observe_frame_presented(cx, |_, _| {}).detach();
         if std::env::var_os("FLEA_GUI_RENDER_DIAGNOSTICS").is_some()
             && let Some(specs) = window.gpu_specs()
         {
@@ -188,16 +188,12 @@ pub fn open_following(
             );
         }
         window.set_rem_size(crate::list::Typeface::omarchy_default().body);
-        // Every menu's key hints draw the active keyboard group from the first frame.
-        crate::g2::context_menus::keycaps::watch(cx);
         // The stored Animations row holds from the first frame; the settings worker's later reads keep it current.
         crate::motion::follow_settings(&launch.settings.data, cx);
         let shell = cx.new(|cx| Shell::new_with_work(launch, work, locale, events, window, cx));
+        first_frame::arm(&shell, window, cx);
         shell.update(cx, |shell, cx| {
             shell.follow_settings(window, cx);
-            shell.follow_media_volume(window, cx);
-            shell.follow_file_drags(window, cx);
-            shell.start_update_polling(window, cx);
             // Locale and presentation subscribe here, so no reload published before the first frame is missed.
             follow(shell, window, cx);
         });

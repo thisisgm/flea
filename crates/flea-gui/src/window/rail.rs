@@ -9,6 +9,7 @@ use crate::rail::host::{self, Host};
 use crate::rail::{geometry, Mode};
 use crate::state::Shell;
 use crate::window::dispatch::Order;
+use crate::window::first_frame::FirstFrame;
 use crate::window::navigate::Step;
 use flea::i18n::I18n;
 use flea::jsondoc::Json;
@@ -138,7 +139,9 @@ impl Shell {
                 flea::keys::Context::Listing
             };
         }
-        self.follow_plugins(window, cx);
+        if self.first_frame == FirstFrame::Presented {
+            self.follow_plugins(window, cx);
+        }
         self.plugin_place_routes(window, cx);
         self.plugin_rail_poll(cx);
         self.ensure_network(window, cx);

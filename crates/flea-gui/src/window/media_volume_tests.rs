@@ -35,6 +35,8 @@ fn ey399_the_saved_volume_seeds_the_players_and_a_kept_level_is_saved(cx: &mut T
         super::open(launch, locale, events, cx)
     })
     .expect("the production startup opens");
+    cx.executor()
+        .advance_clock(super::first_frame::SERVICES_FALLBACK);
     cx.run_until_parked();
     assert_eq!(
         cx.update(|cx| MediaSound::get(cx).volume()),

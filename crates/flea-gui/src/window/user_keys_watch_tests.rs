@@ -311,24 +311,23 @@ fn user_keys_existing_idle_host_bootstraps_after_file_load(cx: &mut gpui::TestAp
         shell.user_keys.path = Some(file);
         test_fixture::seed(shell, cx);
         shell.follow_user_keys(window, cx);
-        shell.start_plugins(window, cx);
     });
     cx.run_until_parked();
-    shell.update_in(cx, |shell, _, _| {
+    shell.update_in(cx, |shell, window, cx| {
         assert!(
             shell.plugins.host.is_none(),
             "key file loads before attachment"
         );
         assert_eq!(shell.user_keys.facts.keys.bindings.len(), 1);
         assert!(!shell.user_keys.facts.declares("example.checksums:sha256"));
-    });
-    cx.executor().advance_clock(Duration::from_millis(2));
-    cx.run_until_parked();
-    shell.update(cx, |shell, _| {
+        shell.start_plugins(window, cx);
         assert!(
             shell.plugins.host.is_some(),
-            "deferred attachment completed"
+            "a window beside a running host attaches at once, with no late rail rows"
         );
+    });
+    cx.run_until_parked();
+    shell.update(cx, |shell, _| {
         assert!(
             shell.user_keys.facts.declares("example.checksums:sha256"),
             "attaching an idle existing host must initialize the key facts"

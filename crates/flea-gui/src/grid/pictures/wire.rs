@@ -153,6 +153,25 @@ impl Shell {
         self.send_picture_lines(side, lines, cx);
     }
 
+    /// Frame 1 is on screen, so the first viewport's pictures are asked now, not after the guard that kept them off it.
+    pub(crate) fn ask_first_pictures(&mut self, cx: &mut Context<Self>) {
+        for side in 0..2 {
+            let pending = self
+                .grid_pictures(side)
+                .and_then(|pictures| pictures.presented());
+            if let Some(key) = pending {
+                self.ask_grid_pictures(side, key, cx);
+            }
+        }
+    }
+
+    /// The `listed` line named its folder's storage class, so the first ask needs no fsinfo round trip.
+    pub(crate) fn listed_class(&self, side: usize, path: &str, class: &str) {
+        if let Some(pictures) = self.grid_pictures(side) {
+            pictures.class(path, class);
+        }
+    }
+
     /// One backend event before the Shell routes it: a thumbed line is the Grid's and taken, an fsinfo class is noted and passed on.
     pub fn grid_pictures_event(
         &mut self,

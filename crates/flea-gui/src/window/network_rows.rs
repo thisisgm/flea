@@ -116,14 +116,18 @@ impl Shell {
             .as_ref()
             .map(|network| section(&network.rows, shown(&state)))
             .unwrap_or_default();
-        if let Some(host) = &self.plugins.host {
-            let host = host.read(cx);
-            if !host.plugins.is_empty() && !crate::g2::plugins::rail::dropbox_enabled(host) {
-                for section in &mut tail {
-                    section
-                        .rows
-                        .retain(|row| row.kind != flea::ui_logic_rail_places::rail::Kind::Dropbox);
-                }
+        let hide_dropbox = match &self.plugins.host {
+            Some(host) => {
+                let host = host.read(cx);
+                !host.plugins.is_empty() && !crate::g2::plugins::rail::dropbox_enabled(host)
+            }
+            None => !flea::ui_logic_plugin_settings::store::enabled(&state, "flea.dropbox", true),
+        };
+        if hide_dropbox {
+            for section in &mut tail {
+                section
+                    .rows
+                    .retain(|row| row.kind != flea::ui_logic_rail_places::rail::Kind::Dropbox);
             }
         }
         let devices = &join.devices.read(cx).sections;
