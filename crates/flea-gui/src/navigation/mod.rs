@@ -344,6 +344,8 @@ impl Navigator {
         }
         let now = pane.now();
         let visit = self.reloaded_visit(pane, path);
+        // This read pays the window's own finished write too.
+        options.watched &= !self.watch.own_write();
         if !pane.begin(path.into(), options, now) {
             return Ok(false);
         }

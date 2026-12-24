@@ -2,8 +2,9 @@
 use super::startup::{Launch, View};
 use crate::{
     backend::Backend, g2::device_rail::source::seed, navigation::folder_state::Folders,
-    navigation::Listing, tabs::transfer,
+    navigation::Listing, state::Shell, tabs::transfer,
 };
+use gpui::Context;
 use std::io;
 
 pub const WINDOW_HEIGHT: f32 = 600.;
@@ -15,6 +16,7 @@ const FIRST_LIST_ROWS: usize = 128;
 pub struct StartupWork {
     panes: [Option<StartingPane>; 2],
     devices: Option<seed::ReadyProbe>,
+    network: Option<super::network::seed::Probe>,
 }
 
 impl StartupWork {
@@ -27,9 +29,13 @@ impl StartupWork {
                 listing,
             })
         });
-        let devices =
-            (launch.settings.rail_placement() == crate::rail::Mode::Docked).then(seed::start_ready);
-        Self { panes, devices }
+        let docked = launch.settings.rail_placement() == crate::rail::Mode::Docked;
+        let network = docked && super::network::shown(&launch.settings.data);
+        Self {
+            panes,
+            devices: docked.then(seed::start_ready),
+            network: network.then(super::network::seed::Probe::start),
+        }
     }
 
     // What each pane will list first; the pane a tear-off opens lists for itself, with what the hand-off carries.
@@ -64,8 +70,18 @@ impl StartupWork {
     }
 
     pub(crate) fn mount_rail_seed(&mut self) {
+        self.devices = self.devices.take().and_then(seed::ReadyProbe::mount_ready);
+    }
+
+    /// Hands the mounted rail what is still unread, which it takes before its first draw or as soon as it lands.
+    pub(crate) fn follow_rail(&mut self, shell: &mut Shell, cx: &mut Context<Shell>) {
+        let Some(join) = &mut shell.rail else {
+            return;
+        };
+        join.network_seed = self.network.take();
         if let Some(probe) = self.devices.take() {
-            probe.mount_ready();
+            join.devices
+                .update(cx, |source, cx| source.follow_late(probe, cx));
         }
     }
 

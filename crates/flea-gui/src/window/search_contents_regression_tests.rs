@@ -302,3 +302,66 @@ fn user_keys_ctrl_slash_symbol_and_name_open_contents_search(cx: &mut TestAppCon
         });
     }
 }
+
+#[gpui::test]
+fn toggling_contents_back_to_names_reopens_session_and_erases_cleanly(cx: &mut TestAppContext) {
+    use crate::window::navigate::Step;
+    use flea::{json::field_str, protocol::Reply};
+    let (handle, mut read) = open(cx);
+    let send_empty = |cx: &mut TestAppContext, generation: usize, listing: usize| {
+        edit(cx, handle, |shell, window, cx| {
+            for reply in [
+                Reply::Listed {
+                    path: "/empty".into(),
+                    total: 0,
+                },
+                Reply::Rows {
+                    start: 0,
+                    rows: Vec::new(),
+                    listing,
+                },
+            ] {
+                let ev = BackendEvent::Session { generation, reply };
+                shell.receive(0, ev, window, cx);
+            }
+        });
+    };
+    edit(cx, handle, |shell, window, cx| {
+        assert_eq!(
+            shell.step(0, Step::Open("/empty".into()), window, cx),
+            Ok(true)
+        );
+    });
+    send_empty(cx, 0, 5);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(crate::pane::swap::HOLD_MS));
+    cx.run_until_parked();
+    frame(cx, handle);
+    while read().is_some() {}
+    control_key(cx, handle, "g");
+    key(cx, handle, "x", Some("x"));
+    snapshot_n(cx, handle, 1, 10, &[], true);
+    while read().is_some() {}
+    control_key(cx, handle, "g");
+    let toggled: Vec<String> = std::iter::from_fn(&mut read).collect();
+    assert_eq!(toggled.len(), 2, "{toggled:?}");
+    assert_eq!(field_str(&toggled[0], "c").as_deref(), Some("searchopen"));
+    assert_eq!(field_str(&toggled[1], "c").as_deref(), Some("searchquery"));
+    assert_eq!(field_str(&toggled[1], "query").as_deref(), Some("x"));
+    key(cx, handle, "backspace", None);
+    let erased: Vec<String> = std::iter::from_fn(&mut read).collect();
+    assert_eq!(erased.len(), 1, "{erased:?}");
+    assert_eq!(field_str(&erased[0], "query").as_deref(), Some(""));
+    let cleared = edit(cx, handle, |shell, _, _| {
+        shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize
+    });
+    send_empty(cx, cleared, 1001);
+    frame(cx, handle);
+    let empty_hero = edit(cx, handle, |shell, _, cx| {
+        shell.surfaces[0].layers(cx).0 || shell.slots.states[0].is_some()
+    });
+    assert!(
+        empty_hero,
+        "erasing after Ctrl+G->x->Ctrl+G shows EmptyHero"
+    );
+}

@@ -147,6 +147,7 @@ impl Pane {
             self.scroll_y = held.start as f32 * self.row_height;
         }
         self.held = Rc::new(held);
+        self.swap.own_landings += 1;
         self.scroll_by(0.);
         self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);
         self.swap.counters.commits += 1;
@@ -196,6 +197,7 @@ impl Pane {
         self.folder_identity = pending.folder.identity;
         self.open_folders = pending.folder.open;
         self.swap.listing_first = pending.first;
+        self.swap.own_landings += usize::from(!pending.options.watched);
         // Wire numbering still changes so stale row actions cannot address newly inserted files.
         self.greatest_listing = held.listing;
         self.state = State {

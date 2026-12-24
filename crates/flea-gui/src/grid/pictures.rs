@@ -171,6 +171,8 @@ struct Map {
     slots: HashMap<usize, Slot>,
     order: VecDeque<usize>,
     carried: VecDeque<Slot>,
+    // The visible pictures of the folders last left, oldest first, inside the same cap and pixel budget.
+    left: VecDeque<carried::Left>,
     key: Option<Key>,
     drawn: Option<surface::Want>,
     settle: Option<Task<()>>,
@@ -280,12 +282,14 @@ impl Map {
         self.slots
             .values()
             .chain(self.carried.iter())
+            .chain(self.left.iter().flat_map(carried::Left::slots))
             .map(Slot::pixels)
             .sum()
     }
 
     // A smaller slot or tile immediately retires offscreen and carried textures above its ceiling.
     pub(super) fn retire_oversized(&mut self, edge: u32) {
+        self.retire_oversized_left(edge);
         let kept = std::mem::take(&mut self.carried);
         for slot in kept {
             if let Slot::Ready { ref picture, .. } = slot
@@ -330,6 +334,7 @@ impl Map {
 
     // Forgets every record and every faded copy, and returns the rows the backend still holds jobs for.
     fn release(&mut self) -> Vec<usize> {
+        self.forget_left();
         let pending = self.clear();
         self.sweep_faded();
         pending

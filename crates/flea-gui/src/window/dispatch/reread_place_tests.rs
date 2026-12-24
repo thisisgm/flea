@@ -142,6 +142,9 @@ fn a_transfer_ending_during_a_reread_is_read_after_it(cx: &mut TestAppContext) {
 #[path = "sizeblink_reread_tests.rs"]
 mod sizeblink;
 
+#[path = "sizeblink_rest_watch_tests.rs"]
+mod sizeblink_rest_watch;
+
 #[gpui::test]
 fn both_shown_folders_keep_their_place_after_a_move_between_them(cx: &mut TestAppContext) {
     let (shell, cx, source) = deep(cx, "list");

@@ -15,6 +15,8 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[path = "source_jobs.rs"]
 mod jobs;
+#[path = "source_late.rs"]
+mod late;
 #[path = "source_release.rs"]
 mod release;
 #[path = "source_seed.rs"]
@@ -79,6 +81,7 @@ pub struct Source {
     runner: Rc<dyn Runner>,
     slots: [Slot; jobs::SLOTS],
     readers: Vec<Task<()>>,
+    late: Option<seed::ReadyProbe>,
     timer: Option<Task<()>>,
     watch_mode: watch::WatchMode,
     watch: Option<watch::ActiveWatch>,
@@ -117,6 +120,7 @@ impl Source {
             runner,
             slots: Default::default(),
             readers: Vec::new(),
+            late: None,
             timer: None,
             watch_mode: watch::WatchMode::default_mode(),
             watch: None,

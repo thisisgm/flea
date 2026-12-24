@@ -53,10 +53,17 @@ impl Render for QuickLook {
             );
         }
         let ready = self.content_ready(cx);
-        if ready && !self.revealed && self.has_doc() {
+        if ready && !self.revealed && self.has_doc() && !self.holds_waiting(cx) {
             self.doc_changed(cx);
         }
-        let waiting = self.waiting_due && self.waiting(cx);
+        let waiting = self.waiting_drawn(cx);
+        if waiting {
+            self.waiting_painted(cx);
+            // An answer already in owes the frame that ends the card's minimum, whichever path brought it.
+            if !self.waiting(cx) {
+                self.holds_waiting(cx);
+            }
+        }
         let holding = self.held.is_some() && !self.revealed && !waiting;
         let show_subject = self.kept_shown || self.revealed && ready;
         let motion = self.motion.sample(

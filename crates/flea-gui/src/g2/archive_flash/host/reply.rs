@@ -146,6 +146,10 @@ impl Shell {
                 return Vec::new();
             }
             if self.operations.archive.card_open() {
+                self.operations
+                    .archive
+                    .extracts
+                    .retain(|(s, p, d)| !(*s == side && *p == done.path && *d == done.dest));
                 return vec![Effect::Say {
                     text: super::super::busy_sentence(&catalog),
                     error: true,
@@ -171,8 +175,22 @@ impl Shell {
             !(*s == side && (done.path.is_empty() || (*p == done.path && *d == done.dest)))
         });
         if done.ok {
-            // PaneWire.qml onArchiveDone re-reads in place and lands at the refreshed list's first row.
-            let _ = self.step(side, crate::window::navigate::Step::Fresh, window, cx);
+            let step = if !done.landed.is_empty() && !logic::leaf_of(&done.landed).is_empty() {
+                let target_parent = parent(&done.landed);
+                let in_same_folder = self.panes[side].as_ref().is_some_and(|host| {
+                    !host.search.owner.active()
+                        && host.pane.path() == target_parent
+                        && host.pane.place() == target_parent
+                });
+                in_same_folder
+                    .then(|| crate::window::navigate::Step::Refresh(Some(done.landed.clone())))
+            } else {
+                // Compress or legacy extract reply without a landed path keeps existing refresh behavior.
+                Some(crate::window::navigate::Step::Fresh)
+            };
+            if let Some(step) = step {
+                let _ = self.step(side, step, window, cx);
+            }
         }
         // Only an extract's success names its archive, so an empty path is a compress's receipt.
         let text = if done.ok {
@@ -196,6 +214,24 @@ impl Shell {
             text,
             error: !done.ok && done.err != "cancelled",
         }]
+    }
+
+    /// Clears pending archive extracts on backend stop or archive-level refusal.
+    pub(crate) fn archive_operation_failed(
+        &mut self,
+        side: usize,
+        place: &str,
+        input: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if place == "backend" {
+            self.archive_failed(side, cx);
+        } else if place == "archive" {
+            self.operations
+                .archive
+                .extracts
+                .retain(|(s, p, _)| !(*s == side && (input.is_empty() || p == input)));
+        }
     }
 
     /// A backend that stopped ends the cards it owned with their sentence and forgets what it reported.

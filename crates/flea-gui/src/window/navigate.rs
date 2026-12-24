@@ -101,9 +101,9 @@ impl Shell {
             Step::Reread => Ok(nav.reread(pane, selected, false, false)),
             Step::Reload => nav.reload(pane, selected),
             Step::Retry => nav.retry(pane, selected),
-            Step::SortColumn(key) => nav.sort_column(pane, &key, selected, failure),
-            Step::SortNext => nav.sort_next(pane, selected, failure),
-            Step::SortReverse => nav.sort_reverse(pane, selected, failure),
+            Step::SortColumn(key) => nav.sort_column(pane, &key, failure),
+            Step::SortNext => nav.sort_next(pane, failure),
+            Step::SortReverse => nav.sort_reverse(pane, failure),
             Step::ForgetSort => nav.forget_sort(pane, failure),
         };
         if let Err(refusal) = &result {
@@ -140,9 +140,7 @@ impl Shell {
             search: gate.search || host.search.owner.active(),
             ..gate
         };
-        let _ = host
-            .nav
-            .apply_pending_sort(&mut host.pane, &mut host.selected, failure);
+        let _ = host.nav.apply_pending_sort(&mut host.pane, failure);
         let now = host.pane.now();
         host.nav.settle(&host.pane, now);
         self.run_navigation(side, window, cx);
@@ -189,9 +187,7 @@ impl Shell {
         }
         // An order the folder took in another pane while this listing was out applies once it lands.
         let failure = self.locale.catalog.tr("navigation.save_failed");
-        let _ = host
-            .nav
-            .apply_pending_sort(&mut host.pane, &mut host.selected, failure);
+        let _ = host.nav.apply_pending_sort(&mut host.pane, failure);
         if let Some(changed) = host.nav.reloaded.take() {
             let notice = crate::strips::status_host::reloaded(&self.locale.catalog, changed);
             self.status_messages(cx, |messages, now| {

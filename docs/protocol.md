@@ -1043,6 +1043,24 @@ only when the list settles, using the same 70 ms first-settle and 120 ms subsequ
 as `thumb`, so a fling issues nothing at all. One request names only the directory rows currently
 visible and not already known.
 
+A size the backend could not keep is owed again after every re-list, and a folder another program
+keeps writing to is re-listed up to every 400 ms. So the GUI rests a costly row between the re-lists
+its watch asks for, by two rules:
+
+- **An answered walk** rests its row for 50 times the `ms` of its `dirsized`, 60 s at most, and the
+  row draws the previous figure meanwhile. An `ms` of 0 is an answer the backend still held, so it
+  rests nothing. A row with no figure to draw does not wait under this rule; it is asked for at once.
+- **A walk cut twice** by watched re-lists, with no answer in between, rests its row for 50 times the
+  time since the last `dirsize`, 60 s at most, and so does every further cut. The first cut is asked
+  for again at once. This rest holds even a row with no figure to draw, which stays blank until its
+  walk answers.
+
+The row is asked for by itself once its rest ends, after any scroll still settling. A row whose own
+mtime or identity changed is asked for at once. So is every row once a listing lands that the watch
+did not ask for alone: a reload, sort, navigation or the window's own write, one of those answered by
+a watched re-list already out, or any listing after a failed one. The GUI keeps at most 240 rests a
+pane and drops the oldest first.
+
 ### dirsizecancel
 
 `{"c":"dirsizecancel"}`
@@ -3460,14 +3478,24 @@ codes and technical listing keys and never from the tool's words; the card words
 template, the client asks again on both rather than messaging, and Cancel runs nothing. A line carrying
 either code also names the retry: `{"t":"archivedone","id":<uint>,"ok":false,"verified":true,"err":"encrypted"|"wrong-password","path":"<archive>","dest":"<destination>"}`,
 so the card opens over the archive that asked and no client-side stash can name another extract's.
-A successful extract names the same two fields, `{"t":"archivedone","id":<uint>,"ok":true,"verified":<bool>,"err":"","path":"<archive>","dest":"<destination>"}`,
-so a client tells it from a compress, whose success line names neither.
+A successful extract names the same two fields plus the actual landed path,
+`{"t":"archivedone","id":<uint>,"ok":true,"verified":<bool>,"err":"","path":"<archive>","dest":"<destination>","landed":"<landed>"}`,
+so a client tells it from a compress (whose success line names none of those three) and can select
+what actually landed after smart unwrap or copy-name stepping.
 
-A `dest` already taken is never written over or merged into. The result lands beside it under the next
+When an extracted archive contains exactly one top-level entry and that entry is a real (non-symlink),
+non-hidden, owner-writable directory whose name differs from the archive filename, the backend unwraps
+that inner directory directly into `dest`'s parent instead of leaving a redundant wrapper folder. Any
+other shape stays wrapped in `dest`: symlinks, read-only directories lacking owner write (such as
+`0555`), hidden directories (`.`-prefixed), single loose files, multi-entry archives, empty archives,
+or an inner directory named identically to the archive file.
+
+A `dest` (or unwrapped directory name) already taken is never written over or merged into. The result lands beside it under the next
 free name in Duplicate's words: `pack.zip` becomes `pack copy.zip`, then `pack copy 2.zip`, keeping the
 whole `format` as the extension (`pack copy.tar.gz`), and an extract folder `plain` becomes `plain copy`.
 The name is picked when the finished result is renamed into place, so one taken while the tool ran is
-passed over too; `dest` in the success line stays the name the request asked for. A taken `dest` whose
+passed over too; `dest` in the success line stays the name the request asked for, while `landed` names
+the path that actually landed. A taken `dest` whose
 name is not UTF-8 has no copy name, as with Duplicate, and answers `err` of
 `"that name is taken and no copy name can be made from it"`. When bsdtar runs the extract, a member that
 would land outside the folder (a `../` entry, or one written through a link the archive made) refuses the

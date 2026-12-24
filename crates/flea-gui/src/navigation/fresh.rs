@@ -3,6 +3,18 @@ use super::{Command, Navigator, Refusal};
 use crate::pane::{swap::Options, Pane};
 
 impl Navigator {
+    /// A re-read this window asks for itself; one already out answers it too.
+    pub fn reread(
+        &mut self,
+        pane: &mut Pane,
+        selected: &[usize],
+        want_changed: bool,
+        select: bool,
+    ) -> bool {
+        pane.swap.own();
+        self.read_again(pane, selected, (want_changed, select), false)
+    }
+
     pub fn fresh(&mut self, pane: &mut Pane) -> Result<bool, Refusal> {
         self.drop_select();
         self.discard_anchor();

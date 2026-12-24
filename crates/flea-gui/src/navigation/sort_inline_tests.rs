@@ -56,10 +56,7 @@ fn b16_a_restored_tab_order_remembers_nothing_while_a_user_sort_does() {
             key: "name",
             desc: true,
         };
-        assert_eq!(
-            nav.resort(&mut pane, desc, &mut Vec::new(), String::new()),
-            Ok(true)
-        );
+        assert_eq!(nav.resort(&mut pane, desc, String::new()), Ok(true));
         land(&mut nav, &mut pane, 2);
         let writes = nav.writer.borrow().sent;
         assert_eq!(writes, usize::from(remember), "remember={remember}");
@@ -67,20 +64,14 @@ fn b16_a_restored_tab_order_remembers_nothing_while_a_user_sort_does() {
         assert_eq!(folders.borrow().get("/A"), remember.then_some(desc));
 
         let asc = Order::default();
-        assert_eq!(nav.restore_order(&mut pane, asc, &mut Vec::new()), Ok(true));
+        assert_eq!(nav.restore_order(&mut pane, asc), Ok(true));
         land(&mut nav, &mut pane, 3);
         assert_eq!(nav.drawn_order(), asc);
         nav.gate.editing = true;
-        assert_eq!(
-            nav.restore_order(&mut pane, desc, &mut Vec::new()),
-            Ok(false)
-        );
+        assert_eq!(nav.restore_order(&mut pane, desc), Ok(false));
         assert_eq!(nav.pending_sort, Some(Request::Restore(desc)));
         nav.gate.editing = false;
-        assert_eq!(
-            nav.apply_pending_sort(&mut pane, &mut Vec::new(), String::new()),
-            Ok(true)
-        );
+        assert_eq!(nav.apply_pending_sort(&mut pane, String::new()), Ok(true));
         land(&mut nav, &mut pane, 4);
         assert_eq!(nav.drawn_order(), desc);
         assert_eq!(nav.writer.borrow().sent, writes, "remember={remember}");

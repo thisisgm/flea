@@ -26,8 +26,8 @@ impl Shell {
         if !host.search.owner.active() {
             below = self.swap_tagged(side);
             let host = self.panes[side].as_mut().expect("checked pane");
-            host.search.origin = Some(self.view);
-            host.search.scroll = host.pane.scroll_y;
+            host.search
+                .left_from(self.view, &host.path, host.pane.scroll_y);
         }
         self.focus_pane(side, cx);
         self.rail_focus(false, cx);

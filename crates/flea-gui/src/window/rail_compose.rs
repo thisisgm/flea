@@ -99,6 +99,7 @@ pub(crate) fn mount_with_source(
         ranks,
         _trash: trash_subscription,
         network: None,
+        network_seed: None,
         network_runner: crate::window::network::default_runner(),
         unlock: None,
         device_runner,

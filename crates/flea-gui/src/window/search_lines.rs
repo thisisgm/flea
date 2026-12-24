@@ -89,10 +89,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(host) = &self.panes[side] else {
+        let Some(host) = &mut self.panes[side] else {
             return;
         };
         if !host.search.owner.active() {
+            host.return_search_scroll();
             return;
         }
         let failed = failed

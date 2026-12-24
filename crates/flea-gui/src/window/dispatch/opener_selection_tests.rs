@@ -195,7 +195,7 @@ fn gh350_enter_with_one_marked_cursor_folder_keeps_single_folder_navigation(
     quit(&shell, cx);
 }
 
-fn resolve_archive(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) {
+pub(super) fn resolve_archive(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext) {
     let id = shell.read_with(cx, |shell, _| shell.menu.sequence);
     receive(
         shell,

@@ -187,6 +187,7 @@ impl Navigator {
             if pane.place() != path {
                 return Err(Refusal::Busy);
             }
+            pane.swap.own();
             // The older list did not ask for this target; let its pair finish before issuing the selected list.
             self.refresh_owed = Some((path, select));
             return Ok(false);
@@ -216,6 +217,7 @@ impl Navigator {
     // Reload.js begin: a listing out refuses the reload, and an idle pane re-reads in place.
     pub fn reload(&mut self, pane: &mut Pane, selected: &[usize]) -> Result<bool, Refusal> {
         if pane.busy() {
+            pane.swap.own();
             return Err(Refusal::Busy);
         }
         let asked = self.reread(pane, selected, true, false);
@@ -253,12 +255,12 @@ impl Navigator {
     }
 
     // The owed re-read: the anchor rides the list so its first rows hold the cursor's file.
-    pub fn reread(
+    pub(super) fn read_again(
         &mut self,
         pane: &mut Pane,
         selected: &[usize],
-        want_changed: bool,
-        select: bool,
+        (want_changed, select): (bool, bool),
+        watched: bool,
     ) -> bool {
         if pane.busy() {
             return false;
@@ -271,7 +273,7 @@ impl Navigator {
         if let Some(slot) = deleted.as_ref().map(|anchor| anchor.index) {
             pane.cursor = slot.min(pane.held.total.saturating_sub(1));
         }
-        let anchor = deleted.unwrap_or_else(|| {
+        let mut anchor = deleted.unwrap_or_else(|| {
             let mut anchor = Anchor::capture(pane, selected, select, want_changed);
             anchor.grid_offset = self.viewport.as_ref().map(|view| view.offset(pane.cursor));
             if !select {
@@ -279,6 +281,7 @@ impl Navigator {
             }
             anchor
         });
+        anchor.watched = watched;
         self.discard_anchor();
         self.request_reread(pane, anchor)
     }
@@ -294,6 +297,7 @@ impl Navigator {
             kept_query: pane.state.query.clone(),
             in_place: !want,
             independent_viewport: self.viewport.is_some(),
+            watched: anchor.watched,
             restore_name: (!want && !anchor.name.is_empty()).then(|| anchor.name.clone()),
             ..Options::default()
         };
@@ -331,11 +335,12 @@ impl Navigator {
 
     pub fn fire_watch(&mut self, pane: &mut Pane, selected: &[usize], now: u64) -> bool {
         let busy = self.busy(pane);
+        let own = self.watch.own_write() || self.deletion_anchor.is_some();
         if !self.watch.fire(now, busy, self.gate.navigation_until) {
             self.watch.settle(now, busy);
             return false;
         }
-        self.reread(pane, selected, false, false)
+        self.read_again(pane, selected, (false, false), !own)
     }
 
     pub fn settle(&mut self, pane: &Pane, now: u64) {

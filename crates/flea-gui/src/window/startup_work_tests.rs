@@ -224,6 +224,7 @@ fn a_stalled_rail_seed_probe_never_blocks_window_construction(cx: &mut gpui::Tes
     let mut ready_work = StartupWork {
         panes: [None, None],
         devices: Some(ready_probe),
+        network: None,
     };
     ready_work.mount_rail_seed();
     assert_eq!(
@@ -237,6 +238,7 @@ fn a_stalled_rail_seed_probe_never_blocks_window_construction(cx: &mut gpui::Tes
     let work = StartupWork {
         panes: [None, None],
         devices: Some(stalled),
+        network: None,
     };
     let launch = Launch::resolve(
         Settings::from_json(flea::jsondoc::Json::Null),
@@ -259,6 +261,8 @@ fn a_stalled_rail_seed_probe_never_blocks_window_construction(cx: &mut gpui::Tes
         matches!(drained.try_recv(), Err(async_channel::TryRecvError::Empty)),
         "window construction waited for a stalled rail seed probe"
     );
+    // The rail's own listing answers first, which is what lets a probe that outlived the mount go.
+    cx.run_until_parked();
     let until = Instant::now() + LONG;
     while !kill_probe.killed() {
         assert!(Instant::now() < until, "stalled probe was never killed");

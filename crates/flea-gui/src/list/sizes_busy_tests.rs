@@ -41,6 +41,7 @@ fn carried(shell: &mut Shell, window: &Window, cx: &mut Context<Shell>) {
                 listing: Some(3),
                 row,
                 size: ANSWER,
+                took: Default::default(),
             },
             cx,
         );
@@ -68,6 +69,7 @@ fn fxsizeblink_two_busy_rereads_change_once_when_the_fresh_walk_answers(cx: &mut
                     listing: Some(4),
                     row: 0,
                     size: ANSWER,
+                    took: Default::default(),
                 },
                 cx,
             );
@@ -115,6 +117,7 @@ fn fxsizeblink_two_busy_rereads_change_once_when_the_fresh_walk_answers(cx: &mut
                         listing: Some(6),
                         row: 1,
                         size: changed,
+                        took: Default::default(),
                     },
                     cx,
                 );

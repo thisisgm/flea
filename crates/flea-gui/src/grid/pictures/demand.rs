@@ -189,8 +189,7 @@ impl Pictures {
     pub(crate) fn release<T: 'static>(&self, window: &mut Window, cx: &mut Context<T>) {
         {
             let mut map = self.map.borrow_mut();
-            map.clear();
-            map.sweep_faded();
+            map.release();
         }
         self.flush_retired(window, cx);
     }

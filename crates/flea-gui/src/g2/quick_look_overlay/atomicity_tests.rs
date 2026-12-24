@@ -222,6 +222,10 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
                 assert_eq!(size.height.0, 1);
                 assert!(size.width.0 > 1);
             }
+            // The waiting card just drew, so the picture takes its place once the card's minimum is over.
+            cx.executor()
+                .advance_clock(Duration::from_millis(crate::pane::swap::MIN_SHOW_MS));
+            cx.run_until_parked();
             draw_without_identity_reads(cx);
             assert!(cx.debug_bounds("pv1-card-held").is_none());
             assert!(cx.debug_bounds("pv1-card").is_some());
@@ -388,3 +392,5 @@ fn warm_reopen_refits_the_raster_after_a_window_resize(cx: &mut TestAppContext) 
 
 #[path = "atomicity_key_tests.rs"]
 mod key_tests;
+#[path = "waiting_step_tests.rs"]
+mod waiting_step;

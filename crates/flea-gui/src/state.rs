@@ -217,6 +217,7 @@ impl Shell {
         shell.follow_tab_drags(window, cx);
         work.mount_rail_seed();
         shell.mount_rail(cx);
+        work.follow_rail(&mut shell, cx);
         shell.start_ipc_reader(window, cx);
         if shell.panes[0].as_ref().is_some_and(|host| host.stopped) {
             shell.ensure_ipc_reader(window, cx);

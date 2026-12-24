@@ -53,6 +53,8 @@ pub struct Anchor {
     pub(crate) grid_offset: Option<f32>,
     pub select: bool,
     pub want_changed: bool,
+    /// Another program's change owes this re-read.
+    pub(super) watched: bool,
     pub marks: Vec<Mark>,
     pub(super) landed_marks: Vec<usize>,
     pub had_marks: bool,
@@ -125,6 +127,7 @@ impl Anchor {
             grid_offset: None,
             select,
             want_changed,
+            watched: false,
             had_marks: !selected.is_empty(),
             lone: selected.len() == 1,
             marks,
@@ -186,34 +189,6 @@ impl Anchor {
         }
         live.size_sort = self.size_sort;
         *self = live;
-    }
-
-    // The batched paths answer fills the names outside the held window before the re-list.
-    pub fn fill_paths(&mut self, paths: &[String]) {
-        let need = self.need_paths.take().unwrap_or_default();
-        let prefix = self.path.trim_end_matches('/');
-        let names: HashMap<_, _> = need
-            .into_iter()
-            .zip(paths)
-            .filter_map(|(index, path)| {
-                // The backend joins outline rows to this same listing base.
-                let name = path
-                    .strip_prefix(prefix)
-                    .and_then(|rest| rest.strip_prefix('/'))
-                    .unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path));
-                (!name.is_empty()).then_some((index, name))
-            })
-            .collect();
-        if self.size_sort.is_some()
-            && let Some(&name) = names.get(&self.index)
-        {
-            self.name = name.to_owned();
-        }
-        for mark in &mut self.marks {
-            if mark.name.is_none() {
-                mark.name = names.get(&mark.index).map(|name| (*name).to_owned());
-            }
-        }
     }
 
     pub fn target(&self) -> Option<String> {

@@ -361,3 +361,6 @@ mod drive;
 
 #[path = "fixlogic2_phone_tests.rs"]
 mod fixlogic2_phone;
+
+#[path = "rail_devices_late_tests.rs"]
+mod late;

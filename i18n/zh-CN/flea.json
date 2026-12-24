@@ -107,6 +107,7 @@
     "other": "合并 %1 张图片"
   },
   "app.name": "Flea",
+  "archive.already_extracting": "正在解压该压缩包。",
   "archive.backend_stopped": "Flea 后端已停止，无法打开 %1；请重新打开 Flea 后再试。",
   "archive.backend_stopped_plain": "Flea 后端已停止，无法打开此压缩包；请重新打开 Flea 后再试。",
   "archive.busy": "另一个压缩包正在等待输入密码。请先输入该密码，然后再试。",
@@ -738,6 +739,7 @@
   "settings.row.empty_rotate": "轮换空文件夹提示语",
   "settings.row.open_while_dragging": "拖动时打开文件夹",
   "settings.row.outline": "在列表中展开文件夹",
+  "settings.row.extract_on_open": "打开压缩包时解压",
   "settings.row.sort_by": "排序方式",
   "settings.row.folders_first": "文件夹优先",
   "settings.row.group_by_kind": "按种类分组",

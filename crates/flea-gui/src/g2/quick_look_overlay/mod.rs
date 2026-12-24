@@ -132,6 +132,8 @@ pub struct QuickLook {
     /// LATENCY-ATOMIC's hold ran out with the subject's answer still out, so the waiting mark draws.
     waiting_due: bool,
     waiting_hold: Option<gpui::Task<()>>,
+    /// The frame that first drew the waiting card; a step to another waiting subject keeps it.
+    waiting_since: Option<std::time::Instant>,
     retired: Vec<Arc<RenderImage>>,
     /// Every tile freed from the atlas, so a test can tell a freed interim from a kept one.
     #[cfg(test)]
@@ -192,6 +194,7 @@ impl QuickLook {
             window: None,
             waiting_due: false,
             waiting_hold: None,
+            waiting_since: None,
             retired: Vec::new(),
             #[cfg(test)]
             retired_ids: Vec::new(),
@@ -298,6 +301,7 @@ impl QuickLook {
             .zip(subject.body.doc())
             .is_some_and(|(old, new)| old.id() == new.id());
         self.kept_shown = moving && same_view;
+        let card_drawn = !revealed && self.waiting_drawn(cx);
         if moving && !revealed && self.held.is_none() && !same_view {
             self.hold_card(cx);
         }
@@ -322,7 +326,7 @@ impl QuickLook {
         self.strip_hide_task = None;
         self.strip_shown = false;
         self.reveal_strip(cx);
-        self.arm_waiting(cx);
+        self.arm_waiting(card_drawn, cx);
         self.retire_svg(cx);
         self.zoom = 1.;
         self.pinch = None;
@@ -339,7 +343,7 @@ impl QuickLook {
 
     /// The swap's first whole frame: the card draws.
     pub fn reveal(&mut self, cx: &mut Context<Self>) {
-        if !self.waiting(cx) {
+        if !self.waiting(cx) && !self.holds_waiting(cx) {
             self.end_waiting();
             self.observe_reveal(false, cx);
             self.mark_revealed(cx);

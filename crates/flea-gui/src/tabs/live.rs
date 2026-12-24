@@ -232,10 +232,7 @@ impl Live for Pane<'_> {
         self.host.selected.sort_unstable();
     }
     fn restore_order(&mut self, order: Order) {
-        let _ = self
-            .host
-            .nav
-            .restore_order(&mut self.host.pane, order, &mut self.host.selected);
+        let _ = self.host.nav.restore_order(&mut self.host.pane, order);
     }
     fn sort(&mut self, order: Order) {
         self.host.nav.order = order;
