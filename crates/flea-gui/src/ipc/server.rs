@@ -11,7 +11,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
-    mpsc, Arc,
+    mpsc, Arc, OnceLock,
 };
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -93,7 +93,8 @@ impl Server {
 
     fn serve(endpoint: Endpoint, connections: (Clients, Receiver<()>)) -> io::Result<Self> {
         let listener = endpoint.listener.try_clone()?;
-        let i18n = Arc::new(I18n::default());
+        // Defer catalog loading until the first IPC client connects so startup does not parse catalogs twice.
+        let i18n: Arc<OnceLock<Arc<I18n>>> = Arc::new(OnceLock::new());
         let stopping = Arc::new(AtomicBool::new(false));
         let stopped = stopping.clone();
         let (requests, events) = async_channel::bounded(CLIENT_LIMIT);
@@ -124,8 +125,8 @@ impl Server {
                         thread::Builder::new()
                             .name("flea-ipc-client".into())
                             .spawn(move || {
-                                let _ =
-                                    serve(stream, &requests, &i18n, &clients, pending, &stopped);
+                                let i18n = i18n.get_or_init(|| Arc::new(I18n::default()));
+                                let _ = serve(stream, &requests, i18n, &clients, pending, &stopped);
                             });
                 }
             })?;

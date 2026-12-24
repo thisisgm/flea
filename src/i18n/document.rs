@@ -1,5 +1,5 @@
 use crate::jsondoc::{self, Json};
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
 
 pub(super) const MAX_BYTES: usize = 1024 * 1024;
 pub(super) const MAX_ENTRIES: usize = 16_384;

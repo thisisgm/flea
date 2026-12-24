@@ -10,14 +10,15 @@ pub(super) const KINDS: [&str; 4] = ["shell", "menu", "cli", "keybindings"];
 // A replaced catalog must not make a UI reload block on a FIFO or read an unbounded file.
 pub(super) fn read(path: &Path) -> Option<String> {
     let file = crate::backend::regfile::open_regular(path)?;
-    if file.metadata().ok()?.len() > MAX_BYTES as u64 {
+    let len = file.metadata().ok()?.len();
+    if len > MAX_BYTES as u64 {
         eprintln!(
             "flea: refusing i18n file {}: exceeds {MAX_BYTES} bytes",
             path.display()
         );
         return None;
     }
-    let mut text = String::new();
+    let mut text = String::with_capacity(len as usize);
     file.take(MAX_BYTES as u64 + 1)
         .read_to_string(&mut text)
         .ok()?;
