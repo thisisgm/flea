@@ -6,6 +6,7 @@ use super::{
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod history;
 mod ime;
 mod word;
 pub use ime::right_to_left;
@@ -17,7 +18,6 @@ mod tests;
 
 // Session ids are unique in the process, so a reset Entry never reuses an id a retained callback holds.
 static SESSIONS: AtomicU64 = AtomicU64::new(1);
-const UNDO_LIMIT: usize = 64;
 
 /// What a commit asks of the window once the bar has closed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,7 +60,7 @@ pub struct Entry {
     /// The editing session this line belongs to; a later session never repeats it.
     pub generation: u64,
     pub kind: Kind,
-    history: Vec<(String, Range<usize>, bool)>,
+    history: history::History,
 }
 
 impl Entry {
@@ -78,7 +78,7 @@ impl Entry {
         self.selected = 0..self.text.len();
         self.reversed = false;
         self.marked = None;
-        self.history.clear();
+        self.history = Default::default();
         self.revision += 1;
         self.generation = SESSIONS.fetch_add(1, Ordering::Relaxed);
         true
@@ -110,7 +110,7 @@ impl Entry {
         self.pending = None;
         self.cached = None;
         self.marked = None;
-        self.history.clear();
+        self.history = Default::default();
         if self.kind == Kind::Private {
             self.text.clear();
             self.selected = 0..0;
@@ -167,9 +167,11 @@ impl Entry {
     }
 
     fn apply(&mut self, dir: &str, names: &[String]) -> Option<Said> {
-        let before = std::mem::take(&mut self.text);
-        let after = complete(&before, names);
-        let said = completion_message(&before, &after, dir);
+        let after = complete(&self.text, names);
+        let said = completion_message(&self.text, &after, dir);
+        if after.text != self.text {
+            self.remember();
+        }
         self.text = after.text;
         self.move_to(self.text.len());
         said
@@ -289,12 +291,16 @@ impl Entry {
     pub fn replace(&mut self, range: Option<Range<usize>>, text: &str) {
         self.remember();
         let range = self.target(range);
+        let erased = text.is_empty() && self.marked.as_ref() == Some(&range);
         self.text.replace_range(range.clone(), text);
         let end = range.start + text.len();
         self.selected = end..end;
         self.reversed = false;
         self.marked = None;
         self.revision += 1;
+        if erased {
+            self.composition_erased();
+        }
     }
 
     /// The input method's composing text, underlined until it commits.
@@ -306,6 +312,7 @@ impl Entry {
     ) {
         self.remember();
         let range = self.target(range);
+        let erased = text.is_empty() && self.marked.as_ref() == Some(&range);
         self.text.replace_range(range.clone(), text);
         self.marked = (!text.is_empty()).then(|| range.start..range.start + text.len());
         self.selected = selected
@@ -315,30 +322,8 @@ impl Entry {
             .unwrap_or(range.start + text.len()..range.start + text.len());
         self.reversed = false;
         self.revision += 1;
-    }
-
-    fn remember(&mut self) {
-        // A composition is one edit; only its first preedit saves the preceding line.
-        if self.kind != Kind::Private && self.marked.is_none() {
-            if self.history.len() == UNDO_LIMIT {
-                self.history.remove(0);
-            }
-            self.history
-                .push((self.text.clone(), self.selected.clone(), self.reversed));
-        }
-    }
-
-    pub fn can_undo(&self) -> bool {
-        !self.history.is_empty()
-    }
-
-    pub fn undo(&mut self) {
-        if let Some((text, selected, reversed)) = self.history.pop() {
-            self.text = text;
-            self.selected = selected;
-            self.reversed = reversed;
-            self.marked = None;
-            self.revision += 1;
+        if erased {
+            self.composition_erased();
         }
     }
 

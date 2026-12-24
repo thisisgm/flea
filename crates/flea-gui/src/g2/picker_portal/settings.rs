@@ -95,6 +95,13 @@ impl Picker {
             .and_then(Json::as_str)
             .unwrap_or("default")
             .to_owned();
+        if let Some(filename) = &self.browse.filename {
+            let vim = self.chrome.preset == "vim";
+            filename.update(cx, |field, cx| {
+                field.vim.follow(vim);
+                cx.notify();
+            });
+        }
         self.preferences.followed.single_click =
             data.get("openMode").and_then(Json::as_str) == Some("single");
         let preview = data.get("preview");

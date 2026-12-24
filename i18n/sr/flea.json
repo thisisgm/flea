@@ -1588,6 +1588,7 @@
   "picker.browser.hints_open_many": "space бира · enter отвара/шаље · esc отказује",
   "picker.browser.hints_open_one": "enter отвара · esc отказује",
   "picker.browser.hints_save": "enter чува · esc отказује",
+  "picker.browser.hints_save_vim_insert": "enter чува · esc нормални режим",
   "picker.browser.list_failed": "Није могуће приказати садржај ове фасцикле.",
   "picker.browser.list_failed_gone": "Flea не одговара, па није могуће приказати садржај ове фасцикле.",
   "picker.browser.list_failed_reason": "%1",

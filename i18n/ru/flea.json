@@ -1643,6 +1643,7 @@
   "picker.browser.hints_open_many": "space выделить · enter открыть/отправить · esc отмена",
   "picker.browser.hints_open_one": "enter открыть · esc отмена",
   "picker.browser.hints_save": "enter сохранить · esc отмена",
+  "picker.browser.hints_save_vim_insert": "enter сохранить · esc обычный режим",
   "picker.browser.list_failed": "Не удалось получить список содержимого папки.",
   "picker.browser.list_failed_gone": "Flea перестал отвечать. Не удалось получить список содержимого папки.",
   "picker.browser.list_failed_reason": "%1",

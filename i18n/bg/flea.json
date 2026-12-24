@@ -1533,6 +1533,7 @@
   "picker.browser.hints_open_many": "space избери · enter отвори/изпрати · esc отмени",
   "picker.browser.hints_open_one": "enter отвори · esc отмени",
   "picker.browser.hints_save": "enter запази · esc отмени",
+  "picker.browser.hints_save_vim_insert": "enter запази · esc нормален режим",
   "picker.browser.list_failed": "Съдържанието на тази папка не може да бъде показано.",
   "picker.browser.list_failed_gone": "Flea спря да отговаря, затова съдържанието на тази папка не може да бъде показано.",
   "picker.browser.list_failed_reason": "%1",

@@ -1875,6 +1875,7 @@
   "picker.browser.selected_none": "0 valitud",
   "picker.browser.selected_some": "%1 valitud · %2",
   "picker.browser.hints_save": "enter salvestab · esc tühistab",
+  "picker.browser.hints_save_vim_insert": "enter salvestab · esc tavarežiim",
   "picker.browser.hints_open_one": "enter avab · esc tühistab",
   "picker.browser.hints_open_many": "space valib · enter avab/saadab · esc tühistab",
   "picker.browser.hints_open_dir": "enter avab · space märgib kausta · esc tühistab",

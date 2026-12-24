@@ -533,6 +533,7 @@
   "picker.browser.hints_open_dir": "enter 열기 · space 폴더 선택 · esc 취소",
   "picker.portal.hints.save": "enter 저장 · esc 취소",
   "picker.browser.hints_save": "enter 저장 · esc 취소",
+  "picker.browser.hints_save_vim_insert": "enter 저장 · esc 일반 모드",
   "picker.portal.hints.unavailable": "esc 취소",
   "picker.portal.save_name_empty": "저장하기 전에 파일 이름을 입력하세요",
   "picker.browser.save_empty": "저장하기 전에 파일 이름을 입력하세요",

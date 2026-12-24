@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space sélectionne · enter ouvre/envoie · esc annule",
   "picker.browser.hints_open_one": "enter ouvre · esc annule",
   "picker.browser.hints_save": "enter enregistre · esc annule",
+  "picker.browser.hints_save_vim_insert": "enter enregistre · esc mode normal",
   "picker.browser.list_failed": "Impossible de lister ce dossier.",
   "picker.browser.list_failed_gone": "Flea ne répond plus ; impossible de lister ce dossier.",
   "picker.browser.list_failed_reason": "%1",

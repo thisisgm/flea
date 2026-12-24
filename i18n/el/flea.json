@@ -1500,6 +1500,7 @@
   "picker.browser.hints_open_many": "space για επιλογή · enter για άνοιγμα/αποστολή · esc για ακύρωση",
   "picker.browser.hints_open_one": "enter για άνοιγμα · esc για ακύρωση",
   "picker.browser.hints_save": "enter για αποθήκευση · esc για ακύρωση",
+  "picker.browser.hints_save_vim_insert": "enter για αποθήκευση · esc για κανονική λειτουργία",
   "picker.browser.list_failed": "Δεν ήταν δυνατή η εμφάνιση των περιεχομένων αυτού του φακέλου.",
   "picker.browser.list_failed_gone": "Το Flea σταμάτησε να αποκρίνεται, οπότε δεν ήταν δυνατή η εμφάνιση των περιεχομένων αυτού του φακέλου.",
   "picker.browser.list_failed_reason": "%1",

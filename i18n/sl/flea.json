@@ -1643,6 +1643,7 @@
   "picker.browser.hints_open_many": "space izbere · enter odpre/pošlje · esc prekliče",
   "picker.browser.hints_open_one": "enter odpre · esc prekliče",
   "picker.browser.hints_save": "enter shrani · esc prekliče",
+  "picker.browser.hints_save_vim_insert": "enter shrani · esc običajni način",
   "picker.browser.list_failed": "Vsebine te mape ni bilo mogoče izpisati.",
   "picker.browser.list_failed_gone": "Flea se je nehal odzivati, zato vsebine te mape ni bilo mogoče izpisati.",
   "picker.browser.list_failed_reason": "%1",

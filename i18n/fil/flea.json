@@ -1500,6 +1500,7 @@
   "picker.browser.hints_open_many": "space upang piliin · enter upang buksan/ipadala · esc upang kanselahin",
   "picker.browser.hints_open_one": "enter upang buksan · esc upang kanselahin",
   "picker.browser.hints_save": "enter upang i-save · esc upang kanselahin",
+  "picker.browser.hints_save_vim_insert": "enter upang i-save · esc para sa normal mode",
   "picker.browser.list_failed": "Hindi mailista ang folder na ito.",
   "picker.browser.list_failed_gone": "Huminto sa pagsagot ang Flea, kaya hindi mailista ang folder na ito.",
   "picker.browser.list_failed_reason": "%1",

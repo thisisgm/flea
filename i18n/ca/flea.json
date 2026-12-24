@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space selecciona · enter obre/envia · esc cancel·la",
   "picker.browser.hints_open_one": "enter obre · esc cancel·la",
   "picker.browser.hints_save": "enter desa · esc cancel·la",
+  "picker.browser.hints_save_vim_insert": "enter desa · esc mode normal",
   "picker.browser.list_failed": "No s'ha pogut llistar aquesta carpeta.",
   "picker.browser.list_failed_gone": "Flea ha deixat de respondre i no s'ha pogut llistar aquesta carpeta.",
   "picker.browser.list_failed_reason": "%1",

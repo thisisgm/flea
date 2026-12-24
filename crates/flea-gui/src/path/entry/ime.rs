@@ -115,10 +115,14 @@ impl Entry {
     /// While text is marked Enter belongs to the input method, Escape drops the composition, and Tab commits it and moves on.
     pub fn ime_key(&mut self, key: &str) -> bool {
         let Some(marked) = self.marked.clone() else {
+            self.end_composition();
             return false;
         };
         match key {
-            "escape" => self.replace(Some(marked), ""),
+            "escape" => {
+                self.replace(Some(marked), "");
+                self.end_composition();
+            }
             "enter" | "return" | "kp_enter" => {}
             "tab" | "backtab" => {
                 self.marked = None;

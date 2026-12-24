@@ -172,7 +172,7 @@ impl Render for Picker {
             };
             window.focus(focus, cx);
         }
-        self.read_control_focus(window);
+        self.read_control_focus(window, cx);
         self.chrome.probe.clear();
         let query_typing = self.find.owner.typing() || self.search.owner.typing();
         let focused = !query_typing && self.focus.is_focused(window);

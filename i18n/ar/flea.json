@@ -1753,6 +1753,7 @@
   "picker.browser.hints_open_many": "⁦space⁩ للاختيار · ⁦enter⁩ للفتح/الإرسال · ⁦esc⁩ للإلغاء",
   "picker.browser.hints_open_one": "⁦enter⁩ للفتح · ⁦esc⁩ للإلغاء",
   "picker.browser.hints_save": "⁦enter⁩ للحفظ · ⁦esc⁩ للإلغاء",
+  "picker.browser.hints_save_vim_insert": "⁦enter⁩ للحفظ · ⁦esc⁩ للوضع العادي",
   "picker.browser.list_failed": "تعذّر سرد محتويات هذا المجلد.",
   "picker.browser.list_failed_gone": "توقف ⁦Flea⁩ عن الاستجابة، لذا تعذّر سرد محتويات هذا المجلد.",
   "picker.browser.list_failed_reason": "⁨%1⁩",

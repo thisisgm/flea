@@ -1533,6 +1533,7 @@
   "picker.browser.hints_open_many": "space নির্বাচন করে · enter খোলে/পাঠায় · esc বাতিল করে",
   "picker.browser.hints_open_one": "enter খোলে · esc বাতিল করে",
   "picker.browser.hints_save": "enter সংরক্ষণ করে · esc বাতিল করে",
+  "picker.browser.hints_save_vim_insert": "enter সংরক্ষণ করে · esc সাধারণ মোডে নেয়",
   "picker.browser.list_failed": "এই ফোল্ডারের তালিকা তৈরি করা যায়নি।",
   "picker.browser.list_failed_gone": "Flea সাড়া দেওয়া বন্ধ করায় এই ফোল্ডারের তালিকা তৈরি করা যায়নি।",
   "picker.browser.list_failed_reason": "%1",

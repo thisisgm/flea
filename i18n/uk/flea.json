@@ -1643,6 +1643,7 @@
   "picker.browser.hints_open_many": "space вибирає · enter відкриває/надсилає · esc скасовує",
   "picker.browser.hints_open_one": "enter відкриває · esc скасовує",
   "picker.browser.hints_save": "enter зберігає · esc скасовує",
+  "picker.browser.hints_save_vim_insert": "enter зберігає · esc звичайний режим",
   "picker.browser.list_failed": "Не вдалося отримати список вмісту цієї теки.",
   "picker.browser.list_failed_gone": "Flea перестала відповідати, тому не вдалося отримати список вмісту цієї теки.",
   "picker.browser.list_failed_reason": "%1",

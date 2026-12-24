@@ -1424,6 +1424,7 @@
   "picker.browser.hints_open_many": "space 選択 · enter 開く/送信 · esc キャンセル",
   "picker.browser.hints_open_one": "enter 開く · esc キャンセル",
   "picker.browser.hints_save": "enter 保存 · esc キャンセル",
+  "picker.browser.hints_save_vim_insert": "enter 保存 · esc ノーマルモード",
   "picker.browser.list_failed": "このフォルダーの一覧を取得できませんでした。",
   "picker.browser.list_failed_gone": "Flea が応答しなくなったため、このフォルダーの一覧を取得できませんでした。",
   "picker.browser.list_failed_reason": "%1",

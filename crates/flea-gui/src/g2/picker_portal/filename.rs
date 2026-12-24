@@ -1,9 +1,11 @@
 //! Save As: the name field in the answer row, its stem selected whenever a name arrives or a review asks.
+use super::filename_vim::Vim;
 use super::text::{Drawn, EntryHost, Input};
 use crate::g2::picker_listing::view::SaveView;
 use crate::g2::status_feedback::caption::Tracked;
 use crate::list::Palette;
 use crate::path::entry::Entry;
+use crate::strips::query_input::move_caret;
 use crate::window::input::{paste_key, read_dialog_paste};
 use flea::ui_logic_file_ops::card;
 use flea::ui_logic_picker_listing::stem_end;
@@ -45,6 +47,8 @@ pub struct Filename {
     /// The field's Undo, Cut, Copy, Paste and Select All card while a right press holds it open.
     text_menu: crate::path::text_menu::TextMenu,
     catalog: Option<std::sync::Arc<flea::i18n::I18n>>,
+    /// Save As's Vim editing; New Folder's field never turns it on.
+    pub(super) vim: Vim,
 }
 
 impl Filename {
@@ -88,6 +92,7 @@ impl Filename {
             refused: false,
             text_menu: Default::default(),
             catalog: None,
+            vim: Default::default(),
         };
         field.entry.begin(seed);
         field
@@ -178,6 +183,7 @@ impl Filename {
         self.entry.reversed = false;
         self.entry.marked = None;
         self.entry.revision += 1;
+        self.vim.insert();
     }
 
     pub fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> FieldKey {
@@ -191,36 +197,26 @@ impl Filename {
         if self.entry.marked.is_some() {
             return FieldKey::Ignored;
         }
+        if let Some(answer) = self.vim_key(event, cx) {
+            return answer;
+        }
+        let before = self.entry.text.clone();
+        if self.entry.control_erase(key, held) || self.entry.undo_key(key, held) {
+            return self.edited_since(&before, cx);
+        }
         if self.entry.control_move(key, held) {
             cx.notify();
             return FieldKey::Moved;
         }
-        let at = self.entry.cursor();
         let answer = match key {
             "enter" => return FieldKey::Enter,
             "tab" => return FieldKey::Tab,
             "backspace" | "delete" => {
                 self.entry.erase(key == "delete");
-                FieldKey::Edited(self.entry.text.clone())
+                return self.edited_since(&before, cx);
             }
             "left" | "right" | "home" | "end" => {
-                let to = match key {
-                    "left" if !held.shift && !self.entry.selected.is_empty() => {
-                        self.entry.selected.start
-                    }
-                    "right" if !held.shift && !self.entry.selected.is_empty() => {
-                        self.entry.selected.end
-                    }
-                    "left" => self.entry.previous(at),
-                    "right" => self.entry.next(at),
-                    "home" => 0,
-                    _ => self.entry.text.len(),
-                };
-                if held.shift {
-                    self.entry.select_to(to);
-                } else {
-                    self.entry.move_to(to);
-                }
+                move_caret(&mut self.entry, key, held.shift);
                 FieldKey::Moved
             }
             _ if paste_key(event) => {
@@ -247,9 +243,6 @@ impl Filename {
             }
             _ => FieldKey::Ignored,
         };
-        if matches!(answer, FieldKey::Edited(_)) {
-            self.changed(cx);
-        }
         cx.notify();
         answer
     }
@@ -263,6 +256,9 @@ impl Render for Filename {
             .unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
         self.focused = self.focus.is_focused(window);
+        if !self.focused {
+            self.vim.insert();
+        }
         let focused = self.focused && window.is_window_active();
         self.probe.clear();
         let face = cx
@@ -386,6 +382,9 @@ impl EntryHost for Filename {
     }
     fn active(&self, window: &Window, _: &App) -> bool {
         self.entry.editing && self.focus.is_focused(window)
+    }
+    fn command_caret(&self) -> Option<std::ops::Range<usize>> {
+        self.vim.caret(&self.entry)
     }
     fn changed(&mut self, cx: &mut Context<Self>) {
         let text = self.entry.text.clone();

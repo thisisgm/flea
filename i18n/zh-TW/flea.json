@@ -1478,6 +1478,7 @@
   "picker.browser.hints_open_many": "space 選取 · enter 開啟／傳送 · esc 取消",
   "picker.browser.hints_open_one": "enter 開啟 · esc 取消",
   "picker.browser.hints_save": "enter 儲存 · esc 取消",
+  "picker.browser.hints_save_vim_insert": "enter 儲存 · esc 一般模式",
   "picker.browser.list_failed": "無法列出此資料夾的內容。",
   "picker.browser.list_failed_gone": "Flea 已停止回應，無法列出此資料夾的內容。",
   "picker.browser.list_failed_reason": "%1",

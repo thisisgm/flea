@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "⁨space⁩ לבחירה · ⁨enter⁩ לפתיחה/שליחה · ⁨esc⁩ לביטול",
   "picker.browser.hints_open_one": "⁨enter⁩ לפתיחה · ⁨esc⁩ לביטול",
   "picker.browser.hints_save": "⁨enter⁩ לשמירה · ⁨esc⁩ לביטול",
+  "picker.browser.hints_save_vim_insert": "⁨enter⁩ לשמירה · ⁨esc⁩ למצב רגיל",
   "picker.browser.list_failed": "לא ניתן היה להציג את תוכן התיקייה.",
   "picker.browser.list_failed_gone": "⁨Flea⁩ הפסיק להגיב, ולכן לא ניתן היה להציג את תוכן התיקייה.",
   "picker.browser.list_failed_reason": "⁨%1⁩",

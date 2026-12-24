@@ -150,3 +150,64 @@ fn fx466_inline_rename_word_navigation(cx: &mut TestAppContext) {
         assert_eq!(after, before, "{keys}: IME owns its candidate navigation");
     }
 }
+
+// Each chord with the line it leaves; the listing never hears one of them.
+const EDITS: [(&str, &str); 7] = [
+    ("end ctrl-backspace", "alpha beta-"),
+    ("home ctrl-delete", " beta-"),
+    ("ctrl-z", "alpha beta-"),
+    ("ctrl-z", "alpha beta-gamma.txt"),
+    ("ctrl-shift-z", "alpha beta-"),
+    ("ctrl-y", " beta-"),
+    ("ctrl-z ctrl-z ctrl-z", "alpha beta-gamma.txt"),
+];
+
+#[gpui::test]
+fn the_main_path_erases_by_word_undoes_and_redoes(cx: &mut TestAppContext) {
+    let (handle, mut read) = mounted(cx);
+    let view = path(cx, handle);
+    handle
+        .update(cx, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.open(window, cx);
+                view.entry.begin("alpha beta-gamma.txt");
+            })
+        })
+        .unwrap();
+    frame(cx, handle);
+    while read().is_some() {}
+    for (keys, line) in EDITS {
+        cx.simulate_keystrokes(handle.into(), keys);
+        frame(cx, handle);
+        assert_eq!(
+            view.read_with(cx, |view, _| view.entry.text.clone()),
+            line,
+            "{keys}"
+        );
+        assert_eq!(read(), None, "{keys}");
+        unchanged(cx, handle);
+    }
+}
+
+#[gpui::test]
+fn the_inline_rename_erases_by_word_undoes_and_redoes(cx: &mut TestAppContext) {
+    let (handle, mut read) = mounted(cx);
+    open(cx, handle, Entry::Name);
+    edit(cx, handle, |shell, _, cx| {
+        let entry = &mut shell.rename.edit.as_mut().unwrap().entry;
+        entry.begin("alpha beta-gamma.txt");
+        cx.notify();
+    });
+    frame(cx, handle);
+    while read().is_some() {}
+    for (keys, line) in EDITS {
+        cx.simulate_keystrokes(handle.into(), keys);
+        frame(cx, handle);
+        let text = edit(cx, handle, |shell, _, _| {
+            shell.rename.edit.as_ref().unwrap().entry.text.clone()
+        });
+        assert_eq!(text, line, "{keys}");
+        assert_eq!(read(), None, "{keys}");
+        unchanged(cx, handle);
+    }
+}

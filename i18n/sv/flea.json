@@ -1533,6 +1533,7 @@
   "picker.browser.hints_open_many": "space markerar · enter öppnar/skickar · esc avbryter",
   "picker.browser.hints_open_one": "enter öppnar · esc avbryter",
   "picker.browser.hints_save": "enter sparar · esc avbryter",
+  "picker.browser.hints_save_vim_insert": "enter sparar · esc normalläge",
   "picker.browser.list_failed": "Mappens innehåll kunde inte listas.",
   "picker.browser.list_failed_gone": "Flea slutade svara, så mappens innehåll kunde inte listas.",
   "picker.browser.list_failed_reason": "%1",

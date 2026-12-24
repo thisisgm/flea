@@ -1804,6 +1804,7 @@
   "picker.browser.selected_none": "0 dipilih",
   "picker.browser.selected_some": "%1 dipilih · %2",
   "picker.browser.hints_save": "enter simpan · esc batal",
+  "picker.browser.hints_save_vim_insert": "enter simpan · esc mod biasa",
   "picker.browser.hints_open_one": "enter buka · esc batal",
   "picker.browser.hints_open_many": "space pilih · enter buka/hantar · esc batal",
   "picker.browser.hints_open_dir": "enter buka · space tandakan folder · esc batal",

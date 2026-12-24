@@ -1610,6 +1610,7 @@
   "picker.browser.hints_open_many": "space zaznacza · enter otwiera/wysyła · esc anuluje",
   "picker.browser.hints_open_one": "enter otwiera · esc anuluje",
   "picker.browser.hints_save": "enter zapisuje · esc anuluje",
+  "picker.browser.hints_save_vim_insert": "enter zapisuje · esc tryb normalny",
   "picker.browser.list_failed": "Nie udało się wyświetlić zawartości tego folderu.",
   "picker.browser.list_failed_gone": "Flea przestała odpowiadać, więc nie udało się wyświetlić zawartości tego folderu.",
   "picker.browser.list_failed_reason": "%1",

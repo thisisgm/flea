@@ -1500,6 +1500,7 @@
   "picker.browser.hints_open_many": "space velur · enter opnar/sendir · esc hættir við",
   "picker.browser.hints_open_one": "enter opnar · esc hættir við",
   "picker.browser.hints_save": "enter vistar · esc hættir við",
+  "picker.browser.hints_save_vim_insert": "enter vistar · esc venjulegur hamur",
   "picker.browser.list_failed": "Ekki tókst að telja upp innihald þessarar möppu.",
   "picker.browser.list_failed_gone": "Flea hætti að svara og því var ekki hægt að telja upp innihald þessarar möppu.",
   "picker.browser.list_failed_reason": "%1",
