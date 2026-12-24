@@ -168,7 +168,7 @@ impl Service {
 
     fn prepare_with(sources: Sources, tick: Duration) -> Prepared {
         let seen = sources.stamps();
-        let (inputs, failures) = sources.read_for_launch();
+        let (inputs, failures) = sources.read_for_launch_with_fontconfig(seen.fontconfig.clone());
         let mut reported = [ReportState::Clean; INPUT_COUNT];
         for (at, failure) in failures {
             reported[at].fail(seen.files[at], || {
@@ -186,13 +186,7 @@ impl Service {
         } else {
             super::bundled_font::BUNDLED_FAMILY
         };
-        let (initial, probe) = sources.resolve_with(
-            &inputs,
-            fallback,
-            appearance,
-            super::face::fc_match,
-            super::face::LAUNCH,
-        );
+        let (initial, probe) = sources.resolve_launch(&inputs, fallback, appearance);
         let retry = timed_out(&probe);
         if let Some(error) = probe {
             sources.diagnostics.presentation("font probe", error);

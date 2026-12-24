@@ -114,6 +114,46 @@ pub(super) fn probe_within(mut command: Command, deadline: Duration) -> io::Resu
     capture(spawn(&mut command)?, deadline, 4096)
 }
 
+/// Launch-only probe: answers stock system `fc-match monospace` via the prewarmed in-process
+/// fontconfig, avoiding a cold subprocess fork while keeping live font reloads on `probe_within`.
+pub(super) fn probe_launch(command: Command, deadline: Duration) -> io::Result<String> {
+    if is_stock_system_fc_match(&command)
+        && let Some(family) = gpui_platform::match_fontconfig_family("monospace")
+    {
+        return Ok(family);
+    }
+    probe_within(command, deadline)
+}
+
+fn is_stock_system_fc_match(command: &Command) -> bool {
+    if command.get_program() != "fc-match"
+        || command.get_envs().next().is_some()
+        || std::env::var_os("FONTCONFIG_FILE").is_some_and(|v| !v.is_empty())
+        || std::env::var_os("FONTCONFIG_PATH").is_some_and(|v| !v.is_empty())
+    {
+        return false;
+    }
+    let mut args = command.get_args();
+    if args.next() != Some(std::ffi::OsStr::new("-f"))
+        || args.next() != Some(std::ffi::OsStr::new("%{family[0]}"))
+        || args.next() != Some(std::ffi::OsStr::new("monospace"))
+        || args.next().is_some()
+    {
+        return false;
+    }
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let Some(found) = std::env::split_paths(&path_var)
+        .map(|dir| dir.join("fc-match"))
+        .find(|candidate| candidate.is_file())
+    else {
+        return false;
+    };
+    found == std::path::Path::new("/usr/bin/fc-match")
+        || found == std::path::Path::new("/bin/fc-match")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

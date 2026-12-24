@@ -233,7 +233,16 @@ impl Sources {
     }
 
     /// Launch tolerates unreadable required inputs too, so there is always a snapshot.
+    #[cfg(test)]
     pub fn read_for_launch(&self) -> (Inputs, Vec<(usize, String)>) {
+        self.read_for_launch_with_fontconfig(self.fontconfig.scan())
+    }
+
+    /// Launch path reusing an already-taken fontconfig scan to avoid scanning conf.d twice.
+    pub(in crate::presentation) fn read_for_launch_with_fontconfig(
+        &self,
+        fontconfig: FontconfigScan,
+    ) -> (Inputs, Vec<(usize, String)>) {
         let mut failures = Vec::new();
         let mut report = |at, path: &Path, error| {
             failures.push((at, format!("{}: {error}", path.display())));
@@ -250,7 +259,7 @@ impl Sources {
             Inputs {
                 required,
                 optional,
-                fontconfig: self.fontconfig.scan(),
+                fontconfig,
             },
             failures,
         )
