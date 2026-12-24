@@ -1,6 +1,6 @@
 //! A folder the backend cannot keep watched is walked again after every re-list, so one busy parent would keep it walking.
 //! After a watched re-list its next walk waits in proportion to the last one, and the row keeps its figure meanwhile.
-use super::State;
+use super::{State, CAP};
 use crate::{list::pane::Held, state::Shell};
 use flea::{jsondoc::Json, protocol::RowFacts};
 use gpui::{Context, Task, Window};
@@ -49,7 +49,22 @@ impl Rests {
     pub(super) fn answered(&mut self, held: &Held, row: usize, took: Duration, now: Instant) {
         if let Some(row) = held.row(row) {
             let until = after(now, took);
+            self.make_room(&row.name, now);
             self.names.insert(row.name.clone(), Rest { until, cuts: 0 });
+        }
+    }
+
+    /// No more rests than answered sizes: ended ones leave first, then the one due soonest.
+    fn make_room(&mut self, name: &str, now: Instant) {
+        if self.names.len() < CAP || self.names.contains_key(name) {
+            return;
+        }
+        self.names.retain(|_, rest| rest.until > now);
+        if self.names.len() >= CAP {
+            let soonest = self.names.iter().min_by_key(|(_, rest)| rest.until);
+            if let Some(name) = soonest.map(|(name, _)| name.clone()) {
+                self.names.remove(&name);
+            }
         }
     }
 
@@ -58,6 +73,7 @@ impl Rests {
         let Some(asked) = self.asked else { return };
         let until = after(now, now.saturating_duration_since(asked));
         for row in rows.iter().filter_map(|row| held.row(*row)) {
+            self.make_room(&row.name, now);
             let rest = self.names.entry(row.name.clone()).or_insert(Rest {
                 until: now,
                 cuts: 0,

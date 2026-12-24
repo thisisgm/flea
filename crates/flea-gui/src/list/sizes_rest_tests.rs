@@ -183,6 +183,41 @@ fn a_walk_cut_twice_without_an_answer_rests() {
 }
 
 #[test]
+fn visiting_more_folders_than_the_size_cache_holds_keeps_the_rests_bounded() {
+    let names = |from: usize| Held {
+        rows: (from..from + 2 * CAP)
+            .map(|row| RowFacts {
+                name: format!("folder-{row}"),
+                dir: true,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let start = Instant::now();
+    let mut rests = Rests {
+        asked: Some(start),
+        ..Default::default()
+    };
+    let held = names(0);
+    for row in 0..2 * CAP {
+        let now = start + Duration::from_millis(row as u64);
+        rests.answered(&held, row, WALK, now);
+        assert!(rests.names.len() <= CAP);
+    }
+    let end = start + Duration::from_millis(2 * CAP as u64);
+    assert_eq!(rests.until("folder-0", true, end), None);
+    let newest = format!("folder-{}", 2 * CAP - 1);
+    assert!(rests.until(&newest, true, end).is_some());
+    // Stopped walks count too, and ended rests make room before a running one does.
+    let later = end + LONGEST;
+    let rows: Vec<_> = (0..2 * CAP).collect();
+    rests.cut(&names(2 * CAP), &rows, later);
+    assert!(rests.names.len() <= CAP);
+    assert!(!rests.names.contains_key(&newest));
+}
+
+#[test]
 fn a_walk_reports_its_own_time() {
     let took = |line| took(&flea::jsondoc::parse(line).unwrap());
     assert_eq!(took(r#"{"ms":12.500}"#), Duration::from_micros(12_500));
