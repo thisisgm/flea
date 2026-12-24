@@ -15,12 +15,12 @@
   },
   "rivals": {
     "fff": {
-      "version": "v0.9.6",
-      "commit": "00999514be020a3b5236131849c85206681cbf72"
+      "version": "v0.12.1",
+      "commit": "a0ad633f6a2657752dab89b4819249a3115faaf6"
     },
     "fsearch": {
-      "version": "0.3.2",
-      "commit": "4113a5bb44f2217ebba53658ba19a1efa764bf21"
+      "version": "0.3.3",
+      "commit": "426fd883b616ae1661c31bb0fd435d2e01756e43"
     },
     "fsearch-nd": {
       "version": "v0.2.2",

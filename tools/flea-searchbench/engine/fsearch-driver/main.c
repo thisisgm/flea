@@ -46,7 +46,7 @@ static bool query(FsearchDatabaseIndexStore *store, const char *scope, char **fi
     g_autoptr(GCancellable) cancel = g_cancellable_new();
     fsearch_database_index_store_lock(store);
     bool complete = fsearch_database_index_store_search(store, 1, q, DATABASE_INDEX_PROPERTY_NAME,
-                                                       FSEARCH_SORT_DIRECTION_ASCENDING, cancel);
+                                                       GTK_SORT_ASCENDING, cancel);
     if (!complete) {
         fsearch_database_index_store_unlock(store);
         return false;

@@ -28,6 +28,25 @@ CONFIGURATIONS = LEGACY + [(name, profile) for profile in ['fresh', 'equal-histo
 FLEA = ('flea', 'flea-0.3.12')
 
 
+def selected_configurations(raw, available=None):
+    available = list(CONFIGURATIONS if available is None else available)
+    if raw is None or not raw.strip():
+        return available
+    wanted = []
+    for item in raw.split(','):
+        item = item.strip()
+        if not item:
+            continue
+        parts = tuple(item.split('/', 1))
+        if parts not in available:
+            raise SystemExit(f'unknown FINDBENCH_CONFIGS entry: {item}')
+        if parts not in wanted:
+            wanted.append(parts)
+    if not wanted:
+        raise SystemExit('FINDBENCH_CONFIGS selected no configurations')
+    return wanted
+
+
 def main(control=False):
     parser = argparse.ArgumentParser()
     parser.add_argument('--build', required=True, type=pathlib.Path)
@@ -39,6 +58,7 @@ def main(control=False):
     args = parser.parse_args()
     if (args.runs < 5 and not control) or not args.output.is_absolute() or not (args.output / '.findbench-root').is_file():
         raise SystemExit('at least five measured runs and an absolute marked output root are required')
+    configs = list(CONFIGURATIONS) if control else selected_configurations(os.environ.get('FINDBENCH_CONFIGS'))
     if not control:
         run_controls(args.output)
     allowed = sorted(os.sched_getaffinity(0))
@@ -51,6 +71,7 @@ def main(control=False):
     rows = Measurements(args.output)
     environment = dict(kernel=platform.release(), machine=platform.machine(), engine_cpus=engine_cpus, client_cpus=client_cpus,
                        budget=2, result_cap=350, control_only=control, noise_runs_per_batch=0 if control else 5, measured_runs=args.runs,
+                       configurations=[f'{name}/{profile}' for name, profile in configs],
                        storage_label=args.storage, cold_page_cache=args.cache_mode == 'cold',
                        fixture_parent_device=fixtures.stat().st_dev, monotonic_clock=time.get_clock_info('perf_counter')._asdict()
                        if hasattr(time.get_clock_info('perf_counter'), '_asdict') else vars(time.get_clock_info('perf_counter')))
@@ -69,13 +90,13 @@ def main(control=False):
             (fixture_root / 'identities.json').write_text(json.dumps(frozen) + '\n')
             reference_paths = [os.fsdecode(path) for path, _ in expected[:350]]
             prior_seed = prepare(fixture_root, tree, expected, [q[2] for q in queries], build=args.build,
-                                 native_profiles=[profile for name, profile in CONFIGURATIONS if name == 'fff'])
+                                 native_profiles=[profile for name, profile in configs if name == 'fff'])
             noise = {}
             phases = [('measured', 1)] if control else [('noise-a', 5), ('noise-b', 5), ('measured', args.runs)]
             for phase, repetitions in phases:
                 for run in range(repetitions):
-                    rotation = run % len(CONFIGURATIONS)
-                    order = CONFIGURATIONS[rotation:] + CONFIGURATIONS[:rotation]
+                    rotation = run % len(configs)
+                    order = configs[rotation:] + configs[:rotation]
                     if run % 2:
                         order = list(reversed(order))
                     for name, profile in order:
@@ -268,7 +289,7 @@ def main(control=False):
                                     rows.row(cancel_context, 'cancellation_process_total_cpu_ms', completion['cpu_ms'], 'ms',
                                              'ok' if completion['exit_code'] == 0 else 'blocked')
                 if phase == 'noise-b':
-                    for name, profile in CONFIGURATIONS:
+                    for name, profile in configs:
                         a = noise.get(('noise-a', name, profile), [])
                         b = noise.get(('noise-b', name, profile), [])
                         if a and b:
