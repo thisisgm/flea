@@ -66,6 +66,11 @@ fn a_plugin_list_takes_the_pane_and_a_local_list_gives_it_back() {
     for passthrough in [
         r#"{"c":"clipGet","id":1}"#,
         r#"{"c":"plugins","op":"list"}"#,
+        r#"{"c":"formats","id":1}"#,
+        r#"{"c":"thumbwarm"}"#,
+        r#"{"c":"trashbrowse","op":"list"}"#,
+        r#"{"c":"trashthumb","id":1,"path":"/a"}"#,
+        r#"{"c":"trashthumbcancel","id":1}"#,
     ] {
         assert_eq!(send(&route, passthrough), Ok(false), "{passthrough}");
     }

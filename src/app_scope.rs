@@ -109,6 +109,7 @@ where
         command_in(program, label, config, batch)
     };
     child.args(args);
+    crate::vulkan_env::restore(&mut child);
     child
 }
 

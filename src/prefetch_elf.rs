@@ -119,7 +119,9 @@ impl<'a> Image<'a> {
     fn offset_of(&self, address: u64) -> Option<u64> {
         self.segments().iter().find_map(|segment| {
             let into = address.checked_sub(segment.address)?;
-            (into < segment.length).then(|| segment.offset + into)
+            (into < segment.length)
+                .then(|| segment.offset.checked_add(into))
+                .flatten()
         })
     }
 

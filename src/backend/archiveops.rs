@@ -142,6 +142,9 @@ pub(crate) fn extract_reporting(
     if Formats::is_list_only(archive) {
         return Err(op_err("archive", &archive.to_string_lossy(), DISK_IMAGE_REFUSAL));
     }
+    if std::fs::metadata(archive).is_ok_and(|meta| !meta.is_file()) {
+        return Err(op_err("archive", &archive.to_string_lossy(), "only regular files can be extracted"));
+    }
     let leaf = archive.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     if password.is_some() && !archivepass::reads_password(formats, archive) {
         return Err(op_err("archive", &leaf, archivepass::NO_PASSWORD_READER));

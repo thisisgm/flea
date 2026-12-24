@@ -14,6 +14,22 @@ fn open_child() {
         let args: Vec<String> = line.to_string_lossy().split('\n').map(String::from).collect();
         std::process::exit(crate::runfile::dispatch(&args).unwrap_or(99));
     }
+    if let Some(line) = std::env::var_os("FLEA_TEST_OPEN_WITH") {
+        let parts: Vec<String> = line.to_string_lossy().split('\n').map(String::from).collect();
+        let desktop = Path::new(&parts[0]);
+        let target = Path::new(&parts[1]);
+        let registry = crate::backend::menu_registry::Registry::default();
+        let cancel = crate::backend::trashmanifest::Cancellation::default();
+        let mut scope = flea::app_scope::Batch::default();
+        let code = match registry.launch(desktop, &[target], &cancel, &mut scope) {
+            Ok(()) => 0,
+            Err(err) => {
+                eprintln!("{err}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
 }
 
 // A stub gio that logs every call, names FLEA_STUB_TYPE for any file and a default only for FLEA_STUB_CLAIMED, on a PATH only the child sees.

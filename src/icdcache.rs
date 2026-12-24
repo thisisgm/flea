@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 const HEADER: &str = "flea-icd-filter 1";
 const MAX_CACHE_BYTES: u64 = 256 * 1024;
-const MAX_FACT_BYTES: u64 = 4096;
+const MAX_FACT_BYTES: u64 = 64 * 1024;
 // A desktop has tens of PCI devices and DRM nodes; past this the scan runs instead.
 const MAX_NODES: usize = 1024;
 

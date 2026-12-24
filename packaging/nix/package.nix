@@ -358,7 +358,7 @@ PY
   meta = {
     description = "Fast, keyboard-first GUI and TUI file manager for Linux";
     homepage = "https://github.com/thisisgm/flea";
-    license = lib.licenses.mit;
+    license = [ lib.licenses.mit lib.licenses.ofl ];
     mainProgram = "flea";
     platforms = lib.platforms.linux;
   };
