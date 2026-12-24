@@ -1,6 +1,6 @@
 //! A search's empty and exit frames: no folder hero under a walk, its headline through the hold, and whose scroll returns.
 use super::grid_tests::answer_at;
-use super::tests::{edit, frame, key, open, reply, Handle};
+use super::tests::{control_key, edit, frame, key, open, reply, Handle};
 use crate::{backend::Event, pane::swap::HOLD_MS, window::navigate::Step};
 use flea::protocol::{Reply, RowFacts};
 use gpui::{TestAppContext, VisualTestContext};
@@ -293,4 +293,104 @@ fn erasing_a_search_over_an_empty_folder_keeps_its_empty_hero(cx: &mut TestAppCo
         (false, true),
         "erased query over an empty folder restores EmptyHero"
     );
+}
+
+#[gpui::test]
+fn erasing_a_contents_search_restores_empty_hero_and_folder_rows(cx: &mut TestAppContext) {
+    use flea::ui_logic_file_search::Kind;
+    for (folder, total, expect_empty) in [("/empty", 0usize, true), ("/files", 2usize, false)] {
+        let (handle, mut read) = open(cx);
+        let init_rows: Vec<RowFacts> = (0..total)
+            .map(|at| RowFacts {
+                name: format!("row-{at}.txt"),
+                ..Default::default()
+            })
+            .collect();
+        edit(cx, handle, |shell, window, cx| {
+            assert_eq!(
+                shell.step(0, Step::Open(folder.into()), window, cx),
+                Ok(true)
+            );
+            for reply in [
+                Reply::Listed {
+                    path: folder.into(),
+                    total,
+                },
+                Reply::Rows {
+                    start: 0,
+                    rows: init_rows.clone(),
+                    listing: 5,
+                },
+            ] {
+                shell.receive(
+                    0,
+                    Event::Session {
+                        generation: 0,
+                        reply,
+                    },
+                    window,
+                    cx,
+                );
+            }
+        });
+        cx.executor().advance_clock(Duration::from_millis(HOLD_MS));
+        cx.run_until_parked();
+        assert_eq!(heroes(cx, handle), (false, expect_empty), "{folder} start");
+        while read().is_some() {}
+        control_key(cx, handle, "g");
+        key(cx, handle, "x", Some("x"));
+        let walk = generation(cx, handle);
+        answer_at(cx, handle, walk, folder, &[]);
+        assert_eq!(heroes(cx, handle), (true, false), "{folder} no-match");
+        while read().is_some() {}
+        key(cx, handle, "backspace", None);
+        let cleared = generation(cx, handle);
+        let sent: Vec<String> = std::iter::from_fn(&mut read).collect();
+        assert_eq!(sent.len(), 2, "{folder}: {sent:?}");
+        assert_eq!(
+            flea::json::field_str(&sent[0], "c").as_deref(),
+            Some("searchopen")
+        );
+        assert_eq!(
+            flea::json::field_str(&sent[1], "c").as_deref(),
+            Some("searchquery")
+        );
+        assert_eq!(
+            flea::json::field_str(&sent[1], "query").as_deref(),
+            Some("")
+        );
+        edit(cx, handle, |shell, window, cx| {
+            for reply in [
+                Reply::Listed {
+                    path: folder.into(),
+                    total,
+                },
+                Reply::Rows {
+                    start: 0,
+                    rows: init_rows,
+                    listing: LANDED + 1,
+                },
+            ] {
+                shell.receive(
+                    0,
+                    Event::Session {
+                        generation: cleared,
+                        reply,
+                    },
+                    window,
+                    cx,
+                );
+            }
+        });
+        assert_eq!(
+            heroes(cx, handle),
+            (false, expect_empty),
+            "{folder} restored"
+        );
+        edit(cx, handle, |shell, _, _| {
+            let host = shell.panes[0].as_ref().unwrap();
+            assert_eq!(host.search.owner.session.kind, Kind::Contents);
+            assert_eq!(host.pane.held.total, total);
+        });
+    }
 }

@@ -179,6 +179,28 @@ fn a_contents_query_asks_the_producer_and_never_the_names_walk() {
 }
 
 #[test]
+fn erasing_a_contents_query_reopens_the_folder_and_stays_in_contents() {
+    let p = pane("/home/u/Downloads", "/home/u");
+    let mut wired = Session::new(Wire { everywhere: false, contents: true });
+    assert_eq!(sent(&wired.start_contents(&p)), ["open /home/u/Downloads|/home/u/Downloads"]);
+    assert_eq!(sent(&wired.type_key(&p, Key::Text("x"))), ["contents 1:x/200 in /home/u/Downloads"]);
+    assert_eq!(
+        sent(&wired.type_key(&p, Key::Backspace)),
+        ["open /home/u/Downloads|/home/u/Downloads", "query 2:/200"]
+    );
+    assert_eq!((wired.kind, wired.query.as_str()), (Kind::Contents, ""));
+    assert_eq!(sent(&wired.type_key(&p, Key::Text("y"))), ["contents 3:y/200 in /home/u/Downloads"]);
+    // Under Home scope, landed search rows move pane.path to Home, so erasing still names the folder the search opened from.
+    wired.scope = Scope::Home;
+    let landed = pane("/home/u", "/home/u");
+    assert_eq!(
+        sent(&wired.type_key(&landed, Key::Backspace)),
+        ["open /home/u|/home/u/Downloads", "query 4:/200"]
+    );
+    assert_eq!((wired.kind, wired.query.as_str()), (Kind::Contents, ""));
+}
+
+#[test]
 fn the_answer_keeps_its_partial_reason_until_the_next_query() {
     let p = pane("/d", "");
     let mut session = Session::default();

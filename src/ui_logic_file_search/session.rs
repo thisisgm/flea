@@ -110,6 +110,14 @@ impl Session {
         self.stamps = Stamps { r#gen: self.r#gen, key_at: pane.now.max(1), first_rows_at: 0, settled_at: 0 };
         self.partial = None;
         let query = self.query.clone();
+        if self.kind == Kind::Contents && query.is_empty() {
+            // A finished contents walk closes the backend names session, so erasing reopens it to restore the folder's rows.
+            let from = self.from.clone();
+            let folder = Pane { path: if from.is_empty() { pane.path } else { &from }, ..*pane };
+            self.send_open(&folder, out);
+            out.push(Effect::Send(Request::Query { query, r#gen: self.r#gen, count: pane.count, sizes: pane.sizes }));
+            return;
+        }
         out.push(Effect::Send(match root {
             Some(path) if self.kind == Kind::Contents => Request::Contents { path, query, hidden: pane.hidden, r#gen: self.r#gen, count: pane.count },
             _ => Request::Query { query, r#gen: self.r#gen, count: pane.count, sizes: pane.sizes },

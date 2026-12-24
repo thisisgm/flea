@@ -111,6 +111,12 @@ fn a_seed_that_lands_after_gios_rebuild_changes_nothing(cx: &mut TestAppContext)
     frame(cx);
     let rows = cx.update(|_, cx| painted(&shell, cx));
     assert_eq!(rows.len(), 1, "{rows:?}");
+    let bad = sandbox.join("bad-bookmarks");
+    std::fs::write(&bad, b"smb://nas/media Media\n\xff\n").unwrap();
+    let mut bad_sources = sources.clone();
+    bad_sources.mountinfo = sandbox.join("no-mountinfo");
+    let bad_seed = Seed::read(&bad_sources, &bad);
+    assert!(bad_seed.rows.is_empty() && bad_seed.labels.is_empty());
     assert!(sandbox.is_absolute() && sandbox.join(".flea-test-sandbox").exists());
     std::fs::remove_dir_all(&sandbox).unwrap();
 }

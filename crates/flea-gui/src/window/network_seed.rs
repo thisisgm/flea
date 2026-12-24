@@ -6,8 +6,8 @@ use std::{collections::HashMap, io::Read as _, path::Path};
 const MAX_BOOKMARKS_BYTES: u64 = 65_536;
 
 pub(crate) struct Seed {
-    rows: Vec<RailEntry>,
-    labels: HashMap<String, String>,
+    pub(super) rows: Vec<RailEntry>,
+    pub(super) labels: HashMap<String, String>,
 }
 
 impl Seed {
@@ -19,8 +19,11 @@ impl Seed {
                 file.take(MAX_BOOKMARKS_BYTES + 1)
                     .read_to_end(&mut bytes)
                     .ok()?;
-                (bytes.len() as u64 <= MAX_BOOKMARKS_BYTES)
-                    .then(|| String::from_utf8_lossy(&bytes).into_owned())
+                if bytes.len() as u64 <= MAX_BOOKMARKS_BYTES {
+                    String::from_utf8(bytes).ok()
+                } else {
+                    None
+                }
             })
             .unwrap_or_default();
         Self {
