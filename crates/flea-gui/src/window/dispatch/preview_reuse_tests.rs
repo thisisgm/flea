@@ -78,6 +78,18 @@ fn preview_quality_reuse_decode_count_rejects_numeric_prefixes() {
     assert_ne!(decode_count(r#"{"decodes":10}"#), Some(1.));
 }
 
+/// The largest channel difference between two frames of one size, and how many bytes differ at all.
+fn frame_drift(actual: &[u8], expected: &[u8]) -> (u8, usize) {
+    assert_eq!(actual.len(), expected.len(), "both frames hold one size");
+    actual
+        .iter()
+        .zip(expected)
+        .map(|(a, b)| a.abs_diff(*b))
+        .fold((0, 0), |(worst, changed), drift| {
+            (worst.max(drift), changed + usize::from(drift > 0))
+        })
+}
+
 fn landed(cx: &mut TestAppContext) -> (Root, Entity<Shell>, &mut VisualTestContext, Vec<String>) {
     let root = Root::new();
     let dir = root.0.to_string_lossy().into_owned();
@@ -277,14 +289,19 @@ fn preview_quality_reuse_quick_look_jpeg_ends_on_sharp_full_source_frame(cx: &mu
     let crate::g2::quick_look_overlay::raster::RasterOutcome::Raster(bounded) = bounded else {
         panic!("the JPEG first-frame job decodes its bounded negative control");
     };
-    assert_ne!(
-        bounded.as_bytes(0).unwrap(),
-        expected.as_raw().as_slice(),
-        "the fixture distinguishes the bounded first frame from full-source sharp pixels"
+    let expected = expected.as_raw().as_slice();
+    let total = expected.len();
+    let first = frame_drift(bounded.as_bytes(0).unwrap(), expected);
+    let last = frame_drift(final_frame.as_bytes(0).unwrap(), expected);
+    println!("Quick Look drift (worst, bytes) of {total}: bounded {first:?}, final {last:?}");
+    // Measured with libjpeg-turbo 3.2.1: the bounded frame is up to 47 values off across 65% of its bytes.
+    assert!(
+        first.0 >= 16 && first.1 * 4 > total,
+        "the fixture distinguishes the bounded first frame from full-source sharp pixels: {first:?} of {total}"
     );
-    assert_eq!(
-        final_frame.as_bytes(0).unwrap(),
-        expected.as_raw().as_slice(),
-        "Quick Look ends on the full-source sharp pixels, never the bounded first frame"
+    // The fused resize kernel may round a rare byte one value away from image's unfused reference.
+    assert!(
+        last.0 <= 1 && last.1 * 10_000 <= total,
+        "Quick Look ends on the full-source sharp pixels, never the bounded first frame: {last:?} of {total}"
     );
 }

@@ -12,11 +12,16 @@ const PROBE_MARGIN_BYTES: usize = 1024 * 1024;
 // Below the pinned threshold, so it must come from the arena that [heap] describes.
 const ARENA_BYTES: usize = 65536;
 
-// Sample input, one line of /proc/self/maps: "5601f0a21000-5601f0a42000 rw-p 00000000 00:00 0 [heap]"
-fn heap_span() -> Option<(usize, usize)> {
-    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
-    let line = maps.lines().find(|l| l.ends_with("[heap]"))?;
-    mapping_span(line)
+// Sample input, one line of /proc/self/maps: "5601f0a21000-5601f0a42000 rw-p 00000000 00:00 0 [heap]". Huge page advice on part of the heap splits it into several such lines.
+fn heap_spans_in(maps: &str) -> Vec<(usize, usize)> {
+    maps.lines()
+        .filter(|line| line.ends_with("[heap]"))
+        .filter_map(mapping_span)
+        .collect()
+}
+
+fn heap_spans() -> Vec<(usize, usize)> {
+    heap_spans_in(&std::fs::read_to_string("/proc/self/maps").expect("maps is readable"))
 }
 
 fn mapping_span(line: &str) -> Option<(usize, usize)> {
@@ -27,11 +32,23 @@ fn mapping_span(line: &str) -> Option<(usize, usize)> {
     ))
 }
 
-fn in_heap(addr: usize) -> bool {
-    match heap_span() {
-        Some((lo, hi)) => addr >= lo && addr < hi,
-        None => false,
+fn in_heap_spans(addr: usize, spans: &[(usize, usize)]) -> bool {
+    spans.iter().any(|&(lo, hi)| (lo..hi).contains(&addr))
+}
+
+fn heap_total_bytes(spans: &[(usize, usize)]) -> usize {
+    spans.iter().map(|(lo, hi)| hi - lo).sum()
+}
+
+// The mapping behind an address, with every [heap] line read as the one main arena they all back.
+fn arena_backing_in(maps: &str, addr: usize) -> Option<(usize, usize)> {
+    let heap = heap_spans_in(maps);
+    if in_heap_spans(addr, &heap) {
+        return Some((heap.first()?.0, heap.last()?.1));
     }
+    maps.lines()
+        .filter_map(mapping_span)
+        .find(|&(lo, hi)| (lo..hi).contains(&addr))
 }
 
 fn probe_bytes(heap_bytes: usize) -> usize {
@@ -62,20 +79,20 @@ fn probe_size_stays_between_the_live_heap_and_ratchet() {
 fn probe() {
     pin_mmap_threshold();
     let arena = vec![0u8; ARENA_BYTES];
+    let spans = heap_spans();
     assert!(
-        in_heap(arena.as_ptr() as usize),
+        in_heap_spans(arena.as_ptr() as usize, &spans),
         "a {} byte allocation at {:x} is outside [heap] {:x?}, so this thread is not on the main arena and the check below could not fail",
         ARENA_BYTES,
         arena.as_ptr() as usize,
-        heap_span()
+        spans
     );
     // glibc raises its mmap threshold to the size of any mmapped block it frees, unless a mallopt froze it.
     drop(std::hint::black_box(vec![0u8; RATCHET_BYTES]));
-    let (lo, hi) = heap_span().expect("the probe needs a main heap");
-    let probe_bytes = probe_bytes(hi - lo);
+    let probe_bytes = probe_bytes(heap_total_bytes(&heap_spans()));
     let probed = vec![0u8; probe_bytes];
     assert!(
-        !in_heap(probed.as_ptr() as usize),
+        !in_heap_spans(probed.as_ptr() as usize, &heap_spans()),
         "a {} byte allocation came from [heap], so the mmap threshold ratcheted past it",
         probe_bytes
     );
@@ -181,11 +198,7 @@ extern "C" fn arena_probe_before_main() {
     let spans: std::collections::HashSet<_> = std::iter::once(&main_block)
         .chain(&blocks)
         .map(|block| {
-            let addr = block.as_ptr() as usize;
-            maps.lines()
-                .filter_map(mapping_span)
-                .find(|&(lo, hi)| (lo..hi).contains(&addr))
-                .expect("an arena block has a mapping")
+            arena_backing_in(&maps, block.as_ptr() as usize).expect("an arena block has a mapping")
         })
         .collect();
     println!(
@@ -244,24 +257,28 @@ const SMALL_BLOCKS: usize = 128;
 const GIVE_BACK_MIN_KB: usize = SMALL_BLOCKS * SMALL_BYTES / 2 / 1024;
 
 // Sample input, a mapping header then one of its fields in /proc/self/smaps: "5601f0a21000-5601f0a42000 rw-p 00000000 00:00 0 [heap]", "Anonymous:          1056 kB"
-fn heap_anonymous_kb() -> usize {
-    let smaps = std::fs::read_to_string("/proc/self/smaps").expect("smaps is readable");
+fn heap_anonymous_kb_in(smaps: &str) -> usize {
     let mut in_heap = false;
+    let mut total = 0;
     for line in smaps.lines() {
         if line.split_whitespace().next().is_some_and(|range| {
             range.contains('-') && range.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit())
         }) {
             in_heap = line.ends_with("[heap]");
         } else if let Some(kb) = line.strip_prefix("Anonymous:").filter(|_| in_heap) {
-            return kb
+            total += kb
                 .trim()
                 .trim_end_matches("kB")
                 .trim()
-                .parse()
+                .parse::<usize>()
                 .expect("Anonymous is a number of kB");
         }
     }
-    0
+    total
+}
+
+fn heap_anonymous_kb() -> usize {
+    heap_anonymous_kb_in(&std::fs::read_to_string("/proc/self/smaps").expect("smaps is readable"))
 }
 
 fn give_back_probe() {
@@ -270,9 +287,11 @@ fn give_back_probe() {
         .map(|_| std::hint::black_box(vec![1u8; SMALL_BYTES]))
         .collect();
     let kept = std::hint::black_box(vec![1u8; SMALL_BYTES]);
+    let (first, last) = (blocks[0].as_ptr() as usize, kept.as_ptr() as usize);
+    let spans = heap_spans();
     assert!(
-        in_heap(blocks[0].as_ptr() as usize) && in_heap(kept.as_ptr() as usize),
-        "the blocks are outside [heap], so the check below could not fail"
+        in_heap_spans(first, &spans) && in_heap_spans(last, &spans),
+        "the blocks at {first:x} and {last:x} are outside [heap] {spans:x?}, so the check below could not fail"
     );
     drop(blocks);
     let before = heap_anonymous_kb();
@@ -293,4 +312,74 @@ fn a_sent_picture_returns_the_heap_pages_freed_below_live_blocks() {
         return;
     }
     rerun(GIVE_BACK_MARKER, GIVE_BACK_TEST);
+}
+
+// A heap split in two by huge page advice, then two anonymous mappings, as /proc/self/maps lists them.
+const SPLIT_MAPS: &str = "\
+aaaad0a00000-aaaad0a21000 r-xp 00000000 08:01 42 /usr/bin/flea
+aaaad0a21000-aaaad0c00000 rw-p 00000000 00:00 0 [heap]
+aaaad0c00000-aaaad1000000 rw-p 00000000 00:00 0 [heap]
+ffff80000000-ffff80021000 rw-p 00000000 00:00 0
+ffff84000000-ffff84021000 rw-p 00000000 00:00 0
+";
+const SPLIT_SMAPS: &str = "\
+aaaad0a21000-aaaad0c00000 rw-p 00000000 00:00 0 [heap]
+Rss:                 200 kB
+Anonymous:           132 kB
+AnonHugePages:         0 kB
+VmFlags: rd wr mr mw me ac
+aaaad0c00000-aaaad1000000 rw-p 00000000 00:00 0 [heap]
+Anonymous:          2048 kB
+AnonHugePages:      2048 kB
+VmFlags: rd wr mr mw me ac hg
+ffff80000000-ffff80021000 rw-p 00000000 00:00 0
+Anonymous:           999 kB
+";
+
+#[test]
+fn a_split_heap_counts_every_heap_mapping() {
+    let spans = heap_spans_in(SPLIT_MAPS);
+    assert_eq!(
+        spans,
+        [
+            (0xaaaad0a21000, 0xaaaad0c00000),
+            (0xaaaad0c00000, 0xaaaad1000000)
+        ]
+    );
+    for inside in [
+        0xaaaad0a21000,
+        0xaaaad0bfffff,
+        0xaaaad0c00000,
+        0xaaaad0ffffff,
+    ] {
+        assert!(in_heap_spans(inside, &spans), "{inside:x}");
+    }
+    for outside in [0xaaaad0a20fff, 0xaaaad1000000, 0xffff80000010] {
+        assert!(!in_heap_spans(outside, &spans), "{outside:x}");
+    }
+    assert_eq!(heap_total_bytes(&spans), 0xaaaad1000000 - 0xaaaad0a21000);
+    assert!(heap_spans_in("").is_empty());
+}
+
+#[test]
+fn a_split_heap_sums_its_anonymous_pages() {
+    assert_eq!(heap_anonymous_kb_in(SPLIT_SMAPS), 132 + 2048);
+    assert_eq!(heap_anonymous_kb_in(""), 0);
+}
+
+#[test]
+fn a_split_heap_backs_one_arena_and_other_mappings_stay_apart() {
+    let backing = |addr| arena_backing_in(SPLIT_MAPS, addr);
+    let heap = Some((0xaaaad0a21000, 0xaaaad1000000));
+    assert_eq!(backing(0xaaaad0a30000), heap);
+    assert_eq!(backing(0xaaaad0d00000), heap);
+    assert_eq!(
+        backing(0xffff80000010),
+        Some((0xffff80000000, 0xffff80021000))
+    );
+    assert_eq!(
+        backing(0xffff84000010),
+        Some((0xffff84000000, 0xffff84021000))
+    );
+    assert_eq!(backing(0x1000), None);
 }
