@@ -13,6 +13,7 @@ use gpui::App;
 use std::io::Write;
 
 mod backend_log;
+mod fd_table;
 mod renderer;
 
 #[cfg(test)]
@@ -85,6 +86,7 @@ fn opengl_requested() -> bool {
 }
 
 fn main() {
+    fd_table::pregrow();
     flea::heap::pin_mmap_threshold();
     flea::heap::cap_arenas(GUI_ARENA_MAX);
 
