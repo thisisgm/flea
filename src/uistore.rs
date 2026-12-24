@@ -232,7 +232,8 @@ impl Store {
             return Some(uischema::defaults());
         };
         let state = uistate::from_document(&doc);
-        (text == jsondoc::render(&state)).then_some(state)
+        // Equal documents need no migration, so nothing is rendered to compare; the first save settles the spelling.
+        (doc == state).then_some(state)
     }
 
     // Anything but a JSON object (not text, not a file) is kept as ui.json.broken and replaced; a foreign or newer object is refused.

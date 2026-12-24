@@ -54,8 +54,32 @@ pub fn list_path() -> Option<PathBuf> {
     Some(cache.join("flea/prefetch"))
 }
 
+#[path = "prefetch_cold.rs"]
+mod cold;
+pub use cold::{warm_launch, warm_window};
+
+// Linux caps one WILLNEED call at the device's readahead size, 128 KiB by default, so a longer range is asked in parts.
+const ADVISE_CHUNK: u64 = 128 * 1024;
+
+fn advise_range(file: &fs::File, mut offset: u64, mut length: u64) {
+    while length > 0 {
+        let part = length.min(ADVISE_CHUNK);
+        // SAFETY: fd is live for the duration of the call and WILLNEED is advisory only.
+        unsafe {
+            posix_fadvise(
+                file.as_raw_fd(),
+                offset as i64,
+                part as i64,
+                POSIX_FADV_WILLNEED,
+            );
+        }
+        offset = offset.saturating_add(part);
+        length -= part;
+    }
+}
+
 // The page-cache half the combined launch helper shares: the same bounded read and advice, no fork.
-pub(crate) fn do_warm(list: &Path) {
+pub fn do_warm(list: &Path) {
     let Some(text) = read_bounded(list) else { return };
     let mut open: Option<(&str, Option<fs::File>)> = None;
     for range in parse_list(&text) {
@@ -64,9 +88,7 @@ pub(crate) fn do_warm(list: &Path) {
         }
         if let Some((_, Some(file))) = &open {
             // The advice queues and returns; a refusal costs nothing but the read it would have saved.
-            unsafe {
-                posix_fadvise(file.as_raw_fd(), range.offset as i64, range.length as i64, POSIX_FADV_WILLNEED);
-            }
+            advise_range(file, range.offset, range.length);
         }
     }
 }
@@ -181,6 +203,34 @@ fn recorded_by(list: &Path) -> Option<String> {
         return None;
     }
     lines.next().map(str::to_string)
+}
+
+// Records the GUI process's own resident file pages once after the first presented frame so
+// Vulkan, Mesa ICD, fontconfig, and font pages are captured even when small listings finish early.
+pub fn record_self_after_present(list: PathBuf, shell_pid: u32) {
+    let pid = std::process::id();
+    if pid != shell_pid {
+        return;
+    }
+    let Some(shell) = shell_identity(pid) else {
+        return;
+    };
+    if recorded_by(&list).as_deref() == Some(shell.as_str()) {
+        return;
+    }
+    let Ok(maps) = fs::read_to_string("/proc/self/maps") else {
+        return;
+    };
+    let Ok(pagemap) = fs::File::open("/proc/self/pagemap") else {
+        return;
+    };
+    let page = page_size();
+    let ranges = ranges_from(&maps, page, |start, count| {
+        present_pages(&pagemap, start, count, page)
+    });
+    if !ranges.is_empty() {
+        write_list(&list, &shell, &ranges);
+    }
 }
 
 // After every listing's rows: only the first call is heard, and a backend with no list to record hears none.

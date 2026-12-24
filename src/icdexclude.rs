@@ -1,5 +1,5 @@
 // A Vulkan driver for a GPU vendor this box does not hold is disabled for the GUI.
-use crate::vulkan::{is_card, is_hasvk_intel, is_render_node, parse_hex_id, PCI_VENDOR_NVIDIA};
+use crate::vulkan::{is_hasvk_intel, parse_hex_id, PCI_VENDOR_NVIDIA};
 #[cfg(test)]
 use std::ffi::OsStr;
 use std::ffi::OsString;
@@ -10,6 +10,10 @@ use std::process::Command;
 #[path = "icdmanifests.rs"]
 pub(crate) mod manifests;
 use manifests::{manifests_in, Manifest, VENDOR_SOFTWARE};
+// The one walk of the DRM cards that every rule below reads.
+#[path = "icdcards.rs"]
+mod cards;
+use cards::Cards;
 // Whether no NVIDIA card drives a display while another card does, so an NVIDIA driver would only wake its GPU.
 #[path = "icdidle.rs"]
 mod idle;
@@ -91,11 +95,11 @@ pub(crate) fn decide_exclusion_detail(
     }
     let dirs: Vec<PathBuf> = roots.iter().map(|root| root.join("vulkan/icd.d")).collect();
     let drop_hasvk_only = !operator_chose_backend(&var);
+    let cards = cards::read(drm);
     let (names, idle, hasvk_disabled) = unused_manifests_detail(
-        pci,
-        drm,
+        (pci, drm, cards.as_ref()),
         &dirs,
-        idle::nvidia_idle(&var, drm),
+        idle::nvidia_idle(&var, drm, cards.as_ref()),
         !idle::keeps_dgpu(&var),
         drop_hasvk_only,
     );
@@ -147,7 +151,7 @@ pub(crate) fn xdg_roots(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> 
 // The absent-vendor, asleep and hasvk-only rules, so a test can drive them against a fake sysfs and fake manifest directories.
 #[cfg(test)]
 fn absent_vendor_manifests(pci: &Path, drm: &Path, dirs: &[PathBuf]) -> Vec<String> {
-    unused_manifests_detail(pci, drm, dirs, false, true, true).0
+    unused_manifests_detail((pci, drm, cards::read(drm).as_ref()), dirs, false, true, true).0
 }
 
 #[cfg(test)]
@@ -158,38 +162,37 @@ fn unused_manifests(
     nvidia_idle: bool,
     sleep_rule: bool,
 ) -> (Vec<String>, bool) {
-    let (names, idle, _) = unused_manifests_detail(pci, drm, dirs, nvidia_idle, sleep_rule, true);
+    let (names, idle, _) = unused_manifests_detail((pci, drm, cards::read(drm).as_ref()), dirs, nvidia_idle, sleep_rule, true);
     (names, idle)
 }
 
 // The absent vendors' manifests, then those of a GPU that is asleep, an idle NVIDIA one, or a lone Gen7/Gen8 hasvk GPU.
 fn unused_manifests_detail(
-    pci: &Path,
-    drm: &Path,
+    (pci, drm, cards): (&Path, &Path, Option<&Cards>),
     dirs: &[PathBuf],
     nvidia_idle: bool,
     sleep_rule: bool,
     drop_hasvk_only: bool,
 ) -> (Vec<String>, bool, bool) {
-    let Some(gpus) = present_devices(pci, drm) else {
+    let Some(gpus) = cards.and_then(|cards| present_devices(pci, drm, cards)) else {
         return (Vec::new(), false, false);
     };
     let Some(manifests) = manifests_in(dirs) else {
         return (Vec::new(), false, false);
     };
     let is_nvidia = |gpu: &(u32, u32)| gpu.0 == PCI_VENDOR_NVIDIA;
-    let mut present: Vec<(u32, u32)> = gpus.iter().map(|(gpu, _)| *gpu).collect();
+    let mut present: Vec<(u32, u32)> = gpus.iter().map(|gpu| gpu.id).collect();
     let all_hasvk = present.iter().all(|gpu| is_hasvk_intel(*gpu));
     let drop_hasvk = drop_hasvk_only && all_hasvk;
     let nvidia_here = present.iter().any(is_nvidia);
     let awake: Vec<(u32, u32)> = gpus
         .iter()
-        .filter(|(_, asleep)| !asleep)
-        .map(|(gpu, _)| *gpu)
+        .filter(|gpu| !gpu.asleep)
+        .map(|gpu| gpu.id)
         .collect();
     // An asleep GPU loses its drivers only beside an awake GPU that a hardware driver here drives, so the only GPU is never dropped.
     if sleep_rule && awake.len() < present.len() && driven(&manifests, &awake) {
-        present = awake.clone();
+        present = awake;
     }
     let others: Vec<(u32, u32)> = present
         .iter()
@@ -199,7 +202,7 @@ fn unused_manifests_detail(
     if nvidia_idle && present.iter().any(is_nvidia) && driven(&manifests, &others) {
         present = others;
     }
-    if !software::unneeded(pci, &awake, &manifests) {
+    if !software::unneeded(&gpus, &manifests) {
         present.push((VENDOR_SOFTWARE, 0));
     }
     let names = excluded(&manifests, &present, !drop_hasvk);
@@ -229,46 +232,58 @@ fn driven(manifests: &[Manifest], gpus: &[(u32, u32)]) -> bool {
         .any(|gpu| manifests.iter().any(|entry| drives(*gpu, entry)))
 }
 
-// Every display device as ((vendor, device), asleep), or None when the box holds a GPU this cannot name, so nothing is excluded.
+// One (vendor, device) pair and everything the rules ask about it, read once.
+struct Gpu {
+    id: (u32, u32),
+    // Only when every device naming the pair is, read through the PCI device and each DRM card alike.
+    asleep: bool,
+    // The kernel driver of each device naming the pair.
+    drivers: Vec<OsString>,
+}
+
+impl Gpu {
+    // A GPU handed to a virtual machine keeps its PCI ids here, but vfio-pci holds it and nothing on this host can draw on it.
+    fn bound_to(&self, drivers: &[&str]) -> bool {
+        self.drivers.iter().any(|held| drivers.iter().any(|driver| held == driver))
+    }
+}
+
+// Every display device, or None when the box holds a GPU this cannot name, so nothing is excluded.
 // Sample input: /sys/bus/pci/devices/0000:03:00.0 with class 0x030000, vendor 0x1002 and device 0x744c, and drm card1 on that device.
-fn present_devices(pci: &Path, drm: &Path) -> Option<Vec<((u32, u32), bool)>> {
-    let lit = sleep::lit_devices(drm);
-    // A GPU is asleep only when every device naming its pair is, read through the PCI device and each DRM card alike.
-    let asleep = |device: &Path| lit.as_deref().is_some_and(|lit| sleep::asleep(device, lit));
-    let mut devices: Vec<((u32, u32), bool)> = Vec::new();
-    let mut add =
-        |gpu: (u32, u32), asleep: bool| match devices.iter_mut().find(|(held, _)| *held == gpu) {
-            Some(entry) => entry.1 &= asleep,
-            None => devices.push((gpu, asleep)),
-        };
+fn present_devices(pci: &Path, drm: &Path, cards: &Cards) -> Option<Vec<Gpu>> {
+    let lit = sleep::lit_devices(drm, cards);
+    let id = |device: &Path, name: &str| parse_hex_id(&std::fs::read_to_string(device.join(name)).ok()?);
+    let mut gpus: Vec<Gpu> = Vec::new();
+    // An unreadable device id names no class, so it decides nothing, exactly as an unreadable vendor does.
+    let mut add = |device: &Path| {
+        let pair = (id(device, "vendor")?, id(device, "device")?);
+        let asleep = lit.as_deref().is_some_and(|lit| sleep::asleep(device, lit));
+        let driver = std::fs::read_link(device.join("driver")).ok();
+        let driver = driver.and_then(|link| Some(link.file_name()?.to_os_string()));
+        match gpus.iter_mut().find(|held| held.id == pair) {
+            Some(held) => {
+                held.asleep &= asleep;
+                held.drivers.extend(driver);
+            }
+            None => gpus.push(Gpu { id: pair, asleep, drivers: driver.into_iter().collect() }),
+        }
+        Some(())
+    };
     for entry in std::fs::read_dir(pci).ok()? {
         let device = entry.ok()?.path();
-        let class = parse_hex_id(&std::fs::read_to_string(device.join("class")).ok()?)?;
-        if class >> PCI_CLASS_SHIFT != PCI_CLASS_DISPLAY {
-            continue;
+        if id(&device, "class")? >> PCI_CLASS_SHIFT == PCI_CLASS_DISPLAY {
+            add(&device)?;
         }
-        let vendor = parse_hex_id(&std::fs::read_to_string(device.join("vendor")).ok()?)?;
-        // An unreadable device id names no class, so it decides nothing, exactly as an unreadable vendor does.
-        let id = parse_hex_id(&std::fs::read_to_string(device.join("device")).ok()?)?;
-        add((vendor, id), asleep(&device));
     }
-    for entry in std::fs::read_dir(drm).ok()? {
-        let entry = entry.ok()?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if !is_card(&name) && !is_render_node(&name) {
-            continue;
-        }
-        let device = entry.path().join("device");
+    for node in &cards.nodes {
+        let device = drm.join(node).join("device");
         // A card off the PCI bus, a SoC GPU, a virtio-mmio GPU or an evdi dock, has no PCI vendor, and any ICD might drive it.
         if std::fs::read_link(device.join("subsystem")).ok()?.file_name()? != "pci" {
             return None;
         }
-        let vendor = parse_hex_id(&std::fs::read_to_string(device.join("vendor")).ok()?)?;
-        let id = parse_hex_id(&std::fs::read_to_string(device.join("device")).ok()?)?;
-        add((vendor, id), asleep(&device));
+        add(&device)?;
     }
-    (!devices.is_empty()).then_some(devices)
+    (!gpus.is_empty()).then_some(gpus)
 }
 
 // Disabled only when every case-insensitive namesake names an absent vendor or a hasvk driver this launch does not keep, NVIDIA's names first.

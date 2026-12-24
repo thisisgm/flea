@@ -216,11 +216,11 @@ fn a_gpu_is_asleep_only_when_every_device_naming_it_is() {
 fn a_connected_connector_that_resolves_to_no_device_makes_nothing_asleep() {
     let t = TestDir::new("icdsleep-unresolved");
     let (pci, drm, icd) = laptop(&t, Some("suspended"), "disconnected");
-    let lit = sleep::lit_devices(&drm).unwrap();
+    let lit = sleep::lit_devices(&drm, &cards::read(&drm).unwrap()).unwrap();
     assert_eq!(lit.len(), 1);
     std::fs::create_dir_all(drm.join("card7-DP-9")).unwrap();
     std::fs::write(drm.join("card7-DP-9/status"), "connected\n").unwrap();
-    assert_eq!(sleep::lit_devices(&drm), None);
+    assert_eq!(sleep::lit_devices(&drm, &cards::read(&drm).unwrap()), None);
     // The rule itself then keeps the suspended RTX's driver, since an unresolved display could be on it.
     assert_eq!(
         asleep_rule(&pci, &drm, &icd),
@@ -268,7 +268,7 @@ fn an_asleep_dgpu_loses_its_driver_where_the_idle_rule_declines() {
     let pairs = [("AQ_DRM_DEVICES", link.to_str().unwrap())];
     let (pci, drm, _) = laptop(&t, Some("suspended"), "disconnected");
     let var = |name: &str| (name == pairs[0].0).then(|| OsString::from(pairs[0].1));
-    assert!(!idle::nvidia_idle(var, &drm));
+    assert!(!idle::nvidia_idle(var, &drm, cards::read(&drm).as_ref()));
     assert_eq!(
         decide(&pci, &drm, &roots, &pairs),
         (

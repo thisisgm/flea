@@ -1,4 +1,5 @@
 // An NVIDIA GPU that drives no display is idle, and loading its Vulkan driver wakes it from runtime suspend.
+use super::cards::Cards;
 use crate::vulkan::{is_card, parse_hex_id, PCI_VENDOR_NVIDIA};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -9,7 +10,7 @@ const KEEP_NVIDIA: &str = "FLEA_VK_KEEP_NVIDIA";
 const COMPOSITOR_DEVICES: [&str; 2] = ["AQ_DRM_DEVICES", "WLR_DRM_DEVICES"];
 
 // True only when a non-NVIDIA card lights a display, no NVIDIA card does, and nothing asked for the dGPU.
-pub(crate) fn nvidia_idle(var: impl Fn(&str) -> Option<OsString>, drm: &Path) -> bool {
+pub(crate) fn nvidia_idle(var: impl Fn(&str) -> Option<OsString>, drm: &Path, cards: Option<&Cards>) -> bool {
     if keeps_dgpu(&var) {
         return false;
     }
@@ -19,7 +20,7 @@ pub(crate) fn nvidia_idle(var: impl Fn(&str) -> Option<OsString>, drm: &Path) ->
                 return false;
             }
     }
-    matches!(connected_vendors(drm), Some((true, false)))
+    matches!(cards.and_then(|cards| connected_vendors(drm, cards)), Some((true, false)))
 }
 
 // The keep switch or a PRIME offload request asks for the dGPU, so neither the idle nor the asleep rule drops a GPU.
@@ -43,20 +44,10 @@ fn primary_is_other(list: &OsString, drm: &Path) -> bool {
 }
 
 // (a non-NVIDIA connector is connected, an NVIDIA connector is connected), or None when a connector's card is unreadable.
-// Sample input: /sys/class/drm/card1-eDP-1/status "connected" with card1/device/vendor 0x8086.
-fn connected_vendors(drm: &Path) -> Option<(bool, bool)> {
+// Sample input: card1 lit, with card1/device/vendor 0x8086.
+fn connected_vendors(drm: &Path, cards: &Cards) -> Option<(bool, bool)> {
     let (mut other, mut nvidia) = (false, false);
-    for entry in std::fs::read_dir(drm).ok()? {
-        let name = entry.ok()?.file_name();
-        let name = name.to_string_lossy();
-        let Some((card, _)) = name.split_once('-') else { continue };
-        if !is_card(card) {
-            continue;
-        }
-        let status = std::fs::read_to_string(drm.join(&*name).join("status")).unwrap_or_default();
-        if status.trim() != "connected" {
-            continue;
-        }
+    for card in &cards.lit {
         if card_vendor(drm, card)? == PCI_VENDOR_NVIDIA {
             nvidia = true;
         } else {

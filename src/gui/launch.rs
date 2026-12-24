@@ -133,12 +133,19 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
     });
     // Only the main window warms and records; a picker or unlock launch keeps the window's list.
     let mut warm = if special.is_none() {
-        Warm::launch(start)
+        Warm::launch(start, &binary)
     } else {
         Warm::default()
     };
-    settle_state();
     let mut cmd = gpui_argv(&binary, start, select);
+    // The driver choice walks sysfs and shares nothing with the saved state, so the two run side by side.
+    std::thread::scope(|scope| {
+        let beside = std::thread::Builder::new().spawn_scoped(scope, settle_state);
+        configure_gpui(&mut cmd);
+        if beside.is_err() {
+            settle_state();
+        }
+    });
     let selection = crate::jsondoc::Json::Arr(
         carry
             .selection
@@ -151,7 +158,6 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
         "FLEA_UPGRADE_WINDOWS",
         crate::jsondoc::render(&crate::jsondoc::Json::Arr(carry.windows)),
     );
-    configure_gpui(&mut cmd);
     warm.hand_to(&mut cmd, start);
     if let Some((key, value)) = special {
         cmd.env(key, value);
@@ -177,15 +183,26 @@ struct Warm {
 }
 
 impl Warm {
-    // One helper fork for both jobs, before any other read this launch makes.
-    fn launch(start: Option<&str>) -> Self {
+    // One helper fork when gvfs needs gio; a local launch queues its readahead from a thread beside the work before exec.
+    fn launch(start: Option<&str>, binary: &Path) -> Self {
         let list = prefetch::list_path();
         let prepared = start.and_then(crate::gvfsprefetch::prepare);
         let gvfs_arg = match (&prepared, start) {
             (Some((dest, _)), Some(path)) => Some((path, dest.as_path())),
             _ => None,
         };
-        let child = crate::gui::spawn_warm(list.as_deref(), gvfs_arg);
+        let warm_list = list.as_deref().filter(|path| path.is_file());
+        let child = if gvfs_arg.is_some() {
+            crate::gui::spawn_warm(warm_list, gvfs_arg)
+        } else {
+            let list_owned = warm_list.map(Path::to_path_buf);
+            let bin_owned = binary.to_path_buf();
+            // Never joined: exec ends it, and the window's own warm thread queues whatever it had not reached.
+            let _ = std::thread::Builder::new()
+                .name("flea-preexec-warm".into())
+                .spawn(move || prefetch::warm_launch(list_owned.as_deref(), &bin_owned));
+            None
+        };
         Warm {
             list,
             gvfs: prepared.filter(|_| child.is_some()),
