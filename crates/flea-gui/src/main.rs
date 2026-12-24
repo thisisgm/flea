@@ -121,6 +121,9 @@ fn main() {
         unsafe { std::env::remove_var(flea::prefetch::SHELL_ENV) };
         window::set_prefetch_target(list.clone(), shell_pid);
     }
+    // Take XDG_ACTIVATION_TOKEN and WAYLAND_SOCKET while still single-threaded so prewarm_gpu()
+    // can run after startup threads without racing C getenv or leaking them to child processes.
+    gpui_platform::take_startup_environment();
     // The launcher's helper is already reading pages ahead; a window started on its own does that itself.
     let warmed = !warm.is_empty();
     if warmed {
