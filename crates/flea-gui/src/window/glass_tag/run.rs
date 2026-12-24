@@ -145,7 +145,7 @@ impl Tagger {
         self.retag();
     }
 
-    /// Records the first glass inputs; the event listener starts the one pass they need.
+    /// Records the first glass inputs before start() launches the initial rule pass.
     pub(crate) fn seed(&self, inputs: crate::window::glass::Inputs) {
         self.lock().followed = Some(inputs);
     }

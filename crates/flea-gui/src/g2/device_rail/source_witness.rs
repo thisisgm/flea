@@ -72,11 +72,6 @@ impl Source {
         }
         self.witness = seed.witness;
     }
-
-    /// Asked once, when the watch is armed: from then on every change arrives as a wake.
-    pub(super) fn launch_answer_holds(&mut self) -> bool {
-        self.witness.take().is_some_and(|witness| witness.holds())
-    }
 }
 
 #[cfg(test)]

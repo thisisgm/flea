@@ -84,6 +84,8 @@ pub fn start(inputs: crate::window::glass::Inputs) {
         })
         .clone();
     tagger.seed(inputs);
+    // Start the initial rule pass immediately so it does not wait on the event socket connect.
+    tagger.retag();
     let _ = std::thread::Builder::new()
         .name("flea-glass-events".into())
         .spawn(move || listen(&tagger, &socket));
@@ -119,7 +121,7 @@ pub fn stop_within(timeout: Duration) -> bool {
         .is_none_or(|tagger| tagger.stop_within(timeout))
 }
 
-// The first pass covers a window already open; after that each config reload or own window opening asks again.
+// Listens for config reloads and own window opens; start() already kicks off the initial pass.
 fn listen(tagger: &Tagger, socket: &Path) {
     let stream = match with_timeout(socket, CONNECT_TIMEOUT) {
         Ok(stream) => stream,
@@ -128,12 +130,9 @@ fn listen(tagger: &Tagger, socket: &Path) {
                 "no Hyprland event socket at {}: {error}",
                 socket.display()
             ));
-            // The launch still gets its one pass, as it did before the events were needed for it.
-            tagger.retag();
             return;
         }
     };
-    tagger.retag();
     read_events(BufReader::new(stream), socket, |opened| {
         if opened {
             tagger.retag_now();

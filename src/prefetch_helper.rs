@@ -1,7 +1,7 @@
 // The launch's readahead in a process of its own: exec ends every thread of the launcher, and a forked child outlives it.
 use std::fs::File;
 use std::io::{PipeReader, PipeWriter, Read, Write};
-use std::os::fd::{AsRawFd, IntoRawFd};
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd};
 use std::path::{Path, PathBuf};
 
 // A folder on a share that stopped answering would hold the child for as long as the share does, so the kernel ends it.
@@ -59,31 +59,73 @@ fn serve(list: Option<PathBuf>, binary: &Path, told: PipeReader) -> ! {
         libc::setpgid(0, 0);
         libc::prctl(libc::PR_SET_NAME, NAME.as_ptr());
     }
-    if release_descriptors(told.as_raw_fd()) {
+    if let Some(told) = release_descriptors(told) {
         super::cold::warm(list.as_deref(), binary, move || heard(told));
     }
     // SAFETY: _exit skips the launcher's exit handlers, which are the parent's to run.
     unsafe { libc::_exit(0) }
 }
 
+// Moves a kept reader above 0..=2 so redirecting standard descriptors to /dev/null never overwrites it.
+fn relocate_above_stdio(told: PipeReader) -> Option<PipeReader> {
+    if told.as_raw_fd() > 2 {
+        return Some(told);
+    }
+    // SAFETY: told is an open descriptor owned by this process; F_DUPFD_CLOEXEC returns a new descriptor >= 3.
+    let moved = unsafe { libc::fcntl(told.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    if moved < 0 {
+        return None;
+    }
+    drop(told);
+    // SAFETY: `moved` is a fresh owned pipe descriptor returned by fcntl above.
+    Some(unsafe { PipeReader::from_raw_fd(moved) })
+}
+
 // Whoever reads the launcher's output waits for every copy of the pipe to close, so the child holds none of them.
-fn release_descriptors(kept: i32) -> bool {
-    let Ok(null) = File::options().read(true).write(true).open("/dev/null") else {
-        return false;
-    };
+fn release_descriptors(told: PipeReader) -> Option<PipeReader> {
+    let told = relocate_above_stdio(told)?;
+    let kept = told.as_raw_fd();
+    let null = File::options().read(true).write(true).open("/dev/null").ok()?;
     // The range below closes it, and a File that finds its descriptor already closed aborts the process.
     let null = null.into_raw_fd();
-    // SAFETY: nothing in this child uses a descriptor other than `kept` after this, and `null` is open for each dup2.
-    unsafe {
-        (0..=2).all(|standard| libc::dup2(null, standard) == standard)
-            && close_between(3, kept - 1)
-            && close_between(kept.max(2) + 1, i32::MAX)
+    // SAFETY: `kept` is > 2 and nothing else in this child uses any other descriptor after this.
+    let redirected = unsafe { (0..=2).all(|standard| libc::dup2(null, standard) == standard) };
+    if !redirected {
+        return None;
     }
+    let closed = unsafe { close_between(3, kept - 1) && close_between(kept + 1, i32::MAX) }
+        || close_others_from_proc(kept);
+    closed.then_some(told)
 }
 
 unsafe fn close_between(first: i32, last: i32) -> bool {
     // SAFETY: the caller owns every descriptor in the range.
     first > last || unsafe { libc::close_range(first as u32, last as u32, 0) } == 0
+}
+
+// Fallback when close_range is absent (pre-5.9 kernels) or denied by seccomp.
+fn close_others_from_proc(kept: i32) -> bool {
+    let Ok(entries) = std::fs::read_dir("/proc/self/fd") else {
+        return false;
+    };
+    let mut to_close = Vec::new();
+    for entry in entries.flatten() {
+        if let Some(fd) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<i32>().ok())
+            && fd > 2
+            && fd != kept
+        {
+            to_close.push(fd);
+        }
+    }
+    drop(entries);
+    for fd in to_close {
+        // SAFETY: only closing descriptors > 2 other than `kept` in the single-threaded helper child.
+        unsafe { libc::close(fd) };
+    }
+    true
 }
 
 fn heard(pipe: impl Read) -> Option<String> {
@@ -114,5 +156,15 @@ mod tests {
     fn a_process_with_threads_never_forks() {
         // The test harness runs this on a thread beside its own.
         assert!(Helper::start(None, Path::new("/nonexistent")).is_none());
+    }
+
+    #[test]
+    fn relocate_above_stdio_preserves_filter_payload() {
+        let (told, mut writer) = std::io::pipe().unwrap();
+        writer.write_all(b"=nvidia_icd.json").unwrap();
+        drop(writer);
+        let moved = relocate_above_stdio(told).unwrap();
+        assert!(moved.as_raw_fd() > 2);
+        assert_eq!(heard(moved).as_deref(), Some("nvidia_icd.json"));
     }
 }

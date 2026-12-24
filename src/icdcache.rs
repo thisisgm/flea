@@ -83,6 +83,10 @@ fn facts(var: &impl Fn(&str) -> Option<OsString>, places: &Places) -> Option<Str
         // Sample text: "DRIVER=i915\nPCI_CLASS=30000\nPCI_ID=8086:A780\n...", which changes with the driver bound to it.
         let device = places.drm.join(node).join("device/uevent");
         facts.push(regfile::read_text(&device, MAX_FACT_BYTES).ok()?);
+        // Sleep state and lit connectors decide whether a lone GPU keeps Lavapipe, so include both in the key.
+        let power = places.drm.join(node).join("device/power/runtime_status");
+        let status = regfile::read_text(&power, 64).unwrap_or_default();
+        facts.push(format!("{} {}", cards.lit.contains(node), status.trim()));
     }
     for root in places.roots {
         if root.join(SETTINGS_FILE).exists() {

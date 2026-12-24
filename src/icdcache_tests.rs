@@ -92,7 +92,7 @@ type Change = (&'static str, fn(&Machine));
 
 #[test]
 fn every_change_runs_the_scan_again() {
-    let changes: [Change; 7] = [
+    let changes: [Change; 8] = [
         ("boot", |machine| {
             write(machine.dir.join("boot_id"), "boot two\n")
         }),
@@ -107,6 +107,12 @@ fn every_change_runs_the_scan_again() {
         }),
         ("driver", |machine| {
             write(machine.dir.join("drm/card1/device/uevent"), "DRIVER=xe\n")
+        }),
+        ("runtime-status", |machine| {
+            write(
+                machine.dir.join("drm/card1/device/power/runtime_status"),
+                "suspended\n",
+            )
         }),
         ("connector", |machine| {
             write(machine.dir.join("drm/card1-DP-1/status"), "connected")
