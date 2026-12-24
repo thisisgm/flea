@@ -17,7 +17,7 @@ fn strip(sent: &Rc<RefCell<Vec<StripInput>>>, steps: &Rc<RefCell<Vec<i32>>>) -> 
             scrub: None,
             level: 50,
         },
-        ink: MediaInk::inherited(&TextStyle::default(), crate::palette::Theme::default()),
+        ink: MediaInk::solid(&TextStyle::default(), crate::palette::Theme::default()),
         typeface: crate::list::bench::bench_typeface(),
         cache: Rc::new(RefCell::new(StripCache {
             volume: Some(VolumeControl {

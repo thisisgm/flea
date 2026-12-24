@@ -1,6 +1,9 @@
 //! The launch's saved places and kernel mounts, read beside lsblk so NETWORK draws in frame one and gio refines it in place.
 use super::{bookmarks_path, cloud::Sources, *};
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, io::Read as _, path::Path};
+
+// Cap bookmark reads at 64 KiB and require a regular file so a FIFO or oversized file cannot stall startup.
+const MAX_BOOKMARKS_BYTES: u64 = 65_536;
 
 pub(crate) struct Seed {
     rows: Vec<RailEntry>,
@@ -9,7 +12,17 @@ pub(crate) struct Seed {
 
 impl Seed {
     pub(super) fn read(sources: &Sources, bookmarks: &Path) -> Self {
-        let marks = std::fs::read_to_string(bookmarks).unwrap_or_default();
+        let marks = flea::backend::regfile::open_if_regular(bookmarks, 0)
+            .ok()
+            .and_then(|file| {
+                let mut bytes = Vec::new();
+                file.take(MAX_BOOKMARKS_BYTES + 1)
+                    .read_to_end(&mut bytes)
+                    .ok()?;
+                (bytes.len() as u64 <= MAX_BOOKMARKS_BYTES)
+                    .then(|| String::from_utf8_lossy(&bytes).into_owned())
+            })
+            .unwrap_or_default();
         Self {
             rows: sources.load_rows("", &marks, &sources.read_mountinfo()),
             labels: crate::path::aliases::saved_labels(&marks),

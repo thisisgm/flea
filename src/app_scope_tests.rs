@@ -341,6 +341,7 @@ fn rejects_a_stale_socket_and_a_symlink_to_a_live_socket() {
     let socket = fixture.dir.dir("stale/systemd").join("private");
     let listener = UnixListener::bind(&socket).unwrap();
     // Shutdown stops listening through every descriptor, including one a concurrent fork inherited.
+    // SAFETY: `listener` owns a live bound socket descriptor for the duration of this call.
     assert_eq!(
         unsafe { libc::shutdown(listener.as_raw_fd(), libc::SHUT_RDWR) },
         0

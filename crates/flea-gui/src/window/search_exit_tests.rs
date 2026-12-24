@@ -224,3 +224,73 @@ fn a_reveal_lands_on_its_row_and_not_on_the_searched_folders_scroll(cx: &mut Tes
         });
     }
 }
+
+#[gpui::test]
+fn erasing_a_search_over_an_empty_folder_keeps_its_empty_hero(cx: &mut TestAppContext) {
+    let (handle, _requests) = open(cx);
+    edit(cx, handle, |shell, window, cx| {
+        assert_eq!(
+            shell.step(0, Step::Open("/empty".into()), window, cx),
+            Ok(true)
+        );
+        for reply in [
+            Reply::Listed {
+                path: "/empty".into(),
+                total: 0,
+            },
+            Reply::Rows {
+                start: 0,
+                rows: Vec::new(),
+                listing: 5,
+            },
+        ] {
+            let event = Event::Session {
+                generation: 0,
+                reply,
+            };
+            shell.receive(0, event, window, cx);
+        }
+    });
+    cx.executor().advance_clock(Duration::from_millis(HOLD_MS));
+    cx.run_until_parked();
+    assert_eq!(
+        heroes(cx, handle),
+        (false, true),
+        "empty folder starts with EmptyHero"
+    );
+    key(cx, handle, "f", Some("f"));
+    key(cx, handle, "x", Some("x"));
+    let walk = generation(cx, handle);
+    answer_at(cx, handle, walk, "/empty", &[]);
+    assert_eq!(
+        heroes(cx, handle),
+        (true, false),
+        "non-empty query shows no-match hero"
+    );
+    key(cx, handle, "backspace", None);
+    let cleared = generation(cx, handle);
+    edit(cx, handle, |shell, window, cx| {
+        for reply in [
+            Reply::Listed {
+                path: "/empty".into(),
+                total: 0,
+            },
+            Reply::Rows {
+                start: 0,
+                rows: Vec::new(),
+                listing: LANDED + 1,
+            },
+        ] {
+            let event = Event::Session {
+                generation: cleared,
+                reply,
+            };
+            shell.receive(0, event, window, cx);
+        }
+    });
+    assert_eq!(
+        heroes(cx, handle),
+        (false, true),
+        "erased query over an empty folder restores EmptyHero"
+    );
+}

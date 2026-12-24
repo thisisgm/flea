@@ -234,8 +234,9 @@ impl Shell {
         let Some(host) = &self.panes[side] else {
             return;
         };
-        // A search that holds no rows, walking, settled or leaving, is never an empty folder; its failure still draws.
+        // A live search with a non-empty query that holds no rows is never an empty folder; erasing the query restores EmptyHero.
         if host.pane.state.search
+            && !host.pane.state.query.is_empty()
             && host.pane.held.total == 0
             && matches!(host.pane.state.kind, Kind::Empty | Kind::Ready)
         {
