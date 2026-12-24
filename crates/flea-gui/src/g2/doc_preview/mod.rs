@@ -1,7 +1,8 @@
-//! Documents in the preview: the PDF surface, rendered in process with a page cache, for the column's stack and Quick Look.
+//! Documents in the preview: the PDF surface, rendered in the preview worker with a page cache here, for the column's stack and Quick Look.
 mod cache;
 pub mod markdown;
 mod paging;
+pub mod pdf_jail;
 mod pdf_selection;
 pub mod poppler;
 pub mod render;

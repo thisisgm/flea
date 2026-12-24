@@ -1,5 +1,6 @@
 // Inspect state files and replace them with synced, owner-only files.
 use super::{MAX_BYTES, OWNER_ONLY_FILE, STATE_NOT_WRITTEN};
+use crate::oflags::O_NOFOLLOW;
 use crate::userfile;
 use std::fs;
 use std::io::Write;
@@ -66,9 +67,12 @@ pub(crate) fn read_write_target(path: &Path, outcome: &str) -> Result<Option<Str
             path.display()
         )),
         // read() answers the shipped defaults for bytes it cannot read, so this rename would put a default document over whatever the operator wrote.
-        Ok(_) => fs::read_to_string(path)
+        // The open repeats both checks, since a link or a fifo can take the name after the look above.
+        Ok(_) => crate::backend::regfile::read_bytes(path, MAX_BYTES, O_NOFOLLOW)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
             .map(Some)
-            .map_err(|_| format!("{} could not be read, so {outcome}", path.display())),
+            .ok_or_else(|| format!("{} could not be read, so {outcome}", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!(
             "{} could not be inspected ({:?}), so {outcome}",
@@ -189,5 +193,26 @@ mod tests {
             vec![(dir.join("missing"), false)],
             "missing parent stays best effort"
         );
+    }
+
+    // Loop 5: whatever takes a document's name after the look at it is refused, never followed, waited on or read whole.
+    #[test]
+    fn a_document_is_read_bounded_and_never_through_a_link_or_a_fifo() {
+        let dir = TestDir::new("uistore-bounded");
+        let path = dir.join("shelf.json");
+        assert_eq!(read_write_target(&path, "kept"), Ok(None));
+        fs::write(&path, "{}").unwrap();
+        assert_eq!(read_write_target(&path, "kept"), Ok(Some("{}".into())));
+        fs::File::options().write(true).open(&path).unwrap().set_len(MAX_BYTES + 1).unwrap();
+        assert!(read_write_target(&path, "kept").is_err_and(|e| e.contains("could not be read")));
+        let (link, fifo) = (dir.join("link"), dir.join("fifo"));
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        crate::backend::fifotest::mkfifo(&fifo);
+        for at in [link, fifo] {
+            let opened = crate::backend::fifotest::within("a bounded read", move || {
+                crate::backend::regfile::read_bytes(&at, 8, O_NOFOLLOW).is_ok()
+            });
+            assert!(!opened, "the open itself refuses it");
+        }
     }
 }

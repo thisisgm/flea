@@ -5,8 +5,8 @@ unsafe extern "C" {
     fn strnlen(text: *const c_char, max: usize) -> usize;
 }
 
-const MAX_TEXT: usize = 1024 * 1024;
-const MAX_RECTS: usize = 64 * 1024;
+pub const MAX_TEXT: usize = 1024 * 1024;
+pub const MAX_RECTS: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]

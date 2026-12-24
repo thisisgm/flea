@@ -1,4 +1,5 @@
 //! With no bubblewrap the preview worker cannot start, and every picture answers no-sandbox rather than decoding anywhere.
+use flea_gui::g2::doc_preview::{pdf_jail::Document, poppler::Failure};
 use flea_gui::g2::quick_look_overlay::jail::{self, Mode};
 use flea_gui::g2::quick_look_overlay::RasterRefusal;
 use std::path::PathBuf;
@@ -15,6 +16,8 @@ fn without_bubblewrap_every_kind_fails_closed() {
     image::RgbaImage::from_pixel(40, 30, image::Rgba([10, 20, 30, 255]))
         .save(&png)
         .unwrap();
+    let page = dir.path("page.pdf");
+    std::fs::write(&page, super::pdf_inputs::pdf(&[super::pdf_inputs::LETTER])).unwrap();
     let svg = dir.path("drawing.svg");
     std::fs::write(
         &svg,
@@ -46,5 +49,12 @@ fn fails_closed_child() {
                 Some(RasterRefusal::NoSandbox)
             );
         }
+        assert_eq!(
+            Document::open(&dir.join("page.pdf")).err(),
+            Some(Failure::NoSandbox),
+            "a PDF is never read outside the sandbox"
+        );
+        let picture = std::fs::File::open(&png).unwrap();
+        assert!(jail::picture(&picture, super::g2_pv1_jail_pdf::ASK).is_none());
     }
 }

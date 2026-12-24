@@ -1,5 +1,5 @@
 use super::*;
-use crate::g2::doc_preview::poppler::Document;
+use crate::g2::doc_preview::pdf_jail::Document;
 use std::{
     collections::{HashMap, HashSet},
     time::Instant,

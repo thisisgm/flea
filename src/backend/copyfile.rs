@@ -220,16 +220,19 @@ pub fn copy_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
     // A move whose source its folder will not give up fails before the first byte, with the source whole.
     if p.for_move {
         movable(src)?;
+        stamps::begin();
     }
     super::unheld::begin(p.durability.as_ref().is_some_and(|d| d.rename_fat));
     if let Err(e) = copy_at(here(src), here(dst), p, false) {
         // An item that ends on its own error counts none of its refusals, so none of them reaches the done line.
         super::unheld::take();
+        stamps::take();
         return Err(super::unheld::plain(e));
     }
     // A tree that landed without what the drive refused is a partial copy: journaled as one, and named.
     match super::unheld::summary(dst, p.for_move) {
         Some(e) => {
+            stamps::take();
             p.partial = Some(dst.to_path_buf());
             Err(e)
         }
@@ -242,6 +245,10 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
         .at
         .symlink_metadata()
         .map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
+    // A file is noted from its own open instead, so what is noted is what was read.
+    if !meta.is_file() {
+        stamps::note(src.named, &meta);
+    }
     if meta.file_type().is_symlink() {
         return copy_symlink_at(src, dst, p);
     }
@@ -306,6 +313,10 @@ mod stream;
 pub(crate) mod deep;
 #[path = "landed.rs"]
 pub(crate) mod landed;
+#[path = "movestamp.rs"]
+pub(crate) mod stamps;
+#[path = "movesync.rs"]
+pub(crate) mod sync;
 #[path = "mtpcopy.rs"]
 mod mtp;
 #[path = "copytree.rs"]

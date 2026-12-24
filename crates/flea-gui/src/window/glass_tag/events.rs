@@ -4,8 +4,8 @@ use super::run::{warn_once, Sources, Tagger};
 use crate::compositor::valid_signature;
 use flea::ipc::connect::with_timeout;
 use std::ffi::{OsStr, OsString};
-use std::io::{BufRead, BufReader};
-use std::path::{Path, PathBuf};
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -16,18 +16,24 @@ static TAGGER: OnceLock<Tagger> = OnceLock::new();
 const SOCKET_NAME: &str = ".socket2.sock";
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(250);
 
-/// Hyprland's event socket, placed under XDG_RUNTIME_DIR, or under /tmp when that is unset.
-pub(crate) fn socket2_path(runtime: Option<&OsStr>, signature: &OsStr) -> PathBuf {
-    let base = runtime
-        .filter(|dir| !dir.is_empty())
-        .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
-    base.join("hypr").join(signature).join(SOCKET_NAME)
+// A longer line is judged by its start and the rest of it is skipped; the event and the app's own class come first.
+const LINE_BYTES: u64 = 64 * 1024;
+
+/// Hyprland's event socket under the runtime folder; a signature that is anything but one plain name has none.
+pub(crate) fn socket2_path(runtime: &Path, signature: &OsStr) -> Option<PathBuf> {
+    let mut parts = Path::new(signature).components();
+    let plain = matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(name)), None) if name == signature
+    );
+    plain.then(|| runtime.join("hypr").join(signature).join(SOCKET_NAME))
 }
 
-/// Validated event socket path; rejects empty or path-traversal signatures.
+/// Validated event socket path; rejects missing runtime dirs and empty or path-traversal signatures.
 pub(crate) fn event_socket(runtime: Option<&OsStr>, signature: Option<&OsStr>) -> Option<PathBuf> {
+    let runtime = runtime.filter(|value| !value.is_empty()).map(Path::new)?;
     let signature = signature.filter(|value| valid_signature(value))?;
-    Some(socket2_path(runtime, signature))
+    socket2_path(runtime, signature)
 }
 
 /// True only when an Omarchy state directory exists; vanilla Hyprland sessions keep their own rules.
@@ -49,10 +55,21 @@ pub fn start(inputs: crate::window::glass::Inputs) {
     ) {
         return;
     }
-    let Some(socket) = event_socket(
-        std::env::var_os("XDG_RUNTIME_DIR").as_deref(),
-        std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").as_deref(),
-    ) else {
+    let Some(signature) =
+        std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|value| !value.is_empty())
+    else {
+        return;
+    };
+    // Only this user's own runtime folder is trusted to hold the compositor's socket.
+    let runtime = match flea::ipc::endpoint::runtime() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            warn_once(&format!("no Hyprland event socket: {error}"));
+            return;
+        }
+    };
+    let Some(socket) = event_socket(Some(runtime.as_os_str()), Some(&signature)) else {
+        warn_once("no Hyprland event socket: HYPRLAND_INSTANCE_SIGNATURE is not a plain name");
         return;
     };
     let tagger = TAGGER
@@ -117,10 +134,12 @@ fn listen(tagger: &Tagger, socket: &Path) {
 }
 
 /// Asks for a pass on each line that retags; a title Hyprland passed as raw bytes decodes lossily, and only a read error stops.
-pub(crate) fn read_events(reader: impl BufRead, socket: &Path, mut retag: impl FnMut()) {
-    for line in reader.split(b'\n') {
-        let line = match line {
-            Ok(line) => line,
+pub(crate) fn read_events(mut reader: impl BufRead, socket: &Path, mut retag: impl FnMut()) {
+    let mut line = Vec::new();
+    loop {
+        match next_line(&mut reader, &mut line) {
+            Ok(true) => {}
+            Ok(false) => return,
             Err(error) => {
                 eprintln!(
                     "flea-gui: window transparency tag stopped: reading {}: {error}",
@@ -128,9 +147,28 @@ pub(crate) fn read_events(reader: impl BufRead, socket: &Path, mut retag: impl F
                 );
                 return;
             }
-        };
+        }
         if retags(&String::from_utf8_lossy(&line)) {
             retag();
         }
     }
+}
+
+// Fills line with the next line's first LINE_BYTES and passes over the rest; false is the end of the socket.
+fn next_line(reader: &mut impl BufRead, line: &mut Vec<u8>) -> std::io::Result<bool> {
+    line.clear();
+    if reader.take(LINE_BYTES).read_until(b'\n', line)? == 0 {
+        return Ok(false);
+    }
+    if line.pop_if(|byte| *byte == b'\n').is_none() {
+        while let rest @ [_, ..] = reader.fill_buf()? {
+            let end = rest.iter().position(|byte| *byte == b'\n');
+            let passed = end.map_or(rest.len(), |at| at + 1);
+            reader.consume(passed);
+            if end.is_some() {
+                break;
+            }
+        }
+    }
+    Ok(true)
 }

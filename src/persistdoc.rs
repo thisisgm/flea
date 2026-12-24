@@ -50,19 +50,13 @@ pub(crate) fn replaceable(
     own: &[u8],
     accepts: impl FnOnce(&[u8]) -> bool,
 ) -> bool {
-    use std::io::Read;
     match std::fs::symlink_metadata(path) {
         Err(e) => return e.kind() == std::io::ErrorKind::NotFound,
         Ok(meta) if !meta.is_file() || meta.len() > limit => return false,
         _ => {}
     }
-    let Some(file) = crate::backend::regfile::open_regular(path) else {
-        return false;
-    };
-    let mut bytes = Vec::new();
-    file.take(limit + 1).read_to_end(&mut bytes).is_ok()
-        && bytes.len() as u64 <= limit
-        && (torn(&bytes, own) || accepts(&bytes))
+    crate::backend::regfile::read_bytes(path, limit, crate::oflags::O_NOFOLLOW)
+        .is_ok_and(|bytes| torn(&bytes, own) || accepts(&bytes))
 }
 
 pub(crate) fn fields(doc: &Json, required: &[&str], optional: &[&str]) -> bool {

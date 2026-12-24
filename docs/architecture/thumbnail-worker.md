@@ -49,7 +49,7 @@ worker shares; see "Preview worker". The child the worker forks for it then:
 
 - keeps `/dev/null` on 0 to 2, the input on 3 and the output on 4, and closes everything else, which
   is the request socket, every other job's reply socket and every sibling's pidfd;
-- sets `RLIMIT_CPU` 30 s and `RLIMIT_AS` 2 GiB, the values `prlimit` applies on the exec path;
+- sets `RLIMIT_CPU` 30 s, `RLIMIT_AS` 2 GiB and `RLIMIT_FSIZE` 32 MiB, the values `prlimit` applies on the exec path;
 - sets `no_new_privs` and a Landlock ruleset handling every right that writes, creates, removes,
   renames or truncates, with no rule granting any, and from Landlock ABI 6 scoped for signals, so it
   cannot signal a sibling, the worker or anything else outside its own domain. Reading is not

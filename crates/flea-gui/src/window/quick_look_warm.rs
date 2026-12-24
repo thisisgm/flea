@@ -140,18 +140,18 @@ impl Shell {
         warm.prepared_watch = None;
         warm.prepare_timer = None;
         warm.key = Some(key.clone());
-        warm.worker_timer = (kinds::quick_look_kind(&row.icon, &row.name, false) == State::Image)
-            .then(|| {
-                let worker_key = key.clone();
-                cx.spawn_in(window, async move |this, cx| {
-                    cx.background_executor().timer(IMAGE_WORKER_REST).await;
-                    let _ = this.update_in(cx, |shell, _, cx| {
-                        if shell.warm_matches(side, &worker_key, cx) {
-                            crate::g2::quick_look_overlay::jail::warm();
-                        }
-                    });
-                })
-            });
+        let kind = kinds::quick_look_kind(&row.icon, &row.name, false);
+        warm.worker_timer = matches!(kind, State::Image | State::Pdf).then(|| {
+            let worker_key = key.clone();
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(IMAGE_WORKER_REST).await;
+                let _ = this.update_in(cx, |shell, _, cx| {
+                    if shell.warm_matches(side, &worker_key, cx) {
+                        crate::g2::quick_look_overlay::jail::warm();
+                    }
+                });
+            })
+        });
         let card_key = key.clone();
         warm.timer = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(CARD_REST).await;

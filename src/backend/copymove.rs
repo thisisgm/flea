@@ -1,4 +1,5 @@
-use super::{copy_any, deep, landed, touch, Progress};
+use super::stamps::{self, Stamps};
+use super::{copy_any, deep, landed, sync, touch, Progress};
 use crate::backend::{
     durable,
     renamecompat::{try_rename_noreplace, RenameFail},
@@ -53,12 +54,13 @@ pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
 // The copy's folders are confirmed before the source goes, or a crash before the caller's flush loses the file.
 pub(crate) fn move_cross_device(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
     copy_any(src, dst, p)?;
+    let seen = stamps::take();
     // An unconfirmed copy is journaled like a partial one, so undo can take it back while the source stays whole.
     if let Err(e) = confirm_dest(p, dst) {
         p.partial = Some(dst.to_path_buf());
         return Err(e);
     }
-    if let Err(e) = finish_move(src, dst, p.durability.as_deref_mut()) {
+    if let Err(e) = finish_move(src, dst, seen.as_ref(), p.durability.as_deref_mut()) {
         if e.copy_to_undo {
             p.partial = Some(dst.to_path_buf());
         }
@@ -86,6 +88,7 @@ pub(crate) struct Unmoved {
 pub(crate) fn finish_move(
     src: &Path,
     dst: &Path,
+    seen: Option<&Stamps>,
     durability: Option<&mut durable::Durability>,
 ) -> Result<(), Unmoved> {
     // The source goes only while the destination shows the same kind and, for a file, every byte.
@@ -95,7 +98,14 @@ pub(crate) fn finish_move(
             copy_to_undo: true,
         });
     }
-    match remove_moved(src) {
+    // Anything added or edited since the copy read it has no other home, so both names stay.
+    if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(src)) {
+        return Err(Unmoved {
+            error: both_kept(src, &e),
+            copy_to_undo: true,
+        });
+    }
+    match remove_moved(src, seen) {
         Ok(()) => Ok(()),
         Err(Unremoved::Part(error)) => Err(Unmoved {
             error,
@@ -114,6 +124,13 @@ pub(crate) fn finish_move(
     }
 }
 
+// The sentence for a source that stays because it no longer matches its copy, or could not be read to tell.
+pub(crate) fn both_kept(src: &Path, e: &std::io::Error) -> FleaError {
+    let mut error = from_io("move", &src.to_string_lossy(), e);
+    error.msg.push_str("; both kept");
+    error
+}
+
 // The folder must let this process take the item out; a sticky folder only lets the item's owner or its own.
 pub(crate) fn movable(src: &Path) -> Result<(), FleaError> {
     let meta = src
@@ -127,26 +144,27 @@ pub(crate) fn movable(src: &Path) -> Result<(), FleaError> {
 }
 
 // Whole only when the source is still there and nothing of it went; one already gone leaves its copy the whole one.
-pub(crate) fn remove_moved(src: &Path) -> Result<(), Unremoved> {
+pub(crate) fn remove_moved(src: &Path, seen: Option<&Stamps>) -> Result<(), Unremoved> {
     let mut gone = 0;
+    let mut changed = false;
     let removed = movable(src).and_then(|()| {
-        let meta = src
-            .symlink_metadata()
-            .map_err(|e| from_io("move", &src.to_string_lossy(), &e))?;
-        let r = if meta.is_dir() {
-            deep::remove_counting(src, false, &mut gone)
-        } else {
-            std::fs::remove_file(src)
-        };
-        r.map_err(|e| from_io("move", &src.to_string_lossy(), &e))
+        deep::remove_counting(src, false, &mut gone, seen).map_err(|e| {
+            changed = deep::is_changed(&e);
+            from_io("move", &src.to_string_lossy(), &e)
+        })
     });
     removed.map_err(|e| match (gone, src.symlink_metadata().is_ok()) {
         (0, true) => Unremoved::Whole(e),
         (0, false) => Unremoved::Part(e),
         _ => Unremoved::Part(FleaError {
             msg: format!(
-                "{}; part of it was removed, and the copy holds all of it",
-                e.msg
+                "{}; part of it was removed, and {}",
+                e.msg,
+                if changed {
+                    "the rest stays where it was"
+                } else {
+                    "the copy holds all of it"
+                }
             ),
             ..e
         }),
@@ -155,18 +173,7 @@ pub(crate) fn remove_moved(src: &Path) -> Result<(), Unremoved> {
 
 // The folders copy_any touched; held files settle first so the source goes only after the bytes.
 fn confirm_dest(p: &mut Progress, dst: &Path) -> Result<(), FleaError> {
-    let failed = match p.durability.as_mut() {
-        Some(durability) => durability.flush_dirs_for(dst).is_err(),
-        None => dst
-            .parent()
-            .map(crate::backend::durable::fsync_dir)
-            .unwrap_or(Ok(()))
-            .is_err(),
-    };
-    if failed {
-        return Err(unconfirmed(dst));
-    }
-    Ok(())
+    sync::settle(p.durability.as_deref_mut(), &[dst]).map_err(|_| unconfirmed(dst))
 }
 
 // One unconfirmed copy keeps its source, so a crash never loses the file.

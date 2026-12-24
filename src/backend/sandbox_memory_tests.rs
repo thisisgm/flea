@@ -179,7 +179,12 @@ fn only_the_f3d_program_gets_three_gib_and_other_jails_keep_two() {
         } else {
             "--as=2147483648"
         };
-        assert_eq!(&argv[..4], &["prlimit", "--cpu=30", want, "bwrap"]);
+        let file = if program.ends_with("/ffmpegthumbnailer") {
+            "--fsize=33554432"
+        } else {
+            "--fsize=1073741824"
+        };
+        assert_eq!(&argv[..5], &["prlimit", "--cpu=30", want, file, "bwrap"]);
         for other in [
             wrap_archive(&inner, Path::new("/in"), Path::new("/out")),
             wrap_readonly(&inner, Path::new("/in")),

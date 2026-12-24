@@ -1,7 +1,7 @@
 ## Preview worker
 
-**The window decodes no picture the user opened.** Every picture Quick Look and the preview pane
-draw from a file goes to `flea-gui --preview-worker`
+**The window decodes no picture and parses no PDF the user opened.** Every picture Quick Look, the preview pane and a
+Markdown document draw from a file, and every PDF page, goes to `flea-gui --preview-worker`
 (`crates/flea-gui/src/g2/quick_look_overlay/jail/`), a copy of the GUI binary run inside bubblewrap. It loads decoders on demand
 and forks one confined child per picture, the way the thumbnail worker does for
 videos. The window links no decoder library and loads none for a preview, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail.rs`
@@ -9,9 +9,9 @@ checks against the binary's `DT_NEEDED` list and its own `/proc/self/maps` befor
 decoder in the window's maps is libpng16, which libfontconfig's libfreetype links for colour glyphs; no previewed
 file reaches it.
 
-**One worker per window, started on demand.** Resting the cursor on an image row for one second
+**One worker per window, started on demand.** Resting the cursor on an image or PDF row for 200 ms
 after moving it starts the worker in the background. The first picture starts it directly if
-needed. An untouched window or a rest on a non-image row leaves it stopped. The worker uses the
+needed. An untouched window or a rest on any other row leaves it stopped. The worker uses the
 same bwrap words as the other GUI helpers (`media_preview::sandbox::jail`), with the executable
 bound read-only at `/flea-preview` and nothing else of the user's. After `READY` it waits for jobs.
 The first raster, HEIF, or SVG request loads libturbojpeg, libheif, or the SVG font database,
@@ -69,12 +69,35 @@ matching `Sharp` request, or the host-decoded repeat, with a copy, so the two im
 sprite-atlas entry. A picture the window already let go, another size or a changed file is decoded
 again.
 
-**No sandbox means no picture.** When bubblewrap is missing or cannot start, every picture answers
-`NoSandbox` and the card shows the existing "Preview sandbox unavailable." sentence. There is no
-in-process fallback, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail_closed.rs` checks with an empty `PATH`.
+**A PDF is one child for as long as the document is open.** The window opens the file, passes it with a
+one-byte request, and keeps two sockets: the channel the child answers on, and a control socket whose
+closing makes the worker kill the child whatever it is doing. The worker loads Poppler, cairo and the font
+tables once, by drawing one line of built-in text, and every later child inherits them. The child
+(`jail/pdf.rs`) opens the document, says how many pages it has, then answers one question at a time: a
+page's size in the message itself, a page's pixels as a sealed `FLPX` memfd written straight from cairo's
+surface, or its text and boxes as a sealed memfd. The window (`doc_preview/pdf_jail.rs`) computes the raster
+size itself and refuses a page of any other size, text whose boxes do not match its letters, a size that is
+not finite and a document claiming more than a million pages. A child has `RLIMIT_CPU` 120 s over its whole
+life and `RLIMIT_AS` 4 GiB; the window waits 30 s for any one answer, then hangs up. A child that died is
+replaced by the next question, from the file the window still holds, so a long session outlives the CPU
+limit. A document whose font is not embedded is drawn with the system's fonts; a font installed only in the
+user's home is not visible in the sandbox.
+
+**A Markdown document's picture is drawn at its own size, inside caps.** `markdown/contained.rs` follows the
+file's links and opens it only when it lives under the document's real folder. The child (`jail/art.rs`,
+drawing with `markdown/drawn.rs`) refuses a header past 64 Mi pixels before it decodes, reduces a still past
+16 Mi pixels and keeps its natural size, lets an animation hold 256 MiB in at
+most 4,096 frames, what one answer carries, and otherwise stands it on its first frame, and holds an SVG to
+4 MiB of text and 16 Mi pixels, with no file of the user's reachable from its `<image>`. One document's pictures hold 1 GiB before the rest are drawn at 1 Mi pixels, and 2 GiB before no
+more are drawn. A figure's or a formula's SVG, which the figure helper wrote, is drawn in the window under
+the same SVG caps.
+
+**No sandbox means no picture and no page.** When bubblewrap is missing or cannot start, every picture and PDF answers
+`NoSandbox` and the card, a PDF's through `PdfView::fail_sentence`, shows the existing "Preview sandbox
+unavailable." sentence. There is no in-process fallback, which `crates/flea-gui/tests/e2e_gui/g2_pv1_jail_closed.rs` checks with an empty `PATH`.
 
 **Tests.** Unit tests decode in process through `jail::worker::decode_open`, the function the child
-runs. The integration suites point the client at the built binary with `jail::use_worker`, so they
+runs; a PDF's and a Markdown picture's child loop runs on a thread there, over the same sockets and memfds. The integration suites point the client at the built binary with `jail::use_worker`, so they
 exercise the real worker and its sandbox. The `g2_pv1_jail` suites return early on a host where
 bubblewrap cannot unshare its namespaces, with a skipped line that `--nocapture` shows; `g2_pv1` has no
 such check, so the PKGBUILDs run it only on a builder with namespaces.
