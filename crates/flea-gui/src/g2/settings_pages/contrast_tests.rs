@@ -15,6 +15,30 @@ fn themes() -> [Theme; 2] {
         .map(|name| Theme::from_text(palettes.get(name).unwrap().as_str().unwrap()))
 }
 
+#[test]
+fn greyed_row_icons_stay_visible_and_dimmer_than_enabled_ones() {
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    let mut grounds = [0; 2];
+    for (name, palette) in palettes {
+        let theme = Theme::from_text(palette.as_str().unwrap());
+        let resting = Ink::inherited(&Default::default(), theme);
+        let surface = color(resting.surface).quantized();
+        grounds[usize::from(surface.luminance() > 0.179)] += 1;
+        for ink in [resting, resting.focused_row()] {
+            let contrast = |ink: Ink| ratio(color(ink.muted_frame).quantized(), surface);
+            let (enabled, greyed) = (contrast(ink), contrast(ink.greyed()));
+            eprintln!("{name} enabled {enabled:.2} greyed {greyed:.2}");
+            assert!(greyed >= 3., "{name}: greyed icon at {greyed:.2}");
+            assert!(greyed < enabled, "{name}: {greyed:.2} against {enabled:.2}");
+        }
+    }
+    assert!(grounds.iter().all(|themes| *themes > 0), "{grounds:?}");
+}
+
 #[gpui::test]
 fn matched_headings_clear_both_grounds_on_search_and_reopen(cx: &mut TestAppContext) {
     for language in ["en", "ar"] {

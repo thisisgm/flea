@@ -2,7 +2,20 @@
 
 `flea --default` and `flea --default off` (see "Modes") have a switch in Settings > About, the check
 row "Make Flea the default" in the This box group, directly under the File manager fact, which stays
-as it was. The row is the label and the box, with no caption and no mark, and a one-line note under
+as it was. The GPUI switch runs the `--no-udiskie` forms, `flea --default --no-udiskie` and
+`flea --default off --no-udiskie`, so it never owns the encrypted-drive prompt. That belongs to a
+second independent check row, "Unlock encrypted drives in Flea", directly under it, which runs
+`flea --udiskie` and `flea --udiskie off` and reads `flea::udiskierule::inspect()` (the config's
+claimed state, whether udiskie is installed, whether the config belongs to the user, and whether the
+running udiskie was started on another config). A link, a fifo or an oversized file in the config's
+place reads as the user's own. The facts are read again after every drive run, whatever its exit
+status, and a default run that lands keeps the drive state as it stands (`Claim::land()`). The drive
+note wraps like an ordinary hint, while the default note stays one elided line. Both rows
+are actions with live state in `crates/flea-gui/src/g2/settings_pages/claim.rs`, driven by
+`crates/flea-gui/src/window/settings/claim.rs` and `actions.rs`; neither writes a `ui.json` key.
+The row id `unlockEncryptedDrives` is a host action in `src/ui_logic_settings_pages/edit.rs`.
+
+The default row is the label and the box, with no caption and no mark, and a one-line note under
 it. It is an action with a live state, not a setting: it writes no `ui.json` key and has no rule in
 `src/uischema.rs`, so `src/uistate.rs` would refuse a `makeDefault` patch whole. `ui/SettingsPanel.qml` `activate()`
 routes the id `makeDefault` to `DefaultClaim.toggle()` before the generic branch that hands every
@@ -30,9 +43,11 @@ An xdg-mime that cannot start is a read answered `NEVER_RAN`, which states no ha
 manager reads "Not reported" and the run it was the re-read of settles. A flea that cannot start
 fails at once with "<command> could not start" in the error role (`unstarted()`), owing no re-read
 and no restart. A systemctl that cannot start is caught by the same rule with `claim.restarting` as
-the book and gives the restart-failed note. A press runs `[FLEA_BIN, "--default"]` from an unticked box and
-`[FLEA_BIN, "--default", "off"]` from a ticked one, the running binary the way `ui/UpdateCheck.qml`
-runs `flea --update`, as a Quickshell `Process`, which never blocks the window. It is not
+the book and gives the restart-failed note. The GPUI switch runs `[FLEA_BIN, "--default", "--no-udiskie"]` from an unticked box and
+`[FLEA_BIN, "--default", "off", "--no-udiskie"]` from a ticked one, while the independent drive
+switch runs `[FLEA_BIN, "--udiskie"]` or `[FLEA_BIN, "--udiskie", "off"]`, each on GPUI's background
+executor. The legacy `ui/DefaultClaim.qml` runs the running binary the way `ui/UpdateCheck.qml`
+runs `flea --update`, as a Quickshell `Process`. Neither blocks the window. It is not
 `startDetached()`, because the exit status and stderr are what the note is made of. A press while a
 run is in flight does nothing.
 

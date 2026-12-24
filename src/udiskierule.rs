@@ -1,7 +1,9 @@
 // flea --default's udiskie half: one rule in udiskie's user config stops its own passphrase prompt for a locked container only.
+mod facts;
 mod release;
+pub use facts::{Config, Facts, inspect, inspect_in};
 
-use crate::backend::regfile::open_if_regular_with_meta;
+use crate::backend::regfile::{open_if_regular, open_if_regular_with_meta};
 use crate::error::io_message;
 use crate::oflags::O_NOFOLLOW;
 use crate::userfile::{config_home, create_file};
@@ -22,6 +24,8 @@ const JSON: &str = "config.json";
 // The same rule as a key of a user's own config.json object.
 const JSON_RULE: &str =
     r#""device_config": [{"is_crypto": true, "is_unlocked": false, "automount": false}]"#;
+// The words that hand the restart to the user; Settings reads them from stdout, so both restart lines carry them.
+pub const RESTART_YOURSELF: &str = "so restart it yourself: ";
 const RESTART_WAIT: Duration = Duration::from_secs(5);
 const RESTART_POLL: Duration = Duration::from_millis(50);
 
@@ -50,7 +54,7 @@ pub fn claim() -> Result<String, String> {
     let dir = config_home()?.join(PROGRAM);
     let running = readers(&dir);
     let installed = !running.is_empty() || on_path(PROGRAM);
-    applied(claim_for(&dir, installed, &running)?, &running)
+    applied(claim_for(&dir, installed, &running)?, || restart(&running, RESTARTER, processes))
 }
 
 // Split from claim() so a test can answer for a box with no udiskie, or one started on another config.
@@ -76,14 +80,14 @@ fn claim_for(dir: &Path, installed: bool, running: &[Running]) -> Result<Outcome
 pub fn release() -> Result<String, String> {
     let dir = config_home()?.join(PROGRAM);
     let running = readers(&dir);
-    applied(release_in(&dir)?, &running)
+    applied(release_in(&dir)?, || restart(&running, RESTARTER, processes))
 }
 
 // A udiskie that was stopped and did not come back is a failed step, so the Settings switch shows the line.
-fn applied(outcome: Outcome, running: &[Running]) -> Result<String, String> {
+fn applied(outcome: Outcome, restart: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
     match outcome {
         Outcome::Unchanged(line) => Ok(line),
-        Outcome::Changed(line) => match restart(running) {
+        Outcome::Changed(line) => match restart() {
             Ok(tail) => Ok(format!("{}{}", line, tail)),
             Err(tail) => Err(format!("{}{}", line, tail)),
         },
@@ -103,18 +107,20 @@ fn rule_body() -> String {
 pub fn claim_in(dir: &Path) -> Result<Outcome, String> {
     let path = dir.join(YAML);
     let want = rule_text();
-    match fs::read_to_string(&path) {
-        Ok(held) if held == want => Ok(Outcome::Unchanged(format!(
+    match held(&path) {
+        Ok(held) if held == want.as_bytes() => Ok(Outcome::Unchanged(format!(
             "{}: already Flea's, in {}",
             PROGRAM,
             path.display()
         ))),
-        Ok(held) if held.starts_with(MARK) => Ok(Outcome::Unchanged(changed_since(&path))),
+        Ok(held) if held.starts_with(MARK.as_bytes()) => Ok(Outcome::Unchanged(changed_since(&path))),
         Ok(_) => Ok(Outcome::Unchanged(left_alone(&path, &rule_body()))),
+        // A linked config is the user's own, wherever it leads, as the release reads it.
+        Err(_) if path.is_symlink() => Ok(Outcome::Unchanged(left_alone(&path, &rule_body()))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             // A new config.yml would hide the user's config.json from udiskie, so that file is theirs to change.
             let json = dir.join(JSON);
-            if json.exists() {
+            if present(&json) {
                 return Ok(Outcome::Unchanged(left_alone(&json, JSON_RULE)));
             }
             fs::create_dir_all(dir).map_err(|e| {
@@ -133,6 +139,20 @@ pub fn claim_in(dir: &Path) -> Result<Outcome, String> {
             io_message(&e)
         )),
     }
+}
+
+// config.yml through one open that follows no link and waits on no fifo; one byte past the rule already tells the texts apart.
+fn held(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    open_if_regular(path, O_NOFOLLOW)?
+        .take(rule_text().len() as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+// A dangling link still holds the name, so it counts as there.
+fn present(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
 }
 
 fn left_alone(path: &Path, rule: &str) -> String {
@@ -287,10 +307,9 @@ fn processes() -> Vec<Running> {
             continue;
         };
         let proc_dir = entry.path();
-        let owned = fs::metadata(&proc_dir).is_ok_and(|m| m.uid() == me);
-        let named =
-            fs::read_to_string(proc_dir.join("comm")).is_ok_and(|c| c.trim_end() == PROGRAM);
-        if !owned || !named {
+        if !fs::metadata(&proc_dir).is_ok_and(|m| m.uid() == me)
+            || !fs::read_to_string(proc_dir.join("comm")).is_ok_and(|c| c.trim_end() == PROGRAM)
+        {
             continue;
         }
         let Some(args) = fs::read(proc_dir.join("cmdline"))
@@ -325,19 +344,21 @@ fn another_udiskie(readers: &[u32], all: &[Running]) -> bool {
 }
 
 // udiskie reads its config once, at startup, so a running one is started again with its own arguments.
-fn restart(running: &[Running]) -> Result<String, String> {
+// The helper and the process list are passed in, so a test never sees the udiskie its user runs.
+fn restart(running: &[Running], helper: &str, processes: impl Fn() -> Vec<Running>) -> Result<String, String> {
     let Some(first) = running.first() else {
         return Ok(String::new());
     };
     let before: Vec<u32> = running.iter().map(|r| r.pid).collect();
-    if another_udiskie(&before, &processes()) || !on_path(RESTARTER) {
+    if another_udiskie(&before, &processes()) || !on_path(helper) {
         return Ok(format!(
-            ". udiskie reads its config when it starts, so restart it yourself: {}",
+            ". udiskie reads its config when it starts, {}{}",
+            RESTART_YOURSELF,
             command_line(first)
         ));
     }
     // status() fails only before the helper runs, so nothing was stopped.
-    if let Err(e) = Command::new(RESTARTER)
+    if let Err(e) = Command::new(helper)
         .arg(PROGRAM)
         .args(&first.args)
         .stdin(Stdio::null())
@@ -346,9 +367,10 @@ fn restart(running: &[Running]) -> Result<String, String> {
         .status()
     {
         return Ok(format!(
-            ". {} could not be started: {}, so restart udiskie yourself: {}",
-            RESTARTER,
+            ". {} could not be started ({}). udiskie reads its config when it starts, {}{}",
+            helper,
             io_message(&e),
+            RESTART_YOURSELF,
             command_line(first)
         ));
     }
@@ -365,7 +387,7 @@ fn restart(running: &[Running]) -> Result<String, String> {
     }
     Err(format!(
         ". udiskie did not come back from {}, so start it again: {}",
-        RESTARTER,
+        helper,
         command_line(first)
     ))
 }

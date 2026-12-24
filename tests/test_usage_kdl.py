@@ -80,6 +80,15 @@ class UsageSpecParityTests(unittest.TestCase):
             f"missing value_optional=#true flags: {sorted(expected - optional_flags)}",
         )
 
+    def test_default_offers_only_the_words_the_parser_takes(self):
+        kdl_text = USAGE_KDL.read_text(encoding="utf-8")
+        block = re.search(r'(?ms)^flag "--default \[mode\]".*?^}', kdl_text)
+        self.assertIsNotNone(block, "--default [mode] missing from flea.usage.kdl")
+        choices = re.search(r"(?m)^\s*choices (.*)$", block.group(0))
+        self.assertEqual(re.findall(r'"([^"]+)"', choices.group(1)), ["off"])
+        _, public_flags = declared_kdl_flags(kdl_text)
+        self.assertIn("--no-udiskie", public_flags)
+
     def test_manpage_documents_public_flags_optional_args_and_subcommands(self):
         kdl_text = USAGE_KDL.read_text(encoding="utf-8")
         man_text = MANPAGE.read_text(encoding="utf-8")
