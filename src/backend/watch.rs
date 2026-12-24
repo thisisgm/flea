@@ -68,7 +68,9 @@ pub mod ancestry;
 
 // Sample mountinfo: "30 1 8:17 / /media/stick rw - vfat /dev/sdb1 rw" keys "/media/stick".
 pub(crate) fn live_mount_of(path: &Path) -> std::path::PathBuf {
-    super::iomount::mount_key_plain(path, &super::iomount::mount_body())
+    let table =
+        super::iomount::mount_table().unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+    super::iomount::mount_key_plain_in(path, &table)
 }
 
 impl Watch {

@@ -1,7 +1,10 @@
 // Path syscalls leave the loop for mount-keyed workers; see AGENTS.md "Mount workers".
+use crate::backend::mountinfo::MountTable;
 use crate::error::FleaError;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 // One deadline for a single path call, well past a cold listing and under every rail bound.
@@ -10,6 +13,7 @@ pub(crate) const CALL_DEADLINE: Duration = Duration::from_secs(5);
 pub(crate) const BULK_DEADLINE: Duration = Duration::from_secs(15);
 // A stuck mount answers at once until this passes, then the next request probes it again.
 pub(super) const STUCK_TTL: Duration = Duration::from_secs(30);
+static STUCK_COUNT: AtomicUsize = AtomicUsize::new(0);
 fn stuck_table() -> &'static Mutex<HashMap<PathBuf, Instant>> {
     static STUCK: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -21,6 +25,9 @@ pub(super) fn is_stuck(mount: &Path, ttl: Duration) -> bool {
     if TEST_STUCK.with(|slot| slot.borrow().as_deref() == Some(mount)) {
         return true;
     }
+    if STUCK_COUNT.load(Ordering::Acquire) == 0 {
+        return false;
+    }
     stuck_table()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -29,20 +36,28 @@ pub(super) fn is_stuck(mount: &Path, ttl: Duration) -> bool {
 }
 // A call past its deadline marks its mount, so later requests on it answer at once.
 pub(super) fn mark_stuck(mount: &Path) {
-    stuck_table()
+    let mut table = stuck_table()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(mount.to_path_buf(), Instant::now());
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    table.insert(mount.to_path_buf(), Instant::now());
+    STUCK_COUNT.store(table.len(), Ordering::Release);
 }
 // A call that answered clears its mount, so the next request probes it again.
 pub(super) fn clear_stuck(mount: &Path) {
-    stuck_table()
+    if STUCK_COUNT.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    let mut table = stuck_table()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(mount);
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    table.remove(mount);
+    STUCK_COUNT.store(table.len(), Ordering::Release);
 }
 // Sample body: "1 0 8:1 / / rw - ext4 /dev/a rw" keys /foo to / without touching the mounted filesystem.
 pub fn mount_key(path: &Path, body: &str) -> PathBuf {
+    if let Some(table) = cached_table_for(body) {
+        return table.mount_key(path).into_owned();
+    }
     if let Some(root) = super::extclass::gvfs_root(path) {
         return root;
     }
@@ -50,24 +65,47 @@ pub fn mount_key(path: &Path, body: &str) -> PathBuf {
         .map(|e| e.mount)
         .unwrap_or_else(|| PathBuf::from("/"))
 }
-// The same lookup without the gvfs root, so an unmounted path keys itself; mount_key keeps the root.
-pub fn mount_key_plain(path: &Path, body: &str) -> PathBuf {
-    super::mountinfo::mount_entry_in(path, body)
-        .map(|e| e.mount)
-        .unwrap_or_else(|| path.to_path_buf())
-}
-pub(crate) use mount_cache::mountinfo;
 #[cfg(test)]
 pub(crate) use mount_cache::with_mountinfo_failure;
+pub(crate) use mount_cache::{cached_table_for, mount_snapshot, mount_table, mountinfo};
 #[path = "iomount_cache.rs"]
 mod mount_cache;
 
 // A mount whose syscalls can wedge: gvfs, network fstypes and any FUSE daemon.
 pub fn is_remote(path: &Path, body: &str) -> bool {
+    if let Some(table) = cached_table_for(body) {
+        return table.is_remote(path);
+    }
     if super::extclass::gvfs_class(path).is_some() {
         return true;
     }
     super::mountinfo::mount_entry_in(path, body).is_some_and(|e| super::netfs::can_wedge(&e.fstype))
+}
+pub(crate) fn is_remote_in(path: &Path, table: &MountTable) -> bool {
+    table.is_remote(path)
+}
+pub(crate) fn mount_key_in(path: &Path, table: &MountTable) -> PathBuf {
+    table.mount_key(path).into_owned()
+}
+pub(crate) fn mount_key_plain_in(path: &Path, table: &MountTable) -> PathBuf {
+    table.mount_key_plain(path).to_path_buf()
+}
+fn classify_body(path: &Path, body: &str) -> (PathBuf, bool) {
+    if let Some(table) = cached_table_for(body) {
+        let (mount, remote) = table.classify_io(path);
+        return (mount.into_owned(), remote);
+    }
+    if let Some(root) = super::extclass::gvfs_root(path) {
+        return (root, true);
+    }
+    let gvfs = super::extclass::gvfs_class(path).is_some();
+    match super::mountinfo::mount_entry_in(path, body) {
+        Some(entry) => {
+            let remote = gvfs || super::netfs::can_wedge(&entry.fstype);
+            (entry.mount, remote)
+        }
+        None => (PathBuf::from("/"), gvfs),
+    }
 }
 // One plain sentence naming the mount: "<mount> is not responding."
 fn not_responding(where_: &str, path: &Path, mount: &Path) -> FleaError {
@@ -85,6 +123,14 @@ pub fn call<T: Send + 'static>(
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, FleaError> {
     call_with(path, body, where_, CALL_DEADLINE, STUCK_TTL, f)
+}
+pub(crate) fn call_in<T: Send + 'static>(
+    path: &Path,
+    table: &MountTable,
+    where_: &str,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, FleaError> {
+    call_with_flag_in(path, table, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
 }
 // A worker that died before answering is this machine's fault, never the mount's.
 pub(crate) fn internal_failure(where_: &str, path: &Path) -> FleaError {
@@ -152,13 +198,50 @@ fn call_with_flag<T: Send + 'static>(
     late: impl FnOnce(T) + Send + 'static,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, FleaError> {
+    if let Some(table) = cached_table_for(body) {
+        return call_with_flag_in(path, &table, where_, deadline, ttl, late, f);
+    }
+    let (mount, remote) = classify_body(path, body);
+    run_bounded(
+        path,
+        Cow::Owned(mount),
+        remote,
+        where_,
+        deadline,
+        ttl,
+        late,
+        f,
+    )
+}
+fn call_with_flag_in<T: Send + 'static>(
+    path: &Path,
+    table: &MountTable,
+    where_: &str,
+    deadline: Duration,
+    ttl: Duration,
+    late: impl FnOnce(T) + Send + 'static,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, FleaError> {
+    let (mount, remote) = table.classify_io(path);
+    run_bounded(path, mount, remote, where_, deadline, ttl, late, f)
+}
+#[allow(clippy::too_many_arguments)]
+fn run_bounded<T: Send + 'static>(
+    path: &Path,
+    mount: Cow<'_, Path>,
+    remote: bool,
+    where_: &str,
+    deadline: Duration,
+    ttl: Duration,
+    late: impl FnOnce(T) + Send + 'static,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, FleaError> {
     #[cfg(test)]
     CALLS.with(|calls| calls.set(calls.get() + 1));
-    let mount = mount_key(path, body);
     if is_stuck(&mount, ttl) {
         return Err(not_responding(where_, path, &mount));
     }
-    if !is_remote(path, body) {
+    if !remote {
         return Ok(f());
     }
     let decided = std::sync::Arc::new(Delivery::new());
@@ -182,12 +265,15 @@ fn call_with_flag<T: Send + 'static>(
             if decided.loop_abandon() {
                 mark_stuck(&mount);
                 Err(not_responding(where_, path, &mount))
-            } else { match rx.recv() { Ok(value) => {
-                clear_stuck(&mount);
-                Ok(value)
-            } _ => {
-                Err(internal_failure(where_, path))
-            }}}
+            } else {
+                match rx.recv() {
+                    Ok(value) => {
+                        clear_stuck(&mount);
+                        Ok(value)
+                    }
+                    _ => Err(internal_failure(where_, path)),
+                }
+            }
         }
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(internal_failure(where_, path)),
     }
@@ -195,8 +281,8 @@ fn call_with_flag<T: Send + 'static>(
 // The mount table every write decision reads; tests map a sandbox onto a fake mount through it.
 pub fn mount_body() -> String {
     #[cfg(test)]
-    if let Some(body) = TEST_BODY.with(|slot| slot.borrow().clone()) {
-        return body;
+    if let Some(snap) = TEST_BODY.with(|slot| slot.borrow().clone()) {
+        return snap.body.to_string();
     }
     std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
 }
@@ -227,8 +313,8 @@ pub fn slow_write_with<T: Send + 'static>(
 ) -> SlowWrite<T> {
     #[cfg(test)]
     CALLS.with(|calls| calls.set(calls.get() + 1));
-    let mount = mount_key(path, body);
-    if !is_remote(path, body) {
+    let (mount, remote) = classify_body(path, body);
+    if !remote {
         return SlowWrite::Ready(f());
     }
     let (tx, rx) = std::sync::mpsc::channel();
@@ -271,7 +357,7 @@ impl Drop for StuckGuard {
 // Thread-local, so one suite mapping its sandbox onto a fake mount never leaks into the next.
 #[cfg(test)]
 thread_local! {
-    static TEST_BODY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    static TEST_BODY: std::cell::RefCell<Option<std::sync::Arc<mount_cache::MountSnapshot>>> = const { std::cell::RefCell::new(None) };
 }
 // Holds mount_body on the fake table until the guard drops, so a sandbox reads as remote.
 #[cfg(test)]
@@ -279,7 +365,7 @@ pub struct BodyGuard;
 // Maps mount_body onto the fake table; the worker never reads it, so holding it is race free.
 #[cfg(test)]
 pub fn test_hold_body(body: String) -> BodyGuard {
-    TEST_BODY.with(|slot| *slot.borrow_mut() = Some(body));
+    TEST_BODY.with(|slot| *slot.borrow_mut() = Some(mount_cache::MountSnapshot::from_body(body)));
     BodyGuard
 }
 // Dropping the guard hands mount_body back to the live table, so no later test reads the fake one.

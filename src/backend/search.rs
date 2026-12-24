@@ -56,20 +56,27 @@ impl Search {
         } else {
             self.root.join(rel)
         };
-        let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+        let snap = super::iomount::mount_snapshot().ok();
         // One bound for opendir, getdents and d_type together, so a dead server costs one deadline, never one per entry.
         let owned = dir.clone();
         let show_hidden = self.hidden;
-        let (entries, hidden_names) = match super::iomount::call(&dir, &body, "search", move || {
-            read_entries(&owned, show_hidden)
-        }) {
+        let table = snap.as_ref().map(|snap| snap.table.as_ref());
+        let (entries, hidden_names) = match match table {
+            Some(table) => super::iomount::call_in(&dir, table, "search", move || {
+                read_entries(&owned, show_hidden)
+            }),
+            None => super::iomount::call(&dir, "", "search", move || {
+                read_entries(&owned, show_hidden)
+            }),
+        } {
             Ok(entries) => entries,
             _ => return,
         };
         let tagged = if self.tags.is_empty() {
             Vec::new()
         } else {
-            super::searchtags::read_tags(&dir, &body, &entries, self.hidden)
+            let body = snap.as_ref().map_or("", |snap| &*snap.body);
+            super::searchtags::read_tags(&dir, body, &entries, self.hidden)
         };
         for (i, (raw, is_dir)) in entries.into_iter().enumerate() {
             // corner: a dot-prefixed name is dropped before it is counted, matching scan.rs's own hidden rule.
@@ -183,10 +190,9 @@ fn read_entries(dir: &Path, show_hidden: bool) -> DirectoryEntries {
     let hidden_names = has_dot_hidden
         .then(|| super::scan::dot_hidden::read(dir))
         .flatten();
-    if !show_hidden
-        && let Some(names) = &hidden_names {
-            out.retain(|(name, _)| !names.contains(name.as_bytes()));
-        }
+    if !show_hidden && let Some(names) = &hidden_names {
+        out.retain(|(name, _)| !names.contains(name.as_bytes()));
+    }
     (out, hidden_names)
 }
 

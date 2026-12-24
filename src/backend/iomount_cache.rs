@@ -1,4 +1,5 @@
 use crate::backend::child::{poll, PollFd};
+use crate::backend::mountinfo::MountTable;
 use std::{
     cell::RefCell,
     fs::File,
@@ -12,23 +13,38 @@ const POLLPRI: i16 = 2;
 const MOUNTINFO: &str = "/proc/self/mountinfo";
 const MOUNTINFO_TTL: Duration = Duration::from_secs(1);
 
+pub(crate) struct MountSnapshot {
+    pub(crate) body: Arc<str>,
+    pub(crate) table: Arc<MountTable>,
+}
+
+impl MountSnapshot {
+    pub(crate) fn from_body(body: String) -> Arc<Self> {
+        let table = Arc::new(MountTable::parse(&body));
+        Arc::new(Self {
+            body: body.into(),
+            table,
+        })
+    }
+}
+
 #[derive(Default)]
 struct Cache<T> {
-    snapshot: Option<(Instant, T, Arc<str>)>,
+    snapshot: Option<(Instant, T, Arc<MountSnapshot>)>,
 }
 
 impl<T> Cache<T> {
-    fn read(
+    fn read_snapshot(
         &mut self,
         now: Instant,
         unchanged: impl FnOnce(&T) -> bool,
         reload: impl FnOnce() -> io::Result<(T, String)>,
-    ) -> io::Result<Arc<str>> {
-        if let Some((at, source, body)) = &self.snapshot
+    ) -> io::Result<Arc<MountSnapshot>> {
+        if let Some((at, source, snap)) = &self.snapshot
             && now.duration_since(*at) < MOUNTINFO_TTL
             && unchanged(source)
         {
-            return Ok(body.clone());
+            return Ok(Arc::clone(snap));
         }
         self.snapshot = None;
         let (source, body) = reload()?;
@@ -38,25 +54,70 @@ impl<T> Cache<T> {
                 "empty mount table",
             ));
         }
-        let body: Arc<str> = body.into();
-        self.snapshot = Some((now, source, body.clone()));
-        Ok(body)
+        let snap = MountSnapshot::from_body(body);
+        self.snapshot = Some((now, source, Arc::clone(&snap)));
+        Ok(snap)
+    }
+
+    #[cfg(test)]
+    fn read(
+        &mut self,
+        now: Instant,
+        unchanged: impl FnOnce(&T) -> bool,
+        reload: impl FnOnce() -> io::Result<(T, String)>,
+    ) -> io::Result<Arc<str>> {
+        self.read_snapshot(now, unchanged, reload)
+            .map(|snap| Arc::clone(&snap.body))
     }
 }
 
-pub(crate) fn mountinfo() -> io::Result<Arc<str>> {
+thread_local! {
+    static MOUNTS: RefCell<Cache<File>> = const { RefCell::new(Cache { snapshot: None }) };
+}
+
+pub(crate) fn mount_snapshot() -> io::Result<Arc<MountSnapshot>> {
     #[cfg(test)]
     if let Some(kind) = MOUNTINFO_FAILURE.get() {
         return Err(io::Error::new(kind, "fixture mount table read failed"));
     }
     #[cfg(test)]
-    if let Some(body) = super::TEST_BODY.with(|slot| slot.borrow().clone()) {
-        return Ok(body.into());
+    if let Some(snap) = super::TEST_BODY.with(|slot| slot.borrow().clone()) {
+        return Ok(snap);
     }
-    thread_local! {
-        static MOUNTS: RefCell<Cache<File>> = const { RefCell::new(Cache { snapshot: None }) };
+    MOUNTS.with_borrow_mut(|cache| cache.read_snapshot(Instant::now(), unchanged, load))
+}
+
+pub(crate) fn mountinfo() -> io::Result<Arc<str>> {
+    mount_snapshot().map(|snap| Arc::clone(&snap.body))
+}
+
+pub(crate) fn mount_table() -> io::Result<Arc<MountTable>> {
+    mount_snapshot().map(|snap| Arc::clone(&snap.table))
+}
+
+// Reuses the pre-parsed table when body borrows the thread's live cached snapshot (ABA-free because the cache owns the Arc<str>).
+pub(crate) fn cached_table_for(body: &str) -> Option<Arc<MountTable>> {
+    if body.is_empty() {
+        return Some(MountTable::empty());
     }
-    MOUNTS.with_borrow_mut(|cache| cache.read(Instant::now(), unchanged, load))
+    let ptr = body.as_ptr();
+    let len = body.len();
+    #[cfg(test)]
+    if let Some(table) = super::TEST_BODY.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .filter(|snap| snap.body.as_ptr() == ptr && snap.body.len() == len)
+            .map(|snap| Arc::clone(&snap.table))
+    }) {
+        return Some(table);
+    }
+    MOUNTS.with_borrow(|cache| {
+        cache
+            .snapshot
+            .as_ref()
+            .filter(|(_, _, snap)| snap.body.as_ptr() == ptr && snap.body.len() == len)
+            .map(|(_, _, snap)| Arc::clone(&snap.table))
+    })
 }
 
 // The open proc fd reports mount changes as POLLPRI/POLLERR, independently of the TTL.
