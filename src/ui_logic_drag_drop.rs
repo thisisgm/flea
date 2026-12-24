@@ -3,9 +3,11 @@ use crate::i18n::I18n;
 use crate::ui_logic_file_clipboard::{build_plain, build_urilist};
 pub use crate::ui_logic_file_clipboard::{LinkKind, PasteAsk, PLAIN, PLAIN_UTF8, URILIST};
 
+mod mode;
 mod payload;
 mod rail;
 
+pub use mode::FileDragMode;
 pub use payload::{
     file_path, file_paths, marker_ok, plain_paths, sources, uri_for, uri_lines, Marker,
 };

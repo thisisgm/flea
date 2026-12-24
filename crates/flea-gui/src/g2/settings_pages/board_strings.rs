@@ -30,6 +30,7 @@ pub(super) const OPENING: &[&str] = &[
     "Chosen folder",
     "New tabs open in",
     "Open items with",
+    "Drag files",
     "Open folders while dragging",
     "Open folders in place",
     "Extract archives when opened",

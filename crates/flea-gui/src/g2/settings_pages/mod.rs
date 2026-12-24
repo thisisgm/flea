@@ -18,6 +18,8 @@ mod column_tests;
 #[cfg(test)]
 mod contrast_tests;
 pub mod cover;
+#[cfg(test)]
+mod drag_mode_tests;
 mod draw;
 pub mod geometry;
 #[cfg(test)]

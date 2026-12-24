@@ -22,7 +22,8 @@ impl Shell {
             return None;
         }
         let columns = host.columns.as_ref()?;
-        let (hover, modifiers) = columns.pressed.as_ref()?;
+        let pressed = columns.pressed.as_ref()?;
+        let (hover, modifiers) = (pressed.hover.as_ref()?, pressed.down.modifiers);
         let tracks = columns.area.tracks();
         if hover.slot == Slot::Active || !hover.holds(tracks, host.pane.held.listing) {
             return None;

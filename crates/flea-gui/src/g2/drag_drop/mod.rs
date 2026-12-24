@@ -300,6 +300,12 @@ mod vf3_tests;
 mod vf3_spring_cases;
 
 #[cfg(test)]
+mod guard_tests;
+
+#[cfg(test)]
+mod guard_slop_tests;
+
+#[cfg(test)]
 mod vf3_wide_tests;
 
 #[cfg(test)]

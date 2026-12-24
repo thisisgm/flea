@@ -53,10 +53,30 @@ fn layout_and_navigation_keep_their_control_count() {
         rows.iter()
             .filter(|row| matches!(row.kind, Kind::Check | Kind::Choice))
             .count(),
-        21
+        22
     );
     assert!(!row(&rows, "scrollKeepsCursor").on);
     assert!(row(&view(r#"{"scrollKeepsCursor":true}"#), "scrollKeepsCursor").on);
+}
+
+#[test]
+fn drag_files_sits_before_open_folders_while_dragging_and_ships_normal() {
+    let rows = view("{}");
+    let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
+    assert_eq!(at("fileDragMode") + 1, at("openFoldersWhileDragging"));
+    let drag = row(&rows, "fileDragMode");
+    assert_eq!((drag.kind, say(&drag.label).as_str()), (Kind::Choice, "Drag files"));
+    assert_eq!(drag.values, ["normal", "modifier", "disabled"]);
+    let labels: Vec<_> = drag.labels.iter().map(say).collect();
+    assert_eq!(labels, ["Normal", "Hold Ctrl or Shift", "Disabled"]);
+    for (held, drawn) in [
+        ("{}", "normal"),
+        (r#"{"fileDragMode":"modifier"}"#, "modifier"),
+        (r#"{"fileDragMode":"disabled"}"#, "disabled"),
+        (r#"{"fileDragMode":"sometimes"}"#, "normal"),
+    ] {
+        assert_eq!(row(&view(held), "fileDragMode").selected, drawn, "{held}");
+    }
 }
 
 #[test]

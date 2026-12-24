@@ -8,17 +8,17 @@ use gpui::{
 use std::cell::RefCell;
 
 thread_local! {
-    static OPENED: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
+    pub(super) static OPENED: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
 }
 
-fn record(argv: &[String]) -> crate::g2::open_with_properties::lane::Exit {
+pub(super) fn record(argv: &[String]) -> crate::g2::open_with_properties::lane::Exit {
     OPENED.with(|paths| paths.borrow_mut().push(argv.to_vec()));
     (Some(0), String::new())
 }
 
-type Requests = Box<dyn FnMut() -> Option<(usize, usize)>>;
+pub(super) type Requests = Box<dyn FnMut() -> Option<(usize, usize)>>;
 
-fn child(cx: &mut TestAppContext) -> (WindowHandle<Shell>, Point<Pixels>, Requests) {
+pub(super) fn child(cx: &mut TestAppContext) -> (WindowHandle<Shell>, Point<Pixels>, Requests) {
     let (handle, requests) = host::open(cx, "/srv/a/b/c");
     host::change(cx, handle, |shell, window, cx| {
         host::peek(
@@ -77,8 +77,21 @@ fn columns_click_child_folder_selects_and_peeks_after_promotion() {
     });
 }
 
-fn land_promoted_child(
+pub(super) fn land_promoted_child(
     shell: &mut Shell,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<Shell>,
+) {
+    let rows = [("inside", true), ("notes.txt", false)];
+    land_rows(shell, "/srv/a/b/c/d01", &rows, window, cx);
+    host::settle(shell, window, cx);
+}
+
+/// The backend's answer for the promoted folder; its neighbour columns stay out.
+pub(super) fn land_rows(
+    shell: &mut Shell,
+    path: &str,
+    rows: &[(&str, bool)],
     window: &mut gpui::Window,
     cx: &mut gpui::Context<Shell>,
 ) {
@@ -86,18 +99,20 @@ fn land_promoted_child(
     use flea::protocol::Reply;
     for reply in [
         Reply::Listed {
-            path: "/srv/a/b/c/d01".into(),
-            total: 2,
+            path: path.into(),
+            total: rows.len(),
         },
         Reply::Rows {
             start: 0,
             listing: 4,
-            rows: vec![host::row("inside", true), host::row("notes.txt", false)],
+            rows: rows
+                .iter()
+                .map(|(name, dir)| host::row(name, *dir))
+                .collect(),
         },
     ] {
         shell.receive(0, Event::Reply(reply), window, cx);
     }
-    host::settle(shell, window, cx);
 }
 
 #[test]

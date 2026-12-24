@@ -43,6 +43,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "escapeUp",
             "openMode",
             "clickRename",
+            "fileDragMode",
             "openFoldersWhileDragging",
             "scrollKeepsCursor",
             "outline",
@@ -114,6 +115,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
     assert_eq!(d.get("escapeUp").and_then(Json::as_bool), Some(false));
     assert_eq!(d.get("openMode").and_then(Json::as_str), Some("double"));
     assert_eq!(d.get("clickRename").and_then(Json::as_bool), Some(true));
+    assert_eq!(d.get("fileDragMode").and_then(Json::as_str), Some("normal"));
     assert_eq!(d.get("keyHints").and_then(Json::as_bool), Some(false));
     assert_eq!(d.get("startIn").and_then(Json::as_str), Some("home"));
     assert_eq!(d.get("startFolder").and_then(Json::as_str), Some(""));

@@ -13,9 +13,18 @@ pub(super) fn hit(
     handle: WindowHandle<Shell>,
     row: usize,
 ) -> Point<Pixels> {
+    hit_in(cx, handle, 0, row)
+}
+
+pub(super) fn hit_in(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Shell>,
+    side: usize,
+    row: usize,
+) -> Point<Pixels> {
     handle
         .read_with(cx, |shell, _| {
-            let host = shell.panes[0].as_ref().unwrap();
+            let host = shell.panes[side].as_ref().unwrap();
             if shell.view == View::Columns {
                 let bounds = host.input.frame.unwrap().bounds;
                 for y in 0..f32::from(bounds.size.height) as usize {
@@ -45,23 +54,28 @@ pub(super) fn hit(
         .unwrap()
 }
 
-fn run(view: View, native: bool, action: &str) {
-    let root = Root::new("dwell-case");
-    let mut cx = bench::real_cx();
-    let (handle, _lines) = open(&mut cx, root.src());
-    let (right_backend, _right_lines) = crate::backend::Backend::test_lines();
+/// Draws `view` over the fixture's rows with `settings` stored; Dual lists the same folder on the right, whose
+/// backend lives as long as the lines this returns.
+pub(super) fn mount(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Shell>,
+    folder: &str,
+    view: View,
+    settings: &str,
+) -> impl FnMut() -> Option<String> + use<> {
+    let (right_backend, right_lines) = crate::backend::Backend::test_lines();
     handle
-        .update(&mut cx, |shell, window, cx| {
+        .update(cx, |shell, window, cx| {
             if view == View::Dual {
                 let rows = shell.panes[0].as_ref().unwrap().pane.held.rows.clone();
                 let mut right =
-                    crate::window::pane::PaneHost::new(root.src(), None, 646., &shell.locale);
+                    crate::window::pane::PaneHost::new(folder.into(), None, 646., &shell.locale);
                 right.backend = Some(right_backend);
                 right.pane.use_executor(cx.background_executor().clone());
                 right
                     .pane
                     .receive(flea::protocol::Reply::Listed {
-                        path: root.src(),
+                        path: folder.into(),
                         total: rows.len(),
                     })
                     .unwrap();
@@ -76,33 +90,39 @@ fn run(view: View, native: bool, action: &str) {
                 right.changed(&shell.locale);
                 right
                     .nav
-                    .after_reply(&mut right.pane, &root.src(), &mut right.selected);
+                    .after_reply(&mut right.pane, folder, &mut right.selected);
                 shell.panes[1] = Some(right);
             }
             shell.set_view(view, window, cx);
             let host = shell.panes[0].as_mut().unwrap();
             host.pane.cursor = 1;
             *host.selected = vec![1];
-            shell.launch.settings.data = flea::jsondoc::parse(if action == "default" {
-                "{}"
-            } else if action == "off" {
-                r#"{"openFoldersWhileDragging":false}"#
-            } else {
-                r#"{"openFoldersWhileDragging":true}"#
-            })
-            .unwrap();
+            shell.launch.settings.data = flea::jsondoc::parse(settings).unwrap();
         })
         .unwrap();
     // Columns slides its tracks into place, so points are read only after the motion settles.
     for _ in 0..4 {
-        frame(&mut cx, handle);
+        frame(cx, handle);
         cx.executor().advance_clock(Duration::from_millis(500));
     }
     handle
-        .read_with(&cx, |shell, _| {
+        .read_with(cx, |shell, _| {
             assert_eq!(shell.view, view, "the actual view must be mounted")
         })
         .unwrap();
+    right_lines
+}
+
+fn run(view: View, native: bool, action: &str) {
+    let root = Root::new("dwell-case");
+    let mut cx = bench::real_cx();
+    let (handle, _lines) = open(&mut cx, root.src());
+    let settings = match action {
+        "default" => "{}",
+        "off" => r#"{"openFoldersWhileDragging":false}"#,
+        _ => r#"{"openFoldersWhileDragging":true}"#,
+    };
+    let _right_lines = mount(&mut cx, handle, &root.src(), view, settings);
     let from = hit(&mut cx, handle, 1);
     let folder = hit(&mut cx, handle, 0);
     let mut cx = VisualTestContext::from_window(handle.into(), &cx);
