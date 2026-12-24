@@ -20,11 +20,9 @@ pub(crate) struct MountSnapshot {
 
 impl MountSnapshot {
     pub(crate) fn from_body(body: String) -> Arc<Self> {
-        let table = Arc::new(MountTable::parse(&body));
-        Arc::new(Self {
-            body: body.into(),
-            table,
-        })
+        let body: Arc<str> = body.into();
+        let table = Arc::new(MountTable::parse_shared(Arc::clone(&body)));
+        Arc::new(Self { body, table })
     }
 }
 
@@ -46,7 +44,7 @@ impl<T> Cache<T> {
         {
             return Ok(Arc::clone(snap));
         }
-        self.snapshot = None;
+        let previous = self.snapshot.take();
         let (source, body) = reload()?;
         if body.is_empty() {
             return Err(io::Error::new(
@@ -54,7 +52,10 @@ impl<T> Cache<T> {
                 "empty mount table",
             ));
         }
-        let snap = MountSnapshot::from_body(body);
+        let snap = match previous {
+            Some((_, _, old)) if &*old.body == body.as_str() => old,
+            _ => MountSnapshot::from_body(body),
+        };
         self.snapshot = Some((now, source, Arc::clone(&snap)));
         Ok(snap)
     }
@@ -335,5 +336,32 @@ mod tests {
             crate::backend::mountinfo::test_reads()
         });
         assert_eq!(reads.join().unwrap(), 1);
+    }
+
+    #[test]
+    fn unchanged_ttl_reload_reuses_the_existing_table_arc_without_reparsing() {
+        let now = Instant::now();
+        let later = now + MOUNTINFO_TTL + Duration::from_millis(50);
+        let local = "1 0 8:1 / / rw - ext4 /dev/a rw\n";
+        let mut cache = Cache::default();
+        crate::backend::mountinfo::test_reset();
+        let first = cache
+            .read_snapshot(now, |_| true, || Ok(((), local.into())))
+            .unwrap();
+        let second = cache
+            .read_snapshot(later, |_| true, || Ok(((), local.into())))
+            .unwrap();
+        assert!(
+            Arc::ptr_eq(&first.table, &second.table),
+            "an identical TTL reload reuses the parsed table Arc so Arc::ptr_eq caches stay warm"
+        );
+        let changed = format!("{local}2 1 0:2 / /mnt/s rw - fuse.sshfs sshfs rw\n");
+        let third = cache
+            .read_snapshot(later, |_| false, || Ok(((), changed)))
+            .unwrap();
+        assert!(
+            !Arc::ptr_eq(&second.table, &third.table),
+            "a changed mount table allocates and parses a fresh Arc"
+        );
     }
 }

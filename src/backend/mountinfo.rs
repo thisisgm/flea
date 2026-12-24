@@ -5,12 +5,12 @@ use crate::mount_fields::{parse_borrowed, unescape_path};
 use std::path::{Path, PathBuf};
 
 mod table;
-pub(crate) use table::{MountTable, ParsedMount};
+pub(crate) use table::{MountRef, MountTable};
 
 // Sample: `2 1 0:9 / /home/pi/My\040Drive rw - fuse.rclone remote: rw`; longest enclosing mount wins after octal unescaping.
 pub(crate) fn mount_type_in(path: &Path, body: &str) -> Option<String> {
     if let Some(table) = super::iomount::cached_table_for(body) {
-        return table.enclosing_spelled(path).map(|e| e.fstype.to_string());
+        return table.enclosing_spelled(path).map(|e| e.fstype().to_string());
     }
     mount_entry_in(path, body).map(|entry| entry.fstype)
 }
@@ -48,7 +48,7 @@ pub(crate) fn modes_are_real_in(path: &Path, table: &MountTable) -> bool {
     }
     table
         .enclosing_spelled(path)
-        .is_none_or(ParsedMount::modes_real)
+        .is_none_or(MountRef::modes_real)
 }
 
 // Sample input: dev 0x811 finds a "8:17 ... - cifs ... rw,posix" entry and answers Some(true), with no path syscall.
@@ -71,7 +71,7 @@ pub(crate) fn modes_are_real_for_dev(dev: u64, body: &str) -> Option<bool> {
 pub(crate) fn modes_are_real_for_dev_in(dev: u64, table: &MountTable) -> Option<bool> {
     #[cfg(test)]
     DEV_LOOKUPS.with(|lookups| lookups.set(lookups.get() + 1));
-    table.by_dev(dev).map(ParsedMount::modes_real)
+    table.by_dev(dev).map(MountRef::modes_real)
 }
 
 // Sample input: cifs with "rw,cifsacl" or "rw,modefromsid" keeps modes, while "rw,cifsacl=0,modefromsid=0" does not.
@@ -98,7 +98,7 @@ pub(crate) fn dev_majmin(dev: u64) -> String {
 // Sample input: dev 0x811 against a line carrying "8:17 ... - vfat ..." answers Some("vfat").
 pub(crate) fn fstype_for_dev(dev: u64, body: &str) -> Option<String> {
     if let Some(table) = super::iomount::cached_table_for(body) {
-        return table.by_dev(dev).map(|e| e.fstype.to_string());
+        return table.by_dev(dev).map(|e| e.fstype().to_string());
     }
     let want = dev_majmin(dev);
     body.lines()
@@ -184,7 +184,7 @@ pub(crate) struct MountEntry {
 // Sample: the line above answers mount "/home/pi/My Drive", fstype "fuse.rclone" and majmin "0:9".
 pub(crate) fn mount_entry_in(path: &Path, body: &str) -> Option<MountEntry> {
     if let Some(table) = super::iomount::cached_table_for(body) {
-        return table.enclosing_spelled(path).map(ParsedMount::to_entry);
+        return table.enclosing_spelled(path).map(MountRef::to_entry);
     }
     let path = &*crate::backend::opsreq::destdir::spelled(path);
     let mut best: Option<(usize, crate::mount_fields::RawMount<'_>)> = None;
@@ -224,7 +224,7 @@ pub(crate) fn mount_options_in(path: &Path, body: &str) -> Option<String> {
     if let Some(table) = super::iomount::cached_table_for(body) {
         return table
             .enclosing_spelled(path)
-            .map(|e| e.super_options.to_string());
+            .map(|e| e.super_options().to_string());
     }
     let path = &*crate::backend::opsreq::destdir::spelled(path);
     let mut best: Option<(usize, &str)> = None;
@@ -246,8 +246,8 @@ pub(crate) fn raw_mount_options_in(path: &Path, body: &str) -> Option<String> {
     if let Some(table) = super::iomount::cached_table_for(body) {
         return table
             .enclosing_raw(path)
-            .filter(|e| !e.raw_options.is_empty())
-            .map(|e| e.raw_options.to_string());
+            .filter(|e| !e.raw_options().is_empty())
+            .map(|e| e.raw_options().to_string());
     }
     let mut best: Option<(usize, &str)> = None;
     for raw in body.lines().filter_map(parse_borrowed) {

@@ -1,5 +1,5 @@
 // The directory's class for the thumbnail gate (network, phone, usb or local "") once per directory change.
-use super::mountinfo::{MountEntry, MountTable, ParsedMount};
+use super::mountinfo::{MountEntry, MountRef, MountTable};
 use std::path::{Path, PathBuf};
 
 // statfs magics that catch a kernel network mount under an fstype name fstype_is_network does not know.
@@ -53,7 +53,7 @@ pub(crate) fn resolved_in_table(path: &Path, table: &MountTable) -> PathBuf {
         gvfs_class(next).is_some()
             || table
                 .enclosing_spelled(next)
-                .is_some_and(ParsedMount::can_wedge)
+                .is_some_and(MountRef::can_wedge)
     };
     flea::mount_table::resolve_for_mount(path, false, stop, read_link)
         .unwrap_or_else(|| path.to_path_buf())
@@ -180,7 +180,7 @@ pub(crate) fn early_class_in(path: &Path, table: &MountTable) -> Option<&'static
     }
     table
         .enclosing_spelled(path)
-        .is_some_and(ParsedMount::is_network)
+        .is_some_and(MountRef::is_network)
         .then_some("network")
 }
 
@@ -203,19 +203,19 @@ pub(crate) fn resolved_class_in(owned: &Path, table: &MountTable) -> &'static st
         return class;
     }
     let entry = table.enclosing_spelled(owned);
-    if entry.is_some_and(ParsedMount::is_network) {
+    if entry.is_some_and(MountRef::is_network) {
         return "network";
     }
     let decided = classify_parts(
         owned,
-        entry.map(|e| &*e.fstype),
+        entry.map(MountRef::fstype),
         super::fsinfo::magic_of(owned),
         false,
     );
     if !decided.is_empty() {
         return decided;
     }
-    if usb_for(entry.map(|e| &*e.majmin)) {
+    if usb_for(entry.map(MountRef::majmin)) {
         return "usb";
     }
     ""

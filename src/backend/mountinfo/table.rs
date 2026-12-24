@@ -10,50 +10,122 @@ const FLAG_IS_NETWORK: u8 = 1 << 1;
 const FLAG_MODES_REAL: u8 = 1 << 2;
 const FLAG_IS_SYSTEM: u8 = 1 << 3;
 
-pub(crate) struct ParsedMount {
-    pub(crate) mount: PathBuf,
-    pub(crate) fstype: Box<str>,
-    pub(crate) majmin: Box<str>,
-    pub(crate) source: Box<str>,
-    pub(crate) super_options: Box<str>,
-    pub(crate) raw_options: Box<str>,
+#[derive(Clone, Copy)]
+struct Span {
+    start: u32,
+    end: u32,
+}
+
+impl Span {
+    fn from_slice(base: &str, slice: &str) -> Option<Self> {
+        let start = slice.as_ptr() as usize - base.as_ptr() as usize;
+        let end = start + slice.len();
+        Some(Self {
+            start: u32::try_from(start).ok()?,
+            end: u32::try_from(end).ok()?,
+        })
+    }
+
+    fn get(self, base: &str) -> &str {
+        &base[self.start as usize..self.end as usize]
+    }
+}
+
+enum MountPath {
+    Span(Span),
+    Owned(PathBuf),
+}
+
+impl MountPath {
+    fn as_path<'a>(&'a self, base: &'a str) -> &'a Path {
+        match self {
+            MountPath::Span(span) => Path::new(span.get(base)),
+            MountPath::Owned(path) => path.as_path(),
+        }
+    }
+}
+
+struct ParsedMount {
+    mount: MountPath,
+    fstype: Span,
+    majmin: Span,
+    source: Span,
+    super_options: Span,
+    raw_options: Span,
     dev: Option<u64>,
     depth: usize,
     flags: u8,
 }
 
-impl ParsedMount {
-    pub(crate) fn can_wedge(&self) -> bool {
-        self.flags & FLAG_CAN_WEDGE != 0
+#[derive(Clone, Copy)]
+pub(crate) struct MountRef<'a> {
+    body: &'a str,
+    entry: &'a ParsedMount,
+}
+
+impl<'a> MountRef<'a> {
+    pub(crate) fn mount(self) -> &'a Path {
+        self.entry.mount.as_path(self.body)
     }
 
-    pub(crate) fn is_network(&self) -> bool {
-        self.flags & FLAG_IS_NETWORK != 0
+    pub(crate) fn fstype(self) -> &'a str {
+        self.entry.fstype.get(self.body)
     }
 
-    pub(crate) fn modes_real(&self) -> bool {
-        self.flags & FLAG_MODES_REAL != 0
+    pub(crate) fn majmin(self) -> &'a str {
+        self.entry.majmin.get(self.body)
     }
 
-    pub(crate) fn is_system(&self) -> bool {
-        self.flags & FLAG_IS_SYSTEM != 0
+    pub(crate) fn source(self) -> &'a str {
+        self.entry.source.get(self.body)
     }
 
-    pub(crate) fn to_entry(&self) -> MountEntry {
+    pub(crate) fn super_options(self) -> &'a str {
+        self.entry.super_options.get(self.body)
+    }
+
+    pub(crate) fn raw_options(self) -> &'a str {
+        self.entry.raw_options.get(self.body)
+    }
+
+    pub(crate) fn can_wedge(self) -> bool {
+        self.entry.flags & FLAG_CAN_WEDGE != 0
+    }
+
+    pub(crate) fn is_network(self) -> bool {
+        self.entry.flags & FLAG_IS_NETWORK != 0
+    }
+
+    pub(crate) fn modes_real(self) -> bool {
+        self.entry.flags & FLAG_MODES_REAL != 0
+    }
+
+    pub(crate) fn to_entry(self) -> MountEntry {
         MountEntry {
-            mount: self.mount.clone(),
-            fstype: self.fstype.to_string(),
-            majmin: self.majmin.to_string(),
-            source: self.source.to_string(),
+            mount: self.mount().to_path_buf(),
+            fstype: self.fstype().to_string(),
+            majmin: self.majmin().to_string(),
+            source: self.source().to_string(),
         }
     }
 }
 
-#[derive(Default)]
 pub(crate) struct MountTable {
+    // Shared with MountSnapshot so parsed fields slice directly into it with no extra string heap allocations.
+    body: Arc<str>,
     entries: Box<[ParsedMount]>,
     // Indices into entries ordered by (depth DESC, file_index DESC) so the first match is the deepest/latest mount.
     by_depth: Box<[usize]>,
+}
+
+impl Default for MountTable {
+    fn default() -> Self {
+        Self {
+            body: Arc::from(""),
+            entries: Box::default(),
+            by_depth: Box::default(),
+        }
+    }
 }
 
 impl MountTable {
@@ -62,7 +134,12 @@ impl MountTable {
         Arc::clone(&EMPTY)
     }
 
+    #[cfg(test)]
     pub(crate) fn parse(body: &str) -> Self {
+        Self::parse_shared(Arc::from(body))
+    }
+
+    pub(crate) fn parse_shared(body: Arc<str>) -> Self {
         #[cfg(test)]
         PARSES.with(|parses| parses.set(parses.get() + 1));
         if body.is_empty() {
@@ -73,8 +150,24 @@ impl MountTable {
             let Some(raw) = parse_borrowed(line) else {
                 continue;
             };
-            let mount = unescape_path(raw.mount_escaped).into_owned();
-            let depth = mount.components().count();
+            let (Some(fstype), Some(majmin), Some(source), Some(super_options)) = (
+                Span::from_slice(&body, raw.fstype),
+                Span::from_slice(&body, raw.majmin),
+                Span::from_slice(&body, raw.source),
+                Span::from_slice(&body, raw.super_options),
+            ) else {
+                continue;
+            };
+            let raw_options = if raw.raw_options.is_empty() {
+                Span { start: 0, end: 0 }
+            } else {
+                let Some(span) = Span::from_slice(&body, raw.raw_options) else {
+                    continue;
+                };
+                span
+            };
+            let mount_cow = unescape_path(raw.mount_escaped);
+            let depth = mount_cow.components().count();
             let mut flags = 0u8;
             if crate::backend::netfs::can_wedge(raw.fstype) {
                 flags |= FLAG_CAN_WEDGE;
@@ -85,16 +178,25 @@ impl MountTable {
             if modes_for_mount(raw.fstype, raw.super_options) {
                 flags |= FLAG_MODES_REAL;
             }
-            if is_system_mount(&mount) {
+            if is_system_mount(mount_cow.as_ref()) {
                 flags |= FLAG_IS_SYSTEM;
             }
+            let mount = match mount_cow {
+                Cow::Borrowed(_) => {
+                    let Some(span) = Span::from_slice(&body, raw.mount_escaped) else {
+                        continue;
+                    };
+                    MountPath::Span(span)
+                }
+                Cow::Owned(path) => MountPath::Owned(path),
+            };
             entries.push(ParsedMount {
                 mount,
-                fstype: raw.fstype.into(),
-                majmin: raw.majmin.into(),
-                source: raw.source.into(),
-                super_options: raw.super_options.into(),
-                raw_options: raw.raw_options.into(),
+                fstype,
+                majmin,
+                source,
+                super_options,
+                raw_options,
                 dev: parse_majmin(raw.majmin),
                 depth,
                 flags,
@@ -108,17 +210,18 @@ impl MountTable {
                 .then_with(|| b.cmp(&a))
         });
         Self {
+            body,
             entries: entries.into_boxed_slice(),
             by_depth: by_depth.into_boxed_slice(),
         }
     }
 
-    pub(crate) fn enclosing_spelled(&self, path: &Path) -> Option<&ParsedMount> {
+    pub(crate) fn enclosing_spelled(&self, path: &Path) -> Option<MountRef<'_>> {
         let path = &*crate::backend::opsreq::destdir::spelled(path);
         self.enclosing_raw(path)
     }
 
-    pub(crate) fn enclosing_raw(&self, path: &Path) -> Option<&ParsedMount> {
+    pub(crate) fn enclosing_raw(&self, path: &Path) -> Option<MountRef<'_>> {
         let path_bytes = path.as_os_str().as_bytes();
         // When byte 1 is a normal segment start, any mount starting with a different first byte cannot enclose path.
         let fast_first = path_bytes
@@ -128,8 +231,9 @@ impl MountTable {
             .filter(|&b| b != b'/' && b != b'.');
         for &idx in &self.by_depth {
             let entry = &self.entries[idx];
+            let mount = entry.mount.as_path(&self.body);
             if let Some(first) = fast_first {
-                let mount_bytes = entry.mount.as_os_str().as_bytes();
+                let mount_bytes = mount.as_os_str().as_bytes();
                 if mount_bytes.len() > 1
                     && mount_bytes[0] == b'/'
                     && mount_bytes[1] != b'/'
@@ -139,33 +243,41 @@ impl MountTable {
                     continue;
                 }
             }
-            if path.starts_with(&entry.mount) {
-                return Some(entry);
+            if path.starts_with(mount) {
+                return Some(MountRef {
+                    body: &self.body,
+                    entry,
+                });
             }
         }
         None
     }
 
     // Matches the first entry with dev in file order, matching mountinfo::modes_are_real_for_dev and fstype_for_dev.
-    pub(crate) fn by_dev(&self, dev: u64) -> Option<&ParsedMount> {
+    pub(crate) fn by_dev(&self, dev: u64) -> Option<MountRef<'_>> {
         if dev == 0 {
             return None;
         }
-        self.entries.iter().find(|entry| entry.dev == Some(dev))
+        self.entries
+            .iter()
+            .find(|entry| entry.dev == Some(dev))
+            .map(|entry| MountRef {
+                body: &self.body,
+                entry,
+            })
     }
 
     pub(crate) fn on_system_volume(&self, majmin: &str) -> bool {
         self.entries
             .iter()
-            .any(|entry| entry.is_system() && &*entry.majmin == majmin)
+            .any(|entry| entry.flags & FLAG_IS_SYSTEM != 0 && entry.majmin.get(&self.body) == majmin)
     }
 
     pub(crate) fn is_remote(&self, path: &Path) -> bool {
         if crate::backend::extclass::gvfs_class(path).is_some() {
             return true;
         }
-        self.enclosing_spelled(path)
-            .is_some_and(ParsedMount::can_wedge)
+        self.enclosing_spelled(path).is_some_and(MountRef::can_wedge)
     }
 
     pub(crate) fn mount_key<'a>(&'a self, path: &Path) -> Cow<'a, Path> {
@@ -173,13 +285,13 @@ impl MountTable {
             return Cow::Owned(root);
         }
         self.enclosing_spelled(path)
-            .map(|entry| Cow::Borrowed(entry.mount.as_path()))
+            .map(|entry| Cow::Borrowed(entry.mount()))
             .unwrap_or_else(|| Cow::Borrowed(Path::new("/")))
     }
 
     pub(crate) fn mount_key_plain<'a>(&'a self, path: &'a Path) -> &'a Path {
         self.enclosing_spelled(path)
-            .map(|entry| entry.mount.as_path())
+            .map(MountRef::mount)
             .unwrap_or(path)
     }
 
@@ -190,10 +302,7 @@ impl MountTable {
         }
         let gvfs = crate::backend::extclass::gvfs_class(path).is_some();
         match self.enclosing_spelled(path) {
-            Some(entry) => (
-                Cow::Borrowed(entry.mount.as_path()),
-                gvfs || entry.can_wedge(),
-            ),
+            Some(entry) => (Cow::Borrowed(entry.mount()), gvfs || entry.can_wedge()),
             None => (Cow::Borrowed(Path::new("/")), gvfs),
         }
     }

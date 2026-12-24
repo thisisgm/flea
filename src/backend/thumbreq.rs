@@ -36,7 +36,6 @@ pub(crate) fn thumb_rows(
 ) {
     let options = options.into();
     let cache_only = options.cache_only;
-    let mut mounts: Option<std::sync::Arc<super::mountinfo::MountTable>> = None;
     for &row in rows {
         if row >= st.listing.len() {
             continue;
@@ -103,11 +102,11 @@ pub(crate) fn thumb_rows(
             continue;
         }
         // corner: only a regular file is queued, so a fifo or a device node named like a video cannot block a worker; see AGENTS.md "Thumbnail requests".
+        // Re-read the cached table per row so a mount appearing during an earlier remote stat is seen immediately.
         let owned = path.clone();
-        let table = mounts.get_or_insert_with(|| {
-            super::iomount::mount_table().unwrap_or_else(|_| super::mountinfo::MountTable::empty())
-        });
-        let meta = match super::iomount::call_in(&path, table, "thumb", move || {
+        let table = super::iomount::mount_table()
+            .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+        let meta = match super::iomount::call_in(&path, &table, "thumb", move || {
             std::fs::metadata(&owned).ok()
         }) {
             Ok(found) => found.filter(|m| m.is_file()),

@@ -47,7 +47,7 @@ fn table_matches_raw_lookups_on_stacked_escaped_and_unnormalized_paths() {
         "/mnt/usb2/Launcher",
     ] {
         let p = Path::new(path);
-        let entry = table.enclosing_spelled(p).map(ParsedMount::to_entry);
+        let entry = table.enclosing_spelled(p).map(MountRef::to_entry);
         let raw = mountinfo::mount_entry_in(p, body);
         assert_eq!(
             entry
@@ -60,7 +60,7 @@ fn table_matches_raw_lookups_on_stacked_escaped_and_unnormalized_paths() {
         assert_eq!(
             table
                 .enclosing_spelled(p)
-                .is_none_or(ParsedMount::modes_real),
+                .is_none_or(MountRef::modes_real),
             mountinfo::modes_are_real(p, body),
             "modes parity for {path}"
         );
@@ -79,7 +79,7 @@ fn table_matches_raw_lookups_on_stacked_escaped_and_unnormalized_paths() {
     // Device lookup follows file order: line 3 (0:10 with rw,posix) wins over line 4 (0:10 with rw).
     let cifs_dev = parse_majmin("0:10").unwrap();
     assert_eq!(
-        table.by_dev(cifs_dev).map(ParsedMount::modes_real),
+        table.by_dev(cifs_dev).map(MountRef::modes_real),
         Some(true)
     );
     assert_eq!(
@@ -91,7 +91,7 @@ fn table_matches_raw_lookups_on_stacked_escaped_and_unnormalized_paths() {
     assert_eq!(
         table
             .enclosing_spelled(Path::new("/home/pi/My Drive/nested/file"))
-            .map(ParsedMount::modes_real),
+            .map(MountRef::modes_real),
         Some(false)
     );
 }
@@ -179,4 +179,60 @@ fn repeated_scroll_windows_read_and_parse_mountinfo_once() {
         (1, 1),
         "20 scroll windows share one read and one parse"
     );
+}
+
+#[test]
+fn thumb_batch_observes_mount_table_changes_between_rows() {
+    use crate::backend::{
+        state::{State, Tables},
+        thumbcache::Cache,
+        thumbreq::{identity::Options, thumb_rows},
+        thumbs::Pool,
+    };
+    use std::io;
+
+    let dir = crate::backend::testdir::TestDir::new("thumb-batch-mount-flip");
+    dir.file("plain.txt", "no thumbnailer");
+    dir.file("photo.jpg", "not decoded");
+    let root = dir.path().to_path_buf();
+    let local = "1 0 8:1 / / rw - ext4 /dev/a rw\n".to_string();
+    let remote = format!("{local}2 1 0:45 / {} rw - nfs s:/x rw\n", root.display());
+    let tb = Tables::load();
+    let (events, _rx) = crate::backend::events::channel();
+    let mut st = State::new(crate::backend::dirsizeworker::Worker::new(events));
+    st.base = root.clone();
+    st.listing.push("plain.txt", false);
+    st.listing.push("photo.jpg", false);
+    let (pool, cache) = (Pool::idle(), Cache::at(dir.join("cache")));
+    struct FlipOnWrite {
+        buf: Vec<u8>,
+        remote: Option<String>,
+        _guard: Option<iomount::BodyGuard>,
+    }
+    impl io::Write for FlipOnWrite {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            self.buf.extend_from_slice(data);
+            if let Some(body) = self.remote.take() {
+                self._guard = Some(iomount::test_hold_body(body));
+            }
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let _initial = iomount::test_hold_body(local);
+    let _stuck = iomount::test_hold_stuck(root);
+    let mut out = FlipOnWrite { buf: Vec::new(), remote: Some(remote), _guard: None };
+    thumb_rows(
+        &mut out,
+        &[0, 1],
+        &mut st,
+        &tb,
+        &pool,
+        &cache,
+        Options { cache_only: false, refresh: false, identity: None },
+    );
+    assert_eq!(pool.pending(), 0, "row 1 must see the newly mounted stuck NFS mount");
+    assert_eq!(String::from_utf8(out.buf).unwrap().lines().count(), 2);
 }
