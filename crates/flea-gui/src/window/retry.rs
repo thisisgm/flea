@@ -57,6 +57,7 @@ impl Shell {
             .refresh_after_transfer(&mut host.pane, &host.selected, now);
         self.run_navigation(side, window, cx);
         self.arm_watch(side, window, cx);
+        self.end_other_pane_rests(side, window, cx);
     }
 
     // True when the reply answered the retry ask, whether or not anything was still there to mark.

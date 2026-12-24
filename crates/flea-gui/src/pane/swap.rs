@@ -42,6 +42,8 @@ pub struct Options {
     pub restore_name: Option<String>,
     // The Esc relist a search exit arms; only its failure drops the cursor file armed for the next listing.
     pub relist: bool,
+    /// Another program's change asked for this listing, and nothing of this window's has joined it.
+    pub(crate) watched: bool,
 }
 
 pub struct Pending {
@@ -132,6 +134,8 @@ pub struct Swap {
     pub mark_since: Option<u64>,
     pub(crate) observed: Rc<RefCell<super::presentation::Observed>>,
     pub counters: Counters,
+    /// Counts each time the rows changed for any other reason than a watched listing landing.
+    pub(crate) own_landings: usize,
     pub frames: Rc<Frames>,
     pub mark: Rc<crate::feedback::spinner::Crawl>,
     pub(crate) filter: FilterBarrier,
@@ -201,6 +205,19 @@ impl Swap {
             options,
         });
         true
+    }
+
+    /// A read this window asked for that the listing out answers too, so that listing is no longer only the watch's.
+    pub(crate) fn own(&mut self) {
+        if let Some(pending) = self.pending.as_mut() {
+            pending.options.watched = false;
+        }
+    }
+
+    pub(crate) fn watched(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|pending| pending.options.watched)
     }
 
     pub(crate) fn has_ready(&self) -> bool {

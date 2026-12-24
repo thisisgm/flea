@@ -171,14 +171,20 @@ impl Shell {
                     return Some(false);
                 }
             }
-            Reply::Sized { listing, row, size }
-                if host.sizes.held.listing == host.pane.held.listing
-                    && host.sizes.path == host.path
-                    && listing.is_none_or(|listing| listing == host.pane.held.listing) =>
+            Reply::Sized {
+                listing,
+                row,
+                size,
+                took,
+            } if host.sizes.held.listing == host.pane.held.listing
+                && host.sizes.path == host.path
+                && listing.is_none_or(|listing| listing == host.pane.held.listing) =>
             {
                 let at = host.sizes.waiting.iter().position(|asked| *asked == row)?;
                 host.sizes.waiting.swap_remove(at);
                 host.sizes.sizes.remember(row, size, CAP);
+                let now = cx.background_executor().now();
+                host.sizes.rests.answered(&host.pane.held, row, took, now);
                 let mut list = host.list.borrow_mut();
                 list.view.folder_size(host.pane.held.listing, row, size);
                 list.retain_folder_sizes(&host.sizes.sizes);

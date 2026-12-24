@@ -13,6 +13,9 @@ use std::rc::Rc;
 #[path = "sizes_demand.rs"]
 mod demand;
 
+#[path = "sizes_rest.rs"]
+mod rest;
+
 #[path = "sizes_settle.rs"]
 mod settle;
 
@@ -37,6 +40,7 @@ pub enum Reply {
         listing: Option<usize>,
         row: usize,
         size: Size,
+        took: std::time::Duration,
     },
 }
 
@@ -76,6 +80,7 @@ pub(crate) fn parse(document: &Json) -> Result<Option<Reply>, String> {
                     .and_then(Json::as_bool)
                     .ok_or("partial must be a boolean")?,
             },
+            took: rest::took(document),
         }),
         _ => None,
     })
@@ -141,6 +146,7 @@ pub(crate) struct State {
     size_order: order::Guard,
     key: Option<Key>,
     task: Option<settle::Pending>,
+    rests: rest::Rests,
     /// Backend.qml dirSizeRequests: every non-empty dirsize line this pane's backend was sent.
     pub requests: usize,
     /// Every dirsizecancel line the backend took, so a scroll that drops waiting walks can be counted (GPUI-only dirSizeCancels).
@@ -227,7 +233,8 @@ impl Shell {
                 && host.pane.place() == host.path
                 && host.sizes.path == host.path
             {
-                host.sizes.pause(backend);
+                let now = cx.background_executor().now();
+                host.sizes.cut(backend, host.pane.swap.watched(), now);
             } else {
                 host.sizes.cancel(backend);
                 host.sizes.discard_cancelled(&mut host.list.borrow_mut());
@@ -257,6 +264,7 @@ impl Shell {
                     CAP,
                 )
             });
+            state.relisted(&host.pane, &host.path, cx.background_executor().now());
             state.cancel(backend);
             if state.path != host.path {
                 state.class = None;
@@ -358,6 +366,7 @@ impl Shell {
             .filter(|row| !host.sizes.waiting.contains(row))
             .flat_map(|row| host.sizes.sizes.plan(&held.rows, held.start, row, row))
             .collect();
+        let ask = rest::ready(&mut host.sizes, ask, side, window, cx);
         if ask.is_empty() {
             return;
         }

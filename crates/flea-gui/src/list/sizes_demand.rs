@@ -90,6 +90,7 @@ impl State {
 
     pub(super) fn forget(&mut self) {
         self.task = None;
+        self.rests.task = None;
         self.key = None;
         self.waiting.clear();
         self.paint_dirty |= self.sizes.clear_previous();
@@ -99,6 +100,7 @@ impl State {
     // An in-place read suspends walks, retaining display bytes for its next listing.
     pub(super) fn pause(&mut self, backend: &crate::backend::Backend) {
         self.task = None;
+        self.rests.task = None;
         self.key = None;
         if !self.waiting.is_empty() {
             if backend.list_details(r#"{"c":"dirsizecancel"}"#).is_ok() {

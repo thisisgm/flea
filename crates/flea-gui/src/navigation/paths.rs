@@ -1,6 +1,7 @@
 //! The backend answers row paths in order without a request ID.
 use super::{Anchor, Command, Navigator};
 use crate::pane::Pane;
+use std::collections::HashMap;
 
 impl Navigator {
     pub(crate) fn discard_anchor(&mut self) {
@@ -87,5 +88,35 @@ impl Navigator {
             return true;
         }
         self.start_anchor(pane, anchor)
+    }
+}
+
+impl Anchor {
+    // The batched paths answer fills the names outside the held window before the re-list.
+    pub fn fill_paths(&mut self, paths: &[String]) {
+        let need = self.need_paths.take().unwrap_or_default();
+        let prefix = self.path.trim_end_matches('/');
+        let names: HashMap<_, _> = need
+            .into_iter()
+            .zip(paths)
+            .filter_map(|(index, path)| {
+                // The backend joins outline rows to this same listing base.
+                let name = path
+                    .strip_prefix(prefix)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                    .unwrap_or_else(|| path.rsplit('/').next().unwrap_or(path));
+                (!name.is_empty()).then_some((index, name))
+            })
+            .collect();
+        if self.size_sort.is_some()
+            && let Some(&name) = names.get(&self.index)
+        {
+            self.name = name.to_owned();
+        }
+        for mark in &mut self.marks {
+            if mark.name.is_none() {
+                mark.name = names.get(&mark.index).map(|name| (*name).to_owned());
+            }
+        }
     }
 }

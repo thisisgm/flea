@@ -161,6 +161,7 @@ fn fxsizeblink_a_deep_list_keeps_its_folder_sizes_through_the_transfer_reread(
                         bytes: bytes(&row.name),
                         partial: false,
                     },
+                    took: Default::default(),
                 })
             })
             .collect::<Vec<_>>()
