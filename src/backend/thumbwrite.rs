@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 const TEMP_TRIES: usize = 8;
 // The entries the rest of the desktop wrote here are 0600, so a published thumbnail matches them.
 const TEMP_MODE: u32 = 0o600;
-const SUFFIX_BYTES: usize = 8;
 // This application's name in the PNG Software key, matching the fail/ namespace in thumbcache.
 const SOFTWARE: &str = "flea";
 // The three keys a published entry may hold only one of, so any the thumbnailer wrote are stripped before ours go in.
@@ -76,13 +75,25 @@ pub fn sweep_own_temps(dir: &Path) {
     }
 }
 
-// std has no RNG, so the kernel's is read directly, with read_exact because /dev/urandom never reaches EOF.
+// Seed once from /dev/urandom and step atomically so thumbnail writes avoid per-file urandom opens.
 fn random_suffix() -> Option<String> {
     use std::io::Read;
-    let mut buf = [0u8; SUFFIX_BYTES];
-    let mut f = std::fs::File::open("/dev/urandom").ok()?;
-    f.read_exact(&mut buf).ok()?;
-    Some(buf.iter().map(|b| format!("{:02x}", b)).collect())
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::OnceLock;
+    static SEED: OnceLock<Option<u64>> = OnceLock::new();
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seed = (*SEED.get_or_init(|| {
+        let mut buf = [0u8; 8];
+        let mut f = std::fs::File::open("/dev/urandom").ok()?;
+        f.read_exact(&mut buf).ok()?;
+        Some(u64::from_ne_bytes(buf))
+    }))?;
+    let next = SEQ.fetch_add(1, Ordering::Relaxed);
+    let mixed = seed
+        .wrapping_add(next.wrapping_mul(0x9e37_79b9_7f4a_7c15))
+        .rotate_left(17)
+        ^ (std::process::id() as u64);
+    Some(format!("{mixed:016x}"))
 }
 
 // Sample input, one chunk without its length and CRC: the four type bytes "tEXt" followed by the payload "key\0value".

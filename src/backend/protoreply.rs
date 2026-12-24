@@ -89,6 +89,12 @@ pub(crate) fn with_folder_identity(listed: &str, dev: u64, ino: u64) -> String {
     format!(r#"{},"folderDev":{},"folderIno":{}}}"#, body, dev, ino)
 }
 
+// The folder's storage class as fsinfo names it, "" for local, so a client plans thumbnails without asking.
+pub(crate) fn with_class(listed: &str, class: &str) -> String {
+    let body = listed.strip_suffix('}').unwrap_or(listed);
+    format!(r#"{body},"class":"{class}"}}"#)
+}
+
 // A listed line with the anchor fields added before its closing brace.
 pub(crate) fn with_anchor(listed: &str, anchor: &str, anchor_index: isize) -> String {
     let body = listed.strip_suffix('}').unwrap_or(listed);

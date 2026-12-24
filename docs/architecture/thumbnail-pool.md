@@ -130,11 +130,11 @@ address space and not resident memory, so it does not net against those 19 GiB**
 own test has the kernel admit the same `PROT_NONE` reservation at 1536 MiB and refuse it at
 3072 MiB while `VmRSS` stays under the test's 256 MiB ceiling, so the cap decided on the mapping
 and not on a resident page. What the cap change moves is the composed case, and it moves it in
-permitted address space: `src/backend/run.rs`'s `THUMB_WORKERS` is 6 since 0.3.2, so six decoders
-multiply the permitted total to 12 GiB; at four workers it was 8. The case
+permitted address space: `src/backend/run.rs`'s `thumb_workers` is at most 10 since 0.6.0, so ten decoders
+multiply the permitted total to 20 GiB; at 0.3.2's six workers it was 12. The case
 that matters is the bomb that faults its pages in instead of reserving them sparsely, because that
 is the only one that turns permitted address space into memory the box has to find. Not run,
-deliberately: six decoders each faulting in a 2 GiB bomb at once is the state this paragraph warns
+deliberately: ten decoders each faulting in a 2 GiB bomb at once is the state this paragraph warns
 about, not a test to schedule on the box.
 
 Only a SIGKILL of the sandbox launcher itself arrives as `signal=9`, and that process decodes

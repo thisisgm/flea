@@ -936,6 +936,14 @@ Neither request is ever sent with an empty `rows`, because that form cancels eve
 Opening a directory clears the client's whole map, since an index names a different file
 afterwards. See [Thumbnail requests in the GUI](architecture/thumbnail-requests.md#thumbnail-requests-in-the-gui).
 
+### thumbwarm
+
+`{"c":"thumbwarm"}`
+
+Starts the video thumbnail worker when the held window has a video near its top that has no thumbnail in the
+shared cache, on a local directory only. The window sends it once, behind its first `list`, and only while
+video thumbnails are on, so the worker's start overlaps the window opening. No response line.
+
 ### thumbcancel
 
 `{"c":"thumbcancel","rows":[<uint>,...]}`
@@ -2442,6 +2450,10 @@ While folders are open in place, `open` lists each one:
 `"open":[{"n":"A","w":false,"dev":56,"ino":12}]`. `n` is its row name under `path`, `w` is whether this
 user can create entries in it, and `dev` with `ino` is the directory that was read. It is absent when no
 folder is open.
+
+`class` is the directory's storage class exactly as `fsinfo` names it: `network`, `phone`, `usb`, or
+`""` for local. It rides on the answer to a `list`, so a client plans the first thumbnails without waiting
+for an `fsinfo`. A session's folder answer and a `sort` omit it, and a client reads a missing one as unknown.
 
 `w` is whether this user can create or delete entries in that directory. A drag from a directory
 with `w` false copies, because a move would have to delete the originals and cannot. A reply that

@@ -96,6 +96,31 @@ impl WorkerLink {
         true
     }
 
+    fn start_if_unstarted(&self, state: &mut State) {
+        if !matches!(state, State::Unstarted) {
+            return;
+        }
+        *state = match self.spawn() {
+            Ok((jailed, requests)) => State::Running {
+                jailed,
+                requests: Arc::new(requests),
+            },
+            Err(why) => {
+                eprintln!("flea: the thumbnail worker did not start ({}), so videos use the thumbnailer program", why);
+                State::Gone
+            }
+        };
+    }
+
+    // Starts the process ahead of its first job; a job that arrives meanwhile waits on the same lock and uses it.
+    pub(crate) fn warm(&self) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        self.start_if_unstarted(&mut state);
+    }
+
     // Hold the lock across each send so simultaneous requests share one replacement worker.
     fn send(&self, payload: &[u8], fds: &[i32], can_retry: &mut bool) -> Option<Arc<OwnedFd>> {
         let mut state = self
@@ -103,18 +128,7 @@ impl WorkerLink {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         loop {
-            if matches!(*state, State::Unstarted) {
-                *state = match self.spawn() {
-                    Ok((jailed, requests)) => State::Running {
-                        jailed,
-                        requests: Arc::new(requests),
-                    },
-                    Err(why) => {
-                        eprintln!("flea: the thumbnail worker did not start ({}), so videos use the thumbnailer program", why);
-                        State::Gone
-                    }
-                };
-            }
+            self.start_if_unstarted(&mut state);
             let State::Running { requests, .. } = &*state else {
                 return None;
             };

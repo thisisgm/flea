@@ -6,8 +6,14 @@ the listing looking for work at any priority, and the proof is on the record: li
 100,000-file fixture and stat'ing every row through two full windows grows
 `~/.cache/thumbnails/large` by zero files and never creates `fail/flea`.
 
-**`THUMB_WORKERS` is 6 since 0.3.2, and it is a measured choice and not a core count.** It lives here and
-not in `thumbs.rs` because it is scheduling policy and belongs with the request policy.
+**Since 0.6.0 the pool is as wide as the machine has threads, held between 4 and 10** (`thumb_workers` in
+`src/backend/run.rs`), so a small machine is not oversubscribed and a 12-thread one settles a media folder
+sooner. The measurements below are 0.3.2's, taken when the width was a fixed `THUMB_WORKERS` of 6, and they
+still name the price of a wider pool: the first thumbnail lands later past 8 workers and input waits longer
+under a full pool. The 0.6.0 width has not been measured on that bench yet.
+
+**`THUMB_WORKERS` was 6 from 0.3.2 to 0.6.0, and it was a measured choice and not a core count.** The width
+lives here and not in `thumbs.rs` because it is scheduling policy and belongs with the request policy.
 
 **The reason this paragraph used to give was half wrong, and the box said so.** It claimed the
 box has 12 cores and that a decoder child is itself multithreaded, so four children already

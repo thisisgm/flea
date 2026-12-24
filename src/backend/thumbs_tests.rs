@@ -35,7 +35,7 @@ impl TestPool {
             worker: None,
         });
         let (sender, receiver) = channel();
-        let worker = std::thread::spawn(move || worker(inner, sender, tables, true));
+        let worker = std::thread::spawn(move || worker(inner, &<_>::default(), sender, tables, true));
         Self {
             sandbox,
             pool,

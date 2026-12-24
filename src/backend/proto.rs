@@ -8,7 +8,7 @@ pub use reply::{
     linktarget_line, listed_gen_line, listed_line, located_line, located_many_line, paths_line,
     permissions_batch_line, searched_line, searching_line, slow_line, thumbed_line,
 };
-pub(crate) use reply::{say_listed, with_anchor, with_changed, with_folder_identity};
+pub(crate) use reply::{say_listed, with_anchor, with_changed, with_class, with_folder_identity};
 
 #[cfg(test)]
 use crate::error::FleaError;
@@ -56,6 +56,8 @@ pub enum Request {
     SearchRemap { r#gen: usize, from: usize, rows: Vec<usize>, cursor: usize },
     // cacheOnly reads the shared cache, while refresh regenerates a rejected cached thumbnail when decoding is allowed.
     Thumb { rows: Vec<usize>, cache_only: bool, refresh: bool, identity: Option<super::thumbreq::identity::Tag> },
+    // Starts the video worker ahead of the first ask, when the held window has a video with no thumbnail yet.
+    ThumbWarm,
     ThumbCancel { rows: Vec<usize> },
     TrashThumb { line: String },
     TrashThumbCancel { ids: Vec<usize> },

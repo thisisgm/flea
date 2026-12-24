@@ -59,14 +59,6 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         Some(a) => a,
         None => return discard(&temp),
     };
-    // corner: a missing bwrap or prlimit, or a program the jail cannot bind safely, fails the job closed and records nothing, because neither is a broken file; see AGENTS.md "Thumbnail sandbox".
-    if !sandbox::available() {
-        return discard(&temp);
-    }
-    // corner: a thumbnailer that wrote then renamed would fail against this file bind, and only glycin and ffmpegthumbnailer were probed; see AGENTS.md "Thumbnail pool".
-    let Some(full) = thumbbind::wrap(&inner, &abs, &temp) else {
-        return discard(&temp);
-    };
     if let Some(t) = job.trace.as_mut() {
         t.spawned = t.at.elapsed();
     }
@@ -118,7 +110,17 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
     };
     let ran = match by_worker {
         Some(ran) => ran,
-        None => run_with_timeout(&full, JOB_TIMEOUT),
+        None => {
+            // corner: a missing bwrap or prlimit, or a program the jail cannot bind safely, fails the job closed and records nothing, because neither is a broken file; see AGENTS.md "Thumbnail sandbox".
+            if !sandbox::available() {
+                return discard(&temp);
+            }
+            // corner: a thumbnailer that wrote then renamed would fail against this file bind, and only glycin and ffmpegthumbnailer were probed; see AGENTS.md "Thumbnail pool".
+            let Some(full) = thumbbind::wrap(&inner, &abs, &temp) else {
+                return discard(&temp);
+            };
+            run_with_timeout(&full, JOB_TIMEOUT)
+        }
     };
     if let Some(t) = job.trace.as_mut() {
         t.exited = t.at.elapsed();

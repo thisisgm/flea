@@ -102,6 +102,8 @@ pub struct FolderFacts {
     /// Device and inode from the directory handle that produced the listing.
     pub identity: Option<(u64, u64)>,
     pub open: Vec<OpenFolder>,
+    /// The storage class `fsinfo` names: `network`, `phone`, `usb` or empty for local.
+    pub class: Option<String>,
 }
 
 // Sample input: [{"n":"A","w":false,"dev":56,"ino":12},{"n":"A/B","w":true,"dev":56,"ino":14}]
@@ -162,7 +164,7 @@ pub struct ReplyEnvelope<'a> {
     pub changed: Option<usize>,
     /// The root `"pickerGen"` field: the number of the listing request this line answers.
     pub request: Option<usize>,
-    /// The root `"folderDev"`, `"folderIno"` and `"open"` fields.
+    /// The root `"folderDev"`, `"folderIno"`, `"open"` and `"class"` fields.
     pub folder: FolderFacts,
 }
 

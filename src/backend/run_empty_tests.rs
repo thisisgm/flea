@@ -60,7 +60,7 @@ fn run_search_lazy_thumbnail_pool_reports_its_first_job() {
     let (events, replies) = crate::backend::events::channel();
     let cache_root = d.join("thumb-cache");
     d.assert_contains(&cache_root);
-    let pool = Pool::lazy(1, &tb, cache_root, events);
+    let pool = Pool::lazy(|| 1, &tb, cache_root, events);
     assert_eq!(pool.pending(), 0);
     assert!(pool.cancel_all().is_empty());
     assert!(tb.aliases.get().is_none() && tb.thumbs.get().is_none());

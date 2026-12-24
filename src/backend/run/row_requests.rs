@@ -37,6 +37,7 @@ pub(in crate::backend::run) fn route(
             );
             out.flush().ok();
         }
+        Request::ThumbWarm => super::thumbwarm::start(st, tb, pool, cache),
         Request::ThumbCancel { rows } => {
             if rows.is_empty() {
                 cancel_all(st, pool);

@@ -153,6 +153,7 @@ pub fn parse_request(line: &str) -> Request {
             },
             Err(_) => Request::Unknown,
         },
+        Some("thumbwarm") => Request::ThumbWarm,
         Some("thumbcancel") => Request::ThumbCancel {
             rows: field_usize_array(line, "rows"),
         },

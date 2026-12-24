@@ -51,6 +51,20 @@ fn base_class(base: &Path, body: &str) -> &'static str {
     })
 }
 
+// The class the rows below read their tags by, so naming it on the listed line costs nothing more.
+pub(crate) fn folder_class(base: &Path) -> &'static str {
+    base_class(base, &mount_table(base))
+}
+
+// A gvfs path names its own class and reads no mount table; every other base takes the table this second already read.
+fn mount_table(base: &Path) -> Arc<str> {
+    if gvfs_class(base).is_some() {
+        Arc::default()
+    } else {
+        crate::backend::iomount::mountinfo().unwrap_or_default()
+    }
+}
+
 pub(crate) fn empty_line(start: usize, ms: f64) -> String {
     format!(r#"{{"t":"rows","start":{start},"rows":[],"kinds":[],"ms":{ms:.3}}}"#)
 }
@@ -77,13 +91,7 @@ pub fn rows_line(
     window: Window,
     services: Services<'_>,
 ) -> String {
-    // A gvfs path names its own class and reads no mount table; every other base takes the table this second already read.
-    let body: Arc<str> = if gvfs_class(base).is_some() {
-        Arc::default()
-    } else {
-        crate::backend::iomount::mountinfo().unwrap_or_default()
-    };
-    rows_line_in(base, &body, l, metas, window, services)
+    rows_line_in(base, &mount_table(base), l, metas, window, services)
 }
 
 // The window against a mount table the caller read, so a test can stand an exFAT or btrfs mount where it cannot make one.

@@ -96,3 +96,33 @@ fn a_shared_prefix_never_ends_inside_a_number() {
     assert_eq!(shared(&["a", "b"]), 0);
     assert_eq!(shared(&[]), 0);
 }
+
+/// A list's shape by name, and the name it gives a row.
+type Shape = (&'static str, fn(usize) -> String);
+
+// Equal names in every chunk and a list already in order are where a cut between chunks could swap rows.
+#[test]
+fn chunks_of_equal_and_ordered_names_merge_in_the_comparator_order() {
+    let rows = PARALLEL_ROWS + 77;
+    let shapes: [Shape; 4] = [
+        ("one name", |_| "same.txt".into()),
+        ("three names", |row| format!("n{}", row % 3)),
+        ("in order", |row| format!("file{row:06}.dat")),
+        ("reversed", |row| format!("file{:06}.dat", 900_000 - row)),
+    ];
+    for (shape, name) in shapes {
+        let mut source = Listing::new();
+        for row in 0..rows {
+            source.push(&name(row), row % 7 == 0);
+        }
+        for desc in [false, true] {
+            let (mut keyed, mut compared) = (source.clone(), source.clone());
+            sort_by_name(&mut keyed, desc, false);
+            sort_compared(&mut compared, desc, false);
+            assert!(
+                offsets(&keyed) == offsets(&compared),
+                "{shape}, desc {desc}"
+            );
+        }
+    }
+}

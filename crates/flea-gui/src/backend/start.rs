@@ -13,7 +13,11 @@ pub(super) const REPLY_CHANNEL_CAP: usize = 4096;
 
 impl Backend {
     pub fn start_listing(listing: &crate::navigation::Listing) -> io::Result<Self> {
-        Self::start_with(command(), transport::list_line(listing))
+        let backend = Self::start_with(command(), transport::list_line(listing))?;
+        // Pipeline fsinfo behind the initial list so folder class arrives before Frame 1 finishes
+        // and first-viewport thumbnails can generate immediately on local drives.
+        let _ = backend.line(r#"{"c":"fsinfo"}"#.into());
+        Ok(backend)
     }
 
     pub(crate) fn start_idle() -> io::Result<Self> {
