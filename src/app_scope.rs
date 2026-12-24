@@ -22,6 +22,7 @@ struct Config<'a> {
     runtime_dir: Option<&'a OsStr>,
     path: Option<&'a OsStr>,
     euid: u32,
+    probe_budget: std::time::Duration,
 }
 
 /// Prepare a user scope when available, otherwise keep the program's direct spawn semantics.
@@ -87,6 +88,7 @@ impl Batch {
             path,
             // SAFETY: geteuid takes no arguments and cannot fail.
             euid: unsafe { geteuid() },
+            probe_budget: probe::PROBE_BUDGET,
         };
         command_with_args_in(program.as_ref(), label, args, &config, self)
     }
@@ -169,7 +171,7 @@ fn scope_runner(program: &OsStr, config: &Config<'_>, batch: &mut Batch) -> Opti
     if batch.manager_unavailable {
         return None;
     }
-    batch.manager_unavailable = !probe::manager_is_live(&private_socket, config.euid);
+    batch.manager_unavailable = !probe::manager_is_live(&private_socket, config.euid, config.probe_budget);
     (!batch.manager_unavailable).then_some(runner)
 }
 

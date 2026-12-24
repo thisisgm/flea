@@ -171613,7 +171613,7 @@
     },
     {
       "excerpt": ".arg(\"--description=Flea app\")",
-      "line": 136,
+      "line": 138,
       "literal": "--description=Flea app",
       "owner": "controller",
       "path": "src/app_scope.rs",
@@ -171622,7 +171622,7 @@
     },
     {
       "excerpt": "[\"1\", \"true\", \"yes\", \"on\"]",
-      "line": 145,
+      "line": 147,
       "literal": "yes",
       "owner": "controller",
       "path": "src/app_scope.rs",
@@ -171631,7 +171631,7 @@
     },
     {
       "excerpt": "[\"1\", \"true\", \"yes\", \"on\"]",
-      "line": 145,
+      "line": 147,
       "literal": "on",
       "owner": "controller",
       "path": "src/app_scope.rs",
@@ -292667,8 +292667,8 @@
   },
   "schema": 1,
   "source_files": {
-    "Cargo.toml": "61e34df13e5b3713dc83f9b7c655ae1b71ed11c071a0a76223f9195c98cefe26",
-    "crates/flea-airdrop/Cargo.toml": "7131fe736c1b90530b49f12f2932d59cac748542c07529adaef18be60abe3f31",
+    "Cargo.toml": "6c992f9d47a5d010df93b646ddd32a07355066ea16f898f00f515ca075dd5b68",
+    "crates/flea-airdrop/Cargo.toml": "5359e16c5413dba3a29a1192ee13c24d417894cd5b823d3072d163544a91c870",
     "crates/flea-airdrop/data/drivers.toml": "bd533e622f0461d994c0e809b20c41680d2977cac36b56f60bebff6bf743d47d",
     "crates/flea-airdrop/src/awdl/channel.rs": "1fcef9e3eb3c740a35eaeab7a356c09af0e29cf8dc223f7e8d78a0f4d8956761",
     "crates/flea-airdrop/src/awdl/driver.rs": "a8097e864bd422b402ca06611c6a49fa13e310e57cd55267960b82298454c9b3",
@@ -292785,7 +292785,7 @@
     "crates/flea-airdrop/src/radio/sys.rs": "1ee299b686a31ae1941f5237932a98e33f944a3df28ae71560b5ffebe824fb33",
     "crates/flea-airdrop/src/radio/sys/address.rs": "042e01da76f0cc13d135c46ee0fe7f763f8b2b5d5c76e15c70e667321a9bb5eb",
     "crates/flea-airdrop/src/radio/types.rs": "74424192af36fe39ec3d3bb0dfb79a79cd8cbf97aae7ff488a9a722833d3de02",
-    "crates/flea-gui/Cargo.toml": "cd751a106b3789cfa4afc90b1e83b5aca7507a0cffa4498d7c602daf4a456a06",
+    "crates/flea-gui/Cargo.toml": "395b08651f81428671b074d917e314e0bfe975d276c9f37b9f28ecf36a9da255",
     "crates/flea-gui/build.rs": "e2eee15f15281345370ba1aacaddc1012c1469d8d3591ee54ef95b60eaf64969",
     "crates/flea-gui/deny.toml": "1d3ec035ff745443250ea0d7f23f7cae39329f446c869b92b4365df3cc73fd2b",
     "crates/flea-gui/examples/html-lifecycle.rs": "89da40d6c91757798cc0d1280b18c0edb665ebfa8308a15306c9e8f6f6827dbe",
@@ -294346,8 +294346,8 @@
     "crates/flea-gui/src/window/user_keys_follow.rs": "f1f550670302e7b56fc2e0c372957ac9292fbf5a7c8fb8ed9dd6bcd7ef0e52e4",
     "crates/flea-gui/src/window/user_keys_layout.rs": "9d4b221b8161f4fa3dc7d88301b38d99382abac9eb2e608c738fb1cde0ff09b8",
     "keys.toml": "75460ad0aedd49556960e14259eb6f05d615a08607e388a16691295f9e87d4bc",
-    "src/app_scope.rs": "eec2e099cfc114ee74599ee2d7adcd1dbc33bb8bba5340f26aea469bbcc5a8dd",
-    "src/app_scope/probe.rs": "924ce58801eedfe39cefbc9d86e1db044e46272461de0d92c7c2090051cdcba4",
+    "src/app_scope.rs": "a386b880ba7d52607ff833ad02cce36c9f0b0315d9d8dc063b163f5271387e4d",
+    "src/app_scope/probe.rs": "fff331dacca9895489bac6bee738c39711d167c27430f01ad0f0b75529629b4d",
     "src/backend/actionmanifest.rs": "044f0d0cd95bfb055b6efc6a1aa486ec3cd8848570c3c1ee210c32f1cffff662",
     "src/backend/actionpreview.rs": "00e8021f726984e2b5ee870b39ba802e284a6ab8eaa16241999c05ca6c21d782",
     "src/backend/actionrun.rs": "8673c8911e5f95da566cb1714b2d4920057cd1a868cf5a9690ef2ac2ed59f322",
@@ -296277,8 +296277,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "d1f2591185b2255c1a460e73c67b21e19278c4a4",
-  "source_sha": "d1f2591185b2255c1a460e73c67b21e19278c4a4",
+  "source_ref_sha": "adae1a4b1c076165c3e74d407de667cd6beb5090",
+  "source_sha": "adae1a4b1c076165c3e74d407de667cd6beb5090",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1394,

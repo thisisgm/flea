@@ -190,7 +190,7 @@ jobs:
         with:
           backend: github
           version: "2.2.0"
-          cache-generation: clippy-v4
+          cache-generation: clippy-v5
           cache-key-suffix: clippy
           raise-dirty-page-limits: "false"
           save-on-pull-request: "false"
@@ -233,7 +233,7 @@ jobs:
         with:
           backend: github
           version: "2.2.0"
-          cache-generation: build-v4
+          cache-generation: build-v5
           cache-key-suffix: build-${{ matrix.arch }}
           raise-dirty-page-limits: "false"
           save-on-pull-request: "false"

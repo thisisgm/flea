@@ -5,6 +5,13 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
+- Shorten the Sinhala `Swap panes` shortcut label so the Keyboard Shortcuts sheet stays within its column width budget with newer Noto Sans Sinhala font metrics (`noto-fonts` 2026.12) (#869).
+- Scan and sum every `[heap]` VMA in `/proc/self/maps` and `/proc/self/smaps` in `src/heap_tests.rs` so heap reclamation checks handle split `[heap]` mappings on glibc 2.43+ AArch64 systems with transparent huge pages (#869).
+- Allow single-LSB (`+/- 1`) rounding tolerance in Quick Look JPEG full-source reuse checks while keeping strict length and bounded-frame separation assertions so package checks pass on x86_64 processors with AVX2 and FMA (#869).
+- Synchronize the mock systemd socket thread and separate test probe budgets from the 50 ms production timeout in `app_scope` tests so loaded multi-core builds do not race probe authentication (#871).
+
 ## [0.6.0] - 2026-12-24
 
 - Flea bundles its own AirDrop client and system radio service (`flea-airdrop` and `flea-airdropd`), discovers and reaches Apple peers on `brcmfmac` Wi-Fi cards (#799, #816, @netmojo), and reconciles the saved receive folder reliably across config updates (#740, #744, #801).
@@ -514,7 +521,8 @@ Thanks to @dedeanth, @nate8199, @muellan, @akitaonrails, @t1nk333r, @mfilm77, @i
 
 Thanks to @akitaonrails, @shawnyeager, @muellan, @matt-shearing, @alextakitani, @johnkattenhorn, @avillagran, @herr-brandt, @AksharP5, @morgoth, @bcosta19, @markallisongit, @MISTERNEGATIVE21, @pomartel, @GreyforgeLabs, @dyedfox, @fsrodrig, @t1nk333r, @MiguelDebruyne and @nixfred.
 
-[Unreleased]: https://github.com/thisisgm/flea/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/thisisgm/flea/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/thisisgm/flea/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/thisisgm/flea/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/thisisgm/flea/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/thisisgm/flea/compare/v0.5.0...v0.5.1
