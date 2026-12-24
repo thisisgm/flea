@@ -111,7 +111,7 @@ jobs:
         with:
           backend: github
           version: "2.2.0"
-          cache-generation: build-v1
+          cache-generation: build-v2
           cache-key-suffix: build-${{ matrix.arch }}
           raise-dirty-page-limits: "false"
 
