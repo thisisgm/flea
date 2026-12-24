@@ -190,3 +190,28 @@ fn a_damaged_or_foreign_file_is_never_believed() {
     let kept = std::fs::read_to_string(machine.cache()).unwrap();
     assert_eq!(kept, "{\"foreign\":true}");
 }
+
+#[test]
+fn a_64k_page_sysfs_and_multiple_drm_nodes_keep_a_stable_cache() {
+    let machine = Machine::new("icdcache-64k");
+    let uevent = format!("DRIVER=i915\n{}", " ".repeat(65536 - "DRIVER=i915\n".len()));
+    let power = format!("active\n{}", " ".repeat(65536 - "active\n".len()));
+    write(machine.dir.join("drm/card1/device/uevent"), &uevent);
+    write(
+        machine.dir.join("drm/card1/device/power/runtime_status"),
+        &power,
+    );
+    assert_eq!(filter(machine.decide(&[])), "intel_hasvk_icd.json");
+    machine.plant();
+    assert_eq!(filter(machine.decide(&[])), "planted.json");
+
+    let drm = machine.dir.join("sorted-drm");
+    for node in ["renderD129", "card10", "renderD128", "card2"] {
+        std::fs::create_dir_all(drm.join(node)).unwrap();
+    }
+    write(drm.join("card10-DP-1/status"), "connected\n");
+    write(drm.join("card2-eDP-1/status"), "connected\n");
+    let read = cards::read(&drm).unwrap();
+    assert_eq!(read.nodes, ["card10", "card2", "renderD128", "renderD129"]);
+    assert_eq!(read.lit, ["card10", "card2"]);
+}

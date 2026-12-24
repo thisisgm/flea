@@ -36,6 +36,12 @@ impl Shell {
         id: u64,
         cx: &mut Context<Self>,
     ) {
+        let place = self.panes[side]
+            .as_ref()
+            .and_then(|host| host.backend.as_ref());
+        if place.is_some_and(|backend| backend.plugin_active()) {
+            return;
+        }
         self.menu.providers.asked[side] = id;
         if self.menu.providers.destination_needed(side) {
             self.menu.providers.destination[side] = None;

@@ -151,6 +151,7 @@ fn open_with_drops_flea_vulkan_environment_and_keeps_operator_settings() {
         String::from_utf8_lossy(&out.stderr)
     );
     let operator_owned = [
+        ("VK_DRIVER_FILES", "/operator/icd.json".as_ref()),
         ("VK_LOADER_DRIVERS_DISABLE", "operator_icd.json".as_ref()),
         ("FLEA_VK_DISABLE", "nvidia_icd.json".as_ref()),
         ("NODEVICE_SELECT", "0".as_ref()),
@@ -173,7 +174,7 @@ fn open_with_drops_flea_vulkan_environment_and_keeps_operator_settings() {
         lines,
         [
             "pin=unset drivers=unset icd=unset disable=unset dmark=unset select=unset smark=unset",
-            "pin=unset drivers=unset icd=unset disable=operator_icd.json dmark=unset select=0 smark=unset",
+            "pin=unset drivers=/operator/icd.json icd=unset disable=operator_icd.json dmark=unset select=0 smark=unset",
         ]
     );
 }

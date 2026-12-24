@@ -54,12 +54,25 @@ fn run_child(var: &str, target: &Path, path: OsString) -> std::process::Output {
 }
 
 fn run_child_with(var: &str, value: &std::ffi::OsStr, path: OsString, env: &[(&str, &std::ffi::OsStr)]) -> std::process::Output {
-    std::process::Command::new("timeout")
+    let mut command = std::process::Command::new("timeout");
+    command
         .arg("30")
         .arg(std::env::current_exe().expect("the test binary"))
         .args(["--exact", "open::tests::open_child", "--nocapture", "--test-threads=1"])
         .env(var, value)
-        .env("PATH", path)
+        .env("PATH", path);
+    for key in [
+        "FLEA_VK_PIN",
+        "VK_DRIVER_FILES",
+        "VK_ICD_FILENAMES",
+        "FLEA_VK_DISABLE",
+        "VK_LOADER_DRIVERS_DISABLE",
+        "NODEVICE_SELECT",
+        "FLEA_NODEVICE_SELECT",
+    ] {
+        command.env_remove(key);
+    }
+    command
         .envs(env.iter().copied())
         .output()
         .expect("the opener runs")
