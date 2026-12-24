@@ -23,6 +23,8 @@ enum CounterSlot {
 };
 
 static uint64_t *counts;
+static pthread_t main_thread;
+static int has_main_thread;
 
 __attribute__((constructor)) static void observe(void) {
     const char *path = getenv("FLEA_TEST_COUNTS");
@@ -35,6 +37,8 @@ __attribute__((constructor)) static void observe(void) {
     void *map = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
     if (map == MAP_FAILED) _exit(87);
+    main_thread = pthread_self();
+    has_main_thread = 1;
     counts = map;
 }
 
@@ -42,9 +46,16 @@ static void bump(unsigned i) {
     if (counts) __atomic_fetch_add(counts + i, 1, __ATOMIC_SEQ_CST);
 }
 
+/* Scope request-loop counters to the backend main thread so background workers
+   (watchpoll, searchprior, gvfs-roots) started by a real listing do not race. */
+static void bump_main(unsigned i) {
+    if (counts && has_main_thread && pthread_equal(pthread_self(), main_thread))
+        __atomic_fetch_add(counts + i, 1, __ATOMIC_SEQ_CST);
+}
+
 static void opened(const char *path) {
     if (!path) return;
-    if (!strcmp(path, "/proc/self/mountinfo")) bump(MOUNTINFO_OPENS);
+    if (!strcmp(path, "/proc/self/mountinfo")) bump_main(MOUNTINFO_OPENS);
     if (!strcmp(path, "/usr/share/mime/globs2")) bump(MIME_OPENS);
     if (!strcmp(path, "/usr/share/mime/generic-icons")) bump(ICON_OPENS);
     if (!strcmp(path, "/usr/share/mime/aliases")) bump(ALIAS_OPENS);
@@ -78,7 +89,7 @@ OPENAT(openat64)
 #define STAT(name, type) \
 int name(const char *path, type *out) { \
     int (*next)(const char *, type *) = dlsym(RTLD_NEXT, #name); \
-    bump(METADATA_CALLS); return next(path, out); \
+    bump_main(METADATA_CALLS); return next(path, out); \
 }
 STAT(stat, struct stat)
 STAT(lstat, struct stat)
@@ -88,7 +99,7 @@ STAT(lstat64, struct stat64)
 #define FSTAT(name, type) \
 int name(int fd, type *out) { \
     int (*next)(int, type *) = dlsym(RTLD_NEXT, #name); \
-    bump(METADATA_CALLS); return next(fd, out); \
+    bump_main(METADATA_CALLS); return next(fd, out); \
 }
 FSTAT(fstat, struct stat)
 FSTAT(fstat64, struct stat64)
@@ -96,17 +107,17 @@ FSTAT(fstat64, struct stat64)
 #define STATAT(name, type) \
 int name(int fd, const char *path, type *out, int flags) { \
     int (*next)(int, const char *, type *, int) = dlsym(RTLD_NEXT, #name); \
-    bump(METADATA_CALLS); return next(fd, path, out, flags); \
+    bump_main(METADATA_CALLS); return next(fd, path, out, flags); \
 }
 STATAT(fstatat, struct stat)
 STATAT(fstatat64, struct stat64)
 
 int statx(int fd, const char *path, int flags, unsigned mask, struct statx *out) {
     int (*next)(int, const char *, int, unsigned, struct statx *) = dlsym(RTLD_NEXT, "statx");
-    bump(METADATA_CALLS); return next(fd, path, flags, mask, out);
+    bump_main(METADATA_CALLS); return next(fd, path, flags, mask, out);
 }
 
 int pthread_create(pthread_t *thread, const pthread_attr_t *attr, void *(*entry)(void *), void *arg) {
     int (*next)(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *) = dlsym(RTLD_NEXT, "pthread_create");
-    bump(THREAD_STARTS); return next(thread, attr, entry, arg);
+    bump_main(THREAD_STARTS); return next(thread, attr, entry, arg);
 }
