@@ -187,13 +187,7 @@ impl Rows<'_> {
         let row = line.row;
         let height = self.heights.get(at).copied().unwrap_or(self.s().row);
         let greyed = !row.available || (row.kind == Kind::Check && row.inert);
-        let muted = self.ink.controls.disabled_ink;
-        let disabled = super::seams::Ink {
-            foreground: muted,
-            muted,
-            muted_frame: muted,
-            ..*self.ink
-        };
+        let disabled = self.ink.greyed();
         let rows = Rows {
             ink: if greyed { &disabled } else { self.ink },
             ..*self

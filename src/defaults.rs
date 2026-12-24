@@ -1,8 +1,8 @@
 // flea --default: the per-user steps pacman cannot own, see docs/install.md "Make Flea the default".
 use crate::error::io_message;
 use crate::hyprkeys;
-use crate::udiskierule;
 use crate::userfile::{config_home, create_file, data_file, data_home, read_text, replace_file};
+use flea::udiskierule;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -50,8 +50,17 @@ pub fn claim() -> i32 {
     claim_from(installed_entry())
 }
 
+// flea --default --no-udiskie
+pub fn claim_without_udiskie() -> i32 {
+    claim_with(installed_entry(), false)
+}
+
 // Split from claim() so a test can answer for a build that has no desktop entry.
 fn claim_from(entry: Option<PathBuf>) -> i32 {
+    claim_with(entry, true)
+}
+
+fn claim_with(entry: Option<PathBuf>, udiskie: bool) -> i32 {
     if entry.is_none() {
         eprintln!(
             "flea: {} is not installed in any applications folder, so nothing was made the default. Install the package first.",
@@ -59,24 +68,40 @@ fn claim_from(entry: Option<PathBuf>) -> i32 {
         );
         return EXIT_UNINSTALLED;
     }
-    report(
-        claim_mime(),
-        [claim_service(), hyprkeys::claim(), udiskierule::claim(), omarchydock::claim(), omarchyicons::claim()],
-    )
+    let mut rest = vec![claim_service(), hyprkeys::claim()];
+    if udiskie {
+        rest.push(udiskierule::claim());
+    }
+    rest.extend([omarchydock::claim(), omarchyicons::claim()]);
+    report(claim_mime(), rest)
 }
 
 // flea --default off
 pub fn release() -> i32 {
-    report(
-        release_mime(),
-        [release_service(), hyprkeys::release(), udiskierule::release(), omarchydock::release(), omarchyicons::release()],
-    )
+    release_with(true)
+}
+
+// flea --default off --no-udiskie
+pub fn release_without_udiskie() -> i32 {
+    release_with(false)
+}
+
+fn release_with(udiskie: bool) -> i32 {
+    let mut rest = vec![release_service(), hyprkeys::release()];
+    if udiskie {
+        rest.push(udiskierule::release());
+    }
+    rest.extend([omarchydock::release(), omarchyicons::release()]);
+    report(release_mime(), rest)
 }
 
 // Each half stands on its own, so a failure in one still leaves the others' lines on screen.
-fn report(mime: Result<String, Refusal>, rest: [Result<String, String>; 5]) -> i32 {
+fn report(
+    mime: Result<String, Refusal>,
+    rest: impl IntoIterator<Item = Result<String, String>>,
+) -> i32 {
     let mut status = 0;
-    for half in std::iter::once(mime).chain(rest.map(|r| r.map_err(Refusal::from))) {
+    for half in std::iter::once(mime).chain(rest.into_iter().map(|r| r.map_err(Refusal::from))) {
         match half {
             Ok(line) => println!("{}", line),
             Err(refusal) => {
@@ -346,44 +371,9 @@ fn installed_entry() -> Option<PathBuf> {
     data_file(&format!("applications/{}", DESKTOP_ID))
 }
 
-// The per-user file xdg-mime writes, of which only the [Default Applications] section is ours to touch:
-//   [Default Applications]
-//   inode/directory=com.thisisgm.flea.desktop
-//   image/png=imv.desktop
-// Returns the file without Flea's claim on `mime`, or None when the file makes no such claim.
-pub fn drop_default(text: &str, mime: &str, id: &str) -> Option<String> {
-    let mut out = String::with_capacity(text.len());
-    let mut in_defaults = false;
-    let mut changed = false;
-    for line in text.split_inclusive('\n') {
-        let body = line.trim_end_matches(['\n', '\r']);
-        let newline = &line[body.len()..];
-        if body.starts_with('[') {
-            in_defaults = body == "[Default Applications]";
-        } else if in_defaults
-            && let Some(value) = body.strip_prefix(mime).and_then(|rest| rest.strip_prefix('=')) {
-                // A value is a semicolon list: gio writes a trailing semicolon and xdg-mime writes none.
-                let all: Vec<&str> = value.split(';').filter(|v| !v.is_empty()).collect();
-                let kept: Vec<&str> = all.iter().copied().filter(|v| *v != id).collect();
-                if kept.len() != all.len() {
-                    changed = true;
-                    if !kept.is_empty() {
-                        out.push_str(mime);
-                        out.push('=');
-                        out.push_str(&kept.join(";"));
-                        out.push_str(newline);
-                    }
-                    continue;
-                }
-            }
-        out.push_str(line);
-    }
-    if changed {
-        Some(out)
-    } else {
-        None
-    }
-}
+#[path = "defaults/drop.rs"]
+mod drop;
+pub use drop::drop_default;
 
 #[cfg(test)]
 #[path = "defaults_tests.rs"]

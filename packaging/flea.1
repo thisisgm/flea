@@ -27,7 +27,13 @@ Write chosen paths to PATH when exiting TUI mode
 Select the TUI keymap preset
 .TP
 \fB\-\-default\fR \fI[mode]\fR
-Claim Flea as default file manager and chooser, or pass optional 'off' to release
+Claim Flea as default file manager and chooser, or pass optional 'off' to release; add '\-\-no\-udiskie' to leave udiskie's encrypted\-drive rule alone
+.TP
+\fB\-\-no\-udiskie\fR
+With \-\-default or \-\-default off, leave udiskie's encrypted\-drive rule alone
+.TP
+\fB\-\-udiskie\fR \fI[mode]\fR
+Write udiskie's encrypted\-drive rule so Flea asks for passphrases, or pass optional 'off' to remove it
 .TP
 \fB\-\-icons\fR \fI[mode]\fR
 Install Flea's themed Omarchy dock and titlebar icons, or pass optional 'sync' to refresh or 'off' to remove them

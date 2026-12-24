@@ -1,11 +1,24 @@
-use crate::{g2::settings_pages::claim::Claim, state::Shell};
+use crate::{
+    g2::settings_pages::claim::{Claim, Udiskie},
+    state::Shell,
+};
 use flea::ui_logic_settings_pages::{about::handler_name, rows::Role, Text};
 use gpui::{Context, Window};
-use std::{path::PathBuf, process::Command, sync::Mutex};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Mutex,
+};
 
 #[cfg(test)]
 #[path = "claim_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "udiskie_shell_tests.rs"]
+mod udiskie_shell_tests;
+#[cfg(test)]
+#[path = "udiskie_claim_tests.rs"]
+mod udiskie_tests;
 
 // DefaultClaim.qml readBusy/readAgain: a claim's fresh read waits for the outstanding About read.
 static READ: Mutex<()> = Mutex::new(());
@@ -38,24 +51,36 @@ fn packaged() -> bool {
                 .is_file()
         })
 }
+fn unstarted(binary: &Path) -> (Text, Role) {
+    let name = binary
+        .file_name()
+        .map(Path::new)
+        .map_or_else(String::new, |name| name.display().to_string());
+    let note = Text::args("settings.default.unstarted", vec![Text::data(name)]);
+    (note, Role::Error)
+}
+/// What a failed run says for itself, or its exit code in `exited`'s words.
+fn failed(stderr: &str, status: i32, exited: &'static str) -> (Text, Role) {
+    let first = stderr
+        .lines()
+        .find_map(|s| s.strip_prefix("flea: "))
+        .or_else(|| stderr.lines().find(|s| !s.trim().is_empty()));
+    let note = first.map_or_else(
+        || Text::args(exited, vec![Text::data(status.to_string())]),
+        |s| Text::data(s.trim()),
+    );
+    (note, Role::Error)
+}
 pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
     let mut command = Command::new(&binary);
     command.arg("--default");
     if !claim.claiming {
         command.arg("off");
     }
+    // The drive switch owns udiskie on its own, so this switch never rewrites its config.
+    command.arg("--no-udiskie");
     match command.output() {
-        Err(_) => {
-            claim.note = Some((
-                Text::args(
-                    "settings.default.unstarted",
-                    vec![Text::data(
-                        binary.file_name().unwrap_or_default().to_string_lossy(),
-                    )],
-                ),
-                Role::Error,
-            ))
-        }
+        Err(_) => claim.note = Some(unstarted(&binary)),
         Ok(output) => {
             let status = output.status.code().unwrap_or(1);
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -71,22 +96,7 @@ pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
                 claim.packaged = false;
                 Some((Text::Key("settings.default.uninstalled"), Role::Foreground))
             } else if status != 0 {
-                let first = stderr
-                    .lines()
-                    .find_map(|s| s.strip_prefix("flea: "))
-                    .or_else(|| stderr.lines().find(|s| !s.trim().is_empty()));
-                Some((
-                    first.map_or_else(
-                        || {
-                            Text::args(
-                                "settings.default.exited",
-                                vec![Text::data(status.to_string())],
-                            )
-                        },
-                        |s| Text::data(s.trim()),
-                    ),
-                    Role::Error,
-                ))
+                Some(failed(&stderr, status, "settings.default.exited"))
             } else if stderr.contains(
                 "no file chooser service is installed, so Flea could not become the file chooser",
             ) {
@@ -100,6 +110,37 @@ pub(super) fn completed(mut claim: Claim, binary: PathBuf) -> Claim {
     }
     claim.running = false;
     claim
+}
+
+pub(super) fn udiskie_completed(mut drive: Udiskie, binary: PathBuf) -> Udiskie {
+    let mut command = Command::new(&binary);
+    command.arg("--udiskie");
+    if !drive.claiming {
+        command.arg("off");
+    }
+    match command.output() {
+        Err(_) => {
+            drive.note = Some(unstarted(&binary));
+        }
+        Ok(output) => {
+            let status = output.status.code().unwrap_or(1);
+            // A failed restart exits non-zero after the config changed, so every run reads the file again.
+            drive.facts = Some(flea::udiskierule::inspect());
+            if status == 0 {
+                let yourself = String::from_utf8_lossy(&output.stdout)
+                    .contains(flea::udiskierule::RESTART_YOURSELF);
+                drive.note = yourself.then_some((
+                    Text::Key("settings.default.udiskie_restart"),
+                    Role::Foreground,
+                ));
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                drive.note = Some(failed(&stderr, status, "settings.default.udiskie_exited"));
+            }
+        }
+    }
+    drive.running = false;
+    drive
 }
 
 impl Shell {
@@ -145,6 +186,27 @@ impl Shell {
             });
         })
         .detach();
+        // A running switch reads the config itself when it finishes, so About never races it.
+        if !self.settings.claim.udiskie.running {
+            let drive_revision = self.settings.claim.udiskie.revision;
+            cx.spawn_in(window, async move |this, cx| {
+                let facts = cx
+                    .background_executor()
+                    .spawn(async { flea::udiskierule::inspect() })
+                    .await;
+                let _ = this.update(cx, |shell, cx| {
+                    if shell.settings.claim.udiskie.revision != drive_revision {
+                        return;
+                    }
+                    let drive = &mut shell.settings.claim.udiskie;
+                    drive.facts = Some(facts);
+                    // An old failure says nothing about the facts just read; a restart still owed stays.
+                    drive.note.take_if(|(_, role)| *role == Role::Error);
+                    shell.sync_settings_claim(cx);
+                });
+            })
+            .detach();
+        }
         cx.spawn_in(window, async move |this, cx| {
             let (handler, name, (owner, package, standalone)) = cx
                 .background_executor()
@@ -181,7 +243,30 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |shell, cx| {
                 if shell.settings.claim.revision == revision {
-                    shell.settings.claim = claim;
+                    shell.settings.claim.land(claim);
+                    shell.sync_settings_claim(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn toggle_settings_udiskie(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.settings.claim.udiskie.start().is_none() {
+            return;
+        }
+        let drive = self.settings.claim.udiskie.clone();
+        let revision = drive.revision;
+        self.sync_settings_claim(cx);
+        let binary = crate::window::startup::binary();
+        cx.spawn_in(window, async move |this, cx| {
+            let drive = cx
+                .background_executor()
+                .spawn(async move { udiskie_completed(drive, binary) })
+                .await;
+            let _ = this.update(cx, |shell, cx| {
+                if shell.settings.claim.udiskie.revision == revision {
+                    shell.settings.claim.udiskie.land(drive);
                     shell.sync_settings_claim(cx);
                 }
             });

@@ -5,10 +5,12 @@ script (Arch, Debian, Fedora, openSUSE, Ubuntu, and other Linux distros), the Om
 Repository, `mise`, and the NixOS flake. Source builds also run on any Wayland or X11 Linux
 desktop.
 
-Per-user preferences live outside the package and are managed by three flags: `flea --default` makes
-Flea your default file manager, puts it in front of other file managers for "Show in folder", and
-routes the desktop's file chooser to it; `flea --picker` switches the file chooser alone; `flea --icons`
-switches the theme-matched Omarchy icons alone. All three are described below.
+Per-user preferences live outside the package and are managed by four flags: `flea --default` makes
+Flea your default file manager, puts it in front of other file managers for "Show in folder",
+routes the desktop's file chooser to it, and writes udiskie's encrypted-drive rule;
+`flea --default --no-udiskie` leaves the encrypted-drive rule alone; `flea --udiskie` manages that
+rule on its own; `flea --picker` switches the file chooser alone; `flea --icons` switches the
+theme-matched Omarchy icons alone. All are described below.
 
 ## Standalone Linux installer
 
@@ -255,8 +257,11 @@ flea --default
 
 It does every step below, each reported on its own line, and it is honest about state: run it twice
 and the second run says every step it ran is already Flea's and rewrites nothing. It needs no root,
-because every file it writes is yours, and it takes no program name (only `off`, to undo), because
-Omarchy's `default` verbs take a program name and here the program is Flea. The files it writes are
+because every file it writes is yours, and it takes no program name, because Omarchy's `default`
+verbs take a program name and here the program is Flea. Bare `flea --default` runs all seven steps;
+`flea --default --no-udiskie` leaves step 4's udiskie rule alone; `flea --default off` undoes both
+halves and `flea --default off --no-udiskie` leaves the udiskie rule as it is. The udiskie step alone
+is `flea --udiskie` and `flea --udiskie off`. The files a bare `flea --default` writes are
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
 `~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and
 `~/.config/xdg-desktop-portal/hyprland-portals.conf` on Omarchy 4.6 (otherwise `portals.conf`
@@ -330,9 +335,10 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    where `hyprctl` cannot be reached, the block is still written and the output says to run
    `hyprctl reload` yourself.
 
-4. **udiskie's passphrase prompt.** Omarchy's `autostart.lua` starts `udiskie --automount`, which
-   opens its own GTK passphrase dialog, titled `udiskie`, the moment an encrypted drive is plugged
-   in, before Flea is asked anything. The step writes udiskie's user config:
+4. **udiskie's passphrase prompt (with `--default`).** Omarchy's `autostart.lua` starts
+   `udiskie --automount`, which opens its own GTK passphrase dialog, titled `udiskie`, the moment an
+   encrypted drive is plugged in, before Flea is asked anything. The step writes udiskie's user
+   config:
 
    ```yaml
    # Written by `flea --default`; `flea --default off` removes it.
@@ -358,7 +364,10 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    when udiskie runs with `-c`, `--config` or `--no-config`; for a file that is not Flea's, and for
    those flags, it prints the rule to add yourself, as JSON for a `config.json`. `flea --default off`
    removes the file only while it holds exactly what Flea wrote, and otherwise tells you to remove
-   Flea's `device_config` entry from it yourself if it is still there.
+   Flea's `device_config` entry from it yourself if it is still there. `flea --default --no-udiskie`
+   skips this step; `flea --udiskie` runs this step alone and `flea --udiskie off` undoes it alone,
+   leaving the default file manager, Show in folder, the bindings, the dock, the icons and the file
+   chooser untouched.
 
 5. **The Omarchy dock.** If the dock pins `folio` or `org.gnome.Nautilus`, the first of those
    pins becomes `com.thisisgm.flea` in the same slot. The rest of the dock keeps its order.
@@ -381,7 +390,8 @@ them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HO
    This step skips if the installed package lacks `flea.portal`. The command reports that no file
    chooser service is installed and continues. On such a system step 2
    also skips if the packaged `com.thisisgm.flea.FileManager1.service` is missing. Step 4 skips
-   when udiskie is absent. Skipped steps do not change the exit status. With no Flea package
+   when udiskie is absent or when `--no-udiskie` is given. Skipped steps do not change the exit
+   status. With no Flea package
    installed at all, step 1 refuses before any writes because
    `com.thisisgm.flea.desktop` is the proof the package landed.
 
@@ -391,21 +401,27 @@ also restarts xdg-desktop-portal, as described under the file chooser below.
 ### Or from Settings
 
 Settings > About has the same switch, "Make Flea the default", directly under the File manager row.
-Ticking it runs `flea --default` and unticking it runs `flea --default off`. The commands cover the
-same seven steps described here. After either one goes through, the switch also runs
+Ticking it runs `flea --default --no-udiskie` and unticking it runs `flea --default off --no-udiskie`.
+The commands cover the same steps described here, except step 4, which belongs to the independent
+switch "Unlock encrypted drives in Flea" directly below it. That switch runs `flea --udiskie` and
+`flea --udiskie off`, and its box is ticked when `~/.config/udiskie/config.yml` holds exactly Flea's
+rule. It stores nothing in Flea's settings either. When udiskie is not installed, or a config that
+Flea did not write is already there, or the running udiskie was started with `-c`, `--config` or
+`--no-config`, the drive switch is grayed and the line under it says why. When the switch changed the
+config but could not restart udiskie itself, that line says "Restart udiskie to apply this change."
+After either default switch run goes through, the file manager switch also runs
 `systemctl --user try-restart xdg-desktop-portal.service`, so file dialogs follow at once instead of
 at the next login; `try-restart` leaves a portal that is not running alone. If that restart fails
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
 restarts." The command makes the same restart itself only when its output is a terminal, so the
-switch's run, whose output it reads, restarts nothing and the portal restarts once. The switch is
-on when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.desktop`, and that
-answer is read again after every run, so the switch shows what the desktop will do rather than what
-was clicked. The line under it says what happened: that
-folders, Show in folder and file dialogs open Flea; that file dialogs were left out because the
-package's portal files are missing (step 7's skip); or the first line flea printed when a step failed.
-On a build with no Flea desktop entry installed the switch is grayed and asks you to install a
-package first, which is step 1's refusal said before you press it. It stores nothing in Flea's
-settings.
+switch's run, whose output it reads, restarts nothing and the portal restarts once. The file manager
+switch is on when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.desktop`, and
+that answer is read again after every run, so the switch shows what the desktop will do rather than
+what was clicked. The line under it says what happened: that folders, Show in folder and file
+dialogs open Flea; that file dialogs were left out because the package's portal files are missing
+(step 7's skip); or the first line flea printed when a step failed. On a build with no Flea desktop
+entry installed the switch is grayed and asks you to install a package first, which is step 1's
+refusal said before you press it.
 
 ### Theme-matched icons
 
@@ -442,8 +458,10 @@ registration D-Bus reads first, and removes the marked block from
 `~/.config/hypr/bindings.lua` byte for byte, then reloads, deletes `~/.config/udiskie/config.yml`
 and the `udiskie` folder when nothing else is in it, then restarts udiskie the same way, so its
 own passphrase dialog is back, and undoes the file-chooser step exactly
-as `flea --picker off` does. Unticking "Make Flea the default" in Settings > About runs the same
-command. If you had pinned another handler in
+as `flea --picker off` does. `flea --default off --no-udiskie` does the same without touching
+udiskie's rule; `flea --udiskie off` removes only that rule and restarts udiskie. Unticking
+"Make Flea the default" in Settings > About runs `flea --default off --no-udiskie`, and the
+independent drive switch runs `flea --udiskie off`. If you had pinned another handler in
 `~/.config/mimeapps.list` before running `flea --default`, the first run printed its id as
 `was <id>`; `xdg-mime default <id> inode/directory` puts that pin back.
 
@@ -480,8 +498,9 @@ the next section:
 
 - `~/.config/udiskie/config.yml`. Not inert either: with Flea gone, udiskie still leaves a locked
   drive alone, and nothing asks for its passphrase. Its first line says it was written by
-  `flea --default`; delete it and run `omarchy-restart-app udiskie --automount --no-notify --no-tray`,
-  or run `flea --default off` while the binary is still there.
+  `flea --default`; delete it and run
+  `omarchy-restart-app udiskie --automount --no-notify --no-tray`, or run `flea --default off` or
+  `flea --udiskie off` while the binary is still there.
 
 - The dock pin and `$XDG_STATE_HOME/flea/default-dock.txt`, if Flea swapped a pin. Run
   `flea --default off` before removing the package to restore the previous app.

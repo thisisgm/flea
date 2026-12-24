@@ -40,6 +40,23 @@ public `flea` argv remain unchanged.
   keeps them off. Each prints one line, starting with
   `icons:`. Any other argument is a usage error and exits 2.
 
+## Default file manager and encrypted drives
+
+- `flea --default` keeps its 0.3.12 behavior and also writes udiskie's encrypted-drive rule.
+- `flea --default --no-udiskie` claims the file manager, Show in folder, the bindings, the dock,
+  the theme-matched icons and the file chooser while leaving udiskie's rule untouched.
+- `flea --default off` releases every default step including udiskie's rule as before;
+  `flea --default off --no-udiskie` leaves udiskie's rule in place.
+- `flea --udiskie` writes the udiskie passphrase rule on its own and `flea --udiskie off` removes
+  Flea's rule, prunes the empty `udiskie` folder and restarts udiskie on the same conditions as the
+  default step. Both print one line starting with `udiskie:` and exit 0 on success, including a calm
+  skip when udiskie is not installed or the config is the user's own.
+- `flea --default` accepts nothing, `off`, `--no-udiskie` or `off --no-udiskie`; any other argv is
+  a usage error with status 2 and `flea: --default takes nothing, off, or --no-udiskie`.
+  `flea --udiskie` accepts nothing or `off`; any other argv is a usage error with status 2 and
+  `flea: --udiskie takes nothing, or off`. The legacy `--youleftmeforstrata` alias still releases
+  as `flea --default off`.
+
 ## Compatibility cases
 
 | Case | Invocation after `flea` | Exit | Stdout |

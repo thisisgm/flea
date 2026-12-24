@@ -76,7 +76,10 @@ omarchy pkg add flea && flea --default
 ```
 
 Run `flea --default` from a terminal in your desktop session so file dialogs switch immediately.
-`flea --default off` or Settings > About undoes it. Updates arrive with `omarchy update`.
+`flea --default off` or Settings > About undoes it. The Settings > About encrypted-drive switch
+is independent: `flea --udiskie` turns Flea's drive passphrase prompt on and `flea --udiskie off`
+turns it off, while `flea --default --no-udiskie` leaves it alone. Updates arrive with
+`omarchy update`.
 
 ### mise
 
