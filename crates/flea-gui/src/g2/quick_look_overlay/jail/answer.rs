@@ -111,7 +111,7 @@ fn checked(memfd: &OwnedFd, target: (u32, u32)) -> Option<Arc<RenderImage>> {
 }
 
 // The memfd as a file, only when its size and bytes are sealed.
-fn sealed(memfd: &OwnedFd) -> Option<File> {
+pub(crate) fn sealed(memfd: &OwnedFd) -> Option<File> {
     // SAFETY: fcntl F_GET_SEALS on a descriptor this function borrows.
     let seals = unsafe { fcntl(memfd.as_raw_fd(), F_GET_SEALS) };
     if seals < 0 || seals & FROZEN != FROZEN {
@@ -121,7 +121,7 @@ fn sealed(memfd: &OwnedFd) -> Option<File> {
 }
 
 // Whether `socket` has something to read within `timeout`; None on a timeout or a broken poll.
-pub(super) fn wait(socket: &OwnedFd, timeout: Duration) -> Option<()> {
+pub(crate) fn wait(socket: &OwnedFd, timeout: Duration) -> Option<()> {
     let until = Instant::now() + timeout;
     loop {
         let left = until.saturating_duration_since(Instant::now()).as_millis() as c_int;

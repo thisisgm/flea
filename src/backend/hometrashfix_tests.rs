@@ -31,10 +31,10 @@ fn an_orphan_trash_files_entry_survives_a_replace_under_a_unique_name() {
     assert!(xdg.join("Trash/info").join(format!("{name}.trashinfo")).is_file(), "the info file matches the unique name");
 }
 
-// A folder the remove only half takes keeps its complete Trash copy, and says exactly that.
+// A read-only folder inside goes with the rest, where the old removal stopped halfway and left a half-emptied original.
 #[test]
-fn a_partly_removed_folder_keeps_its_trash_copy_and_says_so() {
-    use crate::backend::hometrash::{set_test_trash_root, trash_to_home, HOME_TRASH_PARTIAL};
+fn a_folder_holding_a_read_only_folder_goes_to_the_trash_whole() {
+    use crate::backend::hometrash::{set_test_trash_root, trash_to_home};
     let d = TestDir::new("replace261-half");
     let xdg = d.dir("xdg");
     let album = d.dir("orig/album");
@@ -45,13 +45,10 @@ fn a_partly_removed_folder_keeps_its_trash_copy_and_says_so() {
     set_test_trash_root(Some(xdg.join("Trash")));
     let r = trash_to_home(&album, &std::sync::atomic::AtomicBool::new(false));
     set_test_trash_root(None);
-    std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let msg = r.expect_err("the remove must fail on the locked child");
-    assert_eq!(msg, HOME_TRASH_PARTIAL);
-    assert!(!msg.contains("nothing was replaced"), "the partial remove never says nothing moved");
-    assert!(xdg.join("Trash/files/album").exists(), "the complete copy stays in Trash");
-    assert!(xdg.join("Trash/info/album.trashinfo").exists(), "with its info file, so it stays restorable");
-    assert!(album.exists(), "the half-emptied source was not taken away");
+    r.expect("the locked folder is this user's own, so it goes too");
+    assert_eq!(std::fs::read_to_string(xdg.join("Trash/files/album/sub/in.txt")).unwrap(), "in");
+    assert!(xdg.join("Trash/info/album.trashinfo").exists(), "with its info file, so it is restorable");
+    assert!(!album.exists(), "nothing of the original is stranded");
 }
 
 // A fifo is recreated, never opened: syncing a tree that holds one must answer inside its bound.
@@ -204,4 +201,24 @@ fn a_cancel_landing_mid_copy_returns_the_cancelled_word_and_leaves_no_trace() {
     assert!(std::fs::read_dir(xdg.join("Trash/files")).map(|mut i| i.next().is_none()).unwrap_or(true), "no partial copy stays behind");
     assert!(std::fs::read_dir(xdg.join("Trash/info")).map(|mut i| i.next().is_none()).unwrap_or(true), "no info file stays behind");
     assert_eq!(text(&old), "there", "the old item stays in place");
+}
+
+// A folder written to after its Trash copy was read keeps everything, and the stale copy goes.
+#[test]
+fn a_folder_changed_under_its_trash_copy_stays_whole() {
+    use crate::backend::copyfile::stamps;
+    use crate::backend::hometrash::HOME_TRASH_CHANGED;
+    let d = TestDir::new("hometrash-changed");
+    let (album, files) = (d.dir("album"), d.dir("files"));
+    d.file("album/a.txt", "a");
+    let info = d.file("album.trashinfo", "[Trash Info]");
+    stamps::begin();
+    super::super::place_copy(&album, &files.join("album"), &files, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+    let seen = stamps::take().unwrap();
+    d.file("album/late.txt", "late");
+    let refused = super::super::take_original(&album, &files.join("album"), &info, &seen);
+    assert_eq!(refused, Err(HOME_TRASH_CHANGED.to_string()));
+    assert_eq!(text(&album.join("late.txt")), "late");
+    assert_eq!(text(&album.join("a.txt")), "a");
+    assert!(!files.join("album").exists() && !info.exists(), "no stale Trash entry stays");
 }

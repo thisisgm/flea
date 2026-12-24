@@ -1,4 +1,5 @@
 //! The PDF surface as a GPUI view: the preview column's continuous stack or Quick Look's single page, painted as images.
+use super::poppler::Failure;
 use super::render::Renderer;
 use super::surface::{Command, Surface};
 use crate::feedback::delay::SHOW_AFTER_MS;
@@ -84,7 +85,7 @@ impl Surface {
     }
 
     pub fn failed(&self) -> bool {
-        self.open_failed
+        self.open_failed.is_some()
             || matches!(
                 self.fetch,
                 flea::ui_logic_doc_preview::pdf::Fetch::Failed { .. }
@@ -303,9 +304,11 @@ impl PdfView {
 
     /// The one sentence a failed document gets, which the host's error recipe draws under its alert mark.
     pub fn fail_sentence(&self, i18n: &I18n) -> Option<String> {
-        self.surface
-            .failed()
-            .then(|| i18n.tr(self.surface.fetch.fail_key()))
+        let key = match self.surface.open_failed {
+            Some(Failure::NoSandbox) => "actions.preview.no_sandbox",
+            _ => self.surface.fetch.fail_key(),
+        };
+        self.surface.failed().then(|| i18n.tr(key))
     }
 
     /// PreviewScroll.qml pageBy: move the column stack by its viewport, clamped at either end.

@@ -164,7 +164,7 @@ fn a_copy_that_shrank_before_its_source_goes_keeps_the_source() {
     let d = TestDir::new("landed-shrank");
     let src = d.file("f.txt", "body");
     let dst = d.file("out.txt", "bo");
-    let e = finish_move(&src, &dst, None).expect_err("a short copy never lets its source go");
+    let e = finish_move(&src, &dst, None, None).expect_err("a short copy never lets its source go");
     assert_eq!(
         (e.error.msg.as_str(), e.copy_to_undo),
         (landed::FILE_UNCONFIRMED, true)

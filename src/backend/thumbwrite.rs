@@ -1,4 +1,7 @@
 use crate::backend::archivework::WORK_PREFIX;
+use crate::backend::regfile;
+use crate::oflags::O_NOFOLLOW;
+use flea::rawthumb::MAX_PNG_BYTES;
 use crate::backend::thumbcache::TABLE_KEY;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -203,9 +206,10 @@ fn write_stamped(
     std::fs::write(path, out)
 }
 
-// The child wrote a bare PNG in place, so it is read back, stamped and written before the rename publishes it.
+// The child wrote a bare PNG in place, so it is read back within a thumbnail's size, stamped and written before the rename publishes it.
 pub fn stamp(path: &Path, uri: &str, mtime: i64) -> std::io::Result<()> {
-    write_stamped_png(path, &std::fs::read(path)?, uri, mtime)
+    let png = regfile::read_bytes(path, MAX_PNG_BYTES as u64, O_NOFOLLOW)?;
+    write_stamped_png(path, &png, uri, mtime)
 }
 
 pub(crate) fn write_stamped_png(
@@ -373,5 +377,18 @@ mod tests {
         );
         assert_eq!(png_text(&bytes, "Software"), Some(SOFTWARE.to_string()));
         assert_eq!(png_text(&bytes, TABLE_KEY), Some("table-a".to_string()));
+    }
+
+    // Loop 5: a child's output is untrusted, so one too big for a thumbnail or swapped for a link is never read into memory.
+    #[test]
+    fn an_oversized_or_swapped_output_is_refused() {
+        let dir = TestDir::new("thumbwrite-bound");
+        let (big, link) = (dir.join("big.png"), dir.join("link.png"));
+        std::fs::write(&big, ONE_PIXEL).unwrap();
+        stamp(&big, "file:///a", FIXTURE_MTIME).expect("a real thumbnail is stamped");
+        std::os::unix::fs::symlink(&big, &link).unwrap();
+        assert!(stamp(&link, "file:///a", FIXTURE_MTIME).is_err());
+        std::fs::File::options().write(true).open(&big).unwrap().set_len(MAX_PNG_BYTES as u64 + 1).unwrap();
+        assert!(stamp(&big, "file:///a", FIXTURE_MTIME).is_err_and(|e| e.kind() == std::io::ErrorKind::InvalidData));
     }
 }

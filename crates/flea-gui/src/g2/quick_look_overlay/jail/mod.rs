@@ -2,8 +2,10 @@
 mod answer;
 #[cfg(test)]
 mod answer_tests;
+pub mod art;
 #[cfg(not(test))]
 mod client;
+pub mod pdf;
 mod rest;
 mod stream;
 pub(crate) mod turbo;
@@ -14,8 +16,12 @@ pub mod worker;
 
 use super::photo::regfile;
 use super::RasterRefusal;
-use flea::{fdpass, forkjail};
+pub(crate) use answer::{sealed, wait};
+pub(crate) use flea::fdpass;
+use flea::forkjail;
 use gpui::RenderImage;
+use std::fs::File;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::Arc;
 pub use wire::Mode;
@@ -86,6 +92,53 @@ pub(crate) fn warm_calls() -> usize {
 /// How many jobs the calling thread has handed the worker; integration tests read it to prove a reuse.
 #[cfg(not(test))]
 pub use client::sent_here;
+
+/// Hands an open PDF to a new confined child, which answers on `channel` until the far end of `control` closes.
+pub(crate) fn open_pdf(
+    file: &File,
+    channel: &OwnedFd,
+    control: &OwnedFd,
+) -> Result<(), RasterRefusal> {
+    #[cfg(not(test))]
+    return client::send(
+        pdf::SESSION,
+        [file.as_raw_fd(), channel.as_raw_fd(), control.as_raw_fd()],
+    );
+    // Unit tests run the same child loop on a thread, over the same socket, so every page crosses the real wire.
+    #[cfg(test)]
+    {
+        let _ = control;
+        let unreadable = |_| RasterRefusal::Unreadable;
+        let file = file.try_clone().map_err(unreadable)?;
+        let channel = channel.try_clone().map_err(unreadable)?;
+        std::thread::spawn(move || pdf::serve(file, channel));
+        Ok(())
+    }
+}
+
+/// The picture in an open file as a document draws it, with its natural size; None when no child would draw it.
+pub fn picture(
+    file: &File,
+    ask: art::Ask,
+) -> Option<crate::g2::doc_preview::markdown::drawn::Drawn> {
+    let (mine, theirs) = fdpass::pair().ok()?;
+    #[cfg(not(test))]
+    {
+        let reply = theirs.as_raw_fd();
+        client::send(&ask.bytes(), [file.as_raw_fd(), reply, reply]).ok()?;
+    }
+    #[cfg(test)]
+    let _child = {
+        let file = file.try_clone().ok()?;
+        let far = theirs.try_clone().ok()?;
+        std::thread::spawn(move || {
+            let renderer = gpui::SvgRenderer::new(Arc::new(()));
+            art::serve(file, far.as_raw_fd(), ask, &renderer)
+        })
+    };
+    drop(theirs);
+    art::receive(&mine)
+}
 
 /// `path` decoded by `mode` at `target` in the worker; `current` going false abandons the decode.
 pub fn decode(

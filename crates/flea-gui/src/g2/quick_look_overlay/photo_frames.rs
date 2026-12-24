@@ -1,7 +1,12 @@
 //! The existing GIF/WebP animation and static-codec fallbacks, with each retained frame sized for the card.
 use gpui::RenderImage;
 use image::{imageops::FilterType, AnimationDecoder, ImageDecoder, ImageFormat};
-use std::{fs::File, io::BufReader, path::Path, sync::Arc};
+use std::{
+    fs::File,
+    io::{BufReader, Read, Seek},
+    path::Path,
+    sync::Arc,
+};
 
 pub(super) fn animated(
     file: File,
@@ -25,7 +30,7 @@ pub(super) fn animated(
 
 /// Hands `sink` each frame of an animated GIF or WebP as it decodes, sized for the card; false for a still WebP.
 pub(crate) fn each_frame(
-    file: File,
+    file: impl Read + Seek,
     format: ImageFormat,
     target: (u32, u32),
     current: &dyn Fn() -> bool,

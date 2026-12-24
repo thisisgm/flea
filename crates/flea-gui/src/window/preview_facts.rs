@@ -209,8 +209,13 @@ impl SelectionPreview {
         if frame.facts.as_ref().is_some_and(|m| m.archive_failed) {
             return Some(self.catalog.tr("preview.archiveUnreadable"));
         }
-        (frame.failed && matches!(frame.mounted, Mounted::Pdf(_)))
-            .then(|| self.catalog.tr("document.pdf_unreadable"))
+        let Mounted::Pdf(pdf) = &frame.mounted else {
+            return None;
+        };
+        let sentence = || pdf.read(cx).fail_sentence(&self.catalog);
+        frame
+            .failed
+            .then(|| sentence().unwrap_or_else(|| self.catalog.tr("document.pdf_unreadable")))
     }
 
     fn extra(&self, frame: &Frame, cx: &gpui::App) -> facts::Extra {

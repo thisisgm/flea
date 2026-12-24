@@ -130,18 +130,14 @@ impl MarkdownView {
                 continue;
             }
             self.doc.pictures.insert(url.clone(), PictureState::Asked);
-            if self.preparing {
-                self.decoder.picture_limited(
-                    self.doc.seq,
-                    url,
-                    PathBuf::from(path),
-                    self.scale,
-                    flea::ui_logic_doc_preview::markdown::markdown_prepared::PICTURE_MAX_BYTES,
-                );
+            let limit = if self.preparing {
+                flea::ui_logic_doc_preview::markdown::markdown_prepared::PICTURE_MAX_BYTES
             } else {
-                self.decoder
-                    .picture(self.doc.seq, url, PathBuf::from(path), self.scale);
-            }
+                crate::g2::quick_look_overlay::jail::art::MAX_FILE_BYTES
+            };
+            let at = (PathBuf::from(path), PathBuf::from(&dir));
+            self.decoder
+                .picture(self.doc.seq, url, at, self.scale, limit);
         }
     }
 

@@ -18,6 +18,7 @@ const CHILD_WAIT_MS: c_int = 5000;
 const LIMITS: Limits = Limits {
     cpu_seconds: 60,
     address_space: u64::MAX,
+    file_size: u64::MAX,
 };
 
 // The job tells the test its pid on OUTPUT_FD, then waits forever.
@@ -172,4 +173,51 @@ fn finish_reports_no_space_for_a_child_that_exits_with_output_exhausted() {
         fdpass::recv(reply.as_raw_fd()).unwrap().unwrap().payload,
         [NO_SPACE]
     );
+}
+
+// Loop 5: a child that writes without end is stopped at its limit, so its output never fills the disk.
+#[test]
+fn a_job_cannot_write_its_output_past_the_limit() {
+    const CAP: u64 = 4096;
+    let Some(abi) = landlock_abi() else {
+        eprintln!("SKIP a_job_cannot_write_its_output_past_the_limit: this kernel has no Landlock that can deny a truncation");
+        return;
+    };
+    let flood = || {
+        let page = [7u8; CAP as usize];
+        for _ in 0..4 {
+            // SAFETY: page is a live buffer and OUTPUT_FD is the job's own output.
+            unsafe { write(OUTPUT_FD, page.as_ptr().cast(), page.len()) };
+        }
+        CHILD_OK
+    };
+    let (requests, worker_end) = fdpass::pair().unwrap();
+    let serving = std::thread::spawn(move || {
+        serve(&worker_end, abi, &|_| {
+            Some(Plan {
+                limits: Limits {
+                    file_size: CAP,
+                    ..LIMITS
+                },
+                deadline: DEADLINE,
+                work: Box::new(flood),
+            })
+        })
+    });
+    // SAFETY: the name is a NUL-terminated literal, and a non-negative result is a new descriptor.
+    let output = unsafe {
+        let raw = libc::memfd_create(c"flea-test".as_ptr(), 0);
+        assert!(raw >= 0, "the test could not make a memfd");
+        File::from_raw_fd(raw)
+    };
+    let input = File::open("/dev/null").unwrap();
+    let (reply, theirs) = fdpass::pair().unwrap();
+    let job = [input.as_raw_fd(), output.as_raw_fd(), theirs.as_raw_fd()];
+    fdpass::send(requests.as_raw_fd(), &[0], &job).unwrap();
+    drop(theirs);
+    let verdict = fdpass::recv(reply.as_raw_fd()).unwrap().unwrap();
+    assert_ne!(verdict.payload, [SUCCEEDED], "the kernel ended the job");
+    assert_eq!(output.metadata().unwrap().len(), CAP);
+    drop(requests);
+    assert_eq!(serving.join().unwrap(), 0);
 }

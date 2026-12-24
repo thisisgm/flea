@@ -213,18 +213,42 @@ fn glass_tag_reruns_on_config_reload_and_on_its_own_window_only() {
 
 #[test]
 fn glass_tag_event_socket_sits_where_hyprland_puts_it() {
+    let runtime = Path::new("/run/user/1000");
     assert_eq!(
-        socket2_path(Some(OsStr::new("/run/user/1000")), OsStr::new("sig")),
-        PathBuf::from("/run/user/1000/hypr/sig/.socket2.sock")
+        socket2_path(runtime, OsStr::new("sig_1790_42")),
+        Some(PathBuf::from(
+            "/run/user/1000/hypr/sig_1790_42/.socket2.sock"
+        ))
     );
-    assert_eq!(
-        socket2_path(None, OsStr::new("sig")),
-        PathBuf::from("/tmp/hypr/sig/.socket2.sock")
+    // Loop 5: a signature that walks out of the folder names some other program's socket.
+    for signature in ["", ".", "..", "../x", "a/b", "/tmp/evil", "sig/"] {
+        assert_eq!(
+            socket2_path(runtime, OsStr::new(signature)),
+            None,
+            "{signature:?} is not one plain name"
+        );
+    }
+}
+
+// Loop 5: a peer that never ends its line costs a fixed amount, and the events after it are still read.
+#[test]
+fn glass_tag_bounds_a_line_and_reads_on_after_it() {
+    struct Counted<'a>(&'a [u8]);
+    impl std::io::Read for Counted<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(buf)
+        }
+    }
+    let mut events = b"openwindow>>55bacb0a1f80,1,com.thisisgm.flea,".to_vec();
+    events.resize(1 << 20, b't');
+    events.extend_from_slice(b"\nconfigreloaded>>\n");
+    let mut passes = 0;
+    read_events(
+        std::io::BufReader::new(Counted(&events)),
+        Path::new("/run/user/1000/hypr/sig/.socket2.sock"),
+        || passes += 1,
     );
-    assert_eq!(
-        socket2_path(Some(OsStr::new("")), OsStr::new("sig")),
-        PathBuf::from("/tmp/hypr/sig/.socket2.sock")
-    );
+    assert_eq!(passes, 2, "the long title's own event and the one after it");
 }
 
 #[test]

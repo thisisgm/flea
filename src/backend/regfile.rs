@@ -92,6 +92,16 @@ pub fn open_if_regular_with_meta(
     Ok((RegularFile(f), meta))
 }
 
+// A whole file from the one open that checked it, bounded: larger is InvalidData, and O_NOFOLLOW in the flags refuses a link swapped in after a caller's own look.
+pub fn read_bytes(path: &Path, limit: u64, extra_flags: i32) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let file = open_if_regular(path, extra_flags)?;
+    if file.take(limit + 1).read_to_end(&mut bytes)? as u64 > limit {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("larger than {limit} bytes")));
+    }
+    Ok(bytes)
+}
+
 // A whole document, bounded: missing is NotFound, not a regular file is InvalidInput (never opened), too big or not UTF-8 is InvalidData.
 pub fn read_text(path: &Path, limit: u64) -> std::io::Result<String> {
     use std::io::{Error, ErrorKind, Read};

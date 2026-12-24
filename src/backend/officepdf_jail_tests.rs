@@ -15,7 +15,7 @@ fn the_office_jail_has_no_cpu_cap_and_its_own_address_space_cap_and_every_other_
     let _ = run_boxed_cancellable_capped("convert", inner.clone(), d.path(), &mut work, &AtomicBool::new(false));
     assert_eq!(&last_jail().unwrap()[..4], ["prlimit", "--cpu=30", "--as=2147483648", "bwrap"], "image convert keeps the shared cap");
     let thumbnail = sandbox::wrap(&inner, Path::new("/in/a.mp4"), Path::new("/out"));
-    assert_eq!(&thumbnail[..4], ["prlimit", "--cpu=30", "--as=2147483648", "bwrap"], "the thumbnail jail keeps the shared cap");
+    assert_eq!(&thumbnail[..5], ["prlimit", "--cpu=30", "--as=2147483648", "--fsize=1073741824", "bwrap"], "the thumbnail jail keeps the shared cap");
     let print = sandbox::wrap_compile(&inner, &[], &work.dir);
     assert_eq!(&print[..4], ["prlimit", "--cpu=30", "--as=2147483648", "bwrap"], "the print and convert image tools (ImageMagick, pdfinfo, combine) keep the shared cap; print's office leg is the office service above");
     let font_cache = ["--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig"];

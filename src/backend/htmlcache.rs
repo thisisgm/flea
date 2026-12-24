@@ -11,6 +11,8 @@ use std::time::{Duration, SystemTime};
 // The companion preview cache uses the same limits as the cached camera previews.
 const MAX_FILES: usize = 4096;
 const MAX_BYTES: u64 = 512 * 1_048_576;
+// One page's raw pixels at the largest size asked, which no honest PNG of it passes.
+const MAX_PNG_BYTES: u64 = 128 * 1_048_576;
 const SCAN_EVERY: u32 = 32;
 const READER_GRACE: Duration = Duration::from_secs(60);
 static PUBLISHED: AtomicU32 = AtomicU32::new(0);
@@ -41,6 +43,7 @@ pub fn hit(file: &Path, width: usize, height: usize, folder: &Path) -> bool {
 pub fn valid_png(file: &Path, width: usize, height: usize) -> bool {
     if width == 0 || width > MAX_WIDTH || height == 0 || height > MAX_HEIGHT as usize { return false }
     let Ok(mut opened) = regfile::open_if_regular(file, O_NOFOLLOW) else { return false };
+    if opened.metadata().map_or(true, |meta| meta.len() > MAX_PNG_BYTES) { return false }
     let mut header = [0; 24];
     if opened.read_exact(&mut header).is_err() || !header.starts_with(b"\x89PNG\r\n\x1a\n") { return false }
     let Some((w, h)) = imagesize::from_header(&header) else { return false };
