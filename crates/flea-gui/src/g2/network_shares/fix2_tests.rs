@@ -10,7 +10,7 @@ const GIO: &str = "Drive(0): fixture\n  Type: GProxyDrive (GProxyVolumeMonitorGo
 const MINFO: &str = "30 1 0:45 / /mnt/kmount-photos rw - nfs4 nas:/exports/photos rw\n31 1 0:46 / /mnt/kmount-iso rw - cifs //nas/isos rw\n35 1 0:50 / /fixture/home/gdrive rw - fuse.rclone remote: rw\n36 1 0:51 / /mnt/kmount-rclone rw - fuse.rclone remote: rw\n37 1 0:52 / /mnt/kmount\\040spaced rw - cifs //nas/spaced rw\n";
 
 fn row(path_or_uri: &str) -> flea::ui_logic_device_rail::RailEntry {
-    rail::rebuild(GIO, &[], MINFO)
+    rail::rebuild(GIO, &[], MINFO, "")
         .into_iter()
         .find(|e| e.path == path_or_uri || e.uri == path_or_uri)
         .expect("fixture row")

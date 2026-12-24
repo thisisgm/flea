@@ -1,6 +1,6 @@
 //! The Tailnet rail section Flea answers itself, with no shell, jq or Python in between.
 use super::RUNNING;
-use crate::backend::{nearby, nearbytool::Tool, networkaddress};
+use crate::backend::{nearby, nearbytool::{Source, Tool}, networkaddress};
 use flea::jsondoc::Json;
 use flea::plugin_runtime::Reply;
 use flea::ui_logic_plugin_settings::{schema::Value, wire::Plugin};
@@ -116,7 +116,7 @@ fn running(deadline: Instant) -> bool {
 
 // Dropping the tool ends its whole process group.
 fn status(path: Option<&Path>, deadline: Instant) -> Option<String> {
-    let mut tool = Tool::spawn("tailscale", &["status", "--json"], None, path).ok()?;
+    let mut tool = Tool::spawn("tailscale", &["status", "--json"], Source::Tailnet, path).ok()?;
     while !tool.ended() {
         if !running(deadline) {
             tool.finish(true);

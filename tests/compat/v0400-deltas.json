@@ -22,8 +22,8 @@
     },
     {
       "from": "    \"showUnmounted\": true,\n",
-      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": false,\n",
-      "reason": "0.4.1 adds the Network nearby hosts switch, off by default"
+      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": true,\n",
+      "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
     },
     {
       "from": "      \"properties\",\n      \"permissions\",\n",
@@ -39,6 +39,11 @@
       "from": "  \"plugins\": {},\n  \"menuVersion\": 1,\n",
       "to": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n  \"menuVersion\": 1,\n",
       "reason": "0.6.0 stamps emptyVersion 1 apart from stateVersion so existing profiles migrate empty-folder defaults once."
+    },
+    {
+      "from": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n",
+      "to": "  \"plugins\": {},\n  \"nearbyVersion\": 1,\n  \"emptyVersion\": 1,\n",
+      "reason": "0.6.2 stamps nearbyVersion 1 apart from stateVersion so existing profiles turn nearby hosts on once."
     },
     {
       "from": "      \"openAgent\"\n    ]",
@@ -154,8 +159,8 @@
     },
     {
       "from": "    \"showUnmounted\": true,\n",
-      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": false,\n",
-      "reason": "0.4.1 adds the Network nearby hosts switch, off by default"
+      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": true,\n",
+      "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
     },
     {
       "from": "      \"properties\",\n      \"permissions\",\n",
@@ -171,6 +176,11 @@
       "from": "  \"plugins\": {},\n  \"menuVersion\": 1,\n",
       "to": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n  \"menuVersion\": 1,\n",
       "reason": "0.6.0 stamps emptyVersion 1 apart from stateVersion so existing profiles migrate empty-folder defaults once."
+    },
+    {
+      "from": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n",
+      "to": "  \"plugins\": {},\n  \"nearbyVersion\": 1,\n  \"emptyVersion\": 1,\n",
+      "reason": "0.6.2 stamps nearbyVersion 1 apart from stateVersion so existing profiles turn nearby hosts on once."
     },
     {
       "from": "      \"openAgent\"\n    ]",
@@ -286,8 +296,8 @@
     },
     {
       "from": "    \"showUnmounted\": true,\n",
-      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": false,\n",
-      "reason": "0.4.1 adds the Network nearby hosts switch, off by default"
+      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": true,\n",
+      "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
     },
     {
       "from": "      \"properties\",\n      \"permissions\",\n",
@@ -303,6 +313,11 @@
       "from": "  \"plugins\": {},\n  \"menuVersion\": 1,\n",
       "to": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n  \"menuVersion\": 1,\n",
       "reason": "0.6.0 stamps emptyVersion 1 apart from stateVersion so existing profiles migrate empty-folder defaults once."
+    },
+    {
+      "from": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n",
+      "to": "  \"plugins\": {},\n  \"nearbyVersion\": 1,\n  \"emptyVersion\": 1,\n",
+      "reason": "0.6.2 stamps nearbyVersion 1 apart from stateVersion so existing profiles turn nearby hosts on once."
     },
     {
       "from": "      \"actions\"\n    ]",

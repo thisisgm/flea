@@ -1,6 +1,6 @@
-// The one-time changes a stored ui.json is owed, applied on read and recorded by its stateVersion, menuVersion and emptyVersion stamps.
+// The one-time changes a stored ui.json is owed, applied on read and recorded by its stateVersion, menuVersion, emptyVersion and nearbyVersion stamps.
 use crate::jsondoc::Json;
-use crate::uischema::{EMPTY_VERSION, MENU_VERSION, STATE_VERSION};
+use crate::uischema::{EMPTY_VERSION, MENU_VERSION, NEARBY_VERSION, STATE_VERSION};
 use flea::ui_logic_context_menus::rows::canonical_hidden_id;
 use flea::ui_logic_custom_actions::rows::ID as ACTIONS;
 use flea::ui_logic_settings_pages::menus::{has_switch, SHIPPED_HIDDEN};
@@ -20,6 +20,9 @@ const MENU_PLACES_DEFAULT: f64 = 2.0;
 
 // The empty folder version for the still 0.6.0 screen.
 const EMPTY_STILL: f64 = 1.0;
+
+// The nearby hosts version for the 0.6.2 default.
+const NEARBY_DEFAULT: f64 = 1.0;
 
 // The untouched menu layout before 0.4.1, with or without the older Show Thumbnails default.
 const UNTOUCHED_0_4_0: &[&str] = &[
@@ -93,6 +96,15 @@ pub fn migrated(found: &Json, merged: Json) -> Json {
         }
         state = with_key(state, EMPTY_VERSION, Json::Num(EMPTY_STILL.to_string()));
     }
+    // 0.4.1 to 0.6.1 stored their off default in every file and no setting shows it, so this turns it on once.
+    let nearby_version = found
+        .get(NEARBY_VERSION)
+        .and_then(Json::as_f64)
+        .unwrap_or(0.0);
+    if nearby_version < NEARBY_DEFAULT {
+        state = with_place_on(state, "nearbyHosts");
+        state = with_key(state, NEARBY_VERSION, Json::Num(NEARBY_DEFAULT.to_string()));
+    }
     state
 }
 
@@ -106,15 +118,15 @@ fn stored_version(found: &Json) -> f64 {
 
 // Decided in 0.3.3: turned on once for every file written before it, including one switched off in 0.3.2.
 fn show_unmounted_drives(state: Json) -> Json {
+    with_place_on(state, "showUnmounted")
+}
+
+fn with_place_on(state: Json, key: &str) -> Json {
     let places = state
         .get("places")
         .cloned()
         .unwrap_or(Json::Obj(Vec::new()));
-    with_key(
-        state,
-        "places",
-        with_key(places, "showUnmounted", Json::Bool(true)),
-    )
+    with_key(state, "places", with_key(places, key, Json::Bool(true)))
 }
 
 // A 0.3.7 file that hid "copypath" keeps hiding its replacement "copyAs" where it stood.
@@ -280,6 +292,9 @@ fn with_key(object: Json, key: &str, value: Json) -> Json {
 #[cfg(test)]
 #[path = "uimigrate_empty_tests.rs"]
 mod empty_tests;
+#[cfg(test)]
+#[path = "uimigrate_nearby_tests.rs"]
+mod nearby_tests;
 #[cfg(test)]
 #[path = "uimigrate_tests.rs"]
 mod tests;

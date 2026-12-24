@@ -376,7 +376,7 @@ mod rows;
 mod seat;
 
 #[path = "network_cloud.rs"]
-mod cloud;
+pub(crate) mod cloud;
 #[path = "network_seed.rs"]
 pub(crate) mod seed;
 

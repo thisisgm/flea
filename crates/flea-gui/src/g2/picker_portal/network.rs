@@ -6,6 +6,7 @@ use crate::g2::network_shares::{
     mount::{Effect, Request},
     service::{Service, ServiceEvent},
 };
+use crate::window::network::cloud;
 use flea::ui_logic_rail_places::{
     order::RailSection,
     rail::{Group, RailEntry},
@@ -17,6 +18,7 @@ pub(super) struct Network {
     pub rows: Vec<RailSection>,
     pub bookmarks: PathBuf,
     mountinfo: PathBuf,
+    pub(super) fstab: PathBuf,
     pub shares: Entity<ShareView>,
     service: Entity<Service>,
     origin: u64,
@@ -94,6 +96,7 @@ impl Picker {
             } else {
                 "/proc/self/mountinfo".into()
             },
+            fstab: cloud::fstab_path(),
             _events: events,
         });
     }
@@ -111,10 +114,11 @@ impl Picker {
             .unwrap_or_default();
         let bookmarks = network.bookmarks.clone();
         let mountinfo = network.mountinfo.clone();
+        let fstab = network.fstab.clone();
         let read = cx.background_spawn(async move {
             let marks = std::fs::read_to_string(bookmarks).unwrap_or_default();
             let info = std::fs::read_to_string(mountinfo).unwrap_or_default();
-            share_rows(&gio, &marks, &info)
+            share_rows(&gio, &marks, &info, &cloud::read_fstab(&fstab))
         });
         network.read = Some(cx.spawn(async move |this, cx| {
             let rows = read.await;
@@ -324,11 +328,12 @@ impl Picker {
 }
 
 // PickerPlaces lists shares, never the gvfs FUSE root every share sits under (EY-506).
-pub(super) fn share_rows(gio: &str, marks: &str, mountinfo: &str) -> Vec<RailSection> {
+pub(super) fn share_rows(gio: &str, marks: &str, mountinfo: &str, fstab: &str) -> Vec<RailSection> {
     let mut rows = flea::ui_logic_network_shares::rail::rebuild(
         gio,
         &flea::ui_logic_network_shares::mounts::non_file_bookmarks(marks),
         mountinfo,
+        fstab,
     );
     rows.retain(|row| row.fstype != "fuse.gvfsd-fuse");
     crate::window::network::section(&rows, true)

@@ -1,7 +1,7 @@
 // Network discovery, reimplemented from @nixfred's contribution in issue #32.
 use super::events::Event;
 use super::nearbyrows::{self, Row, SERVICES};
-use super::nearbytool::Tool;
+use super::nearbytool::{Source, Tool};
 use crate::json::{escape, field_str};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -91,7 +91,7 @@ fn worker(rx: Receiver<Work>, replies: crate::backend::events::Sender<Event>, pa
             None => return,
         };
         let Work::Start { id, ticket, deadline } = command else { continue; };
-        // Coalesce rapid opens before spawning their six browsers and one status helper.
+        // Coalesce rapid opens before spawning their six browsers, one GVFS listing and one status helper.
         match rx.try_recv() {
             Ok(newer) => { next = Some(newer); continue; }
             Err(TryRecvError::Disconnected) => return,
@@ -113,23 +113,24 @@ fn worker(rx: Receiver<Work>, replies: crate::backend::events::Sender<Event>, pa
             }
             let timed_out = Instant::now() >= deadline;
             if !timed_out { tools.iter_mut().for_each(Tool::poll); }
-            let ready = tools.iter().position(|tool| tool.service.is_none() && tool.ended())
+            let ready = tools.iter().position(|tool| tool.source == Source::Tailnet && tool.ended())
                 .or_else(|| tools.iter().position(Tool::ended));
             let completed: Vec<_> = if timed_out {
                 // Kill every remaining group before processing any output at the cutoff.
-                tools.drain(..).map(|mut tool| (tool.service, tool.finish(true))).collect()
+                tools.drain(..).map(|mut tool| (tool.source, tool.finish(true))).collect()
             } else if let Some(index) = ready {
                 let mut tool = tools.remove(index);
-                vec![(tool.service, tool.finish(false))]
+                vec![(tool.source, tool.finish(false))]
             } else { Vec::new() };
-            for (service, (output, problem)) in completed {
+            for (source, (output, problem)) in completed {
                 let succeeded = problem.is_none();
                 if let Some(problem) = problem {
-                    let name = service.unwrap_or("tailscale");
-                    errors.push(format!("{name}: {problem}"));
+                    errors.push(format!("{}: {problem}", source.name()));
                 }
-                if let Some(service) = service {
+                if let Source::Mdns(service) = source {
                     rows.extend(nearbyrows::avahi(&output, service));
+                } else if source == Source::Gio {
+                    rows.extend(nearbyrows::gio::hosts(&output));
                 } else if succeeded {
                     let peers = nearbyrows::tailscale_checked(&output, &mut || {
                         if next.is_some() || closed { return false; }
@@ -171,7 +172,7 @@ fn worker(rx: Receiver<Work>, replies: crate::backend::events::Sender<Event>, pa
 fn start_tools(path: Option<&std::path::Path>, rx: &Receiver<Work>, deadline: Instant) -> Result<(Vec<Tool>, Vec<String>), Option<Work>> {
     let mut tools = Vec::new();
     let mut errors = Vec::new();
-    for service in SERVICES.into_iter().map(Some).chain([None]) {
+    for source in SERVICES.into_iter().map(Source::Mdns).chain([Source::Gio, Source::Tailnet]) {
         match rx.try_recv() {
             Ok(command) => return Err(Some(command)),
             Err(TryRecvError::Disconnected) => return Err(None),
@@ -179,10 +180,10 @@ fn start_tools(path: Option<&std::path::Path>, rx: &Receiver<Work>, deadline: In
         }
         if Instant::now() >= deadline { break; }
         // -k prevents the service database from replacing protocol identifiers with display names.
-        let result = if let Some(service) = service {
-            Tool::spawn("avahi-browse", &["-p", "-r", "-t", "-k", "--", service], Some(service), path)
-        } else {
-            Tool::spawn("tailscale", &["status", "--json"], None, path)
+        let result = match source {
+            Source::Mdns(service) => Tool::spawn("avahi-browse", &["-p", "-r", "-t", "-k", "--", service], source, path),
+            Source::Gio => Tool::spawn("gio", &nearbyrows::gio::ARGS, source, path),
+            Source::Tailnet => Tool::spawn("tailscale", &["status", "--json"], source, path),
         };
         match result {
             Ok(tool) => tools.push(tool),

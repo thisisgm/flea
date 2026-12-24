@@ -91,7 +91,7 @@ fn bfx_net_quiet_mount_and_device_listings_remove_previous_rows() {
         let out = answer(job, expected, "");
         listing.exited(&out, 0);
         assert_eq!(listing.text, expected);
-        let rows = flea::ui_logic_network_shares::rail::rebuild(&listing.text, &[], "");
+        let rows = flea::ui_logic_network_shares::rail::rebuild(&listing.text, &[], "", "");
         assert_eq!(rows.is_empty(), expected.is_empty());
     }
     let mut devices = Devices::new("fixture");

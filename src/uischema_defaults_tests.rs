@@ -65,6 +65,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "menu",
             "updates",
             "plugins",
+            "nearbyVersion",
             "emptyVersion",
             "menuVersion",
             "stateVersion"
@@ -81,6 +82,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         "and carries the menu stamp beside it"
     );
     assert_eq!(d.get(EMPTY_VERSION).and_then(Json::as_f64), Some(1.0));
+    assert_eq!(d.get(NEARBY_VERSION).and_then(Json::as_f64), Some(1.0));
     assert_eq!(d.get("view").and_then(Json::as_str), Some("list"));
     assert_eq!(d.get("pickerView").and_then(Json::as_str), Some("list"));
     assert_eq!(
@@ -285,6 +287,9 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             .and_then(Json::as_bool),
         Some(true)
     );
+    // Decided in 0.6.2: Network's plus lists nearby hosts unless the operator switches it off.
+    let nearby = d.get("places").and_then(|p| p.get("nearbyHosts")).and_then(Json::as_bool);
+    assert_eq!(nearby, Some(true));
     assert_eq!(
         d.get("preview")
             .and_then(|p| p.get("loadOn"))

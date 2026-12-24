@@ -3,12 +3,14 @@
 `~/.local/state/flea/ui.json`, or `$XDG_STATE_HOME/flea/ui.json` when that is set and not empty, is
 the one file Flea writes for itself. `src/uischema.rs` holds the shipped shape and every default,
 copied from the 0.1.4 build handoff; `src/uistate.rs` holds the merges; `src/uistore.rs` holds the
-paths, the lock and the write. Two defaults have moved since that handoff. Row density is `compact` from
+paths, the lock and the write. Three defaults have moved since that handoff. Row density is `compact` from
 0.3.2, a deliberate change. Every write stores the whole document, so a state file any earlier Flea wrote keeps
 the `normal` it recorded, and only state that never stored a density takes the new default.
 `tests/ui.sh` case `icons` launches with no `ui.json` at all and pins those rows below the board's.
 Settings > Places > "Show unmounted drives", `places.showUnmounted`, is on from 0.3.3, also deliberate,
 and that one reaches the files earlier Flea wrote as well, once, through the `stateVersion` migration below.
+`places.nearbyHosts`, which lists nearby hosts behind Network's plus, is on from 0.6.2, and it reaches
+the files earlier Flea wrote too, once, through the `nearbyVersion` stamp below.
 
 **One lock, and every write goes through it.** `flea --ui-state` prints
 the merged document and writes nothing. `flea --ui-state '<json object>'` merges that patch through
@@ -306,6 +308,9 @@ that row is back only through its Settings > Menus switch.
 0.6.0's still empty folder has a third stamp for the same reason: `emptyVersion` 1 turns
 `emptyFolderOmi` and `emptyFolderRotate` off once in a file without the stamp, whatever it held, and a
 switch turned on afterwards stays on.
+0.6.2's nearby hosts default has a fourth: `nearbyVersion` 1 turns `places.nearbyHosts` on once in a file
+without the stamp, because 0.4.1 to 0.6.1 stored their off default in every file they wrote and no
+setting shows the switch. A `false` written afterwards stays off.
 `src/uimigrate.rs`'s own tests drive a 0.3.2 file through a read, a write and two settles, a
 stamped file switched off, a fresh install switched off, unknown keys, a patch onto an old file, and
 six threads writing one old file under the lock; `tests/uistate.sh` drives the same through the binary,

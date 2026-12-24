@@ -1,12 +1,13 @@
 //! The rail's local source paths, read together on its existing mount poll.
 use flea::ui_logic_device_rail::RailEntry;
 use std::io::Read as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
 pub(crate) struct Sources {
     pub home: PathBuf,
     pub mountinfo: PathBuf,
+    pub fstab: PathBuf,
     pub dropbox: PathBuf,
     /// The rows the launch drew, by rail_key; a rebuild refines them where they stand and adds its own after them.
     drawn: Vec<String>,
@@ -25,11 +26,28 @@ impl Default for Sources {
             } else {
                 "/proc/self/mountinfo".into()
             },
+            fstab: fstab_path(),
             dropbox: home.join(".dropbox/info.json"),
             home,
             drawn: Vec::new(),
         }
     }
+}
+
+/// The system's fstab; unit fixtures get no path, so the machine's own mounts never reach a test.
+pub(crate) fn fstab_path() -> PathBuf {
+    if cfg!(test) {
+        PathBuf::new()
+    } else {
+        "/etc/fstab".into()
+    }
+}
+
+/// Off the UI thread and bounded; a link is followed (NixOS links /etc/fstab into its store), and a missing, oversized or special file reads as no entries.
+pub(crate) fn read_fstab(path: &Path) -> String {
+    flea::backend::regfile::read_bytes(path, 65_536, 0)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default()
 }
 
 // A kernel or cloud mount is its folder; a gio mount and a saved place are their share's address.
@@ -62,6 +80,7 @@ impl Sources {
             gio,
             &flea::ui_logic_device_rail::mounts::non_file_bookmarks(marks),
             info,
+            &read_fstab(&self.fstab),
         );
         let dropbox = if self.home.as_os_str().is_empty() {
             String::new()

@@ -1,4 +1,4 @@
-//! The Network listing is built from GIO, saved places and mountinfo only, never a stat of a mountpoint.
+//! The Network listing is built from GIO, saved places, mountinfo and fstab text only, never a stat of a mountpoint.
 use super::{
     mounts::{self, Place},
     protocols,
@@ -6,7 +6,7 @@ use super::{
 use crate::ui_logic_device_rail::{Group, Kind, RailEntry};
 use std::collections::HashSet;
 
-pub fn rebuild(gio: &str, marks: &[Place], mountinfo: &str) -> Vec<RailEntry> {
+pub fn rebuild(gio: &str, marks: &[Place], mountinfo: &str, fstab: &str) -> Vec<RailEntry> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for mount in mounts::parse_mounts(gio) {
@@ -30,18 +30,21 @@ pub fn rebuild(gio: &str, marks: &[Place], mountinfo: &str) -> Vec<RailEntry> {
         push(&mut out, &mut seen, &place.uri, &place.label, false);
     }
     let gio_kernel = mounts::gio_kernel_mounts(gio);
-    for (path, fstype) in super::kernel_mounts::rows(mountinfo) {
-        let lent = gio_kernel.iter().find(|row| row.path == path);
-        let uri = lent.map_or_else(|| path.clone(), |row| row.uri.clone());
-        let label = lent.map_or_else(|| mounts::leaf(&path), |row| row.label.clone());
+    for row in super::kernel_mounts::rows(mountinfo, &super::fstab::entries(fstab)) {
+        let lent = gio_kernel.iter().find(|lent| lent.path == row.path);
+        let uri = lent.map_or_else(|| row.path.clone(), |lent| lent.uri.clone());
+        let label = lent
+            .map(|lent| lent.label.clone())
+            .or(row.label)
+            .unwrap_or_else(|| mounts::leaf(&row.path));
         out.push(RailEntry {
-            path,
+            path: row.path,
             uri,
             label,
-            fstype,
+            fstype: row.fstype,
             group: Group::Network,
             kind: Kind::Share,
-            mounted: true,
+            mounted: row.mounted,
             glyph: "server".into(),
             editable: Some(false),
             ..RailEntry::default()
