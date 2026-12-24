@@ -4,7 +4,7 @@ use super::{
     wire::{word, Wire},
 };
 use flea::{bytename::ExactText as _, keys};
-use std::{io, path::PathBuf};
+use std::io;
 
 pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
     let mut editor = m.editor.take().unwrap();
@@ -13,6 +13,7 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         m.editor = Some(editor);
         return Ok(());
     }
+    let mut unchanged = false;
     if matches!(kind, "search" | "filter") && key.mods == "ctrlshift" {
         let input = keys::Input {
             key: &key.name,
@@ -39,6 +40,9 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
                 m.find.mode = active.contents;
                 m.find.session.scope = active.scope;
             }
+        if kind == "path" {
+            super::jump::close(m);
+        }
         return Ok(());
     }
     // Down or Shift+Return on a typing Find or Filter line commits it without acting on a row, so its results can be read first.
@@ -60,13 +64,12 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         let value = &editor.value;
         match kind {
             "path" => {
-                let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
-                let p = super::completion::lexical(&super::completion::expand(
-                    value,
-                    &home,
-                    &editor.path,
-                ));
-                super::actions::navigate(m, p, w)?;
+                let target = match m.jump.chosen().map(|choice| choice.target.clone()) {
+                    Some(target) => target,
+                    None => m.jump.resolve(value, &editor.path),
+                };
+                super::jump::close(m);
+                super::actions::navigate(m, target, w)?;
             }
             "findPrevious" => super::finder::query(m, value.clone(), true, w)?,
             "filter" => m.apply_filter(value.clone(), w)?,
@@ -122,9 +125,15 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             enter_once::arm(m, kind, w)
         };
     } else if key.name == "Tab" && kind == "path" {
-        if !m.completion.is_empty() {
+        if let Some(path) = m.jump.take(&editor.path) {
+            editor.replace(path);
+        } else if !m.completion.is_empty() {
             editor.replace(m.completion.clone());
         }
+    } else if kind == "path" && suggestion_step(key).is_some() {
+        m.jump.step(suggestion_step(key).unwrap_or(0));
+        m.editor = Some(editor);
+        return Ok(());
     } else if key.name == "G" && key.mods == "ctrl" && kind == "search" {
         m.find.mode = !m.find.mode;
     } else if key.name == "Tab" && kind == "search" {
@@ -133,18 +142,32 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             m.find.session.scope = scope;
         }
     } else {
+        let before = editor.value.clone();
         editor.update(key);
+        unchanged = editor.value == before;
     }
     if kind == "filter" {
         m.apply_filter(editor.value.clone(), w)?;
     } else if kind == "findPrevious" {
         super::finder::query(m, editor.value.clone(), true, w)?;
     }
-    if kind == "path" {
-        m.completion = m.completer.request(&editor.value, &editor.path);
+    // A caret move leaves the line as it was, so its completion, its rows and the highlighted one all stand.
+    if kind == "path" && !unchanged {
+        m.jump.edited(&editor.value);
+        let ghost = m.completer.request(&editor.value, &editor.path, m.jump.anchor());
+        m.completion = ghost.clone();
+        m.jump.refresh(&editor.value, &editor.path, &ghost, false);
     }
     m.editor = Some(editor);
     Ok(())
+}
+
+fn suggestion_step(key: &Key) -> Option<isize> {
+    match (key.name.as_str(), key.mods.as_str()) {
+        ("Down", "") | ("N", "ctrl") => Some(1),
+        ("Up", "") | ("P", "ctrl") => Some(-1),
+        _ => None,
+    }
 }
 
 #[path = "enter_once.rs"]

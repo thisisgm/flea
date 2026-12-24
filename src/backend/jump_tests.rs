@@ -2,10 +2,9 @@ use super::*;
 use crate::backend::testdir::TestDir;
 use std::sync::atomic::AtomicUsize;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::MutexGuard;
 
-// zoxide runs one at a time, so the tests that run one take turns under SERIAL.
-static SERIAL: Mutex<()> = Mutex::new(());
+// zoxide runs one at a time, so the tests that run one take turns under the shared SERIAL lock.
 // How long a test waits for an earlier test's killed zoxide to be reaped.
 const REAP_WAIT: Duration = Duration::from_secs(2);
 

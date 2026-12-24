@@ -153,6 +153,22 @@ fn settled_model_blocks_without_a_periodic_wake() {
 }
 
 #[test]
+fn closed_go_to_leaves_no_periodic_wake() {
+    use crate::tui::{actions, input::Key, keymap::Map, wire::echo_wire};
+    let (mut wire, reader) = echo_wire();
+    let mut model = tui::render::frame_tests::model();
+    actions::act(&mut model, "pathBar", &mut wire).unwrap();
+    assert!(model.jump.running(), "the first open reads recent history");
+    actions::key(&mut model, &Key::named("Escape", ""), &Map::load(), &mut wire).unwrap();
+    assert!(!model.jump.running() && !model.completer.running());
+    assert_eq!(
+        model_wait(&model, &tui::graphics::Graphics::new(), Instant::now()),
+        -1
+    );
+    tui::wire::finish(wire, reader);
+}
+
+#[test]
 fn negotiation_and_first_paint_can_cut_an_infinite_wait() {
     use tui::capabilities::{Negotiation, QUERY_TIME};
     let start = Instant::now();
@@ -220,7 +236,7 @@ fn children_completion_and_preview_workers_bound_the_wait_only_while_active() {
     assert!(launch.wait().unwrap().success());
     assert_eq!(poll(&model, &graphics), -1);
 
-    model.completion = model.completer.request("wake", &model.path);
+    model.completion = model.completer.request("wake", &model.path, None);
     assert_eq!(poll(&model, &graphics), 100);
     model.completer = tui::completion::Completion::new(&crate::jsondoc::Json::Null);
     assert_eq!(poll(&model, &graphics), -1);

@@ -463,7 +463,8 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
         }
         "pathBar" => {
             m.editor = Some(Editor::new("path", String::new(), m.path.clone()));
-            m.completion = m.completer.request("", &m.path);
+            m.completion = m.completer.request("", &m.path, None);
+            super::jump::open(m, w)?;
         }
         "filter" => m.editor = Some(Editor::new("filter", m.filter.clone(), m.path.clone())),
         "search" | "searchContents" => {
