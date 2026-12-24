@@ -2,16 +2,45 @@ use super::*;
 use crate::backend::testdir::TestDir;
 
 #[test]
-fn a_binary_has_text_read_only_and_writable_segments_and_names_its_libraries() {
+fn a_binary_has_text_and_writable_segments_and_names_its_libraries() {
     let file = fs::File::open(std::env::current_exe().unwrap()).unwrap();
     let image = Image::read(&file).unwrap();
     let segments = image.segments();
-    for kind in [Kind::Text, Kind::ReadOnly, Kind::Writable] {
+    // Linkers without -z separate-code (e.g. GNU ld on aarch64) merge rodata into Text, so only Text and Writable are universal.
+    for kind in [Kind::Text, Kind::Writable] {
         assert!(segments.iter().any(|one| one.kind == kind), "{kind:?}");
     }
     assert!(segments.iter().all(|segment| segment.length > 0));
     let needed = image.needed();
     assert!(needed.iter().any(|name| name == "libc.so.6"), "{needed:?}");
+}
+
+#[test]
+fn a_synthetic_elf64_classifies_text_read_only_and_writable_segments() {
+    let dir = TestDir::new("prefetch-elf-kinds");
+    let count = 3usize;
+    let mut bytes = vec![0u8; ELF_HEADER_BYTES + count * ELF_PROGRAM_BYTES];
+    bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
+    bytes[32] = ELF_HEADER_BYTES as u8;
+    bytes[54] = ELF_PROGRAM_BYTES as u8;
+    bytes[56] = count as u8;
+    let flags = [4u32, 4 | PF_X, 4 | PF_W];
+    for (index, flag) in flags.into_iter().enumerate() {
+        let base = ELF_HEADER_BYTES + index * ELF_PROGRAM_BYTES;
+        bytes[base..base + 4].copy_from_slice(&PT_LOAD.to_le_bytes());
+        bytes[base + 4..base + 8].copy_from_slice(&flag.to_le_bytes());
+        bytes[base + 8..base + 16].copy_from_slice(&((index as u64) * 4096).to_le_bytes());
+        bytes[base + 32..base + 40].copy_from_slice(&4096u64.to_le_bytes());
+    }
+    let path = dir.join("kinds");
+    fs::write(&path, &bytes).unwrap();
+    let kinds: Vec<Kind> = Image::read(&fs::File::open(path).unwrap())
+        .unwrap()
+        .segments()
+        .into_iter()
+        .map(|segment| segment.kind)
+        .collect();
+    assert_eq!(kinds, vec![Kind::ReadOnly, Kind::Text, Kind::Writable]);
 }
 
 #[test]
