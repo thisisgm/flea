@@ -1,15 +1,16 @@
-use std::collections::HashMap;
-
 #[derive(Default)]
 pub(super) struct Comments {
-    english: Option<String>,
-    translated: HashMap<String, String>,
+    english: Option<Box<str>>,
+    // Packed as repeated [lang_len: u16 LE][val_len: u16 LE][lang bytes][raw XML value bytes]
+    // in one tight allocation so unused locales cost no per-entry heap allocations or entity decoding.
+    translated: Box<[u8]>,
 }
 
 impl Comments {
     // Sample input: <comment xml:lang="ja">PNG 画像</comment><comment>PNG image</comment>.
     pub(super) fn parse(mut text: &str) -> Self {
-        let mut result = Self::default();
+        let mut english: Option<Box<str>> = None;
+        let mut packed: Vec<u8> = Vec::new();
         while let Some(start) = text.find("<comment") {
             text = &text[start + "<comment".len()..];
             let Some(end) = text.find('>') else { break };
@@ -26,28 +27,40 @@ impl Comments {
             };
             let value = &text[..close];
             if let Some(language) = language(tag) {
-                if !value.trim().is_empty() {
-                    result
-                        .translated
-                        .entry(language.replace('_', "-"))
-                        .or_insert_with(|| decode(value));
+                if !value.trim().is_empty()
+                    && let (Ok(lang_len), Ok(val_len)) =
+                        (u16::try_from(language.len()), u16::try_from(value.len()))
+                {
+                    packed.extend_from_slice(&lang_len.to_le_bytes());
+                    packed.extend_from_slice(&val_len.to_le_bytes());
+                    for byte in language.bytes() {
+                        packed.push(if byte == b'_' { b'-' } else { byte });
+                    }
+                    packed.extend_from_slice(value.as_bytes());
                 }
-            } else if !tag.contains("xml:lang") && result.english.is_none() {
-                result.english = Some(value.into());
+            } else if !tag.contains("xml:lang") && english.is_none() {
+                english = Some(value.into());
             }
             text = &text[close + "</comment>".len()..];
         }
-        result
+        Self {
+            english,
+            translated: packed.into_boxed_slice(),
+        }
     }
 
     pub(super) fn select(&self, code: &str) -> Option<String> {
         if code == "en" {
-            return self.english.clone();
+            return self.english.as_deref().map(str::to_string);
         }
-        self.translation(code).or_else(|| self.english.clone())
+        self.translation(code)
+            .or_else(|| self.english.as_deref().map(str::to_string))
     }
 
     pub(super) fn translation(&self, code: &str) -> Option<String> {
+        if self.translated.is_empty() {
+            return None;
+        }
         let code = code.replace('_', "-");
         let tag = match code.as_str() {
             "zh-CN" => "zh-Hans-CN",
@@ -56,14 +69,37 @@ impl Comments {
             "no" => "nb",
             _ => &code,
         };
-        self.translated
-            .get(&code)
-            .or_else(|| self.translated.get(tag))
-            .or_else(|| {
-                code.split_once('-')
-                    .and_then(|(base, _)| self.translated.get(base))
-            })
-            .cloned()
+        let base = code.split_once('-').map(|(base, _)| base);
+        let (mut exact, mut alias, mut base_hit) = (None, None, None);
+        let mut cursor = self.translated.as_ref();
+        while cursor.len() >= 4 {
+            let lang_len = u16::from_le_bytes([cursor[0], cursor[1]]) as usize;
+            let val_len = u16::from_le_bytes([cursor[2], cursor[3]]) as usize;
+            let Some(rest) = cursor.get(4..) else { break };
+            let Some(total) = lang_len.checked_add(val_len) else {
+                break;
+            };
+            if rest.len() < total {
+                break;
+            }
+            if let (Ok(lang), Ok(raw)) = (
+                std::str::from_utf8(&rest[..lang_len]),
+                std::str::from_utf8(&rest[lang_len..total]),
+            ) {
+                if exact.is_none() && lang == code {
+                    exact = Some(raw);
+                    break;
+                }
+                if alias.is_none() && lang == tag {
+                    alias = Some(raw);
+                }
+                if base_hit.is_none() && base == Some(lang) {
+                    base_hit = Some(raw);
+                }
+            }
+            cursor = &rest[total..];
+        }
+        exact.or(alias).or(base_hit).map(decode)
     }
 }
 
@@ -149,5 +185,17 @@ mod tests {
         let comments = Comments::parse("<comment xml:lang='ja'/><comment>PNG image</comment>");
         assert_eq!(comments.select("en").as_deref(), Some("PNG image"));
         assert_eq!(comments.select("ja").as_deref(), Some("PNG image"));
+    }
+
+    #[test]
+    fn kind_lang_duplicate_entries_keep_first_occurrence_per_precedence() {
+        let comments = Comments::parse(concat!(
+            "<comment xml:lang='pt'>first-base</comment>",
+            "<comment xml:lang='pt'>second-base</comment>",
+            "<comment xml:lang='pt_BR'>first-exact</comment>",
+            "<comment xml:lang='pt-BR'>second-exact</comment>",
+        ));
+        assert_eq!(comments.select("pt-BR").as_deref(), Some("first-exact"));
+        assert_eq!(comments.select("pt-PT").as_deref(), Some("first-base"));
     }
 }
