@@ -111,3 +111,26 @@ fn the_pipeline_cache_is_found_by_its_name() {
     dir.write("other.bin", "x");
     assert_eq!(files_named(&dir.0, pipeline_cache), [kept]);
 }
+
+#[test]
+fn a_binary_is_read_by_the_share_its_kind_asks_for() {
+    let parts = |kind, length, share: &Share| parts_of(kind, 4096, length, share);
+    let share = Share {
+        text: 100,
+        read_only_head: 10,
+        read_only_tail: 20,
+    };
+    assert_eq!(parts(Kind::Writable, 500, &share), [(4096, 500)]);
+    assert_eq!(parts(Kind::Text, 500, &share), [(4096, 100)]);
+    assert_eq!(
+        parts(Kind::ReadOnly, 500, &share),
+        [(4096, 10), (4096 + 480, 20)]
+    );
+    // A short segment is read once, with no byte asked for twice.
+    assert_eq!(
+        parts(Kind::ReadOnly, 25, &share),
+        [(4096, 10), (4096 + 10, 15)]
+    );
+    assert_eq!(parts(Kind::ReadOnly, 8, &share), [(4096, 8)]);
+    assert!(parts(Kind::Text, 0, &share).is_empty());
+}

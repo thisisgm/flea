@@ -5,10 +5,25 @@ use super::{advise_range, list};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// Startup runs from the front of the text, which tools/flea-startup-order lays out, so only that part is queued.
-const MAX_TEXT_BYTES: u64 = 10 * 1024 * 1024;
+// How much of one binary a launch needs, by kind; what is left out faults in as it always did.
+struct Share {
+    text: u64,
+    read_only_head: u64,
+    read_only_tail: u64,
+}
 const MAX_DATA_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_DRIVER_BYTES: u64 = 32 * 1024 * 1024;
+// Startup runs from the front of the text, which tools/flea-startup-order lays out, and the unwind tables behind the read-only data are not read.
+const WINDOW_SHARE: Share = Share {
+    text: 7 * 1024 * 1024,
+    read_only_head: 4608 * 1024,
+    read_only_tail: 0,
+};
+// A driver's code is used all over, but of its read-only data, mostly shader and format tables, a launch reads the end.
+const DRIVER_SHARE: Share = Share {
+    text: 16 * 1024 * 1024,
+    read_only_head: 64 * 1024,
+    read_only_tail: 2560 * 1024,
+};
 // A linked library is a few hundred KB; LLVM, which some drivers link, is over 100 MB and barely runs at startup.
 const MAX_LIB_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_CACHE_BYTES: u64 = 16 * 1024 * 1024;
@@ -110,10 +125,7 @@ pub fn warm_libraries(names: &[&str]) {
 pub(super) fn queue_binary(queue: &Queue, binary: &Path) {
     let binary = binary.to_path_buf();
     queue.first(move |queue| {
-        queue_image(queue, &binary, |kind| match kind {
-            Kind::Text => MAX_TEXT_BYTES,
-            Kind::Writable | Kind::ReadOnly => MAX_DATA_BYTES,
-        });
+        queue_image(queue, &binary, &WINDOW_SHARE);
     });
 }
 
@@ -125,12 +137,12 @@ fn queue_driver(queue: &Queue, filter: impl FnOnce() -> Option<String>) {
         return;
     };
     for library in driver_libraries(&ICD_DIRS.map(PathBuf::from), &disabled) {
-        queue_image(queue, &library, |_| MAX_DRIVER_BYTES);
+        queue_image(queue, &library, &DRIVER_SHARE);
     }
 }
 
 // Writable data holds the relocations the linker applies before anything runs, so it goes ahead of the code.
-fn queue_image(queue: &Queue, path: &Path, cap: impl Fn(Kind) -> u64) {
+fn queue_image(queue: &Queue, path: &Path, share: &Share) {
     let Some(file) = claim_file(queue, path) else {
         return;
     };
@@ -149,9 +161,25 @@ fn queue_image(queue: &Queue, path: &Path, cap: impl Fn(Kind) -> u64) {
     });
     let parts = segments
         .iter()
-        .map(|segment| (segment.offset, segment.length.min(cap(segment.kind))))
+        .flat_map(|segment| parts_of(segment.kind, segment.offset, segment.length, share))
         .collect();
     advise_parts(queue, file, parts);
+}
+
+// Offset and length of what is read of one segment: its first bytes, then its last ones where the share asks for them.
+fn parts_of(kind: Kind, offset: u64, length: u64, share: &Share) -> Vec<(u64, u64)> {
+    let (head, tail) = match kind {
+        Kind::Writable => (MAX_DATA_BYTES, 0),
+        Kind::Text => (share.text, 0),
+        Kind::ReadOnly => (share.read_only_head, share.read_only_tail),
+    };
+    let head = length.min(head);
+    let tail = (length - head).min(tail);
+    let end = offset.saturating_add(length - tail);
+    [(offset, head), (end, tail)]
+        .into_iter()
+        .filter(|(_, length)| *length > 0)
+        .collect()
 }
 
 // A linked library is read whole, and the libraries it is linked with follow it.
