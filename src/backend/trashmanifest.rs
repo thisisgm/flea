@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 mod anonymous;
 mod blocks;
-pub use blocks::Batch;
+pub use blocks::{Batch, Reader};
 const LENGTH_BYTES: u64 = 8;
 
 #[derive(Clone, Debug, Default)]

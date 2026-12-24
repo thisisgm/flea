@@ -140,6 +140,7 @@ impl PathReview {
                 return Err(error.wrap(Outcome::NoRecord(op)));
             }
         };
+        let mut locked = super::lend::Locked::default();
         let removal = if directory {
             held.as_ref()
                 .ok_or_else(super::file_claim::changed)
@@ -148,7 +149,8 @@ impl PathReview {
                 })
         } else {
             before_claim();
-            if let Err(error) = rename(&parent, name, &quarantine, OsStr::new("payload")) {
+            locked = super::lend::Locked::item(&parent, name, &self.payload, 0, &quarantine);
+            if let Err(error) = locked.rename(&parent, name, &quarantine, OsStr::new("payload")) {
                 match journal.remove_empty(&quarantine_path, &quarantine, &parent) {
                     Ok(()) => settle(journal, op),
                     Err(left) => {
@@ -174,7 +176,11 @@ impl PathReview {
             }
         };
         if let Err(error) = removal {
-            if !directory && rename(&quarantine, OsStr::new("payload"), &parent, name).is_err() {
+            if !directory
+                && locked
+                    .rename(&quarantine, OsStr::new("payload"), &parent, name)
+                    .is_err()
+            {
                 return Err(error.wrap(Outcome::Stuck(op, recovery)));
             }
             if journal

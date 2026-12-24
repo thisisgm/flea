@@ -1,3 +1,4 @@
+use super::lend::{Holder, Locked};
 use super::*;
 
 impl Node {
@@ -58,8 +59,9 @@ impl Node {
         name: &OsStr,
         quarantine: &File,
         record_offset: u64,
+        holder: Option<Holder<'_>>,
     ) -> Result<(), Refusal> {
-        self.claim_remove_with(parent, name, quarantine, record_offset, None)
+        self.claim_remove_with(parent, name, quarantine, record_offset, None, holder)
     }
 
     pub(super) fn claim_remove_held(
@@ -69,6 +71,7 @@ impl Node {
         quarantine: &File,
         record_offset: u64,
         proof: Option<(&super::file_claim::InodeMarks, i32)>,
+        holder: Option<Holder<'_>>,
     ) -> Result<(), Refusal> {
         if let Some((marks, watch)) = proof {
             let held = super::file_claim::FileClaim::open_directory_at(
@@ -78,7 +81,14 @@ impl Node {
                 marks,
                 watch,
             )?;
-            return self.claim_remove_with(parent, name, quarantine, record_offset, Some(held));
+            return self.claim_remove_with(
+                parent,
+                name,
+                quarantine,
+                record_offset,
+                Some(held),
+                holder,
+            );
         }
         let current = identity(&fd_path(parent, name)).changed("Trash child unreadable")?;
         if !self.deletion_identity_matches(&current) {
@@ -88,7 +98,7 @@ impl Node {
             ));
         }
         let held = super::file_claim::FileClaim::open_at(parent, name, &current)?;
-        self.claim_remove_with(parent, name, quarantine, record_offset, Some(held))
+        self.claim_remove_with(parent, name, quarantine, record_offset, Some(held), holder)
     }
 
     fn claim_remove_with(
@@ -98,6 +108,7 @@ impl Node {
         quarantine: &File,
         record_offset: u64,
         held: Option<super::file_claim::FileClaim>,
+        holder: Option<Holder<'_>>,
     ) -> Result<(), Refusal> {
         let matches = match held.as_ref() {
             Some(held) => held.source_matches(parent, name)?,
@@ -115,9 +126,14 @@ impl Node {
         let claimed = OsStr::new(&claimed);
         #[cfg(test)]
         super::directory_tests::before_node_claim(parent, name);
-        rename(parent, name, quarantine, claimed).map_err(|reason| {
-            Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed").because(reason)
-        })?;
+        let reviewed = held.as_ref().map_or(&self.identity, |held| held.expected());
+        let mut locked =
+            Locked::item(parent, name, reviewed, record_offset, quarantine).within(holder);
+        locked
+            .rename(parent, name, quarantine, claimed)
+            .map_err(|reason| {
+                Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed").because(reason)
+            })?;
         #[cfg(test)]
         super::directory_tests::after_node_claim(name, &fd_path(quarantine, claimed));
         let removal = (|| {
@@ -143,7 +159,7 @@ impl Node {
         })();
         if let Err(error) = removal {
             // A child that cannot go back stays in the quarantine, where remove_empty finds it; the reason it could not is logged.
-            if let Err(reason) = rename(quarantine, claimed, parent, name) {
+            if let Err(reason) = locked.rename(quarantine, claimed, parent, name) {
                 Refusal::new(
                     Outcome::ChildLeft,
                     format!("Trash child could not be put back: {reason}"),

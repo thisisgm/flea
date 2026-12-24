@@ -18,6 +18,7 @@ impl PathReview {
         let marks = InodeMarks::new()?;
         let directories = self.directory_marks(parent, name, held, &marks)?;
         let mut offset = self.tree.end();
+        let mut emptying = super::super::lend::Emptying::new(&self.tree);
         let mut deleted_any = false;
         let result = (|| {
             while let Some(bytes) = self
@@ -37,6 +38,7 @@ impl PathReview {
                         return Err(changed());
                     }
                 }
+                let holder = emptying.holder(&node.relative, &node_parent, quarantine, true);
                 let proof = directories
                     .get(&node.relative)
                     .map(|watch| (&marks, *watch));
@@ -46,6 +48,7 @@ impl PathReview {
                     quarantine,
                     offset - self.tree.start(),
                     proof,
+                    Some(holder),
                 )?;
                 deleted_any = true;
             }
