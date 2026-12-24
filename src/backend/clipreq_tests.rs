@@ -159,6 +159,7 @@ fn a_watch_starts_once_and_the_second_is_silent() {
         dirsize_queue: Vec::new(),
         dirsize_worker: Worker::new(events),
         settled: Default::default(),
+        size_arming: Default::default(),
         search: None,
         search_session: None,
         search_remap: Default::default(),

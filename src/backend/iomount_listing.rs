@@ -9,6 +9,8 @@ pub struct ListOut {
     pub read_ms: f64,
     pub sort_ms: f64,
     pub sized: crate::backend::dirsize::SortSizes,
+    // What a local order started from, whose walks the loop keeps once the answer is out.
+    pub known: Option<Arc<crate::backend::dirsize::Known>>,
     pub dev: u64,
     pub writable: bool,
     pub first_metas: Vec<crate::backend::meta::Meta>,
@@ -182,6 +184,7 @@ fn scan_dir_known(
                 read_ms: read_ms + pass_ms + child_read,
                 sort_ms: sort_ms + child_sort,
                 sized,
+                known: None,
                 dev,
                 writable,
                 first_metas,

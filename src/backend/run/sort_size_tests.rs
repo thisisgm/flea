@@ -312,3 +312,55 @@ fn silent_size_sort_keeps_a_complete_unpinnable_worker_answer_at_cutoff() {
         assert_eq!((st.listing.name(0), st.listing.name(1)), ("a", "b"));
     });
 }
+
+#[test]
+fn a_relist_by_size_walks_only_what_changed_and_orders_a_deep_change_at_once() {
+    let dir = TestDir::new("size-relist-watched");
+    let base = dir.dir("files");
+    for (name, bytes) in [("small", 10), ("large", 16_384)] {
+        dir.dir(&format!("files/{name}"));
+        dir.file(&format!("files/{name}/data"), &"x".repeat(bytes));
+    }
+    dir.file("outside", "x");
+    with_sort_backend(&dir, |st, exchange, _| {
+        let list = format!(
+            r#"{{"c":"list","by":"size","desc":true,"path":"{}","first":3}}"#,
+            base.display()
+        );
+        let order = |st: &State| -> Vec<String> {
+            let rows = 0..st.listing.len();
+            rows.map(|row| st.listing.name(row).to_owned()).collect()
+        };
+        exchange(&list, st);
+        assert!(st.settled.is_empty(), "a first visit arms no watch");
+        exchange(&list, st);
+        assert_eq!(st.settled.len(), 2, "every folder is watched, drawn or not");
+        exchange(&list, st);
+        assert_eq!(order(st), ["large", "small"]);
+        let answer = st.dirsizes.get(&0);
+        assert!(
+            matches!(answer, Some(CachedSize::Watched(_))),
+            "no walk: {answer:?}"
+        );
+        // Growing a file in place changes no folder's own entry, only its watch.
+        dir.file("files/small/data", &"s".repeat(32_768));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while st.settled.get(&base.join("small")).is_some() {
+            assert!(Instant::now() < deadline, "the watch missed the write");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // A loaded box can take long enough over the first walk to put off arming the next.
+        st.size_arming = Default::default();
+        exchange(&list, st);
+        assert_eq!(order(st), ["small", "large"]);
+        assert_eq!(st.settled.len(), 2, "the changed folder is watched again");
+        // A file named outside the tree can grow with no event inside it, so it is walked every time.
+        std::fs::hard_link(dir.join("outside"), base.join("large/link")).unwrap();
+        exchange(&list, st);
+        exchange(&list, st);
+        assert_eq!(st.settled.len(), 1);
+        dir.file("outside", &"l".repeat(65_536));
+        exchange(&list, st);
+        assert_eq!(order(st), ["large", "small"]);
+    });
+}

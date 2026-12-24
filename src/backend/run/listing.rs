@@ -231,6 +231,9 @@ fn adopt_listed_as(
     writeln!(out, "{}", line).ok();
     // The client has its rows before one retired watch is removed.
     out.flush().ok();
+    if let Some(known) = &done.known {
+        st.size_arming.land(known, &mut st.settled);
+    }
     retired.tear_down();
 }
 

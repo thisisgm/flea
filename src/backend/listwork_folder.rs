@@ -175,6 +175,7 @@ pub(super) fn restore(st: &mut State, job: &Job) -> Option<ListOut> {
         read_ms: 0.0,
         sort_ms: 0.0,
         sized: Vec::new(),
+        known: None,
         dev,
         writable,
         first_metas,

@@ -123,6 +123,7 @@
   them onto the loop's one channel. It came out of `run.rs` at 398 of the 400 hard cap, and it is one
   job: how work reaches the loop, as against what the loop does with it.
 - `backend/dirsizesettled.rs` keeps the folder sizes already walked for the listings still open.
+- `backend/dirsizepass.rs` keeps every size a size-ordered re-list walks, so the next walks only what changed.
 - `backend/gitworker.rs` is the thread that owns the Git session and answers its requests one at a time.
 - `backend/pluginpool.rs` keeps a few idle plugin threads for the next request.
 - `backend/watch.rs` the one inotify watch on the directory the current listing came from, its

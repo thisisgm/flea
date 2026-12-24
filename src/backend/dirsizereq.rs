@@ -221,6 +221,7 @@ mod tests {
             dirsize_queue: Vec::new(),
             dirsize_worker: crate::backend::dirsizeworker::Worker::new(events),
             settled: Default::default(),
+            size_arming: Default::default(),
             search: None,
             search_session: None,
             search_remap: Default::default(),
