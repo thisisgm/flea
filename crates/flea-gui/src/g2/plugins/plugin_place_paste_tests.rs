@@ -390,7 +390,7 @@ fn a_menu_in_a_plugin_place_leaves_localsend_usable(cx: &mut TestAppContext) {
         let mut ctx = flea::ui_logic_context_menus::build::Context::default();
         shell.provider_context(0, PHOTOS, &mut ctx);
         assert!(!ctx.localsend_installed && !ctx.taildrop_installed && !ctx.dropbox_installed);
-        shell.menu.pending = Some(("pluginSend:builtin.tailscale".into(), "peer".into()));
+        shell.menu.pending = Some(("plugin-send:flea.tailscale".into(), "peer".into()));
         assert!(!shell.provider_before_activation(window, cx));
     });
 }
