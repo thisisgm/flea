@@ -214,6 +214,7 @@ mod tests {
                     bytes: 1,
                     partial: false,
                 },
+                took: Default::default(),
             }))
             .unwrap();
             send.try_send(BackendEvent::Paths(Vec::new())).unwrap();

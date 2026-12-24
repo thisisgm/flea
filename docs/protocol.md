@@ -1034,6 +1034,13 @@ only when the list settles, using the same 70 ms first-settle and 120 ms subsequ
 as `thumb`, so a fling issues nothing at all. One request names only the directory rows currently
 visible and not already known.
 
+A size the backend could not keep is owed again after every re-list, and a folder another program
+keeps writing to is re-listed up to every 400 ms. So after a re-list a `changed` line caused, the
+GUI holds back a row's next `dirsize` for 50 times the `ms` its last walk took, 60 s at most, and
+draws the previous figure meanwhile. The row is asked for by itself once that wait ends. A row whose
+own mtime or identity changed, a row with no figure to draw, and every row after the window's own
+write, reload or navigation are asked for as before.
+
 ### dirsizecancel
 
 `{"c":"dirsizecancel"}`

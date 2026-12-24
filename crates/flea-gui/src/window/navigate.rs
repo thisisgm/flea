@@ -361,7 +361,11 @@ impl Shell {
         host.watch_task = None;
         host.prepare_grid_anchor();
         let now = host.pane.now();
+        let own = host.nav.watch.own_write();
         if host.nav.fire_watch(&mut host.pane, &host.selected, now) {
+            if !own {
+                host.sizes.rests.watched();
+            }
             self.run_navigation(side, window, cx);
             cx.notify();
         }
