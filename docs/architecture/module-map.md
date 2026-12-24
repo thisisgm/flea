@@ -18,7 +18,7 @@
   for `tools/flea-portal`, `--ui-state [<patch>]` reads or merges the shared view state,
   `--unlock <device>` opens the unlock dialog over the window for one device, see "Modes",
   `--launch-warm <list> <gvfs-path> <gvfs-dest>` runs both launch jobs under one fork, "-" skipping
-  one, which `gui.rs` starts and `tui/warm.rs` starts with "-" for the list, see "The first window",
+  one, which `gui.rs` starts for a GVFS window and `tui/warm.rs` starts with "-" for the list, see "The first window",
   `--figure-helper` runs the sandboxed quickjs-ng figure renderer on stdio, see "Markdown figures",
   `--version` prints the version, `--print-target` resolves `--select`'s pair for the tests, and
   anything else opens the window, on `--select`'s parent directory when one is given, unless

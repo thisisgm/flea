@@ -18,10 +18,13 @@ impl Dir {
 
 impl Drop for Dir {
     fn drop(&mut self) {
-        for entry in fs::read_dir(&self.0).into_iter().flatten().flatten() {
-            let _ = fs::remove_file(entry.path());
+        for folder in ["fontconfig", "gpui-wgpu", "mesa_shader_cache", ""] {
+            let dir = self.0.join(folder);
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let _ = fs::remove_file(entry.path());
+            }
+            let _ = fs::remove_dir(dir);
         }
-        let _ = fs::remove_dir(&self.0);
     }
 }
 
@@ -30,33 +33,56 @@ fn manifest(library: &str) -> String {
 }
 
 #[test]
-fn a_binary_queues_its_read_only_text_and_writable_segments() {
-    let file = fs::File::open(std::env::current_exe().unwrap()).unwrap();
-    let segments = load_segments(&file);
-    assert!(segments.len() >= 3, "{segments:?}");
-    assert!(segments.iter().any(|segment| segment.text));
-    assert!(segments.iter().any(|segment| !segment.text));
-    assert!(segments.iter().all(|segment| segment.length > 0));
+fn a_binary_queues_the_libraries_it_is_linked_with_and_theirs() {
+    let queue = Queue::default();
+    let binary = fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
+    queue_binary(&queue, &binary);
+    queue.run();
+    let claimed = queue.claimed();
+    assert!(claimed.contains(&binary));
+    let libc = fs::canonicalize(find_library("libc.so.6").unwrap()).unwrap();
+    assert!(claimed.contains(&libc), "{claimed:?}");
 }
 
 #[test]
-fn a_file_that_is_not_an_elf64_binary_queues_nothing() {
-    let dir = Dir::new("elf");
-    let mut header = vec![0u8; ELF_HEADER_BYTES];
-    header[..6].copy_from_slice(b"\x7fELF\x02\x01");
-    // One program header of 56 bytes, placed past the end of the file.
-    header[32] = 200;
-    header[54] = 56;
-    header[56] = 1;
-    let cut = dir.0.join("cut");
-    fs::write(&cut, header).unwrap();
-    for path in [
-        dir.write("short", "ELF"),
-        dir.write("text", &"x".repeat(200)),
-        cut,
-    ] {
-        assert_eq!(load_segments(&fs::File::open(path).unwrap()), []);
+fn a_driver_is_read_only_when_its_filter_is_known() {
+    let asked = |filter: Option<String>| {
+        let queue = Queue::default();
+        queue_driver(&queue, || filter);
+        queue.run();
+        queue.claimed()
+    };
+    assert!(asked(None).is_empty());
+    // A glob is an operator's own filter, so no driver is guessed from it.
+    assert!(asked(Some("*".into())).is_empty());
+}
+
+#[test]
+fn the_files_a_launch_reads_are_queued_once_from_every_folder() {
+    let dir = Dir::new("read");
+    for folder in ["fontconfig", "gpui-wgpu", "mesa_shader_cache"] {
+        fs::create_dir_all(dir.0.join(folder)).unwrap();
     }
+    let fonts = dir.write("fontconfig/a-le64.cache-12", "x");
+    let link = dir.0.join("fontconfig/a-le64.cache-9");
+    let _ = std::os::unix::fs::symlink(&fonts, link);
+    let pipelines = dir.write("gpui-wgpu/pipeline-v1-8086-7d55.bin", "x");
+    let index = dir.write("mesa_shader_cache/index", "x");
+    let queue = Queue::default();
+    let home = Home {
+        cache: Some(dir.0.clone()),
+        config: None,
+        data: None,
+    };
+    queue_read_files(&queue, &home);
+    queue.run();
+    let own = fs::canonicalize(&dir.0).unwrap();
+    let mut claimed = queue.claimed();
+    claimed.retain(|path| path.starts_with(&own));
+    assert_eq!(
+        claimed,
+        [fonts, pipelines, index].map(|path| fs::canonicalize(path).unwrap())
+    );
 }
 
 #[test]

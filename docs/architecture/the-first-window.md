@@ -64,6 +64,7 @@ say nothing at all.
 jobs through `src/gui.rs`, and the TUI starts the GVFS warm through `src/tui/warm.rs`.
 `configure_child` removes inherited page-cache and GVFS prefetch variables. The main-window
 launch supplies its own warming and recording identity through `exec_window`, as described below.
+A window on a GVFS path starts that helper for its gio listing alone, beside the readahead helper.
 
 **The GPUI window prefetches the same way (2026-11-02).** `exec_window` in `src/gui/launch.rs` starts the
 same `flea --launch-warm` helper before it execs `flea-gui`, and hands the window `FLEA_PREFETCH` and
@@ -72,6 +73,23 @@ list at its first rows as it did for the shell. A picker or unlock launch neithe
 `configure_child` still strips both from every other child. On the 100,000-file btrfs fixture with the page
 cache dropped, launches that had a list mapped at 290 to 349 ms where the same build without one mapped
 at 340 to 388, three-launch field batches on minipc.
+
+**The readahead outlives the launcher (2026-12-23).** `exec_window` forks `prefetch::helper` before anything
+else, while the launcher still has one thread; with a second thread it does not fork, and the window reads
+ahead itself. The child closes every descriptor it inherited, ends itself after 10 s at the latest, and is
+the window's own child after exec: `FLEA_LAUNCH_WARM_PID` names it, and the GVFS helper beside it, so
+`flea-gui` collects both. Eight threads take the reads, because `POSIX_FADV_WILLNEED` on a cold btrfs waits
+for each file's metadata. A prototype on minipc mapped at 155 ms with 8 threads where the plain launch took
+211, and 24 threads were no better. The Vulkan driver, `libstdc++` and SPIRV-Tools go first, then
+`flea-gui`, then the rest of the list, and last the files a launch only reads: Mesa's index, the pipeline cache,
+fontconfig's caches and configuration, drirc and the Vulkan manifests. A file is read once however many links
+name it, and the queue stops at 1,024 files and 256 MB.
+
+Without a list, on the first launch, the helper reads the segments of `flea-gui`, the libraries its link
+table names and theirs, and the driver. The launcher tells it which drivers it disabled over a pipe, so a
+driver the loader will skip is never read. The window records its pages after its first frame, and the
+Mesa shader entries then in memory. The list's second line names the window's binary (inode, time and size)
+and the time of `/usr/lib`. While both still hold, the window neither walks its pages nor writes again.
 
 **The code a launch runs sits together (2026-11-02).** One launch of `flea-gui` runs about 4,300 of its
 34,000 functions, 7.1 MB of its 31 MB of code, and the default layout spread them over 362 of the 64 KB

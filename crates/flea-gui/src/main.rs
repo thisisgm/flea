@@ -97,8 +97,7 @@ fn main() {
     // SAFETY: Runs on the sole startup thread in main() before GPUI or any service spawns threads.
     unsafe { std::env::remove_var("FLEA_UNLOCK") };
     let warm = std::env::var(flea::launch_child::WARM_PID)
-        .ok()
-        .and_then(|pid| pid.parse::<i32>().ok());
+        .map_or_else(|_| Vec::new(), |pids| flea::launch_child::parse(&pids));
     // SAFETY: The startup thread still owns the environment exclusively.
     unsafe { std::env::remove_var(flea::launch_child::WARM_PID) };
     let prefetch_list = flea::userfile::env_dir(flea::prefetch::LIST_ENV);
@@ -114,8 +113,10 @@ fn main() {
         unsafe { std::env::remove_var(flea::prefetch::SHELL_ENV) };
         window::set_prefetch_target(list.clone(), shell_pid);
     }
-    if let Some(pid) = warm.filter(|pid| *pid > 0) {
-        std::thread::spawn(move || flea::launch_child::reap(pid));
+    // The launcher's helper is already reading pages ahead; a window started on its own does that itself.
+    let warmed = !warm.is_empty();
+    if warmed {
+        std::thread::spawn(move || flea::launch_child::reap(&warm));
     }
     // A path argument that is not UTF-8 arrives as its exact text, see docs/architecture/exact-names.md.
     let words: Vec<String> = std::env::args_os()
@@ -135,7 +136,7 @@ fn main() {
         return;
     }
     // Page readahead goes first, so the Vulkan and font threads find their pages already on the way in.
-    if warm.is_none() {
+    if !warmed {
         let list = prefetch_list.filter(|path| path.is_file());
         let _ = std::thread::Builder::new()
             .name("flea-page-warm".into())

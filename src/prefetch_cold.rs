@@ -1,26 +1,26 @@
-// Readahead that needs no recorded list: the window's binary, its libraries, the Vulkan driver and the caches it reads.
-use super::{advise_range, open_regular};
+// What a launch reads ahead: the recorded list, or without one the window's binary, its libraries and the driver, then the files it only opens.
+use super::elf::{Image, Kind};
+use super::jobs::{advise_ends, advise_file, advise_parts, claim_file, Queue};
+use super::{advise_range, list};
 use std::fs;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
 // Startup runs from the front of the text, which tools/flea-startup-order lays out, so only that part is queued.
 const MAX_TEXT_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_DATA_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_LIB_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_DRIVER_BYTES: u64 = 32 * 1024 * 1024;
+// A linked library is a few hundred KB; LLVM, which some drivers link, is over 100 MB and barely runs at startup.
+const MAX_LIB_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_CACHE_BYTES: u64 = 16 * 1024 * 1024;
 // fontconfig keeps one small file per font directory.
 const MAX_FONT_CACHE_BYTES: u64 = 2 * 1024 * 1024;
-const MAX_CACHE_FILES: usize = 64;
+// The configuration files and manifests a launch parses are a few KB each.
+const MAX_CONFIG_BYTES: u64 = 256 * 1024;
+const MAX_DIR_FILES: usize = 128;
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
-
-const ELF_HEADER_BYTES: usize = 64;
-const ELF_PROGRAM_BYTES: usize = 56;
-const MAX_PROGRAMS: usize = 64;
-const PT_LOAD: u32 = 1;
-const PF_X: u32 = 1;
-// PF_R, PF_W and PF_X: a segment with none of them is never touched.
-const PF_ANY: u32 = 7;
+const FONT_HEAD_BYTES: u64 = 256 * 1024;
+const FONT_TAIL_BYTES: u64 = 512 * 1024;
+const ARCHIVE_HEAD_BYTES: u64 = 512 * 1024;
 
 const LIB_DIRS: [&str; 4] = [
     "/usr/lib64",
@@ -28,17 +28,30 @@ const LIB_DIRS: [&str; 4] = [
     "/usr/lib/x86_64-linux-gnu",
     "/usr/lib/aarch64-linux-gnu",
 ];
-const CORE_LIBS: [&str; 8] = [
-    "libvulkan.so.1",
-    "libwayland-client.so.0",
-    "libxkbcommon.so.0",
-    "libfontconfig.so.1",
-    "libfreetype.so.6",
-    "libdrm.so.2",
-    "libexpat.so.1",
-    "libzstd.so.1",
-];
+// Opened by name at run time, so the binary's own link table does not list them.
+const OPENED_LIBS: [&str; 2] = ["libvulkan.so.1", "libwayland-client.so.0"];
 const ICD_DIRS: [&str; 2] = ["/etc/vulkan/icd.d", "/usr/share/vulkan/icd.d"];
+const LAYER_DIRS: [&str; 4] = [
+    "/etc/vulkan/implicit_layer.d",
+    "/usr/share/vulkan/implicit_layer.d",
+    "/etc/vulkan/explicit_layer.d",
+    "/usr/share/vulkan/explicit_layer.d",
+];
+const CONFIG_DIRS: [&str; 3] = [
+    "/etc/fonts/conf.d",
+    "/usr/share/fontconfig/conf.avail",
+    "/usr/share/drirc.d",
+];
+const CONFIG_FILES: [&str; 3] = [
+    "/etc/fonts/fonts.conf",
+    "/etc/fonts/local.conf",
+    "/etc/drirc",
+];
+const LINK_CACHE: &str = "/etc/ld.so.cache";
+const LOCALE_ARCHIVE: &str = "/usr/lib/locale/locale-archive";
+// Omarchy's default interface font; the first recorded list names whichever font this user has instead.
+const FONT_DIR: &str = "/usr/share/fonts/TTF";
+const FONT_FACES: [&str; 4] = ["Regular", "Bold", "Italic", "BoldItalic"];
 // The operator named the drivers with one of these, so which manifest the loader reads is not ours to guess.
 const DRIVER_CHOICES: [&str; 3] = [
     "VK_DRIVER_FILES",
@@ -46,100 +59,220 @@ const DRIVER_CHOICES: [&str; 3] = [
     "VK_LOADER_DRIVERS_SELECT",
 ];
 
-/// The launcher's side, before exec: the recorded list, or the binary it will exec and its libraries when there is none.
-pub fn warm_launch(list: Option<&Path>, binary: &Path) {
-    match list {
-        Some(list) => super::do_warm(list),
-        None => advise_binary(binary),
+/// Reads everything a launch of `binary` needs and returns when it is queued. `filter` answers with the drivers the
+/// loader will skip, or None when that is not known, and is asked only when no recorded list names the driver.
+pub(super) fn warm(
+    list: Option<&Path>,
+    binary: &Path,
+    filter: impl FnOnce() -> Option<String> + Send + 'static,
+) {
+    let queue = Queue::default();
+    let recorded = list.is_some_and(|path| list::queue(&queue, path, binary));
+    if !recorded {
+        queue_binary(&queue, binary);
+        queue.first(move |queue| queue_driver(queue, filter));
+        for name in OPENED_LIBS {
+            queue.first(move |queue| queue_library(queue, name));
+        }
+        queue_unlinked(&queue);
     }
-    advise_caches();
+    queue_read_files(&queue, &Home::from_env());
+    queue.run();
 }
 
-/// The window's own side, before Vulkan starts. exec ended the launcher's thread wherever it was, and only now
-/// is the driver filter the launcher chose in the environment.
+/// The page-cache half of `flea --launch-warm`: a recorded list and nothing else.
+pub fn do_warm(list: &Path) {
+    let queue = Queue::default();
+    super::list::queue_any(&queue, list);
+    queue.run();
+}
+
+/// The window's own side, when no launcher left a helper: the driver filter is in its environment by now.
 pub fn warm_window(list: Option<&Path>) {
-    match (list, std::env::current_exe()) {
-        (Some(list), _) => super::do_warm(list),
-        (None, Ok(binary)) => advise_binary(&binary),
-        (None, Err(_)) => {}
-    }
+    let Ok(binary) = std::env::current_exe() else {
+        return;
+    };
+    warm(list, &binary, || {
+        Some(std::env::var(crate::vulkan_env::DISABLE).unwrap_or_default())
+    });
+}
+
+pub(super) fn queue_binary(queue: &Queue, binary: &Path) {
+    let binary = binary.to_path_buf();
+    queue.first(move |queue| {
+        queue_image(queue, &binary, |kind| match kind {
+            Kind::Text => MAX_TEXT_BYTES,
+            Kind::Writable | Kind::ReadOnly => MAX_DATA_BYTES,
+        });
+    });
+}
+
+fn queue_driver(queue: &Queue, filter: impl FnOnce() -> Option<String>) {
     let chosen = DRIVER_CHOICES
         .iter()
         .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
-    if !chosen {
-        let disabled = std::env::var(crate::vulkan_env::DISABLE).unwrap_or_default();
-        for library in driver_libraries(&ICD_DIRS.map(PathBuf::from), &disabled) {
-            advise_file(&library, MAX_LIB_BYTES);
-        }
-    }
-    advise_caches();
-}
-
-fn advise_binary(binary: &Path) {
-    if let Some(file) = binary.to_str().and_then(open_regular) {
-        for segment in load_segments(&file) {
-            let cap = if segment.text {
-                MAX_TEXT_BYTES
-            } else {
-                MAX_DATA_BYTES
-            };
-            advise_range(&file, segment.offset, segment.length.min(cap));
-        }
-    }
-    for library in CORE_LIBS.iter().filter_map(|name| find_library(name)) {
-        advise_file(&library, MAX_LIB_BYTES);
+    let Some(disabled) = (!chosen).then(filter).flatten() else {
+        return;
+    };
+    for library in driver_libraries(&ICD_DIRS.map(PathBuf::from), &disabled) {
+        queue_image(queue, &library, |_| MAX_DRIVER_BYTES);
     }
 }
 
-// Both are read rather than mapped, so a recorded list of mapped pages never holds them.
-fn advise_caches() {
-    let home = crate::userfile::env_dir("HOME").map(|home| home.join(".cache"));
-    let cache = crate::userfile::env_dir("XDG_CACHE_HOME").or(home);
-    if let Some(cache) = &cache {
-        for file in files_named(&cache.join("gpui-wgpu"), pipeline_cache) {
-            advise_file(&file, MAX_CACHE_BYTES);
+// Writable data holds the relocations the linker applies before anything runs, so it goes ahead of the code.
+fn queue_image(queue: &Queue, path: &Path, cap: impl Fn(Kind) -> u64) {
+    let Some(file) = claim_file(queue, path) else {
+        return;
+    };
+    let Some((needed, mut segments)) =
+        Image::read(&file).map(|image| (image.needed(), image.segments()))
+    else {
+        return;
+    };
+    for name in needed {
+        queue.first(move |queue| queue_library(queue, &name));
+    }
+    segments.sort_by_key(|segment| match segment.kind {
+        Kind::Writable => 0,
+        Kind::Text => 1,
+        Kind::ReadOnly => 2,
+    });
+    let parts = segments
+        .iter()
+        .map(|segment| (segment.offset, segment.length.min(cap(segment.kind))))
+        .collect();
+    advise_parts(queue, file, parts);
+}
+
+// A linked library is read whole, and the libraries it is linked with follow it.
+fn queue_library(queue: &Queue, name: &str) {
+    let Some(file) = find_library(name).and_then(|path| claim_file(queue, &path)) else {
+        return;
+    };
+    if let Ok(meta) = file.metadata() {
+        advise_range(&file, 0, queue.grant(meta.len().min(MAX_LIB_BYTES)));
+    }
+    for name in Image::read(&file).map_or_else(Vec::new, |image| image.needed()) {
+        queue.first(move |queue| queue_library(queue, &name));
+    }
+}
+
+// Mapped files no link table names, which a recorded list holds from the second launch on.
+fn queue_unlinked(queue: &Queue) {
+    queue.first(|queue| advise_file(queue, Path::new(LINK_CACHE), MAX_LIB_BYTES));
+    queue.later(|queue| advise_ends(queue, Path::new(LOCALE_ARCHIVE), ARCHIVE_HEAD_BYTES, 0));
+    for face in FONT_FACES {
+        let font = Path::new(FONT_DIR).join(format!("JetBrainsMonoNerdFont-{face}.ttf"));
+        queue.later(move |queue| advise_ends(queue, &font, FONT_HEAD_BYTES, FONT_TAIL_BYTES));
+    }
+}
+
+// The user's own folders, so a test can name them.
+struct Home {
+    cache: Option<PathBuf>,
+    config: Option<PathBuf>,
+    data: Option<PathBuf>,
+}
+
+impl Home {
+    fn from_env() -> Self {
+        let home = crate::userfile::env_dir("HOME");
+        let dir = |name: &str, under: &str| {
+            crate::userfile::env_dir(name).or_else(|| Some(home.as_ref()?.join(under)))
+        };
+        Self {
+            cache: dir("XDG_CACHE_HOME", ".cache"),
+            config: dir("XDG_CONFIG_HOME", ".config"),
+            data: dir("XDG_DATA_HOME", ".local/share"),
         }
     }
-    let user = cache.map(|cache| cache.join("fontconfig"));
-    for dir in [Some(PathBuf::from("/var/cache/fontconfig")), user]
-        .into_iter()
-        .flatten()
-    {
-        for file in files_named(&dir, |name| name.contains(".cache-")) {
-            advise_file(&file, MAX_FONT_CACHE_BYTES);
-        }
+}
+
+// Read rather than mapped, so a recorded list of mapped pages never holds them.
+fn queue_read_files(queue: &Queue, home: &Home) {
+    if let Some(cache) = &home.cache {
+        queue_dir(
+            queue,
+            cache.join("gpui-wgpu"),
+            MAX_CACHE_BYTES,
+            pipeline_cache,
+        );
+        let index = super::shaders::dir(cache).join("index");
+        queue.later(move |queue| advise_file(queue, &index, MAX_CACHE_BYTES));
+        queue_dir(
+            queue,
+            cache.join("fontconfig"),
+            MAX_FONT_CACHE_BYTES,
+            font_cache,
+        );
     }
+    let system = PathBuf::from("/var/cache/fontconfig");
+    queue_dir(queue, system, MAX_FONT_CACHE_BYTES, font_cache);
+    for file in CONFIG_FILES {
+        queue.later(move |queue| advise_file(queue, Path::new(file), MAX_CONFIG_BYTES));
+    }
+    if let Some(config) = &home.config {
+        let file = config.join("fontconfig/fonts.conf");
+        queue.later(move |queue| advise_file(queue, &file, MAX_CONFIG_BYTES));
+        queue_dir(
+            queue,
+            config.join("fontconfig/conf.d"),
+            MAX_CONFIG_BYTES,
+            any_file,
+        );
+    }
+    for dir in CONFIG_DIRS {
+        queue_dir(queue, dir.into(), MAX_CONFIG_BYTES, any_file);
+    }
+    let vulkan = home.data.iter().map(|data| data.join("vulkan"));
+    let own = vulkan.flat_map(|dir| ["icd.d", "implicit_layer.d"].map(|name| dir.join(name)));
+    let shared = ICD_DIRS.iter().chain(&LAYER_DIRS).map(PathBuf::from);
+    for dir in own.chain(shared) {
+        queue_dir(queue, dir, MAX_MANIFEST_BYTES, manifest);
+    }
+}
+
+fn queue_dir(queue: &Queue, dir: PathBuf, cap: u64, wanted: fn(&fs::DirEntry, &str) -> bool) {
+    queue.later(move |queue| {
+        for file in files_named(&dir, wanted) {
+            queue.later(move |queue| advise_file(queue, &file, cap));
+        }
+    });
 }
 
 // Sample input: pipeline-v1-8086-7d55.bin. A later format is read the same way, so its number is not fixed here.
-fn pipeline_cache(name: &str) -> bool {
+fn pipeline_cache(_: &fs::DirEntry, name: &str) -> bool {
     name.starts_with("pipeline-v") && name.ends_with(".bin")
 }
 
-fn files_named(dir: &Path, wanted: impl Fn(&str) -> bool) -> Vec<PathBuf> {
+// fontconfig links each older format's name to the one real file, and those links would fill the limit first.
+fn font_cache(entry: &fs::DirEntry, name: &str) -> bool {
+    name.contains(".cache-") && entry.file_type().is_ok_and(|kind| kind.is_file())
+}
+
+fn any_file(_: &fs::DirEntry, _: &str) -> bool {
+    true
+}
+
+fn manifest(_: &fs::DirEntry, name: &str) -> bool {
+    name.ends_with(".json")
+}
+
+fn files_named(dir: &Path, wanted: impl Fn(&fs::DirEntry, &str) -> bool) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
     entries
         .flatten()
-        .filter(|entry| entry.file_name().to_str().is_some_and(&wanted))
-        .take(MAX_CACHE_FILES)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| wanted(entry, name))
+        })
+        .take(MAX_DIR_FILES)
         .map(|entry| entry.path())
         .collect()
-}
-
-fn advise_file(path: &Path, cap: u64) {
-    let resolved = fs::canonicalize(path).ok();
-    let Some(file) = resolved
-        .as_deref()
-        .and_then(Path::to_str)
-        .and_then(open_regular)
-    else {
-        return;
-    };
-    if let Ok(meta) = file.metadata() {
-        advise_range(&file, 0, meta.len().min(cap));
-    }
 }
 
 fn find_library(name: &str) -> Option<PathBuf> {
@@ -161,7 +294,7 @@ fn driver_libraries(dirs: &[PathBuf], disabled: &str) -> Vec<PathBuf> {
             .any(|one| one.trim().eq_ignore_ascii_case(name))
     };
     dirs.iter()
-        .flat_map(|dir| files_named(dir, |name| name.ends_with(".json") && !skipped(name)))
+        .flat_map(|dir| files_named(dir, |entry, name| manifest(entry, name) && !skipped(name)))
         .filter_map(|manifest| {
             crate::backend::regfile::read_text(&manifest, MAX_MANIFEST_BYTES).ok()
         })
@@ -179,51 +312,6 @@ fn driver_library(manifest: &str) -> Option<PathBuf> {
     (!library.contains('/'))
         .then(|| find_library(&library))
         .flatten()
-}
-
-#[derive(Debug, PartialEq)]
-struct Segment {
-    offset: u64,
-    length: u64,
-    text: bool,
-}
-
-// Every PT_LOAD segment of a little-endian ELF64 file: read-only data and relocations, text, and writable data.
-fn load_segments(file: &fs::File) -> Vec<Segment> {
-    let mut header = [0u8; ELF_HEADER_BYTES];
-    if file.read_exact_at(&mut header, 0).is_err() || !header.starts_with(b"\x7fELF\x02\x01") {
-        return Vec::new();
-    }
-    let size = usize::from(u16::from_le_bytes([header[54], header[55]]));
-    let count = usize::from(u16::from_le_bytes([header[56], header[57]]));
-    if size < ELF_PROGRAM_BYTES || count > MAX_PROGRAMS {
-        return Vec::new();
-    }
-    let mut table = vec![0u8; size * count];
-    if file.read_exact_at(&mut table, long(&header, 32)).is_err() {
-        return Vec::new();
-    }
-    table
-        .chunks_exact(size)
-        .filter_map(|entry| {
-            let flags = word(entry, 4);
-            let segment = Segment {
-                offset: long(entry, 8),
-                length: long(entry, 32),
-                text: flags & PF_X != 0,
-            };
-            (word(entry, 0) == PT_LOAD && flags & PF_ANY != 0 && segment.length > 0)
-                .then_some(segment)
-        })
-        .collect()
-}
-
-fn word(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(std::array::from_fn(|i| bytes[at + i]))
-}
-
-fn long(bytes: &[u8], at: usize) -> u64 {
-    u64::from_le_bytes(std::array::from_fn(|i| bytes[at + i]))
 }
 
 #[cfg(test)]
