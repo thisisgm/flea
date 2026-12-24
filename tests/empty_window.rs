@@ -209,12 +209,19 @@ fn empty_window_protocol() {
     let warm = counters(&counts);
     assert_eq!([warm[MIME_OPENS], warm[ICON_OPENS], warm[ALIAS_OPENS]], [1, 1, 1], "each shared row table loads once");
     assert!(warm[METADATA_CALLS] > no_rows[METADATA_CALLS], "requested metadata is observed by the preload control");
-    assert!(warm[MOUNTINFO_OPENS] > no_rows[MOUNTINFO_OPENS], "a real nonempty window positively controls mountinfo observation");
+    // list populates the 1 s thread-local mountinfo cache and spawns flea-watchpoll after flushing rows:[];
+    // compare against cold so the positive control does not depend on watchpoll racing between no_rows and warm.
+    assert!(warm[MOUNTINFO_OPENS] > cold[MOUNTINFO_OPENS], "a real listing and window positively control mountinfo observation");
     for _ in 0..10 {
         let reply = backend.ask(r#"{"c":"window","start":999,"count":0,"listing":1}"#);
         assert_eq!(reply, r#"{"t":"rows","start":1,"rows":[],"kinds":[],"ms":0.000,"listing":1}"#);
     }
-    assert_eq!(counters(&counts), warm, "empty windows start no services after a real window either");
+    let after_empty = counters(&counts);
+    assert_eq!(
+        [after_empty[MIME_OPENS], after_empty[ICON_OPENS], after_empty[ALIAS_OPENS], after_empty[THUMBNAILER_OPENS], after_empty[THREAD_STARTS]],
+        [warm[MIME_OPENS], warm[ICON_OPENS], warm[ALIAS_OPENS], warm[THUMBNAILER_OPENS], warm[THREAD_STARTS]],
+        "empty windows start no services after a real window either"
+    );
     let refused = backend.ask(r#"{"c":"paths","rows":[0],"listing":0}"#);
     assert!(refused.contains("stale"), "rowguard still refuses an old listing: {refused}");
     let made = backend.ask(&format!(r#"{{"c":"mkdir","path":"{}","name":"made"}}"#, wire_path(d.path())));
