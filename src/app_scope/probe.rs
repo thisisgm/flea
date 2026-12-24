@@ -4,10 +4,10 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const PROBE_BUDGET: Duration = Duration::from_millis(50);
+pub(super) const PROBE_BUDGET: Duration = Duration::from_millis(50);
 
-pub(super) fn manager_is_live(path: &Path, euid: u32) -> bool {
-    let deadline = Instant::now() + PROBE_BUDGET;
+pub(super) fn manager_is_live(path: &Path, euid: u32, budget: Duration) -> bool {
+    let deadline = Instant::now() + budget;
     let Ok(stream) = crate::ipc::connect::once_nonblocking(path) else {
         return false;
     };

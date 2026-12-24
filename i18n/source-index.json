@@ -171613,7 +171613,7 @@
     },
     {
       "excerpt": ".arg(\"--description=Flea app\")",
-      "line": 136,
+      "line": 138,
       "literal": "--description=Flea app",
       "owner": "controller",
       "path": "src/app_scope.rs",
@@ -171622,7 +171622,7 @@
     },
     {
       "excerpt": "[\"1\", \"true\", \"yes\", \"on\"]",
-      "line": 145,
+      "line": 147,
       "literal": "yes",
       "owner": "controller",
       "path": "src/app_scope.rs",
@@ -171631,7 +171631,7 @@
     },
     {
       "excerpt": "[\"1\", \"true\", \"yes\", \"on\"]",
-      "line": 145,
+      "line": 147,
       "literal": "on",
       "owner": "controller",
       "path": "src/app_scope.rs",
@@ -294346,8 +294346,8 @@
     "crates/flea-gui/src/window/user_keys_follow.rs": "f1f550670302e7b56fc2e0c372957ac9292fbf5a7c8fb8ed9dd6bcd7ef0e52e4",
     "crates/flea-gui/src/window/user_keys_layout.rs": "9d4b221b8161f4fa3dc7d88301b38d99382abac9eb2e608c738fb1cde0ff09b8",
     "keys.toml": "75460ad0aedd49556960e14259eb6f05d615a08607e388a16691295f9e87d4bc",
-    "src/app_scope.rs": "eec2e099cfc114ee74599ee2d7adcd1dbc33bb8bba5340f26aea469bbcc5a8dd",
-    "src/app_scope/probe.rs": "924ce58801eedfe39cefbc9d86e1db044e46272461de0d92c7c2090051cdcba4",
+    "src/app_scope.rs": "a386b880ba7d52607ff833ad02cce36c9f0b0315d9d8dc063b163f5271387e4d",
+    "src/app_scope/probe.rs": "fff331dacca9895489bac6bee738c39711d167c27430f01ad0f0b75529629b4d",
     "src/backend/actionmanifest.rs": "044f0d0cd95bfb055b6efc6a1aa486ec3cd8848570c3c1ee210c32f1cffff662",
     "src/backend/actionpreview.rs": "00e8021f726984e2b5ee870b39ba802e284a6ab8eaa16241999c05ca6c21d782",
     "src/backend/actionrun.rs": "8673c8911e5f95da566cb1714b2d4920057cd1a868cf5a9690ef2ac2ed59f322",
@@ -296277,8 +296277,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "6e5a306e027014723eb48b7b09d53d181046911c",
-  "source_sha": "6e5a306e027014723eb48b7b09d53d181046911c",
+  "source_ref_sha": "adae1a4b1c076165c3e74d407de667cd6beb5090",
+  "source_sha": "adae1a4b1c076165c3e74d407de667cd6beb5090",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1394,

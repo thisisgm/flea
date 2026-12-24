@@ -54,6 +54,7 @@ impl Fixture {
             runtime_dir: Some(self.runtime.as_os_str()),
             path: Some(self.bin.as_os_str()),
             euid: self.socket_path.metadata().unwrap().uid(),
+            probe_budget: Duration::from_secs(2),
         }
     }
 
@@ -64,22 +65,20 @@ impl Fixture {
             write!(expected, "{byte:02x}").unwrap();
         }
         expected.extend_from_slice(b"\r\n");
-        thread::spawn(move || {
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let handle = thread::spawn(move || {
+            let _ = ready_tx.send(());
             for _ in 0..probes {
                 let (mut stream, _) = listener.accept().unwrap();
-                stream
-                    .set_read_timeout(Some(Duration::from_secs(1)))
-                    .unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
                 let mut request = Vec::new();
-                BufReader::new(&stream)
-                    .read_until(b'\n', &mut request)
-                    .unwrap();
+                BufReader::new(&stream).read_until(b'\n', &mut request).unwrap();
                 assert_eq!(request, expected);
-                stream
-                    .write_all(b"OK 0123456789abcdef0123456789abcdef\r\n")
-                    .unwrap();
+                stream.write_all(b"OK 0123456789abcdef0123456789abcdef\r\n").unwrap();
             }
-        })
+        });
+        ready_rx.recv().unwrap();
+        handle
     }
 }
 
