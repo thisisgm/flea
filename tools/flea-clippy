@@ -24,12 +24,20 @@ def die(msg):
 
 
 def core_package(package):
-    if package.rsplit("#", 1)[-1].startswith("flea@") or package.startswith("flea "):
+    return package_matches(package, "flea")
+
+
+def gui_package(package):
+    return package_matches(package, "flea-gui")
+
+
+def package_matches(package, crate):
+    if package.rsplit("#", 1)[-1].startswith(crate + "@") or package.startswith(crate + " "):
         return True
     # Cargo omits the name when it equals the directory, as in path+file:///work/flea#0.4.0.
     if package.startswith("path+file:"):
         spec = urlsplit(package.removeprefix("path+"))
-        return unquote(spec.path).rstrip("/").rsplit("/", 1)[-1] == "flea" and bool(re.match(r"\d", spec.fragment))
+        return unquote(spec.path).rstrip("/").rsplit("/", 1)[-1] == crate and bool(re.match(r"\d", spec.fragment))
     return False
 
 
@@ -154,8 +162,10 @@ def main():
             die(f"baseline lists '{lint}', which clippy-driver -W help does not list")
 
     findings = {}
+    gui_findings = []
     finished = None
     checked = 0
+    gui_checked = 0
     errors = []
     unknown = []
     malformed = 0
@@ -196,15 +206,20 @@ def main():
                     continue
                 if name == "flea":
                     checked += 1
+                package = rec.get("package_id", "")
+                if isinstance(package, str) and package and gui_package(package):
+                    gui_checked += 1
             elif reason == "build-script-executed":
                 continue
             elif reason == "compiler-message":
-                # Only flea owns this ratchet; flea-gui has an independent strict gate below.
+                # Core flea uses the baseline ratchet; flea-gui is judged strictly with zero warnings in the same pass.
                 package = rec.get("package_id", "")
                 if not isinstance(package, str):
                     malformed += 1
                     continue
-                if package and not core_package(package):
+                is_core = not package or core_package(package)
+                is_gui = bool(package) and gui_package(package)
+                if not is_core and not is_gui:
                     continue
                 msg = rec.get("message")
                 if not isinstance(msg, dict):
@@ -215,6 +230,15 @@ def main():
                     malformed += 1
                     continue
                 if level not in ("warning", "error"):
+                    continue
+                if is_gui:
+                    rendered = msg.get("rendered")
+                    if not isinstance(rendered, str) or not rendered.strip():
+                        text = msg.get("message")
+                        rendered = f"{level}: {text}\n" if isinstance(text, str) else f"{level}: diagnostic\n"
+                    if level == "warning":
+                        rendered = re.sub(r"^warning(?=\[|:)", "error", rendered, count=1, flags=re.M)
+                    gui_findings.append(rendered)
                     continue
                 raw_code = msg.get("code")
                 if raw_code is None:
@@ -259,6 +283,8 @@ def main():
                     group = "rustc"
                 findings[key] = (group, level, text.replace("\t", " ").replace("\n", " "))
 
+    with open(os.path.join(outdir, "clippy-gui.log"), "w", encoding="utf-8") as log:
+        log.writelines(gui_findings)
     if malformed:
         die(f"{malformed} line(s) in clippy.json were not valid cargo records; see clippy-cargo.log")
     if unknown:
@@ -271,6 +297,9 @@ def main():
         print(f"clippy: ERROR {len(errors)} compile error(s), cargo rc={rc}")
         sys.exit(2)
     if rc != 0:
+        if gui_findings:
+            print(f"clippy flea-gui: FAIL cargo_rc={rc}; see clippy-gui.log")
+            sys.exit(1)
         die(f"cargo clippy exited {rc}, build-finished={finished}, flea targets checked={checked}; see clippy-cargo.log")
     if finished is not True or checked == 0:
         die(f"cargo clippy rc={rc}, build-finished={finished}, flea targets checked={checked}; see clippy-cargo.log")
@@ -323,14 +352,10 @@ def main():
     status = "FAIL" if denied or rose else "PASS"
     print(f"clippy: {status} denied={denied} rose={rose} fell={fell} findings={sum(counts.values())} "
           f"lints={len(counts)} cargo_rc={rc}")
-    # The GUI cannot spend the core crate's historical warning allowance.
-    try:
-        with open(os.path.join(outdir, "clippy-gui.log"), "w") as log:
-            strict = subprocess.call(
-                [cargo_bin, "clippy", "--locked", "-p", "flea-gui", "--all-targets", "--", "-D", "warnings"],
-                stdout=log, stderr=subprocess.STDOUT)
-    except OSError as e:
-        die(f"strict flea-gui clippy did not start: {e}")
+    # The GUI cannot spend the core crate's historical warning allowance; judged from the same workspace pass.
+    if gui_checked == 0 and not gui_findings:
+        die("cargo clippy checked no flea-gui targets; see clippy-cargo.log")
+    strict = 1 if gui_findings else 0
     print(f"clippy flea-gui: {'PASS' if strict == 0 else 'FAIL'} cargo_rc={strict}; see clippy-gui.log")
     sys.exit(1 if status == "FAIL" or strict else 0)
 

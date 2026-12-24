@@ -762,13 +762,14 @@ for text in ("first span-less warning", "second span-less warning"):
     lines.append({"reason": "compiler-message", "message": {"level": "warning",
       "code": {"code": "clippy::seed_spanless"}, "spans": [], "message": text}})
 lines.append({"reason": "compiler-artifact", "target": {"name": "flea"}})
+lines.append({"reason": "compiler-artifact", "package_id": "flea-gui 0.0.0", "target": {"name": "flea-gui"}})
 lines.append({"reason": "build-finished", "success": True})
 print("\n".join(json.dumps(l) for l in lines))
 PY
 stub_clippy "$root/stub-nospan.json" 0 "$root/out/s-nospan" > "$root/fix/s-nospan.out" 2>&1
 check "STUB clippy keeps distinct span-less warnings apart" 1 $?
 expect_grep "STUB clippy counts both findings" "$root/fix/s-nospan.out" "findings=2"
-printf '{"reason":"compiler-artifact","target":{"name":"flea"}}\n{"reason":"build-finished","success":true}\n' > "$root/stub-clean.json"
+printf '{"reason":"compiler-artifact","target":{"name":"flea"}}\n{"reason":"compiler-artifact","package_id":"flea-gui 0.0.0","target":{"name":"flea-gui"}}\n{"reason":"build-finished","success":true}\n' > "$root/stub-clean.json"
 stub_clippy "$root/stub-clean.json" 1 "$root/out/s-rc" > "$root/fix/s-rc.out" 2>&1
 check "STUB clippy refuses a nonzero cargo exit" 2 $?
 printf '{"reason":"compiler-artifact","target":{"name":"flea"}}\n' > "$root/stub-nofinish.json"
@@ -799,6 +800,7 @@ lines = []
 lines.append({"reason": "compiler-message", "message": {"level": "warning", "code": {"code": "clippy::seed_lint"},
   "spans": [{"is_primary": True, "file_name": "src/a.rs", "line_start": 3, "column_start": 4}], "message": "seed"}})
 lines.append({"reason": "compiler-artifact", "target": {"name": "flea"}})
+lines.append({"reason": "compiler-artifact", "package_id": "flea-gui 0.0.0", "target": {"name": "flea-gui"}})
 lines.append({"reason": "build-finished", "success": True})
 print("\n".join(json.dumps(l) for l in lines))
 PY
@@ -840,6 +842,7 @@ for i in range(1, 13):
       "code": {"code": "clippy::bool_assert_comparison"},
       "spans": [{"is_primary": True, "file_name": "src/b.rs", "line_start": i, "column_start": 1}], "message": "m"}})
 lines.append({"reason": "compiler-artifact", "target": {"name": "flea"}})
+lines.append({"reason": "compiler-artifact", "package_id": "flea-gui 0.0.0", "target": {"name": "flea-gui"}})
 lines.append({"reason": "build-finished", "success": True})
 print("\n".join(json.dumps(l) for l in lines))
 PY

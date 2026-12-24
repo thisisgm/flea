@@ -785,17 +785,17 @@ print(" clippy::style  clippy::seed_style")
         self.write("bin/cargo", '''#!/usr/bin/env python3
 import json, os, pathlib, sys
 args = sys.argv[1:]
-assert args[0] == "clippy" and "--locked" in args and "--all-targets" in args
+assert args[0] == "clippy" and "--locked" in args and "--all-targets" in args and "--workspace" in args
 with pathlib.Path(os.environ["CALLS"]).open("a") as log:
     log.write(json.dumps(args) + "\\n")
-if "--workspace" not in args:
-    assert args[args.index("-p") + 1] == "flea-gui" and args[-2:] == ["-D", "warnings"]
-    sys.exit(int(os.environ["STRICT_RC"]))
 span = [{"is_primary": True, "file_name": "src/lib.rs", "line_start": 1, "column_start": 1}]
-for name in ("flea", "flea-gui"):
-    package_id = "path+file:///fixture/" + name + "#0.4.0" if os.environ.get("SHORT_ID") else "path+file:///fixture#" + name + "@0.4.0"
-    print(json.dumps({"reason": "compiler-message", "package_id": package_id, "message": {"level": "warning", "code": {"code": "clippy::seed_style"}, "spans": span, "message": "seed"}}))
-print(json.dumps({"reason": "compiler-artifact", "target": {"name": "flea"}}))
+def pkg_id(name):
+    return "path+file:///fixture/" + name + "#0.4.0" if os.environ.get("SHORT_ID") else "path+file:///fixture#" + name + "@0.4.0"
+print(json.dumps({"reason": "compiler-message", "package_id": pkg_id("flea"), "message": {"level": "warning", "code": {"code": "clippy::seed_style"}, "spans": span, "message": "seed"}}))
+if os.environ.get("STRICT_RC", "0") != "0":
+    print(json.dumps({"reason": "compiler-message", "package_id": pkg_id("flea-gui"), "message": {"level": "warning", "code": {"code": "clippy::seed_style"}, "spans": span, "message": "seed", "rendered": "warning: seed\\n"}}))
+print(json.dumps({"reason": "compiler-artifact", "package_id": pkg_id("flea"), "target": {"name": "flea"}}))
+print(json.dumps({"reason": "compiler-artifact", "package_id": pkg_id("flea-gui"), "target": {"name": "flea-gui"}}))
 print(json.dumps({"reason": "build-finished", "success": True}))
 ''')
         for name in ("cargo", "clippy-driver"):
@@ -811,9 +811,10 @@ print(json.dumps({"reason": "build-finished", "success": True}))
         mutant = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(1, mutant.returncode, mutant.stdout)
         self.assertIn("flea-gui: FAIL cargo_rc=1", mutant.stdout)
+        self.assertIn("error: seed", (self.root / "clippy/clippy-gui.log").read_text())
         calls = [json.loads(line) for line in (self.root / "calls.jsonl").read_text().splitlines()]
-        self.assertEqual(4, len(calls))
-        self.assertTrue(all("--workspace" in args for args in calls[::2]))
+        self.assertEqual(2, len(calls))
+        self.assertTrue(all("--workspace" in args for args in calls))
         env.update(STRICT_RC="0", SHORT_ID="1")
         control = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(0, control.returncode, control.stdout)
