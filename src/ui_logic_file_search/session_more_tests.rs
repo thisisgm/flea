@@ -171,7 +171,7 @@ fn a_contents_query_asks_the_producer_and_never_the_names_walk() {
     assert!(wired.type_key(&p, Key::Contents).is_empty(), "no query yet, so nothing is asked");
     assert_eq!(sent(&wired.type_key(&p, Key::Text("F"))), ["contents 1:F/200 in /d"]);
     assert_eq!(sent(&wired.type_key(&p, Key::Text("l"))), ["contents 2:Fl/200 in /d"]);
-    assert_eq!(sent(&wired.type_key(&p, Key::Contents)), ["query 3:Fl/200"], "Ctrl+G back to names asks the names walk");
+    assert_eq!(sent(&wired.type_key(&p, Key::Contents)), ["open /d|/d", "query 3:Fl/200"], "Ctrl+G back to names reopens and asks the names walk");
     assert_eq!(sent(&wired.type_key(&p, Key::Contents)), ["contents 4:Fl/200 in /d"], "Ctrl+G again asks the producer");
     wired.scope = Scope::Everywhere;
     assert!(wired.type_key(&p, Key::Text("e")).is_empty(), "contents has no root under Everywhere, so nothing is asked");
@@ -198,6 +198,14 @@ fn erasing_a_contents_query_reopens_the_folder_and_stays_in_contents() {
         ["open /home/u|/home/u/Downloads", "query 4:/200"]
     );
     assert_eq!((wired.kind, wired.query.as_str()), (Kind::Contents, ""));
+    // Ctrl+G -> x -> Ctrl+G back to Names also reopens the folder session before querying, so Backspace answers too.
+    assert_eq!(sent(&wired.type_key(&landed, Key::Text("x"))), ["contents 5:x/200 in /home/u"]);
+    assert_eq!(
+        sent(&wired.type_key(&landed, Key::Contents)),
+        ["open /home/u|/home/u/Downloads", "query 6:x/200"]
+    );
+    assert_eq!((wired.kind, wired.query.as_str()), (Kind::Names, "x"));
+    assert_eq!(sent(&wired.type_key(&landed, Key::Backspace)), ["query 7:/200"]);
 }
 
 #[test]

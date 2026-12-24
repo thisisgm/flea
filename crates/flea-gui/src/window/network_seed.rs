@@ -10,22 +10,34 @@ pub(crate) struct Seed {
     pub(super) labels: HashMap<String, String>,
 }
 
+fn read_bookmarks(bookmarks: &Path) -> Option<String> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    if !std::fs::metadata(bookmarks).ok()?.is_file() {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flea::oflags::O_NONBLOCK)
+        .open(bookmarks)
+        .ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_BOOKMARKS_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_BOOKMARKS_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 <= MAX_BOOKMARKS_BYTES {
+        String::from_utf8(bytes).ok()
+    } else {
+        None
+    }
+}
+
 impl Seed {
     pub(super) fn read(sources: &Sources, bookmarks: &Path) -> Self {
-        let marks = flea::backend::regfile::open_if_regular(bookmarks, 0)
-            .ok()
-            .and_then(|file| {
-                let mut bytes = Vec::new();
-                file.take(MAX_BOOKMARKS_BYTES + 1)
-                    .read_to_end(&mut bytes)
-                    .ok()?;
-                if bytes.len() as u64 <= MAX_BOOKMARKS_BYTES {
-                    String::from_utf8(bytes).ok()
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_default();
+        let marks = read_bookmarks(bookmarks).unwrap_or_default();
         Self {
             rows: sources.load_rows("", &marks, &sources.read_mountinfo()),
             labels: crate::path::aliases::saved_labels(&marks),

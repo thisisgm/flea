@@ -91,12 +91,13 @@ impl Session {
 
     fn send_open(&self, pane: &Pane, out: &mut Vec<Effect>) {
         if let Some(scope) = self.root(pane.path, pane.home) {
-            out.push(Effect::Send(Request::Open {
-                scope,
-                folder: pane.path.to_owned(),
-                hidden: pane.hidden,
-            }));
+            out.push(Effect::Send(Request::Open { scope, folder: pane.path.to_owned(), hidden: pane.hidden }));
         }
+    }
+
+    fn reopen_folder(&self, pane: &Pane, out: &mut Vec<Effect>) {
+        let path = if self.from.is_empty() { pane.path } else { &self.from };
+        self.send_open(&Pane { path, ..*pane }, out);
     }
 
     // A contents strip asks the contents producer over the scope root; a names strip asks the names walk.
@@ -112,9 +113,7 @@ impl Session {
         let query = self.query.clone();
         if self.kind == Kind::Contents && query.is_empty() {
             // A finished contents walk closes the backend names session, so erasing reopens it to restore the folder's rows.
-            let from = self.from.clone();
-            let folder = Pane { path: if from.is_empty() { pane.path } else { &from }, ..*pane };
-            self.send_open(&folder, out);
+            self.reopen_folder(pane, out);
             out.push(Effect::Send(Request::Query { query, r#gen: self.r#gen, count: pane.count, sizes: pane.sizes }));
             return;
         }
@@ -201,6 +200,7 @@ impl Session {
         self.kind = if self.kind == Kind::Names { Kind::Contents } else { Kind::Names };
         let mut out = Vec::new();
         if !self.query.is_empty() {
+            if self.kind == Kind::Names { self.reopen_folder(pane, &mut out); }
             self.send_query(pane, &mut out);
         }
         out
