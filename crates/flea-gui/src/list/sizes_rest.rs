@@ -48,6 +48,13 @@ fn after(now: Instant, took: Duration) -> Instant {
 }
 
 impl Rests {
+    pub(super) fn clear(&mut self, landings: usize) {
+        *self = Self {
+            landings,
+            ..Default::default()
+        };
+    }
+
     pub(super) fn answered(&mut self, held: &Held, row: usize, took: Duration, now: Instant) {
         let Some(row) = held.row(row) else { return };
         self.names
@@ -175,6 +182,32 @@ pub(super) fn ready(
         })
     });
     ready
+}
+
+impl Shell {
+    /// A write on one pane can touch a tree shown in the other pane, so its folder sizes walk at once.
+    pub(crate) fn end_other_pane_rests(
+        &mut self,
+        side: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let other = 1 - side;
+        let Some(host) = self.panes.get_mut(other).and_then(Option::as_mut) else {
+            return;
+        };
+        let woke = host.sizes.rests.task.is_some();
+        host.pane.swap.own();
+        host.pane.swap.own_landings += 1;
+        let landings = host.pane.swap.own_landings;
+        host.sizes.rests.clear(landings);
+        let key = (woke && host.sizes.task.is_none())
+            .then(|| host.sizes.key.clone())
+            .flatten();
+        if let Some(key) = key {
+            self.ask_list_sizes(other, key, window, cx);
+        }
+    }
 }
 
 #[cfg(test)]

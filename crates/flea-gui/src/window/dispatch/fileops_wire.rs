@@ -44,6 +44,7 @@ impl Shell {
             "undone" | "redone" => {
                 if document.get("ok").and_then(Json::as_bool) == Some(true) {
                     let _ = self.step(side, Step::Refresh(None), window, cx);
+                    self.end_other_pane_rests(side, window, cx);
                     self.trash_journal_finished(window, cx);
                 }
                 false
@@ -74,6 +75,7 @@ impl Shell {
                     messages.say(&said, error, "", hint, now);
                 });
                 let _ = self.step(side, Step::Refresh(None), window, cx);
+                self.end_other_pane_rests(side, window, cx);
                 true
             }
             // PaneWire.qml onMade and onDuplicated: the line, then a re-read with the new item under the cursor.
@@ -101,6 +103,7 @@ impl Shell {
                 }
                 // Shell::step says its own refusal in the pane status, so its result is spent here.
                 self.fileops_created_target(side, kind, None, path, window, cx);
+                self.end_other_pane_rests(side, window, cx);
                 true
             }
             // PaneWire.qml onTrashed clears the marks unless the reply names no rows; the operations overlay says the line.
@@ -112,6 +115,9 @@ impl Shell {
                 let (ok, failed) = (count("ok"), count("failed"));
                 if ok + failed > 0. {
                     self.deletion_landed(side, anchor, ok > 0., window, cx);
+                    if ok > 0. {
+                        self.end_other_pane_rests(side, window, cx);
+                    }
                 }
                 false
             }
@@ -130,6 +136,7 @@ impl Shell {
                 }
                 let path = text("path").to_owned();
                 self.fileops_created_target(side, kind, Some(request), path, window, cx);
+                self.end_other_pane_rests(side, window, cx);
                 true
             }
             "menuaction" if text("op") == "delete" => {
@@ -142,6 +149,9 @@ impl Shell {
                     let anchor = slot.take().map(|(_, anchor)| anchor);
                     let landed = document.get("deleted").and_then(Json::as_f64).unwrap_or(0.) > 0.;
                     self.deletion_landed(side, anchor, landed, window, cx);
+                    if landed {
+                        self.end_other_pane_rests(side, window, cx);
+                    }
                 }
                 false
             }
@@ -163,6 +173,7 @@ impl Shell {
         let said = lines::made(&catalog, &preset, &path);
         self.fileops_say(side, &said, false, cx);
         self.fileops_created_target(side, "newFile", None, path, window, cx);
+        self.end_other_pane_rests(side, window, cx);
     }
 
     /// PaneWire.qml openRenameOnArrival: once the re-read lands, the new folder's own row takes the cursor and Rename runs on it.

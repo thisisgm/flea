@@ -196,3 +196,37 @@ fn two_landings_in_one_frame_walk_when_either_is_this_windows(cx: &mut TestAppCo
         rig.done();
     }
 }
+
+#[gpui::test]
+fn a_write_or_undo_in_one_dual_pane_ends_the_other_panes_rests(cx: &mut TestAppContext) {
+    let undo = r#"{"t":"undone","op":"move","ok":true}"#;
+    for (event, changed_first, label) in [
+        (BackendEvent::Operations(DONE.into()), false, "dual move"),
+        (
+            BackendEvent::Operations(DONE.into()),
+            true,
+            "dual move after watched landing",
+        ),
+        (
+            BackendEvent::Producer(undo.into()),
+            false,
+            "dual undo of a move",
+        ),
+    ] {
+        let mut rig = Rig::rested(cx, "dual", 0, 1);
+        if changed_first {
+            rig.change();
+            rig.land(1);
+            rig.rests(label);
+            receive(&rig.shell, rig.cx, 1, event);
+            rig.cx.run_until_parked();
+            assert_eq!(rig.asks(), 1, "{label}: wakes resting pane at once");
+        } else {
+            receive(&rig.shell, rig.cx, 1, event);
+            rig.change();
+            rig.land(1);
+            rig.walks(label);
+        }
+        rig.done();
+    }
+}
