@@ -382,3 +382,5 @@ mod navigation_tests;
 
 #[path = "network_seat_tests.rs"]
 mod seat_tests;
+#[path = "network_seed_tests.rs"]
+mod seed_tests;

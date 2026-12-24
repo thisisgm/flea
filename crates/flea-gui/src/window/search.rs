@@ -27,6 +27,9 @@ mod contents_tests;
 #[path = "enter_once_tests.rs"]
 mod enter_once_tests;
 #[cfg(test)]
+#[path = "search_exit_tests.rs"]
+mod exit_tests;
+#[cfg(test)]
 #[path = "search_grid_tests.rs"]
 mod grid_tests;
 #[cfg(test)]
@@ -146,6 +149,10 @@ impl Shell {
                     host.select = (!select.is_empty()).then_some(select);
                     if !relist {
                         host.nav.pending_select = host.select.clone();
+                        // A reveal lands on its own row, even in the folder the search left.
+                        if host.select.is_some() {
+                            host.search.origin_path = None;
+                        }
                     }
                     // A search's exit under Recent lists the history again, and a reveal leaves Recent for its folder.
                     if host.recent.on && relist {
@@ -188,8 +195,7 @@ impl Shell {
             }
         }
         if let Some(view) = host.search.origin.take_if(|_| !active) {
-            host.pane.scroll_y = host.search.scroll;
-            host.pane.scroll_by(0.);
+            host.return_search_scroll();
             if self.view == View::List || self.view == view {
                 next = Some(view);
             }
@@ -258,8 +264,8 @@ impl Shell {
             // Each fresh open starts here; Home and wider scopes belong to the current search.
             host.search.owner.session.scope = Scope::Folder;
             // Every view keeps itself: Columns per HIG cols4-hero-search, Grid's tiles per v0.3.12 GridArea.
-            host.search.origin = Some(self.view);
-            host.search.scroll = host.pane.scroll_y;
+            host.search
+                .left_from(self.view, &host.path, host.pane.scroll_y);
         }
         self.as_user_input(cx, |shell, cx| {
             let act = |search: &mut Search, host: &mut dyn Host| {

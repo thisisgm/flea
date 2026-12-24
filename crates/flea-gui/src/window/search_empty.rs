@@ -2,6 +2,7 @@
 use crate::{
     g2::status_feedback::caption::{tracking_for, Tracked},
     list::{Palette, Typeface},
+    pane::states::Kind,
     state::Shell,
 };
 use flea::i18n::I18n;
@@ -28,23 +29,26 @@ impl Shell {
     /// The query the headline names and the template around it, so a long query can elide alone.
     fn no_match_query(&self, side: usize) -> Option<(String, Headline)> {
         let host = self.panes[side].as_ref()?;
-        if host.pane.busy() {
+        let session = &host.search.owner.session;
+        // The exit's relist holds the search's empty listing, so its headline holds too until the folder's rows commit.
+        let leaving = host.pane.state.search && host.pane.swap.holding && session.leaving;
+        if host.pane.busy() && !leaving {
             return None;
         }
-        let session = &host.search.owner.session;
         if host.pane.state.search {
             return (session.live()
                 && !session.running
-                && !session.leaving
-                && host.pane.held.total == 0)
-                .then(|| {
-                    (
-                        host.pane.state.query.clone(),
-                        flea::ui_logic_file_search::nothing_matches as Headline,
-                    )
-                });
+                && session.leaving == leaving
+                && host.pane.held.total == 0
+                && matches!(host.pane.state.kind, Kind::Empty | Kind::Ready))
+            .then(|| {
+                (
+                    host.pane.state.query.clone(),
+                    flea::ui_logic_file_search::nothing_matches as Headline,
+                )
+            });
         }
-        if host.search.owner.active() || host.pane.state.kind != crate::pane::states::Kind::Ready {
+        if host.search.owner.active() || host.pane.state.kind != Kind::Ready {
             return None;
         }
         crate::g2::listing_filter::present::no_match_query(

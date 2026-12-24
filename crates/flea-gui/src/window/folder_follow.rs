@@ -56,7 +56,7 @@ impl Shell {
             }
             if host
                 .nav
-                .restore_order(&mut host.pane, order, &mut host.selected)
+                .restore_order(&mut host.pane, order)
                 .unwrap_or(false)
             {
                 self.run_navigation(side, window, cx);

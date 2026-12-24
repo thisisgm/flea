@@ -304,6 +304,13 @@ impl Devices {
         out
     }
 
+    /// The launch's listing, taken while this source's own first one still runs: its slot and deadline stay its own.
+    pub(super) fn answer_early(&mut self, listing: String) -> Vec<Effect> {
+        self.listing = listing;
+        self.first_answered = true;
+        self.rebuild()
+    }
+
     pub fn rebuild(&mut self) -> Vec<Effect> {
         let rows: Vec<RailEntry> = parse_devices(&self.listing, self.show_unmounted)
             .into_iter()

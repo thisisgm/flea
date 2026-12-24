@@ -171,6 +171,7 @@ impl Source {
                 };
                 self.apply(effects, cx);
                 if proc == Proc::List {
+                    self.late = None;
                     self.hidden_listed(cx);
                     let failed = self.devices.list_timed_out || failure.is_some();
                     let follow_up = self.devices.poll_after_exit(now, failed);
@@ -233,6 +234,7 @@ impl Source {
     pub(crate) fn stop(&mut self) {
         self.slots.iter_mut().for_each(Slot::kill);
         self.timer = None;
+        self.late = None;
     }
 }
 

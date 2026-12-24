@@ -144,7 +144,7 @@ impl QuickLook {
         };
         doc.settle(cx);
         subject.shape = doc.shape(subject.state, cx);
-        if doc.ready(cx) {
+        if doc.ready(cx) && !self.holds_waiting(cx) {
             self.end_waiting();
             self.observe_reveal(false, cx);
             self.mark_revealed(cx);

@@ -309,6 +309,8 @@ fn sort0400_external_settings_relists_without_replacing_explicit_sort(cx: &mut T
 
 #[path = "explicit_sort_tests.rs"]
 mod explicit;
+#[path = "sort_selection_tests.rs"]
+mod selection;
 
 #[gpui::test]
 fn sort0400_failed_folder_save_keeps_retry_and_other_window_choices(cx: &mut TestAppContext) {

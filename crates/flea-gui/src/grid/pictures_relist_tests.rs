@@ -81,3 +81,56 @@ fn thumbnails_off_ask_nothing_and_images_ask_pictures_only(cx: &mut TestAppConte
         "{asked:?}"
     );
 }
+
+fn visit(cx: &mut TestAppContext, handle: WindowHandle<Shell>, path: &str, rows: Vec<RowFacts>) {
+    handle
+        .update(cx, |shell, _, _| {
+            let host = shell.panes[0].as_mut().unwrap();
+            host.path = path.into();
+            host.pane.held = Rc::new(Held {
+                rows,
+                listing: host.pane.held.listing + 1,
+                ..*host.pane.held
+            });
+        })
+        .unwrap();
+}
+
+#[gpui::test]
+fn back_draws_the_left_folders_pictures_in_its_first_frame(cx: &mut TestAppContext) {
+    let (handle, mut lines) = open(cx, "{}");
+    first_settle(cx, handle, &mut lines);
+    deliver(cx, handle, &thumbed(1, PICTURE));
+    deliver(cx, handle, &thumbed(5, PICTURE));
+    cx.run_until_parked();
+    step(cx, handle);
+    let home = read(cx, handle, |shell| {
+        shell.panes[0].as_ref().unwrap().pane.held.rows.clone()
+    });
+    let mut other = home.clone();
+    for row in &mut other {
+        row.name = format!("other-{}", row.name);
+    }
+    visit(cx, handle, "/files/other", other.clone());
+    step(cx, handle);
+    assert_eq!(read(cx, handle, |shell| drawn(shell, 1).1), None);
+
+    let mut changed = home.clone();
+    changed[5].mtime += 1;
+    visit(cx, handle, "/files", changed);
+    // One frame, with no settle, backend answer or decode after it.
+    handle
+        .update(cx, |shell, window, cx| shell.sync_grid_pictures(window, cx))
+        .unwrap();
+    frame(cx, handle);
+    assert_eq!(
+        read(cx, handle, |shell| drawn(shell, 1).1),
+        Some((128, 6)),
+        "photo.png is back with its picture in frame one"
+    );
+    assert_eq!(
+        read(cx, handle, |shell| drawn(shell, 5).1),
+        None,
+        "clip.mp4 changed while it was away"
+    );
+}

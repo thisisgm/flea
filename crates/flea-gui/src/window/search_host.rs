@@ -2,6 +2,7 @@
 use crate::{
     g2::file_search::{self, Host, HostPane, Search},
     pane::swap::{Generation, Session as PaneSession},
+    window::pane::PaneHost,
 };
 use flea::ui_logic_file_search::Wire;
 use std::{cell::RefCell, rc::Rc};
@@ -15,6 +16,8 @@ pub(crate) struct Runtime {
     pub strip: Rc<RefCell<file_search::strip::StripState>>,
     pub(super) origin: Option<crate::window::startup::View>,
     pub(super) scroll: f32,
+    /// The folder `scroll` belongs to; None once a reveal took over where the exit lands.
+    pub(super) origin_path: Option<String>,
     /// The contents blocks' shaped state, made again when the list's words or face change.
     pub(super) contents: Option<(
         Rc<crate::row::format::Words>,
@@ -22,7 +25,36 @@ pub(crate) struct Runtime {
     )>,
 }
 
+impl PaneHost {
+    /// Only the folder the search left takes its scroll back, with its own rows; an opened folder or a reveal keeps its own.
+    pub(super) fn return_search_scroll(&mut self) {
+        if self.search.owner.active() || self.pane.busy() || self.pane.state.search {
+            return;
+        }
+        let from = self.search.origin_path.take();
+        if from.as_ref() == Some(&self.path)
+            && self.select.is_none()
+            && self.nav.pending_select.is_none()
+        {
+            self.pane.scroll_y = self.search.scroll;
+            self.pane.scroll_by(0.);
+        }
+    }
+}
+
 impl Runtime {
+    /// Remembers the view, folder and scroll the exit returns to.
+    pub(super) fn left_from(
+        &mut self,
+        view: crate::window::startup::View,
+        path: &str,
+        scroll: f32,
+    ) {
+        self.origin = Some(view);
+        self.origin_path = Some(path.to_owned());
+        self.scroll = scroll;
+    }
+
     pub(crate) fn set_typeface(&mut self, face: crate::list::Typeface) {
         let mut strip = self.strip.borrow_mut();
         if strip.typeface != face {
@@ -45,6 +77,7 @@ impl Runtime {
             strip: Rc::new(RefCell::new(file_search::strip::StripState::new(face))),
             origin: None,
             scroll: 0.,
+            origin_path: None,
             contents: None,
         }
     }

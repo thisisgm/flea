@@ -2,6 +2,7 @@
 use super::tests::{node, plugin, HEAD, LIMIT};
 use super::*;
 use crate::backend::testdir::TestDir;
+use std::os::fd::AsRawFd;
 
 #[test]
 fn opening_a_machine_finds_out_whether_it_shares_over_smb_alone() {
@@ -78,6 +79,12 @@ fn a_knock_tells_a_listening_port_from_a_closed_one() {
     assert!(knock("127.0.0.1", port, KNOCK));
     // Checked while the port is still listening so a zero timeout or non-IP host cannot pass by accident.
     assert!(!knock("127.0.0.1", port, Duration::ZERO) && !knock("localhost", port, KNOCK));
+    // Shutdown stops listening through every descriptor, including one a concurrent fork inherited.
+    // SAFETY: `listener` owns a live bound socket descriptor for the duration of this call.
+    assert_eq!(
+        unsafe { libc::shutdown(listener.as_raw_fd(), libc::SHUT_RDWR) },
+        0
+    );
     drop(listener);
     assert!(!knock("127.0.0.1", port, KNOCK));
 }

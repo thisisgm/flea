@@ -117,6 +117,8 @@ fn update_workdir_handoff_holds_its_lock_until_the_terminal_is_ready() {
         result.recv().unwrap().unwrap();
         drop(WorkDir::download(&cache).unwrap());
         assert_eq!(fs::read(&package).unwrap(), b"download");
+        // Unlock explicitly so a concurrent sibling test's fork() cannot hold the BSD flock past drop().
+        terminal.unlock().unwrap();
         drop(terminal);
         drop(WorkDir::download(&cache).unwrap());
         assert!(!path.exists());

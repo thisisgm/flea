@@ -1,4 +1,5 @@
 //! The rail's local source paths, read together on its existing mount poll.
+use flea::ui_logic_device_rail::RailEntry;
 use std::io::Read as _;
 use std::path::PathBuf;
 
@@ -7,6 +8,8 @@ pub(crate) struct Sources {
     pub home: PathBuf,
     pub mountinfo: PathBuf,
     pub dropbox: PathBuf,
+    /// The rows the launch drew, by rail_key; a rebuild refines them where they stand and adds its own after them.
+    drawn: Vec<String>,
 }
 
 impl Default for Sources {
@@ -24,26 +27,37 @@ impl Default for Sources {
             },
             dropbox: home.join(".dropbox/info.json"),
             home,
+            drawn: Vec::new(),
         }
     }
 }
 
+// A kernel or cloud mount is its folder; a gio mount and a saved place are their share's address.
+fn rail_key(row: &RailEntry) -> String {
+    if row.path.is_empty() {
+        flea::ui_logic_device_rail::mounts::normalize(&row.uri)
+    } else {
+        row.path.clone()
+    }
+}
+
 impl Sources {
+    pub fn keep_order(&mut self, rows: &[RailEntry]) {
+        self.drawn = rows.iter().map(rail_key).collect();
+    }
+
     pub fn read_mountinfo(&self) -> String {
         #[cfg(test)]
         if self.mountinfo.as_os_str().is_empty() {
             // Keep readiness real while unit fixtures supply their own network mounts.
             return "1 0 8:1 / / rw - ext4 /dev/root rw\n".into();
         }
-        std::fs::read_to_string(&self.mountinfo).unwrap_or_default()
+        std::fs::read(&self.mountinfo)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .unwrap_or_default()
     }
 
-    pub fn load_rows(
-        &self,
-        gio: &str,
-        marks: &str,
-        info: &str,
-    ) -> Vec<flea::ui_logic_device_rail::RailEntry> {
+    pub fn load_rows(&self, gio: &str, marks: &str, info: &str) -> Vec<RailEntry> {
         let mut rows = flea::ui_logic_network_shares::rail::rebuild(
             gio,
             &flea::ui_logic_device_rail::mounts::non_file_bookmarks(marks),
@@ -72,6 +86,13 @@ impl Sources {
             .position(|row| !row.path.is_empty())
             .unwrap_or(rows.len());
         rows.splice(at..at, local);
+        if !self.drawn.is_empty() {
+            rows.sort_by_cached_key(|row| {
+                let key = rail_key(row);
+                let at = self.drawn.iter().position(|drawn| *drawn == key);
+                at.unwrap_or(self.drawn.len())
+            });
+        }
         rows
     }
 }

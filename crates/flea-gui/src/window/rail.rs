@@ -48,6 +48,8 @@ pub struct Join {
     _trash: Subscription,
     /// The NETWORK service, card and rows, built on the first frame that can carry them.
     pub(crate) network: Option<crate::window::network::Network>,
+    /// The launch's own read of NETWORK, held until that service exists to take it.
+    pub(crate) network_seed: Option<crate::window::network::seed::Probe>,
     pub(crate) network_runner: std::rc::Rc<dyn crate::g2::device_rail::process::Runner>,
     /// The unlock card over a locked row, built on its first open; its children run on the device runner.
     pub(crate) unlock: Option<crate::window::unlock::Unlock>,
