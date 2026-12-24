@@ -115,7 +115,7 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
         "columns" => return Edit::Open("columns"),
         "openLanguage" => return Edit::Open("language"),
         "startFolder" | "keyboardSheet" | "updateFlea" | "makeDefault" | "language"
-        | "openIconsFolder" => return Edit::Host(row.id.clone()),
+        | "openIconsFolder" | "unlockEncryptedDrives" => return Edit::Host(row.id.clone()),
         _ => {}
     }
     if !row.url.is_empty() {

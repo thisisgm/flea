@@ -114,7 +114,12 @@ sandbox_remove "$D"
 out=$($BIN --default bogus 2>&1 >/dev/null </dev/null)
 rc=$?
 check "--default bogus is a usage error" "2" "$rc"
-check "and names the accepted shape" "1" "$(echo "$out" | grep -c -- '--default takes nothing, or off')"
+check "and names the accepted shape" "1" "$(echo "$out" | grep -c -- '--default takes nothing, off, or --no-udiskie')"
+
+out=$($BIN --udiskie bogus 2>&1 >/dev/null </dev/null)
+rc=$?
+check "--udiskie bogus is a usage error" "2" "$rc"
+check "and names the accepted shape" "1" "$(echo "$out" | grep -c -- '--udiskie takes nothing, or off')"
 
 out=$($BIN --icons bogus 2>&1 >/dev/null </dev/null)
 rc=$?

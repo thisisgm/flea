@@ -9,6 +9,9 @@ pub(crate) const FOCUSED_FRAME_CONTRAST: f64 = 3.8;
 /// Contrast floor for muted text on a keyboard-focused settings row.
 pub(crate) const FOCUSED_TEXT_CONTRAST: f64 = 4.6;
 
+/// Contrast floor for the icon of an unavailable settings row.
+const GREYED_FRAME_CONTRAST: f64 = 3.;
+
 /// The ink roles Settings draws with. Seam for G1's theme service: filled from the inherited text style until it lands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ink {
@@ -78,6 +81,20 @@ impl Ink {
             // Small outlined glyphs lose coverage when rasterized between pixels.
             muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
             muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
+            ..self
+        }
+    }
+
+    /// An unavailable row's inks: icons rest below labels, so a greyed icon dims from its own ink.
+    pub(super) fn greyed(self) -> Self {
+        use crate::palette::{color, on_ground, role};
+        let surface = color(self.surface);
+        let dimmed = surface.mix(color(self.muted_frame), 0.7).quantized();
+        let label = self.controls.disabled_ink;
+        Self {
+            foreground: label,
+            muted: label,
+            muted_frame: on_ground(role(dimmed), surface, GREYED_FRAME_CONTRAST),
             ..self
         }
     }
