@@ -1,86 +1,94 @@
 """Rust tokens with source positions; comments and literals are opaque."""
-from dataclasses import dataclass
 import re
+from typing import NamedTuple
 
 
-@dataclass(frozen=True)
-class Token:
+class Token(NamedTuple):
     value: str
     kind: str
     line: int
 
 
+MASTER_RE = re.compile(
+    r"(?P<ws>\s+)"
+    r"|(?P<lcomm>//[^\n]*)"
+    r"|(?P<bcomm>/\*)"
+    r'|(?P<raw>(?:br|cr|r)(?P<hashes>#*)")'
+    r'|(?P<str>(?:b|c)?"(?:\\.|[^"\\])*")'
+    r"|(?P<unterm_str>(?:b|c)?\")"
+    r"|(?P<char>(?:b)?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[^\n])|[^'\\\n])')"
+    r"|(?P<ident>(?:r#)?[^\W\d]\w*|_\w*)"
+    r"|(?P<num>0[xob][0-9a-fA-F_]+|\d[\w]*(?:\.\d[\w]*)?(?:[eE][+-]?\d+)?)"
+    r"|(?P<punct>::|->|=>|\.\.=|\.\.|.)",
+    re.UNICODE | re.DOTALL,
+)
+
+
 # Sample input: Rust source "let c = 0x1e_29_3b; // note", lexed into tokens with line numbers.
 def tokens(source):
     result = []
-    i, line = 0, 1
-    while i < len(source):
-        start, at = i, line
-        ch = source[i]
-        if ch.isspace():
-            i += 1
-            line += ch == "\n"
-            continue
-        if source.startswith("//", i):
-            end = source.find("\n", i)
-            i = len(source) if end < 0 else end
-            continue
-        if source.startswith("/*", i):
+    append = result.append
+    i, line, n = 0, 1, len(source)
+    match = MASTER_RE.match
+    while i < n:
+        m = match(source, i)
+        kind = m.lastgroup
+        end = m.end()
+        if kind == "ws":
+            line += source.count("\n", i, end)
+            i = end
+        elif kind == "ident":
+            val = m.group()
+            if val.startswith("r#"):
+                val = val[2:]
+            append(Token(val, "ident", line))
+            i = end
+        elif kind == "punct":
+            append(Token(m.group(), "punct", line))
+            i = end
+        elif kind == "num":
+            append(Token(m.group(), "number", line))
+            i = end
+        elif kind == "lcomm":
+            i = end
+        elif kind == "str":
+            val = m.group()
+            if val[0] != '"':
+                val = val[1:]
+            append(Token(val, "string", line))
+            line += source.count("\n", i, end)
+            i = end
+        elif kind == "char":
+            append(Token(m.group(), "char", line))
+            i = end
+        elif kind == "raw":
+            close = '"' + m.group("hashes")
+            stop = source.find(close, end)
+            if stop < 0:
+                raise ValueError(f"line {line}: unterminated raw string")
+            append(Token('"' + source[end:stop] + '"', "string", line))
+            nxt = stop + len(close)
+            line += source.count("\n", i, nxt)
+            i = nxt
+        elif kind == "bcomm":
+            at = line
             depth = 1
-            i += 2
-            while depth and i < len(source):
-                if source.startswith("/*", i):
+            j = end
+            while depth:
+                o = source.find("/*", j)
+                c = source.find("*/", j)
+                if c < 0:
+                    raise ValueError(f"line {at}: unterminated block comment")
+                if 0 <= o < c:
                     depth += 1
-                    i += 2
-                elif source.startswith("*/", i):
-                    depth -= 1
-                    i += 2
+                    j = o + 2
                 else:
-                    i += 1
-            if depth:
-                raise ValueError(f"line {at}: unterminated block comment")
-            line += source[start:i].count("\n")
-            continue
-        raw = re.match(r'(?:br|cr|r)(#*)"', source[i:])
-        if raw:
-            close = '"' + raw[1]
-            end = source.find(close, i + raw.end())
-            if end < 0:
-                raise ValueError(f"line {at}: unterminated raw string")
-            i += raw.end()
-            value = source[i:end]
-            i = end + len(close)
-            result.append(Token('"' + value + '"', "string", at))
-        elif ch == '"' or source.startswith(('b"', 'c"'), i):
-            if ch != '"':
-                i += 1
-            i += 1
-            begin = i
-            while i < len(source) and source[i] != '"':
-                i += 2 if source[i] == "\\" else 1
-            if i >= len(source):
-                raise ValueError(f"line {at}: unterminated string")
-            result.append(Token('"' + source[begin:i] + '"', "string", at))
-            i += 1
+                    depth -= 1
+                    j = c + 2
+            line += source.count("\n", i, j)
+            i = j
         else:
-            # A lifetime has no closing quote; escaped and Unicode chars are single opaque tokens.
-            char = re.match(r"(?:b)?'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[^\n])|[^'\\\n])'", source[i:])
-            ident = re.match(r"(?:r#)?[^\W\d]\w*|_\w*", source[i:], re.UNICODE)
-            number = re.match(r"(?:0[xob][0-9a-fA-F_]+|\d[\w]*(?:\.\d[\w]*)?(?:[eE][+-]?\d+)?)", source[i:])
-            if char:
-                result.append(Token(char[0], "char", at))
-                i += char.end()
-            elif ident:
-                result.append(Token(ident[0].removeprefix("r#"), "ident", at))
-                i += ident.end()
-            elif number:
-                result.append(Token(number[0], "number", at))
-                i += number.end()
-            else:
-                value = next((p for p in ("::", "->", "=>", "..=", "..") if source.startswith(p, i)), ch)
-                result.append(Token(value, "punct", at))
-                i += len(value)
-        line += source[start:i].count("\n")
+            raise ValueError(f"line {line}: unterminated string")
     return result
 
 
@@ -103,9 +111,11 @@ def pairs(ts):
 
 
 # Sample input: tokens of "use std::{fs::{self, File as F}, io::*};", which aliases F to std::fs::File.
-def use_aliases(ts, parent=None):
+def use_aliases(ts, parent=None, start=0, end=None, matched=None):
     """Expand Rust use trees, including renames, nested groups and self imports."""
     aliases = {}
+    if end is None:
+        end = len(ts)
 
     def tree(part, prefix=()):
         values = [t.value for t in part]
@@ -150,17 +160,18 @@ def use_aliases(ts, parent=None):
             return
         aliases[name] = path
 
-    matched = pairs(ts)
-    i = 0
-    while i < len(ts):
+    if matched is None:
+        matched = pairs(ts)
+    i = start
+    while i < end:
         token = ts[i]
         if token.kind == "ident" and token.value == "use":
-            end = next((j for j in range(i + 1, len(ts)) if ts[j].value == ";"), len(ts))
-            tree(ts[i + 1:end])
-            i = end
-        if token.value == "extern" and i + 5 < len(ts) and ts[i + 1].value == "crate" and ts[i + 3].value == "as":
+            stop = next((j for j in range(i + 1, end) if ts[j].value == ";"), end)
+            tree(ts[i + 1:stop])
+            i = stop
+        if token.value == "extern" and i + 5 < end and ts[i + 1].value == "crate" and ts[i + 3].value == "as":
             aliases[ts[i + 4].value] = (ts[i + 2].value,)
-        if i < len(ts) and ts[i].value in ("{", "(", "["):
+        if i < end and ts[i].value in ("{", "(", "["):
             i = matched[i]
         i += 1
     return aliases
@@ -202,9 +213,12 @@ def path_at(ts, i, aliases):
     return tuple(head) + tuple(values[1:]), end
 
 
-def scope_aliases(ts, parent, module=False):
+def scope_aliases(ts, parent, module=False, start=0, end=None, matched=None):
+    found = use_aliases(ts, parent, start, end, matched)
+    if not found and not module:
+        return parent
     aliases = {} if module else dict(parent)
-    for name, path in use_aliases(ts, parent).items():
+    for name, path in found.items():
         if path[:1] == ("super",) and len(path) > 1:
             aliases[name] = parent.get(path[1], path[:2]) + path[2:]
         else:

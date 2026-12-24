@@ -231,7 +231,7 @@ def native_sources(root, paths, metadata):
         for target in package["targets"]:
             path = str(Path(target["src_path"]).relative_to(origin))
             target_roots.add((path, target["kind"] in (["test"], ["bench"])))
-    from .lex import tokens, use_aliases
+    from .lex import pairs, tokens, use_aliases
     from .rust import functions
     for path in paths:
         for base, name in roots:
@@ -245,9 +245,11 @@ def native_sources(root, paths, metadata):
                 parts.pop()
             module = "::".join([name] + parts)
             ts = tokens((root / path).read_text())
-            found, elements, file_mods = functions(ts, module, str(path))
-            units.append({"path": str(path), "module": module, "tokens": ts, "functions": found,
-                          "elements": elements, "aliases": use_aliases(ts), "file_mods": file_mods})
+            matched = pairs(ts)
+            found, elements, file_mods = functions(ts, module, str(path), matched=matched)
+            units.append({"path": str(path), "module": module, "tokens": ts, "pairs": matched,
+                          "functions": found, "elements": elements,
+                          "aliases": use_aliases(ts, matched=matched), "file_mods": file_mods})
     # Only files reached exclusively through test declarations are excluded; a product alias keeps shared code visible.
     by_path = {unit["path"]: unit for unit in units}
     edges = {}

@@ -18,8 +18,9 @@ class Function:
     test: bool = False
 
 
-def functions(ts, module, path, owns_directory=False):
-    matched = pairs(ts)
+def functions(ts, module, path, owns_directory=False, matched=None):
+    if matched is None:
+        matched = pairs(ts)
     found, elements, file_mods = [], set(), []
     source = Path(path)
     directory = source.parent if owns_directory or source.name == "mod.rs" else source.with_suffix("")
@@ -60,7 +61,7 @@ def functions(ts, module, path, owns_directory=False):
 
     def walk(start, end, scope, inherited=None, child_module=False, test=False, folder=directory, inline=False):
         test = test or inner_test(start, end)
-        aliases = scope_aliases(ts[start:end], inherited or {}, child_module)
+        aliases = scope_aliases(ts, inherited or {}, child_module, start, end, matched)
         i = start
         # Sample: `#[cfg(test)]` and `#[path = "other/bridge.rs"]` lexed as `#`, `[`, ..., `]` before an item.
         # A #[cfg(test)] item never compiles into the product, so it is no UI path; #[path] names its file.
@@ -212,13 +213,15 @@ def bound_image_reader(expression, path, end, local_types):
     return None
 
 
-def calls(function, known=None, fields=None, methods=(), *, background_calls=None):
+def calls(function, known=None, fields=None, methods=(), *, background_calls=None,
+          known_suffixes=None, method_suffixes=None):
     """Return foreground calls and optionally collect calls behind proven thread boundaries."""
     ts = function.body
     matched = pairs(ts)
     result = []
     skipped = set()
     statement = 0
+    has_let = False
     aliases = dict(function.aliases)
     process_variables, image_readers = set(), {}
 
@@ -227,7 +230,7 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
             return True
         if not known:
             return False
-        target = known.get(resolve("::".join(path), function, known))
+        target = known.get(resolve("::".join(path), function, known, known_suffixes))
         if target is None:
             return False
         signature = target.signature
@@ -247,12 +250,15 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
                 process_variables.add(signature[j - 1].value)
             elif image_reader_type(kind):
                 image_readers[signature[j - 1].value] = kind
-    scopes = environments(ts, aliases, local_types=image_readers, infer_type=bound_image_reader)
+    scopes = environments(ts, aliases, local_types=image_readers, infer_type=bound_image_reader, matched=matched)
     for i, token in enumerate(ts):
         if i in skipped and background_calls is None:
             continue
         if token.kind == "punct" and token.value == ";":
             statement = i + 1
+            has_let = False
+        elif token.kind == "ident" and token.value == "let":
+            has_let = True
         if token.value != "<" and (token.kind != "ident" or (i and ts[i - 1].value == "::")):
             continue
         aliases = scopes[i].aliases
@@ -260,21 +266,22 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
         if not path:
             continue
         # A local function alias remains the same call, even without use syntax.
-        before_values = [t.value for t in ts[statement:i]]
         variable = None
-        if "let" in before_values:
-            offset = len(before_values) - before_values[::-1].index("let")
-            binding = before_values[offset:]
-            if binding[:1] == ["mut"]:
-                binding = binding[1:]
-            if len(binding) >= 2 and binding[1] in ("=", ":") and binding[-1] == "=":
-                variable = binding[0]
+        if has_let:
+            before_values = [t.value for t in ts[statement:i]]
+            if "let" in before_values:
+                offset = len(before_values) - before_values[::-1].index("let")
+                binding = before_values[offset:]
+                if binding[:1] == ["mut"]:
+                    binding = binding[1:]
+                if len(binding) >= 2 and binding[1] in ("=", ":") and binding[-1] == "=":
+                    variable = binding[0]
         end = generic_end(ts, end)
         if end >= len(ts) or ts[end].value != "(":
             continue
         close = matched[end]
         method = i > 0 and ts[i - 1].value == "."
-        if returns_command(path) and variable:
+        if variable and returns_command(path):
             process_variables.add(variable)
         if method and path[-1] == "spawn":
             process_builder = any(returns_command(path_at(ts, k, aliases)[0])
@@ -306,7 +313,7 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
         awaited = close + 2 < len(ts) and ts[close + 1].value == "." and ts[close + 2].value == "await"
         # A method on a field chain names its declared type when that type declares it; an alias, a wrapper or an `impl super::T` keeps the name as written.
         kind = receiver_type(ts, i, function, fields) if method and fields else None
-        if kind and resolve(f"{kind}::{path[-1]}", function, methods) in methods:
+        if kind and resolve(f"{kind}::{path[-1]}", function, methods, method_suffixes) in methods:
             path = (kind, path[-1])
         # Async channel receives are not blocking mpsc receives; std::fs calls remain forbidden.
         destination = background_calls if i in skipped else result
@@ -314,7 +321,19 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
     return result
 
 
-def resolve(symbol, function, known):
+def suffix_index(known):
+    """Map every `::`-delimited suffix in known to its unique symbol, or None when ambiguous."""
+    index = {}
+    for symbol in known:
+        pos = symbol.find("::")
+        while pos >= 0:
+            suffix = symbol[pos + 2:]
+            index[suffix] = None if suffix in index else symbol
+            pos = symbol.find("::", pos + 2)
+    return index
+
+
+def resolve(symbol, function, known, suffixes=None):
     parts = symbol.split("::")
     if parts[0] == "crate":
         parts[0] = function.module.split("::")[0]
@@ -330,5 +349,8 @@ def resolve(symbol, function, known):
     for prefix in (function.symbol.rsplit("::", 1)[0], function.module):
         if prefix + "::" + name in known:
             return prefix + "::" + name
+    if suffixes is not None:
+        hit = suffixes.get(name)
+        return hit if hit is not None else name
     matches = [s for s in known if s.endswith("::" + name)]
     return matches[0] if len(matches) == 1 else name

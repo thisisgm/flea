@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 import unittest
 
 from gpui_lint_tests import LintTests, LIST, REPO
@@ -189,6 +190,14 @@ class ReviewTests(unittest.TestCase):
                 result = probe(case, "theme.background;", "", "")
                 print(f"REVIEW color_module_controls/{name}: exit={result.returncode} expected=0", flush=True)
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_unclosed_comment_at_end_of_file(self):
+        sys.path.insert(0, str(REPO / "tools"))
+        from gpui_lint.lex import tokens
+        for source in ("fn a() {} /*", "/* /* */", "/*"):
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "unterminated block comment"):
+                tokens(source)
+        self.assertEqual(["x"], [token.value for token in tokens("/* /* */ */ x")])
 
     def test_qualified_blocking(self):
         self.check_cases("qualified_blocking")

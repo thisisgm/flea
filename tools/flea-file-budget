@@ -285,68 +285,88 @@ if (( ${#review_test_dirs[@]} )); then
   wait "$!" || status=1
 fi
 
-# A file listed twice hands the ceiling lookup two numbers and breaks its comparison.
-duplicated=$(printf '%s\n' "$known_over_cap" | awk '{ print $1 }' | sort | uniq -d)
-if [ -n "$duplicated" ]; then
-  echo "DUPLICATE ceiling: $duplicated"
-  status=1
-fi
+export KNOWN_OVER_CAP="$known_over_cap"
+export SOFT_RUST="$soft_rust" HARD_RUST="$hard_rust"
+export SOFT_QML="$soft_qml"   HARD_QML="$hard_qml"
+export SOFT_JS="$soft_js"     HARD_JS="$hard_js"
 
-budget_for() {
-  case "$1" in
-    *.rs)  echo "$soft_rust $hard_rust" ;;
-    *.qml) echo "$soft_qml $hard_qml" ;;
-    *.js|*.mjs)  echo "$soft_js $hard_js" ;;
-    *)     echo "" ;;
-  esac
-}
+if ! python3 -B -c '
+import os, sys
 
-while IFS= read -r -d '' file; do
-  # Pinned vendor bundles are excluded as generated output; the generated Keymap.js keeps its recorded ceiling.
-  case "$file" in
-    ui/vendor/*) continue ;;
-  esac
-  budgets=$(budget_for "$file")
-  [ -z "$budgets" ] && continue
-  soft=${budgets% *}
-  hard=${budgets#* }
-  if [ ! -r "$file" ]; then
-    echo "UNREADABLE $file: cannot read it, so it has no line count"
-    status=1
-    continue
-  fi
-  lines=$(wc -l < "$file")
-  recorded=""
-  if [[ "$file" = crates/* ]] || [ "$lines" -gt "$hard" ]; then
-    # Sample input: known_over_cap lines such as "ui/Preview.qml 724": a path and its exact ceiling.
-    recorded=$(printf '%s\n' "$known_over_cap" | awk -v f="$file" '$1 == f { print $2; exit }')
-  fi
-  # Existing native soft overruns ratchet at their measured record too.
-  if [[ "$file" = crates/* && -n "$recorded" && "$lines" -gt "$recorded" ]]; then
-    echo "GREW      $file: $lines lines, recorded $recorded, cap $hard"
-    status=1
-  elif [ "$lines" -gt "$hard" ]; then
-    if [ -n "$recorded" ]; then
-      if [ "$lines" -gt "$recorded" ]; then
-        echo "GREW      $file: $lines lines, recorded $recorded, cap $hard"
-        status=1
-      else
-        echo "known     $file: $lines lines, recorded $recorded, cap $hard"
-      fi
-      continue
-    fi
-    echo "OVER CAP  $file: $lines lines, cap $hard"
-    status=1
-  elif [ "$lines" -gt "$soft" ]; then
-    echo "over soft $file: $lines lines, budget $soft, split it"
-  fi
-done < <(
+soft_rust, hard_rust = int(os.environ["SOFT_RUST"]), int(os.environ["HARD_RUST"])
+soft_qml, hard_qml = int(os.environ["SOFT_QML"]), int(os.environ["HARD_QML"])
+soft_js, hard_js = int(os.environ["SOFT_JS"]), int(os.environ["HARD_JS"])
+
+status = 0
+ceilings = {}
+dups = set()
+for line in os.environ["KNOWN_OVER_CAP"].splitlines():
+    parts = line.split()
+    if not parts:
+        continue
+    path = parts[0]
+    if path in ceilings:
+        dups.add(path)
+    else:
+        ceilings[path] = int(parts[1]) if len(parts) > 1 else None
+
+if dups:
+    print("DUPLICATE ceiling: " + "\n".join(sorted(dups)))
+    status = 1
+
+raw = sys.stdin.buffer.read()
+for entry in raw.split(b"\0"):
+    if not entry:
+        continue
+    path = os.fsdecode(entry)
+    if path.startswith("ui/vendor/"):
+        continue
+    if path.endswith(".rs"):
+        soft, hard = soft_rust, hard_rust
+    elif path.endswith(".qml"):
+        soft, hard = soft_qml, hard_qml
+    elif path.endswith((".js", ".mjs")):
+        soft, hard = soft_js, hard_js
+    else:
+        continue
+    if not os.access(path, os.R_OK):
+        print(f"UNREADABLE {path}: cannot read it, so it has no line count")
+        status = 1
+        continue
+    try:
+        with open(path, "rb") as fh:
+            lines = fh.read().count(b"\n")
+    except OSError:
+        print(f"UNREADABLE {path}: cannot read it, so it has no line count")
+        status = 1
+        continue
+    recorded = ceilings.get(path) if (path.startswith("crates/") or lines > hard) else None
+    if path.startswith("crates/") and recorded is not None and lines > recorded:
+        print(f"GREW      {path}: {lines} lines, recorded {recorded}, cap {hard}")
+        status = 1
+    elif lines > hard:
+        if recorded is not None:
+            if lines > recorded:
+                print(f"GREW      {path}: {lines} lines, recorded {recorded}, cap {hard}")
+                status = 1
+            else:
+                print(f"known     {path}: {lines} lines, recorded {recorded}, cap {hard}")
+            continue
+        print(f"OVER CAP  {path}: {lines} lines, cap {hard}")
+        status = 1
+    elif lines > soft:
+        print(f"over soft {path}: {lines} lines, budget {soft}, split it")
+
+sys.exit(status)
+' < <(
   find src ui shelf tests -type f \( -name '*.rs' -o -name '*.qml' -o -name '*.js' -o -name '*.mjs' \) -print0 2>/dev/null
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     git ls-files --cached --deduplicate -z -- 'crates/*.rs' 2>/dev/null
   else
     find crates -type f -name '*.rs' -print0 2>/dev/null
   fi
-)
+); then
+  status=1
+fi
 
 exit $status

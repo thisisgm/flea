@@ -1,8 +1,9 @@
 """Source rules, independent of the Cargo source provenance check."""
+from functools import lru_cache
 import re
 
 from .lex import pairs, path_at
-from .rust import calls, resolve
+from .rust import calls, resolve, suffix_index
 from .bindings import environments
 from .fields import struct_fields
 
@@ -28,6 +29,7 @@ turquoise violet wheat white whitesmoke yellow yellowgreen""".split())
 
 # Sample input: crates/flea-gui/tests/g1_03/transport.rs belongs to the g1_03 test crate; every src/ file to the package's own.
 # Returns the target and whether another package may call into it: src/main.rs and src/bin/ belong to binaries.
+@lru_cache(maxsize=None)
 def compilation_target(path):
     parts = path.split("/")
     base = parts.index("crates") + 2 if "crates" in parts else 0
@@ -97,10 +99,15 @@ def immediate(ts, matched, start, stop):
     return result
 
 
-def allowed_hex_tokens(unit, entries):
+def allowed_hex_tokens(unit, entries, matched=None):
     """Only a named module-level constant can exempt its exact non-colour hex value."""
+    if not entries:
+        return set()
     ts = unit["tokens"]
-    matched = pairs(ts)
+    if matched is None:
+        matched = unit.get("pairs")
+        if matched is None:
+            matched = pairs(ts)
     allowed, i = set(), 0
     while i < len(ts):
         if ts[i].value == "const" and i + 1 < len(ts):
@@ -115,9 +122,9 @@ def allowed_hex_tokens(unit, entries):
     return allowed
 
 
-def resolve_call(symbol, function, candidates, known):
+def resolve_call(symbol, function, candidates, known, suffixes=None):
     # Other targets can call into a library, but not into a package's tests, examples, or binaries.
-    target = resolve(symbol, function, candidates)
+    target = resolve(symbol, function, candidates, suffixes)
     if target in known:
         callee, library = compilation_target(known[target].path)
         if not library and callee != compilation_target(function.path)[0]:
@@ -135,18 +142,21 @@ def reachable(pending, edges):
     return seen
 
 
-def background_only(known, foreground_roots, fields, function_targets, method_targets):
+def background_only(known, foreground_roots, fields, function_targets, method_targets,
+                    known_suffixes=None, function_suffixes=None, method_suffixes=None):
     edges, background_roots = {}, set()
 
     def targets(function, found):
         for symbol, _, _, method in found:
-            target = resolve_call(symbol, function, method_targets if method else function_targets, known)
+            target = resolve_call(symbol, function, method_targets if method else function_targets, known,
+                                  method_suffixes if method else function_suffixes)
             if target in known:
                 yield target
 
     for name, function in known.items():
         deferred = []
-        direct = calls(function, known, fields, method_targets, background_calls=deferred)
+        direct = calls(function, known, fields, method_targets, background_calls=deferred,
+                       known_suffixes=known_suffixes, method_suffixes=method_suffixes)
         edges[name] = set(targets(function, direct))
         background_roots.update(targets(function, deferred))
     deferred = reachable(background_roots, edges)
@@ -252,6 +262,9 @@ def source_checks(units, policy):
     exceptions = {(e["caller"], e["symbol"]): e["reason"] for e in policy["blocking_exceptions"]}
     fields = struct_fields(units)
     function_targets, method_targets = known.keys() | helpers, methods | helpers
+    known_suffixes = suffix_index(known)
+    function_suffixes = suffix_index(function_targets)
+    method_suffixes = suffix_index(method_targets)
     pending, seen, drawing_decodes = list(roots), set(), []
     while pending:
         name = pending.pop()
@@ -259,8 +272,10 @@ def source_checks(units, policy):
             continue
         seen.add(name)
         function = known[name]
-        for symbol, line, args, method in calls(function, known, fields, method_targets):
-            target = resolve_call(symbol, function, method_targets if method else function_targets, known)
+        for symbol, line, args, method in calls(function, known, fields, method_targets,
+                                                known_suffixes=known_suffixes, method_suffixes=method_suffixes):
+            target = resolve_call(symbol, function, method_targets if method else function_targets, known,
+                                  method_suffixes if method else function_suffixes)
             # A method's exception names it as written, before its receiver's type qualified it.
             written = symbol.rsplit("::", 1)[-1] if method else symbol
             if image_decode(target):
@@ -297,13 +312,15 @@ def source_checks(units, policy):
                 errors.append(f"{unit['path']}: drawing/callback modules cannot be colour parsing exemptions")
             continue
         ts = unit["tokens"]
-        matched = pairs(ts)
+        matched = unit.get("pairs")
+        if matched is None:
+            matched = pairs(ts)
         if path.startswith("crates/flea-gui/src/") and path not in ELEMENT_OPACITY_FILES:
             for i, token in enumerate(ts[:-1]):
                 if token.value == "opacity" and ancestor_opacity(ts, matched, i):
                     errors.append(f"{path}:{token.line}: element opacity obscures its children; use leaf ink")
-        scopes = environments(ts)
-        allowed = allowed_hex_tokens(unit, policy.get("non_color_hex_constants", []))
+        scopes = environments(ts, matched=matched)
+        allowed = allowed_hex_tokens(unit, policy.get("non_color_hex_constants", []), matched=matched)
         signatures = {id(token) for function in unit["functions"] for token in function.signature}
         image_shadowed = any(t.value in ("mod", "struct", "enum", "type", "trait", "union")
                              and ts[j + 1].value == "image" for j, t in enumerate(ts[:-1]))
@@ -327,18 +344,22 @@ def source_checks(units, policy):
             gpui_symbol = path[0] == "gpui" or path[0].startswith("gpui_") or any(p in COLOR_TYPES for p in path)
             # A named colour is a call, a constant or a function value; a variant of a type that is not a colour type is not one.
             named = gpui_symbol and name.lower() in COLOR_NAMES and not any(p[0].isupper() and p not in COLOR_TYPES for p in path[:-1])
-            args = ts[end + 1:matched[end]] if following in ("(", "{") else []
-            literal = any(t.kind in ("number", "string") for t in args)
-            direct = immediate(ts, matched, end + 1, matched[end]) if following in ("(", "{") else []
-            text_color = following == "(" and name in COLOR_SETTERS - {"fill", "stroke"} and (
-                any(t.kind == "number" for t in direct) or any(t.kind == "string" and (
-                t.value[1:-1].lower() in COLOR_NAMES or t.value[1:-1].startswith("#")) for t in direct)
-            )
+            literal = False
+            if constructor:
+                literal = any(t.kind in ("number", "string") for t in ts[end + 1:matched[end]])
+            text_color = False
+            if not (constructor and literal) and not named and following == "(" and name in COLOR_SETTERS - {"fill", "stroke"}:
+                direct = immediate(ts, matched, end + 1, matched[end])
+                text_color = (
+                    any(t.kind == "number" for t in direct) or any(t.kind == "string" and (
+                    t.value[1:-1].lower() in COLOR_NAMES or t.value[1:-1].startswith("#")) for t in direct)
+                )
             if (constructor and literal) or named or text_color:
                 errors.append(f"{unit['path']}:{token.line}: literal colour { '::'.join(path) }; use theme roles")
 
     if drawing_decodes:
-        deferred = background_only(known, seen, fields, function_targets, method_targets)
+        deferred = background_only(known, seen, fields, function_targets, method_targets,
+                                   known_suffixes, function_suffixes, method_suffixes)
         for function, line, symbol in drawing_decodes:
             if function.symbol not in deferred:
                 errors.append(f"{function.path}:{line}: UI synchronous image decode {symbol} in {function.symbol}")
@@ -386,10 +407,10 @@ def source_checks(units, policy):
                 continue
             seen_hot.add(name)
             function = known[name]
-            for symbol, line, _, method in calls(function, known):
+            for symbol, line, _, method in calls(function, known, known_suffixes=known_suffixes):
                 if symbol.split("::")[-1] in ("div", "child", "children", "uniform_list"):
                     errors.append(f"{function.path}:{line}: hot surface builds child tree with {symbol}")
-                target = resolve(symbol, function, known)
+                target = resolve(symbol, function, known, known_suffixes)
                 if target in known:
                     pending_hot.append(target)
     if not units or not registry:

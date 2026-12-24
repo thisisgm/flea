@@ -176,10 +176,11 @@ def imported(table, types, key, path):
 
 
 # Sample input: tokens of a whole Rust file, or of one function body with its parent aliases.
-def environments(ts, aliases=None, *, local_types=None, infer_type=None):
+def environments(ts, aliases=None, *, local_types=None, infer_type=None, matched=None):
     """Imports and items are block-wide; lets take effect after their statement and never cross an item body."""
     # Parameters, for, match, if-let and closure bindings are not modelled, so they never shadow a glob.
-    matched = pairs(ts)
+    if matched is None:
+        matched = pairs(ts)
     table, types = module_table(ts, matched)
     result = [None] * len(ts)
 
@@ -206,7 +207,7 @@ def environments(ts, aliases=None, *, local_types=None, infer_type=None):
 
     # Sample input: tokens of one block from start to end, under the environment of the block around it.
     def walk(start, end, parent, key, module=False, container=False, item=False):
-        imports = scope_aliases(ts[start:end], parent.aliases, module)
+        imports = scope_aliases(ts, parent.aliases, module, start, end, matched)
         if module:
             environment = Environment(imports, table[key].holds, frozenset(table[key].names))
         else:
@@ -237,12 +238,30 @@ def environments(ts, aliases=None, *, local_types=None, infer_type=None):
                     stop = statement_end(i, end)
                     if stop < end:
                         pending[stop] = (value, ts[i + 2:stop])
-            if value in ("{", "(", "["):
+            if value == "{":
                 close = matched[i]
-                child_module = value == "{" and i in table
-                child_container = value == "{" and container_body(ts, start, i, matched)
-                child_item = value == "{" and item_body(ts, start, i, matched)
+                child_module = i in table
+                child_container = container_body(ts, start, i, matched)
+                child_item = item_body(ts, start, i, matched)
                 walk(i + 1, close, environment, i if child_module else key, child_module, child_container, child_item)
+                result[close] = environment
+                i = close
+            elif value in ("(", "["):
+                # Parentheses and brackets do not start a lexical block scope; only nested braces do.
+                close = matched[i]
+                j = i + 1
+                while j < close:
+                    result[j] = environment
+                    if ts[j].value == "{":
+                        inner_close = matched[j]
+                        child_module = j in table
+                        child_container = container_body(ts, i + 1, j, matched)
+                        child_item = item_body(ts, i + 1, j, matched)
+                        walk(j + 1, inner_close, environment, j if child_module else key,
+                             child_module, child_container, child_item)
+                        result[inner_close] = environment
+                        j = inner_close
+                    j += 1
                 result[close] = environment
                 i = close
             if i in pending or i in shadow:

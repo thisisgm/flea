@@ -22,7 +22,9 @@ def struct_fields(units):
     structs, by_name = {}, {}
     for unit in units:
         ts = unit["tokens"]
-        matched = pairs(ts)
+        matched = unit.get("pairs")
+        if matched is None:
+            matched = pairs(ts)
         for i, token in enumerate(ts[:-2]):
             if token.value != "struct" or ts[i + 1].kind != "ident":
                 continue
