@@ -35,7 +35,7 @@ impl ResultState {
     pub(super) fn effect(effect: &Effect) -> Option<Self> {
         match effect {
             Effect::Run {
-                phase: Phase::Mount | Phase::Auth,
+                phase: Phase::Mount | Phase::Keyring | Phase::Auth,
                 ..
             } => Some(Self::Mounting),
             Effect::Run { .. } | Effect::Peek { .. } | Effect::EnsureBridge { .. } => {

@@ -21,7 +21,7 @@ pub(super) fn paint(
     window: &mut Window,
     cx: &App,
 ) {
-    let Some(body) = drawn.body() else {
+    let Some(body) = drawn.shown else {
         return;
     };
     let clip = Bounds::new(
@@ -106,12 +106,19 @@ pub(super) fn paint(
                 ink,
             );
         }
-        if view.model.form.tls
-            && view.model.form.protocol.tls_control()
-            && let Some(card) = drawn.card
-        {
-            use super::layout::form_fields::{tls_box, tls_row};
-            let rect = tls_box(tls_row(card.w, s), s);
+        use super::layout::form_fields::{check_box, tls_row};
+        let d = &view.model;
+        let tls = drawn
+            .card
+            .filter(|_| d.form.tls && d.form.protocol.tls_control())
+            .map(|card| tls_row(card.w, s));
+        let remember = drawn
+            .card
+            .filter(|_| d.remember && d.offers_remember())
+            .and_then(|card| view.field_rect(Focus::Password, card.w))
+            .map(|field| view.remember_row(field));
+        if let Some(row) = tls.or(remember) {
+            let rect = check_box(row, s);
             mark(
                 window,
                 "check",
@@ -126,7 +133,7 @@ pub(super) fn paint(
                 window,
                 "alert",
                 17. * s,
-                547. * s - view.scroll,
+                (547. + view.remember_growth()) * s - view.scroll,
                 12. * s,
                 p.error_on_surface,
             );

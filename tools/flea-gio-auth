@@ -1,13 +1,25 @@
 #!/usr/bin/env -S expect -f
 # Mounts one GIO URI with one password read from stdin and no secret output.
 #   flea-gio-auth URI < password
+#   flea-gio-auth --store-password smb://... < password
 #   flea-gio-auth --tailnet-identity "HOST (ADDRESS)" ... URI
-# The second form reads no password. It accepts one first-time host key, and only for that host at that Tailscale address,
+# The second form lets a gio that asks keep the password for good; it is the user's own choice and names SMB alone.
+# The third form reads no password. It accepts one first-time host key, and only for that host at that Tailscale address,
 # which WireGuard has already authenticated. A changed key is refused by ssh before any question, and stays refused.
 log_user 0
 set timeout 30
 if {[info exists env(FLEA_GIO_AUTH_TIMEOUT)]} {
     set timeout $env(FLEA_GIO_AUTH_TIMEOUT)
+}
+
+set store_answer never
+if {[lindex $argv 0] eq "--store-password"} {
+    set argv [lrange $argv 1 end]
+    # Any other protocol, or any other option beside it, is refused before gio or the password is touched.
+    if {[llength $argv] != 1 || ![regexp -nocase {^smb://} [lindex $argv 0]]} {
+        exit 2
+    }
+    set store_answer permanent
 }
 
 set identities {}
@@ -84,7 +96,7 @@ expect {
         exp_continue
     }
     -re {Store password.*never/session/permanent} {
-        send -- "never\r"
+        send -- "$store_answer\r"
         exp_continue
     }
     # Issue 98: Domain takes its default empty answer; class "[^]]*" keeps expect's derived gate glob matching.

@@ -94,6 +94,7 @@ impl NetworkView {
             return false;
         }
         self.scroll = drawn.bar.y as f32;
+        self.hand_scrolled = true;
         drop(drawn);
         self.pressed = None;
         self.selecting = None;
@@ -109,6 +110,7 @@ impl NetworkView {
         let captured = drawn.bar.drag.is_some();
         if moved.is_some() {
             self.scroll = drawn.bar.y as f32;
+            self.hand_scrolled = true;
         }
         drop(drawn);
         if changed {

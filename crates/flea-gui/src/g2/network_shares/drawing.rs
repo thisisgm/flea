@@ -74,6 +74,8 @@ pub struct Drawn {
     pub body_height: f32,
     pub(super) bar: crate::g2::quick_look_overlay::scroller::Scroll,
     pub(super) status_y: Option<f32>,
+    /// The part of the body that paints its rows.
+    pub(super) shown: Option<Rect>,
 }
 
 impl Drawn {

@@ -22,6 +22,10 @@ record_answer() {
     printf '%s\n' "$answer" >> "$FAKE_GIO_RECEIVED"
 }
 
+# A process list shows argv and environ, so the secret may be in neither.
+! tr '\0' '\n' < "/proc/$PPID/cmdline" | grep -Fq -- not-a-real-password || exit 91
+! tr '\0' '\n' < /proc/self/environ | grep -Fq -- not-a-real-password || exit 92
+
 case "$FAKE_GIO_FLOW" in
 identity)
     printf 'Identity Verification Failed\n[1] Log In Anyway\n[2] Cancel Login\nChoice: '
@@ -203,6 +207,36 @@ rc=$?
 [[ ! -s "$output" ]] \
     || { printf 'gio-auth: FAIL smb domain helper produced output\n'; exit 1; }
 
+# Remember password: only the flag beside an smb address answers permanent, and the secret still goes to its prompt alone.
+# Arguments: the status wanted, every answer wanted, then the helper's own arguments.
+storage() {
+    local want=$1 answers=$2 rc
+    shift 2
+    received="$dir/storage.received"
+    output="$dir/storage.output"
+    : > "$received"
+    printf '%s\n' "$fake_secret" | FAKE_GIO_FLOW=smb-domain FAKE_GIO_RECEIVED="$received" \
+        FLEA_GIO_AUTH_TIMEOUT=5 PATH="$dir/bin:/usr/bin:/bin" \
+        ./tools/flea-gio-auth "$@" > "$output" 2>&1
+    rc=$?
+    if [[ "$rc" -ne "$want" || "$(tr '\n' ',' < "$received")" != "$answers" || -s "$output" ]]; then
+        printf 'gio-auth: FAIL storage choice for %s: status %s\n' "$*" "$rc"
+        exit 1
+    fi
+}
+storage 0 ",$fake_secret,never," smb://user@host/share
+storage 0 ",$fake_secret,permanent," --store-password smb://user@host/share
+storage 0 ",$fake_secret,permanent," --store-password SMB://user@host/share
+# Every other protocol is refused before gio runs, however the address is dressed, and so is a second option beside it.
+for uri in sftp://user@host/ ftp://user@host/ dav://user@host/ davs://user@host/ 'sftp://smb://user@host/' ' smb://user@host/'; do
+    storage 0 ",$fake_secret,never," "$uri"
+    storage 2 '' --store-password "$uri"
+done
+storage 2 '' --store-password
+storage 2 '' --store-password --tailnet-identity 'nas (100.64.0.7)' smb://user@host/
+storage 2 '' --tailnet-identity 'nas (100.64.0.7)' --store-password smb://user@host/
+storage 2 '' smb://user@host/ --store-password
+
 # Negative control: with no real password prompt the header must not consume the secret, and it refuses.
 received="$dir/smb-header-only.received"
 output="$dir/smb-header-only.output"
@@ -327,5 +361,5 @@ tailnet ask-user "$nas" "$key" 77 '' "${named[@]}"
 # With no identity named, which is every typed or saved address, the same first meeting is refused.
 tailnet first-meeting "$nas" "$key" 1 ''
 
-printf 'gio-auth: tailnet=ok identity=%s certificate=%s no-prompt=%s password=%s smb=ok header=refused crlf=ok passphrase=ok once=ok storage=never redaction=ok dav-refused=%s second-prompt=%s second-key=%s\n' \
+printf 'gio-auth: tailnet=ok identity=%s certificate=%s no-prompt=%s password=%s smb=ok header=refused crlf=ok passphrase=ok once=ok storage=never store-password=smb-only redaction=ok dav-refused=%s second-prompt=%s second-key=%s\n' \
     "$identity_status" "$certificate_status" "$no_prompt_status" "$rc" "$refused_status" "$unclassified_status" "$refused_key_status"

@@ -13,6 +13,7 @@ fn request(uri: &str) -> Request {
         mounted: false,
         authenticated: false,
         password: Secret::new(),
+        remember: false,
     }
 }
 

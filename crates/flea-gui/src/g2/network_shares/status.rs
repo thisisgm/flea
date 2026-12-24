@@ -8,6 +8,8 @@ use gpui::{px, IndentAdjustment, LineFragment, SharedString, TextRun, TruncateFr
 
 /// Two 18px rows at y 544 and 562, then 22px of air above the buttons: the card grows 39px, from 610 to 649.
 const STATUS_GROWTH: f32 = 39.;
+/// Remember password's 30px row; the hint's 12px gap splits into 6px on each side of it.
+const REMEMBER_GROWTH: f32 = 30.;
 
 impl Drawn {
     pub(super) fn layout_status(&mut self, view: &NetworkView, window: &Window) {
@@ -25,6 +27,7 @@ impl Drawn {
         let s = view.scale;
         let x = x * s;
         let width = px((card.w - 17. * s - x).max(0.));
+        let top = self.status_y.unwrap_or((544. + view.remember_growth()) * s);
         let font = window.text_style().font();
         let lines = status_lines(&text, font, px(12. * s), width, ink, window);
         for (line, text) in lines.into_iter().enumerate() {
@@ -32,7 +35,7 @@ impl Drawn {
                 &text,
                 Rect {
                     x,
-                    y: self.status_y.unwrap_or(544. * s) + line as f32 * 18. * s,
+                    y: top + line as f32 * 18. * s,
                     w: f32::from(width),
                     h: 18. * s,
                 },
@@ -96,8 +99,19 @@ impl NetworkView {
             0.
         }
     }
-    pub(super) fn content_height(&self) -> f32 {
+    pub(super) fn remember_growth(&self) -> f32 {
+        if self.model.offers_remember() {
+            REMEMBER_GROWTH
+        } else {
+            0.
+        }
+    }
+    /// The card's height before Remember password joins it.
+    pub(super) fn resting_height(&self) -> f32 {
         ((HEIGHT + self.status_growth()) * self.scale).round()
+    }
+    pub(super) fn content_height(&self) -> f32 {
+        ((HEIGHT + self.status_growth() + self.remember_growth()) * self.scale).round()
     }
 }
 

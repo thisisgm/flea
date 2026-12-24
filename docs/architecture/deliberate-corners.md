@@ -1349,6 +1349,34 @@ The helper log contains only those nonsecret facts. Stubbing
 `NETWORK_KEYLESS FAIL retry=sftp://key@slot.test/home reason=Enter the password to mount this
 location. password= phase=1`.
 
+### Remember password writes the keyring item itself, because `gio mount` cannot
+
+GVfs offers to save an SMB password by asking its caller how long to keep it. `gio mount` has no such
+prompt: it never calls `g_mount_operation_set_password_save`, in 2.84.4, in 2.90.2 or on GLib `main`, so
+every mount it makes is answered "never". `flea-gio-auth --store-password` answers `permanent` if a prompt
+that offers saving ever appears, for `smb://` alone, but on its own it leaves the keyring empty.
+
+So when Remember password is ticked and the server has accepted the password, `keyring.rs` runs libsecret's
+`secret-tool store` with the attributes GVfs looks up: schema `org.gnome.keyring.NetworkPassword`,
+`protocol smb`, `server`, `user`, and `domain` or `port` only when the address names them. The password goes
+to stdin, never argv. The store runs beside the open and never holds it up. If it fails, for example with no
+Secret Service running or `secret-tool` not installed, the share still opens and Flea says the password was
+not saved. Unticking the box does not delete an item saved earlier; the system's keyring app does that.
+`secret-tool` runs under `LC_ALL=C.UTF-8`, not the plain C of the other jobs: GLib decodes `--label=` by the
+locale and refuses a username that is not ASCII. One save runs at a time. A second one ends a save still
+waiting on a locked keyring, and the first pane hears that its password was not saved.
+
+**A saved SMB login tries the keyring before it asks.** An `smb://user@` address with no password typed runs
+a plain `gio mount` first, with nothing on stdin, for at most 15 seconds. Only if nothing is mounted after
+that does the password card open.
+
+**A failed SMB mount asks `gio info` before it reports a failure.** Two exit codes do not mean what they
+say. `gio mount` exits 2 when the location is already mounted, and `flea-gio-auth` exits 1 when the mount
+succeeded with no prompt, which is what happens when the keyring answers first. The typed password is
+dropped before that check runs. No server checked it, so it is never saved. If the box was ticked and the
+location turns out to be mounted already (exit 2), it opens and Flea says the password was not saved. Exit 1
+says nothing, because the keyring already holds a password that works.
+
 ### Issue #36: no network decision reads a translated sentence
 
 `@janoguerra` reported that network shares never open on a non-English box. There were three

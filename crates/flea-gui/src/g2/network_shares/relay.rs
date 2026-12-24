@@ -10,6 +10,7 @@ pub fn submitted(effect: dialog::Effect) -> Result<Request, dialog::Effect> {
             label,
             origin,
             mut password,
+            remember,
         } => {
             if flea::ui_logic_network_shares::protocols::scheme_of(&uri) == "nfs" {
                 password.clear();
@@ -22,6 +23,7 @@ pub fn submitted(effect: dialog::Effect) -> Result<Request, dialog::Effect> {
                 mounted: false,
                 authenticated: !password.is_empty(),
                 password,
+                remember,
             })
         }
         other => Err(other),

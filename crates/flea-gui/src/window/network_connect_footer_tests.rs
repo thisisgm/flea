@@ -24,6 +24,40 @@ fn read(shell: &Entity<Shell>, name: &str, cx: &mut VisualTestContext) -> String
     reply.stdout.trim_end_matches('\n').to_string()
 }
 
+// `gio mount` exits 2 when the share is already mounted: the share opens and the password is not saved.
+#[gpui::test]
+fn a_ticked_password_the_open_mount_made_moot_is_said_in_the_footer(cx: &mut TestAppContext) {
+    let recorder = Rc::new(Recorder::default());
+    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    shell.update(cx, |shell, cx| {
+        let request = crate::g2::network_shares::mount::Request {
+            id: 0,
+            uri: "smb://gm@nas.test/media".into(),
+            label: "Media".into(),
+            origin: shell.network_origin(0),
+            mounted: false,
+            authenticated: true,
+            password: Secret::from_bytes(b"fixture-password"),
+            remember: true,
+        };
+        let service = shell.network().unwrap().service.clone();
+        service.update(cx, |service, cx| service.open_share(request, 0, cx));
+    });
+    let helper = recorder.jobs.borrow().len() - 1;
+    recorder.answer(helper, 2, "");
+    cx.run_until_parked();
+    let info = *recorder.find("info").last().expect("exit 2 asks gio info");
+    recorder.answer(info, 0, "local path: /fixture/mnt\n");
+    frame(cx);
+    let words = shell.read_with(cx, |shell, _| {
+        shell.locale.catalog.tr("network.not_remembered")
+    });
+    assert_eq!(read(&shell, "statusPrimary", cx), words);
+    assert_eq!(read(&shell, "statusError", cx), "true");
+    assert!(recorder.find("secret-tool").is_empty());
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
 #[gpui::test]
 fn fix_fileops_2_refused_saved_connection_keeps_the_footer_line(cx: &mut TestAppContext) {
     let recorder = Rc::new(Recorder::default());

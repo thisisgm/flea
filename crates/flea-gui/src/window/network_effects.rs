@@ -179,7 +179,16 @@ impl Shell {
             Effect::Starting { .. } => {}
             // Settled clears whatever origin it names, so a pane closed mid-wait never strands the line.
             Effect::Settled { origin } => self.network_opening(*origin, "", cx),
-            Effect::Run { .. } | Effect::Kill(_) | Effect::EnsureBridge { .. } => {}
+            Effect::NotRemembered { origin } => {
+                if let Some(side) = self.network_side(*origin) {
+                    let text = self.locale.catalog.tr("network.not_remembered");
+                    self.network_say(side, text, true, cx);
+                }
+            }
+            Effect::Run { .. }
+            | Effect::Kill(_)
+            | Effect::EnsureBridge { .. }
+            | Effect::Store { .. } => {}
         }
     }
 
@@ -292,6 +301,7 @@ impl Shell {
                 label,
                 origin,
                 password,
+                remember,
             } => {
                 let mount = dialog::Effect::Mount {
                     id: *id,
@@ -299,6 +309,7 @@ impl Shell {
                     label: label.clone(),
                     origin: *origin,
                     password: Secret::from_bytes(password.expose()),
+                    remember: *remember,
                 };
                 self.network_reseat(*origin);
                 service.update(cx, |service, cx| service.dialog_effect(mount, cx));

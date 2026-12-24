@@ -60,6 +60,7 @@ impl Render for NetworkView {
                         let delta = event.delta.pixel_delta(px(37. * this.scale));
                         this.scroll =
                             (this.scroll - f32::from(delta.y)).clamp(0., this.scroll_limit(height));
+                        this.hand_scrolled = true;
                         this.changed(cx);
                     }))
                     .on_mouse_down(
@@ -305,16 +306,23 @@ impl NetworkView {
                     Focus::Discover => button(control, &w.discover, None),
                     Focus::Cancel => button(control, &w.cancel, None),
                     Focus::Connect => button(control, self.action_label(), None),
-                    Focus::Tls => crate::accessibility::checkbox(
-                        control,
-                        w.tls.clone(),
-                        if d.form.tls {
-                            Toggled::True
+                    Focus::Remember | Focus::Tls => {
+                        let (label, checked) = if focus == Focus::Tls {
+                            (&w.tls, d.form.tls)
                         } else {
-                            Toggled::False
-                        },
-                        enabled,
-                    ),
+                            (&w.remember, d.remember)
+                        };
+                        crate::accessibility::checkbox(
+                            control,
+                            label.clone(),
+                            if checked {
+                                Toggled::True
+                            } else {
+                                Toggled::False
+                            },
+                            enabled,
+                        )
+                    }
                     _ => unreachable!("the focus order contains only fields and actions"),
                 };
                 control.when(enabled, |control| {

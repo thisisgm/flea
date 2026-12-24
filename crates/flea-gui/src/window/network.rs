@@ -338,6 +338,7 @@ impl Shell {
             mounted: entry.mounted == Some(true),
             authenticated: false,
             password: crate::g2::device_rail::secret::Secret::new(),
+            remember: false,
         };
         let generation = service.update(cx, |service, cx| {
             let now = service.now(cx);

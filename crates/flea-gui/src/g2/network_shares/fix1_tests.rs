@@ -20,6 +20,7 @@ fn request(uri: &str, origin: u64) -> Request {
         mounted: false,
         authenticated: true,
         password: Secret::from_bytes(b"synthetic-secret"),
+        remember: false,
     }
 }
 fn browser(m: &mut Mounts, uri: &str, origin: u64, password: &[u8]) {
@@ -197,6 +198,7 @@ fn fix1_secrets_stay_in_the_live_draft_and_nfs_cannot_authenticate() {
         label: "NFS".into(),
         origin: 7,
         password: Secret::from_bytes(b"synthetic-secret"),
+        remember: false,
     };
     let r = relay::submitted(fake).unwrap();
     assert!(!r.authenticated && r.password.is_empty());

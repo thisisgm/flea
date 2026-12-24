@@ -12,6 +12,8 @@ use super::mount_lifetime::completion;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Mount,
+    /// A plain SMB mount that GVfs may answer from the system keyring; nothing here can answer a prompt.
+    Keyring,
     Auth,
     Info,
     Shares,
@@ -85,6 +87,14 @@ pub enum Effect {
     Settled {
         origin: u64,
     },
+    /// Saves the password a server just took; the open goes on without it.
+    Store {
+        job: Job,
+        origin: u64,
+    },
+    NotRemembered {
+        origin: u64,
+    },
 }
 
 #[derive(Debug)]
@@ -96,6 +106,8 @@ pub struct Request {
     pub mounted: bool,
     pub authenticated: bool,
     pub password: Secret,
+    /// The card's Remember password box.
+    pub remember: bool,
 }
 #[derive(Debug)]
 pub(super) struct Flight {
@@ -103,6 +115,8 @@ pub(super) struct Flight {
     pub(super) phase: Phase,
     pub(super) due: u64,
     pub(super) failed: bool,
+    /// Why the card asks again if gio info finds nothing mounted after a failed SMB attempt.
+    pub(super) unproven: Option<&'static str>,
     pub(super) path: String,
     pub(super) root: String,
     pub(super) bridged: bool,
@@ -178,10 +192,13 @@ impl Mounts {
         }
         request.uri = logic::mounts::normalize(&request.uri);
         self.recall(&mut request);
+        request.remember &= !request.password.is_empty();
         self.browsers.remove(&request.origin);
         self.generation += 1;
         let phase = if request.mounted {
             Phase::Info
+        } else if super::keyring::may_answer(&request) {
+            Phase::Keyring
         } else if request.authenticated
             || (!logic::keyless(&request.uri)
                 && (!request.password.is_empty() || logic::credentialed(&request.uri)))
@@ -195,6 +212,7 @@ impl Mounts {
             phase,
             due: now + 15_000,
             failed: false,
+            unproven: None,
             path: String::new(),
             root: String::new(),
             bridged: false,
@@ -234,7 +252,17 @@ impl Mounts {
                     _ => self.run(Phase::Info, now),
                 }
             }
-            Phase::Auth if out.code == 0 => self.run(Phase::Info, now),
+            Phase::Keyring if out.code == 0 => self.run(Phase::Info, now),
+            Phase::Keyring => self.verify("network.password_needed", out.code, now),
+            Phase::Auth if out.code == 0 => {
+                let store = self.store_password();
+                let mut effects = self.run(Phase::Info, now);
+                effects.extend(store);
+                effects
+            }
+            Phase::Auth if matches!(out.code, 1 | 2) && self.opens_smb() => {
+                self.verify("network.failed", out.code, now)
+            }
             Phase::Auth => self.fail(match out.code {
                 124 => "network.no_answer",
                 -1 | 126 | 127 => "network.no_prompt",
@@ -284,10 +312,10 @@ impl Mounts {
                 if !refused && logic::bare_root(uri) {
                     return self.run(Phase::Shares, now);
                 }
-                let key = if f.failed {
-                    "network.refused"
-                } else {
-                    "network.no_folder"
+                let key = match f.unproven {
+                    Some(key) => key,
+                    None if f.failed => "network.refused",
+                    None => "network.no_folder",
                 };
                 self.fail(key)
             }
@@ -306,10 +334,13 @@ impl Mounts {
                     return self.invite();
                 }
                 if out.code != 0 || names.is_empty() {
-                    return self.fail("network.no_folder");
+                    let unproven = self.flight.as_ref().and_then(|f| f.unproven);
+                    let key = unproven.filter(|_| out.code != 0);
+                    return self.fail(key.unwrap_or("network.no_folder"));
                 }
                 let mut f = self.flight.take().unwrap();
                 self.remember_browser(&mut f.request, &names);
+                let unsaved = super::keyring::not_remembered(&f.request);
                 let mut effects = completion(&f.request, None);
                 effects.push(Effect::Shares {
                     uri: f.request.uri,
@@ -317,6 +348,7 @@ impl Mounts {
                     names,
                     origin: f.request.origin,
                 });
+                effects.extend(unsaved);
                 effects
             }
             _ => Vec::new(),

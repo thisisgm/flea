@@ -17,7 +17,7 @@ fn fix_nettype_mounts_as_line_reads_the_typed_share(cx: &mut TestAppContext) {
         let line: Vec<_> = drawn
             .text
             .iter()
-            .filter(|text| text.field.is_none() && text.rect.x == 17. && text.rect.y == 523.)
+            .filter(|text| text.field.is_none() && text.rect.x == 17. && text.rect.y == 553.)
             .map(|text| (text.source.to_string(), text.ink))
             .collect();
         let p = view.palette;
@@ -34,7 +34,7 @@ fn fix_nettype_mounts_as_line_reads_the_typed_share(cx: &mut TestAppContext) {
             drawn
                 .text
                 .iter()
-                .filter(|text| text.rect.y == 523.)
+                .filter(|text| text.rect.y == 553.)
                 .nth(at)
                 .map(|text| {
                     text.run
