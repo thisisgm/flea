@@ -17,8 +17,9 @@ permissions:
 env:
   RUST_VERSION: "1.100.1"
 
+# Main pushes share a group: one runs to the end and only the newest waits.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
