@@ -74,14 +74,24 @@ fn the_files_a_launch_reads_are_queued_once_from_every_folder() {
         config: None,
         data: None,
     };
-    queue_read_files(&queue, &home);
+    queue_read_files(&queue, &home, true);
     queue.run();
     let own = fs::canonicalize(&dir.0).unwrap();
     let mut claimed = queue.claimed();
     claimed.retain(|path| path.starts_with(&own));
     assert_eq!(
         claimed,
-        [fonts, pipelines, index].map(|path| fs::canonicalize(path).unwrap())
+        [fonts, pipelines.clone(), index.clone()].map(|path| fs::canonicalize(path).unwrap())
+    );
+    // When a recorded list already covers mmap'd font caches, only read-only caches stay queued.
+    let recorded_queue = Queue::default();
+    queue_read_files(&recorded_queue, &home, false);
+    recorded_queue.run();
+    let mut recorded_claimed = recorded_queue.claimed();
+    recorded_claimed.retain(|path| path.starts_with(&own));
+    assert_eq!(
+        recorded_claimed,
+        [pipelines, index].map(|path| fs::canonicalize(path).unwrap())
     );
 }
 

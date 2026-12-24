@@ -14,18 +14,18 @@ struct Share {
 const MAX_DATA_BYTES: u64 = 16 * 1024 * 1024;
 // Startup runs from the front of the text, which tools/flea-startup-order lays out, and the unwind tables behind the read-only data are not read.
 const WINDOW_SHARE: Share = Share {
-    text: 7 * 1024 * 1024,
-    read_only_head: 4608 * 1024,
+    text: 9 * 1024 * 1024,
+    read_only_head: 6 * 1024 * 1024,
     read_only_tail: 0,
 };
-// A driver's code is used all over, but of its read-only data, mostly shader and format tables, a launch reads the end.
+// A driver's code is used all over, but startup faults only the front of text and the tail of read-only tables.
 const DRIVER_SHARE: Share = Share {
-    text: 16 * 1024 * 1024,
+    text: 5 * 1024 * 1024,
     read_only_head: 64 * 1024,
-    read_only_tail: 2560 * 1024,
+    read_only_tail: 1024 * 1024,
 };
-// A linked library is a few hundred KB; LLVM, which some drivers link, is over 100 MB and barely runs at startup.
-const MAX_LIB_BYTES: u64 = 4 * 1024 * 1024;
+// Startup touches under 2 MiB of any linked library (libc ~1.7 MiB, libstdc++ ~1.5 MiB); reading past that saturates cold I/O.
+const MAX_LIB_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_CACHE_BYTES: u64 = 16 * 1024 * 1024;
 // fontconfig keeps one small file per font directory.
 const MAX_FONT_CACHE_BYTES: u64 = 2 * 1024 * 1024;
@@ -52,11 +52,8 @@ const LAYER_DIRS: [&str; 4] = [
     "/etc/vulkan/explicit_layer.d",
     "/usr/share/vulkan/explicit_layer.d",
 ];
-const CONFIG_DIRS: [&str; 3] = [
-    "/etc/fonts/conf.d",
-    "/usr/share/fontconfig/conf.avail",
-    "/usr/share/drirc.d",
-];
+// Fontconfig reads only active symlinks under conf.d (resolved by claim_file), never unenabled files in conf.avail.
+const CONFIG_DIRS: [&str; 2] = ["/etc/fonts/conf.d", "/usr/share/drirc.d"];
 const CONFIG_FILES: [&str; 3] = [
     "/etc/fonts/fonts.conf",
     "/etc/fonts/local.conf",
@@ -91,7 +88,7 @@ pub(super) fn warm(
         }
         queue_unlinked(&queue);
     }
-    queue_read_files(&queue, &Home::from_env());
+    queue_read_files(&queue, &Home::from_env(), !recorded);
     queue.run();
 }
 
@@ -227,7 +224,8 @@ impl Home {
 }
 
 // Read rather than mapped, so a recorded list of mapped pages never holds them.
-fn queue_read_files(queue: &Queue, home: &Home) {
+// Fontconfig .cache-* files are mmap'd and already captured in a recorded list, so skip scanning them when recorded.
+fn queue_read_files(queue: &Queue, home: &Home, include_font_caches: bool) {
     if let Some(cache) = &home.cache {
         queue_dir(
             queue,
@@ -237,15 +235,19 @@ fn queue_read_files(queue: &Queue, home: &Home) {
         );
         let index = super::shaders::dir(cache).join("index");
         queue.later(move |queue| advise_file(queue, &index, MAX_CACHE_BYTES));
-        queue_dir(
-            queue,
-            cache.join("fontconfig"),
-            MAX_FONT_CACHE_BYTES,
-            font_cache,
-        );
+        if include_font_caches {
+            queue_dir(
+                queue,
+                cache.join("fontconfig"),
+                MAX_FONT_CACHE_BYTES,
+                font_cache,
+            );
+        }
     }
-    let system = PathBuf::from("/var/cache/fontconfig");
-    queue_dir(queue, system, MAX_FONT_CACHE_BYTES, font_cache);
+    if include_font_caches {
+        let system = PathBuf::from("/var/cache/fontconfig");
+        queue_dir(queue, system, MAX_FONT_CACHE_BYTES, font_cache);
+    }
     for file in CONFIG_FILES {
         queue.later(move |queue| advise_file(queue, Path::new(file), MAX_CONFIG_BYTES));
     }
