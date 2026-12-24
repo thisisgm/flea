@@ -11,7 +11,10 @@ use flea::ui_logic_rail_places::{
     rail::{Group, Kind, RailEntry},
     recent,
 };
-use gpui::{prelude::*, Context, Entity, FocusHandle, SharedString, Subscription, Task, Window};
+use gpui::{
+    prelude::*, Context, Entity, FocusHandle, ScrollHandle, SharedString, Subscription, Task,
+    Window,
+};
 
 // picker-open: Theme.space(172) at body 14 beside its 1 px rule.
 pub const WIDTH: f32 = 200.;
@@ -49,6 +52,7 @@ pub struct Rail {
     pub labels: Vec<SharedString>,
     pub cursor: usize,
     pub focus: FocusHandle,
+    pub(super) scroll: ScrollHandle,
     favourites: Vec<Json>,
     dirs: String,
     // The history file Recent lists, read off the UI thread on each visit.
@@ -73,6 +77,7 @@ impl Rail {
             labels: Vec::new(),
             cursor: 0,
             focus,
+            scroll: ScrollHandle::new(),
             favourites: Vec::new(),
             dirs: String::new(),
             history: recent::history_path(&data_home, home),
@@ -85,6 +90,15 @@ impl Rail {
             _mounts: None,
             _dirs: None,
         }
+    }
+
+    /// Scrolls the cursor's row into view on the next layout. Rows are the rail's only children, so an entry's index is its child index.
+    pub(super) fn reveal_cursor(&self) {
+        // The first row brings back the inset above it, which scroll_to_item alone would leave hidden.
+        if self.cursor == 0 {
+            self.scroll.set_offset(gpui::Point::default());
+        }
+        self.scroll.scroll_to_item(self.cursor);
     }
 }
 
@@ -112,7 +126,14 @@ impl Picker {
             &sections,
         );
         rail.labels = labels(&self.locale.catalog, &rail.entries);
-        rail.cursor = rail.cursor.min(rail.entries.len().saturating_sub(1));
+        let cursor = rail.cursor.min(rail.entries.len().saturating_sub(1));
+        // Only a cursor the refresh moved is followed, so a wheeled rail stays where the pointer left it.
+        if cursor != rail.cursor {
+            rail.cursor = cursor;
+            if self.chrome.focused == Some("picker-rail") {
+                rail.reveal_cursor();
+            }
+        }
         cx.notify();
     }
 
@@ -324,11 +345,13 @@ impl Picker {
             "home" => 0,
             "end" => last,
             "enter" | "space" | "right" | "l" => {
+                self.rail.reveal_cursor();
                 self.rail_choose(cursor, cx);
                 return true;
             }
             _ => return false,
         };
+        self.rail.reveal_cursor();
         cx.notify();
         true
     }

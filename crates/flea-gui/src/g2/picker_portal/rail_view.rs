@@ -172,6 +172,7 @@ impl Render for RailView {
             .text_color(palette.foreground)
             .track_focus(&owner.rail.focus)
             .overflow_y_scroll()
+            .track_scroll(&owner.rail.scroll)
             .flex()
             .flex_col()
             .children(rows)
