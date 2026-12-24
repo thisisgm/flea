@@ -252,12 +252,12 @@ class Service:
         if iface != CHOOSER_IFACE or method not in ("OpenFile", "SaveFile", "SaveFiles"):
             invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", "flea-portal answers FileChooser only")
             return
-        handle, app_id, _parent, title, options = params.unpack()
+        handle, app_id, parent_window, title, options = params.unpack()
         if handle in self.picks:
             invocation.return_value(GLib.Variant("(ua{sv})", (RESPONSE_OTHER, {})))
             return
         try:
-            pick = Pick(self, handle, invocation, request_for(method, title, app_id, options))
+            pick = Pick(self, handle, invocation, request_for(method, title, app_id, options, parent_window))
             pick.registration = connection.register_object(handle, self.request_info, self.on_call, None, None)
         except (OSError, GLib.Error) as error:
             say("could not prepare picker request (%s)" % error)

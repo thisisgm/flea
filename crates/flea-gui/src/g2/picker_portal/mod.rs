@@ -47,6 +47,7 @@ pub mod selection;
 mod settings;
 mod size;
 mod text;
+mod toplevel;
 mod view;
 
 pub use picker::{Children, ListingFacts, Message, Picker};

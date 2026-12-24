@@ -67,6 +67,21 @@ class PortalLabels(unittest.TestCase):
                                  "globs": ["*_pattern__"], "mimes": ["text/_plain__"]}])
                 self.assertEqual(request["current"], "_Files__")
 
+    def test_only_a_wayland_parent_reaches_the_picker(self):
+        handle = "wayland:0f1c6c0a-6a0e-4b57-9d0e-3f5b8c1d2e4f"
+        refused = ("", "wayland:", "x11:2a00007", "WAYLAND:a", " wayland:a", "wayland:a b", "wayland:a\0b",
+                   "wayland:a\n", "wayland:\u00e9", "wayland:" + "h" * 257, None, 7)
+        for method in ("OpenFile", "SaveFile", "SaveFiles"):
+            for given, sent in [(handle, handle)] + [(value, "") for value in refused]:
+                with self.subTest(method=method, parent=given):
+                    self.assertEqual(request_for(method, "", "", {}, given)["parent_window"], sent)
+
+    def test_modal_is_on_unless_the_caller_turns_it_off(self):
+        for method in ("OpenFile", "SaveFile", "SaveFiles"):
+            for options, modal in (({}, True), ({"modal": True}, True), ({"modal": False}, False)):
+                with self.subTest(method=method, options=options):
+                    self.assertIs(request_for(method, "", "", options)["modal"], modal)
+
 
 if __name__ == "__main__":
     unittest.main()
