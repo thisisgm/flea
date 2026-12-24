@@ -151,6 +151,7 @@ pub const COLUMN_INSET: f32 = 14.;
 pub const COLUMN_FRAME: f32 = 173.;
 pub const COLUMN_NAME: f32 = 20.;
 pub const FACT_LABEL_W: f32 = 71.;
+pub const FACT_LABEL_GAP: f32 = 12.;
 pub const FACT_ROW: f32 = 18.;
 pub const FACT_ROW_GAP: f32 = 3.;
 pub const FACT_LINE: f32 = 16.;

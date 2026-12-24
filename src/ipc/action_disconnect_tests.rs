@@ -35,8 +35,15 @@ fn dropped_reply(listing: bool, read_request: bool, live: bool) -> Reply {
             // Leave request bytes unread so closing the peer deterministically resets it.
             stream.read_exact(&mut [0]).unwrap();
         }
-        drop(listener);
-        drop(closing);
+        if let Some(endpoint) = closing {
+            close_refusing_listener(listener);
+            drop(endpoint);
+        } else {
+            drop(listener);
+        }
+        if read_request {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
         drop(stream);
     });
     let arguments: &[&str] = if listing {
@@ -49,9 +56,10 @@ fn dropped_reply(listing: bool, read_request: bool, live: bool) -> Reply {
     let reply = execute(&root.0, &options, Vec::new);
     window.join().unwrap();
     if let Some(endpoint) = kept
-        && reply.code == UNAVAILABLE {
-            assert_bare_probe(&endpoint.listener);
-        }
+        && reply.code == UNAVAILABLE
+    {
+        assert_bare_probe(&endpoint.listener);
+    }
     reply
 }
 
@@ -113,7 +121,7 @@ fn broken_pipe_probes_live_refused_and_missing_listeners() {
         } else {
             drop(endpoint);
             if state == "refused" {
-                drop(UnixListener::bind(&path).unwrap());
+                close_refusing_listener(UnixListener::bind(&path).unwrap());
                 std::fs::set_permissions(
                     &path,
                     std::os::unix::fs::PermissionsExt::from_mode(0o600),

@@ -57,6 +57,8 @@ impl Control {
 /// Theme.hitMin: a chrome button's hit box is at least this wide.
 use crate::controls::HIT_MIN;
 const MIN_ADDRESS_CAPTIONS: f32 = 6.;
+/// Grid shows Search beside its Filter and Sort only while the path keeps room for this many captions.
+const SEARCH_ADDRESS_CAPTIONS: f32 = 3. * MIN_ADDRESS_CAPTIONS;
 // Grid has the most controls, including Filter, Sort, Preview and Copy.
 const TOOLBAR_BUTTONS: f32 = 11.;
 const TOOLBAR_DIVIDER_WIDTH: f32 = 3.;
@@ -113,6 +115,20 @@ impl Sizes {
             .floor()
             .clamp(min, sizes.pad);
         sizes
+    }
+
+    /// Whether the Grid toolbar can add Search without shrinking a gap or cutting the path short.
+    fn grid_search(face: &Typeface, width: Pixels, sidebar: bool, preview: bool) -> bool {
+        let sizes = Self::at(face);
+        let sidebar = f32::from(u8::from(sidebar));
+        let absent_preview = f32::from(u8::from(!preview));
+        let used = (TOOLBAR_BUTTONS + 1. + sidebar - absent_preview) * sizes.slot
+            + (TOOLBAR_GAPS + 1. + 2. * sidebar - 2. * absent_preview) * sizes.gap
+            + TOOLBAR_DIVIDER_WIDTH
+            + sidebar
+            - absent_preview
+            + TOOLBAR_END_PADS * sizes.pad;
+        f32::from(width) >= used + SEARCH_ADDRESS_CAPTIONS * f32::from(face.caption)
     }
 
     /// Keep the mark's parity so centring never puts an odd-sized mark half a pixel high.
@@ -196,6 +212,22 @@ impl Render for ChromeView {
             control.reachable = false;
             control.enabled = false;
         }
+        let face = Typeface::for_window(window, cx);
+        let width = window.viewport_size().width;
+        let sidebar = self.inputs.sidebar.is_some();
+        let grid = self.inputs.view == View::Grid;
+        let show_search =
+            !grid || Sizes::grid_search(&face, width, sidebar, self.inputs.preview.is_some());
+        if !show_search && self.focus[2].is_focused(window) {
+            let next = if grid && self.inputs.filter {
+                3
+            } else if grid && self.inputs.sort {
+                4
+            } else {
+                5
+            };
+            window.focus(&self.focus[next], cx);
+        }
         {
             let mut frame = self.frame.borrow_mut();
             frame.active = window.is_window_active();
@@ -203,11 +235,7 @@ impl Render for ChromeView {
                 control.focused = focus.is_focused(window);
             }
         }
-        let sizes = Sizes::toolbar(
-            &Typeface::for_window(window, cx),
-            window.viewport_size().width,
-            self.inputs.sidebar.is_some(),
-        );
+        let sizes = Sizes::toolbar(&face, width, sidebar);
         let ink = |enabled| resting_ink(enabled, true, &palette);
         let mut right = div()
             .h_full()
@@ -215,33 +243,15 @@ impl Render for ChromeView {
             .items_center()
             .gap(px(sizes.gap))
             .flex_none();
-        if self.inputs.view == View::Grid {
-            right = right
-                .child(self.button(
-                    sizes,
-                    3,
-                    self.inputs.filter,
-                    ink(self.inputs.filter),
-                    palette.foreground,
-                    cx,
-                ))
-                .child(self.button(
-                    sizes,
-                    4,
-                    self.inputs.sort,
-                    ink(self.inputs.sort),
-                    palette.foreground,
-                    cx,
-                ));
-        } else {
-            right = right.child(self.button(
-                sizes,
-                2,
-                true,
-                palette.foreground,
-                palette.foreground,
-                cx,
-            ));
+        // Search leads in every view; Grid adds the Filter and Sort its missing header would hold.
+        let lit = palette.foreground;
+        if show_search {
+            right = right.child(self.button(sizes, 2, true, lit, lit, cx));
+        }
+        if grid {
+            for (index, on) in [(3, self.inputs.filter), (4, self.inputs.sort)] {
+                right = right.child(self.button(sizes, index, on, ink(on), lit, cx));
+            }
         }
         let cover = self.frame.borrow().cover.clone();
         let hair = theme.rule(palette.foreground, crate::list::HAIRLINE);

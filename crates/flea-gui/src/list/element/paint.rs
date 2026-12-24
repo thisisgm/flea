@@ -1,7 +1,7 @@
 //! The list draws row plates and viewport-cached text in one masked paint pass.
 use super::{loading_bar, paint_line, paint_mark, Frame, ListElement};
 use crate::{
-    list::{self, columns::Column, MATCH_WASH},
+    list::{self, columns::Column, link_line, MATCH_WASH},
     palette::Theme,
     row::format,
     window::glass::producers,
@@ -266,38 +266,31 @@ impl ListElement {
                             let ink = if quiet_pane && (shown.state.selected || shown.state.cursor)
                             {
                                 palette.controls.muted
-                            } else if shown.state.selected && text.selection.custom {
-                                text.selection.ink
-                            } else if shown.state.cursor && focused {
-                                palette.controls.bright
                             } else if shown.state.selected {
                                 text.selection.ink
+                            } else if shown.state.cursor && focused {
+                                text.controls.bright
                             } else {
                                 text.name(prepared.ink, shown.state.lifted())
                             };
-                            let line = shown.name_line_for(prepared);
+                            let target = match (shown.state.selected, shown.state.lifted()) {
+                                _ if quiet_pane && (shown.state.selected || shown.state.cursor) => {
+                                    ink
+                                }
+                                (true, _) => text.selection.quiet,
+                                (_, true) => text.foreground,
+                                _ => text.metadata,
+                            };
+                            let line = (prepared.as_ref(), shown.name_line_for(prepared));
+                            let at = (row_names.origin.x, top_of(shown.view), row);
                             let name_mask = ContentMask {
                                 bounds: shown.name_slot(row_names, &metrics),
                             };
                             if name_mask.bounds == names {
-                                paint_line(
-                                    line,
-                                    row_names.origin.x,
-                                    top_of(shown.view),
-                                    row,
-                                    ink,
-                                    window,
-                                );
+                                link_line::paint(line, at, (ink, target), window);
                             } else {
                                 window.with_content_mask(Some(name_mask), |window| {
-                                    paint_line(
-                                        line,
-                                        row_names.origin.x,
-                                        top_of(shown.view),
-                                        row,
-                                        ink,
-                                        window,
-                                    );
+                                    link_line::paint(line, at, (ink, target), window);
                                 });
                             }
                             if view.searching && f32::from(prepared.location.line().width) > 0. {

@@ -209,12 +209,12 @@ impl TrackElement {
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            inks.name = if selected && palette.selection.custom {
+                            inks.name = if selected {
                                 palette.selection.ink
                             } else if focus.strong() && focus.cursor_edge(view.slot, *index) {
-                                palette.controls.bright
-                            } else if selected {
-                                palette.selection.ink
+                                let (bright, ordinary) =
+                                    (palette.controls.bright, palette.foreground);
+                                producers::cursor_name(bright, ordinary, window, cx)
                             } else {
                                 let shade = prepared.hidden
                                     && !lit

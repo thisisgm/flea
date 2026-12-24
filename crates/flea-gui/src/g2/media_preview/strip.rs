@@ -332,7 +332,7 @@ impl Element for StripElement {
 }
 
 fn paint_ground(bounds: Bounds<Pixels>, framed: bool, ink: &MediaInk, window: &mut Window) {
-    window.paint_quad(fill(bounds, ink.surface));
+    window.paint_quad(fill(bounds, ink.well));
     let hair = px(size::HAIRLINE);
     let edge = |x, y, w, h| Bounds::new(point(x, y), gpui::size(w, h));
     let (o, s) = (bounds.origin, bounds.size);
@@ -363,7 +363,7 @@ fn paint_track(
         fraction,
         size::TRACK,
         geometry::handle(caption),
-        ink.surface,
+        (ink.well, ink.surface),
         ink.accent_frame,
         window,
     );

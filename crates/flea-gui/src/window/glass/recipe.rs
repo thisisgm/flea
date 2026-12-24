@@ -9,6 +9,7 @@ use gpui::{Hsla, Rgba};
 
 // Non-text frames and row clip marks need 3.5:1 contrast over row washes.
 const FRAME_CONTRAST: f64 = 3.55;
+const NAME_REST_CONTRAST: f64 = 5.55;
 const DROP_CAPTION: usize = HIDDEN_NAME_SLOT + 1;
 const CODE_INKS: std::ops::Range<usize> = DROP_CAPTION + 1..GUTTER;
 const GUTTER: usize = INK_COUNT - 1;
@@ -41,6 +42,8 @@ pub(super) fn inks(
     let (foreground, muted, metadata) = material.inks_over_washes(alpha, TEXT_CONTRAST, washes);
     let lift = |ink| material.lift_over_washes(ink, alpha, TEXT_CONTRAST, washes);
     let lift_frame = |ink| material.lift_over_washes(ink, alpha, FRAME_CONTRAST, washes);
+    // Link and program names rest on the bare plane, so there they read at least as strongly as a caption.
+    let lift_name = |ink| material.lift_ink(lift(ink), alpha, NAME_REST_CONTRAST, Some(muted));
     let bright = material.lift_ink(
         colors.opaqueForegroundBright,
         alpha,
@@ -66,8 +69,8 @@ pub(super) fn inks(
         lift_frame(colors.opaqueMutedFrame),
         colors.accent,
         colors.accentFrame,
-        lift(colors.opaqueSymlink),
-        lift(colors.opaqueExecutable),
+        lift_name(colors.opaqueSymlink),
+        lift_name(colors.opaqueExecutable),
         lift(colors.opaqueError),
         lift(colors.opaqueErrorOnSurface),
     ]

@@ -78,6 +78,7 @@ pub fn worker_shape(spec: &Spec) -> Option<bool> {
 }
 
 // What one wait on a socket heard, kept apart so a message never has to guess an exit from a timeout.
+#[derive(Debug)]
 pub(crate) enum Heard {
     Byte(u8),
     Silence,
@@ -209,6 +210,7 @@ pub(crate) fn read_byte(sock: &OwnedFd, limit: Duration) -> Heard {
                 "a reply was not one byte",
             )),
             Ok(None) => Heard::Closed,
+            Err(e) if e.raw_os_error() == Some(EINTR) => continue,
             Err(e) => Heard::Broken(e),
         };
     }

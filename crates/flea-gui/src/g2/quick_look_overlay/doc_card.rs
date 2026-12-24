@@ -167,10 +167,6 @@ impl QuickLook {
             let frame = self.card(window.viewport_size());
             let (w, h) = super::geometry::media_pixels(frame, f64::from(window.scale_factor()));
             media.player.update(cx, |player, _| player.resize(w, h));
-            let theme = cx
-                .try_global::<crate::palette::Theme>()
-                .copied()
-                .unwrap_or_default();
             // Preview.qml: audio's strip never hides; a video's shows while paused and on pointer contact.
             let paused = media.player.read(cx).state.playback != Playback::Playing;
             self.sync_volume_control(media, cx);
@@ -180,7 +176,7 @@ impl QuickLook {
                 poster: media.poster.as_ref(),
                 known: &media.known,
                 catalog: &i18n,
-                ink: MediaInk::inherited(&window.text_style(), theme),
+                ink: MediaInk::for_window(window, cx),
                 typeface: media.typeface.clone(),
                 caches: &media.caches,
                 strip_shown: self.strip_shown || paused,

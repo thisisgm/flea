@@ -135,6 +135,9 @@ fn u07_disabling_or_hiding_a_held_control_retires_the_gesture(cx: &mut TestAppCo
     cx.run_until_parked();
     assert!(seen.borrow().is_empty());
     down(cx, at);
+    // A narrow Grid toolbar gives Search up to the path.
+    let wide = cx.update(|window, _| window.viewport_size());
+    cx.simulate_resize(gpui::size(px(350.), wide.height));
     chrome.update(cx, |view, cx| {
         view.inputs.view = super::startup::View::Grid;
         cx.notify();
@@ -142,6 +145,7 @@ fn u07_disabling_or_hiding_a_held_control_retires_the_gesture(cx: &mut TestAppCo
     cx.run_until_parked();
     let hidden = control(&chrome, cx);
     assert!(!hidden.visible && !hidden.hovered && !hidden.pressed && !hidden.pointer_down);
+    cx.simulate_resize(wide);
     chrome.update(cx, |view, cx| {
         view.inputs.view = super::startup::View::List;
         cx.notify();

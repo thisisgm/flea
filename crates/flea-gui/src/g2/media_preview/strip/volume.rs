@@ -220,7 +220,7 @@ impl StripElement {
             f32::from(self.view.level) / 100.,
             super::size::TRACK,
             handle,
-            self.ink.surface,
+            self.ink.well,
             colors,
             window,
         );
@@ -245,7 +245,7 @@ fn volume_focus_changes_thumb_size_and_track_luminance() {
     use crate::palette::{color, Theme};
     use flea::theme::ratio;
     let theme = Theme::from_text("background='#1a1b26'\nforeground='#c0caf5'\naccent='#7aa2f7'");
-    let ink = super::MediaInk::inherited(&gpui::TextStyle::default(), theme);
+    let ink = super::MediaInk::solid(&gpui::TextStyle::default(), theme);
     let ground = color(ink.surface).alpha(1.);
     let (unplayed, played) = crate::palette::controls::track(ink.surface, ink.accent_frame);
     for (caption, growth) in [(7., 2.), (12., 4.), (18., 6.)] {
@@ -341,7 +341,7 @@ fn mirrored_strip_play_a11y_bounds_match_painted_rectangle(cx: &mut gpui::TestAp
                                 scrub: None,
                                 level: 100,
                             },
-                            ink: MediaInk::inherited(
+                            ink: MediaInk::solid(
                                 &window.text_style(),
                                 crate::palette::Theme::default(),
                             ),

@@ -1,5 +1,5 @@
 //! Off-thread thumbnail decode and slot-sized Catmull-Rom downscaling into GPUI BGRA textures.
-use crate::g2::quick_look_overlay::resize::reduce;
+use crate::g2::quick_look_overlay::{photo_frames::reduce_straight, resize::reduce};
 use gpui::{Asset, AsyncApp, Context, ImageAssetLoader, RenderImage, Resource, Task};
 use std::{
     fs::File,
@@ -110,50 +110,9 @@ pub(super) fn spawn_shrink<T: 'static>(
     })
 }
 
-fn premultiply(pixels: &mut [u8]) {
-    for px in pixels.as_chunks_mut::<4>().0 {
-        let a = u16::from(px[3]);
-        if a < 255 {
-            for c in &mut px[..3] {
-                *c = ((u16::from(*c) * a + 127) / 255) as u8;
-            }
-        }
-    }
-}
-
-fn unpremultiply(pixels: &mut [u8]) {
-    for px in pixels.as_chunks_mut::<4>().0 {
-        let a = u16::from(px[3]);
-        if a < 255 {
-            for c in &mut px[..3] {
-                *c = (u16::from(*c) * 255 + a / 2)
-                    .checked_div(a)
-                    .map_or(0, |v| v.min(255) as u8);
-            }
-        }
-    }
-}
-
 fn make_render_image(w: u32, h: u32, bgra: Vec<u8>) -> Option<Arc<RenderImage>> {
     let buffer = image::RgbaImage::from_raw(w, h, bgra)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
-}
-
-fn reduce_rgba(
-    mut rgba: Vec<u8>,
-    size: (u32, u32),
-    target: (u32, u32),
-    order: [usize; 4],
-) -> Vec<u8> {
-    let transparent = rgba.as_chunks::<4>().0.iter().any(|px| px[3] < 255);
-    if transparent {
-        premultiply(&mut rgba);
-    }
-    let mut out = reduce::<4>(&rgba, size, target, order);
-    if transparent {
-        unpremultiply(&mut out);
-    }
-    out
 }
 
 /// Downscales an already-decoded BGRA RenderImage to fit `max_edge`, preserving aspect and alpha.
@@ -178,12 +137,7 @@ pub(crate) fn shrink_image(source: &RenderImage, max_edge: u32) -> Option<Decode
     if bytes.len() < expected {
         return None;
     }
-    let transparent = bytes.as_chunks::<4>().0.iter().any(|px| px[3] < 255);
-    let bgra = if transparent {
-        reduce_rgba(bytes.to_vec(), (sw, sh), (tw, th), [0, 1, 2, 3])
-    } else {
-        reduce::<4>(bytes, (sw, sh), (tw, th), [0, 1, 2, 3])
-    };
+    let bgra = reduce_straight(bytes, (sw, sh), (tw, th), [0, 1, 2, 3]);
     Some(Decoded {
         image: make_render_image(tw, th, bgra)?,
         capped: Some(edge),
@@ -216,7 +170,7 @@ fn decode_raw_handoff(path: &Path, max_edge: Option<u32>) -> Option<Decoded> {
     if let Some(edge) = max_edge.map(|edge| edge.max(1)) {
         let (tw, th) = fit_edge((sw, sh), edge);
         if (tw, th) != (sw, sh) {
-            let scaled = reduce_rgba(bgra, (sw, sh), (tw, th), [0, 1, 2, 3]);
+            let scaled = reduce_straight(&bgra, (sw, sh), (tw, th), [0, 1, 2, 3]);
             return Some(Decoded {
                 image: make_render_image(tw, th, scaled)?,
                 capped: Some(edge),
@@ -296,7 +250,7 @@ fn decode_png_file(path: &Path, max_edge: Option<u32>) -> PngOutcome {
         (png::ColorType::Rgba, Some((edge, (tw, th)))) => (
             (tw, th),
             Some(edge),
-            reduce_rgba(raw, (sw, sh), (tw, th), [2, 1, 0, 3]),
+            reduce_straight(&raw, (sw, sh), (tw, th), [2, 1, 0, 3]),
         ),
         (png::ColorType::Rgba, None) => {
             for px in raw.as_chunks_mut::<4>().0 {
@@ -324,7 +278,7 @@ fn decode_png_file(path: &Path, max_edge: Option<u32>) -> PngOutcome {
             (
                 (tw, th),
                 Some(edge),
-                reduce_rgba(rgba, (sw, sh), (tw, th), [2, 1, 0, 3]),
+                reduce_straight(&rgba, (sw, sh), (tw, th), [2, 1, 0, 3]),
             )
         }
         (png::ColorType::GrayscaleAlpha, None) => {

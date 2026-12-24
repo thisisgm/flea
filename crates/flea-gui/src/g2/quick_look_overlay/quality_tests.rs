@@ -335,3 +335,46 @@ fn b03_png_bands_reduce_exactly_like_one_band() {
         }
     }
 }
+
+/// A faint warm shadow around an opaque plate, with colored but fully transparent pixels outside it.
+fn soft_edged(tint: [u8; 3], hidden: [u8; 3]) -> RgbaImage {
+    RgbaImage::from_fn(96, 64, |x, y| {
+        let inset = x.min(95 - x).min(y).min(63 - y);
+        let alpha = match inset {
+            0..8 => 0,
+            8..24 => (inset - 7) as u8 * 2,
+            _ => 255,
+        };
+        let [r, g, b] = if alpha == 0 { hidden } else { tint };
+        Rgba([r, g, b, alpha])
+    })
+}
+
+#[test]
+fn preview_quality_faint_edges_keep_their_color_without_bands_or_halos() {
+    let tint = [201, 122, 47];
+    for hidden in [[0, 0, 0], [255, 255, 255], [0, 255, 0]] {
+        let source = soft_edged(tint, hidden);
+        for target in [(48, 32), (37, 25), (12, 8)] {
+            let quick_look = photo_frames::resized_bgra(source.clone(), target);
+            let grid =
+                photo_frames::reduce_straight(source.as_raw(), (96, 64), target, [2, 1, 0, 3]);
+            assert_eq!(
+                *quick_look.as_raw(),
+                grid,
+                "both previews share one reduction"
+            );
+            let mut faint = 0;
+            for pixel in quick_look.pixels().filter(|pixel| pixel[3] > 0) {
+                faint += u32::from(pixel[3] < 40);
+                for (got, want) in pixel.0[..3].iter().zip([tint[2], tint[1], tint[0]]) {
+                    assert!(
+                        got.abs_diff(want) <= 1,
+                        "{hidden:?} at {target:?}: {pixel:?} drifted from {tint:?}"
+                    );
+                }
+            }
+            assert!(faint > 0, "{target:?} keeps a faint edge to judge");
+        }
+    }
+}

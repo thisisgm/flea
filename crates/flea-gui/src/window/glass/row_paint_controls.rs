@@ -32,6 +32,8 @@ use std::{cell::RefCell, rc::Rc};
 
 #[path = "row_icon_controls.rs"]
 mod row_icon_controls;
+#[path = "row_name_tests.rs"]
+mod row_name_tests;
 #[path = "row_selection_tests.rs"]
 mod row_selection_tests;
 pub(crate) use row_icon_controls::{record_chevron, record_clipboard_mark};
