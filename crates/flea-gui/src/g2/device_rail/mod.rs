@@ -3,6 +3,7 @@ pub mod card;
 pub mod devices;
 pub mod eject;
 pub mod field;
+mod gio_dbus;
 pub mod host;
 pub mod ink;
 pub mod keys;
