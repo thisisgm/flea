@@ -16,8 +16,8 @@ rust-version = "1.100.1"
 
 [workspace.dependencies]
 # Keep every fork revision together here; members inherit these declarations.
-gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "cf99417e85442ec611d729d4d7fd5ea5e113beb0", default-features = false, features = ["wayland", "x11"] }
-gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "cf99417e85442ec611d729d4d7fd5ea5e113beb0", default-features = false, features = ["multithreaded", "x11", "wayland"] }
+gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "3b1392c1ec15b035bc5b4fa5f89f9518be6a321a", default-features = false, features = ["wayland", "x11"] }
+gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "3b1392c1ec15b035bc5b4fa5f89f9518be6a321a", default-features = false, features = ["multithreaded", "x11", "wayland"] }
 
 [lib]
 path = "src/lib.rs"
@@ -104,4 +104,17 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.image-webp]
+opt-level = 3
+
+# Keep frame-1 text shaping, font parsing, and GPU submission at full optimization.
+[profile.release.package.gpui_renderer_wgpu]
+opt-level = 3
+
+[profile.release.package.cosmic-text]
+opt-level = 3
+
+[profile.release.package.swash]
+opt-level = 3
+
+[profile.release.package.ttf-parser]
 opt-level = 3

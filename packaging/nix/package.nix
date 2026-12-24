@@ -92,7 +92,7 @@ rustPlatform.buildRustPackage {
   cargoLock = {
     lockFile = ../../Cargo.lock;
     outputHashes = {
-      "gpui-0.3.0" = "sha256-dAkeZWCWwhg8sZ4su+z4n7YpMrgvWS6mHib8cVBswhc=";
+      "gpui-0.3.0" = "sha256-ERhPdwCmDCl2fjtFJZiE8vq9h2wa6eltnBO+utL5Inc=";
     };
   };
 
