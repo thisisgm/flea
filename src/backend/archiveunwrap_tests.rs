@@ -1,7 +1,7 @@
 // Smart single-folder unwrap: avoids foo/foo nesting while keeping tarbombs, symlinks, and hidden roots wrapped.
 use super::*;
 use crate::backend::testdir::TestDir;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::process::Command;
 
 fn has_bsdtar(formats: &Formats) -> bool {
@@ -167,7 +167,12 @@ fn single_symlink_to_dir_at_root_is_not_unwrapped() {
     )
     .expect("extracts");
     assert_eq!(out.landed, d.join("link"));
-    assert!(d.join("link/sneaky").symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(d
+        .join("link/sneaky")
+        .symlink_metadata()
+        .unwrap()
+        .file_type()
+        .is_symlink());
     assert!(d.join("sneaky").symlink_metadata().is_err());
 }
 
@@ -242,5 +247,50 @@ fn inner_dir_named_like_archive_file_is_not_unwrapped() {
     let staged = d.dir("staged");
     std::fs::create_dir(staged.join("pack.tar")).unwrap();
     let archive = d.join("pack.tar");
-    assert_eq!(freename::unwrap_single_dir(&staged, &archive, d.path()), None);
+    assert_eq!(
+        freename::unwrap_single_dir(&staged, &archive, d.path()),
+        None
+    );
+}
+
+#[test]
+fn read_only_single_dir_stays_wrapped_and_leaves_no_work_dir() {
+    let formats = Formats::from_tools(true, false);
+    if !has_bsdtar(&formats) {
+        return;
+    }
+    let d = TestDir::new("unwrap-readonly");
+    let ro_src = d.dir("src/locked");
+    d.file("src/locked/a.txt", "secret");
+    std::fs::set_permissions(&ro_src, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let archive = d.join("ro.tar");
+    let packed = pack_tar(&archive, &d.join("src"), &["locked"]);
+    let _ = std::fs::set_permissions(&ro_src, std::fs::Permissions::from_mode(0o755));
+    if !packed {
+        return;
+    }
+    let out = extract_reporting(
+        &formats,
+        &archive,
+        &d.join("ro"),
+        &AtomicBool::new(false),
+        None,
+        None,
+    )
+    .expect("read-only root dir extracts cleanly");
+    assert!(out.verified);
+    assert_eq!(out.landed, d.join("ro"));
+    assert_eq!(out.left, None);
+    assert_eq!(
+        std::fs::read_to_string(d.join("ro/locked/a.txt")).unwrap(),
+        "secret"
+    );
+    assert!(!d.join("locked").exists());
+    let leftover: Vec<_> = std::fs::read_dir(d.path())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".flea-work-"))
+        .collect();
+    assert!(leftover.is_empty(), "leftover work dirs: {leftover:?}");
+    let _ = std::fs::set_permissions(d.join("ro/locked"), std::fs::Permissions::from_mode(0o755));
 }

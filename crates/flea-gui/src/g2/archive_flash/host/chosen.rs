@@ -139,6 +139,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if !path.starts_with('/') {
+            return false;
+        }
         let leaf = logic::leaf_of(path);
         let formats = &self.operations.archive.formats[side];
         if !pages::not_false(&self.launch.settings.data, &["extractOnOpen"])

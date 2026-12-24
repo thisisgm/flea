@@ -107,9 +107,10 @@ pub(crate) fn compress_leaving(
 
 // Staged like compress and convert: the tool writes into a private work directory and the finished
 // tree is renamed into place, so a failed or half-done extract never leaves a partial destination.
-// Ok(true) is a verified success and Ok(false) one this could not check, which is a real difference
-// to the operator: three rounds of this branch went into an empty directory published as a success,
-// and publishing an unverified one as an ordinary success is a quieter version of the same thing.
+// ExtractOutcome records whether the extract was verified against a readable index (verified = true
+// vs false when the index could not be checked, so an unverified empty result is never disguised as
+// a checked success), the final landed path after smart unwrap and free-name stepping (landed), and
+// any work folder the drive would not let go (left).
 // cancel stops the job, kills its child and publishes nothing; the Work guard drops the stage.
 pub(crate) struct ExtractOutcome {
     pub verified: bool,

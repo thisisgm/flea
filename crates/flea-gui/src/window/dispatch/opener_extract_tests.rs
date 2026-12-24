@@ -14,8 +14,7 @@ use crate::{
 use flea::{json::field_str, jsondoc::Json};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
-const EXTRACT: &str =
-    r#"{"c":"archive","op":"extract","path":"/files/backup.tar.zst","dest":"/files/backup","menuId":0}"#;
+const EXTRACT: &str = r#"{"c":"archive","op":"extract","path":"/files/backup.tar.zst","dest":"/files/backup","menuId":0}"#;
 const ALREADY_EXTRACTING: &str = "Already extracting that archive.";
 
 fn receive(shell: &Entity<crate::state::Shell>, cx: &mut VisualTestContext, line: &str) {
@@ -82,7 +81,11 @@ fn default_on_enter_and_double_click_extract_and_block_double_press_before_extra
     report_formats(&shell, cx, true);
     set_cursor(&shell, cx, 2);
     cx.simulate_keystrokes("enter");
-    assert_eq!(extracts(), [EXTRACT], "Enter extracts beside the archive by default");
+    assert_eq!(
+        extracts(),
+        [EXTRACT],
+        "Enter extracts beside the archive by default"
+    );
     assert_eq!(looking(&shell, cx), "false", "no preview opens over it");
     // Second Enter BEFORE any archivestarted/extractstarted reply arrives is blocked by synchronous registration.
     cx.simulate_keystrokes("enter");
@@ -99,7 +102,10 @@ fn default_on_enter_and_double_click_extract_and_block_double_press_before_extra
     assert_eq!(extracts(), Vec::<String>::new(), "one click only selects");
     press(cx, &centre, 2);
     assert_eq!(extracts(), [EXTRACT], "a double click extracts");
-    assert!(launched().is_empty(), "an archive never reaches flea --open");
+    assert!(
+        launched().is_empty(),
+        "an archive never reaches flea --open"
+    );
     quit(&shell, cx);
 }
 
@@ -176,14 +182,30 @@ fn packages_disk_images_and_appimages_do_not_auto_extract_on_open(cx: &mut TestA
     }
     set_cursor(&shell, cx, 3);
     cx.simulate_keystrokes("enter");
-    assert_eq!(extracts(), Vec::<String>::new(), ".AppImage must not extract");
-    assert_eq!(launched(), ["/files/tool.AppImage"], ".AppImage launches as program");
+    assert_eq!(
+        extracts(),
+        Vec::<String>::new(),
+        ".AppImage must not extract"
+    );
+    assert_eq!(
+        launched(),
+        ["/files/tool.AppImage"],
+        ".AppImage launches as program"
+    );
     set_cursor(&shell, cx, 4);
     cx.simulate_keystrokes("enter");
-    assert_eq!(launched(), ["/files/notes.txt"], "plain file opens normally");
+    assert_eq!(
+        launched(),
+        ["/files/notes.txt"],
+        "plain file opens normally"
+    );
     set_cursor(&shell, cx, 5);
     cx.simulate_keystrokes("enter");
-    assert_eq!(extracts(), Vec::<String>::new(), "folder navigates normally");
+    assert_eq!(
+        extracts(),
+        Vec::<String>::new(),
+        "folder navigates normally"
+    );
     quit(&shell, cx);
 }
 
@@ -195,11 +217,19 @@ fn toggling_extract_on_open_off_or_missing_tools_restores_quick_look(cx: &mut Te
         set_cursor(&shell, cx, 2);
         cx.simulate_keystrokes("enter");
         assert_eq!(extracts(), Vec::<String>::new(), "on={on} tools={tools}");
-        assert_eq!(looking(&shell, cx), "true", "Enter Quick Looks when on={on} tools={tools}");
+        assert_eq!(
+            looking(&shell, cx),
+            "true",
+            "Enter Quick Looks when on={on} tools={tools}"
+        );
         cx.simulate_keystrokes("escape");
         let centre = read(&shell, cx, "rowCentre", &["2"]);
         press(cx, &centre, 2);
-        assert_eq!(extracts(), Vec::<String>::new(), "double-click on={on} tools={tools}");
+        assert_eq!(
+            extracts(),
+            Vec::<String>::new(),
+            "double-click on={on} tools={tools}"
+        );
         assert_eq!(
             looking(&shell, cx),
             "true",
@@ -227,5 +257,48 @@ fn cancelling_password_card_releases_extract_guard_for_retry(cx: &mut TestAppCon
     // Guard must be cleared so pressing Enter again starts a fresh extract.
     cx.simulate_keystrokes("enter");
     assert_eq!(extracts(), [EXTRACT]);
+    quit(&shell, cx);
+}
+
+#[gpui::test]
+fn plugin_place_archive_stays_off_auto_extract_and_falls_back_to_preview(cx: &mut TestAppContext) {
+    let (shell, cx, _, _keep) = shell(cx);
+    report_formats(&shell, cx, true);
+    shell.update(cx, |shell, _| {
+        let host = shell.panes[0].as_mut().unwrap();
+        let now = host.pane.now();
+        assert!(host
+            .pane
+            .begin("plugin://demo/files".into(), Default::default(), now));
+    });
+    let mut zip = row("bundle.zip", false);
+    zip.icon = "package-x-generic".into();
+    land(&shell, cx, "plugin://demo/files", vec![zip], 2);
+    sent();
+    set_cursor(&shell, cx, 0);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        extracts(),
+        Vec::<String>::new(),
+        "plugin:// archive must not auto-extract"
+    );
+    assert_eq!(
+        looking(&shell, cx),
+        "true",
+        "plugin:// archive falls back to Quick Look"
+    );
+    cx.simulate_keystrokes("escape");
+    let centre = read(&shell, cx, "rowCentre", &["0"]);
+    press(cx, &centre, 2);
+    assert_eq!(
+        extracts(),
+        Vec::<String>::new(),
+        "double-click on plugin:// archive must not auto-extract"
+    );
+    assert_eq!(
+        looking(&shell, cx),
+        "true",
+        "double-click on plugin:// archive falls back to Quick Look"
+    );
     quit(&shell, cx);
 }

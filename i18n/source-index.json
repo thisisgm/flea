@@ -8085,7 +8085,7 @@
       "call_sites": [
         {
           "excerpt": "let busy = self.locale.catalog.tr(\"archive.already_extracting\");",
-          "line": 163,
+          "line": 166,
           "path": "crates/flea-gui/src/g2/archive_flash/host/chosen.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -8661,7 +8661,7 @@
         },
         {
           "excerpt": "label: i18n.tr(\"archive.cancel\"),",
-          "line": 308,
+          "line": 307,
           "path": "crates/flea-gui/src/g2/archive_flash/extract.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -10403,7 +10403,7 @@
       "call_sites": [
         {
           "excerpt": "label: i18n.tr(\"archive.extract.action\"),",
-          "line": 315,
+          "line": 314,
           "path": "crates/flea-gui/src/g2/archive_flash/extract.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -13721,7 +13721,7 @@
       "call_sites": [
         {
           "excerpt": ".tr_args(\"archive.flash.chooser_failed\", &[&binary, &reason]);",
-          "line": 342,
+          "line": 345,
           "path": "crates/flea-gui/src/g2/archive_flash/host.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -22970,7 +22970,7 @@
         },
         {
           "excerpt": "label: Some(i18n.tr(\"archive.password\")),",
-          "line": 281,
+          "line": 280,
           "path": "crates/flea-gui/src/g2/archive_flash/extract.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -23257,7 +23257,7 @@
       "call_sites": [
         {
           "excerpt": "self.error = Some(i18n.tr(\"archive.type_password\"));",
-          "line": 134,
+          "line": 133,
           "path": "crates/flea-gui/src/g2/archive_flash/extract.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -23583,7 +23583,7 @@
         },
         {
           "excerpt": "eye_label: i18n.tr(\"card.show_password\"),",
-          "line": 288,
+          "line": 287,
           "path": "crates/flea-gui/src/g2/archive_flash/extract.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -26761,7 +26761,7 @@
         },
         {
           "excerpt": "esc: i18n.tr(\"dialogs.file.esc\"),",
-          "line": 302,
+          "line": 301,
           "path": "crates/flea-gui/src/g2/archive_flash/extract.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -145508,7 +145508,7 @@
     },
     {
       "excerpt": ".join(\" · \");",
-      "line": 274,
+      "line": 277,
       "literal": " · ",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/archive_flash/host.rs",
@@ -172760,7 +172760,7 @@
     },
     {
       "excerpt": "pub(crate) const NO_COPY_NAME: &str = \"that name is taken and no copy name can be made from it\";",
-      "line": 44,
+      "line": 45,
       "literal": "that name is taken and no copy name can be made from it",
       "owner": "controller",
       "path": "src/backend/archivename.rs",
@@ -172769,7 +172769,7 @@
     },
     {
       "excerpt": "Err(error) if error.msg == \"already exists\" && target.symlink_metadata().is_ok() => {}",
-      "line": 92,
+      "line": 95,
       "literal": "already exists",
       "owner": "controller",
       "path": "src/backend/archivename.rs",
@@ -172778,7 +172778,7 @@
     },
     {
       "excerpt": "&format!(\"every copy name for this {} is already taken\", what),",
-      "line": 104,
+      "line": 107,
       "literal": "every copy name for this {} is already taken",
       "owner": "controller",
       "path": "src/backend/archivename.rs",
@@ -172859,7 +172859,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"archive\", &archive.to_string_lossy(), \"cancelled\"));",
-      "line": 151,
+      "line": 152,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172868,7 +172868,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"archive\", &archive.to_string_lossy(), \"cancelled\"));",
-      "line": 158,
+      "line": 159,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172877,7 +172877,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"archive\", &archive.to_string_lossy(), \"cancelled\"));",
-      "line": 174,
+      "line": 175,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172886,7 +172886,7 @@
     },
     {
       "excerpt": "None => return Err(op_err(\"archive\", &archive.to_string_lossy(), \"no installed tool can open that archive\")),",
-      "line": 187,
+      "line": 188,
       "literal": "no installed tool can open that archive",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172895,7 +172895,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"archive\", &archive.to_string_lossy(), \"cancelled\"));",
-      "line": 191,
+      "line": 192,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172904,7 +172904,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"archive\", &archive.to_string_lossy(), \"cancelled\"));",
-      "line": 215,
+      "line": 216,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172913,7 +172913,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"archive\", &archive.to_string_lossy(), \"the archive tool wrote nothing\"));",
-      "line": 235,
+      "line": 236,
       "literal": "the archive tool wrote nothing",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172922,7 +172922,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"archive\", &archive.to_string_lossy(), \"cancelled\"));",
-      "line": 249,
+      "line": 250,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172931,7 +172931,7 @@
     },
     {
       "excerpt": "(message.contains(\"Path contains '..'\") || message.contains(\"Cannot extract through symlink\"))",
-      "line": 267,
+      "line": 268,
       "literal": "Path contains '..'",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172940,7 +172940,7 @@
     },
     {
       "excerpt": "(message.contains(\"Path contains '..'\") || message.contains(\"Cannot extract through symlink\"))",
-      "line": 267,
+      "line": 268,
       "literal": "Cannot extract through symlink",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172949,7 +172949,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"convert\", &dest.to_string_lossy(), \"that destination already exists\"));",
-      "line": 310,
+      "line": 311,
       "literal": "that destination already exists",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172958,7 +172958,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"convert\", &dest.to_string_lossy(), \"cancelled\"));",
-      "line": 318,
+      "line": 319,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -172967,7 +172967,7 @@
     },
     {
       "excerpt": "return Err(op_err(\"convert\", &name, \"the converter wrote nothing\"));",
-      "line": 326,
+      "line": 327,
       "literal": "the converter wrote nothing",
       "owner": "controller",
       "path": "src/backend/archiveops.rs",
@@ -292259,13 +292259,13 @@
     "crates/flea-gui/src/g2/archive_flash/draw_press.rs": "d731d65466916da2185eae8a0b56944927b2940a5884844bc6e90269115fbee9",
     "crates/flea-gui/src/g2/archive_flash/draw_step.rs": "1e8a63778aea82fdee218f3a81b8cc1b4ae2e1c503c1c6fb8509f4e705dff320",
     "crates/flea-gui/src/g2/archive_flash/draw_tests/field.rs": "096fda53ed157b597c2182e1236a1893fafc32b458d5115568af266c385b1a5c",
-    "crates/flea-gui/src/g2/archive_flash/extract.rs": "826c4d6be4c993bcfad9cd4b693026e11b61446e4b7b6180859945497436f662",
+    "crates/flea-gui/src/g2/archive_flash/extract.rs": "3a7a357a082f65f1bd647a9795dd1f202d7b2dd270546e45b11363398bab08ed",
     "crates/flea-gui/src/g2/archive_flash/flash/input.rs": "e5bba132f129a45f621f6d5a33a5684c449780ebf79246cd8b10cb6e769f1e2c",
     "crates/flea-gui/src/g2/archive_flash/flash/mod.rs": "e92a3f8667888b6ae02df980d1029b69b4d782f9263daa548eb28af2fb4e3dcf",
     "crates/flea-gui/src/g2/archive_flash/flash/run.rs": "793ce9240d7bc557e2a9b5774b7c41ef332770fcbb2d3daf40394178896ea836",
     "crates/flea-gui/src/g2/archive_flash/flash/view.rs": "78d15154829498e03942159b328c38a7fbec4130366fa4ddbfc5d53d92f86dc4",
-    "crates/flea-gui/src/g2/archive_flash/host.rs": "55e82078c59145ca61bc25c11d7f2d73a8b7bb7d20848590e2b659c00ab52698",
-    "crates/flea-gui/src/g2/archive_flash/host/chosen.rs": "78fc284a700b31ee46377080505b626fcbe96f9aa5616fb4c30f4ecca17850c5",
+    "crates/flea-gui/src/g2/archive_flash/host.rs": "da5dcaee4305d7b85eea6b9b92cc6946204ab2d4c18bce1e394162e8b3e4054a",
+    "crates/flea-gui/src/g2/archive_flash/host/chosen.rs": "fad4243c58b5ead4dee37c1ea8374f7fb7cd64c8850a7b104cb85a9f3b672a3c",
     "crates/flea-gui/src/g2/archive_flash/host/cover.rs": "495ea93041508738c78076ab8e38b68a6402297cd157dd1e6ea0f8fe06571d52",
     "crates/flea-gui/src/g2/archive_flash/host/layer.rs": "7f6e650f4af56da5092012d5a25a2dd9fd251a7b5fa8d1371687a5d42d7cb51e",
     "crates/flea-gui/src/g2/archive_flash/host/reply.rs": "608cf85b63158c872a5de61f0d0b8a885daa48c1355f5b4802502fda7d31ef2a",
@@ -293702,8 +293702,8 @@
     "src/backend/archivefailure.rs": "6d8917cd6b1b6336cb82179374310334f46213b2f71925e4d8371b479aa17224",
     "src/backend/archivefree.rs": "638f57994a455989818c9bb5a7864a46dfe77185e5ba934c0a0da3d859cab242",
     "src/backend/archivelist.rs": "e77edad283cf76082dcca64a6f6d43a7a14632d56bc46f6af264f4e88b658193",
-    "src/backend/archivename.rs": "4bf51d0075ca824dd33235954020c73297efc0f478f1d3026b8b95d320024646",
-    "src/backend/archiveops.rs": "6b2a4cf127bd7c1b1354402fc5ff87232a29dac7476d27464ef518bf616e0547",
+    "src/backend/archivename.rs": "96d37fbb1c43f7cc6ed4c155070f93ebffeff37581a137b373d345a0ac13a687",
+    "src/backend/archiveops.rs": "3433b34f0f7ce4b99142a4f8fde4f07f18db454b5616e66cde51c9835a411719",
     "src/backend/archivepass.rs": "df28c168fe283b05d57a10ab31bb8331c47f699d8da69944599896515ad0dc52",
     "src/backend/archivereq.rs": "e6d5019a364b509f2a6cea4ff6703813e56f5b3a3f1036570bc6e2a2b023afd9",
     "src/backend/archivespec.rs": "9569e3ab8cc5fa96ddbfd9e245a6ce757399de7fe7b289f97962b443cf13f99a",
@@ -295595,8 +295595,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "4397701657fdffa7692142b6079cdd7745cd0833",
-  "source_sha": "4397701657fdffa7692142b6079cdd7745cd0833",
+  "source_ref_sha": "d37e3823aa4672c127ce091adb0f8201e3836ae5",
+  "source_sha": "d37e3823aa4672c127ce091adb0f8201e3836ae5",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1394,

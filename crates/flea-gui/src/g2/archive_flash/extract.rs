@@ -89,8 +89,7 @@ impl Extract {
     }
 
     pub fn target(&self) -> Option<(String, String)> {
-        self.opened
-            .then(|| (self.path.clone(), self.dest.clone()))
+        self.opened.then(|| (self.path.clone(), self.dest.clone()))
     }
 
     pub fn held_marks(&self) -> usize {

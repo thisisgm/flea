@@ -258,7 +258,10 @@ impl Shell {
             match effect {
                 Effect::Send(line) => {
                     if !self.archive_send(side, line, cx) {
-                        self.operations.archive.extracts.retain(|(s, _, _)| *s != side);
+                        self.operations
+                            .archive
+                            .extracts
+                            .retain(|(s, _, _)| *s != side);
                         let stopped = archive::backend_stopped_line(&self.locale.catalog, None);
                         self.archive_say(&stopped, true, cx);
                         self.archive_flash_failed(side, cx);
