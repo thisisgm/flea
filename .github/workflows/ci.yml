@@ -25,6 +25,10 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       packaging: ${{ steps.filter.outputs.packaging }}
@@ -35,13 +39,49 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
+          # True only when this exact tree passed every heavy job in its own pull request. Any doubt means a full run.
+          passed_in_pull_request() {
+            local changed head head_tree main_tree run jobs job
+            changed=$(api "compare/$BEFORE_SHA...$GITHUB_SHA" '.files[].filename') || return 1
+            # The API lists at most 300 files, so a full page may be cut short.
+            [ -n "$changed" ] && [ "$(wc -l <<< "$changed")" -lt 300 ] || return 1
+            # New dependencies must build here, because only main saves the shared caches.
+            ! grep -Eq '(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml)$|^\.github/' <<< "$changed" || return 1
+            head=$(api "commits/$GITHUB_SHA/pulls" ".[] | select(.merge_commit_sha == \"$GITHUB_SHA\") | .head.sha") || return 1
+            [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
+            head_tree=$(api "git/commits/$head" .tree.sha) || return 1
+            main_tree=$(api "git/commits/$GITHUB_SHA" .tree.sha) || return 1
+            [ -n "$main_tree" ] && [ "$head_tree" = "$main_tree" ] || return 1
+            run=$(api "actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha=$head&per_page=1" '.workflow_runs[0].id // empty') || return 1
+            [ -n "$run" ] || return 1
+            jobs=$(api "actions/runs/$run/jobs?per_page=100" '.jobs[] | select(.conclusion == "success") | .name') || return 1
+            for job in 'Fast checks' Clippy 'Build and test (x86_64)' 'Build and test (aarch64)' ci-ok; do
+              grep -Fxq "$job" <<< "$jobs" || return 1
+            done
+            echo "tree $main_tree already passed in run $run"
+          }
+          if passed_in_pull_request; then tested=true; else tested=false; fi
+          echo "tested=$tested" | tee -a "$GITHUB_OUTPUT"
       - id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
+          TESTED: ${{ steps.tested.outputs.tested }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          if [ "$TESTED" = true ]; then
+            printf 'rust=false\npackaging=true\nscripts=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$EVENT_NAME" != pull_request ]; then
             printf 'rust=true\npackaging=true\nscripts=true\n' >> "$GITHUB_OUTPUT"
             exit 0
