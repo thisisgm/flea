@@ -263,6 +263,9 @@ impl Pane {
 
     pub fn begin(&mut self, path: String, mut options: Options, now: u64) -> bool {
         if self.busy() && path == self.place() {
+            if !options.watched {
+                self.swap.own();
+            }
             return false;
         }
         let crossing = path.starts_with("plugin://") != self.path.starts_with("plugin://");
@@ -288,6 +291,7 @@ impl Pane {
     }
 
     fn clear_rows(&mut self, leaving_folder: bool) {
+        self.swap.own_landings += 1;
         self.scroll_extent = None;
         self.replace_listing(Rc::default(), leaving_folder);
         self.cursor = 0;

@@ -77,6 +77,11 @@ impl Watch {
         self.owed = true;
     }
 
+    /// The re-read owed is this pane's own finished write.
+    pub(crate) fn own_write(&self) -> bool {
+        self.owed
+    }
+
     // True when the owed re-read is due and nothing holds the rows; a held debt is kept, not dropped.
     pub fn fire(&mut self, now: u64, busy: bool, navigation_until: u64) -> bool {
         if !self.owed && now < navigation_until && self.due.is_some_and(|due| now >= due) {

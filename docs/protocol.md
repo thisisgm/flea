@@ -1034,6 +1034,24 @@ only when the list settles, using the same 70 ms first-settle and 120 ms subsequ
 as `thumb`, so a fling issues nothing at all. One request names only the directory rows currently
 visible and not already known.
 
+A size the backend could not keep is owed again after every re-list, and a folder another program
+keeps writing to is re-listed up to every 400 ms. So the GUI rests a costly row between the re-lists
+its watch asks for, by two rules:
+
+- **An answered walk** rests its row for 50 times the `ms` of its `dirsized`, 60 s at most, and the
+  row draws the previous figure meanwhile. An `ms` of 0 is an answer the backend still held, so it
+  rests nothing. A row with no figure to draw does not wait under this rule; it is asked for at once.
+- **A walk cut twice** by watched re-lists, with no answer in between, rests its row for 50 times the
+  time since the last `dirsize`, 60 s at most, and so does every further cut. The first cut is asked
+  for again at once. This rest holds even a row with no figure to draw, which stays blank until its
+  walk answers.
+
+The row is asked for by itself once its rest ends, after any scroll still settling. A row whose own
+mtime or identity changed is asked for at once. So is every row once a listing lands that the watch
+did not ask for alone: a reload, sort, navigation or the window's own write, one of those answered by
+a watched re-list already out, or any listing after a failed one. The GUI keeps at most 240 rests a
+pane and drops the oldest first.
+
 ### dirsizecancel
 
 `{"c":"dirsizecancel"}`

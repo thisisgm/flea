@@ -73,6 +73,7 @@ fn keeps_sizes_until_one_changed_answer(cx: &mut TestAppContext, view: View) {
                         listing: Some(3),
                         row: 1,
                         size: answer,
+                        took: Default::default(),
                     },
                     cx,
                 );
@@ -107,6 +108,7 @@ fn keeps_sizes_until_one_changed_answer(cx: &mut TestAppContext, view: View) {
                             listing: Some(4),
                             row: 0,
                             size: changed,
+                            took: Default::default(),
                         },
                         cx,
                     );
@@ -177,6 +179,7 @@ fn fxsizeblink_cancelled_refresh_clears_painted_bytes_even_when_backend_stops(
                         bytes: 120,
                         partial: false,
                     },
+                    took: Default::default(),
                 },
                 cx,
             );
@@ -216,6 +219,7 @@ fn fxsizeblink_hidden_size_column_does_not_carry_unused_display_bytes(cx: &mut T
                         bytes: 120,
                         partial: false,
                     },
+                    took: Default::default(),
                 },
                 cx,
             );
@@ -252,6 +256,7 @@ fn fxsizeblink_a_second_reread_keeps_sizes_while_the_first_walks_are_out(cx: &mu
                     listing: Some(3),
                     row: 1,
                     size: answer,
+                    took: Default::default(),
                 },
                 cx,
             );
