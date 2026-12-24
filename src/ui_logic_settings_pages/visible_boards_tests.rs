@@ -73,6 +73,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "[off]",
             "Open folders in place",
             "[on]",
+            "Extract archives when opened",
+            "[on]",
             "Saved",
         ],
     ),

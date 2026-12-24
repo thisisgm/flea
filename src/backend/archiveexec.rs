@@ -73,7 +73,7 @@ pub(crate) fn archive_line(
         match split_paths(&paths) {
             Some((parent, names)) => {
                 compress_leaving(formats, &parent, &names, &format, &dest, &cancel, password)
-                    .map(|left| (true, left))
+                    .map(|left| (true, None, left))
             }
             None => Err(op_err(
                 "archive",
@@ -92,19 +92,24 @@ pub(crate) fn archive_line(
             password,
             report.map(|tx| (id, tx)),
         )
+        .map(|out| (out.verified, Some(out.landed), out.left))
     };
     match result {
-        Ok((verified, left)) => {
+        Ok((verified, landed, left)) => {
             let done = archivedone_line(id, true, verified, "");
-            // An extract's success names its archive and asked folder, as its retry line does, so a client tells it from a compress.
+            // An extract's success names its archive, asked folder and actual landed path so a client can tell it from a compress and select the output.
             let done = if compressing {
                 done
             } else {
-                with_field(
+                let done = with_field(
                     with_field(done, "path", &archive.exact_text()),
                     "dest",
                     &dest.exact_text(),
-                )
+                );
+                match landed {
+                    Some(path) => with_field(done, "landed", &path.exact_text()),
+                    None => done,
+                }
             };
             with_left(done, left.as_deref())
         }
@@ -235,15 +240,16 @@ mod tests {
             made,
             r#"{"t":"archivedone","id":3,"ok":true,"verified":true,"err":""}"#
         );
-        // The asked folder is taken, so the files land in "a copy" and the line still names what was asked.
+        // The asked folder is taken, so the files land in "a copy", which landed names beside the asked dest.
         d.dir("a");
         let done = run(false, Vec::new(), d.join("a.tar"), d.join("a"));
         assert_eq!(
             done,
             format!(
-                r#"{{"t":"archivedone","id":3,"ok":true,"verified":true,"err":"","path":"{}","dest":"{}"}}"#,
+                r#"{{"t":"archivedone","id":3,"ok":true,"verified":true,"err":"","path":"{}","dest":"{}","landed":"{}"}}"#,
                 d.join("a.tar").display(),
-                d.join("a").display()
+                d.join("a").display(),
+                d.join("a copy").display()
             )
         );
         assert_eq!(

@@ -163,12 +163,25 @@ printf 'kept' > "$D/src copy/original.txt"
 send "{\"c\":\"archive\",\"op\":\"extract\",\"path\":\"$D/out.zip\",\"dest\":\"$D/src\"}"
 await '"t":"archivedone","id":2' || fail=1
 check "an extract into a taken directory succeeds" "1" "$(seen '"t":"archivedone","id":2,"ok":true')"
-check "and its completion names the archive and requested destination" "1" "$(seen "\"path\":\"$D/out.zip\",\"dest\":\"$D/src\"")"
+check "and its completion names the archive, requested destination and landed folder" "1" "$(seen "\"path\":\"$D/out.zip\",\"dest\":\"$D/src\",\"landed\":\"$D/src copy 2\"")"
 check "the next free folder holds both extracted files" "alpha|beta" "$(cat "$D/src copy 2/a.txt" 2>/dev/null)|$(cat "$D/src copy 2/sub/b.txt" 2>/dev/null)"
 check "and the source directory kept both original files" "alpha|beta" "$(cat "$D/src/a.txt")|$(cat "$D/src/sub/b.txt")"
 check "and that directory still holds only what it had" "3" "$(find "$D/src" -mindepth 1 | wc -l | tr -d ' ')"
 check "and the first copy folder is untouched" "kept" "$(cat "$D/src copy/original.txt")"
 check "and no extraction merged into the first copy folder" "1" "$(find "$D/src copy" -mindepth 1 | wc -l | tr -d ' ')"
+stop_backend
+
+echo "--- single-folder archive unwraps cleanly and reports landed ---"
+mkdir -p "$D/unwrap-src/project" || exit 1
+printf 'inside' > "$D/unwrap-src/project/hello.txt"
+bsdtar -a -c -f "$D/bundle-wrap.tar" -C "$D/unwrap-src" project || { echo "FAIL could not build unwrap fixture"; fail=1; }
+start_backend
+send "{\"c\":\"archive\",\"op\":\"extract\",\"path\":\"$D/bundle-wrap.tar\",\"dest\":\"$D/bundle-wrap\"}"
+await '"t":"archivedone","id":1' || fail=1
+check "single-folder archive extracted without error" "1" "$(seen '"t":"archivedone","id":1,"ok":true')"
+check "and archivedone names the unwrapped landed folder" "1" "$(seen "\"path\":\"$D/bundle-wrap.tar\",\"dest\":\"$D/bundle-wrap\",\"landed\":\"$D/project\"")"
+check "the unwrapped folder holds the extracted file" "inside" "$(cat "$D/project/hello.txt" 2>/dev/null)"
+check "and no redundant wrapper folder was created" "no" "$([ -e "$D/bundle-wrap" ] && echo yes || echo no)"
 stop_backend
 
 # Staged like compress and convert: a tool that fails mid-way must leave no destination at all.

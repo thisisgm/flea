@@ -107,10 +107,17 @@ pub(crate) fn compress_leaving(
 
 // Staged like compress and convert: the tool writes into a private work directory and the finished
 // tree is renamed into place, so a failed or half-done extract never leaves a partial destination.
-// Ok(true) is a verified success and Ok(false) one this could not check, which is a real difference
-// to the operator: three rounds of this branch went into an empty directory published as a success,
-// and publishing an unverified one as an ordinary success is a quieter version of the same thing.
+// ExtractOutcome records whether the extract was verified against a readable index (verified = true
+// vs false when the index could not be checked, so an unverified empty result is never disguised as
+// a checked success), the final landed path after smart unwrap and free-name stepping (landed), and
+// any work folder the drive would not let go (left).
 // cancel stops the job, kills its child and publishes nothing; the Work guard drops the stage.
+pub(crate) struct ExtractOutcome {
+    pub verified: bool,
+    pub landed: PathBuf,
+    pub left: Option<String>,
+}
+
 #[cfg(test)]
 pub fn extract(
     formats: &Formats,
@@ -119,10 +126,10 @@ pub fn extract(
     cancel: &AtomicBool,
     password: Option<&str>,
 ) -> Result<bool, FleaError> {
-    extract_reporting(formats, archive, dest, cancel, password, None).map(|(verified, _)| verified)
+    extract_reporting(formats, archive, dest, cancel, password, None).map(|out| out.verified)
 }
 
-// The second value names a work folder the drive would not let go, see clear.
+// Returns verification status, the actual landed path, and any work folder the drive would not let go.
 pub(crate) fn extract_reporting(
     formats: &Formats,
     archive: &Path,
@@ -130,7 +137,7 @@ pub(crate) fn extract_reporting(
     cancel: &AtomicBool,
     password: Option<&str>,
     report: Option<(usize, &std::sync::mpsc::Sender<super::opsreq::OpMsg>)>,
-) -> Result<(bool, Option<String>), FleaError> {
+) -> Result<ExtractOutcome, FleaError> {
     // A disk image lists and is never extracted, so it is refused before any staging or probing.
     if Formats::is_list_only(archive) {
         return Err(op_err("archive", &archive.to_string_lossy(), DISK_IMAGE_REFUSAL));
@@ -245,8 +252,14 @@ pub(crate) fn extract_reporting(
     if let Some((id, tx)) = report {
         progress.sample(&staged, id, tx, true);
     }
-    freename::publish(&staged, dest, None, cancel, publish)?;
-    Ok((verified, clear(work)))
+    let (source, target) = freename::unwrap_single_dir(&staged, archive, parent)
+        .unwrap_or_else(|| (staged.clone(), dest.to_path_buf()));
+    let landed = freename::publish(&source, &target, None, cancel, publish)?;
+    Ok(ExtractOutcome {
+        verified,
+        landed,
+        left: clear(work),
+    })
 }
 
 // Sample: "../../escape-dotdot.txt: Path contains '..': Unknown error -1".
@@ -367,3 +380,7 @@ mod left_tests;
 #[cfg(test)]
 #[path = "archivefreename_tests.rs"]
 mod free_name_tests;
+
+#[cfg(test)]
+#[path = "archiveunwrap_tests.rs"]
+mod unwrap_tests;

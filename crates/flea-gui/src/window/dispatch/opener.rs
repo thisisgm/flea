@@ -175,7 +175,7 @@ fn menu_claim(
 }
 
 impl Shell {
-    // Enter opens archives in Quick Look and hands other files to flea --open.
+    // Enter extracts real archives by setting, opens other archives in Quick Look, and hands other files to flea --open.
     pub(super) fn open_cursor_file(
         &mut self,
         side: usize,
@@ -184,14 +184,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if archive {
+        if !archive {
+            self.open_file(side, path, window, cx);
+        } else if !self.extract_opened(side, &path, window, cx) {
             self.dispatch(
                 Order::Action(ActionEvent::bare("preview", Keys::Listing)),
                 window,
                 cx,
             );
-        } else {
-            self.open_file(side, path, window, cx);
         }
     }
 
@@ -203,7 +203,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_paths(side, vec![path], false, window, cx);
+        if !self.extract_opened(side, &path, window, cx) {
+            self.open_paths(side, vec![path], false, window, cx);
+        }
     }
 
     fn open_paths(

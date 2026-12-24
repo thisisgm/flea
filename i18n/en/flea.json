@@ -109,6 +109,7 @@
     "other": "Combine %1 Images"
   },
   "app.name": "Flea",
+  "archive.already_extracting": "Already extracting that archive.",
   "archive.backend_stopped": "%1 could not be opened because the Flea backend stopped; reopen Flea and try again.",
   "archive.backend_stopped_plain": "This archive could not be opened because the Flea backend stopped; reopen Flea and try again.",
   "archive.busy": "Another archive is waiting for its password. Enter it, then try again.",
@@ -765,6 +766,7 @@
   "settings.row.empty_rotate": "Rotate empty folder messages",
   "settings.row.open_while_dragging": "Open folders while dragging",
   "settings.row.outline": "Open folders in place",
+  "settings.row.extract_on_open": "Extract archives when opened",
   "settings.row.sort_by": "Sort by",
   "settings.row.folders_first": "Folders first",
   "settings.row.group_by_kind": "Group by kind",

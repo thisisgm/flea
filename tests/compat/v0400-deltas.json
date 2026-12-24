@@ -96,6 +96,11 @@
       "reason": "Settings > View > Opening adds Open folders in place with its fresh-install default on, the in-place tree 0.4.0 to 0.6.0 always offered."
     },
     {
+      "from": "  \"outline\": true,\n",
+      "to": "  \"outline\": true,\n  \"extractOnOpen\": true,\n",
+      "reason": "Settings > View > Opening adds Extract archives when opened with its fresh-install default on."
+    },
+    {
       "from": "      \"placeMenu\",\n",
       "to": "",
       "reason": "8cfdaeeb9 drops the placeMenu switch when it groups Settings > Menus."
@@ -218,6 +223,11 @@
       "reason": "Settings > View > Opening adds Open folders in place with its fresh-install default on, the in-place tree 0.4.0 to 0.6.0 always offered."
     },
     {
+      "from": "  \"outline\": true,\n",
+      "to": "  \"outline\": true,\n  \"extractOnOpen\": true,\n",
+      "reason": "Settings > View > Opening adds Extract archives when opened with its fresh-install default on."
+    },
+    {
       "from": "      \"placeMenu\",\n",
       "to": "",
       "reason": "8cfdaeeb9 drops the placeMenu switch when it groups Settings > Menus."
@@ -338,6 +348,11 @@
       "from": "  \"scrollKeepsCursor\": false,\n",
       "to": "  \"scrollKeepsCursor\": false,\n  \"outline\": true,\n",
       "reason": "Settings > View > Opening adds Open folders in place with its fresh-install default on, the in-place tree 0.4.0 to 0.6.0 always offered."
+    },
+    {
+      "from": "  \"outline\": true,\n",
+      "to": "  \"outline\": true,\n  \"extractOnOpen\": true,\n",
+      "reason": "Settings > View > Opening adds Extract archives when opened with its fresh-install default on."
     },
     {
       "from": "      \"placeMenu\",\n",

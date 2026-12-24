@@ -230,10 +230,11 @@ fn a_utf8_member_name_round_trips_through_the_jail_byte_for_byte() {
         Err(e) => panic!("bsdtar could not be started: {}", e),
     };
     assert!(built.success(), "bsdtar failed to build the fixture archive");
-    let dest = d.join("out");
+    let out = d.dir("extracted");
+    let dest = out.join("out");
     extract(&formats, &archive, &dest, &AtomicBool::new(false), None).expect("a utf8 name extracts through the real jail");
-    assert!(dest.join(folder).is_dir(), "the folder name survived the jail");
-    assert_eq!(std::fs::read(dest.join(folder).join(member)).unwrap(), b"conteudo\n",
+    assert!(out.join(folder).is_dir(), "the folder name survived the jail");
+    assert_eq!(std::fs::read(out.join(folder).join(member)).unwrap(), b"conteudo\n",
                "the member name and its bytes survived the jail");
 }
 

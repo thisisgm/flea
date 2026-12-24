@@ -115,6 +115,7 @@
     "many": "Combinar %1 imagens"
   },
   "app.name": "Flea",
+  "archive.already_extracting": "Esse arquivo já está a ser extraído.",
   "archive.backend_stopped": "Não foi possível abrir %1 porque o processo de serviço do Flea parou; volta a abrir o Flea e tenta novamente.",
   "archive.backend_stopped_plain": "Não foi possível abrir este arquivo porque o processo de serviço do Flea parou; volta a abrir o Flea e tenta novamente.",
   "archive.busy": "Outro arquivo está à espera da palavra-passe. Introduz a palavra-passe e tenta novamente.",
@@ -780,6 +781,7 @@
   "settings.row.empty_rotate": "Alternar mensagens de pasta vazia",
   "settings.row.open_while_dragging": "Abrir pastas ao arrastar",
   "settings.row.outline": "Expandir pastas na lista",
+  "settings.row.extract_on_open": "Extrair arquivos ao abrir",
   "settings.row.sort_by": "Ordenar por",
   "settings.row.folders_first": "Pastas primeiro",
   "settings.row.group_by_kind": "Agrupar por tipo",

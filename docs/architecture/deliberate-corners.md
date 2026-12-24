@@ -198,6 +198,14 @@ classifier is the icon rather than an extension table because the icon is what t
 reads; measured here, all eight extensions in `ui/js/Archive.js` resolve through
 `/usr/share/mime/globs2` to a type whose `/usr/share/mime/generic-icons` row is `package-x-generic`,
 and so do `.deb`, `.rpm`, `.jar`, `.cab`, `.gz` and `.xz`.
+Settings > View > Opening "Extract archives when opened" (`extractOnOpen`, on by default in 0.6.0)
+routes opening a real archive format (`EXTENSIONS`: `.tar.zst`, `.tar.bz2`, `.tar.gz`, `.tar.xz`,
+`.tgz`, `.tar`, `.zip`, `.7z`, `.rar`) through `Shell::extract_opened` when a reader is installed,
+unwrapping a single non-hidden root directory to avoid `foo/foo` nesting and selecting the landed
+folder in the pane. Package formats in `SEVEN_TAILS` (`.deb`, `.rpm`, `.jar`, `.apk`, `.cab`,
+`.cpio`), `.iso` disk images, and `.appimage` executables do not auto-extract on open; `Space` and
+`l` (`pageForward`) still open Quick Look inside any archive without extracting, and switching
+`extractOnOpen` off restores Quick Look on Enter, double-click, and Open.
 
 **That one icon covers the whole Nautilus class on this box, derived rather than assumed.**
 `org.gnome.Nautilus.desktop` lists 26 `MimeType` entries; 25 resolve to it as the default and the

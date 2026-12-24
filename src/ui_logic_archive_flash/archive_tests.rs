@@ -231,3 +231,29 @@ fn a_folded_tail_cuts_at_its_own_length() {
     assert_eq!(extract_dir("\u{20AC}.AP\u{212A}"), "\u{20AC}");
     assert_eq!(extract_dir("Backup.TAR.GZ"), "Backup");
 }
+
+#[test]
+fn can_extract_on_open_matches_only_real_archives_with_a_reader() {
+    for ext in EXTENSIONS {
+        let lower = format!("bundle{ext}");
+        let upper = format!("BUNDLE{}", ext.to_uppercase());
+        assert!(can_extract_on_open(&lower, both()), "{lower}");
+        assert!(can_extract_on_open(&upper, both()), "{upper}");
+        assert!(!can_extract_on_open(ext, both()), "bare dotfile {ext}");
+        assert!(!can_extract_on_open(&lower, Caps::default()), "no tools: {lower}");
+    }
+    for ext in SEVEN_TAILS {
+        assert!(!can_extract_on_open(&format!("pkg{ext}"), both()), "SEVEN_TAILS excluded: {ext}");
+    }
+    assert!(!can_extract_on_open("debian-13.iso", both()));
+    assert!(!can_extract_on_open("tool.AppImage", both()));
+    assert!(!can_extract_on_open("notes.txt", both()));
+    let tar_only = Caps { seven_zip: false, zip: true, archive: true };
+    assert!(can_extract_on_open("a.tar.gz", tar_only));
+    assert!(can_extract_on_open("a.zip", tar_only));
+    assert!(!can_extract_on_open("a.7z", tar_only));
+    let seven_only = Caps { seven_zip: true, zip: true, archive: false };
+    assert!(can_extract_on_open("a.7z", seven_only));
+    assert!(can_extract_on_open("a.zip", seven_only));
+    assert!(!can_extract_on_open("a.tar.zst", seven_only));
+}

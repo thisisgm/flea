@@ -123,6 +123,7 @@
     "other": "Comhcheangail %1 íomhá"
   },
   "app.name": "Flea",
+  "archive.already_extracting": "Tá an chartlann sin á heastóscadh cheana féin.",
   "archive.backend_stopped": "Níorbh fhéidir %1 a oscailt mar gur stop inneall Flea; oscail Flea arís agus bain triail eile as.",
   "archive.backend_stopped_plain": "Níorbh fhéidir an chartlann seo a oscailt mar gur stop inneall Flea; oscail Flea arís agus bain triail eile as.",
   "archive.busy": "Tá cartlann eile ag fanacht lena pasfhocal. Cuir isteach é, ansin bain triail eile as.",
@@ -812,6 +813,7 @@
   "settings.row.empty_rotate": "Athraigh na teachtaireachtaí i bhfillteáin fholmha",
   "settings.row.open_while_dragging": "Oscail fillteáin le linn tarraingthe",
   "settings.row.outline": "Leathnaigh fillteáin sa liosta",
+  "settings.row.extract_on_open": "Eastósc cartlanna nuair a osclaítear iad",
   "settings.row.sort_by": "Sórtáil de réir",
   "settings.row.folders_first": "Fillteáin ar dtús",
   "settings.row.group_by_kind": "Grúpáil de réir cineáil",

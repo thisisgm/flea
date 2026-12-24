@@ -111,6 +111,7 @@
     "other": "%1 Bilder zusammenfügen"
   },
   "app.name": "Flea",
+  "archive.already_extracting": "Dieses Archiv wird bereits entpackt.",
   "archive.backend_stopped": "%1 konnte nicht geöffnet werden, weil das Flea-Backend beendet wurde. Öffne Flea erneut und versuche es noch einmal.",
   "archive.backend_stopped_plain": "Dieses Archiv konnte nicht geöffnet werden, weil das Flea-Backend beendet wurde. Öffne Flea erneut und versuche es noch einmal.",
   "archive.busy": "Ein anderes Archiv wartet auf sein Passwort. Gib es ein und versuche es dann erneut.",
@@ -764,6 +765,7 @@
   "settings.row.empty_rotate": "Meldungen in leeren Ordnern wechseln",
   "settings.row.open_while_dragging": "Ordner beim Ziehen öffnen",
   "settings.row.outline": "Ordner direkt in der Liste aufklappen",
+  "settings.row.extract_on_open": "Archive beim Öffnen entpacken",
   "settings.row.sort_by": "Sortieren nach",
   "settings.row.folders_first": "Ordner zuerst",
   "settings.row.group_by_kind": "Nach Art gruppieren",

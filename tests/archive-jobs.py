@@ -23,8 +23,9 @@ import sys
 import time
 root = Path(__file__).resolve().parent.parent
 args = sys.argv[1:]
-if 'bsdtar' in args:
-    tail = args[args.index('bsdtar') + 1:]
+bsdtar = next((i for i, arg in enumerate(args) if Path(arg).name == 'bsdtar'), None)
+if bsdtar is not None:
+    tail = args[bsdtar + 1:]
     if '-x' in tail and '-f' in tail:
         name = Path(tail[tail.index('-f') + 1]).stem
         if name.startswith('held-'):
@@ -86,10 +87,11 @@ def waiting(backend, ident):
     assert job['done'] == 0 and job['bytes'] == 0, job
 
 
-def success(backend, ident, archive, destination):
+def success(backend, ident, archive, destination, landed=None):
     done = event(backend, 'archivedone', ident)
     assert done == dict(t='archivedone', id=ident, ok=True, verified=True, err='',
-                        path=str(archive), dest=str(destination)), done
+                        path=str(archive), dest=str(destination),
+                        landed=str(landed or destination)), done
     rows = [e['job'] for e in backend.events if e['t'] == 'job' and e['job']['id'] == ident]
     source = archive.parent / (archive.stem + '-source')
     expected_bytes = sum(p.stat().st_size for p in source.rglob('*') if p.is_file())

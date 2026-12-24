@@ -199,7 +199,7 @@ mod tests {
         )
         .expect("a case-sensitive folder takes both");
         assert_eq!(
-            std::fs::read_to_string(out.join("twins/pair/A.txt")).unwrap(),
+            std::fs::read_to_string(out.join("pair/A.txt")).unwrap(),
             "UPPER"
         );
     }
