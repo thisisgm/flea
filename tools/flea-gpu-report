@@ -195,7 +195,8 @@ def run(binary):
             print(summary(gpus, session, {}, {}, "FAILED: Flea runtime dependency bubblewrap is missing"))
             return 1
         allowed = {"PATH", "LANG", "LC_ALL", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
-                   "FLEA_VK_PIN", "FLEA_VK_DISABLE", "ZED_DEVICE_ID", "DRI_PRIME",
+                   "FLEA_VK_PIN", "FLEA_VK_DISABLE", "NODEVICE_SELECT", "FLEA_NODEVICE_SELECT",
+                   "ZED_DEVICE_ID", "DRI_PRIME",
                    "GALLIUM_DRIVER", "LIBGL_ALWAYS_SOFTWARE", "LIBGL_ALWAYS_INDIRECT",
                    "EGL_PLATFORM", "__GLX_VENDOR_LIBRARY_NAME", "__NV_PRIME_RENDER_OFFLOAD",
                    "__NV_PRIME_RENDER_OFFLOAD_PROVIDER", "__VK_LAYER_NV_optimus"}

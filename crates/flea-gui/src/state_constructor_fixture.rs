@@ -35,7 +35,7 @@ pub(crate) fn start_backend(
     Ok(backend)
 }
 
-pub(super) fn configure_monitor(
+pub(crate) fn configure_monitor(
     pane: &gpui::Entity<crate::g2::trash_browser::pane::TrashPane>,
     cx: &mut Context<Shell>,
 ) {

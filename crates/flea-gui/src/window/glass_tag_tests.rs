@@ -246,7 +246,7 @@ fn glass_tag_bounds_a_line_and_reads_on_after_it() {
     read_events(
         std::io::BufReader::new(Counted(&events)),
         Path::new("/run/user/1000/hypr/sig/.socket2.sock"),
-        || passes += 1,
+        |_| passes += 1,
     );
     assert_eq!(passes, 2, "the long title's own event and the one after it");
 }
@@ -275,7 +275,7 @@ fn glass_tag_without_hyprctl_leaves_windows_alone_and_frees_the_tagger() {
 fn glass_tag_keeps_reading_past_a_title_that_is_not_utf8() {
     let events: &[u8] = b"activewindow>>flea,\xff\xfe\nopenwindow>>55bacb0a1f80,1,com.thisisgm.flea,Ti\xfftle\nconfigreloaded>>\n";
     let mut passes = 0;
-    read_events(events, Path::new("/tmp/hypr/sig/.socket2.sock"), || {
+    read_events(events, Path::new("/tmp/hypr/sig/.socket2.sock"), |_| {
         passes += 1;
     });
     assert_eq!(

@@ -51,6 +51,7 @@ pub mod update_local;
 #[allow(dead_code)]
 mod persistdoc;
 pub mod plugin_runtime;
+pub mod prefetch;
 pub mod preview_model;
 pub mod preview_resize;
 #[cfg(test)]

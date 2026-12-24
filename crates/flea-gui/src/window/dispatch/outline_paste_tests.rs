@@ -51,6 +51,7 @@ fn facts(writable: bool) -> FolderFacts {
     FolderFacts {
         identity: Some((7, 0)),
         open: open.into(),
+        class: None,
     }
 }
 

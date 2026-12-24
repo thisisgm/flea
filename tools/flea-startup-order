@@ -39,10 +39,11 @@ record_target() (
     echo "# Functions $launches launches of $label ran, first call first, crate hashes and impl numbers as *; rewrite with tools/flea-startup-order $subcmd."
     echo "# rustc $rustc"
     # Sample line: "55d0c1 _RNvCs1a2b3c_4flea4main (/x/flea-gui) => 55d0c2 _RNvB2_3new (/x/flea-gui)".
+    # Link-time optimization ends a repeated name with its own count (write_str.10126), which moves with every build.
     # An impl's number (Ms4_, Xsb_) counts the impls before it in its module, so a compiler that adds one renumbers the rest.
     for trace in "${traces[@]}"; do perf script -i "$trace" --itrace=c --no-demangle -F ip,sym,dso,addr 2> /dev/null; done |
       awk -v dso="/$target)" '{ n = split($0, side, "=>"); for (i = 1; i <= n; i++) { k = split(side[i], f, " "); if (k >= 3 && substr(f[k], length(f[k]) - length(dso) + 1) == dso && f[2] != "[unknown]") print f[2] } }' |
-      sed -E 's/Cs[0-9A-Za-z]*_/Cs*_/g; s/([MXY])s[0-9A-Za-z]*_/\1s*_/g; s/B[0-9A-Za-z]*_/B*_/g; s/\.llvm\.[0-9]+$/.llvm.*/' |
+      sed -E 's/Cs[0-9A-Za-z]*_/Cs*_/g; s/([MXY])s[0-9A-Za-z]*_/\1s*_/g; s/B[0-9A-Za-z]*_/B*_/g; s/\.llvm\.[0-9]+$/.llvm.*/; s/\.[0-9]+$/.*/' |
       grep -Ev '@|^(_start|_init|_fini|register_tm_clones|deregister_tm_clones|frame_dummy|__do_global_dtors_aux)$' |
       awk '!seen[$0]++'
   } > "$tmp/list"

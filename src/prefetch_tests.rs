@@ -1,4 +1,5 @@
 // src/prefetch.rs's tests, kept beside it so that file stays a mechanism file.
+use super::list::{parse_list, read_bounded, HEADER};
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;

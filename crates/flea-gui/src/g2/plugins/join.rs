@@ -16,22 +16,30 @@ pub(crate) struct Join {
     /// Each pane's machine waiting for Tailscale to say it is online now; a newer choice there drops it.
     pub(crate) tailnet_checks: [Option<gpui::Task<()>>; 2],
     pub(crate) taildrop: crate::g2::send_share::TaildropSender,
+    start_fallback: Option<gpui::Task<()>>,
 }
 
-/// How long a new window waits before it starts the plugin owner, so the owner's start never runs inside the window's first build.
-const START_DELAY: std::time::Duration = std::time::Duration::from_millis(1);
+/// Fallback delay for X11/headless windows where Wayland frame presentation feedback never fires;
+/// Wayland windows start the plugin host immediately after Frame 1 presents and cancel this task.
+const START_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 
 impl Shell {
     /// A new window follows the app-wide owner once its own build has returned.
     pub(crate) fn start_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.spawn_in(window, async move |this, cx| {
+        // A folder icon answered before the owner attaches still has to wake this window.
+        self.plugin_file_icons_sync(window, cx);
+        if cx.has_global::<super::host::Service>() {
+            self.follow_plugins(window, cx);
+            return;
+        }
+        self.plugins.start_fallback = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(START_DELAY).await;
             let _ = this.update_in(cx, |shell, window, cx| shell.follow_plugins(window, cx));
-        })
-        .detach();
+        }));
     }
 
     pub(crate) fn follow_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.plugins.start_fallback = None;
         if self.plugins.host.is_some() {
             return;
         }

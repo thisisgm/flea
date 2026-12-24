@@ -2,16 +2,6 @@
 use super::*;
 
 impl Source {
-    /// The launch's own lsblk answer, so DEVICES draws in the window's first frame (SW-07); the poll still lists.
-    pub fn seed(&mut self, listing: String) {
-        let _ = self
-            .devices
-            .list_exited(&crate::g2::device_rail::process::Outcome {
-                stdout: listing,
-                ..Default::default()
-            });
-    }
-
     /// Keeps a launch probe the mount found unanswered; the rail's own listing races it, and the first answer wins.
     pub(crate) fn follow_late(&mut self, probe: seed::ReadyProbe, cx: &mut Context<Self>) {
         if !self.active || self.devices.first_answered {

@@ -9,6 +9,8 @@ use std::io;
 
 pub const WINDOW_HEIGHT: f32 = 600.;
 const ESTIMATED_ROW_HEIGHT: f32 = 16.;
+// The first rows of a list cover a 3,000 px tall window of Compact rows; scrolling asks for the full window size.
+const FIRST_LIST_ROWS: usize = 128;
 
 #[derive(Default)]
 pub struct StartupWork {
@@ -39,8 +41,12 @@ impl StartupWork {
     // What each pane will list first; the pane a tear-off opens lists for itself, with what the hand-off carries.
     fn listings(launch: &Launch, tear_off: &transfer::Launch) -> [Option<Listing>; 2] {
         let folders = Folders::from_settings(&launch.settings.data, launch.settings.newest.clone());
-        let first =
-            crate::list::pane::window_size((WINDOW_HEIGHT / ESTIMATED_ROW_HEIGHT).ceil() as usize);
+        // A Grid draws many tiles a row, so only the row views take the shorter first window.
+        let first = if launch.settings.view == View::Grid {
+            crate::list::pane::window_size((WINDOW_HEIGHT / ESTIMATED_ROW_HEIGHT).ceil() as usize)
+        } else {
+            FIRST_LIST_ROWS
+        };
         std::array::from_fn(|side| {
             if side == 1 && launch.settings.view != View::Dual
                 || side == launch.focus && tear_off.changes_listing()
@@ -90,11 +96,12 @@ pub(crate) struct StartingPane {
 }
 
 impl StartingPane {
-    /// A larger first window is valid; the pane records the count actually sent.
+    /// Any first window that fills the pane is valid; the pane records the count actually sent.
     pub(crate) fn adopt(mut self, listing: &mut Listing) -> Option<io::Result<Backend>> {
         let requested = listing.first;
         listing.first = self.listing.first;
-        if listing.first >= requested && *listing == self.listing {
+        let visible = requested.saturating_sub(2 * crate::pane::requests::BUFFER);
+        if listing.first >= visible && *listing == self.listing {
             return self.backend.take();
         }
         listing.first = requested;

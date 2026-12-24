@@ -239,7 +239,7 @@ pub(super) fn parse(text: &str, path: &Path) -> Vec<Locale> {
                 separator: String::new(),
                 grouping: Vec::new(),
             };
-            super::format::set_grouping(&mut locale);
+            super::format::set_grouping_fallback(&mut locale);
             locales.push(locale);
         }
     }

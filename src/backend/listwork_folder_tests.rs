@@ -22,7 +22,7 @@ impl Fixture {
         let dir = TestDir::new("search-reset");
         let (events, _) = events::channel();
         let tb = Tables::load();
-        let pool = Pool::lazy(1, &tb, dir.join("cache"), events.clone());
+        let pool = Pool::lazy(|| 1, &tb, dir.join("cache"), events.clone());
         Self {
             dir,
             st: State::new(crate::backend::dirsizeworker::Worker::new(events.clone())),

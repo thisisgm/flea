@@ -1,11 +1,11 @@
 //! Single-pass streaming JSON envelope decoder for backend IPC lines.
 
 use crate::protocol::row::{
-    decode_rows, read_opt_bool, read_opt_num, read_string_field, read_usize_field, require_field,
+    decode_rows, read_opt_bool, read_opt_num, read_opt_string, read_string_field, read_usize_field, require_field,
     Field, RowsState,
 };
 use crate::protocol::scan::{expect_colon, scan_str, skip_value, skip_ws, step_delim, NumVal};
-use crate::protocol::{open_folders, FolderFacts, OpenFolder, Reply, ReplyEnvelope};
+use crate::protocol::{open_folders, FolderFacts, Reply, ReplyEnvelope};
 use std::borrow::Cow;
 
 enum KindsState {
@@ -39,7 +39,7 @@ struct Root<'a> {
     request: Option<usize>,
     folder_dev: Option<u64>,
     folder_ino: Option<u64>,
-    open: Vec<OpenFolder>,
+    folder: FolderFacts,
 }
 
 impl Default for Root<'_> {
@@ -62,7 +62,7 @@ impl Default for Root<'_> {
             request: None,
             folder_dev: None,
             folder_ino: None,
-            open: Vec::new(),
+            folder: FolderFacts::default(),
         }
     }
 }
@@ -176,7 +176,8 @@ fn parse_root_field<'a>(
         "pickerGen" => root.request = read_opt_num(line, at, 1)?.and_then(NumVal::as_usize),
         "folderDev" => root.folder_dev = read_opt_num(line, at, 1)?.and_then(NumVal::as_u64),
         "folderIno" => root.folder_ino = read_opt_num(line, at, 1)?.and_then(NumVal::as_u64),
-        "open" => root.open = open_folders(line, at)?,
+        "open" => root.folder.open = open_folders(line, at)?,
+        "class" => root.folder.class = read_opt_string(line, at, 1)?,
         _ => skip_value(line, at, 1)?,
     }
     Ok(())
@@ -201,7 +202,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         request,
         folder_dev,
         folder_ino,
-        open,
+        folder,
     } = root;
     let kind = require_field(kind, "t must be a string")?;
     let (reply, other_kind) = match kind.as_ref() {
@@ -237,7 +238,7 @@ fn finalize<'a>(line: &'a str, root: Root<'a>) -> Result<ReplyEnvelope<'a>, Stri
         request,
         folder: FolderFacts {
             identity: folder_dev.zip(folder_ino),
-            open,
+            ..folder
         },
     })
 }

@@ -147,6 +147,8 @@ impl Pictures {
                         0
                     } else if map.settled {
                         SETTLE_MS
+                    } else if map.first_frame_presented {
+                        0
                     } else {
                         FIRST_SETTLE_MS
                     };
@@ -258,7 +260,9 @@ impl Pictures {
         map.refresh.retain(|row| wanted.contains(row));
         map.counters.cancelled += gone.len();
         map.counters.asked += normal_ask.len() + refresh_ask.len();
-        map.settled |= !normal_ask.is_empty() || !refresh_ask.is_empty();
+        map.settled |= !normal_ask.is_empty()
+            || !refresh_ask.is_empty()
+            || (map.first_frame_presented && !ask_class);
         drop(map);
         let mut lines = Vec::new();
         if !gone.is_empty() {

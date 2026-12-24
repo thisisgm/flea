@@ -11,6 +11,7 @@ use crate::backend::workerlink::{worker_shape, WorkerLink};
 use crate::backend::{child::Ran, imgthumb::handoff::image_route};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -108,6 +109,8 @@ type Shared = Arc<(Mutex<VecDeque<Job>>, Condvar)>;
 
 pub struct Pool {
     inner: Shared,
+    // Set under the queue lock to have one idle worker start the video worker process.
+    warm: Arc<AtomicBool>,
     startup: super::lazy::Lazy<()>,
 }
 
@@ -142,30 +145,42 @@ impl Pool {
     #[cfg(test)]
     pub(crate) fn sharing(workers: usize, results: Sender<Done>, tables: Arc<Tables>) -> Pool {
         let inner: Shared = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
-        Self::start_workers(&inner, workers, results, tables);
+        let warm = Arc::default();
+        Self::start_workers(&inner, &warm, workers, results, tables);
         Pool {
             inner,
+            warm,
             startup: ().into(),
         }
     }
 
-    fn start_workers(inner: &Shared, workers: usize, results: Sender<Done>, tables: Arc<Tables>) {
+    fn start_workers(
+        inner: &Shared,
+        warm: &Arc<AtomicBool>,
+        workers: usize,
+        results: Sender<Done>,
+        tables: Arc<Tables>,
+    ) {
         for index in 0..workers.max(1) {
-            let (inner, tables, results) =
-                (Arc::clone(inner), Arc::clone(&tables), results.clone());
-            std::thread::spawn(move || worker(inner, results, tables, index < MODEL_WORKERS));
+            let (inner, warm) = (Arc::clone(inner), Arc::clone(warm));
+            let (tables, results) = (Arc::clone(&tables), results.clone());
+            std::thread::spawn(move || {
+                worker(inner, &warm, results, tables, index < MODEL_WORKERS)
+            });
         }
     }
 
     // Tables and workers are demanded only by the first uncached thumbnail job.
     pub(crate) fn lazy(
-        workers: usize,
+        workers: fn() -> usize,
         tables: &super::state::Tables,
         root: PathBuf,
         events: super::events::Sender<super::events::Event>,
     ) -> Pool {
         let inner: Shared = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
         let shared = Arc::clone(&inner);
+        let warm = Arc::new(AtomicBool::new(false));
+        let asked = Arc::clone(&warm);
         let (aliases, specs) = (tables.aliases.clone(), tables.thumbs.clone());
         let startup = super::lazy::Lazy::new(move || {
             let (results, done) = std::sync::mpsc::channel();
@@ -179,9 +194,22 @@ impl Pool {
                 cache: Cache::at(root),
                 worker: Some(WorkerLink::new()),
             };
-            Self::start_workers(&shared, workers, results, Arc::new(tables));
+            Self::start_workers(&shared, &asked, workers(), results, Arc::new(tables));
         });
-        Pool { inner, startup }
+        Pool {
+            inner,
+            warm,
+            startup,
+        }
+    }
+
+    // A pool thread starts the process, because bwrap's --die-with-parent follows the thread that spawned it.
+    pub(crate) fn warm_video(&self) {
+        let _ = &*self.startup;
+        let (lock, cv) = &*self.inner;
+        let _queue = lock.lock().unwrap();
+        self.warm.store(true, Ordering::Relaxed);
+        cv.notify_one();
     }
 
     // Returns the jobs it dropped to make room, so a caller can unmap and answer the rows that will now never report.
@@ -206,11 +234,11 @@ impl Pool {
         dropped
     }
 
+    // Oldest first: a client asks for the rows it shows from the top and cancels the ones that leave.
     fn take(queue: &mut VecDeque<Job>, model_worker: bool) -> Option<Job> {
-        if model_worker {
-            return queue.pop_back();
-        }
-        let index = queue.iter().rposition(|job| job.mime != model::MIME)?;
+        let index = queue
+            .iter()
+            .position(|job| model_worker || job.mime != model::MIME)?;
         queue.remove(index)
     }
 
@@ -247,6 +275,7 @@ impl Pool {
     pub(crate) fn idle() -> Pool {
         Pool {
             inner: Arc::new((Mutex::new(VecDeque::new()), Condvar::new())),
+            warm: Arc::default(),
             startup: ().into(),
         }
     }
@@ -258,7 +287,13 @@ impl Pool {
     }
 }
 
-fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>, model_worker: bool) {
+fn worker(
+    inner: Shared,
+    warm: &AtomicBool,
+    results: Sender<Done>,
+    tables: Arc<Tables>,
+    model_worker: bool,
+) {
     loop {
         let mut job = {
             let (lock, cv) = &*inner;
@@ -266,6 +301,14 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>, model_worke
             let mut job = loop {
                 if let Some(job) = Pool::take(&mut q, model_worker) {
                     break job;
+                }
+                if warm.swap(false, Ordering::Relaxed) {
+                    drop(q);
+                    if let Some(video) = &tables.worker {
+                        video.warm();
+                    }
+                    q = lock.lock().unwrap();
+                    continue;
                 }
                 q = cv.wait(q).unwrap();
             };

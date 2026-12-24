@@ -1,5 +1,7 @@
 //! The resolved monospace family, kept in Flea's state directory keyed by the fontconfig inputs, so a launch spends no fc-match time until an input changes.
-use super::{diagnostics::Diagnostics, face, source::FontconfigStamps};
+#[cfg(test)]
+use super::face;
+use super::{diagnostics::Diagnostics, source::FontconfigStamps};
 use flea::backend::regfile::open_if_regular;
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
@@ -41,6 +43,7 @@ pub(super) fn family(
     )
 }
 
+#[cfg(test)]
 pub(super) fn family_within(
     inputs: &[Option<String>],
     fontconfig: &FontconfigStamps,
@@ -49,8 +52,28 @@ pub(super) fn family_within(
     deadline: std::time::Duration,
     diagnostics: &Diagnostics,
 ) -> io::Result<String> {
+    family_within_using(
+        inputs,
+        fontconfig,
+        cache,
+        command,
+        deadline,
+        face::probe_within,
+        diagnostics,
+    )
+}
+
+pub(super) fn family_within_using(
+    inputs: &[Option<String>],
+    fontconfig: &FontconfigStamps,
+    cache: Option<&Path>,
+    command: impl FnOnce() -> Command,
+    deadline: std::time::Duration,
+    runner: fn(Command, std::time::Duration) -> io::Result<String>,
+    diagnostics: &Diagnostics,
+) -> io::Result<String> {
     let Some(cache) = cache else {
-        return face::probe_within(command(), deadline);
+        return runner(command(), deadline);
     };
     let mut hasher = DefaultHasher::new();
     (inputs, fontconfig).hash(&mut hasher);
@@ -58,7 +81,7 @@ pub(super) fn family_within(
     if let Some(family) = lookup(cache, key) {
         return Ok(family);
     }
-    let family = face::probe_within(command(), deadline)?;
+    let family = runner(command(), deadline)?;
     if let Err(error) = super::cache_file::store(cache, &format!("{MAGIC} {key:016x}\n{family}\n"))
     {
         diagnostics.report(format_args!(

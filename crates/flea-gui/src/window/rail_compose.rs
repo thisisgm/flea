@@ -51,7 +51,7 @@ pub(crate) fn mount_with_source(
         let mut source = Source::new(runner, hostname, state);
         // Only a rail drawn at launch takes it: a hidden one lists fresh when it is revealed.
         if let Some(seed) = seed.filter(|_| mode == Mode::Docked) {
-            source.seed(seed.listing);
+            source.seed(seed);
         }
         source
     });

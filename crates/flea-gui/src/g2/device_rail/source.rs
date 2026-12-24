@@ -23,6 +23,8 @@ mod release;
 pub mod seed;
 #[path = "source_watch.rs"]
 mod watch;
+#[path = "source_witness.rs"]
+pub(crate) mod witness;
 
 #[cfg(test)]
 #[path = "source_deadline_tests.rs"]
@@ -84,6 +86,8 @@ pub struct Source {
     watch_mode: watch::WatchMode,
     watch: Option<watch::ActiveWatch>,
     watch_task: Option<Task<()>>,
+    /// Set when the launch's lsblk answer may stand until the watch is armed.
+    witness: Option<witness::Witness>,
     mount_side: usize,
     /// The effects after a Quiesce, held until the window has quiesced the releasing pane.
     after_quiesce: Vec<Effect>,
@@ -121,6 +125,7 @@ impl Source {
             watch_mode: watch::WatchMode::default_mode(),
             watch: None,
             watch_task: None,
+            witness: None,
             mount_side: 0,
             after_quiesce: Vec::new(),
             quiesce_side: 0,

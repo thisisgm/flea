@@ -170,6 +170,12 @@ pub(crate) fn register_owner(window: &Window, owner: EntityId, cx: &mut App) {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn is_owner(owner: EntityId, cx: &App) -> bool {
+    cx.try_global::<FileIconService>()
+        .is_some_and(|service| service.owners.iter().any(|(_, id)| *id == owner))
+}
+
 pub(super) fn notify_owners(cx: &mut App) {
     let owners: Vec<_> = cx
         .try_global::<FileIconService>()

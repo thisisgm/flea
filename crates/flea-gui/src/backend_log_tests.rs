@@ -12,6 +12,19 @@ pub(super) fn emit_if_requested() -> bool {
     let Ok(case) = std::env::var(CHILD) else {
         return false;
     };
+    if case == "startup_env" {
+        assert_eq!(std::env::var_os("XDG_ACTIVATION_TOKEN"), None);
+        let child = Command::new("env").output().unwrap();
+        assert!(child.status.success());
+        let env_text = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            !env_text
+                .lines()
+                .any(|line| line.starts_with("XDG_ACTIVATION_TOKEN=")),
+            "child inherited XDG_ACTIVATION_TOKEN"
+        );
+        return true;
+    }
     log::info!(target: "wgpu_core", "unrelated driver info");
     log::info!(target: CONTEXT, "unrelated context info");
     log::warn!(target: RENDERER, "unrelated renderer warning");
@@ -96,4 +109,26 @@ fn s6_backend_log_reports_selection_without_info_flood() {
             "{case}"
         );
     }
+}
+
+#[test]
+fn startup_environment_is_stripped_before_threads_or_children() {
+    if std::env::var_os(CHILD).is_some() {
+        super::main();
+        return;
+    }
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "backend_log_tests::startup_environment_is_stripped_before_threads_or_children",
+            "--test-threads=1",
+            "--nocapture",
+        ])
+        .env(CHILD, "startup_env")
+        .env("XDG_ACTIVATION_TOKEN", "flea-launch-token")
+        .env_remove("GPUI_HEADLESS")
+        .env_remove("ZED_HEADLESS")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
 }

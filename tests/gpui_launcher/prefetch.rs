@@ -105,6 +105,32 @@ fn gpui_main_window_gets_the_prefetch_list_and_records_as_its_own_shell() {
     assert_list_was_opened(watch);
 }
 
+// The stub window waits for the helper the way the real one does, and reports what it was.
+fn reaping_frontend(sandbox: &Sandbox) {
+    let path = sandbox.root.join("flea-gui");
+    let script = r#"#!/usr/bin/python3
+import json,os
+pids=[int(pid) for pid in os.environ.get('FLEA_LAUNCH_WARM_PID','').split(',') if pid]
+print(json.dumps({'ended':[str(os.waitpid(pid,0)[1]) for pid in pids]}))
+"#;
+    flea::executable_file::write(&path, script.as_bytes(), 0o755).unwrap();
+}
+
+#[test]
+fn the_readahead_helper_outlives_exec_and_is_the_windows_own_child() {
+    let _serial = EXECUTABLE_FIXTURES.lock().unwrap();
+    let sandbox = Sandbox::new();
+    reaping_frontend(&sandbox);
+    let output = sandbox.command().output().unwrap();
+    let document = reply(&output);
+    let ended: Vec<_> = match document.get("ended") {
+        Some(Json::Arr(all)) => all.iter().filter_map(Json::as_str).collect(),
+        other => panic!("{other:?}"),
+    };
+    // One child, and it ended by itself with status 0 rather than by a signal.
+    assert_eq!(ended, ["0"]);
+}
+
 #[test]
 fn gpui_unlock_launch_neither_warms_nor_records_the_window_list() {
     let _serial = EXECUTABLE_FIXTURES.lock().unwrap();

@@ -44,7 +44,7 @@ mod open;
 mod paths;
 mod persistdoc;
 mod plugincli;
-mod prefetch;
+use flea::prefetch;
 mod procsignal;
 #[cfg(test)]
 mod proptest_support;

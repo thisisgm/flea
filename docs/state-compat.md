@@ -52,7 +52,8 @@ Unsupported state reads as defaults in memory; writers refuse it with the path a
 | CACHE/flea/figures/key/manifest, math.bc, mermaid.bc | flea-figures 1 manifest, engine-specific bytecode | Rust figure compile | Existing figure-warm tests; stale engine keys remain misses |
 | same directory/key.lock, key.failed, temporary generations | build coordination/failure markers | Rust | Existing figure-warm tests |
 | CACHE/flea/figures/svg/*.svg | flea-figure-svg 4 framed key and SVG | Rust figure-store get/put/known | Format-1 entries miss and can be replaced by a new render; document source and captured input bytes remain unchanged |
-| CACHE/flea/prefetch | flea-prefetch 2, byte ranges | Rust launcher reads; backend records | Existing prefetch tests; production prewarm remains disabled |
+| CACHE/flea/prefetch | flea-prefetch 2, byte ranges; the window adds its binary to the launch line | Rust launcher reads; window or backend records. An older Flea reads the ranges and leaves the longer launch line in place | Existing prefetch tests; production prewarm remains disabled |
+| CACHE/flea/icd-filter | flea-icd-filter 1, boot/GPU/manifest fingerprint and disabled ICD names | Rust launcher reads/writes (`src/icdcache.rs`); an unknown header or changed input is a miss that runs the full sysfs walk | Existing icdexclude/icdcache tests; never overrides operator Vulkan env variables |
 | CACHE/flea/vulkan-probe | Legacy 0.3.12 flea-vulkan-probe 1, fingerprint/device rows | Retained legacy cache file | The GPUI launcher does not read or write a Vulkan probe cache |
 | Atomic-write scratch and decode work directories | target.pid.tmp, .flea-work-*, .flea-*.png, RAW/office/prefetch/Vulkan scratch | Rust writers; interrupted writers may retain them | Existing subsystem cleanup tests; never reinterpret as saved preferences |
 | CONFIG/mimeapps.list | freedesktop INI | Rust default claim/release | Existing modes/filemanager1 suites |

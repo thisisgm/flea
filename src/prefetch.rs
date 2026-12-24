@@ -12,13 +12,11 @@ use crate::oflags::O_NOFOLLOW;
 pub const LIST_ENV: &str = "FLEA_PREFETCH";
 // The launcher's pid, which exec makes the shell's: only a backend whose parent it is records.
 pub const SHELL_ENV: &str = "FLEA_PREFETCH_SHELL";
-const HEADER: &str = "flea-prefetch 2";
 // A launch that never lists keeps the last list rather than recording whatever it did instead.
 const RECORD_TIMEOUT_MS: u64 = 10_000;
-// Bounds on a list this process did not write itself: ranges, one range's length, and the list's own size.
+// Bounds on one list: its ranges, and one range's length.
 const MAX_RANGES: usize = 4096;
 const MAX_RANGE_BYTES: u64 = 256 * 1024 * 1024;
-const MAX_LIST_BYTES: u64 = 1024 * 1024;
 // posix_fadvise(2) POSIX_FADV_WILLNEED: queue the reads and return.
 const POSIX_FADV_WILLNEED: i32 = 3;
 // open(2) O_NONBLOCK, the same on every Linux target: a FIFO swapped in after the check does not block.
@@ -54,26 +52,39 @@ pub fn list_path() -> Option<PathBuf> {
     Some(cache.join("flea/prefetch"))
 }
 
-// The page-cache half the combined launch helper shares: the same bounded read and advice, no fork.
-pub(crate) fn do_warm(list: &Path) {
-    let Some(text) = read_bounded(list) else { return };
-    let mut open: Option<(&str, Option<fs::File>)> = None;
-    for range in parse_list(&text) {
-        if open.as_ref().map(|(path, _)| *path) != Some(range.path) {
-            open = Some((range.path, open_regular(range.path)));
-        }
-        if let Some((_, Some(file))) = &open {
-            // The advice queues and returns; a refusal costs nothing but the read it would have saved.
-            unsafe {
-                posix_fadvise(file.as_raw_fd(), range.offset as i64, range.length as i64, POSIX_FADV_WILLNEED);
-            }
-        }
-    }
-}
+#[path = "prefetch_cold.rs"]
+mod cold;
+#[path = "prefetch_elf.rs"]
+mod elf;
+#[path = "prefetch_helper.rs"]
+pub mod helper;
+#[path = "prefetch_jobs.rs"]
+mod jobs;
+#[path = "prefetch_list.rs"]
+mod list;
+#[path = "prefetch_shaders.rs"]
+mod shaders;
+pub use cold::{do_warm, warm_libraries, warm_window};
+use list::{recorded_by, recorded_window, window_identity, write_list};
 
-// A fifo left at the list's path would block a plain open before the window, so the open is the non-blocking one.
-fn read_bounded(list: &Path) -> Option<String> {
-    crate::backend::regfile::read_text(list, MAX_LIST_BYTES).ok()
+// Linux caps one WILLNEED call at the device's readahead size, 128 KiB by default, so a longer range is asked in parts.
+const ADVISE_CHUNK: u64 = 128 * 1024;
+
+fn advise_range(file: &fs::File, mut offset: u64, mut length: u64) {
+    while length > 0 {
+        let part = length.min(ADVISE_CHUNK);
+        // SAFETY: fd is live for the duration of the call and WILLNEED is advisory only.
+        unsafe {
+            posix_fadvise(
+                file.as_raw_fd(),
+                offset as i64,
+                part as i64,
+                POSIX_FADV_WILLNEED,
+            );
+        }
+        offset = offset.saturating_add(part);
+        length -= part;
+    }
 }
 
 // Checked before it is opened, because opening a device node can act on the device.
@@ -89,34 +100,6 @@ fn open_checked(path: &str) -> Option<fs::File> {
     let file = fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_NONBLOCK).open(path).ok()?;
     // Again on the open file, which is the one the advice goes to.
     file.metadata().ok()?.is_file().then_some(file)
-}
-
-struct ListRange<'a> {
-    path: &'a str,
-    offset: u64,
-    length: u64,
-}
-
-// Sample input: "flea-prefetch 2\nshell 4242 1234567\n0 32768 /usr/lib/libQt6Qml.so.6.11.2\n1048576 4096 /usr/share/fonts/a b.ttf\n"
-fn parse_list(text: &str) -> Vec<ListRange<'_>> {
-    let mut lines = text.lines();
-    if lines.next() != Some(HEADER) {
-        return Vec::new();
-    }
-    let mut ranges = Vec::new();
-    for line in lines {
-        let mut fields = line.splitn(3, ' ');
-        let (Some(offset), Some(length), Some(path)) = (fields.next(), fields.next(), fields.next()) else { continue };
-        let (Ok(offset), Ok(length)) = (offset.parse::<u64>(), length.parse::<u64>()) else { continue };
-        if !path.starts_with('/') || length == 0 || length > MAX_RANGE_BYTES {
-            continue;
-        }
-        ranges.push(ListRange { path, offset, length });
-        if ranges.len() == MAX_RANGES {
-            break;
-        }
-    }
-    ranges
 }
 
 // Set once by record_after_first_rows and fired by the list handler, so the loop needs no new parameter.
@@ -173,14 +156,50 @@ fn start_time(stat: &str) -> Option<&str> {
     stat.rsplit_once(')')?.1.split_whitespace().nth(STAT_STARTTIME_AFTER_NAME)
 }
 
-// Sample input: "flea-prefetch 2\nshell 4242 5561234\n0 4096 /usr/lib/libc.so.6\n"; the second line, which parse_list skips.
-fn recorded_by(list: &Path) -> Option<String> {
-    let text = read_bounded(list)?;
-    let mut lines = text.lines();
-    if lines.next() != Some(HEADER) {
-        return None;
+// Records the GUI process's own resident file pages once after the first presented frame so
+// Vulkan, Mesa ICD, fontconfig, and font pages are captured even when small listings finish early.
+pub fn record_self_after_present(list: PathBuf, shell_pid: u32, presented: bool) {
+    let pid = std::process::id();
+    if pid != shell_pid {
+        return;
     }
-    lines.next().map(str::to_string)
+    // This binary's own list from an earlier launch still holds, so the walk and the write are saved.
+    let window = window_identity(Path::new("/proc/self/exe"));
+    if window.is_some() && recorded_window(&list) == window {
+        return;
+    }
+    let Some(shell) = shell_identity(pid) else {
+        return;
+    };
+    let Ok(maps) = fs::read_to_string("/proc/self/maps") else {
+        return;
+    };
+    let Ok(pagemap) = fs::File::open("/proc/self/pagemap") else {
+        return;
+    };
+    let page = page_size();
+    let mut ranges = ranges_from(&maps, page, |start, count| {
+        present_pages(&pagemap, start, count, page)
+    });
+    if ranges.is_empty() {
+        return;
+    }
+    // Shaders are read, never mapped, so they come from their own folder; reserve room before the cap.
+    let shader_ranges = list
+        .parent()
+        .and_then(Path::parent)
+        .map(|cache| shaders::resident(&shaders::dir(cache)))
+        .unwrap_or_default();
+    let keep = MAX_RANGES.saturating_sub(shader_ranges.len());
+    ranges.truncate(keep);
+    ranges.extend(shader_ranges.into_iter().take(MAX_RANGES));
+    // A slow-frame fallback skips the window identity so the next presented launch records a complete list.
+    let line = if presented {
+        window.map_or(shell.clone(), |window| format!("{shell} {window}"))
+    } else {
+        shell.clone()
+    };
+    write_list(&list, &line, &ranges);
 }
 
 // After every listing's rows: only the first call is heard, and a backend with no list to record hears none.
@@ -265,50 +284,6 @@ fn ranges_from(maps: &str, page: u64, mut present: impl FnMut(u64, u64) -> Vec<b
     }
     ranges.truncate(MAX_RANGES);
     ranges
-}
-
-// The write AGENTS.md "Predictable path writes" describes: our own temp file, created exclusively at 0600, then a rename.
-fn write_list(list: &Path, shell: &str, ranges: &[Range]) {
-    if !crate::persistdoc::replaceable(list, MAX_LIST_BYTES, format!("{HEADER}\n").as_bytes(), |bytes| {
-        std::str::from_utf8(bytes).is_ok_and(valid_list)
-    }) { return; }
-    let Some(dir) = list.parent() else { return };
-    if fs::create_dir_all(dir).is_err() {
-        return;
-    }
-    let mut text = format!("{HEADER}\n{shell}");
-    for range in ranges {
-        text.push_str(&format!("\n{} {} {}", range.offset, range.length, range.path));
-    }
-    text.push('\n');
-    let tmp = PathBuf::from(format!("{}.{}.tmp", list.display(), std::process::id()));
-    let _ = fs::remove_file(&tmp);
-    let written = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)
-        .and_then(|mut file| std::io::Write::write_all(&mut file, text.as_bytes()))
-        .and_then(|()| fs::rename(&tmp, list));
-    if written.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-}
-
-fn valid_list(text: &str) -> bool {
-    let mut lines = text.lines();
-    if lines.next() != Some(HEADER) { return false; }
-    let Some(shell) = lines.next() else { return false };
-    let parts: Vec<_> = shell.split(' ').collect();
-    if parts.len() != 3 || parts[0] != "shell" || parts[1..].iter().any(|s| s.parse::<u64>().is_err()) {
-        return false;
-    }
-    lines.all(|line| {
-        let mut parts = line.splitn(3, ' ');
-        parts.next().is_some_and(|s| s.parse::<u64>().is_ok())
-            && parts.next().is_some_and(|s| s.parse::<u64>().is_ok_and(|n| n > 0 && n <= MAX_RANGE_BYTES))
-            && parts.next().is_some_and(|s| s.starts_with('/'))
-    })
 }
 
 #[cfg(test)]

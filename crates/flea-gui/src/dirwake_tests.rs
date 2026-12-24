@@ -10,7 +10,7 @@ const QUIET: Duration = Duration::from_millis(300);
 
 #[path = "dirwake/test_fixture.rs"]
 mod fixture;
-pub(crate) use fixture::scratch;
+pub(crate) use fixture::{scratch, Scratch};
 
 #[test]
 fn a_watched_folder_sleeps_until_a_file_in_it_changes() {

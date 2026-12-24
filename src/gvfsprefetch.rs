@@ -168,7 +168,8 @@ pub fn prepare(path: &str) -> Option<(PathBuf, u64)> {
 
 // Split so a test names the runtime dir without writing this process's environment.
 pub(crate) fn prepare_for(path: &str, runtime: Option<PathBuf>) -> Option<(PathBuf, u64)> {
-    if !gvfslist::is_gvfs(Path::new(path)) {
+    // The full check starts a mount watch, a thread the launcher's exec would end before it was any use.
+    if flea::gvfs_paths::plainly_local(path) || !gvfslist::is_gvfs(Path::new(path)) {
         return None;
     }
     prepare_in(runtime)

@@ -7,6 +7,7 @@ pub(super) fn configure(cmd: &mut Command) {
     cmd.env_remove(vulkan::PIN_MARKER);
     let inherited = flea::vulkan_env::pin_is_marked(std::env::var_os(vulkan::PIN_MARKER).as_deref());
     flea::vulkan_env::restore(cmd);
+    flea::vulkan_env::skip_device_select(cmd, |name| std::env::var_os(name));
     // Probe the same unrestricted list the child will see, not the parent's stale display pin.
     let var = |name: &str| {
         if inherited && matches!(name, "VK_DRIVER_FILES" | "VK_ICD_FILENAMES" | vulkan::PIN_MARKER) {

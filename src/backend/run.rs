@@ -58,8 +58,16 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-// Wider pools settle sooner and answer input later: 6 settles the media fixture sooner than strata for 5.5 ms of input under a full pool; see AGENTS.md "Thumbnail requests".
-const THUMB_WORKERS: usize = 6;
+// Wider pools settle sooner and answer input later, so the pool follows the cores within these bounds; see AGENTS.md "Thumbnail requests".
+const MIN_THUMB_WORKERS: usize = 4;
+const MAX_THUMB_WORKERS: usize = 10;
+
+// Asked only when the pool starts, because counting the cores reads this process's cgroup files.
+fn thumb_workers() -> usize {
+    let cores = std::thread::available_parallelism().map_or(MIN_THUMB_WORKERS, |cores| cores.get());
+    cores.clamp(MIN_THUMB_WORKERS, MAX_THUMB_WORKERS)
+}
+
 // The whole shutdown budget: a running job is killed at the pool's own 20 s deadline, so waiting longer than that can never cut one short.
 pub(crate) const DRAIN_LIMIT: Duration = Duration::from_secs(25);
 // The UI gives up on a silent child after this; the budget above stays under it (ui/Backend.qml quitDeadline).
@@ -117,7 +125,7 @@ pub fn run() -> i32 {
         op_tx
     });
     let pool = Pool::lazy(
-        THUMB_WORKERS,
+        thumb_workers,
         &tb,
         super::thumbcache::default_root(),
         tx.clone(),
@@ -255,6 +263,7 @@ pub(super) mod mailbox;
 mod preview_requests;
 mod requests;
 mod row_requests;
+mod thumbwarm;
 mod writes;
 
 use dispatch::dispatch_event;

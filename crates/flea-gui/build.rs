@@ -62,7 +62,12 @@ fn startup_order(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
     fs::write(&path, script)
         .map_err(|error| format!("startup order script {}: {error}", path.display()))?;
     let target = env::var("TARGET")?;
-    if links_with(&path, output, &target) {
+    if links_with_arg(
+        &format!("-Wl,-T,{}", path.display()),
+        output,
+        &target,
+        "startup-order-probe",
+    ) {
         println!(
             "cargo:rustc-link-arg-bin=flea-gui=-Wl,-T,{}",
             path.display()
@@ -70,11 +75,14 @@ fn startup_order(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
     } else {
         println!("cargo:warning=flea-gui: this linker refused the startup order script, so the code keeps its default layout");
     }
+    if links_with_arg("-Wl,-z,pack-relative-relocs", output, &target, "relr-probe") {
+        println!("cargo:rustc-link-arg-bin=flea-gui=-Wl,-z,pack-relative-relocs");
+    }
     Ok(())
 }
 
-// mold and other linkers without SECTIONS support would fail the real link, so a one-line program is linked first.
-fn links_with(script: &Path, output: &Path, target: &str) -> bool {
+// mold and other linkers without SECTIONS or RELR support would fail the real link, so a one-line program is linked first.
+fn links_with_arg(link_arg: &str, output: &Path, target: &str, probe_name: &str) -> bool {
     let mut command = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
     command
         .args([
@@ -86,9 +94,9 @@ fn links_with(script: &Path, output: &Path, target: &str) -> bool {
             "2024",
             "-o",
         ])
-        .arg(output.join("startup-order-probe"))
+        .arg(output.join(probe_name))
         .arg(format!("--target={target}"))
-        .arg(format!("-Clink-arg=-Wl,-T,{}", script.display()));
+        .arg(format!("-Clink-arg={link_arg}"));
     if let Ok(linker) = env::var("RUSTC_LINKER") {
         command.arg(format!("-Clinker={linker}"));
     }

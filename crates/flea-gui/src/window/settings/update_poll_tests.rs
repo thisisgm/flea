@@ -102,6 +102,10 @@ fn owner_parity_update_poll_child(cx: &mut TestAppContext) {
         )
     })
     .unwrap();
+    // No frame is presented here, so the services start from their fallback.
+    cx.executor()
+        .advance_clock(crate::window::first_frame::SERVICES_FALLBACK);
+    cx.run_until_parked();
     handle
         .update(cx, |root, window, cx| {
             root.shell.update(cx, |shell, cx| {

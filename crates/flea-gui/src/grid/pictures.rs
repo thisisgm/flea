@@ -10,6 +10,8 @@ pub(crate) mod demand;
 #[cfg(test)]
 #[path = "pictures/faded_tests.rs"]
 pub(super) mod faded_tests;
+#[path = "pictures/first_frame.rs"]
+mod first_frame;
 #[cfg(test)]
 #[path = "pictures/opacity_probe.rs"]
 pub(crate) mod opacity_probe;
@@ -175,6 +177,7 @@ struct Map {
     drawn: Option<surface::Want>,
     settle: Option<Task<()>>,
     settled: bool,
+    first_frame_presented: bool,
     class: Option<(String, String)>,
     asked_fs: usize,
     // The held window last checked, so a window replaced in place is compared once.

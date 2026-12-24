@@ -38,6 +38,7 @@ case $1 in
     done
     printf '0 _RNvMs4_NtCs1a2b_5alloc7raw_vec8grow_one (/fixture/flea-gui) => 0 _RNvXsb_NtB2_4core3fmt (/fixture/flea-gui)\n'
     printf '0 _RNvNtCs4DBIyMs5Nn_5taffy4tree (/fixture/flea-gui) => 0 [unknown] (/other)\n'
+    printf '0 _RNvNtCs1a2b_4core9write_str.10126 (/fixture/flea-gui) => 0 [unknown] (/other)\n'
     ;;
   *) exit 2 ;;
 esac
@@ -52,6 +53,7 @@ grep -qx '# rustc 1.100.0' "$root/crates/flea-gui/startup-order.txt" || { echo '
 grep -qxF '_RNvMs*_NtCs*_5alloc7raw_vec8grow_one' "$root/crates/flea-gui/startup-order.txt" || { echo 'an impl number was kept' >&2; exit 1; }
 grep -qxF '_RNvXs*_NtB*_4core3fmt' "$root/crates/flea-gui/startup-order.txt" || { echo 'a trait impl number was kept' >&2; exit 1; }
 grep -qxF '_RNvNtCs*_5taffy4tree' "$root/crates/flea-gui/startup-order.txt" || { echo 'part of a crate hash was kept' >&2; exit 1; }
+grep -qxF '_RNvNtCs*_4core9write_str.*' "$root/crates/flea-gui/startup-order.txt" || { echo 'a link-time copy number was kept' >&2; exit 1; }
 for launch in launch_pt1 launch_pt2 launch_pt3; do
   grep -qx "$launch" "$root/crates/flea-gui/startup-order.txt" || { echo "$launch was not joined into the list" >&2; exit 1; }
 done

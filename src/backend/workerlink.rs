@@ -159,18 +159,20 @@ pub(crate) enum JobFiles {
     OutputUnopened,
 }
 
-pub(crate) fn open_job_files(input: &Path, output: &Path) -> JobFiles {
-    // corner: an input that no longer opens, or a fifo or device swapped in after the listing, judges nothing, and the exec path would fail or hang on it.
-    let Ok(in_file) = std::fs::OpenOptions::new()
+// corner: an input that no longer opens, or a fifo or device swapped in after the listing, judges nothing, and the exec path would fail or hang on it.
+pub(crate) fn open_input(input: &Path) -> Option<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(O_NONBLOCK | O_NOCTTY)
         .open(input)
-    else {
+        .ok()?;
+    file.metadata().is_ok_and(|m| m.is_file()).then_some(file)
+}
+
+pub(crate) fn open_job_files(input: &Path, output: &Path) -> JobFiles {
+    let Some(in_file) = open_input(input) else {
         return JobFiles::NotRegular;
     };
-    if !in_file.metadata().is_ok_and(|m| m.is_file()) {
-        return JobFiles::NotRegular;
-    }
     let Ok(out_file) = std::fs::OpenOptions::new()
         .write(true)
         .custom_flags(O_NOFOLLOW | O_NOCTTY)

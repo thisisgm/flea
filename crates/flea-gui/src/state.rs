@@ -9,6 +9,7 @@ use crate::{
     list::seam::Seam,
     window::{
         composition::{Labels, Slots},
+        first_frame::FirstFrame,
         lifecycle::{Lifecycle, Phase},
         locale::{self, Snapshot},
         pane::PaneHost,
@@ -63,6 +64,8 @@ pub struct Shell {
     pub(crate) seam: Seam,
     pub(crate) ipc_events: Option<async_channel::Receiver<Event>>,
     pub(crate) _ipc_reader: Option<Task<()>>,
+    /// Set once Frame 1 is on screen, or the fallback gave up waiting for it; a pane opened later starts settled.
+    pub(crate) first_frame: FirstFrame,
     /// True until the first listing answers; calls meanwhile are refused at once, never queued.
     pub(crate) ipc_cold: bool,
     pub(crate) _locale_reader: Option<Task<()>>,
@@ -102,9 +105,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::new_with_work(launch, StartupWork::default(), locale, events, window, cx)
+        let mut shell =
+            Self::new_with_work(launch, StartupWork::default(), locale, events, window, cx);
+        shell.start_after_first_frame(window, cx);
+        shell
     }
 
+    /// The services no first frame draws wait for `start_after_first_frame`, which the caller arms.
     pub(crate) fn new_with_work(
         launch: Launch,
         mut work: StartupWork,
@@ -174,6 +181,7 @@ impl Shell {
             ipc_events: Some(events),
             _ipc_reader: None,
             ipc_cold: true,
+            first_frame: FirstFrame::Waiting,
             _locale_reader: None,
             locale_service: None,
             presentation_service: None,
@@ -210,19 +218,12 @@ impl Shell {
         work.mount_rail_seed();
         shell.mount_rail(cx);
         work.follow_rail(&mut shell, cx);
-        shell.mount_trash(window, cx);
-        if let Some(host) = &shell.trash {
-            #[cfg(test)]
-            constructor_fixture::configure_monitor(&host.pane, cx);
-            host.pane.update(cx, |pane, cx| pane.watch(cx));
-        }
         shell.start_ipc_reader(window, cx);
         if shell.panes[0].as_ref().is_some_and(|host| host.stopped) {
             shell.ensure_ipc_reader(window, cx);
         }
         shell.follow_frame_feedback(window, cx);
         shell.follow_agent_revision(window, cx);
-        shell.follow_user_keys(window, cx);
         shell.start_plugins(window, cx);
         if let Some(device) = shell.launch.unlock.take() {
             shell.open_unlock_device(&device, window, cx);

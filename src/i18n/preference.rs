@@ -58,7 +58,12 @@ impl I18n {
     }
 
     pub(super) fn apply_saved_numeric(&mut self, session_code: &str) {
-        if !self.standalone || self.locale.code == session_code {
+        if !self.standalone {
+            // The roster only carries fallback grouping, so just the language in use asks glibc.
+            super::format::set_grouping(&mut self.locale);
+            return;
+        }
+        if self.locale.code == session_code {
             return;
         }
         super::format::set_grouping(&mut self.locale);

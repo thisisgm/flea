@@ -19,7 +19,7 @@ fn a_busy_peek_worker_skips_the_middle_child_and_leaves_the_window_loop_free() {
     let mut fsinfo = FsInfo::new(events.clone());
     let poller = crate::backend::watchpoll::Poller::new(events.clone());
     let mut gate = Gate::new(events.clone());
-    let pool = Pool::lazy(1, &tb, root.dir("cache"), events.clone());
+    let pool = Pool::lazy(|| 1, &tb, root.dir("cache"), events.clone());
     let cache = Cache::at(root.dir("cache"));
     let (tx, _ops) = channel();
     let mut ops = Ops::new(tx);
@@ -155,7 +155,7 @@ fn buffered_peek_is_reported_after_quit_or_stdin_closure() {
         let mut fsinfo = FsInfo::new(events.clone());
         let poller = crate::backend::watchpoll::Poller::new(events.clone());
         let mut gate = Gate::new(events.clone());
-        let pool = Pool::lazy(1, &tb, root.dir("cache"), events.clone());
+        let pool = Pool::lazy(|| 1, &tb, root.dir("cache"), events.clone());
         let cache = Cache::at(root.dir("cache"));
         let (tx, _ops) = channel();
         let mut ops = Ops::new(tx);
@@ -235,7 +235,7 @@ impl RouteFixture {
         Self {
             root,
             st,
-            pool: Pool::lazy(1, &tb, cache_path.clone(), events.clone()),
+            pool: Pool::lazy(|| 1, &tb, cache_path.clone(), events.clone()),
             tb,
             cache: Cache::at(cache_path),
             ops: Ops::new(tx),

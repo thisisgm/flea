@@ -8,6 +8,7 @@ fn seed(listing: &str) -> Seed {
     Seed {
         listing: listing.into(),
         hostname: "testhost\n".into(),
+        witness: None,
     }
 }
 

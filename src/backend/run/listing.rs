@@ -117,6 +117,14 @@ pub(crate) fn adopt_session(
     adopt_listed_as(out, st, pool, tb, path, done, Adopt::Session(r#gen));
 }
 
+// The first window's stats answer its thumbnail asks, as every later window's do; a lost stat's zeroes are never kept.
+fn keep_first_metas(st: &mut State, first_start: usize, metas: &[crate::backend::meta::Meta]) {
+    let start = st.window_start(first_start);
+    let kept = metas.iter().enumerate().filter(|(_, meta)| meta.mode != 0);
+    st.window_meta
+        .extend(kept.map(|(i, meta)| (start + i, (meta.mode, meta.mtime, meta.target_is_dir))));
+}
+
 // A plain listing may count its changed rows; a session's empty query stamps its gen instead, so the client drops a stale folder answer.
 enum Adopt {
     Listing { want_changed: bool },
@@ -154,6 +162,7 @@ fn adopt_listed_as(
     st.held = Held::List;
     forget_rows(st, pool);
     seed_answered(st, &done.sized);
+    keep_first_metas(st, done.first_start, &done.first_metas);
     if r#gen.is_some() {
         crate::backend::answersizes::fill(st, done.first_start, done.first_metas.len());
     }
@@ -187,6 +196,11 @@ fn adopt_listed_as(
     let listed = match st.listing.base_ino {
         Some(ino) => crate::backend::proto::with_folder_identity(&listed, st.listing.base_dev, ino),
         None => listed,
+    };
+    let listed = if r#gen.is_none() {
+        crate::backend::proto::with_class(&listed, crate::backend::rows::folder_class(&st.base))
+    } else {
+        listed
     };
     let listed = crate::backend::outline::with_open(listed, &st.listing);
     let listed = if same && want_changed {

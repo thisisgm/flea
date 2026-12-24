@@ -225,6 +225,23 @@ impl Sources {
         )
     }
 
+    /// Launch-time resolution: uses the prewarmed in-process fontconfig when stock `fc-match` applies.
+    pub(super) fn resolve_launch(
+        &self,
+        input: &Inputs,
+        fallback: &str,
+        portal: Option<PortalAppearance>,
+    ) -> (Snapshot, Option<io::Error>) {
+        self.resolve_with_runner(
+            input,
+            fallback,
+            portal,
+            super::face::fc_match,
+            super::face::LAUNCH,
+            super::face::probe_launch,
+        )
+    }
+
     pub(super) fn resolve_with(
         &self,
         input: &Inputs,
@@ -232,6 +249,25 @@ impl Sources {
         portal: Option<PortalAppearance>,
         probe: impl FnOnce() -> std::process::Command,
         deadline: std::time::Duration,
+    ) -> (Snapshot, Option<io::Error>) {
+        self.resolve_with_runner(
+            input,
+            fallback,
+            portal,
+            probe,
+            deadline,
+            super::face::probe_within,
+        )
+    }
+
+    fn resolve_with_runner(
+        &self,
+        input: &Inputs,
+        fallback: &str,
+        portal: Option<PortalAppearance>,
+        probe: impl FnOnce() -> std::process::Command,
+        deadline: std::time::Duration,
+        runner: fn(std::process::Command, std::time::Duration) -> io::Result<String>,
     ) -> (Snapshot, Option<io::Error>) {
         let required = &input.required.0;
         let text = |at: usize| required[at].as_deref().unwrap_or("");
@@ -261,12 +297,13 @@ impl Sources {
         self.report_fontconfig_overflow(scan.overflow);
         // Probe directly when an override or a capped scan can leave inputs untracked.
         let cache = (!overridden && !scan.overflow).then_some(self.cache.as_path());
-        let (matched, failure) = match super::face_cache::family_within(
+        let (matched, failure) = match super::face_cache::family_within_using(
             &required[FONTCONFIG],
             &scan.stamps,
             cache,
             probe,
             deadline,
+            runner,
             &self.diagnostics,
         ) {
             Ok(family) => (Some(family), None),

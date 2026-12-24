@@ -2,7 +2,7 @@ use crate::{
     backend::{Event as BackendEvent, Failure},
     state::Shell,
 };
-use flea::protocol::FolderFacts;
+use flea::protocol::{FolderFacts, Reply};
 use gpui::{Context, Window};
 use std::io::Write;
 
@@ -27,7 +27,12 @@ impl Shell {
         };
         let event = self.backend_line(side, event, window, cx)?;
         let (event, folder) = match event {
-            BackendEvent::FolderListed { reply, folder } => (BackendEvent::Reply(reply), folder),
+            BackendEvent::FolderListed { reply, folder } => {
+                if let (Reply::Listed { path, .. }, Some(class)) = (&reply, &folder.class) {
+                    self.listed_class(side, path, class);
+                }
+                (BackendEvent::Reply(reply), folder)
+            }
             event => (event, FolderFacts::default()),
         };
         Some((self.plugin_place_event(side, event)?, folder))

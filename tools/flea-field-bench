@@ -205,12 +205,20 @@ case $FLEA_BENCH_OBSERVE_TREE_PSS in
   0|1) ;;
   *) printf 'FAIL: FLEA_BENCH_OBSERVE_TREE_PSS must be 0 or 1, got %s\n' "$FLEA_BENCH_OBSERVE_TREE_PSS" >&2; exit 1 ;;
 esac
+# perf gate options begin
+# Opt-in: after the run, flea's median mapped_ms must be at or under the limit.
+PERF_GATE=()
+MAX_MAPPED_MS=${FLEA_BENCH_MAX_MAPPED_MS:-}
 OUT=""
 end_opts=0
+want_ms=0
 for arg in "$@"; do
+  if [ "$want_ms" -eq 1 ]; then MAX_MAPPED_MS=$arg; want_ms=0; continue; fi
   if [ "$end_opts" -eq 0 ]; then
     case $arg in
       --observe-tree-pss) FLEA_BENCH_OBSERVE_TREE_PSS=1; continue ;;
+      --max-mapped-ms) want_ms=1; continue ;;
+      --max-mapped-ms=*) MAX_MAPPED_MS=${arg#*=}; continue ;;
       --) end_opts=1; continue ;;
       -*) printf 'FAIL: unknown option %s\n' "$arg" >&2; exit 1 ;;
     esac
@@ -221,6 +229,14 @@ for arg in "$@"; do
   fi
   OUT=$arg
 done
+[ "$want_ms" -eq 0 ] || { printf 'FAIL: --max-mapped-ms needs a number of milliseconds\n' >&2; exit 1; }
+if [ -n "$MAX_MAPPED_MS" ]; then PERF_GATE+=("--max-mapped-ms=$MAX_MAPPED_MS"); fi
+# Refused here, before an hour of runs, rather than after them.
+if [ "${#PERF_GATE[@]}" -gt 0 ]; then
+  LC_ALL=C.UTF-8 LANGUAGE= python3 -B "$HARNESS_DIR/flea_bench_mapped.py" --check-options "${PERF_GATE[@]}" \
+    || { printf 'FAIL: the perf gate refused its options\n' >&2; exit 1; }
+fi
+# perf gate options end
 OUT="${OUT:-$HOME/bench/results.csv}"
 # The key sets an entrant produced, kept beside the CSV. A total cannot tell a format an entrant
 # skipped from work it had not done yet, and these can be classified after the run; a count cannot.
@@ -2061,6 +2077,7 @@ if [ "$FIELD_FRONTEND" = gpui ]; then
 fi
 fi
 # candidate build end
+[ "${#PERF_GATE[@]}" -eq 0 ] || only_has flea || fail "the perf gate reads the flea rows and ONLY leaves flea out"
 # strata provenance begin
 # STRATA_SRC defaults to the cargo target/release tree that built STRATA_BIN; the binary must report that tree's version exactly.
 # Sample input: Cargo.toml has version = "1.0.0", and STRATA_BIN --version prints "strata 1.0.0".
@@ -2220,3 +2237,9 @@ write_guard_summary "$OUT"
 "$MANIFEST_TOOL" "$MANIFEST" close "$OUT" \
   || fail "manifest did not close; results remain unaccepted"
 echo "done, results in $OUT"
+# perf gate begin
+if [ "${#PERF_GATE[@]}" -gt 0 ]; then
+  LC_ALL=C.UTF-8 LANGUAGE= python3 -B "$HARNESS_DIR/flea_bench_mapped.py" "${PERF_GATE[@]}" "$OUT" \
+    || fail "the perf gate failed on $OUT"
+fi
+# perf gate end

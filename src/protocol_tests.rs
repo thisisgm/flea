@@ -285,3 +285,12 @@ fn a_listed_line_names_the_folders_open_in_place() {
     assert!(open(r#"{"t":"listed","n":2,"path":"/d"}"#).is_empty());
     assert!(open(r#"{"t":"listed","n":2,"path":"/d","open":true}"#).is_empty());
 }
+
+#[test]
+fn a_listed_line_names_the_folders_storage_class_only_when_the_backend_did() {
+    let class = |line: &str| parse_reply_envelope(line).unwrap().folder.class;
+    let named = |class: &str| format!(r#"{{"t":"listed","n":2,"path":"/d","class":"{class}"}}"#);
+    assert_eq!(class(&named("network")).as_deref(), Some("network"));
+    assert_eq!(class(&named("")).as_deref(), Some(""), "a local folder");
+    assert_eq!(class(r#"{"t":"listed","n":2,"path":"/d"}"#), None);
+}

@@ -354,6 +354,9 @@ mod video_tests;
 #[path = "run_thumb_refresh_tests.rs"]
 mod refresh_tests;
 
+#[path = "run_thumb_warm_tests.rs"]
+mod warm_tests;
+
 #[test]
 fn a_plain_completion_only_consumes_its_own_same_mtime_mapping() {
     let mut l = fixture("thumb-owner-plain-relist");

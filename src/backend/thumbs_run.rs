@@ -4,9 +4,10 @@ use crate::backend::imgthumb::handoff::{self, image_route, Dispatch, Request};
 use crate::backend::thumbargv::argv;
 use crate::backend::thumbcache::uri_for;
 use crate::backend::thumbreq::identity;
-use crate::backend::thumbwrite::{exclusive_temp, stamp};
+use crate::backend::thumbwrite::{exclusive_temp, memory::Memory, stamp, write_stamped_png};
 use crate::backend::workerlink::worker_shape;
 use crate::backend::{appicon, rawpreview, sandbox, thumbbind};
+use flea::rawthumb::MAX_PNG_BYTES;
 use std::path::{Path, PathBuf};
 
 // pub(crate) so the shelf can run one job in its own thread: a bar widget has no listing and no pool.
@@ -59,24 +60,17 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         Some(a) => a,
         None => return discard(&temp),
     };
-    // corner: a missing bwrap or prlimit, or a program the jail cannot bind safely, fails the job closed and records nothing, because neither is a broken file; see AGENTS.md "Thumbnail sandbox".
-    if !sandbox::available() {
-        return discard(&temp);
-    }
-    // corner: a thumbnailer that wrote then renamed would fail against this file bind, and only glycin and ffmpegthumbnailer were probed; see AGENTS.md "Thumbnail pool".
-    let Some(full) = thumbbind::wrap(&inner, &abs, &temp) else {
-        return discard(&temp);
-    };
     if let Some(t) = job.trace.as_mut() {
         t.spawned = t.at.elapsed();
     }
     // A video the pre-linked worker can take goes there first; a cancelled job ends here, and anything else it does not finish runs the exec path as before.
-    let by_worker = match (&tables.worker, worker_shape(spec)) {
-        (Some(worker), Some(film_strip)) => match worker.generate(
+    let memory = worker_shape(spec).and_then(|film_strip| Some((film_strip, Memory::new()?)));
+    let by_worker = match (&tables.worker, &memory) {
+        (Some(worker), Some((film_strip, memory))) => match worker.generate_into(
             &abs,
-            &temp,
+            memory.file(),
             THUMB_SIZE,
-            film_strip,
+            *film_strip,
             JOB_TIMEOUT,
             job.replies.as_ref(),
         ) {
@@ -86,6 +80,14 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
                 discard(&temp);
                 return Outcome::Cancelled;
             }
+        },
+        _ => None,
+    };
+    // Only a finished video left its PNG in memory; every other route wrote the temp itself.
+    let png = match (&by_worker, memory) {
+        (Some(Ran::Succeeded), Some((_, memory))) => match memory.into_png(MAX_PNG_BYTES) {
+            Ok(png) => Some(png),
+            Err(_) => return discard(&temp),
         },
         _ => None,
     };
@@ -118,12 +120,26 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
     };
     let ran = match by_worker {
         Some(ran) => ran,
-        None => run_with_timeout(&full, JOB_TIMEOUT),
+        None => {
+            // corner: a missing bwrap or prlimit, or a program the jail cannot bind safely, fails the job closed and records nothing, because neither is a broken file; see AGENTS.md "Thumbnail sandbox".
+            if !sandbox::available() {
+                return discard(&temp);
+            }
+            // corner: a thumbnailer that wrote then renamed would fail against this file bind, and only glycin and ffmpegthumbnailer were probed; see AGENTS.md "Thumbnail pool".
+            let Some(full) = thumbbind::wrap(&inner, &abs, &temp) else {
+                return discard(&temp);
+            };
+            run_with_timeout(&full, JOB_TIMEOUT)
+        }
     };
     if let Some(t) = job.trace.as_mut() {
         t.exited = t.at.elapsed();
     }
-    if matches!(ran, Ran::Succeeded) && wrote_something(&temp) {
+    let wrote = || match &png {
+        Some(png) => !png.is_empty(),
+        None => wrote_something(&temp),
+    };
+    if matches!(ran, Ran::Succeeded) && wrote() {
     } else if records_marker(&ran, super::super::extclass::classify(&job.path)) {
         // corner: glycin exits 0 on bytes it cannot decode, so an empty output is the decoder's verdict on the file; see AGENTS.md "Thumbnail pool".
         record_failure_for(
@@ -138,7 +154,12 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         // corner: a child that never started is the machine's fault, not the file's, so it is not recorded in fail/; see AGENTS.md "Thumbnail pool".
         return discard(&temp);
     }
-    publish(&temp, &key_uri, job.mtime, final_path)
+    match png {
+        Some(png) => publish_written(&temp, final_path, || {
+            write_stamped_png(&temp, &png, &key_uri, job.mtime)
+        }),
+        None => publish(&temp, &key_uri, job.mtime, final_path),
+    }
 }
 
 // The child wrote a bare PNG, so the spec's own metadata is added before the file is published.
@@ -153,11 +174,22 @@ pub(crate) fn publish_if(
     final_path: PathBuf,
     current: impl FnOnce() -> bool,
 ) -> Outcome {
-    if crate::cachewrite::require(&final_path).is_err() {
-        return discard(temp);
-    }
-    if stamp(temp, key_uri, mtime).is_err()
-        || !current()
+    publish_written(temp, final_path, || {
+        stamp(temp, key_uri, mtime)?;
+        current().then_some(()).ok_or_else(|| {
+            std::io::Error::other("a newer version replaced this thumbnail's source")
+        })
+    })
+}
+
+// `write` leaves the finished entry in the temp, which is then moved into its place in the cache.
+fn publish_written(
+    temp: &Path,
+    final_path: PathBuf,
+    write: impl FnOnce() -> std::io::Result<()>,
+) -> Outcome {
+    if crate::cachewrite::require(&final_path).is_err()
+        || write().is_err()
         || std::fs::rename(temp, &final_path).is_err()
     {
         return discard(temp);

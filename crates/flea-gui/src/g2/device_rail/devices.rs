@@ -173,6 +173,12 @@ impl Devices {
         }
     }
 
+    /// The launch listed the drives itself, so the first poll is due an interval later, as if it had run now.
+    pub(super) fn answered_at_launch(&mut self) {
+        self.poll_armed = true;
+        self.next_poll = POLL_MS;
+    }
+
     /// An ask from outside the retry timer: a device event, a window's return or an operation starts a fresh count.
     pub fn poll(&mut self, now: u64) -> Vec<Effect> {
         if self.running(Proc::List) || self.stream_pending {

@@ -9,6 +9,25 @@ use crate::backend::{
 mod cancel_tests;
 
 impl WorkerLink {
+    // The image worker still writes a file by name, and these tests read what the worker left in one.
+    pub(super) fn generate(
+        &self,
+        input: &Path,
+        output: &Path,
+        size: u32,
+        film_strip: bool,
+        limit: Duration,
+        identity: Option<&identity::Shared>,
+    ) -> Result<Option<Ran>, Cancelled> {
+        match open_job_files(input, output) {
+            JobFiles::Ready(_, output) => {
+                self.generate_into(input, &output, size, film_strip, limit, identity)
+            }
+            JobFiles::NotRegular => Ok(Some(Ran::NotStarted)),
+            JobFiles::OutputUnopened => Ok(None),
+        }
+    }
+
     fn uncancelled(
         &self,
         input: &Path,

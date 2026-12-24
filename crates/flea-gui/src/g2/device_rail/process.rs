@@ -95,8 +95,8 @@ pub enum Event {
 }
 
 #[derive(Default)]
-struct Control {
-    kill: AtomicBool,
+pub(super) struct Control {
+    pub(super) kill: AtomicBool,
     withhold: AtomicBool,
     bell: output::Bell,
     /// The unreaped child's pid; its group is signalled only under this lock, so the id cannot be reused.
@@ -197,7 +197,7 @@ impl Runner for ThreadRunner {
         let worker = control.clone();
         let spawned = thread::Builder::new()
             .name("flea-device-job".into())
-            .spawn(move || run(job, &worker, &send));
+            .spawn(move || super::gio_dbus::run_fast_or(job, &worker, &send, run));
         if spawned.is_err() {
             let (handle, send) = Handle::detached();
             let _ = send.try_send(Event::Exited(Outcome {

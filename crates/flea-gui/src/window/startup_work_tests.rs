@@ -70,7 +70,7 @@ fn adoption_uses_the_sent_row_count_and_checks_all_listing_inputs() {
             ..listed.clone()
         },
         Listing {
-            first: 350,
+            first: 341 + 2 * crate::pane::requests::BUFFER,
             ..listed.clone()
         },
     ] {
@@ -171,6 +171,29 @@ fn a_tear_off_with_a_cursor_or_order_starts_no_listing_for_its_own_pane() {
         assert_eq!(started(&single, &carried), [None, None]);
         assert_eq!(started(&dual, &carried), [Some("/left".into()), None]);
     }
+}
+
+#[test]
+fn row_views_first_list_a_short_window_that_still_fills_a_tall_one() {
+    let first = |view: &str| {
+        let settings = flea::jsondoc::parse(&format!(r#"{{"view":"{view}"}}"#)).unwrap();
+        let launch = Launch::resolve(
+            Settings::from_json(settings),
+            Arguments::default(),
+            "/files",
+        );
+        let [listing, _] = StartupWork::listings(&launch, &transfer::Launch::default());
+        listing.unwrap().first
+    };
+    for view in ["columns", "list", "dual"] {
+        assert_eq!(first(view), FIRST_LIST_ROWS, "{view}");
+    }
+    assert!(
+        first("grid") > FIRST_LIST_ROWS,
+        "a Grid fills several tiles a row"
+    );
+    // Three default windows of the shortest estimated row, so the first frame and a page of scrolling have rows.
+    assert!(FIRST_LIST_ROWS as f32 * ESTIMATED_ROW_HEIGHT >= 3. * WINDOW_HEIGHT);
 }
 
 #[gpui::test]

@@ -13,6 +13,9 @@ mod legacy;
 mod legacy_command;
 #[path = "legacy_identity.rs"]
 mod legacy_identity;
+#[path = "warm.rs"]
+mod warm;
+use warm::Warm;
 
 pub(crate) fn reject_legacy_frontend() -> bool {
     if std::env::var_os("FLEA_FRONTEND").as_deref() == Some(OsStr::new("qml")) {
@@ -117,6 +120,12 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
         );
         return 1;
     }
+    // Only the main window warms and records; a picker or unlock launch keeps the window's list.
+    let mut warm = if special.is_none() {
+        Warm::launch(&binary)
+    } else {
+        Warm::default()
+    };
     // A picker or unlock launch is a dialog beside the operator's windows, never a 0.3.12 window's replacement.
     let carry = match special.map_or_else(legacy::replace, |_| Ok(Default::default())) {
         Ok(carry) => carry,
@@ -131,14 +140,19 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
             .then_some(carry.select.as_deref())
             .flatten()
     });
-    // Only the main window warms and records; a picker or unlock launch keeps the window's list.
-    let mut warm = if special.is_none() {
-        Warm::launch(start)
-    } else {
-        Warm::default()
-    };
-    settle_state();
+    if special.is_none() {
+        warm.gvfs_start(start);
+    }
     let mut cmd = gpui_argv(&binary, start, select);
+    // The driver choice walks sysfs and shares nothing with the saved state, so the two run side by side.
+    std::thread::scope(|scope| {
+        let beside = std::thread::Builder::new().spawn_scoped(scope, settle_state);
+        configure_gpui(&mut cmd);
+        warm.tell_filter(&cmd);
+        if beside.is_err() {
+            settle_state();
+        }
+    });
     let selection = crate::jsondoc::Json::Arr(
         carry
             .selection
@@ -151,67 +165,18 @@ fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str,
         "FLEA_UPGRADE_WINDOWS",
         crate::jsondoc::render(&crate::jsondoc::Json::Arr(carry.windows)),
     );
-    configure_gpui(&mut cmd);
     warm.hand_to(&mut cmd, start);
     if let Some((key, value)) = special {
         cmd.env(key, value);
     }
     thp::disable();
     let error = cmd.exec();
-    if let Some(child) = &mut warm.child {
-        let _ = child.wait();
-    }
+    warm.reap();
     eprintln!(
         "flea: the window could not start: {}: {error}",
         binary.display()
     );
     1
-}
-
-// The page-cache list and the gvfs head start a main window launch hands its window; see AGENTS.md "The first window".
-#[derive(Default)]
-struct Warm {
-    list: Option<PathBuf>,
-    gvfs: Option<(PathBuf, u64)>,
-    child: Option<std::process::Child>,
-}
-
-impl Warm {
-    // One helper fork for both jobs, before any other read this launch makes.
-    fn launch(start: Option<&str>) -> Self {
-        let list = prefetch::list_path();
-        let prepared = start.and_then(crate::gvfsprefetch::prepare);
-        let gvfs_arg = match (&prepared, start) {
-            (Some((dest, _)), Some(path)) => Some((path, dest.as_path())),
-            _ => None,
-        };
-        let child = crate::gui::spawn_warm(list.as_deref(), gvfs_arg);
-        Warm {
-            list,
-            gvfs: prepared.filter(|_| child.is_some()),
-            child,
-        }
-    }
-
-    fn hand_to(&self, cmd: &mut Command, start: Option<&str>) {
-        if let Some(child) = &self.child {
-            cmd.env(flea::launch_child::WARM_PID, child.id().to_string());
-        }
-        if let Some(list) = &self.list {
-            cmd.env(prefetch::LIST_ENV, list);
-            // exec keeps this pid, so it is the window's own, and its backend records the window's pages.
-            cmd.env(prefetch::SHELL_ENV, std::process::id().to_string());
-        }
-        if let Some((dest, start_ms)) = &self.gvfs {
-            cmd.env(crate::gvfsprefetch::PREFETCH_ENV, dest);
-            // The window's backend inherits this, so the first scan of this path can adopt the file.
-            cmd.env(
-                crate::gvfsprefetch::PATH_ENV,
-                flea::bytename::exact(start.unwrap_or_default()),
-            );
-            cmd.env(crate::gvfsprefetch::START_ENV, start_ms.to_string());
-        }
-    }
 }
 
 fn gpui_pick_argv(binary: &Path, reply: &str) -> Command {
