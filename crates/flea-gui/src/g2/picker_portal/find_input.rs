@@ -117,6 +117,11 @@ impl Picker {
         let mut consumed = true;
         self.find_update(
             |filter, pane| {
+                // The chooser pins nothing: its Escape past a filter cancels the dialog.
+                if matches!(key, LineKey::Accept) {
+                    filter.commit(pane);
+                    return None;
+                }
                 let (took, asked) = filter.line_key(key, pane);
                 consumed = took;
                 asked

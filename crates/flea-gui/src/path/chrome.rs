@@ -15,6 +15,7 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 
 mod address;
 mod button;
+pub(crate) use button::tip_plate;
 mod controls;
 
 pub use controls::*;

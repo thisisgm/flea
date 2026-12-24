@@ -25,6 +25,10 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "I50-26 measures that the shipped translations fit their rows",
         ),
         (
+            "crates/flea-gui/src/g2/listing_filter/i18n_fit_tests.rs",
+            "Issue 452 measures every shipped catalog's filter strip words beside the pin",
+        ),
+        (
             "crates/flea-gui/src/g2/settings_pages/rail_fit_tests.rs",
             "S3-5 measures every shipped catalog's Settings rail labels inside the rail",
         ),

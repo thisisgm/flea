@@ -161,6 +161,13 @@ impl Shell {
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return;
         };
+        // The filter went with the folder it narrowed, so its strip goes too.
+        if !host.filter.owner.up() && self.slots.strips[side].is_some() {
+            self.filter_refresh(side, cx);
+        }
+        let Some(host) = self.panes[side].as_mut() else {
+            return;
+        };
         self.surfaces[side].filesystem.enter(&host.path);
         if host.path != before && !host.pane.busy() {
             crate::g2::plugins::custom_icons::refresh_folders(&host.path, cx);

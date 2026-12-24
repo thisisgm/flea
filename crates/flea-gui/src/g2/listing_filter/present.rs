@@ -13,6 +13,19 @@ pub struct StripText {
     pub caret: bool,
     pub summary: SharedString,
     pub way_out: SharedString,
+    /// The main window's pin and clear buttons; the chooser's strip draws neither, for its own Escape cancels the dialog.
+    pub pin: Option<Pin>,
+}
+
+/// The strip's buttons: what pressing each does, in the tooltip and to a screen reader.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pin {
+    pub label: SharedString,
+    pub pinned: bool,
+    /// An empty query has nothing to pin, so the pin keeps its room and is off.
+    pub enabled: bool,
+    /// The clear button's own words; it also closes an empty line, so it is never off.
+    pub clear: SharedString,
 }
 
 fn count(i18n: &I18n, value: usize) -> String {
@@ -76,7 +89,26 @@ pub fn strip(filter: &Filter, listing: usize, folder: &str, i18n: &I18n) -> Stri
             .map(|counts| summary(&counts, folder, i18n))
             .unwrap_or_default()
             .into(),
-        way_out: i18n.tr("filter.esc_clears").into(),
+        way_out: i18n
+            .tr(if filter.pinned() {
+                "filter.pinned"
+            } else {
+                "filter.esc_clears"
+            })
+            .into(),
+        pin: None,
+    }
+}
+
+pub fn pin(filter: &Filter, i18n: &I18n) -> Pin {
+    let pinned = filter.pinned();
+    Pin {
+        label: i18n
+            .tr(if pinned { "filter.unpin" } else { "filter.pin" })
+            .into(),
+        pinned,
+        enabled: !filter.query().is_empty(),
+        clear: i18n.tr("filter.clear").into(),
     }
 }
 

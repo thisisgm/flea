@@ -1958,6 +1958,10 @@
     "other": "%4 및 하위 폴더에서 %3개 중 %2개 표시됨 · 비슷한 항목 %1개"
   },
   "filter.esc_clears": "esc 지우기",
+  "filter.pin": "필터 고정",
+  "filter.unpin": "필터 고정 해제",
+  "filter.pinned": "고정됨",
+  "filter.clear": "필터 지우기",
   "find.status": "%2에서 “%1” 찾기",
   "find.scanning": "%1개 찾음 · %2개 확인됨",
   "find.found": "%1개 찾음",

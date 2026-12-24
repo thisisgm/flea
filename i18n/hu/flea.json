@@ -1925,6 +1925,10 @@
     "other": "%2 / %3 látható itt és az almappákban: %4 · %1 közeli találat"
   },
   "filter.esc_clears": "esc: törlés",
+  "filter.pin": "Szűrő rögzítése",
+  "filter.unpin": "Szűrő rögzítésének feloldása",
+  "filter.pinned": "rögzítve",
+  "filter.clear": "Szűrő törlése",
   "filter.nothing_matches": "NINCS TALÁLAT ERRE: %1",
   "filter.row_hidden": "A sort elrejti a szűrő.",
   "filter.nothing_to_act_on": "Nincs végrehajtható művelet.",

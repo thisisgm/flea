@@ -1982,6 +1982,10 @@
     "other": "%2 dari %3 ditampilkan di %4 dan subfolder · %1 hasil mirip"
   },
   "filter.esc_clears": "esc menghapus",
+  "filter.pin": "Sematkan filter",
+  "filter.unpin": "Lepas sematan filter",
+  "filter.pinned": "disematkan",
+  "filter.clear": "Hapus filter",
   "find.status": "Cari “%1” di %2",
   "find.scanning": "%1 ditemukan · %2 dipindai",
   "find.found": "%1 ditemukan",

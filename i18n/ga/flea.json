@@ -2150,6 +2150,10 @@
     "other": "%2 as %3 le feiceáil in %4 agus i bhfofhillteáin · %1 meaitseáil dhlúth"
   },
   "filter.esc_clears": "glanann esc",
+  "filter.pin": "Pionnáil an scagaire",
+  "filter.unpin": "Díphionnáil an scagaire",
+  "filter.pinned": "pionnáilte",
+  "filter.clear": "Glan an scagaire",
   "filter.nothing_matches": "NÍ MHEAITSEÁLANN AON RUD %1",
   "filter.row_hidden": "Tá an ró sin folaithe ag an scagaire.",
   "filter.nothing_to_act_on": "Níl aon rud ann le gníomhú air.",

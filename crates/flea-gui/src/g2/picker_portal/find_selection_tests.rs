@@ -205,3 +205,21 @@ fn portal_shift_enter_accepts_the_filter_and_chooses_nothing(cx: &mut TestAppCon
             .any(|line| line.contains("/d/alpha.md")));
     }
 }
+
+// Issue 452: the chooser pins nothing, so after Shift+Enter its Escape clears the filter before it can cancel the dialog.
+#[gpui::test]
+fn portal_shift_enter_leaves_escape_to_clear_the_filter(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f, &["alpha.txt", "notes.txt", "alpha.md", "z.txt"]);
+    press(&mut f, "/", Some("/"));
+    press(&mut f, "a", Some("a"));
+    answer(&mut f, 1, "a", "0,2");
+    f.cx.simulate_keystrokes("shift-enter");
+    assert!(f.read(|picker| {
+        let owner = &picker.find.owner;
+        !owner.pinned() && picker.find.strip.borrow().text.pin.is_none()
+    }));
+    press(&mut f, "escape", None);
+    assert!(f.read(|picker| !picker.find.owner.up()));
+    assert!(f.written().is_none(), "the dialog stays open");
+}

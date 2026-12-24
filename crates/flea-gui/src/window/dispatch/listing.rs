@@ -69,6 +69,7 @@ pub(super) fn run(
         || host.pane.state.search
         || host.pane.swap.session.open()
         || !host.pane.state.query.is_empty();
+    let pinned = host.filter.owner.pinned();
     let step = match event.action {
         // Focus.js:147-148: both sort keys go quiet while a search owns the header.
         "sortNext" | "sortReverse" if searching => return true,
@@ -85,7 +86,7 @@ pub(super) fn run(
             return true;
         }
         "escape" if shell.escape_climbs() => Step::Up,
-        "escape" if owned => return false,
+        "escape" if owned && !pinned => return false,
         // Pane.qml escapePressed: with no mark left, Escape clears the notice; StatusBar.qml took a standing error first.
         "escape" => {
             shell.status_messages(cx, |messages, now| {
@@ -135,7 +136,7 @@ impl Shell {
         flea::ui_logic_settings_pages::pages::is_true(&self.launch.settings.data, &["escapeUp"])
     }
 
-    /// Focus.js escapeUp: Escape climbs only with the setting on and nothing else owning the key; a landed row is no mark.
+    /// Focus.js escapeUp: Escape climbs only with the setting on, no pinned filter and nothing else owning the key; a landed row is no mark.
     pub(crate) fn escape_climbs(&self) -> bool {
         if !self.escape_up_on() {
             return false;
@@ -148,6 +149,7 @@ impl Shell {
         });
         !host.pane.busy()
             && !host.search.owner.active()
+            && !host.filter.owner.pinned()
             && host.pane.state.query.is_empty()
             && !self.menu_opened()
             && (host.selected.is_empty() || landed)

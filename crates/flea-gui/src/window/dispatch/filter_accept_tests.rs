@@ -7,6 +7,9 @@ use crate::{backend::Backend, state::Shell};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use std::cell::RefCell;
 
+#[path = "filter_pin_tests.rs"]
+mod filter_pin_tests;
+
 thread_local! {
     static OPENED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
@@ -143,7 +146,7 @@ fn shift_enter_accepts_the_filter_and_the_list_takes_the_next_keys(cx: &mut Test
 }
 
 #[gpui::test]
-fn enter_opens_and_escape_clears_after_an_accepted_filter(cx: &mut TestAppContext) {
+fn enter_opens_and_slash_escape_clears_after_an_accepted_filter(cx: &mut TestAppContext) {
     for (view, side) in PANES {
         let step = format!("{view} pane {side}");
         let (shell, cx) = mounted(cx, view, side);
@@ -152,7 +155,10 @@ fn enter_opens_and_escape_clears_after_an_accepted_filter(cx: &mut TestAppContex
         cx.simulate_keystrokes("shift-enter enter");
         assert_eq!(launched(cx), ["/files/notes.txt"], "{step}");
         assert_eq!(filter(&shell, cx, side), accepted(0), "{step}");
+        // Issue 452: Shift+Enter pinned the filter, so the list's Escape leaves it and the line's clears it.
         cx.simulate_keystrokes("escape");
+        assert_eq!(filter(&shell, cx, side), accepted(0), "{step}");
+        cx.simulate_keystrokes("/ escape");
         let (query, typing, shown, _) = filter(&shell, cx, side);
         assert_eq!((query.as_str(), typing, shown), ("", false, None), "{step}");
         opened_nothing(&shell, cx, side, &step);

@@ -5,6 +5,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Pin a filter with `Shift+Enter` or the pin in the filter strip: `Esc` in the file list then clears marks and closes overlays without clearing the filter, until you unpin it, press `/`, or open another folder. The `x` beside the pin clears any filter with one click (#452, @muellan).
+
 ## [0.6.1] - 2026-12-24
 
 - Shorten the Sinhala `Swap panes` shortcut label so the Keyboard Shortcuts sheet stays within its column width budget with newer Noto Sans Sinhala font metrics (`noto-fonts` 2026.12) (#869).

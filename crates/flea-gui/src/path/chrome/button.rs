@@ -233,21 +233,32 @@ struct PreviewTip(SharedString);
 
 impl Render for PreviewTip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let face = crate::list::Typeface::for_window(window, cx);
-        let metrics = crate::list::Metrics::for_typeface(&face);
-        div()
-            .px(px(metrics.gap))
-            .py(px(metrics.edge))
-            .bg(theme.surface)
-            .text_color(theme.foreground)
-            .text_size(face.caption)
-            .font_family(face.font.family)
-            .child(self.0.clone())
+        tip_plate(self.0.clone(), window, cx)
     }
+}
+
+/// A button's name on the surface plate with the muted hairline frame, as the grid's name tip draws it.
+pub(crate) fn tip_plate(label: SharedString, window: &Window, cx: &gpui::App) -> gpui::Div {
+    let theme = cx
+        .try_global::<crate::palette::Theme>()
+        .copied()
+        .unwrap_or_default();
+    let face = crate::list::Typeface::for_window(window, cx);
+    let metrics = crate::list::Metrics::for_typeface(&face);
+    div()
+        .px(px(metrics.gap))
+        .py(px(metrics.edge))
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.muted_frame)
+        .rounded(px(crate::controls::control_radius(
+            crate::compositor::corner(cx),
+            crate::controls::Radius::Small,
+        )))
+        .text_color(theme.foreground)
+        .text_size(face.caption)
+        .font_family(face.font.family)
+        .child(label)
 }
 
 #[cfg(test)]
