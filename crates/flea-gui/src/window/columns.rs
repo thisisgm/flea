@@ -28,6 +28,8 @@ mod events;
 mod lane_tests;
 #[path = "columns_loading.rs"]
 mod loading;
+#[path = "columns_press.rs"]
+mod press;
 #[path = "columns_readers.rs"]
 pub(crate) mod readers;
 #[path = "columns_render.rs"]
@@ -71,8 +73,8 @@ pub(crate) struct Columns {
     pub counters: Counters,
     /// The track row under the pointer, drawn as the hover plate of its row.
     pub hover: Option<gestures::Hover>,
-    /// The track row the left button last went down on and the keys held then, so a drag lifts the pressed row and not the one its motion reached.
-    pub(crate) pressed: Option<(gestures::Hover, gpui::Modifiers)>,
+    /// The left button's last press and the track row under it, so a drag lifts the pressed row and not the one its motion reached.
+    pub(crate) pressed: Option<press::Pressed>,
     path: String,
     seen: Option<Seen>,
     held: std::rc::Rc<crate::list::pane::Held>,

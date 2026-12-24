@@ -1,4 +1,11 @@
 use super::Press;
+use gpui::{Pixels, Point};
+
+/// Whether a press that went down at `from` has left the 10 px slop a tap may slip inside.
+pub(crate) fn past_slop(from: Point<Pixels>, to: Point<Pixels>) -> bool {
+    let delta = to - from;
+    f32::from(delta.x).powi(2) + f32::from(delta.y).powi(2) >= 100.
+}
 
 pub(crate) struct Tap {
     listing: usize,

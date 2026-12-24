@@ -4,6 +4,7 @@ use super::super::rows::{choice, Role, Row};
 use super::super::Text;
 use super::{at, column_label, drawn_columns, is_true, not_false, number, word, State};
 use crate::keys::presentation::key_for;
+use crate::ui_logic_drag_drop::FileDragMode;
 
 pub fn view_rows(state: &State<'_>) -> Vec<Row> {
     let data = state.data;
@@ -185,6 +186,18 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
                 "settings.choice.single_click",
             ],
             word(data, &["openMode"], "double"),
+        ),
+        choice(
+            "fileDragMode",
+            "settings.row.file_drag",
+            "",
+            &FileDragMode::WORDS,
+            &[
+                "settings.choice.drag_normal",
+                "settings.choice.drag_modifier",
+                "settings.choice.drag_disabled",
+            ],
+            FileDragMode::stored(data).word(),
         ),
         check(
             "openFoldersWhileDragging",

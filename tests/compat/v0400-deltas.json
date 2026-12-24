@@ -86,6 +86,11 @@
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
     },
     {
+      "from": "  \"clickRename\": true,\n",
+      "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
+      "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
+    },
+    {
       "from": "  \"openFoldersWhileDragging\": false,\n",
       "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
@@ -213,6 +218,11 @@
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
     },
     {
+      "from": "  \"clickRename\": true,\n",
+      "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
+      "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
+    },
+    {
       "from": "  \"openFoldersWhileDragging\": false,\n",
       "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
@@ -338,6 +348,11 @@
       "from": "  \"pickerView\": \"list\",\n",
       "to": "  \"pickerView\": \"list\",\n  \"pickerModifiedTime\": false,\n",
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
+    },
+    {
+      "from": "  \"clickRename\": true,\n",
+      "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
+      "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
     },
     {
       "from": "  \"openFoldersWhileDragging\": false,\n",

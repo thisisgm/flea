@@ -291,10 +291,11 @@ impl Shell {
     }
 
     pub(crate) fn begin_grid_drag(&mut self, side: usize, window: &Window, cx: &mut Context<Self>) {
-        // A travelled tile press cannot become a tap, even when its lift is refused.
-        if let Some(press) = self.panes[side]
-            .as_mut()
-            .and_then(|host| host.input.press.as_mut())
+        // A travelled tile press cannot become a tap, even when its lift is refused, unless Drag files refused it inside the slop.
+        if self.file_drag_allowed(window)
+            && let Some(press) = self.panes[side]
+                .as_mut()
+                .and_then(|host| host.input.press.as_mut())
         {
             press.dragged = true;
         }

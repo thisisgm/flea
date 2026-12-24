@@ -2,6 +2,7 @@
 use super::{host::GridHost, Shown};
 use crate::{
     input::{
+        past_slop,
         scroll::{Bar, Grab},
         Frame,
     },
@@ -111,6 +112,11 @@ impl Shell {
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
+        // A left tile press past the slop is no tap, as in List, even when Drag files refused its drag (#534).
+        if let Some(press) = host.input.press.as_mut() {
+            press.dragged |= press.event.button == MouseButton::Left
+                && past_slop(press.event.position, event.position);
+        }
         if blocked
             || host.pane.busy()
             || host.stopped

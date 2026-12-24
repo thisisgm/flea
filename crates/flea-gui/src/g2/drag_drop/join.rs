@@ -37,6 +37,8 @@ pub use image::{flock, Flock};
 
 #[path = "drags.rs"]
 mod drags;
+#[path = "guard.rs"]
+mod guard;
 #[path = "row_drop.rs"]
 mod row_drop;
 pub use drags::Drags;
@@ -117,6 +119,10 @@ impl Shell {
         self.clear_file_rest(window, cx);
         self.clear_file_cue(window, cx);
         self.clear_rail_aim(window, cx);
+        if !self.file_drag_allowed(window) {
+            self.refuse_file_drag(side, window, cx);
+            return false;
+        }
         if self.panes[side]
             .as_ref()
             .is_some_and(PaneHost::row_targets_pending)

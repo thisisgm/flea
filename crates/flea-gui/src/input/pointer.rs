@@ -21,7 +21,7 @@ pub struct Press {
 
 #[path = "pointer_tap.rs"]
 mod tap;
-pub(crate) use tap::Tap;
+pub(crate) use tap::{past_slop, Tap};
 
 impl Shell {
     pub(crate) fn pointer_move(
@@ -36,6 +36,9 @@ impl Shell {
         let Some(host) = &mut self.panes[side] else {
             return;
         };
+        if let Some(columns) = host.columns.as_mut() {
+            columns.pointer_travelled(event.position);
+        }
         if blocked || (host.pane.busy() && !host.pane.swap.retains_rows()) {
             host.input.cancel(&mut host.selected, &mut host.pane.cursor);
             let had_hover = host.input.hovered.take().is_some();
@@ -66,10 +69,7 @@ impl Shell {
         );
         host.input.in_lane = hovered && frame.in_lane(event.position);
         if let Some(press) = &mut host.input.press {
-            let delta = event.position - press.event.position;
-            if f32::from(delta.x).powi(2) + f32::from(delta.y).powi(2) >= 100. {
-                press.dragged = true;
-            }
+            press.dragged |= past_slop(press.event.position, event.position);
         }
         if let Some(grab) = &mut host.input.grab {
             let (_, y) = frame.local(event.position);
@@ -85,10 +85,7 @@ impl Shell {
             }
         } else if let Some(band) = &mut host.input.band {
             band.pointer = event.position;
-            let delta = event.position - band.start;
-            if f32::from(delta.x).powi(2) + f32::from(delta.y).powi(2) >= 100. {
-                band.active = true;
-            }
+            band.active |= past_slop(band.start, event.position);
             frame.scroll = host.pane.scroll_y;
             let before = host.selected.len();
             let touched =

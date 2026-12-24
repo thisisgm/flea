@@ -183,6 +183,16 @@ key off a cursor step past an end clamps, and with it on a step taken from an en
 key exists because issue 27 asked for the wrap, and it ships off because a second user reported
 that same jump past the top as a bug.
 
+**`fileDragMode` decides whether a file or folder drag may start.** It is `"normal"`, `"modifier"` or
+`"disabled"`, default `"normal"`, and `FileDragMode` in `src/ui_logic_drag_drop/mode.rs` is its one reader. List,
+Columns, Grid and both Dual panes ask it once, when a press on a row travels far enough to lift: `modifier` takes
+the drag only with Ctrl or Shift already held, and those keys still choose copy, move or link at the drop. A press
+whose drag it refuses is still a click or double click when it is released on its own row without ever having moved
+10 px from where it went down; past that it neither drags nor opens. Columns' parent and child rows need their own
+path for this (`window/columns_press.rs`), because GPUI drops a click as soon as a drag starts, at 2 px. There the
+first tap moves the columns, so the second opens the item the first selected, whatever row is under it by then. Tab
+drags, the marquee, column edges, dividers, scrollbars and drops from another application do not read it (issue 534).
+
 **`pickerView` is the file chooser's own last-used view and nothing else.** It is `"list"` or
 `"grid"`, default `"list"`, deliberately separate from the main window's `view`, so a grid
 picker never flips the browser and a list browser never flips the picker. The picker reads it

@@ -1,5 +1,5 @@
 //! Columns lends its painted active track to the shared gestures and resolves drops in every drawn track.
-use super::PaneHost;
+use super::{press::Pressed, PaneHost};
 use crate::{
     columns::{
         geometry::{Slot, NAME_X},
@@ -81,10 +81,7 @@ pub(super) fn draggable(
                     return;
                 };
                 let left = event.button == MouseButton::Left && !blocked;
-                let pressed = left
-                    .then(|| hover_at(host, event.position))
-                    .flatten()
-                    .map(|hover| (hover, event.modifiers));
+                let pressed = left.then(|| Pressed::new(hover_at(host, event.position), event));
                 if let Some(columns) = host.columns.as_mut() {
                     columns.pressed = pressed;
                     columns.neighbour_tap = columns.neighbour_tap.take().filter(|tap| {
@@ -99,6 +96,16 @@ pub(super) fn draggable(
         .on_click(cx.listener(move |shell, event, window, cx| {
             shell.columns_clicked_row(side, event, window, cx)
         }))
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(move |shell, event, window, cx| {
+                shell.columns_refused_release(side, event, window, cx)
+            }),
+        )
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(move |shell, _, _, _| shell.columns_released_outside(side)),
+        )
         .on_drag(Seed { side }, move |_, _, window, cx| {
             let _ = lifter.update(cx, |shell, cx| shell.begin_file_drag(side, window, cx));
             flock(cx)
@@ -108,7 +115,7 @@ pub(super) fn draggable(
 
 impl Shell {
     /// GPUI cancels the click when the press becomes a drag.
-    fn columns_clicked_row(
+    pub(super) fn columns_clicked_row(
         &mut self,
         side: usize,
         event: &gpui::ClickEvent,
@@ -146,7 +153,11 @@ impl Shell {
             return;
         };
         if hover.slot == Slot::Active
-            || columns.pressed.as_ref().map(|(pressed, _)| pressed) != Some(&hover)
+            || columns
+                .pressed
+                .as_ref()
+                .and_then(|pressed| pressed.hover.as_ref())
+                != Some(&hover)
         {
             return;
         }
@@ -175,7 +186,7 @@ impl Shell {
                 base: view.path.clone(),
                 path: target,
                 dir: row.dir,
-                at: event.up.position,
+                at: event.down.position,
             };
             self.columns_select_neighbour(side, tap, window, cx);
         }
