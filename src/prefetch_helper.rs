@@ -120,7 +120,6 @@ fn close_others_from_proc(kept: i32) -> bool {
             to_close.push(fd);
         }
     }
-    drop(entries);
     for fd in to_close {
         // SAFETY: only closing descriptors > 2 other than `kept` in the single-threaded helper child.
         unsafe { libc::close(fd) };

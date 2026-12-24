@@ -101,7 +101,9 @@ impl Source {
         if !was_kernel_armed {
             // Refresh once after arming to cover changes since the fallback probes started; drives only if one changed since the launch listed them.
             if let Some(witness) = self.witness.take() {
-                let check = cx.background_executor().spawn(async move { witness.holds() });
+                let check = cx
+                    .background_executor()
+                    .spawn(async move { witness.holds() });
                 self.readers.push(cx.spawn(async move |this, cx| {
                     if !check.await {
                         let _ = this.update(cx, |source, cx| {
