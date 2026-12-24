@@ -1850,6 +1850,10 @@
     "other": "%2 daripada %3 dipaparkan dalam %4 dan subfolder · %1 padanan hampir"
   },
   "filter.esc_clears": "esc mengosongkan",
+  "filter.pin": "Semat tapisan",
+  "filter.unpin": "Nyahsemat tapisan",
+  "filter.pinned": "disemat",
+  "filter.clear": "Kosongkan tapisan",
   "filter.nothing_matches": "TIADA PADANAN UNTUK %1",
   "filter.row_hidden": "Baris itu disembunyikan oleh penapis.",
   "filter.nothing_to_act_on": "Tiada item untuk tindakan ini.",

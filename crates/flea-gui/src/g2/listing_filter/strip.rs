@@ -1,21 +1,25 @@
 //! FilterStrip shares Search's header metrics, with a funnel, query, summary and exit hint.
-use super::present::StripText;
+use super::{buttons::ButtonSizes, present::StripText};
 #[path = "../../strips/filter_query.rs"]
 mod query_paint;
+#[path = "shaped.rs"]
+mod shaped;
 use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextAlign, TextRun,
+    InspectorElementId, LayoutId, Pixels, SharedString, Style, TextAlign, TextRun,
     TransformationMatrix, TruncateFrom, Window,
 };
 use query_paint::QueryLine;
+use shaped::Shaped;
 use std::{cell::RefCell, rc::Rc};
 
 // The filter and Search share the header's band.
 pub use crate::g2::file_search::strip::HEIGHT;
 use crate::g2::file_search::strip::{
-    CARET_GAP, CARET_H, CARET_W, GAP, HAIRLINE as RULE, MARK, PAD_X, RULE_OPACITY as RULE_ALPHA,
+    CARET_GAP, CARET_H, CARET_W, HAIRLINE as RULE, RULE_OPACITY as RULE_ALPHA,
 };
+pub(super) use crate::g2::file_search::strip::{GAP, MARK, PAD_X};
 const ELLIPSIS: &str = "\u{2026}";
 const FUNNEL: (&str, &[u8]) = (
     "flea-mark:filter",
@@ -31,43 +35,6 @@ pub struct Laid {
     pub summary: Option<Bounds<Pixels>>,
     pub way_out: Bounds<Pixels>,
     pub rule: Bounds<Pixels>,
-}
-
-#[derive(Default)]
-struct Shaped {
-    key: Option<(SharedString, Hsla, Pixels, gpui::Font)>,
-    line: Option<ShapedLine>,
-}
-
-impl Shaped {
-    // Reshapes only when the words, ink, size or face change, so a frame at rest shapes nothing.
-    fn get(
-        &mut self,
-        text: &SharedString,
-        color: Hsla,
-        size: Pixels,
-        font: &gpui::Font,
-        window: &Window,
-    ) -> &ShapedLine {
-        let key = (text.clone(), color, size, font.clone());
-        if self.key.as_ref() != Some(&key) || self.line.is_none() {
-            let run = TextRun {
-                len: text.len(),
-                font: font.clone(),
-                color,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            self.line = Some(
-                window
-                    .text_system()
-                    .shape_line(text.clone(), size, &[run], None),
-            );
-            self.key = Some(key);
-        }
-        self.line.as_ref().expect("shaped above")
-    }
 }
 
 /// The strip's state across frames: its words, the face, the shaped lines and where they went.
@@ -89,8 +56,14 @@ pub struct StripState {
 }
 
 impl StripState {
+    /// The list header's height; a strip with buttons is never shorter than the pointer floor they keep.
     pub(crate) fn height(&self) -> f32 {
-        crate::list::Metrics::for_typeface(&self.typeface).header
+        let header = crate::list::Metrics::for_typeface(&self.typeface).header;
+        if self.text.pin.is_some() {
+            header.max(crate::controls::HIT_MIN)
+        } else {
+            header
+        }
     }
 
     /// The summary words the last frame painted, cut and closed by an ellipsis when they overran their room.
@@ -203,7 +176,7 @@ impl Element for StripElement {
             shaped,
             recuts,
             input,
-            ..
+            external_query,
         } = &mut *state;
         let before = [&summary.key, &way_out.key, &elided.key].map(Clone::clone);
         let query_before = query.shapings;
@@ -218,13 +191,32 @@ impl Element for StripElement {
         let side = px(MARK * scale);
         let mark = Bounds::new(point(left + pad, middle(side)), size(side, side));
         let query_x = mark.right() + gap;
-        let query_w = query.get(
-            &text.query,
-            palette.foreground,
-            typeface.body,
-            &font,
-            window,
-        );
+        let pinned = text.pin.as_ref().is_some_and(|pin| pin.pinned);
+        let way_ink = if pinned {
+            crate::palette::small_label(palette.background, palette.controls.focus)
+        } else {
+            palette.metadata
+        };
+        let way_w = way_out
+            .get(&text.way_out, way_ink, typeface.caption, &font, window)
+            .width();
+        // The pin and the clear button take the trailing edge, each a step after what it follows.
+        let buttons = text
+            .pin
+            .as_ref()
+            .map_or(px(0.), |_| px(ButtonSizes::at(scale).step * 2.));
+        let right = left + bounds.size.width - pad - buttons;
+        let way_box = Bounds::new(point(right - way_w, top), size(way_w, line_height));
+        let query_room = (way_box.left() - gap - query_x).max(px(0.));
+        let clip = Bounds::new(point(query_x, top), size(query_room, line_height));
+        // The typed line scrolls under its caret; any other is cut to the room before the way out.
+        let words = if input.is_some() || *external_query {
+            text.query.clone()
+        } else {
+            query.stand(clip);
+            query.fit(&text.query, query_room, typeface.body, &font, window)
+        };
+        let query_w = query.get(&words, palette.foreground, typeface.body, &font, window);
         let query_box = Bounds::new(point(query_x, top), size(query_w, line_height));
         let caret_size = size(px(CARET_W * scale), px(CARET_H * scale));
         let caret_gap = px(CARET_GAP * scale);
@@ -233,20 +225,11 @@ impl Element for StripElement {
             .caret
             .then(|| Bounds::new(point(query_box.right() + caret_gap, caret_y), caret_size));
         let end = caret.map_or(query_box.right(), |caret| caret.right());
-        let way_w = way_out
-            .get(
-                &text.way_out,
-                palette.metadata,
-                typeface.caption,
-                &font,
-                window,
-            )
-            .width();
-        let right = left + bounds.size.width - pad;
-        let way_box = Bounds::new(point(right - way_w, top), size(way_w, line_height));
         let x = end + gap;
         let room = way_box.left() - gap - x;
-        let summary_box = (!text.summary.is_empty() && room > px(0.)).then(|| {
+        // A cut query leaves only a sliver, which the summary does not take.
+        let whole = words == text.query;
+        let summary_box = (whole && !text.summary.is_empty() && room > px(0.)).then(|| {
             let full = summary.get(
                 &text.summary,
                 palette.metadata,
@@ -304,9 +287,7 @@ impl Element for StripElement {
             - query_before;
         if let Some(input) = input {
             let adapter = input.read(cx);
-            let room = (way_box.left() - gap - query_box.left()).max(px(0.));
-            let clip = Bounds::new(query_box.origin, size(room, line_height));
-            let band = Bounds::new(point(query_x, caret_y), size(room, caret_size.height));
+            let band = Bounds::new(point(query_x, caret_y), size(query_room, caret_size.height));
             caret = query.place(
                 clip,
                 band,

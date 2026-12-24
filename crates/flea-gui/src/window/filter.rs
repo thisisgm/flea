@@ -227,6 +227,7 @@ impl Shell {
             .unwrap_or("/");
         let mut strip = host.filter.strip.borrow_mut();
         let mut text = present::strip(owner, listing, folder, &self.locale.catalog);
+        text.pin = Some(present::pin(owner, &self.locale.catalog));
         let entry = owner.entry.borrow();
         if owner.typing() {
             text.query = entry.text.clone().into();
@@ -262,7 +263,10 @@ impl Shell {
         let view = host
             .filter
             .view
-            .get_or_insert_with(|| cx.new(|_| StripView { state }))
+            .get_or_insert_with(|| {
+                let owner = Some(crate::accessibility::PaneOwner::new(side, cx));
+                cx.new(|_| StripView { state, owner })
+            })
             .clone();
         if changed {
             view.update(cx, |_, cx| cx.notify());

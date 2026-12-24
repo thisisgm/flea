@@ -15,6 +15,7 @@ fn open(
     state.borrow_mut().text = text;
     let view = StripView {
         state: Rc::clone(&state),
+        owner: None,
     };
     (state, cx.add_window(|_, _| view))
 }
@@ -31,6 +32,7 @@ fn typing(query: &str, caret: bool) -> StripText {
         caret,
         summary: "0 of 9 shown · 1 close match".into(),
         way_out: "esc clears".into(),
+        pin: None,
     }
 }
 
@@ -123,6 +125,7 @@ fn the_open_empty_line_draws_its_caret_where_the_query_will_start(cx: &mut TestA
         caret: true,
         summary: "".into(),
         way_out: "esc clears".into(),
+        pin: None,
     };
     let (state, handle) = open(cx, rest);
     frame(cx, handle);

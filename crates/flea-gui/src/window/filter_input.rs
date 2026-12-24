@@ -67,7 +67,7 @@ pub(super) fn vertical_step(host: &crate::window::pane::PaneHost, grid: bool, do
 }
 
 impl Shell {
-    /// The query line's keys while it has the caret, and Escape while a filter stands, ahead of search and marks.
+    /// The query line's keys while it has the caret, and Escape while an unpinned filter stands, ahead of search and marks.
     pub(crate) fn filter_key(
         &mut self,
         event: &KeyDownEvent,
@@ -91,7 +91,8 @@ impl Shell {
             {
                 return self.filter_enter_held();
             }
-            if !(plain && event.keystroke.key == "escape") {
+            // A pinned filter leaves Escape to the marks, the notice and whatever else the list unwinds.
+            if owner.pinned() || !(plain && event.keystroke.key == "escape") {
                 return false;
             }
             if event.is_held {

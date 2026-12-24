@@ -6,6 +6,8 @@ use std::rc::Rc;
 
 #[path = "ahead.rs"]
 mod ahead;
+#[path = "hold.rs"]
+mod hold;
 
 /// What the filter needs of the pane it narrows; G1 implements it on the real pane, tests on a stub.
 pub trait PaneSeam {
@@ -92,7 +94,7 @@ pub enum Refused {
 pub struct Filter {
     pub entry: Rc<std::cell::RefCell<crate::path::entry::Entry>>,
     query: String,
-    typing: bool,
+    hold: hold::Hold,
     next_id: u64,
     // Every keystroke's request still awaited, oldest first; Filter.js narrows on each one.
     asked: Vec<Asked>,
@@ -104,7 +106,7 @@ pub struct Filter {
 impl Filter {
     /// Keeps the draft session with the line while the committed query remains the answer's identity.
     pub(crate) fn sync_entry(&mut self) {
-        query_input::follow(&mut self.entry.borrow_mut(), self.typing, &self.query);
+        query_input::follow(&mut self.entry.borrow_mut(), self.typing(), &self.query);
     }
 
     /// One composed commit goes through the existing request and listing-generation path.
@@ -114,7 +116,7 @@ impl Filter {
         pane: &mut dyn PaneSeam,
     ) -> Option<Asked> {
         let text =
-            query_input::settled(&self.entry.borrow(), self.typing, generation, &self.query)?;
+            query_input::settled(&self.entry.borrow(), self.typing(), generation, &self.query)?;
         self.replace_query(text, pane)
     }
 
@@ -127,9 +129,6 @@ impl Filter {
     pub fn query(&self) -> &str {
         &self.query
     }
-    pub fn typing(&self) -> bool {
-        self.typing
-    }
     /// The newest request in flight.
     pub fn asked(&self) -> Option<&Asked> {
         self.asked.last()
@@ -140,7 +139,7 @@ impl Filter {
     }
     /// FilterStrip's `up`: the line has the caret or a query stands.
     pub fn up(&self) -> bool {
-        self.typing || !self.query.is_empty()
+        self.typing() || !self.query.is_empty()
     }
 
     /// The answer in force for this numbering; None with no query, or while an answer for a new numbering is out.
@@ -159,12 +158,6 @@ impl Filter {
     pub fn counts(&self, listing: usize) -> Option<Counts> {
         self.drawn(listing)
             .map(|drawn| Counts::of(&drawn.narrowed, drawn.tested, Scope::Folder))
-    }
-
-    /// "/" gives the query line the keyboard; nothing narrows until something is typed.
-    pub fn start(&mut self) {
-        self.typing = true;
-        self.sync_entry();
     }
 
     fn ask(&mut self, pane: &mut dyn PaneSeam) -> Option<Asked> {
@@ -200,8 +193,7 @@ impl Filter {
         if self.entry.borrow().marked.is_some() {
             return None;
         }
-        self.typing = true;
-        self.sync_entry();
+        self.start();
         let generation = {
             let mut entry = self.entry.borrow_mut();
             entry.replace(None, &clean);
@@ -211,7 +203,7 @@ impl Filter {
     }
 
     pub fn backspace(&mut self, pane: &mut dyn PaneSeam) -> Option<Asked> {
-        if !self.typing {
+        if !self.typing() {
             self.query.pop()?;
             return self.ask(pane);
         }
@@ -222,38 +214,6 @@ impl Filter {
             entry.generation
         };
         self.commit_query(generation, pane)
-    }
-
-    /// Enter hands the keyboard to the list with the filter standing; an empty query has nothing to stand, so it closes.
-    pub fn commit(&mut self, pane: &mut dyn PaneSeam) {
-        if self.query.is_empty() {
-            self.close(pane);
-            return;
-        }
-        self.typing = false;
-        self.entry.borrow_mut().close();
-        pane.focus_list();
-    }
-
-    /// Escape and every fresh folder: the query, the line and the request in flight all go.
-    pub fn close(&mut self, pane: &mut dyn PaneSeam) {
-        let was = self.up();
-        self.query.clear();
-        self.typing = false;
-        self.entry.borrow_mut().close();
-        self.clear(pane);
-        if was {
-            pane.focus_list();
-        }
-    }
-
-    /// The listing's Escape: true when the filter took it, which it does first, ahead of search and marks.
-    pub fn escape(&mut self, pane: &mut dyn PaneSeam) -> bool {
-        if !self.up() {
-            return false;
-        }
-        self.close(pane);
-        true
     }
 
     /// The list's Ctrl+A over a standing filter: marks exact rows and focuses the list; an empty query marks nothing.
@@ -268,13 +228,8 @@ impl Filter {
         if !exact.is_empty() {
             pane.mark(&exact);
         }
-        self.typing = false;
-        self.entry.borrow_mut().close();
-        if self.query.is_empty() {
-            self.close(pane);
-        } else {
-            pane.focus_list();
-        }
+        self.leave_line();
+        pane.focus_list();
     }
 
     /// The query line's own keys while it has the caret; a key that leaves the line commits first and is not consumed.
@@ -288,8 +243,12 @@ impl Filter {
         match key {
             LineKey::Text(text) => (true, self.typed(text, pane)),
             LineKey::Backspace => (true, self.backspace(pane)),
-            LineKey::Enter | LineKey::Accept => {
+            LineKey::Enter => {
                 self.commit(pane);
+                (true, None)
+            }
+            LineKey::Accept => {
+                self.pin(pane);
                 (true, None)
             }
             LineKey::Escape => {

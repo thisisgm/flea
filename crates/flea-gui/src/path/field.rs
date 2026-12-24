@@ -103,6 +103,15 @@ impl Line {
         }
     }
 
+    pub fn width(&self) -> Pixels {
+        self.run.as_ref().map_or(px(0.), |run| run.line().width)
+    }
+
+    /// The left x of every glyph, in no order.
+    pub fn edges(&self) -> impl Iterator<Item = Pixels> + Clone + '_ {
+        self.run.iter().flat_map(glyphs).map(|glyph| glyph.1)
+    }
+
     /// Whether a platform callback, which always reaches the last registered handler, belongs to entry's session.
     pub fn accepts(&self, entry: &Entry) -> bool {
         entry.session().is_some() && entry.session() == self.registered

@@ -1828,6 +1828,10 @@
     "other": "在 %4 及其子文件夹中显示 %2 个，共 %3 个 · %1 个近似匹配"
   },
   "filter.esc_clears": "esc 清除",
+  "filter.pin": "固定筛选",
+  "filter.unpin": "取消固定筛选",
+  "filter.pinned": "已固定",
+  "filter.clear": "清除筛选",
   "filter.nothing_matches": "没有与 %1 匹配的内容",
   "filter.row_hidden": "该行已被筛选隐藏。",
   "filter.nothing_to_act_on": "没有可操作的对象。",

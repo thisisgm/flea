@@ -1925,6 +1925,10 @@
     "other": "%2 von %3 in %4 und Unterordnern angezeigt · %1 ähnliche Treffer"
   },
   "filter.esc_clears": "esc leert",
+  "filter.pin": "Filter anheften",
+  "filter.unpin": "Filter lösen",
+  "filter.pinned": "angeheftet",
+  "filter.clear": "Filter leeren",
   "filter.nothing_matches": "KEINE TREFFER FÜR %1",
   "filter.row_hidden": "Diese Zeile wird durch den Filter ausgeblendet.",
   "filter.nothing_to_act_on": "Es gibt kein Element für diese Aktion.",

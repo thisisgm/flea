@@ -2000,6 +2000,10 @@
     "many": "%2 de %3 mostrados em %4 e subpastas · %1 correspondências aproximadas"
   },
   "filter.esc_clears": "esc limpa",
+  "filter.pin": "Fixar filtro",
+  "filter.unpin": "Desafixar filtro",
+  "filter.pinned": "fixado",
+  "filter.clear": "Limpar filtro",
   "filter.nothing_matches": "NADA CORRESPONDE A %1",
   "filter.row_hidden": "Essa linha está oculta pelo filtro.",
   "filter.nothing_to_act_on": "Não há nada sobre o qual agir.",

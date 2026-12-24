@@ -1957,6 +1957,10 @@
     "other": "%2 of %3 shown in %4 and subfolders · %1 close matches"
   },
   "filter.esc_clears": "esc clears",
+  "filter.pin": "Pin filter",
+  "filter.unpin": "Unpin filter",
+  "filter.pinned": "pinned",
+  "filter.clear": "Clear filter",
   "filter.nothing_matches": "NOTHING MATCHES %1",
   "filter.row_hidden": "That row is hidden by the filter.",
   "filter.nothing_to_act_on": "There is nothing to act on.",

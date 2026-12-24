@@ -1925,6 +1925,10 @@
     "other": "Kuvatud %2 / %3 asukohas %4 ja alamkaustades · %1 ligikaudset vastet"
   },
   "filter.esc_clears": "esc tühjendab",
+  "filter.pin": "Kinnita filter",
+  "filter.unpin": "Vabasta filter",
+  "filter.pinned": "kinnitatud",
+  "filter.clear": "Tühjenda filter",
   "filter.nothing_matches": "OTSINGULE %1 POLE VASTEID",
   "filter.row_hidden": "See rida on filtri tõttu peidetud.",
   "filter.nothing_to_act_on": "Toimingu jaoks pole ühtegi üksust.",
