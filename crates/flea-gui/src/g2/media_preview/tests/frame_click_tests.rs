@@ -34,7 +34,7 @@ impl Render for Host {
             player: &self.player,
             known: &known,
             catalog: &self.catalog,
-            ink: MediaInk::inherited(&window.text_style(), theme),
+            ink: MediaInk::solid(&window.text_style(), theme),
             typeface: bench_typeface(),
             caches: &self.caches,
             strip_shown: true,

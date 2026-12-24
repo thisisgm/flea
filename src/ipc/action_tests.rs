@@ -127,12 +127,23 @@ fn no_running_window_is_its_own_status() {
     );
 }
 
+// Shutting down a listening socket stops accepts even if a concurrent fork() inherited its fd.
+fn close_refusing_listener(listener: std::os::unix::net::UnixListener) {
+    use std::os::fd::AsRawFd;
+    // SAFETY: listener is an open UnixListener socket owned by this function.
+    assert_eq!(
+        unsafe { libc::shutdown(listener.as_raw_fd(), libc::SHUT_RDWR) },
+        0
+    );
+    drop(listener);
+}
+
 // A socket file whose window has gone refuses the connection, which is no window, not a refusal by one.
 #[test]
 fn a_socket_left_by_a_closed_window_is_no_window() {
     let root = root();
     let path = endpoint::Endpoint::bind(&root.0).unwrap().path.clone();
-    drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+    close_refusing_listener(std::os::unix::net::UnixListener::bind(&path).unwrap());
     std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
     assert_eq!(
         endpoint::instances(&root.0).unwrap().len(),

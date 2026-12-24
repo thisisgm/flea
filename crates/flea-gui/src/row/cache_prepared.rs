@@ -12,6 +12,8 @@ pub struct Prepared {
     pub created_text: String,
     pub location: GlyphRun,
     pub name: GlyphRun,
+    /// A link row's name and its target, split from `name` so each takes its own ink.
+    pub link: Option<[GlyphRun; 2]>,
     pub size: GlyphRun,
     pub date: GlyphRun,
     pub created: GlyphRun,
@@ -42,6 +44,7 @@ impl Default for Prepared {
             created_text: String::new(),
             location: GlyphRun::new(Arc::clone(&empty)),
             name: GlyphRun::new(Arc::clone(&empty)),
+            link: None,
             size: GlyphRun::new(Arc::clone(&empty)),
             date: GlyphRun::new(Arc::clone(&empty)),
             created: GlyphRun::new(Arc::clone(&empty)),

@@ -139,7 +139,7 @@ impl Render for Card {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = MediaInk::inherited(&window.text_style(), theme);
+        let ink = MediaInk::solid(&window.text_style(), theme);
         let typeface = bench_typeface();
         let view = StripView {
             playing: true,
@@ -230,7 +230,7 @@ impl Render for Bare {
         let heard = self.heard.clone();
         let strip = StripElement {
             view: self.view,
-            ink: MediaInk::inherited(
+            ink: MediaInk::solid(
                 &window.text_style(),
                 cx.try_global::<crate::palette::Theme>()
                     .copied()
@@ -347,7 +347,7 @@ fn pv3_ey42_audio_facts_name_the_kind_and_the_size() {
 #[test]
 fn pv3_the_strip_well_is_the_theme_surface() {
     let theme = crate::palette::Theme::from_text("background='#1c120d'\ndark_background='#150d0a'");
-    let ink = MediaInk::inherited(&gpui::TextStyle::default(), theme);
+    let ink = MediaInk::solid(&gpui::TextStyle::default(), theme);
     assert_eq!(ink.surface, theme.surface, "the strip well");
     assert_ne!(
         ink.surface, ink.background,

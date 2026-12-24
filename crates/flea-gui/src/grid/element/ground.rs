@@ -51,11 +51,7 @@ pub(super) fn plate(drawn: &Drawn, ink: &Ink, focused: bool) -> Option<Hsla> {
     if drawn.selected {
         Some(ink.selection.fill)
     } else if drawn.cursor {
-        Some(ink.foreground.opacity(if focused {
-            crate::controls::ROW_HOVER
-        } else {
-            0.
-        }))
+        Some(crate::controls::cursor_wash(ink.foreground, focused))
     } else if drawn.hovered && ink.hover_wash {
         Some(ink.foreground.opacity(super::HOVER))
     } else {
@@ -99,6 +95,8 @@ impl Ink {
             accent_frame: base.accent_frame,
             selection: base.selection,
             controls: base.controls,
+            symlink: base.symlink,
+            executable: base.executable,
             hover_wash: false,
         }
     }
@@ -107,20 +105,31 @@ impl Ink {
         &self,
         row: Option<&flea::protocol::RowFacts>,
         drawn: &super::Drawn,
+        focused: bool,
         window: &Window,
         cx: &gpui::App,
     ) -> Hsla {
-        use crate::window::glass::producers;
+        use crate::{row::NameInk, window::glass::producers};
 
         if drawn.selected {
             return self.selection.ink;
         }
-        let lit = drawn.cursor || drawn.drop.is_some() || (drawn.hovered && self.hover_wash);
-        if !lit && row.is_some_and(crate::row::is_hidden_row) {
-            producers::listing_hidden_name(self.muted, self.background, window, cx)
-        } else {
-            producers::text_ink(self.foreground, window, cx)
+        if drawn.cursor && focused {
+            let (bright, foreground) = (self.controls.bright, self.foreground);
+            return producers::cursor_name(bright, foreground, window, cx);
         }
+        let lit = drawn.cursor || drawn.drop.is_some() || (drawn.hovered && self.hover_wash);
+        let rest = row.map_or(NameInk::Foreground, crate::row::name_ink);
+        let ink = match rest {
+            _ if lit => self.foreground,
+            NameInk::Hidden => {
+                return producers::listing_hidden_name(self.muted, self.background, window, cx)
+            }
+            NameInk::Symlink => return self.symlink,
+            NameInk::Executable => return self.executable,
+            NameInk::Foreground => self.foreground,
+        };
+        producers::text_ink(ink, window, cx)
     }
 
     /// The window's roles and Settings > View > Highlight on hover, read once per frame in prepaint.
@@ -128,6 +137,9 @@ impl Ink {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let base = Palette::inherited(&window.text_style(), theme);
         let mut ink = Self::from_list(&base);
+        // Lifted by role: two roles can share one colour, which a lookup by colour cannot tell apart.
+        let lifted = base.text_inks(window, cx);
+        (ink.symlink, ink.executable) = (lifted.symlink, lifted.executable);
         ink.hover_wash = crate::list::hover_wash::HoverWash::on(cx);
         if let Some(fill) = fill {
             ink.selection.fill = fill;

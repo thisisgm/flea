@@ -7,6 +7,7 @@ mod git;
 pub mod header;
 mod hit;
 pub mod hover_wash;
+mod link_line;
 mod loading;
 mod locale;
 mod measure;

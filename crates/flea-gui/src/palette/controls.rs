@@ -3,6 +3,7 @@ use flea::theme::{ensure_ratio, ratio, Color};
 use gpui::Hsla;
 use std::cell::RefCell;
 
+mod gui_inks;
 mod segments;
 mod tokens;
 mod tracks;
@@ -314,42 +315,6 @@ fn contrasting(fill: Color) -> Color {
         Color::BLACK
     } else {
         Color::WHITE
-    }
-}
-
-impl Theme {
-    // Keep the shared theme parser faithful to its source. Fit the GUI roles after parsing.
-    pub(super) fn fit_gui_inks(&mut self) {
-        let bg = color(self.background).quantized();
-        let surface = color(self.surface).quantized();
-        // Split-mode custom themes need separate card and listing inks.
-        if contrasting(bg) != contrasting(surface) {
-            return;
-        }
-        let fit = |ink: Hsla, grounds: &[Color], floor| {
-            let seed = color(ink).quantized();
-            if contrast_on(seed, grounds) >= floor {
-                return ink;
-            }
-            role(ink_on(seed, contrasting(bg), grounds, floor))
-        };
-        self.foreground = fit(self.foreground, &[bg, surface], 8.65);
-        let row = |base: Color| base.mix(color(self.foreground), 0.08).quantized();
-        let grounds = [bg, surface, row(bg), row(surface)];
-        self.foreground_bright = fit(self.foreground_bright, &grounds, 7.05);
-        self.muted = fit(self.muted, &grounds, 5.55);
-        // Fitting captions can raise the contrast floor for semantic error ink.
-        let muted = color(self.muted).quantized();
-        self.error = fit(self.error, &[bg], 4.5_f64.max(ratio(muted, bg)));
-        self.error_on_surface = fit(
-            self.error_on_surface,
-            &[surface],
-            4.5_f64.max(ratio(muted, surface)),
-        );
-        self.metadata = fit(self.metadata, &grounds, 5.55);
-        self.metadata_frame = fit(self.metadata_frame, &grounds, 5.55);
-        self.muted_frame = fit(self.muted_frame, &grounds, 3.55);
-        self.accent_frame = fit(self.accent_frame, &grounds, 3.55);
     }
 }
 

@@ -13,6 +13,7 @@ pub(crate) const LINK_ARROW: &str = " -> ";
 #[derive(Clone, Copy)]
 pub(crate) struct Label<'a> {
     text: &'a str,
+    arrow: Option<usize>,
     link: Option<(usize, bool)>,
     pub(crate) rtl: bool,
 }
@@ -25,7 +26,12 @@ impl<'a> Label<'a> {
             let target_rtl = is_rtl(&text[at + LINK_ARROW.len()..]);
             (rtl || target_rtl).then_some((at, target_rtl))
         });
-        Self { text, link, rtl }
+        Self {
+            text,
+            arrow,
+            link,
+            rtl,
+        }
     }
 
     pub(crate) fn elide(
@@ -33,13 +39,24 @@ impl<'a> Label<'a> {
         cells: usize,
         run: Option<(usize, usize)>,
     ) -> (Cow<'a, str>, Option<(usize, usize)>) {
-        let mut name = self.text;
+        let (label, run, _) = self.elide_with_target(cells, run);
+        (label, run)
+    }
+
+    /// Elide the label and carry the exact byte offset where surviving target text begins, or `None` when no target survives.
+    pub(crate) fn elide_with_target(
+        self,
+        cells: usize,
+        run: Option<(usize, usize)>,
+    ) -> (Cow<'a, str>, Option<(usize, usize)>, Option<usize>) {
         if let Some((arrow, _)) = self.link {
-            let prefix = &name[..arrow + LINK_ARROW.len()];
+            let prefix = &self.text[..arrow + LINK_ARROW.len()];
             if cells > row::cell_count(prefix) {
-                return (row::right_elide(name, cells), run);
+                let drawn = row::right_elide(self.text, cells);
+                let target = (arrow > 0 && arrow < drawn.len()).then_some(arrow);
+                return (drawn, run, target);
             }
-            name = &name[..arrow];
+            let name = &self.text[..arrow];
             if row::cell_count(name) <= cells {
                 let end = row::cut(self.text, cells).map_or(arrow, |(end, _)| end.min(arrow));
                 if let Some(run) = run.filter(|&(_, stop)| stop > end) {
@@ -51,24 +68,48 @@ impl<'a> Label<'a> {
                         return (
                             format!("{matched}\u{2026}").into(),
                             Some((0, matched.len())),
+                            None,
                         );
                     }
                     if width < budget {
                         let (label, marked) = elide_around(name, budget, run, self.rtl);
-                        return (format!("{label}\u{2026}").into(), Some(marked));
+                        return (format!("{label}\u{2026}").into(), Some(marked), None);
                     }
                 }
                 let run =
                     run.and_then(|(start, stop)| (start < end).then_some((start, stop.min(end))));
-                return (format!("{}\u{2026}", &name[..end]).into(), run);
+                let drawn: Cow<'a, str> = format!("{}\u{2026}", &name[..end]).into();
+                let target = (end == arrow && arrow > 0 && arrow < drawn.len()).then_some(arrow);
+                return (drawn, run, target);
             }
+            // The target disappeared completely; elide only the filename with no target boundary.
+            return match run {
+                Some(run) => {
+                    let (label, (start, end)) = elide_around(name, cells, run, self.rtl);
+                    (label, (start < end).then_some((start, end)), None)
+                }
+                None => (middle_elide(name, cells, self.rtl), None, None),
+            };
+        }
+        if self.rtl {
+            return match run {
+                Some(run) => {
+                    let (label, (start, end)) = elide_around(self.text, cells, run, true);
+                    (label, (start < end).then_some((start, end)), None)
+                }
+                None => (middle_elide(self.text, cells, true), None, None),
+            };
         }
         match run {
             Some(run) => {
-                let (label, (start, end)) = elide_around(name, cells, run, self.rtl);
-                (label, (start < end).then_some((start, end)))
+                let (label, (start, end), target) =
+                    row::elide_around_at(self.text, cells, run, self.arrow);
+                (label, (start < end).then_some((start, end)), target)
             }
-            None => (middle_elide(name, cells, self.rtl), None),
+            None => {
+                let (label, target) = row::middle_elide_at(self.text, cells, self.arrow);
+                (label, None, target)
+            }
         }
     }
 

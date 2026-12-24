@@ -124,6 +124,14 @@ pub(crate) fn color(ink: Hsla) -> flea::theme::Color {
 // Extremes of the desktop visible behind a translucent listing.
 pub(crate) const BACKDROP_LIMITS: [flea::theme::Color; 2] =
     [flea::theme::Color::BLACK, flea::theme::Color::WHITE];
+/// The compositor blur dims a white desktop to this grey before a pane's fill lands on it.
+pub(crate) const BLURRED_LIMITS: [flea::theme::Color; 2] = {
+    const DIMMED: f64 = 191. / 255.;
+    [
+        flea::theme::Color::BLACK,
+        flea::theme::Color::rgb(DIMMED, DIMMED, DIMMED),
+    ]
+};
 
 pub(crate) const NAME_CONTRAST: f64 = 4.5;
 pub(crate) const HIDDEN_NAME_STRENGTH: f64 = 0.65;

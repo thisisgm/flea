@@ -158,7 +158,7 @@ impl Render for Host {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = MediaInk::inherited(&window.text_style(), theme);
+        let ink = MediaInk::solid(&window.text_style(), theme);
         let card = div().w(px(902.)).h(px(574.));
         let Some(player) = self.player.borrow().clone() else {
             return card;

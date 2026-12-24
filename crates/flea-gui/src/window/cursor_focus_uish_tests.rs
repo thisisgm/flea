@@ -60,22 +60,11 @@ fn cursor_paint(
             .iter()
             .filter(|quad| matches(quad, bounds))
             .filter_map(|quad| quad.background.as_solid());
-        if view == View::Grid && !focused {
-            assert!(
-                plates.all(|ink| ink.a == 0.),
-                "inactive cursor keeps its transparent ground"
-            );
-        } else {
-            let fill = if view == View::Grid {
-                foreground.opacity(crate::controls::ROW_HOVER)
-            } else {
-                crate::controls::cursor_wash(foreground, focused)
-            };
-            assert!(
-                plates.any(|ink| ink == fill),
-                "{view:?} cursor must paint its focused={focused} plate"
-            );
-        }
+        let fill = crate::controls::cursor_wash(foreground, focused);
+        assert!(
+            plates.any(|ink| ink == fill),
+            "{view:?} cursor must paint its focused={focused} plate"
+        );
         let edge = if focused { colors.focus } else { colors.quiet };
         let left = window.pixel_snap(bounds.left());
         let edge_bounds = Bounds::new(

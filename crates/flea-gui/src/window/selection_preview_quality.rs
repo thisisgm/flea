@@ -64,13 +64,8 @@ impl SelectionPreview {
         if frame.manual || !matches!(frame.kind, Kind::Image | Kind::Video) {
             return;
         }
-        let facts = if is_split_view(self.mode) {
-            self.facts(frame, cx).len()
-        } else if self.full_facts {
-            3
-        } else {
-            1
-        };
+        // The raster must match the drawn frame, whose height depends on the real fact rows.
+        let facts = self.facts(frame, cx).len();
         let (width, height) =
             self.frame_size_with_transport(frame.kind, facts, self.shows_transport(frame));
         let Some(frame) = self.drawn.as_mut() else {

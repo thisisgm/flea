@@ -160,7 +160,7 @@ impl Element for Track {
             share,
             TRACK,
             HANDLE,
-            self.ground,
+            (self.ground, self.ground),
             self.roles.accent_frame,
             window,
         );

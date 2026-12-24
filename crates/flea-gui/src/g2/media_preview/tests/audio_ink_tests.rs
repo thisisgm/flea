@@ -47,7 +47,7 @@ impl Render for Audio {
 #[gpui::test]
 fn audio_preview_shades_the_hidden_title_and_keeps_the_facts_muted(cx: &mut TestAppContext) {
     let theme = Theme::from_text("background='#1c120d'\ndark_background='#150d0a'");
-    let ink = MediaInk::inherited(&TextStyle::default(), theme);
+    let ink = MediaInk::solid(&TextStyle::default(), theme);
     let quiet = hidden_name_ink(ink.muted, ink.surface);
     assert_ne!(quiet, ink.foreground);
     let window = cx.open_window(size(px(902.), px(574.)), |_, _| Audio {
