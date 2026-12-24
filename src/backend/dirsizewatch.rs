@@ -127,7 +127,7 @@ impl TreeWatch {
     pub fn new() -> TreeWatch {
         TreeWatch(Arc::new(Mutex::new(Inner {
             fd: UNOPENED,
-            cap: if cfg!(test) { CAP } else { cap() },
+            cap: CAP,
             folders: HashMap::new(),
             retired: Vec::new(),
         })))
@@ -165,6 +165,7 @@ impl TreeWatch {
         }
         let mut inner = lock(&self.0);
         if inner.fd == UNOPENED {
+            inner.cap = if cfg!(test) { CAP } else { cap() };
             inner.fd = open(&self.0);
         }
         // A walk that starts while retired watches still drain takes their room instead of being refused.
