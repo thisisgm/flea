@@ -58,6 +58,7 @@ const CHILD_NOFILE_LIMIT: u64 = 16;
 const LIMITS: Limits = Limits {
     cpu_seconds: sandbox::CPU_SECONDS,
     address_space: sandbox::ADDRESS_SPACE_BYTES,
+    file_size: sandbox::THUMB_FILE_BYTES,
 };
 
 const RTLD_NOW: c_int = 2;

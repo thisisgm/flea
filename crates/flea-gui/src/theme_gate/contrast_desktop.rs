@@ -65,6 +65,13 @@ fn all_portal_bases_and_accents_meet_the_theme_gate_without_waivers() {
                 } else {
                     ACCENT_RATIO
                 };
+                for (role, ink) in [("link", theme.symlink), ("program", theme.executable)] {
+                    let wash = theme.foreground.opacity(crate::controls::ROW_FOCUS);
+                    let row = theme.background.blend(wash);
+                    for ground in [theme.background, row] {
+                        floor(role, ink, ground, 5.95);
+                    }
+                }
                 for ground in [theme.surface, theme.background] {
                     floor("raw_portal_accent", theme.accent, ground, need);
                 }

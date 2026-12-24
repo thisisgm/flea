@@ -24,7 +24,7 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
     let (files, info) = (root.join("files"), root.join("info"));
     let (kept, record) = (files.join(name), info.join(info_name(name)));
     kept.symlink_metadata().ok()?;
-    if recorded_path(&std::fs::read(&record).ok()?)? != spelled(&entry.original).as_os_str().as_bytes() {
+    if recorded_path(&read_record(&record)?)? != spelled(&entry.original).as_os_str().as_bytes() {
         return None;
     }
     let parent = entry.original.parent()?;
@@ -52,10 +52,18 @@ pub(crate) fn restore_from_home(entry: &Entry) -> Option<Result<(), String>> {
     Some(Ok(()))
 }
 
+// A record is two short lines and a path, so one past this is not one; a link or a fifo in its place is refused at the open.
+const RECORD_BYTES: u64 = 64 * 1024;
+
+fn read_record(record: &Path) -> Option<Vec<u8>> {
+    crate::backend::regfile::read_bytes(record, RECORD_BYTES, crate::oflags::O_NOFOLLOW).ok()
+}
+
 fn move_back(kept: &Path, original: &Path) -> Result<(), crate::error::FleaError> {
     let (never, mut sink) = (std::sync::atomic::AtomicBool::new(false), |_: u64, _: u64| {});
+    let mut durability = crate::backend::durable::Durability::begin(original.parent().unwrap_or(original));
     let mut progress = crate::backend::copyfile::Progress { cancel: &never, on_bytes: &mut sink, tree: None,
-        partial: None, manifest: None, durability: None, for_move: true };
+        partial: None, manifest: None, durability: Some(&mut durability), for_move: true };
     crate::backend::copyfile::move_any(kept, original, &mut progress)
 }
 
@@ -141,5 +149,28 @@ mod tests {
         assert!(d.join("Trash/files").is_dir() && d.join("Trash/info").is_dir(), "the Trash folders stay");
         assert!(!d.join("refused").exists(), "nothing was created for a refused uri");
         set_test_trash_root(None);
+    }
+
+    // A restore copied to another drive is confirmed before the only other copy leaves the Trash.
+    #[test]
+    fn a_restore_the_drive_will_not_confirm_keeps_the_item_in_the_trash() {
+        use crate::backend::{copyfile::test_force_exdev, durable};
+        durable::test_reset();
+        let d = TestDir::new("homerestore-confirm");
+        let kept = d.file("kept.txt", "body");
+        let original = d.join("back.txt");
+        test_force_exdev(true);
+        durable::test_set_fail_files(true);
+        let refused = move_back(&kept, &original);
+        durable::test_reset();
+        assert_eq!(refused.expect_err("no confirm").msg, durable::DIR_UNCONFIRMED);
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "body", "the Trash still has it");
+        // The unconfirmed copy is this restore's own, so the test clears it before trying again.
+        let _ = std::fs::remove_file(&original);
+        let restored = move_back(&kept, &original);
+        test_force_exdev(false);
+        restored.expect("the restore lands");
+        assert!(durable::test_counts().0 >= 1, "its bytes were synced first");
+        assert!(!kept.exists());
     }
 }

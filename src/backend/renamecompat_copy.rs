@@ -1,5 +1,7 @@
 use super::{Source, KEPT, RENAME_UNCONFIRMED};
-use crate::backend::copyfile::{copy_any, Progress};
+use crate::backend::copyfile::stamps::{self, Stamps};
+use crate::backend::copyfile::{copy_any, sync, Progress};
+use crate::backend::durable::Durability;
 use crate::error::{from_io, FleaError};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -22,7 +24,7 @@ pub(super) fn copy_then_remove_with(
 ) -> Result<(), FleaError> {
     let mut sink = |_: u64, _: u64| {};
     // EXDEV and a GVFS WebDAV rename land here too, and a dav share is a durable destination.
-    let mut durability = crate::backend::durable::Durability::begin(to.parent().unwrap_or(from));
+    let mut durability = Durability::begin(to.parent().unwrap_or(from));
     let mut progress = Progress {
         cancel,
         on_bytes: &mut sink,
@@ -47,8 +49,9 @@ pub(super) fn copy_then_remove_with(
         return Err(rename_error(error));
     }
     drop(progress);
+    let seen = stamps::take();
     // Roll back the landed copy if its containing directory could not be confirmed.
-    if durability.flush_dirs().is_err() {
+    if durability.flush_dirs().and_then(|()| settle(&mut durability, to, source)).is_err() {
         // A failed rollback leaves a copy the rename response cannot name. See AGENTS.md.
         let msg = match take_back(to) {
             Ok(()) => RENAME_UNCONFIRMED.to_string(),
@@ -64,16 +67,32 @@ pub(super) fn copy_then_remove_with(
             msg,
         });
     }
-    remove_source(from, to, source)
+    remove_source(from, to, source, seen.as_ref())
+}
+
+// A stage is this job's own copy of an item still in place, so only an item's own bytes are worth the wait.
+fn settle(durability: &mut Durability, to: &Path, source: Source) -> std::io::Result<()> {
+    if source == Source::Stage || durability.durable {
+        return Ok(());
+    }
+    sync::settle(Some(durability), &[to])
 }
 
 // A copy the destination does not show whole goes back, and the source stays.
-pub(super) fn remove_source(from: &Path, to: &Path, source: Source) -> Result<(), FleaError> {
+pub(super) fn remove_source(
+    from: &Path,
+    to: &Path,
+    source: Source,
+    seen: Option<&Stamps>,
+) -> Result<(), FleaError> {
     if let Err(e) = crate::backend::copyfile::landed::same_as_source(from, to) {
         return Err(undo_the_copy(to, e.error("rename", to)));
     }
+    if let Err(e) = seen.map_or(Ok(()), |seen| seen.unchanged(from)) {
+        return Err(undo_the_copy(to, from_io("rename", &from.to_string_lossy(), &e)));
+    }
     use crate::backend::copyfile::Unremoved;
-    match crate::backend::copyfile::remove_moved(from) {
+    match crate::backend::copyfile::remove_moved(from, seen) {
         Ok(()) => Ok(()),
         // The job owns the stage and can clear or report it. Its landed copy stays the result.
         Err(Unremoved::Whole(error) | Unremoved::Part(error)) if source == Source::Stage => {

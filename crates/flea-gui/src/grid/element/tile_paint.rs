@@ -122,7 +122,7 @@ impl GridElement {
         let Some(tile) = drawn.tile.as_ref().filter(|_| !drawn.editing) else {
             return;
         };
-        let name_ink = ink.name(self.held.row(drawn.listing), drawn, window, cx);
+        let name_ink = ink.name(self.held.row(drawn.listing), drawn, focused, window, cx);
         let line = layout.metrics.caption_line;
         let caption = bounds_of(origin, drawn.caption);
         let mask = bounds_of(origin, drawn.caption_clip());
@@ -134,11 +134,10 @@ impl GridElement {
                 let (run, centred) = (&shaped.run, shaped.centred);
                 let top = caption.origin.y + px(at as f32 * drawn.pitch);
                 let x = caption.origin.x + px((drawn.caption.width - centred) / 2.);
-                let _ = window.paint_glyph_run(
-                    point(x, caption_baseline(run, top, window)),
-                    run,
-                    name_ink,
-                );
+                let baseline = caption_baseline(run, top, window);
+                #[cfg(test)]
+                crate::bfx_cols_tests::record_line(run, x, baseline, name_ink);
+                let _ = window.paint_glyph_run(point(x, baseline), run, name_ink);
             }
         });
         let row = self.held.row(drawn.listing);

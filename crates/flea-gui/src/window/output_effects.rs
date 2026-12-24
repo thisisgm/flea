@@ -86,15 +86,18 @@ impl Shell {
         let Some(view) = self.output.view.clone() else {
             return;
         };
+        let unavailable = self.locale.catalog.tr("actions.preview.no_sandbox");
         self.output.pages = Some(cx.spawn(async move |_, cx| {
+            use crate::g2::doc_preview::{pdf_jail::Document, poppler::Failure};
             let count = cx
                 .background_executor()
                 .spawn(async move {
-                    crate::g2::doc_preview::poppler::Document::open(&flea::bytename::view(&path))
+                    Document::open(&flea::bytename::view(&path))
                         .map(|document| u32::try_from(document.page_count()).unwrap_or(u32::MAX))
                         .map_err(|failure| match failure {
-                            crate::g2::doc_preview::poppler::Failure::Library(reason) => reason,
-                            crate::g2::doc_preview::poppler::Failure::Unreadable => String::new(),
+                            Failure::Library(reason) => reason,
+                            Failure::Unreadable => String::new(),
+                            Failure::NoSandbox => unavailable,
                         })
                 })
                 .await;

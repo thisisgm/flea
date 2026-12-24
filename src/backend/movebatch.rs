@@ -1,6 +1,6 @@
 // Cross-device file moves in batches: per-file fsyncs as today, one folder confirm per batch.
-use crate::backend::copyfile::{copy_any, finish_move, Progress};
-use crate::backend::durable::{fsync_dir, Durability, DIR_UNCONFIRMED};
+use crate::backend::copyfile::{copy_any, finish_move, stamps, sync, Progress};
+use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::opsreq::{OpMsg, PROGRESS_EVERY};
 use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
 use crate::backend::undo::{self, ItemIdentity, Step};
@@ -107,6 +107,8 @@ pub(crate) struct PendingMove {
     src: PathBuf,
     dst: PathBuf,
     source: ItemIdentity,
+    // What the copy read, so a folder's source goes only while it still holds exactly that.
+    seen: Option<stamps::Stamps>,
     manifest: Option<crate::backend::copymanifest::Writer>,
 }
 
@@ -184,26 +186,7 @@ fn journal_partial(
 
 // The folders a batch filled, confirmed once; held files settle first so sources go after the bytes.
 fn confirm_batch(durability: &mut Durability, dsts: &[PathBuf]) -> Result<(), FleaError> {
-    let failed = if durability.durable {
-        durability.flush_dirs_for_many(dsts).is_err()
-    } else {
-        // No touched set without a durability context, so each filled parent confirms once.
-        let mut parents: Vec<&Path> = Vec::new();
-        for dst in dsts {
-            if let Some(parent) = dst.parent()
-                && !parents.contains(&parent) {
-                    parents.push(parent);
-                }
-        }
-        let mut failed = false;
-        for parent in parents {
-            if fsync_dir(parent).is_err() {
-                failed = true;
-            }
-        }
-        failed
-    };
-    if failed {
+    if sync::settle(Some(durability), dsts).is_err() {
         let first = dsts.first().map(|dst| dst.to_string_lossy().to_string()).unwrap_or_default();
         return Err(FleaError { where_: "move".to_string(), path: first, msg: DIR_UNCONFIRMED.to_string() });
     }
@@ -286,7 +269,7 @@ pub(crate) fn stage_copy(
         for_move: true,
     };
     let outcome = copy_any(src, dst, &mut p);
-    let partial = p.partial.take();
+    let (partial, seen) = (p.partial.take(), stamps::take());
     let manifest = p.manifest.take();
     drop(p);
     match outcome {
@@ -297,6 +280,7 @@ pub(crate) fn stage_copy(
                 src: src.to_path_buf(),
                 dst: dst.to_path_buf(),
                 source,
+                seen,
                 manifest,
             });
             MoveOutcome::Deferred
@@ -391,7 +375,7 @@ fn finish_item(
             return;
         }
     };
-    match finish_move(&item.src, &item.dst, Some(&mut *durability)) {
+    match finish_move(&item.src, &item.dst, item.seen.as_ref(), Some(&mut *durability)) {
         Ok(()) => {
             // Logged in test builds, so a batch pins its first removal after its folder fsync.
             #[cfg(test)]

@@ -157,3 +157,28 @@ fn decode_png_file_consumes_bgra_before_reading_png_pixels() {
     };
     assert_eq!(second.image.as_bytes(0), Some([30, 20, 10, 255].as_slice()));
 }
+
+#[test]
+fn a_transparent_icon_keeps_its_edge_color_at_every_thumbnail_size() {
+    let root = Sandbox::new("icon-edges");
+    let path = root.0.join("icon.png");
+    // Black hides under the transparent corner, which a straight reduction would pull into the edge.
+    image::RgbaImage::from_fn(64, 64, |x, y| {
+        let alpha = (255 - (x + y).min(63) as u8 * 4).saturating_sub(3);
+        let ink = if alpha == 0 { [0; 3] } else { [240, 200, 160] };
+        image::Rgba([ink[0], ink[1], ink[2], alpha])
+    })
+    .save(&path)
+    .unwrap();
+    for edge in [48, 20, 9] {
+        let decoded = decode_png(&path, Some(edge)).unwrap();
+        let again = shrink_image(&decoded.image, edge / 2).unwrap();
+        for image in [&decoded.image, &again.image] {
+            for px in image.as_bytes(0).unwrap().as_chunks::<4>().0 {
+                let near = |at: usize, want: u8| px[at].abs_diff(want) <= 1;
+                let kept = near(0, 160) && near(1, 200) && near(2, 240);
+                assert!(px[3] == 0 || kept, "{edge}: {px:?} left the icon's color");
+            }
+        }
+    }
+}

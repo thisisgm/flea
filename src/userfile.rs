@@ -59,11 +59,34 @@ fn data_home_from(get: Get) -> Result<PathBuf, String> {
     }
 }
 
-// The base every cache path joins its leaf onto: XDG_CACHE_HOME when set, else HOME/.cache, else /tmp.
+// The base every cache path joins its leaf onto: XDG_CACHE_HOME when set, else HOME/.cache, else a folder of this user's own under /tmp.
 pub fn cache_home() -> PathBuf {
-    env_dir("XDG_CACHE_HOME")
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+    cache_home_from(&process_env).unwrap_or_else(|| private_temp(Path::new("/tmp")))
+}
+
+// A relative path would put the cache in whatever folder Flea was started from, so it counts as unset.
+fn cache_home_from(get: Get) -> Option<PathBuf> {
+    let absolute = |name| env_dir_from(get, name).filter(|dir| dir.is_absolute());
+    absolute("XDG_CACHE_HOME").or_else(|| absolute("HOME").map(|home| home.join(".cache")))
+}
+
+// Nothing can be made below a device, so a cache based here only ever misses.
+const NO_CACHE: &str = "/dev/null/flea-cache";
+
+// The shared folder is anyone's to write, so only a real folder that is this user's and closed to everyone else is used.
+fn private_temp(shared: &Path) -> PathBuf {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    // SAFETY: geteuid takes no arguments, cannot fail and touches no memory.
+    let user = unsafe { geteuid() };
+    let dir = shared.join(format!("flea-cache-{user}"));
+    let _ = fs::DirBuilder::new().mode(0o700).create(&dir);
+    let ours = fs::symlink_metadata(&dir)
+        .is_ok_and(|meta| meta.is_dir() && meta.uid() == user && meta.mode() & 0o077 == 0);
+    if ours { dir } else { PathBuf::from(NO_CACHE) }
+}
+
+unsafe extern "C" {
+    fn geteuid() -> u32;
 }
 
 // The XDG lookup both install proofs read: the data home first, then every data dir, whose own
@@ -233,5 +256,27 @@ mod tests {
         let found = named(&[("XDG_DATA_HOME", &absent), ("XDG_DATA_DIRS", &dirs)]);
         assert_eq!(data_file_from(&found, "applications/flea.test"), Some(share.join("flea.test")));
         assert_eq!(data_file_from(&found, "applications/flea.missing"), None);
+    }
+
+    // Loop 5: an empty or relative HOME used to put the cache in the working folder, and no HOME at all in bare /tmp.
+    #[test]
+    fn the_cache_base_is_absolute_or_a_folder_only_this_user_can_enter() {
+        assert_eq!(cache_home_from(&named(&[("XDG_CACHE_HOME", "/flea-test/cache"), ("HOME", "/flea-test/home")])), Some(PathBuf::from("/flea-test/cache")));
+        for unset in ["", "relative/cache"] {
+            assert_eq!(cache_home_from(&named(&[("XDG_CACHE_HOME", unset), ("HOME", "/flea-test/home")])), Some(PathBuf::from("/flea-test/home/.cache")));
+            assert_eq!(cache_home_from(&named(&[("HOME", unset)])), None);
+        }
+        let d = TestDir::new("cache-private");
+        let made = private_temp(d.path());
+        assert_eq!(fs::metadata(&made).expect("made").permissions().mode() & 0o777, 0o700);
+        assert_eq!(private_temp(d.path()), made, "the same folder serves the next start");
+        // What another user could leave under the name first: a folder open to others, or a link to one.
+        fs::set_permissions(&made, fs::Permissions::from_mode(0o777)).expect("mode");
+        assert_eq!(private_temp(d.path()), PathBuf::from(NO_CACHE));
+        let other = d.dir("other");
+        fs::set_permissions(&other, fs::Permissions::from_mode(0o700)).expect("mode");
+        let planted = d.dir("planted");
+        std::os::unix::fs::symlink(&other, planted.join(made.file_name().expect("name"))).expect("symlink");
+        assert_eq!(private_temp(&planted), PathBuf::from(NO_CACHE));
     }
 }

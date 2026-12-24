@@ -8,7 +8,7 @@ pub(crate) fn allowed(path: &Path) -> bool {
         Ok(meta) if !meta.is_file() => return false,
         _ => {}
     }
-    let Some(file) = crate::backend::regfile::open_regular(path) else {
+    let Ok(file) = crate::backend::regfile::open_if_regular(path, crate::oflags::O_NOFOLLOW) else {
         return false;
     };
     let mut bytes = Vec::new();

@@ -1,6 +1,6 @@
 use super::{
-    cancel_err, cancelled, copy_err, keep_mtime, landed, left_partial, mode_for_source, mtp, touch,
-    At, Progress,
+    cancel_err, cancelled, copy_err, keep_mtime, landed, left_partial, mode_for_source, mtp, stamps,
+    touch, At, Progress,
 };
 use super::{kernel, space, stream};
 use crate::backend::{
@@ -64,6 +64,7 @@ pub(super) fn copy_file_with(
     // A symlink or non-regular file swapped in after the initial stat is refused here.
     let (r, src_meta) = regfile::open_if_regular_with_meta(src.at, O_NOFOLLOW)
         .map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
+    stamps::note(src.named, &src_meta);
     // A file too large for this filesystem is refused before the destination is opened (EFBIG).
     let durable = p.durability.as_ref().is_some_and(|c| c.durable);
     let cache = tree

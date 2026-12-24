@@ -1,6 +1,7 @@
 //! One PDF surface's state, the column's continuous stack or Quick Look's single page: which document is open, which pages
 //! are wanted at which width, what landed, and what the renderer must do next. Time is milliseconds on the caller's clock.
 use super::cache::PageCache;
+use super::poppler::Failure;
 use super::render::{DocId, Reply};
 use flea::ui_logic_doc_preview::pdf::{self, Cap, Fetch, Layout, Opener, Slot};
 use gpui::RenderImage;
@@ -46,7 +47,7 @@ pub struct Surface {
     has_backend: bool,
     pub doc: Option<DocId>,
     pub sizes: Vec<(f64, f64)>,
-    pub open_failed: bool,
+    pub open_failed: Option<Failure>,
     pub page_failed: bool,
     /// Which page the frame shows, zero-based; in the stack, the page under the frame's top.
     pub page: usize,
@@ -83,7 +84,7 @@ impl Surface {
             has_backend: false,
             doc: None,
             sizes: Vec::new(),
-            open_failed: false,
+            open_failed: None,
             page_failed: false,
             page: 0,
             width: 0.,
@@ -194,7 +195,7 @@ impl Surface {
         self.slots.clear();
         self.sizes.clear();
         self.layout = Layout::default();
-        self.open_failed = false;
+        self.open_failed = None;
         self.page_failed = false;
         self.view_top = 0.;
         let opened = self.opener.opened.clone();
@@ -277,7 +278,9 @@ impl Surface {
                 self.sizes = sizes;
                 self.relayout();
             }
-            Reply::OpenFailed { doc, .. } if Some(doc) == self.doc => self.open_failed = true,
+            Reply::OpenFailed { doc, failure } if Some(doc) == self.doc => {
+                self.open_failed = Some(failure)
+            }
             Reply::Rendered {
                 doc,
                 page,

@@ -1,5 +1,5 @@
 //! Facts use the listing, the meta reply and the mounted view's counts, as Facts.js reads them.
-use super::{list_preview::is_split_view, selection_preview::*};
+use super::selection_preview::*;
 use flea::ui_logic_preview_core::{facts, kinds::State};
 
 #[cfg(test)]
@@ -28,9 +28,10 @@ const STATE_MARK: f32 = 40.;
 const FACT_PITCH: f32 = 1.5;
 /// The name's line, at body 14.
 const NAME_LINE: f32 = 20.;
-/// A fact's text line and its label column, at caption 12.
+/// A fact's text line, label column and inter-column gap, at caption 12.
 const FACT_TEXT: f32 = 16.;
 const FACT_LABEL: f32 = 71.;
+const FACT_LABEL_GAP: f32 = 12.;
 /// FactsTable.qml's row gap, three hairlines.
 const FACT_GAP: f32 = 3.;
 
@@ -109,14 +110,14 @@ impl SelectionPreview {
         )
     }
 
-    /// The board's label column, widened to the widest label and a space when one passes it, at most half the table and never under the board's.
+    /// The label text box and inter-column gap, capped together at half the table so an elided label keeps clear of its value.
     pub(crate) fn label_column(
         &self,
         kind: Kind,
         facts: &[(String, String)],
         table: f32,
         window: &gpui::Window,
-    ) -> f32 {
+    ) -> (f32, f32) {
         let measure = |text: &str| {
             let font = self.face.font.clone();
             crate::g2::status_feedback::caption::measure(
@@ -128,17 +129,15 @@ impl SelectionPreview {
             )
         };
         let board = self.fact_grid(kind).1;
+        let gutter = (f32::from(self.face.caption) * FACT_LABEL_GAP / BOARD_CAPTION).round();
         let widest = facts
             .iter()
             .map(|(label, _)| measure(label))
             .fold(0., f32::max);
-        if widest <= board {
-            return board;
-        }
-        (widest + measure(" "))
-            .ceil()
-            .min((table / 2.).floor())
-            .max(board)
+        let half = (table / 2.).floor().max(0.);
+        let total = (widest + gutter).ceil().max(board).min(half);
+        let gap = gutter.min(total);
+        (total - gap, gap)
     }
 
     /// Sizes a preview frame without reserving a transport strip.
@@ -146,7 +145,7 @@ impl SelectionPreview {
         self.frame_size_with_transport(kind, facts, false)
     }
 
-    /// Split previews cap the 16:10 media frame at the height left after the name, facts and transport.
+    /// The 16:10 media frame is capped at the height left after the name, facts and transport.
     pub(crate) fn frame_size_with_transport(
         &self,
         kind: Kind,
@@ -156,7 +155,8 @@ impl SelectionPreview {
         let metrics = crate::list::Metrics::for_typeface(&self.face);
         let width = (self.layout_width(kind) - 2. * metrics.pad).max(1.);
         let aspect = (width * 10. / 16.).round();
-        if !is_split_view(self.mode) && !kind.tall() {
+        // Before the host sizes the column there is no height to fit.
+        if self.height <= 0. && !kind.tall() {
             return (width, aspect);
         }
         let (row, name) = self.fact_row();
@@ -209,8 +209,13 @@ impl SelectionPreview {
         if frame.facts.as_ref().is_some_and(|m| m.archive_failed) {
             return Some(self.catalog.tr("preview.archiveUnreadable"));
         }
-        (frame.failed && matches!(frame.mounted, Mounted::Pdf(_)))
-            .then(|| self.catalog.tr("document.pdf_unreadable"))
+        let Mounted::Pdf(pdf) = &frame.mounted else {
+            return None;
+        };
+        let sentence = || pdf.read(cx).fail_sentence(&self.catalog);
+        frame
+            .failed
+            .then(|| sentence().unwrap_or_else(|| self.catalog.tr("document.pdf_unreadable")))
     }
 
     fn extra(&self, frame: &Frame, cx: &gpui::App) -> facts::Extra {

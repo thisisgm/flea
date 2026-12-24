@@ -49,11 +49,11 @@ fn a_sticky_unsettled_fails_flush_dirs_for_many_drained() {
     test_reset();
 }
 
-// A sticky unsettled fails flush_dirs_for drained, so a single-item move keeps its source with no fd open.
+// A sticky unsettled fails flush_dirs_for_many drained, so a single-item move keeps its source with no fd open.
 #[test]
 fn a_sticky_unsettled_fails_flush_dirs_for_drained() {
     let (_d, out, mut durability) = sticky_with_five_held("durable-sticky-for");
-    assert!(durability.flush_dirs_for(&out.join("h0.txt")).is_err(), "a sticky failure fails every later confirm");
+    assert!(durability.flush_dirs_for_many(&[out.join("h0.txt")]).is_err(), "a sticky failure fails every later confirm");
     assert_eq!(durability.held_len(), 0, "a failed confirm drains instead of leaving descriptors open");
     test_reset();
 }
@@ -453,7 +453,7 @@ fn a_move_confirms_only_the_folders_its_destination_filled() {
     durability.touch(&d.join("dst/tree"));
     durability.touch(&d.join("dst"));
     test_reset_counts();
-    durability.flush_dirs_for(&d.join("dst/tree")).unwrap();
+    durability.flush_dirs_for_many(&[d.join("dst/tree")]).unwrap();
     assert_eq!(test_counts().1, 2, "the tree and its parent, never the source's folder");
     test_reset();
 }
@@ -961,11 +961,11 @@ fn a_failed_syncfs_counts_nothing_and_logs_nothing() {
     let d = TestDir::new("durable-syncfs-fail-count");
     let out = d.dir("out");
     test_set_syncfs_errno(EIO);
-    let err = super::syncfs_dir(&out).expect_err("a failed syncfs is a failed confirm");
+    let err = super::syncfs_at(&out).expect_err("a failed syncfs is a failed confirm");
     assert_eq!(test_syncfs_count(), 0, "a failed syncfs never counts");
     assert!(!test_order().contains(&"syncfs".to_string()), "a failed syncfs never logs: {:?}", test_order());
     test_set_syncfs_errno(0);
-    super::syncfs_dir(&out).expect("a good syncfs confirms");
+    super::syncfs_at(&out).expect("a good syncfs confirms");
     assert_eq!(test_syncfs_count(), 1, "one syncfs after the failure: {:?}", err);
     test_reset();
 }

@@ -109,15 +109,9 @@ fn viewport(
                 let wide = host.input.in_lane || host.input.grab.is_some();
                 let now = cx.background_executor().now();
                 let opacity = host.input.opacity(now, cx.reduce_motion());
-                // Show a thin gutter indicator when a complete row hides overflow.
+                // A thin resting thumb shows the depth and place in List and Grid; use widens it.
                 let overflow = frame.max_scroll() > 0.5;
-                let width = if wide {
-                    10.
-                } else if grid {
-                    2. + 4. * opacity
-                } else {
-                    6.
-                };
+                let width = if wide { 10. } else { 2. + 4. * opacity };
                 let width = (width * ratio).round().max(2.);
                 let lane = Bounds::new(
                     point(bounds.right() - px(frame.lane), bounds.top()),
@@ -133,7 +127,7 @@ fn viewport(
                 let shown = (grid && overflow) || host.input.shown(now);
                 // Columns paints each track's bar from its own scroll state.
                 let columns = !grid && shell.view == crate::window::startup::View::Columns;
-                if (grid || opacity > 0.) && overflow && !columns {
+                if overflow && !columns {
                     if wide {
                         window.paint_quad(fill(lane, palette.foreground.opacity(0.05 * opacity)));
                     }
@@ -150,8 +144,10 @@ fn viewport(
                         } else {
                             palette.metadata
                         }
-                    } else {
+                    } else if opacity > 0. {
                         palette.foreground.opacity(alpha * opacity)
+                    } else {
+                        palette.metadata
                     };
                     let mut quad = fill(knob, ink);
                     quad.corner_radii = gpui::Corners::all(px(shell

@@ -1,7 +1,12 @@
 //! The existing GIF/WebP animation and static-codec fallbacks, with each retained frame sized for the card.
 use gpui::RenderImage;
 use image::{imageops::FilterType, AnimationDecoder, ImageDecoder, ImageFormat};
-use std::{fs::File, io::BufReader, path::Path, sync::Arc};
+use std::{
+    fs::File,
+    io::{BufReader, Read, Seek},
+    path::Path,
+    sync::Arc,
+};
 
 pub(super) fn animated(
     file: File,
@@ -25,7 +30,7 @@ pub(super) fn animated(
 
 /// Hands `sink` each frame of an animated GIF or WebP as it decodes, sized for the card; false for a still WebP.
 pub(crate) fn each_frame(
-    file: File,
+    file: impl Read + Seek,
     format: ImageFormat,
     target: (u32, u32),
     current: &dyn Fn() -> bool,
@@ -162,27 +167,46 @@ pub(crate) fn within_source(source: (u32, u32), target: (u32, u32)) -> (u32, u32
     )
 }
 
-/// Filter premultiplied samples, then restore straight BGRA for the renderer.
-pub(crate) fn resized_bgra(mut pixels: image::RgbaImage, target: (u32, u32)) -> image::RgbaImage {
-    if pixels.dimensions() == target {
-        for pixel in pixels.pixels_mut() {
-            pixel.0.swap(0, 2);
-        }
-        return pixels;
+/// Reduces straight four-channel pixels. Transparent ones are weighted by alpha in one float pass, so a soft edge
+/// keeps its own color and no hidden pixel darkens it.
+pub(crate) fn reduce_straight(
+    pixels: &[u8],
+    size: (u32, u32),
+    target: (u32, u32),
+    order: [usize; 4],
+) -> Vec<u8> {
+    if pixels.as_chunks::<4>().0.iter().any(|px| px[3] < 255) {
+        super::resize::reduce_alpha(pixels, size, target, order)
+    } else {
+        super::resize::reduce::<4>(pixels, size, target, order)
     }
+}
+
+/// Sizes straight RGBA and returns straight BGRA for the renderer.
+pub(crate) fn resized_bgra(mut pixels: image::RgbaImage, target: (u32, u32)) -> image::RgbaImage {
+    let size = pixels.dimensions();
+    if size != target && target.0 <= size.0 && target.1 <= size.1 {
+        let bytes = reduce_straight(pixels.as_raw(), size, target, [2, 1, 0, 3]);
+        return image::RgbaImage::from_raw(target.0, target.1, bytes).unwrap();
+    }
+    if size != target {
+        pixels = enlarged(pixels, target);
+    }
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    pixels
+}
+
+/// Filter premultiplied samples, then restore straight color.
+fn enlarged(mut pixels: image::RgbaImage, target: (u32, u32)) -> image::RgbaImage {
     for pixel in pixels.pixels_mut() {
         let alpha = u16::from(pixel[3]);
         for value in &mut pixel.0[..3] {
             *value = ((u16::from(*value) * alpha + 127) / 255) as u8;
         }
     }
-    let mut pixels = if target.0 > pixels.width() || target.1 > pixels.height() {
-        image::imageops::resize(&pixels, target.0, target.1, FilterType::CatmullRom)
-    } else {
-        let bytes =
-            super::resize::reduce::<4>(pixels.as_raw(), pixels.dimensions(), target, [0, 1, 2, 3]);
-        image::RgbaImage::from_raw(target.0, target.1, bytes).unwrap()
-    };
+    let mut pixels = image::imageops::resize(&pixels, target.0, target.1, FilterType::CatmullRom);
     for pixel in pixels.pixels_mut() {
         let alpha = u16::from(pixel[3]);
         for value in &mut pixel.0[..3] {
@@ -190,7 +214,6 @@ pub(crate) fn resized_bgra(mut pixels: image::RgbaImage, target: (u32, u32)) -> 
                 .checked_div(alpha)
                 .map_or(0, |straight| straight.min(255) as u8);
         }
-        pixel.0.swap(0, 2);
     }
     pixels
 }

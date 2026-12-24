@@ -140,3 +140,153 @@ fn sidebar_toggle_keeps_the_address_reserve_in_a_narrow_toolbar() {
         );
     }
 }
+
+fn painted(
+    cx: &mut TestAppContext,
+    view: View,
+) -> (gpui::Entity<ChromeView>, &mut gpui::VisualTestContext) {
+    let catalog = Arc::new(crate::test_catalogs::english());
+    let path = cx.new(|cx| PathView::new(catalog, Box::new(Unranked), cx));
+    let inputs = super::super::Inputs {
+        view,
+        preview: Some(true),
+        sidebar: None,
+        live: true,
+        back: true,
+        up: true,
+        filter: true,
+        sort: true,
+        corner: 0.,
+    };
+    cx.add_window_view(|_, cx| ChromeView::new(path, inputs, cx))
+}
+
+/// The solid fills drawn exactly inside each control's slot, by control.
+fn plates(
+    chrome: &gpui::Entity<ChromeView>,
+    cx: &mut gpui::VisualTestContext,
+) -> Vec<(usize, gpui::Hsla)> {
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let ring = Sizes::at(&crate::list::Typeface::for_window(window, cx)).ring;
+        let scale = window.scale_factor();
+        let frame = chrome.read(cx).frame.clone();
+        let frame = frame.borrow();
+        let quads = window.painted_quads();
+        let sized = |side: f32| (side / scale - ring).abs() < 0.6;
+        (0..frame.controls.len())
+            .filter_map(|index| {
+                let slot = frame.controls[index].bounds?;
+                let fill = quads.iter().find_map(|quad| {
+                    let centre = quad.bounds.center();
+                    let centre = gpui::point(px(centre.x.0 / scale), px(centre.y.0 / scale));
+                    let own = sized(quad.bounds.size.width.0)
+                        && sized(quad.bounds.size.height.0)
+                        && slot.contains(&centre);
+                    quad.background.as_solid().filter(|_| own)
+                })?;
+                Some((index, fill))
+            })
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn only_the_view_in_effect_rests_on_a_plate_and_hover_steps_above_it(cx: &mut TestAppContext) {
+    let theme = crate::palette::Theme::default();
+    let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+    let [rest, hover, ..] = colors.secondary;
+    assert_ne!(rest, hover);
+    for (index, view) in MODES {
+        let (chrome, cx) = painted(cx, view);
+        cx.simulate_resize(gpui::size(px(1200.), px(40.)));
+        assert_eq!(plates(&chrome, cx), [(index, rest)], "{view:?} at rest");
+        let slot = chrome.read_with(cx, |chrome, _| chrome.frame.borrow().controls[index].bounds);
+        cx.simulate_mouse_move(slot.unwrap().center(), None, gpui::Modifiers::none());
+        assert_eq!(plates(&chrome, cx), [(index, hover)], "{view:?} hovered");
+        cx.update(|window, _| window.remove_window());
+    }
+}
+
+#[gpui::test]
+fn search_stays_in_the_toolbar_of_every_view(cx: &mut TestAppContext) {
+    for (_, view) in MODES {
+        let (chrome, cx) = painted(cx, view);
+        cx.simulate_resize(gpui::size(px(1200.), px(40.)));
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let seen = events.clone();
+        let _subscription = cx.update(|_, cx| {
+            cx.subscribe(&chrome, move |_, action: &&'static str, _| {
+                seen.borrow_mut().push(*action)
+            })
+        });
+        plates(&chrome, cx);
+        let (search, filter) = chrome.read_with(cx, |chrome, _| {
+            let frame = chrome.frame.borrow();
+            let search = frame.controls[2];
+            assert!(search.visible && search.enabled, "{view:?}");
+            (search.bounds.unwrap(), frame.controls[3])
+        });
+        assert_eq!(filter.visible, view == View::Grid, "{view:?}");
+        if let Some(filter) = filter.bounds.filter(|_| filter.visible) {
+            assert!(search.right() <= filter.left(), "Search leads Filter");
+        }
+        cx.simulate_click(search.center(), gpui::Modifiers::none());
+        assert_eq!(*events.borrow(), ["search"], "{view:?}");
+        cx.update(|window, _| window.remove_window());
+    }
+}
+
+#[gpui::test]
+fn a_narrow_grid_toolbar_gives_search_up_before_the_path(cx: &mut TestAppContext) {
+    let (chrome, cx) = painted(cx, View::Grid);
+    let mut shown = Vec::new();
+    for width in (350..=900).step_by(10) {
+        cx.simulate_resize(gpui::size(px(width as f32), px(40.)));
+        plates(&chrome, cx);
+        let (search, path, caption) = cx.update(|window, cx| {
+            let caption = f32::from(crate::list::Typeface::for_window(window, cx).caption);
+            let controls = chrome.read(cx).frame.borrow().controls;
+            let next = if controls[2].visible { 2 } else { 3 };
+            let path = controls[next].bounds.unwrap().left() - controls[1].bounds.unwrap().right();
+            (controls[2].visible, f32::from(path), caption)
+        });
+        if search {
+            assert!(
+                path >= super::super::SEARCH_ADDRESS_CAPTIONS * caption,
+                "{width}: {path}"
+            );
+        }
+        shown.push(search);
+    }
+    assert!(!shown[0] && *shown.last().unwrap());
+    assert!(shown.is_sorted(), "Search appears once as the window grows");
+    // Without the Preview toggle, Search fits at narrower widths while keeping the same path reserve.
+    let first_with_preview = shown.iter().position(|&v| v).unwrap();
+    chrome.update(cx, |chrome, _| chrome.inputs.preview = None);
+    let mut without_preview = Vec::new();
+    for width in (350..=900).step_by(10) {
+        cx.simulate_resize(gpui::size(px(width as f32), px(40.)));
+        plates(&chrome, cx);
+        let (search, path, caption) = cx.update(|window, cx| {
+            let caption = f32::from(crate::list::Typeface::for_window(window, cx).caption);
+            let controls = chrome.read(cx).frame.borrow().controls;
+            let next = if controls[2].visible { 2 } else { 3 };
+            let path = controls[next].bounds.unwrap().left() - controls[1].bounds.unwrap().right();
+            (controls[2].visible, f32::from(path), caption)
+        });
+        if search {
+            assert!(
+                path >= super::super::SEARCH_ADDRESS_CAPTIONS * caption,
+                "no-preview {width}: {path}"
+            );
+        }
+        without_preview.push(search);
+    }
+    let first_without_preview = without_preview.iter().position(|&v| v).unwrap();
+    assert!(
+        first_without_preview < first_with_preview,
+        "absent Preview lets Search appear earlier: {first_without_preview} vs {first_with_preview}"
+    );
+}

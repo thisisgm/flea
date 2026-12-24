@@ -1,12 +1,19 @@
 //! What a document's layout reads from its host: picture sizes, figure states, formula boxes and fence colours; and the thread that decodes pictures.
+use super::{
+    contained,
+    drawn::{draw, Drawn, STILL_PIXELS},
+};
+use crate::g2::quick_look_overlay::jail::{
+    self,
+    art::{Ask, MAX_FILE_BYTES},
+};
 use flea::ui_logic_doc_preview::markdown::{
     markdown_flow::FormulaBox,
     markdown_layout::{Assets, FigureState},
 };
-use gpui::{Image, ImageFormat, RenderImage, SvgRenderer};
+use gpui::{RenderImage, SvgRenderer};
 use std::{
     collections::HashMap,
-    io::Read,
     path::{Path, PathBuf},
     sync::{mpsc, Arc},
     thread,
@@ -47,12 +54,6 @@ impl Assets for Snapshot {
     }
 }
 
-/// A picture file bigger than this is not read.
-pub const PICTURE_MAX_BYTES: u64 = 32 * 1_048_576;
-// Bound the decoded source and the four-byte render pixels in the window process.
-const TIFF_MAX_PIXELS: u64 = 16 * 1024 * 1024;
-const TIFF_MAX_DECODED: u64 = 128 * 1024 * 1024;
-
 /// What the decoder draws: a picture file by its address, or a figure's or formula's SVG by its ordinal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Art {
@@ -65,6 +66,7 @@ enum Job {
         seq: u64,
         url: String,
         path: PathBuf,
+        folder: PathBuf,
         scale: f32,
         limit: u64,
     },
@@ -81,93 +83,61 @@ pub enum Decoded {
     Picture {
         seq: u64,
         url: String,
-        image: Option<(Arc<RenderImage>, (f32, f32))>,
+        image: Option<Drawn>,
     },
     Svg {
         seq: u64,
         art: Art,
-        image: Option<(Arc<RenderImage>, (f32, f32))>,
+        image: Option<Drawn>,
     },
 }
 
-/// The format a picture's first bytes name.
-pub fn sniff(bytes: &[u8]) -> Option<ImageFormat> {
-    let starts = |magic: &[u8]| bytes.starts_with(magic);
-    if starts(b"\x89PNG") {
-        Some(ImageFormat::Png)
-    } else if starts(b"\xff\xd8") {
-        Some(ImageFormat::Jpeg)
-    } else if starts(b"GIF8") {
-        Some(ImageFormat::Gif)
-    } else if starts(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        Some(ImageFormat::Webp)
-    } else if starts(b"BM") {
-        Some(ImageFormat::Bmp)
-    } else if flea::tiffbudget::is_tiff(bytes) {
-        Some(ImageFormat::Tiff)
-    } else if starts(b"\0\0\x01\0") {
-        Some(ImageFormat::Ico)
-    } else {
-        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]).to_ascii_lowercase();
-        head.contains("<svg").then_some(ImageFormat::Svg)
+// A document's pictures together hold this much before the rest are drawn small, and this much before the rest are not drawn.
+const FULL_SIZE_BYTES: u64 = 1024 * 1_048_576;
+const DOCUMENT_BYTES: u64 = 2 * FULL_SIZE_BYTES;
+const SMALL_PIXELS: u32 = 1024 * 1024;
+
+// What the open document's pictures hold, by the document they were drawn for.
+#[derive(Default)]
+struct Budget {
+    seq: u64,
+    held: u64,
+}
+
+impl Budget {
+    // The pixels the next still of `seq` may have, None once the document has no room.
+    fn pixels(&mut self, seq: u64) -> Option<u32> {
+        if self.seq != seq {
+            *self = Budget { seq, held: 0 };
+        }
+        match self.held {
+            held if held < FULL_SIZE_BYTES => Some(STILL_PIXELS),
+            held if held < DOCUMENT_BYTES => Some(SMALL_PIXELS),
+            _ => None,
+        }
+    }
+
+    fn hold(&mut self, image: &RenderImage) {
+        self.held += (0..image.frame_count())
+            .filter_map(|index| Some(image.as_bytes(index)?.len() as u64))
+            .sum::<u64>();
     }
 }
 
-fn draw(bytes: &[u8], scale: f32, svg: &SvgRenderer) -> Option<(Arc<RenderImage>, (f32, f32))> {
-    let format = sniff(bytes)?;
-    let (image, scale) = if format == ImageFormat::Svg {
-        // GPUI rasterises an SVG at SMOOTH_SVG_SCALE_FACTOR times the asked scale.
-        let pixels = scale * gpui::SMOOTH_SVG_SCALE_FACTOR;
-        (svg.render_single_frame(bytes, scale).ok()?, pixels)
-    } else if format == ImageFormat::Tiff {
-        (draw_tiff(bytes).ok()?, 1.)
-    } else {
-        (
-            Image::from_bytes(format, bytes.to_vec())
-                .to_image_data(svg.clone())
-                .ok()?,
-            1.,
-        )
-    };
-    let size = image.size(0);
-    let natural = (
-        (i32::from(size.width) as f32 / scale).round(),
-        (i32::from(size.height) as f32 / scale).round(),
-    );
-    Some((image, natural))
-}
-
-fn draw_tiff(bytes: &[u8]) -> Result<Arc<RenderImage>, String> {
-    use crate::g2::quick_look_overlay::decode::decode_picture;
-
-    let mut pixels = decode_picture(bytes, TIFF_MAX_PIXELS, TIFF_MAX_DECODED)?.into_rgba8();
-    for pixel in pixels.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
-}
-
-fn picture(
-    path: &Path,
-    scale: f32,
-    svg: &SvgRenderer,
-    limit: u64,
-) -> Option<(Arc<RenderImage>, (f32, f32))> {
-    let flags = if limit < PICTURE_MAX_BYTES {
-        flea::oflags::O_NOFOLLOW
-    } else {
-        0
-    };
-    let file = flea::backend::regfile::open_if_regular(path, flags).ok()?;
-    if file.metadata().ok()?.len() > limit {
+// A picture under the document's folder, drawn by the preview worker.
+fn picture(path: &Path, folder: &Path, limit: u64, scale: f32, pixels: u32) -> Option<Drawn> {
+    // A picture drawn before anybody opened the document stays off links, which may lead to a drive that sleeps.
+    if limit < MAX_FILE_BYTES && path.is_symlink() {
         return None;
     }
-    let mut bytes = Vec::new();
-    file.take(limit + 1).read_to_end(&mut bytes).ok()?;
-    if bytes.len() as u64 > limit {
-        return None;
-    }
-    draw(&bytes, scale, svg)
+    let file = contained::open(path, folder, limit)?;
+    let name = path.extension().unwrap_or_default();
+    let ask = Ask {
+        scale,
+        pixels,
+        vector: name.eq_ignore_ascii_case("svg"),
+    };
+    jail::picture(file.as_file(), ask)
 }
 
 /// The decoder thread's handle; its results land on `decoded`.
@@ -193,19 +163,25 @@ impl Decoder {
         let _ = thread::Builder::new()
             .name("flea-md-pictures".into())
             .spawn(move || {
+                let mut budget = Budget::default();
                 while let Ok(job) = inbox.recv() {
                     let reply = match job {
                         Job::Picture {
                             seq,
                             url,
                             path,
+                            folder,
                             scale,
                             limit,
-                        } => Decoded::Picture {
-                            seq,
-                            image: picture(&path, scale, &svg, limit),
-                            url,
-                        },
+                        } => {
+                            let image = budget
+                                .pixels(seq)
+                                .and_then(|pixels| picture(&path, &folder, limit, scale, pixels));
+                            if let Some((image, _)) = &image {
+                                budget.hold(image);
+                            }
+                            Decoded::Picture { seq, url, image }
+                        }
                         Job::Svg {
                             seq,
                             art,
@@ -214,7 +190,7 @@ impl Decoder {
                         } => Decoded::Svg {
                             seq,
                             art,
-                            image: draw(text.as_bytes(), scale, &svg),
+                            image: draw(text.as_bytes(), scale, STILL_PIXELS, &svg),
                         },
                     };
                     if outbox.send_blocking(reply).is_err() {
@@ -230,15 +206,20 @@ impl Decoder {
         }
     }
 
-    pub fn picture(&self, seq: u64, url: String, path: PathBuf, scale: f32) {
-        self.picture_limited(seq, url, path, scale, PICTURE_MAX_BYTES);
-    }
-
-    pub fn picture_limited(&self, seq: u64, url: String, path: PathBuf, scale: f32, limit: u64) {
+    /// Asks for the picture at `path`, which must be under `folder` and no larger than `limit`.
+    pub fn picture(
+        &self,
+        seq: u64,
+        url: String,
+        (path, folder): (PathBuf, PathBuf),
+        scale: f32,
+        limit: u64,
+    ) {
         let _ = self.jobs.send(Job::Picture {
             seq,
             url,
             path,
+            folder,
             scale,
             limit,
         });

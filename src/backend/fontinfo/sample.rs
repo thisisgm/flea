@@ -1,6 +1,5 @@
 // The specimen a font can draw: the board's sentence when its cmap covers it, else a sentence or alphabet in a script it covers, else the first letters it maps.
 use super::{be16, be32, bytes_at, directory, table_in};
-use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::Path;
 
@@ -24,7 +23,7 @@ const ALPHABETS: [(u32, u32); 6] = [
 
 // The Unicode ranges the font at path maps; empty when its cmap cannot be read, which keeps the board's sentence.
 pub fn ranges(path: &Path) -> Vec<(u32, u32)> {
-    let Ok(mut file) = File::open(path) else {
+    let Some(mut file) = crate::backend::regfile::open_regular(path) else {
         return Vec::new();
     };
     let Ok(len) = file.metadata().map(|m| m.len()) else {

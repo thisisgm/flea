@@ -240,8 +240,25 @@ fn vf_frames_main_views(cx: &mut TestAppContext) {
             });
             draw(cx);
             // HIG list, cols-facts-full, grid and dual: rows and full-width strips stay square.
-            let (_, quads) = frame_gate::capture(cx);
+            let (_, mut quads) = frame_gate::capture(cx);
             assert!(!quads.is_empty(), "{view}: real root painted");
+            // The toolbar's view in effect rests on a control's plate, which keeps the control corner.
+            let slot = shell.read_with(cx, |shell, cx| {
+                let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
+                let controls = chrome.frame.borrow().controls;
+                let mode = crate::path::chrome::GLYPHS
+                    .iter()
+                    .position(|name| *name == view);
+                controls[mode.unwrap()].bounds.unwrap()
+            });
+            let scale = cx.update(|window, _| window.scale_factor());
+            quads.retain(|quad| {
+                let centre = quad.bounds.center();
+                let centre =
+                    gpui::point(gpui::px(centre.x.0 / scale), gpui::px(centre.y.0 / scale));
+                quad.bounds.size.width.0 > f32::from(slot.size.width) * scale
+                    || !slot.contains(&centre)
+            });
             assert!(
                 quads
                     .iter()

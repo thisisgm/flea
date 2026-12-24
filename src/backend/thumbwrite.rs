@@ -1,4 +1,7 @@
 use crate::backend::archivework::WORK_PREFIX;
+use crate::backend::regfile;
+use crate::oflags::O_NOFOLLOW;
+use flea::rawthumb::MAX_PNG_BYTES;
 use crate::backend::thumbcache::TABLE_KEY;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -214,9 +217,10 @@ fn write_stamped(
     std::fs::write(path, out)
 }
 
-// The child wrote a bare PNG in place, so it is read back, stamped and written before the rename publishes it.
+// The child wrote a bare PNG in place, so it is read back within a thumbnail's size, stamped and written before the rename publishes it.
 pub fn stamp(path: &Path, uri: &str, mtime: i64) -> std::io::Result<()> {
-    write_stamped_png(path, &std::fs::read(path)?, uri, mtime)
+    let png = regfile::read_bytes(path, MAX_PNG_BYTES as u64, O_NOFOLLOW)?;
+    write_stamped_png(path, &png, uri, mtime)
 }
 
 pub(crate) fn write_stamped_png(
@@ -239,150 +243,5 @@ pub fn write_marker(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::archivework::Work;
-    use crate::backend::testdir::TestDir;
-    use crate::backend::thumbcache::png_text;
-
-    const FIXTURE_MTIME: i64 = 1787790423;
-
-    #[test]
-    fn the_crc_matches_the_standard_vector() {
-        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    }
-
-    // png_text stops at its first match, so this walks to the end and answers what a last-match reader would see.
-    fn last_text(bytes: &[u8], key: &str) -> Option<String> {
-        let mut at = PNG_SIGNATURE_BYTES;
-        let mut found = None;
-        while at + CHUNK_HEADER_BYTES <= bytes.len() {
-            let len = u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-                as usize;
-            let end = at + CHUNK_HEADER_BYTES + len;
-            if end + CHUNK_CRC_BYTES > bytes.len() {
-                break;
-            }
-            let payload = &bytes[at + CHUNK_HEADER_BYTES..end];
-            if &bytes[at + CHUNK_LENGTH_BYTES..at + CHUNK_HEADER_BYTES] == b"tEXt"
-                && has_key(payload, &[key])
-            {
-                let nul = payload.iter().position(|b| *b == 0).unwrap();
-                found = String::from_utf8(payload[nul + 1..].to_vec()).ok();
-            }
-            at = end + CHUNK_CRC_BYTES;
-        }
-        found
-    }
-
-    // A byte search rather than a chunk walk, because the question is whether the key appears twice anywhere in the file.
-    fn occurrences(bytes: &[u8], needle: &str) -> usize {
-        bytes
-            .windows(needle.len())
-            .filter(|w| *w == needle.as_bytes())
-            .count()
-    }
-
-    #[test]
-    fn a_stamp_leaves_exactly_one_of_each_key_it_owns() {
-        let dir = TestDir::new("restamp");
-        let p = dir.join("theirs.png");
-        // What ffmpegthumbnailer actually writes on this box: its own Thumb::URI and Thumb::MTime, plus keys nobody else owns.
-        let theirs = insert_after_ihdr(
-            &ONE_PIXEL,
-            &[
-                text_chunk("Thumb::URI", "/theirs/clip.mp4"),
-                text_chunk("Thumb::MTime", "1"),
-                text_chunk("Thumb::Movie", "clip"),
-            ],
-        )
-        .unwrap();
-        std::fs::write(&p, &theirs).unwrap();
-        stamp(&p, "file:///ours.mp4", FIXTURE_MTIME).unwrap();
-        let bytes = std::fs::read(&p).unwrap();
-        assert_eq!(
-            occurrences(&bytes, "Thumb::URI"),
-            1,
-            "two Thumb::URI survived one stamp"
-        );
-        assert_eq!(occurrences(&bytes, "Thumb::MTime"), 1);
-        assert_eq!(occurrences(&bytes, "Software"), 1);
-        assert_eq!(occurrences(&bytes, "/theirs/clip.mp4"), 0);
-        // A first-match reader and a last-match reader must agree, which is the whole point of there being one chunk.
-        assert_eq!(
-            png_text(&bytes, "Thumb::URI"),
-            Some("file:///ours.mp4".to_string())
-        );
-        assert_eq!(
-            last_text(&bytes, "Thumb::URI"),
-            Some("file:///ours.mp4".to_string())
-        );
-        assert_eq!(
-            last_text(&bytes, "Thumb::MTime"),
-            Some(FIXTURE_MTIME.to_string())
-        );
-        // A key this application does not own is left exactly where the thumbnailer put it.
-        assert_eq!(png_text(&bytes, "Thumb::Movie"), Some("clip".to_string()));
-    }
-
-    #[test]
-    fn the_sweep_takes_this_process_temps_and_leaves_everything_else() {
-        let dir = TestDir::new("sweep");
-        let mine = exclusive_temp(dir.path()).unwrap();
-        // A published entry, another process's in-flight temp, and another application's dotfile must all survive.
-        let published = dir.join("d41d8cd98f00b204e9800998ecf8427e.png");
-        let other_pid = dir.join(".flea-1-0011223344556677.png");
-        let other_app = dir.join(".gnome-thumbnail-factory.png");
-        for p in [&published, &other_pid, &other_app] {
-            std::fs::write(p, b"").unwrap();
-        }
-        dir.assert_contains(dir.path());
-        sweep_own_temps(dir.path());
-        let gone = !mine.exists();
-        let kept = published.exists() && other_pid.exists() && other_app.exists();
-        assert!(gone, "the sweep left this process's own temp behind");
-        assert!(kept, "the sweep removed a file it did not create");
-    }
-
-    #[test]
-    fn the_sweep_takes_an_abandoned_icon_work_folder_of_this_process_only() {
-        let dir = TestDir::new("sweep-work");
-        // A killed worker never runs the Work drop, so the folder is forgotten rather than dropped.
-        let work = Work::new(dir.path(), WORK_TAG).unwrap();
-        let mine = work.dir.clone();
-        std::fs::write(mine.join("list.txt"), b"x").unwrap();
-        std::mem::forget(work);
-        let other_pid = dir.join(".flea-work-appicon-1-0");
-        let other_tag = dir.join(&format!("{}archive-{}-0", WORK_PREFIX, std::process::id()));
-        for p in [&other_pid, &other_tag] {
-            std::fs::create_dir(p).unwrap();
-        }
-        sweep_own_temps(dir.path());
-        assert!(
-            !mine.exists(),
-            "the sweep left this process's abandoned work folder behind"
-        );
-        assert!(
-            other_pid.exists() && other_tag.exists(),
-            "the sweep removed a folder it did not create"
-        );
-    }
-
-    #[test]
-    fn a_stamped_png_reads_back_through_the_cache_parser() {
-        let dir = TestDir::new("thumbwrite");
-        let p = dir.join("m.png");
-        write_marker(&p, "file:///tmp/a%20b.jpg", FIXTURE_MTIME, Some("table-a")).unwrap();
-        let bytes = std::fs::read(&p).unwrap();
-        assert_eq!(
-            png_text(&bytes, "Thumb::URI"),
-            Some("file:///tmp/a%20b.jpg".to_string())
-        );
-        assert_eq!(
-            png_text(&bytes, "Thumb::MTime"),
-            Some(FIXTURE_MTIME.to_string())
-        );
-        assert_eq!(png_text(&bytes, "Software"), Some(SOFTWARE.to_string()));
-        assert_eq!(png_text(&bytes, TABLE_KEY), Some("table-a".to_string()));
-    }
-}
+#[path = "thumbwrite_tests.rs"]
+mod tests;

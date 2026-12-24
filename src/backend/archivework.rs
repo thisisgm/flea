@@ -9,9 +9,11 @@ use crate::backend::archivespec::ListSpec;
 use crate::backend::archivelist::parse_reader;
 use crate::backend::opsreq::op_err;
 use crate::error::{from_io, FleaError};
+#[cfg(test)]
 use std::io::Read;
 #[cfg(test)]
 use std::io;
+use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
@@ -77,20 +79,25 @@ pub struct Work {
     kept: bool,
 }
 
-// Concurrent jobs share a destination, so a counter names each work directory rather than the pid alone.
-static WORK_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+// Concurrent jobs share a destination, so each folder ends in a number of its own, drawn from the kernel's randomness because /var/tmp is shared too.
+fn unguessable() -> u64 {
+    std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), ())
+}
 
 // A taken name is a killed run's leftover, so the search for a free one is bounded.
 const WORK_ATTEMPTS: usize = 64;
 
 impl Work {
-    // create_dir alone: a taken name is a collision and must never merge with a live directory.
     pub fn new(beside: &Path, tag: &str) -> Result<Work, FleaError> {
+        Self::numbered(beside, tag, unguessable)
+    }
+
+    // One create, owner-only from its first instant: a taken name is a collision and must never merge with a live directory.
+    fn numbered(beside: &Path, tag: &str, number: fn() -> u64) -> Result<Work, FleaError> {
         let mut last = String::new();
         for _ in 0..WORK_ATTEMPTS {
-            let seq = WORK_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let dir = beside.join(format!("{}{}-{}-{}", WORK_PREFIX, tag, std::process::id(), seq));
-            match std::fs::create_dir(&dir) {
+            let dir = beside.join(format!("{}{}-{}-{}", WORK_PREFIX, tag, std::process::id(), number()));
+            match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
                 Ok(()) => return Ok(Work { dir, kept: false }),
                 // A taken name may be a live sibling's, so the only safe answer is a different name.
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -121,6 +128,8 @@ impl Drop for Work {
 
 #[path = "archivefailure.rs"]
 mod failure;
+#[path = "stderrends.rs"]
+mod ends;
 pub(crate) use failure::{before_trailer, failure_message, office_failure_message, tool_note};
 // Where a staged job's work folder goes: beside the destination, or on this computer for a copy-fallback mount.
 #[path = "workhome.rs"]
@@ -139,20 +148,12 @@ fn drain_reader(reader: std::thread::JoinHandle<String>) -> bool {
     true
 }
 
-// What one failed tool's message is read from; a tool that prints more still drains.
-const STDERR_KEEP: u64 = 256 * 1024;
-
 // A jailed tool's stderr, drained on its own thread so a full pipe never stalls the tool.
 pub(crate) fn spawn_stderr_reader(stderr: Option<std::process::ChildStderr>) -> std::thread::JoinHandle<String> {
     #[cfg(test)]
     let hold_ms = READER_HOLD_MS.with(|c| c.get());
     std::thread::spawn(move || {
-        let mut kept = Vec::new();
-        if let Some(mut pipe) = stderr {
-            pipe.by_ref().take(STDERR_KEEP).read_to_end(&mut kept).ok();
-            std::io::copy(&mut pipe, &mut std::io::sink()).ok();
-        }
-        let text = String::from_utf8_lossy(&kept).into_owned();
+        let text = stderr.map(ends::read_ends).unwrap_or_default();
         #[cfg(test)]
         if hold_ms > 0 {
             std::thread::sleep(Duration::from_millis(hold_ms));

@@ -1,6 +1,6 @@
 //! Refinement uses the same codecs and sandboxes as existing previews.
 use super::Request;
-use crate::g2::{doc_preview::poppler, quick_look_overlay};
+use crate::g2::{doc_preview::pdf_jail, quick_look_overlay};
 use gpui::RenderImage;
 use std::{
     path::Path,
@@ -61,7 +61,7 @@ where
         };
     }
     if ext == "pdf" {
-        let doc = poppler::Document::open(&request.path).map_err(|_| ())?;
+        let doc = pdf_jail::Document::open(&request.path).map_err(|_| ())?;
         let points = doc.page_size(0).ok_or(())?;
         let ratio = (request.size.0 as f64 / points.0).min(request.size.1 as f64 / points.1);
         let raster = doc.render(0, (points.0 * ratio).ceil() as u32).ok_or(())?;

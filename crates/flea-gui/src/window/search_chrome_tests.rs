@@ -277,3 +277,57 @@ fn shell_search_strip_has_one_field_above_glass_in_every_view() {
         });
     }
 }
+
+#[gpui::test]
+fn shrinking_grid_while_search_holds_focus_rehomes_to_visible_control_and_enter_activates_it(
+    cx: &mut TestAppContext,
+) {
+    let (backend, _requests) = Backend::test_lines();
+    let (shell, cx) = open(backend, cx);
+    cx.update(|window, cx| {
+        window.activate_window();
+        shell.update(cx, |shell, cx| {
+            shell.set_view(View::Grid, window, cx);
+        });
+    });
+    draw(cx);
+    // Focus Search (index 2) in the wide Grid toolbar.
+    cx.update(|window, cx| {
+        let search = {
+            let chrome = shell.read(cx).chrome.view.as_ref().unwrap().read(cx);
+            assert!(
+                chrome.frame.borrow().controls[2].visible,
+                "Search starts visible at 1100 px"
+            );
+            chrome.focus[2].clone()
+        };
+        window.focus(&search, cx);
+    });
+    draw(cx);
+    assert_eq!(read(&shell, cx, "focusStop", &[]), "chrome:search");
+
+    // Shrink the window so Grid hides Search; focus must move cleanly to visible Filter (index 3).
+    cx.simulate_resize(size(px(500.), px(600.)));
+    draw(cx);
+    shell.read_with(cx, |shell, cx| {
+        let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
+        let frame = chrome.frame.borrow();
+        assert!(!frame.controls[2].visible, "Search hides at 500 px");
+        assert!(
+            frame.controls[3].visible && frame.controls[3].enabled,
+            "Filter stays visible"
+        );
+    });
+    assert_eq!(read(&shell, cx, "focusView", &[]), "chrome");
+    assert_eq!(read(&shell, cx, "focusStop", &[]), "chrome:filter");
+
+    // Pressing Enter activates the rehomed Filter control directly.
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    shell.read_with(cx, |shell, _| {
+        assert!(
+            shell.panes[0].as_ref().unwrap().filter.owner.up(),
+            "Enter on rehomed Filter opens the filter strip"
+        );
+    });
+}

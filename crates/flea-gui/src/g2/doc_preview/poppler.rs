@@ -1,5 +1,6 @@
-//! Poppler's GLib binding and cairo, loaded at run time, so a PDF page renders in this process with no PDF crate linked.
+//! Poppler's GLib binding and cairo, loaded at run time with no PDF crate linked; only the preview worker's confined child calls it.
 use std::ffi::{c_char, c_double, c_int, c_void, CStr};
+use std::fs::File;
 use std::os::unix::io::IntoRawFd;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -41,9 +42,7 @@ type Data = unsafe extern "C" fn(*mut c_void) -> *mut u8;
 type Stride = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 mod text;
-#[cfg(test)]
-pub(super) use text::PageText;
-pub(super) use text::{ExtractedText, Rectangle};
+pub(crate) use text::{ExtractedText, PageText, Rectangle, MAX_RECTS, MAX_TEXT};
 
 struct Api {
     text: Option<text::Api>,
@@ -134,11 +133,12 @@ fn api() -> Result<&'static Api, Failure> {
         .map_err(|reason| Failure::Library(reason.clone()))
 }
 
-/// Why a document or a page gave nothing: no renderer on this box, or a file that could not be read.
+/// Why a document or a page gave nothing: no renderer on this box, a file that could not be read, or no sandbox to read it in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     Library(String),
     Unreadable,
+    NoSandbox,
 }
 
 /// One page's pixels, BGRA rows with no padding, on the document's own white paper.
@@ -183,9 +183,14 @@ impl Drop for Document {
 impl Document {
     /// Opens a regular file through its link if it is one; a fifo, a directory or a device is refused before Poppler sees it.
     pub fn open(path: &Path) -> Result<Self, Failure> {
-        let api = api()?;
         let file = flea::backend::regfile::open_regular(path).ok_or(Failure::Unreadable)?;
-        let fd = file.into_inner().into_raw_fd();
+        Self::open_file(file.into_inner())
+    }
+
+    /// Opens the document an already checked file holds.
+    pub fn open_file(file: File) -> Result<Self, Failure> {
+        let api = api()?;
+        let fd = file.into_raw_fd();
         let mut error: *mut GError = std::ptr::null_mut();
         // SAFETY: Poppler takes ownership of the descriptor, and error is either left null or set to an owned GError.
         let raw = unsafe { (api.new_from_fd)(fd, std::ptr::null(), &mut error) };
@@ -199,7 +204,7 @@ impl Document {
         Ok(Document { raw, api })
     }
 
-    pub(super) fn page_text(&self, index: usize) -> ExtractedText {
+    pub(crate) fn page_text(&self, index: usize) -> ExtractedText {
         match (self.page(index), self.api.text.as_ref()) {
             (Some(page), Some(text)) => text.extract(&page),
             _ => ExtractedText::Failed,
@@ -235,6 +240,20 @@ impl Document {
 
     /// One page at `width` device pixels on white paper, None when it cannot be drawn.
     pub fn render(&self, index: usize, width: u32) -> Option<Raster> {
+        self.render_with(index, width, |width, height, bgra| Raster {
+            width,
+            height,
+            bgra: bgra.to_vec(),
+        })
+    }
+
+    /// The same page handed to `take` as its width, height and packed BGRA rows, without a copy of its own.
+    pub fn render_with<T>(
+        &self,
+        index: usize,
+        width: u32,
+        take: impl FnOnce(u32, u32, &[u8]) -> T,
+    ) -> Option<T> {
         let page = self.page(index)?;
         let points = page.size();
         let (w, h) = raster_size(points, width)?;
@@ -257,19 +276,11 @@ impl Document {
             let data = (api.surface_data)(surface);
             let stride = usize::try_from((api.surface_stride)(surface)).unwrap_or(0);
             let row = w as usize * 4;
-            let raster = (drawn && !data.is_null() && stride >= row).then(|| {
-                let mut bgra = Vec::with_capacity(row * h as usize);
-                for y in 0..h as usize {
-                    bgra.extend_from_slice(std::slice::from_raw_parts(data.add(y * stride), row));
-                }
-                Raster {
-                    width: w,
-                    height: h,
-                    bgra,
-                }
-            });
+            // cairo packs ARGB32 rows with no padding, so the whole surface is one run of rows.
+            let taken = (drawn && !data.is_null() && stride == row)
+                .then(|| take(w, h, std::slice::from_raw_parts(data, row * h as usize)));
             (api.surface_destroy)(surface);
-            raster
+            taken
         }
     }
 }
@@ -300,6 +311,6 @@ impl Drop for Page<'_> {
 pub fn available() -> Result<(), String> {
     api().map(|_| ()).map_err(|failure| match failure {
         Failure::Library(reason) => reason,
-        Failure::Unreadable => String::new(),
+        Failure::Unreadable | Failure::NoSandbox => String::new(),
     })
 }

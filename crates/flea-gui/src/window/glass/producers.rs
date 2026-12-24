@@ -86,6 +86,14 @@ pub(crate) fn text_ink(color: Hsla, window: &Window, cx: &App) -> Hsla {
     glass_inks(&theme, window, cx).map_or(color, |inks| super::recipe::lookup(&theme, inks, color))
 }
 
+/// The focused cursor row's name takes the lifted bright ink, so glass never leaves it below the row's date.
+pub(crate) fn cursor_name(bright: Hsla, foreground: Hsla, window: &Window, cx: &App) -> Hsla {
+    let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+    glass_inks(&theme, window, cx)
+        .filter(|_| foreground == theme.foreground)
+        .map_or(bright, |inks| inks[1])
+}
+
 pub(crate) fn row_marks(
     background: Hsla,
     foreground: Hsla,

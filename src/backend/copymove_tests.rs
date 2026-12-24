@@ -121,7 +121,7 @@ fn a_source_its_folder_will_not_give_up_takes_its_landed_copy_back() {
     let copy = d.dir("copy");
     std::fs::write(copy.join("a.txt"), "a").unwrap();
     std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let outcome = finish_move(&src.join("tree"), &copy, None);
+    let outcome = finish_move(&src.join("tree"), &copy, None, None);
     std::fs::set_permissions(&src, std::fs::Permissions::from_mode(0o755)).unwrap();
     let unmoved = outcome.expect_err("the folder refuses");
     assert!(
@@ -148,7 +148,7 @@ fn a_source_removed_partway_keeps_its_copy_and_says_so() {
     }
     std::fs::set_permissions(tree.join("shut"), std::fs::Permissions::from_mode(0o555)).unwrap();
     // The removal unlinks a folder's files before it enters a subfolder, so a.txt goes first in any listing order.
-    let outcome = finish_move(&tree, &copy, None);
+    let outcome = finish_move(&tree, &copy, None, None);
     std::fs::set_permissions(tree.join("shut"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let unmoved = outcome.expect_err("the inner folder keeps b.txt");
     assert!(

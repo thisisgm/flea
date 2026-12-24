@@ -146,16 +146,9 @@ fn mode_of(path: &Path) -> u32 {
 }
 
 #[test]
-fn a_local_work_folder_is_closed_to_other_users_whatever_the_umask_made_it() {
-    use std::os::unix::fs::PermissionsExt;
+fn a_local_work_folder_is_made_closed_to_other_users() {
     let local = TestDir::new("workhomeprivate");
     let work = Work::new(local.path(), "ext").unwrap();
-    std::fs::set_permissions(
-        &work.dir,
-        std::fs::Permissions::from_mode(SHARED_FOLDER_MODE),
-    )
-    .unwrap();
-    let work = private(work).unwrap();
     assert_eq!(mode_of(&work.dir), PRIVATE_FOLDER_MODE);
 }
 

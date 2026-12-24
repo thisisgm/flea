@@ -108,7 +108,7 @@ fn run_with(
         source.version(),
     ];
     let Some(full) = thumbbind::wrap_with(&inner, input, &temp, |inner, input, output| {
-        sandbox::wrap_with(inner, input, output, Some(2), ADDRESS_SPACE)
+        sandbox::limit_files(sandbox::wrap_with(inner, input, output, Some(2), ADDRESS_SPACE), sandbox::THUMB_FILE_BYTES)
     }) else {
         return discard(&temp);
     };

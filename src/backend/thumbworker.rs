@@ -27,10 +27,11 @@ const INPUT_PATH: &CStr = c"/proc/self/fd/3";
 const MAX_SIZE: u32 = 1024;
 // dlopen(3) RTLD_NOW, so a library missing a symbol fails at load and never inside a child.
 const RTLD_NOW: c_int = 2;
-// The thumbnail jail's two limits, the same values prlimit applies on the exec path.
+// The thumbnail jail's limits, the same values prlimit applies on the exec path.
 const LIMITS: Limits = Limits {
     cpu_seconds: sandbox::CPU_SECONDS,
     address_space: sandbox::ADDRESS_SPACE_BYTES,
+    file_size: sandbox::THUMB_FILE_BYTES,
 };
 
 // video_thumbnailer from ffmpegthumbnailer 2.3/2.4 videothumbnailerc.h (layout verified in Nix installCheckPhase); only overlay_film_strip is written.

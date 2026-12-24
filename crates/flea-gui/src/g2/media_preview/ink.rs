@@ -6,7 +6,10 @@ use gpui::{Hsla, TextStyle};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MediaInk {
     pub background: Hsla,
+    /// The opaque ground every ink here is fitted on; on glass, the strip over its least favourable backdrop.
     pub surface: Hsla,
+    /// The strip's own fill, translucent on glass.
+    pub well: Hsla,
     pub foreground: Hsla,
     pub muted: Hsla,
     pub muted_frame: Hsla,
@@ -20,13 +23,48 @@ pub struct MediaInk {
 const HAIR: f32 = 0.12;
 
 impl MediaInk {
+    /// The window's roles: on glass the text inks are the lifted ones and the strip lets the backdrop through.
+    pub fn for_window(window: &gpui::Window, cx: &gpui::App) -> Self {
+        use crate::palette::{color, role, Theme};
+        use crate::window::glass::producers::{self, Producer};
+
+        let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        let ink = Self::inherited(&window.text_style(), theme);
+        let own = ink.background == theme.background && ink.foreground == theme.foreground;
+        let well = producers::color(Producer::Status, theme.surface, window, cx);
+        if !own || well.a == 1. || producers::chrome_theme(window, cx) == theme {
+            return ink;
+        }
+        let palette = Palette::inherited(&window.text_style(), theme).text_inks(window, cx);
+        let [dark, light] =
+            crate::palette::BLURRED_LIMITS.map(|backdrop| color(well).over(backdrop).quantized());
+        let lighter = color(palette.foreground).luminance() > color(theme.surface).luminance();
+        let surface = role(if lighter { light } else { dark });
+        Self {
+            surface,
+            well,
+            foreground: palette.foreground,
+            muted: palette.muted,
+            muted_frame: palette.muted_frame,
+            volume: crate::palette::controls::volume_track(
+                surface,
+                ink.accent_frame,
+                palette.foreground,
+            ),
+            hair: palette.foreground.opacity(HAIR),
+            error: palette.error,
+            ..ink
+        }
+    }
+
     /// Interim roles from the list's inherited palette until the theme tokens land.
-    pub fn inherited(style: &TextStyle, theme: crate::palette::Theme) -> Self {
+    fn inherited(style: &TextStyle, theme: crate::palette::Theme) -> Self {
         let palette = Palette::inherited(style, theme);
         Self {
             background: palette.background,
             // MediaStrip's well is Theme.color.surface, the card ground, never the pane's (EY-429, EY-436).
             surface: theme.surface,
+            well: theme.surface,
             foreground: palette.foreground,
             muted: palette.muted,
             muted_frame: palette.muted_frame,
@@ -39,6 +77,14 @@ impl MediaInk {
             hair: palette.foreground.opacity(HAIR),
             error: palette.error,
         }
+    }
+}
+
+#[cfg(test)]
+impl MediaInk {
+    /// The solid roles alone, for a painter tested without a themed window.
+    pub fn solid(style: &TextStyle, theme: crate::palette::Theme) -> Self {
+        Self::inherited(style, theme)
     }
 }
 
@@ -70,3 +116,7 @@ pub mod size {
     pub const TRACK: f32 = 2.;
     pub const HAIRLINE: f32 = 1.;
 }
+
+#[cfg(test)]
+#[path = "ink_tests.rs"]
+mod tests;

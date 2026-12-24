@@ -2,7 +2,9 @@
 //! that holds its first table, picture and figure; parsing, layout and decoding stay off the UI thread.
 mod asks;
 mod assets;
+mod contained;
 mod doc;
+pub mod drawn;
 pub mod figures;
 mod loading;
 mod paint;

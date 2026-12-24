@@ -2,6 +2,7 @@
 use super::fdpass;
 use super::forkjail::{self, Limits, Plan};
 use super::wire::{self, Mode};
+use super::{art, pdf};
 use crate::g2::quick_look_overlay::{photo, raster, RasterRefusal};
 use gpui::{RenderImage, SvgRenderer};
 use std::ffi::{c_char, c_int, c_uint};
@@ -17,6 +18,7 @@ pub const FLAG: &str = "--preview-worker";
 pub const LIMITS: Limits = Limits {
     cpu_seconds: 30,
     address_space: 4 * 1024 * 1024 * 1024,
+    file_size: wire::MAX_ANSWER_BYTES,
 };
 /// A picture's wall clock, after which its child is killed and the card says it could not be read.
 pub const DEADLINE: Duration = Duration::from_secs(15);
@@ -88,6 +90,35 @@ fn warm_once(once: &Once, load: impl FnOnce()) {
 }
 
 fn plan<'a>(payload: &[u8], renderer: &'a SvgRenderer) -> Option<Plan<'a>> {
+    if payload == pdf::SESSION {
+        static PDF: Once = Once::new();
+        warm_once(&PDF, pdf::warm);
+        return Some(Plan {
+            limits: pdf::LIMITS,
+            deadline: pdf::LIFE,
+            // SAFETY: confine() left exactly the document and its channel on these two, and this child owns them.
+            work: Box::new(|| unsafe {
+                pdf::serve(
+                    File::from_raw_fd(forkjail::INPUT_FD),
+                    OwnedFd::from_raw_fd(forkjail::OUTPUT_FD),
+                )
+            }),
+        });
+    }
+    if let Some(ask) = art::Ask::parse(payload) {
+        if ask.vector {
+            warm_for(Mode::Vector, renderer);
+        }
+        return Some(Plan {
+            limits: LIMITS,
+            deadline: DEADLINE,
+            work: Box::new(move || {
+                // SAFETY: confine() left exactly the job's input on INPUT_FD, and this child owns it.
+                let input = unsafe { File::from_raw_fd(forkjail::INPUT_FD) };
+                art::serve(input, forkjail::OUTPUT_FD, ask, renderer)
+            }),
+        });
+    }
     let (mode, target) = wire::parse_request(payload)?;
     warm_for(mode, renderer);
     Some(Plan {
@@ -169,18 +200,31 @@ pub fn decode_open(
 
 /// Writes the frames into a sealed memfd and sends it as `kind`; None when this machine could not, which judges no file.
 pub(super) fn send_pixels(output: c_int, frames: &[wire::View], kind: u8) -> Option<()> {
+    send_frames(output, frames, &[kind])
+}
+
+/// As `send_pixels`, behind an answer longer than its kind.
+pub(super) fn send_frames(output: c_int, frames: &[wire::View], answer: &[u8]) -> Option<()> {
     let layout = wire::layout(frames)?;
+    let memfd = sealed_memfd(|memfd| {
+        memfd.write_all(&layout).ok()?;
+        wire::write_pixels(memfd, frames, layout.len() as u64)
+    })?;
+    fdpass::send(output, answer, &[memfd.as_raw_fd()]).ok()
+}
+
+/// A memfd holding what `write` put there, frozen; None when this machine could not make it.
+pub(crate) fn sealed_memfd(write: impl FnOnce(&mut File) -> Option<()>) -> Option<File> {
     // SAFETY: a NUL-terminated name and known flags; the descriptor is owned by the File at once.
     let raw = unsafe { memfd_create(c"flea-pixels".as_ptr(), MFD_CLOEXEC | MFD_ALLOW_SEALING) };
     if raw < 0 {
         return None;
     }
     let mut memfd = unsafe { File::from_raw_fd(raw) };
-    memfd.write_all(&layout).ok()?;
-    wire::write_pixels(&memfd, frames, layout.len() as u64)?;
+    write(&mut memfd)?;
     // SAFETY: fcntl on a descriptor this function owns, with an integer argument.
     if unsafe { fcntl(memfd.as_raw_fd(), F_ADD_SEALS, FROZEN | F_SEAL_SEAL) } != 0 {
         return None;
     }
-    fdpass::send(output, &[kind], &[memfd.as_raw_fd()]).ok()
+    Some(memfd)
 }
