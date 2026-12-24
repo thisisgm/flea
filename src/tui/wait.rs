@@ -130,6 +130,7 @@ fn polling_work(model: &Model, graphics: &Graphics) -> bool {
         || model.pending_launches.running()
         || model.taildrop.loading()
         || model.completer.running()
+        || model.jump.running()
         || model.preview_reader.outstanding(model.preview_generation)
         || super::convert::running(model)
         || super::combine::preview_pending(model)

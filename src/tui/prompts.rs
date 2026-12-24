@@ -60,7 +60,8 @@ pub fn status(m: &Model, theme: &Theme, columns: usize, elapsed: Duration) -> (S
     });
     let mut used = text_width(&label).min(columns);
     let mut out = format!("{}{}", theme.muted, fit(&label, used));
-    let ghost = if editor.kind == "path" { m.completion.strip_prefix(editor.value.as_str()).unwrap_or("") } else { "" };
+    // Tab and Return take a highlighted suggestion, so the completion they would skip is not offered beside it.
+    let ghost = if editor.kind == "path" && m.jump.cursor.is_none() { m.completion.strip_prefix(editor.value.as_str()).unwrap_or("") } else { "" };
     let (field, cells, caret) = editor.field(ghost, columns.saturating_sub(used + 1), theme);
     let caret = caret.filter(|_| cells > 0).map(|at| used + 1 + at);
     if cells > 0 {

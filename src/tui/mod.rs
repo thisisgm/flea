@@ -61,6 +61,7 @@ mod icons;
 mod input;
 mod job;
 mod jobstatus;
+mod jump;
 mod keycaps;
 mod keymap;
 mod launch;

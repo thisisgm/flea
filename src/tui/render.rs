@@ -139,7 +139,9 @@ pub(super) fn render_rows(
                 let _ = write!(line, "\x1b[{term_row};{thumb_col}H{}\u{2503}{base}", base_theme.frame);
             }
     }
-    let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{}", lines - 1, layout::rule_for(m, columns, true, base_theme));
+    let suggested = super::jump::draw(m, base_theme, columns, lines, rows);
+    let rule = if suggested { layout::plain_rule(columns, base_theme) } else { layout::rule_for(m, columns, true, base_theme) };
+    let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{rule}", lines - 1);
     let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");
     if m.properties.is_some() { cards::draw_properties(overlay, m, lit); }

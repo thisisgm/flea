@@ -60,6 +60,21 @@ pub fn request(id: usize, ranking: usize, favourites: Vec<String>, recent: Vec<S
     });
 }
 
+// zoxide runs one at a time, so TUI and backend batteries that call it take turns under this lock.
+#[cfg(test)]
+pub(crate) static SERIAL: Mutex<()> = Mutex::new(());
+
+// Test seam: one answer from the named zoxide program, so a TUI battery can run a fake zoxide script.
+#[cfg(test)]
+pub(crate) fn answer_from(program: &str, id: usize, ranking: usize, favourites: &[String], recent: &[String]) -> String {
+    let _turn = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let started = Instant::now();
+    while ZOXIDE_RUNNING.load(Ordering::SeqCst) && started.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    answer(program, id, ranking, favourites, recent)
+}
+
 // Production entry: the recent files go through recent_folder on the same budget as every other check.
 fn answer(program: &str, id: usize, ranking: usize, favourites: &[String], recent: &[String]) -> String {
     answer_checked(program, id, ranking, favourites, recent, CHECK_LIMIT, recent_folder)

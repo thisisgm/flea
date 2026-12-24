@@ -209,6 +209,7 @@ pub struct Model {
     pub columns: usize,
     pub completion: String,
     pub completer: super::completion::Completion,
+    pub jump: super::jump::Jump,
     pub preview_failed: Option<PathBuf>,
     pub playback: Option<(PathBuf, f64, bool)>,
     pub taildrop: super::taildrop::Taildrop,
@@ -399,6 +400,7 @@ impl Model {
             columns: 80,
             completion: String::new(),
             completer: super::completion::Completion::new(settings),
+            jump: super::jump::Jump::default(),
             preview_failed: None,
             playback: None,
             taildrop: super::taildrop::Taildrop::new(),
@@ -755,6 +757,7 @@ impl Model {
             "model3d" => super::model3d::receive(self, &value),
             "officepdf" => super::office::receive(self, &value, wire)?,
             "filtered" => super::filter::receive(self, &value, wire)?,
+            "jumped" => super::jump::receive(self, &value, wire)?,
             "listed" => {
                 wire.listing = value.get("listing").map(|_| count(&value, "listing"));
                 if let Some(path) = self.pending.take() {

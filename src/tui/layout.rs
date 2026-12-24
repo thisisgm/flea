@@ -76,18 +76,20 @@ pub fn tab_layout(m: &Model, columns: usize) -> Vec<(usize, String)> {
     tabs.insert(0, (usize::MAX, " ".repeat(available - used)));
     tabs
 }
-fn crumbs(path: &str, columns: usize, theme: &Theme) -> String {
+fn crumbs(path: &str, columns: usize, theme: &Theme) -> String { path_cells(path, columns, &theme.meta, &theme.foreground) }
+// A path in exactly columns cells: the parent shortens first, and the folder's own name only when it alone is too wide.
+pub(super) fn path_cells(path: &str, columns: usize, parent_ink: &str, name_ink: &str) -> String {
     let path = cells::clean(path);
     let split = path.rfind('/').map_or(0, |i| i + 1);
     if text_width(&path) <= columns {
-        return format!("{}{}{}{}", theme.meta, &path[..split], theme.foreground, fit(&path[split..], columns - text_width(&path[..split])));
+        return format!("{parent_ink}{}{name_ink}{}", &path[..split], fit(&path[split..], columns - text_width(&path[..split])));
     }
     let current = &path[split..];
     let current_width = text_width(current).min(columns);
     let parent_width = columns - current_width;
     let parent = if parent_width >= 2 { format!("{}/", ellipsis(&path[..split], parent_width - 1)) }
         else { fit("", parent_width) };
-    format!("{}{}{}{}", theme.meta, parent, theme.foreground, ellipsis(current, current_width))
+    format!("{parent_ink}{parent}{name_ink}{}", ellipsis(current, current_width))
 }
 pub fn header(m: &Model, theme: &Theme, columns: usize) -> String {
     let inner = columns.saturating_sub(2);
@@ -116,6 +118,8 @@ pub fn header(m: &Model, theme: &Theme, columns: usize) -> String {
 #[allow(dead_code)]
 pub fn rule(columns: usize, preview: bool, bottom: bool, theme: &Theme) -> String { rule_direction(columns, preview, bottom, theme, false) }
 pub fn rule_for(m: &Model, columns: usize, bottom: bool, theme: &Theme) -> String { rule_direction(columns, m.preview_visible, bottom, theme, false) }
+// The rule under a surface as wide as the terminal, with no pane divider above it to join.
+pub fn plain_rule(columns: usize, theme: &Theme) -> String { format!("{}{}{}", theme.border, "─".repeat(columns), theme.base()) }
 fn rule_direction(columns: usize, preview: bool, bottom: bool, theme: &Theme, rtl: bool) -> String {
     let (left, middle, _) = panes(columns, preview);
     let mut rule = vec!['─'; columns];
