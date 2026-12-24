@@ -85,6 +85,14 @@ fn opengl_requested() -> bool {
     opengl_backend_value(std::env::var("FLEA_GPUI_BACKEND").ok().as_deref())
 }
 
+// Vulkan instance creation is the slowest step of opening a window, so it overlaps the setup that follows,
+// unless the operator explicitly asked for OpenGL.
+fn prewarm_gpu() {
+    if !opengl_requested() {
+        gpui_platform::prewarm_gpu();
+    }
+}
+
 fn main() {
     fd_table::pregrow();
     flea::heap::pin_mmap_threshold();
@@ -142,14 +150,10 @@ fn main() {
             .name("flea-page-warm".into())
             .spawn(move || flea::prefetch::warm_window(list.as_deref()));
     }
-    // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below
-    // unless the operator explicitly asked for OpenGL.
-    if !opengl_requested() {
-        gpui_platform::prewarm_gpu();
-    }
     flea::gvfs_paths::start_discovery();
     let paths = flea::i18n::Paths::default();
     if words.first().map(String::as_str) == Some("--pick") {
+        prewarm_gpu();
         let (service, locale) = Service::launch(paths).unwrap_or_else(|error| locale_failed(error));
         let reply = if words.len() == 2 {
             words[1].as_str()
@@ -183,6 +187,8 @@ fn main() {
         .name("flea-locale-startup".into())
         .spawn(move || Service::first(catalogs));
     let opened = std::panic::catch_unwind(|| prepare_window(args, unlock_device));
+    // Last, because loading the driver holds the loader's lock, and a thread or a process started meanwhile waits for it.
+    prewarm_gpu();
     let (launch, work, server) = match opened {
         Ok(Ok(opened)) => opened,
         Ok(Err((key, error))) => {
