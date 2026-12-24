@@ -1,4 +1,5 @@
 //! The launch's lsblk answer and hostname, read during window setup so DEVICES can draw in frame one.
+use super::witness::Witness;
 use crate::g2::device_rail::process::{Event, Handle, Job, Runner, ThreadRunner};
 use async_io::Timer;
 use flea::ui_logic_device_rail::devices::LSBLK_ARGV;
@@ -19,6 +20,8 @@ pub(crate) fn read_hostname() -> String {
 pub struct Seed {
     pub listing: String,
     pub hostname: String,
+    /// Read before lsblk started; None when the answer cannot be shown to be current later.
+    pub witness: Option<Witness>,
 }
 
 static SEED: Mutex<Option<Seed>> = Mutex::new(None);
@@ -77,8 +80,13 @@ pub struct ReadyProbe {
 }
 
 impl ReadyProbe {
+    #[cfg(test)]
     pub(crate) fn from_handle(handle: Handle, wait: Duration) -> Self {
-        Self::spawn_with(handle, wait, |work| {
+        Self::witnessed(handle, None, wait)
+    }
+
+    fn witnessed(handle: Handle, witness: Option<Witness>, wait: Duration) -> Self {
+        Self::spawn_with(handle, witness, wait, |work| {
             std::thread::Builder::new()
                 .name("flea-rail-seed".into())
                 .spawn(work)
@@ -86,7 +94,7 @@ impl ReadyProbe {
         })
     }
 
-    fn spawn_with<F>(handle: Handle, wait: Duration, spawn: F) -> Self
+    fn spawn_with<F>(handle: Handle, witness: Option<Witness>, wait: Duration, spawn: F) -> Self
     where
         F: FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
     {
@@ -104,6 +112,7 @@ impl ReadyProbe {
                 let _ = seed_tx.try_send(Seed {
                     listing,
                     hostname: read_hostname(),
+                    witness,
                 });
             }
         }));
@@ -134,7 +143,9 @@ impl ReadyProbe {
 
 /// Starts lsblk off-thread before opening the window so its wait and cleanup never block GUI callbacks.
 pub fn start_ready() -> ReadyProbe {
-    ReadyProbe::from_handle(ThreadRunner.start(Job::plain(LSBLK_ARGV)), WAIT)
+    // Read first, because a drive that changes while lsblk runs must not look unchanged.
+    let witness = Witness::take();
+    ReadyProbe::witnessed(ThreadRunner.start(Job::plain(LSBLK_ARGV)), witness, WAIT)
 }
 
 /// Starts lsblk before opening the window so its work overlaps renderer setup.
@@ -146,8 +157,11 @@ pub fn start() -> Probe {
 pub fn finish(probe: Probe, started: Instant) {
     if let Some(listing) = probe.listing(started + WAIT) {
         let hostname = read_hostname();
-        *SEED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            Some(Seed { listing, hostname });
+        *SEED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Seed {
+            listing,
+            hostname,
+            witness: None,
+        });
     }
 }
 
@@ -190,7 +204,7 @@ mod tests {
     #[test]
     fn ready_probe_kills_handle_when_worker_thread_fails_to_start() {
         let (handle, _held_events, kill_probe) = Handle::probed();
-        let probe = ReadyProbe::spawn_with(handle, WAIT, |_| {
+        let probe = ReadyProbe::spawn_with(handle, None, WAIT, |_| {
             Err(std::io::Error::other("injected spawn failure"))
         });
         assert!(

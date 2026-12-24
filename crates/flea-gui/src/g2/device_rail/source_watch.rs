@@ -99,9 +99,11 @@ impl Source {
         self.listing.event_driven = dirs_watched;
         let now = self.now(cx);
         if !was_kernel_armed {
-            // Refresh once after arming to cover changes since the fallback probes started.
-            let effects = self.devices.poll(now);
-            self.apply(effects, cx);
+            // Refresh once after arming to cover changes since the fallback probes started; drives only if one changed since the launch listed them.
+            if !self.launch_answer_holds() {
+                let effects = self.devices.poll(now);
+                self.apply(effects, cx);
+            }
             let effects = self.listing.poll(now);
             self.listing_effects(effects, cx);
         } else if dirs_watched {

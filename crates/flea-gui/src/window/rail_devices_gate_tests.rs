@@ -31,6 +31,7 @@ fn rail_devices_draw_in_the_first_frame_from_the_launch_seed(cx: &mut TestAppCon
     let seed = crate::g2::device_rail::source::seed::Seed {
         listing: BLOCKS.into(),
         hostname: "testhost\n".into(),
+        witness: None,
     };
     let (shell, _service, cx) = open_seeded("{}", Some(seed), cx);
     frame(cx);
@@ -54,6 +55,7 @@ fn rail_devices_hidden_rail_ignores_the_launch_seed(cx: &mut TestAppContext) {
     let seed = crate::g2::device_rail::source::seed::Seed {
         listing: BLOCKS.into(),
         hostname: "testhost\n".into(),
+        witness: None,
     };
     let (shell, _service, cx) = open_seeded(r#"{"places":{"rail":"hidden"}}"#, Some(seed), cx);
     frame(cx);
