@@ -79,7 +79,8 @@ impl Cache {
 
     pub fn lookup_for(&self, path: &Path, mtime: i64, table: &str, identity: Option<&str>) -> Hit {
         let uri = uri_for(path);
-        let failed = self.fail_path_for(&uri, identity);
+        let name = cache_name(&uri, identity);
+        let failed = self.root.join(FAIL_DIR).join(APP_NAME).join(&name);
         // A marker made under another table, or under none, is a miss, so the file is tried again.
         if let Some([stamped, made_by]) = entry_texts(&failed, [MTIME_KEY, TABLE_KEY])
             && stamped_mtime(stamped) == Some(mtime)
@@ -87,7 +88,7 @@ impl Cache {
         {
             return Hit::Failed;
         }
-        let large = self.large_path_for(&uri, identity);
+        let large = self.root.join(LARGE_DIR).join(name);
         if let Some([stamped]) = entry_texts(&large, [MTIME_KEY])
             && stamped_mtime(stamped) == Some(mtime)
         {
@@ -122,31 +123,44 @@ fn entry_texts<const N: usize>(path: &Path, keys: [&str; N]) -> Option<[Option<S
             Err(_) => return None,
         }
     }
-    let texts = keys.map(|key| find_text(&head[..read], key));
+    let texts = find_texts(&head[..read], keys);
     if read < HEAD_BYTES || !texts.contains(&Text::Cut) {
         return Some(texts.map(Text::value));
     }
     let mut bytes = head.to_vec();
     file.read_to_end(&mut bytes).ok()?;
-    Some(keys.map(|key| png_text(&bytes, key)))
+    Some(find_texts(&bytes, keys).map(Text::value))
 }
 
 // Sample output, the key GNOME itself wrote for "CleanShot 2026-08-17 at 18.25.25@2x.png": file:///home/gm/Downloads/CleanShot%202026-08-17%20at%2018.25.25@2x.png, so the literal set is GLib's measured one and not RFC 3986 unreserved; see AGENTS.md "Thumbnail cache".
 pub fn uri_for(path: &Path) -> String {
-    let mut out = String::from("file://");
-    for &b in path.as_os_str().as_bytes() {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let bytes = path.as_os_str().as_bytes();
+    let mut out = String::with_capacity(7 + bytes.len());
+    out.push_str("file://");
+    for &b in bytes {
         if b.is_ascii_alphanumeric() || URI_LITERAL_BYTES.contains(&b) {
             out.push(b as char);
         } else {
-            out.push_str(&format!("%{:02X}", b));
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
         }
     }
     out
 }
 
 // Sample input, a PNG chunk: 4 bytes big-endian length, 4 bytes type "tEXt", the payload "key\0value", 4 bytes CRC.
+#[cfg(test)]
 pub fn png_text(bytes: &[u8], key: &str) -> Option<String> {
-    find_text(bytes, key).value()
+    let [found] = find_texts(bytes, [key]);
+    found.value()
+}
+
+#[cfg(test)]
+fn find_text(bytes: &[u8], key: &str) -> Text {
+    let [found] = find_texts(bytes, [key]);
+    found
 }
 
 #[derive(Debug, PartialEq)]
@@ -166,37 +180,48 @@ impl Text {
     }
 }
 
-fn find_text(bytes: &[u8], key: &str) -> Text {
+fn find_texts<const N: usize>(bytes: &[u8], keys: [&str; N]) -> [Text; N] {
     if !bytes.starts_with(&PNG_SIGNATURE) {
-        return Text::Absent;
+        return std::array::from_fn(|_| Text::Absent);
     }
+    let mut out: [Text; N] = std::array::from_fn(|_| Text::Cut);
+    let mut remaining = N;
     let mut at = PNG_SIGNATURE.len();
-    while at + CHUNK_HEADER_BYTES <= bytes.len() {
+    while remaining > 0 && at + CHUNK_HEADER_BYTES <= bytes.len() {
         let len =
             u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]) as usize;
         let kind = &bytes[at + CHUNK_LENGTH_BYTES..at + CHUNK_HEADER_BYTES];
         // The header alone decides, since the image itself never fits the head.
         if kind == b"IDAT" || kind == b"IEND" {
-            return Text::Absent;
+            for slot in &mut out {
+                if *slot == Text::Cut {
+                    *slot = Text::Absent;
+                }
+            }
+            return out;
         }
         let start = at + CHUNK_HEADER_BYTES;
         let end = match start.checked_add(len) {
             Some(e) if e <= bytes.len() => e,
-            _ => return Text::Cut,
+            _ => return out,
         };
         // corner: only uncompressed tEXt is read, zTXt and iTXt are skipped; see AGENTS.md "Thumbnail cache".
         if kind == b"tEXt" {
             let payload = &bytes[start..end];
-            if let Some(nul) = payload.iter().position(|b| *b == 0)
-                && &payload[..nul] == key.as_bytes()
-            {
-                return String::from_utf8(payload[nul + 1..].to_vec())
-                    .map_or(Text::Absent, Text::Found);
+            if let Some(nul) = payload.iter().position(|b| *b == 0) {
+                let name = &payload[..nul];
+                for (i, key) in keys.iter().enumerate() {
+                    if out[i] == Text::Cut && name == key.as_bytes() {
+                        out[i] = String::from_utf8(payload[nul + 1..].to_vec())
+                            .map_or(Text::Absent, Text::Found);
+                        remaining -= 1;
+                    }
+                }
             }
         }
         at = end + CHUNK_CRC_BYTES;
     }
-    Text::Cut
+    out
 }
 
 #[cfg(test)]
