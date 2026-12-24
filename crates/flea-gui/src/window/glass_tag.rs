@@ -1,6 +1,9 @@
 //! Hyprland's transparent tag for this app's windows, with the decisions Flea 0.3.12's GlassTag.js made.
 pub(super) mod events;
+mod lua;
 pub(super) mod run;
+mod socket;
+mod sources;
 
 use super::APP_ID;
 use crate::presentation::fonts::{shell_value, uncomment};
@@ -8,6 +11,7 @@ use flea::jsondoc::{self, Json};
 use std::collections::BTreeSet;
 
 pub use events::{follow, start, stop, stop_within};
+pub use lua::{lua_exit_rule, lua_owned_rule, lua_rule};
 
 /// The Hyprland tag Omarchy's transparency hotkey sets; Omarchy's own rule then draws the window at its Transparent opacity.
 pub const TAG: &str = "transparent";
@@ -286,58 +290,6 @@ fn glassy_window_opacity(line: &str) -> Option<(&str, (f64, f64))> {
         .then_some((class, (active, inactive)))
 }
 
-/// The Lua `hyprctl eval` runs after the toggle loads, so this rule wins on Flea windows.
-pub fn lua_rule(opacity: Option<(f64, f64)>) -> String {
-    match opacity {
-        Some((active, inactive)) => format!(
-            "hl.window_rule({{ name = \"{RULE}\", enabled = true, match = {{ class = \"^{}$\" }}, opacity = \"{active} {inactive}\" }})",
-            APP_ID.replace('.', "\\\\.")
-        ),
-        None => format!("hl.window_rule({{ name = \"{RULE}\", enabled = false }})"),
-    }
-}
-
-// Hyprland evaluates each chunk in its existing Lua state, so ownership and rule changes cannot interleave.
-fn lua_owners(pid: u32, operation: &str) -> String {
-    format!(
-        r#"-- flea-glassy {operation} {pid}
-local owners = _G.__flea_glassy_owners or {{}}
-local live = {{}}
-for _, window in ipairs(hl.get_windows()) do
-    if window.class == "{APP_ID}" then live[window.pid] = true end
-end
-for owner in pairs(owners) do
-    if not live[owner] then owners[owner] = nil end
-end
-"#
-    )
-}
-
-/// Applies the shared rule and updates only this process's ownership; a mode switch still disables unconditionally.
-pub fn lua_owned_rule(pid: u32, opacity: Option<(f64, f64)>) -> String {
-    if opacity.is_none() {
-        return format!(
-            "{}owners[{pid}] = nil\n_G.__flea_glassy_owners = next(owners) and owners or nil\n{}",
-            lua_owners(pid, "disable"),
-            lua_rule(None)
-        );
-    }
-    format!(
-        "{}owners[{pid}] = true\n_G.__flea_glassy_owners = owners\n{}",
-        lua_owners(pid, "enable"),
-        lua_rule(opacity)
-    )
-}
-
-/// Retires this process atomically; the last owner clears the rule even when closing clients remain listed.
-pub fn lua_exit_rule(pid: u32) -> String {
-    format!(
-        "{}owners[{pid}] = nil\nif next(owners) == nil then\n    _G.__flea_glassy_owners = nil\n    {}\nelse\n    _G.__flea_glassy_owners = owners\nend",
-        lua_owners(pid, "exit"),
-        lua_rule(None)
-    )
-}
-
 /// The rule to evaluate this pass; when no opacity is wanted, the first pass clears a rule an earlier process left on.
 pub fn rule_step(
     wanted: Option<(f64, f64)>,
@@ -397,4 +349,9 @@ pub fn retags(line: &str) -> bool {
         "openwindow" => data.split(',').nth(2) == Some(APP_ID),
         _ => false,
     }
+}
+
+/// Whether the event is this app's own window opening, which cannot wait behind a running pass.
+pub fn opens(line: &str) -> bool {
+    line.starts_with("openwindow>>") && retags(line)
 }

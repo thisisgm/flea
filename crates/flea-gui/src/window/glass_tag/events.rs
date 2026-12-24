@@ -1,6 +1,6 @@
 //! Hyprland's event socket, which runs one pass at start and one per config reload or own window opening.
-use super::retags;
 use super::run::{warn_once, Sources, Tagger};
+use super::{opens, retags};
 use crate::compositor::valid_signature;
 use flea::ipc::connect::with_timeout;
 use std::ffi::{OsStr, OsString};
@@ -14,6 +14,7 @@ static TAGGER: OnceLock<Tagger> = OnceLock::new();
 
 // Hyprland names its event socket this way inside its instance directory.
 const SOCKET_NAME: &str = ".socket2.sock";
+const CONTROL_NAME: &str = ".socket.sock";
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(250);
 
 /// Hyprland's event socket, placed under XDG_RUNTIME_DIR, or under /tmp when that is unset.
@@ -49,8 +50,12 @@ pub fn start(inputs: crate::window::glass::Inputs) {
     ) {
         return;
     }
+    // Only an owner-only runtime directory is trusted, so another user's socket never answers for the compositor.
+    let Ok(runtime) = flea::ipc::endpoint::runtime() else {
+        return;
+    };
     let Some(socket) = event_socket(
-        std::env::var_os("XDG_RUNTIME_DIR").as_deref(),
+        Some(runtime.as_os_str()),
         std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").as_deref(),
     ) else {
         return;
@@ -62,9 +67,10 @@ pub fn start(inputs: crate::window::glass::Inputs) {
                 OsString::from("hyprctl"),
                 Sources::from_env(),
             )
+            .with_control(socket.with_file_name(CONTROL_NAME))
         })
         .clone();
-    tagger.follow(inputs);
+    tagger.seed(inputs);
     let _ = std::thread::Builder::new()
         .name("flea-glass-events".into())
         .spawn(move || listen(&tagger, &socket));
@@ -109,15 +115,23 @@ fn listen(tagger: &Tagger, socket: &Path) {
                 "no Hyprland event socket at {}: {error}",
                 socket.display()
             ));
+            // The launch still gets its one pass, as it did before the events were needed for it.
+            tagger.retag();
             return;
         }
     };
     tagger.retag();
-    read_events(BufReader::new(stream), socket, || tagger.retag());
+    read_events(BufReader::new(stream), socket, |opened| {
+        if opened {
+            tagger.retag_now();
+        } else {
+            tagger.retag();
+        }
+    });
 }
 
-/// Asks for a pass on each line that retags; a title Hyprland passed as raw bytes decodes lossily, and only a read error stops.
-pub(crate) fn read_events(reader: impl BufRead, socket: &Path, mut retag: impl FnMut()) {
+/// Asks for a pass on each line that retags, saying whether this app's window opened; a title Hyprland passed as raw bytes decodes lossily, and only a read error stops.
+pub(crate) fn read_events(reader: impl BufRead, socket: &Path, mut retag: impl FnMut(bool)) {
     for line in reader.split(b'\n') {
         let line = match line {
             Ok(line) => line,
@@ -129,8 +143,9 @@ pub(crate) fn read_events(reader: impl BufRead, socket: &Path, mut retag: impl F
                 return;
             }
         };
-        if retags(&String::from_utf8_lossy(&line)) {
-            retag();
+        let line = String::from_utf8_lossy(&line);
+        if retags(&line) {
+            retag(opens(&line));
         }
     }
 }

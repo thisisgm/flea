@@ -1,5 +1,6 @@
 //! Regression tests for bounded glass-tag shutdown under wedged and active Hyprland rules.
 use super::*;
+use std::time::Instant;
 
 #[test]
 fn stop_within_returns_before_a_wedged_pass_releases_the_gate() {
@@ -125,7 +126,7 @@ fn stalled_hyprctl_times_out_and_is_reaped() {
     );
     let pid = std::fs::read_to_string(&pid_file).expect("stalled helper recorded pid");
     assert!(
-        !Path::new("/proc").join(pid.trim()).exists(),
+        !std::path::Path::new("/proc").join(pid.trim()).exists(),
         "stalled hyprctl process was not reaped"
     );
 }
