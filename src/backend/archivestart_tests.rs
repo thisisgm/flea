@@ -44,3 +44,22 @@ fn items_from_two_folders_are_refused_in_plain_words() {
     }
     assert!(!d.join("out.zip").exists());
 }
+
+#[test]
+fn a_fifo_named_like_an_archive_is_refused_without_hanging() {
+    let d = TestDir::new("archfifo");
+    let fifo = d.join("pipe.zip");
+    crate::backend::fifotest::mkfifo(&fifo);
+    let dest = d.join("out");
+    let err = crate::backend::fifotest::within("extract_fifo", move || {
+        extract(
+            &Formats::from_tools(true, true),
+            &fifo,
+            &dest,
+            &AtomicBool::new(false),
+            None,
+        )
+    })
+    .unwrap_err();
+    assert_eq!(err.msg, "only regular files can be extracted");
+}

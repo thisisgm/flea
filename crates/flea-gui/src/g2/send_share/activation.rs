@@ -30,12 +30,22 @@ impl Senders {
 }
 
 impl Shell {
+    pub(in crate::g2::send_share) fn pane_in_plugin_place(&self, side: usize) -> bool {
+        self.panes[side]
+            .as_ref()
+            .and_then(|host| host.backend.as_ref())
+            .is_some_and(|backend| backend.plugin_active())
+    }
+
     pub(in crate::g2::send_share) fn provider_query(
         &mut self,
         side: usize,
         id: u64,
         cx: &mut Context<Self>,
     ) {
+        if self.pane_in_plugin_place(side) {
+            return;
+        }
         self.menu.providers.asked[side] = id;
         if self.menu.providers.destination_needed(side) {
             self.menu.providers.destination[side] = None;
@@ -52,6 +62,9 @@ impl Shell {
         else {
             return false;
         };
+        if self.pane_in_plugin_place(capture.side) {
+            return false;
+        }
         // Tailscale's row carries its plugin-send action on the stage; LocalSend sends without a refresh.
         let Some(role) =
             crate::g2::plugins::menu::send_role(action).filter(|r| *r != Role::LocalSend)

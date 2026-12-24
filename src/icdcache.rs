@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 const HEADER: &str = "flea-icd-filter 1";
 const MAX_CACHE_BYTES: u64 = 256 * 1024;
-const MAX_FACT_BYTES: u64 = 4096;
+const MAX_FACT_BYTES: u64 = 64 * 1024;
 // A desktop has tens of PCI devices and DRM nodes; past this the scan runs instead.
 const MAX_NODES: usize = 1024;
 
@@ -84,7 +84,7 @@ fn facts(var: &impl Fn(&str) -> Option<OsString>, places: &Places) -> Option<Str
         let device = places.drm.join(node).join("device/uevent");
         facts.push(regfile::read_text(&device, MAX_FACT_BYTES).ok()?);
         // Sleep state and lit connectors decide whether a lone GPU keeps Lavapipe, so include both in the key.
-        // Sysfs reports st_size = PAGE_SIZE (4096) even for short values, so use MAX_FACT_BYTES rather than a smaller cap.
+        // Sysfs reports st_size = PAGE_SIZE (up to 64 KiB on aarch64) even for short values, so use MAX_FACT_BYTES.
         let power = places.drm.join(node).join("device/power/runtime_status");
         let status = regfile::read_text(&power, MAX_FACT_BYTES).unwrap_or_default();
         facts.push(format!("{} {}", cards.lit.contains(node), status.trim()));

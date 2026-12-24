@@ -118,3 +118,63 @@ fn a_slow_xdg_open_hands_off_without_waiting_for_the_application() {
         "flea --open returned after {elapsed:?}, not when the stub exits"
     );
 }
+
+#[test]
+fn open_with_drops_flea_vulkan_environment_and_keeps_operator_settings() {
+    let dir = crate::backend::testdir::TestDir::new("open-with-vk-env");
+    let file = fixture(&dir, "notes.txt", b"words\n", 0o644);
+    let desktop = fixture(
+        &dir,
+        "editor.desktop",
+        b"[Desktop Entry]\nName=Editor\nExec=editor %F\n",
+        0o644,
+    );
+    let log = dir.path().join("gio-launch.log");
+    dir.dir("bin");
+    let stub = format!(
+        "#!/bin/sh\necho \"pin=${{FLEA_VK_PIN-unset}} drivers=${{VK_DRIVER_FILES-unset}} icd=${{VK_ICD_FILENAMES-unset}} disable=${{VK_LOADER_DRIVERS_DISABLE-unset}} dmark=${{FLEA_VK_DISABLE-unset}} select=${{NODEVICE_SELECT-unset}} smark=${{FLEA_NODEVICE_SELECT-unset}}\" >> \"{}\"\nexit 0\n",
+        log.display()
+    );
+    dir.executable("bin/gio", stub.as_bytes(), 0o755);
+    let mut path = dir.path().join("bin").into_os_string();
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap_or_default());
+    let arg = format!("{}\n{}", desktop.display(), file.display());
+    let mut flea_owned = pinned();
+    flea_owned.push(("VK_ICD_FILENAMES", "/pinned/icd.json".as_ref()));
+    flea_owned.push(("FLEA_NO_SYSTEMD_SCOPE", "1".as_ref()));
+    let out = run_child_with("FLEA_TEST_OPEN_WITH", arg.as_ref(), path.clone(), &flea_owned);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "open with succeeded: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let operator_owned = [
+        ("VK_DRIVER_FILES", "/operator/icd.json".as_ref()),
+        ("VK_LOADER_DRIVERS_DISABLE", "operator_icd.json".as_ref()),
+        ("FLEA_VK_DISABLE", "nvidia_icd.json".as_ref()),
+        ("NODEVICE_SELECT", "0".as_ref()),
+        ("FLEA_NODEVICE_SELECT", "1".as_ref()),
+        ("FLEA_NO_SYSTEMD_SCOPE", "1".as_ref()),
+    ];
+    let out = run_child_with("FLEA_TEST_OPEN_WITH", arg.as_ref(), path, &operator_owned);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "open with operator env succeeded: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let lines: Vec<String> = std::fs::read_to_string(&log)
+        .expect("gio launch ran")
+        .lines()
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "pin=unset drivers=unset icd=unset disable=unset dmark=unset select=unset smark=unset",
+            "pin=unset drivers=/operator/icd.json icd=unset disable=operator_icd.json dmark=unset select=0 smark=unset",
+        ]
+    );
+}

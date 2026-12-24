@@ -161,9 +161,20 @@ impl Route {
                 .is_some_and(|id| id >= crate::g2::plugins::FIRST_TRANSFER as f64);
         let passthrough = (cancel && !place_cancel)
             || matches!(
-            command,
-            "clipGet" | "clipImage" | "clipSet" | "clipClear" | "clipWatch" | "plugins"
-        ) || (!next.active
+                command,
+                "clipGet"
+                    | "clipImage"
+                    | "clipSet"
+                    | "clipClear"
+                    | "clipWatch"
+                    | "formats"
+                    | "plugins"
+                    | "thumbwarm"
+                    | "trashbrowse"
+                    | "trashthumb"
+                    | "trashthumbcancel"
+            )
+            || (!next.active
             && command == "menuaction"
             && doc.get("op").and_then(Json::as_str) == Some("validate"))
             // Only the pane's own backend opened the folders an undo or a settle is about.

@@ -14,6 +14,22 @@ fn open_child() {
         let args: Vec<String> = line.to_string_lossy().split('\n').map(String::from).collect();
         std::process::exit(crate::runfile::dispatch(&args).unwrap_or(99));
     }
+    if let Some(line) = std::env::var_os("FLEA_TEST_OPEN_WITH") {
+        let parts: Vec<String> = line.to_string_lossy().split('\n').map(String::from).collect();
+        let desktop = Path::new(&parts[0]);
+        let target = Path::new(&parts[1]);
+        let registry = crate::backend::menu_registry::Registry::default();
+        let cancel = crate::backend::trashmanifest::Cancellation::default();
+        let mut scope = flea::app_scope::Batch::default();
+        let code = match registry.launch(desktop, &[target], &cancel, &mut scope) {
+            Ok(()) => 0,
+            Err(err) => {
+                eprintln!("{err}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
 }
 
 // A stub gio that logs every call, names FLEA_STUB_TYPE for any file and a default only for FLEA_STUB_CLAIMED, on a PATH only the child sees.
@@ -38,12 +54,25 @@ fn run_child(var: &str, target: &Path, path: OsString) -> std::process::Output {
 }
 
 fn run_child_with(var: &str, value: &std::ffi::OsStr, path: OsString, env: &[(&str, &std::ffi::OsStr)]) -> std::process::Output {
-    std::process::Command::new("timeout")
+    let mut command = std::process::Command::new("timeout");
+    command
         .arg("30")
         .arg(std::env::current_exe().expect("the test binary"))
         .args(["--exact", "open::tests::open_child", "--nocapture", "--test-threads=1"])
         .env(var, value)
-        .env("PATH", path)
+        .env("PATH", path);
+    for key in [
+        "FLEA_VK_PIN",
+        "VK_DRIVER_FILES",
+        "VK_ICD_FILENAMES",
+        "FLEA_VK_DISABLE",
+        "VK_LOADER_DRIVERS_DISABLE",
+        "NODEVICE_SELECT",
+        "FLEA_NODEVICE_SELECT",
+    ] {
+        command.env_remove(key);
+    }
+    command
         .envs(env.iter().copied())
         .output()
         .expect("the opener runs")

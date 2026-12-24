@@ -25,6 +25,7 @@ pub(super) struct Fixture {
     pub calls: Vec<Json>,
     pub pane_calls: Vec<Json>,
     pub read_only: bool,
+    pub include_builtins: bool,
     /// Operations the plugin has not answered yet, and the requests held for them.
     pub hold: &'static [&'static str],
     pub held: Vec<Json>,
@@ -132,6 +133,7 @@ impl Fixture {
             calls: Vec::new(),
             pane_calls: Vec::new(),
             read_only: false,
+            include_builtins: false,
             hold: &[],
             held: Vec::new(),
             incoming,
@@ -146,10 +148,24 @@ impl Fixture {
         (fixture, shell, cx)
     }
     pub fn publish(&self) {
-        let line = wire::listing_line(&wire::Listing {
-            id: 0,
-            plugins: vec![self.plugin.clone()],
-        });
+        let mut plugins = vec![self.plugin.clone()];
+        if self.include_builtins {
+            plugins.extend(
+                flea::ui_logic_plugin_settings::builtin::manifests()
+                    .into_iter()
+                    .map(|(manifest, enabled)| Plugin {
+                        manifest,
+                        enabled,
+                        source: Source::Builtin,
+                        failure: None,
+                        identity: String::new(),
+                        mark_path: String::new(),
+                        settings: Vec::new(),
+                        shelf: None,
+                    }),
+            );
+        }
+        let line = wire::listing_line(&wire::Listing { id: 0, plugins });
         self.incoming.try_send(Event::Plugins(line)).unwrap();
     }
     pub fn pump(&mut self, cx: &mut VisualTestContext) {

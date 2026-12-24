@@ -83,3 +83,35 @@ fn a_damaged_link_table_names_nothing() {
     let file = fs::File::open(path).unwrap();
     assert_eq!(Image::read(&file).unwrap().needed(), Vec::<String>::new());
 }
+
+#[test]
+fn an_overflowing_segment_offset_is_skipped_without_panicking() {
+    let dir = TestDir::new("prefetch-elf-overflow");
+    let count = 2usize;
+    let dyn_off = ELF_HEADER_BYTES + count * ELF_PROGRAM_BYTES;
+    let mut bytes = vec![0u8; dyn_off + 2 * DYNAMIC_ENTRY_BYTES];
+    bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
+    bytes[32] = ELF_HEADER_BYTES as u8;
+    bytes[54] = ELF_PROGRAM_BYTES as u8;
+    bytes[56] = count as u8;
+    // PT_LOAD whose p_offset + into overflows u64 when resolving DT_STRTAB at 0x1010.
+    let load = ELF_HEADER_BYTES;
+    bytes[load..load + 4].copy_from_slice(&PT_LOAD.to_le_bytes());
+    bytes[load + 4..load + 8].copy_from_slice(&4u32.to_le_bytes());
+    bytes[load + 8..load + 16].copy_from_slice(&(u64::MAX - 8).to_le_bytes());
+    bytes[load + 16..load + 24].copy_from_slice(&0x1000u64.to_le_bytes());
+    bytes[load + 32..load + 40].copy_from_slice(&64u64.to_le_bytes());
+    // PT_DYNAMIC pointing DT_STRTAB into the overflowing PT_LOAD range.
+    let dynamic = ELF_HEADER_BYTES + ELF_PROGRAM_BYTES;
+    bytes[dynamic..dynamic + 4].copy_from_slice(&PT_DYNAMIC.to_le_bytes());
+    bytes[dynamic + 8..dynamic + 16].copy_from_slice(&(dyn_off as u64).to_le_bytes());
+    bytes[dynamic + 32..dynamic + 40]
+        .copy_from_slice(&((2 * DYNAMIC_ENTRY_BYTES) as u64).to_le_bytes());
+    bytes[dyn_off..dyn_off + 8].copy_from_slice(&DT_STRTAB.to_le_bytes());
+    bytes[dyn_off + 8..dyn_off + 16].copy_from_slice(&0x1010u64.to_le_bytes());
+    bytes[dyn_off + 16..dyn_off + 24].copy_from_slice(&DT_NEEDED.to_le_bytes());
+    let path = dir.join("overflow");
+    fs::write(&path, &bytes).unwrap();
+    let file = fs::File::open(path).unwrap();
+    assert_eq!(Image::read(&file).unwrap().needed(), Vec::<String>::new());
+}

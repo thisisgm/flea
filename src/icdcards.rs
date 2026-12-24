@@ -34,5 +34,7 @@ pub(crate) fn read(drm: &Path) -> Option<Cards> {
             cards.lit.push(card.to_string());
         }
     }
+    cards.nodes.sort();
+    cards.lit.sort();
     Some(cards)
 }

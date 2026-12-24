@@ -246,6 +246,9 @@ impl Shell {
 
     // The provider rows mn1 draws, from this side's sender: rows show only when usable and on.
     pub(crate) fn provider_context(&self, side: usize, folder: &str, context: &mut MenuContext) {
+        if self.pane_in_plugin_place(side) {
+            return;
+        }
         let sender = &self.menu.providers.sides[side];
         let declared = |role: Role| {
             self.declared_menu_plugins("send-target")
