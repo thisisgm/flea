@@ -192,6 +192,7 @@ fn st2_gui_the_shelf_page_holds_its_rows_greyed_until_its_one_switch_is_on() {
             "~Super+D opens it from anywhere once you add the bind from the README.",
             "Recent captures",
             "Show",
+            "Recent downloads",
             "#Pinned",
             "#Access",
             "Reads the files you put on the shelf",
@@ -210,7 +211,18 @@ fn st2_gui_the_shelf_page_holds_its_rows_greyed_until_its_one_switch_is_on() {
         r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf","expectedIdentity":"builtin"}"#,
         "the SHELF heading's switch is the plugin's enable"
     );
-    assert!(page.receive(&listing(2, builtins(r#"{"shelf":{"enabled":true}}"#))));
+    assert!(page.receive(&listing(
+        2,
+        builtins(r#"{"shelf":{"enabled":true,"downloads":true}}"#)
+    )));
+    assert_eq!(
+        labels(&page)[labels(&page).len() - 2..],
+        [
+            "Watches your screenshot and recording folders",
+            "Reads your Downloads folder",
+        ],
+        "Access names the download folder while Recent downloads is on"
+    );
     go(&mut page, &wire, "shelf.rail");
     page.key(Key::Right, &wire);
     assert_eq!(

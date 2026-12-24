@@ -243,6 +243,12 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         Some(true)
     );
     assert_eq!(
+        d.get("shelf")
+            .and_then(|s| s.get("downloads"))
+            .and_then(Json::as_bool),
+        Some(false)
+    );
+    assert_eq!(
         d.get("places")
             .and_then(|p| p.get("sidebarWidth"))
             .and_then(Json::as_f64),
@@ -361,13 +367,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         .collect();
     assert_eq!(
         display,
-        [
-            "textSize",
-            "hyprlandIcons",
-            "animations",
-            "iconPack",
-            "customIcons"
-        ],
+        ["textSize", "hyprlandIcons", "animations", "iconPack", "customIcons"],
         "Display includes the opt-in icon settings"
     );
     let display = d.get("display").unwrap();

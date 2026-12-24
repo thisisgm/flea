@@ -12,6 +12,7 @@ Item {
   property var rows: []
   // The destination flyout offers the chooser as its last row; the peer flyout has no such thing.
   property bool browsable: false
+  property string emptyText: "Nothing to send to from this computer"
   property color foreground: Commons.Color.popups.text
   property color muted: Qt.darker(foreground, 1.55)
   property string fontFamily: Style.font.family
@@ -55,7 +56,9 @@ Item {
       Text {
         anchors.verticalCenter: parent.verticalCenter
         x: root.pad
+        width: Math.max(0, parent.width - x - root.pad - Style.space(28))
         text: root.title
+        elide: Text.ElideRight
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
@@ -96,7 +99,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           x: root.pad
           width: parent.width - x - number.width - 2 * root.pad
-          text: row.modelData
+          // A LocalSend device is an address and a label; a folder or a Taildrop peer is its own text.
+          text: row.modelData.label || row.modelData
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.body
@@ -158,12 +162,16 @@ Item {
     // A flyout with nothing in it says so: a box with no Tailscale has no peer to send to.
     Item {
       width: parent.width
-      height: visible ? root.rowHeight : 0
+      height: visible ? Math.max(root.rowHeight, empty.implicitHeight) : 0
       visible: root.rows.length === 0 && !root.browsable
 
       Text {
+        id: empty
         anchors.centerIn: parent
-        text: "Nothing to send to from this computer"
+        width: parent.width - 2 * root.pad
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        text: root.emptyText
         color: root.muted
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption

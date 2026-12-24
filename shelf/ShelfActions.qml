@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import "Exact.js" as Exact
 import "Run.js" as Run
 
 // The doing half of the shelf. Actions rule 1: every action is a `flea shelf` call, so this starts
@@ -22,50 +23,106 @@ Item {
   property int runFailed: 0
   property string runError: ""
 
-  function transfer(moving, dest, paths) {
+  // One file action at a time, a trash included: two of them on one pile would race for its rows.
+  readonly property bool busy: action.busy || trashCall.busy
+  readonly property bool trashing: trashCall.busy
+
+  function start(verb, dest, argv, paths) {
     if (paths.length === 0) {
       return
     }
-    if (action.running) {
+    if (root.busy) {
       root.refused("The shelf is still busy with the last one.")
       return
     }
-    root.runVerb = moving ? "Moved" : "Copied"
+    root.runVerb = verb
     root.runDest = dest
+    // What this run handed over, which is the chosen rows and not the whole pile.
+    root.sending = paths.length
     root.runFailed = 0
     root.runError = ""
-    action.command = [root.fleaCommand, "shelf", moving ? "move" : "copy", dest].concat(paths)
-    action.running = true
+    action.ask([root.fleaCommand, "shelf"].concat(argv, Exact.args(paths)))
+  }
+
+  function transfer(moving, dest, paths) {
+    root.start(moving ? "Moved" : "Copied", dest, [moving ? "move" : "copy", Exact.arg(dest)], paths)
   }
 
   function zip(date, paths) {
-    if (paths.length === 0) {
-      return
-    }
-    if (action.running) {
-      root.refused("The shelf is still busy with the last one.")
-      return
-    }
-    root.runVerb = "Zipped"
-    root.runDest = String(paths.length)
-    action.command = [root.fleaCommand, "shelf", "zip", date].concat(paths)
-    action.running = true
+    root.start("Zipped", String(paths.length), ["zip", date], paths)
   }
 
   function send(peer, paths) {
+    root.start("Sent", peer, ["send", peer], paths)
+  }
+
+  // The address says which device, because two of them can carry one name.
+  function sendLocal(device, paths) {
+    root.start("Sent", device.label, ["localsend-send", device.address, device.name], paths)
+  }
+
+  // Move to Trash is its own short process, not a transfer: it never reports progress lines. Each path
+  // comes with the identity its row was listed with, which Listed.js pairs up.
+  function trash(paths, listed) {
     if (paths.length === 0) {
       return
     }
-    if (action.running) {
+    if (root.busy) {
       root.refused("The shelf is still busy with the last one.")
       return
     }
-    root.runVerb = "Sent"
-    root.runDest = peer
-    // What this send handed over, which is the chosen rows and not the whole pile.
-    root.sending = paths.length
-    action.command = [root.fleaCommand, "shelf", "send", peer].concat(paths)
-    action.running = true
+    trashCall.ask([root.fleaCommand, "shelf", "trash"].concat(listed))
+  }
+
+  ShelfCall {
+    id: trashCall
+    // Sample input, the whole of stdout: 2, how many items moved.
+    onAnswered: function (code, out, err) {
+      root.ran()
+      if (code === 0) {
+        root.landed(Run.trashedText(Number(out)))
+      } else {
+        root.refused(Run.errorText(err) || Run.WORDS.trashFailed)
+      }
+    }
+  }
+
+  // LocalSend is offered only when localsend-cli is detected, and its peers are discovered on open.
+  property bool localAvailable: false
+  property var localPeers: []
+  property string localError: ""
+  readonly property bool localScanning: localScan.busy
+
+  function askLocalAvailable() {
+    if (localCheck.running) {
+      return
+    }
+    localCheck.command = [root.fleaCommand, "shelf", "localsend"]
+    localCheck.running = true
+  }
+
+  function askLocalPeers() {
+    if (localScan.busy) {
+      return
+    }
+    root.localPeers = []
+    root.localError = ""
+    localScan.ask([root.fleaCommand, "shelf", "localsend-peers"])
+  }
+
+  Process {
+    id: localCheck
+    running: false
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: function (code) { root.localAvailable = code === 0 }
+  }
+
+  ShelfCall {
+    id: localScan
+    onAnswered: function (code, out, err) {
+      root.localError = code === 0 ? "" : Run.errorText(err) || Run.WORDS.scanFailed
+      root.localPeers = code === 0 ? Run.devices(out) : []
+    }
   }
 
   // esc while an action runs, which the transfer reads as its own cancel rather than a kill.
@@ -77,15 +134,14 @@ Item {
     stop.running = true
   }
 
-  Process {
+  ShelfCall {
     id: action
-    running: false
+    parts: 2
     stdout: SplitParser {
       splitMarker: "\n"
       onRead: function (line) { root.sampled(line) }
     }
-    stderr: StdioCollector { waitForEnd: true }
-    onExited: function (code) { root.finished(code) }
+    onAnswered: function (code, _out, err) { root.finished(code, err) }
   }
 
   Process {
@@ -102,7 +158,7 @@ Item {
   //   {"t":"transferitem","ok":false,"err":"drafts is read-only for cover-grade.jpg"}
   //   {"t":"transferdone","ok":3,"cancelled":false}
   function sampled(line) {
-    var next = Run.sampled(root.run, line)
+    var next = Run.sampled(root.run, line, root.runDest)
     root.run = next
     var wire
     try {
@@ -117,6 +173,10 @@ Item {
         root.runError = String(wire.err || "")
       }
     }
+    // A send counts nothing, so this line is all that tells a cancel from a refusal.
+    if (wire && wire.t === "sendcancelled") {
+      root.cancelled = true
+    }
     if (wire && wire.t === "transferdone") {
       root.ok = Number(wire.ok) || 0
       root.cancelled = wire.cancelled === true
@@ -127,13 +187,19 @@ Item {
   property int sending: 0
   property bool cancelled: false
 
-  function finished(code) {
+  function finished(code, err) {
     root.run = Run.idle()
     root.ran()
     if (root.runVerb === "Zipped") {
       root.landed(code === 0 ? Run.zippedText(Number(root.runDest)) : "That pile could not be zipped.")
     } else if (root.runVerb === "Sent") {
-      root.landed(code === 0 ? Run.sentText(root.sending, root.runDest) : "The items could not be sent.")
+      if (code === 0) {
+        root.landed(Run.sentText(root.sending, root.runDest))
+      } else if (root.cancelled) {
+        root.landed("Cancelled")
+      } else {
+        root.refused(Run.errorText(err) || Run.WORDS.sendFailed)
+      }
     } else if (root.runVerb.length > 0) {
       var sentence = root.cancelled
                      ? "Cancelled"
@@ -236,7 +302,7 @@ Item {
       return
     }
     clipper.count = paths.length
-    clipper.command = [root.fleaCommand, "shelf", "clip"].concat(paths)
+    clipper.command = [root.fleaCommand, "shelf", "clip"].concat(Exact.args(paths))
     clipper.running = true
   }
 
@@ -253,5 +319,4 @@ Item {
       }
     }
   }
-
 }

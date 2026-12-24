@@ -26,6 +26,8 @@ function rows(state, choice) {
     out.push(choice("shelf.recent", "Show", "list", CAPTURE_COUNTS, ["1", "2", "3", "5"],
                      captureCount(data.recent)))
     out[out.length - 1].available = on
+    out.push({ kind: "check", id: "shelf.downloads", label: "Recent downloads", glyph: "download",
+                available: on, on: data.downloads === true })
     out.push({ kind: "group", label: "Pinned", id: "pinFolder", action: "pinFolder",
                 value: "Pin this folder" })
     var pins = state.pins || []

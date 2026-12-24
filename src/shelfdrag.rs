@@ -107,7 +107,7 @@ fn entry_of(path: &str) -> Result<Json, String> {
     let full = absolute(path).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     let meta = fs::symlink_metadata(&full).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     Ok(Json::Obj(vec![
-        ("path".to_string(), Json::Str(full.to_string_lossy().to_string())),
+        ("path".to_string(), Json::Str(flea::bytename::path_text(&full).into_owned())),
         ("dev".to_string(), Json::Num(meta.dev().to_string())),
         ("ino".to_string(), Json::Num(meta.ino().to_string())),
         ("bytes".to_string(), Json::Num(meta.len().to_string())),
@@ -117,7 +117,7 @@ fn entry_of(path: &str) -> Result<Json, String> {
 // The same file, or the drag is refused: a path that now names another inode is not what was lifted.
 fn unchanged(entry: &Json) -> Result<String, String> {
     let path = entry.get("path").and_then(Json::as_str).ok_or("a drag entry with no path")?;
-    let meta = fs::symlink_metadata(path).map_err(|_| format!("{} is no longer there", path))?;
+    let meta = fs::symlink_metadata(flea::bytename::view(path)).map_err(|_| format!("{} is no longer there", path))?;
     let same = number_of(entry, "dev") == Some(meta.dev().to_string())
         && number_of(entry, "ino") == Some(meta.ino().to_string());
     if !same {

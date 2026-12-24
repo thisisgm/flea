@@ -4,8 +4,11 @@ use super::format;
 use super::owner;
 use super::wire::Conn;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::os::raw::{c_int, c_void};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::time::Duration;
 
 unsafe extern "C" {
@@ -59,20 +62,17 @@ pub fn withdraw(token: &str) -> bool {
 const STDIN_CHUNK: usize = 64 * 1024;
 const STDIN_CAP: u64 = 64 * 1024 * 1024;
 
+fn raw_path_text(bytes: &[u8]) -> String {
+    flea::bytename::path_text(Path::new(OsStr::from_bytes(bytes))).into_owned()
+}
+
 // One NUL-separated path list off stdin; the CLI's set shape without its operation word.
 pub fn nul_paths(bytes: &[u8]) -> Result<Vec<String>, String> {
     let mut parts: Vec<&[u8]> = bytes.split(|b| *b == 0).collect();
     if parts.last() == Some(&b"".as_slice()) {
         parts.pop();
     }
-    let mut paths = Vec::with_capacity(parts.len());
-    for p in parts {
-        match std::str::from_utf8(p) {
-            Ok(s) => paths.push(s.to_string()),
-            Err(_) => return Err("a clipboard path is not text".to_string()),
-        }
-    }
-    Ok(paths)
+    Ok(parts.into_iter().map(raw_path_text).collect())
 }
 
 pub fn read_capped_stdin() -> Result<Vec<u8>, String> {
@@ -131,7 +131,30 @@ pub(super) fn announce_ready() -> Result<(), String> {
     Ok(())
 }
 
+// File paths travel as raw OS bytes so a non-UTF-8 name carries no embedded NUL across the pipe.
+fn build_payload(op: &str, token: &str, paths: &[String]) -> Result<Vec<u8>, String> {
+    let mut payload = format!("{}\0{}\0", op, token).into_bytes();
+    for p in paths {
+        if op == "text" {
+            if p.as_bytes().contains(&0) {
+                return Err("the text clipboard needs one NUL-free value".to_string());
+            }
+            payload.extend_from_slice(p.as_bytes());
+        } else {
+            let raw = flea::bytename::text_path(p);
+            let bytes = raw.as_os_str().as_bytes();
+            if bytes.contains(&0) {
+                return Err(format!("{} holds a NUL byte", p));
+            }
+            payload.extend_from_slice(bytes);
+        }
+        payload.push(0);
+    }
+    Ok(payload)
+}
+
 // Sample input: "copy\0ab12...(32 hex)\0/tmp/a\0/tmp/b\0" gives ("copy", the token, ["/tmp/a", "/tmp/b"]).
+// File paths travel as raw OS bytes and are lifted back into Flea's exact text here.
 fn split_payload(payload: &[u8]) -> Result<(String, String, Vec<String>), String> {
     let mut parts: Vec<&[u8]> = payload.split(|b| *b == 0).collect();
     if parts.last() == Some(&b"".as_slice()) {
@@ -152,11 +175,15 @@ fn split_payload(payload: &[u8]) -> Result<(String, String, Vec<String>), String
     }
     let mut out = Vec::with_capacity(paths.len());
     for p in paths {
-        out.push(
-            std::str::from_utf8(p)
-                .map_err(|_| "a clipboard path is not text".to_string())?
-                .to_string(),
-        );
+        if op == "text" {
+            out.push(
+                std::str::from_utf8(p)
+                    .map_err(|_| "a clipboard path is not text".to_string())?
+                    .to_string(),
+            );
+        } else {
+            out.push(raw_path_text(p));
+        }
     }
     format::check_selection(op, &out)?;
     Ok((op.to_string(), token.to_string(), out))
@@ -184,6 +211,7 @@ pub(crate) fn spawn_owner_with(
     ) -> Result<Ready, std::sync::mpsc::RecvTimeoutError>,
 ) -> Result<String, String> {
     let token = format::make_token()?;
+    let payload = build_payload(op, &token, paths)?;
     let mut child = unsafe {
         crate::backend::locale::command(exe)
             .arg("--clip-own")
@@ -204,11 +232,6 @@ pub(crate) fn spawn_owner_with(
         let _ = child.kill();
         let _ = child.wait();
     };
-    let mut payload = format!("{}\0{}\0", op, token).into_bytes();
-    for p in paths {
-        payload.extend_from_slice(p.as_bytes());
-        payload.push(0);
-    }
     use std::io::Write;
     let mut stdin = match child.stdin.take() {
         Some(stdin) => stdin,

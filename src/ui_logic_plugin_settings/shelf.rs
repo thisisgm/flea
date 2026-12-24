@@ -23,6 +23,7 @@ pub struct Input {
     pub rail: String,
     pub screenshots: bool,
     pub recordings: bool,
+    pub downloads: bool,
     pub recent: i64,
     pub pins: Vec<Pin>,
 }
@@ -51,6 +52,7 @@ pub fn input(state: &Json, pins: Vec<Pin>) -> Input {
         rail: rail_edge(shelf.and_then(|s| s.get("rail"))),
         screenshots: flag("screenshots") != Some(false),
         recordings: flag("recordings") != Some(false),
+        downloads: flag("downloads") == Some(true),
         recent: capture_count(shelf.and_then(|s| s.get("recent"))),
         pins,
     }
@@ -90,7 +92,7 @@ pub(super) fn capture_sources(value: &str) -> Option<(bool, bool)> {
 // A Shelf row's write, checked the way its row offers it before ui.json's own schema sees it.
 pub fn value(key: &str, raw: &Json) -> Option<Value> {
     match key {
-        "bar" | "screenshots" | "recordings" => raw.as_bool().map(Value::Bool),
+        "bar" | "screenshots" | "recordings" | "downloads" => raw.as_bool().map(Value::Bool),
         "captureSources" => raw.as_str().filter(|value| capture_sources(value).is_some()).map(|value| Value::Choice(value.into())),
         "rail" => raw.as_str().filter(|e| EDGES.contains(e)).map(|e| Value::Choice(e.into())),
         "recent" => raw.as_f64().filter(|n| n.fract() == 0.0 && CAPTURE_COUNTS.contains(&(*n as i64))).map(|n| Value::Int(n as i64)),
@@ -125,6 +127,7 @@ pub fn rows(input: &Input, i18n: &I18n) -> Vec<Row> {
     let counts: Vec<String> = CAPTURE_COUNTS.iter().map(|n| n.to_string()).collect();
     let count_labels = CAPTURE_COUNTS.iter().map(|n| i18n.locale().format_count(*n)).collect();
     out.push(choice("shelf.recent", i18n.tr("plugins.shelf.show"), "list", counts, count_labels, input.recent.to_string(), on));
+    out.push(check("shelf.downloads", i18n.tr("plugins.shelf.downloads"), "download", input.downloads, on));
     out.push(Row::Group { id: "pinFolder".into(), label: i18n.tr("plugins.shelf.pinned"), switch: None, action: Some(i18n.tr("plugins.shelf.pin_folder")) });
     for (index, pin) in input.pins.iter().enumerate() {
         out.push(Row::Favourite {

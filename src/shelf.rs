@@ -78,6 +78,22 @@ impl Shelf {
         })
     }
 
+    // Trash takes a reference out of the pile whether or not it is pinned: a trashed pinned row has no file left to keep.
+    pub fn remove(&self, gone: &[String]) -> Result<(), String> {
+        if gone.is_empty() {
+            return Ok(());
+        }
+        self.write_pile(|items| {
+            items
+                .into_iter()
+                .filter(|item| match item.get("path").and_then(Json::as_str) {
+                    Some(path) => !gone.iter().any(|path_gone| path_gone == path),
+                    None => true,
+                })
+                .collect()
+        })
+    }
+
     // Which of the paths the shelf holds are pinned, which is what a move has to re-point.
     pub fn pinned_among(&self, paths: &[String]) -> Vec<String> {
         let doc = crate::persistdoc::read_pile(&self.pile).unwrap_or_else(|_| crate::persistdoc::empty());
@@ -260,7 +276,7 @@ pub(crate) fn absolute(path: &str) -> std::io::Result<PathBuf> {
     if path.is_empty() {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "an empty path has no absolute form"));
     }
-    std::path::absolute(path)
+    std::path::absolute(flea::bytename::view(path))
 }
 
 // A pile entry: the path the shelf holds and whether the card draws it as a folder. The size is not
@@ -269,14 +285,14 @@ fn item_of(path: &str) -> Result<Json, String> {
     let full = absolute(path).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     let meta = fs::symlink_metadata(&full).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     Ok(Json::Obj(vec![
-        ("path".to_string(), Json::Str(full.to_string_lossy().to_string())),
+        ("path".to_string(), Json::Str(flea::bytename::path_text(&full).into_owned())),
         ("folder".to_string(), Json::Bool(meta.is_dir())),
     ]))
 }
 
 // The path as the pile spells it, and the caller's own spelling when it cannot be resolved at all.
 fn absolute_or(path: &str) -> String {
-    absolute(path).map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| path.to_string())
+    absolute(path).map(|p| flea::bytename::path_text(&p).into_owned()).unwrap_or_else(|_| path.to_string())
 }
 
 pub fn now_ms() -> u64 {
@@ -287,9 +303,10 @@ pub fn now_ms() -> u64 {
 // directory takes the listing's own bounded walk, which is why a floor comes back marked partial and
 // the card draws it with the same > prefix a list row does.
 pub fn size_of(path: &str) -> Result<(u64, bool), String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
+    let exact = flea::bytename::view(path);
+    let meta = fs::symlink_metadata(&exact).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     if meta.is_dir() {
-        let walked = crate::backend::dirsize::walk(Path::new(path));
+        let walked = crate::backend::dirsize::walk(&exact);
         return Ok((walked.bytes, walked.partial));
     }
     Ok((meta.len(), false))

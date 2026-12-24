@@ -10,7 +10,17 @@ use crate::summon;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
+// argv ends at a NUL, so the card names a path that is not UTF-8 by its file:// URI instead.
+// Sample input: "file:///d/col%FF" answers the exact text of /d/col<0xff>; any other word is itself.
+pub(crate) fn exact_arg(arg: &str) -> String {
+    match arg.strip_prefix("file://") {
+        Some(rest) => flea::bytename::path_text(&crate::paths::uri_path(rest)).into_owned(),
+        None => arg.to_string(),
+    }
+}
+
 pub fn command(args: &[String]) -> i32 {
+    let args: Vec<String> = args.iter().map(|arg| exact_arg(arg)).collect();
     match args.get(2).map(String::as_str) {
         Some("drag-begin") => drag_begin(&args[3..]),
         Some("size") => size(&args[3..]),
@@ -20,8 +30,12 @@ pub fn command(args: &[String]) -> i32 {
         Some("unpin") => pin(&args[3..], false),
         Some("order") => order(&args[3..]),
         Some("captures") => captures::command(&args[3..]),
+        Some("downloads") => crate::shelfdownloads::command(&args[3..]),
+        Some("identity") => crate::shelfidentity::command(&args[3..]),
         Some("thumb") => shelfthumb::command(&args[3..]),
         Some("open") => open(&args[3..]),
+        Some("reveal") => reveal(&args[3..]),
+        Some("trash") => crate::shelftrash::command(&args[3..]),
         Some("move") => shelfops::transfer(true, &args[3..]),
         Some("copy") => shelfops::transfer(false, &args[3..]),
         Some("cancel") => shelfops::cancel(),
@@ -32,6 +46,9 @@ pub fn command(args: &[String]) -> i32 {
         Some("choose") => crate::shelfplaces::choose(&args[3..]),
         Some("send") => shelfops::send(&args[3..]),
         Some("peers") => shelfops::peers(),
+        Some("localsend") => crate::shelflocal::available(),
+        Some("localsend-peers") => crate::shelflocal::peers(),
+        Some("localsend-send") => crate::shelflocal::send(&args[3..]),
         Some("clear") => summon::clear(),
         Some("restore") => summon::restore(&args[3..]),
         Some("undo") => crate::shelfundo::undo(),
@@ -39,7 +56,7 @@ pub fn command(args: &[String]) -> i32 {
         Some("toggle") => summon::toggle(),
         Some("bind") => summon::bind(),
         _ => {
-            eprintln!("flea: shelf takes drag-begin, size, add, open, move, copy, pin, unpin, order, zip, send, peers, paths, clip, places, choose, cancel, forget, captures, thumb, clear, restore, undo, piles, toggle or bind");
+            eprintln!("flea: shelf takes drag-begin, size, add, open, reveal, trash, move, copy, pin, unpin, order, zip, send, peers, localsend, localsend-peers, localsend-send, paths, clip, places, choose, cancel, forget, captures, downloads, identity, thumb, clear, restore, undo, piles, toggle or bind");
             2
         }
     }
@@ -153,6 +170,55 @@ fn open(rest: &[String]) -> i32 {
     }
 }
 
+// The window's own arguments, and none for a path that names nothing on the disk.
+fn reveal_args(path: &str) -> Option<Vec<std::ffi::OsString>> {
+    if flea::bytename::is_refused(path) || flea::bytename::view(path).symlink_metadata().is_err() {
+        return None;
+    }
+    Some(vec![
+        std::ffi::OsString::from("--gui"),
+        std::ffi::OsString::from("--select"),
+        flea::bytename::text_name(path).into_owned(),
+    ])
+}
+
+// Reveal lands in Flea's own window with the row selected; a folder or file that vanished says why.
+fn reveal(rest: &[String]) -> i32 {
+    let path = match rest.first() {
+        Some(path) => path,
+        None => {
+            eprintln!("flea: shelf reveal takes one path");
+            return 2;
+        }
+    };
+    let shown = flea::bytename::display(path);
+    let Some(args) = reveal_args(path) else {
+        eprintln!("flea: {} could not be revealed, check that it still exists", shown);
+        return 2;
+    };
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => {
+            eprintln!("flea: {} could not be revealed: {}", shown, io_message(&e));
+            return 2;
+        }
+    };
+    match Command::new(exe)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+    {
+        Ok(_) => 0,
+        Err(e) => {
+            eprintln!("flea: {} could not be revealed: {}", shown, io_message(&e));
+            2
+        }
+    }
+}
+
 // Main rule 10: `p` on a row, and Flea's own menu row, both land here.
 fn pin(rest: &[String], pinned: bool) -> i32 {
     if rest.is_empty() {
@@ -225,3 +291,7 @@ fn drag_begin(rest: &[String]) -> i32 {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "shelfcli_tests.rs"]
+mod tests;

@@ -1,5 +1,7 @@
 .import "../../shelf/Model.js" as Shelf
 .import "../../shelf/Run.js" as Run
+.import "shelf199.js" as Shelf199
+.import "shelf199fixes.js" as Shelf199Fixes
 
 // The shelf plugin's own pure half. It lives here while the plugin lives in this tree; it moves with
 // shelf/ when it is split into its own repository, which is why it imports across rather than up.
@@ -148,7 +150,7 @@ function run(check) {
         JSON.stringify(Shelf.shelfDefaults()) + "|" + JSON.stringify(Shelf.shelfDefaults()))
   check("and a stored value this build cannot honour falls back to its default",
         JSON.stringify(Shelf.shelfOf('{"shelf":{"enabled":false,"bar":false,"rail":"diagonal","recent":2}}')),
-        '{"enabled":false,"bar":false,"rail":"off","screenshots":true,"recordings":true,"recent":2}')
+        '{"enabled":false,"bar":false,"rail":"off","screenshots":true,"recordings":true,"downloads":false,"recent":2}')
   check("an action's tooltip takes its key only while Flea's hints are on",
         Shelf.actionTip("Move", "m", false) + "|" + Shelf.actionTip("Move", "m", true),
         "Move|Move  m")
@@ -289,4 +291,6 @@ function run(check) {
         check("bottom sits at the screen floor, centred horizontally", cut("bottom", 1536, 4), "512,1436,1536,4")
         check("off is no strip at all", cut("off", 1536, 4), "0,0,0,0")
     }
+    Shelf199.run(check)
+    Shelf199Fixes.run(check)
 }
