@@ -24,6 +24,10 @@ mod sleep;
 #[path = "icdsoftware.rs"]
 mod software;
 
+// The answer of an earlier launch, reused while nothing it was decided from has changed.
+#[path = "icdcache.rs"]
+mod cache;
+
 use flea::vulkan_env::{owned, DISABLE, MARKER};
 // Each of these is the operator choosing drivers, which a launch never second-guesses.
 const OPERATOR_CHOICES: [&str; 5] = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES", "VK_LOADER_DRIVERS_SELECT", DISABLE];
@@ -43,12 +47,14 @@ pub fn exclude_absent_vendors(
     var: impl Fn(&str) -> Option<OsString>,
 ) -> (Option<OsString>, bool, bool) {
     let roots = xdg_roots(&var);
-    let (filter, idle, hasvk_disabled) = decide_exclusion_detail(
-        &var,
-        Path::new("/sys/bus/pci/devices"),
-        Path::new("/sys/class/drm"),
-        &roots,
-    );
+    let places = cache::Places {
+        boot: Path::new("/proc/sys/kernel/random/boot_id"),
+        program: Path::new("/proc/self/exe"),
+        pci: Path::new("/sys/bus/pci/devices"),
+        drm: Path::new("/sys/class/drm"),
+        roots: &roots,
+    };
+    let (filter, idle, hasvk_disabled) = cache::decide(&var, &places, cache::path(&var));
     let current = var(DISABLE);
     let marker = var(MARKER);
     let stale = owned(current.as_deref(), marker.as_deref());

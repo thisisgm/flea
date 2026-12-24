@@ -5,7 +5,7 @@ use super::*;
 fn stub_xdg_open(dir: &crate::backend::testdir::TestDir, bin: &str) -> PathBuf {
     let log = dir.path().join("xdg-open.log");
     let stub = format!(
-        "#!/bin/sh\necho \"xdg-open $* pin=${{FLEA_VK_PIN-unset}} disable=${{FLEA_VK_DISABLE-unset}} drivers=${{VK_DRIVER_FILES-unset}}\" >> \"{}\"\nexit 0\n",
+        "#!/bin/sh\necho \"xdg-open $* pin=${{FLEA_VK_PIN-unset}} disable=${{FLEA_VK_DISABLE-unset}} drivers=${{VK_DRIVER_FILES-unset}} select=${{NODEVICE_SELECT-unset}}${{FLEA_NODEVICE_SELECT-unset}}\" >> \"{}\"\nexit 0\n",
         log.display()
     );
     dir.executable(&format!("{bin}/xdg-open"), stub.as_bytes(), 0o755);
@@ -18,6 +18,8 @@ fn pinned() -> Vec<(&'static str, &'static std::ffi::OsStr)> {
         ("VK_DRIVER_FILES", "/pinned/icd.json".as_ref()),
         ("FLEA_VK_DISABLE", "nvidia_icd.json".as_ref()),
         ("VK_LOADER_DRIVERS_DISABLE", "nvidia_icd.json".as_ref()),
+        ("NODEVICE_SELECT", "1".as_ref()),
+        ("FLEA_NODEVICE_SELECT", "1".as_ref()),
     ]
 }
 
@@ -43,7 +45,7 @@ fn a_missing_gio_falls_back_to_xdg_open_with_a_clean_environment() {
     assert_eq!(
         calls.trim_end(),
         format!(
-            "xdg-open {} pin=unset disable=unset drivers=unset",
+            "xdg-open {} pin=unset disable=unset drivers=unset select=unsetunset",
             file.display()
         ),
         "the fallback opens the file once, without Flea's own driver pin"

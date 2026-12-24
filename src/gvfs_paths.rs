@@ -210,6 +210,13 @@ pub fn names_share(name: &str) -> bool {
     })
 }
 
+/// True when nothing in the path can be a mounted share, so no mount table has to be read to know it is local.
+/// Every folder a bridge shows directly under its root is named like a share.
+/// Sample input: "/home/u/Pictures" is local, "/home/u/bridge/dav:host=slot" may not be.
+pub fn plainly_local(text: &str) -> bool {
+    text.starts_with('/') && split_session(text).is_none() && !text.split('/').any(names_share)
+}
+
 /// Return the path through a named share, for the rail and path aliases.
 /// Sample input: "/home/u/bridge/dav:host=slot/notes" returns the path through "dav:host=slot".
 pub fn share(text: &str) -> Option<&str> {
@@ -261,6 +268,22 @@ mod tests {
             Some(("/new-bridge/", "mtp:host=phone")),
         );
         assert_eq!(split_from_snapshot(new, &snapshot, || Some(String::new())), None);
+    }
+
+    #[test]
+    fn only_a_path_that_names_no_share_is_plainly_local() {
+        for local in ["/", "/home/u/Pictures", "/home/u/a b/:x", "/mnt/12 30: notes"] {
+            assert!(plainly_local(local), "{local}");
+        }
+        for unsure in [
+            "/run/user/1000/gvfs/smb-share:server=nas,share=data",
+            "/run/user/1000/gvfs/anything",
+            "/home/u/bridge/dav:host=slot/notes",
+            "/home/u/backup:old",
+            "relative/path",
+        ] {
+            assert!(!plainly_local(unsure), "{unsure}");
+        }
     }
 
     #[test]
