@@ -3,6 +3,7 @@ use crate::backend::aliases::Aliases;
 use crate::backend::appicon;
 use crate::backend::sandbox::programs;
 use flea::bytename::ExactText as _;
+use foldhash::quality::RandomState;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -13,7 +14,7 @@ pub struct Spec {
 }
 
 pub struct Thumbnailers {
-    by_mime: HashMap<String, Spec>,
+    by_mime: HashMap<String, Spec, RandomState>,
     pub(crate) appimage: Option<AppImagePrograms>,
     // Computed once when the table is built; a fail marker names the table that made it by this; see AGENTS.md "Thumbnail cache".
     fingerprint: String,
@@ -101,7 +102,8 @@ impl Thumbnailers {
     }
 
     pub fn from_entries(entries: &[(String, String)], aliases: &Aliases) -> Thumbnailers {
-        let mut by_mime: HashMap<String, Spec> = HashMap::new();
+        let mut by_mime: HashMap<String, Spec, RandomState> =
+            HashMap::with_hasher(RandomState::default());
         for (_name, text) in entries {
             let (exec_line, try_exec, mimes) = fields(text);
             let mut exec = match exec_line {
@@ -144,9 +146,13 @@ impl Thumbnailers {
 
     // Both sides are canonicalised, because a thumbnailer may declare either one; see AGENTS.md "MIME aliases".
     pub fn for_mime(&self, mime: &str, aliases: &Aliases) -> Option<&Spec> {
+        self.for_canonical(aliases.canonical(mime), aliases)
+    }
+
+    fn for_canonical(&self, canonical: &str, aliases: &Aliases) -> Option<&Spec> {
         self.by_mime
-            .get(aliases.canonical(mime))
-            .or_else(|| self.raw_route(mime, aliases))
+            .get(canonical)
+            .or_else(|| self.raw_route_canonical(canonical, aliases))
     }
 
     pub(crate) fn listing_mime<'a>(
@@ -155,15 +161,18 @@ impl Thumbnailers {
         mime: Option<&'a str>,
         aliases: &Aliases,
     ) -> Option<&'a str> {
-        if let Some(mime) = mime
-            && handoff::native_priority_format(aliases.canonical(mime)).is_some()
+        let canonical = mime.map(|m| aliases.canonical(m));
+        if let (Some(mime), Some(canon)) = (mime, canonical)
+            && handoff::native_priority_format(canon).is_some()
         {
             return Some(mime);
         }
         if let Some(native) = handoff::native_priority_mime(name) {
             return Some(native);
         }
-        if let Some(mime) = mime.filter(|m| self.for_mime(m, aliases).is_some()) {
+        if let (Some(mime), Some(canon)) = (mime, canonical)
+            && self.for_canonical(canon, aliases).is_some()
+        {
             return Some(mime);
         }
         if let Some(format) = model::format(name) {
@@ -187,16 +196,24 @@ impl Thumbnailers {
         {
             return Some(installed);
         }
-        mime.filter(|m| {
-            handoff::fallback_format(aliases.canonical(m)).is_some() || embeds_jpeg(m, aliases)
-        })
-        .or(inferred)
+        match (mime, canonical) {
+            (Some(m), Some(canon))
+                if handoff::fallback_format(canon).is_some()
+                    || (canon != IIQ_MIME && aliases.is_camera_raw(canon)) =>
+            {
+                Some(m)
+            }
+            _ => inferred,
+        }
     }
 
     // A camera RAW no thumbnailer declares is thumbnailed by the image/jpeg spec on the JPEG it embeds; none when the type is not a RAW, a thumbnailer declares it, or no image/jpeg thumbnailer is installed.
     pub fn raw_route(&self, mime: &str, aliases: &Aliases) -> Option<&Spec> {
-        let canonical = aliases.canonical(mime);
-        if camera_raw(canonical, aliases) && !self.by_mime.contains_key(canonical) {
+        self.raw_route_canonical(aliases.canonical(mime), aliases)
+    }
+
+    fn raw_route_canonical(&self, canonical: &str, aliases: &Aliases) -> Option<&Spec> {
+        if aliases.is_camera_raw(canonical) && !self.by_mime.contains_key(canonical) {
             self.by_mime.get(if canonical == IIQ_MIME {
                 "image/tiff"
             } else {
@@ -208,20 +225,14 @@ impl Thumbnailers {
     }
 }
 
-fn camera_raw(canonical: &str, aliases: &Aliases) -> bool {
-    flea::rawname::FORMATS
-        .iter()
-        .any(|(_, mime)| aliases.canonical(mime) == canonical)
-}
-
 // The native JPEG worker draws these RAW types from the JPEG they embed; IIQ is handed over as a TIFF, so it still needs a thumbnailer.
 pub(crate) fn embeds_jpeg(mime: &str, aliases: &Aliases) -> bool {
     let canonical = aliases.canonical(mime);
-    canonical != IIQ_MIME && camera_raw(canonical, aliases)
+    canonical != IIQ_MIME && aliases.is_camera_raw(canonical)
 }
 
 // Sample output, 16 lowercase hex characters over every (MIME type, resolved program, arguments) entry; the entries are sorted so the map's order never reaches the hash.
-fn fingerprint_of(by_mime: &HashMap<String, Spec>) -> String {
+fn fingerprint_of(by_mime: &HashMap<String, Spec, RandomState>) -> String {
     let mut entries: Vec<String> = by_mime
         .iter()
         .map(|(mime, spec)| format!("{}\0{}", mime, spec.exec.join("\0")))
