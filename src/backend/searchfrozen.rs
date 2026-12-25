@@ -43,7 +43,7 @@ impl Session {
         let rows = self.index.lock().ok().and_then(|mut index| {
             index.with_frozen(|index| {
                 held.promote(take, index, scratch);
-                held.take_ranked(take, index)
+                held.take_ranked(take, index).0
             })
         });
         if rows.is_none() || held.len() == 0 {

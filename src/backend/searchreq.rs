@@ -105,6 +105,7 @@ pub(crate) struct Answer {
     // True when all holds every typo match too; a strict answer leaves out the typo rows it could not show.
     pub typos: bool,
     pub rows: Vec<SearchRow>,
+    pub gio_rows: Vec<super::searchindex::GioRow>,
     pub total: usize,
     pub indexed: usize,
     pub walking: bool,
@@ -212,11 +213,16 @@ pub fn emit_session_answer_cancelled(
     let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
     let mut listing = super::listing::Listing::with_reserve(names, answer.rows.len());
     listing.search_links = true;
+    let gvfs_scope = super::gvfslist::is_gvfs(&answer.scope)
+        || st.search_session.as_ref().is_some_and(|session| {
+            super::searchread::gvfs::gvfs_class_in(&answer.scope, &session.body).is_some()
+        });
+    if !answer.gio_rows.is_empty() && gvfs_scope {
+        listing.base_dev = answer.dev;
+    }
     super::listwork::folder::replace(st, listing);
     st.base = answer.scope.clone();
-    for (path, is_dir, rule_hidden) in &answer.rows {
-        st.listing.push_search_entry(path, *is_dir, *rule_hidden);
-    }
+    st.listing.push_search_rows(&answer.rows, &answer.gio_rows);
     // A session answer is a result list and not a directory, the walk's own Held.
     st.held = Held::Walk;
     super::run::forget_rows(st, pool);

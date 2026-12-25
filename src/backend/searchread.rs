@@ -14,9 +14,11 @@ pub(crate) fn is_hidden(name: &OsStr) -> bool {
 
 #[path = "searchread_bound.rs"]
 mod bound;
+#[path = "searchread_gvfs.rs"]
+pub(in crate::backend) mod gvfs;
 pub(super) use bound::bounded;
 #[cfg(test)]
-pub(super) use bound::bounded_observed;
+pub(super) use bound::{bounded_observed, bounded_with, gvfs_budget, set_test_gvfs_budget};
 pub(super) use bound::bounded_opened;
 
 #[derive(Clone, Copy)]
@@ -45,10 +47,19 @@ impl RowFlags {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct GioStat {
+    pub mode: u32,
+    pub size: u64,
+    pub mtime: i64,
+}
+
 #[derive(Default)]
 pub(crate) struct Directory {
     names: Vec<u8>,
     spans: Vec<Span>,
+    gio_stats: Vec<GioStat>,
+    gio_targets: Vec<(u32, String)>,
     pub partial: Option<&'static str>,
     pub skipped: bool,
     pub watch_failed: bool,
@@ -76,6 +87,11 @@ impl Directory {
         if self.spans.capacity() > MAX_RETAINED_SPANS {
             self.spans = Vec::new();
         }
+        self.gio_stats.clear();
+        if self.gio_stats.capacity() > MAX_RETAINED_SPANS {
+            self.gio_stats = Vec::new();
+        }
+        self.gio_targets.clear();
         self.partial = None;
         self.skipped = false;
         self.watch_failed = watch_failed;
@@ -160,7 +176,7 @@ unsafe extern "C" {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum EntryKind {
+pub(super) enum EntryKind {
     Directory,
     Symlink,
     Other,

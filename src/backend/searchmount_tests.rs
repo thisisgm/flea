@@ -309,10 +309,13 @@ fn search_mount_walk_classifies_only_the_scope_and_each_mount_boundary() {
             &d.join("nas/far"),
             Some(&reader.class(&d.join("nas"), None))
         ),
-        Some(d.join("nas"))
+        Some((d.join("nas"), false))
     );
     assert_eq!(
-        reader.class(&d.join("nas/island"), Some(&Some(d.join("nas")))),
+        reader.class(
+            &d.join("nas/island"),
+            Some(&Some((d.join("nas"), false))),
+        ),
         None,
         "a local island under a remote mount is local"
     );

@@ -11,12 +11,22 @@ const MODE_DIR: u32 = 0o40700;
 const MODE_LINK: u32 = 0o120777;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RowKind {
+pub(crate) enum RowKind {
     Regular,
     Directory,
     Symlink,
     Shortcut,
     Other,
+}
+
+pub(crate) struct RawGvfsRow {
+    pub name: Vec<u8>,
+    pub kind: RowKind,
+    pub size: u64,
+    pub mtime: i64,
+    pub mode: u32,
+    pub unix_mode: Option<u32>,
+    pub target: String,
 }
 
 pub struct GvfsRow {
@@ -90,11 +100,7 @@ pub fn parse_line(line: &str, hidden: bool) -> Result<Option<GvfsRow>, String> {
     parse_row(line, hidden, None)
 }
 
-fn parse_row(
-    line: &str,
-    hidden: bool,
-    hidden_names: Option<&HashSet<Vec<u8>>>,
-) -> Result<Option<GvfsRow>, String> {
+pub(crate) fn parse_raw_line(line: &str) -> Result<RawGvfsRow, String> {
     let mut parts = line.splitn(4, '\t');
     let uri = parts
         .next()
@@ -116,20 +122,18 @@ fn parse_row(
         return Err(format!("gio uri names nothing: {}", uri));
     }
     let name = percent_decode(segment);
-    if !hidden && name.starts_with(b".") {
-        return Ok(None);
-    }
     let size: u64 = size_str
         .parse()
         .map_err(|_| format!("gio size is not a number: {}", size_str))?;
-    let (is_dir, is_symlink, kind) = match type_str {
-        "(directory)" => (true, false, RowKind::Directory),
-        "(symlink)" => (false, true, RowKind::Symlink),
-        "(regular)" => (false, false, RowKind::Regular),
-        "(shortcut)" => (false, false, RowKind::Shortcut),
-        "(special)" | "(mountable)" | "(unknown)" => (false, false, RowKind::Other),
+    let kind = match type_str {
+        "(directory)" => RowKind::Directory,
+        "(symlink)" => RowKind::Symlink,
+        "(regular)" => RowKind::Regular,
+        "(shortcut)" => RowKind::Shortcut,
+        "(special)" | "(mountable)" | "(unknown)" => RowKind::Other,
         _ => return Err(format!("gio type is not known: {}", type_str)),
     };
+    let is_symlink = kind == RowKind::Symlink;
     // gio prints standard::* before time::* before unix::*, so the real keys follow the target.
     let mut target = String::new();
     let keys = match (is_symlink, attrs.find("standard::symlink-target=")) {
@@ -175,20 +179,30 @@ fn parse_row(
             .parse::<u32>()
             .ok()
     });
-    let rule_hidden = hidden_names.is_some_and(|names| names.contains(&name));
-    if !hidden && rule_hidden {
+    let mode = unix_mode.unwrap_or_else(|| mode_for(kind));
+    Ok(RawGvfsRow { name, kind, size, mtime, mode, unix_mode, target })
+}
+
+fn parse_row(
+    line: &str,
+    hidden: bool,
+    hidden_names: Option<&HashSet<Vec<u8>>>,
+) -> Result<Option<GvfsRow>, String> {
+    let raw = parse_raw_line(line)?;
+    let rule_hidden = hidden_names.is_some_and(|names| names.contains(&raw.name));
+    if !hidden && (raw.name.starts_with(b".") || rule_hidden) {
         return Ok(None);
     }
     Ok(Some(GvfsRow {
-        name: String::from_utf8_lossy(&name).into_owned(),
-        is_dir,
-        is_symlink,
-        kind,
+        name: String::from_utf8_lossy(&raw.name).into_owned(),
+        is_dir: raw.kind == RowKind::Directory,
+        is_symlink: raw.kind == RowKind::Symlink,
+        kind: raw.kind,
         rule_hidden,
-        size,
-        mtime,
-        target,
-        unix_mode,
+        size: raw.size,
+        mtime: raw.mtime,
+        target: raw.target,
+        unix_mode: raw.unix_mode,
     }))
 }
 
@@ -208,12 +222,19 @@ fn read_rules(path: &Path, deadline: Instant) -> Option<HashSet<Vec<u8>>> {
     if Instant::now() >= deadline {
         return None;
     }
-    let body = mountinfo::read_body();
+    read_rules_with_body(path, &mountinfo::read_body(), deadline)
+}
+
+pub(crate) fn read_rules_with_body(
+    path: &Path,
+    body: &str,
+    deadline: Instant,
+) -> Option<HashSet<Vec<u8>>> {
     let remaining = deadline.checked_duration_since(Instant::now())?;
     let dir = path.to_path_buf();
     iomount::call_with(
         path,
-        &body,
+        body,
         "scan",
         remaining.min(iomount::CALL_DEADLINE),
         iomount::STUCK_TTL,

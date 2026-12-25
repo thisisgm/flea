@@ -56,7 +56,11 @@ impl Rest {
     }
 
     // Re-ranking the remaining dependency graph preserves the suffix of its stable total order.
-    pub(super) fn take_ranked(&mut self, take: usize, index: &Index) -> Vec<SearchRow> {
+    pub(super) fn take_ranked(
+        &mut self,
+        take: usize,
+        index: &Index,
+    ) -> (Vec<SearchRow>, Vec<crate::backend::searchindex::GioRow>) {
         let order = RankOrder::new(index, &self.ranked, self.query.contains('/'));
         let ranked = &mut self.ranked;
         if take < ranked.len() {
@@ -66,10 +70,12 @@ impl Rest {
             ranked.sort_by(|a, b| order.cmp(index, a, b));
         }
         let taken: Vec<(i32, u32)> = ranked.drain(..take).collect();
-        taken
+        let rows = taken
             .iter()
             .map(|&(_, row)| index.result(row as usize))
-            .collect()
+            .collect();
+        let gio = index.gio_rows(&taken);
+        (rows, gio)
     }
 
     // Whole lower classes join the ranked part, best first, until it holds `need` rows, scored as the answer would have.
@@ -113,7 +119,17 @@ impl super::Session {
     }
 
     // Ranks and materializes the next chunk past the adopted prefix; None when nothing is held.
+    #[cfg(test)]
     pub(crate) fn take_rest_chunk(&mut self, end: usize, adopted: usize) -> Option<Vec<SearchRow>> {
+        self.take_rest_chunk_with_gio(end, adopted)
+            .map(|(rows, _)| rows)
+    }
+
+    pub(crate) fn take_rest_chunk_with_gio(
+        &mut self,
+        end: usize,
+        adopted: usize,
+    ) -> Option<(Vec<SearchRow>, Vec<crate::backend::searchindex::GioRow>)> {
         let held = self.pending_rest.as_ref()?.len();
         if held == 0 {
             self.pending_rest = None;
@@ -130,16 +146,16 @@ impl super::Session {
         if take == 0 {
             return None;
         }
-        let (rows, spent) = {
+        let (rows, gio, spent) = {
             let rest = self.pending_rest.as_mut()?;
             let index = self.index.lock().unwrap();
             rest.promote(take, &index, &mut self.score_scratch);
-            let rows = rest.take_ranked(take, &index);
-            (rows, rest.len() == 0)
+            let (rows, gio) = rest.take_ranked(take, &index);
+            (rows, gio, rest.len() == 0)
         };
         if spent {
             self.pending_rest = None;
         }
-        Some(rows)
+        Some((rows, gio))
     }
 }

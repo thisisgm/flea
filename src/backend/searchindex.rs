@@ -28,6 +28,7 @@ pub(crate) struct Index {
     pub(crate) epoch: u64,
     retired_bytes: usize,
     frozen: frozen::Frozen,
+    pub(crate) gio: gio::GioTable,
     #[cfg(test)]
     pub(crate) compactions: usize,
     #[cfg(test)]
@@ -73,6 +74,7 @@ impl Index {
             epoch: 0,
             retired_bytes: 0,
             frozen: Default::default(),
+            gio: Default::default(),
             #[cfg(test)]
             compactions: 0,
             #[cfg(test)]
@@ -206,7 +208,7 @@ impl Index {
         true
     }
 
-    fn parent(&mut self, path: &[u8]) -> Result<u32, Refusal> {
+    pub(crate) fn parent(&mut self, path: &[u8]) -> Result<u32, Refusal> {
         let mut parent = EMPTY;
         if !path.is_empty() {
             for part in path.split(|&byte| byte == b'/') {
@@ -313,6 +315,9 @@ impl Index {
 mod batch;
 #[path = "searchindexfrozen.rs"]
 mod frozen;
+#[path = "searchindex_gio.rs"]
+mod gio;
+pub(crate) use gio::GioRow;
 #[path = "searchindexpatch.rs"]
 mod patch;
 pub(crate) use patch::Patch;
@@ -390,7 +395,6 @@ mod review_tests;
 #[cfg(test)]
 #[path = "searchindex_tests.rs"]
 mod tests;
-
 #[cfg(test)]
 #[path = "searchindex_picker_tests.rs"]
 mod picker_tests;

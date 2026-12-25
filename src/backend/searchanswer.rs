@@ -261,6 +261,7 @@ impl Session {
             .iter()
             .map(|&(_, row)| index.result(row as usize))
             .collect();
+        let gio_rows = index.gio_rows(&hits[..window]);
         #[cfg(test)]
         {
             self.counters.phases.rows = phase_started.elapsed();
@@ -280,6 +281,7 @@ impl Session {
             all,
             typos,
             rows,
+            gio_rows,
             total,
             indexed,
             walking,

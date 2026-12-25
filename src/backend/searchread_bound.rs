@@ -43,12 +43,71 @@ impl Drop for MountRead {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_GVFS_BUDGET: std::cell::Cell<Option<std::time::Duration>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(in crate::backend) fn set_test_gvfs_budget(budget: Option<std::time::Duration>) {
+    TEST_GVFS_BUDGET.with(|slot| slot.set(budget));
+}
+
+pub(in crate::backend) fn gvfs_budget() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(budget) = TEST_GVFS_BUDGET.with(|slot| slot.get()) {
+        return budget;
+    }
+    iomount::CALL_DEADLINE
+}
+
 // An abandoned remote reader stops before its next entry when its blocked syscall returns.
 pub(in crate::backend) fn bounded(
     dir: &Path,
     body: &str,
     options: ReadOptions,
 ) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
+    bounded_with(
+        dir,
+        body,
+        options,
+        &super::super::gvfslist::gio_bin(),
+        gvfs_budget(),
+    )
+}
+
+pub(in crate::backend) fn bounded_with(
+    dir: &Path,
+    body: &str,
+    options: ReadOptions,
+    gio: &str,
+    budget: std::time::Duration,
+) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
+    if super::gvfs::gvfs_class_in(dir, body).is_some() {
+        let deadline = std::time::Instant::now() + budget;
+        match super::gvfs::read_gvfs_deadline(dir, body, gio, budget, Some(deadline), || false) {
+            super::gvfs::GvfsRead::Done(read) => return Ok(Ok(read)),
+            super::gvfs::GvfsRead::TimedOut(err) => {
+                return Err(crate::error::FleaError {
+                    where_: "search".to_string(),
+                    path: dir.to_string_lossy().into_owned(),
+                    msg: err.to_string(),
+                });
+            }
+            super::gvfs::GvfsRead::Failed(err) => return Ok(Err(err)),
+            super::gvfs::GvfsRead::Fallback => {
+                if std::time::Instant::now() >= deadline {
+                    let mount = iomount::mount_key(dir, body);
+                    return Err(crate::error::FleaError {
+                        where_: "search".to_string(),
+                        path: dir.to_string_lossy().into_owned(),
+                        msg: format!("{} is not responding.", mount.display()),
+                    });
+                }
+            }
+        }
+    }
     bounded_opened(
         dir,
         body,

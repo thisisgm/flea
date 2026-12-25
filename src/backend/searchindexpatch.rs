@@ -4,7 +4,7 @@ use super::*;
 #[path = "searchindexpatch_rows.rs"]
 mod rows;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Patch {
     Skipped,
     Unchanged,
@@ -113,6 +113,14 @@ impl Index {
             self.mark_partial("unreadable");
             return Patch::Skipped;
         };
+        self.apply_directory_patch(parent, root, rel, hidden, body, watch, listing)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn apply_directory_patch(
+        &mut self, parent: u32, root: &Path, rel: &Path, hidden: bool, body: &str,
+        watch: Option<&super::super::searchwatch::Core>, listing: Option<super::super::searchread::Directory>,
+    ) -> Patch {
         if let Some(reason) = listing.as_ref().and_then(|listing| listing.partial) {
             self.mark_partial(reason);
             return Patch::Skipped;
@@ -150,13 +158,18 @@ impl Index {
             return Patch::Changed;
         };
         let mut wanted = HashMap::new();
-        for (name, flags) in listing.visible_entries(hidden) {
+        let mut wanted_gio = HashMap::new();
+        let has_gio = listing.has_gio();
+        for (name, flags, stat, target) in listing.visible_entries_gio(hidden) {
             if !self.includes(name.as_bytes(), flags) {
                 continue;
             }
             match self.names.intern(name.as_bytes()) {
                 Ok(name) => {
                     wanted.insert(name, flags);
+                    if has_gio && let Some(stat) = stat {
+                        wanted_gio.insert(name, (stat, target.to_string()));
+                    }
                 }
                 Err(reason) => {
                     self.mark_partial(reason);
@@ -206,6 +219,9 @@ impl Index {
                         self.set_flags(row as usize, flags);
                         mutated = true;
                     }
+                    if let Some((stat, target)) = wanted_gio.remove(&name) {
+                        mutated |= self.gio.insert(parent, name, stat, &target);
+                    }
                     wanted.remove(&name);
                 } else {
                     if let Err(reason) = self.remove_row(row as usize) {
@@ -223,6 +239,9 @@ impl Index {
             if let Err(reason) = self.push_name(parent, &bytes, flags) {
                 self.mark_partial(reason);
                 break;
+            }
+            if let Some((stat, target)) = wanted_gio.remove(&name) {
+                self.gio.insert(parent, name, stat, &target);
             }
             if flags.is_dir() {
                 added_dirs.push(
@@ -278,7 +297,7 @@ impl Index {
             if let Some(reason) = entries.partial {
                 self.mark_partial(reason);
             }
-            if !self.push_entries(rel.as_os_str(), entries.visible_entries(hidden)) {
+            if !self.push_directory_read(rel.as_os_str(), &entries, hidden) {
                 return;
             }
             for (name, flags) in entries.visible_entries(hidden) {

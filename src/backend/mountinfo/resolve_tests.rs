@@ -240,12 +240,12 @@ fn thumbreq_batch_and_searchwalkread_resolve_once_not_per_row() {
     let reader = crate::backend::searchwalkread::Reader::new(&body);
     assert!(reader.is_autofs(&auto_link));
     let root_class = reader.class(&link, None);
-    assert_eq!(root_class, Some(remote.clone()));
+    assert_eq!(root_class, Some((remote.clone(), false)));
     super::test_reset_link_reads();
     for i in 0..50 {
         assert_eq!(
             reader.class(&link.join(format!("sub{i}")), Some(&root_class)),
-            Some(remote.clone())
+            Some((remote.clone(), false))
         );
     }
     assert!(

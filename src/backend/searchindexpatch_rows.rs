@@ -39,6 +39,7 @@ impl Index {
         self.retired_bytes = self
             .retired_bytes
             .saturating_add(self.names.get(row.name).len() + std::mem::size_of::<Row>());
+        self.gio.remove(parent, row.name);
         self.rows.swap_remove(at);
         self.moves.push((at, last));
         Ok(())
@@ -77,9 +78,13 @@ impl Index {
         }
         let mut next = Index::new();
         for row in 0..self.rows.len() {
+            let before = next.rows.len();
             if !next.push_path(&self.raw(row), self.row_flags(row)) {
                 self.mark_partial(next.partial.unwrap_or("allocation"));
                 return;
+            }
+            if next.rows.len() > before {
+                self.carry_gio_row(row, &mut next);
             }
         }
         if let Err(reason) = self.carry_frozen(&mut next) {
