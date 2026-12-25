@@ -132,6 +132,10 @@ impl Work {
             paths.push(path.exact_text().to_string());
         }
         if paths.is_empty() {
+            // A send that failed before it knew its files' identities keeps its whole list and reads them afresh.
+            if matches!(self, Self::Send { selection: None, transport: SendTransport::LocalSend | SendTransport::Taildrop, .. }) {
+                return Ok(original.len());
+            }
             return Err("No unchanged failed items can be retried.".into());
         }
         let saved = || {
@@ -333,7 +337,7 @@ impl Work {
                         id,
                         taildropsend::Send {
                             peer,
-                            items: selection.unwrap_or_else(|| capture(&paths)),
+                            items: selection,
                             paths,
                             request,
                         },
