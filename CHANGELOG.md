@@ -38,6 +38,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - When a server drops while its content search results are open, local folders open at once instead of waiting for it, and a slow server that still answers no longer fails a size or date sort of the results after 15 seconds.
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).
 - Combining photos into one picture is up to 13 times faster (three photos of 12 megapixels: 1.1 seconds instead of 15), and 45 large photos beside a smaller one no longer fail with cache resources exhausted.
+- Converting one photo to HEIC uses all processor cores and is about 5x faster, two or three photos at once are 2x to 3x faster, and photos of 48 and 60 megapixels no longer fail.
 - The preview of a font on a server appears 4 to 15 times sooner. Large fonts that used to fail there now show.
 - Folders of a mounted network share sort at once and open a little faster, and a reload no longer hangs when the server drops.
 - Add Settings > Places > "Show only physical devices" (`places.physicalOnly`, off by default) to hide mounted loop and virtual block devices (such as ISO images, NBD, RBD, and zram volumes) from the sidebar and chooser rail while keeping physical drives, mapped physical volumes, and release notifications intact (#531, @muellan).

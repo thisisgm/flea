@@ -110,7 +110,7 @@ pub fn run(argv: &[String], cancel: &AtomicBool, wait: Duration) -> Result<Strin
     run_with(argv, &|| cancel.load(Ordering::Relaxed), wait, false)
 }
 
-// Boxed tools carry prlimit --cpu=30, so counting silence (no CPU ticks) keeps shared cores from timing out healthy work.
+// Boxed tools carry a finite prlimit CPU cap, so counting silence (no CPU ticks) keeps slow or shared cores from timing out healthy work.
 pub(crate) fn run_with(
     argv: &[String],
     stop: &dyn Fn() -> bool,
@@ -170,16 +170,30 @@ pub(crate) fn run_with(
     String::from_utf8(out).map_err(|_| failure("the tool returned invalid text".into()))
 }
 
+// How many threads a boxed tool may start; only the HEIC encoder leaves the 30 s jail, and magick around it stays on one thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Threads { ToolDefault, One, HeicEncoder }
+
+impl Threads {
+    // Tools that run side by side get one thread each.
+    pub(crate) fn beside(workers: usize) -> Self {
+        if workers > 1 { Self::One } else { Self::ToolDefault }
+    }
+}
+
 pub(crate) fn boxed_slot(
     argv: Vec<String>,
     work_dir: &Path,
     stop: &dyn Fn() -> bool,
-    single_thread: bool,
+    threads: Threads,
     lingering: &AtomicBool,
 ) -> Result<String, String> {
     if !sandbox::available() { return Err(super::archivework::SANDBOX_MISSING.into()); }
-    let mut full = sandbox::wrap_compile(&argv, &[], work_dir);
-    if single_thread {
+    let mut full = match threads {
+        Threads::HeicEncoder => sandbox::wrap_convert(&argv, &[], work_dir),
+        Threads::ToolDefault | Threads::One => sandbox::wrap_compile(&argv, &[], work_dir),
+    };
+    if threads != Threads::ToolDefault {
         let at = full.len().saturating_sub(argv.len());
         full.splice(
             at..at,
@@ -196,7 +210,7 @@ pub(crate) fn boxed_slot(
 
 pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
     let lingering = AtomicBool::new(false);
-    let outcome = boxed_slot(argv, &work.dir, &|| cancel.load(Ordering::Relaxed), false, &lingering);
+    let outcome = boxed_slot(argv, &work.dir, &|| cancel.load(Ordering::Relaxed), Threads::ToolDefault, &lingering);
     if lingering.load(Ordering::Relaxed) { work.keep(); }
     outcome
 }

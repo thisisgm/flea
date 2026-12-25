@@ -70,3 +70,19 @@ fn a_missing_print_tool_is_named_as_not_installed() {
     assert_eq!(spawn_message(&["bwrap".into()], &gone), "bwrap: item not found");
     assert_eq!(spawn_message(&["/usr/bin/prlimit".into()], &gone), "/usr/bin/prlimit: item not found");
 }
+
+#[test]
+fn cpu_progress_extends_wait_while_silence_still_times_out() {
+    let busy = vec![
+        "/usr/bin/python3".into(),
+        "-c".into(),
+        "import time; end=time.monotonic()+0.45; exec('while time.monotonic()<end: pass'); print('done')".into(),
+    ];
+    let out = run_with(&busy, &|| false, Duration::from_millis(200), true)
+        .expect("CPU-active work extends past the silence wait");
+    assert_eq!(out.trim(), "done");
+
+    let silent = vec!["/bin/sleep".into(), "5".into()];
+    let err = run_with(&silent, &|| false, Duration::from_millis(120), true).unwrap_err();
+    assert!(err.message.contains("took longer"), "silent tool must time out: {}", err.message);
+}

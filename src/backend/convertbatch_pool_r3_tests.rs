@@ -375,3 +375,23 @@ fn unreadable_and_unsupported_headers_use_full_jail_cap() {
         );
     }
 }
+
+#[test]
+fn large_heic_photos_encode_three_at_a_time_and_other_batches_get_one_thread_each() {
+    use crate::backend::printtool::Threads;
+    let mp12 = 320 * 1024 * 1024;
+    assert_eq!(image_slots("heic", 1, 0), (1, Threads::HeicEncoder));
+    for count in [2, 4, 24] {
+        let (workers, threads) = image_slots("heic", count, mp12);
+        assert!((1..=3).contains(&workers), "{count} photos ran {workers} encoders at once");
+        assert_eq!(threads, Threads::HeicEncoder);
+    }
+    assert_eq!(image_slots("heic", 24, u64::MAX).0, 1, "a photo past the memory plan runs alone");
+    assert_eq!(image_slots("png", 1, 0), (1, Threads::ToolDefault));
+    for format in ["png", "heic"] {
+        let (workers, threads) = image_slots(format, 24, 1);
+        assert_eq!(workers, available_cores().min(MAX_WORKERS));
+        assert_eq!(threads, Threads::beside(workers), "{format}");
+    }
+    assert_eq!((Threads::beside(1), Threads::beside(2)), (Threads::ToolDefault, Threads::One));
+}

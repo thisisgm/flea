@@ -170,13 +170,12 @@ fn convert_images(
     if let Some(tools) = join_tools {
         return joined::convert(ask, &outputs[0], &tools, work, cancel, id, tx);
     }
-    let (inputs, workers) = if combined || count <= 1 {
-        (staged_inputs(&ask.paths, work)?, 1)
+    let (inputs, per_item) = if combined || count <= 1 {
+        (staged_inputs(&ask.paths, work)?, 0)
     } else {
-        let (inputs, per_item) = pool::stage_many(&ask.paths, &work.dir, cancel)?;
-        (inputs, pool::workers_for(count, per_item))
+        pool::stage_many(&ask.paths, &work.dir, cancel)?
     };
-    let single_thread = workers > 1;
+    let (workers, threads) = pool::image_slots(&ask.format, count, per_item);
     let strip = ask.strip && ask.format != "pdf";
     let prog = pool::Progress::new(tx, id, ask.request_id, count);
     if let Some(first) = outputs.first() {
@@ -191,7 +190,7 @@ fn convert_images(
             &inputs[n..n + 1]
         };
         let args = image_argv(sources, &output, strip);
-        printtool::boxed_slot(args, &work.dir, stop, single_thread, &lingering)?;
+        printtool::boxed_slot(args, &work.dir, stop, threads, &lingering)?;
         let made = image_results(&output, &outputs[n], &ask.paths[n])?
             .into_iter()
             .map(|(made, dest)| (made, dest, ask.paths[n].clone()))
@@ -242,7 +241,7 @@ fn convert_pdf(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let workers = pool::workers_for(pages.len(), pool::PDF_PAGE_BYTES);
-    let single_thread = workers > 1;
+    let threads = printtool::Threads::beside(workers);
     let prog = pool::Progress::new(tx, id, ask.request_id, pages.len());
     if let Some(first) = outputs.first() {
         prog.start(first);
@@ -252,7 +251,7 @@ fn convert_pdf(
         let page = pages[n];
         let prefix = work.dir.join(format!("page-{page}"));
         let args = pdf_argv(&input, &prefix, page, &ask.format);
-        printtool::boxed_slot(args, &work.dir, stop, single_thread, &lingering)?;
+        printtool::boxed_slot(args, &work.dir, stop, threads, &lingering)?;
         let made = prefix.with_extension(match ask.format.as_str() {
             "webp" => "png",
             "tiff" => "tif",
@@ -261,7 +260,7 @@ fn convert_pdf(
         let output = if ask.format == "webp" {
             let webp = prefix.with_extension("webp");
             let args = image_argv(&[made], &webp, false);
-            printtool::boxed_slot(args, &work.dir, stop, single_thread, &lingering)?;
+            printtool::boxed_slot(args, &work.dir, stop, threads, &lingering)?;
             webp
         } else {
             made

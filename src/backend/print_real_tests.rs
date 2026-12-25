@@ -10,6 +10,9 @@ mod review;
 #[path = "convert_codec_real_tests.rs"]
 mod codecs;
 
+#[path = "convert_jail_tests.rs"]
+mod convert_jail;
+
 #[path = "convert_orient_real_tests.rs"]
 mod orient;
 
