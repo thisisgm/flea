@@ -10,11 +10,16 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
     if adopted >= end {
         return false;
     }
-    match st
-        .search_session
-        .as_mut()
-        .and_then(|session| session.take_rest_chunk(end, adopted))
-    {
+    let Some(session) = st.search_session.as_mut() else {
+        return false;
+    };
+    // A listing still shown after its freeze draws on the snapshot, which keeps the same rows for a remap.
+    let rows = if st.search_remap.unsent(st.generation) > 0 {
+        st.search_remap.extend(session, end)
+    } else {
+        session.take_rest_chunk(end, adopted)
+    };
+    match rows {
         Some(rows) if !rows.is_empty() => {
             for (path, is_dir, rule_hidden) in &rows {
                 st.listing.push_search_entry(path, *is_dir, *rule_hidden);

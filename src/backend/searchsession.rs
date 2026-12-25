@@ -350,6 +350,9 @@ mod cache_tests;
 #[path = "searchanswer.rs"]
 mod answer;
 
+#[path = "searchfrozen.rs"]
+mod frozen;
+
 #[path = "searchrest.rs"]
 mod rest;
 pub(crate) use rest::Rest;

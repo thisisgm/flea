@@ -365,3 +365,6 @@ fn search_delta_routed_while_the_worker_owns_the_session_waits_behind_its_answer
 
 #[path = "searchjobs_landing_tests.rs"]
 mod landing;
+
+#[path = "searchjobs_remap_tests.rs"]
+mod remap;

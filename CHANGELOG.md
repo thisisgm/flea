@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- A file created or deleted anywhere under an open file-name search no longer makes Flea rank and copy every match: with 300,000 matches the window follows the change in about 40 ms instead of 640 ms, and the pause shortly after a broad search is gone.
 - A new folder, rename, tag, small copy, undo or redo after a large move no longer waits for the whole undo history to be parsed and rendered again: with a 27 MiB history a new folder answers in about 30 ms instead of about 500 ms.
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).
