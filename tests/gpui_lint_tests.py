@@ -785,36 +785,41 @@ print(" clippy::style  clippy::seed_style")
         self.write("bin/cargo", '''#!/usr/bin/env python3
 import json, os, pathlib, sys
 args = sys.argv[1:]
-assert args[0] == "clippy" and "--locked" in args and "--all-targets" in args
+assert args[0] == "clippy" and {"--locked", "--workspace", "--all-targets"} <= set(args)
 with pathlib.Path(os.environ["CALLS"]).open("a") as log:
     log.write(json.dumps(args) + "\\n")
-if "--workspace" not in args:
-    assert args[args.index("-p") + 1] == "flea-gui" and args[-2:] == ["-D", "warnings"]
-    sys.exit(int(os.environ["STRICT_RC"]))
 span = [{"is_primary": True, "file_name": "src/lib.rs", "line_start": 1, "column_start": 1}]
 for name in ("flea", "flea-gui"):
+    if name == "flea-gui" and not os.environ.get("GUI_WARNING"):
+        continue
     package_id = "path+file:///fixture/" + name + "#0.4.0" if os.environ.get("SHORT_ID") else "path+file:///fixture#" + name + "@0.4.0"
     print(json.dumps({"reason": "compiler-message", "package_id": package_id, "message": {"level": "warning", "code": {"code": "clippy::seed_style"}, "spans": span, "message": "seed"}}))
 print(json.dumps({"reason": "compiler-artifact", "target": {"name": "flea"}}))
+gui_id = "path+file:///fixture/flea-gui#0.4.0" if os.environ.get("SHORT_ID") else "path+file:///fixture#flea-gui@0.4.0"
+print(json.dumps({"reason": "compiler-artifact", "package_id": gui_id, "target": {"name": "flea_gui"}}))
 print(json.dumps({"reason": "build-finished", "success": True}))
 ''')
         for name in ("cargo", "clippy-driver"):
             (bindir / name).chmod(0o755)
         env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ["PATH"],
-                   CALLS=str(self.root / "calls.jsonl"), STRICT_RC="0")
+                   CALLS=str(self.root / "calls.jsonl"))
         args = [str(REPO / "tools/flea-clippy"), str(self.root / "baseline.txt"), str(self.root / "clippy")]
         control = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(0, control.returncode, control.stdout)
         self.assertIn("findings=1", control.stdout)
         self.assertIn("flea-gui: PASS", control.stdout)
-        env["STRICT_RC"] = "1"
+        env["GUI_WARNING"] = "1"
         mutant = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(1, mutant.returncode, mutant.stdout)
-        self.assertIn("flea-gui: FAIL cargo_rc=1", mutant.stdout)
+        self.assertIn("clippy: PASS", mutant.stdout)
+        self.assertIn("flea-gui: FAIL findings=1", mutant.stdout)
         calls = [json.loads(line) for line in (self.root / "calls.jsonl").read_text().splitlines()]
-        self.assertEqual(4, len(calls))
-        self.assertTrue(all("--workspace" in args for args in calls[::2]))
-        env.update(STRICT_RC="0", SHORT_ID="1")
+        self.assertEqual(2, len(calls), "each gate runs cargo once")
+        env["SHORT_ID"] = "1"
+        mutant = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True)
+        self.assertEqual(1, mutant.returncode, mutant.stdout)
+        self.assertIn("flea-gui: FAIL findings=1", mutant.stdout)
+        del env["GUI_WARNING"]
         control = subprocess.run(args, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(0, control.returncode, control.stdout)
         self.assertIn("findings=1", control.stdout)

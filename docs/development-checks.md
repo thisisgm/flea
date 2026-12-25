@@ -65,18 +65,19 @@ closed with exit 2. The exact archived-head CI lane remains required.
 
 ## Clippy policy
 
-`tools/flea-clippy` runs in two stages:
+`tools/flea-clippy` runs Clippy once:
+`cargo clippy --locked --workspace --all-targets --message-format=json -- -W clippy::correctness`.
+A second run with other lint flags would discard the first run's cached results, so both verdicts
+come from this one stream:
 
-1. Core `flea` baseline ratchet:
-   `cargo clippy --locked --workspace --all-targets --message-format=json -- -W clippy::correctness`.
-   Every `correctness` or `suspicious` finding fails, every rustc warning fails, and
+1. Core `flea` baseline ratchet. Every `correctness` or `suspicious` finding fails, every rustc warning fails, and
    every other lint on the core `flea` package is ratcheted against `tools/clippy-baseline.txt`:
    a risen count fails, a fallen count prints LOWER so the baseline can drop.
-2. Strict GUI gate:
-   `cargo clippy --locked -p flea-gui --all-targets -- -D warnings` (zero warnings allowed).
+2. Strict GUI gate. Any warning or error in `flea-gui`, or in the core library it builds on, fails.
+   The findings are in `clippy-gui.log`.
 
 Unknown lints or groups, garbage or malformed stream lines, a missing build-finished or unchecked
-flea target, and a nonzero cargo exit are ERROR (exit 2), never green. Only cargo's own reason and
+flea or flea-gui target, and a nonzero cargo exit are ERROR (exit 2), never green. Only cargo's own reason and
 level names are read; note, help and failure-note are skipped, and build-script records carry no
 verdict. A span-less warning keys on its text, so distinct findings never collapse into one ratchet
 count, and every finding prints with no FAIL line capped. Exit 0 pass, 1 fail, 2 unjudgeable.
