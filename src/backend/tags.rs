@@ -199,6 +199,20 @@ pub(super) fn known_names(path: &Path) -> Result<Vec<&'static str>, i32> {
     }
 }
 
+// Every stored tag name, or the kernel errno when lgetxattr refused (ENOTSUP is per-file on layered/local mounts).
+pub(super) fn read_names(path: &Path) -> Result<Vec<String>, i32> {
+    #[cfg(test)]
+    super::tagreadprobe::observe(path);
+    if forced_unsupported() {
+        return Err(ENOTSUP);
+    }
+    match with_value(path, parse) {
+        Ok(names) => Ok(names.unwrap_or_default()),
+        Err(Unread::Code(code)) => Err(code),
+        Err(Unread::Name | Unread::TooLarge) => Ok(Vec::new()),
+    }
+}
+
 pub fn read(path: &Path) -> Result<Vec<String>, FleaError> {
     #[cfg(test)]
     super::tagreadprobe::observe(path);
