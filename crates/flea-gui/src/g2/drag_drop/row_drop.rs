@@ -22,6 +22,7 @@ impl Shell {
             }
         }
         self.file_drag_modifiers(event.modifiers, cx);
+        self.refresh_drag_feedback(window, cx);
         self.run_card_modifiers(event, window, cx);
         for handle in cx.windows() {
             if handle.window_id().as_u64() == window_key(window) {
