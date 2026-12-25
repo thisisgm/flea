@@ -33,6 +33,7 @@ pub(super) fn options(req: &Request, title: SharedString, cx: &App) -> WindowOpt
             ..Default::default()
         }),
         kind: kind(req),
+        sustain_high_rate_presents: false,
         ..Default::default()
     }
 }
