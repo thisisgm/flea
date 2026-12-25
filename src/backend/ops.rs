@@ -82,27 +82,29 @@ fn case_only_rename(path: &Path, to: &Path, before: ItemIdentity) -> Result<(Pat
     Ok((to.to_path_buf(), vec![undo::moved(path, to, before)?]))
 }
 
-// "backup.tar.zst" becomes "backup.tar copy.zst": Path's own stem and extension split the last dot only, and a dotfile keeps its whole name as the stem.
-// Convert passes "(converted)" as the word for the parenthesised form the canvas draws; duplicate passes "copy".
-pub fn copy_name(original: &Path, word: &str, n: usize) -> Option<std::ffi::OsString> {
-    let name = Path::new(original.file_name()?);
-    let suffix = if n <= 1 { format!(" {}", word) } else { format!(" {} {}", word, n) };
+// Cuts a byte slice on a UTF-8 boundary within limit, backing off over one character at most.
+fn utf8_cut(bytes: &[u8], limit: usize) -> usize {
+    let limit = limit.min(bytes.len());
+    let starts = |end: &usize| bytes.get(*end).is_none_or(|byte| byte & CONTINUATION_MASK != CONTINUATION_BITS);
+    (limit.saturating_sub(MAX_CONTINUATIONS)..=limit).rev().find(starts).unwrap_or(limit)
+}
+
+// Fits stem + suffix + ext within max_bytes on a UTF-8 boundary; an extension too long to keep joins the stem.
+pub(crate) fn bounded_name(file_name: &OsStr, suffix: &str, max_bytes: usize) -> Option<std::ffi::OsString> {
+    let name = Path::new(file_name);
     let stem = name.file_stem()?.as_bytes();
-    // Near NAME_MAX the stem gives up its end on a character boundary; an extension too long to keep joins the stem.
     let found = name.extension().map(|ext| ext.as_bytes());
-    let ext = found.filter(|ext| suffix.len() + ext.len() + 1 < NAME_MAX);
-    let stem = if found.is_some() && ext.is_none() { name.as_os_str().as_bytes() } else { stem };
-    let room = NAME_MAX.checked_sub(suffix.len() + ext.map_or(0, |ext| ext.len() + 1))?;
-    // The cut backs off over the continuation bytes of one character at most; a longer run is no character and is cut where it falls.
-    let room = room.min(stem.len());
-    let starts = |end: &usize| {
-        stem.get(*end)
-            .is_none_or(|byte| byte & CONTINUATION_MASK != CONTINUATION_BITS)
+    let ext = found.filter(|ext| suffix.len() + ext.len() + 1 < max_bytes);
+    let stem = if found.is_some() && ext.is_none() { file_name.as_bytes() } else { stem };
+    let room = max_bytes.checked_sub(suffix.len() + ext.map_or(0, |ext| ext.len() + 1))?;
+    let end = utf8_cut(stem, room);
+    // If keeping a long extension left no full character for the stem, fold it back and cut the whole name.
+    let (stem, ext, end) = if end == 0 && ext.is_some() {
+        let full = file_name.as_bytes();
+        (full, None, utf8_cut(full, max_bytes.checked_sub(suffix.len())?))
+    } else {
+        (stem, ext, end)
     };
-    let end = (room.saturating_sub(MAX_CONTINUATIONS)..=room)
-        .rev()
-        .find(starts)
-        .unwrap_or(room);
     let mut out = OsStr::from_bytes(&stem[..end]).to_os_string();
     out.push(suffix);
     if let Some(ext) = ext {
@@ -110,6 +112,13 @@ pub fn copy_name(original: &Path, word: &str, n: usize) -> Option<std::ffi::OsSt
         out.push(OsStr::from_bytes(ext));
     }
     Some(out)
+}
+
+// "backup.tar.zst" becomes "backup.tar copy.zst": Path's own stem and extension split the last dot only, and a dotfile keeps its whole name as the stem.
+// Convert passes "(converted)" as the word for the parenthesised form the canvas draws; duplicate passes "copy".
+pub fn copy_name(original: &Path, word: &str, n: usize) -> Option<std::ffi::OsString> {
+    let suffix = if n <= 1 { format!(" {}", word) } else { format!(" {} {}", word, n) };
+    bounded_name(original.file_name()?, &suffix, NAME_MAX)
 }
 
 // The first " copy N" sibling not already taken. The copy itself is still created exclusively, so this is a starting point and not a promise.

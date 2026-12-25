@@ -5,7 +5,7 @@ use crate::backend::copyfile::sync::sync_tree;
 use crate::backend::opsreq::destdir::spelled;
 use crate::backend::trash::Entry;
 use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -111,18 +111,15 @@ fn free_bytes(dir: &Path) -> u64 {
 
 // Suffixes 2 up to one below this are tried; past them every Trash name counts as taken, so the reserve gives up instead of looping for good.
 const SUFFIX_LIMIT: usize = 1000;
-// Names the first free Trash file name: the item's own name, then stem.2.ext past a collision.
-fn candidate_names(file_name: &OsStr) -> Vec<OsString> {
-    let plain = file_name.as_bytes();
-    let mut out = vec![file_name.to_os_string()];
-    let (stem, ext) = match plain.iter().rposition(|b| *b == b'.').filter(|dot| *dot > 0) {
-        Some(dot) => plain.split_at(dot),
-        None => (plain, &b""[..]),
-    };
-    for n in 2..SUFFIX_LIMIT {
-        out.push(OsString::from_vec([stem, format!(".{n}").as_bytes(), ext].concat()));
+// Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
+const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
+// Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed.
+fn candidate_name(file_name: &OsStr, n: usize) -> Option<OsString> {
+    if n == 1 && file_name.len() <= TRASH_NAME_MAX {
+        return Some(file_name.to_os_string());
     }
-    out
+    let suffix = if n == 1 { String::new() } else { format!(".{n}") };
+    crate::backend::ops::bounded_name(file_name, &suffix, TRASH_NAME_MAX)
 }
 
 // Makes the home Trash's two folders owner-only, the way gio does on first use.
@@ -142,7 +139,7 @@ pub(crate) fn reserve(
     name: &OsStr,
     sync: bool,
 ) -> std::io::Result<(OsString, PathBuf)> {
-    for candidate in candidate_names(name) {
+    for candidate in (1..SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n)) {
         let info_path = info.join(info_name(&candidate));
         let mut info_file = match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&info_path) {
             Ok(file) => file,
@@ -370,3 +367,7 @@ fn take_original(original: &Path, files_path: &Path, info_path: &Path, seen: &St
 #[cfg(test)]
 #[path = "hometrash_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "hometrash_longname_tests.rs"]
+mod longname_tests;
