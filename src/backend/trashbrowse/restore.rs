@@ -17,30 +17,38 @@ impl Session {
         let mut failures = Vec::new();
         let mut cursor = 0;
         loop {
-            let mut chunk = Vec::new();
+            let mut records = Vec::new();
             for _ in 0..crate::backend::trashdelete::RESTORE_BATCH_ITEMS {
                 let Some(bytes) = targets.records().next(&mut cursor)? else {
                     break;
                 };
                 let text = record_text(bytes)?;
-                let item = record_item(&text)?;
                 let retained = field_str(&text, "identity").unwrap_or_default();
-                let current = detail(&item).map_err(String::from).and_then(|mut current| {
-                    if !field_bool(line, "all") {
-                        require_selected_identity(&current, &retained)?;
-                    }
-                    let backing = current
-                        .backing
-                        .take()
-                        .ok_or_else(|| unchecked(Op::Restore))?;
-                    Ok((current, backing))
-                });
-                let original = flea::bytename::exact(&item.original);
-                chunk.push((item, retained, original, current));
+                records.push((record_item(&text)?, retained));
             }
-            if chunk.is_empty() {
+            if records.is_empty() {
                 break;
             }
+            let items: Vec<_> = records.iter().map(|(item, _)| item.clone()).collect();
+            // Read right before this chunk moves, never for the whole request at once.
+            let chunk: Vec<_> = records
+                .into_iter()
+                .zip(details::each(&items))
+                .map(|((item, retained), current)| {
+                    let current = current.map_err(String::from).and_then(|mut current| {
+                        if !field_bool(line, "all") {
+                            require_selected_identity(&current, &retained)?;
+                        }
+                        let backing = current
+                            .backing
+                            .take()
+                            .ok_or_else(|| unchecked(Op::Restore))?;
+                        Ok((current, backing))
+                    });
+                    let original = flea::bytename::exact(&item.original);
+                    (item, retained, original, current)
+                })
+                .collect();
             let requests: Vec<_> = chunk
                 .iter()
                 .filter_map(|(_, _, original, current)| {

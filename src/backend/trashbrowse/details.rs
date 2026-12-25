@@ -2,6 +2,8 @@
 use super::*;
 
 const BATCH: usize = 128;
+// One read of select, summary and restore: few enough that a Trash on a slow network mount still answers inside gio's 10 s bound.
+pub(super) const TOGETHER: usize = 16;
 const ATTRIBUTES: &str = "--attributes=standard::size,standard::type,trash::deletion-date,id::file,id::filesystem,standard::icon,standard::target-uri";
 
 pub(super) fn records(manifest: &Manifest, cursor: &mut u64) -> Result<Vec<String>, String> {
@@ -13,6 +15,78 @@ pub(super) fn records(manifest: &Manifest, cursor: &mut u64) -> Result<Vec<Strin
         batch.push(record_text(bytes)?);
     }
     Ok(batch)
+}
+
+fn read_chunk(chunk: &[Item]) -> (Option<Vec<Detail>>, &[Item]) {
+    // A lone item needs no second read to answer for itself.
+    let rows = (chunk.len() > 1).then(|| many(chunk).ok()).flatten();
+    let alone = if rows.is_some() { &[] } else { chunk };
+    (rows, alone)
+}
+
+// Every item's own answer, in order and read only as it is asked for; a chunk gio cannot read whole is read again one item at a time.
+pub(super) fn each(items: &[Item]) -> impl Iterator<Item = Result<Detail, Refusal>> + '_ {
+    items.chunks(TOGETHER).flat_map(|chunk| {
+        let (rows, alone) = read_chunk(chunk);
+        rows.into_iter()
+            .flatten()
+            .map(Ok)
+            .chain(alone.iter().map(detail))
+    })
+}
+
+// Like `each`, but yields `Ok(None)` and stops before starting another read once `deadline` has passed.
+pub(super) fn each_until(items: &[Item], deadline: Instant) -> EachUntil<'_> {
+    EachUntil {
+        rest: items,
+        ready: Vec::new().into_iter(),
+        retry: [].iter(),
+        deadline,
+        done: false,
+    }
+}
+
+pub(super) struct EachUntil<'a> {
+    rest: &'a [Item],
+    ready: std::vec::IntoIter<Detail>,
+    retry: std::slice::Iter<'a, Item>,
+    deadline: Instant,
+    done: bool,
+}
+
+impl Iterator for EachUntil<'_> {
+    type Item = Result<Option<Detail>, Refusal>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        loop {
+            if let Some(row) = self.ready.next() {
+                return Some(Ok(Some(row)));
+            }
+            if let Some(item) = self.retry.next() {
+                if Instant::now() >= self.deadline {
+                    self.done = true;
+                    return Some(Ok(None));
+                }
+                return Some(detail(item).map(Some));
+            }
+            if self.rest.is_empty() {
+                self.done = true;
+                return None;
+            }
+            if Instant::now() >= self.deadline {
+                self.done = true;
+                return Some(Ok(None));
+            }
+            let (chunk, later) = self.rest.split_at(TOGETHER.min(self.rest.len()));
+            self.rest = later;
+            let (rows, alone) = read_chunk(chunk);
+            self.ready = rows.unwrap_or_default().into_iter();
+            self.retry = alone.iter();
+        }
+    }
 }
 
 pub(super) fn many(items: &[Item]) -> Result<Vec<Detail>, Refusal> {
