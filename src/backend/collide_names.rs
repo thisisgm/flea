@@ -120,7 +120,7 @@ fn clock() -> Clock {
 }
 
 // sshfs fills a whole folder inside one syscall, so while no name comes, a question the server must answer resets the silence clock.
-fn probe_while_reading(
+pub(crate) fn probe_while_reading(
     dir: &Path,
     beside: Option<PathBuf>,
     pace: &Arc<Pace>,

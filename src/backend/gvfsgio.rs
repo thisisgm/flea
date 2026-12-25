@@ -311,7 +311,7 @@ fn run_gio(
 }
 
 // Kill gio immediately if the backend is SIGKILLed so no orphaned upload keeps writing on the share.
-fn die_with_parent(cmd: &mut Command) {
+pub(in crate::backend) fn die_with_parent(cmd: &mut Command) {
     let parent = std::process::id() as libc::pid_t;
     // SAFETY: pre_exec calls only async-signal-safe prctl and getppid with no allocations or locks.
     unsafe {

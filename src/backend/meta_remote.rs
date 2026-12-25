@@ -28,7 +28,7 @@ pub(super) fn refill_calls() -> usize {
 }
 
 // One safe read_dir drain to refill sshfs READDIRPLUS caches without keeping any names.
-pub(super) fn drain_dir(path: &Path, pace: Option<&Pace>) -> bool {
+pub(in crate::backend) fn drain_dir(path: &Path, pace: Option<&Pace>) -> bool {
     if pace.is_some_and(Pace::stopped) {
         return false;
     }

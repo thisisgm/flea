@@ -128,6 +128,11 @@ pub(crate) fn gvfs_types_by_name(path: &Path) -> Option<bool> {
     ))
 }
 
+// Only SMB sends the server's own file number with a folder read, so there a number names one item.
+pub(crate) fn gvfs_numbers_files(path: &Path) -> bool {
+    mounted(path).is_some_and(|(_, share)| share.to_ascii_lowercase().starts_with("smb-share:"))
+}
+
 // Sample input: "/run/user/1000/gvfs/smb-share:server=n,share=x/dir" answers "/run/user/1000/gvfs/smb-share:server=n,share=x".
 pub fn gvfs_root(path: &Path) -> Option<PathBuf> {
     let (root, share) = mounted(path)?;

@@ -131,6 +131,16 @@ pub(crate) fn raw_output_before(
     timeout: Duration,
     cancel: Option<Cancel<'_>>,
 ) -> Result<(Vec<u8>, Instant), GioListError> {
+    raw_output_with(path, gio, GIO_ATTRS, timeout, cancel)
+}
+
+pub(crate) fn raw_output_with(
+    path: &str,
+    gio: &str,
+    attrs: &str,
+    timeout: Duration,
+    cancel: Option<Cancel<'_>>,
+) -> Result<(Vec<u8>, Instant), GioListError> {
     let cancelled = |so_far: &[u8]| cancel.is_some_and(|asked| asked(so_far));
     let step = if cancel.is_some() { CANCEL_POLL.min(timeout) } else { timeout };
     if cancelled(&[]) {
@@ -141,17 +151,21 @@ pub(crate) fn raw_output_before(
         "list",
         "-u",
         "-a",
-        GIO_ATTRS,
+        attrs,
         "--nofollow-symlinks",
         "-h",
         path,
     ];
-    let mut child = crate::backend::locale::command(gio)
+    let mut command = crate::backend::locale::command(gio);
+    command
         .env("LANGUAGE", "en")
         .args(flea::bytename::args(&argv))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    // A backend that closes over a silent server leaves no gio behind.
+    crate::backend::copyfile::die_with_parent(&mut command);
+    let mut child = command
         .spawn()
         .map_err(|e| GioListError::NotStarted(e.to_string()))?;
     // Drain stderr bounded to 4 KiB so a chatty error never blocks exit and can name the failure.

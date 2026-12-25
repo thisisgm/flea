@@ -53,13 +53,10 @@ fn batch_selection_budget_refuses_before_opening_in_a_low_limit_child() {
     let error = result.unwrap_err();
     assert_eq!(error, format!("Cannot select {} items. The file chooser takes at most {}.", paths.len(), CHILD_LIMIT - DESCRIPTOR_RESERVE as u64));
     assert_eq!(state.marks.len(), 1, "refused batch must preserve held marks");
-    let mut opened = 0;
-    let result = state.select(&paths, false, &cancel, |path, follow| {
-        opened += 1;
-        Held::open(path, follow)
-    });
+    let (_watch, opened) = super::looks::tests::count(dir.path());
+    let result = state.select(&paths, false, &cancel);
     assert!(result.is_err());
-    assert_eq!(opened, 0, "over-budget batch must refuse before its first open");
+    assert_eq!(opened.lock().unwrap().len(), 0, "over-budget batch must refuse before its first open");
 }
 
 #[test]
@@ -71,7 +68,7 @@ fn added_target_metadata_error_names_the_path() {
     std::os::unix::fs::symlink(folder, &link).unwrap();
     let mut child = Command::new("cat").stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let disappearing = PathBuf::from(format!("/proc/{}/fd", child.id()));
-    let result = inspect_added_path(&link, |path, follow| {
+    let result = inspect_added_path(&link, &link, |path, follow| {
         if !follow { return Held::open(path, false); }
         let target = Held::open(&disappearing, true).unwrap();
         drop(child.stdin.take());
@@ -87,7 +84,7 @@ fn retained_target_metadata_error_names_the_path() {
     use std::process::{Command, Stdio};
     let mut child = Command::new("cat").stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let path = PathBuf::from(format!("/proc/{}/fd", child.id()));
-    let target = Held::open(&path, true).unwrap().file;
+    let target = Held::open(&path, true).unwrap().file.unwrap();
     assert!(target.metadata().unwrap().is_dir());
     drop(child.stdin.take());
     assert!(child.wait().unwrap().success());
