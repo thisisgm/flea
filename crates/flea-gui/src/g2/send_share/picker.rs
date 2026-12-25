@@ -78,21 +78,6 @@ impl ProviderSend {
         self.flux.clear();
     }
 
-    /// A card look is one CLI discovery run; it never leaves a listener holding port 53317.
-    pub fn scan_localsend(&mut self, wire: &dyn Wire) {
-        if self.localsend_checking()
-            || !self.row_on(Role::LocalSend)
-            || self.facts.localsend_command.is_empty()
-        {
-            return;
-        }
-        let id = self.request_id();
-        if wire.send(wire::peers_line(id)) {
-            self.ls_asking = Some(id);
-            self.ls_waiting = false;
-        }
-    }
-
     // A plugin switch while the menu stays open re-derives the rows from the stored facts, no runs.
     pub fn states_changed(&mut self, states: Option<&[ProviderState]>, hidden: &[String]) {
         self.hidden = hidden.to_vec();

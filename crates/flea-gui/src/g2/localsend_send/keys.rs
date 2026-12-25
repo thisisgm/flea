@@ -14,15 +14,29 @@ impl Shell {
             return false;
         }
         // A held Enter or Space would otherwise start a second send behind the first.
-        if event.is_held && matches!(event.keystroke.key.as_str(), "enter" | "space") {
+        if event.is_held
+            && matches!(
+                event.keystroke.key.as_str(),
+                "enter" | "return" | "kp_enter" | "space"
+            )
+        {
             return true;
         }
         let effects = match event.keystroke.key.as_str() {
             "escape" => self.menu.providers.localsend.model.leave(),
-            "enter" => self.menu.providers.localsend.model.confirm(),
-            "up" | "down" => {
-                let step = if event.keystroke.key == "up" { -1 } else { 1 };
-                if self.menu.providers.localsend.model.move_cursor(step) {
+            "enter" | "return" | "kp_enter" | "space" => {
+                self.menu.providers.localsend.model.confirm()
+            }
+            "up" | "down" | "tab" | "backtab" | "shift-tab" => {
+                let step = if matches!(event.keystroke.key.as_str(), "up" | "backtab" | "shift-tab")
+                {
+                    -1
+                } else {
+                    1
+                };
+                let card = &mut self.menu.providers.localsend;
+                if card.model.move_cursor(step) {
+                    card.reveal_cursor();
                     cx.notify();
                 }
                 return true;

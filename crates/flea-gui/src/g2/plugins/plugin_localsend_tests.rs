@@ -98,7 +98,9 @@ fn a_menu_in_a_plugin_place_leaves_localsend_usable(cx: &mut TestAppContext) {
         let backend = shell.panes[0]
             .as_ref()
             .and_then(|host| host.backend.as_ref());
-        shell.menu.providers.sides[0].scan_localsend(&crate::g2::send_share::join::Pipe(backend));
+        let catalog = shell.locale.catalog.clone();
+        shell.menu.providers.sides[0]
+            .scan_localsend_for_card(&crate::g2::send_share::join::Pipe(backend), &catalog);
     });
     settle(&mut fixture, cx);
     assert_eq!(peers(&fixture), 1, "an explicit card look asks once");

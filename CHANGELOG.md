@@ -5,6 +5,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Replace the LocalSend peer flyout with a keyboard-owned transfer card: explicit discovery, stable scrolling device selection, retryable verdicts, and cancellation that still reaches the backend when Escape precedes the job id (#936).
+
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).
 - Add Settings > Places > "Show only physical devices" (`places.physicalOnly`, off by default) to hide mounted loop and virtual block devices (such as ISO images, NBD, RBD, and zram volumes) from the sidebar and chooser rail while keeping physical drives, mapped physical volumes, and release notifications intact (#531, @muellan).

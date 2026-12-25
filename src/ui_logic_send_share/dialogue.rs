@@ -122,6 +122,11 @@ impl Dialogue {
         if !self.opened || matches!(self.phase, Phase::Sending | Phase::Failed) {
             return false;
         }
+        // A background refresh keeps the last ready list pickable and visually stable. The next
+        // answered snapshot replaces it; only an initial/empty look enters Phase::Looking.
+        if checking && self.phase == Phase::Ready && !self.devices.is_empty() {
+            return false;
+        }
         let before = (
             self.phase,
             self.devices.clone(),

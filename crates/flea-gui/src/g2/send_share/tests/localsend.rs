@@ -8,7 +8,7 @@ const PEERS: &str = r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Clean Lemo
 /// A test that needs a discovery answer asks for it explicitly, as the card does.
 fn discover(send: &mut ProviderSend, wire: &Fake, at: u64) {
     send.menu_opened(wire, &facts(), Some(&states()), &[], at);
-    send.scan_localsend(wire);
+    send.scan_localsend_for_card(wire, &english());
 }
 
 #[test]
@@ -341,7 +341,7 @@ fn a_reopen_holds_the_last_peers_and_their_distinct_addresses() {
     assert_eq!(sender.peers_for(Role::LocalSend), peers);
     sender.menu_closed();
     sender.menu_opened(&wire, &facts(), Some(&states()), &[], WARM_MS + 1);
-    sender.scan_localsend(&wire);
+    sender.scan_localsend_for_card(&wire, &i18n);
     assert_eq!(wire.lines.borrow().len(), 2);
     assert!(sender.localsend_checking());
     assert_eq!(sender.peers_for(Role::LocalSend), peers);

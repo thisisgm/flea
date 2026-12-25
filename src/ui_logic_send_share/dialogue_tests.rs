@@ -113,7 +113,7 @@ fn a_device_that_went_away_lands_the_cursor_on_a_live_row() {
 }
 
 #[test]
-fn a_refresh_keeps_the_selected_device_while_it_looks() {
+fn a_refresh_keeps_the_selected_device_ready_and_interactive() {
     let mut card = open();
     let devices = vec![
         device("ip:192.0.2.1", "One", "192.0.2.1"),
@@ -121,12 +121,17 @@ fn a_refresh_keeps_the_selected_device_while_it_looks() {
     ];
     card.answer(false, true, None, devices.clone());
     assert!(card.move_cursor(1));
-    assert!(card.answer(true, true, None, devices.clone()));
-    assert_eq!(card.phase, Phase::Looking);
+    assert!(!card.answer(true, true, None, devices.clone()));
+    assert_eq!(card.phase, Phase::Ready);
+    assert!(card.phase.pickable());
+    assert_eq!(card.devices, devices);
     assert_eq!(card.cursor, 1);
-    assert!(card.answer(false, true, None, devices));
+    let mut refreshed = devices;
+    refreshed[0].name = "One refreshed".into();
+    assert!(card.answer(false, true, None, refreshed));
     assert_eq!(card.phase, Phase::Ready);
     assert_eq!(card.cursor, 1);
+    assert_eq!(card.devices[0].name, "One refreshed");
 }
 
 #[test]

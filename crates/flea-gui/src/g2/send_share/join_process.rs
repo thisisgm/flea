@@ -16,11 +16,34 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.provider_actions_inner(side, actions, window, cx, false);
+    }
+
+    /// LocalSend's own captions belong to the card, not a duplicate footer line.
+    pub(crate) fn provider_actions_card(
+        &mut self,
+        side: usize,
+        actions: Vec<Action>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.provider_actions_inner(side, actions, window, cx, true);
+    }
+
+    fn provider_actions_inner(
+        &mut self,
+        side: usize,
+        actions: Vec<Action>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        card_owned: bool,
+    ) {
         for action in actions {
             match action {
                 Action::Say(text, error) => {
-                    // The card carries its own caption; a modal card must not duplicate it in the footer.
-                    if self.localsend_showing() {
+                    // Only the card's own dispatch captions are suppressed. Other providers keep
+                    // their normal status_messages path, including errors held under the card.
+                    if card_owned {
                         continue;
                     }
                     self.status_messages(cx, |messages, now| {

@@ -231,6 +231,8 @@ mod list_tests;
 #[cfg(test)]
 mod load_delay_tests;
 #[cfg(test)]
+mod localsend_escape_tests;
+#[cfg(test)]
 mod media_volume_tests;
 #[cfg(test)]
 mod modal_tests;

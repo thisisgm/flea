@@ -27,7 +27,7 @@ fn ready_builtins(fixture: &Fixture, cx: &mut TestAppContext) {
             &[],
             0,
         );
-        sender.scan_localsend(&Pipe);
+        sender.scan_localsend_for_card(&Pipe, &shell.locale.catalog);
         sender.line(r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Receiver","address":"10.0.0.2"}],"reason":""}"#, &shell.locale.catalog, 0);
         sender.taildrop_done(1, 0, r#"{"BackendState":"Running","Self":{"Capabilities":["https://tailscale.com/cap/file-sharing"]},"Peer":{"peer":{"HostName":"Receiver","DNSName":"receiver.invalid.","Online":true,"TaildropTarget":1}}}"#, "", &shell.locale.catalog);
         shell.plugin_fixture_dropbox(1, "Up to date");
@@ -174,7 +174,7 @@ fn plugin_menu_runtime_builtin_unavailable_rows_have_no_state_word_and_keep_the_
             &[],
             20_000,
         );
-        sender.scan_localsend(&Pipe);
+        sender.scan_localsend_for_card(&Pipe, &shell.locale.catalog);
         sender.line(
             r#"{"t":"localsendpeers","id":2,"peers":[],"code":"appOpen","reason":"LocalSend is already running."}"#,
             &shell.locale.catalog,

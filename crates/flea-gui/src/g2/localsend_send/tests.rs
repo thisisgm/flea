@@ -1,6 +1,10 @@
 //! Window-level proof for the LocalSend leaf, card, keys and backend replies.
 #[path = "tests_discovery.rs"]
 mod discovery;
+#[path = "tests_layout.rs"]
+mod layout;
+#[path = "tests_refresh.rs"]
+mod refresh;
 #[path = "tests_verdicts.rs"]
 mod verdicts;
 
@@ -144,8 +148,8 @@ fn the_leaf_opens_one_card_that_holds_the_keyboard_and_asks_once(cx: &mut TestAp
         assert!(shell.modal_card_holds_keyboard(cx));
         assert!(shell.localsend_layer(window, cx).is_some());
         assert_eq!(shell.menu.providers.localsend.model.phase, Phase::Looking);
-        shell.localsend_look(window, cx);
-        shell.localsend_look(window, cx);
+        shell.localsend_look(cx);
+        shell.localsend_look(cx);
     });
     assert_ne!(look, 0);
     assert!(asks(&mut lines).is_none(), "a look was asked twice");

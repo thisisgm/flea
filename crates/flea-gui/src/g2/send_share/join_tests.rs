@@ -15,6 +15,8 @@ use std::{cell::Cell, rc::Rc};
 
 #[path = "activation_tests.rs"]
 mod activation_tests;
+#[path = "review_tests.rs"]
+mod review_tests;
 #[path = "provider_state_tests.rs"]
 mod state_tests;
 
@@ -88,7 +90,8 @@ fn open_with_scan(
         let backend = shell.panes[side]
             .as_ref()
             .and_then(|host| host.backend.as_ref());
-        shell.menu.providers.sides[side].scan_localsend(&Pipe(backend));
+        let catalog = shell.locale.catalog.clone();
+        shell.menu.providers.sides[side].scan_localsend_for_card(&Pipe(backend), &catalog);
     });
     captured
 }

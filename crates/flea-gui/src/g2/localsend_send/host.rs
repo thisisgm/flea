@@ -46,7 +46,7 @@ impl Shell {
     ) {
         for effect in effects {
             match effect {
-                Effect::Scan => self.localsend_look(window, cx),
+                Effect::Scan => self.localsend_look(cx),
                 Effect::Send { peer } => self.localsend_send(&peer, window, cx),
                 Effect::Cancel { job } => self.localsend_cancel(job, cx),
                 Effect::CancelRequest { request } => self.localsend_cancel_request(request),
@@ -56,7 +56,7 @@ impl Shell {
     }
 
     /// Ask discovery once. One CLI run answers and exits, freeing the port for a send.
-    pub(super) fn localsend_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn localsend_look(&mut self, cx: &mut Context<Self>) {
         let (side, sending) = (
             self.menu.providers.localsend.model.side,
             self.menu.providers.localsend.model.phase == Phase::Sending,
@@ -80,9 +80,6 @@ impl Shell {
         self.menu.providers.sides[side]
             .scan_localsend_for_card(&Pipe(backend), &self.locale.catalog);
         self.localsend_sync(cx);
-        if self.menu.providers.localsend.model.phase != Phase::Refused {
-            self.localsend_breathe(window, cx);
-        }
     }
 
     /// Queue the next look while the card stands. Only one wake is ever in flight.
@@ -101,9 +98,9 @@ impl Shell {
             cx.background_executor()
                 .timer(Duration::from_millis(SCAN_EVERY))
                 .await;
-            let _ = this.update_in(cx, |shell, window, cx| {
+            let _ = this.update_in(cx, |shell, _, cx| {
                 shell.menu.providers.localsend.cycle = None;
-                shell.localsend_look(window, cx);
+                shell.localsend_look(cx);
             });
         });
         self.menu.providers.localsend.cycle = Some(wake);
@@ -128,7 +125,7 @@ impl Shell {
             _ => None,
         });
         let request = self.menu.providers.sides[side].send_asked_after(waiting);
-        self.provider_actions(side, actions, window, cx);
+        self.provider_actions_card(side, actions, window, cx);
         match request.filter(|_| refused.is_none()) {
             Some(request) => {
                 self.menu.providers.sides[side].mark_card_send(request);
@@ -170,6 +167,7 @@ impl Shell {
             .model
             .answer(checking, answered, refused, peers)
         {
+            self.menu.providers.localsend.reveal_cursor();
             cx.notify();
         }
     }

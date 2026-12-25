@@ -6,7 +6,7 @@ fn a_card_verdict_is_consumed_even_after_the_card_closes() {
     let wire = Fake::default();
     let mut send = ProviderSend::default();
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
-    send.scan_localsend(&wire);
+    send.scan_localsend_for_card(&wire, &i18n);
     send.line(
         r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Clean Lemon","address":"10.0.0.7"}],"reason":""}"#,
         &i18n,
@@ -39,8 +39,8 @@ fn card_scans_coalesce_and_retry_without_a_warm_window() {
         let wire = Fake::default();
         sender.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
         assert!(wire.lines.borrow().is_empty());
-        sender.scan_localsend(&wire);
-        sender.scan_localsend(&wire);
+        sender.scan_localsend_for_card(&wire, &i18n);
+        sender.scan_localsend_for_card(&wire, &i18n);
         assert_eq!(wire.lines.borrow().len(), 1, "{code}");
         assert!(sender.localsend_checking());
         sender.line(
@@ -49,7 +49,7 @@ fn card_scans_coalesce_and_retry_without_a_warm_window() {
             3,
         );
         assert!(!sender.localsend_checking());
-        sender.scan_localsend(&wire);
+        sender.scan_localsend_for_card(&wire, &i18n);
         assert_eq!(wire.lines.borrow().len(), 2, "{code}");
         assert!(sender.localsend_checking());
     }
@@ -62,14 +62,14 @@ fn a_finished_card_discovery_reopens_immediately() {
         let mut sender = ProviderSend::default();
         let wire = Fake::default();
         sender.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
-        sender.scan_localsend(&wire);
+        sender.scan_localsend_for_card(&wire, &i18n);
         sender.line(
             &format!(r#"{{"t":"localsendpeers","id":1,"peers":[],"code":"{code}","reason":"unavailable"}}"#),
             &i18n,
             50,
         );
         assert_eq!(wire.lines.borrow().len(), 1);
-        sender.scan_localsend(&wire);
+        sender.scan_localsend_for_card(&wire, &i18n);
         assert_eq!(
             wire.lines.borrow().len(),
             2,

@@ -25,12 +25,13 @@ impl Shell {
     pub(crate) fn localsend_reply(
         &mut self,
         side: usize,
-        kind: &str,
         id: u64,
         reply: &Json,
+        discovery_finished: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let kind = reply.get("t").and_then(Json::as_str).unwrap_or("");
         // The card may already be closed. A pending cancel belongs to the pane's request, not to
         // the card's reset model, so roots can still finish the cancellation after dismissal.
         let pending_cancel = kind == "roots"
@@ -56,7 +57,9 @@ impl Shell {
         match kind {
             "localsendpeers" => {
                 self.localsend_sync(cx);
-                self.localsend_breathe(window, cx);
+                if discovery_finished {
+                    self.localsend_breathe(window, cx);
+                }
             }
             // The job's roots line names the request it carries, which is how Escape can end it.
             "roots"

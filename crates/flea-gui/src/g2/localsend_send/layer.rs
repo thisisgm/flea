@@ -26,6 +26,7 @@ impl Shell {
         let palette =
             CardPalette::from_theme(&window.text_style(), theme, crate::compositor::corner(cx));
         let i18n = self.locale.catalog.clone();
+        let scroll = self.menu.providers.localsend.scroll.clone();
         let title = i18n.tr("menu.row.localsend");
         let viewport = window.viewport_size();
         let metrics = Metrics::new(&self.active_typeface());
@@ -37,10 +38,7 @@ impl Shell {
             let shows = if !card.devices.is_empty()
                 && !matches!(card.phase, Phase::Sending | Phase::Failed)
             {
-                card.devices
-                    .iter()
-                    .map(|device| device.label())
-                    .collect::<Vec<_>>()
+                card.devices.clone()
             } else {
                 Vec::new()
             };
@@ -96,20 +94,21 @@ impl Shell {
                     .gap(px(metrics.gap))
                     .max_h(px(room))
                     .overflow_y_scroll()
-                    .when(!caption.is_empty(), |card| {
-                        card.child(
-                            div()
-                                .min_w_0()
-                                .text_size(px(metrics.caption))
-                                .text_color(ink)
-                                .child(SharedString::from(caption.clone())),
-                        )
-                    })
-                    .children(shows.iter().enumerate().map(|(index, show)| {
+                    .track_scroll(&scroll)
+                    // Keep the caption slot present, including while a blank caption is announced.
+                    .child(
+                        div()
+                            .flex_none()
+                            .min_h(px(metrics.caption * card::LINE))
+                            .min_w_0()
+                            .text_size(px(metrics.caption))
+                            .text_color(ink)
+                            .child(SharedString::from(caption.clone())),
+                    )
+                    .children(shows.iter().enumerate().map(|(index, device)| {
                         let picked = cursor == index;
                         peer_row(
-                            index,
-                            show,
+                            device,
                             picked,
                             pickable,
                             &metrics,

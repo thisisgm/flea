@@ -1,23 +1,24 @@
 //! Device rows and buttons for the LocalSend card, using the shared dialog control language.
 use crate::g2::file_ops::{geometry::Metrics, palette::CardPalette};
 use flea::ui_logic_file_ops::card::{self, ButtonState};
+use flea::ui_logic_send_share::dialogue::Device;
 use gpui::{div, prelude::*, px, App, ClickEvent, Div, SharedString, Stateful, Window};
 
 /// One device: the cursor's is the one Enter would send, so it wears the accent behind it.
 pub(super) fn peer_row(
-    index: usize,
-    peer: &str,
+    device: &Device,
     cursor: bool,
     interactive: bool,
     metrics: &Metrics,
     palette: &CardPalette,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let name = format!("localsend-peer-{index}");
+    let name = format!("localsend-peer-{}", device.id);
     let row = div()
         .id(SharedString::from(name.clone()))
         .debug_selector(move || name.clone())
         .h(px(metrics.selection))
+        .flex_none()
         .px(px(metrics.button_pad))
         .min_w_0()
         .flex()
@@ -30,7 +31,7 @@ pub(super) fn peer_row(
             row.bg(palette.accent_frame.opacity(0.24))
         })
         .when(!interactive, |row| row.text_color(palette.muted))
-        .child(SharedString::from(peer.to_string()));
+        .child(SharedString::from(device.label()));
     if interactive {
         row.on_click(on_click)
     } else {

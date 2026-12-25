@@ -165,18 +165,20 @@ impl Shell {
             return true;
         }
         let now = now_ms();
-        let actions = {
-            let sender = &mut self.menu.providers.sides[side];
-            sender.line(line, &self.locale.catalog, now)
-        };
         let peers = kind == "localsendpeers";
+        let (actions, discovery_finished) = {
+            let sender = &mut self.menu.providers.sides[side];
+            let checking = sender.localsend_checking();
+            let actions = sender.line(line, &self.locale.catalog, now);
+            (actions, peers && checking && !sender.localsend_checking())
+        };
         if peers {
             let backend = self.panes[side]
                 .as_ref()
                 .and_then(|host| host.backend.as_ref());
             self.menu.providers.sides[side].localsend_followup(&Pipe(backend), now);
         }
-        self.localsend_reply(side, kind, id, &reply, window, cx);
+        self.localsend_reply(side, id, &reply, discovery_finished, window, cx);
         self.provider_actions(side, actions, window, cx);
         if peers && !self.localsend_showing() {
             self.provider_refresh(window, cx);

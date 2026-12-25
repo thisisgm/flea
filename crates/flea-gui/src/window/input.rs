@@ -91,6 +91,12 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
+        // Send with LocalSend holds every key while its card stands, Escape included. It must win
+        // over the non-modal Jobs overlay, which otherwise cancels an unrelated running job.
+        if self.localsend_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         // Every modal key belongs to the card; a cardless Escape still reaches the window.
         if let Some(overlay) = self.overlay.clone() {
             let modal = overlay.read_with(cx, |card, cx| card.modal(cx));
@@ -111,11 +117,6 @@ impl Shell {
                     return;
                 }
             }
-        }
-        // Send with LocalSend holds every key while its card stands, Escape included.
-        if self.localsend_key(event, window, cx) {
-            cx.stop_propagation();
-            return;
         }
         // The Properties card holds every key while it shows.
         if self.properties_key(event, window, cx) {
