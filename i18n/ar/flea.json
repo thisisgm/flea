@@ -3322,5 +3322,7 @@
   "plugins.place.menu_unavailable": "عملية القائمة هذه غير متوفرة في موقع إضافة.",
   "plugins.place.cross_plugin_copy": "النسخ بين مواقع إضافات مختلفة غير متوفر.",
   "plugins.place.busy": "الإضافة مشغولة. حاول مرة أخرى.",
-  "plugins.place.stopped": "توقفت الإضافة. أعد فتح هذا الموقع."
+  "plugins.place.stopped": "توقفت الإضافة. أعد فتح هذا الموقع.",
+  "settings.group.quick_look": "نظرة سريعة",
+  "settings.row.quick_look_expanded": "فتح موسّعًا"
 }

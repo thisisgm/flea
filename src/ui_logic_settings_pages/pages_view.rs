@@ -247,6 +247,7 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
     let list = is_true(data, &p("list"));
     let grid = is_true(data, &p("grid"));
     let thumbs_on = word(data, &p("thumbnails"), "media") != "off";
+    let quick_look_expanded = is_true(data, &p("quickLookExpanded"));
     let load = Row {
         // Load applies only when at least one preview pane is enabled.
         available: column || list || grid,
@@ -313,6 +314,13 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
                 "drive",
             )
         },
+        Row::group("settings.group.quick_look"),
+        Row::check(
+            "preview.quickLookExpanded",
+            "settings.row.quick_look_expanded",
+            "maximize",
+            quick_look_expanded,
+        ),
     ]);
     out
 }

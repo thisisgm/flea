@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "এই মেনু কাজটি প্লাগইন অবস্থানে উপলব্ধ নয়।",
   "plugins.place.cross_plugin_copy": "ভিন্ন প্লাগইন অবস্থানের মধ্যে অনুলিপি করা উপলব্ধ নয়।",
   "plugins.place.busy": "প্লাগইন ব্যস্ত আছে। আবার চেষ্টা করুন।",
-  "plugins.place.stopped": "প্লাগইন বন্ধ হয়ে গেছে। এই অবস্থান আবার খুলুন।"
+  "plugins.place.stopped": "প্লাগইন বন্ধ হয়ে গেছে। এই অবস্থান আবার খুলুন।",
+  "settings.group.quick_look": "ঝটপট দেখুন",
+  "settings.row.quick_look_expanded": "প্রসারিত অবস্থায় খুলুন"
 }

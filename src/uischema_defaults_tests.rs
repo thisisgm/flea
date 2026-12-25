@@ -348,12 +348,8 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         d.get("previewFacts").and_then(Json::as_str),
         Some("compact")
     );
-    assert_eq!(
-        d.get("preview")
-            .and_then(|p| p.get("wrap"))
-            .and_then(Json::as_bool),
-        Some(false)
-    );
+    assert_eq!(d.get("preview").and_then(|p| p.get("wrap")).and_then(Json::as_bool), Some(false));
+    assert_eq!(d.get("preview").and_then(|p| p.get("quickLookExpanded")).and_then(Json::as_bool), Some(false));
     assert_eq!(
         d.get("display")
             .and_then(|p| p.get("textSize"))

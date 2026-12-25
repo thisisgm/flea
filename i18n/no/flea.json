@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Denne menyoperasjonen er ikke tilgjengelig på et utvidelsessted.",
   "plugins.place.cross_plugin_copy": "Kopiering mellom ulike utvidelsessteder er ikke tilgjengelig.",
   "plugins.place.busy": "Utvidelsen er opptatt. Prøv igjen.",
-  "plugins.place.stopped": "Utvidelsen stoppet. Åpne dette stedet på nytt."
+  "plugins.place.stopped": "Utvidelsen stoppet. Åpne dette stedet på nytt.",
+  "settings.group.quick_look": "Hurtigvisning",
+  "settings.row.quick_look_expanded": "Åpne utvidet"
 }

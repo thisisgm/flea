@@ -2747,5 +2747,7 @@
   "plugins.place.menu_unavailable": "이 메뉴 작업은 플러그인 위치에서 사용할 수 없습니다.",
   "plugins.place.cross_plugin_copy": "서로 다른 플러그인 위치 간 복사는 사용할 수 없습니다.",
   "plugins.place.busy": "플러그인이 사용 중입니다. 다시 시도하세요.",
-  "plugins.place.stopped": "플러그인이 중지되었습니다. 이 위치를 다시 여세요."
+  "plugins.place.stopped": "플러그인이 중지되었습니다. 이 위치를 다시 여세요.",
+  "settings.group.quick_look": "빠른 보기",
+  "settings.row.quick_look_expanded": "확장하여 열기"
 }

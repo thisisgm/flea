@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Questa operazione del menu non è disponibile in una posizione di plugin.",
   "plugins.place.cross_plugin_copy": "La copia tra posizioni di plugin diversi non è disponibile.",
   "plugins.place.busy": "Il plugin è occupato. Riprova.",
-  "plugins.place.stopped": "Il plugin si è arrestato. Riapri questa posizione."
+  "plugins.place.stopped": "Il plugin si è arrestato. Riapri questa posizione.",
+  "settings.group.quick_look": "Vista rapida",
+  "settings.row.quick_look_expanded": "Apri espanso"
 }

@@ -72,6 +72,8 @@ pub(super) const PREVIEW: &[&str] = &[
     "External thumbnails",
     "Local + USB",
     "All",
+    "Quick Look",
+    "Open expanded",
 ];
 
 pub(super) const KEYS: &[&str] = &[

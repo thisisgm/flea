@@ -95,6 +95,9 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Medium",
             "External thumbnails",
             "Local + USB",
+            "Quick Look",
+            "Open expanded",
+            "[off]",
         ],
     ),
     (

@@ -348,10 +348,13 @@ impl Adapter for Reader<'_> {
                     _ => return None,
                 },
             },
-            "previewExpanded" => self
-                .pdf()
-                .and_then(|pdf| pdf.viewer.as_ref())
-                .map_or_else(String::new, |viewer| viewer.expanded.to_string()),
+            "previewExpanded" => self.pdf().and_then(|pdf| pdf.viewer.as_ref()).map_or_else(
+                || {
+                    self.open()
+                        .map_or_else(String::new, |view| view.is_expanded().to_string())
+                },
+                |viewer| viewer.expanded.to_string(),
+            ),
             "previewPdfPage" => self
                 .pdf()
                 .map_or(-1, |pdf| pdf.surface.page as i64)

@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "این عملیات منو در مکان افزونه در دسترس نیست.",
   "plugins.place.cross_plugin_copy": "رونوشت بین مکان‌های افزونه‌های مختلف در دسترس نیست.",
   "plugins.place.busy": "افزونه مشغول است. دوباره تلاش کنید.",
-  "plugins.place.stopped": "افزونه متوقف شد. این مکان را دوباره باز کنید."
+  "plugins.place.stopped": "افزونه متوقف شد. این مکان را دوباره باز کنید.",
+  "settings.group.quick_look": "نگاه سریع",
+  "settings.row.quick_look_expanded": "باز کردن گسترده"
 }

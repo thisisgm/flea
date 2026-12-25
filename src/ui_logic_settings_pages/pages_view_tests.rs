@@ -65,7 +65,10 @@ fn drag_files_sits_before_open_folders_while_dragging_and_ships_normal() {
     let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
     assert_eq!(at("fileDragMode") + 1, at("openFoldersWhileDragging"));
     let drag = row(&rows, "fileDragMode");
-    assert_eq!((drag.kind, say(&drag.label).as_str()), (Kind::Choice, "Drag files"));
+    assert_eq!(
+        (drag.kind, say(&drag.label).as_str()),
+        (Kind::Choice, "Drag files")
+    );
     assert_eq!(drag.values, ["normal", "modifier", "disabled"]);
     let labels: Vec<_> = drag.labels.iter().map(say).collect();
     assert_eq!(labels, ["Normal", "Hold Ctrl or Shift", "Disabled"]);
@@ -165,7 +168,10 @@ fn issue_434_row_wrap_survives_state_round_trip_and_requires_a_boolean() {
     let patch = parse(r#"{"gridWrapRows":true}"#).unwrap();
     let updated = crate::uistate::patched(&fresh, &patch).unwrap();
     let loaded = crate::uistate::from_file(&crate::jsondoc::render(&updated));
-    assert_eq!(say(&row(&view_rows(&State::new(&loaded)), "wrapCursor").value), "Grid rows");
+    assert_eq!(
+        say(&row(&view_rows(&State::new(&loaded)), "wrapCursor").value),
+        "Grid rows"
+    );
     assert_eq!(
         loaded.get("wrapAtEnds").and_then(Json::as_bool),
         Some(false)
@@ -174,4 +180,25 @@ fn issue_434_row_wrap_survives_state_round_trip_and_requires_a_boolean() {
         let message = crate::uistate::patched(&fresh, &parse(invalid).unwrap()).unwrap_err();
         assert!(message.contains("gridWrapRows"));
     }
+}
+
+#[test]
+fn quick_look_expanded_sits_in_its_group_and_ships_off() {
+    let fresh = preview_rows(&State::new(&parse("{}").unwrap()));
+    let at = |id: &str| fresh.iter().position(|row| row.id == id).unwrap();
+    let idx = at("preview.quickLookExpanded");
+    assert_eq!(fresh[idx - 1].kind, Kind::Group);
+    assert_eq!(say(&fresh[idx - 1].label), "Quick Look");
+    assert_eq!(
+        (
+            fresh[idx].kind,
+            say(&fresh[idx].label).as_str(),
+            fresh[idx].on
+        ),
+        (Kind::Check, "Open expanded", false)
+    );
+    let on = preview_rows(&State::new(
+        &parse(r#"{"preview":{"quickLookExpanded":true}}"#).unwrap(),
+    ));
+    assert!(row(&on, "preview.quickLookExpanded").on);
 }

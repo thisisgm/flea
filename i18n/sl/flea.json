@@ -3092,5 +3092,7 @@
   "plugins.place.menu_unavailable": "To opravilo menija ni na voljo na mestu vtičnika.",
   "plugins.place.cross_plugin_copy": "Kopiranje med različnimi mesti vtičnikov ni na voljo.",
   "plugins.place.busy": "Vtičnik je zaseden. Poskusite znova.",
-  "plugins.place.stopped": "Vtičnik se je ustavil. Ponovno odprite to mesto."
+  "plugins.place.stopped": "Vtičnik se je ustavil. Ponovno odprite to mesto.",
+  "settings.group.quick_look": "Hitri ogled",
+  "settings.row.quick_look_expanded": "Odpri razširjeno"
 }

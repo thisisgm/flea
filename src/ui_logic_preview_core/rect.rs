@@ -239,4 +239,48 @@ mod tests {
             (99.0, 24.0, 902.0, 652.0)
         );
     }
+
+    #[test]
+    fn every_kind_fills_the_window_when_expanded() {
+        let shapes = [
+            Shape::unknown(State::Text),
+            Shape::empty_text(),
+            Shape::unknown(State::Code),
+            Shape {
+                kind: State::Code,
+                ..Shape::empty_text()
+            },
+            Shape::unknown(State::Archive),
+            Shape {
+                kind: State::Archive,
+                known: true,
+                w: 480.0,
+                h: 240.0,
+                orient: 1,
+            },
+            Shape::unknown(State::Pdf),
+            shape(State::Pdf, 595.0, 842.0, 1),
+            Shape::unknown(State::Image),
+            shape(State::Image, 1170.0, 2532.0, 1),
+            shape(State::Image, 4000.0, 3000.0, 6),
+            shape(State::Image, 200.0, 400.0, 1),
+            Shape::unknown(State::Video),
+            Shape::unknown(State::Audio),
+            Shape::unknown(State::Font),
+            Shape::unknown(State::Unsupported),
+            Shape::unknown(State::Error),
+        ];
+        for s in shapes {
+            for device in [1.0, 2.0] {
+                let want = surface_scaled(&s, 1200.0, 760.0, true, TOKENS, device);
+                let (w, h) = (card_span(want.w, 1200.0), card_span(want.h, 760.0));
+                assert_eq!(
+                    (card_origin(1200.0, w), card_origin(760.0, h), w, h),
+                    (0.0, 0.0, 1200.0, 760.0),
+                    "{s:?} at scale {device}"
+                );
+            }
+            assert_ne!(rect(s, false), "1200x760", "{s:?} unexpanded stays inset");
+        }
+    }
 }

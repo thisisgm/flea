@@ -62,7 +62,7 @@ pub const DEFAULTS: &str = r#"{
     "listWidth": 0,
     "thumbnails": "media", "thumbSize": "medium",
     "thumbNetwork": false, "thumbPhone": false, "thumbUsb": true,
-    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false
+    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false, "quickLookExpanded": false
   },
   "previewFacts": "compact",
   "keys": "default",
@@ -209,6 +209,7 @@ pub const PREVIEW: &[(&str, Rule)] = &[
     ("tracks", Rule::Tracks),
     // Quick Look's w: wraps long lines in a code or text file; off until pressed.
     ("wrap", Rule::Bool),
+    ("quickLookExpanded", Rule::Bool),
 ];
 
 // mode is "system" or one stop, so there is nowhere to put a free number; see the handoff's Display row.
@@ -373,9 +374,7 @@ fn split_preview_defaults_and_validates_its_shared_width() {
     let preview = defaults.get("preview").unwrap();
     assert_eq!(preview.get("list").and_then(Json::as_bool), Some(false));
     assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(0.));
-
     assert_eq!(preview.get("grid").and_then(Json::as_bool), Some(false));
-
     let patch =
         crate::jsondoc::parse(r#"{"preview":{"grid":true,"listWidth":100,"width":42}}"#).unwrap();
     let updated = crate::uistate::patched(&defaults, &patch).unwrap();

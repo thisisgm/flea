@@ -56,8 +56,7 @@ impl QuickLook {
                     .as_ref()
                     .and_then(|s| s.body.controls().get(index).copied());
                 if glyph.is_some_and(|c| c.enabled && c.glyph == glyph::Glyph::Maximize) {
-                    self.expanded = !self.expanded;
-                    cx.notify();
+                    self.set_expanded(!self.expanded, cx);
                 }
             }
         }
@@ -111,8 +110,7 @@ impl QuickLook {
                 Command::Nothing
             }
             PdfCommand::ToggleExpand => {
-                self.expanded = !self.expanded;
-                cx.notify();
+                self.set_expanded(!self.expanded, cx);
                 Command::ToggleExpand
             }
             // A PDF that could not be read has no page to turn, zoom or scroll.
@@ -138,7 +136,7 @@ impl QuickLook {
         }
         let subject = self.subject.as_ref();
         let body = calm.as_ref().or(subject.map(|s| &s.body));
-        let has_bar = body.is_some_and(|b| b.has_bar());
+        let has_bar = body.is_some_and(|b| b.has_bar()) || self.expanded_image_has_close(body);
         let doc = body.and_then(|b| b.doc()).cloned();
         let surface = Surface {
             html_rendered: doc.as_ref().is_some_and(|d| d.html_rendered(cx)),
@@ -157,10 +155,7 @@ impl QuickLook {
         match command {
             Command::Close => self.close(cx),
             Command::Follow(step) => cx.emit(Event::Follow(step)),
-            Command::ToggleExpand => {
-                self.expanded = !self.expanded;
-                cx.notify();
-            }
+            Command::ToggleExpand => self.set_expanded(!self.expanded, cx),
             Command::CopyPatch => cx.emit(Event::CopyPatch),
             // Compare's Tab walk: Copy Patch, then Close, round again; a refusal has Close alone.
             Command::CompareFocus(back) => {

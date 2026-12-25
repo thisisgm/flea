@@ -1,0 +1,275 @@
+//! Expanded image and RAW close-chip pointer, empty-ground, and keyboard focus tests.
+use super::{
+    super::super::{
+        preview_tests::{close, draw, file, press},
+        quick_look_body_tests::mounted,
+        test_shell::{land, row},
+    },
+    open_row,
+};
+use crate::g2::quick_look_overlay::{Body, Hit};
+use gpui::{px, size, TestAppContext};
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+struct TempSvg {
+    dir: PathBuf,
+    file: PathBuf,
+}
+
+impl TempSvg {
+    fn new(svg: &[u8]) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "flea-ql-expand-517-{}-{stamp}-{n}",
+            std::process::id()
+        ));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let file = dir.join("sample.svg");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&file)
+            .unwrap()
+            .write_all(svg)
+            .unwrap();
+        Self { dir, file }
+    }
+}
+
+impl Drop for TempSvg {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+        let _ = std::fs::remove_dir(&self.dir);
+    }
+}
+
+fn open_revealed_body(
+    shell: &gpui::Entity<crate::state::Shell>,
+    cx: &mut gpui::VisualTestContext,
+    body: Body,
+) {
+    open_row(shell, cx, 1);
+    let view = shell.read_with(cx, |shell, _| {
+        shell.quick_look.as_ref().expect("open card").view.clone()
+    });
+    view.update(cx, |ql, cx| {
+        ql.set_svg_raster(std::sync::Arc::new(|_, _| {
+            Ok(std::sync::Arc::new(
+                gpui::RenderImage::from_bgra(2, 2, vec![255; 16]).unwrap(),
+            ))
+        }));
+        if let Some(subject) = ql.subject.as_mut() {
+            subject.body = body;
+        }
+        ql.reveal(cx);
+    });
+    draw(cx);
+    cx.executor().run_until_parked();
+    draw(cx);
+}
+
+fn open_revealed_image(
+    shell: &gpui::Entity<crate::state::Shell>,
+    cx: &mut gpui::VisualTestContext,
+    path: &Path,
+    w: f64,
+    h: f64,
+) {
+    open_revealed_body(
+        shell,
+        cx,
+        Body::Image {
+            path: path.to_path_buf(),
+            w,
+            h,
+        },
+    );
+}
+
+fn quick_look_open(
+    shell: &gpui::Entity<crate::state::Shell>,
+    cx: &mut gpui::VisualTestContext,
+) -> bool {
+    shell.read_with(cx, |shell, cx| {
+        shell
+            .quick_look
+            .as_ref()
+            .is_some_and(|ql| ql.view.read(cx).is_open())
+    })
+}
+
+fn quick_look_focused(
+    shell: &gpui::Entity<crate::state::Shell>,
+    cx: &mut gpui::VisualTestContext,
+) -> Option<Hit> {
+    shell.read_with(cx, |shell, cx| {
+        shell
+            .quick_look
+            .as_ref()
+            .expect("open card")
+            .view
+            .read(cx)
+            .focused()
+    })
+}
+
+#[gpui::test]
+fn expanded_image_close_button_and_empty_ground_close_quick_look(cx: &mut TestAppContext) {
+    let (shell, cx, _requests, _script) = mounted(cx);
+    cx.simulate_resize(size(px(1200.), px(760.)));
+    let rows = vec![row("alpha", true), file("photo.png", "image-png")];
+    land(&shell, cx, "/files", rows, 2);
+
+    let svg_file =
+        TempSvg::new(br#"<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>"#);
+
+    // Floating image has no top-right close button, expands on e, and closes on close button click.
+    open_revealed_image(&shell, cx, &svg_file.file, 1200., 760.);
+    assert!(cx.debug_bounds("pv1-close").is_none());
+    press(cx, "e");
+    draw(cx);
+    let close_box = cx
+        .debug_bounds("pv1-close")
+        .expect("expanded image renders top-right close button");
+    assert!(close_box.right() <= px(1200.) && close_box.left() > px(1100.));
+    assert!(close_box.top() >= px(0.) && close_box.bottom() < px(80.));
+    cx.simulate_click(close_box.center(), gpui::Modifiers::none());
+    draw(cx);
+    assert!(
+        !quick_look_open(&shell, cx),
+        "close button closes expanded image"
+    );
+
+    // Toggling back to floating removes the close button and keeps Escape working.
+    open_revealed_image(&shell, cx, &svg_file.file, 600., 400.);
+    press(cx, "e");
+    draw(cx);
+    assert!(cx.debug_bounds("pv1-close").is_some());
+    press(cx, "e");
+    draw(cx);
+    assert!(cx.debug_bounds("pv1-close").is_none());
+    press(cx, "escape");
+    assert!(
+        !quick_look_open(&shell, cx),
+        "Escape still closes floating image"
+    );
+
+    // Non-full-bleed expanded image: clicking the image stays open; clicking empty ground closes.
+    open_revealed_image(&shell, cx, &svg_file.file, 400., 600.);
+    press(cx, "e");
+    draw(cx);
+    let picture = cx.debug_bounds("pv1-picture").expect("picture bounds");
+    assert!(
+        picture.left() > px(40.),
+        "centered image leaves empty ground on left"
+    );
+    cx.simulate_click(picture.center(), gpui::Modifiers::none());
+    draw(cx);
+    assert!(
+        quick_look_open(&shell, cx),
+        "clicking the image keeps Quick Look open"
+    );
+    cx.simulate_click(gpui::point(px(12.), px(380.)), gpui::Modifiers::none());
+    draw(cx);
+    assert!(
+        !quick_look_open(&shell, cx),
+        "clicking empty ground closes expanded image"
+    );
+
+    close(&shell, cx);
+}
+
+#[gpui::test]
+fn expanded_image_close_button_focuses_on_tab_and_closes_on_enter(cx: &mut TestAppContext) {
+    let (shell, cx, _requests, _script) = mounted(cx);
+    cx.simulate_resize(size(px(1200.), px(760.)));
+    let rows = vec![row("alpha", true), file("photo.png", "image-png")];
+    land(&shell, cx, "/files", rows, 2);
+
+    let svg_file =
+        TempSvg::new(br#"<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"/>"#);
+
+    // Floating image has no close chip so Tab leaves focus unset and Enter does not close.
+    open_revealed_image(&shell, cx, &svg_file.file, 1200., 760.);
+    press(cx, "tab");
+    assert_eq!(quick_look_focused(&shell, cx), None);
+    press(cx, "enter");
+    assert!(quick_look_open(&shell, cx));
+
+    // Expanded image focuses Hit::Close on Tab while staying anchored top-right, toggles off on second Tab, and clears on collapse.
+    press(cx, "e");
+    press(cx, "tab");
+    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
+    let chip = cx
+        .debug_bounds("pv1-close")
+        .expect("focused close chip stays rendered");
+    assert!(chip.right() <= px(1200.) && chip.left() > px(1100.));
+    assert!(chip.top() >= px(0.) && chip.bottom() < px(80.));
+    press(cx, "tab");
+    assert_eq!(quick_look_focused(&shell, cx), None);
+    press(cx, "shift-tab");
+    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
+    press(cx, "e");
+    assert_eq!(
+        quick_look_focused(&shell, cx),
+        None,
+        "collapsing back to floating clears close focus"
+    );
+    press(cx, "enter");
+    assert!(quick_look_open(&shell, cx));
+
+    // Expanded image: Tab then Enter closes Quick Look.
+    press(cx, "e");
+    press(cx, "tab");
+    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
+    press(cx, "enter");
+    assert!(
+        !quick_look_open(&shell, cx),
+        "Tab then Enter closes expanded image"
+    );
+
+    // Expanded image: Tab then Space closes Quick Look.
+    open_revealed_image(&shell, cx, &svg_file.file, 1200., 760.);
+    press(cx, "e");
+    press(cx, "tab");
+    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
+    press(cx, "space");
+    assert!(
+        !quick_look_open(&shell, cx),
+        "Tab then Space closes expanded image"
+    );
+
+    // Expanded RAW image also includes the close chip in the keyboard focus walk.
+    open_revealed_body(
+        &shell,
+        cx,
+        Body::Raw {
+            path: svg_file.file.clone(),
+            w: 1200.,
+            h: 760.,
+            caption: "Embedded 1200 x 760".into(),
+        },
+    );
+    press(cx, "tab");
+    assert_eq!(quick_look_focused(&shell, cx), None);
+    press(cx, "e");
+    press(cx, "tab");
+    assert_eq!(quick_look_focused(&shell, cx), Some(Hit::Close));
+    press(cx, "enter");
+    assert!(
+        !quick_look_open(&shell, cx),
+        "Tab then Enter closes expanded RAW preview"
+    );
+
+    close(&shell, cx);
+}

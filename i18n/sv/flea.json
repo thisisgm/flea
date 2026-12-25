@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Den här menyåtgärden är inte tillgänglig på en tilläggsplats.",
   "plugins.place.cross_plugin_copy": "Kopiering mellan olika tilläggsplatser är inte tillgänglig.",
   "plugins.place.busy": "Tillägget är upptaget. Försök igen.",
-  "plugins.place.stopped": "Tillägget stoppade. Öppna den här platsen igen."
+  "plugins.place.stopped": "Tillägget stoppade. Öppna den här platsen igen.",
+  "settings.group.quick_look": "Snabbvisning",
+  "settings.row.quick_look_expanded": "Öppna utökad"
 }

@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Bu menyu amali plagin joyida mavjud emas.",
   "plugins.place.cross_plugin_copy": "Turli plagin joylari o'rtasida nusxalash mavjud emas.",
   "plugins.place.busy": "Plagin band. Qayta urinib ko'ring.",
-  "plugins.place.stopped": "Plagin to'xtadi. Bu joyni qayta oching."
+  "plugins.place.stopped": "Plagin to'xtadi. Bu joyni qayta oching.",
+  "settings.group.quick_look": "Tezkor koʻrish",
+  "settings.row.quick_look_expanded": "Yoyilgan holda ochish"
 }

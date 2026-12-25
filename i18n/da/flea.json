@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Denne menuhandling er ikke tilgængelig i en udvidelsesplacering.",
   "plugins.place.cross_plugin_copy": "Kopiering mellem forskellige udvidelsesplaceringer er ikke tilgængelig.",
   "plugins.place.busy": "Udvidelsen er optaget. Prøv igen.",
-  "plugins.place.stopped": "Udvidelsen stoppede. Åbn denne placering igen."
+  "plugins.place.stopped": "Udvidelsen stoppede. Åbn denne placering igen.",
+  "settings.group.quick_look": "Hurtigvisning",
+  "settings.row.quick_look_expanded": "Åbn udvidet"
 }

@@ -165,7 +165,11 @@ impl QuickLook {
         let i18n = self.i18n.clone();
         if let View::Media(media) = &doc.view {
             let frame = self.card(window.viewport_size());
-            let (w, h) = super::geometry::media_pixels(frame, f64::from(window.scale_factor()));
+            let (w, h) = super::geometry::media_pixels(
+                frame,
+                f64::from(window.scale_factor()),
+                self.expanded,
+            );
             media.player.update(cx, |player, _| player.resize(w, h));
             // Preview.qml: audio's strip never hides; a video's shows while paused and on pointer contact.
             let paused = media.player.read(cx).state.playback != Playback::Playing;

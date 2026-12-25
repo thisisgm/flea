@@ -60,6 +60,8 @@ mod parity_fix_tests;
 mod plugins;
 pub mod probe;
 #[cfg(test)]
+mod quick_look_expanded_tests;
+#[cfg(test)]
 mod rail_fit_tests;
 #[cfg(test)]
 mod room_tests;

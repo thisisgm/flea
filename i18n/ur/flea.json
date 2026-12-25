@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "یہ مینو عمل پلگ ان کے مقام پر دستیاب نہیں ہے۔",
   "plugins.place.cross_plugin_copy": "مختلف پلگ ان مقامات کے درمیان نقل دستیاب نہیں ہے۔",
   "plugins.place.busy": "پلگ ان مصروف ہے۔ دوبارہ کوشش کریں۔",
-  "plugins.place.stopped": "پلگ ان رک گیا۔ یہ مقام دوبارہ کھولیں۔"
+  "plugins.place.stopped": "پلگ ان رک گیا۔ یہ مقام دوبارہ کھولیں۔",
+  "settings.group.quick_look": "فوری نظر",
+  "settings.row.quick_look_expanded": "پھیلا کر کھولیں"
 }

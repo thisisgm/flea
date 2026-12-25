@@ -2693,7 +2693,7 @@ keys = "e"
 action = "expand"
 label = "expand"
 frontend = "all"
-context = "pdf"
+context = "preview,pdf,media"
 
 [[preset]]
 name = "all"

@@ -250,7 +250,9 @@ fn pdf_and_editor_keys() {
     for preset in PRESETS {
         key_in(preset, "Minus", "-", NONE, "zoomOut", Context::Pdf, Frontend::Gui);
         key_in(preset, "Plus", "+", SHIFT, "zoomIn", Context::Pdf, Frontend::Gui);
+        key_in(preset, "E", "e", NONE, "expand", Context::Preview, Frontend::Gui);
         key_in(preset, "E", "e", NONE, "expand", Context::Pdf, Frontend::Gui);
+        key_in(preset, "E", "e", NONE, "expand", Context::Media, Frontend::Gui);
         key_in(preset, "Tab", "", SHIFT, "focusPrevious", Context::Pdf, Frontend::Gui);
         key_in(preset, "Tab", "", CTRL, "focusPreview", Context::Preview, Frontend::Gui);
         key_in(preset, "J", "j", NONE, "", Context::Pdf, Frontend::Gui);

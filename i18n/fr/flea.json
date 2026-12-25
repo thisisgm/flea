@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Cette action de menu n'est pas disponible dans un emplacement de greffon.",
   "plugins.place.cross_plugin_copy": "La copie entre différents emplacements de greffons n'est pas disponible.",
   "plugins.place.busy": "Le greffon est occupé. Réessayez.",
-  "plugins.place.stopped": "Le greffon s'est arrêté. Rouvrez cet emplacement."
+  "plugins.place.stopped": "Le greffon s'est arrêté. Rouvrez cet emplacement.",
+  "settings.group.quick_look": "Coup d’œil",
+  "settings.row.quick_look_expanded": "Ouvrir agrandi"
 }

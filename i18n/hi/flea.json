@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "यह मेनू क्रिया प्लगइन स्थान में उपलब्ध नहीं है।",
   "plugins.place.cross_plugin_copy": "अलग-अलग प्लगइन स्थानों के बीच कॉपी करना उपलब्ध नहीं है।",
   "plugins.place.busy": "प्लगइन व्यस्त है। फिर से प्रयास करें।",
-  "plugins.place.stopped": "प्लगइन रुक गया। इस स्थान को फिर से खोलें।"
+  "plugins.place.stopped": "प्लगइन रुक गया। इस स्थान को फिर से खोलें।",
+  "settings.group.quick_look": "त्वरित नज़र",
+  "settings.row.quick_look_expanded": "विस्तृत खोलें"
 }

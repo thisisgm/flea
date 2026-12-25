@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Hindi magagamit ang operasyong ito ng menu sa isang lugar ng plugin.",
   "plugins.place.cross_plugin_copy": "Hindi magagamit ang pagkopya sa pagitan ng magkaibang lugar ng plugin.",
   "plugins.place.busy": "Abala ang plugin. Subukan muli.",
-  "plugins.place.stopped": "Huminto ang plugin. Buksan muli ang lugar na ito."
+  "plugins.place.stopped": "Huminto ang plugin. Buksan muli ang lugar na ito.",
+  "settings.group.quick_look": "Mabilis na tingin",
+  "settings.row.quick_look_expanded": "Buksan nang malawak"
 }

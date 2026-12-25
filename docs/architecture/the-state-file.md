@@ -197,6 +197,8 @@ path for this (`window/columns_press.rs`), because GPUI drops a click as soon as
 first tap moves the columns, so the second opens the item the first selected, whatever row is under it by then. Tab
 drags, the marquee, column edges, dividers, scrollbars and drops from another application do not read it (issue 534).
 
+**`preview.quickLookExpanded` decides whether Quick Look opens expanded to the whole window.** Default `false`; when on, each fresh Quick Look open starts expanded, and pressing `e` toggles expansion for that open card without changing the stored setting (issue 517).
+
 **`pickerView` is the file chooser's own last-used view and nothing else.** It is `"list"` or
 `"grid"`, default `"list"`, deliberately separate from the main window's `view`, so a grid
 picker never flips the browser and a list browser never flips the picker. The picker reads it

@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Kitendo hiki cha menyu hakipatikani katika mahali pa kijalizo.",
   "plugins.place.cross_plugin_copy": "Kunakili kati ya maeneo tofauti ya vijalizo hakupatikani.",
   "plugins.place.busy": "Kijalizo kina shughuli. Jaribu tena.",
-  "plugins.place.stopped": "Kijalizo kimesimama. Fungua mahali hapa tena."
+  "plugins.place.stopped": "Kijalizo kimesimama. Fungua mahali hapa tena.",
+  "settings.group.quick_look": "Mwonekano wa haraka",
+  "settings.row.quick_look_expanded": "Fungua kwa upana"
 }

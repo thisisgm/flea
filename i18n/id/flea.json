@@ -2747,5 +2747,7 @@
   "plugins.place.menu_unavailable": "Operasi menu ini tidak tersedia di lokasi plugin.",
   "plugins.place.cross_plugin_copy": "Menyalin antar lokasi plugin yang berbeda tidak tersedia.",
   "plugins.place.busy": "Plugin sedang sibuk. Coba lagi.",
-  "plugins.place.stopped": "Plugin berhenti. Buka kembali lokasi ini."
+  "plugins.place.stopped": "Plugin berhenti. Buka kembali lokasi ini.",
+  "settings.group.quick_look": "Lihat cepat",
+  "settings.row.quick_look_expanded": "Buka diperluas"
 }

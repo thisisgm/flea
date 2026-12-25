@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Ez a menüművelet nem érhető el bővítményhelyen.",
   "plugins.place.cross_plugin_copy": "Különböző bővítményhelyek közötti másolás nem érhető el.",
   "plugins.place.busy": "A bővítmény foglalt. Próbálja újra.",
-  "plugins.place.stopped": "A bővítmény leállt. Nyissa meg újra ezt a helyet."
+  "plugins.place.stopped": "A bővítmény leállt. Nyissa meg újra ezt a helyet.",
+  "settings.group.quick_look": "Gyorsnézet",
+  "settings.row.quick_look_expanded": "Megnyitás kibontva"
 }

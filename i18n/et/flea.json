@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "See menüütoiming ei ole plugina asukohas saadaval.",
   "plugins.place.cross_plugin_copy": "Kopeerimine eri plugina asukohtade vahel ei ole saadaval.",
   "plugins.place.busy": "Plugin on hõivatud. Proovi uuesti.",
-  "plugins.place.stopped": "Plugin peatus. Ava see asukoht uuesti."
+  "plugins.place.stopped": "Plugin peatus. Ava see asukoht uuesti.",
+  "settings.group.quick_look": "Kiirvaade",
+  "settings.row.quick_look_expanded": "Ava laiendatult"
 }

@@ -2747,5 +2747,7 @@
   "plugins.place.menu_unavailable": "此選單操作在外掛位置中無法使用。",
   "plugins.place.cross_plugin_copy": "無法在不同的外掛位置之間複製。",
   "plugins.place.busy": "外掛忙碌中。請再試一次。",
-  "plugins.place.stopped": "外掛已停止。請重新開啟此位置。"
+  "plugins.place.stopped": "外掛已停止。請重新開啟此位置。",
+  "settings.group.quick_look": "快速查看",
+  "settings.row.quick_look_expanded": "預設展開開啟"
 }
