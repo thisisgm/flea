@@ -93,14 +93,14 @@ fn available_on(path: &str) -> bool {
     has(BWRAP) && has(PRLIMIT)
 }
 
-// The decoder's wrapper; the CPU cap is its runaway bound (see AGENTS.md "Thumbnail sandbox").
+// The decoder's wrapper; the CPU cap is its runaway bound (see AGENTS.md "Thumbnail sandbox"), and the font cache keeps SVG and PDF decoders from scanning every font.
 pub fn wrap(inner: &[String], input: &Path, out: &Path) -> Vec<String> {
     let (address_space, file_size) = match inner.first().and_then(|p| Path::new(p).file_name()) {
         Some(name) if name == "f3d" => (F3D_ADDRESS_SPACE_BYTES, FRAME_FILE_BYTES),
         Some(name) if name == "ffmpegthumbnailer" => (ADDRESS_SPACE_BYTES, THUMB_FILE_BYTES),
         _ => (ADDRESS_SPACE_BYTES, FRAME_FILE_BYTES),
     };
-    limit_files(wrap_with(inner, input, out, Some(CPU_SECONDS), address_space), file_size)
+    limit_files(bind_font_cache(wrap_with(inner, input, out, Some(CPU_SECONDS), address_space), inner.len()), file_size)
 }
 
 // The largest file anything in the jail may write, given to the prlimit every wrapper leads with.
@@ -148,12 +148,15 @@ pub(crate) fn wrap_with(
 
 // The office jail: no CPU cap (LibreOffice's threads outspend 30 CPU seconds inside the 60 s wall clock) and the system font cache read-only, so no conversion rescans the fonts.
 pub(crate) fn wrap_office(inner: &[String], input: &Path, out: &Path) -> Vec<String> {
-    let mut a = wrap_with(inner, input, out, None, OFFICE_ADDRESS_SPACE_BYTES);
-    let at = a.len() - inner.len();
+    bind_font_cache(wrap_with(inner, input, out, None, OFFICE_ADDRESS_SPACE_BYTES), inner.len())
+}
+const FONT_CACHE: &str = "/var/cache/fontconfig";
+
+fn bind_font_cache(mut a: Vec<String>, inner_len: usize) -> Vec<String> {
+    let at = a.len() - inner_len;
     a.splice(at..at, ["--ro-bind-try", FONT_CACHE, FONT_CACHE].map(String::from));
     a
 }
-const FONT_CACHE: &str = "/var/cache/fontconfig";
 
 // The pool's namespace flags around the long-lived thumbnail worker, which gets each job's files as descriptors and binds only its own executable; no prlimit, because the limits are per job and a CPU cap would also accumulate the worker's own time across the session.
 pub fn wrap_worker(inner: &[String], exe: &Path) -> Vec<String> {
