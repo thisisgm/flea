@@ -17,6 +17,7 @@ impl Shell {
             .is_some_and(|host| host.nav.gate.clip_pending);
         let taken = match event {
             Event::Failed(_) | Event::Drained => {
+                self.drag_paths_failed(side, window, cx);
                 self.clipboard_backend_ended(side);
                 if self.settings.sheet.is_some() {
                     self.refresh_sheet_sources(cx);

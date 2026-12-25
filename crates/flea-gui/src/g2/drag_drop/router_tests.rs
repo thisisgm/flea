@@ -249,10 +249,11 @@ fn m9_dg2_a_stale_lift_never_swallows_another_lifts_drop() {
 
 // The file client of window 4 while it holds `lift`.
 fn stale_holder(send: async_channel::Sender<files::Arrived>, lift: &Lift) -> files::Files {
-    let held = Rc::new(RefCell::new(Some((
-        lift.marker.instance.clone(),
-        lift.serial,
-    ))));
+    let held = Rc::new(RefCell::new(Some(files::Holding {
+        tag: lift.marker.instance.clone(),
+        serial: lift.serial,
+        handed: false,
+    })));
     files::Files {
         window: 4,
         send,

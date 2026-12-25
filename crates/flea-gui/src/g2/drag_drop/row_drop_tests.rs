@@ -240,7 +240,11 @@ fn a_lift_away_in_another_window_keeps_the_line_until_it_ends() {
     handle
         .update(&mut vcx, |_, window, cx| {
             let key = window_key(window);
-            let serial = cx.global::<Drags>().held[&key].borrow().as_ref().unwrap().1;
+            let serial = cx.global::<Drags>().held[&key]
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .serial;
             super::super::super::router::shared(cx).source(&gpui::NativeDragEvent {
                 source_id: serial,
                 action: None,

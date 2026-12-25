@@ -309,6 +309,12 @@ mod guard_slop_tests;
 mod vf3_wide_tests;
 
 #[cfg(test)]
+mod wide_offer_tests;
+
+#[cfg(test)]
+mod wide_offer_guard_tests;
+
+#[cfg(test)]
 mod u_drag_drop_tests;
 
 #[cfg(test)]
