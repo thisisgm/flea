@@ -199,8 +199,14 @@ mod answer_tests;
 #[path = "ui_logic_picker_portal/exact_name_tests.rs"]
 mod exact_name_tests;
 #[cfg(test)]
+#[path = "ui_logic_picker_portal/folder_tests.rs"]
+mod folder_tests;
+#[cfg(test)]
 #[path = "ui_logic_picker_portal/lifetime_tests.rs"]
 mod lifetime_tests;
+#[cfg(test)]
+#[path = "ui_logic_picker_portal/parent_tests.rs"]
+mod parent_tests;
 #[cfg(test)]
 #[path = "ui_logic_picker_portal/tests.rs"]
 mod tests;

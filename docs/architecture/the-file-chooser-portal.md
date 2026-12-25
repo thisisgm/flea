@@ -98,6 +98,18 @@ never mixed at the boundary that can tell them apart. A response that never arri
 defect, because the client waits 600 s for it, so `flea --pick` refuses loudly before opening
 anything and every path out of `Pick.answer` answers exactly once.
 
+**The caller's window is the picker's parent.** A caller names its window in `parent_window`, and
+`tools/flea_portal_request.py` forwards it with `modal` (on when absent, as the portal defines it).
+Only `wayland:` and a printable ASCII handle of up to 256 bytes pass; `x11:` and malformed values
+open the plain window. `crates/flea-gui/src/g2/picker_portal/toplevel.rs` imports the handle through
+`zxdg_importer_v2` on gpui's own Wayland connection, before the first frame maps the window. Without
+that protocol nothing is imported. The import is destroyed with the picker, and one last round trip
+has the compositor unmap the picker before the process exits, which is when the portal answers.
+The order matters to a web page: with no parent, Chromium handed `showOpenFilePicker` its file while
+the page still reported `document.hasFocus()` false; with one, the page has focus before the file
+arrives. The caller's `current_folder` also loses its trailing slash (Chromium sends one), because a
+pick is joined onto it and would otherwise answer `file:///dir//name`.
+
 **The reply is a file, not the child's stdout.** `qs` writes its own logs to stdout, so the answer
 travels in a JSON file inside a `mkdtemp` the backend owns and removes. `ui/PickerWindow.qml` writes it
 with `FileView` and only kills its own process on `saved()`: the backend reads the file after the
