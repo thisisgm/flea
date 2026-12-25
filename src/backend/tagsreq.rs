@@ -125,25 +125,29 @@ pub fn ask_states(st: &State, rows: &[usize], id: usize, tx: Sender<OpMsg>) {
 }
 
 fn ask_paths(paths: Vec<PathBuf>, generation: u64, id: usize, tx: Sender<OpMsg>) {
-    let body = mount_body();
+    let table = crate::backend::iomount::mount_table()
+        .unwrap_or_else(|_| crate::backend::mountinfo::MountTable::empty());
+    let mut mounts = crate::backend::mountinfo::ByParent::new(table);
     // A stuck mount answers untagged at once, so no menu open parks a reader thread on it.
     if let Some(first) = paths.first() {
-        let stuck = matches!(crate::backend::iomount::call(first, &body, "tagstates", || ()), Err(refused) if refused.msg.ends_with("is not responding."));
+        let (mount, remote) = mounts.classify(first);
+        let stuck = matches!(crate::backend::iomount::call_classified(first, std::borrow::Cow::Owned(mount), remote, "tagstates", || ()), Err(refused) if refused.msg.ends_with("is not responding."));
         if stuck {
             let _ = tx.send(OpMsg::Meta { line: stamped(states_line(id, &[]), generation) });
             return;
         }
     }
     std::thread::spawn(move || {
-        let carried: Vec<Vec<String>> = paths.iter().map(|path| read_bounded(path, &body)).collect();
+        let carried: Vec<Vec<String>> = paths.iter().map(|path| read_bounded(path, &mut mounts)).collect();
         let _ = tx.send(OpMsg::Meta { line: stamped(states_line_for(id, &carried), generation) });
     });
 }
 
 // One tag read under the mount bound, so a timeout marks its mount and the thread still answers.
-fn read_bounded(path: &Path, body: &str) -> Vec<String> {
+fn read_bounded(path: &Path, mounts: &mut crate::backend::mountinfo::ByParent) -> Vec<String> {
+    let (mount, remote) = mounts.classify(path);
     let owned = path.to_path_buf();
-    super::iomount::call(path, body, "tagstates", move || super::tags::read(&owned).unwrap_or_default())
+    super::iomount::call_classified(path, std::borrow::Cow::Owned(mount), remote, "tagstates", move || super::tags::read(&owned).unwrap_or_default())
         .unwrap_or_default()
 }
 

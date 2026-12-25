@@ -341,7 +341,9 @@ fn sshfs_mount_is_purely_lexical_and_nfs_skips_hometrash_and_topdir() {
     topdirtrash::test_set_mount_body(Some(nfs_body.clone()));
     let mut nfs_batch = topdirtrash::Batch::read();
     assert!(!topdirtrash::renames_to_topdir(&mut nfs_batch, &nfs_file), "nfs mount skips local topdir");
-    assert!(!can_direct_trash(&mut nfs_batch, &nfs_file, &nfs_body, false, Some(Path::new("/"))), "nfs mount skips both hometrash and topdir");
+    let nfs_table = crate::backend::mountinfo::MountTable::parse(&nfs_body);
+    let (nfs_mount, nfs_remote) = nfs_table.classify_io(&nfs_file);
+    assert!(!can_direct_trash(&mut nfs_batch, &nfs_file, (&nfs_mount, nfs_remote), (false, Some(Path::new("/")))), "nfs mount skips both hometrash and topdir");
     let _ = batch.sshfs_mount(&nfs_file);
 }
 

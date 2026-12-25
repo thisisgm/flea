@@ -92,9 +92,19 @@ fn push_trash_roots(
     let mut candidates = Vec::with_capacity(1 + roots.len() + 2);
     candidates.push(home);
     candidates.extend(roots);
+    // Trash acts on each link itself, so resolve each parent folder's links once per batch.
+    let mut parents: std::collections::HashMap<&Path, PathBuf> = std::collections::HashMap::new();
     let mut mounts: Vec<&Path> = items
         .iter()
-        .filter_map(|s| table.enclosing_spelled(s).map(|m| m.mount()))
+        .filter_map(|s| {
+            let (Some(parent), Some(name)) = (s.parent(), s.file_name()) else {
+                return table.enclosing_spelled(s).map(|m| m.mount());
+            };
+            let base = parents
+                .entry(parent)
+                .or_insert_with(|| table.resolve_path(parent).into_owned());
+            table.enclosing_raw(&base.join(name)).map(|m| m.mount())
+        })
         .collect();
     mounts.sort_unstable();
     mounts.dedup();
