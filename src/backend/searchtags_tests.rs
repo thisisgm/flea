@@ -511,9 +511,9 @@ fn a_directory_past_one_chunk_reads_its_tags_in_two_bounded_calls() {
     for (name, _) in &entries {
         d.file(&name.to_string_lossy(), "");
     }
-    crate::backend::tags::write_names(&d.join("f129.txt"), &["Red".to_string()]).unwrap();
+    crate::backend::tags::write_names(&d.join(&format!("f{}.txt", TAG_CHUNK + 1)), &["Red".to_string()]).unwrap();
     crate::backend::iomount::test_reset();
     let tagged = read_tags(d.path(), &remote_body(&d), &entries, false);
-    assert_eq!(crate::backend::iomount::test_calls(), 2, "130 entries cost two chunks, never 130 calls");
+    assert_eq!(crate::backend::iomount::test_calls(), 2, "entries past one chunk cost two chunks, never one call per entry");
     assert_eq!(tagged[TAG_CHUNK + 1], ["Red"], "the tag in the second chunk is read");
 }

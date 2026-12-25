@@ -20,6 +20,7 @@ pub struct Search {
     pending: Vec<PathBuf>,
     // One score per pushed match, in push order, so ranking is a permutation of the listing's spans.
     scores: Vec<i32>,
+    tag_bound: Option<super::searchtags::Bound>,
     pub scanned: usize,
     pub started: Instant,
 }
@@ -34,6 +35,7 @@ impl Search {
             hidden,
             pending: vec![PathBuf::new()],
             scores: Vec::new(),
+            tag_bound: None,
             scanned: 0,
             started: Instant::now(),
         }
@@ -76,7 +78,10 @@ impl Search {
             Vec::new()
         } else {
             let body = snap.as_ref().map_or("", |snap| &*snap.body);
-            super::searchtags::read_tags(&dir, body, &entries, self.hidden)
+            let bound = self
+                .tag_bound
+                .get_or_insert_with(|| super::searchtags::Bound::new(&self.root, body));
+            super::searchtags::read_dir_tags(bound, rel, &entries, self.hidden)
         };
         for (i, (raw, is_dir)) in entries.into_iter().enumerate() {
             // corner: a dot-prefixed name is dropped before it is counted, matching scan.rs's own hidden rule.

@@ -382,6 +382,10 @@ impl Drop for BodyGuard {
         TEST_BODY.with(|slot| *slot.borrow_mut() = None);
     }
 }
+#[cfg(test)]
+pub(super) fn note_call() {
+    CALLS.with(|calls| calls.set(calls.get() + 1));
+}
 // How many bounded calls this thread made since the last reset, local or remote alike.
 #[cfg(test)]
 pub fn test_calls() -> usize {

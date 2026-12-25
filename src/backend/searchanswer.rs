@@ -263,7 +263,7 @@ impl Session {
         }
         let total = shown;
         self.matched_index_len = indexed;
-        let partial = index.partial;
+        let partial = index.partial.or_else(|| self.tags.partial_reason(&terms));
         let walking = self.walking() || indexed < index.len() || unread;
         drop(index);
         if !walking {
