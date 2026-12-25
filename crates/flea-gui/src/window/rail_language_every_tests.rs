@@ -186,7 +186,7 @@ fn every_language_switch_relabels_every_rail_row_kind(cx: &mut TestAppContext) {
         .chain(std::iter::once(&"en".to_owned()))
         .enumerate()
     {
-        fs::write(omarchy.0.join("language"), format!("{language}\n")).unwrap();
+        super::rail_language::switch_language(&omarchy.0, &format!("{language}\n"));
         let translated = snapshot(&updates);
         let catalog = translated.catalog.clone();
         assert_eq!(catalog.language(), language);

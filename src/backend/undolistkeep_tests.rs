@@ -257,3 +257,20 @@ fn oversized_later_run_unparks_earlier_list_so_sweep_stays_unlocked() {
     let _journal = window(&d);
     assert_eq!(lists(&d), 0, "sweep must not stay locked by dropped earlier run");
 }
+
+#[test]
+fn a_lock_let_go_is_free_while_a_forked_child_still_has_its_descriptor() {
+    let d = TestDir::new("undolist-forked-lock");
+    let folder = make_folder(&d.join("history")).unwrap();
+    let swept = |orphan: &str| {
+        std::fs::write(folder.join(orphan), b"orphan").unwrap();
+        sweep(&folder, MAX_BYTES, || Some(HashSet::new()));
+        lists(&d) == 0
+    };
+    let held = hold(&folder).unwrap();
+    // A duplicate shares the lock exactly as a child does between its fork and its exec.
+    let _inherited = held.0.try_clone().unwrap();
+    assert!(!swept("1"), "a list in hand keeps the sweep out");
+    drop(held);
+    assert!(swept("2"), "letting go frees the folder at once");
+}

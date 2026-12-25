@@ -1,11 +1,11 @@
 // How a list of copied files is written, read back and told of a move, one framed record a file.
-use super::{guard, hold, lists_in, make_folder, meet, step_of, FOLDERS};
+use super::{guard, hold, lists_in, make_folder, meet, step_of, ListHold, FOLDERS};
 use crate::backend::manifestdir::current_uid;
 use crate::backend::trashmanifest::{Manifest, Reader};
 use crate::backend::undo::{copied_as, nonce_high_once, ItemIdentity, Step};
 use crate::backend::undorebase::RebaseMap;
 use crate::error::FleaError;
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -70,7 +70,7 @@ pub(super) struct Open {
     pub(super) nonce: u64,
     base: PathBuf,
     pub(super) count: u64,
-    pub(super) held: File,
+    pub(super) held: ListHold,
 }
 
 impl Open {

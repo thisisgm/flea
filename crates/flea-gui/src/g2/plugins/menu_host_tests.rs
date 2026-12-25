@@ -20,6 +20,10 @@ pub(super) fn wait(cx: &mut TestAppContext, mut ready: impl FnMut(&mut TestAppCo
         if ready(cx) {
             return;
         }
+        // A host that ended restarts on the test clock, which never moves here, so no answer can come.
+        if let Some(reason) = cx.update(|cx| crate::g2::plugins::host::restart::test_ended(cx)) {
+            panic!("real plugin host ended before its result: {reason}");
+        }
         assert!(
             Instant::now() < deadline,
             "real plugin host did not deliver its result"
