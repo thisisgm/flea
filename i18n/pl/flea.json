@@ -2477,6 +2477,7 @@
   "settings.places.show_sidebar": "Pokaż panel boczny",
   "settings.places.show_tags": "Pokaż tagi",
   "settings.places.show_unmounted": "Pokaż niezamontowane dyski",
+  "settings.places.physical_only": "Pokaż tylko urządzenia fizyczne",
   "settings.places.nearby_hosts": "Pokazuj pobliskie hosty podczas dodawania udziału",
   "settings.places.sidebar_width": "Szerokość panelu bocznego",
   "settings.places.trash": "Kosz",

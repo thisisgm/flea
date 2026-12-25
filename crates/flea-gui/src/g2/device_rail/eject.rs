@@ -76,7 +76,7 @@ impl Devices {
         // Read when armed: a crypt locked mid-eject leaves the listing, and its drive stays held.
         self.eject_drives = drives_holding(&self.listing, &e.device);
         self.eject_label = e.label.clone();
-        self.eject_loop = e.loop_device;
+        self.eject_loop = e.origin.is_loop();
         self.detach_failed = false;
         self.verdict_from = 0;
     }
@@ -111,7 +111,7 @@ impl Devices {
             )];
         }
         let disk = power_off_disk(&e.device);
-        if !e.loop_device && !disk.is_empty() && !e.media_removable {
+        if !e.origin.is_loop() && !disk.is_empty() && !e.media_removable {
             return self.power_off(&e, &disk, now);
         }
         self.arm_eject(&e);

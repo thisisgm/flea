@@ -2386,6 +2386,7 @@
   "settings.places.show_sidebar": "Afișează bara laterală",
   "settings.places.show_tags": "Afișează etichetele",
   "settings.places.show_unmounted": "Afișează unitățile demontate",
+  "settings.places.physical_only": "Afișează doar dispozitivele fizice",
   "settings.places.nearby_hosts": "Afișează gazdele din apropiere la adăugarea unei resurse partajate",
   "settings.places.sidebar_width": "Lățimea barei laterale",
   "settings.places.trash": "Coș",

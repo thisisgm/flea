@@ -2,7 +2,7 @@
 use super::menu::{rail_menu, MenuRow, RailAction};
 use super::mounts::{holding, non_file_bookmarks, normalize, parse_mounts, rail_key, row_by_key, same_entries};
 use super::rail::{action_by_id, route, Route};
-use super::{Group, Kind, RailEntry};
+use super::{DeviceOrigin, Group, Kind, RailEntry};
 
 /// The action ids a rail entry's menu offers, separators skipped.
 fn ids(entry: &RailEntry) -> Vec<&'static str> {
@@ -107,7 +107,7 @@ fn rail_menu_offers_open_beside_releases_for_mounted_volume() {
 #[test]
 fn rail_menu_offers_eject_for_mounted_loop_device() {
     // A loop device is never removable at the kernel level, yet still offers Eject.
-    let loop_row = RailEntry { label: "OMARCHY_202608".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/loop0p1".into(), mounted: true, loop_device: true, ..RailEntry::default() };
+    let loop_row = RailEntry { label: "OMARCHY_202608".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/loop0p1".into(), mounted: true, origin: DeviceOrigin::Loop, ..RailEntry::default() };
     assert_eq!(ids(&loop_row), vec!["open", "unmountVolume", "eject"], "a mounted loop device opens beside its releases despite removable being false");
     assert_eq!(ids(&loop_row)[2], "eject", "the loop row's Eject carries the eject action");
 }
@@ -148,7 +148,7 @@ fn eject_reaches_only_mounted_removable_or_loop_volume() {
     let favourite = RailEntry { label: "Home".into(), group: Group::Favourite, kind: Kind::Favourite, path: "/home/user".into(), ..RailEntry::default() };
     let bookmark = RailEntry { label: "NAS".into(), group: Group::Network, kind: Kind::Share, uri: "smb://example.com/".into(), ..RailEntry::default() };
     let share = RailEntry { label: "isos".into(), group: Group::Network, kind: Kind::Share, uri: "smb://example.com/isos/".into(), mounted: true, ..RailEntry::default() };
-    let loop_row = RailEntry { label: "OMARCHY_202608".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/loop0p1".into(), mounted: true, loop_device: true, ..RailEntry::default() };
+    let loop_row = RailEntry { label: "OMARCHY_202608".into(), group: Group::Device, kind: Kind::Volume, device: "/dev/loop0p1".into(), mounted: true, origin: DeviceOrigin::Loop, ..RailEntry::default() };
     let never = [
         idle,
         internal,

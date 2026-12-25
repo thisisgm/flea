@@ -2295,6 +2295,7 @@
   "settings.places.show_sidebar": "نمایش نوار کناری",
   "settings.places.show_tags": "نمایش برچسب‌ها",
   "settings.places.show_unmounted": "نمایش درایوهای پیاده‌شده",
+  "settings.places.physical_only": "نمایش فقط دستگاه‌های فیزیکی",
   "settings.places.nearby_hosts": "نمایش میزبان‌های نزدیک هنگام افزودن اشتراک",
   "settings.places.sidebar_width": "عرض نوار کناری",
   "settings.places.trash": "سطل زباله",

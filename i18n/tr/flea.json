@@ -2335,6 +2335,7 @@
   "settings.places.show_sidebar": "Kenar çubuğunu göster",
   "settings.places.show_tags": "Etiketleri göster",
   "settings.places.show_unmounted": "Bağlı olmayan sürücüleri göster",
+  "settings.places.physical_only": "Yalnızca fiziksel cihazları göster",
   "settings.places.nearby_hosts": "Paylaşım eklerken yakındaki ana makineleri listele",
   "settings.places.sidebar_width": "Kenar çubuğu genişliği",
   "settings.places.trash": "Çöp kutusu",

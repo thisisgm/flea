@@ -5,7 +5,7 @@ use super::phones::Phones;
 use super::process::{Runner, Slot};
 use crate::pane::swap::Clock;
 use flea::jsondoc::Json;
-use flea::ui_logic_device_rail::{mounts::rail_groups_ready, Kind, RailEntry};
+use flea::ui_logic_device_rail::{mounts::rail_groups_ready, scope::DeviceScope, Kind, RailEntry};
 use flea::ui_logic_rail_places::{
     order::{Heading, RailSection},
     rail as places,
@@ -72,6 +72,7 @@ pub struct Source {
     listing: Listing,
     listing_generation: u64,
     network: NetworkSnapshot,
+    scope: DeviceScope,
     show_devices: bool,
     show_network: bool,
     hostname_ready: bool,
@@ -111,6 +112,7 @@ impl Source {
                 answered: true,
                 ..NetworkSnapshot::default()
             },
+            scope: DeviceScope::All,
             show_devices: true,
             show_network: true,
             hostname_ready: hostname.is_some(),
@@ -143,6 +145,7 @@ impl Source {
     fn settings(&mut self, state: &Json) {
         let places = state.get("places");
         let shown = |key| places.and_then(|p| p.get(key)).and_then(Json::as_bool) != Some(false);
+        self.scope = DeviceScope::stored(state);
         self.show_devices = shown("showDevices");
         self.show_network = shown("showNetwork");
         self.devices.show_unmounted = shown("showUnmounted");
@@ -218,13 +221,7 @@ impl Source {
     pub fn picker_sections(&self) -> Vec<RailSection> {
         vec![RailSection {
             heading: Heading::Key("settings.places.devices"),
-            rows: self
-                .devices
-                .entries
-                .iter()
-                .chain(&self.phones.entries)
-                .map(rail_row)
-                .collect(),
+            rows: self.drawn().map(rail_row).collect(),
         }]
     }
 
@@ -292,13 +289,7 @@ impl Source {
             });
         }
         if devices && self.show_devices {
-            let rows = self
-                .devices
-                .entries
-                .iter()
-                .chain(&self.phones.entries)
-                .map(rail_row)
-                .collect::<Vec<_>>();
+            let rows = self.drawn().map(rail_row).collect::<Vec<_>>();
             if !rows.is_empty() {
                 sections.push(RailSection {
                     heading: Heading::Key("settings.places.devices"),

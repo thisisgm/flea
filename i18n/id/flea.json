@@ -1052,6 +1052,7 @@
   "settings.places.drive_size": "Tampilkan ukuran drive",
   "settings.places.trash_count": "Tampilkan jumlah Sampah",
   "settings.places.show_unmounted": "Tampilkan drive yang tidak dikaitkan",
+  "settings.places.physical_only": "Tampilkan hanya perangkat fisik",
   "settings.places.nearby_hosts": "Tampilkan host terdekat saat menambah folder bersama",
   "settings.places.show_tags": "Tampilkan tag",
   "settings.places.auto_hide": "Sembunyikan bilah samping otomatis",

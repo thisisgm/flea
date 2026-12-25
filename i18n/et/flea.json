@@ -887,6 +887,7 @@
   "settings.places.drive_size": "Näita ketta suurust",
   "settings.places.trash_count": "Näita prügikasti üksuste arvu",
   "settings.places.show_unmounted": "Näita haakimata kettaid",
+  "settings.places.physical_only": "Näita ainult füüsilisi seadmeid",
   "settings.places.nearby_hosts": "Näita võrgukausta lisamisel lähedalasuvaid hoste",
   "settings.places.show_tags": "Näita silte",
   "settings.places.auto_hide": "Peida külgriba automaatselt",

@@ -861,6 +861,7 @@
   "settings.places.drive_size": "显示驱动器容量",
   "settings.places.trash_count": "显示回收站项目数",
   "settings.places.show_unmounted": "显示未挂载的驱动器",
+  "settings.places.physical_only": "仅显示物理设备",
   "settings.places.nearby_hosts": "添加共享时列出附近的主机",
   "settings.places.show_tags": "显示标签",
   "settings.places.auto_hide": "自动隐藏侧边栏",

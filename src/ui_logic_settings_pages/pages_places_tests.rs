@@ -71,6 +71,16 @@ fn sidebar_and_sizes_choices_read_legacy_leaves() {
 }
 
 #[test]
+fn physical_devices_only_follows_unmounted_drives_and_ships_off() {
+    let rows = places("{}", "");
+    let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
+    assert_eq!(at("places.showUnmounted") + 1, at("places.physicalOnly"));
+    let row = find(&rows, "places.physicalOnly");
+    assert_eq!((row.kind, say(&row.label).as_str(), row.on), (Kind::Check, "Show only physical devices", false));
+    assert!(find(&places(r#"{"places":{"physicalOnly":true}}"#, ""), "places.physicalOnly").on);
+}
+
+#[test]
 fn sidebar_width_snaps_to_its_stops() {
     let rows = places("{}", "");
     let width = find(&rows, "places.sidebarWidth");

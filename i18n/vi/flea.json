@@ -2243,6 +2243,7 @@
   "settings.places.show_sidebar": "Hiện thanh bên",
   "settings.places.show_tags": "Hiện nhãn",
   "settings.places.show_unmounted": "Hiện ổ đĩa chưa gắn kết",
+  "settings.places.physical_only": "Chỉ hiện thiết bị vật lý",
   "settings.places.nearby_hosts": "Liệt kê máy chủ ở gần khi thêm tài nguyên chia sẻ",
   "settings.places.sidebar_width": "Độ rộng thanh bên",
   "settings.places.trash": "Thùng rác",

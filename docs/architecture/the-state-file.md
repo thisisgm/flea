@@ -11,6 +11,8 @@ Settings > Places > "Show unmounted drives", `places.showUnmounted`, is on from 
 and that one reaches the files earlier Flea wrote as well, once, through the `stateVersion` migration below.
 `places.nearbyHosts`, which lists nearby hosts behind Network's plus, is on from 0.6.2, and it reaches
 the files earlier Flea wrote too, once, through the `nearbyVersion` stamp below.
+Settings > Places > "Show only physical devices", `places.physicalOnly`, is off by default (#531),
+so mounted loop images and virtual block devices stay on the sidebar unless the operator switches it on.
 
 **One lock, and every write goes through it.** `flea --ui-state` prints
 the merged document and writes nothing. `flea --ui-state '<json object>'` merges that patch through

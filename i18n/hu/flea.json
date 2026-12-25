@@ -887,6 +887,7 @@
   "settings.places.drive_size": "Meghajtóméret megjelenítése",
   "settings.places.trash_count": "Kuka elemszámának megjelenítése",
   "settings.places.show_unmounted": "Leválasztott meghajtók megjelenítése",
+  "settings.places.physical_only": "Csak fizikai eszközök megjelenítése",
   "settings.places.nearby_hosts": "Közeli gépek listázása megosztás hozzáadásakor",
   "settings.places.show_tags": "Címkék megjelenítése",
   "settings.places.auto_hide": "Oldalsáv automatikus elrejtése",

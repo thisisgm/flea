@@ -2295,6 +2295,7 @@
   "settings.places.show_sidebar": "Näytä sivupalkki",
   "settings.places.show_tags": "Näytä tunnisteet",
   "settings.places.show_unmounted": "Näytä liittämättömät asemat",
+  "settings.places.physical_only": "Näytä vain fyysiset laitteet",
   "settings.places.nearby_hosts": "Näytä lähellä olevat isännät verkkojakoa lisättäessä",
   "settings.places.sidebar_width": "Sivupalkin leveys",
   "settings.places.trash": "Roskakori",

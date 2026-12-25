@@ -871,6 +871,7 @@
   "settings.places.drive_size": "Tunjukkan saiz pemacu",
   "settings.places.trash_count": "Tunjukkan bilangan dalam tong sampah",
   "settings.places.show_unmounted": "Tunjukkan pemacu tidak dilekapkan",
+  "settings.places.physical_only": "Tunjukkan peranti fizikal sahaja",
   "settings.places.nearby_hosts": "Senaraikan hos berdekatan apabila menambah perkongsian",
   "settings.places.show_tags": "Tunjukkan tag",
   "settings.places.auto_hide": "Sembunyikan bar sisi secara automatik",

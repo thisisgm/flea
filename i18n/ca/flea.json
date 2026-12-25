@@ -2386,6 +2386,7 @@
   "settings.places.show_sidebar": "Mostra la barra lateral",
   "settings.places.show_tags": "Mostra les etiquetes",
   "settings.places.show_unmounted": "Mostra les unitats desmuntades",
+  "settings.places.physical_only": "Mostra només els dispositius físics",
   "settings.places.nearby_hosts": "Mostra els amfitrions propers en afegir un recurs",
   "settings.places.sidebar_width": "Amplada de la barra lateral",
   "settings.places.trash": "Paperera",

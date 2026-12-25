@@ -2335,6 +2335,7 @@
   "settings.places.show_sidebar": "Visa sidofält",
   "settings.places.show_tags": "Visa taggar",
   "settings.places.show_unmounted": "Visa avmonterade enheter",
+  "settings.places.physical_only": "Visa endast fysiska enheter",
   "settings.places.nearby_hosts": "Visa värdar i närheten när en utdelning läggs till",
   "settings.places.sidebar_width": "Sidofältets bredd",
   "settings.places.trash": "Papperskorg",

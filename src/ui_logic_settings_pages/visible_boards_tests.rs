@@ -169,6 +169,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Off",
             "Show unmounted drives",
             "[on]",
+            "Show only physical devices",
+            "[off]",
             "Show tags",
             "[off]",
             "Sidebar",

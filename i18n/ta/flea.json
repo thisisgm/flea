@@ -2335,6 +2335,7 @@
   "settings.places.show_sidebar": "பக்கப்பட்டியைக் காட்டு",
   "settings.places.show_tags": "குறிச்சொற்களைக் காட்டு",
   "settings.places.show_unmounted": "இறக்கிய இயக்ககங்களைக் காட்டு",
+  "settings.places.physical_only": "இயற்பியல் சாதனங்களை மட்டும் காட்டு",
   "settings.places.nearby_hosts": "பகிர்வைச் சேர்க்கும்போது அருகிலுள்ள ஹோஸ்ட்களைக் காட்டு",
   "settings.places.sidebar_width": "பக்கப்பட்டி அகலம்",
   "settings.places.trash": "குப்பை",

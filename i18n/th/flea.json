@@ -2243,6 +2243,7 @@
   "settings.places.show_sidebar": "แสดงแถบด้านข้าง",
   "settings.places.show_tags": "แสดงแท็ก",
   "settings.places.show_unmounted": "แสดงไดรฟ์ที่ไม่ได้เมานต์",
+  "settings.places.physical_only": "แสดงเฉพาะอุปกรณ์จริง",
   "settings.places.nearby_hosts": "แสดงโฮสต์ใกล้เคียงเมื่อเพิ่มพื้นที่แชร์",
   "settings.places.sidebar_width": "ความกว้างแถบด้านข้าง",
   "settings.places.trash": "ถังขยะ",

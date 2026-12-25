@@ -2386,6 +2386,7 @@
   "settings.places.show_sidebar": "Rodyti šoninę juostą",
   "settings.places.show_tags": "Rodyti žymas",
   "settings.places.show_unmounted": "Rodyti neprijungtus diskus",
+  "settings.places.physical_only": "Rodyti tik fizinius įrenginius",
   "settings.places.nearby_hosts": "Pridedant bendrinamą išteklių rodyti netoliese esančius pagrindinius kompiuterius",
   "settings.places.sidebar_width": "Šoninės juostos plotis",
   "settings.places.trash": "Šiukšlinė",

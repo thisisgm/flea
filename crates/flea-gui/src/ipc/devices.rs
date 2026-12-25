@@ -20,8 +20,7 @@ impl Adapter for DeviceAdapter<'_> {
                 .filter(|source| source.devices_published())
                 .map(|source| {
                     source
-                        .rows()
-                        .iter()
+                        .drawn()
                         .map(|row| {
                             let group = match row.group {
                                 Group::Device => "device",

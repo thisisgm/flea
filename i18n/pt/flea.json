@@ -903,6 +903,7 @@
   "settings.places.drive_size": "Mostrar tamanho da unidade",
   "settings.places.trash_count": "Mostrar contagem do Lixo",
   "settings.places.show_unmounted": "Mostrar unidades desmontadas",
+  "settings.places.physical_only": "Mostrar apenas dispositivos físicos",
   "settings.places.nearby_hosts": "Listar anfitriões próximos ao adicionar uma partilha",
   "settings.places.show_tags": "Mostrar etiquetas",
   "settings.places.auto_hide": "Ocultar automaticamente a barra lateral",

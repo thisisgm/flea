@@ -296,6 +296,9 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
     // Decided in 0.6.2: Network's plus lists nearby hosts unless the operator switches it off.
     let nearby = d.get("places").and_then(|p| p.get("nearbyHosts")).and_then(Json::as_bool);
     assert_eq!(nearby, Some(true));
+    // Mounted disk images stay on the rail unless the operator asks for physical devices only (#531).
+    let physical = d.get("places").and_then(|p| p.get("physicalOnly")).and_then(Json::as_bool);
+    assert_eq!(physical, Some(false));
     assert_eq!(
         d.get("preview")
             .and_then(|p| p.get("loadOn"))

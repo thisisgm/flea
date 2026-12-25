@@ -2295,6 +2295,7 @@
   "settings.places.show_sidebar": "Ipakita ang sidebar",
   "settings.places.show_tags": "Ipakita ang mga tag",
   "settings.places.show_unmounted": "Ipakita ang mga hindi naka-mount na drive",
+  "settings.places.physical_only": "Ipakita lang ang mga pisikal na device",
   "settings.places.nearby_hosts": "Ipakita ang mga kalapit na host kapag nagdaragdag ng share",
   "settings.places.sidebar_width": "Lapad ng sidebar",
   "settings.places.trash": "Basurahan",

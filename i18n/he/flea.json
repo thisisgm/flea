@@ -2386,6 +2386,7 @@
   "settings.places.show_sidebar": "הצגת סרגל הצד",
   "settings.places.show_tags": "הצגת תגיות",
   "settings.places.show_unmounted": "הצגת כוננים שאינם מעוגנים",
+  "settings.places.physical_only": "הצגת מכשירים פיזיים בלבד",
   "settings.places.nearby_hosts": "הצגת מארחים קרובים בעת הוספת שיתוף",
   "settings.places.sidebar_width": "רוחב סרגל הצד",
   "settings.places.trash": "סל האשפה",

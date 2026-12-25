@@ -896,6 +896,7 @@
   "settings.places.drive_size": "Show drive size",
   "settings.places.trash_count": "Show Trash count",
   "settings.places.show_unmounted": "Show unmounted drives",
+  "settings.places.physical_only": "Show only physical devices",
   "settings.places.nearby_hosts": "List nearby hosts when adding a share",
   "settings.places.show_tags": "Show tags",
   "settings.places.auto_hide": "Auto-hide sidebar",

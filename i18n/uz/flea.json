@@ -2335,6 +2335,7 @@
   "settings.places.show_sidebar": "Yon panelni koʻrsatish",
   "settings.places.show_tags": "Teglarni koʻrsatish",
   "settings.places.show_unmounted": "Ulanmagan disklarni koʻrsatish",
+  "settings.places.physical_only": "Faqat jismoniy qurilmalarni koʻrsatish",
   "settings.places.nearby_hosts": "Resurs qoʻshishda yaqindagi xostlarni koʻrsatish",
   "settings.places.sidebar_width": "Yon panel kengligi",
   "settings.places.trash": "Chiqindi",

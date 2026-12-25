@@ -9,6 +9,7 @@ pub mod phones;
 pub mod power;
 pub mod protocols;
 pub mod rail;
+pub mod scope;
 pub mod unlock;
 
 #[cfg(test)]
@@ -60,6 +61,28 @@ pub enum Kind {
     Favourite,
 }
 
+/// What kind of block device backs a rail row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DeviceOrigin {
+    /// A physical drive (or a mapped volume backed by one), or a non-block row.
+    #[default]
+    Physical,
+    /// A loop device (such as a mounted disk image) or a child volume under one.
+    Loop,
+    /// A non-loop virtual or network-backed block device (nbd, rbd, zram, ram, ublkb, aoe, drbd) or a child under one.
+    Virtual,
+}
+
+impl DeviceOrigin {
+    pub fn is_physical(self) -> bool {
+        self == Self::Physical
+    }
+
+    pub fn is_loop(self) -> bool {
+        self == Self::Loop
+    }
+}
+
 /// One rail row; a volume names its device node, a share or phone its uri.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RailEntry {
@@ -79,7 +102,7 @@ pub struct RailEntry {
     pub fstype: String,
     pub fsver: String,
     pub uuid: String,
-    pub loop_device: bool,
+    pub origin: DeviceOrigin,
     pub editable: Option<bool>,
 }
 
