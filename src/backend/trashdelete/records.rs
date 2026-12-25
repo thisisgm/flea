@@ -183,6 +183,14 @@ impl Recovery {
     pub(in crate::backend::trashdelete) fn record_file(&self) -> &File {
         self.record.file()
     }
+    pub(in crate::backend::trashdelete) fn batch_ticket(&self) -> Option<batch::Ticket> {
+        self.batch.clone()
+    }
+    pub(in crate::backend::trashdelete) fn touch_dir_owned(&self, dir: File) {
+        if let Some(ticket) = &self.batch {
+            ticket.touch_dir_owned(dir);
+        }
+    }
     // Mark header version 2 (refused by older builds) and sync the claimed offset before a same-folder rename.
     pub(in crate::backend::trashdelete) fn record_same_dir_claim(
         &mut self,
