@@ -31,7 +31,7 @@ pub(crate) fn visible(path: PathBuf) -> Option<PathBuf> {
     visible_under(path, PROGRAM_ROOTS.iter().map(Path::new))
 }
 
-fn visible_under<'a>(path: PathBuf, roots: impl IntoIterator<Item = &'a Path>) -> Option<PathBuf> {
+pub(crate) fn visible_under<'a>(path: PathBuf, roots: impl IntoIterator<Item = &'a Path>) -> Option<PathBuf> {
     if !super::super::jail::executable_file(&path) {
         return None;
     }
