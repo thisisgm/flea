@@ -4,7 +4,8 @@ use super::listing::Listing;
 use super::meta::{stat_all_btime, stats_for, PreStat};
 use super::metasort;
 use super::mime::Db;
-use super::sort::{parse_sort_by, roworder, sort_listing, sortkeys};
+use super::proto::dircount::DirSizeMode;
+use super::sort::{parse_sort_by, roworder, sort_listing_mode, sortkeys};
 use super::sortkey::SortKey;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -27,6 +28,7 @@ impl Request {
     const GROUPS: u8 = 4;
     const HIDDEN_LAST: u8 = 8;
     const FOLDERS_BY_NAME: u8 = 16;
+    const FOLDER_ITEMS: u8 = 32;
 
     fn flag(&self, mask: u8) -> bool {
         self.flags & mask != 0
@@ -48,6 +50,8 @@ impl Request {
         // Absent is today's order, so an older client that never names it keeps it.
         flags |= u8::from(bool_field("hiddenLast", false)) * Self::HIDDEN_LAST;
         flags |= u8::from(bool_field("foldersByName", false)) * Self::FOLDERS_BY_NAME;
+        let items = value.get("folderSize").and_then(|v| v.as_str()) == Some("items");
+        flags |= u8::from(items) * Self::FOLDER_ITEMS;
         Ok(Self {
             by: value
                 .get("by")
@@ -56,6 +60,15 @@ impl Request {
                 .to_owned(),
             flags,
         })
+    }
+
+    // A sort never reads the hidden half of the count, only whether folders carry a recursive size.
+    fn dir_mode(&self) -> DirSizeMode {
+        if self.flag(Self::FOLDER_ITEMS) {
+            DirSizeMode::Items { hidden: false }
+        } else {
+            DirSizeMode::Size
+        }
     }
 
     fn normalized(&self) -> &str {
@@ -116,6 +129,7 @@ impl Request {
                 self.flag(Self::HIDDEN_LAST),
             ),
             known,
+            self.dir_mode(),
             prepared,
         )
     }
@@ -174,11 +188,13 @@ pub fn ordered(
         key,
         (folders, groups, hidden_last),
         &Known::new(),
+        DirSizeMode::Size,
         PreStat::None,
     )
 }
 
 // The default retains the shipped fast path; explicit grouping needs only filename MIME lookup.
+#[allow(clippy::too_many_arguments)]
 fn ordered_known(
     l: &mut Listing,
     base: &Path,
@@ -186,6 +202,7 @@ fn ordered_known(
     key: SortKey<'_>,
     (folders, groups, hidden_last): (bool, bool, bool),
     known: &Known,
+    dir_mode: DirSizeMode,
     prepared: PreStat<'_>,
 ) -> Result<(f64, f64, SortSizes), &'static str> {
     let SortKey { by, desc } = key;
@@ -205,7 +222,15 @@ fn ordered_known(
     if by != "kind" && folders && !groups {
         let parsed = parse_sort_by(by)?;
         if matches!(parsed, super::sort::SortBy::Name) {
-            return Ok(sort_listing(l, base, parsed, desc, hidden_last, known));
+            return Ok(sort_listing_mode(
+                l,
+                base,
+                parsed,
+                desc,
+                hidden_last,
+                known,
+                dir_mode,
+            ));
         }
         return Ok(metasort::sort_by_stat_prepared(
             l,
@@ -214,6 +239,7 @@ fn ordered_known(
             desc,
             hidden_last,
             known,
+            dir_mode,
             prepared,
         ));
     }
@@ -237,7 +263,7 @@ fn ordered_known(
         (Vec::new(), Vec::new(), 0.0)
     };
     // One shared deadline bounds the whole folder pass, so a size sort costs about one slow row.
-    let walked: SortSizes = if by == "size" {
+    let walked: SortSizes = if by == "size" && dir_mode == DirSizeMode::Size {
         let t = Instant::now();
         let walked = sort_walk_known(
             base,
@@ -276,7 +302,7 @@ fn ordered_known(
         extensions.as_ref(),
     );
     // Final row order, so the caller seeds its answered-row cache instead of walking them again.
-    let seed: SortSizes = if by == "size" {
+    let seed: SortSizes = if by == "size" && !walked.is_empty() {
         order.iter().map(|&row| walked[row as usize]).collect()
     } else {
         Vec::new()

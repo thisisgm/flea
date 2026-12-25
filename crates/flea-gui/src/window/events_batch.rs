@@ -211,10 +211,7 @@ mod tests {
             send.try_send(BackendEvent::ListDetails(Reply::Sized {
                 listing: Some(usize::MAX),
                 row,
-                size: crate::navigation::sort::Size {
-                    bytes: 1,
-                    partial: false,
-                },
+                size: crate::navigation::sort::Size::bytes(1, false),
                 took: Default::default(),
             }))
             .unwrap();

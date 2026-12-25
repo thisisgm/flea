@@ -9,6 +9,7 @@ use flea::jsondoc::Json;
 pub(crate) struct RenderSettings {
     pub columns: Switched,
     pub widths: StoredWidths,
+    pub folder_size: flea::ui_logic_settings_pages::FolderSize,
     pub git: bool,
     pub address_path: bool,
     pub grid: (geometry::ThumbSize, geometry::Density),
@@ -23,6 +24,7 @@ impl RenderSettings {
         Self {
             columns: Switched::from_settings(data),
             widths: StoredWidths::from_settings(data),
+            folder_size: flea::ui_logic_settings_pages::FolderSize::from_settings(data),
             git: data.get("showGitStatus").and_then(Json::as_bool) == Some(true),
             address_path: word("addressBar") == Some("path"),
             grid: (

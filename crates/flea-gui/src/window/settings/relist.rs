@@ -34,4 +34,20 @@ impl Shell {
             }
         }
     }
+
+    /// Folder size changed: every pane drops the other mode's answers, and a pane sorted by size lists again.
+    pub(super) fn switch_folder_size(&mut self, mode: flea::ui_logic_settings_pages::FolderSize) {
+        for (side, host) in self.panes.iter_mut().enumerate() {
+            let Some(host) = host else { continue };
+            let mut list = host.list.borrow_mut();
+            if let Some(backend) = &host.backend {
+                host.sizes.switch_mode(mode, backend, &mut list);
+            } else {
+                host.sizes.reset_mode(mode, &mut list);
+            }
+            if host.nav.order.key == "size" {
+                self.settings.relist[side] = true;
+            }
+        }
+    }
 }

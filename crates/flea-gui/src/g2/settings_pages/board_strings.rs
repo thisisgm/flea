@@ -10,6 +10,7 @@ pub(super) const VIEW: &[&str] = &[
     "Remember per folder",
     "Row density",
     "Columns",
+    "Folder size",
     "Address bar",
     "Show Omi in empty folders",
     "Rotate empty folder messages",

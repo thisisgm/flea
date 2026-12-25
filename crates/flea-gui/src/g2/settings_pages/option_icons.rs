@@ -8,6 +8,7 @@ pub(super) fn name(row: &Row) -> &'static str {
     }
     match row.id.as_str() {
         "updateFlea" if row.kind == Kind::Check => "package",
+        "folderSize" => "folder-size",
         "addressBar" => "breadcrumbs",
         "columnsLimit" => "column-limit",
         "highlightToday" => "calendar-day",
@@ -114,6 +115,7 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "file-pointer" => option!("file-pointer", "M8 22H4V2h10l6 6v3 M14 3v5h5 M12 12l3 10 2-5 5-2z"),
         "folder-copy" => option!("folder-copy", "M3 15V4h7l2 3h6 M7 11h14v10H7z"),
         "folder-pointer" => option!("folder-pointer", "M8 19H3V5h7l2 3h9v5 M12 12l3 10 2-5 5-2z"),
+        "folder-size" => option!("folder-size", "M2 20V4h7l2 3h11v13H2z M8 16v-2 M12 16v-5 M16 16v-3"),
         "folder-tree" => option!("folder-tree", "M11 3h4l1 2h5v5H11z M11 14h4l1 2h5v5H11z M3 3v15h4 M3 7h4"),
         "gauge" => option!("gauge", "M3 18a10 10 0 1 1 18 0 M12 14l5-5 M11 14h2v2h-2z"),
         "heart" => option!("heart", "M12 21 4 13C-2 7 6-1 12 6C18-1 26 7 20 13Z"),

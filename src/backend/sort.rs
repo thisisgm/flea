@@ -1,6 +1,5 @@
 use crate::backend::dirsize::{Known, SortSizes};
 use crate::backend::listing::{Listing, Span};
-use crate::backend::metasort::sort_by_stat_known;
 use std::cmp::Ordering;
 use std::path::Path;
 use std::time::Instant;
@@ -43,6 +42,7 @@ pub fn sort_by_key(by: SortBy) -> &'static str {
 }
 
 // The loop's one entry: name reads phase 1 alone, size and date pay the metadata pass, and hidden_last keeps dotfiles out of the way without a second pass.
+#[cfg(test)]
 pub fn sort_listing(
     l: &mut Listing,
     base: &Path,
@@ -51,10 +51,30 @@ pub fn sort_listing(
     hidden_last: bool,
     known: &Known,
 ) -> (f64, f64, SortSizes) {
+    sort_listing_mode(
+        l,
+        base,
+        by,
+        desc,
+        hidden_last,
+        known,
+        super::proto::dircount::DirSizeMode::Size,
+    )
+}
+
+pub fn sort_listing_mode(
+    l: &mut Listing,
+    base: &Path,
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+    known: &Known,
+    dir_mode: super::proto::dircount::DirSizeMode,
+) -> (f64, f64, SortSizes) {
     match by {
         SortBy::Name => (0.0, sort_by_name(l, desc, hidden_last), Vec::new()),
         SortBy::Size | SortBy::Mtime | SortBy::Btime => {
-            sort_by_stat_known(l, base, by, desc, hidden_last, known)
+            super::metasort::sort_by_stat_mode(l, base, by, desc, hidden_last, known, dir_mode)
         }
     }
 }

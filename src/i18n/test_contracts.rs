@@ -68,6 +68,10 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "src/i18n/locale/session_tests.rs",
             "Catalog-only zero digits match Omarchy's roster for every shipped catalog",
         ),
+        (
+            "src/i18n/plural_forms.rs",
+            "Issue 533 verifies PluralForms matches I18n::trn across all 50 shipped catalogs",
+        ),
     ];
     // Split so this file never matches itself; cargo runs tests from the package root, so cwd and relative forms name i18n/ too.
     let manifest = concat!("CARGO_MANIFEST_", "DIR\")");

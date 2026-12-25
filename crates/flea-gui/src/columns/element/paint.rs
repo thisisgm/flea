@@ -18,7 +18,9 @@ impl TrackElement {
         let mut icons = crate::palette::RowIcons::new(plane, theme.surface);
         let paint = self.paint.borrow();
         paint.language_paint.borrow_mut().clear();
-        let focus = &paint.drawn.as_ref().expect("prepainted track").focus;
+        let drawn = paint.drawn.as_ref().expect("prepainted track");
+        let focus = &drawn.focus;
+        let size_w = drawn.size_w;
         let view = &self.tracks[self.at];
         let held = self.held.as_deref();
         let active = view.slot == Slot::Active;
@@ -84,7 +86,7 @@ impl TrackElement {
                     let chevron = prepared.dir && (cursor || lifted);
                     for &(from, to) in prepared.washes(chevron, cursor) {
                         let line = prepared.name(chevron).line();
-                        let x = left + px(cells_in(width, lane, active, chevron).name_x);
+                        let x = left + px(cells_in(width, lane, active, chevron, size_w).name_x);
                         let y = top + (px(self.band) - line.ascent - line.descent) / 2.;
                         window.paint_quad(fill(
                             Bounds::new(
@@ -153,7 +155,7 @@ impl TrackElement {
                                 inks.chevron = palette.selection.icon;
                                 inks.clip = palette.selection.icon;
                             }
-                            let geometry = cells_in(width, lane, active, chevron);
+                            let geometry = cells_in(width, lane, active, chevron, size_w);
                             let (mark_x, mark_y, mark) = mark_box(self.band);
                             let slot = Bounds::new(
                                 point(left + px(mark_x), top + px(mark_y)),

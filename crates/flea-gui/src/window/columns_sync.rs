@@ -66,6 +66,7 @@ impl Shell {
                 width,
                 height,
                 revision,
+                folder_size: pane.lens.folder_size,
                 orders: std::array::from_fn(|at| {
                     columns
                         .area

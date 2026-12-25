@@ -1,10 +1,13 @@
+#[path = "dircount.rs"]
+pub mod dircount;
 #[path = "protoparse.rs"]
 mod parse;
 pub use parse::parse_request;
 #[path = "protoreply.rs"]
 mod reply;
 pub use reply::{
-    dirsized_line, error_line, error_line_with_code, error_line_with_mode, linked_line,
+    dircounted_line, dirsized_line, error_line, error_line_with_code, error_line_with_mode,
+    linked_line,
     linktarget_line, listed_gen_line, listed_line, located_line, located_many_line, paths_line,
     permissions_batch_line, searched_line, searching_line, slow_line, thumbed_line,
 };
@@ -63,7 +66,7 @@ pub enum Request {
     ThumbCancel { rows: Vec<usize> },
     TrashThumb { line: String },
     TrashThumbCancel { ids: Vec<usize> },
-    DirSize { rows: Vec<usize> },
+    DirSize { rows: Vec<usize>, mode: dircount::DirSizeMode },
     // Empty rows cancel all unfinished walks; named rows cancel only those viewport exits.
     DirSizeCancel {
         rows: Vec<usize>,
@@ -110,7 +113,7 @@ pub enum Request {
     // The status bar's filesystem line for the directory the pane is on.
     FsInfo,
     // A read-only look at a directory that is not the current listing; the columns view's ancestors.
-    Peek { path: String, first: usize, details: bool, hidden: bool, hidden_last: bool, focus: String, watch: bool, keep: Vec<String>, by: Option<String>, desc: bool },
+    Peek { path: String, first: usize, details: bool, hidden: bool, hidden_last: bool, focus: String, watch: bool, keep: Vec<String>, by: Option<String>, desc: bool, folder_size: dircount::DirSizeMode },
     // A PDF fetched into a session-private copy under a deadline, so a hung mount never freezes the window.
     PdfCopy { id: usize, slot: String, path: String },
     // An office document converted once to a cached PDF by LibreOffice, or with sheets a spreadsheet to one CSV per sheet.

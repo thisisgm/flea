@@ -158,6 +158,7 @@ mod tests {
             hidden: false,
             hidden_last: false,
             first: 4,
+            folder_size: flea::ui_logic_settings_pages::FolderSize::Size,
             orders: &|_| None,
         };
         area.ask(&lens, "/files", false, false);
@@ -259,5 +260,40 @@ mod tests {
         assert!(peeks.answered(&kept_key, &kept));
         assert_eq!(peeks.pending.len(), 1, "in-flight asks remain tracked");
         assert_eq!(peeks.version, version_before + 1);
+    }
+}
+
+#[cfg(test)]
+mod folder_size_peek_tests {
+    use super::*;
+    use crate::navigation::folder_state::Order;
+    use flea::ui_logic_settings_pages::FolderSize;
+
+    #[test]
+    fn size_ordered_peek_carries_folder_size_items_on_the_wire() {
+        let mut area = Area::new(1100., 700., None, 0.33, PreviewSettings::default());
+        let order = Order {
+            key: "size",
+            desc: true,
+        };
+        let lens = Lens {
+            here: "/files/open",
+            hidden: false,
+            hidden_last: false,
+            first: 20,
+            folder_size: FolderSize::Items,
+            orders: &|_| Some(order),
+        };
+        area.ask(&lens, "/files", false, false);
+        assert_eq!(area.outbox.len(), 1);
+        let doc = flea::jsondoc::parse(&area.outbox[0]).unwrap();
+        assert_eq!(
+            doc.get("folderSize").and_then(flea::jsondoc::Json::as_str),
+            Some("items")
+        );
+        assert_eq!(
+            doc.get("by").and_then(flea::jsondoc::Json::as_str),
+            Some("size")
+        );
     }
 }

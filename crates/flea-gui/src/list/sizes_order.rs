@@ -36,7 +36,7 @@ impl SizeOrder {
                 grouped && row.dir,
             );
             let bytes = if row.dir {
-                sizes.answered(held.index_at(at))?.bytes
+                sizes.answered(held.index_at(at))?.byte_count()?
             } else if grouped {
                 // A file cannot share a folder's size partition when folders or kinds are grouped.
                 return None;
@@ -121,6 +121,7 @@ impl Shell {
             return;
         };
         if !host.sizes.size_order.owed
+            || host.sizes.mode != flea::ui_logic_settings_pages::FolderSize::Size
             || host.sizes.held.listing != host.pane.held.listing
             || host.nav.order.key != "size"
             || host.pane.state.search
@@ -176,7 +177,8 @@ impl Shell {
                 row,
                 size,
                 took,
-            } if host.sizes.held.listing == host.pane.held.listing
+            } if host.sizes.mode == size.mode()
+                && host.sizes.held.listing == host.pane.held.listing
                 && host.sizes.path == host.path
                 && listing.is_none_or(|listing| listing == host.pane.held.listing) =>
             {
@@ -188,7 +190,9 @@ impl Shell {
                 let mut list = host.list.borrow_mut();
                 list.view.folder_size(host.pane.held.listing, row, size);
                 list.retain_folder_sizes(&host.sizes.sizes);
-                let finished = host.nav.order.key == "size" && host.sizes.waiting.is_empty();
+                let finished = host.sizes.mode == flea::ui_logic_settings_pages::FolderSize::Size
+                    && host.nav.order.key == "size"
+                    && host.sizes.waiting.is_empty();
                 host.sizes.size_order.owed |= finished;
                 return Some(finished);
             }

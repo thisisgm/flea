@@ -173,7 +173,7 @@ pub fn cell_text(
         "mode" => permissions(facts.mode),
         "size" => row::format::size_text(
             facts,
-            walk.map(|(bytes, partial)| crate::navigation::sort::Size { bytes, partial }),
+            walk.map(|(bytes, partial)| crate::navigation::sort::Size::bytes(bytes, partial)),
             words,
         ),
         "date" => mtime

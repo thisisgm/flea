@@ -106,6 +106,7 @@ pub(super) fn answer(
     let known = if by == "size"
         && st.held == Held::List
         && !crate::json::field_bool(line, "foldersByName")
+        && crate::json::field_str(line, "folderSize").as_deref() != Some("items")
         && !remote
     {
         st.sort_sizes(crate::json::field_bool(line, "settle"))

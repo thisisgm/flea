@@ -2754,6 +2754,13 @@ every row still unanswered is answered with an empty `file` before the process e
 
 Example: `{"t":"dirsized","row":4,"bytes":1048576,"partial":false,"ms":12.500,"listing":7}`
 
+When the client requests `{"c":"dirsize","mode":"items","hidden":false,"rows":[...]}`, the worker
+runs a non-recursive `getdents64` count of 1st-level children (no per-child `stat`, no recursion,
+skipping dotfiles unless `"hidden":true`, and refusing automounts and remote mounts without opening
+them) and answers with `"items"` instead of `"bytes"`:
+`{"t":"dirsized","row":4,"items":12,"partial":false,"ms":0.050,"listing":7}`.
+Passing `"folderSize":"items"` on `list`, `sort`, or `peek` also skips recursive folder walks when sorting by size.
+
 Answers one row of one `dirsize` request. `row` is the index that was asked for, `bytes` is the
 recursive apparent size (every entry's own `st_size`, symlinks not followed and counted at their
 own small size rather than their target's), and `ms` is the walk's own wall-clock time. The

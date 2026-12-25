@@ -59,8 +59,11 @@ pub struct State {
     pub window_meta: HashMap<usize, (u32, i64, bool)>,
     // Answered directory rows, kept until the next list or sort reassigns what a row index names.
     pub dirsizes: HashMap<usize, super::dirsize::CachedSize>,
+    pub dircounts: super::proto::dircount::DirCountCache,
+    pub dircount_mode: super::proto::dircount::DirSizeMode,
     // Rows still to submit to the viewport pool; cancellation leaves the answered sizes intact.
     pub dirsize_queue: Vec<usize>,
+    pub dircount_queue: Vec<usize>,
     pub dirsize_worker: super::dirsizeworker::Worker,
     // Settled sizes by path, kept across listings while their trees stay watched and unchanged; see src/backend/dirsizewatch.rs.
     pub settled: super::dirsizewatch::Settled,
@@ -177,7 +180,10 @@ impl State {
             thumb_replies: Default::default(),
             window_meta: HashMap::new(),
             dirsizes: HashMap::new(),
+            dircounts: Default::default(),
+            dircount_mode: super::proto::dircount::DirSizeMode::Items { hidden: false },
             dirsize_queue: Vec::new(),
+            dircount_queue: Vec::new(),
             dirsize_worker,
             settled: Default::default(),
             size_arming: Default::default(),

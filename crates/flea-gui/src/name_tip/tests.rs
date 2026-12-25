@@ -240,7 +240,7 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
                     let paint = tracks.painters.get(Slot::Active).unwrap().borrow();
                     let drawn = paint.drawn.as_ref().unwrap();
                     let width = f32::from(drawn.bounds.size.width);
-                    let cells = cells_in(width, drawn.lane, true, false);
+                    let cells = cells_in(width, drawn.lane, true, false, drawn.size_w);
                     let left = drawn.bounds.left() + px(cells.name_x);
                     let top = drawn.grow.top(index, drawn.row_height) - drawn.scroll;
                     let y = top + drawn.band / 2.;

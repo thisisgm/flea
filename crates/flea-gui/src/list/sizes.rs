@@ -6,8 +6,9 @@ use crate::{
     state::Shell,
     window::startup::View,
 };
-use flea::jsondoc::Json;
+use flea::{jsondoc::Json, ui_logic_settings_pages::FolderSize};
 use gpui::{Context, Window};
+pub(crate) use paint::parse;
 use std::rc::Rc;
 
 #[path = "sizes_demand.rs"]
@@ -44,48 +45,6 @@ pub enum Reply {
     },
 }
 
-pub(crate) fn parse(document: &Json) -> Result<Option<Reply>, String> {
-    let text = |key| {
-        document
-            .get(key)
-            .and_then(Json::as_str)
-            .map(str::to_owned)
-            .ok_or_else(|| format!("{key} must be a string"))
-    };
-    let unsigned = |key| match document.get(key) {
-        Some(Json::Num(value)) => value
-            .parse::<u64>()
-            .map_err(|_| format!("{key} must be an unsigned integer")),
-        _ => Err(format!("{key} must be an unsigned integer")),
-    };
-    Ok(match document.get("t").and_then(Json::as_str) {
-        Some("fsinfo") => Some(Reply::Filesystem {
-            path: text("path")?,
-            class: text("class")?,
-        }),
-        Some("dirsized") => Some(Reply::Sized {
-            listing: document
-                .get("listing")
-                .map(|_| {
-                    unsigned("listing").and_then(|value| {
-                        usize::try_from(value).map_err(|_| "listing must fit an index".into())
-                    })
-                })
-                .transpose()?,
-            row: usize::try_from(unsigned("row")?).map_err(|_| "row must fit an index")?,
-            size: Size {
-                bytes: unsigned("bytes")?,
-                partial: document
-                    .get("partial")
-                    .and_then(Json::as_bool)
-                    .ok_or("partial must be a boolean")?,
-            },
-            took: rest::took(document),
-        }),
-        _ => None,
-    })
-}
-
 #[derive(Clone, PartialEq)]
 struct Key {
     listing: usize,
@@ -101,7 +60,9 @@ struct Key {
     stored: super::columns::StoredWidths,
     strip: u32,
     dual: bool,
+    hidden: bool,
     drawn: Option<View>,
+    folder_size: FolderSize,
 }
 
 impl Key {
@@ -128,7 +89,9 @@ impl Key {
             stored: super::columns::StoredWidths::from_settings(settings),
             strip: strip.to_bits(),
             dual,
+            hidden: host.nav.folders.borrow().hidden,
             drawn: host.drawn_view,
+            folder_size: FolderSize::from_settings(settings),
         }
     }
 }
@@ -141,6 +104,7 @@ pub(crate) struct State {
     asked_fs: bool,
     asked_sizes: bool,
     paint_dirty: bool,
+    pub(super) mode: FolderSize,
     sizes: DirSizes,
     waiting: Vec<usize>,
     size_order: order::Guard,
@@ -196,7 +160,7 @@ impl State {
         self.sizes
             .size_for(row)
             .filter(|size| self.held.listing == listing && !size.partial)
-            .map(|size| size.bytes)
+            .and_then(Size::byte_count)
     }
 
     /// The pane's asked and answered folder walks, which the dirSizeState reader writes out.
@@ -250,10 +214,22 @@ impl Shell {
         );
         let current = &host.pane.held;
         let state = &mut host.sizes;
+        let hidden_toggled = state.mode == FolderSize::Items
+            && state
+                .key
+                .as_ref()
+                .is_some_and(|prev| prev.hidden != key.hidden);
+        if state.mode != key.folder_size {
+            state.switch_mode(key.folder_size, backend, &mut host.list.borrow_mut());
+        } else if hidden_toggled {
+            state.cancel(backend);
+            state.reset_mode(key.folder_size, &mut host.list.borrow_mut());
+        }
         // Every new answer, a re-list's first or a later window on the same listing, installs its own inline sizes.
         let fresh = !Rc::ptr_eq(&state.held, current);
         if state.held.listing != current.listing || state.path != host.path {
             let carries = state.path == host.path
+                && !hidden_toggled
                 && (self.view == View::Columns || key.switched.on(super::columns::Column::Size));
             let carried = carries.then(|| {
                 state.sizes.relisted(
@@ -292,10 +268,11 @@ impl Shell {
         }
         if !host.sizes.waiting.is_empty() {
             let visible = demand::visible(host, self.view == View::Columns);
-            match host
-                .sizes
-                .retain_visible(backend, &visible, host.nav.order.key == "size")
-            {
+            match host.sizes.retain_visible(
+                backend,
+                &visible,
+                host.sizes.mode == FolderSize::Size && host.nav.order.key == "size",
+            ) {
                 Ok(true) => Self::defer_size_order(side, window, cx),
                 Ok(false) => {}
                 Err(error) => host.record_error(error, &self.locale),
@@ -346,10 +323,11 @@ impl Shell {
         }
         host.sizes.task = None;
         let visible = demand::visible(host, self.view == View::Columns);
-        match host
-            .sizes
-            .retain_visible(backend, &visible, host.nav.order.key == "size")
-        {
+        match host.sizes.retain_visible(
+            backend,
+            &visible,
+            host.sizes.mode == FolderSize::Size && host.nav.order.key == "size",
+        ) {
             Ok(true) => Self::defer_size_order(side, window, cx),
             Ok(false) => {}
             Err(error) => {
@@ -370,8 +348,13 @@ impl Shell {
         if ask.is_empty() {
             return;
         }
+        let command = match (host.sizes.mode, host.nav.folders.borrow().hidden) {
+            (FolderSize::Size, _) => "dirsize",
+            (FolderSize::Items, false) => "diritems",
+            (FolderSize::Items, true) => "diritems_hidden",
+        };
         match backend.rows(
-            "dirsize",
+            command,
             RowAction {
                 listing: held.listing,
                 rows: ask.clone(),
@@ -398,3 +381,7 @@ mod window_tests;
 #[cfg(test)]
 #[path = "sizes_relist_tests.rs"]
 mod relist_tests;
+
+#[cfg(test)]
+#[path = "sizes_items_tests.rs"]
+mod items_tests;

@@ -10,7 +10,7 @@ pub mod hover_wash;
 mod link_line;
 mod loading;
 mod locale;
-mod measure;
+pub(crate) mod measure;
 mod metrics;
 pub(crate) mod outline;
 pub(crate) mod painted_row;
@@ -169,6 +169,7 @@ pub struct ListView {
     pub words: Rc<Words>,
     pub switched: Switched,
     pub stored: StoredWidths,
+    pub folder_size: flea::ui_logic_settings_pages::FolderSize,
     pub lang_marks: bool,
     pub tags_shown: bool,
     /// A filter or search's needle, whose run each name marks.
@@ -203,6 +204,7 @@ impl Default for ListView {
             words: Rc::default(),
             switched: Switched::default(),
             stored: StoredWidths::default(),
+            folder_size: flea::ui_logic_settings_pages::FolderSize::Size,
             lang_marks: true,
             tags_shown: false,
             query: String::new(),
@@ -230,6 +232,7 @@ impl ListView {
     pub fn apply_settings(&mut self, data: &Json, today_start: i64) {
         self.switched = Switched::from_settings(data);
         self.stored = StoredWidths::from_settings(data);
+        self.folder_size = flea::ui_logic_settings_pages::FolderSize::from_settings(data);
         self.set_lang_marks(lang_marks(data));
         self.today = (data.get("highlightToday").and_then(Json::as_bool) == Some(true))
             .then_some(today_start);
@@ -285,6 +288,7 @@ struct Advance {
     body: f32,
     small: f32,
     caption: f32,
+    items_size: f32,
 }
 
 /// Paint state a pane keeps across frames: shaped rows, the face's metrics, the owners' view and this frame's rows.

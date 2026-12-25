@@ -28,11 +28,17 @@ pub(in crate::backend::run) fn route(
             keep,
             by,
             desc,
+            folder_size,
         } => {
             if watch && !keep.is_empty() {
                 peeks.keep(keep.into_iter().map(flea::bytename::exact).collect())
             }
-            let order = match crate::backend::peek::Order::wire(hidden_last, by.as_deref(), desc) {
+            let order = match crate::backend::peek::Order::wire_with_mode(
+                hidden_last,
+                by.as_deref(),
+                desc,
+                folder_size,
+            ) {
                 Ok(order) => order,
                 // A key this wire never defined answers the sort's own error, never a name-order column.
                 Err(msg) => {

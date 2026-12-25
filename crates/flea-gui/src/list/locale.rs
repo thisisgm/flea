@@ -11,6 +11,13 @@ impl ListState {
         }
     }
 
+    pub(crate) fn clear_folder_sizes(&mut self) {
+        if !self.view.walked.is_empty() {
+            self.view.walked.clear();
+            self.view.walked_revision += 1;
+        }
+    }
+
     /// State surfaces still occupy a measured body, but no row from the previous frame is drawn.
     pub fn hide_rows(&mut self, bounds: gpui::Bounds<gpui::Pixels>, scroll_y: f32, listing: usize) {
         self.visible.clear();

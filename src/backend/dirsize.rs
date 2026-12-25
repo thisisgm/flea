@@ -225,13 +225,12 @@ pub(super) fn walk_display_armed(
     walk_display_with(path, Stop::Local(stop), mounts, arm, None)
 }
 
-pub(super) fn walk_display_with(
-    path: &Path,
-    stop: Stop<'_>,
-    mounts: &str,
-    arm: Arm<'_>,
-    pin: PinFolder<'_>,
-) -> (DirSize, bool) {
+pub(crate) enum RowAccess {
+    Refuse { size: u64 },
+    Local { entry: Option<stat::Entry>, blind: bool },
+}
+
+pub(crate) fn probe_row_access(path: &Path, mounts: &str) -> RowAccess {
     let by_path = super::mountinfo::mount_type_in(path, mounts);
     // Refuse autofs, GVFS shares/phones and lexical network mounts before stat::at hits them.
     if by_path.as_deref() == Some("autofs")
@@ -240,13 +239,7 @@ pub(super) fn walk_display_with(
             .as_deref()
             .is_some_and(super::netfs::is_network_fstype)
     {
-        return (
-            DirSize {
-                bytes: 0,
-                partial: true,
-            },
-            false,
-        );
+        return RowAccess::Refuse { size: 0 };
     }
     let entry = stat::at(path);
     // A symlinked pane can spell another path, so its row's device is checked beside its lexical mount.
@@ -264,22 +257,35 @@ pub(super) fn walk_display_with(
             .flatten()
             .any(|kind| super::netfs::is_network_fstype(kind));
     if remote {
-        return (
-            DirSize {
-                bytes: if automount {
-                    0
-                } else {
-                    entry.map(|meta| meta.size).unwrap_or(0)
-                },
-                partial: true,
-            },
-            false,
-        );
+        let size = if automount { 0 } else { entry.map(|meta| meta.size).unwrap_or(0) };
+        return RowAccess::Refuse { size };
     }
     let blind = kinds
         .iter()
         .flatten()
         .any(|kind| super::netfs::inotify_blind(kind));
+    RowAccess::Local { entry, blind }
+}
+
+pub(super) fn walk_display_with(
+    path: &Path,
+    stop: Stop<'_>,
+    mounts: &str,
+    arm: Arm<'_>,
+    pin: PinFolder<'_>,
+) -> (DirSize, bool) {
+    let (entry, blind) = match probe_row_access(path, mounts) {
+        RowAccess::Refuse { size } => {
+            return (
+                DirSize {
+                    bytes: size,
+                    partial: true,
+                },
+                false,
+            );
+        }
+        RowAccess::Local { entry, blind } => (entry, blind),
+    };
     let options = traversal::Options {
         stop,
         dev_of: None,
@@ -368,7 +374,7 @@ impl Stop<'_> {
 pub mod pass;
 
 #[path = "dirsizestat.rs"]
-pub(super) mod stat;
+pub(crate) mod stat;
 
 #[path = "dirsizewalk.rs"]
 mod traversal;

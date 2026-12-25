@@ -285,6 +285,7 @@ fn grid_and_columns_mark_only_jump_matches_and_bold_all_runs(cx: &mut TestAppCon
                 chevron_cells: 28,
                 clip_cells: 2,
                 size: true,
+                size_fit_limit: None,
                 languages: false,
                 scale: 1.,
                 words: Rc::new(Words::default()),

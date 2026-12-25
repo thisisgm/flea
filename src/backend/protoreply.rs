@@ -147,6 +147,13 @@ pub fn dirsized_line(row: usize, bytes: u64, partial: bool, ms: f64) -> String {
     )
 }
 
+pub fn dircounted_line(row: usize, items: u64, partial: bool, ms: f64) -> String {
+    format!(
+        r#"{{"t":"dirsized","row":{},"items":{},"partial":{},"ms":{:.3}}}"#,
+        row, items, partial, ms
+    )
+}
+
 // Sample output: {"t":"paths","paths":["/home/gm/a.txt","/home/gm/b.txt"]}
 pub fn paths_line(paths: &[String]) -> String {
     let mut out = String::from(r#"{"t":"paths","paths":["#);

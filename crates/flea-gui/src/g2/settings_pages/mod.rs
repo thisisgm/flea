@@ -33,6 +33,8 @@ pub mod cover;
 #[cfg(test)]
 mod drag_mode_tests;
 mod draw;
+#[cfg(test)]
+mod folder_size_tests;
 pub mod geometry;
 #[cfg(test)]
 mod geometry_tests;

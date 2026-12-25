@@ -1,5 +1,42 @@
 use super::{columns, Advance, Layout, ListState, Metrics, Tokens};
+use flea::ui_logic_settings_pages::FolderSize;
 use gpui::{Pixels, Window};
+
+/// Width holding every localized 5-digit items.count form under both shaping and cell-budget elision, safely capped.
+pub(crate) fn items_size_width(
+    words: &crate::row::format::Words,
+    face: &super::Typeface,
+    advance_small: f32,
+    advance_caption: f32,
+    window: &Window,
+) -> f32 {
+    let floor = (columns::SIZE_CHARS * advance_small).round();
+    let cap = (columns::SIZE_ITEMS_MAX_CHARS * advance_small)
+        .round()
+        .min(columns::MAX_WIDTH as f32)
+        .max(floor);
+    let text = window.text_system();
+    let mut best = floor;
+    for sample in words.items.samples(&words.locale) {
+        let shaped = f32::from(
+            text.layout_line(
+                &sample,
+                face.caption,
+                &[super::row_text::run_of(sample.len(), &face.font)],
+                None,
+            )
+            .width,
+        )
+        .ceil();
+        let need_cells = crate::row::cell_count(&sample);
+        let mut by_cells = (need_cells as f32 * advance_caption).ceil();
+        if advance_caption > 0. && ((by_cells / advance_caption).floor() as usize) < need_cells {
+            by_cells += 1.;
+        }
+        best = best.max(shaped).max(by_cells);
+    }
+    best.clamp(floor, cap)
+}
 
 #[derive(Clone, Copy, Default)]
 pub enum Density {
@@ -62,10 +99,14 @@ impl ListState {
             text.advance(id, size, '0')
                 .map_or(f32::from(size) * 0.6, |advance| f32::from(advance.width))
         };
+        let small = of(self.typeface.body_small);
+        let caption = of(self.typeface.caption);
+        let items_size = items_size_width(&self.view.words, &self.typeface, small, caption, window);
         let advance = Advance {
             body: of(self.typeface.body),
-            small: of(self.typeface.body_small),
-            caption: of(self.typeface.caption),
+            small,
+            caption,
+            items_size,
         };
         if self.view.picker.is_some() {
             // Choosers own their widths and never persist them. Refresh with the face or catalog.
@@ -75,34 +116,31 @@ impl ListState {
         advance
     }
 
-    /// Already resolved by normal frame preparation; observers never measure a font.
-    pub(crate) fn observed_column_tokens(&self) -> Option<Tokens> {
-        let advance = self.advance?;
-        let metrics = self.file_metrics();
-        Some(
-            Tokens::measure(
-                metrics.pad,
-                metrics.slot,
-                metrics.gap,
-                advance.small,
-                f32::from(self.typeface.body_small),
-            )
-            .for_dual(self.view.dual),
-        )
-    }
-
-    /// The geometry and column tokens at this face.
-    pub fn measure(&mut self, window: &Window) -> (Metrics, Tokens) {
-        let metrics = self.file_metrics();
-        let advance = self.advance(window);
-        let tokens = Tokens::measure(
+    fn tokens_for(&self, metrics: Metrics, advance: Advance) -> Tokens {
+        let items = (self.view.folder_size == FolderSize::Items).then_some(advance.items_size);
+        Tokens::measure(
             metrics.pad,
             metrics.slot,
             metrics.gap,
             advance.small,
             f32::from(self.typeface.body_small),
         )
-        .for_dual(self.view.dual);
+        .with_items_size(items)
+        .for_dual(self.view.dual)
+    }
+
+    /// Already resolved by normal frame preparation; observers never measure a font.
+    pub(crate) fn observed_column_tokens(&self) -> Option<Tokens> {
+        let advance = self.advance?;
+        let metrics = self.file_metrics();
+        Some(self.tokens_for(metrics, advance))
+    }
+
+    /// The geometry and column tokens at this face.
+    pub fn measure(&mut self, window: &Window) -> (Metrics, Tokens) {
+        let metrics = self.file_metrics();
+        let advance = self.advance(window);
+        let tokens = self.tokens_for(metrics, advance);
         (metrics, tokens)
     }
 

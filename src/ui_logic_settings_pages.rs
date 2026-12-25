@@ -5,6 +5,8 @@ pub mod about;
 pub mod caps;
 mod combined;
 pub mod edit;
+pub mod folder_size;
+pub use folder_size::FolderSize;
 pub mod menus;
 pub mod pages;
 pub mod palette;

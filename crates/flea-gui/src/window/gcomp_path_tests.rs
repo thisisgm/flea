@@ -53,6 +53,7 @@ fn gcomp_batch6_foreign_peek_reaches_the_real_columns_owner_once_without_losing_
             hidden: folders.hidden,
             hidden_last: folders.hidden_last,
             first: host.pane.first_count(),
+            folder_size: folders.folder_size,
             orders: &orders,
         };
         let columns = host.columns.as_mut().unwrap();

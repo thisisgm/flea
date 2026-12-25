@@ -187,6 +187,16 @@ key off a cursor step past an end clamps, and with it on a step taken from an en
 key exists because issue 27 asked for the wrap, and it ships off because a second user reported
 that same jump past the top as a bug.
 
+**`folderSize` chooses what the Size column shows for directories.** It is `"size"` or `"items"`,
+default `"size"`, and `FolderSize` in `src/ui_logic_settings_pages/folder_size.rs` is its one
+reader. Under `"size"` Flea runs the existing viewport-scoped recursive folder size walk. Under
+`"items"` Flea skips recursive directory size walks completely (including during Size sorts and
+Columns peeks; during a Size sort files still order by byte size while folders fall back to name
+tie-break order) and counts 1st-level children only for visible viewport directory rows via a
+non-recursive off-thread `getdents64` read, skipping hidden dotfiles when `hidden` is off,
+refusing automounts and remote mounts without opening them, and formatting with `items.count`
+pluralization (issue 533).
+
 **`fileDragMode` decides whether a file or folder drag may start.** It is `"normal"`, `"modifier"` or
 `"disabled"`, default `"normal"`, and `FileDragMode` in `src/ui_logic_drag_drop/mode.rs` is its one reader. List,
 Columns, Grid and both Dual panes ask it once, when a press on a row travels far enough to lift: `modifier` takes
