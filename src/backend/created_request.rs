@@ -1,21 +1,16 @@
 //! Optional creation correlation leaves each original operation, journal and wire reply intact.
-use flea::bytename::ExactText as _;
-use super::{busy, land_mkdir, menu_sources, pending_busy_for, report_op, Ops, SlowClaim};
+use super::undowork::Scope;
+use super::{busy, land_mkdir, menu_sources, pending_busy_for, pending_on_any, report_op, Ops};
 use crate::backend::{
-    iomount::{
-        internal_failure, mount_body, slow_sentence, slow_write_with, SlowWrite, SLOW_MKDIR,
-    },
+    iomount::{internal_failure, remote_mount, SLOW_MKDIR, SLOW_NEW_FILE},
     opsreq::{op_err, run_duplicate_requested, OpMsg},
-    proto::{error_line, slow_line},
-    undo::Step,
+    proto::error_line,
+    renamework::{spawn_remote_write, RemoteWrite},
+    undo::{ItemIdentity, Step},
 };
 use crate::{error::FleaError, json::escape};
-use std::{
-    io::Write,
-    path::PathBuf,
-    thread,
-    time::Duration,
-};
+use flea::bytename::ExactText as _;
+use std::{io::Write, path::PathBuf, thread, time::Duration};
 
 pub(crate) fn wrap(request: usize, inner: OpMsg) -> OpMsg {
     if request == 0 {
@@ -126,39 +121,111 @@ where
         refused(out, request, "made", legacy);
         return Vec::new();
     }
-    match slow_write_with(&key, &mount_body(), "mkdir", deadline, work) {
-        SlowWrite::Ready(result) => {
-            let receipt = result
-                .as_ref()
-                .map(|(path, _)| path.exact_text().into_owned())
-                .map_err(|error| error.msg.clone());
-            let touched = land_mkdir(&mut legacy, ops, result);
-            publish(out, request, "made", receipt, legacy);
-            touched
-        }
-        SlowWrite::Slow { mount, rx } => {
-            writeln!(
-                out,
-                "{}",
-                slow_line("mkdir", parent, &slow_sentence(&mount, SLOW_MKDIR))
-            )
-            .ok();
-            out.flush().ok();
-            let id = ops.claim_id();
-            ops.pending.push(SlowClaim {
-                id,
+    if let Some(mount) = remote_mount(&key) {
+        let failed = internal_failure("mkdir", &key);
+        spawn_remote_write(
+            ops,
+            RemoteWrite {
+                op: "mkdir",
                 path: parent.to_owned(),
+                touches: Some(Scope::into_folder(&mount, &key)),
                 mount,
-            });
-            let tx = ops.tx.clone();
-            let failed = internal_failure("mkdir", &flea::bytename::view(parent));
-            thread::spawn(move || {
-                let result = rx.recv().unwrap_or(Err(failed));
-                let _ = tx.send(wrap(request, OpMsg::MkdirDone { id, result }));
-            });
-            Vec::new()
-        }
+                sentence: SLOW_MKDIR,
+                deadline,
+            },
+            work,
+            move || Err(failed),
+            move |id, result| wrap(request, OpMsg::MkdirDone { id, result }),
+        );
+        return Vec::new();
     }
+    let result = work();
+    let receipt = result
+        .as_ref()
+        .map(|(path, _)| path.exact_text().into_owned())
+        .map_err(|error| error.msg.clone());
+    let touched = land_mkdir(&mut legacy, ops, 0, result);
+    publish(out, request, "made", receipt, legacy);
+    touched
+}
+
+pub(crate) fn newfile_with<F>(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    parent: &str,
+    id: usize,
+    deadline: Duration,
+    work: F,
+) -> Vec<PathBuf>
+where
+    F: FnOnce() -> Result<(PathBuf, ItemIdentity), String> + Send + 'static,
+{
+    let key = flea::bytename::exact(parent);
+    // A folder on a pending mount waits; writes elsewhere run beside the held write.
+    if pending_on_any(ops, &[], std::slice::from_ref(&key)) {
+        return newfile_busy(out, id);
+    }
+    if let Some(mount) = remote_mount(&key) {
+        let failed = internal_failure("newfile", &key).msg;
+        spawn_remote_write(
+            ops,
+            RemoteWrite {
+                op: "newfile",
+                path: parent.to_owned(),
+                touches: Some(Scope::into_folder(&mount, &key)),
+                mount,
+                sentence: SLOW_NEW_FILE,
+                deadline,
+            },
+            work,
+            move || Err(failed),
+            move |claim_id, result| OpMsg::NewFileDone {
+                id: claim_id,
+                request_id: id,
+                result,
+            },
+        );
+        return Vec::new();
+    }
+    let touched = land_newfile(out, ops, 0, id, work());
+    out.flush().ok();
+    touched
+}
+
+pub(super) fn newfile_busy(out: &mut impl Write, id: usize) -> Vec<PathBuf> {
+    let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
+    let refusal = Err("An operation is already running.".into());
+    writeln!(out, "{}", crate::backend::menu_actions::response(&request, refusal)).ok();
+    out.flush().ok();
+    Vec::new()
+}
+
+pub(crate) fn land_newfile(
+    out: &mut impl Write,
+    ops: &mut Ops,
+    claim: usize,
+    id: usize,
+    created: Result<(PathBuf, ItemIdentity), String>,
+) -> Vec<PathBuf> {
+    let touched = created
+        .as_ref()
+        .map(|(path, _)| vec![path.clone()])
+        .unwrap_or_default();
+    let mut steps = Vec::new();
+    let result = created.map(|(path, identity)| {
+        let shown = format!(r#""path":"{}""#, escape(&path.exact_text()));
+        steps.push(Step::MadeFile { path, identity });
+        shown
+    });
+    ops.record(claim, "newfile", steps);
+    let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
+    writeln!(
+        out,
+        "{}",
+        crate::backend::menu_actions::response(&request, result)
+    )
+    .ok();
+    touched
 }
 
 pub(super) fn report(out: &mut impl Write, ops: &mut Ops, request: usize, inner: OpMsg) {

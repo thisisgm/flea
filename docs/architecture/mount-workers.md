@@ -10,16 +10,34 @@ single call and `BULK_DEADLINE` of 15 s for a bulk pass, and past it the loop an
 a call on one answers at once without a worker until that passes, when the next request probes it
 again. A worker that dies before answering is this machine's fault and marks nothing: only a
 deadline still running marks the mount stuck. Every `rename`, local or remote, runs on its own worker,
-and its journal publication runs off the dispatcher too. A remote `mkdir` runs on its own worker with
-CALL_DEADLINE, as reads do; a local `mkdir` stays inline with no hop. A rename or remote mkdir past
-CALL_DEADLINE answers a `slow` line while the dispatcher keeps serving requests, never marking the
-mount stuck for a write still running. An in-time write answers exactly as before. The worker
+and its journal publication runs off the dispatcher too. Remote `mkdir`, `newfile`, `bulkrename`,
+`settags`, `permissions` apply and `permissionsBatch` leave the loop immediately on their own worker
+with a CALL_DEADLINE slow timer, while their local paths stay inline with no hop; remote `permissions`
+inspect and remote destination checks (`transfer`, `link`, `pasteimage`) run on their own workers with
+CALL_DEADLINE. Inspections run one at a time per mount however many files a dialog asks about, the rest
+wait beside the loop, and a thread the system refuses is an answered error (`permissions_inspect.rs`). A
+dialog that closes drops its inspections not started yet, each answered as cancelled, and the close of one
+that is out is answered right after it. While a remote write is out and has not answered `slow`, what depends on it waits in the
+undo queue, in the order it was asked (`remotewait.rs`): a write on the same mount, `undo` and `redo`,
+a write that names a file a waiting write names, and a list, search or peek of the folder the write
+changes. Everything else passes, so local folders and other mounts keep answering, and `window` and
+`sort` pass until something waiting would replace the listing they mean. `menuaction` `snapshot` and
+`close` drop the one selection a menu holds, so they wait behind a waiting request sent from a menu, and a
+newer menu's requests wait for its own `snapshot`; a `permissions` `inspect` waits behind a waiting `apply`
+for the same reason. Each remote write reserves its
+journal place when it starts, so `undo` takes back the last write asked, whichever server answers last.
+Until that write lands or the backend quits, the entries of later local writes stay in memory behind it,
+so another window's `undo` does not see them yet.
+`quit` waits for every accepted write that still waits, and the drain finishes the ones that are out.
+A remote write past CALL_DEADLINE answers a `slow` line and refuses waiting
+and later writes on that mount as busy (a batch across two servers: on the mount of its first remote item), while the dispatcher keeps serving other requests and never
+marks the mount stuck for a write still running. An in-time write answers exactly as before. The worker
 stays tracked and reports through the op channel when it lands, journalled exactly as the in-time path
 would, so one journal entry per request and one undo reverses it. A `link` claims the one-operation slot
 through `start_link` and runs every item on a worker from the start, so the loop stays responsive with
 no `slow` line; one `linked` line and one journal entry land with the batch and release the slot. A batch in which every link failed answers one `error` line
 instead (`<source>: this drive cannot hold links` for EPERM on vfat or exfat, else the failure's own reason, as EEXIST or ENOENT give), records no journal entry and still releases the slot.
-Only `rename`, `mkdir`, `bulkrename` and `settags` answer `slow`. A worker that dies before answering marks nothing,
+Only `rename`, `mkdir`, `newfile`, `bulkrename`, `settags` and `permissions` answer `slow`. A worker that dies before answering marks nothing,
 like a dead read worker.
 
 What runs where: `list_dir` scans, sorts and stats the first window on the worker; `search` reads

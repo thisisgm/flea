@@ -238,6 +238,7 @@ pub fn mount_body() -> String {
     std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
 }
 // A remote write either answers in time or stays running past the deadline; the loop moves on and the worker reports late.
+#[cfg(test)]
 pub enum SlowWrite<T> {
     Ready(Result<T, FleaError>),
     Slow {
@@ -248,13 +249,39 @@ pub enum SlowWrite<T> {
 // One whole sentence per operation, each with {mount} for the slow mount.
 pub const SLOW_RENAME: &str = "{mount} is slow. The rename will finish on its own.";
 pub const SLOW_MKDIR: &str = "{mount} is slow. The new folder will finish on its own.";
+pub const SLOW_NEW_FILE: &str = "{mount} is slow. The new file will finish on its own.";
+pub const SLOW_PERMISSIONS: &str = "{mount} is slow. The permission change will finish on its own.";
 pub const SLOW_BULK_RENAME: &str = "{mount} is slow. The bulk rename will finish on its own.";
 pub const SLOW_TAGS: &str = "{mount} is slow. The tag change will finish on its own.";
+// The remote mount root holding path, or None when path is local (cached, respects TEST_BODY).
+pub(crate) fn remote_mount(path: &Path) -> Option<PathBuf> {
+    if let Ok(table) = mount_table() {
+        let (mount, remote) = table.classify_io(path);
+        return remote.then(|| mount.into_owned());
+    }
+    let body = mount_body();
+    let (mount, remote) = classify_body(path, &body);
+    remote.then_some(mount)
+}
+// The first path held by a remote mount, with that mount's root. Each folder is classified once, so many files stay cheap.
+pub(crate) fn first_remote(paths: &[PathBuf]) -> Option<(&PathBuf, PathBuf)> {
+    let Ok(table) = mount_table() else {
+        return paths
+            .iter()
+            .find_map(|path| Some((path, remote_mount(path)?)));
+    };
+    let mut mounts = crate::backend::mountinfo::ByParent::new(table);
+    paths.iter().find_map(|path| {
+        let (mount, remote) = mounts.classify(path);
+        remote.then_some((path, mount))
+    })
+}
 // The operation's sentence with its mount filled in.
 pub fn slow_sentence(mount: &Path, sentence: &str) -> String {
     sentence.replace("{mount}", &mount.display().to_string())
 }
 // A remote write runs on its own worker with the deadline, a local write runs inline with no hop; the deadline is a parameter so tests hold a worker past a short bound instead of the production five seconds.
+#[cfg(test)]
 pub fn slow_write_with<T: Send + 'static>(
     path: &Path,
     body: &str,

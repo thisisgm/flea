@@ -193,17 +193,17 @@ fn remote_body(dir: &Path) -> String {
 #[test]
 fn a_remote_tag_change_goes_through_the_slow_write_bound() {
     let _guard = crate::backend::tags::SEAM.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    crate::backend::iomount::test_reset();
     let d = TestDir::new("tagsreqremote");
     let file = d.file("a.txt", "body");
     let _body = crate::backend::iomount::test_hold_body(remote_body(d.path()));
     let mut st = state_for(d.path());
     st.listing.push("a.txt", false);
-    let mut o = ops();
-    let mut out = Vec::new();
+    let (tx, rx) = channel();
+    let (mut o, mut out) = (crate::backend::opsdispatch::Ops::new(tx), Vec::new());
     apply_tags(&mut out, &mut o, &st, vec![0], "add", "Red");
+    assert_eq!(o.pending.len(), 1);
+    crate::backend::opsdispatch::report_op(&mut out, &mut o, rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
     assert_eq!(String::from_utf8(out).unwrap(), settagged_line(1, "add") + "\n");
-    assert!(crate::backend::iomount::test_calls() >= 1, "a remote write takes the bound rename and mkdir take");
     assert_eq!(crate::backend::tags::read(&file).unwrap(), vec!["Red"]);
     assert_eq!(o.journal.len(), 1);
 }
@@ -221,11 +221,13 @@ fn a_held_remote_tag_change_answers_slow_then_journals_when_it_lands() {
     let held = paths.clone();
     let base = d.path().to_path_buf();
     let mut out = Vec::new();
-    // The worker writes only after the test releases it, so the loop answers at the deadline first.
+    // The worker writes only after the test releases it; the slow notice arrives via ops.tx at the deadline.
     apply_tags_with(&mut out, &mut o, paths, std::time::Duration::from_millis(50), move || {
         let _ = wait.recv();
         write_all(&base, &held, "add", "Red")
     });
+    let slow = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("slow notice");
+    crate::backend::opsdispatch::report_op(&mut out, &mut o, slow);
     let line = String::from_utf8(std::mem::take(&mut out)).unwrap();
     assert!(line.contains(r#""t":"slow""#) && line.contains(r#""op":"settags""#), "{}", line);
     assert!(line.contains(" is slow. The tag change will finish on its own."), "{}", line);
@@ -311,11 +313,13 @@ fn a_row_that_is_a_remote_mount_root_is_written_off_the_loop() {
     let held = vec![row.clone()];
     let base = d.path().to_path_buf();
     let mut out = Vec::new();
-    // The worker writes only after the release, so the loop answers at the deadline first.
+    // The worker writes only after the release; the slow notice arrives via ops.tx at the deadline.
     apply_tags_with(&mut out, &mut o, vec![row], std::time::Duration::from_millis(50), move || {
         let _ = wait.recv_timeout(std::time::Duration::from_secs(5));
         write_all(&base, &held, "add", "Red")
     });
+    let slow = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("slow notice");
+    crate::backend::opsdispatch::report_op(&mut out, &mut o, slow);
     let line = String::from_utf8(std::mem::take(&mut out)).unwrap();
     assert!(line.contains(r#""t":"slow""#) && line.contains(r#""op":"settags""#), "the mount root write leaves the loop: {}", line);
     assert_eq!(o.pending.len(), 1, "the late write holds its own pending entry");

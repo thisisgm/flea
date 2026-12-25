@@ -6,7 +6,7 @@ use crate::backend::opsreq::{
     transferdone_line, transferitem_line, transferprogress_line, transferstarted_line,
     LinkOutcome, OpMsg,
 };
-use crate::backend::opsreq::destdir::{checked_dest, DestDir};
+use crate::backend::opsreq::destdir::{dest_or_later, DestDir, Later};
 use crate::backend::listing::Listing;
 use crate::backend::proto::error_line;
 use crate::backend::undo::{Entry, ItemIdentity, Journal, Step};
@@ -247,6 +247,7 @@ fn delete_blocked(ops: &Ops, paths: &[String], cursor: Option<&str>, selection: 
 // A landed Done clears only its own pending entry, so a second mount's write stays busy.
 pub(crate) fn forget_pending(ops: &mut Ops, id: usize) {
     ops.pending.retain(|held| held.id != id);
+    ops.undo.end_remote(id);
 }
 
 pub(crate) fn menu_sources(ops: &Ops, id: usize) -> Result<Option<Vec<super::menu_actions::Selected>>, String> {
@@ -327,17 +328,18 @@ where
     created_request::mkdir_with(out, ops, parent, 0, deadline, work)
 }
 // One journal entry per request, so one undo reverses the in-time answer and the late one alike.
-fn land_mkdir(out: &mut impl Write, ops: &mut Ops, result: Result<(PathBuf, Vec<Step>), FleaError>) -> Vec<PathBuf> {
+fn land_mkdir(out: &mut impl Write, ops: &mut Ops, claim: usize, result: Result<(PathBuf, Vec<Step>), FleaError>) -> Vec<PathBuf> {
     let touched = match &result {
         Ok((_, steps)) => Journal::touched_paths(steps),
         Err(_) => Vec::new(),
     };
     match result {
         Ok((dir, steps)) => {
-            ops.journal.push(Entry { op: "mkdir".to_string(), steps });
+            ops.record(claim, "mkdir", steps);
             writeln!(out, "{}", made_line(true, &dir.exact_text())).ok();
         }
         Err(e) => {
+            ops.record(claim, "mkdir", Vec::new());
             writeln!(out, "{}", error_line(&e)).ok();
         }
     }
@@ -438,7 +440,7 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
         busy(out, "link");
         return;
     }
-    let dest_path = match checked_dest(dest, true, dest_held) {
+    let (dest_path, later) = match dest_or_later(dest, dest_held) {
         Ok(d) => d,
         Err(mut e) => {
             e.where_ = "link".to_string();
@@ -461,6 +463,12 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
     let owned_dest = dest.to_string();
     let shown = dest_held.map(|held| super::menu_actions::Selected::opened(dest, held));
     thread::spawn(move || {
+        if let Some(Err(e)) = later.map(Later::check) {
+            let entry = Entry { op: "link".to_string(), steps: Vec::new() };
+            let _ = tx.send(OpMsg::Linked { ok: 0, failed: paths.len(), skipped: 0,
+                entry, note: String::new(), first_err: e.msg, dest: owned_dest });
+            return;
+        }
         let done = run_link_held(&owned_op, paths, dest_path, policy, held.as_deref(), shown);
         let entry = Entry { op: "link".to_string(), steps: done.steps };
         let _ = tx.send(OpMsg::Linked { ok: done.ok, failed: done.failed, skipped: done.skipped,
@@ -707,69 +715,20 @@ fn link_target_parts(absolute: &Path) -> (String, String) {
 
 // Permissions batch: one entry holds every path Apply changed, so one undo restores all.
 pub(crate) fn do_permissions_batch(out: &mut impl Write, ops: &mut Ops, paths: Vec<String>, modes: Vec<String>, id: usize) {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
-        writeln!(out, "{}", super::proto::permissions_batch_line(id, false, "", "an operation is already running")).ok();
-        out.flush().ok();
-        return;
-    }
-    if paths.len() != modes.len() {
-        writeln!(out, "{}", super::proto::permissions_batch_line(id, false, "", "every selected item needs its own target mode")).ok();
-        out.flush().ok();
-        return;
-    }
-    let items: Vec<(PathBuf, String)> = paths.into_iter().zip(modes).map(|(p, m)| (flea::bytename::exact(p), m)).collect();
-    // The reply names the first target mode.
-    let shown = items.first().map(|(_, m)| m.clone()).unwrap_or_default();
-    // A target on a pending mount waits; writes elsewhere run beside the held write.
-    {
-        let sources: Vec<PathBuf> = items.iter().map(|(p, _)| p.clone()).collect();
-        if pending_on_any(ops, &[], &sources) {
-            writeln!(out, "{}", super::proto::permissions_batch_line(id, false, &shown, "an operation is already running")).ok();
-            out.flush().ok();
-            return;
-        }
-    }
-    match super::permissions::apply_many(&items) {
-        Ok(steps) => {
-            ops.journal.push(Entry { op: "permissions".to_string(), steps });
-            writeln!(out, "{}", super::proto::permissions_batch_line(id, true, &shown, "")).ok();
-        }
-        Err(failed) => {
-            // A failed rollback journals what stayed applied, else nothing.
-            if !failed.applied.is_empty() {
-                ops.journal.push(Entry { op: "permissions".to_string(), steps: failed.applied });
-            }
-            writeln!(out, "{}", super::proto::permissions_batch_line(id, false, &shown, &failed.msg)).ok();
-        }
-    }
-    out.flush().ok();
+    super::permissions::work::apply_batch_with(out, ops, paths, modes, id, CALL_DEADLINE, |items| {
+        super::permissions::apply_many(&items)
+    });
 }
 
 pub(crate) fn do_newfile(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, id: usize) -> Vec<PathBuf> {
     if opscope::blocks_newfile(ops, parent, name) {
-        let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
-        writeln!(out, "{}", super::menu_actions::response(&request, Err("An operation is already running.".into()))).ok();
-        out.flush().ok();
-        return Vec::new();
+        return created_request::newfile_busy(out, id);
     }
-    // A parent on a pending mount waits; writes elsewhere run beside the held write.
-    if pending_on_any(ops, &[], &[flea::bytename::exact(parent)]) {
-        let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
-        writeln!(out, "{}", super::menu_actions::response(&request, Err("An operation is already running.".into()))).ok();
-        out.flush().ok();
-        return Vec::new();
-    }
-    let created = super::menu_actions::create_file(&flea::bytename::view(parent), name);
-    let touched = created.as_ref().map(|(path, _)| vec![path.clone()]).unwrap_or_default();
-    let result = created.map(|(path, identity)| {
-        let steps = vec![super::undo::Step::MadeFile { path: path.clone(), identity }];
-        ops.journal.push(Entry { op: "newfile".into(), steps });
-        format!(r#""path":"{}""#, crate::json::escape(&path.exact_text()))
-    });
-    let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
-    writeln!(out, "{}", super::menu_actions::response(&request, result)).ok();
-    out.flush().ok();
-    touched
+    let dir = flea::bytename::exact(parent);
+    let given = name.to_string();
+    created_request::newfile_with(out, ops, parent, id, CALL_DEADLINE, move || {
+        super::menu_actions::create_file(&dir, &given)
+    })
 }
 
 pub(crate) fn start_redo(out: &mut impl Write, ops: &mut Ops) {
@@ -919,22 +878,39 @@ pub(crate) fn report_op(out: &mut impl Write, ops: &mut Ops, mut msg: OpMsg) {
         }
         OpMsg::RenameSlow { id, line } => {
             if ops.pending.iter().any(|held| held.id == id) { writeln!(out, "{}", line).ok(); }
+            // What waited for the write answers busy now, as a later write to that server does.
+            ops.undo.end_remote(id);
         }
         OpMsg::JournalDone { journal, renames } => {
             super::renamework::published(out, ops, *journal, renames)
         }
         OpMsg::MkdirDone { id, result } => {
-            land_mkdir(out, ops, result);
+            land_mkdir(out, ops, id, result);
             forget_pending(ops, id);
             ops.live.finished_if(id);
         }
+        OpMsg::NewFileDone { id, request_id, result } => {
+            created_request::land_newfile(out, ops, id, request_id, result);
+            forget_pending(ops, id);
+        }
+        OpMsg::PermissionsInspected { id, token, result } => {
+            super::permissions::work::landed(out, ops, id, token, result);
+        }
+        OpMsg::PermissionsApplied { id, request_id, token, held, result } => {
+            super::permissions::work::land_apply(out, ops, id, (request_id, token), held, result);
+            forget_pending(ops, id);
+        }
+        OpMsg::PermissionsBatchDone { id, request_id, shown, result } => {
+            super::permissions::work::land_batch(out, ops, id, (request_id, &shown), result);
+            forget_pending(ops, id);
+        }
         OpMsg::BulkRenameDone { id, result } => {
-            super::bulkrename::land_bulkrename(out, ops, result);
+            super::bulkrename::land_bulkrename(out, ops, id, result);
             forget_pending(ops, id);
             ops.live.finished_if(id);
         }
         OpMsg::SetTagsDone { id, result } => {
-            super::tagsreq::land(out, ops, result);
+            super::tagsreq::land(out, ops, id, result);
             forget_pending(ops, id);
             ops.live.finished_if(id);
         }
@@ -984,6 +960,10 @@ pub(crate) fn report_op(out: &mut impl Write, ops: &mut Ops, mut msg: OpMsg) {
 }
 
 #[cfg(test)]
+#[path = "remote_writes_tests.rs"]
+mod remote_writes_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -1000,6 +980,13 @@ mod tests {
     fn do_rename_with<F>(out: &mut Vec<u8>, ops: &mut Ops, path: &str, deadline: Duration, work: F) -> Vec<PathBuf>
     where F: FnOnce() -> Result<(PathBuf, Vec<Step>), FleaError> + Send + 'static {
         super::super::renamework::test_request(out, ops, |out, ops| super::do_rename_with(out, ops, path, deadline, work))
+    }
+    fn do_mkdir(out: &mut Vec<u8>, ops: &mut Ops, parent: &str, name: &str, default_base: Option<&str>) -> Vec<PathBuf> {
+        super::super::renamework::test_request(out, ops, |out, ops| super::do_mkdir(out, ops, parent, name, default_base))
+    }
+    fn do_mkdir_with<F>(out: &mut Vec<u8>, ops: &mut Ops, parent: &str, deadline: Duration, work: F) -> Vec<PathBuf>
+    where F: FnOnce() -> Result<(PathBuf, Vec<Step>), FleaError> + Send + 'static {
+        super::super::renamework::test_request(out, ops, |out, ops| super::do_mkdir_with(out, ops, parent, deadline, work))
     }
     fn report_op(out: &mut Vec<u8>, ops: &mut Ops, message: OpMsg) {
         super::super::renamework::test_request(out, ops, |out, ops| { super::report_op(out, ops, message); Vec::new() });

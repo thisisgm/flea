@@ -356,6 +356,10 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
                 paths.extend(Journal::touched_paths(steps));
             }
         }
+        OpMsg::NewFileDone {
+            result: Ok((path, _)),
+            ..
+        } => paths.push(path.clone()),
         OpMsg::RedoDone { touched, .. } | OpMsg::UndoDone { touched, .. } => {
             paths.extend(touched.dirs.clone())
         }

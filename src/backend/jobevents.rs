@@ -324,8 +324,12 @@ pub(crate) fn request(out: &mut impl Write, ops: &mut Ops, line: &str) -> super:
                     job.order = ops.jobs.next_order;
                     ops.detached.insert(id, &job.cancel);
                     if let Some(target) = job.work.as_ref().filter(|_| !job.prepared).and_then(|w| w.target()) {
+                        let validate = match &job.work {
+                            Some(super::jobwork::Work::Transfer { destination, .. }) => Some(destination.clone()),
+                            _ => None,
+                        };
                         job.reason = "checking target".into();
-                        super::jobstart::check_target(id, target, &ops.tx);
+                        super::jobstart::check_target_with(id, target, validate, &ops.tx);
                     }
                     ops.jobs.advance(out, &ops.detached, &ops.tx);
                     return Default::default();
