@@ -29,7 +29,7 @@ pub(crate) fn start(
     let id = ops.claim_id();
     ops.journal.reserve(id);
     let body = super::iomount::mount_body();
-    let mount = super::iomount::mount_key(&flea::bytename::view(&path), &body);
+    let mount = super::iomount::mount_key_nofollow(&flea::bytename::view(&path), &body);
     ops.pending.push(SlowClaim {
         id,
         path: path.clone(),

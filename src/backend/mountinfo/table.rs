@@ -105,6 +105,14 @@ impl<'a> MountRef<'a> {
     pub(crate) fn modes_real(self) -> bool { self.entry.flags & FLAG_MODES_REAL != 0 }
     pub(crate) fn is_autofs(self) -> bool { self.entry.flags & FLAG_IS_AUTOFS != 0 }
 
+    pub(super) fn depth(self) -> usize {
+        self.entry.depth
+    }
+
+    pub(crate) fn stops_link_walk(self) -> bool {
+        self.can_wedge() || self.is_autofs()
+    }
+
     pub(crate) fn to_entry(self) -> MountEntry {
         MountEntry {
             mount: self.mount().to_path_buf(),
@@ -187,7 +195,7 @@ impl MountTable {
                 flags |= FLAG_MODES_REAL;
             }
             if is_system_mount(mount_cow.as_ref()) { flags |= FLAG_IS_SYSTEM; }
-            if raw.fstype.eq_ignore_ascii_case("autofs") || raw.fstype.eq_ignore_ascii_case("autofs4") {
+            if flea::mount_table::is_autofs(raw.fstype) {
                 flags |= FLAG_IS_AUTOFS;
                 has_autofs = true;
             }
@@ -237,9 +245,17 @@ impl MountTable {
         }
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub(crate) fn has_mount_at(&self, path: &Path) -> bool {
+        self.entries.iter().any(|e| e.mount.as_path(&self.body) == path)
+    }
+
     pub(crate) fn enclosing_spelled(&self, path: &Path) -> Option<MountRef<'_>> {
-        let path = &*crate::backend::opsreq::destdir::spelled(path);
-        self.enclosing_raw(path)
+        let resolved = self.resolve_path(path);
+        self.enclosing_raw(&resolved)
     }
 
     pub(crate) fn enclosing_raw(&self, path: &Path) -> Option<MountRef<'_>> {
@@ -312,45 +328,32 @@ impl MountTable {
             .any(|entry| entry.flags & FLAG_IS_SYSTEM != 0 && entry.majmin.get(&self.body) == majmin)
     }
 
-    pub(crate) fn is_remote(&self, path: &Path) -> bool {
-        if crate::backend::extclass::gvfs_class(path).is_some() {
-            return true;
-        }
-        self.enclosing_spelled(path).is_some_and(MountRef::can_wedge)
+    pub(crate) fn enclosing_lexical(&self, path: &Path) -> Option<MountRef<'_>> {
+        let spelled = crate::backend::opsreq::destdir::spelled(path);
+        self.enclosing_raw(&spelled)
     }
-
+    pub(crate) fn is_remote_raw(&self, path: &Path) -> bool {
+        crate::backend::extclass::gvfs_class(path).is_some()
+            || self.enclosing_lexical(path).is_some_and(MountRef::can_wedge)
+    }
+    pub(crate) fn mount_key_raw<'a>(&'a self, path: &Path) -> Cow<'a, Path> {
+        if let Some(root) = crate::backend::extclass::gvfs_root(path) {
+            return Cow::Owned(root);
+        }
+        self.enclosing_lexical(path)
+            .map(|e| Cow::Borrowed(e.mount()))
+            .unwrap_or_else(|| Cow::Borrowed(Path::new("/")))
+    }
     pub(crate) fn is_autofs(&self, path: &Path) -> bool {
-        self.has_autofs && self.enclosing_spelled(path).is_some_and(MountRef::is_autofs)
+        self.has_autofs && self.enclosing_lexical(path).is_some_and(MountRef::is_autofs)
     }
     pub(crate) fn has_autofs_child(&self, dir: &Path) -> bool {
         self.has_autofs && self.entries.iter().any(|e| e.flags & FLAG_IS_AUTOFS != 0 && e.mount.as_path(&self.body).parent() == Some(dir))
     }
-
-    pub(crate) fn mount_key<'a>(&'a self, path: &Path) -> Cow<'a, Path> {
-        if let Some(root) = crate::backend::extclass::gvfs_root(path) {
-            return Cow::Owned(root);
-        }
-        self.enclosing_spelled(path)
-            .map(|entry| Cow::Borrowed(entry.mount()))
-            .unwrap_or_else(|| Cow::Borrowed(Path::new("/")))
-    }
-
     pub(crate) fn mount_key_plain<'a>(&'a self, path: &'a Path) -> &'a Path {
         self.enclosing_spelled(path)
             .map(MountRef::mount)
             .unwrap_or(path)
-    }
-
-    // One lookup answering both mount key and remoteness without allocating a PathBuf on local mounts.
-    pub(crate) fn classify_io<'a>(&'a self, path: &Path) -> (Cow<'a, Path>, bool) {
-        if let Some(root) = crate::backend::extclass::gvfs_root(path) {
-            return (Cow::Owned(root), true);
-        }
-        let gvfs = crate::backend::extclass::gvfs_class(path).is_some();
-        match self.enclosing_spelled(path) {
-            Some(entry) => (Cow::Borrowed(entry.mount()), gvfs || entry.can_wedge()),
-            None => (Cow::Borrowed(Path::new("/")), gvfs),
-        }
     }
 }
 

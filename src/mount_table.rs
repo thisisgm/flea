@@ -194,3 +194,10 @@ pub fn resolve_for_mount(
 #[path = "mount_table_watch.rs"]
 mod watch;
 pub use watch::{inotify_reliable, MountWatch};
+
+#[path = "mount_table_resolve.rs"]
+mod resolve;
+pub use resolve::{
+    is_autofs, path_lexically_under, path_under_volume, path_under_volume_in,
+    resolve_existing_to_mount, resolve_to_mount, resolve_under_mount, Ahead, VolumeLookup,
+};

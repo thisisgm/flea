@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 
 // Every remote mount a walk from path can touch: the one holding path and each remote mount point below it, from one table read.
 pub(crate) fn remote_mounts_under(path: &Path, body: &str) -> Vec<PathBuf> {
+    let resolved = super::mountinfo::resolve_in(path, body);
     let mut found = Vec::new();
-    if is_remote(path, body) {
-        found.push(mount_key(path, body));
+    if is_remote(&resolved, body) {
+        found.push(mount_key(&resolved, body));
     }
     for (mount, fstype) in super::mountinfo::mounts_in(body) {
-        if mount.starts_with(path) && super::netfs::can_wedge(&fstype) && !found.contains(&mount) {
+        if mount.starts_with(resolved.as_ref()) && super::netfs::can_wedge(&fstype) && !found.contains(&mount) {
             found.push(mount);
         }
     }

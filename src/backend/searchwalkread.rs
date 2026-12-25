@@ -66,7 +66,8 @@ impl<'a> Reader<'a> {
     }
 
     pub(super) fn is_autofs(&self, dir: &Path) -> bool {
-        super::mountinfo::enclosing(dir, &self.mounts).is_some_and(|(_, kind)| kind == "autofs")
+        let resolved = super::mountinfo::resolve_in_mounts(dir, &self.mounts);
+        super::mountinfo::enclosing(&resolved, &self.mounts).is_some_and(|(_, kind)| flea::mount_table::is_autofs(kind))
     }
 
     pub(super) fn with_refreshed_mounts(self, body: &str) -> Reader<'_> {
@@ -127,7 +128,11 @@ impl<'a> Reader<'a> {
         if super::extclass::gvfs_class(dir).is_some() {
             return Some(super::iomount::mount_key(dir, self.body));
         }
-        super::mountinfo::enclosing(dir, &self.mounts)
+        let resolved = super::mountinfo::resolve_in_mounts(dir, &self.mounts);
+        if super::extclass::gvfs_class(&resolved).is_some() {
+            return Some(super::iomount::mount_key(&resolved, self.body));
+        }
+        super::mountinfo::enclosing(&resolved, &self.mounts)
             .filter(|(_, kind)| super::netfs::can_wedge(kind))
             .map(|(mount, _)| mount.clone())
     }

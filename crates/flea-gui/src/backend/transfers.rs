@@ -1,7 +1,6 @@
 //! The paths a backend's transfers read and write, kept from the send until the backend refuses or ends them, so an eject can see them.
 use super::Backend;
 use flea::json::{field_bool, field_str, field_str_array, field_usize};
-use flea::ui_logic_device_rail::mounts::inside;
 use std::sync::PoisonError;
 mod merges;
 mod routed;
@@ -288,14 +287,14 @@ impl Transfers {
     }
 
     fn touch(&self, volume: &str) -> bool {
-        !volume.is_empty() && self.touch_where(&|path| inside(path, volume)).is_some()
+        let lookup = flea::mount_table::VolumeLookup::new();
+        !volume.is_empty() && self.touch_where(&|p| lookup.contains(p, volume)).is_some()
     }
 
     fn working(&self) -> bool {
         !self.sent.is_empty() || self.held.iter().any(|held| held.live) || self.writes.any()
     }
 
-    /// The kind of the oldest transfer that names a path `on` accepts.
     fn touch_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
         let sent = self
             .sent
@@ -359,9 +358,22 @@ impl Backend {
         self.lock().touch(volume)
     }
 
-    /// The kind of a transfer sent here and not yet refused or ended that names a path `on` accepts.
     pub(crate) fn transfers_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
         self.lock().touch_where(on)
+    }
+
+    pub(crate) fn transfer_paths(&self) -> Vec<(Kind, Vec<String>)> {
+        let t = self.lock();
+        let s = t
+            .sent
+            .iter()
+            .map(|s| (s.kind, s.paths.iter().chain(&s.folder).cloned().collect()));
+        let h = t
+            .held
+            .iter()
+            .filter(|h| h.live)
+            .map(|h| (h.kind, h.paths.clone()));
+        s.chain(h).collect()
     }
 
     /// Whether anything sent here still transfers, archives, sends or writes.

@@ -206,14 +206,28 @@ where
     F: FnOnce() -> Written + Send + 'static,
 {
     // A target on a pending mount waits; writes elsewhere run beside the held write.
-    if pending_busy_for(out, ops, "settags", &paths, &[]) {
+    if pending_busy_for(out, ops, "settags", &[], &paths) {
         return Vec::new();
     }
-    let body = mount_body();
+    let snap = crate::backend::iomount::mount_snapshot().ok();
+    let owned_body;
+    let body: &str = match &snap {
+        Some(snap) => &snap.body,
+        None => {
+            owned_body = mount_body();
+            &owned_body
+        }
+    };
     // The first target on a remote mount decides, so a search row on a share never runs inline beside local ones.
-    let first = paths.iter().find(|path| is_remote(path, &body)).unwrap_or(&paths[0]);
+    let first = match &snap {
+        Some(snap) => {
+            let mut mounts = crate::backend::mountinfo::ByParent::new(std::sync::Arc::clone(&snap.table));
+            paths.iter().find(|path| mounts.classify(path).1).unwrap_or(&paths[0])
+        }
+        None => paths.iter().find(|path| is_remote(path, body)).unwrap_or(&paths[0]),
+    };
     // The row's own mount decides: a row that is itself a remote mount root is remote even where its parent is local.
-    match slow_write_with(first, &body, "settags", deadline, work) {
+    match slow_write_with(first, body, "settags", deadline, work) {
         SlowWrite::Ready(result) => return land(out, ops, result),
         SlowWrite::Slow { mount, rx } => {
             // The slow line names the row's own directory, as the parent key did.

@@ -308,3 +308,20 @@ fn an_older_symlink_cannot_supersede_a_newer_remote_request() {
     release.send(()).unwrap();
     expect_failed(&rx, 1);
 }
+
+#[test]
+fn local_key_is_purely_lexical_and_performs_no_read_link() {
+    let dir = TestDir::new("meta-local-key-lexical");
+    let target = dir.dir("target");
+    let link = dir.join("link");
+    symlink(&target, &link).unwrap();
+    let body = format!("{LOCAL}2 1 0:40 / {} rw - ext4 /dev/sdb1 rw\n", target.display());
+    crate::backend::mountinfo::test_reset_link_reads();
+    let key = resolve::local_key(&link, &body);
+    assert!(
+        crate::backend::mountinfo::test_link_reads().is_empty(),
+        "local_key must never issue std::fs::read_link on the routing thread: {:?}",
+        crate::backend::mountinfo::test_link_reads()
+    );
+    assert!(key == ProbeKey::Local(dir.path().to_path_buf()));
+}

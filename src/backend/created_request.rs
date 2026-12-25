@@ -122,7 +122,7 @@ where
 {
     let key = flea::bytename::exact(parent);
     let mut legacy = Vec::new();
-    if pending_busy_for(&mut legacy, ops, "mkdir", std::slice::from_ref(&key), &[]) {
+    if pending_busy_for(&mut legacy, ops, "mkdir", &[], std::slice::from_ref(&key)) {
         refused(out, request, "made", legacy);
         return Vec::new();
     }

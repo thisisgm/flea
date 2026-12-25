@@ -1,8 +1,8 @@
 // Listing I/O shared by the bounded scanner and deadline-bound direct callers.
-use super::{call_with_flag, CALL_DEADLINE, STUCK_TTL};
+use super::{call_with_flag, call_with_flag_in, CALL_DEADLINE, STUCK_TTL};
 use crate::backend::{
-    dirsize::Known, events::Event, events::Sender, mime::Db, ordering, outline::OpenPaths,
-    picker::FileFilter,
+    dirsize::Known, events::Event, events::Sender, mime::Db, mountinfo::MountTable, ordering,
+    outline::OpenPaths, picker::FileFilter,
 };
 use crate::error::FleaError;
 use crate::jsondoc::Json;
@@ -89,11 +89,12 @@ pub(crate) struct Ask {
     pub(crate) loop_tx: Sender<Event>,
     known: Arc<Known>,
     base: PathBuf,
-    // The lines of the mount table a folder under base can sit on, read when the first open one is.
-    mounts: OnceLock<String>,
+    // The full parsed mount table shared by every folder open in place, so symlinks to any remote mount stay guarded.
+    mounts: OnceLock<Arc<MountTable>>,
 }
 
 impl Ask {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         path: &str,
         hidden: bool,
@@ -102,7 +103,12 @@ impl Ask {
         fd: std::ffi::c_int,
         loop_tx: Sender<Event>,
         known: Arc<Known>,
+        seed: Option<Arc<MountTable>>,
     ) -> Arc<Self> {
+        let mounts = OnceLock::new();
+        if let Some(table) = seed {
+            let _ = mounts.set(table);
+        }
         Arc::new(Self {
             hidden,
             filter: FileFilter::from_line(line),
@@ -113,24 +119,15 @@ impl Ask {
             loop_tx,
             known,
             base: flea::bytename::exact(path),
-            mounts: OnceLock::new(),
+            mounts,
         })
     }
 
-    fn mounts(&self) -> &str {
+    fn mounts(&self) -> &MountTable {
         self.mounts
-            .get_or_init(|| mounts_near(&self.base, &super::mount_body()))
+            .get_or_init(|| super::mount_table().unwrap_or_else(|_| MountTable::empty()))
+            .as_ref()
     }
-}
-
-// Sample input: "/home/gm" keeps the lines of "/", "/home" and "/home/gm/NAS" and drops "/proc" and "/run", so any path under it still finds its mount.
-fn mounts_near(base: &Path, body: &str) -> String {
-    let base = &*crate::backend::opsreq::destdir::spelled(base);
-    let near = |line: &&str| {
-        crate::mount_fields::parse_line(line)
-            .is_some_and(|(mount, ..)| base.starts_with(&mount) || mount.starts_with(base))
-    };
-    body.lines().filter(near).collect::<Vec<_>>().join("\n")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -145,8 +142,12 @@ pub(crate) fn list_dir_known(
     body: &str,
     known: Arc<Known>,
 ) -> Result<ListOut, ListErr> {
+    let seed = (!body.is_empty()).then(|| {
+        super::cached_table_for(body)
+            .unwrap_or_else(|| Arc::new(MountTable::parse_shared(Arc::from(body))))
+    });
     bounded(path, body, loop_tx.clone(), move |path| {
-        let ask = Ask::new(&path, hidden, &line, mime, fd, loop_tx, known);
+        let ask = Ask::new(&path, hidden, &line, mime, fd, loop_tx, known, seed);
         scan_root(path, first, &line, &ask)
     })
 }
@@ -155,10 +156,10 @@ pub(crate) fn list_dir_known(
 pub(crate) fn list_open(path: &Path, ask: &Arc<Ask>) -> Result<(ListOut, bool), ListErr> {
     let mounts = ask.mounts();
     // A remote folder draws its own open folders on its worker, so its one deadline covers them all.
-    let remote = super::is_remote(path, mounts);
+    let remote = super::is_remote_in(path, mounts);
     let shared = Arc::clone(ask);
     let text = path.exact_text().into_owned();
-    bounded(text, mounts, ask.loop_tx.clone(), move |path| {
+    bounded_in(text, mounts, ask.loop_tx.clone(), move |path| {
         let base = flea::bytename::exact(&path);
         let mut out = scan_folder(path, &base, &shared)?;
         if remote {
@@ -169,6 +170,15 @@ pub(crate) fn list_open(path: &Path, ask: &Arc<Ask>) -> Result<(ListOut, bool), 
     .map(|out| (out, remote))
 }
 
+fn finish_bounded(res: Result<Result<ListOut, ListErr>, FleaError>) -> Result<ListOut, ListErr> {
+    res.map_err(|error| ListErr {
+        error,
+        mode: 0,
+        watch_wd: -1,
+    })
+    .and_then(|inner| inner)
+}
+
 fn bounded(
     path: String,
     body: &str,
@@ -176,7 +186,7 @@ fn bounded(
     scan: impl FnOnce(String) -> Result<ListOut, ListErr> + Send + 'static,
 ) -> Result<ListOut, ListErr> {
     let path_buf = flea::bytename::exact(&path);
-    call_with_flag(
+    finish_bounded(call_with_flag(
         &path_buf,
         body,
         "scan",
@@ -184,13 +194,25 @@ fn bounded(
         STUCK_TTL,
         move |out: Result<ListOut, ListErr>| hand_back_late(&out, &late_tx),
         move || scan(path),
-    )
-    .map_err(|timeout| ListErr {
-        error: timeout,
-        mode: 0,
-        watch_wd: -1,
-    })
-    .and_then(|inner| inner)
+    ))
+}
+
+fn bounded_in(
+    path: String,
+    table: &MountTable,
+    late_tx: Sender<Event>,
+    scan: impl FnOnce(String) -> Result<ListOut, ListErr> + Send + 'static,
+) -> Result<ListOut, ListErr> {
+    let path_buf = flea::bytename::exact(&path);
+    finish_bounded(call_with_flag_in(
+        &path_buf,
+        table,
+        "scan",
+        CALL_DEADLINE,
+        STUCK_TTL,
+        move |out: Result<ListOut, ListErr>| hand_back_late(&out, &late_tx),
+        move || scan(path),
+    ))
 }
 
 // The bounded listing scanner owns this read through its late reply; no second timeout worker is started.
@@ -203,7 +225,16 @@ pub(crate) fn scan_dir(
     fd: std::ffi::c_int,
     loop_tx: Sender<Event>,
 ) -> Result<ListOut, ListErr> {
-    let ask = Ask::new(&path, hidden, &line, mime, fd, loop_tx, Default::default());
+    let ask = Ask::new(
+        &path,
+        hidden,
+        &line,
+        mime,
+        fd,
+        loop_tx,
+        Default::default(),
+        None,
+    );
     scan_root(path, first, &line, &ask)
 }
 

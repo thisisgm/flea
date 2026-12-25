@@ -46,17 +46,15 @@ pub fn resolved_in(path: &Path, body: &str) -> PathBuf {
 }
 
 pub(crate) fn resolved_in_table(path: &Path, table: &MountTable) -> PathBuf {
-    if !path.is_absolute() || gvfs_class(path).is_some() {
+    if !path.is_absolute() || gvfs_class(path).is_some() || table.is_empty() {
         return path.to_path_buf();
     }
-    let stop = |next: &Path| {
-        gvfs_class(next).is_some()
-            || table
-                .enclosing_spelled(next)
-                .is_some_and(MountRef::can_wedge)
-    };
-    flea::mount_table::resolve_for_mount(path, false, stop, read_link)
-        .unwrap_or_else(|| path.to_path_buf())
+    flea::mount_table::resolve_existing_to_mount(
+        path,
+        |next, ahead| table.stops_link_walk(next, ahead),
+        read_link,
+    )
+    .unwrap_or_else(|| path.to_path_buf())
 }
 
 fn resolve_in(
@@ -67,12 +65,14 @@ fn resolve_in(
     if !path.is_absolute() || gvfs_class(path).is_some() {
         return Some(path.to_path_buf());
     }
-    let stop = |next: &Path| {
-        gvfs_class(next).is_some()
-            || super::mountinfo::mount_entry_in(next, body)
-                .is_some_and(|entry| super::netfs::can_wedge(&entry.fstype))
-    };
-    flea::mount_table::resolve_for_mount(path, false, stop, read_link)
+    if !super::mountinfo::body_has_mounts(body) {
+        return None;
+    }
+    flea::mount_table::resolve_existing_to_mount(
+        path,
+        |next, ahead| super::mountinfo::stops_in_body(next, ahead, body),
+        read_link,
+    )
 }
 
 // The paths the link walk read since the last reset.
@@ -169,7 +169,7 @@ pub fn early_class(path: &Path, body: &str) -> Option<&'static str> {
         return Some(class);
     }
     // The raw path's own mount first, so a kernel share whose server died costs no canonicalize.
-    super::mountinfo::mount_entry_in(path, body)
+    super::mountinfo::mount_entry_raw(&crate::backend::opsreq::destdir::spelled(path), body)
         .is_some_and(|e| super::netfs::is_network_fstype(&e.fstype))
         .then_some("network")
 }
@@ -179,7 +179,7 @@ pub(crate) fn early_class_in(path: &Path, table: &MountTable) -> Option<&'static
         return Some(class);
     }
     table
-        .enclosing_spelled(path)
+        .enclosing_raw(&crate::backend::opsreq::destdir::spelled(path))
         .is_some_and(MountRef::is_network)
         .then_some("network")
 }
@@ -194,7 +194,7 @@ pub fn resolved_class(owned: &Path, body: &str) -> &'static str {
     }
     classify_entry(
         owned,
-        super::mountinfo::mount_entry_in(owned, body).as_ref(),
+        super::mountinfo::mount_entry_raw(&crate::backend::opsreq::destdir::spelled(owned), body).as_ref(),
     )
 }
 
@@ -202,7 +202,7 @@ pub(crate) fn resolved_class_in(owned: &Path, table: &MountTable) -> &'static st
     if let Some(class) = gvfs_class(owned) {
         return class;
     }
-    let entry = table.enclosing_spelled(owned);
+    let entry = table.enclosing_raw(&crate::backend::opsreq::destdir::spelled(owned));
     if entry.is_some_and(MountRef::is_network) {
         return "network";
     }

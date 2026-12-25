@@ -122,6 +122,11 @@ impl Source {
         self.verdict(verdict, side, cx);
     }
 
+    /// Whether a device release is currently waiting for the window to finish quiescing.
+    pub fn awaiting_quiesce(&self) -> bool {
+        !self.after_quiesce.is_empty()
+    }
+
     /// The window has quiesced the releasing pane, so the held release child may start; `moved` go back if it is refused.
     pub fn quiesced(&mut self, volume: &str, moved: Vec<Moved>, cx: &mut Context<Self>) {
         let effects = std::mem::take(&mut self.after_quiesce);

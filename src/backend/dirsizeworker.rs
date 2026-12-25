@@ -212,24 +212,21 @@ impl Worker {
     pub fn submit_seeded(&mut self, rows: Vec<(usize, PathBuf, Option<Pins>)>) {
         self.retire_overdue();
         self.prune_stuck();
-        let body = super::iomount::mountinfo().unwrap_or_default();
-        let mounts = super::mountinfo::wedge_points_in(&body);
+        let table = super::iomount::mount_table()
+            .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+        let unknown_mounts = table.is_empty();
         let local_limit = if rows.is_empty() {
             1
         } else {
             self.local_mount_limit()
         };
+        let mut mounts = super::mountinfo::ByParent::new(table);
         for (row, path, seed) in rows {
             if self.contains(row) {
                 continue;
             }
-            let (mount, limit) = path
-                .ancestors()
-                .find_map(|parent| mounts.get_key_value(parent))
-                .map_or_else(
-                    || (PathBuf::from("/"), 1),
-                    |(mount, can_wedge)| (mount.clone(), if *can_wedge { 1 } else { local_limit }),
-                );
+            let (mount, can_wedge) = mounts.classify(&path);
+            let limit = if can_wedge || unknown_mounts { 1 } else { local_limit };
             let id = self.allocate_id();
             let stopped = Arc::new(AtomicBool::new(false));
             self.pending.insert(

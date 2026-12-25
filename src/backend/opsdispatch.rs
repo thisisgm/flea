@@ -1,5 +1,5 @@
 // Write dispatch: destination-keyed jobs share workers; other mutations retain their existing slot.
-use crate::backend::iomount::{mount_body, mount_key, CALL_DEADLINE};
+use crate::backend::iomount::{mount_body, mount_key, mount_key_nofollow, CALL_DEADLINE};
 use crate::backend::ops;
 use crate::backend::opsreq::{
     duplicated_line, made_line, op_err, run_trash,
@@ -188,10 +188,11 @@ pub(crate) fn cancel_transfer(out: &mut impl Write, ops: &mut Ops, id: usize) {
     ops.jobs.advance(out, &ops.detached, &ops.tx);
 }
 
-// One gate for every write: each resolved source and the destination wait while their mount holds a slow write.
+// One gate for every write: each source item is keyed without following a final link; destinations follow links.
 pub(crate) fn pending_on_any(ops: &Ops, sources: &[PathBuf], dests: &[PathBuf]) -> bool {
     let body = if ops.pending.is_empty() { return false } else { mount_body() };
-    sources.iter().chain(dests.iter()).any(|p| pending_on(ops, &body, &p.exact_text()))
+    sources.iter().any(|p| pending_on_nofollow(ops, &body, &p.exact_text()))
+        || dests.iter().any(|p| pending_on(ops, &body, &p.exact_text()))
 }
 
 // Same gate with the standard refusal, so the slot-taking writes share one answering line.
@@ -205,6 +206,10 @@ pub(crate) fn pending_busy_for(out: &mut impl Write, ops: &Ops, where_: &str, so
 // A path whose mount holds a pending slow write waits, so the late journal lands first.
 pub(crate) fn pending_on(ops: &Ops, body: &str, path: &str) -> bool {
     let key = mount_key(&flea::bytename::view(path), body);
+    ops.pending.iter().any(|held| held.mount == key)
+}
+fn pending_on_nofollow(ops: &Ops, body: &str, path: &str) -> bool {
+    let key = mount_key_nofollow(&flea::bytename::view(path), body);
     ops.pending.iter().any(|held| held.mount == key)
 }
 
@@ -726,7 +731,7 @@ pub(crate) fn do_permissions_batch(out: &mut impl Write, ops: &mut Ops, paths: V
     // A target on a pending mount waits; writes elsewhere run beside the held write.
     {
         let sources: Vec<PathBuf> = items.iter().map(|(p, _)| p.clone()).collect();
-        if pending_on_any(ops, &sources, &[]) {
+        if pending_on_any(ops, &[], &sources) {
             writeln!(out, "{}", super::proto::permissions_batch_line(id, false, &shown, "an operation is already running")).ok();
             out.flush().ok();
             return;
@@ -756,7 +761,7 @@ pub(crate) fn do_newfile(out: &mut impl Write, ops: &mut Ops, parent: &str, name
         return Vec::new();
     }
     // A parent on a pending mount waits; writes elsewhere run beside the held write.
-    if pending_on_any(ops, &[flea::bytename::exact(parent)], &[]) {
+    if pending_on_any(ops, &[], &[flea::bytename::exact(parent)]) {
         let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
         writeln!(out, "{}", super::menu_actions::response(&request, Err("An operation is already running.".into()))).ok();
         out.flush().ok();

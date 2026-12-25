@@ -16,9 +16,9 @@ pub(super) struct RemoteKey {
 
 impl RemoteKey {
     pub(super) fn of(path: &Path, table: &MountTable) -> Self {
-        let mount = table.mount_key(path).into_owned();
+        let mount = table.mount_key_raw(path).into_owned();
         let export = table
-            .enclosing_spelled(path)
+            .enclosing_lexical(path)
             .filter(|e| e.can_wedge())
             .and_then(|e| {
                 let src = e.source();
@@ -88,7 +88,7 @@ pub(super) fn resolve_dir(raw: &Path, table: &MountTable) -> Result<Place, ()> {
     if table.is_autofs(&canon) {
         return Err(());
     }
-    if table.is_remote(&canon) {
+    if table.is_remote_raw(&canon) {
         return Ok(Place::Remote(RemoteKey::of(&canon, table), walk_chain));
     }
     (!is_bind(&canon, table)).then_some(()).ok_or(())?;
@@ -158,7 +158,7 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
         if table.is_autofs(&at) {
             return Err(());
         }
-        if table.is_remote(&at) {
+        if table.is_remote_raw(&at) {
             if after.components().any(|c| c == Component::ParentDir) {
                 return Err(());
             }
