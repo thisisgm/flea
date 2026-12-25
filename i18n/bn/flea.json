@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "শুধুমাত্র অনুসন্ধান ফলাফলে",
   "palette.reason.one_tab": "শুধুমাত্র একটি ট্যাব",
   "palette.reason.read_only": "ফোল্ডারটি শুধু পাঠযোগ্য",
-  "palette.reason.no_history": "কোনো ইতিহাস নেই"
+  "palette.reason.no_history": "কোনো ইতিহাস নেই",
+  "jump.clear": "জাম্প মুছুন",
+  "jump.count": "%1 / %2",
+  "jump.label": "এখানে যান",
+  "keys.action.jumpTo": "এখানে যান",
+  "keys.action.nextJumpMatch": "পরবর্তী জাম্প মিল",
+  "keys.action.prevJumpMatch": "পূর্ববর্তী জাম্প মিল"
 }

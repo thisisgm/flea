@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Alleen bij zoekresultaten",
   "palette.reason.one_tab": "Slechts één tabblad",
   "palette.reason.read_only": "Map is alleen-lezen",
-  "palette.reason.no_history": "Geen geschiedenis"
+  "palette.reason.no_history": "Geen geschiedenis",
+  "jump.clear": "Sprong wissen",
+  "jump.count": "%1 / %2",
+  "jump.label": "Spring naar",
+  "keys.action.jumpTo": "Spring naar",
+  "keys.action.nextJumpMatch": "Volgende sprongtreffer",
+  "keys.action.prevJumpMatch": "Vorige sprongtreffer"
 }

@@ -1,9 +1,14 @@
 //! FilterStrip shares Search's header metrics, with a funnel, query, summary and exit hint.
-use super::{buttons::ButtonSizes, present::StripText};
+use super::{
+    buttons::ButtonSizes,
+    present::{StripKind, StripText},
+};
 #[path = "../../strips/filter_query.rs"]
 mod query_paint;
 #[path = "shaped.rs"]
 mod shaped;
+#[path = "strip_input.rs"]
+mod strip_input;
 use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
@@ -13,6 +18,7 @@ use gpui::{
 use query_paint::QueryLine;
 use shaped::Shaped;
 use std::{cell::RefCell, rc::Rc};
+pub(crate) use strip_input::StripInput;
 
 // The filter and Search share the header's band.
 pub use crate::g2::file_search::strip::HEIGHT;
@@ -24,6 +30,10 @@ const ELLIPSIS: &str = "\u{2026}";
 const FUNNEL: (&str, &[u8]) = (
     "flea-mark:filter",
     br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg>"#,
+);
+const JUMP_MARK: (&str, &[u8]) = (
+    "flea-mark:jump",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 12h11 M10 7l5 5-5 5 M20 5v14"/></svg>"#,
 );
 
 /// Where the last frame put each part, read by tests and the visual probe instead of pixels.
@@ -42,7 +52,7 @@ pub struct StripState {
     pub text: StripText,
     pub typeface: Typeface,
     pub(crate) query: QueryLine,
-    pub(crate) input: Option<gpui::Entity<super::input::FilterInput>>,
+    pub(crate) input: Option<StripInput>,
     pub(crate) external_query: bool,
     summary: Shaped,
     way_out: Shaped,
@@ -59,7 +69,7 @@ impl StripState {
     /// The list header's height; a strip with buttons is never shorter than the pointer floor they keep.
     pub(crate) fn height(&self) -> f32 {
         let header = crate::list::Metrics::for_typeface(&self.typeface).header;
-        if self.text.pin.is_some() {
+        if self.text.pin.is_some() || self.text.jump_clear.is_some() {
             header.max(crate::controls::HIT_MIN)
         } else {
             header
@@ -120,7 +130,7 @@ impl StripElement {
 
 impl Element for StripElement {
     type RequestLayoutState = ();
-    type PrepaintState = Palette;
+    type PrepaintState = (Palette, bool);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -154,7 +164,7 @@ impl Element for StripElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Palette {
+    ) -> (Palette, bool) {
         let mut palette = Palette::inherited(
             &window.text_style(),
             cx.try_global::<crate::palette::Theme>()
@@ -201,10 +211,13 @@ impl Element for StripElement {
             .get(&text.way_out, way_ink, typeface.caption, &font, window)
             .width();
         // The pin and the clear button take the trailing edge, each a step after what it follows.
-        let buttons = text
-            .pin
-            .as_ref()
-            .map_or(px(0.), |_| px(ButtonSizes::at(scale).step * 2.));
+        let buttons = if text.pin.is_some() {
+            px(ButtonSizes::at(scale).step * 2.)
+        } else if text.jump_clear.is_some() {
+            px(ButtonSizes::at(scale).step)
+        } else {
+            px(0.)
+        };
         let right = left + bounds.size.width - pad - buttons;
         let way_box = Bounds::new(point(right - way_w, top), size(way_w, line_height));
         let query_room = (way_box.left() - gap - query_x).max(px(0.));
@@ -224,19 +237,18 @@ impl Element for StripElement {
         let mut caret = text
             .caret
             .then(|| Bounds::new(point(query_box.right() + caret_gap, caret_y), caret_size));
-        let end = caret.map_or(query_box.right(), |caret| caret.right());
+        // Reserve the caret slot even when committed so the counter stays horizontally steady on Enter.
+        let end = query_box.right() + caret_gap + caret_size.width;
         let x = end + gap;
         let room = way_box.left() - gap - x;
+        let focused = input.as_ref().map_or(text.caret, |i| {
+            window.is_window_active() && i.focused(window, cx)
+        });
+        let summary_ink = text.summary_tone.ink(&palette, focused);
         // A cut query leaves only a sliver, which the summary does not take.
         let whole = words == text.query;
         let summary_box = (whole && !text.summary.is_empty() && room > px(0.)).then(|| {
-            let full = summary.get(
-                &text.summary,
-                palette.metadata,
-                typeface.caption,
-                &font,
-                window,
-            );
+            let full = summary.get(&text.summary, summary_ink, typeface.caption, &font, window);
             let mut width = full.width();
             if width <= room {
                 (*cut, *cut_for) = (None, None);
@@ -247,7 +259,7 @@ impl Element for StripElement {
                     let run = TextRun {
                         len: text.summary.len(),
                         font: font.clone(),
-                        color: palette.metadata,
+                        color: summary_ink,
                         background_color: None,
                         underline: None,
                         strikethrough: None,
@@ -268,7 +280,7 @@ impl Element for StripElement {
                 }
                 let words = cut.clone().unwrap_or_default();
                 width = elided
-                    .get(&words, palette.metadata, typeface.caption, &font, window)
+                    .get(&words, summary_ink, typeface.caption, &font, window)
                     .width()
                     .min(room);
             }
@@ -286,15 +298,9 @@ impl Element for StripElement {
             + query.shapings
             - query_before;
         if let Some(input) = input {
-            let adapter = input.read(cx);
+            let entry = input.entry(cx);
             let band = Bounds::new(point(query_x, caret_y), size(query_room, caret_size.height));
-            caret = query.place(
-                clip,
-                band,
-                caret_size.width,
-                caret_gap,
-                &adapter.entry.borrow(),
-            );
+            caret = query.place(clip, band, caret_size.width, caret_gap, &entry.borrow());
         }
         *laid = Some(Laid {
             mark,
@@ -304,7 +310,7 @@ impl Element for StripElement {
             way_out: way_box,
             rule,
         });
-        palette
+        (palette, focused)
     }
 
     fn paint(
@@ -313,7 +319,7 @@ impl Element for StripElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        palette: &mut Palette,
+        (palette, focused): &mut (Palette, bool),
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -323,17 +329,21 @@ impl Element for StripElement {
             bounds,
             palette.controls,
             crate::compositor::corner(cx),
-            state.input.as_ref().map_or(state.text.caret, |input| {
-                window.is_window_active() && input.read(cx).focused(window, cx)
-            }),
+            *focused,
             false,
             window,
         );
-        window.paint_quad(fill(laid.rule, palette.foreground.opacity(RULE_ALPHA)));
+        if !*focused {
+            window.paint_quad(fill(laid.rule, palette.foreground.opacity(RULE_ALPHA)));
+        }
+        let glyph = match state.text.kind {
+            StripKind::Filter => FUNNEL,
+            StripKind::Jump => JUMP_MARK,
+        };
         let _ = window.paint_svg(
             laid.mark,
-            SharedString::new_static(FUNNEL.0),
-            Some(FUNNEL.1),
+            SharedString::new_static(glyph.0),
+            Some(glyph.1),
             TransformationMatrix::unit(),
             palette.controls.focus,
             cx,

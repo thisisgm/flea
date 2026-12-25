@@ -2784,5 +2784,11 @@
   "palette.reason.search_only": "Keputusan carian sahaja",
   "palette.reason.one_tab": "Hanya satu tab",
   "palette.reason.read_only": "Folder baca sahaja",
-  "palette.reason.no_history": "Tiada sejarah"
+  "palette.reason.no_history": "Tiada sejarah",
+  "jump.clear": "Kosongkan lompatan",
+  "jump.count": "%1 / %2",
+  "jump.label": "Lompat ke",
+  "keys.action.jumpTo": "Lompat ke",
+  "keys.action.nextJumpMatch": "Padanan seterusnya",
+  "keys.action.prevJumpMatch": "Padanan sebelumnya"
 }

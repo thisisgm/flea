@@ -107,13 +107,18 @@ impl Shell {
         {
             return Some(field);
         }
+        if let Some(crate::g2::listing_filter::strip::StripInput::Jump(input)) =
+            pane.jump.strip.borrow().input.as_ref()
+            && let Some(field) = query(input, self, locale.tr("keys.action.jumpTo"), window, cx)
+        {
+            return Some(field);
+        }
         let strip = pane.filter.strip.borrow();
-        query(
-            strip.input.as_ref()?,
-            self,
-            locale.tr("keys.action.filter"),
-            window,
-            cx,
-        )
+        let Some(crate::g2::listing_filter::strip::StripInput::Filter(input)) =
+            strip.input.as_ref()
+        else {
+            return None;
+        };
+        query(input, self, locale.tr("keys.action.filter"), window, cx)
     }
 }

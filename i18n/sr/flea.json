@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Само у резултатима претраге",
   "palette.reason.one_tab": "Само једна картица",
   "palette.reason.read_only": "Фасцикла је само за читање",
-  "palette.reason.no_history": "Нема историје"
+  "palette.reason.no_history": "Нема историје",
+  "jump.clear": "Очисти скок",
+  "jump.count": "%1 / %2",
+  "jump.label": "Скочи на",
+  "keys.action.jumpTo": "Скочи на",
+  "keys.action.nextJumpMatch": "Следеће поклапање скока",
+  "keys.action.prevJumpMatch": "Претходно поклапање"
 }

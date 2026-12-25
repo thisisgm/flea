@@ -228,6 +228,7 @@ impl Shell {
             host.queue_input(action);
             return true;
         }
+        host.jump.owner.cancel_pending_moves();
         let from = host.pane.cursor;
         let before_scroll = host.pane.scroll_y;
         let wrap = flea::ui_logic_settings_pages::pages::is_true(

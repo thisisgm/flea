@@ -41,7 +41,7 @@ mod rev_u10_r2_tests;
 mod rev_u10_r3_tests;
 mod scrollbar;
 mod tag_room;
-mod tile;
+pub(crate) mod tile;
 mod transition;
 #[cfg(test)]
 mod wheel_tests;

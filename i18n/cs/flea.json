@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Pouze ve výsledcích hledání",
   "palette.reason.one_tab": "Pouze jedna karta",
   "palette.reason.read_only": "Složka je jen pro čtení",
-  "palette.reason.no_history": "Žádná historie"
+  "palette.reason.no_history": "Žádná historie",
+  "jump.clear": "Vymazat skok",
+  "jump.count": "%1 / %2",
+  "jump.label": "Přejít na",
+  "keys.action.jumpTo": "Přejít na",
+  "keys.action.nextJumpMatch": "Další shoda skoku",
+  "keys.action.prevJumpMatch": "Předchozí shoda skoku"
 }

@@ -3129,5 +3129,11 @@
   "palette.reason.search_only": "Только в результатах поиска",
   "palette.reason.one_tab": "Только одна вкладка",
   "palette.reason.read_only": "Папка только для чтения",
-  "palette.reason.no_history": "Нет истории"
+  "palette.reason.no_history": "Нет истории",
+  "jump.clear": "Очистить переход",
+  "jump.count": "%1 / %2",
+  "jump.label": "Перейти к",
+  "keys.action.jumpTo": "Перейти к",
+  "keys.action.nextJumpMatch": "Следующее совпадение",
+  "keys.action.prevJumpMatch": "Предыдущее совпадение"
 }

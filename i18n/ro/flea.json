@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Doar în rezultatele căutării",
   "palette.reason.one_tab": "O singură filă",
   "palette.reason.read_only": "Dosarul este doar pentru citire",
-  "palette.reason.no_history": "Fără istoric"
+  "palette.reason.no_history": "Fără istoric",
+  "jump.clear": "Șterge saltul",
+  "jump.count": "%1 / %2",
+  "jump.label": "Sari la",
+  "keys.action.jumpTo": "Sari la",
+  "keys.action.nextJumpMatch": "Potrivirea următoare",
+  "keys.action.prevJumpMatch": "Potrivirea anterioară"
 }

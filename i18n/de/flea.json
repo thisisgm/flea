@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Nur in Suchergebnissen",
   "palette.reason.one_tab": "Nur ein Tab",
   "palette.reason.read_only": "Ordner ist schreibgeschützt",
-  "palette.reason.no_history": "Kein Verlauf"
+  "palette.reason.no_history": "Kein Verlauf",
+  "jump.clear": "Sprung leeren",
+  "jump.count": "%1 / %2",
+  "jump.label": "Springen zu",
+  "keys.action.jumpTo": "Springen zu",
+  "keys.action.nextJumpMatch": "Nächster Sprungtreffer",
+  "keys.action.prevJumpMatch": "Voriger Sprungtreffer"
 }

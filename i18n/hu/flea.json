@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Csak keresési találatoknál",
   "palette.reason.one_tab": "Csak egy lap van nyitva",
   "palette.reason.read_only": "A mappa csak olvasható",
-  "palette.reason.no_history": "Nincs előzmény"
+  "palette.reason.no_history": "Nincs előzmény",
+  "jump.clear": "Ugrás törlése",
+  "jump.count": "%1 / %2",
+  "jump.label": "Ugrás ide",
+  "keys.action.jumpTo": "Ugrás ide",
+  "keys.action.nextJumpMatch": "Következő találat",
+  "keys.action.prevJumpMatch": "Előző ugrási találat"
 }

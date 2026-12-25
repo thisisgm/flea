@@ -286,7 +286,7 @@ impl Shell {
             || self.listing_covered(side, cx)
             || self.panes[side]
                 .as_ref()
-                .is_some_and(|host| host.filter.owner.typing())
+                .is_some_and(|host| host.filter.owner.typing() || host.jump.owner.typing())
             || self.rename.edit.is_some()
             || self.path_holds_keyboard(window, cx)
     }

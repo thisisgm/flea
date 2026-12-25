@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Μόνο στα αποτελέσματα αναζήτησης",
   "palette.reason.one_tab": "Μόνο μία καρτέλα",
   "palette.reason.read_only": "Ο φάκελος είναι μόνο για ανάγνωση",
-  "palette.reason.no_history": "Κανένα ιστορικό"
+  "palette.reason.no_history": "Κανένα ιστορικό",
+  "jump.clear": "Εκκαθάριση μετάβασης",
+  "jump.count": "%1 / %2",
+  "jump.label": "Μετάβαση σε",
+  "keys.action.jumpTo": "Μετάβαση σε",
+  "keys.action.nextJumpMatch": "Επόμενο ταίριασμα",
+  "keys.action.prevJumpMatch": "Προηγούμενο ταίριασμα"
 }

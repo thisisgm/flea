@@ -37,6 +37,11 @@ impl TrackElement {
         self
     }
 
+    pub fn with_jump_matches(mut self, rows: Option<Rc<[usize]>>) -> Self {
+        self.jump_matches = rows;
+        self
+    }
+
     /// The folder walks the active track's size cells read; a peek track never shows a size.
     pub fn with_sizes(mut self, sizes: Rc<dyn FolderSizes>) -> Self {
         self.sizes = Some(sizes);

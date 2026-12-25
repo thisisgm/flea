@@ -2900,5 +2900,11 @@
   "palette.reason.one_tab": "Only one tab",
   "palette.reason.read_only": "Folder is read-only",
   "palette.reason.no_history": "No history",
-  "keys.action.commandPalette": "Command palette"
+  "keys.action.commandPalette": "Command palette",
+  "jump.clear": "Clear jump",
+  "jump.count": "%1 / %2",
+  "jump.label": "Jump to",
+  "keys.action.jumpTo": "Jump to",
+  "keys.action.nextJumpMatch": "Next jump match",
+  "keys.action.prevJumpMatch": "Previous jump match"
 }

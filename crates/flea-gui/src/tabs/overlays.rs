@@ -17,6 +17,11 @@ impl Shell {
                 self.quick_look_tab_switch(window, cx);
             }
             if overlay {
+                if let Some(host) = self.panes[side].as_mut()
+                    && host.jump.owner.up()
+                {
+                    host.jump.close();
+                }
                 self.filter_update(
                     side,
                     |filter, pane| {

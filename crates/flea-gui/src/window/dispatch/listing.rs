@@ -20,6 +20,7 @@ pub(super) fn run(
         return false;
     };
     if shell.search_action(event.action, window, cx)
+        || shell.jump_action(event.action, window, cx)
         || shell.filter_action(event.action, window, cx)
     {
         return true;
@@ -66,6 +67,7 @@ pub(super) fn run(
     // Focus.js:188-190: a filter or a search still standing is the owner Escape and o belong to, so Recent answers them only with none up.
     let owned = searching
         || host.filter.owner.up()
+        || host.jump.owner.up()
         || host.pane.state.search
         || host.pane.swap.session.open()
         || !host.pane.state.query.is_empty();
@@ -165,6 +167,7 @@ impl Shell {
         !host.pane.busy()
             && !host.search.owner.active()
             && !host.filter.owner.pinned()
+            && !host.jump.owner.up()
             && host.pane.state.query.is_empty()
             && !self.menu_opened()
             && (host.selected.is_empty() || landed)

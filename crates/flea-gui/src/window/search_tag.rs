@@ -31,6 +31,11 @@ impl Shell {
         }
         self.focus_pane(side, cx);
         self.rail_focus(false, cx);
+        if let Some(host) = self.panes[side].as_mut()
+            && host.jump.owner.up()
+        {
+            host.jump.close();
+        }
         self.filter_update(
             side,
             |filter, pane| {

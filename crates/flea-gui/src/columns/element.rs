@@ -50,6 +50,7 @@ pub struct TrackElement {
     tag_slot: bool,
     names: Names,
     query: Rc<str>,
+    jump_matches: Option<Rc<[usize]>>,
     row_height: f32,
     band: f32,
 }
@@ -85,6 +86,7 @@ impl TrackElement {
             tag_slot: false,
             names: Names::Plain,
             query: "".into(),
+            jump_matches: None,
             row_height: ROW_HEIGHT,
             band: ROW_HEIGHT,
         }
@@ -208,6 +210,7 @@ impl Element for TrackElement {
             words: Rc::clone(&self.words),
             locating: matches!(self.names, Names::Location),
             query: Rc::clone(&self.query),
+            jump_matches: self.jump_matches.clone(),
         };
         // ColumnRow.qml reserves the tag slot only on a row that shows tags, so an untagged name keeps the whole budget.
         let reserve = tags::reserved_cells(self.tag_slot, advance);

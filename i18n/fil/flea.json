@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Para sa resulta ng paghahanap lang",
   "palette.reason.one_tab": "Isang tab lang",
   "palette.reason.read_only": "Read-only ang folder",
-  "palette.reason.no_history": "Walang kasaysayan"
+  "palette.reason.no_history": "Walang kasaysayan",
+  "jump.clear": "I-clear ang pagtalon",
+  "jump.count": "%1 / %2",
+  "jump.label": "Tumalon sa",
+  "keys.action.jumpTo": "Tumalon sa",
+  "keys.action.nextJumpMatch": "Susunod na tugma",
+  "keys.action.prevJumpMatch": "Nakaraang tugma"
 }

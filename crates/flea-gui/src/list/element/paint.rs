@@ -1,7 +1,7 @@
 //! The list draws row plates and viewport-cached text in one masked paint pass.
 use super::{loading_bar, paint_line, paint_mark, Frame, ListElement};
 use crate::{
-    list::{self, columns::Column, link_line, MATCH_WASH},
+    list::{self, columns::Column, link_line},
     palette::Theme,
     row::format,
     window::glass::producers,
@@ -10,6 +10,9 @@ use gpui::{fill, point, px, size, App, Bounds, ContentMask, Pixels, Window};
 
 // Row.qml's loading bar draws at a fifth of the muted frame.
 const LOADING: f32 = 0.2;
+#[path = "paint_washes.rs"]
+mod washes;
+use crate::list::JUMP_ROW_WASH;
 
 impl ListElement {
     pub(super) fn paint_rows(
@@ -69,6 +72,10 @@ impl ListElement {
                     let height = px(grow.height(shown.view, row));
                     let ground = Bounds::new(point(left, top), size(bounds.size.width, height));
                     let s = shown.state;
+                    let jump_hit = self
+                        .jump_matches
+                        .as_deref()
+                        .is_some_and(|rows| rows.binary_search(&shown.index).is_ok());
                     let wash = row_wash(s);
                     if let Some(wash) = wash {
                         let colors = palette.controls;
@@ -113,6 +120,13 @@ impl ListElement {
                         } else {
                             crate::controls::paint_plate(ground, wash, self.states.corner, window);
                         }
+                    } else if jump_hit {
+                        crate::controls::paint_plate(
+                            ground,
+                            palette.accent.opacity(JUMP_ROW_WASH),
+                            self.states.corner,
+                            window,
+                        );
                     }
                     let Some(prepared) = &shown.prepared else {
                         window.paint_quad(fill(
@@ -122,30 +136,25 @@ impl ListElement {
                         continue;
                     };
                     // At rest each matched stretch sits on the accent wash; the cursor row draws it bold instead.
-                    if prepared.washes.is_empty() || !s.washes_run(view.searching) {
+                    let draw_wash = if self.jump_matches.is_some() {
+                        jump_hit && !s.cursor
+                    } else {
+                        s.washes_run(view.searching)
+                    };
+                    if prepared.washes.is_empty() || !draw_wash {
                         continue;
                     }
-                    let line = prepared.name.line();
-                    let step = self
-                        .held
-                        .row(shown.index)
-                        .map_or(0., |row| list::outline::indent(row, &metrics));
-                    let x = left + px(layout.name.x + step);
-                    let limit = left + px(layout.name.x + layout.name.width);
-                    let height = line.ascent + line.descent;
-                    let y = top + (px(row) - height) / 2.;
-                    for &(run_start, run_end) in &prepared.washes {
-                        let from = (x + run_start).min(limit);
-                        let to = (x + run_end).min(limit);
-                        window.paint_quad(fill(
-                            Bounds::from_corners(point(from, y), point(to, y + height)),
-                            if s.selected {
-                                text.selection.matched
-                            } else {
-                                palette.accent.opacity(MATCH_WASH)
-                            },
-                        ));
-                    }
+                    washes::paint_match_washes(
+                        prepared,
+                        self.held.row(shown.index),
+                        s,
+                        (left, top, row),
+                        &layout,
+                        &metrics,
+                        &palette,
+                        text.selection.matched,
+                        window,
+                    );
                 }
                 // One layer for every mark and glyph, so the scene orders the whole list once rather than once a line.
                 let (

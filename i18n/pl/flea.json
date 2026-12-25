@@ -3129,5 +3129,11 @@
   "palette.reason.search_only": "Tylko w wynikach wyszukiwania",
   "palette.reason.one_tab": "Tylko jedna karta",
   "palette.reason.read_only": "Folder jest tylko do odczytu",
-  "palette.reason.no_history": "Brak historii"
+  "palette.reason.no_history": "Brak historii",
+  "jump.clear": "Wyczyść skok",
+  "jump.count": "%1 / %2",
+  "jump.label": "Skocz do",
+  "keys.action.jumpTo": "Skocz do",
+  "keys.action.nextJumpMatch": "Następne dopasowanie",
+  "keys.action.prevJumpMatch": "Poprzednie dopasowanie"
 }

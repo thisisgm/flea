@@ -155,6 +155,7 @@ fn classify(line: &str) -> Kind {
         | Request::ListPaths { .. }
         | Request::Window { .. }
         | Request::Filter { .. }
+        | Request::FuzzyJump { .. }
         | Request::Sort { .. }
         | Request::Outline { .. }
         | Request::Search { .. }

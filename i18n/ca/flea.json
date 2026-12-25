@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Només als resultats de cerca",
   "palette.reason.one_tab": "Només una pestanya",
   "palette.reason.read_only": "La carpeta és de només lectura",
-  "palette.reason.no_history": "Sense historial"
+  "palette.reason.no_history": "Sense historial",
+  "jump.clear": "Neteja el salt",
+  "jump.count": "%1 / %2",
+  "jump.label": "Salta a",
+  "keys.action.jumpTo": "Salta a",
+  "keys.action.nextJumpMatch": "Coincidència següent",
+  "keys.action.prevJumpMatch": "Coincidència anterior"
 }

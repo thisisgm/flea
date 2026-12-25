@@ -298,14 +298,14 @@ impl PaneHost {
         dropping: Option<(usize, super::element::DropKind)>,
     ) -> GridElement {
         let selected = self.shared_selection();
+        let query = self.highlight_query().to_owned();
+        let jump_matches = self.jump.matches(self.pane.held.listing);
         let grid = self.grid.as_mut().expect("a Grid host");
         grid.overlay.renaming = renaming;
         grid.overlay.focus_blocked = focus_blocked;
-        // The run the captions mark is the filter's while it stands, else the search's, as the list reads it.
-        let query = match self.filter.shown {
-            Some(_) if !self.pane.state.search => self.filter.owner.query(),
-            _ => &self.pane.state.query,
-        };
+        grid.overlay.jump_matches = jump_matches;
+        // The run the captions mark is the jump's or filter's while it stands, else the search's.
+        let query = query.as_str();
         if grid.overlay.query.as_ref() != query {
             grid.overlay.query = query.to_owned().into();
         }

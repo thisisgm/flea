@@ -96,9 +96,8 @@ impl Shell {
             self.retire_menu(window, cx);
         }
         if let BackendEvent::Producer(line) = &event
-            && self.filter_line(side, line, cx)
+            && self.listing_query_line(side, line, window, cx)
         {
-            self.filter_answered(side, window, cx);
             return true;
         }
         if self.route_surface_event(side, &event, window, cx) {

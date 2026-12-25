@@ -3,6 +3,11 @@ use super::paint::{Palette, HOVER, WASH};
 use gpui::Hsla;
 use std::rc::Rc;
 
+/// True only when an active fuzzy jump matches `index` in the active column.
+pub(crate) fn jump_hit(slot: Slot, jump_matches: Option<&[usize]>, index: usize) -> bool {
+    slot == Slot::Active && jump_matches.is_some_and(|rows| rows.binary_search(&index).is_ok())
+}
+
 /// The focus and selection the active track paints, G1.05's read-only snapshot; peek tracks read only the hover.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Focus {
@@ -63,6 +68,21 @@ impl Focus {
         } else {
             None
         }
+    }
+
+    /// Row ground including the fuzzy jump accent wash when no stronger plate claims the row.
+    pub(crate) fn plate_or_jump(
+        &self,
+        palette: &Palette,
+        slot: Slot,
+        index: usize,
+        lifted: bool,
+        jump_matches: Option<&[usize]>,
+    ) -> Option<Hsla> {
+        self.plate(palette, slot, index, lifted).or_else(|| {
+            jump_hit(slot, jump_matches, index)
+                .then(|| palette.accent.opacity(crate::list::JUMP_ROW_WASH))
+        })
     }
 
     /// The active pane owns the cursor unless an editor is holding its keys.

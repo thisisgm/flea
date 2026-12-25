@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Само за резултати от търсене",
   "palette.reason.one_tab": "Само един раздел",
   "palette.reason.read_only": "Папката е само за четене",
-  "palette.reason.no_history": "Няма история"
+  "palette.reason.no_history": "Няма история",
+  "jump.clear": "Изчистване на скока",
+  "jump.count": "%1 / %2",
+  "jump.label": "Прескочи до",
+  "keys.action.jumpTo": "Прескочи до",
+  "keys.action.nextJumpMatch": "Следващо съвпадение",
+  "keys.action.prevJumpMatch": "Предишно съвпадение"
 }

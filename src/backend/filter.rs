@@ -1,3 +1,5 @@
+#[path = "fuzzyjump.rs"]
+pub mod fuzzyjump;
 use super::listing::Listing;
 use crate::json::escape;
 use flea::ui_logic_listing_filter::{narrow, Matcher, Narrowed};

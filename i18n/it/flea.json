@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Solo risultati di ricerca",
   "palette.reason.one_tab": "Una sola scheda",
   "palette.reason.read_only": "Cartella di sola lettura",
-  "palette.reason.no_history": "Nessuna cronologia"
+  "palette.reason.no_history": "Nessuna cronologia",
+  "jump.clear": "Cancella salto",
+  "jump.count": "%1 / %2",
+  "jump.label": "Salta a",
+  "keys.action.jumpTo": "Salta a",
+  "keys.action.nextJumpMatch": "Risultato successivo",
+  "keys.action.prevJumpMatch": "Risultato precedente"
 }

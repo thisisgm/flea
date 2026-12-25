@@ -2785,5 +2785,11 @@
   "palette.reason.search_only": "検索結果のみ",
   "palette.reason.one_tab": "タブは1つだけです",
   "palette.reason.read_only": "読み取り専用フォルダー",
-  "palette.reason.no_history": "履歴がありません"
+  "palette.reason.no_history": "履歴がありません",
+  "jump.clear": "ジャンプをクリア",
+  "jump.count": "%1 / %2",
+  "jump.label": "ジャンプ先",
+  "keys.action.jumpTo": "ジャンプ先",
+  "keys.action.nextJumpMatch": "次のジャンプ一致",
+  "keys.action.prevJumpMatch": "前のジャンプ一致"
 }

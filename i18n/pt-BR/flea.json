@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Somente resultados de pesquisa",
   "palette.reason.one_tab": "Somente uma aba",
   "palette.reason.read_only": "A pasta é somente leitura",
-  "palette.reason.no_history": "Sem histórico"
+  "palette.reason.no_history": "Sem histórico",
+  "jump.clear": "Limpar salto",
+  "jump.count": "%1 / %2",
+  "jump.label": "Ir para",
+  "keys.action.jumpTo": "Ir para",
+  "keys.action.nextJumpMatch": "Próximo resultado",
+  "keys.action.prevJumpMatch": "Resultado anterior"
 }

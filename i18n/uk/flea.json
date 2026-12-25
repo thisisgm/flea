@@ -3129,5 +3129,11 @@
   "palette.reason.search_only": "Лише в результатах пошуку",
   "palette.reason.one_tab": "Лише одна вкладка",
   "palette.reason.read_only": "Тека лише для читання",
-  "palette.reason.no_history": "Немає історії"
+  "palette.reason.no_history": "Немає історії",
+  "jump.clear": "Очистити перехід",
+  "jump.count": "%1 / %2",
+  "jump.label": "Перейти до",
+  "keys.action.jumpTo": "Перейти до",
+  "keys.action.nextJumpMatch": "Наступний збіг переходу",
+  "keys.action.prevJumpMatch": "Попередній збіг"
 }

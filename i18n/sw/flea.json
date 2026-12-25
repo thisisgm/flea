@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Matokeo ya utafutaji pekee",
   "palette.reason.one_tab": "Kichupo kimoja pekee",
   "palette.reason.read_only": "Folda ni ya kusoma pekee",
-  "palette.reason.no_history": "Hakuna historia"
+  "palette.reason.no_history": "Hakuna historia",
+  "jump.clear": "Futa kuruka",
+  "jump.count": "%1 / %2",
+  "jump.label": "Ruka hadi",
+  "keys.action.jumpTo": "Ruka hadi",
+  "keys.action.nextJumpMatch": "Mechi inayofuata",
+  "keys.action.prevJumpMatch": "Mechi iliyotangulia"
 }

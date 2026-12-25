@@ -2784,5 +2784,11 @@
   "palette.reason.search_only": "僅限搜尋結果",
   "palette.reason.one_tab": "只有一個分頁",
   "palette.reason.read_only": "資料夾為唯讀",
-  "palette.reason.no_history": "沒有歷史紀錄"
+  "palette.reason.no_history": "沒有歷史紀錄",
+  "jump.clear": "清除跳轉",
+  "jump.count": "%1 / %2",
+  "jump.label": "跳轉到",
+  "keys.action.jumpTo": "跳轉到",
+  "keys.action.nextJumpMatch": "下一個跳轉相符項目",
+  "keys.action.prevJumpMatch": "上一個跳轉相符項目"
 }

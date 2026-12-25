@@ -157,3 +157,133 @@ fn command_palette_from_sidebar_copy_and_move_to_other_open_dialog_on_snapshot_r
         "dropped snapshot reply must still close the backend snapshot"
     );
 }
+
+#[gpui::test]
+fn command_palette_integrates_with_fuzzy_jump_and_escape_ownership(cx: &mut TestAppContext) {
+    let (shell, cx, _) = shell_with_files(&["alpha.txt", "alpine.txt", "beta.txt"], cx);
+
+    // Without a standing jump, Jump to is enabled and next/prev jump match stay hidden.
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, cx| {
+        let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
+        assert!(
+            sheet
+                .ranked
+                .iter()
+                .any(|r| r.action == "jumpTo" && !r.disabled),
+            "Jump to must be enabled in Command Palette"
+        );
+        assert!(
+            !sheet
+                .ranked
+                .iter()
+                .any(|r| matches!(r.action.as_str(), "nextJumpMatch" | "prevJumpMatch")),
+            "next/prev jump match must stay hidden until a jump stands"
+        );
+    });
+
+    // Activating Jump to from the Command Palette closes the palette and opens jump typing.
+    shell.update(cx, |shell, cx| {
+        let view = shell.settings.sheet.as_ref().unwrap();
+        view.update(cx, |view, _| {
+            let pos = view
+                .sheet
+                .ranked
+                .iter()
+                .position(|r| r.action == "jumpTo")
+                .expect("jumpTo row");
+            view.sheet.cursor = pos;
+        });
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        assert!(
+            shell.settings.sheet.is_none(),
+            "palette closed after jumpTo"
+        );
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.jump.owner.typing(), "jump bar opened in typing mode");
+    });
+
+    // Type query, deliver fuzzyjumped reply, and commit into a standing jump.
+    cx.simulate_keystrokes("a l");
+    cx.run_until_parked();
+    let (listing, total, query) = shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        (
+            host.pane.held.listing,
+            host.pane.held.total,
+            host.jump.owner.query().to_owned(),
+        )
+    });
+    assert_eq!(query, "al");
+    let reply = format!(
+        r#"{{"t":"fuzzyjumped","id":2,"query":"al","n":{total},"rows":[0,1],"best":0,"listing":{listing},"ms":0.1}}"#
+    );
+    shell.update_in(cx, |shell, window, cx| {
+        shell.receive(0, Backend::test_reply_line(&reply), window, cx);
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.jump.owner.standing(), "Enter commits jump to standing");
+        assert_eq!(host.pane.cursor, 0);
+    });
+
+    // Opening Command Palette while jump stands exposes next/prev jump match; Escape closes palette only.
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, cx| {
+        let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
+        assert!(
+            sheet
+                .ranked
+                .iter()
+                .any(|r| r.action == "nextJumpMatch" && !r.disabled),
+            "nextJumpMatch must be enabled while jump stands"
+        );
+        assert!(
+            sheet
+                .ranked
+                .iter()
+                .any(|r| r.action == "prevJumpMatch" && !r.disabled),
+            "prevJumpMatch must be enabled while jump stands"
+        );
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.settings.sheet.is_none(), "Escape closes palette");
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(
+            host.jump.owner.standing(),
+            "closing palette with Escape keeps standing jump intact"
+        );
+    });
+
+    // Activating nextJumpMatch from the Command Palette advances the jump cursor.
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.run_until_parked();
+    shell.update(cx, |shell, cx| {
+        let view = shell.settings.sheet.as_ref().unwrap();
+        view.update(cx, |view, _| {
+            let pos = view
+                .sheet
+                .ranked
+                .iter()
+                .position(|r| r.action == "nextJumpMatch")
+                .expect("nextJumpMatch row");
+            view.sheet.cursor = pos;
+        });
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.settings.sheet.is_none());
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.cursor, 1, "nextJumpMatch stepped to second match");
+    });
+}

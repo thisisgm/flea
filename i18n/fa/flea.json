@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "فقط در نتایج جستجو",
   "palette.reason.one_tab": "فقط یک زبانه",
   "palette.reason.read_only": "پوشه فقط‌خواندنی است",
-  "palette.reason.no_history": "تاریخچه‌ای نیست"
+  "palette.reason.no_history": "تاریخچه‌ای نیست",
+  "jump.clear": "پاک کردن پرش",
+  "jump.count": "⁨%1⁩ / ⁨%2⁩",
+  "jump.label": "پرش به",
+  "keys.action.jumpTo": "پرش به",
+  "keys.action.nextJumpMatch": "تطابق بعدی پرش",
+  "keys.action.prevJumpMatch": "تطابق قبلی پرش"
 }

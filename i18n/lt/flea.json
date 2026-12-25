@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Tik paieškos rezultatuose",
   "palette.reason.one_tab": "Tik viena kortelė",
   "palette.reason.read_only": "Aplankas tik skaitymui",
-  "palette.reason.no_history": "Nėra istorijos"
+  "palette.reason.no_history": "Nėra istorijos",
+  "jump.clear": "Išvalyti šuolį",
+  "jump.count": "%1 / %2",
+  "jump.label": "Peršokti į",
+  "keys.action.jumpTo": "Peršokti į",
+  "keys.action.nextJumpMatch": "Kitas šuolio atitikmuo",
+  "keys.action.prevJumpMatch": "Ankstesnis atitikmuo"
 }

@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Aðeins í leitarniðurstöðum",
   "palette.reason.one_tab": "Aðeins einn flipi",
   "palette.reason.read_only": "Mappan er skrifvarin",
-  "palette.reason.no_history": "Engin ferill"
+  "palette.reason.no_history": "Engin ferill",
+  "jump.clear": "Hreinsa stökk",
+  "jump.count": "%1 / %2",
+  "jump.label": "Stökkva á",
+  "keys.action.jumpTo": "Stökkva á",
+  "keys.action.nextJumpMatch": "Næsta stökksamsvörun",
+  "keys.action.prevJumpMatch": "Fyrri stökksamsvörun"
 }

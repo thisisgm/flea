@@ -42,6 +42,11 @@ impl Shell {
         self.previews_translated(cx);
         self.output_translated(cx);
         self.settings_translated(cx);
+        for side in 0..2 {
+            if self.panes[side].as_ref().is_some_and(|h| h.jump.owner.up()) {
+                self.jump_refresh(side, cx);
+            }
+        }
         if let Some(chrome) = &self.chrome.view {
             let path = chrome.read_with(cx, |view, _| view.path.clone());
             path.update(cx, |view, _| view.set_catalog(self.locale.catalog.clone()));
@@ -156,7 +161,14 @@ impl Shell {
             {
                 let mut strip = host.filter.strip.borrow_mut();
                 strip.typeface = face.clone();
-                if host.filter.owner.up() {
+                if host.filter.owner.up() && !host.jump.owner.up() {
+                    self.slots.strip_height = strip.height();
+                }
+            }
+            {
+                let mut strip = host.jump.strip.borrow_mut();
+                strip.typeface = face.clone();
+                if host.jump.owner.up() {
                     self.slots.strip_height = strip.height();
                 }
             }

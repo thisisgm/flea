@@ -81,6 +81,7 @@ pub const TRACK: f32 = 0.06;
 // The cursor rung is accent 18%, a match run accent 14%, and a cut row draws at Omarchy's disabled opacity.
 pub const CURSOR_WASH: f32 = 0.18;
 pub const MATCH_WASH: f32 = 0.14;
+pub const JUMP_ROW_WASH: f32 = 0.06;
 pub const CUT_DIM: f32 = 0.55;
 // Omarchy's selection plate is the foreground at 0.35, which the theme tokens ease per palette for 4.5:1 text.
 pub(crate) const MARK_FILL: f32 = flea::theme::MARKED_FOREGROUND_ALPHA as f32;

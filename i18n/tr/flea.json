@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Yalnızca arama sonuçlarında",
   "palette.reason.one_tab": "Yalnızca tek sekme",
   "palette.reason.read_only": "Klasör salt okunur",
-  "palette.reason.no_history": "Geçmiş yok"
+  "palette.reason.no_history": "Geçmiş yok",
+  "jump.clear": "Atlamayı temizle",
+  "jump.count": "%1 / %2",
+  "jump.label": "Şuraya atla",
+  "keys.action.jumpTo": "Şuraya atla",
+  "keys.action.nextJumpMatch": "Sonraki eşleşme",
+  "keys.action.prevJumpMatch": "Önceki atlama eşleşmesi"
 }

@@ -104,7 +104,8 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
                     clip: None,
                     language: None,
                     bold: false,
-    painted_mark: Default::default(),
+                    jump_hit: false,
+                    painted_mark: Default::default(),
                 };
                 if cursor && !selected {
                     for active in [false, true] {
@@ -132,4 +133,186 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
             }
         }
     });
+}
+
+#[test]
+fn jump_hit_plate_draws_only_on_unclaimed_jump_matches() {
+    let theme = Theme::default();
+    let ink = Ink {
+        hover_wash: true,
+        ..Ink::inherited(&gpui::TextStyle::default(), theme)
+    };
+    let base = super::Drawn {
+        view: 0,
+        listing: 1,
+        cell: Default::default(),
+        slot: Default::default(),
+        caption: Default::default(),
+        painted: Default::default(),
+        picture: None,
+        decoded: None,
+        kind: None,
+        cursor: false,
+        selected: false,
+        hovered: false,
+        editing: false,
+        drop: None,
+        lines: 1,
+        pitch: 0.,
+        washes: None,
+        tile: None,
+        image: None,
+        plugin_icon: None,
+        emblems: [None, None],
+        clip: None,
+        language: None,
+        bold: false,
+        jump_hit: false,
+        painted_mark: Default::default(),
+    };
+    assert_eq!(plate(&base, &ink, true), None);
+    let hit = super::Drawn {
+        jump_hit: true,
+        ..base.clone()
+    };
+    assert_eq!(
+        plate(&hit, &ink, true),
+        Some(ink.accent.opacity(crate::list::JUMP_ROW_WASH))
+    );
+    let cursor = super::Drawn {
+        cursor: true,
+        ..hit.clone()
+    };
+    assert_eq!(
+        plate(&cursor, &ink, true),
+        Some(crate::controls::cursor_wash(ink.foreground, true))
+    );
+    let selected = super::Drawn {
+        selected: true,
+        ..hit.clone()
+    };
+    assert_eq!(plate(&selected, &ink, true), Some(ink.selection.fill));
+    let hovered = super::Drawn {
+        hovered: true,
+        ..hit.clone()
+    };
+    assert_eq!(
+        plate(&hovered, &ink, true),
+        Some(ink.foreground.opacity(super::super::HOVER))
+    );
+    let drop = super::Drawn {
+        drop: Some(crate::grid::element::DropKind::Copy),
+        ..hit
+    };
+    assert_eq!(plate(&drop, &ink, true), None);
+}
+
+#[gpui::test]
+fn grid_element_sets_jump_hit_only_during_active_jump_matches(cx: &mut gpui::TestAppContext) {
+    use crate::grid::{
+        element::{GridElement, GridState, Overlay, Plain},
+        geometry::Metrics,
+        FocusFacts, GridView,
+    };
+    use crate::pane::Held;
+    use flea::protocol::RowFacts;
+    use gpui::{div, prelude::*, Context, IntoElement, Render, Window};
+    use std::{cell::RefCell, rc::Rc};
+
+    struct AtZero;
+    impl FocusFacts for AtZero {
+        fn cursor(&self) -> usize {
+            0
+        }
+        fn selected(&self, _: usize) -> bool {
+            false
+        }
+    }
+    struct Host {
+        held: Rc<Held>,
+        state: Rc<RefCell<GridState>>,
+        overlay: Overlay,
+    }
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(GridElement::new(
+                Rc::clone(&self.held),
+                None,
+                GridView::new(Metrics::board(), (640., 480.)),
+                Rc::new(AtZero),
+                Rc::new(Plain),
+                self.overlay.clone(),
+                Rc::clone(&self.state),
+            ))
+        }
+    }
+
+    let mut held = Held::default();
+    held.listing = 1;
+    held.total = 3;
+    held.rows = vec![
+        RowFacts {
+            name: "config.toml".into(),
+            ..Default::default()
+        },
+        RowFacts {
+            name: "controller.rs".into(),
+            ..Default::default()
+        },
+        RowFacts {
+            name: "deploy.yaml".into(),
+            ..Default::default()
+        },
+    ];
+    let state = Rc::new(RefCell::new(GridState::omarchy_default()));
+    let handle = cx.add_window(|_, _| Host {
+        held: Rc::new(held),
+        state: Rc::clone(&state),
+        overlay: Overlay::default(),
+    });
+    let draw = |cx: &mut gpui::TestAppContext, overlay: Overlay| {
+        handle
+            .update(cx, |host, window, _| {
+                host.overlay = overlay;
+                window.refresh();
+            })
+            .unwrap();
+        cx.run_until_parked();
+    };
+
+    // Plain view: no jump active.
+    draw(cx, Overlay::default());
+    assert!(state.borrow().drawn().iter().all(|d| !d.jump_hit));
+
+    // Filter/search mode (query present, jump_matches None): jump_hit stays false, caption washes stay intact.
+    draw(
+        cx,
+        Overlay {
+            query: "con".into(),
+            jump_matches: None,
+            ..Overlay::default()
+        },
+    );
+    {
+        let st = state.borrow();
+        assert!(st.drawn().iter().all(|d| !d.jump_hit));
+        assert!(st.drawn_row(1).unwrap().washes.is_some());
+    }
+
+    // Active jump: only matched rows set jump_hit; non-matches stay false with no washes.
+    draw(
+        cx,
+        Overlay {
+            query: "con".into(),
+            jump_matches: Some(Rc::from([0usize, 1usize])),
+            ..Overlay::default()
+        },
+    );
+    let st = state.borrow();
+    let r0 = st.drawn_row(0).unwrap();
+    let r1 = st.drawn_row(1).unwrap();
+    let r2 = st.drawn_row(2).unwrap();
+    assert!(r0.jump_hit && r0.bold);
+    assert!(r1.jump_hit && r1.washes.is_some());
+    assert!(!r2.jump_hit && r2.washes.is_none());
 }
