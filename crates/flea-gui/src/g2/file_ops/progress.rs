@@ -16,6 +16,29 @@ use gpui::{App, Context, KeyDownEvent};
 #[path = "card_rate.rs"]
 mod card_rate;
 
+/// Network sends (LocalSend and Taildrop) wait 500 ms before surfacing the Transfer Card,
+/// unless their known payload is at least 10 MiB, in which case the card surfaces immediately.
+pub const SEND_HOLD_MS: u64 = 500;
+pub const SEND_IMMEDIATE_BYTES: u64 = 10 * 1024 * 1024;
+
+pub fn is_gated_send(row: &JobRow) -> bool {
+    row.kind == "send" && matches!(row.provider.as_str(), "localsend" | "taildrop")
+}
+
+pub fn row_hold_ms(row: &JobRow) -> u64 {
+    if !is_gated_send(row) {
+        return crate::pane::swap::HOLD_MS;
+    }
+    if row
+        .total_bytes
+        .is_some_and(|bytes| bytes >= SEND_IMMEDIATE_BYTES)
+    {
+        0
+    } else {
+        SEND_HOLD_MS
+    }
+}
+
 impl Overlay {
     pub(super) fn held_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         if !self.progress.dialog.holding(self.now(cx)) {
@@ -124,6 +147,27 @@ pub(super) struct Presentation {
 
 impl Presentation {
     pub fn observe(&mut self, model: &Operations, now: u64) {
+        for (at, row) in model.jobs.rows.iter().enumerate() {
+            match self.rows.iter().position(|(id, _)| *id == row.id) {
+                Some(found) => self.rows.swap(at, found),
+                None => self.rows.insert(at, (row.id, Progress::default())),
+            }
+        }
+        let mut earliest_ready: Option<u64> = None;
+        for (id, row) in &mut self.rows {
+            let latest = model.jobs.rows.iter().find(|latest| latest.id == *id);
+            let active = latest.is_some_and(jobs::unfinished);
+            row.set_hold(latest.map_or(crate::pane::swap::HOLD_MS, row_hold_ms));
+            if row.target().as_ref() == latest {
+                row.progress(active, now);
+            } else {
+                row.observe(&latest.cloned(), active, now);
+            }
+            if active {
+                let ready = row.since().unwrap_or(now).saturating_add(row.hold_ms());
+                earliest_ready = Some(earliest_ready.map_or(ready, |best| best.min(ready)));
+            }
+        }
         self.activity
             .observe(&model.jobs.visible(), model.jobs.unfinished() > 0, now);
         self.card.observe(
@@ -131,20 +175,14 @@ impl Presentation {
             !model.jobs.folded && model.jobs.unfinished() > 0,
             now,
         );
-        for (at, row) in model.jobs.rows.iter().enumerate() {
-            match self.rows.iter().position(|(id, _)| *id == row.id) {
-                Some(found) => self.rows.swap(at, found),
-                None => self.rows.insert(at, (row.id, Progress::default())),
-            }
-        }
-        for (id, row) in &mut self.rows {
-            let latest = model.jobs.rows.iter().find(|latest| latest.id == *id);
-            let active = latest.is_some_and(jobs::unfinished);
-            if row.target().as_ref() == latest {
-                row.progress(active, now);
-            } else {
-                row.observe(&latest.cloned(), active, now);
-            }
+        if let Some(ready) = earliest_ready {
+            self.activity
+                .set_hold(ready.saturating_sub(self.activity.since().unwrap_or(now)));
+            self.card
+                .set_hold(ready.saturating_sub(self.card.since().unwrap_or(now)));
+        } else {
+            self.activity.set_hold(crate::pane::swap::HOLD_MS);
+            self.card.set_hold(crate::pane::swap::HOLD_MS);
         }
         self.dialog.observe(
             &model.dialog,

@@ -136,6 +136,9 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
             job.total = *total;
             job.index = Some(*done);
             job.file = file.clone();
+            if job.kind == "send" && job.total_bytes == 0 && *total_bytes > 0 {
+                force = true;
+            }
             job.bytes = *bytes;
             job.total_bytes = *total_bytes;
             job.item_bytes = *item_bytes;
@@ -209,8 +212,13 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
             } else {
                 State::Failed
             };
-            job.cancelled = if job.kind == "emptyTrash" {
+            // A sender's own verdict wins over a cancel that raced its end.
+            let verdict = field_str(line, "t").unwrap_or_default();
+            job.cancelled = if job.kind == "emptyTrash" || verdict == "taildropsent" {
                 crate::json::field_bool(line, "cancelled")
+            } else if verdict == "localsendsent" {
+                !crate::json::field_bool(line, "ok")
+                    && field_str(line, "reason").as_deref() == Some(super::localsend::CANCELLED)
             } else if job.kind == "send"
                 && let Some((_, code, _)) = flea::ui_logic_send_share::airdrop::sent(line)
             {

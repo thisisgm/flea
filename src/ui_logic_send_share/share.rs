@@ -187,6 +187,31 @@ pub fn taildrop_sent(i18n: &I18n, peer_label: &str, subject: &str) -> String {
     i18n.tr_args("send.providers.taildrop_sent", &[subject, peer_label])
 }
 
+pub fn taildrop_verdict(
+    i18n: &I18n,
+    ok: bool,
+    cancelled: bool,
+    peer_label: &str,
+    subject: &str,
+    reason: &str,
+) -> (String, bool) {
+    if ok {
+        return (taildrop_sent(i18n, peer_label, subject), false);
+    }
+    if cancelled {
+        let why = if reason.is_empty() {
+            "Send cancelled."
+        } else {
+            reason
+        };
+        return (i18n.tr_args("send.providers.taildrop_reason", &[why]), false);
+    }
+    if !reason.is_empty() {
+        return (i18n.tr_args("send.providers.taildrop_reason", &[reason]), true);
+    }
+    (taildrop_failed(i18n, peer_label, subject), true)
+}
+
 fn leaf(path: &str) -> &str {
     path.rfind('/').map_or(path, |cut| &path[cut + 1..])
 }

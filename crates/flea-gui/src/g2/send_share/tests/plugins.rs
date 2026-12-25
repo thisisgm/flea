@@ -90,7 +90,12 @@ fn r2_a_a_disabled_tailscale_plugin_never_spawns_a_send() {
     off[0].enabled = false;
     send.states_changed(Some(&off), &[]);
     assert!(!send.row_on(Role::Tailscale));
-    let actions = send.send_taildrop("nodekey:owned", &["/home/gm/a.txt".to_string()], &i18n);
+    let actions = send.send_taildrop(
+        &wire,
+        "nodekey:owned",
+        &["/home/gm/a.txt".to_string()],
+        &i18n,
+    );
     assert_eq!(
         actions,
         vec![Action::Say(
@@ -116,7 +121,12 @@ fn r2_b_an_uninstalled_tailscale_keeps_no_peer_to_send_to() {
         send.peers_for(Role::Tailscale).is_empty(),
         "the last open's peer still shows after tailscale left"
     );
-    let actions = send.send_taildrop("nodekey:owned", &["/home/gm/a.txt".to_string()], &i18n);
+    let actions = send.send_taildrop(
+        &wire,
+        "nodekey:owned",
+        &["/home/gm/a.txt".to_string()],
+        &i18n,
+    );
     assert_eq!(
         actions,
         vec![Action::Say(
@@ -218,4 +228,25 @@ fn r3_d_a_disabled_localsend_open_forgets_its_peers() {
         send.peers_for(Role::LocalSend).is_empty(),
         "a disabled LocalSend open kept the last open's peers"
     );
+}
+
+// A pane whose backend is gone cannot send, so the drop says so and holds nothing.
+#[test]
+fn a_taildrop_send_without_a_backend_says_it_failed() {
+    let mut send = ProviderSend::default();
+    let said = send.send_taildrop_direct(
+        &crate::g2::send_share::join::Pipe(None),
+        "nas.ts.net",
+        "nas",
+        &["/files/a.txt".into()],
+        &english(),
+    );
+    assert_eq!(
+        said,
+        vec![Action::Say(
+            "Taildrop could not send a.txt to nas.".into(),
+            true
+        )]
+    );
+    assert_eq!(send.live_sends(), 0);
 }

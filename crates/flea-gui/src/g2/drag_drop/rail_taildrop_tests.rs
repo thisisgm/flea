@@ -5,12 +5,7 @@ use super::{
     Lift,
 };
 use crate::{
-    g2::{
-        plugins::tailnet::Peer,
-        send_share::{Sends, TaildropSender},
-    },
-    list::bench,
-    state::Shell,
+    backend::Event as BackendEvent, g2::plugins::tailnet::Peer, list::bench, state::Shell,
 };
 use flea::{
     ui_logic_drag_drop::Marker,
@@ -21,7 +16,7 @@ use flea::{
     },
 };
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, WindowHandle};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 const ALPHA: usize = 0;
 const FILE: usize = 1;
@@ -40,11 +35,7 @@ fn peer(id: &str, label: &str, online: bool, taildrop: &str) -> Peer {
 }
 
 // The rail holds one machine that takes files, one that does not, and one that is offline.
-fn machines(
-    cx: &mut TestAppContext,
-    handle: WindowHandle<Shell>,
-    sender: fn(&[String], &Sends) -> bool,
-) {
+fn machines(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
     rail(cx, handle, "/home");
     let peers = [
         peer("n1", "nas", true, "nas.tail.ts.net"),
@@ -69,7 +60,6 @@ fn machines(
     handle
         .update(cx, |shell, _, cx| {
             shell.plugins.tailnet = held;
-            shell.plugins.taildrop = TaildropSender(sender);
             let places = shell.rail.as_ref().unwrap().places.clone();
             places.update(cx, |places, cx| places.replace_sections(vec![section], cx));
         })
@@ -77,70 +67,96 @@ fn machines(
     frame(cx, handle);
 }
 
+// What one drop on a machine drew, said, sent to the backend and left in the status line.
+struct Released {
+    target: Option<(usize, String)>,
+    said: Vec<String>,
+    sent: Vec<String>,
+    status: String,
+}
+
 // Holds a listing row over a machine and reads the cue, then releases it there.
-fn release(
-    name: &str,
-    row: usize,
-    machine: usize,
-    sender: fn(&[String], &Sends) -> bool,
-) -> (Option<(usize, String)>, Vec<String>, String) {
+fn release(name: &str, row: usize, machine: usize, verdict: Option<(&str, bool)>) -> Released {
     let root = Root::new(name);
     let mut cx = bench::real_cx();
     let (handle, mut lines) = open(&mut cx, root.src());
     frame(&mut cx, handle);
-    machines(&mut cx, handle, sender);
+    machines(&mut cx, handle);
     let from = centre(&mut cx, handle, row);
     let to = rail_centre(&mut cx, handle, machine);
     let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
     hold(&mut vcx, from, to, Modifiers::default());
     let (target, said) = cue(&mut vcx, handle);
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
-    // The send answers from a thread of its own.
     vcx.executor().allow_parking();
-    let status = |vcx: &mut VisualTestContext| {
-        handle
-            .update(vcx, |shell, _, _| {
-                shell.panes[0].as_ref().unwrap().status.to_string()
-            })
-            .unwrap()
-    };
+    let mut sent = Vec::new();
     for _ in 0..200 {
         vcx.run_until_parked();
-        let now = status(&mut vcx);
-        if now.starts_with("Sent") || now.contains("not") || target.is_none() {
+        sent.extend(super::mounted_tests::drain(&mut lines));
+        if sent.iter().any(|l| l.contains(r#""c":"taildrop""#)) || target.is_none() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    let sent = super::mounted_tests::drain(&mut lines);
     assert!(
         !sent.iter().any(|line| line.contains(r#""c":"transfer""#)),
         "a machine is no folder to move into: {sent:?}"
     );
-    let status = status(&mut vcx);
-    (target, said, status)
+    if let (Some((reason, ok)), Some(req)) = (
+        verdict,
+        sent.iter().find(|l| l.contains(r#""c":"taildrop""#)),
+    ) {
+        let id = flea::json::field_usize(req, "id").unwrap();
+        let reply = format!(
+            r#"{{"t":"taildropsent","id":{id},"ok":{ok},"cancelled":false,"reason":"{reason}"}}"#
+        );
+        handle
+            .update(&mut vcx, |shell, window, cx| {
+                shell.receive(0, BackendEvent::Producer(reply), window, cx);
+            })
+            .unwrap();
+    }
+    let status = handle
+        .update(&mut vcx, |shell, _, _| {
+            shell.panes[0].as_ref().unwrap().status.to_string()
+        })
+        .unwrap();
+    Released {
+        target,
+        said,
+        sent,
+        status,
+    }
 }
 
 #[test]
 fn taildrop_file_released_on_an_online_machine_is_sent_to_it() {
-    static SENT: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
-    let (target, said, status) = release("taildrop-sent", FILE, NAS, |argv, _| {
-        SENT.lock().unwrap().push(argv.to_vec());
-        true
-    });
+    let Released {
+        target,
+        said,
+        sent,
+        status,
+    } = release("taildrop-sent", FILE, NAS, Some(("", true)));
     assert_eq!(target, Some((NAS, "send here".to_owned())));
     assert_eq!(said, ["Send to nas via Taildrop"]);
-    let calls = SENT.lock().unwrap();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0][..2], ["flea-taildrop-send", "nas.tail.ts.net"]);
-    assert_eq!(calls[0].len(), 3);
-    assert!(calls[0][2].ends_with("/src/b.txt"), "{calls:?}");
+    let taildrop: Vec<_> = sent
+        .iter()
+        .filter(|line| line.contains(r#""c":"taildrop""#))
+        .collect();
+    assert_eq!(taildrop.len(), 1, "{sent:?}");
+    assert!(taildrop[0].contains(r#""op":"send""#), "{taildrop:?}");
+    assert!(
+        taildrop[0].contains(r#""peer":"nas.tail.ts.net""#),
+        "{taildrop:?}"
+    );
+    assert!(taildrop[0].contains(r#""name":"nas""#), "{taildrop:?}");
+    assert!(taildrop[0].contains("/src/b.txt"), "{taildrop:?}");
     assert_eq!(status, "Sent b.txt to nas.");
 }
 
 #[test]
 fn taildrop_send_that_fails_says_so() {
-    let (target, _, status) = release("taildrop-failed", FILE, NAS, |_, _| false);
+    let Released { target, status, .. } = release("taildrop-failed", FILE, NAS, Some(("", false)));
     assert!(target.is_some());
     assert!(
         status.contains("b.txt") && status.contains("nas"),
@@ -155,7 +171,7 @@ fn taildrop_release_on_a_machine_that_has_just_left_says_so() {
     let mut cx = bench::real_cx();
     let (handle, _lines) = open(&mut cx, root.src());
     frame(&mut cx, handle);
-    machines(&mut cx, handle, |_, _| panic!("nothing is sent"));
+    machines(&mut cx, handle);
     for id in ["n9", "n3"] {
         let said = handle.update(&mut cx, |shell, _, cx| {
             let lift = Lift {
@@ -178,21 +194,22 @@ fn taildrop_release_on_a_machine_that_has_just_left_says_so() {
 
 #[test]
 fn taildrop_refuses_a_folder_an_offline_machine_and_one_that_takes_no_files() {
-    static SENT: Mutex<usize> = Mutex::new(0);
     for (name, row, machine) in [
         ("taildrop-folder", ALPHA, NAS),
         ("taildrop-none", FILE, TOWER),
         ("taildrop-offline", FILE, LAPTOP),
     ] {
-        let (target, said, _) = release(name, row, machine, |_, _| {
-            *SENT.lock().unwrap() += 1;
-            true
-        });
+        let Released {
+            target, said, sent, ..
+        } = release(name, row, machine, None);
         assert_eq!(target, None, "{name}");
         assert!(
             !said.iter().any(|line| line.contains("Taildrop")),
             "{said:?}"
         );
+        assert!(
+            !sent.iter().any(|line| line.contains(r#""c":"taildrop""#)),
+            "{sent:?}"
+        );
     }
-    assert_eq!(*SENT.lock().unwrap(), 0);
 }

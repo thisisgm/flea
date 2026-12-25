@@ -36,6 +36,7 @@ pub struct TransferDone {
 pub struct JobRow {
     pub id: u64,
     pub kind: String,
+    pub provider: String,
     pub head: String,
     pub to: String,
     pub file: String,
@@ -216,6 +217,7 @@ fn job(doc: &Json) -> Option<JobRow> {
     Some(JobRow {
         id: need(doc, "id")?,
         kind: text(doc, "kind"),
+        provider: text(doc, "provider"),
         head: text(doc, "head"),
         to: text(doc, "to"),
         file: text(doc, "file"),

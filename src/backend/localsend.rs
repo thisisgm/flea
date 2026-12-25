@@ -20,7 +20,7 @@ const DEFAULT_PORT: u16 = 53317;
 const SEND_LIMIT: Duration = Duration::from_secs(45);
 const STALL: Duration = Duration::from_secs(60);
 const REDISCOVERY_DELAY: Duration = Duration::from_millis(250);
-const CANCELLED: &str = "Send cancelled.";
+pub(super) const CANCELLED: &str = "Send cancelled.";
 pub(super) const COMMAND: &str = "localsend-cli";
 
 fn ephemeral(default_port: u16) -> io::Result<u16> {
@@ -235,11 +235,46 @@ pub(super) fn request(
             paths,
             request: id,
             selection: None,
-            airdrop: false,
+            transport: super::jobwork::SendTransport::LocalSend,
         },
         &ops.detached,
         &ops.tx,
     );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn background(
+    id: usize,
+    peer: String,
+    name: String,
+    paths: Vec<String>,
+    request: usize,
+    selection: Option<Vec<super::menu_actions::Selected>>,
+    cancel: std::sync::Arc<AtomicBool>,
+    tx: std::sync::mpsc::Sender<super::opsreq::OpMsg>,
+) {
+    super::jobwork::taildropsend::report_total_bytes(id, &paths, &cancel, &tx);
+    let items = selection.unwrap_or_else(|| super::jobwork::capture(&paths));
+    let source_paths: Vec<_> = paths.iter().map(flea::bytename::exact).collect();
+    let result = super::menu_actions::validate_sources(Some(&items), &source_paths)
+        .and_then(|()| send_cancelled(&name, &peer, &paths, &cancel));
+    let error = result.err().unwrap_or_default();
+    let line = format!(
+        r#"{{"t":"localsendsent","id":{},"ok":{},"reason":"{}"}}"#,
+        request,
+        error.is_empty(),
+        crate::json::escape(&error)
+    );
+    let _ = tx.send(super::opsreq::OpMsg::JobDone {
+        id,
+        failed: if error.is_empty() {
+            Vec::new()
+        } else {
+            super::jobwork::failures(&items)
+        },
+        error,
+        line,
+    });
 }
 
 #[cfg(test)]

@@ -25,6 +25,17 @@ pub(crate) fn roots_line(
 }
 
 impl super::jobwork::Work {
+    pub(crate) fn provider(&self) -> &'static str {
+        use super::jobwork::SendTransport;
+        match self {
+            Self::Send { transport: SendTransport::LocalSend, .. } => "localsend",
+            Self::Send { transport: SendTransport::Taildrop, .. } => "taildrop",
+            Self::Send { transport: SendTransport::AirDrop, .. } => "airdrop",
+            Self::Rclone(_) => "rclone",
+            _ => "",
+        }
+    }
+
     // The id of the send request that started this work, which its client holds the paths under until the roots line lands.
     pub(crate) fn request(&self) -> Option<usize> {
         match self {
@@ -162,7 +173,7 @@ impl Job {
             .collect();
         let bytes = !matches!(self.kind.as_str(), "action" | "emptyTrash");
         format!(
-            r#"{{"id":{},"kind":"{}","head":"{}","file":"{}","done":{},"total":{},"bytes":{},"totalBytes":{},"itemBytes":{},"rate":{},"left":{},"state":"{}","reason":"{}","output":[{}],"undo":{},"cancelled":{},"phase":"{}","check":"{}","receipt":"{}","note":"{}","target":"{}","at":{},"label":"{}"}}"#,
+            r#"{{"id":{},"kind":"{}","head":"{}","file":"{}","done":{},"total":{},"bytes":{},"totalBytes":{},"itemBytes":{},"rate":{},"left":{},"state":"{}","reason":"{}","output":[{}],"undo":{},"cancelled":{},"phase":"{}","check":"{}","receipt":"{}","note":"{}","target":"{}","at":{},"label":"{}","provider":"{}"}}"#,
             self.id,
             escape(&self.kind),
             escape(&self.head()),
@@ -199,7 +210,8 @@ impl Job {
             },
             escape(&self.target),
             self.at(),
-            escape(&self.label)
+            escape(&self.label),
+            escape(self.provider)
         )
     }
 }

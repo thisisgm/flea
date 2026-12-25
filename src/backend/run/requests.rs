@@ -194,11 +194,19 @@ fn route(
                     paths,
                     request: id,
                     selection: None,
-                    airdrop: true,
+                    transport: crate::backend::jobwork::SendTransport::AirDrop,
                 },
             );
             ops.jobs
                 .submit(out, job, spec, work, &ops.detached, &ops.tx);
+        }
+        Request::Taildrop {
+            peer,
+            name,
+            paths,
+            id,
+        } => {
+            crate::backend::jobwork::taildropsend::request(out, ops, peer, name, paths, id);
         }
         rest => return listing_requests::route((rest, line), out, st, services, gate),
     }

@@ -11,6 +11,15 @@ use std::sync::mpsc::Sender;
 use std::sync::Arc;
 #[path = "airdropsend.rs"]
 pub(crate) mod airdropsend;
+#[path = "taildropsend.rs"]
+pub(crate) mod taildropsend;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SendTransport {
+    LocalSend,
+    Taildrop,
+    AirDrop,
+}
 
 pub(crate) struct Spec<'a> {
     pub kind: &'a str,
@@ -44,15 +53,15 @@ pub(crate) enum Work {
         paths: Vec<String>,
         selection: Option<Vec<Selected>>,
     },
-    // A LocalSend send, or an AirDrop one through the bundled CLI when airdrop is set.
+    // A LocalSend, Taildrop or AirDrop send driven through its CLI worker.
     Send {
         peer: String,
-        // The name the job card heads with; empty for LocalSend, whose peer already is its alias.
+        // The name the job card heads with; empty for LocalSend when peer already is its alias.
         name: String,
         paths: Vec<String>,
         request: usize,
         selection: Option<Vec<Selected>>,
-        airdrop: bool,
+        transport: SendTransport,
     },
 }
 
@@ -193,8 +202,11 @@ impl Work {
                     "cancelled"
                 },
             ),
-            Self::Send { request, airdrop: true, .. } => airdropsend::sent_line(*request, "cancelled", ""),
-            Self::Send { request, .. } => format!(
+            Self::Send { request, transport: SendTransport::AirDrop, .. } => airdropsend::sent_line(*request, "cancelled", ""),
+            Self::Send { request, transport: SendTransport::Taildrop, .. } => {
+                taildropsend::sent_line(*request, false, true, taildropsend::CANCELLED)
+            }
+            Self::Send { request, transport: SendTransport::LocalSend, .. } => format!(
                 r#"{{"t":"localsendsent","id":{},"ok":false,"reason":"Send cancelled."}}"#,
                 request
             ),
@@ -301,61 +313,36 @@ impl Work {
                     super::actionrun::background(id, &action, paths, selection, cancel, tx)
                 });
             }
-            Self::Send {
-                peer,
-                paths,
-                request,
-                selection,
-                airdrop: true,
-                ..
-            } => {
-                let send = airdropsend::Send {
-                    peer: peer.clone(),
-                    paths: paths.clone(),
-                    request: *request,
-                    items: selection.clone().unwrap_or_else(|| capture(paths)),
-                };
-                std::thread::spawn(move || airdropsend::background(id, send, cancel, tx));
-            }
-            Self::Send {
-                peer,
-                name,
-                paths,
-                request,
-                selection,
-                airdrop: false,
-            } => {
-                let (peer, name, paths, request, selection) = (
-                    peer.clone(),
-                    name.clone(),
-                    paths.clone(),
-                    *request,
-                    selection.clone(),
+            Self::Send { peer, name, paths, request, selection, transport } => {
+                let (peer, name, paths, request, selection, transport) = (
+                    peer.clone(), name.clone(), paths.clone(), *request, selection.clone(), *transport,
                 );
-                std::thread::spawn(move || {
-                    let items = selection.unwrap_or_else(|| capture(&paths));
-                    let source_paths: Vec<_> = paths.iter().map(flea::bytename::exact).collect();
-                    let result = super::menu_actions::validate_sources(Some(&items), &source_paths)
-                        .and_then(|()| {
-                            super::localsend::send_cancelled(&name, &peer, &paths, &cancel)
-                        });
-                    let error = result.err().unwrap_or_default();
-                    let line = format!(
-                        r#"{{"t":"localsendsent","id":{},"ok":{},"reason":"{}"}}"#,
-                        request,
-                        error.is_empty(),
-                        crate::json::escape(&error)
-                    );
-                    let _ = tx.send(OpMsg::JobDone {
+                std::thread::spawn(move || match transport {
+                    SendTransport::AirDrop => airdropsend::background(
                         id,
-                        failed: if error.is_empty() {
-                            Vec::new()
-                        } else {
-                            failures(&items)
+                        airdropsend::Send {
+                            peer,
+                            items: selection.unwrap_or_else(|| capture(&paths)),
+                            paths,
+                            request,
                         },
-                        error,
-                        line,
-                    });
+                        cancel,
+                        tx,
+                    ),
+                    SendTransport::Taildrop => taildropsend::background(
+                        id,
+                        taildropsend::Send {
+                            peer,
+                            items: selection.unwrap_or_else(|| capture(&paths)),
+                            paths,
+                            request,
+                        },
+                        cancel,
+                        tx,
+                    ),
+                    SendTransport::LocalSend => {
+                        super::localsend::background(id, peer, name, paths, request, selection, cancel, tx)
+                    }
                 });
             }
         }

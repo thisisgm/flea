@@ -87,6 +87,7 @@ pub(super) fn rows_needed(request: &Request) -> usize {
         | Request::Picker { .. }
         | Request::LocalSend { .. }
         | Request::AirDrop { .. }
+        | Request::Taildrop { .. }
         | Request::Nearby { .. }
         | Request::NetworkAddress { .. }
         | Request::Plugins { .. }

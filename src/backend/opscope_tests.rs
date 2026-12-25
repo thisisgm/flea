@@ -19,6 +19,7 @@ pub(super) fn push_job(ops: &mut Ops, id: usize, kind: &str, state: State, work:
         id,
         order: id,
         kind: kind.into(),
+        provider: "",
         label: String::new(),
         phase: String::new(),
         check: String::new(),
