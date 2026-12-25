@@ -16,6 +16,7 @@ impl Shell {
         self.menu.menu.borrow_mut().close();
         self.menu.presentation.cancel();
         self.menu.flyout = None;
+        self.menu.flyout_kept = None;
         self.menu.header = false;
         self.menu.tags_reading = false;
         self.menu.zip_waiting = false;

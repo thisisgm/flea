@@ -120,6 +120,10 @@ impl ProviderSend {
         .collect();
     }
 
+    pub(crate) fn set_hidden(&mut self, hidden: &[String]) {
+        self.hidden = hidden.to_vec();
+    }
+
     pub fn row_on(&self, role: Role) -> bool {
         if self.gated {
             self.provider(role).row_on(&self.hidden, role.menu_id())
@@ -161,6 +165,10 @@ impl ProviderSend {
 
     pub fn taildrop_refreshing(&self) -> bool {
         self.td_checking
+    }
+
+    pub(crate) fn flux_checking(&self) -> bool {
+        self.flux.checking()
     }
 
     pub fn taildrop_code(&self) -> &str {

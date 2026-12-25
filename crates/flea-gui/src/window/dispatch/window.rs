@@ -20,8 +20,7 @@ pub(super) fn run(
             true
         }
         Order::Action(event) if event.action == "extThumbs" => {
-            toggle_ext_thumbs(shell, shell.focus_side, window, cx);
-            true
+            toggle_ext_thumbs(shell, shell.focus_side, window, cx)
         }
         Order::Action(event) if event.action == "updateFlea" => {
             shell.settings_update(true, window, cx);
@@ -36,7 +35,7 @@ pub(super) fn toggle_ext_thumbs(
     side: usize,
     window: &mut Window,
     cx: &mut Context<Shell>,
-) {
+) -> bool {
     use flea::{jsondoc::Json, ui_logic_settings_pages::edit};
     let class = shell.panes[side]
         .as_ref()
@@ -47,7 +46,7 @@ pub(super) fn toggle_ext_thumbs(
         "network" => ("thumbNetwork", "preview.thumbNetwork"),
         "phone" => ("thumbPhone", "preview.thumbPhone"),
         "usb" => ("thumbUsb", "preview.thumbUsb"),
-        _ => return,
+        _ => return false,
     };
     let setting = shell
         .launch
@@ -78,4 +77,5 @@ pub(super) fn toggle_ext_thumbs(
             );
         });
     }
+    true
 }

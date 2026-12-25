@@ -107,8 +107,13 @@ impl Shell {
         self.fileops_say(side, &text, false, cx);
     }
 
-    /// Focus.js copyPath: the Copy As path form over the visible selection, else the visible cursor row, named by the backend as the menu leaf names them.
-    pub(crate) fn clipboard_copy_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Runs any Copy As leaf action (copyPath, copyRelative, copyName, copyStem, copyUri, copyQuoted) directly from a listing key.
+    pub(crate) fn clipboard_copy_as(
+        &mut self,
+        action: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let side = self.focus_side;
         let Some(rows) = self.pick_rows(side, cx) else {
             return;
@@ -120,7 +125,7 @@ impl Shell {
                     let said = board.menu_action(
                         i18n,
                         backend,
-                        "copyPath",
+                        action,
                         &[],
                         "",
                         rows,

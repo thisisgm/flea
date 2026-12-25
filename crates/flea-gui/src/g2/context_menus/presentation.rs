@@ -123,14 +123,14 @@ impl Shell {
         {
             return;
         }
+        let side = capture.side;
         let entries = self.menu_entries();
+        if !self.menu.presentation.pointer_menu && self.flyout_waiting(side, &entries) {
+            return;
+        }
         if self.menu.presentation.pointer_menu && self.menu.presentation.at.is_none() {
-            if let Some(host) = &self.panes[capture.side] {
-                let list = host.list.borrow();
-                let env = self.menu_env(&list.typeface);
-                if self.menu.menu.borrow_mut().refresh(entries, &env, window) {
-                    cx.notify();
-                }
+            if self.refresh_open_menu(side, entries, window, cx) {
+                cx.notify();
             }
             return;
         }

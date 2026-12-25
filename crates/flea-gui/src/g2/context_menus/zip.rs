@@ -138,12 +138,18 @@ impl Shell {
                     {
                         shell.menu.zip_waiting = false;
                         shell.menu.zip[side].wait_path.clear();
-                        shell.refresh_menu(window, cx);
+                        shell.zip_wait_over(window, cx);
                     }
                 })
             });
         })
         .detach();
+    }
+
+    // Draws the held menu, or runs the flashDrive choice activate_menu held for this look.
+    fn zip_wait_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_menu(window, cx);
+        self.activate_menu(window, cx);
     }
 
     /// Drops a pending menu zip probe when another flashimage request (such as Flash view) replaces the backend slot.
@@ -169,7 +175,7 @@ impl Shell {
             .is_some_and(|capture| capture.side == side)
             && std::mem::take(&mut self.menu.zip_waiting)
         {
-            self.refresh_menu(window, cx);
+            self.zip_wait_over(window, cx);
         }
     }
 
@@ -233,7 +239,7 @@ impl Shell {
         }
         // Release the wait whenever the probed row finishes, even when cursor row_name differs (e.g. a marked zip).
         if capture_matches && finished_wait && std::mem::take(&mut self.menu.zip_waiting) {
-            self.refresh_menu(window, cx);
+            self.zip_wait_over(window, cx);
         }
     }
 }

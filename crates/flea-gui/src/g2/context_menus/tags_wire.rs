@@ -111,11 +111,7 @@ impl Shell {
         )));
         if self.menu_opened() {
             let rows = self.menu_entries();
-            let list = self.panes[side].as_ref().unwrap().list.borrow();
-            self.menu
-                .menu
-                .borrow_mut()
-                .refresh(rows, &self.menu_env(&list.typeface), window);
+            self.refresh_open_menu(side, rows, window, cx);
         } else {
             self.refresh_menu(window, cx);
         }

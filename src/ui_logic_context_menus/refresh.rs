@@ -175,6 +175,7 @@ pub fn validate_choice(
         .filter(|entry| entry.action == action && !entry.disabled)
         .any(|entry| {
             sub_id.is_empty()
+                || (action == "tags" && sub_id == "__clear__")
                 || entry
                     .submenu
                     .as_deref()

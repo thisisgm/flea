@@ -43,10 +43,24 @@ fn folder_text(path: &str) -> String {
 }
 
 // Focus.js:212-240: the listing keys; copy, cut and paste run through the Clipboard's own key hook before dispatch.
-fn key(shell: &mut Shell, action: &str, window: &mut Window, cx: &mut Context<Shell>) -> bool {
+fn key(
+    shell: &mut Shell,
+    action: &'static str,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> bool {
     let side = shell.focus_side;
     match action {
-        "copyPath" => shell.clipboard_copy_path(window, cx),
+        "copyRelative"
+            if shell.panes[side].as_ref().is_some_and(|host| {
+                host.recent.on || flea::ui_logic_picker_portal::is_recent(host.pane.place())
+            }) =>
+        {
+            say(shell, side, "menu.refusal.unavailable", cx);
+        }
+        "copyPath" | "copyRelative" | "copyName" | "copyStem" | "copyUri" | "copyQuoted" => {
+            shell.clipboard_copy_as(action, window, cx)
+        }
         // Pane.qml copyDirPath: the folder the pane shows, shell quoted, as text.
         "copydirpath" => {
             if let Some(host) = &shell.panes[side] {
@@ -115,11 +129,12 @@ impl Shell {
         if action == "pasteAs" && self.cursor_paste_folder(side).is_none() {
             return self.paste_waits(side, cx);
         }
-        let background = action == "pasteAs"
-            && self.locked_folder(side).is_none()
-            && self.panes[side]
-                .as_ref()
-                .is_some_and(|host| host.pane.held.row(host.pane.cursor).is_none());
+        let background = action == "sort"
+            || (action == "pasteAs"
+                && self.locked_folder(side).is_none()
+                && self.panes[side]
+                    .as_ref()
+                    .is_some_and(|host| host.pane.held.row(host.pane.cursor).is_none()));
         if background {
             let pane = self.geometry(window).rows(
                 side,
@@ -140,21 +155,33 @@ impl Shell {
             return;
         }
         self.menu.flyout = Some(action);
+        if !matches!(action, "copyAs" | "pasteAs") {
+            self.menu.flyout_kept = Some(action);
+        }
         if self.menu_opened() {
+            if self.menu.flyout_kept.is_some() {
+                let entries = self.menu_entries();
+                if self.refresh_open_menu(side, entries, window, cx) {
+                    cx.notify();
+                }
+            }
             self.flyout_pending(window, cx);
         }
     }
 
     /// The flyout a key asked for before the menu drew; the menu's refresh calls this once it opens.
     pub(crate) fn flyout_pending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Keep the intent until discovery and minimum display have produced its parent card.
-        if !self.menu_opened() || (self.menu.flyout == Some("tags") && self.menu.tags_reading) {
+        let Some(side) = self.menu.captured.as_ref().map(|capture| capture.side) else {
+            return;
+        };
+        if !self.menu_opened() || self.menu.flyout.is_none() {
+            return;
+        }
+        let entries = self.menu_entries();
+        if self.flyout_waiting(side, &entries) {
             return;
         }
         let Some(action) = self.menu.flyout.take() else {
-            return;
-        };
-        let Some(side) = self.menu.captured.as_ref().map(|capture| capture.side) else {
             return;
         };
         let Some(host) = self.panes[side].as_ref() else {

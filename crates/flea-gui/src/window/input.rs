@@ -5,6 +5,7 @@ use gpui::{Context, KeyDownEvent, Window};
 mod keyboard;
 #[path = "input_run.rs"]
 mod run;
+pub(crate) use run::is_tag_slot;
 #[path = "input_wheel.rs"]
 mod wheel;
 pub use keyboard::*;

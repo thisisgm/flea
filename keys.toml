@@ -1159,6 +1159,14 @@ toggleSelect = "Select"
 toggleWrap = "Wrap"
 zoomFit = "Zoom fit"
 previewBackground = "Background"
+clearSelection = "Clear selection"
+clearTags = "Clear tags"
+compressPassword = "Compress with password"
+sortCreated = "Sort by created"
+sortKind = "Sort by kind"
+sortModified = "Sort by modified"
+sortName = "Sort by name"
+sortSize = "Sort by size"
 
 # Consecutive pairs share the focused file identity; trash keeps its separate confirmation policy.
 [[sequence]]
@@ -4059,3 +4067,268 @@ text = "Previous word (field)"
 [[native_copy]]
 key = "tui17.wordForward"
 text = "Next word (field)"
+
+# Unbound GUI listing commands exposed for custom keybindings and the shortcut editor.
+# None of these bind a default chord, so existing presets remain unchanged.
+
+[[unbound]]
+action = "showOriginal"
+label = "menu.row.show_original"
+group = "move"
+
+[[unbound]]
+action = "openTrash"
+label = "menu.openTrash"
+group = "move"
+
+[[unbound]]
+action = "addFavourite"
+label = "menu.row.add_favourite"
+group = "move"
+
+[[unbound]]
+action = "toggleLangMarks"
+label = "menu.row.show_code_icons"
+group = "look"
+
+[[unbound]]
+action = "extThumbs"
+label = "settings.row.external_thumbnails"
+group = "look"
+
+[[unbound]]
+action = "sort"
+label = "menu.row.sort"
+group = "find"
+
+[[unbound]]
+action = "sortName"
+group = "find"
+
+[[unbound]]
+action = "sortSize"
+group = "find"
+
+[[unbound]]
+action = "sortModified"
+group = "find"
+
+[[unbound]]
+action = "sortCreated"
+group = "find"
+
+[[unbound]]
+action = "sortKind"
+group = "find"
+
+[[unbound]]
+action = "sortDefault"
+label = "menu.sort.default"
+group = "find"
+
+[[unbound]]
+action = "toggleFilterPin"
+label = "filter.pin"
+group = "find"
+
+[[unbound]]
+action = "newFile"
+label = "menu.row.new_file"
+group = "change"
+
+[[unbound]]
+action = "clearSelection"
+group = "change"
+
+[[unbound]]
+action = "copyRelative"
+group = "change"
+
+[[unbound]]
+action = "copyName"
+group = "change"
+
+[[unbound]]
+action = "copyStem"
+group = "change"
+
+[[unbound]]
+action = "copyUri"
+group = "change"
+
+[[unbound]]
+action = "copyQuoted"
+group = "change"
+
+[[unbound]]
+action = "pasteLink"
+group = "change"
+
+[[unbound]]
+action = "pasteAbsoluteLink"
+group = "change"
+
+[[unbound]]
+action = "pasteHardLink"
+group = "change"
+
+[[unbound]]
+action = "openWith"
+label = "menu.row.open_with"
+group = "change"
+
+[[unbound]]
+action = "run"
+label = "menu.row.run"
+group = "change"
+
+[[unbound]]
+action = "openAsText"
+label = "menu.row.open_as_text"
+group = "change"
+
+[[unbound]]
+action = "makeExecutable"
+label = "menu.row.make_executable"
+group = "change"
+
+[[unbound]]
+action = "moveTo"
+label = "menu.row.move_to"
+group = "change"
+
+[[unbound]]
+action = "copyTo"
+label = "menu.row.copy_to"
+group = "change"
+
+[[unbound]]
+action = "permissions"
+label = "menu.row.permissions"
+group = "change"
+
+[[unbound]]
+action = "compare"
+label = "menu.row.compare"
+group = "change"
+
+[[unbound]]
+action = "compress"
+label = "menu.row.compress"
+group = "change"
+
+[[unbound]]
+action = "compressPassword"
+group = "change"
+
+[[unbound]]
+action = "extract"
+label = "menu.row.extract"
+group = "change"
+
+[[unbound]]
+action = "convert"
+label = "menu.row.convert"
+group = "change"
+
+[[unbound]]
+action = "combineImages"
+label = "menu.row.combine_images"
+group = "change"
+
+[[unbound]]
+action = "flashDrive"
+label = "menu.row.flash_drive"
+group = "change"
+
+[[unbound]]
+action = "tag1"
+group = "change"
+
+[[unbound]]
+action = "tag2"
+group = "change"
+
+[[unbound]]
+action = "tag3"
+group = "change"
+
+[[unbound]]
+action = "tag4"
+group = "change"
+
+[[unbound]]
+action = "tag5"
+group = "change"
+
+[[unbound]]
+action = "tag6"
+group = "change"
+
+[[unbound]]
+action = "tag7"
+group = "change"
+
+[[unbound]]
+action = "clearTags"
+group = "change"
+
+[[unbound]]
+action = "addToShelf"
+label = "menu.row.add_to_shelf"
+group = "change"
+
+[[unbound]]
+action = "runScript"
+label = "menu.row.run_script"
+group = "change"
+
+[[unbound]]
+action = "taildrop"
+label = "menu.row.taildrop"
+group = "change"
+
+[[unbound]]
+action = "airdrop"
+label = "menu.row.airdrop"
+group = "change"
+
+[[unbound]]
+action = "flux"
+label = "menu.row.flux"
+group = "change"
+
+[[unbound]]
+action = "localsend"
+label = "menu.row.localsend"
+group = "change"
+
+[[unbound]]
+action = "sendRclone"
+label = "send.rclone.row"
+group = "change"
+
+[[unbound]]
+action = "dropbox"
+label = "menu.row.dropbox"
+group = "change"
+
+[[unbound]]
+action = "sharelink"
+label = "menu.row.share_link"
+group = "change"
+
+[[unbound]]
+action = "restoreAll"
+label = "menu.row.restore_all"
+group = "change"
+
+[[unbound]]
+action = "emptyTrash"
+label = "menu.row.empty_trash"
+group = "change"
+
+[[unbound]]
+action = "updateFlea"
+label = "menu.row.update_flea"
+group = "change"

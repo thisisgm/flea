@@ -71,10 +71,25 @@ pub(super) fn run(
         || !host.pane.state.query.is_empty();
     let pinned = host.filter.owner.pinned();
     let step = match event.action {
-        // Focus.js:147-148: both sort keys go quiet while a search owns the header.
-        "sortNext" | "sortReverse" if searching => return true,
+        // Focus.js:147-148: sort keys go quiet while a search owns the header.
+        "sort" | "sortNext" | "sortReverse" | "sortName" | "sortSize" | "sortModified"
+        | "sortCreated" | "sortKind" | "sortDefault"
+            if searching =>
+        {
+            return true;
+        }
+        "sort" => {
+            shell.open_flyout("sort", window, cx);
+            return true;
+        }
         "sortNext" => Step::SortNext,
         "sortReverse" => Step::SortReverse,
+        "sortName" => Step::SortColumn("name".into()),
+        "sortSize" => Step::SortColumn("size".into()),
+        "sortModified" => Step::SortColumn("mtime".into()),
+        "sortCreated" => Step::SortColumn("btime".into()),
+        "sortKind" => Step::SortColumn("kind".into()),
+        "sortDefault" => Step::ForgetSort,
         // Focus.js:143-144: reveal means something only on a search result or a Recent row; the search runs it there.
         "reveal" if host.recent.on && !owned => {
             shell.recent_reveal(side, window, cx);

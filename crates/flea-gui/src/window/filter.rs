@@ -304,7 +304,7 @@ impl Shell {
         }
         let drawn = host.filter.owner.drawn(host.pane.held.listing).is_some();
         match action {
-            "search" => host.filter.owner.up(),
+            "search" | "toggleFilterPin" => host.filter.owner.up(),
             "filter" => true,
             "selectAll" => drawn,
             _ => keys::MOVES.contains(&action) && drawn,
@@ -361,6 +361,17 @@ impl Shell {
                     side,
                     |filter, pane| {
                         filter.select_all(pane);
+                        None
+                    },
+                    cx,
+                );
+                true
+            }
+            "toggleFilterPin" => {
+                self.filter_update(
+                    side,
+                    |filter, pane| {
+                        filter.toggle_pin(pane);
                         None
                     },
                     cx,

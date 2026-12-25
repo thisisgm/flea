@@ -1,5 +1,7 @@
 // Generated from keys.toml by tools/flea-keymap-gen. Do not edit.
-use super::{Binding, Digit, PointerBinding, SequenceBinding, SheetBinding, SheetGroup};
+use super::{
+    Binding, Digit, PointerBinding, SequenceBinding, SheetBinding, SheetGroup, UnboundAction,
+};
 
 #[rustfmt::skip]
 pub static PRESET_KEYS: &[Binding] = &[
@@ -384,4 +386,13 @@ pub static SHEET_TIE_PRIORITY: &[(&str, &[&str])] = &[
     ("default", &["ctrl-c", "ctrl-v"]),
     ("windows", &["ctrl-c", "ctrl-v"]),
     ("commander", &["ctrl-c", "ctrl-v"]),
+];
+
+#[rustfmt::skip]
+pub static UNBOUND_ACTIONS: &[UnboundAction] = &[
+    UnboundAction::new("showOriginal", "menu.row.show_original", "move"), UnboundAction::new("openTrash", "menu.openTrash", "move"), UnboundAction::new("addFavourite", "menu.row.add_favourite", "move"), UnboundAction::new("toggleLangMarks", "menu.row.show_code_icons", "look"), UnboundAction::new("extThumbs", "settings.row.external_thumbnails", "look"), UnboundAction::new("sort", "menu.row.sort", "find"), UnboundAction::new("sortName", "keys.action.sortName", "find"), UnboundAction::new("sortSize", "keys.action.sortSize", "find"), UnboundAction::new("sortModified", "keys.action.sortModified", "find"), UnboundAction::new("sortCreated", "keys.action.sortCreated", "find"), UnboundAction::new("sortKind", "keys.action.sortKind", "find"), UnboundAction::new("sortDefault", "menu.sort.default", "find"),
+    UnboundAction::new("toggleFilterPin", "filter.pin", "find"), UnboundAction::new("newFile", "menu.row.new_file", "change"), UnboundAction::new("clearSelection", "keys.action.clearSelection", "change"), UnboundAction::new("copyRelative", "keys.action.copyRelative", "change"), UnboundAction::new("copyName", "keys.action.copyName", "change"), UnboundAction::new("copyStem", "keys.action.copyStem", "change"), UnboundAction::new("copyUri", "keys.action.copyUri", "change"), UnboundAction::new("copyQuoted", "keys.action.copyQuoted", "change"), UnboundAction::new("pasteLink", "keys.action.pasteLink", "change"), UnboundAction::new("pasteAbsoluteLink", "keys.action.pasteAbsoluteLink", "change"), UnboundAction::new("pasteHardLink", "keys.action.pasteHardLink", "change"), UnboundAction::new("openWith", "menu.row.open_with", "change"),
+    UnboundAction::new("run", "menu.row.run", "change"), UnboundAction::new("openAsText", "menu.row.open_as_text", "change"), UnboundAction::new("makeExecutable", "menu.row.make_executable", "change"), UnboundAction::new("moveTo", "menu.row.move_to", "change"), UnboundAction::new("copyTo", "menu.row.copy_to", "change"), UnboundAction::new("permissions", "menu.row.permissions", "change"), UnboundAction::new("compare", "menu.row.compare", "change"), UnboundAction::new("compress", "menu.row.compress", "change"), UnboundAction::new("compressPassword", "keys.action.compressPassword", "change"), UnboundAction::new("extract", "menu.row.extract", "change"), UnboundAction::new("convert", "menu.row.convert", "change"), UnboundAction::new("combineImages", "menu.row.combine_images", "change"),
+    UnboundAction::new("flashDrive", "menu.row.flash_drive", "change"), UnboundAction::new("tag1", "keys.action.tag1", "change"), UnboundAction::new("tag2", "keys.action.tag2", "change"), UnboundAction::new("tag3", "keys.action.tag3", "change"), UnboundAction::new("tag4", "keys.action.tag4", "change"), UnboundAction::new("tag5", "keys.action.tag5", "change"), UnboundAction::new("tag6", "keys.action.tag6", "change"), UnboundAction::new("tag7", "keys.action.tag7", "change"), UnboundAction::new("clearTags", "keys.action.clearTags", "change"), UnboundAction::new("addToShelf", "menu.row.add_to_shelf", "change"), UnboundAction::new("runScript", "menu.row.run_script", "change"), UnboundAction::new("taildrop", "menu.row.taildrop", "change"),
+    UnboundAction::new("airdrop", "menu.row.airdrop", "change"), UnboundAction::new("flux", "menu.row.flux", "change"), UnboundAction::new("localsend", "menu.row.localsend", "change"), UnboundAction::new("sendRclone", "send.rclone.row", "change"), UnboundAction::new("dropbox", "menu.row.dropbox", "change"), UnboundAction::new("sharelink", "menu.row.share_link", "change"), UnboundAction::new("restoreAll", "menu.row.restore_all", "change"), UnboundAction::new("emptyTrash", "menu.row.empty_trash", "change"), UnboundAction::new("updateFlea", "menu.row.update_flea", "change"),
 ];

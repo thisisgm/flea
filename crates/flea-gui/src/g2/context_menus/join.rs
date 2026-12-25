@@ -99,6 +99,8 @@ pub struct Joined {
     pub(crate) rclone: [Rc<RefCell<crate::g2::rclone_send::RcloneSend>>; 2],
     /// The flyout c or P asked for, opened once the cursor menu draws.
     pub flyout: Option<&'static str>,
+    /// The dynamic flyout row a key opened; kept in live rows until the menu retires.
+    pub(crate) flyout_kept: Option<&'static str>,
     pub header: bool,
     pub tags_reading: bool,
     // Open With flyout launches still waiting on their answer: the side and the menu id whose snapshot they hold.
@@ -142,57 +144,13 @@ impl Shell {
         Some((folder.to_owned(), host.pane.state.mode))
     }
 
-    pub(crate) fn menu_entries(&self) -> Vec<Entry> {
-        self.menu_entries_keeping("")
-    }
-
-    /// The live rows a chosen leaf is checked against: MenuContext.js validateChoice keeps a hidden row whose flyout c or P opened alone.
-    pub(crate) fn menu_choice_entries(&self, action: &str, leaf: &str) -> Vec<Entry> {
-        let lone = !leaf.is_empty()
-            && !flea::ui_logic_context_menus::rows::flyout_entries(action).is_empty();
-        self.menu_entries_keeping(if lone { action } else { "" })
-    }
-
-    fn menu_entries_keeping(&self, keep: &str) -> Vec<Entry> {
-        if let Some(rows) = self.tab_menu_entries() {
-            return rows;
-        }
-        if self.menu.text.is_some() {
-            return self.rename_menu_entries();
-        }
-        if let Some(target) = &self.menu.rail {
-            return target.rows();
-        }
-        if let Some(entries) = self.place_menu_entries() {
-            return entries;
-        }
-        let Some(capture) = &self.menu.captured else {
-            return Vec::new();
-        };
-        if self.menu.header {
-            return self.header_menu_entries(capture.side);
-        }
-        let mut hidden = if self.menu.from_sheet {
-            Vec::new()
-        } else {
-            self.menu_hidden()
-        };
-        hidden.retain(|id| id != keep);
-        self.listing_menu_entries(
-            capture.side,
-            capture.background,
-            self.menu.context.clone(),
-            hidden,
-        )
-    }
-
-    /// The listing menu's rows for a context and hidden set; the keyboard sheet passes none hidden so it finds every row.
-    pub(crate) fn listing_menu_entries(
+    pub(super) fn listing_menu_entries_for(
         &self,
         side: usize,
         background: bool,
         mut context: MenuContext,
         hidden: Vec<String>,
+        keep_scripts: bool,
     ) -> Vec<Entry> {
         let Some(host) = &self.panes[side] else {
             return Vec::new();
@@ -228,10 +186,11 @@ impl Shell {
         context.show_hidden = host.nav.folders.borrow().hidden;
         self.menu_folder_facts(host, &mut context);
         self.menu_live_facts(side, &mut context);
-        if flea::ui_logic_context_menus::rows::is_hidden(&context.hidden, ACTIONS) {
+        if !keep_scripts && flea::ui_logic_context_menus::rows::is_hidden(&context.hidden, ACTIONS)
+        {
             context.scripts.clear();
         }
-        let actions = (!background)
+        let actions = (!background && !keep_scripts)
             .then(|| self.menu.actions.actions_entry(&context.hidden))
             .flatten();
         let mut entries = build::listing_entries_with_actions(&context, actions);

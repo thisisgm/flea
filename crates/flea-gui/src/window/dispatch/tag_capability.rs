@@ -42,7 +42,9 @@ pub(super) fn run(
 ) -> bool {
     let side = match order {
         Order::Action(event)
-            if event.context == flea::keys::Context::Listing && event.action == "tags" =>
+            if event.context == flea::keys::Context::Listing
+                && (matches!(event.action, "tags" | "clearTags")
+                    || crate::window::input::is_tag_slot(event.action)) =>
         {
             shell.focus_side
         }

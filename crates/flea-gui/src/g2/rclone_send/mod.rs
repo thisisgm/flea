@@ -59,6 +59,10 @@ impl RcloneSend {
         self.next
     }
 
+    pub(crate) fn is_asking(&self) -> bool {
+        self.asking.is_some()
+    }
+
     /// The file menu opened: ask for the remotes now, as Taildrop asks for its machines; nothing runs before a menu opens.
     pub fn menu_opened(&mut self, wire: &dyn Wire) {
         let id = self.request_id();
