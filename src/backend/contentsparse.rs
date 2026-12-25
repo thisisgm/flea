@@ -1,5 +1,12 @@
 use crate::jsondoc::{self, Json};
 
+#[path = "contentsstream.rs"]
+mod stream;
+pub(super) use stream::Records;
+
+/// The longest matching line reported whole; a longer one is reported as the text around its match.
+pub(super) const LINE_LIMIT: usize = 4096;
+
 #[derive(Debug)]
 pub(super) struct Hit {
     pub path: Vec<u8>,
@@ -82,14 +89,38 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, String> {
             if line.contains(&0) {
                 return Ok(Record::End { path, binary: true });
             }
+            let (start, matched) = first_match(data).ok_or("missing ripgrep match")?;
+            // A line cut while it arrived no longer has its match where ripgrep counted it.
+            let whole = line.len() <= LINE_LIMIT
+                && line
+                    .get(start..)
+                    .is_some_and(|rest| rest.starts_with(&matched));
+            let mut text = whole
+                .then(|| String::from_utf8_lossy(&line))
+                .filter(|text| text.len() <= LINE_LIMIT)
+                .unwrap_or_else(|| String::from_utf8_lossy(stream::around(&line, &matched)))
+                .into_owned();
+            if text.len() > LINE_LIMIT {
+                text.truncate(text.floor_char_boundary(LINE_LIMIT));
+            }
             Ok(Record::Hit(Hit {
                 path,
                 line_no,
-                text: String::from_utf8_lossy(&line).into_owned(),
+                text,
             }))
         }
         _ => Err("unexpected ripgrep record type".into()),
     }
+}
+
+// Where the first match starts in its line, and the text matched.
+// Sample input: {"submatches":[{"match":{"text":"flea"},"start":9000,"end":9004}]}
+fn first_match(data: &Json) -> Option<(usize, Vec<u8>)> {
+    let first = data.get("submatches")?.as_array()?.first()?;
+    let Json::Num(start) = first.get("start")? else {
+        return None;
+    };
+    Some((start.parse().ok()?, bytes(first.get("match")?).ok()?))
 }
 
 fn base64(text: &str) -> Result<Vec<u8>, String> {

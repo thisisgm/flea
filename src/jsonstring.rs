@@ -21,13 +21,17 @@ pub fn parse_string(bytes: &[u8], at: &mut usize) -> Result<String, String> {
             b'\\' => out.push(unescape(bytes, at)?),
             0x00..=0x1f => return Err(format!("an unescaped control byte at {}", *at - 1)),
             _ => {
+                // A plain run is checked and copied whole, up to the next quote, escape or control byte.
                 let start = *at - 1;
-                while *at < bytes.len() && bytes[*at] & 0xc0 == 0x80 {
+                while bytes.get(*at).is_some_and(|&b| b != b'"' && b != b'\\' && b > 0x1f) {
                     *at += 1;
                 }
                 match std::str::from_utf8(&bytes[start..*at]) {
                     Ok(s) => out.push_str(s),
-                    Err(_) => return Err(format!("a byte that is not UTF-8 at {}", start)),
+                    Err(error) => {
+                        let bad = start + error.valid_up_to();
+                        return Err(format!("a byte that is not UTF-8 at {}", bad));
+                    }
                 }
             }
         }

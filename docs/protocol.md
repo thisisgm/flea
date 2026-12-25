@@ -3755,7 +3755,11 @@ error's sentence in the footer.
 Retained match data and a single pending rg JSON record each have an independent
 64 MiB bound. Both stores may coexist, in addition to transient parser and wire
 allocations. Exceeding either bound fails the request rather than returning an
-apparently complete cap. Full matching lines within these bounds are retained.
+apparently complete cap. A matching line of at most 4096 bytes is sent whole. A
+longer one is sent as at most 4096 bytes, cut between characters, from up to 32
+bytes before its first match. In a record over 64 KiB, a line over 32 KiB is cut down as it arrives to
+the text around that match. One that is not UTF-8 keeps its first 24 KiB
+instead, and shows the match alone when the match lies further in.
 The worker reads at most 8 KiB per pipe iteration. A finished search ignores
 `searchcancel`; `searchclose` acknowledges its scope once. Closing retains the
 displayed snapshot and its identity guard until navigation or replacement, so

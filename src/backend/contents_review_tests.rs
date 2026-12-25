@@ -304,7 +304,9 @@ fn m9_g2rows_01_r2_large_matching_line_uses_request_budget() {
     f.search(false, 1, 0);
     f.finish();
     assert_eq!(f.st.listing.len(), 2);
-    assert_eq!(f.st.contents.held.as_ref().unwrap().matches[0].line, line);
+    let held = f.st.contents.held.as_ref().unwrap();
+    assert_eq!(held.matches[0].line.len(), 4096);
+    assert_eq!(held.matches[0].line, line[..4096]);
 }
 
 #[test]
@@ -319,7 +321,9 @@ fn m9_g2rows_01_review_minified_line_does_not_discard_other_files() {
     f.search(false, 1, 1);
     f.finish();
     assert_eq!(f.st.listing.len(), 2);
-    assert_eq!(f.st.contents.held.as_ref().unwrap().matches[0].line, line);
+    let held = f.st.contents.held.as_ref().unwrap();
+    assert_eq!(held.matches[0].line.len(), 4096);
+    assert_eq!(held.matches[0].line, line[..4096]);
 }
 
 // An unreadable folder under the root is skipped like the names walk skips it, never a failed search.
