@@ -184,7 +184,7 @@ fn hungry_tiff(magic: &[u8; 4], le: bool) -> Vec<u8> {
             let (tag, typ, cnt, val) = match i {
                 0 => (ex::JPEG_OFF, 4, 1, pic_at as u32),
                 1 => (ex::JPEG_LEN, 4, 1, pic.len() as u32),
-                _ => (ex::MAKER_NOTE, 7, 64, 8),
+                _ => (ex::MAKER_NOTE, 7, 64, if k < 5 || i % 2 == 0 { 8 } else { (pic_at - 64) as u32 }),
             };
             b.extend_from_slice(&w16(tag));
             b.extend_from_slice(&w16(typ));

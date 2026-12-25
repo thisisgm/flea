@@ -208,3 +208,69 @@ fn a_panasonic_jpgfromraw_over_64_kib_is_a_candidate() {
     let pv = inspect(&p).expect("inspects").0.expect("a JPEG past the value cap is still the preview");
     assert_eq!((pv.width, pv.height, pv.length), (1920, 1080, pic.len() as u64));
 }
+
+fn thread_io_stat(key: &str) -> u64 {
+    let io = std::fs::read_to_string("/proc/thread-self/io").expect("per-thread I/O accounting is on");
+    io.lines().find_map(|l| l.strip_prefix(key)).expect("stat row").trim().parse().expect("count")
+}
+
+#[test]
+fn buffered_inspect_coalesces_clustered_reads_and_walks_max_scattered_ifds() {
+    let d = TestDir::new("rawbuf-cluster");
+    let (small, large) = (jpeg(320, 240), jpeg(1620, 1080));
+    let mut t = Tb::new(true);
+    let (so, lo) = (t.blob(&small), t.blob(&large));
+    let sub = t.ifd(pair(lo, large.len()), 0);
+    let mut entries = vec![(ex::MAKE, Ev::B(2, b"FleaCam\0".to_vec())), (ex::SUB_IFD, Ev::T(4, sub))];
+    entries.extend(pair(so, small.len()));
+    let ifd0 = t.ifd(entries, 0);
+    t.set_ifd0(ifd0);
+    let p = write(&d, "cluster.dng", &t.b);
+    let r0 = thread_io_stat("syscr: ");
+    let (pv, facts) = inspect(&p).expect("inspects");
+    let reads = thread_io_stat("syscr: ") - r0;
+    assert_eq!(facts.make.as_deref(), Some("FleaCam"));
+    assert_eq!(pv.map(|v| (v.width, v.height)), Some((1620, 1080)));
+    assert!(reads <= 5, "expected <= 5 read syscalls on clustered DNG, got {reads}");
+
+    // 64 IFDs of 1024 entries each (max the walker allows) scattered 32 KiB apart, preview in IFD #64.
+    let stride = 32 * 1024usize;
+    let ifds = 64usize;
+    let entries_n = 1024usize;
+    let pic_off = (ifds + 1) * stride;
+    let mut b = vec![0u8; pic_off + large.len()];
+    b[..8].copy_from_slice(&[b'I', b'I', 42, 0, 0, 0x80, 0, 0]);
+    for k in 0..ifds {
+        let at = (k + 1) * stride;
+        b[at..at + 2].copy_from_slice(&(entries_n as u16).to_le_bytes());
+        for i in 0..entries_n {
+            let e = at + 2 + i * 12;
+            let (tag, val) = if k + 1 == ifds && i == 0 { (ex::JPEG_OFF, pic_off as u32) }
+                else if k + 1 == ifds && i == 1 { (ex::JPEG_LEN, large.len() as u32) }
+                else { (0xC000 + i as u16, i as u32) };
+            b[e..e + 12].copy_from_slice(&[tag.to_le_bytes(), 4u16.to_le_bytes(), 1u32.to_le_bytes()[..2].try_into().unwrap(), 1u32.to_le_bytes()[2..].try_into().unwrap(), val.to_le_bytes()[..2].try_into().unwrap(), val.to_le_bytes()[2..].try_into().unwrap()].concat());
+        }
+        let next = if k + 1 < ifds { ((k + 2) * stride) as u32 } else { 0 };
+        let tail = at + 2 + entries_n * 12;
+        b[tail..tail + 4].copy_from_slice(&next.to_le_bytes());
+    }
+    b[pic_off..pic_off + large.len()].copy_from_slice(&large);
+    let wide = write(&d, "wide64.dng", &b);
+    let got = inspect(&wide).expect("walks 64 max scattered IFDs").0.expect("finds preview in IFD 64");
+    assert_eq!((got.width, got.height, got.offset), (1620, 1080, pic_off as u64));
+}
+
+#[test]
+fn thumb_choice_picks_smallest_same_shape_and_rejects_4_3_crops() {
+    let d = TestDir::new("rawthumb-choice");
+    let (tiny, crop, small, full) = (jpeg(160, 120), jpeg(640, 480), jpeg(320, 213), jpeg(1620, 1080));
+    let p = write(&d, "multi.nef", &tiff_chain(&[&tiny, &crop, &small, &full]).0);
+    assert_eq!(inspect(&p).expect("inspects").0.map(|v| (v.width, v.height)), Some((1620, 1080)));
+    let ch = inspect_for_thumb(&p, 256).expect("inspects").0.expect("thumb");
+    assert_eq!((ch.preview.width, ch.preview.height, ch.is_largest), (320, 213, false));
+    for (name, bad) in [("pentax.dng", crop), ("rot.dng", jpeg(240, 360))] {
+        let p2 = write(&d, name, &tiff_chain(&[&bad, &full]).0);
+        let ch2 = inspect_for_thumb(&p2, 256).expect("inspects").0.expect("thumb");
+        assert_eq!((ch2.preview.width, ch2.preview.height, ch2.is_largest), (1620, 1080, true));
+    }
+}

@@ -126,8 +126,8 @@ fn run_native_with(
     }
     // A RAW with no preview fails unmarked, as it does with a thumbnailer installed.
     let embedded = match raw_dir {
-        Some(raw_dir) => match rawpreview::ensure_in(raw_dir, &job.path) {
-            Some(copy) => Some(copy.file),
+        Some(raw_dir) => match rawpreview::ensure_for_thumb_in(raw_dir, &job.path, THUMB_SIZE) {
+            Some(copy) => Some(copy),
             None => return Outcome::Failed,
         },
         None => None,
@@ -136,7 +136,7 @@ fn run_native_with(
         return Outcome::Failed;
     };
     let request = Request {
-        abs: embedded.as_deref().unwrap_or(&source.abs),
+        abs: embedded.as_ref().map_or(source.abs.as_path(), rawpreview::ThumbInput::path),
         temp: &temp,
         key_uri: &uri,
         mtime: job.mtime,
