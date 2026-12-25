@@ -114,7 +114,7 @@ fn review_a_second_edit_names_the_records_the_first_committed(cx: &mut TestAppCo
     let dir = root("cli");
     let exe = dir.join("flea-fake");
     let argv = dir.join("argv");
-    std::fs::write(&exe, format!("#!/bin/sh\nprintf '%s\\n' \"$2\" >> '{}'\nprintf '%s' '{{\"places\":{{\"favourites\":[{{\"label\":\"B\",\"path\":\"/b\"}}]}}}}'\n", argv.display())).unwrap();
+    std::fs::write(&exe, format!("#!/bin/sh\n[ \"$1\" = --favourites ] && [ \"$2\" = - ] || exit 1\n{{ cat; printf '\\n'; }} >> '{}'\nprintf '%s' '{{\"places\":{{\"favourites\":[{{\"label\":\"B\",\"path\":\"/b\"}}]}}}}'\n", argv.display())).unwrap();
     flea::executable_file::write(&exe, &std::fs::read(&exe).unwrap(), 0o755).unwrap();
     let places = cx.new(|_| Places::new(Arc::new(english()), exe.clone()));
     places.update(cx, |p, _| {

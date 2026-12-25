@@ -1,4 +1,5 @@
 //! The places service: the Favorites writer, its inspection and the history reader, all run off the UI thread.
+use crate::window::settings::store::write::run_favourites_cli;
 use flea::i18n::I18n;
 use flea::jsondoc::{self, Json};
 use flea::ui_logic_rail_places::favourites::{Failure, Favourites, Operation, INSPECT_WAIT_MS};
@@ -83,8 +84,10 @@ pub struct Places {
     /// Tags seen in accepted listings during this window's session, retained when a folder is left.
     pub tags_in_use: [bool; 7],
     pub catalog: Arc<I18n>,
-    /// The flea binary `--favourites` runs through, so every caller shares the CLI's lock and re-read.
+    /// The flea binary `--favourites` runs through when `store` is absent, and for bounded mount inspections.
     pub exe: PathBuf,
+    /// In-process state store when set; writes lock and rewrite ui.json directly without spawning a child.
+    pub store: Option<flea::uistore::Store>,
     pub favourites: Favourites,
     /// Moves whenever a write found records another window changed, so the rows built from them re-read.
     pub external_changes: u64,
@@ -103,6 +106,7 @@ impl Places {
             tags_in_use: [false; 7],
             catalog,
             exe,
+            store: None,
             favourites: Favourites::default(),
             external_changes: 0,
             inspect_wait: Duration::from_millis(INSPECT_WAIT_MS),
@@ -122,8 +126,50 @@ impl Places {
         cx.notify();
     }
 
-    /// One write at a time; the CLI runs on the background executor, and a refused write re-reads the state before it lands.
+    /// One write at a time; runs on the background executor, and a refused write re-reads the state before it lands.
     pub fn write(&mut self, operation: &Operation, cx: &mut Context<Self>) {
+        if let Some(store) = self.store.clone() {
+            let op = match self.favourites.apply_json(operation) {
+                Ok(op) => op,
+                Err(failure) => {
+                    self.said = Some(say(&self.catalog, &failure));
+                    cx.notify();
+                    return;
+                }
+            };
+            let ran = cx.background_executor().spawn(async move {
+                match store.transform(|state| flea::favourites::changed(state, &op)) {
+                    Ok(state) => {
+                        let records = state
+                            .get("places")
+                            .and_then(|p| p.get("favourites"))
+                            .and_then(Json::as_array)
+                            .map(<[Json]>::to_vec);
+                        (Ok(records), None)
+                    }
+                    Err(error) => {
+                        eprintln!("flea: {error}");
+                        let (state, unreadable) = store.read_checked();
+                        let refreshed = (!unreadable).then(|| saved_places(&state).favourites);
+                        (Err(error), refreshed)
+                    }
+                }
+            });
+            cx.spawn(async move |this, cx| {
+                let (result, refreshed) = ran.await;
+                let _ = this.update(cx, |places, cx| {
+                    let done = places.favourites.finish_in_process(result, refreshed);
+                    places.external_changes += u64::from(done.external_change);
+                    places.said = done
+                        .failure
+                        .as_ref()
+                        .map(|failure| say(&places.catalog, failure));
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
         let wire = match self.favourites.apply(operation) {
             Ok(wire) => wire,
             Err(failure) => {
@@ -134,15 +180,18 @@ impl Places {
         };
         let exe = self.exe.clone();
         let ran = cx.background_executor().spawn(async move {
-            let (code, stdout, stderr) =
-                match Command::new(&exe).arg("--favourites").arg(wire).output() {
-                    Ok(out) => (
-                        out.status.code(),
-                        String::from_utf8_lossy(&out.stdout).into_owned(),
-                        String::from_utf8_lossy(&out.stderr).into_owned(),
-                    ),
-                    Err(_) => (None, String::new(), String::new()),
-                };
+            let (code, stdout, stderr) = match run_favourites_cli(&exe, &wire) {
+                Ok(out) => (
+                    out.status.code(),
+                    String::from_utf8_lossy(&out.stdout).into_owned(),
+                    String::from_utf8_lossy(&out.stderr).into_owned(),
+                ),
+                Err(error) => {
+                    let detail = format!("{} could not start: {error}", exe.display());
+                    eprintln!("flea: {detail}");
+                    (None, String::new(), detail)
+                }
+            };
             let refreshed = if code == Some(0) {
                 None
             } else {

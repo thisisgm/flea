@@ -17,7 +17,7 @@ impl Recorder {
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\n[ \"$1\" = --favourites ] && printf '%s\\n' \"$2\" >> '{}'\nexit 1\n",
+                "#!/bin/sh\n[ \"$1\" = --favourites ] && [ \"$2\" = - ] && cat >> '{}'\nexit 1\n",
                 dir.join("wire").display()
             ),
         )

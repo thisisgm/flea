@@ -37,10 +37,16 @@ pub(crate) fn mount_with_source(
         )
     });
     let a11y_owner = cx.entity().downgrade();
-    producer.update(cx, |producer, _| {
+    producer.update(cx, |producer, cx| {
         producer.polling = mode == Mode::Docked;
         producer.side = side;
         producer.a11y_owner = Some(a11y_owner);
+        #[cfg(not(test))]
+        producer.places.update(cx, |places, _| {
+            places.store = flea::uistore::Store::user().ok()
+        });
+        #[cfg(test)]
+        let _ = cx;
     });
     let observe = cx.observe(&producer, |_, _, cx| cx.notify());
     let chosen = cx.subscribe(&producer, |shell, _, chosen: &PlaceChosen, _| {

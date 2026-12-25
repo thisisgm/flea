@@ -20,7 +20,7 @@ mod keep_own_tests;
 mod read_tests;
 
 #[path = "store_write.rs"]
-mod write;
+pub(crate) mod write;
 
 pub type Patches = Rc<RefCell<Vec<Json>>>;
 
