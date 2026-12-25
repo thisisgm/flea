@@ -87,23 +87,20 @@ pub fn record(lines: &[String], at: usize, delim: Option<char>) -> Record {
     let mut field_start = true;
     let mut i = at;
     loop {
-        let chars: Vec<char> = lines[i].chars().collect();
-        let mut p = 0;
-        while p < chars.len() {
-            let c = chars[p];
+        let mut chars = lines[i].chars().peekable();
+        while let Some(c) = chars.next() {
             if quoting {
                 if c != '"' {
                     field.push(c);
-                } else if chars.get(p + 1) == Some(&'"') {
+                } else if chars.peek() == Some(&'"') {
+                    chars.next();
                     field.push('"');
-                    p += 1;
                 } else {
                     quoting = false;
                 }
             } else if Some(c) == delim {
                 cells.push(std::mem::take(&mut field));
                 field_start = true;
-                p += 1;
                 continue;
             } else if c == '"' && field_start {
                 quoting = true;
@@ -111,7 +108,6 @@ pub fn record(lines: &[String], at: usize, delim: Option<char>) -> Record {
                 field.push(c);
             }
             field_start = false;
-            p += 1;
         }
         if !quoting {
             cells.push(field);
@@ -136,25 +132,23 @@ pub fn record(lines: &[String], at: usize, delim: Option<char>) -> Record {
 
 /// Parses the held lines into a table; each record-aligned block carries its starting ordinal.
 pub fn table(held: &BTreeMap<usize, Held>, total: usize, delim: Option<char>) -> Table {
-    let last = held.keys().copied().max().unwrap_or(0);
     let mut all: Vec<Row> = Vec::new();
     let mut open: Vec<OpenRecord> = Vec::new();
-    let mut i = 1;
-    while i <= last {
-        if !held.contains_key(&i) {
-            i += 1;
+    let mut iter = held.iter().peekable();
+    while let Some((&start, first)) = iter.next() {
+        if start == 0 {
             continue;
         }
-        let start = i;
-        let mut lines: Vec<String> = Vec::new();
-        while i <= last {
-            match held.get(&i) {
-                Some(entry) => lines.push(entry.t.clone()),
-                None => break,
+        let mut end = start;
+        let mut lines = vec![first.t.clone()];
+        while let Some(&(&k, entry)) = iter.peek() {
+            if k != end + 1 {
+                break;
             }
-            i += 1;
+            end = k;
+            lines.push(entry.t.clone());
+            iter.next();
         }
-        let first = &held[&start];
         if start != 1 && first.record.is_none() {
             continue;
         }
