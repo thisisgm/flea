@@ -94,9 +94,8 @@ fn parse_row(
     let type_str = parts
         .next()
         .ok_or_else(|| format!("gio line has no type: {}", line))?;
-    let attrs = parts
-        .next()
-        .ok_or_else(|| format!("gio line has no attrs: {}", line))?;
+    // WebDAV and similar backends omit the fourth field when no requested attributes are set.
+    let attrs = parts.next().unwrap_or("");
     // The URI is encoded, so a tab or newline in a name cannot split this line; decode only the last segment.
     let slash = uri
         .rfind('/')
@@ -123,7 +122,10 @@ fn parse_row(
     let keys = match (is_symlink, attrs.find("standard::symlink-target=")) {
         (true, Some(at)) => {
             let rest = &attrs[at + "standard::symlink-target=".len()..];
-            match rest.rfind(" time::modified=") {
+            match rest
+                .rfind(" time::modified=")
+                .or_else(|| rest.rfind(" unix::mode="))
+            {
                 Some(rel) => {
                     target = unescape_target(&rest[..rel]);
                     &rest[rel + 1..]
@@ -137,14 +139,21 @@ fn parse_row(
         _ => attrs,
     };
     let mtime_key = "time::modified=";
-    let mtime_at = keys
-        .find(mtime_key)
-        .ok_or_else(|| format!("gio attrs name no mtime: {}", attrs))?;
-    let mtime_rest = &keys[mtime_at + mtime_key.len()..];
-    let mtime_end = mtime_rest.find(' ').unwrap_or(mtime_rest.len());
-    let mtime: i64 = mtime_rest[..mtime_end]
-        .parse()
-        .map_err(|_| format!("gio mtime is not a number: {}", mtime_rest))?;
+    // GIO stores time::modified as an unsigned 64-bit value (pre-1970 wraps past i64::MAX); missing dates default to 0.
+    let mtime: i64 = match keys.find(mtime_key) {
+        Some(mtime_at) => {
+            let mtime_rest = &keys[mtime_at + mtime_key.len()..];
+            let mtime_end = mtime_rest.find(' ').unwrap_or(mtime_rest.len());
+            let raw = &mtime_rest[..mtime_end];
+            if let Ok(unsigned) = raw.parse::<u64>() {
+                unsigned as i64
+            } else {
+                raw.parse::<i64>()
+                    .map_err(|_| format!("gio mtime is not a number: {}", mtime_rest))?
+            }
+        }
+        None => 0,
+    };
     // corner: only a parsed decimal unix::mode replaces the fallback; absent or garbled keeps it.
     let mode_key = "unix::mode=";
     let unix_mode = keys.find(mode_key).and_then(|at| {
@@ -213,6 +222,7 @@ pub(crate) fn build_listing_before(
     deadline: Instant,
 ) -> Result<Listing, String> {
     let path = flea::bytename::text_path(path);
+    let gvfs = super::is_gvfs(&path);
     let base = std::fs::metadata(&path).ok();
     // Load rules before inserting rows so the filter can match the raw names.
     let hidden_names = if text.lines().any(is_rule_row) {
@@ -224,6 +234,19 @@ pub(crate) fn build_listing_before(
     if let Some(meta) = base {
         l.base_dev = meta.dev();
         l.base_ino = Some(meta.ino());
+        if gvfs {
+            l.base_writable = Some(
+                if super::super::gvfsroot::gvfs_modes_are_real(&path) == Some(false) {
+                    // Synthetic-mode GVFS backends (SMB, WebDAV, Drive) map access::can-write to S_IWUSR.
+                    meta.mode() & 0o200 != 0
+                } else {
+                    // Real-mode backends (NFS, SFTP, FTP) report remote owner bits in st_mode; ask access(2) once.
+                    query_dir_writable(&path)
+                },
+            );
+        }
+    } else if gvfs {
+        l.base_writable = Some(false);
     }
     for line in text.lines() {
         if line.is_empty() {
@@ -259,4 +282,37 @@ pub(crate) fn build_listing_before(
     l.gio_meta.shrink_to_fit();
     l.gio_targets.shrink_to_fit();
     Ok(l)
+}
+
+#[cfg(test)]
+type WritableHook = Box<dyn FnMut(&Path) -> bool>;
+
+#[cfg(test)]
+thread_local! {
+    static TEST_DIR_WRITABLE: std::cell::RefCell<Option<WritableHook>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn with_test_dir_writable<R>(
+    hook: impl FnMut(&Path) -> bool + 'static,
+    f: impl FnOnce() -> R,
+) -> R {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            TEST_DIR_WRITABLE.with(|slot| *slot.borrow_mut() = None);
+        }
+    }
+    TEST_DIR_WRITABLE.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+    let _guard = Guard;
+    f()
+}
+
+fn query_dir_writable(path: &Path) -> bool {
+    #[cfg(test)]
+    if let Some(answer) = TEST_DIR_WRITABLE.with(|slot| slot.borrow_mut().as_mut().map(|f| f(path))) {
+        return answer;
+    }
+    super::super::ops::dir_writable(path)
 }

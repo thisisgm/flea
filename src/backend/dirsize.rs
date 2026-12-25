@@ -233,8 +233,13 @@ pub(super) fn walk_display_with(
     pin: PinFolder<'_>,
 ) -> (DirSize, bool) {
     let by_path = super::mountinfo::mount_type_in(path, mounts);
-    // NO_AUTOMOUNT protects only the basename, so refuse a known autofs ancestor before probing below it.
-    if by_path.as_deref() == Some("autofs") {
+    // Refuse autofs, GVFS shares/phones and lexical network mounts before stat::at hits them.
+    if by_path.as_deref() == Some("autofs")
+        || super::extclass::gvfs_class(path).is_some_and(refuses_folder_sizes)
+        || by_path
+            .as_deref()
+            .is_some_and(super::netfs::is_network_fstype)
+    {
         return (
             DirSize {
                 bytes: 0,
@@ -253,8 +258,7 @@ pub(super) fn walk_display_with(
     ];
     let automount = entry.as_ref().is_some_and(|meta| meta.automount)
         || kinds.iter().flatten().any(|kind| kind == "autofs");
-    let remote = super::extclass::gvfs_class(path).is_some_and(refuses_folder_sizes)
-        || automount
+    let remote = automount
         || kinds
             .iter()
             .flatten()

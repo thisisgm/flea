@@ -20,13 +20,21 @@ fn order(
     line: &str,
     known: &Known,
 ) -> (Listing, Result<Sorted, &'static str>) {
+    let dev = if listing.base_dev != 0 {
+        listing.base_dev
+    } else {
+        crate::backend::fsinfo::dev_of(base)
+    };
+    let writable = listing
+        .base_writable
+        .unwrap_or_else(|| crate::backend::ops::dir_writable(base));
     let sorted = crate::backend::ordering::request_known(&mut listing, base, mime, line, known)
         .map(|(pass_ms, sort_ms, sized)| Sorted {
             pass_ms,
             sort_ms,
             sized,
-            dev: crate::backend::fsinfo::dev_of(base),
-            writable: crate::backend::ops::dir_writable(base),
+            dev,
+            writable,
         });
     (listing, sorted)
 }
@@ -118,4 +126,68 @@ pub(super) fn answer(
     }
     out.flush().ok();
     listing::trim_after(st.listing.len());
+}
+
+#[cfg(test)]
+mod gvfs_cached_tests {
+    use super::*;
+    use crate::backend::testdir::TestDir;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    #[test]
+    fn gvfs_list_and_sort_keep_device_and_writable_without_reprobing() {
+        struct Guard {
+            ro: std::path::PathBuf,
+        }
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                let _ = std::fs::set_permissions(&self.ro, std::fs::Permissions::from_mode(0o755));
+                crate::backend::gvfsroot::set_test_run_user(None);
+                crate::backend::gvfslist::set_test_gio_bin(None);
+            }
+        }
+        let d = TestDir::new("gvfs-keep-dev-writable");
+        let rw = d.dir("1000/gvfs/sftp:host=srv,user=gm/rw");
+        let ro = d.dir("1000/gvfs/sftp:host=srv,user=gm/ro");
+        std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let gio = d.script(
+            "gio",
+            "#!/bin/sh\nprintf '%s\\n' 'sftp://srv/a.txt\t3\t(regular)\ttime::modified=100' 'sftp://srv/b.txt\t9\t(regular)\ttime::modified=200'\n",
+        );
+        crate::backend::gvfsroot::set_test_run_user(Some(d.path()));
+        crate::backend::gvfslist::set_test_gio_bin(Some(gio.to_string_lossy().into_owned()));
+        let _guard = Guard { ro: ro.clone() };
+        let mime = Arc::new(Db::load());
+        let (tx, _rx) = crate::backend::events::channel();
+        let known = Known::new();
+
+        for (dir, expect_writable) in [(&rw, true), (&ro, false)] {
+            let expected_dev = std::fs::metadata(dir).unwrap().dev();
+            let mut listed = crate::backend::iomount::scan_dir(
+                dir.to_string_lossy().into_owned(),
+                false,
+                10,
+                r#"{"c":"list","by":"name"}"#.into(),
+                Arc::clone(&mime),
+                -1,
+                tx.clone(),
+            )
+            .expect("gvfs scan succeeds");
+            assert_eq!(listed.dev, expected_dev);
+            assert_eq!(listed.writable, expect_writable);
+            // Facts the disk does not hold: a sort that asks the folder again would lose them.
+            listed.listing.base_dev = expected_dev + 1;
+            listed.listing.base_writable = Some(!expect_writable);
+            let (_listing, sorted) = order(
+                listed.listing,
+                dir,
+                &mime,
+                r#"{"c":"sort","by":"mtime","desc":true}"#,
+                &known,
+            );
+            let sorted = sorted.expect("sort succeeds");
+            assert_eq!(sorted.dev, expected_dev + 1, "sort must reuse the listing's device");
+            assert_eq!(sorted.writable, !expect_writable, "sort must reuse the listing's answer");
+        }
+    }
 }

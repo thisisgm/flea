@@ -51,19 +51,47 @@ pub(crate) fn scan_in(
     gio: &str,
     runtime: &dyn Fn() -> Option<std::path::PathBuf>,
 ) -> Result<(Listing, f64), FleaError> {
+    scan_in_timeout(
+        path,
+        hidden,
+        prefetch,
+        gio,
+        runtime,
+        super::gvfslist::GIO_TIMEOUT,
+    )
+}
+
+pub(crate) fn scan_in_timeout(
+    path: &str,
+    hidden: bool,
+    prefetch: Option<crate::gvfsprefetch::Prefetch>,
+    gio: &str,
+    runtime: &dyn Fn() -> Option<std::path::PathBuf>,
+    gio_timeout: std::time::Duration,
+) -> Result<(Listing, f64), FleaError> {
+    use super::gvfslist::GioListError;
     // One prefix check: local and USB paths take exactly today's code past it.
-    if super::gvfslist::is_gvfs(&flea::bytename::view(path)) {
+    let view = flea::bytename::view(path);
+    if super::gvfslist::is_gvfs(&view) {
         // The launcher's head start on this exact path; anything else takes today's gio path.
         if let Some(found) = prefetch.as_ref().and_then(|p| {
             crate::gvfsprefetch::adopt_matching_in(path, hidden, p, runtime().as_deref())
         }) {
             return Ok(found);
         }
-        // Fall back to readdir if gio cannot list the directory.
-        if let Ok(found) =
-            super::gvfslist::list_via_gio(path, hidden, gio, super::gvfslist::GIO_TIMEOUT)
-        {
-            return Ok(found);
+        match super::gvfslist::list_via_gio(path, hidden, gio, gio_timeout) {
+            Ok(found) => return Ok(found),
+            // Spawn failure or unreadable output after gio exited 0 keeps the mounted fallback.
+            Err(GioListError::NotStarted(_) | GioListError::Unreadable(_)) => {}
+            // Never fall through to gvfsd-fuse on a GVFS network mount where a dead link can wedge in D-state.
+            Err(err) if super::extclass::gvfs_class(&view) == Some("network") => {
+                return Err(FleaError {
+                    where_: "scan".to_string(),
+                    path: path.to_string(),
+                    msg: gvfs_error_message(&view, path, &err),
+                });
+            }
+            Err(_) => {}
         }
     }
     let t = Instant::now();
@@ -71,6 +99,93 @@ pub(crate) fn scan_in(
     scan_raw(path, hidden, &mut l)?;
     l.trim();
     Ok((l, t.elapsed().as_secs_f64() * 1000.0))
+}
+
+// Strip the "gio: <target>: " prefix so a folder name cannot spoof error classification.
+fn stderr_reason<'a>(stderr: &'a str, path: &str) -> &'a str {
+    let line = stderr.lines().next().unwrap_or(stderr).trim();
+    if let Some(rest) = line.strip_prefix("gio: ") {
+        if let Some(after) = rest.strip_prefix(path).and_then(|s| s.strip_prefix(": ")) {
+            return after;
+        }
+        return rest.split_once(": ").map_or("", |(_, after)| after);
+    }
+    line
+}
+
+fn classify_stderr_reason(reason: &str) -> Option<String> {
+    use std::io::{Error, ErrorKind};
+    if reason.contains("Permission denied")
+        || reason.contains("Forbidden")
+        || reason.contains("Unauthorized")
+    {
+        Some(crate::error::io_message(&Error::from(
+            ErrorKind::PermissionDenied,
+        )))
+    } else if reason.contains("No such file or directory") || reason.contains("Not Found") {
+        Some(crate::error::io_message(&Error::from(ErrorKind::NotFound)))
+    } else if reason.contains("Not a directory") {
+        Some(crate::error::io_message(&Error::from_raw_os_error(20)))
+    } else {
+        None
+    }
+}
+
+// Read the first directory entry, not only opendir: gvfsd-fuse succeeds on vfs_opendir and reports EACCES on getdents.
+fn probe_first_entry<I, T>(open: impl FnOnce() -> std::io::Result<I>) -> Option<std::io::Error>
+where
+    I: Iterator<Item = std::io::Result<T>>,
+{
+    open().and_then(|mut rows| rows.next().transpose()).err()
+}
+
+// One bounded opendir+readdir probe when gio exited non-zero with unrecognized or localized text; never called after a timeout.
+fn probe_gvfs_error(path: &std::path::Path) -> Option<std::io::Error> {
+    let body = super::mountinfo::read_body();
+    let dir = path.to_path_buf();
+    super::iomount::call_with(
+        path,
+        &body,
+        "scan",
+        super::iomount::CALL_DEADLINE,
+        super::iomount::STUCK_TTL,
+        move || probe_first_entry(|| fs::read_dir(&dir)),
+    )
+    .ok()
+    .flatten()
+}
+
+fn gvfs_error_message(
+    view: &std::path::Path,
+    path: &str,
+    err: &super::gvfslist::GioListError,
+) -> String {
+    gvfs_error_message_with(view, path, err, probe_gvfs_error)
+}
+
+fn gvfs_error_message_with(
+    view: &std::path::Path,
+    path: &str,
+    err: &super::gvfslist::GioListError,
+    probe: impl FnOnce(&std::path::Path) -> Option<std::io::Error>,
+) -> String {
+    use super::gvfslist::GioListError;
+    use std::io::{Error, ErrorKind};
+    match err {
+        GioListError::TimedOut => crate::error::io_message(&Error::from(ErrorKind::TimedOut)),
+        GioListError::Exited { stderr, .. } => {
+            if let Some(msg) = classify_stderr_reason(stderr_reason(stderr, path)) {
+                return msg;
+            }
+            if let Some(io_err) = probe(view) {
+                return crate::error::io_message(&io_err);
+            }
+            "could not list the folder".to_string()
+        }
+        GioListError::NotStarted(_)
+        | GioListError::WaitFailed(_)
+        | GioListError::Unreadable(_) => "could not list the folder".to_string(),
+    }
 }
 
 // The st_mode of a path whose listing failed. The stat outlives the denial: /root answers mode
@@ -86,6 +201,16 @@ pub fn mode_of(path: &str) -> u32 {
     }
 }
 
+// A mounted share is asked for its mode only when its server just answered, because a dead one holds the stat for good.
+pub fn mode_after(path: &str, error: &FleaError) -> u32 {
+    use std::io::{Error, ErrorKind};
+    let answered = error.msg == crate::error::io_message(&Error::from(ErrorKind::PermissionDenied));
+    if !answered && super::extclass::gvfs_class(&flea::bytename::view(path)) == Some("network") {
+        return 0;
+    }
+    mode_of(path)
+}
+
 #[cfg(test)]
 #[path = "scan_gh362_tests.rs"]
 mod gh362_tests;
@@ -97,3 +222,7 @@ mod exact_tests;
 #[cfg(test)]
 #[path = "scan_dot_hidden_tests.rs"]
 mod dot_hidden_tests;
+
+#[cfg(test)]
+#[path = "scan_gvfs_tests.rs"]
+mod gvfs_tests;

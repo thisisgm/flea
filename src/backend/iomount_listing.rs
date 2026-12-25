@@ -214,7 +214,11 @@ fn scan_root(path: String, first: usize, line: &str, ask: &Arc<Ask>) -> Result<L
     crate::backend::outline::expand(&mut out, base, ask);
     // Trim the final listing after filtering and outline expansion.
     out.listing.trim();
-    out.dev = crate::backend::fsinfo::dev_of(base);
+    out.dev = if out.listing.base_dev != 0 || crate::backend::gvfslist::is_gvfs(base) {
+        out.listing.base_dev
+    } else {
+        crate::backend::fsinfo::dev_of(base)
+    };
     let select = crate::json::field_str(line, "select");
     out.first_start = out.listing.first_start(base, select.as_deref(), first);
     (out.first_metas, out.first_ms) =
@@ -231,8 +235,10 @@ fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr>
         mode,
         watch_wd: wd,
     };
-    let (mut listing, read_ms) = crate::backend::scan::scan(&path, ask.hidden)
-        .map_err(|error| failed(error, crate::backend::scan::mode_of(&path)))?;
+    let (mut listing, read_ms) = crate::backend::scan::scan(&path, ask.hidden).map_err(|error| {
+        let mode = crate::backend::scan::mode_after(&path, &error);
+        failed(error, mode)
+    })?;
     if let Some(filter) = &ask.filter {
         filter.retain(&mut listing, &ask.mime);
     }
@@ -248,6 +254,10 @@ fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr>
         };
         failed(error, 0)
     })?;
+    // Only a GVFS listing keeps the answer; a local folder is asked again on every sort.
+    let writable = listing
+        .base_writable
+        .unwrap_or_else(|| crate::backend::ops::dir_writable(base));
     Ok(ListOut {
         listing,
         read_ms: read_ms + pass_ms,
@@ -255,7 +265,7 @@ fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr>
         sized,
         known: None,
         dev: 0,
-        writable: crate::backend::ops::dir_writable(base),
+        writable,
         first_metas: Vec::new(),
         first_start: 0,
         first_ms: 0.0,

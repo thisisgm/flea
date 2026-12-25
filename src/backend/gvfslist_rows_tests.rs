@@ -107,10 +107,9 @@ fn garbage_is_a_parse_error_that_falls_back() {
         "",
         "garbage",
         "a\tb",
-        "smb://h/f\t10\t(regular)",
         "smb://h/f\tnotnum\t(regular)\ttime::modified=1",
         "smb://h/f\t1\t(bogus)\ttime::modified=1",
-        "smb://h/f\t1\t(regular)\tno-mtime-here",
+        "smb://h/f\t1\t(regular)\ttime::modified=notnum",
     ] {
         assert!(
             parse_line(line, false).is_err(),
@@ -198,4 +197,117 @@ fn only_a_gvfs_path_takes_the_gio_branch() {
     )));
     assert!(!is_gvfs(Path::new("/home/gm")));
     assert!(!is_gvfs(Path::new("/run/user/1000/doc/x")));
+}
+
+#[test]
+fn pre_1970_unsigned_mtime_and_missing_mtime_are_accepted() {
+    let old = parse_line(
+        &format!(
+            "{}/old.txt\t0\t(regular)\ttime::modified=18446744073393932416 unix::mode=33152",
+            NAS
+        ),
+        false,
+    )
+    .unwrap()
+    .expect("pre-1970 row");
+    assert_eq!(old.mtime, -315_619_200, "1960-01-01 wraps as signed Unix seconds");
+    assert_eq!(old.unix_mode, Some(33152));
+
+    let undated_three = parse_line("dav://h/share/nodate.txt\t10\t(regular)", false)
+        .unwrap()
+        .expect("three-field WebDAV row");
+    assert_eq!((undated_three.name.as_str(), undated_three.size, undated_three.mtime), ("nodate.txt", 10, 0));
+    assert_eq!(undated_three.unix_mode, None);
+
+    let undated_four = parse_line("dav://h/share/nodate2.txt\t12\t(regular)\tunix::mode=33188", false)
+        .unwrap()
+        .expect("four-field row without time::modified");
+    assert_eq!((undated_four.mtime, undated_four.unix_mode), (0, Some(33188)));
+
+    let undated_link = parse_line(
+        "dav://h/share/lnk\t5\t(symlink)\tstandard::symlink-target=a.txt unix::mode=41471",
+        false,
+    )
+    .unwrap()
+    .expect("symlink without time::modified");
+    assert_eq!((undated_link.target.as_str(), undated_link.mtime, undated_link.unix_mode), ("a.txt", 0, Some(41471)));
+}
+
+#[test]
+fn nfs_and_sftp_writable_asks_dir_writable_instead_of_owner_bit() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Guard {
+        dirs: Vec<std::path::PathBuf>,
+    }
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            for dir in &self.dirs {
+                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755));
+            }
+            crate::backend::gvfsroot::set_test_run_user(None);
+        }
+    }
+    let d = TestDir::new("gvfs-writable-backends");
+    let nfs_ro = d.dir("1000/gvfs/nfs:host=nas,prefix=/export/root-owned");
+    let sftp_grp = d.dir("1000/gvfs/sftp:host=nas,user=gm/group-writable");
+    std::fs::set_permissions(&sftp_grp, std::fs::Permissions::from_mode(0o575)).unwrap();
+    let smb_rw = d.dir("1000/gvfs/smb-share:server=nas,share=lab/rw");
+    let smb_ro = d.dir("1000/gvfs/smb-share:server=nas,share=lab/ro");
+    std::fs::set_permissions(&smb_ro, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let _guard = Guard { dirs: vec![sftp_grp.clone(), smb_ro.clone()] };
+    crate::backend::gvfsroot::set_test_run_user(Some(d.path()));
+    let text = "nfs://nas/export/a.txt\t1\t(regular)\ttime::modified=1\n";
+
+    // NFS root-owned 0755 (0o200 set, access(W_OK) false) must be read-only.
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let seen = std::rc::Rc::clone(&calls);
+    let listing = rows::with_test_dir_writable(
+        move |_| {
+            seen.set(seen.get() + 1);
+            false
+        },
+        || build_listing(text, false, nfs_ro.to_str().unwrap()).unwrap(),
+    );
+    assert_eq!(listing.base_writable, Some(false), "NFS 0755 owned by root is read-only");
+    assert_eq!(calls.get(), 1, "NFS asks dir_writable once");
+
+    // SFTP group/ACL-writable 0575 (0o200 clear, access(W_OK) true) must stay writable.
+    calls.set(0);
+    let seen = std::rc::Rc::clone(&calls);
+    let listing = rows::with_test_dir_writable(
+        move |_| {
+            seen.set(seen.get() + 1);
+            true
+        },
+        || build_listing(text, false, sftp_grp.to_str().unwrap()).unwrap(),
+    );
+    assert_eq!(listing.base_writable, Some(true), "SFTP group-writable folder stays writable");
+    assert_eq!(calls.get(), 1, "SFTP asks dir_writable once");
+
+    // Real access(2) on a symlink to root-owned /usr (0755) when running non-root.
+    if !crate::backend::ops::dir_writable(Path::new("/usr")) {
+        let link = d.join("1000/gvfs/nfs:host=nas,prefix=/export/usr-link");
+        std::os::unix::fs::symlink("/usr", &link).unwrap();
+        let listing = build_listing(text, false, link.to_str().unwrap()).unwrap();
+        assert_eq!(listing.base_writable, Some(false), "real access(2) marks root 0755 read-only");
+    }
+
+    // Synthetic-mode SMB keeps the S_IWUSR shortcut and skips dir_writable.
+    calls.set(0);
+    let seen = std::rc::Rc::clone(&calls);
+    let (rw_l, ro_l) = rows::with_test_dir_writable(
+        move |_| {
+            seen.set(seen.get() + 1);
+            false
+        },
+        || {
+            (
+                build_listing(text, false, smb_rw.to_str().unwrap()).unwrap(),
+                build_listing(text, false, smb_ro.to_str().unwrap()).unwrap(),
+            )
+        },
+    );
+    assert_eq!(rw_l.base_writable, Some(true));
+    assert_eq!(ro_l.base_writable, Some(false));
+    assert_eq!(calls.get(), 0, "SMB uses synthetic S_IWUSR without calling dir_writable");
 }
