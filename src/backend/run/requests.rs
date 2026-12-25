@@ -82,7 +82,7 @@ pub(super) fn read(
         return Control::Continue;
     }
     let request = parse_request(line);
-    if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool) {
+    if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool, services.loop_tx) {
         return Control::Continue;
     }
     // A session answer adopts only its first window, so rows past the head join the listing before any arm reads them.

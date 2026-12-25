@@ -91,6 +91,9 @@
 - `backend/meta.rs` phase 2: stat a row range for a `window`, or every row for a size or date sort.
 - `backend/metasort.rs` the size and date orders: sorts an index over the metadata pass, then
   gathers the spans behind it, see "Two-phase listing".
+- `backend/iomount_pace.rs` runs one remote call and fails it after silence; each answered row resets the clock.
+- `backend/contentsaway.rs` reads the rows of remote contents results off the loop and holds what waits behind them.
+- `backend/run/contentsland.rs` lands that read on the loop and lets go of what waited.
 - `backend/owner.rs` resolves a uid to its login name from `/etc/passwd` alone, for the meta reply.
 - `backend/mime.rs` resolves a file name to a MIME type from the shared globs2 database.
 - `backend/mimelookups.rs` gives the same answers over a whole listing, resolving each extension once.

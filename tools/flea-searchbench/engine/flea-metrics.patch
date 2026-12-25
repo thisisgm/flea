@@ -50,7 +50,7 @@
 +        _ => {}
 +    }
      let request = parse_request(line);
-     if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool) {
+     if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool, services.loop_tx) {
          return Control::Continue;
 --- a/src/backend/run/listing.rs
 +++ b/src/backend/run/listing.rs

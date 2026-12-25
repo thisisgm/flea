@@ -139,6 +139,7 @@ pub(crate) fn event_name(event: &crate::backend::events::Event) -> String {
     use crate::backend::events::Event;
     match event {
         Event::Contents(_) => "Contents".into(),
+        Event::ContentsRows(_) => "ContentsRows".into(),
         Event::Git(_) => "Git".into(),
         Event::Request(line) => format!("Request({line})"),
         Event::Nearby { .. } => "Nearby".into(),

@@ -10,14 +10,13 @@ use std::ffi::OsStr;
 use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 use std::time::{Duration, Instant};
 
 #[path = "contentsrules.rs"]
-mod rules;
+pub(super) mod rules;
 
 const RESULT_LIMIT: usize = 64 * 1024 * 1024;
 const ERROR_LIMIT: usize = 64 * 1024;
@@ -128,12 +127,14 @@ mod tests;
 pub(super) fn run(
     ask: &Ask,
     stop: &AtomicBool,
+    mounts: Arc<crate::backend::mountinfo::MountTable>,
     #[cfg(test)] tool: Option<PathBuf>,
     #[cfg(test)] probe: &Probe,
 ) -> Outcome {
     let result = execute(
         ask,
         stop,
+        mounts,
         #[cfg(test)]
         tool,
         #[cfg(test)]
@@ -151,6 +152,7 @@ pub(super) fn run(
 fn execute(
     ask: &Ask,
     stop: &AtomicBool,
+    mounts: Arc<crate::backend::mountinfo::MountTable>,
     #[cfg(test)] tool: Option<PathBuf>,
     #[cfg(test)] probe: &Probe,
 ) -> Result<Option<Snapshot>, String> {
@@ -163,10 +165,8 @@ fn execute(
     }
     let root = flea::bytename::view(&ask.path);
     let root = &*root;
-    let meta = root.metadata().map_err(|error| error.to_string())?;
-    if !meta.is_dir() {
-        return Err("not a directory".into());
-    }
+    let dev = rules::root_dev(root, &mounts)?;
+    if stop.load(Ordering::Acquire) { return Ok(None); }
     #[cfg(not(test))]
     let tool = program()?;
     #[cfg(test)]
@@ -218,7 +218,7 @@ fn execute(
     };
     hits.sort_by(|a, b| ranked(&a.path, &b.path));
     let mut matches = Vec::new();
-    let mut rules = rules::Directories::new(root);
+    let mut rules = rules::Directories::with_mounts(root, Arc::clone(&mounts));
     let mut rule_hidden = HashSet::new();
     for hit in hits {
         if stop.load(Ordering::Acquire) {
@@ -245,13 +245,14 @@ fn execute(
             operable: true,
         });
     }
+    if stop.load(Ordering::Acquire) { return Ok(None); }
     Ok(Some(Snapshot {
         ask: ask.clone(),
         matches,
         rule_hidden,
         scanned,
-        dev: meta.dev(),
-        writable: super::super::ops::dir_writable(root),
+        dev,
+        writable: rules::root_writable(root, &mounts)?,
         ms: started.elapsed().as_secs_f64() * 1000.,
         partial,
     }))
