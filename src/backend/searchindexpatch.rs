@@ -4,11 +4,18 @@ use super::*;
 #[path = "searchindexpatch_rows.rs"]
 mod rows;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Patch {
+    Skipped,
+    Unchanged,
+    Changed,
+}
+
 impl Index {
-    fn abort_patch(&mut self, reason: Refusal) -> bool {
+    fn abort_patch(&mut self, reason: Refusal) -> Patch {
         self.survivors = self.rows.len();
         self.mark_partial(reason);
-        true
+        Patch::Changed
     }
 
     // A moved or replaced directory must discard its old descendants even when its name and kind agree.
@@ -32,7 +39,8 @@ impl Index {
         }
         self.begin_patch();
         if let Err(reason) = self.drop_block(parent) {
-            return self.abort_patch(reason);
+            let _ = self.abort_patch(reason);
+            return true;
         }
         self.survivors = self.rows.len();
         let path = root.join(rel);
@@ -64,6 +72,7 @@ impl Index {
         self.patch_watched(root, rel, hidden, body, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn patch_watched(
         &mut self,
         root: &Path,
@@ -72,16 +81,27 @@ impl Index {
         body: &str,
         watch: Option<&super::super::searchwatch::Core>,
     ) -> bool {
+        self.patch_watched_outcome(root, rel, hidden, body, watch) != Patch::Skipped
+    }
+
+    pub(crate) fn patch_watched_outcome(
+        &mut self,
+        root: &Path,
+        rel: &Path,
+        hidden: bool,
+        body: &str,
+        watch: Option<&super::super::searchwatch::Core>,
+    ) -> Patch {
         let parent = match self.parent(rel.as_os_str().as_bytes()) {
             Ok(parent) => parent,
             Err(reason) => {
                 self.mark_partial(reason);
-                return false;
+                return Patch::Skipped;
             }
         };
         // A queued event or own write can still name a directory hidden by the parent patch.
         if !hidden && !self.has_directory(parent) {
-            return false;
+            return Patch::Skipped;
         }
         let dir = root.join(rel);
         if let Some(watch) = watch
@@ -91,12 +111,14 @@ impl Index {
         }
         let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty()) else {
             self.mark_partial("unreadable");
-            return false;
+            return Patch::Skipped;
         };
         if let Some(reason) = listing.as_ref().and_then(|listing| listing.partial) {
             self.mark_partial(reason);
-            return false;
+            return Patch::Skipped;
         }
+        let epoch_before = self.epoch;
+        let partial_before = self.partial;
         self.begin_patch();
         let Some(listing) = listing else {
             if let Err(reason) = self.drop_block(parent) {
@@ -114,13 +136,18 @@ impl Index {
                     }
                 }
                 if let Some(row) = found
-                    && let Err(reason) = self.remove_row(row) {
-                        return self.abort_patch(reason);
-                    }
+                    && let Err(reason) = self.remove_row(row)
+                {
+                    return self.abort_patch(reason);
+                }
             }
             self.survivors = self.rows.len();
+            if self.moves.is_empty() && !self.needs_reclaim() && self.partial == partial_before {
+                self.epoch = epoch_before;
+                return Patch::Unchanged;
+            }
             self.reclaim();
-            return true;
+            return Patch::Changed;
         };
         let mut wanted = HashMap::new();
         for (name, flags) in listing.visible_entries(hidden) {
@@ -133,7 +160,7 @@ impl Index {
                 }
                 Err(reason) => {
                     self.mark_partial(reason);
-                    return false;
+                    return Patch::Skipped;
                 }
             }
         }
@@ -146,6 +173,7 @@ impl Index {
                 removed_trees.push(entry.name);
             }
         }
+        let mut mutated = !removed_trees.is_empty();
         for name in removed_trees {
             if let Some(watch) = watch {
                 watch.forget(&rel.join(OsStr::from_bytes(self.names.get(name))));
@@ -174,14 +202,21 @@ impl Index {
                     .get(&name)
                     .filter(|flags| flags.is_dir() == entry.flags().is_dir())
                 {
-                    self.set_flags(row as usize, flags);
+                    if entry.flags().0 != flags.0 {
+                        self.set_flags(row as usize, flags);
+                        mutated = true;
+                    }
                     wanted.remove(&name);
-                } else if let Err(reason) = self.remove_row(row as usize) {
-                    return self.abort_patch(reason);
+                } else {
+                    if let Err(reason) = self.remove_row(row as usize) {
+                        return self.abort_patch(reason);
+                    }
+                    mutated = true;
                 }
             }
         }
         self.survivors = self.rows.len();
+        mutated |= !wanted.is_empty();
         let mut added_dirs = Vec::new();
         for (name, flags) in wanted {
             let bytes = self.names.get(name).to_vec();
@@ -198,9 +233,13 @@ impl Index {
                 );
             }
         }
+        if !mutated && !self.needs_reclaim() && self.partial == partial_before {
+            self.epoch = epoch_before;
+            return Patch::Unchanged;
+        }
         self.fill_subtrees(root, &added_dirs, hidden, body, watch);
         self.reclaim();
-        true
+        Patch::Changed
     }
 
     fn fill_subtrees(

@@ -1,10 +1,14 @@
 use super::*;
 
 // An own write's landed paths patch the session index; out-of-scope paths patch nothing.
-pub(in crate::backend::run) fn patch_session_paths(st: &mut State, touched: Vec<PathBuf>) {
+pub(crate) fn patch_session_paths(st: &mut State, touched: Vec<PathBuf>) {
+    let before_epoch = crate::backend::searchremap::session_epoch(st);
     crate::backend::searchremap::freeze(st);
     if let Some(session) = st.search_session.as_mut() {
         session.patch_after_writes(&touched);
+    }
+    if before_epoch.is_some() && crate::backend::searchremap::session_epoch(st) == before_epoch {
+        crate::backend::searchremap::unfreeze_if_current(st);
     }
 }
 

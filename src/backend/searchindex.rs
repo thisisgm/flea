@@ -315,6 +315,7 @@ mod batch;
 mod frozen;
 #[path = "searchindexpatch.rs"]
 mod patch;
+pub(crate) use patch::Patch;
 #[path = "searchpostings.rs"]
 mod postings;
 #[path = "searchpool.rs"]

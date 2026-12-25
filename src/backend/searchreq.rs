@@ -264,6 +264,55 @@ pub fn emit_session_answer_cancelled(
     out.flush().ok();
 }
 
+// Re-emits the current search window after a metadata-only write without re-scoring or re-ranking.
+pub(crate) fn emit_session_refresh(
+    out: &mut impl Write,
+    st: &mut State,
+    tb: &crate::backend::state::Tables,
+    pool: &crate::backend::thumbs::Pool,
+    r#gen: usize,
+    count: usize,
+    touched: Option<&std::collections::BTreeSet<PathBuf>>,
+) {
+    let Some(session) = st.search_session.as_ref() else {
+        return;
+    };
+    let scope = session.scope.clone();
+    let (dev, writable) = (session.dev, session.writable);
+    let total = st.listing.len().saturating_add(session.pending_rest_count()).saturating_add(st.search_remap.unsent(st.generation));
+    let indexed = session.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).len();
+    let walking = session.walking();
+    let partial = session.partial_reason();
+    super::searchremap::landing(st, r#gen, &scope);
+    super::run::forget_rows(st, pool);
+    super::answersizes::fill(st, 0, count);
+    writeln!(
+        out,
+        "{}",
+        super::rowguard::stamped(
+            super::proto::listed_gen_line(
+                total,
+                0.0,
+                0.0,
+                dev,
+                &scope.exact_text(),
+                writable,
+                r#gen,
+            ),
+            st.generation,
+        )
+    )
+    .ok();
+    super::windowreq::write_window_gen_touched(out, st, 0, count, tb, Some(r#gen), touched);
+    writeln!(
+        out,
+        "{}",
+        searched_status_line(total, indexed, 0.0, r#gen, walking, partial)
+    )
+    .ok();
+    out.flush().ok();
+}
+
 // The terminal line of a stopped walk: the gen it keeps, walking false, cancelled true.
 pub fn searched_cancelled_line(n: usize, scanned: usize, ms: f64, r#gen: usize) -> String {
     format!(

@@ -38,6 +38,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - A server folder reached through a link, such as `~/nas` to `/mnt/nas`, no longer freezes Flea when the server stops answering, and ejecting sees the files in use there.
 - Searching file contents no longer fails or fills memory when a folder holds a file with one very long line, such as minified code: a line over 4 KiB shows the text around its match.
 - Network's + lists nearby hosts by default, also finds NAS servers through GVFS (`gio list network://`) when `avahi-browse` is missing, and accepts host names with an underscore. Existing installs are switched on once; setting `places.nearbyHosts` to `false` afterwards keeps it off.
+- An open search no longer uses the processor while other programs write files it does not show: only rows on screen are read again, and many new or removed names in a row are shown at most once a second.
 - Show a compact Copy, Move, or Link badge beside the drag visual while dragging files, updating live with `Ctrl`, `Shift`, `Ctrl+Shift`, and the hovered drop target to match the status bar (#453, @muellan).
 - Right click, Properties, Open With and the permanent delete review on a remote server that stopped answering no longer hold the menus of other folders.
 - The file picker's Places sidebar scrolls to keep the keyboard cursor in view when its places overflow the dialog, and the mouse wheel still scrolls it freely (#880, @prodehghan).

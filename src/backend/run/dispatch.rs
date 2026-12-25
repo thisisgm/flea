@@ -246,7 +246,12 @@ pub(super) fn dispatch_event(
             .into_iter()
             .for_each(|late| services.watch.abandon_wd(late)),
         Event::Op(m) => {
-            crate::backend::searchremap::freeze(st);
+            let write_paths = op_write_paths(&m);
+            let before_epoch = crate::backend::searchremap::session_epoch(st);
+            let before_gen = st.generation;
+            if !write_paths.is_empty() {
+                crate::backend::searchremap::freeze(st);
+            }
             #[cfg(test)]
             if matches!(&m, crate::backend::opsreq::OpMsg::RenameDone { .. }) {
                 crate::backend::renametiming::mark("patch_begin");
@@ -254,12 +259,19 @@ pub(super) fn dispatch_event(
             if let Some(session) = st.search_session.as_mut() {
                 // An own write under the scope patches the index, and a due batch re-runs the standing query.
                 session.row_cache.clear();
-                let patched = session.patch_after_writes(&op_write_paths(&m));
+                let patched = session.patch_after_writes(&write_paths);
                 // A late or redone tag write changes names only: the cache swaps them, and the landing re-runs the query.
                 session.note_tags_written(&op_tag_paths(&m));
                 if patched && session.batch_due() {
                     let _ = services.loop_tx.send(Event::SearchRefresh);
                 }
+            }
+            if !write_paths.is_empty()
+                && st.generation == before_gen
+                && before_epoch.is_some()
+                && crate::backend::searchremap::session_epoch(st) == before_epoch
+            {
+                crate::backend::searchremap::unfreeze_if_current(st);
             }
             #[cfg(test)]
             if matches!(&m, crate::backend::opsreq::OpMsg::RenameDone { .. }) {

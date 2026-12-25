@@ -248,7 +248,11 @@ impl Cache {
             // Catch changes during the handoff before reusing facts or reading a miss.
             self.drain();
         }
-        if !self.inodes.cover(&self.requested) { self.entries.clear(); }
+        match self.inodes.cover_change(&self.requested) {
+            super::searchrowinodes::Change::Clean => {}
+            super::searchrowinodes::Change::Dirty(dirty) => { for path in dirty { self.entries.remove(&path); } }
+            super::searchrowinodes::Change::Lost => self.entries.clear(),
+        }
         self.entries.retain(|path, _| self.requested.contains(path));
         self.recount();
     }
@@ -265,6 +269,14 @@ impl Cache {
     }
 
     pub(crate) fn window(&mut self, base: &Path, listing: &Listing, start: usize, count: usize, body: &str) -> (Vec<Meta>, f64) {
+        self.window_inner(base, listing, start, count, body, None)
+    }
+
+    pub(crate) fn window_touched(&mut self, base: &Path, listing: &Listing, start: usize, count: usize, body: &str, touched: &BTreeSet<PathBuf>) -> (Vec<Meta>, f64) {
+        self.window_inner(base, listing, start, count, body, Some(touched))
+    }
+
+    fn window_inner(&mut self, base: &Path, listing: &Listing, start: usize, count: usize, body: &str, touched: Option<&BTreeSet<PathBuf>>) -> (Vec<Meta>, f64) {
         let begun = Instant::now();
         self.reuse_rendered = false;
         let start = start.min(listing.len());
@@ -282,11 +294,18 @@ impl Cache {
         for row in start..end {
             let path = listing.path(base, row);
             let directory = listing.is_dir(row);
+            let is_touched = touched.is_some_and(|set| set.contains(flea::bytename::text_path(listing.name(row)).as_ref()));
+            if touched.is_some() && !is_touched
+                && let Some(entry) = self.entries.get(&path).filter(|entry| entry.directory == directory) {
+                    metas.push(entry.meta.clone());
+                    continue;
+                }
             let stamp = self.requested.contains(&path).then(|| stamp::read(&path)).flatten();
-            if let Some(entry) = self.entries.get(&path).filter(|entry| entry.directory == directory && Some(entry.stamp) == stamp) {
-                metas.push(entry.meta.clone());
-                continue;
-            }
+            if !is_touched
+                && let Some(entry) = self.entries.get(&path).filter(|entry| entry.directory == directory && Some(entry.stamp) == stamp) {
+                    metas.push(entry.meta.clone());
+                    continue;
+                }
             if let Some(old) = self.entries.remove(&path) {
                 self.bytes = self.bytes.saturating_sub(old.bytes(&path));
             }

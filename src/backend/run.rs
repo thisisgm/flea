@@ -277,7 +277,11 @@ use drain::drain_buffered;
 pub use drain::let_go_of_client;
 pub(crate) use drain::search_root_info;
 pub(crate) use landing::say;
-use landing::{land, say_changed};
+use landing::land;
+#[cfg(test)]
+pub(crate) use landing::say_changed;
+#[cfg(not(test))]
+use landing::say_changed;
 pub(in crate::backend) use listing_requests::sort_request;
 
 pub use listing::forget_rows;
@@ -287,7 +291,11 @@ pub(crate) use listing::{
 use listing::{on_search_walked, tick_walkers};
 #[cfg(test)]
 use requests::handle_line;
-use writes::{note_tag_writes, patch_session_paths};
+#[cfg(test)]
+pub(crate) use writes::patch_session_paths;
+#[cfg(not(test))]
+use writes::patch_session_paths;
+use writes::note_tag_writes;
 
 #[path = "run_rows.rs"]
 mod row_needs;
