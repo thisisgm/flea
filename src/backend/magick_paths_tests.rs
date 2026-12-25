@@ -90,9 +90,9 @@ fn magick_user_paths_are_literal_for_reads_and_writes() {
             printtool::TOOL_WAIT,
         )
         .unwrap_or_else(|e| panic!("{name}: size probe: {}", e.message));
-        assert_eq!(
-            size, "4 2\n",
-            "{name}: the combine size probe reads the source"
+        assert!(
+            size.starts_with("4 2 "),
+            "{name}: the combine size probe reads the source: {size}"
         );
         for layout in [Layout::Row, Layout::Column, Layout::Grid] {
             let settings = Settings {

@@ -182,7 +182,7 @@ its drive will not let go keeps the landed copy as the result under `rename-kept
 the job then clears the stage or names it. On a copy-fallback mount (`fuse.rclone`, `fuse.megafs`, a GVFS WebDAV path) those three, a combine and a
 batch convert keep their work folder on this computer instead of beside the destination (`src/backend/workhome.rs`):
 the cache's `flea/work`, then `/var/tmp`, then the temp folder, the first with room for the stage, else the job is
-refused with its size. rclone uploads a staged file while the job runs and keeps a copy of one Flea unlinks, so a stage
+refused with its size. Combine also prefers a local work folder on other network and phone mounts (`work_local_if_remote`), falling back beside the destination when local space is short. rclone uploads a staged file while the job runs and keeps a copy of one Flea unlinks, so a stage
 on the mount would not go and stayed on the user's drive; off the mount the publish crosses filesystems and lands once
 through the same exclusive copy. Rename and its undo, `move_any`, `land_move`, and those five
 publishes can use copy fallback on eligible rename failures. Direct `rename_noreplace` callers use
