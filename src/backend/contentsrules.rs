@@ -1,8 +1,9 @@
-use crate::backend::{iomount, scan::dot_hidden};
+use crate::backend::{iomount, mountinfo::MountTable, scan::dot_hidden};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 
 // Bound cached .hidden sets and map/set metadata overhead per contents search.
 const CACHE_BYTES_LIMIT: usize = 8 * 1024 * 1024;
@@ -15,7 +16,7 @@ struct RuleEntry {
 
 pub(super) struct Directories<'a> {
     root: &'a Path,
-    mounts: String,
+    mounts: Arc<MountTable>,
     rules: HashMap<Rc<Path>, RuleEntry>,
     order: VecDeque<Rc<Path>>,
     cached_bytes: usize,
@@ -30,7 +31,7 @@ impl<'a> Directories<'a> {
     fn with_limit(root: &'a Path, limit: usize) -> Self {
         Self {
             root,
-            mounts: std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default(),
+            mounts: iomount::mount_table().unwrap_or_else(|_| MountTable::empty()),
             rules: HashMap::new(),
             order: VecDeque::new(),
             cached_bytes: 0,
@@ -53,7 +54,7 @@ impl<'a> Directories<'a> {
 
         let folder = self.root.join(parent);
         let owned = folder.clone();
-        let names = iomount::call(&folder, &self.mounts, "searchcontents", move || {
+        let names = iomount::call_in(&folder, &self.mounts, "searchcontents", move || {
             dot_hidden::read(&owned)
         })
         .ok()

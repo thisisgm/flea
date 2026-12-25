@@ -1,17 +1,79 @@
-use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+use std::{
+    borrow::Cow,
+    ffi::OsString,
+    os::unix::ffi::OsStringExt,
+    path::{Path, PathBuf},
+};
 
-// Sample: "24 1 8:1 / /mnt/data rw - ext4 /dev/sda1 rw" yields /mnt/data, ext4, 8:1 and /dev/sda1.
-pub(crate) fn parse_line(line: &str) -> Option<(PathBuf, String, String, String)> {
-    let fields: Vec<&str> = line.split_whitespace().collect();
-    let split = fields.iter().position(|field| *field == "-")?;
-    if fields.len() <= split + 2 || fields.len() < 5 {
+pub(crate) struct RawMount<'a> {
+    pub(crate) majmin: &'a str,
+    pub(crate) mount_escaped: &'a str,
+    // Read by the backend binary; the library crate only consumes mount/fstype/majmin/source.
+    #[allow(dead_code)]
+    pub(crate) raw_options: &'a str,
+    pub(crate) fstype: &'a str,
+    pub(crate) source: &'a str,
+    #[allow(dead_code)]
+    pub(crate) super_options: &'a str,
+}
+
+// Sample: "24 1 8:1 / /mnt/data rw - ext4 /dev/sda1 rw" borrows every field with no allocation.
+pub(crate) fn parse_borrowed(line: &str) -> Option<RawMount<'_>> {
+    let mut fields = line.split_whitespace();
+    let _id = fields.next()?;
+    let _parent = fields.next()?;
+    let majmin = fields.next()?;
+    let _root = fields.next()?;
+    let mount_escaped = fields.next()?;
+    let mut raw_options = "";
+    let mut found_sep = false;
+    if let Some(next) = fields.next() {
+        if next == "-" {
+            found_sep = true;
+        } else {
+            raw_options = next;
+            for field in fields.by_ref() {
+                if field == "-" {
+                    found_sep = true;
+                    break;
+                }
+            }
+        }
+    }
+    if !found_sep {
         return None;
     }
+    let fstype = fields.next()?;
+    let source = fields.next()?;
+    let end = (source.as_ptr() as usize - line.as_ptr() as usize) + source.len();
+    let super_options = line[end..].trim();
+    Some(RawMount {
+        majmin,
+        mount_escaped,
+        raw_options,
+        fstype,
+        source,
+        super_options,
+    })
+}
+
+pub(crate) fn unescape_path(field: &str) -> Cow<'_, Path> {
+    if !field.as_bytes().contains(&b'\\') {
+        return Cow::Borrowed(Path::new(field));
+    }
+    Cow::Owned(PathBuf::from(OsString::from_vec(unescape(field))))
+}
+
+// Sample: "24 1 8:1 / /mnt/data rw - ext4 /dev/sda1 rw" yields /mnt/data, ext4, 8:1 and /dev/sda1.
+// Used by the library crate (custom_icons); the backend binary consumes parse_borrowed directly.
+#[allow(dead_code)]
+pub(crate) fn parse_line(line: &str) -> Option<(PathBuf, String, String, String)> {
+    let raw = parse_borrowed(line)?;
     Some((
-        PathBuf::from(OsString::from_vec(unescape(fields[4]))),
-        fields[split + 1].to_string(),
-        fields[2].to_string(),
-        fields[split + 2].to_string(),
+        unescape_path(raw.mount_escaped).into_owned(),
+        raw.fstype.to_string(),
+        raw.majmin.to_string(),
+        raw.source.to_string(),
     ))
 }
 

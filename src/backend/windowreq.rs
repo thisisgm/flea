@@ -114,20 +114,20 @@ fn read_window_metas(
     start: usize,
     count: usize,
 ) -> Result<(Vec<Meta>, f64), FleaError> {
-    let body = super::iomount::mountinfo().map_err(|err| mountinfo_failure(&st.base, err))?;
-    let remote = super::iomount::is_remote(&st.base, &body);
+    let snap = super::iomount::mount_snapshot().map_err(|err| mountinfo_failure(&st.base, err))?;
+    let remote = super::iomount::is_remote_in(&st.base, &snap.table);
     if st.held == Held::Walk
         && let Some(session) = st.search_session.as_mut()
             && st.base == session.scope && !remote {
                 return Ok(session
                     .row_cache
-                    .window(&st.base, &st.listing, start, count, &body));
+                    .window(&st.base, &st.listing, start, count, &snap.body));
             }
     if remote {
         let rows = super::meta::window_rows(&st.listing, start, count);
-        let threaded = st.listing.threaded_cached_with(&body);
+        let threaded = st.listing.threaded_cached_with(&snap.body);
         let base = st.base.clone();
-        super::iomount::call(&base.clone(), &body, "window", move || {
+        super::iomount::call_in(&base.clone(), &snap.table, "window", move || {
             super::meta::stat_window_rows(&base, &rows, threaded)
         })
     } else {

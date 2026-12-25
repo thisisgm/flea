@@ -93,11 +93,22 @@ pub enum Started {
 // Sample input: {"c":"list","path":"/home/gm","outlinePaths":["/home/gm/NAS/share"]}
 // An open child mount can block even when its outline root is local.
 pub(crate) fn threaded(path: &Path, line: &str, body: &str) -> bool {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return threaded_in(path, line, &table);
+    }
     super::iomount::is_remote(path, body)
         || crate::json::field_str_array(line, "outlinePaths")
             .iter()
             .map(Path::new)
             .any(|child| child.starts_with(path) && super::iomount::is_remote(child, body))
+}
+
+fn threaded_in(path: &Path, line: &str, table: &super::mountinfo::MountTable) -> bool {
+    super::iomount::is_remote_in(path, table)
+        || crate::json::field_str_array(line, "outlinePaths")
+            .iter()
+            .map(Path::new)
+            .any(|child| child.starts_with(path) && super::iomount::is_remote_in(child, table))
 }
 
 // Classifies once, so the local path costs no more than v0.3.8's inline call.
@@ -114,9 +125,14 @@ pub fn start(
     if finish_search(out, st, true) {
         forget_rows(st, pool);
     }
-    // Listing reads its own fresh snapshot; cached window and peek reads also check mount changes.
-    let body = super::iomount::mount_body();
-    if !threaded(&flea::bytename::view(&job.path), &job.line, &body) {
+    // Cached snapshot checks POLLPRI on every read, so any mount change is seen immediately.
+    let snap = super::iomount::mount_snapshot().ok();
+    let body = snap.as_ref().map_or("", |snap| &*snap.body);
+    let is_threaded = match &snap {
+        Some(snap) => threaded_in(&flea::bytename::view(&job.path), &job.line, &snap.table),
+        None => threaded(&flea::bytename::view(&job.path), &job.line, ""),
+    };
+    if !is_threaded {
         if let Some(listed) = folder::restore(st, &job) {
             return Started::Inline(Box::new(Landed {
                 job,
@@ -147,7 +163,7 @@ pub fn start(
             mime,
             fd,
             tx,
-            &body,
+            body,
             Arc::new(known),
         );
         if let Ok(listed) = &mut result {
@@ -161,7 +177,10 @@ pub fn start(
     // Read here, because the watch lives on the loop and the worker only carries the number.
     let fd = watch.raw_fd();
     let (path, line, hidden, first) = (job.path.clone(), job.line.clone(), job.hidden, job.first);
-    let mount = super::iomount::mount_key(&flea::bytename::exact(&path), &body);
+    let mount = match &snap {
+        Some(snap) => super::iomount::mount_key_in(&flea::bytename::exact(&path), &snap.table),
+        None => super::iomount::mount_key(&flea::bytename::exact(&path), ""),
+    };
     gate.begin(job);
     gate.scan(path.clone(), mount.clone(), move |tx| {
         let result = super::iomount::scan_dir(path, hidden, first, line, mime, fd, tx);

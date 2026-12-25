@@ -24,20 +24,28 @@ use kinds::KindList;
 // A row is a short name, two flags, three numbers and an icon name, so this rarely reallocates.
 const ROW_BYTES_ESTIMATE: usize = 128;
 
+enum BaseTable {
+    Cached(Arc<mountinfo::MountTable>),
+    Raw(String),
+}
+
 thread_local! {
     // The last window base's mount table, its link-resolved path and its class.
-    static BASE_CLASS: RefCell<Option<(String, PathBuf, &'static str)>> = const { RefCell::new(None) };
+    static BASE_CLASS: RefCell<Option<(BaseTable, PathBuf, &'static str)>> = const { RefCell::new(None) };
 }
 
 // The link walk runs every answer, so a retargeted link or a new mount table classes afresh; an unchanged base skips statfs and sysfs.
 fn base_class(base: &Path, body: &str) -> &'static str {
+    if let Some(table) = crate::backend::iomount::cached_table_for(body) {
+        return base_class_table(base, &table);
+    }
     if let Some(class) = extclass::early_class(base, body) {
         return class;
     }
     let owned = extclass::resolved_in(base, body);
     BASE_CLASS.with(|last| {
         let mut last = last.borrow_mut();
-        if let Some((seen, at, class)) = &*last
+        if let Some((BaseTable::Raw(seen), at, class)) = &*last
             && seen == body
             && *at == owned
         {
@@ -46,22 +54,43 @@ fn base_class(base: &Path, body: &str) -> &'static str {
         #[cfg(test)]
         class_tests::CLASSED.with(|classed| classed.set(classed.get() + 1));
         let class = extclass::resolved_class(&owned, body);
-        *last = Some((body.to_string(), owned, class));
+        *last = Some((BaseTable::Raw(body.to_string()), owned, class));
+        class
+    })
+}
+
+fn base_class_table(base: &Path, table: &Arc<mountinfo::MountTable>) -> &'static str {
+    if let Some(class) = extclass::early_class_in(base, table) {
+        return class;
+    }
+    let owned = extclass::resolved_in_table(base, table);
+    BASE_CLASS.with(|last| {
+        let mut last = last.borrow_mut();
+        if let Some((BaseTable::Cached(seen), at, class)) = &*last
+            && Arc::ptr_eq(seen, table)
+            && *at == owned
+        {
+            return *class;
+        }
+        #[cfg(test)]
+        class_tests::CLASSED.with(|classed| classed.set(classed.get() + 1));
+        let class = extclass::resolved_class_in(&owned, table);
+        *last = Some((BaseTable::Cached(Arc::clone(table)), owned, class));
         class
     })
 }
 
 // The class the rows below read their tags by, so naming it on the listed line costs nothing more.
 pub(crate) fn folder_class(base: &Path) -> &'static str {
-    base_class(base, &mount_table(base))
+    base_class_table(base, &mount_table(base))
 }
 
 // A gvfs path names its own class and reads no mount table; every other base takes the table this second already read.
-fn mount_table(base: &Path) -> Arc<str> {
+fn mount_table(base: &Path) -> Arc<mountinfo::MountTable> {
     if gvfs_class(base).is_some() {
-        Arc::default()
+        mountinfo::MountTable::empty()
     } else {
-        crate::backend::iomount::mountinfo().unwrap_or_default()
+        crate::backend::iomount::mount_table().unwrap_or_else(|_| mountinfo::MountTable::empty())
     }
 }
 
@@ -91,10 +120,20 @@ pub fn rows_line(
     window: Window,
     services: Services<'_>,
 ) -> String {
-    rows_line_in(base, &mount_table(base), l, metas, window, services)
+    let table = mount_table(base);
+    rows_line_body(
+        base,
+        MountArg::Table(&table),
+        l,
+        metas,
+        window,
+        services,
+        None,
+    )
 }
 
 // The window against a mount table the caller read, so a test can stand an exFAT or btrfs mount where it cannot make one.
+#[cfg(test)]
 fn rows_line_in(
     base: &Path,
     body: &str,
@@ -103,7 +142,7 @@ fn rows_line_in(
     window: Window,
     services: Services<'_>,
 ) -> String {
-    rows_line_body(base, body, l, metas, window, services, None)
+    rows_line_body(base, MountArg::Body(body), l, metas, window, services, None)
 }
 
 pub(crate) fn rows_line_cached(
@@ -115,12 +154,25 @@ pub(crate) fn rows_line_cached(
     services: Services<'_>,
     cache: &mut super::searchrowcache::Cache,
 ) -> String {
-    rows_line_body(base, body, l, metas, window, services, Some(cache))
+    rows_line_body(
+        base,
+        MountArg::Body(body),
+        l,
+        metas,
+        window,
+        services,
+        Some(cache),
+    )
+}
+
+enum MountArg<'a> {
+    Table(&'a Arc<mountinfo::MountTable>),
+    Body(&'a str),
 }
 
 fn rows_line_body(
     base: &Path,
-    body: &str,
+    mounts: MountArg<'_>,
     l: &Listing,
     metas: &[Meta],
     window: Window,
@@ -143,7 +195,11 @@ fn rows_line_body(
     let mut s = String::with_capacity(metas.len() * ROW_BYTES_ESTIMATE);
     let _ = write!(s, r#"{{"t":"rows","start":{start},"rows":["#);
     // Tags are read for exactly the rows a window emits, and never on a network or phone mount, where each read is a round trip.
-    let tag_ok = !matches!(base_class(base, body), "network" | "phone");
+    let class = match mounts {
+        MountArg::Table(table) => base_class_table(base, table),
+        MountArg::Body(body) => base_class(base, body),
+    };
+    let tag_ok = !matches!(class, "network" | "phone");
     // A type with no POSIX modes reports the mount's 0755 for every file, so its execute bits say nothing; Row.p keeps the reported mode.
     let gvfs_modes = crate::backend::gvfsroot::gvfs_modes_are_real(base);
     let mut device_modes = HashMap::new();
@@ -186,13 +242,19 @@ fn rows_line_body(
         let real_modes = gvfs_modes.unwrap_or_else(|| {
             device_modes
                 .entry(m.dev)
-                .or_insert_with(|| mountinfo::modes_are_real_for_dev(m.dev, body))
+                .or_insert_with(|| match mounts {
+                    MountArg::Table(table) => mountinfo::modes_are_real_for_dev_in(m.dev, table),
+                    MountArg::Body(body) => mountinfo::modes_are_real_for_dev(m.dev, body),
+                })
                 .unwrap_or_else(|| {
                     let parent = name.rfind('/').map_or("", |at| &name[..at.max(1)]);
                     *lexical_modes.entry((m.dev, parent)).or_insert_with(|| {
                         #[cfg(test)]
                         mount_tests::MODE_PATH_BUILDS.with(|builds| builds.set(builds.get() + 1));
-                        mountinfo::modes_are_real(&path, body)
+                        match mounts {
+                            MountArg::Table(table) => mountinfo::modes_are_real_in(&path, table),
+                            MountArg::Body(body) => mountinfo::modes_are_real(&path, body),
+                        }
                     })
                 })
         });

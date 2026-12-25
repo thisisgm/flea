@@ -1,5 +1,5 @@
 // The directory's class for the thumbnail gate (network, phone, usb or local "") once per directory change.
-use super::mountinfo::MountEntry;
+use super::mountinfo::{MountEntry, MountRef, MountTable};
 use std::path::{Path, PathBuf};
 
 // statfs magics that catch a kernel network mount under an fstype name fstype_is_network does not know.
@@ -39,7 +39,24 @@ fn read_link(path: &Path) -> std::io::Result<PathBuf> {
 
 // The one link walk, stopping at the first prefix inside a mount that can wedge; sample input: a link into a cifs mount answers its edge plus the tail.
 pub fn resolved_in(path: &Path, body: &str) -> PathBuf {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return resolved_in_table(path, &table);
+    }
     resolve_in(path, body, read_link).unwrap_or_else(|| path.to_path_buf())
+}
+
+pub(crate) fn resolved_in_table(path: &Path, table: &MountTable) -> PathBuf {
+    if !path.is_absolute() || gvfs_class(path).is_some() {
+        return path.to_path_buf();
+    }
+    let stop = |next: &Path| {
+        gvfs_class(next).is_some()
+            || table
+                .enclosing_spelled(next)
+                .is_some_and(MountRef::can_wedge)
+    };
+    flea::mount_table::resolve_for_mount(path, false, stop, read_link)
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 fn resolve_in(
@@ -124,22 +141,30 @@ pub fn classify_parts(
     ""
 }
 
-// One link walk, one mountinfo read, one statfs and two sysfs reads at most, once per directory change.
+// One link walk, one cached mount table, one statfs and two sysfs reads at most, once per directory change.
 pub fn classify(path: &Path) -> &'static str {
     if let Some(class) = gvfs_class(path) {
         return class;
     }
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-    classify_in(path, &body)
+    let table = super::iomount::mount_table().unwrap_or_else(|_| MountTable::empty());
+    early_class_in(path, &table)
+        .unwrap_or_else(|| resolved_class_in(&resolved_in_table(path, &table), &table))
 }
 
 // Sample input: a symlink to "/media/nas" answers "network" under a body mounting it cifs.
 pub fn classify_in(path: &Path, body: &str) -> &'static str {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return early_class_in(path, &table)
+            .unwrap_or_else(|| resolved_class_in(&resolved_in_table(path, &table), &table));
+    }
     early_class(path, body).unwrap_or_else(|| resolved_class(&resolved_in(path, body), body))
 }
 
 // The class a path answers before its link walk: a gvfs path, or a raw path on a kernel network mount.
 pub fn early_class(path: &Path, body: &str) -> Option<&'static str> {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return early_class_in(path, &table);
+    }
     if let Some(class) = gvfs_class(path) {
         return Some(class);
     }
@@ -149,8 +174,21 @@ pub fn early_class(path: &Path, body: &str) -> Option<&'static str> {
         .then_some("network")
 }
 
+pub(crate) fn early_class_in(path: &Path, table: &MountTable) -> Option<&'static str> {
+    if let Some(class) = gvfs_class(path) {
+        return Some(class);
+    }
+    table
+        .enclosing_spelled(path)
+        .is_some_and(MountRef::is_network)
+        .then_some("network")
+}
+
 // The class of a path its link walk already resolved.
 pub fn resolved_class(owned: &Path, body: &str) -> &'static str {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return resolved_class_in(owned, &table);
+    }
     if let Some(class) = gvfs_class(owned) {
         return class;
     }
@@ -158,6 +196,29 @@ pub fn resolved_class(owned: &Path, body: &str) -> &'static str {
         owned,
         super::mountinfo::mount_entry_in(owned, body).as_ref(),
     )
+}
+
+pub(crate) fn resolved_class_in(owned: &Path, table: &MountTable) -> &'static str {
+    if let Some(class) = gvfs_class(owned) {
+        return class;
+    }
+    let entry = table.enclosing_spelled(owned);
+    if entry.is_some_and(MountRef::is_network) {
+        return "network";
+    }
+    let decided = classify_parts(
+        owned,
+        entry.map(MountRef::fstype),
+        super::fsinfo::magic_of(owned),
+        false,
+    );
+    if !decided.is_empty() {
+        return decided;
+    }
+    if usb_for(entry.map(MountRef::majmin)) {
+        return "usb";
+    }
+    ""
 }
 
 // The class from a mount entry the caller already read; a path or fstype that decides pays no statfs.
