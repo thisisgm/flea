@@ -16,6 +16,14 @@ struct Keyed {
     row: u32,
 }
 
+// How many cores share one pass over `rows` rows; asking the system costs more than ordering a short list.
+pub(in crate::backend) fn workers(rows: usize) -> usize {
+    if rows < PARALLEL_ROWS {
+        return 1;
+    }
+    std::thread::available_parallelism().map_or(1, |cores| cores.get().min(MAX_WORKERS))
+}
+
 // The stable order of `rows` rows by key, with `tie` deciding rows whose keys are equal.
 pub(in crate::backend) fn order(
     rows: usize,
@@ -45,10 +53,7 @@ pub(in crate::backend) fn order(
         }
         slots.sort_by(compare);
     };
-    let workers = match std::thread::available_parallelism() {
-        Ok(cores) if rows >= PARALLEL_ROWS => cores.get().min(MAX_WORKERS),
-        _ => 1,
-    };
+    let workers = workers(rows);
     if workers == 1 {
         fill(0, &mut keyed);
     } else {
@@ -66,7 +71,7 @@ pub(in crate::backend) fn order(
 }
 
 // The bytes every name starts with, cut back to before a digit run so no number is split.
-pub(super) fn shared_prefix<'a>(mut names: impl Iterator<Item = &'a [u8]>) -> usize {
+pub(in crate::backend) fn shared_prefix<'a>(mut names: impl Iterator<Item = &'a [u8]>) -> usize {
     let Some(first) = names.next() else { return 0 };
     let mut shared = first.len();
     for name in names {
@@ -86,7 +91,7 @@ pub(super) fn shared_prefix<'a>(mut names: impl Iterator<Item = &'a [u8]>) -> us
 }
 
 // Sample input: "IMG_0042.jpg" keys as i m g _ 0 2 4 2 . j p g, where "0" marks a digit run and 2 counts its significant digits.
-pub(super) fn name_key(name: &[u8], rank: u8, desc: bool) -> (u64, u64) {
+pub(in crate::backend) fn name_key(name: &[u8], rank: u8, desc: bool) -> (u64, u64) {
     let mut key = [0u8; KEY_BYTES];
     key[0] = rank;
     let mut at = 1;

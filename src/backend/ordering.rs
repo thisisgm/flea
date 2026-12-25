@@ -1,13 +1,12 @@
-use super::dirsize::{sort_walk_known, walked_bytes, Known, SortSizes, SORT_BUDGET_MS};
+use super::dirsize::{sort_walk_known, Known, SortSizes, SORT_BUDGET_MS};
 use super::extclass::classify;
 use super::listing::Listing;
 use super::meta::{stat_all_btime, stats_for};
+use super::metasort;
 use super::mime::Db;
-use super::mimelookups::Lookups;
-use super::sort::{cmp_extension, name_order, parse_sort_by, sort_listing};
+use super::sort::{parse_sort_by, roworder, sort_listing, sortkeys};
 use super::sortkey::SortKey;
 use crate::jsondoc::Json;
-use std::cmp::Ordering;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -161,110 +160,45 @@ fn ordered_known(
         Vec::new()
     };
     let start = Instant::now();
-    let mut types = Lookups::new(mime);
-    let kinds: Vec<&str> = if by == "kind" || groups {
-        (0..l.len())
-            .map(|i| {
-                if l.is_dir(i) {
-                    "inode/directory"
-                } else {
-                    types
-                        .lookup(l.name(i))
-                        .unwrap_or("application/octet-stream")
-                }
-            })
-            .collect()
-    } else {
-        Vec::new()
+    let kinds = (by == "kind" || groups).then(|| roworder::kinds(l, mime));
+    let extensions = (by == "kind").then(|| roworder::extensions(l));
+    let image = |row: usize| {
+        let kind = kinds.as_ref().and_then(|kinds| kinds.text(row));
+        groups && kind.is_some_and(|kind| kind.starts_with("image/"))
     };
-    let mut indices: Vec<usize> = (0..l.len()).collect();
-    indices.sort_by(|&a, &b| {
-        // Hidden entries follow every visible one in both directions, outside every other grouping, and no partition here reverses.
-        if hidden_last {
-            match (
-                super::sort::is_hidden(l.name(a)),
-                super::sort::is_hidden(l.name(b)),
-            ) {
-                (true, false) => return Ordering::Greater,
-                (false, true) => return Ordering::Less,
-                _ => {}
-            }
-        }
-        let group = if groups {
-            group_rank(l.is_dir(a), kinds[a]).cmp(&group_rank(l.is_dir(b), kinds[b]))
-        } else if folders {
-            l.is_dir(b).cmp(&l.is_dir(a))
-        } else {
-            Ordering::Equal
-        };
-        if group != Ordering::Equal {
-            return group;
-        }
-        let key = match by {
-            "kind" => kinds[a].cmp(kinds[b]),
-            "size" => {
-                // A folder orders by its walked recursive size, the same number dirsized reports.
-                let sa = if l.is_dir(a) {
-                    walked_bytes(&walked, a)
-                } else {
-                    stats[a].size
-                };
-                let sb = if l.is_dir(b) {
-                    walked_bytes(&walked, b)
-                } else {
-                    stats[b].size
-                };
-                sa.cmp(&sb)
-            }
-            "mtime" => stats[a].mtime.cmp(&stats[b].mtime),
-            "btime" => born[a].cmp(&born[b]),
-            _ => Ordering::Equal,
-        };
-        let order = key
-            .then_with(|| {
-                // Folders precede files on a kind tie so a custom inode/directory glob keeps a total order.
-                if by == "kind" {
-                    l.is_dir(b).cmp(&l.is_dir(a)).then_with(|| {
-                        if l.is_dir(a) {
-                            Ordering::Equal
-                        } else {
-                            cmp_extension(l.name(a), l.name(b))
-                        }
-                    })
-                } else {
-                    Ordering::Equal
-                }
-            })
-            .then_with(|| name_order(l.name(a).as_bytes(), l.name(b).as_bytes()));
-        if desc {
-            order.reverse()
-        } else {
-            order
-        }
-    });
-    l.spans = indices.iter().map(|&i| l.spans[i]).collect();
+    let figure_key = parse_sort_by(by).ok();
+    let order = roworder::order(
+        l,
+        desc,
+        // Hidden entries follow every visible one, then folders lead, then images when grouping.
+        |row| {
+            let leads = l.is_dir(row) && (folders || groups);
+            (sortkeys::rank(l.name(row), leads, hidden_last) << 1) | u8::from(!image(row))
+        },
+        |row| match (figure_key, &kinds) {
+            (Some(by), _) => metasort::figure(l, &stats, &born, &walked, by, row),
+            (None, Some(kinds)) => kinds.rank(row).into(),
+            (None, None) => 0,
+        },
+        extensions.as_ref(),
+    );
     // Final row order, so the caller seeds its answered-row cache instead of walking them again.
     let seed: SortSizes = if by == "size" {
-        indices.iter().map(|&i| walked[i]).collect()
+        order.iter().map(|&row| walked[row as usize]).collect()
     } else {
         Vec::new()
     };
+    l.spans = order.iter().map(|&row| l.spans[row as usize]).collect();
     Ok((pass_ms, start.elapsed().as_secs_f64() * 1000.0, seed))
-}
-
-fn group_rank(directory: bool, mime: &str) -> u8 {
-    if directory {
-        0
-    } else if mime.starts_with("image/") {
-        1
-    } else {
-        2
-    }
 }
 
 #[cfg(test)]
 #[path = "ordering_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ordering_keyed_tests.rs"]
+mod keyed_tests;
 
 #[cfg(test)]
 #[path = "ordering_hidden_tests.rs"]
