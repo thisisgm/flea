@@ -82,7 +82,17 @@ pub(super) fn at_checked_reporting(
         return Ok(Vec::new());
     };
     let uid = crate::backend::manifestdir::current_uid();
-    let mut candidates = Vec::new();
+    let build = |root: PathBuf, dir: File| {
+        Some(Location {
+            top: top.to_path_buf(),
+            root,
+            dev: top_dev,
+            volume: volume.try_clone().ok()?,
+            files: child(&dir, top_dev, OsStr::new("files"), create, answered)?,
+            info: child(&dir, top_dev, OsStr::new("info"), create, answered)?,
+        })
+    };
+    let mut out = Vec::new();
     if let Some(admin) = open(&fd_path(&volume).join(".Trash"), false, answered) {
         let admin_ok = admin
             .metadata()
@@ -90,27 +100,22 @@ pub(super) fn at_checked_reporting(
         answered();
         if admin_ok
             && let Some(shared) = child(&admin, top_dev, OsStr::new(&uid.to_string()), create, answered)
+            && let Some(loc) = build(top.join(".Trash").join(uid.to_string()), shared)
         {
-            candidates.push((top.join(".Trash").join(uid.to_string()), shared));
+            out.push(loc);
+            // A valid sticky .Trash/<uid> handles active moves without creating an unused .Trash-<uid>.
+            if create {
+                return Ok(out);
+            }
         }
     }
     let name = format!(".Trash-{uid}");
-    if let Some(own) = child(&volume, top_dev, OsStr::new(&name), create, answered) {
-        candidates.push((top.join(name), own));
+    if let Some(own) = child(&volume, top_dev, OsStr::new(&name), create, answered)
+        && let Some(loc) = build(top.join(name), own)
+    {
+        out.push(loc);
     }
-    Ok(candidates
-        .into_iter()
-        .filter_map(|(root, dir)| {
-            Some(Location {
-                top: top.to_path_buf(),
-                root,
-                dev: top_dev,
-                volume: volume.try_clone().ok()?,
-                files: child(&dir, top_dev, OsStr::new("files"), create, answered)?,
-                info: child(&dir, top_dev, OsStr::new("info"), create, answered)?,
-            })
-        })
-        .collect())
+    Ok(out)
 }
 
 // Read-only discovery never creates a Trash; moves try the administrator's directory first.

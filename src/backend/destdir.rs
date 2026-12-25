@@ -333,22 +333,23 @@ pub(crate) fn trash_held(
     cancel: &AtomicBool,
     unsynced: &mut BTreeSet<PathBuf>,
     durable: &mut Option<bool>,
+    mounts: &mut Option<topdirtrash::Batch>,
 ) -> Result<trash::Entry, String> {
     if item.symlink_metadata().is_err() {
         return Err(TRASH_REFUSED.to_string());
     }
     hometrash::rename_to_home(item, unsynced, durable)
         .or_else(|| {
-            let mut mounts = topdirtrash::Batch::read();
-            topdirtrash::rename_to_topdir(&mut mounts, item, unsynced)
+            let mounts = mounts.get_or_insert_with(topdirtrash::Batch::read);
+            topdirtrash::rename_to_replace_topdir(mounts, item, unsynced)
         })
         .unwrap_or_else(|| hometrash::trash_to_home(item, cancel))
 }
 
 // A link's one replaced item, whose folders sync at once.
 pub(crate) fn trash_one_held(item: &Path) -> Result<trash::Entry, String> {
-    let mut unsynced = BTreeSet::new();
-    let moved = trash_held(item, &AtomicBool::new(false), &mut unsynced, &mut None);
+    let (cancel, mut unsynced) = (AtomicBool::new(false), BTreeSet::new());
+    let moved = trash_held(item, &cancel, &mut unsynced, &mut None, &mut None);
     hometrash::sync_folders(&mut unsynced);
     moved
 }

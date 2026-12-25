@@ -28,6 +28,7 @@ pub(crate) struct Batch {
     mounts: Vec<(PathBuf, PathBuf, TopdirKind)>,
     canonical: std::collections::HashMap<PathBuf, bool>,
     durable: std::collections::HashMap<PathBuf, bool>,
+    opted_out: std::collections::HashMap<PathBuf, bool>,
 }
 
 impl Batch {
@@ -75,11 +76,25 @@ fn lexical_topdir<'a>(
 }
 
 // The home filesystem keeps its fast path; mount roots and paths through aliases stay with gio.
-fn topdir_root_for(batch: &mut Batch, original: &Path) -> Option<PathBuf> {
+fn topdir_root_for(batch: &mut Batch, original: &Path, whole_local: bool) -> Option<PathBuf> {
     let shown = destdir::spelled(original);
     let (mount, kind) = lexical_topdir(&batch.mounts, &shown)?;
-    if *kind != TopdirKind::Local {
-        return None;
+    match *kind {
+        TopdirKind::Local => {}
+        TopdirKind::WholeLocal if whole_local => {
+            if crate::backend::hometrash::on_home_filesystem(original) {
+                return None;
+            }
+            // Asked here and not in the table, so undo still finds what an earlier Replace moved.
+            let opted_out = batch.opted_out.entry(mount.clone()).or_insert_with(|| {
+                mount_options()
+                    .is_none_or(|[utab, fstab]| mountinfo::opts_out_of_trash(mount, &utab, &fstab))
+            });
+            if *opted_out {
+                return None;
+            }
+        }
+        _ => return None,
     }
     let mount = mount.clone();
     let parent = shown.parent()?;
@@ -110,6 +125,26 @@ fn mount_body() -> String {
     mountinfo::read_body()
 }
 
+#[cfg(test)]
+thread_local! {
+    static MOUNT_OPTIONS: std::cell::RefCell<Option<[String; 2]>> =
+        const { std::cell::RefCell::new(Some([String::new(), String::new()])) };
+}
+// Test seam: the utab and fstab text, or None for a table that cannot be read.
+#[cfg(test)]
+pub(crate) fn test_set_mount_options(tables: Option<[String; 2]>) {
+    MOUNT_OPTIONS.with(|slot| *slot.borrow_mut() = tables);
+}
+fn mount_options() -> Option<[String; 2]> {
+    #[cfg(test)]
+    return MOUNT_OPTIONS.with(|slot| slot.borrow().clone());
+    #[cfg(not(test))]
+    Some([
+        mountinfo::read_options(Path::new("/run/mount/utab"))?,
+        mountinfo::read_options(Path::new("/etc/fstab"))?,
+    ])
+}
+
 // Check mount eligibility lexically first so remote/fallback mounts never reach unbounded hometrash stats.
 pub(crate) fn renames_to_topdir(batch: &mut Batch, original: &Path) -> bool {
     let shown = destdir::spelled(original);
@@ -120,7 +155,7 @@ pub(crate) fn renames_to_topdir(batch: &mut Batch, original: &Path) -> bool {
         return false;
     }
     !crate::backend::hometrash::renames_to_home(original)
-        && topdir_root_for(batch, original).is_some()
+        && topdir_root_for(batch, original, false).is_some()
 }
 
 pub(crate) fn rename_to_topdir(
@@ -128,7 +163,25 @@ pub(crate) fn rename_to_topdir(
     original: &Path,
     unsynced: &mut std::collections::BTreeSet<PathBuf>,
 ) -> Option<Result<Entry, String>> {
-    let top = topdir_root_for(batch, original)?;
+    rename_in(batch, original, unsynced, false)
+}
+
+// Replace renames into the topdir Trash on whole local disks as well as subvolumes, keeping plain Trash unchanged.
+pub(crate) fn rename_to_replace_topdir(
+    batch: &mut Batch,
+    original: &Path,
+    unsynced: &mut std::collections::BTreeSet<PathBuf>,
+) -> Option<Result<Entry, String>> {
+    rename_in(batch, original, unsynced, true)
+}
+
+fn rename_in(
+    batch: &mut Batch,
+    original: &Path,
+    unsynced: &mut std::collections::BTreeSet<PathBuf>,
+    whole_local: bool,
+) -> Option<Result<Entry, String>> {
+    let top = topdir_root_for(batch, original, whole_local)?;
     let name = original.file_name()?;
     let shown = destdir::spelled(original);
     let relative = shown.strip_prefix(&top).ok()?;
@@ -212,3 +265,6 @@ pub(crate) fn restore_from_topdir(entry: &Entry) -> Option<Result<(), String>> {
 mod integration_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod whole_disk_replace_tests;
