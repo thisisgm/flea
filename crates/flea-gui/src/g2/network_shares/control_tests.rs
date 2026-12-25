@@ -192,7 +192,7 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
         let d = v.drawn.borrow();
         let hit = |focus| d.hits.iter().find(|(f, _)| *f == focus).unwrap().1;
         let row = hit(Focus::Tls);
-        let box_rect = super::layout::form_fields::tls_box(row, v.scale);
+        let box_rect = super::layout::form_fields::check_box(row, v.scale);
         let mark = d.boxes.iter().find(|b| b.rect == box_rect).unwrap();
         assert_eq!(mark.edge, None);
         assert_eq!(mark.border, colors.off);

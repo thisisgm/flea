@@ -5,6 +5,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
+- A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).
 - Pin a filter with `Shift+Enter` or the pin in the filter strip: `Esc` in the file list then clears marks and closes overlays without clearing the filter, until you unpin it, press `/`, or open another folder. The `x` beside the pin clears any filter with one click (#452, @muellan).
 - Network lists NAS shares the system mounts under `/run/media`, and keeps a row for an idle `x-systemd.automount` or `x-gvfs-show` share from `/etc/fstab`. Opening an automount's row mounts it; an `x-gvfs-show` share without an automount opens its local folder and mounts nothing. A linked `/etc/fstab`, as on NixOS, is read too. `x-gvfs-name` names the row and `x-gvfs-hide` hides it.
 - Network's + lists nearby hosts by default, also finds NAS servers through GVFS (`gio list network://`) when `avahi-browse` is missing, and accepts host names with an underscore. Existing installs are switched on once; setting `places.nearbyHosts` to `false` afterwards keeps it off.

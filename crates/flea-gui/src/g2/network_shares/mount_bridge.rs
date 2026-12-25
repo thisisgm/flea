@@ -9,12 +9,15 @@ impl Mounts {
             .position(|b| b.generation == generation && b.path == path)
         {
             let b = self.bridges.remove(index);
-            return vec![Effect::Open {
+            let unsaved = super::keyring::not_remembered(&b.request);
+            let mut effects = vec![Effect::Open {
                 path: path.into(),
                 uri: b.request.uri,
                 label: b.request.label,
                 origin: b.request.origin,
             }];
+            effects.extend(unsaved);
+            return effects;
         }
         if generation != self.generation {
             return Vec::new();

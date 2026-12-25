@@ -42,6 +42,7 @@ fn pl2_child_share_inherits_the_browsed_servers_session_password_and_origin() {
             mounted: false,
             authenticated: true,
             password: Secret::from_bytes(b"fixture-password"),
+            remember: false,
         },
         0,
     );
@@ -105,6 +106,7 @@ fn pl2_saved_password_addresses_and_malformed_ports_never_reach_argv_or_echo() {
                     mounted: false,
                     authenticated: false,
                     password: Secret::new(),
+                    remember: false,
                 },
                 0,
             );

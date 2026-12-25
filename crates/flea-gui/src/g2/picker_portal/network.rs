@@ -150,6 +150,7 @@ impl Picker {
             mounted: entry.mounted == Some(true),
             authenticated: false,
             password: Secret::new(),
+            remember: false,
         };
         network.service.clone().update(cx, |service, cx| {
             let now = service.now(cx);

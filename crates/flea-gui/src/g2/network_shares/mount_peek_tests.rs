@@ -32,6 +32,7 @@ fn failed_smb_peek_repairs_at_the_session_bridge_root() {
             mounted: true,
             authenticated: false,
             password: Secret::default(),
+            remember: false,
         },
         0,
     );

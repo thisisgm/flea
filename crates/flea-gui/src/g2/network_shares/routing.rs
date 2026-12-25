@@ -25,6 +25,7 @@ pub fn address(input: &str, origin: u64) -> AddressRoute {
             mounted: false,
             authenticated: false,
             password: Secret::new(),
+            remember: false,
         }),
         Err(_) => AddressRoute::Invalid("network.invalid_address"),
     }

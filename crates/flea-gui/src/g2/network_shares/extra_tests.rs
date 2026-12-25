@@ -118,6 +118,7 @@ fn pl2_delayed_bridge_reply_keeps_the_original_subject() {
         mounted: true,
         authenticated: false,
         password: Secret::new(),
+        remember: false,
     };
     m.open_share(request("first", 1), 0);
     let first = m.generation;
@@ -228,6 +229,7 @@ fn pl2_failed_and_cancelled_credentials_never_enter_the_session_cache() {
             mounted: false,
             authenticated: true,
             password: Secret::new(),
+            remember: false,
         };
         request.password.push_str("fixture-password");
         mounts.open_share(request, 0);

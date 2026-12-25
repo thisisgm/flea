@@ -24,6 +24,8 @@ pub struct NetworkView {
     pub pressed: Option<Focus>,
     pub(super) selecting: Option<usize>,
     pub scroll: f32,
+    /// The wheel or the thumb placed the scroll, so it may rest inside a row.
+    pub(super) hand_scrolled: bool,
     pub(super) scale: f32,
     pub(super) focus: FocusHandle,
     pub input: crate::path::entry::Entry,
@@ -51,6 +53,7 @@ impl NetworkView {
             pressed: None,
             selecting: None,
             scroll: 0.,
+            hand_scrolled: false,
             scale: 1.,
             focus: cx.focus_handle(),
             input: Default::default(),
@@ -155,7 +158,8 @@ impl NetworkView {
             .model
             .status
             .map(|key| (key, self.model.detail.clone()));
-        if status != self.shown_status {
+        let limit = self.scroll_limit(self.body_height(self.dimensions.1));
+        if status != self.shown_status || self.scroll > limit {
             self.fit_focus();
             self.shown_status = status;
         }
@@ -334,6 +338,7 @@ impl NetworkView {
                 self.effects(effects, cx);
             }
             Focus::Eye => {}
+            Focus::Remember => self.model.remember = !self.model.remember,
             Focus::Tls => self.model.form.toggle_tls(),
             _ => {}
         }

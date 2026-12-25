@@ -102,15 +102,53 @@ impl NetworkView {
 
     pub(super) fn password_hint(&self, field: Rect) -> Rect {
         let s = self.scale;
-        let bottom = field.y + field.h;
-        let room = button_top(self.body_height(self.dimensions.1), s) - bottom - 8.;
-        let height = room.clamp(16. * s, 18. * s);
-        let gap = (room - height).clamp(0.5, 12. * s);
+        let (above, gap) = if self.model.offers_remember() {
+            (self.remember_row(field), 6. * s)
+        } else {
+            (field, 12. * s)
+        };
         Rect {
-            y: bottom + gap,
-            h: height,
+            y: above.y + above.h + gap,
+            h: 18. * s,
             ..field
         }
+    }
+
+    /// Remember password sits between the field and its hint, so both keep the card's whole width.
+    pub(super) fn remember_row(&self, field: Rect) -> Rect {
+        let s = self.scale;
+        Rect {
+            y: field.y + field.h + 6. * s,
+            h: 30. * s,
+            ..field
+        }
+    }
+
+    /// What happens to the password on Connect, as the card says it.
+    pub(crate) fn password_note(&self) -> &str {
+        if self.model.remember && self.model.offers_remember() {
+            &self.words.remember_hint
+        } else {
+            &self.words.password_hint
+        }
+    }
+
+    /// The mount address under the hints.
+    pub(super) fn address_line(&self, width: f32) -> Rect {
+        let s = self.scale;
+        Rect {
+            x: card_pad(s),
+            y: (523. + self.remember_growth()) * s,
+            w: (width - 2. * card_pad(s)).max(0.),
+            h: 18. * s,
+        }
+    }
+
+    /// The card grows downward for Remember password, so the username being typed stays put.
+    pub(super) fn card_top(&self, height: f32) -> f32 {
+        let card = self.body_height(height);
+        let rest = card.min(self.resting_height());
+        ((height - rest) / 2.).min(height - card - 8.).round()
     }
 
     pub(super) fn scroll_limit(&self, height: f32) -> f32 {
@@ -125,9 +163,10 @@ impl NetworkView {
         let height = self.body_height(self.dimensions.1);
         let max = self.scroll_limit(height);
         self.scroll = self.scroll.clamp(0., max);
+        self.hand_scrolled = false;
         let start = protocol_hit_top(s);
         let status = self.pinned_status(height);
-        let reserve = if status.is_none() { 12. * s } else { 0. };
+        let reserve = if status.is_none() { 12. * s } else { 1. };
         let end = body_bottom(height, s, status) - reserve;
         let (top, bottom) = match self.model.focus {
             Focus::Protocol(_) => (start, protocol_well_y(s) + protocol_well_height(s)),
@@ -141,25 +180,32 @@ impl NetworkView {
                 return;
             }
             focus => {
-                let focus = if focus == Focus::Eye {
-                    Focus::Password
-                } else {
-                    focus
-                };
-                let Some(rect) = self.field_rect(focus, self.dimensions.0) else {
+                let secret = matches!(focus, Focus::Password | Focus::Eye | Focus::Remember);
+                let field = if secret { Focus::Password } else { focus };
+                let Some(rect) = self.field_rect(field, self.dimensions.0) else {
                     return;
                 };
                 let top = rect.y - 19. * s;
-                let target = rect.with_hit_height();
-                let mut bottom = target.y + target.h;
-                if focus == Focus::Password {
-                    let hint = self.password_hint(rect);
-                    // In a very short body the field takes precedence over its hint.
-                    if hint.y + hint.h - top <= end - start {
-                        bottom = hint.y + hint.h;
+                let below = |rect: Rect| rect.y + rect.h;
+                let hint = self.password_hint(rect);
+                let address = self
+                    .model
+                    .form
+                    .uri()
+                    .map_or(hint, |_| self.address_line(self.dimensions.0));
+                // The password brings its hint and the address along; a very short body keeps the focused row alone.
+                let bottom = [address, hint]
+                    .map(below)
+                    .into_iter()
+                    .find(|bottom| secret && bottom - top <= end - start);
+                match (bottom, focus) {
+                    (Some(bottom), _) => (top, bottom),
+                    (None, Focus::Remember) => {
+                        let row = self.remember_row(rect).with_hit_height();
+                        (row.y - 1., below(row))
                     }
+                    _ => (top, below(rect.with_hit_height())),
                 }
-                (top, bottom)
             }
         };
         self.scroll = self
@@ -184,10 +230,69 @@ impl Drawn {
         })
     }
 
-    pub(super) fn fit_body(&mut self, start: (usize, usize, usize), scroll: f32) {
-        let Some(clip) = self.body() else {
+    /// The body less any row its edges would cut, unless that row holds the focus.
+    fn whole_rows(&self, body: Rect, start: (usize, usize, usize), view: &NetworkView) -> Rect {
+        // A line's outer pixel is empty leading; a box is hidden with the pixel its border may snap to.
+        let row = |rect: Rect, above: f32, edge: f32| {
+            let top = rect.y - view.scroll;
+            (top - above - edge, top + rect.h + edge)
+        };
+        let caption = 19. * self.scale;
+        let mut rows: Vec<(f32, f32)> = self.text[start.0..]
+            .iter()
+            .map(|text| row(text.rect, 0., -1.))
+            .chain(
+                self.boxes[start.1..]
+                    .iter()
+                    .map(|paint| row(paint.rect, 0., 1.)),
+            )
+            .chain(
+                self.fields
+                    .iter()
+                    .map(|(_, rect)| row(*rect, caption - 2., 1.)),
+            )
+            .collect();
+        let (mut top, mut bottom) = (body.y, body.y + body.h);
+        if view.scroll > 0. {
+            rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for row in &rows {
+                if row.0 < top && row.1 > top {
+                    top = row.1;
+                }
+            }
+        }
+        if view.scroll < view.scroll_limit(self.body_height) {
+            rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+            for row in &rows {
+                if row.0 < bottom && row.1 > bottom {
+                    bottom = row.0;
+                }
+            }
+        }
+        let focused = self.hits[start.2..]
+            .iter()
+            .find(|(focus, _)| *focus == view.model.focus)
+            .map(|(_, rect)| (rect.y - view.scroll, rect.y + rect.h - view.scroll));
+        if bottom <= top || focused.is_some_and(|row| row.0 < top - 1. || row.1 > bottom + 1.) {
+            return body;
+        }
+        Rect {
+            y: top,
+            h: bottom - top,
+            ..body
+        }
+    }
+
+    pub(super) fn fit_body(&mut self, start: (usize, usize, usize), view: &NetworkView) {
+        let Some(mut clip) = self.body() else {
             return;
         };
+        let scroll = view.scroll;
+        // A wheel or a thumb drag may stop anywhere; the keyboard's own scroll rests on whole rows.
+        if !view.hand_scrolled && view.scroll_limit(self.body_height) > 0. {
+            clip = self.whole_rows(clip, start, view);
+        }
+        self.shown = Some(clip);
         for text in &mut self.text[start.0..] {
             text.rect.y -= scroll;
             let own = text.clip.map(|mut r| {

@@ -16,6 +16,7 @@ fn request(id: u64, uri: &str) -> Request {
         mounted: true,
         authenticated: false,
         password: Secret::new(),
+        remember: false,
     }
 }
 

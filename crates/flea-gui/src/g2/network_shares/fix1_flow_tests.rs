@@ -27,6 +27,7 @@ fn fix1_browser_close_retires_credentials_after_activation_handoff(cx: &mut gpui
                     mounted: false,
                     authenticated: true,
                     password: Secret::from_bytes(b"synthetic-secret"),
+                    remember: false,
                 },
                 0,
             );
@@ -131,6 +132,7 @@ fn fix1_repair_keeps_no_folder_and_real_user_conflict_distinct_from_refusal() {
                 mounted: false,
                 authenticated: false,
                 password: Secret::new(),
+                remember: false,
             },
             0,
         );

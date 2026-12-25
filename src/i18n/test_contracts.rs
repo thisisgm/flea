@@ -33,6 +33,10 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "S3-5 measures every shipped catalog's Settings rail labels inside the rail",
         ),
         (
+            "crates/flea-gui/src/g2/network_shares/remember_fit_tests.rs",
+            "Issue 425 measures every shipped catalog's Remember password hint inside the SMB card",
+        ),
+        (
             "src/ui_logic_file_ops/tests/heads.rs",
             "S7C-5 builds running job heads from the shipped German catalog",
         ),

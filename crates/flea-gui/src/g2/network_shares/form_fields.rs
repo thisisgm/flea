@@ -11,7 +11,7 @@ pub(in crate::g2::network_shares) fn tls_row(width: f32, scale: f32) -> Rect {
     }
 }
 
-pub(in crate::g2::network_shares) fn tls_box(row: Rect, scale: f32) -> Rect {
+pub(in crate::g2::network_shares) fn check_box(row: Rect, scale: f32) -> Rect {
     Rect {
         x: row.x + 8. * scale,
         y: row.y + 6. * scale,
@@ -96,10 +96,20 @@ impl Drawn {
             if !d.busy() && !d.committed {
                 self.hits.push((Focus::Eye, eye));
             }
-            (&w.password_hint, view.password_hint(rect))
+            if d.offers_remember() {
+                self.check_row(
+                    Focus::Remember,
+                    view.remember_row(rect),
+                    d.remember,
+                    &w.remember,
+                    view,
+                    window,
+                );
+            }
+            (view.password_note(), view.password_hint(rect))
         } else {
             (
-                &w.nfs_hint,
+                w.nfs_hint.as_str(),
                 Rect {
                     x: 17. * s,
                     y: 298. * s,
@@ -110,46 +120,60 @@ impl Drawn {
         };
         self.label(hint, hint_rect, p.controls.muted, 12., false, window);
         if d.form.protocol.tls_control() {
-            let rect = tls_row(width, s);
-            let focused = window.is_window_active() && !d.busy() && d.focus == Focus::Tls;
-            let colors = p.controls;
-            self.hits.push((
+            self.check_row(
                 Focus::Tls,
-                Rect {
-                    h: rect.h.max(crate::controls::HIT_MIN),
-                    ..rect
-                },
-            ));
-            self.focus_row(
-                rect,
-                p,
-                focused,
-                !d.busy() && view.hovered == Some(Focus::Tls),
-            );
-            self.boxes.push(BoxPaint {
-                field: None,
-                rect: tls_box(rect, s),
-                fill: crate::controls::checkbox_fill(colors, d.form.tls),
-                border: colors.off,
-                radius: crate::controls::control_radius(p.radius, crate::controls::Radius::Small),
-                border_width: if d.form.tls { 0. } else { 2. },
-                square_leading: false,
-                edge: None,
-                clip: None,
-            });
-            self.label(
+                tls_row(width, s),
+                d.form.tls,
                 &w.tls,
-                Rect {
-                    x: rect.x + 35. * s,
-                    w: (rect.w - 35. * s).max(0.),
-                    ..rect
-                },
-                if focused { colors.bright } else { p.foreground },
-                14.,
-                false,
+                view,
                 window,
             );
         }
+    }
+
+    fn check_row(
+        &mut self,
+        focus: Focus,
+        rect: Rect,
+        checked: bool,
+        label: &str,
+        view: &NetworkView,
+        window: &Window,
+    ) {
+        let (p, d, s) = (view.palette, &view.model, view.scale);
+        let focused = window.is_window_active() && !d.busy() && d.focus == focus;
+        let colors = p.controls;
+        self.hits.push((
+            focus,
+            Rect {
+                h: rect.h.max(crate::controls::HIT_MIN),
+                ..rect
+            },
+        ));
+        self.focus_row(rect, p, focused, !d.busy() && view.hovered == Some(focus));
+        self.boxes.push(BoxPaint {
+            field: None,
+            rect: check_box(rect, s),
+            fill: crate::controls::checkbox_fill(colors, checked),
+            border: colors.off,
+            radius: crate::controls::control_radius(p.radius, crate::controls::Radius::Small),
+            border_width: if checked { 0. } else { 2. },
+            square_leading: false,
+            edge: None,
+            clip: None,
+        });
+        self.label(
+            label,
+            Rect {
+                x: rect.x + 35. * s,
+                w: (rect.w - 35. * s).max(0.),
+                ..rect
+            },
+            if focused { colors.bright } else { p.foreground },
+            14.,
+            false,
+            window,
+        );
     }
 
     fn caption(&mut self, label: &str, rect: Rect, view: &NetworkView, window: &Window) {

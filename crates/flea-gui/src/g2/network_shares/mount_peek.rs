@@ -87,6 +87,7 @@ impl Mounts {
         let Some(f) = self.flight.take() else {
             return Vec::new();
         };
+        let unsaved = super::keyring::not_remembered(&f.request);
         let mut effects = completion(&f.request, None);
         effects.push(Effect::Open {
             path: path.into(),
@@ -94,6 +95,7 @@ impl Mounts {
             label: f.request.label,
             origin: f.request.origin,
         });
+        effects.extend(unsaved);
         effects
     }
 }

@@ -13,6 +13,7 @@ fn request(password: &[u8]) -> Request {
         mounted: false,
         authenticated: false,
         password: Secret::from_bytes(password),
+        remember: false,
     }
 }
 
@@ -37,6 +38,21 @@ fn needs_password(effects: &[Effect]) -> bool {
             }
         )
     })
+}
+
+/// With no password of its own the open tries the keyring once, and the card asks only when that finds nothing.
+fn asks(mounts: &mut Mounts, request: Request, now: u64) -> bool {
+    let effects = mounts.open_share(request, now);
+    assert!(matches!(
+        effects[..],
+        [Effect::Run {
+            phase: Phase::Keyring,
+            ..
+        }]
+    ));
+    mounts.exited(mounts.generation, Phase::Keyring, &Outcome::code(2), now);
+    let effects = mounts.exited(mounts.generation, Phase::Info, &Outcome::code(2), now);
+    needs_password(&effects)
 }
 
 fn mounted(mounts: &mut Mounts) {
@@ -96,14 +112,14 @@ fn uish_misc_refused_password_is_forgotten() {
             ..
         }
     )));
-    assert!(needs_password(&mounts.open_share(request(b""), 12)));
+    assert!(asks(&mut mounts, request(b""), 12));
 }
 
 #[test]
 fn uish_misc_session_passwords_end_with_the_session() {
     let mut mounts = opened();
     mounts.stop_all();
-    assert!(needs_password(&mounts.open_share(request(b""), 10)));
+    assert!(asks(&mut mounts, request(b""), 10));
 }
 
 #[test]
@@ -111,14 +127,15 @@ fn uish_misc_another_address_gets_no_remembered_password() {
     let mut mounts = opened();
     let mut other = request(b"");
     other.uri = "smb://omarchy@127.0.0.1/other".into();
-    assert!(needs_password(&mounts.open_share(other, 10)));
+    assert!(asks(&mut mounts, other, 10));
 }
 
 #[test]
 fn uish_misc_a_password_the_server_never_took_is_not_kept() {
     let mut mounts = opened();
     mounts.open_share(request(b"mistyped"), 10);
-    let effects = mounts.exited(mounts.generation, Phase::Auth, &Outcome::code(1), 11);
+    mounts.exited(mounts.generation, Phase::Auth, &Outcome::code(1), 11);
+    let effects = mounts.exited(mounts.generation, Phase::Info, &Outcome::code(2), 12);
     assert!(effects.iter().any(|e| matches!(
         e,
         Effect::Retry {
@@ -152,5 +169,5 @@ fn uish_misc_a_timed_out_first_attempt_is_not_replayed() {
         .tick(due)
         .iter()
         .any(|e| matches!(e, Effect::Kill(_))));
-    assert!(needs_password(&mounts.open_share(request(b""), due + 1)));
+    assert!(asks(&mut mounts, request(b""), due + 1));
 }

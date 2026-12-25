@@ -120,6 +120,7 @@ impl NetworkView {
                     focus,
                     Focus::Protocol(_)
                         | Focus::Eye
+                        | Focus::Remember
                         | Focus::Tls
                         | Focus::Discover
                         | Focus::Cancel
