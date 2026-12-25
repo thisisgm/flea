@@ -356,6 +356,12 @@ fn a_relist_by_size_walks_only_what_changed_and_orders_a_deep_change_at_once() {
         assert_eq!(st.settled.len(), 2, "the changed folder is watched again");
         // A file named outside the tree can grow with no event inside it, so it is walked every time.
         std::fs::hard_link(dir.join("outside"), base.join("large/link")).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while st.settled.get(&base.join("large")).is_some() {
+            assert!(Instant::now() < deadline, "the watch missed the hard link");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        st.size_arming = Default::default();
         exchange(&list, st);
         exchange(&list, st);
         assert_eq!(st.settled.len(), 1);

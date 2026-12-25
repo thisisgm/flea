@@ -167,6 +167,10 @@ impl Picker {
     }
 
     pub(super) fn follow_settings(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        if cx.has_global::<crate::state::constructor_fixture::NoSettingsWorker>() {
+            return;
+        }
         if let Ok(worker) = Worker::start() {
             self.watch_settings(worker, cx);
         }

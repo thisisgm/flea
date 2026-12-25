@@ -7,6 +7,50 @@ impl Core {
         let _ = self.read_inner(true);
     }
 
+    #[cfg(test)]
+    pub(crate) fn wait_touched(&self, rel: &Path) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let _ = self.read_inner(true);
+            let seen = {
+                let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                state.delta.touched_all
+                    || state.delta.touched.contains(rel)
+                    || state.delta.failed
+                    || state.delta.overflow
+            };
+            if seen {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "search watch did not observe metadata touch for {}",
+                rel.display()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_structural(&self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let _ = self.read_inner(true);
+            let seen = {
+                let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                state.delta.has_structural()
+            };
+            if seen {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "search watch did not observe structural delta"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
     // Pump-side drain: ingests kernel events into the pending delta without signalling the loop yet.
     pub(crate) fn read_burst(&self) -> Burst {
         self.read_inner(false)

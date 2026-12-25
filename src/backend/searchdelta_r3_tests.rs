@@ -26,8 +26,17 @@ impl R3Harness {
     fn open(root: &TestDir, query: &str, count: usize) -> Self {
         let (events, rx) = crate::backend::events::channel();
         let scope = root.path().to_str().unwrap();
-        let mut session = Session::open_async(scope, scope, false, events.clone());
-        session.join_walk();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut session = loop {
+            let mut s = Session::open_async(scope, scope, false, events.clone());
+            s.join_walk();
+            if s.partial_reason() != Some("watch_failed") || Instant::now() >= deadline {
+                break s;
+            }
+            s.close();
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(session.partial_reason(), None, "watch must arm cleanly");
         let tb = Tables::load();
         let (results, _done) = channel();
         let pool = Pool::new(
@@ -60,16 +69,16 @@ impl R3Harness {
         self.st.search_session.as_ref().unwrap().watch_token()
     }
 
-    fn flush_watch(&self) {
-        self.st
-            .search_session
-            .as_ref()
-            .unwrap()
-            .watch
-            .as_ref()
-            .unwrap()
-            .core
-            .flush();
+    fn watch_core(&self) -> &crate::backend::searchwatch::Core {
+        &self.st.search_session.as_ref().unwrap().watch.as_ref().unwrap().core
+    }
+
+    fn wait_touched(&self, rel: &str) {
+        self.watch_core().wait_touched(std::path::Path::new(rel));
+    }
+
+    fn wait_structural(&self) {
+        self.watch_core().wait_structural();
     }
 
     fn route_and_drain(&mut self, event: Event) -> String {
@@ -130,13 +139,13 @@ fn r3_delete_two_then_meta_append_extends_all_498_without_panic() {
     assert_eq!(h.st.search_session.as_ref().unwrap().pending_rest_count(), 0);
 
     // Structural delta publishes the 498-row answer, then a second metadata-only append runs both watchers.
-    h.flush_watch();
+    h.wait_structural();
     let delta_out = h.route_and_drain(Event::SearchDelta(token));
     assert!(delta_out.contains(r#""n":498"#), "expected 498 rows: {delta_out}");
 
     std::fs::write(dir.join("needle-002.txt"), "v3-appended-after-delta").unwrap();
     super::super::run::say_changed(&mut changed, &mut h.st);
-    h.flush_watch();
+    h.wait_touched("needle-002.txt");
     let mut meta_out = Vec::new();
     assert!(try_meta_delta(&mut meta_out, &mut h.st, &h.tb, &h.pool, token));
     let meta_text = String::from_utf8(meta_out).unwrap();
@@ -164,7 +173,7 @@ fn r3_meta_refresh_then_shrink_below_window_then_unchanged_never_injects_stale_i
 
     // 1. Metadata refresh (G1 -> G2) sets RestSource::Live.
     std::fs::write(dir.join("needle-000.txt"), "v2-meta").unwrap();
-    h.flush_watch();
+    h.wait_touched("needle-000.txt");
     let mut out = Vec::new();
     assert!(try_meta_delta(&mut out, &mut h.st, &h.tb, &h.pool, token));
     assert!(h.st.generation as usize > g1);
@@ -182,7 +191,7 @@ fn r3_meta_refresh_then_shrink_below_window_then_unchanged_never_injects_stale_i
         0,
         "unchanged say_changed at same G2 after E1->E2 must not inject stale E1 rows from Promoted"
     );
-    h.flush_watch();
+    h.wait_structural();
     let del_out = h.route_and_drain(Event::SearchDelta(token));
     assert!(del_out.contains(r#""n":10"#), "expected 10 remaining: {del_out}");
     assert_eq!(h.st.listing.len(), 10);
@@ -194,7 +203,7 @@ fn r3_meta_refresh_then_shrink_below_window_then_unchanged_never_injects_stale_i
     assert_eq!(h.st.search_session.as_ref().unwrap().pending_rest_count(), 0);
 
     std::fs::write(dir.join("needle-000.txt"), "v3-meta-after-delete").unwrap();
-    h.flush_watch();
+    h.wait_touched("needle-000.txt");
     let mut meta2 = Vec::new();
     assert!(try_meta_delta(&mut meta2, &mut h.st, &h.tb, &h.pool, token));
     let meta2_text = String::from_utf8(meta2).unwrap();
@@ -204,7 +213,7 @@ fn r3_meta_refresh_then_shrink_below_window_then_unchanged_never_injects_stale_i
     let tmp = dir.join("scratch.tmp");
     std::fs::write(&tmp, "x").unwrap();
     std::fs::remove_file(&tmp).unwrap();
-    h.flush_watch();
+    h.wait_structural();
     let _ = h.route_and_drain(Event::SearchDelta(token));
     assert_eq!(h.st.search_session.as_ref().unwrap().pending_rest_count(), 0);
 
@@ -233,13 +242,13 @@ fn assert_meta_delete_meta_remaps_needle_010(via_say_changed: bool) {
 
     // 1. Metadata write (G1 -> G2, RestSource::Live).
     std::fs::write(dir.join("needle-001.txt"), "v2-meta").unwrap();
-    h.flush_watch();
+    h.wait_touched("needle-001.txt");
     let mut out = Vec::new();
     assert!(try_meta_delta(&mut out, &mut h.st, &h.tb, &h.pool, token));
 
     // 2. Delete needle-000.txt (E1 -> E2, G2 -> G3, pending_rest = Some(99 rows)).
     std::fs::remove_file(dir.join("needle-000.txt")).unwrap();
-    h.flush_watch();
+    h.wait_structural();
     let del_out = h.route_and_drain(Event::SearchDelta(token));
     assert!(del_out.contains(r#""n":119"#), "{del_out}");
     assert_eq!(h.st.search_session.as_ref().unwrap().pending_rest_count(), 99);
@@ -250,7 +259,7 @@ fn assert_meta_delete_meta_remaps_needle_010(via_say_changed: bool) {
         let mut changed = Vec::new();
         super::super::run::say_changed(&mut changed, &mut h.st);
     } else {
-        h.flush_watch();
+        h.wait_touched("needle-001.txt");
         let mut out2 = Vec::new();
         assert!(try_meta_delta(&mut out2, &mut h.st, &h.tb, &h.pool, token));
     }
@@ -284,7 +293,7 @@ fn r3_promoted_generation_bump_same_epoch_does_not_demote_to_live() {
 
     // 1. Metadata write bumps G1 -> G2 (RestSource::Live).
     std::fs::write(dir.join("needle-000.txt"), "v2-meta").unwrap();
-    h.flush_watch();
+    h.wait_touched("needle-000.txt");
     let mut out = Vec::new();
     assert!(try_meta_delta(&mut out, &mut h.st, &h.tb, &h.pool, token));
     let epoch_before = super::super::searchremap::session_epoch(&h.st);
@@ -349,7 +358,7 @@ fn r3_owned_structural_mutation_same_gen_then_unchanged_never_injects_stale_rows
         );
 
         // 3. After structural delta lands G2 with 10 rows, extending must not panic and keeps 10 rows.
-        h.flush_watch();
+        h.wait_structural();
         let del_out = h.route_and_drain(Event::SearchDelta(token));
         assert!(del_out.contains(r#""n":10"#), "{del_out}");
         assert!(!super::super::run::extend_search_listing(&mut h.st, usize::MAX));

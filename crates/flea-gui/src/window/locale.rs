@@ -202,6 +202,27 @@ impl Service {
         Self::first(Self::start_with(paths, before_first)?)
     }
 
+    /// A fixed snapshot with no background catalog thread, for deterministic TestAppContext tests.
+    #[cfg(test)]
+    pub(crate) fn static_for_test(catalog: Arc<I18n>) -> (Self, Snapshot) {
+        let snapshot = Snapshot {
+            revision: 1,
+            catalog,
+        };
+        let state = Arc::new(Mutex::new(State {
+            current: Some(snapshot.clone()),
+            subscribers: Vec::new(),
+        }));
+        let (stop, _stopping) = mpsc::channel();
+        (
+            Self {
+                state,
+                _stop: Arc::new(Stop(stop)),
+            },
+            snapshot,
+        )
+    }
+
     pub fn first((service, initial): (Self, Receiver<Snapshot>)) -> io::Result<(Self, Snapshot)> {
         // A worker that ended before publishing closed the channel; main refuses the launch with exit 2.
         let first = initial

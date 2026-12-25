@@ -25,8 +25,17 @@ impl Harness {
     fn open(root: &TestDir, query: &str, count: usize) -> Self {
         let (events, rx) = crate::backend::events::channel();
         let scope = root.path().to_str().unwrap();
-        let mut session = Session::open_async(scope, scope, false, events.clone());
-        session.join_walk();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut session = loop {
+            let mut s = Session::open_async(scope, scope, false, events.clone());
+            s.join_walk();
+            if s.partial_reason() != Some("watch_failed") || Instant::now() >= deadline {
+                break s;
+            }
+            s.close();
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(session.partial_reason(), None, "watch must arm cleanly");
         let tb = Tables::load();
         let (results, _done) = channel();
         let pool = Pool::new(
@@ -62,6 +71,19 @@ impl Harness {
 
     fn session(&self) -> &Session {
         self.st.search_session.as_ref().unwrap()
+    }
+
+    fn wait_touched(&self, rel: &str) {
+        self.session()
+            .watch
+            .as_ref()
+            .unwrap()
+            .core
+            .wait_touched(std::path::Path::new(rel));
+    }
+
+    fn wait_structural(&self) {
+        self.session().watch.as_ref().unwrap().core.wait_structural();
     }
 
     fn route(&mut self, event: Event) {
@@ -135,7 +157,7 @@ fn non_matching_content_and_attr_writes_do_not_rerank_or_reanswer() {
             std::fs::Permissions::from_mode(if i % 2 == 0 { 0o644 } else { 0o640 }),
         )
         .unwrap();
-        h.session().watch.as_ref().unwrap().core.flush();
+        h.wait_touched("hot/build.log");
         h.drain_one_delta();
     }
 
@@ -168,7 +190,7 @@ fn unchanged_directory_patch_does_not_clear_matches_or_rerank() {
     let tmp = d.join("hot/tmp.part");
     std::fs::write(&tmp, "x").unwrap();
     std::fs::remove_file(&tmp).unwrap();
-    h.session().watch.as_ref().unwrap().core.flush();
+    h.wait_structural();
     h.drain_one_delta();
 
     assert_eq!(
@@ -196,7 +218,7 @@ fn displayed_row_write_rereads_only_that_row_without_reranking() {
     let target = d.join("alpha1.txt");
     std::fs::write(&target, "updated-body").unwrap();
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755)).unwrap();
-    h.session().watch.as_ref().unwrap().core.flush();
+    h.wait_touched("alpha1.txt");
     h.drain_one_delta();
 
     assert_eq!(
@@ -234,7 +256,7 @@ fn atomic_rename_over_displayed_row_updates_size_without_reranking() {
     let tmp = d.join("tmp-save");
     std::fs::write(&tmp, "atomic-replacement").unwrap();
     std::fs::rename(&tmp, d.join("alpha2.txt")).unwrap();
-    h.session().watch.as_ref().unwrap().core.flush();
+    h.wait_touched("alpha2.txt");
     h.drain_one_delta();
 
     assert_eq!(
@@ -265,7 +287,7 @@ fn a_file_come_and_gone_moves_the_displayed_folders_date_without_reranking() {
 
     std::fs::write(folder.join("gone"), "x").unwrap();
     std::fs::remove_file(folder.join("gone")).unwrap();
-    h.session().watch.as_ref().unwrap().core.flush();
+    h.wait_touched("alphadir");
     h.drain_one_delta();
 
     assert_eq!(h.session().counters.rankings, 1, "no name is left changed");
@@ -329,7 +351,7 @@ fn displayed_row_refresh_preserves_searchremap_and_select_all() {
     let stamp_before = h.st.generation as usize;
 
     std::fs::write(d.join("alpha00.txt"), "longer").unwrap();
-    h.session().watch.as_ref().unwrap().core.flush();
+    h.wait_touched("alpha00.txt");
     h.drain_one_delta();
 
     let lines = h.take_lines();
