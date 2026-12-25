@@ -117,7 +117,7 @@ fn brackets_turn_sheets_in_the_quick_look_contexts() {
 #[test]
 fn reload_focus_delete_and_close_keys() {
     for preset in PRESETS {
-        key(preset, "F5", "", NONE, "reload");
+        key(preset, "F5", "", NONE, if preset == "commander" { "copyToOther" } else { "reload" });
         key(preset, "R", "", CTRL, "reload");
         key(preset, "Tab", "", CTRL, "focusPreview");
         key(preset, "Tab", "", NONE, "focusNext");
@@ -338,4 +338,25 @@ fn windows_preset_keys() {
     key("windows", "Up", "", ALT, "parent");
     key("windows", "H", "", CTRL, "toggleHidden");
     key("windows", "T", "", CTRL, "tabNew");
+}
+
+#[test]
+fn commander_preset_keys() {
+    key("commander", "F3", "", NONE, "viewDual");
+    key("commander", "F4", "", NONE, "autofitColumns");
+    key("commander", "F5", "", NONE, "copyToOther");
+    key("commander", "F6", "", NONE, "moveToOther");
+    key("commander", "F7", "", NONE, "newFolder");
+    key("commander", "F8", "", NONE, "trash");
+    key("commander", "Space", " ", NONE, "preview");
+    key("commander", "R", "", CTRL, "reload");
+    key("commander", "Z", "", CTRL_SHIFT, "redo");
+    key("commander", "H", "H", SHIFT, "historyBack");
+    key("commander", "L", "L", SHIFT, "historyForward");
+    key("commander", "1", "", CTRL, "viewList");
+    key("commander", "4", "", CTRL, "viewDual");
+    key("commander", "N", "", CTRL, "windowNew");
+    for preset in ["default", "vim", "mac", "windows"] {
+        key(preset, "F5", "", NONE, "reload");
+    }
 }

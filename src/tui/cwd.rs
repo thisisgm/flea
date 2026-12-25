@@ -18,7 +18,7 @@ impl Options {
         let value = args.get(*index).filter(|s| !s.is_empty() && !s.starts_with("--"))
             .ok_or_else(|| super::words::args(if flag == "--tui-keymap" { "tui.cwd.needs_preset" } else { "tui.cwd.needs_path" }, vec![flag.into()]).to_string())?;
         if flag == "--tui-keymap" {
-            if !matches!(value.as_str(), "default" | "vim" | "mac" | "windows" | "yazi") {
+            if !matches!(value.as_str(), "default" | "vim" | "mac" | "windows" | "commander" | "yazi") {
                 return Err(super::words::Text::Key("tui.cwd.tui_keymap_accepts_default_vim_mac_windows_or_yazi").to_string());
             }
             if self.keymap.replace(value.clone()).is_some() { return Err(super::words::args("tui.cwd.twice", vec![flag.into()]).to_string()); }

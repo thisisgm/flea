@@ -367,6 +367,7 @@ impl Model {
                 "vim" => "vim",
                 "mac" => "mac",
                 "windows" => "windows",
+                "commander" => "commander",
                 _ => "default",
             }
             .into(),

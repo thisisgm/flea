@@ -350,7 +350,7 @@ table shape of Flea's own `keys.toml`, except every table (`[[text]]` included) 
 (not `char`). The shorthand tables `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]`, `[[text]]`,
 `[[alt]]`, `[[super]]`, `[[supershift]]` and `[[superalt]]` hold `key` and `action` and apply to every
 preset. Chord tables accept ASCII punctuation as a symbol or key name, such as `"/"` or `"Slash"`.
-A `[[preset]]` block adds `name` (`default`, `vim`, `mac`, `windows` or `all`) and `mods` (`none`,
+A `[[preset]]` block adds `name` (`default`, `vim`, `mac`, `windows`, `commander` or `all`) and `mods` (`none`,
 `text`, `ctrl`, `shift`, `ctrlshift`, `alt`, `super`, `supershift` or
 `superalt`). A plugin action is named `plugin-id:action-id`. This binds Ctrl+Shift+K to the checksums example's
 Verify Checksum action:

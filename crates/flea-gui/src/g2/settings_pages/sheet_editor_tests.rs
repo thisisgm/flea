@@ -336,6 +336,52 @@ fn hovering_copy_path_previews_its_keys_but_enter_still_edits_copy() {
     assert_eq!(f.binding("f6", 0), Some(("copy".into(), true)));
 }
 
+#[test]
+fn copy_to_other_and_move_to_other_are_bindable_in_default_and_bound_in_commander() {
+    let mut f = Fixture::new();
+    f.search("other pane");
+    f.open.view.read_with(&f.open.cx, |view, _| {
+        let actions: Vec<&str> = view
+            .sheet
+            .ranked
+            .iter()
+            .map(|r| r.action.as_str())
+            .collect();
+        assert!(actions.contains(&"copyToOther"), "{actions:?}");
+        assert!(actions.contains(&"moveToOther"), "{actions:?}");
+    });
+    f.click("sheet-set-copyToOther");
+    f.press("f6");
+    assert_eq!(f.binding("f6", 0), Some(("copyToOther".into(), true)));
+    f.click("sheet-set-moveToOther");
+    f.press("f7");
+    assert_eq!(f.binding("f7", 0), Some(("moveToOther".into(), true)));
+    let written = user::parse(&f.contents());
+    assert!(written.bindings.iter().any(|b| b.action == "copyToOther"));
+    assert!(written.bindings.iter().any(|b| b.action == "moveToOther"));
+
+    f.open
+        .handle
+        .update(&mut f.open.cx, |root, window, cx| {
+            root.shell.update(cx, |shell, cx| {
+                shell.user_keys.facts.keys = user::UserKeys::default();
+                let patch = flea::jsondoc::Json::Obj(vec![(
+                    "keys".into(),
+                    flea::jsondoc::Json::Str("commander".into()),
+                )]);
+                shell.change_settings(patch, window, cx);
+                shell.open_sheet(window, cx);
+            });
+            f.open.view = root.shell.read(cx).settings.sheet.clone().unwrap();
+        })
+        .unwrap();
+    draw(&mut f.open.cx);
+    assert_eq!(f.binding("f5", 0), Some(("copyToOther".into(), false)));
+    assert_eq!(f.binding("f6", 0), Some(("moveToOther".into(), false)));
+    assert_eq!(f.binding("f7", 0), Some(("newFolder".into(), false)));
+    assert_eq!(f.binding("f8", 0), Some(("trash".into(), false)));
+}
+
 #[path = "sheet_clip_tests.rs"]
 mod clip;
 

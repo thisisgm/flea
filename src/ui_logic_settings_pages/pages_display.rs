@@ -197,7 +197,11 @@ pub fn key_preview(preset: &str) -> Vec<KeyItem> {
             keys: "enter".into(),
             label: label_of(preset, enter),
             // The mac preset renames on Enter, as Finder does.
-            glyph: if enter == "rename" { "rename" } else { "folder-open" },
+            glyph: if enter == "rename" {
+                "rename"
+            } else {
+                "folder-open"
+            },
             ..KeyItem::default()
         },
         KeyItem {
@@ -207,9 +211,14 @@ pub fn key_preview(preset: &str) -> Vec<KeyItem> {
             ..KeyItem::default()
         },
     ];
-    for action in ["copy", "paste", "trash"] {
+    let actions = if preset == "commander" {
+        ["copyToOther", "moveToOther", "trash"]
+    } else {
+        ["copy", "paste", "trash"]
+    };
+    for action in actions {
         let mods = match (preset, action) {
-            ("mac" | "windows", "trash") => "none",
+            ("commander", _) | ("mac" | "windows", "trash") => "none",
             ("mac", _) => "super",
             ("windows", _) => "ctrl",
             _ => "text",
@@ -218,8 +227,9 @@ pub fn key_preview(preset: &str) -> Vec<KeyItem> {
             .find(|row| action_group(row.action) == action && row.mods == mods)
         {
             let glyph = match action {
-                "copy" => "copy",
+                "copy" | "copyToOther" => "copy",
                 "paste" => "clipboard",
+                "moveToOther" => "folder-plus",
                 _ => "trash",
             };
             items.push(KeyItem {
@@ -233,11 +243,12 @@ pub fn key_preview(preset: &str) -> Vec<KeyItem> {
     items
 }
 
-const PRESET_LABELS: [&str; 4] = [
+const PRESET_LABELS: [&str; 5] = [
     "settings.choice.preset_default",
     "settings.choice.preset_vim",
     "settings.choice.preset_mac",
     "settings.choice.preset_windows",
+    "settings.choice.preset_commander",
 ];
 
 pub fn key_rows(state: &State<'_>) -> Vec<Row> {

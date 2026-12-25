@@ -8,7 +8,7 @@ from pathlib import Path
 from keymap_rust import catalog_entries, generate_rust, validate
 
 ROOT = Path(__file__).resolve().parent.parent
-PRESETS = ('default', 'vim', 'mac', 'windows')
+PRESETS = ('default', 'vim', 'mac', 'windows', 'commander')
 MODS = {'none': (), 'text': (), 'ctrl': ('Control',), 'shift': ('Shift',),
         'ctrlshift': ('Control', 'Shift'), 'alt': ('Alt',), 'super': ('Meta',),
         'supershift': ('Meta', 'Shift'), 'superalt': ('Meta', 'Alt')}

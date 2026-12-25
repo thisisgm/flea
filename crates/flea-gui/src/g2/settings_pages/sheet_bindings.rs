@@ -201,6 +201,25 @@ impl Sheet {
         }
     }
 
+    /// Built-in listing actions with no chord in this preset stay searchable and bindable in the shortcut editor.
+    pub(super) fn append_unbound(&self, all: &mut Vec<Candidate>) {
+        if !self.editable() {
+            return;
+        }
+        for group in keys::SHEET_GROUPS {
+            for &action in group.actions {
+                if all.iter().any(|row| row.action == action) || !self.can_bind(action) {
+                    continue;
+                }
+                all.push(Candidate {
+                    label: Text::data(self.name_for(action)),
+                    action: action.to_owned(),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
     pub(super) fn filter_bindings(&self, all: &mut Vec<Candidate>) {
         let Some(board) = &self.keyboard else { return };
         let bindings = &self.bindings;

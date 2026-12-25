@@ -13,7 +13,7 @@ fn cwd_options_refuse_missing_invalid_duplicate_and_non_tui_arguments() {
             assert!(Options::default().take(&args, &mut 0).is_err());
         }
     }
-    for name in ["default", "vim", "mac", "windows", "yazi"] {
+    for name in ["default", "vim", "mac", "windows", "commander", "yazi"] {
         let mut options = Options::default();
         assert!(options.take(&["--tui-keymap".into(), name.into()], &mut 0).unwrap());
         assert_eq!(options.keymap.as_deref(), Some(name));
@@ -21,7 +21,10 @@ fn cwd_options_refuse_missing_invalid_duplicate_and_non_tui_arguments() {
         assert!(options.validate(false, false).is_err());
         assert!(options.validate(true, true).is_err());
     }
-    assert!(Options::default().take(&["--tui-keymap".into(), "unknown".into()], &mut 0).is_err());
+    let err = Options::default()
+        .take(&["--tui-keymap".into(), "unknown".into()], &mut 0)
+        .unwrap_err();
+    assert_eq!(err, "--tui-keymap accepts default, vim, mac, windows, commander or yazi");
     let mut options = Options::default();
     let args = ["--cwd-file".into(), "result".into()];
     options.take(&args, &mut 0).unwrap();

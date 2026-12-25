@@ -442,7 +442,7 @@ def resolver_priority(row, preset, frontend):
 def effective_scopes(rows, us_events):
     """Apply canonical resolver precedence before a layout can change a chord's spelling."""
     canonical = [set(paths(r["strokes"][0], us_events, us_events, "latin")[0]) for r in rows]
-    presets = sorted({"default", "vim", "mac", "windows", "yazi"} |
+    presets = sorted({"default", "vim", "mac", "windows", "commander", "yazi"} |
                      {r["layer"] for r in rows} - {"shared", "all", "digits"})
     scopes = []
     for frontend, preset, context in itertools.product(("gui", "tui"), presets, CONTEXTS):
