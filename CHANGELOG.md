@@ -53,6 +53,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Thumbnails of SVG and PDF files appear faster: the thumbnail tools can use the system font cache instead of scanning every font for each file.
 - Moving many files to Trash on an sshfs folder is much faster and no longer stops after 10 seconds; a server that stops answering is reported instead of freezing the app.
 - Delete permanently from the menu is several times faster for 64 files or more: every 64 files now share the waits for the disk, where each file had six of its own.
+- Delete permanently now works on Windows (SMB) shares that let guests in: it used to stop with "permission denied" and left every item in place.
 - Network lists NAS shares the system mounts under `/run/media`, and keeps a row for an idle `x-systemd.automount` or `x-gvfs-show` share from `/etc/fstab`. Opening an automount's row mounts it; an `x-gvfs-show` share without an automount opens its local folder and mounts nothing. A linked `/etc/fstab`, as on NixOS, is read too. `x-gvfs-name` names the row and `x-gvfs-hide` hides it.
 - A server folder reached through a link, such as `~/nas` to `/mnt/nas`, no longer freezes Flea when the server stops answering, and ejecting sees the files in use there.
 - Searching file contents no longer fails or fills memory when a folder holds a file with one very long line, such as minified code: a line over 4 KiB shows the text around its match.

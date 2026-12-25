@@ -173,6 +173,7 @@ impl<'a> Locked<'a> {
         new: &OsStr,
     ) -> Result<(), String> {
         self.rename_with(from, old, to, new, rename_claim)
+            .map_err(|(_, reason)| reason)
     }
     pub(super) fn claim_rename(
         &mut self,
@@ -181,6 +182,16 @@ impl<'a> Locked<'a> {
         to: &File,
         new: &OsStr,
     ) -> Result<(), String> {
+        self.claim_rename_kind(from, old, to, new)
+            .map_err(|(_, reason)| reason)
+    }
+    pub(super) fn claim_rename_kind(
+        &mut self,
+        from: &File,
+        old: &OsStr,
+        to: &File,
+        new: &OsStr,
+    ) -> Result<(), (ErrorKind, String)> {
         self.rename_with(from, old, to, new, claim_rename_raw)
     }
     fn rename_with(
@@ -190,12 +201,12 @@ impl<'a> Locked<'a> {
         to: &File,
         new: &OsStr,
         move_fn: RenameFn,
-    ) -> Result<(), String> {
+    ) -> Result<(), (ErrorKind, String)> {
         #[cfg(test)]
         directory_tests::renamed();
         let refused = match move_fn(from, old, to, new) {
             Err((ErrorKind::PermissionDenied, reason)) => reason,
-            other => return other.map_err(|(_, reason)| reason),
+            other => return other,
         };
         let mut locked: Vec<&mut Folder> = self
             .holder
@@ -205,9 +216,9 @@ impl<'a> Locked<'a> {
             .chain(&mut self.item)
             .collect();
         if locked.is_empty() || !locked.iter_mut().all(|folder| folder.lend()) {
-            return Err(refused);
+            return Err((ErrorKind::PermissionDenied, refused));
         }
-        let moved = move_fn(from, old, to, new).map_err(|(_, reason)| reason);
+        let moved = move_fn(from, old, to, new);
         #[cfg(test)]
         tests::crash_point();
         if let Some(item) = &mut self.item {

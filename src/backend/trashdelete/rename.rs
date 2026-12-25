@@ -22,11 +22,34 @@ unsafe extern "C" {
 thread_local! {
     static FORCE_RENAMEAT2: Cell<Option<i32>> = const { Cell::new(None) };
     static SIMULATED_FUSE: Cell<bool> = const { Cell::new(false) };
+    static DENY_QUARANTINE_MOVE: Cell<bool> = const { Cell::new(false) };
+    static FAIL_SAME_DIR_AFTER_RENAME: Cell<bool> = const { Cell::new(false) };
+    static FAIL_PUTBACK: Cell<bool> = const { Cell::new(false) };
 }
 
 #[cfg(test)]
 pub(super) fn simulated_fuse() -> bool {
     SIMULATED_FUSE.with(Cell::get)
+}
+
+#[cfg(test)]
+pub(super) fn set_deny_quarantine_move(deny: bool) {
+    DENY_QUARANTINE_MOVE.with(|v| v.set(deny));
+}
+
+#[cfg(test)]
+pub(super) fn set_fail_same_dir_after_rename(fail: bool) {
+    FAIL_SAME_DIR_AFTER_RENAME.with(|v| v.set(fail));
+}
+
+#[cfg(test)]
+pub(super) fn set_fail_putback(fail: bool) {
+    FAIL_PUTBACK.with(|v| v.set(fail));
+}
+
+#[cfg(test)]
+fn has_entry_marker(name: &OsStr) -> bool {
+    name.as_bytes().windows(7).any(|w| w == b".entry-")
 }
 
 // Moves an item back to a shared folder, preserving hard-link no-clobber fallback when RENAME_NOREPLACE is absent.
@@ -42,7 +65,18 @@ pub(super) fn rename_claim(
     to: &File,
     new: &OsStr,
 ) -> Result<(), (ErrorKind, String)> {
-    rename_fd(from, old, to, new, true)
+    #[cfg(test)]
+    if FAIL_PUTBACK.with(Cell::get) && has_entry_marker(old) && !has_entry_marker(new) {
+        FAIL_PUTBACK.with(|v| v.set(false));
+        return Err((ErrorKind::PermissionDenied, "simulated put-back failure".into()));
+    }
+    rename_fd(from, old, to, new, true)?;
+    #[cfg(test)]
+    if FAIL_SAME_DIR_AFTER_RENAME.with(Cell::get) && has_entry_marker(new) {
+        FAIL_SAME_DIR_AFTER_RENAME.with(|v| v.set(false));
+        return Err((ErrorKind::Other, "simulated server error after rename".into()));
+    }
+    Ok(())
 }
 
 // Moves an item into Flea's own 0700 quarantine so held O_PATH dentries and FUSE inodes survive mounts without RENAME_NOREPLACE.
@@ -52,6 +86,10 @@ pub(super) fn claim_rename_raw(
     to: &File,
     new: &OsStr,
 ) -> Result<(), (ErrorKind, String)> {
+    #[cfg(test)]
+    if DENY_QUARANTINE_MOVE.with(Cell::get) {
+        return Err((ErrorKind::PermissionDenied, "permission denied".into()));
+    }
     rename_fd(from, old, to, new, false)
 }
 

@@ -16,6 +16,7 @@ pub(super) struct PreparedPath {
     pub(super) parent: File,
     pub(super) quarantine: File,
     pub(super) recovery: PathBuf,
+    quarantine_name: String,
     pub(super) journal: Recovery,
     held: Option<super::file_claim::FileClaim>,
     directory: bool,
@@ -92,6 +93,10 @@ impl PathReview {
             )
         })()
         .map_err(Refusal::logged)
+    }
+    #[cfg(test)]
+    pub(super) fn tree(&self) -> &Records {
+        &self.tree
     }
     pub fn delete(&self, recovery_root: &Path) -> Result<(), Refusal> {
         self.delete_after(recovery_root, || {})
@@ -203,6 +208,7 @@ impl PathReview {
             parent,
             quarantine,
             recovery,
+            quarantine_name,
             journal,
             held,
             directory,
@@ -219,6 +225,7 @@ impl PathReview {
             parent,
             quarantine,
             recovery,
+            quarantine_name,
             mut journal,
             held,
             directory,
@@ -228,10 +235,7 @@ impl PathReview {
             .path
             .file_name()
             .changed("Missing deletion filename.")?;
-        let quarantine_path = fd_path(
-            &parent,
-            recovery.file_name().changed("Invalid quarantine name.")?,
-        );
+        let quarantine_path = fd_path(&parent, OsStr::new(&quarantine_name));
         if batched && !directory {
             let current = identity(&fd_path(&parent, name)).changed("Item unreadable");
             if current.as_ref().ok() != Some(&self.payload) {
@@ -266,24 +270,51 @@ impl PathReview {
         } else {
             held
         };
+        let gvfs_prefix = super::gvfs_claim::is_gvfs(&self.path).then_some(quarantine_name.as_str());
         let mut locked = super::lend::Locked::default();
+        let mut same_dir_claim: Option<(OsString, PathBuf)> = None;
         let removal = if directory {
             held.as_ref()
                 .ok_or_else(super::file_claim::changed)
                 .and_then(|held| {
-                    self.remove_directory(&parent, name, &quarantine, held, before_claim)
+                    self.remove_directory(
+                        &parent,
+                        name,
+                        &quarantine,
+                        held,
+                        gvfs_prefix.map(|prefix| (prefix, &mut journal)),
+                        before_claim,
+                    )
                 })
         } else {
             before_claim();
             locked = super::lend::Locked::item(&parent, name, &self.payload, 0, &quarantine);
-            if let Err(error) =
-                locked.claim_rename(&parent, name, &quarantine, OsStr::new("payload"))
-            {
+            let claimed = match locked.claim_rename_kind(&parent, name, &quarantine, OsStr::new("payload")) {
+                Ok(()) => Ok(()),
+                Err((ErrorKind::PermissionDenied, _)) if gvfs_prefix.is_some() => {
+                    let hidden = super::gvfs_claim::claim_name(&quarantine_name, 0);
+                    let kept = super::gvfs_claim::hidden_path(&self.path, Path::new(""), &hidden);
+                    match super::gvfs_claim::claim_same_dir(
+                        &mut locked, &mut journal, &parent, name, &hidden, kept.clone(), 0,
+                    ) {
+                        Ok(()) => { same_dir_claim = Some((hidden, kept)); Ok(()) }
+                        Err(super::gvfs_claim::ClaimError::NotApplied(reason)) => Err(reason),
+                        Err(super::gvfs_claim::ClaimError::Refused(refusal)) => {
+                            if matches!(refusal.outcome(), Outcome::Stuck(..)) { return Err(refusal); }
+                            match journal.remove_empty(&quarantine_path, &quarantine, &parent) {
+                                Ok(()) => settle(journal, op),
+                                Err(left) => { left.logged(); }
+                            }
+                            return Err(refusal);
+                        }
+                    }
+                }
+                Err((_, reason)) => Err(reason),
+            };
+            if let Err(error) = claimed {
                 match journal.remove_empty(&quarantine_path, &quarantine, &parent) {
                     Ok(()) => settle(journal, op),
-                    Err(left) => {
-                        left.logged();
-                    }
+                    Err(left) => { left.logged(); }
                 }
                 return Err(Refusal::new(
                     Outcome::Prepare(op),
@@ -292,7 +323,10 @@ impl PathReview {
                 .because(error));
             }
             match held {
-                Some(held) => held.remove(&quarantine),
+                Some(held) => match same_dir_claim.as_ref() {
+                    Some((hidden, _)) => held.remove_at(&parent, hidden),
+                    None => held.remove(&quarantine),
+                },
                 None => remove_tree(
                     &self.tree,
                     &quarantine,
@@ -304,12 +338,23 @@ impl PathReview {
             }
         };
         if let Err(error) = removal {
+            if matches!(error.outcome(), Outcome::Stuck(..)) {
+                return Err(error);
+            }
+            let (claim_dir, claim_name) = match same_dir_claim.as_ref() {
+                Some((hidden, _)) => (&parent, hidden.as_os_str()),
+                None => (&quarantine, OsStr::new("payload")),
+            };
             if !directory
                 && locked
-                    .rename(&quarantine, OsStr::new("payload"), &parent, name)
+                    .rename(claim_dir, claim_name, &parent, name)
                     .is_err()
             {
-                return Err(error.wrap(Outcome::Stuck(op, recovery)));
+                let kept = same_dir_claim.map_or(recovery, |(_, kept)| kept);
+                return Err(error.wrap(Outcome::Stuck(op, kept)));
+            }
+            if same_dir_claim.is_some() {
+                journal.clear_same_dir_claim();
             }
             if journal
                 .remove_empty(&quarantine_path, &quarantine, &parent)
@@ -327,6 +372,9 @@ impl PathReview {
             } else {
                 error.wrap(Outcome::PartialAtOriginal)
             });
+        }
+        if same_dir_claim.is_some() {
+            journal.clear_same_dir_claim();
         }
         journal
             .remove_empty(&quarantine_path, &quarantine, &parent)

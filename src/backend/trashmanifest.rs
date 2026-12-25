@@ -304,15 +304,7 @@ impl Manifest {
     }
     // One framing for every manifest on this file: the copy manifest names its own component through this rather than hand-building lengths.
     pub fn append_labelled(&mut self, label: &str, bytes: &[u8]) -> Result<(), String> {
-        let length = bytes.len() as u64;
-        let end = self.end.checked_add(length).and_then(|end| end.checked_add(2 * LENGTH_BYTES))
-            .ok_or_else(|| format!("{label} is too large for its backing file."))?;
-        self.file.write_all_at(&length.to_le_bytes(), self.end)
-            .and_then(|_| self.file.write_all_at(bytes, self.end + LENGTH_BYTES))
-            .and_then(|_| self.file.write_all_at(&length.to_le_bytes(), end - LENGTH_BYTES))
-            .map_err(|e| format!("Could not write {label}: {}", e))?;
-        self.end = end;
-        Ok(())
+        self.append_all_labelled(label, &[bytes])
     }
     pub fn records(&self) -> Records {
         Records { file: self.file.clone(), start: 0, end: self.end }

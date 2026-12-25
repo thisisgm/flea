@@ -172,6 +172,8 @@ impl Recovery {
             cleanup: None,
             metadata: metadata_identity,
             metadata_pending: false,
+            same_dir_versioned: false,
+            same_dir_claim_open: false,
         })
     }
     pub(in crate::backend::trashdelete) fn unbatched(mut self) -> Self {
@@ -181,6 +183,58 @@ impl Recovery {
     pub(in crate::backend::trashdelete) fn record_file(&self) -> &File {
         self.record.file()
     }
+    // Mark header version 2 (refused by older builds) and sync the claimed offset before a same-folder rename.
+    pub(in crate::backend::trashdelete) fn record_same_dir_claim(
+        &mut self,
+        offset: u64,
+    ) -> Result<(), Refusal> {
+        use std::os::unix::fs::FileExt as _;
+        if !self.same_dir_versioned {
+            const HEADER_PREFIX_OFFSET: u64 = 8;
+            const VERSION_DIGIT_OFFSET: u64 = HEADER_PREFIX_OFFSET + 11;
+            let mut prefix = [0u8; 13];
+            self.record
+                .file()
+                .read_exact_at(&mut prefix, HEADER_PREFIX_OFFSET)
+                .map_err(|e| {
+                    Refusal::os(
+                        Outcome::NoRecord(Op::Delete),
+                        "Could not read recovery header version",
+                        &e,
+                    )
+                })?;
+            if &prefix != b"{\"version\":1," && &prefix != b"{\"version\":2," {
+                return Err(unkept("Unexpected recovery header layout."));
+            }
+            if &prefix == b"{\"version\":1," {
+                self.record
+                    .file()
+                    .write_all_at(b"2", VERSION_DIGIT_OFFSET)
+                    .map_err(|e| {
+                        Refusal::os(
+                            Outcome::NoRecord(Op::Delete),
+                            "Could not upgrade recovery record version",
+                            &e,
+                        )
+                    })?;
+            }
+            self.same_dir_versioned = true;
+        }
+        let entry = super::super::gvfs_claim::encode_claim_offset(offset);
+        written(
+            self.record.append(&entry),
+            "Could not append same-folder claim offset",
+        )?;
+        written(
+            sync_record(&self.record),
+            "Could not sync same-folder claim offset",
+        )?;
+        self.same_dir_claim_open = true;
+        Ok(())
+    }
+    pub(in crate::backend::trashdelete) fn clear_same_dir_claim(&mut self) {
+        self.same_dir_claim_open = false;
+    }
     pub(in crate::backend::trashdelete) fn complete(self) -> Result<(), Refusal> {
         self.complete_with(None)
     }
@@ -188,6 +242,12 @@ impl Recovery {
         mut self,
         effect: Option<Op>,
     ) -> Result<(), Refusal> {
+        if self.same_dir_claim_open {
+            return Err(left(
+                "Same-folder recovery claim is still open; record was preserved.",
+                "a hidden claim is still open",
+            ));
+        }
         if let Some(ticket) = self.batch.take() {
             ticket.keep(self, effect);
             return Ok(());
@@ -249,6 +309,13 @@ impl Recovery {
         quarantine: &File,
         parent: &File,
     ) -> Result<(), Refusal> {
+        if self.same_dir_claim_open {
+            return Err(Refusal::new(
+                Outcome::Held(path.to_path_buf()),
+                "Same-folder recovery claim is still open; no cleanup was recorded.",
+            )
+            .because("a hidden claim is still open"));
+        }
         let cleanup =
             |what: &str, e: &std::io::Error| Refusal::os(Outcome::RecordLeft(None), what, e);
         unchanged_quarantine(path, quarantine)?;
