@@ -87,20 +87,49 @@ fn plan(paths: &[String], names: &[String]) -> Result<(Vec<Item>, usize), FleaEr
     Ok((items, unchanged))
 }
 
-fn confirm_dir(path: &Path) {
-    let mut confirm = crate::backend::durable::Durability::begin(path);
-    if confirm.durable {
-        if let Some(parent) = path.parent() {
-            confirm.touch(parent);
-        }
-        if let Err(error) = confirm.flush_dirs() {
-            eprintln!("flea: rename {} landed but the drive did not confirm the folder: {}", path.display(), error);
-        }
+fn confirm_parent(confirm: &mut crate::backend::durable::Durability, parent: &Path) {
+    if confirm.durable
+        && let Err(error) = confirm.flush_dirs()
+    {
+        eprintln!(
+            "flea: rename in {} landed but the drive did not confirm the folder: {}",
+            parent.display(),
+            error
+        );
     }
 }
 
+// Hold the folder inode open for the batch so it cannot be freed and reused mid-batch;
+// comparing (dev, ino, kind) then catches replacement without tripping on overlayfs copy-up birth times.
+fn hold_folder(parent: &Path) -> Result<(std::fs::File, ItemIdentity), FleaError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(crate::oflags::O_PATH | crate::oflags::O_DIRECTORY)
+        .open(parent)
+        .map_err(|_| changed(parent))?;
+    let meta = file.metadata().map_err(|_| changed(parent))?;
+    Ok((file, ItemIdentity::record(&meta)))
+}
+
+fn folder_identity(parent: &Path) -> Result<ItemIdentity, FleaError> {
+    std::fs::metadata(parent)
+        .map(|meta| ItemIdentity::record(&meta))
+        .map_err(|_| changed(parent))
+}
+
+fn same_held_folder(before: &ItemIdentity, after: &ItemIdentity) -> bool {
+    before.parts() == after.parts()
+}
+
+fn inspect_after(path: &Path) -> Result<ItemIdentity, FleaError> {
+    path.symlink_metadata()
+        .map(|meta| ItemIdentity::record(&meta))
+        .map_err(|e| from_io("bulkrename", &path.exact_text(), &e))
+}
+
 fn move_one(from: &Path, to: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
-    move_one_with(from, to, before, ItemIdentity::inspect)
+    move_one_with(from, to, before, inspect_after)
 }
 
 fn move_one_with(from: &Path, to: &Path, before: ItemIdentity, inspect: impl Fn(&Path) -> Result<ItemIdentity, FleaError>) -> Result<Step, FleaError> {
@@ -109,7 +138,6 @@ fn move_one_with(from: &Path, to: &Path, before: ItemIdentity, inspect: impl Fn(
         path: error.path,
         msg: error.msg,
     })?;
-    confirm_dir(to);
     // The rename has landed, so an unreadable identity keeps the step with the one it moved with.
     let after = inspect(to).unwrap_or_else(|_| before.clone());
     Ok(Step::Moved { from: from.to_path_buf(), to: to.to_path_buf(), before, after, rename_fat: false })
@@ -117,12 +145,32 @@ fn move_one_with(from: &Path, to: &Path, before: ItemIdentity, inspect: impl Fn(
 
 // Swaps and cycles ride through temp names in the same folder, so a to b and b to a works.
 fn execute(items: Vec<Item>) -> (Vec<Step>, Result<usize, FleaError>) {
+    execute_with(items, || {}, folder_identity)
+}
+
+fn execute_with(
+    items: Vec<Item>,
+    between_phases: impl FnOnce(),
+    inspect_folder: impl FnOnce(&Path) -> Result<ItemIdentity, FleaError>,
+) -> (Vec<Step>, Result<usize, FleaError>) {
+    if items.is_empty() {
+        return (Vec::new(), Ok(0));
+    }
+    let parent = items[0].source.parent().unwrap_or(Path::new("/")).to_path_buf();
+    let (held_folder, folder_before) = match hold_folder(&parent) {
+        Ok(held) => held,
+        Err(error) => return (Vec::new(), Err(error)),
+    };
     // Each source is read again before the first move, so one replaced since the plan refuses the whole batch.
     for item in &items {
         match item.source.symlink_metadata() {
             Ok(meta) if item.before.same_item(&ItemIdentity::record(&meta)) => {}
             _ => return (Vec::new(), Err(changed(&item.source))),
         }
+    }
+    let mut confirm = crate::backend::durable::Durability::begin(&parent);
+    if confirm.durable {
+        confirm.touch(&parent);
     }
     let sources: BTreeSet<PathBuf> = items.iter().map(|item| item.source.clone()).collect();
     let dests: BTreeSet<PathBuf> = items.iter().map(|item| item.dest.clone()).collect();
@@ -139,7 +187,7 @@ fn execute(items: Vec<Item>) -> (Vec<Step>, Result<usize, FleaError>) {
         let mut counter = 0u32;
         let temp = loop {
             counter += 1;
-            let candidate = item.source.parent().unwrap_or(Path::new("/"))
+            let candidate = parent
                 .join(format!("{TEMP_PREFIX}{}-{}-{}", std::process::id(), steps.len(), counter));
             if sources.contains(&candidate) || dests.contains(&candidate) {
                 continue;
@@ -158,8 +206,23 @@ fn execute(items: Vec<Item>) -> (Vec<Step>, Result<usize, FleaError>) {
                 steps.push(step);
                 live.insert(item.source.clone(), (temp, after));
             }
-            Err(error) => return (steps, Err(error)),
+            Err(error) => {
+                if !steps.is_empty() {
+                    confirm_parent(&mut confirm, &parent);
+                }
+                return (steps, Err(error));
+            }
         }
+    }
+    let staged_steps = steps.len();
+    if staged_steps > 0 {
+        confirm_parent(&mut confirm, &parent);
+    }
+    between_phases();
+    let same = inspect_folder(&parent)
+        .is_ok_and(|now| same_held_folder(&folder_before, &now));
+    if !same {
+        return (steps, Err(stranded_error(changed(&parent), &live)));
     }
     for item in &items {
         let (from, before) = live.get(&item.source).cloned().unwrap_or((item.source.clone(), item.before.clone()));
@@ -168,9 +231,18 @@ fn execute(items: Vec<Item>) -> (Vec<Step>, Result<usize, FleaError>) {
                 live.insert(item.source.clone(), (item.dest.clone(), before));
                 steps.push(step);
             }
-            Err(error) => return (steps, Err(stranded_error(error, &live))),
+            Err(error) => {
+                if steps.len() > staged_steps {
+                    confirm_parent(&mut confirm, &parent);
+                }
+                return (steps, Err(stranded_error(error, &live)));
+            }
         }
     }
+    if steps.len() > staged_steps {
+        confirm_parent(&mut confirm, &parent);
+    }
+    drop(held_folder);
     let ok = steps.len();
     (steps, Ok(ok))
 }

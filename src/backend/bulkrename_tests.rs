@@ -236,3 +236,6 @@ fn a_raw_named_item_renames_and_its_twin_stays() {
     assert_eq!(std::fs::read_to_string(&twin).unwrap(), "twin");
     assert!(raw.symlink_metadata().is_err(), "the raw name moved");
 }
+
+#[path = "bulkrename_batch_tests.rs"]
+mod batch_tests;
