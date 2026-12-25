@@ -89,6 +89,7 @@ impl HtmlView {
         mark: Mark,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.on_release(Self::release_images).detach();
         HtmlView {
             slot,
             doc: Html::new(slot),

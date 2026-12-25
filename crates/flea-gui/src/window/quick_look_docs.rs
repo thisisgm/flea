@@ -282,7 +282,7 @@ impl Mounting<'_> {
                     font: look.face.font.clone(),
                     caption: look.face.caption,
                 };
-                let mut view = FontView::new(theme, metrics, look.mark.clone());
+                let mut view = FontView::new(theme, metrics, look.mark.clone(), cx);
                 view.set_host(Some(Box::new(wire.clone())));
                 view.set_catalog(catalog.clone(), cx);
                 view.set_active(true, cx);

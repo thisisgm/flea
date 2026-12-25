@@ -206,8 +206,8 @@ impl Doc {
         first..last.max(first)
     }
 
-    pub(super) fn reset(&mut self, seq: u64) {
-        let released: Vec<Arc<RenderImage>> = std::mem::take(&mut self.pictures)
+    pub(super) fn drain_images(&mut self) -> Vec<Arc<RenderImage>> {
+        std::mem::take(&mut self.pictures)
             .into_values()
             .filter_map(|state| match state {
                 PictureState::Drawn(image) => Some(image),
@@ -215,7 +215,11 @@ impl Doc {
             })
             .chain(std::mem::take(&mut self.art).into_values())
             .chain(std::mem::take(&mut self.released))
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn reset(&mut self, seq: u64) {
+        let released = self.drain_images();
         *self = Doc {
             seq,
             released,
