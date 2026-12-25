@@ -276,10 +276,7 @@ pub(super) fn read_file_into(
                 return;
             }
             at += reclen;
-            // glibc's readdir skips a record whose inode is 0, a deleted entry.
-            if unsafe { std::ptr::read_unaligned(entry.cast::<u64>()) } == 0 {
-                continue;
-            }
+            // Inode 0 is a live file too: gvfsd-fuse sends it for every name past the first part of a large folder.
             if stop() {
                 out.partial = Some("cancelled");
                 return;
