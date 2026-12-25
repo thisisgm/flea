@@ -255,7 +255,7 @@ fn a_durable_batch_syncs_before_the_reply_and_roundtrips_undo_redo() {
 }
 
 #[test]
-fn a_durable_cycle_syncs_before_the_reply_and_roundtrips_undo() {
+fn a_durable_cycle_syncs_before_the_reply_and_roundtrips_undo_and_redo() {
     let dir = TestDir::new("bulk-durable-cycle-reply");
     let a = dir.file("a.txt", "aaa");
     let b = dir.file("b.txt", "bbb");
@@ -281,12 +281,12 @@ fn a_durable_cycle_syncs_before_the_reply_and_roundtrips_undo() {
     assert_eq!(std::fs::read_to_string(&a).unwrap(), "aaa");
     assert_eq!(std::fs::read_to_string(&b).unwrap(), "bbb");
     assert_eq!(std::fs::read_to_string(&c).unwrap(), "ccc");
-    // Staged cycles keep the same redo refusal as main because the temp step path is gone.
-    let redo_err = ops.journal.redo(1, &cancel, &tx).unwrap_err();
-    assert!(redo_err.path.contains(".flea-bulk-"), "unexpected redo error: {:?}", redo_err);
-    assert_eq!(std::fs::read_to_string(&a).unwrap(), "aaa");
-    assert_eq!(std::fs::read_to_string(&b).unwrap(), "bbb");
-    assert_eq!(std::fs::read_to_string(&c).unwrap(), "ccc");
+    // The redo stages the cycle again through its temp names and leaves none behind.
+    assert_eq!(ops.journal.redo(1, &cancel, &tx).unwrap(), "bulkrename");
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), "ccc");
+    assert_eq!(std::fs::read_to_string(&b).unwrap(), "aaa");
+    assert_eq!(std::fs::read_to_string(&c).unwrap(), "bbb");
+    assert_eq!(listing(&dir), ["a.txt", "b.txt", "c.txt"]);
 }
 
 #[test]

@@ -100,12 +100,13 @@ fn a_replace_trashing_a_txt_frees_a_txt_under_any_spelling_the_drive_resolves_to
     let upper = sandbox.join("A.txt");
     std::fs::hard_link(&lower, &upper).unwrap();
     let other = sandbox.file("b.txt", "other");
-    let vacated: HashSet<&Path> = [lower.as_path()].into_iter().collect();
-    assert!(vacates(&vacated, &lower));
+    let mut preflight = Preflight::default();
+    preflight.vacate(lower.as_path(), Some(&ItemIdentity::inspect(&lower).unwrap()));
+    assert!(preflight.vacates(&lower));
     assert!(
-        vacates(&vacated, &upper),
+        preflight.vacates(&upper),
         "the incoming spelling lands where the trashed item was"
     );
-    assert!(!vacates(&vacated, &other), "another item keeps its name");
-    assert!(!vacates(&vacated, &sandbox.join("missing")));
+    assert!(!preflight.vacates(&other), "another item keeps its name");
+    assert!(!preflight.vacates(&sandbox.join("missing")));
 }
