@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, io, path::PathBuf};
 
 // The moves that only look: Trash is viewed here, and every action that would change a file is refused with one sentence.
 const LOOKS: &[&str] = &["cursorUp", "cursorDown", "cursorFirst", "cursorLast", "cursorFirstArm", "pageUp", "pageDown", "pageForward",
-    "halfPageUp", "halfPageDown", "keymapSheet", "togglePreview", "loadPreview", "focusPreview", "focusNext", "quit", "quitNoCwd", "pathBar", "goHome", "goConfig", "goDownloads"];
+    "halfPageUp", "halfPageDown", "keymapSheet", "togglePreview", "loadPreview", "focusPreview", "focusNext", "quit", "quitNoCwd", "pathBar", "goHome", "goConfig", "goDownloads", "sidebar"];
 
 // The Trash preview's head rows: name, kind and size, Deleted, Original Location, and a blank row.
 pub const TRASH_HEAD: usize = 5;
@@ -108,7 +108,7 @@ fn leave(m: &mut Model, w: &mut Wire) -> io::Result<()> {
 }
 // In Trash a key either looks, leaves, lists again, or is refused; true when this took the key. Armed is the prefix the key before it left.
 pub fn refuses(m: &mut Model, key: &Key, map: &Map, armed: &str, w: &mut Wire) -> io::Result<bool> {
-    if m.prompts.trash.is_none() || m.editor.is_some() || m.sheet || m.menu || m.deletion.is_some() || m.quicklook { return Ok(false); }
+    if m.prompts.trash.is_none() || m.editor.is_some() || m.sheet || m.places.is_open() || m.menu || m.deletion.is_some() || m.quicklook { return Ok(false); }
     // Only a press on the preview pane reaches the focused preview; every other press would land on the listing.
     if let Some(pointer) = &key.pointer {
         // A wheel turn is not a press: it moves the cursor like it does in a folder.

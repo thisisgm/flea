@@ -133,6 +133,7 @@ fn polling_work(model: &Model, graphics: &Graphics) -> bool {
         || model.taildrop.loading()
         || model.completer.running()
         || model.jump.running()
+        || model.places.running()
         || model.preview_reader.outstanding(model.preview_generation)
         || super::convert::running(model)
         || super::combine::preview_pending(model)

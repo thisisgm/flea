@@ -63,7 +63,7 @@ pub(super) fn render_rows(
     // A card or the keys sheet is the one lit surface: everything behind it draws in the scrim's inks.
     let quicklook = include_quicklook && m.quicklook;
     let lit = if quicklook { theme.dim.as_deref().unwrap_or(theme) } else { theme };
-    let base_theme = if quicklook || m.sheet || m.deletion.is_some() || m.printing.card.is_some() || m.converting.card.is_some() || m.combining.card.is_some() {
+    let base_theme = if quicklook || m.sheet || m.places.is_open() || m.deletion.is_some() || m.printing.card.is_some() || m.converting.card.is_some() || m.combining.card.is_some() {
         theme.dim.as_deref().unwrap_or(theme)
     } else {
         theme
@@ -146,6 +146,7 @@ pub(super) fn render_rows(
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");
     if m.properties.is_some() { cards::draw_properties(overlay, m, lit); }
     else if m.sheet { key_sheet::draw(overlay, m, lit, map); }
+    else if m.places.is_open() { super::places::draw(overlay, m, lit); }
     if m.menu { menu_layout::draw(overlay, m, lit, map); }
     if m.combining.card.is_some() { super::combine::draw(overlay, m, lit); }
     if m.converting.card.is_some() { super::convert::draw(overlay, m, lit); }

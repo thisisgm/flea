@@ -37,6 +37,7 @@ const ROWS: &[Row] = &[
     ("find", &["sortNext", "sortName"], "keys.sortNext", &["s"]),
     ("find", &["sortReverse"], "keys.sortReverse", &["S"]),
     ("find", &["pathBar"], "keys.pathBar", &[":", "ctrl-l"]),
+    ("find", &["sidebar"], "places.heading.places", &["b", "ctrl-b", "g p"]),
     ("change", &["copy"], "keys.copy", &["y", "ctrl-c"]),
     ("change", &["cut"], "keys.cut", &["dd", "x", "ctrl-x"]),
     ("change", &["paste"], "keys.paste", &["p", "ctrl-v"]),
