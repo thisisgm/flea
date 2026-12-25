@@ -9,7 +9,6 @@ use flea::bytename::ExactText as _;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 #[path = "outline_facts.rs"]
@@ -18,6 +17,10 @@ pub use facts::{watched, with_open, Opened};
 #[cfg(test)]
 #[path = "outline_facts_tests.rs"]
 mod facts_tests;
+
+#[path = "outline_expand.rs"]
+mod expand;
+pub(super) use expand::{expand, OpenPaths};
 
 #[path = "outline_undo.rs"]
 mod undo;
@@ -166,7 +169,19 @@ pub fn numbered(mut relist: String, line: &str) -> String {
     relist
 }
 
+#[cfg(test)]
+thread_local! {
+    static APPENDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+// How many rows this thread has written into a composed listing.
+#[cfg(test)]
+fn appended() -> usize {
+    APPENDED.with(|rows| rows.get())
+}
+
 fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Option<usize> {
+    #[cfg(test)]
+    APPENDED.with(|rows| rows.set(rows.get() + 1));
     let name = format!("{prefix}{}", from.name(index));
     let row = out.push_entry(&name, from.is_dir(index), from.spans[index].is_symlink())?;
     if from.spans[index].rule_hidden() {
@@ -195,95 +210,6 @@ pub(super) fn open_paths(line: &str) -> BTreeSet<PathBuf> {
         .into_iter()
         .map(flea::bytename::exact)
         .collect()
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn expand(
-    listing: &mut Listing,
-    base: &Path,
-    hidden: bool,
-    line: &str,
-    mime: std::sync::Arc<super::mime::Db>,
-    fd: i32,
-    tx: super::events::Sender<super::events::Event>,
-    known: &Arc<Known>,
-    sized: &mut SortSizes,
-) -> (f64, f64) {
-    let paths = open_paths(line);
-    // The session remembers folders open elsewhere, and a listing holding none of them is left as it was read.
-    if !paths.iter().any(|path| path.parent() == Some(base)) {
-        return (0., 0.);
-    }
-    let mut out = Listing::new();
-    let mut expanded_sizes = Vec::new();
-    let carry_sizes = !sized.is_empty();
-    let (mut read_ms, mut sort_ms) = (0., 0.);
-    out.base_dev = listing.base_dev;
-    out.base_ino = listing.base_ino;
-    for index in 0..listing.len() {
-        if append(&mut out, listing, index, "").is_none() {
-            continue;
-        }
-        if carry_sizes {
-            expanded_sizes.push(sized.get(index).copied().flatten());
-        }
-        let path = listing.path(base, index);
-        if !listing.is_dir(index) || !paths.contains(&path) {
-            continue;
-        }
-        match super::iomount::list_dir_known(
-            path.exact_text().into_owned(),
-            hidden,
-            0,
-            line.to_owned(),
-            mime.clone(),
-            fd,
-            tx.clone(),
-            &super::iomount::mount_body(),
-            Arc::clone(known),
-        ) {
-            Ok(child) => {
-                read_ms += child.read_ms;
-                sort_ms += child.sort_ms;
-                if watch_refused(fd, child.watch_wd) {
-                    eprintln!(
-                        "flea: {} will not follow outside changes, inotify refused a watch on it",
-                        path.display()
-                    );
-                }
-                out.outline_open.insert(
-                    listing.name(index).to_owned(),
-                    Opened {
-                        writable: child.writable,
-                        identity: child
-                            .listing
-                            .base_ino
-                            .map(|ino| (child.listing.base_dev, ino)),
-                    },
-                );
-                out.outline_watches.push(child.watch_wd);
-                out.outline_watches
-                    .extend(child.listing.outline_watches.iter().copied());
-                let prefix = format!("{}/", listing.name(index));
-                for i in 0..child.listing.len() {
-                    if append(&mut out, &child.listing, i, &prefix).is_some() && carry_sizes {
-                        expanded_sizes.push(child.sized.get(i).copied().flatten());
-                    }
-                }
-                for (name, opened) in child.listing.outline_open {
-                    out.outline_open.insert(format!("{prefix}{name}"), opened);
-                }
-            }
-            // A folder that cannot be read stays closed; the listed folder and its other open folders still land.
-            Err(error) => {
-                let _ = tx.send(super::events::Event::AbandonWatch(error.watch_wd));
-                eprintln!("flea: {} stays closed: {}", path.display(), error.error.msg);
-            }
-        }
-    }
-    *listing = out;
-    *sized = expanded_sizes;
-    (read_ms, sort_ms)
 }
 
 // The same refusal the listed folder reports: inotify works, yet this open folder got no watch.

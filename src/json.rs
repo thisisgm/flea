@@ -67,6 +67,8 @@ pub fn names_field<'a>(
 
 // Skips any "<key>": that falls inside a string value.
 fn value_start(line: &str, key: &str) -> Option<usize> {
+    #[cfg(test)]
+    LOOKUPS.with(|lookups| lookups.set(lookups.get() + 1));
     let bytes = line.as_bytes();
     let mut i = 0;
     let mut in_string = false;
@@ -195,6 +197,16 @@ pub fn string_array(paths: &[String]) -> String {
     }
     out.push(']');
     out
+}
+
+#[cfg(test)]
+thread_local! {
+    static LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+// How many fields this thread has searched a wire line for.
+#[cfg(test)]
+pub fn test_lookups() -> usize {
+    LOOKUPS.with(|lookups| lookups.get())
 }
 
 #[cfg(test)]

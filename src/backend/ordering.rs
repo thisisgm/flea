@@ -6,6 +6,7 @@ use super::mime::Db;
 use super::mimelookups::Lookups;
 use super::sort::{cmp_extension, name_order, parse_sort_by, sort_listing};
 use super::sortkey::SortKey;
+use crate::jsondoc::Json;
 use std::cmp::Ordering;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -30,7 +31,21 @@ pub fn request_known(
     if !l.outline_open.is_empty() {
         return super::outline::ordered(l, base, mime, line, known);
     }
-    let value = crate::jsondoc::parse(line).map_err(|_| "invalid ordering request")?;
+    request_parsed(l, base, mime, &parsed(line)?, known)
+}
+
+// Read once for every folder one listing orders by it.
+pub(super) fn parsed(line: &str) -> Result<Json, &'static str> {
+    crate::jsondoc::parse(line).map_err(|_| "invalid ordering request")
+}
+
+pub(super) fn request_parsed(
+    l: &mut Listing,
+    base: &Path,
+    mime: &Db,
+    value: &Json,
+    known: &Known,
+) -> Result<(f64, f64, SortSizes), &'static str> {
     let default_by = if value.get("c").and_then(|v| v.as_str()) == Some("sort") {
         ""
     } else {
