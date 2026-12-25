@@ -2,6 +2,7 @@
 """Freeze English keys and source coverage; check drift or validate producer deltas."""
 import argparse
 import ast
+from bisect import bisect_right
 import hashlib
 import json
 import os
@@ -30,6 +31,8 @@ JS_TOKEN = re.compile("(?P<single>" + SINGLE.pattern + r''')|(?P<comment>//[^\n]
 # Sample input: file.{name}, file.{} and file.{0:>2} are dynamic key templates.
 FORMAT_HOLE = re.compile(r"\{(?:[A-Za-z0-9_]+)?(?::[^{}]*)?\}")
 CALL = re.compile(r'\b(tr|tr_args|trn|trn_args)\s*\(')
+# Sample input: i.tr /* chosen above */ (key) still names a call, so a comment before the bracket cannot hide it.
+CALL_NAME = re.compile(r'\btrn?(?:_args)?\b')
 # Sample input: file.open is a flat dotted Flea key.
 KEY = re.compile(r'[a-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+\Z')
 
@@ -180,6 +183,9 @@ def literals(text, suffix):
             continue
         if raw.startswith("r"):
             value = raw[raw.index('"') + 1:raw.rindex('"')]
+        elif raw.startswith('"') and raw.endswith('"') and "\\" not in raw:
+            # Most strings hold no escape, so their text is their value.
+            value = raw[1:-1]
         else:
             try:
                 value = json.loads(raw) if raw.startswith('"') else ast.literal_eval(raw)
@@ -192,6 +198,8 @@ def literals(text, suffix):
 
 # Sample input: i.tr_args(if flag { "a.key" } else { "b.key" }, args) has one key-expression range.
 def argument_ranges(text, tokens, suffix):
+    if not CALL_NAME.search(text):
+        return []
     masked = list(text)
     for start, end, _ in tokens:
         masked[start:end] = " " * (end - start)
@@ -216,6 +224,11 @@ def argument_ranges(text, tokens, suffix):
     return ranges
 
 
+# Sample input: "a\nb" gives [0, 2], the offset where each line starts.
+def line_starts(text):
+    return [0, *(match.end() for match in re.finditer("\n", text))]
+
+
 # Sample input: src/example.rs contains i.tr("file.open"), indexed by key and source location.
 def scan(root, english):
     callers = {key: [] for key in english}
@@ -226,14 +239,16 @@ def scan(root, english):
         text = data.decode("utf-8")
         files[path] = digest(data)
         lexical, unresolved = javascript_source(text) if Path(path).suffix in {".js", ".qml"} else (text, [])
+        # Counting newlines from the top for every string would read a long file once per string.
+        starts = line_starts(text)
         for start, coverage in unresolved:
-            dynamic.append({"path": path, "line": text.count("\n", 0, start) + 1,
+            dynamic.append({"path": path, "line": bisect_right(starts, start),
                             "surface": surface(path), "pattern": None, "coverage": coverage, "blocks_removals": True})
         tokens = list(literals(lexical, Path(path).suffix))
         translated_ranges = argument_ranges(lexical, tokens, Path(path).suffix)
         for start, end, value in tokens:
-            line = text.count("\n", 0, start) + 1
-            line_start = text.rfind("\n", 0, start) + 1
+            line = bisect_right(starts, start)
+            line_start = starts[line - 1]
             line_end = text.find("\n", end)
             snippet = text[line_start:line_end if line_end >= 0 else len(text)].strip()
             site = {"path": path, "line": line, "surface": surface(path), "excerpt": snippet}
@@ -257,7 +272,7 @@ def scan(root, english):
             arguments = [(start, end, value) for start, end, value in tokens if left <= start < right and value is not None]
             direct_key = len(arguments) == 1 and (arguments[0][2] in english or arguments[0][2].startswith("omarchy:")) and text[left:right].strip().lstrip("&") == text[arguments[0][0]:arguments[0][1]]
             if not direct_key:
-                dynamic.append({"path": path, "line": text.count("\n", 0, left) + 1,
+                dynamic.append({"path": path, "line": bisect_right(starts, left),
                                 "surface": surface(path), "pattern": None, "expression": text[left:right].strip(),
                                 "coverage": "unresolved-key-expression", "blocks_removals": True})
     for pattern in dynamic:
