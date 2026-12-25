@@ -149,6 +149,7 @@
 - `backend/privatedir.rs` the owner-only folder a new link or pasted image is made in before it takes its name, and an item is
   checked in before undo or a rollback removes it. A drive that cannot keep one refuses, and neither move ever replaces a name.
   The emptied folder is removed only where its parent is this user's and closed to other writers; in a shared parent it stays.
+  A desktop mount that makes its modes up (SMB, WebDAV) gets no folder: the item waits there under a hidden name of its own.
 - `backend/privateplace.rs` where that folder stands when the one it serves is shared: on the same mount, in `flea-stage` under
   `$XDG_RUNTIME_DIR`, in `flea/stage` under the cache home, or in the nearest folder above that is this user's and closed to
   other writers. Only a mount with none of these keeps it inside the shared folder, as does a drive that refuses the move.
