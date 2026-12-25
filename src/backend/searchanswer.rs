@@ -19,6 +19,10 @@ impl Session {
     }
 
     fn answer_query(&mut self, query: &str, count: usize, walked: bool) -> Answer {
+        #[cfg(test)]
+        {
+            self.counters.rankings += 1;
+        }
         let started = Instant::now();
         let terms = crate::backend::searchtags::Tags::terms(query);
         let reuse_walk = walked && self.last_query == query;
@@ -266,6 +270,7 @@ impl Session {
         let partial = index.partial;
         let walking = self.walking() || indexed < index.len() || unread;
         drop(index);
+        self.answer_debt = AnswerDebt::Clean;
         if !walking {
             self.walk_scores = None;
             self.scored_len = 0;

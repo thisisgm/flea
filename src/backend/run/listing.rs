@@ -44,6 +44,8 @@ pub(in crate::backend::run) fn on_search_walked(
     tb: &Tables,
     pool: &Pool,
 ) {
+    let before_epoch = crate::backend::searchremap::session_epoch(st);
+    let before_gen = st.generation;
     crate::backend::searchremap::freeze(st);
     if let Some(session) = st.search_session.as_mut()
         && session.poll_walked()
@@ -69,6 +71,12 @@ pub(in crate::backend::run) fn on_search_walked(
             .ok();
             out.flush().ok();
         }
+    }
+    if st.generation == before_gen
+        && before_epoch.is_some()
+        && crate::backend::searchremap::session_epoch(st) == before_epoch
+    {
+        crate::backend::searchremap::unfreeze_if_current(st);
     }
 }
 

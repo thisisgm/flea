@@ -66,9 +66,13 @@ impl Index {
         Ok(())
     }
 
+    pub(super) fn needs_reclaim(&self) -> bool {
+        self.retired_bytes >= (1024 * 1024).max(self.bytes(false) / 100)
+    }
+
     // Dense rows leave no tombstones; reclaim retained names only beyond both residency thresholds.
     pub(super) fn reclaim(&mut self) {
-        if self.retired_bytes < (1024 * 1024).max(self.bytes(false) / 100) {
+        if !self.needs_reclaim() {
             return;
         }
         let mut next = Index::new();

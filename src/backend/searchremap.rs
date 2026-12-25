@@ -8,11 +8,25 @@ use super::{
 use flea::{bytename::ExactText as _, jsondoc::Json};
 use std::{collections::HashMap, path::PathBuf};
 
+enum RestSource {
+    Owned {
+        rest: Option<Rest>,
+        epoch: Option<u64>,
+    },
+    Live,
+    // Speculatively promoted from Live by freeze(); demotes back to Live only if both generation and epoch still match.
+    Promoted {
+        rest: Option<Rest>,
+        stamp: u64,
+        epoch: Option<u64>,
+    },
+}
+
 // The rows past `listing` stay unranked in `rest` until a request names one.
 struct Snapshot {
     stamp: u64,
     listing: Listing,
-    rest: Option<Rest>,
+    rest: RestSource,
 }
 
 impl Snapshot {
@@ -22,7 +36,10 @@ impl Snapshot {
         if adopted >= end {
             return None;
         }
-        let rows = session.take_frozen_chunk(&mut self.rest, end, adopted)?;
+        let (RestSource::Owned { rest, .. } | RestSource::Promoted { rest, .. }) = &mut self.rest else {
+            return None;
+        };
+        let rows = session.take_frozen_chunk(rest, end, adopted)?;
         for (path, is_dir, rule_hidden) in &rows {
             self.listing.push_search_entry(path, *is_dir, *rule_hidden);
         }
@@ -42,8 +59,11 @@ impl Remap {
     pub(crate) fn unsent(&self, generation: u64) -> usize {
         self.previous
             .as_ref()
-            .filter(|previous| previous.stamp == generation)
-            .and_then(|previous| previous.rest.as_ref())
+            .and_then(|previous| match &previous.rest {
+                RestSource::Owned { rest, .. } if previous.stamp == generation => rest.as_ref(),
+                RestSource::Promoted { rest, stamp, .. } if *stamp == generation => rest.as_ref(),
+                _ => None,
+            })
             .map_or(0, Rest::len)
     }
 
@@ -70,8 +90,37 @@ fn proto_search_remap_preserves_source_stamp_and_off_window_rows() {
     }
 }
 
+pub(crate) fn session_epoch(st: &State) -> Option<u64> {
+    st.search_session
+        .as_ref()
+        .and_then(|session| session.index.lock().ok().map(|index| index.epoch))
+}
+
 pub(crate) fn freeze(st: &mut State) {
-    if st.held == Held::Walk && st.search_remap.r#gen > 0 && st.search_remap.previous.is_none() {
+    if st.held != Held::Walk || st.search_remap.r#gen == 0 {
+        return;
+    }
+    if matches!(
+        st.search_remap.previous.as_ref().map(|prev| &prev.rest),
+        Some(RestSource::Live)
+    ) {
+        let epoch = session_epoch(st);
+        let rest = st.search_session.as_mut().and_then(Session::freeze_rest);
+        if rest.is_none() {
+            super::run::extend_search_listing(st, usize::MAX);
+        }
+        if let Some(prev) = st.search_remap.previous.as_mut() {
+            prev.listing = st.listing.clone();
+            prev.rest = RestSource::Promoted {
+                rest,
+                stamp: st.generation,
+                epoch,
+            };
+        }
+        return;
+    }
+    if st.search_remap.previous.is_none() {
+        let epoch = session_epoch(st);
         let rest = st.search_session.as_mut().and_then(Session::freeze_rest);
         if rest.is_none() {
             super::run::extend_search_listing(st, usize::MAX);
@@ -79,8 +128,65 @@ pub(crate) fn freeze(st: &mut State) {
         st.search_remap.previous = Some(Snapshot {
             stamp: st.generation,
             listing: st.listing.clone(),
-            rest,
+            rest: RestSource::Owned { rest, epoch },
         });
+    }
+}
+
+// A metadata refresh bumps the stamp without changing row order or taking pending_rest from the live session.
+pub(crate) fn freeze_refresh(st: &mut State) {
+    if st.held == Held::Walk && st.search_remap.r#gen > 0 && st.search_remap.previous.is_none() {
+        st.search_remap.previous = Some(Snapshot {
+            stamp: st.generation,
+            listing: st.listing.clone(),
+            rest: RestSource::Live,
+        });
+    }
+}
+
+// Restores a speculative snapshot only when both the shown generation and index epoch still match the freeze.
+pub(crate) fn unfreeze_if_current(st: &mut State) {
+    let current_epoch = session_epoch(st);
+    let restore = st.search_remap.previous.as_ref().and_then(|prev| match &prev.rest {
+        RestSource::Owned { epoch, .. }
+            if prev.stamp == st.generation && epoch.is_some() && *epoch == current_epoch =>
+        {
+            Some(true)
+        }
+        RestSource::Promoted { stamp, epoch, .. }
+            if *stamp == st.generation && epoch.is_some() && *epoch == current_epoch =>
+        {
+            Some(false)
+        }
+        _ => None,
+    });
+    match restore {
+        Some(true) => {
+            if let Some(Snapshot {
+                rest: RestSource::Owned { rest, .. },
+                ..
+            }) = st.search_remap.previous.take()
+                && let Some(session) = st.search_session.as_mut()
+            {
+                if session.pending_rest.is_none() {
+                    session.pending_rest = rest;
+                }
+                session.release_frozen();
+            }
+        }
+        Some(false) => {
+            if let Some(prev) = st.search_remap.previous.as_mut()
+                && let RestSource::Promoted { rest, .. } =
+                    std::mem::replace(&mut prev.rest, RestSource::Live)
+                && let Some(session) = st.search_session.as_mut()
+            {
+                if session.pending_rest.is_none() {
+                    session.pending_rest = rest;
+                }
+                session.release_frozen();
+            }
+        }
+        None => {}
     }
 }
 
@@ -152,17 +258,27 @@ pub(crate) fn answer(
     let mut mapped: Vec<usize> = Vec::new();
     let mut pointer = Json::Null;
     if valid {
+        let live_source = matches!(
+            st.search_remap.previous.as_ref().map(|prev| &prev.rest),
+            Some(RestSource::Live)
+        );
         // A snapshot of the listing still shown is about to be released, so its rows are written out first.
-        if from as u64 == st.generation {
+        if !live_source && st.search_remap.unsent(st.generation) > 0 {
             super::run::extend_search_listing(st, usize::MAX);
         }
         let end = rows.iter().copied().chain(std::iter::once(cursor)).max();
         let end = end.map_or(0, |row| row.saturating_add(1));
-        if let Some(session) = st.search_session.as_mut() {
+        if live_source {
+            super::run::extend_search_listing(st, end);
+        } else if let Some(session) = st.search_session.as_mut() {
             st.search_remap.extend(session, end);
         }
         let named = |row: usize| {
-            let source = &st.search_remap.previous.as_ref()?.listing;
+            let source = if live_source {
+                &st.listing
+            } else {
+                &st.search_remap.previous.as_ref()?.listing
+            };
             (row < source.len()).then(|| source.path(&st.base, row).exact_text().into_owned())
         };
         // The cursor's path goes last, after every marked row's.
@@ -170,7 +286,11 @@ pub(crate) fn answer(
         let marked = paths.len();
         paths.extend(named(cursor));
         // The client now holds the current listing, and the next index change snapshots that before mutating.
-        release(st);
+        if live_source {
+            st.search_remap.previous = None;
+        } else {
+            release(st);
+        }
         let found = locate(st, &paths, end.saturating_add(FIRST_WINDOW_DEFAULT));
         let at = |path: &String| found.get(path.as_str()).copied();
         mapped.extend(paths[..marked].iter().filter_map(at));

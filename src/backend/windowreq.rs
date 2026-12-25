@@ -18,8 +18,20 @@ pub fn write_window_gen(
     tb: &Tables,
     r#gen: Option<usize>,
 ) {
+    write_window_gen_touched(out, st, start, count, tb, r#gen, None);
+}
+
+pub(crate) fn write_window_gen_touched(
+    out: &mut impl Write,
+    st: &mut State,
+    start: usize,
+    count: usize,
+    tb: &Tables,
+    r#gen: Option<usize>,
+    touched: Option<&std::collections::BTreeSet<std::path::PathBuf>>,
+) {
     let start = st.window_start(start);
-    let read = window_metas(st, start, count);
+    let read = window_metas_touched(st, start, count, touched);
     put_window(out, st, start, count, tb, r#gen, read);
 }
 
@@ -103,15 +115,25 @@ pub(crate) fn window_line(
 }
 
 // One window's metas: remoteness is decided before anything is moved, so a local window stats inline with no clone and a remote one moves only its rows to the worker.
+#[cfg(test)]
 pub(crate) fn window_metas(
     st: &mut State,
     start: usize,
     count: usize,
 ) -> Result<(Vec<Meta>, f64), FleaError> {
+    window_metas_touched(st, start, count, None)
+}
+
+fn window_metas_touched(
+    st: &mut State,
+    start: usize,
+    count: usize,
+    touched: Option<&std::collections::BTreeSet<std::path::PathBuf>>,
+) -> Result<(Vec<Meta>, f64), FleaError> {
     if count == 0 {
         return Ok((Vec::new(), 0.0));
     }
-    let metas = match read(st, start, count)? {
+    let metas = match read_touched(st, start, count, touched)? {
         Read::Here(metas, ms) => (metas, ms),
         Read::Away(stat) => stat.run(None)?,
     };
@@ -172,6 +194,15 @@ impl Stat {
 }
 
 fn read(st: &mut State, start: usize, count: usize) -> Result<Read, FleaError> {
+    read_touched(st, start, count, None)
+}
+
+fn read_touched(
+    st: &mut State,
+    start: usize,
+    count: usize,
+    touched: Option<&std::collections::BTreeSet<std::path::PathBuf>>,
+) -> Result<Read, FleaError> {
     let snap = super::iomount::mount_snapshot().map_err(|err| mountinfo_failure(&st.base, err))?;
     let remote = super::iomount::is_remote_in(&st.base, &snap.table);
     if st.held == Held::Walk
@@ -179,9 +210,19 @@ fn read(st: &mut State, start: usize, count: usize) -> Result<Read, FleaError> {
         && st.base == session.scope
         && !remote
     {
-        let (metas, ms) = session
-            .row_cache
-            .window(&st.base, &st.listing, start, count, &snap.body);
+        let (metas, ms) = match touched {
+            Some(touched) => session.row_cache.window_touched(
+                &st.base,
+                &st.listing,
+                start,
+                count,
+                &snap.body,
+                touched,
+            ),
+            None => session
+                .row_cache
+                .window(&st.base, &st.listing, start, count, &snap.body),
+        };
         return Ok(Read::Here(metas, ms));
     }
     read_with_snapshot(&st.base, &st.listing, start, count, remote, &snap)

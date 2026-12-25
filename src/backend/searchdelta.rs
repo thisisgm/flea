@@ -1,16 +1,50 @@
 // Recursive events are reconciled into the index before the loop publishes a standing-query answer.
 use super::searchsession::Session;
+use super::searchwatch::Delta;
+use super::state::Held;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
+pub(crate) enum DeltaOutcome {
+    None,
+    Meta(Delta),
+    Structural,
+}
+
 impl Session {
+    #[cfg(test)]
     pub(crate) fn apply_watch_token(&mut self, token: usize) -> bool {
-        if !self.watch.as_ref().is_some_and(|watch| watch.core.token == token) { return false; }
-        self.apply_watch_deltas()
+        matches!(self.apply_watch_token_outcome(token), DeltaOutcome::Structural)
+    }
+
+    pub(crate) fn apply_watch_token_outcome(&mut self, token: usize) -> DeltaOutcome {
+        if !self.watch.as_ref().is_some_and(|watch| watch.core.token == token) {
+            return DeltaOutcome::None;
+        }
+        self.apply_watch_delta_outcome()
     }
 
     pub(crate) fn apply_watch_deltas(&mut self) -> bool {
-        let Some(core) = self.watch.as_ref().map(|watch| Arc::clone(&watch.core)) else { return false };
-        core.flush();
+        match self.apply_watch_delta_outcome() {
+            DeltaOutcome::Structural => true,
+            DeltaOutcome::Meta(delta) => {
+                if delta.touched_all {
+                    self.sizes.forget();
+                } else {
+                    self.sizes.forget_ancestors(&self.scope, &delta.touched);
+                }
+                false
+            }
+            DeltaOutcome::None => false,
+        }
+    }
+
+    pub(crate) fn apply_watch_delta_outcome(&mut self) -> DeltaOutcome {
+        let Some(core) = self.watch.as_ref().map(|watch| Arc::clone(&watch.core)) else {
+            return DeltaOutcome::None;
+        };
+        let _ = core.read_burst();
         if core.unmounted() {
             self.unmounted = true;
             self.pending_patches.clear();
@@ -28,23 +62,37 @@ impl Session {
             self.sizes.forget();
             self.clear_matches();
             self.pending_rest = None;
-            return true;
+            return DeltaOutcome::Structural;
         }
-        if self.walking() { return false; }
+        if self.walking() {
+            return DeltaOutcome::None;
+        }
         self.sync_refreshed_body();
         let before = self.index.lock().unwrap().partial;
         let delta = core.drain();
-        let mut changed = delta.failed || delta.overflow;
-        if delta.failed { self.index.lock().unwrap().mark_partial("watch_failed"); }
-        if delta.overflow { self.index.lock().unwrap().mark_partial("watch_overflow"); }
+        let owed = std::mem::replace(
+            &mut self.answer_debt,
+            super::searchsession::AnswerDebt::Clean,
+        ) == super::searchsession::AnswerDebt::Owed;
+        let mut changed = delta.failed || delta.overflow || owed;
+        if delta.failed {
+            self.index.lock().unwrap().mark_partial("watch_failed");
+        }
+        if delta.overflow {
+            self.index.lock().unwrap().mark_partial("watch_overflow");
+        }
         let mut reset = Vec::new();
         for rel in delta.resets {
-            if reset.iter().any(|parent: &std::path::PathBuf| rel.starts_with(parent)) { continue; }
+            if reset.iter().any(|parent: &PathBuf| rel.starts_with(parent)) {
+                continue;
+            }
             core.forget(&rel);
             reset.push(rel);
         }
         for rel in delta.dirs {
-            if !reset.iter().any(|parent| rel.starts_with(parent)) { changed |= self.patch(&rel); }
+            if !reset.iter().any(|parent| rel.starts_with(parent)) {
+                changed |= self.patch_watch(&rel);
+            }
         }
         // A parent may have rediscovered a new tree; reset after it so replacement never duplicates descendants.
         for rel in reset {
@@ -59,18 +107,122 @@ impl Session {
         }
         changed |= self.index.lock().unwrap().partial != before;
         if changed {
+            self.answer_debt = super::searchsession::AnswerDebt::Clean;
             self.sizes.forget();
             self.clear_matches();
             self.pending_rest = None;
+            return DeltaOutcome::Structural;
+        }
+        if delta.touched_all || !delta.touched.is_empty() {
+            return DeltaOutcome::Meta(Delta {
+                touched: delta.touched,
+                touched_all: delta.touched_all,
+                ..Delta::default()
+            });
         }
         // A watch that failed while reconciling is reported by the next queued delta as well.
-        changed
+        DeltaOutcome::None
     }
 
     #[cfg(test)]
     pub(crate) fn watch_token(&self) -> usize {
         self.watch.as_ref().expect("local watch").core.token
     }
+}
+
+fn displayed_row_touched(
+    st: &super::state::State,
+    count: usize,
+    touched: &BTreeSet<PathBuf>,
+    touched_all: bool,
+) -> bool {
+    if st.listing.len() == 0 {
+        return false;
+    }
+    if touched_all {
+        return true;
+    }
+    let head_end = count.min(st.listing.len());
+    let hit = |row: usize| touched.contains(flea::bytename::text_path(st.listing.name(row)).as_ref());
+    (0..head_end).any(hit)
+        || st
+            .window_meta
+            .keys()
+            .copied()
+            .any(|row| row < st.listing.len() && hit(row))
+}
+
+// Handles metadata-only or empty deltas inline so off-screen writes never freeze, hop threads, or re-rank.
+pub(crate) fn try_meta_delta(
+    out: &mut impl std::io::Write,
+    st: &mut super::state::State,
+    tb: &super::state::Tables,
+    pool: &super::thumbs::Pool,
+    token: usize,
+) -> bool {
+    let Some(session) = st.search_session.as_ref() else {
+        return true;
+    };
+    let Some(core) = session
+        .watch
+        .as_ref()
+        .filter(|watch| watch.core.token == token)
+        .map(|watch| Arc::clone(&watch.core))
+    else {
+        return true;
+    };
+    if session.walking() {
+        let _ = core.read_burst();
+        return !core.unmounted();
+    }
+    if session.answer_debt == super::searchsession::AnswerDebt::Owed {
+        return false;
+    }
+    let Some(delta) = core.drain_if_meta_only() else {
+        return false;
+    };
+    apply_meta_delta(out, st, tb, pool, delta);
+    true
+}
+
+pub(crate) fn apply_meta_delta(
+    out: &mut impl std::io::Write,
+    st: &mut super::state::State,
+    tb: &super::state::Tables,
+    pool: &super::thumbs::Pool,
+    delta: Delta,
+) {
+    if delta.touched.is_empty() && !delta.touched_all {
+        return;
+    }
+    let Some(session) = st.search_session.as_mut() else {
+        return;
+    };
+    if delta.touched_all {
+        session.sizes.forget();
+    } else {
+        session.sizes.forget_ancestors(&session.scope, &delta.touched);
+    }
+    let Some((r#gen, ref query, count)) = session.standing else {
+        return;
+    };
+    if query.is_empty() || st.held != Held::Walk || st.base != session.scope {
+        return;
+    }
+    let row_hit = displayed_row_touched(st, count, &delta.touched, delta.touched_all);
+    let size_hit = super::answersizes::affects_displayed(
+        &st.listing,
+        &st.dirsizes,
+        &delta.touched,
+        delta.touched_all,
+    );
+    if !row_hit && !size_hit {
+        return;
+    }
+    super::searchremap::unfreeze_if_current(st);
+    super::searchremap::freeze_refresh(st);
+    let touched = (!delta.touched_all && !size_hit).then_some(&delta.touched);
+    super::searchreq::emit_session_refresh(out, st, tb, pool, r#gen, count, touched);
 }
 
 pub(crate) fn on_delta(
@@ -80,19 +232,64 @@ pub(crate) fn on_delta(
     pool: &super::thumbs::Pool,
     token: usize,
 ) {
+    if try_meta_delta(out, st, tb, pool, token) {
+        return;
+    }
+    let before_epoch = super::searchremap::session_epoch(st);
     super::searchremap::freeze(st);
     let mut empty = None;
+    let mut meta = None;
     let answer = st.search_session.as_mut().and_then(|session| {
-        if !session.apply_watch_token(token) { return None; }
-        let answer = session.re_answer_now();
-        if answer.is_none() {
-            empty = session.landing_empty().map(|(r#gen, n, scanned, ms)| (r#gen, n, scanned, ms, session.partial_reason()));
+        match session.apply_watch_token_outcome(token) {
+            DeltaOutcome::Structural => {
+                let answer = session.re_answer_now();
+                if answer.is_none() {
+                    empty = session.landing_empty().map(|(r#gen, n, scanned, ms)| {
+                        (r#gen, n, scanned, ms, session.partial_reason())
+                    });
+                }
+                answer
+            }
+            DeltaOutcome::Meta(delta) => {
+                meta = Some(delta);
+                None
+            }
+            DeltaOutcome::None => None,
         }
-        answer
     });
-    if let Some(answer) = answer { super::searchreq::emit_session_answer(out, st, tb, pool, &answer); }
+    if let Some(answer) = answer {
+        super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+    } else {
+        if before_epoch.is_some() && super::searchremap::session_epoch(st) == before_epoch {
+            super::searchremap::unfreeze_if_current(st);
+        }
+        if let Some(delta) = meta {
+            apply_meta_delta(out, st, tb, pool, delta);
+        }
+    }
     if let Some((r#gen, n, scanned, ms, reason)) = empty {
-        writeln!(out, "{}", super::searchreq::searched_status_line(n, scanned, ms, r#gen, false, reason)).ok();
+        writeln!(
+            out,
+            "{}",
+            super::searchreq::searched_status_line(n, scanned, ms, r#gen, false, reason)
+        )
+        .ok();
         out.flush().ok();
     }
 }
+
+#[cfg(test)]
+#[path = "searchdelta_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "searchopendir_tests.rs"]
+mod opendir_tests;
+
+#[cfg(test)]
+#[path = "searchdelta_r2_tests.rs"]
+mod r2_tests;
+
+#[cfg(test)]
+#[path = "searchdelta_r3_tests.rs"]
+mod r3_tests;
