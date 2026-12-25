@@ -397,4 +397,4 @@ mod replace_tests;
 mod replacebatch_tests;
 #[cfg(test)]
 #[path = "collide_remote_tests.rs"]
-mod remote_tests;
+pub(crate) mod remote_tests;

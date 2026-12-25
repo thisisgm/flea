@@ -86,6 +86,10 @@ fn statfs_raw(path: &Path) -> Option<StatFs> {
     if unsafe { statfs(c.as_ptr(), &mut buf) } != 0 {
         return None;
     }
+    #[cfg(test)]
+    if let Some(magic) = FAKE_MAGIC.get() {
+        buf.f_type = magic;
+    }
     Some(buf)
 }
 
@@ -106,6 +110,13 @@ pub fn read_usage_blocks(path: &Path) -> Option<(u64, u64)> {
 #[cfg(test)]
 thread_local! {
     static STATFS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static FAKE_MAGIC: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+// Sample input: test_magic(Some(0x6969)) makes every folder on this thread answer as an NFS mount.
+#[cfg(test)]
+pub fn test_magic(magic: Option<i64>) {
+    FAKE_MAGIC.set(magic);
 }
 
 // A test counts statfs calls on its own thread; production never reads this.

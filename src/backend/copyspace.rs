@@ -1,6 +1,7 @@
 use super::{kernel, At};
 use crate::backend::archivefree::format_size;
 use crate::backend::fsinfo::{self, Info};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 // Linux statfs magic for vfat, whose files hold at most 4 GiB minus one byte; see linux/magic.h.
@@ -11,7 +12,7 @@ pub(super) const FOUR_GIB: u64 = 4 * 1024 * 1024 * 1024;
 pub(super) fn precheck(
     dst: At,
     size: u64,
-    cache: Option<(&mut Space, u64)>,
+    cache: Option<(&mut Space, u64, bool)>,
 ) -> Result<Option<i64>, String> {
     let name = dst
         .named
@@ -25,8 +26,8 @@ pub(super) fn precheck(
     // The held path, since inside a staged folder the named parent does not exist until the folder is renamed.
     let parent = dst.at.parent().unwrap_or(dst.at);
     let (fresh, magic);
-    let info = if let Some((cache, dev)) = cache {
-        let (info, kind) = cache.read(parent, dev, size);
+    let info = if let Some((cache, dev, durable)) = cache {
+        let (info, kind) = cache.read(parent, dev, size, durable);
         magic = kind;
         info
     } else {
@@ -76,9 +77,24 @@ pub(super) fn refuse_for_size(
     None
 }
 
+// What one request learned of the file systems it copies between, carried from file to file in Durability.
+#[derive(Default)]
+pub(crate) struct Learned {
+    pub(super) space: Space,
+    pub(super) source: Option<SourceFs>,
+    // The device of the folder the request's own files land in.
+    pub(crate) dest_dev: Option<u64>,
+    // The servers that refused a file's tags, and whether that answer holds for all of their files.
+    pub(super) no_tags: HashMap<u64, bool>,
+    // The server that refused a file's time.
+    pub(super) no_times: Option<u64>,
+}
+
 // A walk shares one space reading across directories on the same device.
 const REFRESH_BYTES: u64 = 32 * 1024 * 1024;
 const REFRESH_AFTER: Duration = Duration::from_secs(1);
+// A server's answer costs a round trip or more, about half a second on a desktop SMB mount.
+const SERVER_REFRESH_AFTER: Duration = Duration::from_secs(5);
 // Conservative 4 KiB allocation granularity so tiny files never underestimate disk consumption.
 const ALLOC_UNIT: u64 = 4096;
 
@@ -99,12 +115,20 @@ impl Space {
         parent: &std::path::Path,
         dev: u64,
         size: u64,
+        durable: bool,
     ) -> (Option<&Info>, Option<i64>) {
         let refresh = self.0.as_ref().is_none_or(|s| {
+            // A removable disk is asked for every file: its clusters can be larger than ALLOC_UNIT, and the answer is cheap.
+            let after = if kernel::server(s.magic, dev) {
+                SERVER_REFRESH_AFTER
+            } else if durable || !kernel::local(s.magic) {
+                Duration::ZERO
+            } else {
+                REFRESH_AFTER
+            };
             dev != s.dev
-                || !kernel::local(s.magic)
                 || s.written >= REFRESH_BYTES
-                || s.at.elapsed() >= REFRESH_AFTER
+                || s.at.elapsed() >= after
                 || s.info
                     .as_ref()
                     .is_some_and(|i| i.blocks > 0 && (size > i.free || i.free <= REFRESH_BYTES))
@@ -144,7 +168,7 @@ pub(super) struct SourceFs {
 impl SourceFs {
     pub(super) fn read(file: &std::fs::File, dev: u64, parent: Option<Self>) -> Self {
         let magic = match parent {
-            Some(parent) if dev == parent.dev && kernel::local(parent.magic) => parent.magic,
+            Some(parent) if dev == parent.dev && parent.magic.is_some() => parent.magic,
             _ => fsinfo::magic_of(&super::held_path(file)),
         };
         Self { dev, magic }
@@ -182,13 +206,13 @@ mod tests {
         assert_eq!(fsinfo::statfs_calls(), 1);
 
         let mut space = Space::default();
-        space.read(&path, dev, 0);
-        space.read(&path, dev, 0);
+        space.read(&path, dev, 0, false);
+        space.read(&path, dev, 0, false);
         assert_eq!(fsinfo::statfs_calls(), 2);
-        space.read(&path, ext4.dev, 0);
+        space.read(&path, ext4.dev, 0, false);
         assert_eq!(fsinfo::statfs_calls(), 3);
         space.charge(REFRESH_BYTES);
-        space.read(&path, ext4.dev, 0);
+        space.read(&path, ext4.dev, 0, false);
         assert_eq!(fsinfo::statfs_calls(), 4);
     }
 
@@ -212,7 +236,7 @@ mod tests {
         assert_eq!(space.0.as_ref().unwrap().info.as_ref().unwrap().free, 4096);
         fsinfo::test_reset_statfs();
         // A 5120-byte file after a 1-byte file on an 8192-byte tmpfs must trigger a fresh statfs.
-        space.read(&path, dev, 5120);
+        space.read(&path, dev, 5120, false);
         assert_eq!(fsinfo::statfs_calls(), 1);
 
         // With plenty of free room (> REFRESH_BYTES), tiny files still batch without extra statfs.
@@ -229,7 +253,7 @@ mod tests {
         }));
         roomy.charge(1);
         fsinfo::test_reset_statfs();
-        roomy.read(&path, dev, 5120);
+        roomy.read(&path, dev, 5120, false);
         assert_eq!(fsinfo::statfs_calls(), 0);
     }
 }

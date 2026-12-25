@@ -17,9 +17,10 @@ pub(crate) use movement::{finish_move, movable, remove_moved, Unremoved};
 pub(crate) use movement::force_exdev;
 #[cfg(test)]
 pub(crate) use movement::{move_cross_device, test_force_exdev};
-use regular::{copy_file_with, report_landed};
+use regular::{copy_file_with, report_landed, TreeFile};
 #[cfg(test)]
 pub use space::test_set_precheck;
+pub(crate) use space::Learned;
 use space::VFAT_MAGIC;
 #[cfg(test)]
 use space::{refuse_for_size, FOUR_GIB};
@@ -79,7 +80,7 @@ fn copy_file_at(
     p: &mut Progress,
     inside: bool,
 ) -> Result<(), FleaError> {
-    copy_file_with(src, dst, total, p, inside, None)
+    copy_alone(src, dst, total, p, inside)
 }
 
 // Test entry point for an exclusive regular-file copy.
@@ -130,8 +131,8 @@ fn mode_for_source(magic: Option<i64>, mode: u32, is_dir: bool) -> u32 {
     }
 }
 
-// One mtime set for the mtime a copy carries, best effort, so a refusing filesystem keeps today's time rather than failing.
-fn keep_mtime(w: &std::fs::File, src_meta: &std::fs::Metadata) {
+// One mtime set for the mtime a copy carries, best effort, so a refusing filesystem keeps today's time rather than failing; false when it answered EACCES.
+fn keep_mtime(w: &std::fs::File, src_meta: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     use std::time::{Duration, UNIX_EPOCH};
     let time = if src_meta.mtime() >= 0 {
@@ -142,11 +143,21 @@ fn keep_mtime(w: &std::fs::File, src_meta: &std::fs::Metadata) {
     } else {
         UNIX_EPOCH.checked_sub(Duration::new(src_meta.mtime().unsigned_abs(), 0))
     };
-    if let Some(time) = time {
-        #[cfg(test)]
-        super::durable::test_log("mtime-dest");
-        let _ = w.set_modified(time);
+    let Some(time) = time else { return true };
+    #[cfg(test)]
+    super::durable::test_log("mtime-dest");
+    #[cfg(test)]
+    if REFUSE_TIMES.with(|v| v.get()) {
+        return false;
     }
+    !w.set_modified(time)
+        .is_err_and(|e| e.raw_os_error() == Some(libc::EACCES))
+}
+
+#[cfg(test)]
+thread_local! {
+    // Every time set on this thread answers EACCES, as a desktop SMB mount does.
+    pub(crate) static REFUSE_TIMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // Sample input, one line of /proc/self/status: "Umask:	0022". Read once, because a copy asks per file
@@ -218,13 +229,27 @@ fn copy_symlink_at(src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> 
 
 // Copies any node or tree to a destination that must be free.
 pub fn copy_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
+    copy_seen(src, dst, p, None)
+}
+
+// The same for a source the caller just saw to be a regular file of this length; its open checks that again.
+pub(crate) fn copy_seen(
+    src: &Path,
+    dst: &Path,
+    p: &mut Progress,
+    file: Option<u64>,
+) -> Result<(), FleaError> {
     // A move whose source its folder will not give up fails before the first byte, with the source whole.
     if p.for_move {
         movable(src)?;
         stamps::begin();
     }
     super::unheld::begin(p.durability.as_ref().is_some_and(|d| d.rename_fat));
-    if let Err(e) = copy_at(here(src), here(dst), p, false) {
+    let copied = match file {
+        Some(len) => copy_alone(here(src), here(dst), len, p, false),
+        None => copy_at(here(src), here(dst), p, false),
+    };
+    if let Err(e) = copied {
         // An item that ends on its own error counts none of its refusals, so none of them reaches the done line.
         super::unheld::take();
         stamps::take();
@@ -239,6 +264,39 @@ pub fn copy_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
         }
         None => Ok(()),
     }
+}
+
+fn take_learned(p: &mut Progress) -> Learned {
+    p.durability
+        .as_mut()
+        .map(|d| std::mem::take(&mut d.learned))
+        .unwrap_or_default()
+}
+
+fn keep_learned(p: &mut Progress, learned: Learned) {
+    if let Some(durability) = p.durability.as_mut() {
+        durability.learned = learned;
+    }
+}
+
+// A file outside a folder copy; inside a merge its folder can be another mount than the request's own.
+fn copy_alone(
+    src: At,
+    dst: At,
+    total: u64,
+    p: &mut Progress,
+    inside: bool,
+) -> Result<(), FleaError> {
+    let mut learned = take_learned(p);
+    let file = TreeFile {
+        buffer: &mut Vec::new(),
+        source: learned.source,
+        dest_dev: learned.dest_dev.filter(|_| p.tree.is_none()),
+        learned: &mut learned,
+    };
+    let copied = copy_file_with(src, dst, total, p, inside, file);
+    keep_learned(p, learned);
+    copied
 }
 
 fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaError> {
@@ -257,7 +315,7 @@ fn copy_at(src: At, dst: At, p: &mut Progress, inside: bool) -> Result<(), FleaE
         return tree::copy_dir_at(src, dst, p, inside);
     }
     if meta.is_file() {
-        return copy_file_with(src, dst, meta.len(), p, inside, None);
+        return copy_alone(src, dst, meta.len(), p, inside);
     }
     // A fifo, a socket and a device node are the rest, and none of them has contents copy_file could
     // stream: the fifo's open waits, the socket's fails, and the device's would never end.

@@ -431,6 +431,8 @@ the name; a cancel and a quit still remove it. corner: a kernel without `RENAME_
 `noreplace_fallback`: a file by a hard link, which refuses a taken name, and a folder, or a file where links are refused,
 by a checked plain rename, whose window between the check and the rename can replace a name created in it (for a folder,
 only an empty one).
+A named sibling closes before it takes the name (outside a `batch_syncfs` stick): an NFS client keeps a file that is
+unlinked while open as `.nfs...` until it closes. A close that fails removes the sibling, so the name stays free.
 corner: with hidden files shown, a copy's sibling is listed while it fills, under its own hidden name.
 A `transfercancel` naming a compress or convert id still does nothing, there is no UI cancel for
 either, but a quit or a closed stdin sets each detached flag and drains them under the one 25 s
