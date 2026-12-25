@@ -10,10 +10,20 @@ const MODE_FILE: u32 = 0o100700;
 const MODE_DIR: u32 = 0o40700;
 const MODE_LINK: u32 = 0o120777;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RowKind {
+    Regular,
+    Directory,
+    Symlink,
+    Shortcut,
+    Other,
+}
+
 pub struct GvfsRow {
     pub name: String,
     pub is_dir: bool,
     pub is_symlink: bool,
+    pub(super) kind: RowKind,
     rule_hidden: bool,
     pub size: u64,
     pub mtime: i64,
@@ -22,13 +32,14 @@ pub struct GvfsRow {
     pub unix_mode: Option<u32>,
 }
 
-pub(super) fn mode_for(is_dir: bool, is_symlink: bool) -> u32 {
-    if is_dir {
-        MODE_DIR
-    } else if is_symlink {
-        MODE_LINK
-    } else {
-        MODE_FILE
+pub(super) fn mode_for(kind: RowKind) -> u32 {
+    match kind {
+        RowKind::Directory => MODE_DIR,
+        // GVFS FUSE reports G_FILE_TYPE_SHORTCUT (e.g. Google Docs) as S_IFLNK, never S_IFREG.
+        RowKind::Symlink | RowKind::Shortcut => MODE_LINK,
+        RowKind::Regular => MODE_FILE,
+        // Unknown or special rows with no unix::mode carry no type bits so callers fall back to lstat.
+        RowKind::Other => 0,
     }
 }
 
@@ -111,10 +122,12 @@ fn parse_row(
     let size: u64 = size_str
         .parse()
         .map_err(|_| format!("gio size is not a number: {}", size_str))?;
-    let (is_dir, is_symlink) = match type_str {
-        "(directory)" => (true, false),
-        "(symlink)" => (false, true),
-        "(regular)" | "(special)" | "(shortcut)" | "(mountable)" | "(unknown)" => (false, false),
+    let (is_dir, is_symlink, kind) = match type_str {
+        "(directory)" => (true, false, RowKind::Directory),
+        "(symlink)" => (false, true, RowKind::Symlink),
+        "(regular)" => (false, false, RowKind::Regular),
+        "(shortcut)" => (false, false, RowKind::Shortcut),
+        "(special)" | "(mountable)" | "(unknown)" => (false, false, RowKind::Other),
         _ => return Err(format!("gio type is not known: {}", type_str)),
     };
     // gio prints standard::* before time::* before unix::*, so the real keys follow the target.
@@ -170,6 +183,7 @@ fn parse_row(
         name: String::from_utf8_lossy(&name).into_owned(),
         is_dir,
         is_symlink,
+        kind,
         rule_hidden,
         size,
         mtime,
@@ -256,9 +270,7 @@ pub(crate) fn build_listing_before(
             continue;
         };
         // A reported unix::mode is the backend's own stat; without it the SMB constants stay.
-        let mode = row
-            .unix_mode
-            .unwrap_or_else(|| mode_for(row.is_dir, row.is_symlink));
+        let mode = row.unix_mode.unwrap_or_else(|| mode_for(row.kind));
         let Some(index) = l.push_entry(&row.name, row.is_dir, row.is_symlink) else {
             continue;
         };

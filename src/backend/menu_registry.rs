@@ -216,8 +216,9 @@ pub(crate) struct Application {
 pub(crate) struct Catalogue { pub mime: String, pub kind: String,
                               pub handlers: Vec<Application>, pub installed: Vec<Application> }
 
-pub(crate) fn catalogue(registry: &Registry, path: &Path, whole: bool, cancel: &Cancellation) -> Result<Catalogue, String> {
-    let mime = content_type(registry, path, cancel)?;
+pub(crate) fn catalogue(registry: &Registry, path: &Path, whole: bool, cancel: &Cancellation) -> Result<Catalogue, String> { catalogue_for_mime(registry, content_type(registry, path, cancel)?, whole, cancel) }
+
+pub(crate) fn catalogue_for_mime(registry: &Registry, mime: String, whole: bool, cancel: &Cancellation) -> Result<Catalogue, String> {
     // The flyout draws the registry alone, and it is asked for on every row menu that opens. Walking
     // every applications directory for a dialog nobody opened cost that menu a scan it never drew.
     let installed = if whole { installed(registry, cancel)? } else { Vec::new() };

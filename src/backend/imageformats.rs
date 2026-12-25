@@ -1,11 +1,12 @@
 // Header-only, bounded sizes for the kinds imagesize.rs does not read: TIFF, ICO, HEIF containers, SVG and SVGZ.
 use crate::backend::imagesize::{self, Header};
 use crate::backend::imagevector::{gunzip, svg};
+#[cfg(test)]
 use crate::backend::regfile::open_regular;
+use crate::backend::regfile::RegularFile;
 use flea::ui_logic_preview_core::pixels::{
     is_dxf_name, is_heif_name, is_host_decoded, is_vector_name,
 };
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -16,8 +17,25 @@ const TIFF_ENTRIES: usize = 4096;
 const BMFF_META: u64 = 1024 * 1024;
 const BMFF_BOXES: usize = 64;
 
+#[cfg(test)]
 pub fn header(path: &Path) -> Option<Header> {
-    if let Some(found) = imagesize::header(path) {
+    let mut file = open_regular(path)?;
+    let mut buf = Vec::with_capacity(imagesize::PROBE);
+    (&mut file)
+        .take(imagesize::PROBE as u64)
+        .read_to_end(&mut buf)
+        .ok()?;
+    let mut moved = false;
+    header_from(path, &mut file, &buf, &mut moved).map(|(h, _)| h)
+}
+
+pub(crate) fn header_from(
+    path: &Path,
+    reg: &mut RegularFile,
+    initial: &[u8],
+    moved: &mut bool,
+) -> Option<(Header, u32)> {
+    if let Some(found) = imagesize::header_from(reg, initial, moved) {
         return Some(found);
     }
     // Only the names Quick Look decodes itself are measured here: a DNG is TIFF inside, and its RAW facts stand.
@@ -28,13 +46,21 @@ pub fn header(path: &Path) -> Option<Header> {
     if !is_host_decoded(name) {
         return None;
     }
-    let mut file = open_regular(path)?.into_inner();
-    let mut head = Vec::new();
-    (&mut file).take(PROBE).read_to_end(&mut head).ok()?;
+    let mut head = initial.to_vec();
+    let rest = PROBE.saturating_sub(head.len() as u64);
+    if rest > 0 {
+        if *moved {
+            reg.seek(SeekFrom::Start(initial.len() as u64)).ok()?;
+        }
+        *moved = true;
+        (&mut *reg).take(rest).read_to_end(&mut head).ok()?;
+    }
     // Each name takes the decoder the card picks for it: the SVG renderer, libheif, or the image crate's TIFF and ICO.
+    let file = reg.as_file_mut();
     let (w, h, orientation) = if is_vector_name(name) {
         if head.starts_with(&[0x1f, 0x8b]) {
-            svg(&gunzip(&head, &mut file)?)?
+            *moved = true;
+            svg(&gunzip(&head, file)?)?
         } else {
             svg(&head)?
         }
@@ -45,22 +71,28 @@ pub fn header(path: &Path) -> Option<Header> {
         if head.get(4..8) != Some(b"ftyp") || !heif_brand(&head) {
             return None;
         }
-        avif(&mut file)?
+        *moved = true;
+        avif(file)?
     } else if head.starts_with(b"II*\0") || head.starts_with(b"MM\0*") {
-        tiff(&mut file)?
+        *moved = true;
+        tiff(file)?
     } else if head.starts_with(&[0, 0, 1, 0]) {
-        ico(&head, &mut file)?
+        *moved = true;
+        ico(&head, file)?
     } else {
         return None;
     };
-    (w > 0 && h > 0).then_some(Header {
-        width: w,
-        height: h,
-        orientation,
-    })
+    (w > 0 && h > 0).then_some((
+        Header {
+            width: w,
+            height: h,
+            orientation,
+        },
+        0,
+    ))
 }
 
-fn at<const N: usize>(file: &mut File, offset: u64) -> Option<[u8; N]> {
+fn at<const N: usize>(file: &mut (impl Read + Seek), offset: u64) -> Option<[u8; N]> {
     let mut b = [0u8; N];
     file.seek(SeekFrom::Start(offset)).ok()?;
     file.read_exact(&mut b).ok()?;
@@ -68,7 +100,7 @@ fn at<const N: usize>(file: &mut File, offset: u64) -> Option<[u8; N]> {
 }
 
 // Sample input: "II" 2A 00 | IFD offset(4) ... IFD: count(2), then 12-byte entries tag(2) type(2) count(4) value(4).
-fn tiff(file: &mut File) -> Option<(u32, u32, u8)> {
+fn tiff(file: &mut (impl Read + Seek)) -> Option<(u32, u32, u8)> {
     let little = at::<2>(file, 0)? == *b"II";
     let u16_of = |b: [u8; 2]| {
         if little {
@@ -113,7 +145,7 @@ fn tiff(file: &mut File) -> Option<(u32, u32, u8)> {
 
 // Sample input: 00 00 01 00 count(2) | 16-byte entries w h colours 0 planes(2) bpp(2) size(4) offset(4).
 // The image crate's choice: the deepest colour, then the largest area, starting from the last entry.
-fn ico(head: &[u8], file: &mut File) -> Option<(u32, u32, u8)> {
+fn ico(head: &[u8], file: &mut (impl Read + Seek)) -> Option<(u32, u32, u8)> {
     let count = usize::from(u16::from_le_bytes([*head.get(4)?, *head.get(5)?]));
     let side = |b: u8| if b == 0 { 256 } else { u32::from(b) };
     let entries: Vec<&[u8]> = (0..count)
@@ -198,7 +230,7 @@ fn child<'a>(body: &'a [u8], kind: &[u8]) -> Option<&'a [u8]> {
 
 // Sample input: ftyp | meta(full) { pitm item | iprp { ipco { ispe w h, irot } ipma item -> property indices } }.
 // libheif applies irot while decoding, so a quarter turn swaps the sides and leaves orientation 1.
-fn avif(file: &mut File) -> Option<(u32, u32, u8)> {
+fn avif(file: &mut (impl Read + Seek)) -> Option<(u32, u32, u8)> {
     let mut offset = 0u64;
     let mut meta = None;
     for _ in 0..BMFF_BOXES {

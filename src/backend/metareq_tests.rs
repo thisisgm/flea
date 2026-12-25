@@ -318,3 +318,78 @@ fn a_meta_request_on_a_fifo_answers_rather_than_leaving_the_row_waiting_forever(
         "the writer this test started is killed by its own pid"
     );
 }
+
+#[test]
+fn meta_read_opens_text_png_and_gif_only_once() {
+    let d = TestDir::new("meta-single-open");
+    let txt = d.file("notes.txt", "one\ntwo\nthree\n");
+    let (m_txt, opens_txt) = crate::backend::regfile::count_opens(|| read(&txt, true, false, None));
+    assert_eq!(m_txt.lines, 3);
+    assert_eq!(opens_txt, 1, "text file must be opened once for header + line count");
+
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend_from_slice(&13u32.to_be_bytes());
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&64u32.to_be_bytes());
+    png.extend_from_slice(&32u32.to_be_bytes());
+    let png_path = d.join("pic.png");
+    std::fs::write(&png_path, png).unwrap();
+    let (m_png, opens_png) =
+        crate::backend::regfile::count_opens(|| read(&png_path, false, false, None));
+    assert_eq!((m_png.width, m_png.height, m_png.frames), (64, 32, 0));
+    assert_eq!(opens_png, 1, "PNG must not be reopened for gif_frames");
+
+    let mut gif = b"GIF89a".to_vec();
+    gif.extend_from_slice(&[4, 0, 4, 0, 0, 0, 0]);
+    for _ in 0..2 {
+        gif.extend_from_slice(&[0x2C, 0, 0, 0, 0, 4, 0, 4, 0, 0, 2, 1, 7, 0]);
+    }
+    gif.push(0x3B);
+    let gif_path = d.join("anim.gif");
+    std::fs::write(&gif_path, gif).unwrap();
+    let (m_gif, opens_gif) =
+        crate::backend::regfile::count_opens(|| read(&gif_path, false, false, None));
+    assert_eq!((m_gif.width, m_gif.height, m_gif.frames), (4, 4, 2));
+    assert_eq!(opens_gif, 1, "GIF must be opened once for header + frames");
+}
+
+#[test]
+fn cursor_desync_cases_rewind_for_line_counts_and_host_probes() {
+    use std::io::{Read, Seek};
+    let d = TestDir::new("meta-cursor-rewind");
+    let small = d.join("small.csv");
+    std::fs::write(&small, b"\xFF\xD8\nline2\nline3\n").unwrap();
+    let m = read(&small, true, false, None);
+    assert_eq!((m.width, m.lines, m.lines_failed), (0, 3, false));
+
+    let pad = |prefix: &[u8], rows: usize| {
+        let mut out = prefix.to_vec();
+        for _ in 0..rows { out.extend_from_slice(b"row,val\n"); }
+        out
+    };
+    let cases: [(&str, Vec<u8>, u64); 4] = [
+        ("report.csv", pad(b"\xFF\xD8\nline2\nline3\n", 2000), 2003),
+        ("early_eoi.csv", pad(b"\xFF\xD8\xFF\xD9\nline2\nline3\n", 2000), 2003),
+        ("zero.gif", { let mut g = b"GIF89a\x00\x00\x04\x00\x00\x00\x00\x21\xfe".to_vec(); for _ in 0..40 { g.push(250); g.extend_from_slice(&[b'a'; 250]); } g.extend_from_slice(b"\x00\x3b\n"); pad(&g, 2000) }, 2001),
+        ("zero.png", pad(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x00\x00\x00\x00\x04\n", 2000), 2003),
+    ];
+    for (name, bytes, want) in cases {
+        let path = d.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let m = read(&path, true, false, None);
+        assert_eq!((m.width, m.lines, m.lines_partial, m.lines_failed), (0, want, false, false), "{name}");
+    }
+
+    // Host-decoded > 64 KiB file starting with FF D8: imageformats must seek back to initial.len() before reading rest.
+    let svg = d.join("corrupt.svg");
+    std::fs::write(&svg, pad(b"\xFF\xD8\n", 9000)).unwrap();
+    let mut reg = crate::backend::regfile::open_regular(&svg).unwrap();
+    let mut head = Vec::new();
+    (&mut reg).take(imagesize::PROBE as u64).read_to_end(&mut head).unwrap();
+    let mut moved = false;
+    assert!(crate::backend::imageformats::header_from(&svg, &mut reg, &head, &mut moved).is_none());
+    assert!(moved);
+    assert_eq!(reg.stream_position().unwrap(), 65_536, "imageformats must seek back to initial.len() before reading rest");
+    let m_svg = read(&svg, true, false, None);
+    assert_eq!((m_svg.width, m_svg.lines, m_svg.lines_failed), (0, 9001, false));
+}

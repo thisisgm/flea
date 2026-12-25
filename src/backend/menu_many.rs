@@ -10,7 +10,7 @@ use types::NameTypes;
 
 #[cfg(test)]
 #[path = "menu_types_table.rs"]
-mod table;
+pub(crate) mod table;
 #[path = "menu_types.rs"]
 mod types;
 
@@ -61,7 +61,11 @@ fn catalogue(
     let mut asked: Vec<usize> = Vec::new();
     for (at, item) in items.iter().enumerate() {
         menu_registry::cancelled(cancel)?;
-        match names.certain(item, &item.current()?) {
+        let settled = match item.listed_info() {
+            Some((is_dir, is_file)) => names.certain_gvfs(&item.path, is_dir, is_file),
+            None => names.certain(item, &item.current()?),
+        };
+        match settled {
             Some(mime) => note(&mut types, at, mime),
             None => asked.push(at),
         }
@@ -83,6 +87,43 @@ fn catalogue(
         .map(|(_, mime)| menu_registry::handlers(registry, mime, cancel))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(intersect(lists))
+}
+
+pub(super) fn single_applications(
+    item: &Selected,
+    whole: bool,
+    registry: &Registry,
+    cancel: &Cancellation,
+) -> Result<String, String> {
+    let found = match item.listed_info() {
+        Some((is_dir, is_file)) => match NameTypes::load().certain_gvfs(&item.path, is_dir, is_file)
+        {
+            Some(mime) => menu_registry::catalogue_for_mime(registry, mime.into(), whole, cancel)?,
+            None => menu_registry::catalogue(registry, &item.path, whole, cancel)?,
+        },
+        None => {
+            let meta = item.current()?;
+            cancel.note_progress();
+            if super::extclass::gvfs_class(&item.path).is_some() {
+                match NameTypes::load().certain_gvfs(&item.path, meta.is_dir(), meta.is_file()) {
+                    Some(mime) => {
+                        menu_registry::catalogue_for_mime(registry, mime.into(), whole, cancel)?
+                    }
+                    None => menu_registry::catalogue(registry, &item.path, whole, cancel)?,
+                }
+            } else {
+                menu_registry::catalogue(registry, &item.path, whole, cancel)?
+            }
+        }
+    };
+    Ok(format!(
+        r#""applications":[{}],"installed":[{}],"mime":"{}","kind":"{}","path":"{}""#,
+        application_entries(&found.handlers),
+        application_entries(&found.installed),
+        escape(&found.mime),
+        escape(&found.kind),
+        escape(&item.path.exact_text())
+    ))
 }
 
 fn note(types: &mut Vec<(usize, String)>, at: usize, mime: &str) {

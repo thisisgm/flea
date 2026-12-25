@@ -29,7 +29,7 @@ struct WorkerCtx<'a> {
 
 fn run_request(
     op: &str,
-    (line, paths, cursor, cancel, mounts): crate::backend::menu_slot::MenuJob,
+    (line, paths, cursor, listed, cancel, mounts): crate::backend::menu_slot::MenuJob,
     mut state: Snapshot,
     ctx: &WorkerCtx<'_>,
 ) -> (String, Option<Snapshot>, Cancellation) {
@@ -37,7 +37,14 @@ fn run_request(
         remote::mounts_for(op, &line, &paths, cursor.as_deref(), &state, mounts.as_ref());
     if remote_mounts.is_empty() {
         let mut reply = if cancel.check().is_ok() {
-            state.handle_request(&line, paths, cursor.as_deref(), ctx.registry, &cancel)
+            state.handle_request_listed(
+                &line,
+                paths,
+                cursor.as_deref(),
+                listed,
+                ctx.registry,
+                &cancel,
+            )
         } else {
             response(&line, Err("Menu request cancelled.".into()))
         };
@@ -58,8 +65,14 @@ fn run_request(
         ctx.wake,
         move || remote::cancel_registry(abort_reg),
         move |stop| {
-            let reply =
-                state.handle_request(&req_line, paths, cursor.as_deref(), &remote_reg, &stop);
+            let reply = state.handle_request_listed(
+                &req_line,
+                paths,
+                cursor.as_deref(),
+                listed,
+                &remote_reg,
+                &stop,
+            );
             (state, reply)
         },
     );
@@ -105,7 +118,7 @@ impl MenuActions {
         std::thread::spawn(move || {
             let _close = CloseOnExit(Arc::clone(&queued));
             // A poisoned lock ends the worker; CloseOnExit then refuses every later request.
-            while let Some((line, paths, cursor, cancel, mounts)) = queued.take() {
+            while let Some((line, paths, cursor, listed, cancel, mounts)) = queued.take() {
                 let Ok(state) = published.lock().map(|state| state.clone()) else {
                     break;
                 };
@@ -159,8 +172,12 @@ impl MenuActions {
                     wake: &slot_wake,
                     published: Some(&published),
                 };
-                let (reply, publish_state, cancel) =
-                    run_request(&op, (line, paths, cursor, cancel, mounts), state, &ctx);
+                let (reply, publish_state, cancel) = run_request(
+                    &op,
+                    (line, paths, cursor, listed, cancel, mounts),
+                    state,
+                    &ctx,
+                );
                 if let Some(new_state) = publish_state {
                     let Ok(guard) = published.lock() else {
                         break;
@@ -207,7 +224,14 @@ fn handle_delete(
     let remote_mounts = remote::mounts_for("delete", line, &[], None, &state, mounts);
     if remote_mounts.is_empty() || cancel.check().is_err() {
         let reply = if cancel.check().is_ok() {
-            state.handle_request(line, Vec::new(), None, &Registry::default(), cancel)
+            state.handle_request_listed(
+                line,
+                Vec::new(),
+                None,
+                Listed::default(),
+                &Registry::default(),
+                cancel,
+            )
         } else {
             response(line, Err("Menu request cancelled.".into()))
         };
@@ -285,7 +309,7 @@ fn catalogue(
     let queued = Arc::clone(&slot);
     std::thread::spawn(move || {
         let _close = CloseOnExit(Arc::clone(&queued));
-        while let Some((line, paths, cursor, cancel, mounts)) = queued.take() {
+        while let Some((line, paths, cursor, listed, cancel, mounts)) = queued.take() {
             let Ok(state) = snapshot.lock().map(|state| state.clone()) else {
                 break;
             };
@@ -294,8 +318,12 @@ fn catalogue(
                 wake: &wake,
                 published: None,
             };
-            let (reply, _, _) =
-                run_request("applications", (line, paths, cursor, cancel, mounts), state, &ctx);
+            let (reply, _, _) = run_request(
+                "applications",
+                (line, paths, cursor, listed, cancel, mounts),
+                state,
+                &ctx,
+            );
             if replies.send(OpMsg::Meta { line: reply }).is_err() {
                 break;
             }

@@ -1,8 +1,11 @@
 // One bounded line count, which is everything the preview column's "Lines" fact is built from. It
 // sits outside metareq.rs because it shares nothing with the archive, media and subprocess machinery
 // there, and because that file is at its size cap.
+#[cfg(test)]
 use crate::backend::regfile::open_regular;
+use crate::backend::regfile::RegularFile;
 use std::io::Read;
+#[cfg(test)]
 use std::path::Path;
 
 // A line count reads at most this much of a file, so a huge log costs one bounded read and says so.
@@ -78,18 +81,21 @@ fn units_of(head: &[u8]) -> (Units, usize) {
 
 // A file with no trailing newline still has a last line, so the count is newlines plus one for any
 // text after the final one; an empty file has no lines at all.
+#[cfg(test)]
 pub fn count_lines(path: &Path) -> LineCount {
-    let mut f = match open_regular(path) {
-        Some(f) => f,
+    match open_regular(path) {
+        Some(f) => count_lines_from(f, &[]),
         // Denied, not a regular file, or the row vanished. Any of them would read as "empty" at zero.
-        None => {
-            return LineCount {
-                lines: 0,
-                partial: false,
-                failed: true,
-            }
-        }
-    };
+        None => LineCount {
+            lines: 0,
+            partial: false,
+            failed: true,
+        },
+    }
+}
+
+pub(crate) fn count_lines_from(f: RegularFile, head: &[u8]) -> LineCount {
+    let mut f = std::io::Cursor::new(head).chain(f);
     let mut buf = vec![0u8; 64 * 1024];
     let mut read: u64 = 0;
     let mut tally = Tally {
@@ -101,7 +107,8 @@ pub fn count_lines(path: &Path) -> LineCount {
     };
     let mut first = true;
     loop {
-        let n = match f.read(&mut buf) {
+        let want = ((LINE_BUDGET - read) as usize).min(buf.len());
+        let n = match f.read(&mut buf[..want]) {
             Ok(0) => break,
             Ok(n) => n,
             Err(_) => break,

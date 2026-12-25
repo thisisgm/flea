@@ -136,21 +136,61 @@ fn route(
                 note_tag_writes(st, &changed);
                 return Control::Continue;
             }
-            let paths = resolve_rows(
-                crate::json::field_str_array(&line, "paths"),
-                &rows,
-                &st.base,
-                &st.listing,
+            let explicit = crate::json::field_str_array(&line, "paths");
+            let from_rows = explicit.is_empty();
+            let paths = resolve_rows(explicit, &rows, &st.base, &st.listing);
+            let listed_dev = st
+                .listing
+                .base_ino
+                .map(|_| st.listing.base_dev)
+                .filter(|&d| d != 0);
+            let use_gio = crate::json::field_str(&line, "op").as_deref() == Some("snapshot")
+                && listed_dev.is_some()
+                && !st.listing.gio_meta.is_empty()
+                && crate::backend::gvfslist::is_gvfs(&st.base);
+            let items = if !use_gio {
+                Vec::new()
+            } else if from_rows {
+                rows.iter()
+                    .filter(|&&r| r < st.listing.len())
+                    .map(|&r| st.listing.gio_for(r).copied())
+                    .collect()
+            } else {
+                st.listing.gio_for_paths(&st.base, &paths)
+            };
+            let (cursor, cursor_meta) = match crate::json::field_str(&line, "cursorPath") {
+                Some(path) => {
+                    let meta = use_gio
+                        .then(|| {
+                            st.listing
+                                .index_of(&st.base, std::path::Path::new(&path))
+                                .and_then(|i| st.listing.gio_for(i).copied())
+                        })
+                        .flatten();
+                    (Some(path), meta)
+                }
+                None => match crate::json::field_usize(&line, "cursor") {
+                    Some(index) => {
+                        let path = resolve_rows(Vec::new(), &[index], &st.base, &st.listing)
+                            .into_iter()
+                            .next()
+                            .unwrap_or_default();
+                        let meta = use_gio
+                            .then(|| st.listing.gio_for(index).copied())
+                            .flatten();
+                        (Some(path), meta)
+                    }
+                    None => (None, None),
+                },
+            };
+            let listed = crate::backend::menu_actions::Listed {
+                dev: use_gio.then_some(listed_dev).flatten(),
+                items,
+                cursor: cursor_meta,
+            };
+            crate::backend::opsdispatch::request_menu_action_listed(
+                out, ops, line, paths, cursor, listed,
             );
-            let cursor = crate::json::field_str(&line, "cursorPath").or_else(|| {
-                crate::json::field_usize(&line, "cursor").map(|index| {
-                    resolve_rows(Vec::new(), &[index], &st.base, &st.listing)
-                        .into_iter()
-                        .next()
-                        .unwrap_or_default()
-                })
-            });
-            crate::backend::opsdispatch::request_menu_action(out, ops, line, paths, cursor);
         }
         // Directive 71: a CLI run of a second or more, so it answers on its own thread.
         Request::Rclone { line } => crate::backend::rclone::request(out, ops, &line),

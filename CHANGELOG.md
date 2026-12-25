@@ -17,6 +17,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Quick Look adds an opt-in setting under Settings > Preview > Quick Look (`preview.nameBar`, off by default) to show the standard file name header bar over pictures, video, and audio while fitting the media cleanly below it (#523, @MDrueke).
 - Scrolling through a code or JSON preview keeps the coloured part of the open file instead of colouring it again from line 1 at every step.
 - Permanent delete and Trash delete on sshfs and other mounts without `RENAME_NOREPLACE` now claim files into their private quarantine with flagless `renameat` instead of hard-link and unlink, so held handles and FUSE inodes stay intact instead of refusing every file as changed.
+- Right-click menus on desktop-mounted SMB, SFTP, FTP, NFS, and MTP folders open from the folder list instead of asking the server about each file, and Open With does the same for files whose names settle their type.
 - Copying many selected files no longer keeps every one of them in memory for undo, and undo and redo now also work after a copy of 50,000 or 200,000 selected files.
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).
 - Folders of a mounted network share sort at once and open a little faster, and a reload no longer hangs when the server drops.

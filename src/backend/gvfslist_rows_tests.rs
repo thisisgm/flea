@@ -22,7 +22,7 @@ fn a_regular_row_parses_with_size_and_mtime() {
         row.unix_mode, None,
         "no unix::mode key means the SMB fallback stays"
     );
-    assert_eq!(mode_for(row.is_dir, row.is_symlink), 0o100700);
+    assert_eq!(mode_for(row.kind), 0o100700);
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn a_directory_row_parses_with_its_mode() {
     .expect("directory row");
     assert_eq!(row.name, "sub");
     assert!(row.is_dir);
-    assert_eq!(mode_for(row.is_dir, row.is_symlink), 0o40700);
+    assert_eq!(mode_for(row.kind), 0o40700);
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn a_symlink_row_carries_its_target() {
     .expect("symlink row");
     assert_eq!((row.name.as_str(), row.target.as_str()), ("link1", "a.txt"));
     assert!(row.is_symlink && !row.is_dir);
-    assert_eq!(mode_for(row.is_dir, row.is_symlink), 0o120777);
+    assert_eq!(mode_for(row.kind), 0o120777);
 }
 
 #[test]
@@ -310,4 +310,31 @@ fn nfs_and_sftp_writable_asks_dir_writable_instead_of_owner_bit() {
     assert_eq!(rw_l.base_writable, Some(true));
     assert_eq!(ro_l.base_writable, Some(false));
     assert_eq!(calls.get(), 0, "SMB uses synthetic S_IWUSR without calling dir_writable");
+}
+
+#[test]
+fn a_shortcut_row_without_unix_mode_is_not_classified_as_a_regular_file() {
+    let row = parse_line(
+        "google-drive://u@gmail.com/MyDoc\t0\t(shortcut)\ttime::modified=1790537811",
+        false,
+    )
+    .unwrap()
+    .expect("shortcut row");
+    assert!(!row.is_dir && !row.is_symlink);
+    assert_eq!(row.unix_mode, None);
+    let mode = mode_for(row.kind);
+    assert_ne!(
+        mode & 0o170000,
+        0o100000,
+        "a shortcut without unix::mode must never get regular-file mode"
+    );
+    assert_eq!(mode, 0o120777, "shortcut fallback matches GVFS FUSE S_IFLNK");
+
+    let special = parse_line(
+        "smb://h/s/dev\t0\t(special)\ttime::modified=1790537811",
+        false,
+    )
+    .unwrap()
+    .expect("special row");
+    assert_eq!(mode_for(special.kind), 0);
 }
