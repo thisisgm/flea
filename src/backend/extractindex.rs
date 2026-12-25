@@ -1,7 +1,7 @@
 // One streamed index supplies extraction totals, the password gate and the empty-output check.
 use super::archive::Formats;
 use super::archivespec::{row_of, ListSpec};
-use super::extractrun::LINE_LIMIT;
+use super::extractrun::{wait_step, LINE_LIMIT};
 use super::{archivepass, jail, sandbox};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -92,7 +92,12 @@ pub(crate) fn read(
     };
     let encrypted = Arc::new(AtomicBool::new(false));
     let observed = Arc::clone(&encrypted);
-    let reader = std::thread::spawn(move || read_output(output, spec.as_ref(), &observed));
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let index = read_output(output, spec.as_ref(), &observed);
+        let _ = done_tx.send(());
+        index
+    });
     let deadline = Instant::now() + Duration::from_millis(super::archivelist::ARCHIVE_READ_MS);
     let mut prompt = match archivepass::Prompt::new(&mut jailed.child, password) {
         Ok(prompt) => prompt,
@@ -101,28 +106,29 @@ pub(crate) fn read(
             return Index::unknown(encrypted.load(Ordering::Relaxed));
         }
     };
+    let (mut exited, mut pending) = (false, 1);
     loop {
         if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
             jail::kill_tree(&mut jailed);
             return Index::unknown(encrypted.load(Ordering::Relaxed));
         }
         archivepass::Prompt::advance(&mut prompt);
-        match jailed.child.try_wait() {
-            Ok(Some(status)) if reader.is_finished() => {
-                let index = reader.join().ok().flatten();
-                if seven && status.code() == Some(archivepass::NEEDS_PASSWORD_CODE) && password.is_none() {
-                    return Index::unknown(true);
-                }
-                return index
-                    .filter(|_| status.success())
-                    .unwrap_or_else(|| Index::unknown(encrypted.load(Ordering::Relaxed)));
-            }
-            Ok(_) => std::thread::sleep(POLL),
+        let step = deadline.min(Instant::now() + POLL);
+        let status = match wait_step(&mut jailed.child, &mut exited, &mut pending, &done_rx, step) {
+            Ok(None) => continue,
+            Ok(Some(status)) => status,
             Err(_) => {
                 jail::kill_tree(&mut jailed);
                 return Index::unknown(encrypted.load(Ordering::Relaxed));
             }
+        };
+        let index = reader.join().ok().flatten();
+        if seven && status.code() == Some(archivepass::NEEDS_PASSWORD_CODE) && password.is_none() {
+            return Index::unknown(true);
         }
+        return index
+            .filter(|_| status.success())
+            .unwrap_or_else(|| Index::unknown(encrypted.load(Ordering::Relaxed)));
     }
 }
 

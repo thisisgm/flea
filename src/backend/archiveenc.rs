@@ -87,21 +87,29 @@ fn probe(inner: &[String], archive: &Path, cancel: &AtomicBool) -> Option<bool> 
         jail::kill_tree(&mut jailed);
         return None;
     };
-    let scanner = std::thread::spawn(move || scan(output));
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let scanner = std::thread::spawn(move || {
+        let saw = scan(output);
+        let _ = done_tx.send(());
+        saw
+    });
     let deadline = Instant::now() + Duration::from_millis(ARCHIVE_READ_MS);
+    let (mut exited, mut pending) = (false, 1);
     loop {
-        if cancel.load(Ordering::Relaxed) {
+        if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
             jail::kill_tree(&mut jailed);
             return None;
         }
-        match jailed.child.try_wait() {
-            Ok(Some(status)) => return scanner.join().ok().map(|saw| verdict(status.code(), saw)),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(POLL),
-            _ => {
+        let step = deadline.min(Instant::now() + POLL);
+        let status = match super::extractrun::wait_step(&mut jailed.child, &mut exited, &mut pending, &done_rx, step) {
+            Ok(None) => continue,
+            Ok(Some(status)) => status,
+            Err(_) => {
                 jail::kill_tree(&mut jailed);
                 return None;
             }
-        }
+        };
+        return scanner.join().ok().map(|saw| verdict(status.code(), saw));
     }
 }
 
