@@ -30,6 +30,8 @@ impl Sources<'_> {
 pub const TOOL_WAIT: Duration = Duration::from_secs(60);
 pub const QUERY_WAIT: Duration = Duration::from_secs(10);
 const OUTPUT_CAP: usize = 64 * 1024;
+// A large office printer lists more than 64 KiB of options.
+pub const OPTIONS_CAP: usize = 1024 * 1024;
 const STEP: Duration = Duration::from_millis(20);
 const READ_CHUNK_BYTES: usize = 4096;
 const DRAIN_WAIT: Duration = Duration::from_secs(1);
@@ -38,7 +40,7 @@ const CPU_PROBE_MAX: Duration = Duration::from_millis(250);
 #[derive(Debug)]
 pub struct Failure { pub message: String, pub lingering: bool }
 
-fn drain(pipe: impl Read + Send + 'static) -> Receiver<Result<Vec<u8>, String>> {
+fn drain(pipe: impl Read + Send + 'static, cap: usize) -> Receiver<Result<Vec<u8>, String>> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         let mut pipe = pipe;
@@ -48,7 +50,7 @@ fn drain(pipe: impl Read + Send + 'static) -> Receiver<Result<Vec<u8>, String>> 
             match pipe.read(&mut buf) {
                 Ok(0) => break Ok(held),
                 Ok(n) => {
-                    let left = (OUTPUT_CAP + 1).saturating_sub(held.len());
+                    let left = (cap + 1).saturating_sub(held.len());
                     held.extend_from_slice(&buf[..n.min(left)]);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -107,7 +109,7 @@ fn tree_cpu_ticks(jailed: &jail::Jailed) -> u64 {
 }
 
 pub fn run(argv: &[String], cancel: &AtomicBool, wait: Duration) -> Result<String, Failure> {
-    run_with(argv, &|| cancel.load(Ordering::Relaxed), wait, false)
+    run_capped(argv, &|| cancel.load(Ordering::Relaxed), wait, false, OUTPUT_CAP)
 }
 
 // Boxed tools carry prlimit --cpu=30, so counting silence (no CPU ticks) keeps shared cores from timing out healthy work.
@@ -117,13 +119,24 @@ pub(crate) fn run_with(
     wait: Duration,
     extend_on_cpu: bool,
 ) -> Result<String, Failure> {
+    run_capped(argv, stop, wait, extend_on_cpu, OUTPUT_CAP)
+}
+
+// cap bounds the tool's output; its messages keep OUTPUT_CAP.
+pub(crate) fn run_capped(
+    argv: &[String],
+    stop: &dyn Fn() -> bool,
+    wait: Duration,
+    extend_on_cpu: bool,
+    cap: usize,
+) -> Result<String, Failure> {
     let failure = |message| Failure { message, lingering: false };
     if stop() { return Err(failure("cancelled".into())); }
     let mut jailed = jail::spawn_jailed(argv, |cmd| {
         cmd.env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     }).map_err(|e| failure(spawn_message(argv, &e)))?;
-    let stdout = drain(jailed.child.stdout.take().expect("piped stdout"));
-    let stderr = drain(jailed.child.stderr.take().expect("piped stderr"));
+    let stdout = drain(jailed.child.stdout.take().expect("piped stdout"), cap);
+    let stderr = drain(jailed.child.stderr.take().expect("piped stderr"), OUTPUT_CAP);
     let probe_step = (wait / 4).clamp(STEP, CPU_PROBE_MAX);
     let mut end = Instant::now() + wait;
     let mut next_probe = Instant::now() + probe_step;
@@ -144,7 +157,12 @@ pub(crate) fn run_with(
         }
         if now >= end { break format!("the tool took longer than {} seconds", wait.as_secs()); }
         if exited && out.is_some() && err.is_some() { break String::new(); }
-        if exited { std::thread::sleep(STEP); continue; }
+        if exited {
+            // Both pipes close right after the exit, so wait on them and not on the clock.
+            let (pipe, held) = if out.is_none() { (&stdout, &mut out) } else { (&stderr, &mut err) };
+            *held = pipe.recv_timeout(end.min(now + STEP).saturating_duration_since(now)).ok();
+            continue;
+        }
         match child::wait_for_exit(&jailed.child, end.min(now + STEP)) {
             child::Woke::Exited => exited = true,
             child::Woke::Deadline => {},
@@ -166,7 +184,7 @@ pub(crate) fn run_with(
         let diagnostic = said.lines().find(|line| line.contains("no encode delegate for this image format")).unwrap_or(&said);
         return Err(failure(super::archivework::failure_message("conversion or print", &status, diagnostic)));
     }
-    if out.len() > OUTPUT_CAP || err.len() > OUTPUT_CAP { return Err(failure("the tool returned too much output".into())); }
+    if out.len() > cap || err.len() > OUTPUT_CAP { return Err(failure("the tool returned too much output".into())); }
     String::from_utf8(out).map_err(|_| failure("the tool returned invalid text".into()))
 }
 

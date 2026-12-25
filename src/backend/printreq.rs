@@ -57,6 +57,12 @@ fn query(args: &[&str], cancel: &AtomicBool) -> Result<String, String> {
     printtool::run(&args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>(), cancel, printtool::QUERY_WAIT).map_err(|e| e.message)
 }
 
+fn capabilities(printer: &str, cancel: &AtomicBool) -> Result<printing::Capabilities, String> {
+    let argv = ["lpoptions", "-p", printer, "-l"].map(String::from);
+    let listed = printtool::run_capped(&argv, &|| cancel.load(Ordering::Relaxed), printtool::QUERY_WAIT, false, printtool::OPTIONS_CAP);
+    listed.map(|text| printing::capabilities(&text)).map_err(|e| e.message)
+}
+
 // A query whose failure the reply survives; a cancel still stops the reply.
 fn optional(result: Result<String, String>, cancel: &AtomicBool) -> Result<String, String> {
     match result { Err(err) if cancel.load(Ordering::Relaxed) => Err(err), result => Ok(result.unwrap_or_default()) }
@@ -70,7 +76,7 @@ pub fn options_line(id: usize, printer: &str, cancel: &AtomicBool) -> String {
         let destinations = printing::destinations(&list, &default);
         let printer = if printer.is_empty() { destinations.first().map_or("", |d| d.name.as_str()) } else { printer };
         if !printer.is_empty() && !destinations.iter().any(|d| d.name == printer) { return Err("Choose a printer from the destination list.".into()); }
-        let caps = if printer.is_empty() { printing::Capabilities::default() } else { printing::capabilities(&query(&["lpoptions", "-p", printer, "-l"], cancel)?) };
+        let caps = if printer.is_empty() { printing::Capabilities::default() } else { capabilities(printer, cancel)? };
         let details = if printer.is_empty() { String::new() } else { optional(query(&["lpstat", "-l", "-p", printer], cancel), cancel)? };
         let printer_name = printing::printer_name(&details, printer);
         let rows: Vec<_> = destinations.iter().map(|d| format!(r#"{{"name":"{}","default":{}}}"#, escape(&d.name), d.default)).collect();
@@ -108,7 +114,7 @@ fn print(ask: Print, selection: Result<Option<Vec<super::menu_actions::Selected>
         printing::argv(&ask.paths[0], false, true, &options)?;
         let list = printing::destinations(&query(&["lpstat", "-e"], &cancel)?, "");
         if !list.iter().any(|d| d.name == ask.printer) { return Err(printing::NO_PRINTER.into()); }
-        let caps = printing::capabilities(&query(&["lpoptions", "-p", &ask.printer, "-l"], &cancel)?);
+        let caps = capabilities(&ask.printer, &cancel)?;
         if ask.two_sided && !caps.duplex { return Err("This printer does not support two-sided printing.".into()); }
         let mut refused = Vec::new();
         for (path, kind) in ask.paths.iter().zip(kinds) {
