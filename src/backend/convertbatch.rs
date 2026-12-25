@@ -21,6 +21,8 @@ const CONVERSION_PROGRESS: usize = PROGRESS_TOTAL / 2;
 
 #[path = "convertbatch_commands.rs"]
 mod commands;
+#[path = "convertbatch_joined.rs"]
+mod joined;
 #[path = "convertbatch_pool.rs"]
 mod pool;
 use commands::image_outputs;
@@ -156,6 +158,7 @@ pub(crate) fn image_results(
 
 fn convert_images(
     ask: &Ask,
+    join_tools: Option<joined::Tools>,
     work: &mut Work,
     cancel: &AtomicBool,
     id: usize,
@@ -164,6 +167,9 @@ fn convert_images(
     let outputs = image_outputs(ask)?;
     let count = outputs.len();
     let combined = ask.combine && ask.format == "pdf";
+    if let Some(tools) = join_tools {
+        return joined::convert(ask, &outputs[0], &tools, work, cancel, id, tx);
+    }
     let (inputs, workers) = if combined || count <= 1 {
         (staged_inputs(&ask.paths, work)?, 1)
     } else {
@@ -199,6 +205,12 @@ fn convert_images(
     Ok(batches?.into_iter().flatten().collect())
 }
 
+// pdfinfo sample: Pages:           3
+fn pdf_pages(info: &str) -> Option<u32> {
+    info.lines()
+        .find_map(|line| line.strip_prefix("Pages:").and_then(|s| s.trim().parse().ok()))
+}
+
 fn convert_pdf(
     ask: &Ask,
     work: &mut Work,
@@ -217,11 +229,7 @@ fn convert_pdf(
         work,
         cancel,
     )?;
-    // pdfinfo sample: Pages:           3
-    let count = info
-        .lines()
-        .find_map(|l| l.strip_prefix("Pages:").and_then(|s| s.trim().parse().ok()))
-        .ok_or("the PDF page count could not be read")?;
+    let count = pdf_pages(&info).ok_or("the PDF page count could not be read")?;
     let pages = Pages::parse(&ask.pages)?.selected(count)?;
     let outputs = pages
         .iter()
@@ -312,14 +320,17 @@ pub fn run(
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        // The inputs are copied into the stage beside the outputs, so it holds them twice over.
+        let join_tools = (kinds[0] == Kind::Image && ask.combine && ask.format == "pdf" && ask.paths.len() > 1)
+            .then(joined::resolve)
+            .flatten();
+        // Joined PDF holds inputs, page PDFs and output together (3x); other jobs hold inputs and outputs (2x).
         let mut work =
             super::archivework::workhome::work_for(parent, "convert", "convert", &leaf, || {
-                super::archivework::workhome::files_bytes(&ask.paths).saturating_mul(2)
+                joined::stage_bytes(&ask.paths, join_tools.is_some())
             })
             .map_err(|e| e.msg)?;
         let staged = match kinds[0] {
-            Kind::Image => convert_images(&ask, &mut work, &cancel, id, tx)?,
+            Kind::Image => convert_images(&ask, join_tools, &mut work, &cancel, id, tx)?,
             Kind::Pdf => convert_pdf(&ask, &mut work, &cancel, id, tx)?,
             Kind::Office => convert_office(&ask, &work, Arc::clone(&cancel))?,
             _ => unreachable!(),

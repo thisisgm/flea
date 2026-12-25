@@ -39,7 +39,33 @@ case "$tool" in
   case "$*" in *hold.pdf*) set -C; : > "$root/lp-held"; exec /bin/sleep 30 ;; esac
   case "$*" in *stderr-cancelled.pdf*) printf 'cancelled\n' >&2; exit 1 ;; esac
   case "$*" in *refuse.pdf*) printf 'printer is paused\n' >&2; exit 1 ;; esac ;;
- pdfinfo) printf 'Pages: 3\n' ;;
+ pdfinfo)
+  last=
+  for last do :; done
+  case "$last" in
+   */output-0.pdf)
+    found=
+    if test -f "$last"; then
+     while IFS= read -r line; do case "$line" in Pages:\ *) found=$line ;; esac; done < "$last"
+    fi
+    if test -n "$found"; then printf '%s\n' "$found"
+    else printf "Syntax Error: Couldn't find trailer dictionary\n" >&2; exit 1
+    fi ;;
+   *) printf 'Pages: 3\n' ;;
+  esac ;;
+ pdfunite)
+  last=
+  for last do :; done
+  case "$last" in "$root"/*) ;; *) exit 97 ;; esac
+  set -C; : > "$last"
+  pages=0
+  for arg do
+   test "$arg" != "--" || continue
+   test "$arg" != "$last" || break
+   pages=$((pages + 1))
+   cat -- "$arg" >> "$last"
+  done
+  printf 'Pages: %s\n' "$pages" >> "$last" ;;
  magick|montage|pdftoppm)
   last=; codec=png; page=1; previous=
   for arg do
@@ -95,7 +121,7 @@ impl Rig {
         if stubs {
             let script = dir.script("tools", STUB);
             let custom = magick.map(|body| dir.script("magick-stub", body));
-            for name in ["lpstat", "lpoptions", "lp", "magick", "montage", "pdftoppm", "pdfinfo", "prlimit", "bwrap"] {
+            for name in ["lpstat", "lpoptions", "lp", "magick", "montage", "pdftoppm", "pdfinfo", "pdfunite", "prlimit", "bwrap"] {
                 let source = if name == "magick" { custom.as_ref().unwrap_or(&script) } else { &script };
                 std::os::unix::fs::symlink(source, bin.join(name)).unwrap();
             }
