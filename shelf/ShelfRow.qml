@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Commons
 import qs.Ui
+import "Exact.js" as Exact
 import "Model.js" as Model
 
 // One row of the card, Main board rules 3, 4 and 6: a separator and a section header when the row
@@ -14,23 +15,19 @@ Column {
   required property int index
   required property var modelData
   width: parent ? parent.width : 0
-  // A group opens with the gap the OEM panels leave around a section header, then its rows.
   spacing: Style.space(10)
   readonly property bool picked: row.card.chosen[row.modelData.path] === true
   readonly property string caption: Model.captionFor(row.card.rows, row.index, row.card.kinds)
-  // Rule 4: a thumbnail path is not a thumbnail, because the cache file can be evicted
-  // between the answer and the decode; a row whose Image failed is marked by its kind.
+  // Rule 4: a thumbnail path may be evicted before decode; the failed Image falls back to its kind.
   readonly property string thumb: Model.thumbFor(row.card.thumbs, row.modelData)
   readonly property bool thumbDrawn: row.thumb.length > 0 && shot.status === Image.Ready
 
-  // Rule 2: a separator opens a group whenever something is above it on the card.
   PanelSeparator {
     visible: row.caption.length > 0 && (row.index > 0 || row.card.emptyShown)
     width: parent.width
     foreground: row.card.foreground
   }
 
-  // The OEM panels pass their headers uppercase, so the shelf's read the way EXIT NODES does.
   PanelSectionHeader {
     visible: row.caption.length > 0
     width: parent.width
@@ -39,13 +36,11 @@ Column {
     fontFamily: row.card.fontFamily
   }
 
-  // Directive 68: the lift is Flea's own list row rather than the OEM's rounded surface, square and
-  // at the row's full width, so the card reads as the app; ui/Row.qml is where both fills come from.
+  // Directive 68: Flea's own list row, square and full width; ui/Row.qml is where the fills come from.
   Item {
     id: lift
     width: parent.width
-    // The paint comes from the cursor, so one row is lit whichever hand moved it: the pointer's
-    // own hover sets cursorIndex on the way in, which is the OEM's single-highlight contract.
+    // The cursor paints one row whichever hand moved it; hover sets cursorIndex on the way in.
     readonly property bool hasCursor: row.card.cursorIndex === row.index
     implicitHeight: Math.max(name.implicitHeight, trailing.implicitHeight) + Style.spacing.rowPaddingX
 
@@ -71,16 +66,10 @@ Column {
       preventStealing: true
       cursorShape: Qt.PointingHandCursor
       acceptedButtons: Qt.LeftButton
-      // Rule 11: the token is minted on the press because a platform drag cannot start from
-      // inside its own loop, and the carry waits for the drag distance so a click stays a click.
+      // Rule 11: the token is minted on press; the carry waits for the drag distance.
       property point pressAt: Qt.point(0, 0)
       // A ctrl or shift press is a marking gesture, so it mints nothing and carries nothing.
       property bool marking: false
-      onEntered: {
-        row.card.cursorIndex = row.index
-        row.card.hoveredIndex = row.index
-      }
-      onExited: if (row.card.hoveredIndex === row.index) row.card.hoveredIndex = -1
       onPressed: function (mouse) {
         rowMouse.pressAt = Qt.point(mouse.x, mouse.y)
         rowMouse.marking = (mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) !== 0
@@ -102,7 +91,15 @@ Column {
       }
       onReleased: row.card.dropCarry()
       onCanceled: row.card.dropCarry()
-      // Rule 3, the contract Flea's own listing has for ctrl, shift and a plain click.
+      onDoubleClicked: function (mouse) {
+        if ((mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) !== 0) {
+          return
+        }
+        row.card.resting = false
+        row.card.cursorIndex = row.index
+        row.card.openRequested(row.modelData.path)
+      }
+      // Rule 3: ctrl, shift and plain click, Flea's own listing contract.
       onClicked: function (mouse) {
         if ((mouse.modifiers & Qt.ControlModifier) !== 0) {
           row.card.markRow(row.index)
@@ -119,8 +116,26 @@ Column {
       // Rule 9: the row's own full path is its tooltip, so the card never spends a line on it.
       PanelToolTip {
         visible: parent.containsMouse
-        text: row.modelData.path
+        text: Exact.shown(row.modelData.path)
         fontFamily: row.card.fontFamily
+      }
+    }
+
+    // One hover source for the whole lift, so the buttons keep the row while the pointer is on them.
+    HoverHandler {
+      id: rowHover
+      onHoveredChanged: {
+        if (rowHover.hovered) {
+          // The strip's own focus keeps the row it was opened for, even as rows slide under the pointer.
+          if (row.card.stripIndex < 0) {
+            row.card.resting = false
+            row.card.cursorIndex = row.index
+            row.card.held = row.card.rows[row.index] || null
+          }
+          row.card.hoveredIndex = row.index
+        } else if (row.card.hoveredIndex === row.index) {
+          row.card.hoveredIndex = -1
+        }
       }
     }
 
@@ -132,14 +147,13 @@ Column {
       anchors.rightMargin: Style.spacing.rowPaddingX
       spacing: Style.spacing.rowGap
 
-      // Rules 3 and 4: one slot, because a row cannot say both what it is and whether it is taken.
+      // Rules 3 and 4: one slot for both kind and mark.
       Item {
         id: slot
         Layout.alignment: Qt.AlignVCenter
         implicitWidth: row.card.slotSize
         implicitHeight: row.card.slotSize
-        // Rule 3: the box is the pointer's way to mark, so it is there whenever the row is under the
-        // pointer and whenever anything is marked; otherwise the slot says what kind the row is.
+        // Rule 3: the mark box is there under hover or while anything is marked; otherwise the kind.
         readonly property bool choosing: row.card.chosenCount > 0 || row.card.hoveredIndex === row.index
 
         Image {
@@ -147,8 +161,7 @@ Column {
           anchors.fill: parent
           visible: !slot.choosing && row.thumbDrawn
           source: row.thumb.length > 0 ? "file://" + row.thumb : ""
-          // Sized on purpose, the way ui/Row.qml sizes it: the decode is capped to the slot
-          // it is drawn in rather than the cache file's own 256.
+          // Capped to the slot, the way ui/Row.qml sizes it, never the cache file's own 256.
           sourceSize.width: row.card.slotSize * Screen.devicePixelRatio
           sourceSize.height: row.card.slotSize * Screen.devicePixelRatio
           fillMode: Image.PreserveAspectFit
@@ -191,23 +204,49 @@ Column {
         textFormat: Text.PlainText
       }
 
-      // Rule 3: the family is monospace, so the sizes are tabular without a font feature.
-      Text {
+      // Rule 3: the family is monospace, so the sizes are tabular without a font feature. The hover
+      // actions exist only on the row under the pointer, so every other name keeps its full width.
+      Item {
+        id: meta
         Layout.alignment: Qt.AlignVCenter
-        text: Model.sizeText(row.modelData)
-        color: row.card.muted
-        font.family: row.card.fontFamily
-        font.pixelSize: Style.font.caption
-        horizontalAlignment: Text.AlignRight
-        textFormat: Text.PlainText
+        implicitWidth: Math.max(sizeLabel.implicitWidth, hoverActions.implicitWidth)
+        implicitHeight: Math.max(sizeLabel.implicitHeight, hoverActions.implicitHeight)
+
+        Text {
+          id: sizeLabel
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          visible: !hoverActions.active
+          text: Model.sizeText(row.modelData)
+          color: row.card.muted
+          font.family: row.card.fontFamily
+          font.pixelSize: Style.font.caption
+          horizontalAlignment: Text.AlignRight
+          textFormat: Text.PlainText
+        }
+
+        Loader {
+          id: hoverActions
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          active: row.card.hoveredIndex === row.index && !row.card.run.running
+          sourceComponent: ShelfRowActions {
+            card: row.card
+            onRequested: function (action) {
+              row.card.rowActionRequested(action, row.modelData.path)
+            }
+          }
+        }
       }
 
-      // Rules 3 and 6: a capture keeps the width and spends it on nothing, so the sizes line up.
+      // Rules 3 and 6: a capture or download keeps the width and spends it on nothing, so sizes line up.
+      // Under the pointer there is no size to line up, so the name takes that width back.
       ShelfActionButton {
         id: trailing
         Layout.alignment: Qt.AlignVCenter
-        enabled: row.modelData.section !== Model.CAPTURE
+        enabled: row.modelData.section !== Model.CAPTURE && row.modelData.section !== Model.DOWNLOAD
         opacity: enabled ? 1 : 0
+        visible: enabled || !hoverActions.active
         path: row.modelData.pinned ? Model.ACTION_GLYPHS.pin : Model.ACTION_GLYPHS.remove
         roundedCut: row.card.roundedCut
         tooltipText: row.modelData.pinned ? "Unpin" : "Take off the shelf"

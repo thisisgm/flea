@@ -5,6 +5,8 @@ import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 import "Run.js" as Run
+import "Help.js" as Help
+import "RowActions.js" as RowActions
 
 // The shelf's presence in the bar, and the host of everything the mark opens: the card, the rail,
 // the menus and the keys. BarMark rule 6: it never self-hides, so its slot never moves.
@@ -44,6 +46,7 @@ Panel {
   // Summon: the card's menu holds the last five piles, and a cleared pile says how to get it back
   // for the four seconds a transient lives.
   property bool menu: false
+  property bool help: false
   // True from the lift until the platform drag ends, however it ended.
   property bool carrying: false
   readonly property int transientMs: 4000
@@ -53,22 +56,26 @@ Panel {
   // gesture it was in the middle of, because the next one is a new question.
   onOpenedChanged: {
     if (root.opened) {
-      card.cursorIndex = card.rows.length > 0 ? 0 : -1
+      stage.pageCard.cursorIndex = stage.pageCard.rows.length > 0 ? 0 : -1
+      stage.pageCard.resting = true
       // The peers answer decides whether the strip carries Send at all, so it is asked on the way
       // in rather than when the action is pressed.
       doing.askPeers()
+      doing.askLocalAvailable()
       return
     }
     root.menu = false
+    root.help = false
     root.pending = ""
     root.carrying = false
     root.result = ""
     root.error = ""
-    card.chosen = ({})
-    card.cursorIndex = -1
-    card.hoveredIndex = -1
-    card.anchorIndex = -1
-    card.stripIndex = -1
+    stage.pageCard.chosen = ({})
+    stage.pageCard.resting = false
+    stage.pageCard.cursorIndex = -1
+    stage.pageCard.hoveredIndex = -1
+    stage.pageCard.anchorIndex = -1
+    stage.pageCard.stripIndex = -1
   }
 
   ShelfService {
@@ -90,25 +97,26 @@ Panel {
     onCleared: function (count) {
       root.error = ""
       root.result = Model.clearedText(count)
-      transient.restart()
+      fade.restart()
     }
     onUndone: function (kind, count) {
+      if (kind === "pile") stage.cancelPendingCapture()
       root.error = ""
       root.result = Model.undoneText(kind, count)
-      transient.restart()
+      fade.restart()
     }
-    onMinted: function (token, moving) { card.lift(token, !moving) }
+    onMinted: function (token, moving) { stage.pageCard.lift(token, !moving) }
     onFailed: function (why) {
       // Rule 5: one voice. An error takes the slot from a result and expires the same way.
       root.result = ""
       root.error = why
       root.carrying = false
-      transient.restart()
+      fade.restart()
     }
   }
 
   Timer {
-    id: transient
+    id: fade
     interval: root.transientMs
     onTriggered: {
       root.result = ""
@@ -140,12 +148,12 @@ Panel {
     onRefused: function (why) {
       root.result = ""
       root.error = why
-      transient.restart()
+      fade.restart()
     }
     onLanded: function (sentence) {
       root.error = ""
       root.result = sentence
-      transient.restart()
+      fade.restart()
     }
     onBrowsed: function (dest) { root.runChosen(dest) }
   }
@@ -153,19 +161,36 @@ Panel {
   // What the strip asked for and has not been given a destination for yet.
   property string pending: ""
   property var flyoutRows: []
+  property var pendingPaths: []
+  property bool pendingFromRow: false
+  // However the flyout went, the row it was opened for goes with it: a later action must not send it.
+  onPendingChanged: if (root.pending === "") {
+    root.pendingPaths = []
+    root.pendingFromRow = false
+  }
 
   function actOn(id) {
-    var paths = Model.actionPaths(card.chosen, card.rows)
+    var paths = Model.actionPaths(stage.pageCard.chosen, stage.pageCard.rows)
     if (id === "pin") {
       // Chosen-or-whole has one exception in the other direction: with nothing chosen, Pin is about
       // the row under the cursor rather than the whole pile, because pinning a pile is not a gesture.
-      if (card.chosenCount === 0) {
-        card.pinRequested(card.cursorIndex)
+      if (stage.pageCard.chosenCount === 0) {
+        stage.pageCard.pinRequested(stage.pageCard.cursorIndex)
         return
       }
       root.error = ""
-      card.followPath = ""
-      shelf.pinAll(paths, !Model.allPinned(paths, card.rows))
+      stage.pageCard.followPath = ""
+      shelf.pinAll(paths, !Model.allPinned(paths, stage.pageCard.rows))
+      return
+    }
+    if (id === "reveal" || id === "trash") {
+      var card = stage.pageCard
+      var targets = RowActions.stripPaths(id, Model.chosenPaths(card.chosen, card.rows), card.rows[card.cursorIndex])
+      if (id === "trash") {
+        stage.trash(targets)
+      } else if (targets.length > 0) {
+        shelf.reveal(targets[0])
+      }
       return
     }
     if (paths.length === 0) {
@@ -182,11 +207,23 @@ Panel {
     if (id === "send") {
       doing.askPeers()
       root.pending = "send"
+      root.pendingPaths = paths
+      root.pendingFromRow = false
       root.flyoutRows = doing.peers
+      return
+    }
+    if (id === "localsend") {
+      doing.askLocalPeers()
+      root.pending = "localsend"
+      root.pendingPaths = paths
+      root.pendingFromRow = false
+      root.flyoutRows = []
       return
     }
     doing.askPlaces()
     root.pending = id
+    root.pendingPaths = paths
+    root.pendingFromRow = false
     root.flyoutRows = doing.places
   }
 
@@ -201,17 +238,57 @@ Panel {
     function onPeersChanged() {
       if (root.pending === "send" && root.flyoutRows.length === 0) root.flyoutRows = doing.peers
     }
+    function onLocalPeersChanged() {
+      if (root.pending === "localsend" && root.flyoutRows.length === 0) root.flyoutRows = doing.localPeers
+    }
   }
 
   function runChosen(dest) {
-    var paths = Model.actionPaths(card.chosen, card.rows)
+    var fromRow = root.pendingFromRow
+    var paths = root.pendingPaths
+    if (paths.length === 0) {
+      root.pending = ""
+      return
+    }
     if (root.pending === "send") {
       doing.send(dest, paths)
+    } else if (root.pending === "localsend") {
+      doing.sendLocal(dest, paths)
     } else if (root.pending.length > 0) {
       doing.transfer(root.pending === "move", dest, paths)
     }
     root.pending = ""
-    card.chosen = ({})
+    if (!fromRow) {
+      stage.pageCard.chosen = ({})
+    }
+  }
+
+  function helpKey(event) {
+    return Help.isShortcut(event.key, String(event.text), (event.modifiers & Qt.ShiftModifier) !== 0)
+  }
+
+  function rowAction(action, path) {
+    var plan = RowActions.dispatch(action, path)
+    if (!plan) {
+      return
+    }
+    root.error = ""
+    root.pendingPaths = []
+    if (plan.kind === "open") {
+      shelf.open(path)
+    } else if (plan.kind === "reveal") {
+      shelf.reveal(path)
+    } else if (plan.kind === "clip") {
+      doing.clip(plan.paths)
+    } else if (plan.kind === "localsend") {
+      doing.askLocalPeers()
+      root.pending = "localsend"
+      root.pendingPaths = plan.paths
+      root.pendingFromRow = true
+      root.flyoutRows = []
+    } else if (plan.kind === "trash") {
+      stage.trash(plan.paths)
+    }
   }
 
   SequentialAnimation {
@@ -247,6 +324,7 @@ Panel {
     // button itself already takes all three buttons and says which one in its signal.
     onPressed: function (buttonCode) {
       if (buttonCode === Qt.RightButton) {
+        stage.cancelPendingCapture()
         shelf.restore(0)
         return
       }
@@ -270,7 +348,7 @@ Panel {
     open: root.opened
     focusTarget: keys
     contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(body.implicitHeight, Style.space(560))
+    contentHeight: panel.fittedContentHeight(stage.implicitHeight, Style.space(560))
     // S9, measured on this box: a full-screen dismissal surface is a surface a drag can never
     // leave, so for the length of a carry this window takes no pointer input at all and the drop
     // reaches the window underneath it.
@@ -299,7 +377,9 @@ Panel {
       // running esc leaves the flyout, then the menu, and only then closes the card.
       Keys.onEscapePressed: function (event) {
         event.accepted = true
-        if (doing.run.running) {
+        if (root.help) {
+          root.help = Help.escape(root.help)
+        } else if (doing.run.running) {
           doing.cancelRun()
         } else if (root.pending.length > 0) {
           root.pending = ""
@@ -313,15 +393,27 @@ Panel {
       // clear and the last move out of the pile is newer, and in the menu a number takes that pile
       // straight back.
       Keys.onPressed: function (event) {
+        if (root.helpKey(event)) {
+          root.help = Help.toggle(root.help)
+          root.pending = ""
+          root.menu = false
+          event.accepted = true
+          return
+        }
+        if (root.help) {
+          event.accepted = true
+          return
+        }
         if (root.pending.length > 0) {
-          flyout.key(event)
+          stage.pageFlyout.key(event)
           return
         }
         if (root.menu) {
-          pileMenu.key(event)
+          stage.pageMenu.key(event)
           return
         }
         if (event.key === Qt.Key_X && (event.modifiers & Qt.ShiftModifier)) {
+          stage.cancelPendingCapture()
           shelf.clear()
           event.accepted = true
           return
@@ -332,109 +424,16 @@ Panel {
           return
         }
         // Everything else the card owns: the cursor, the subset gesture and the action buttons.
-        card.key(event)
+        stage.pageCard.key(event)
       }
 
-      Item {
-        id: body
+      ShelfBody {
+        id: stage
         anchors.fill: parent
-        implicitHeight: root.menu ? pileMenu.implicitHeight
-                      : root.pending.length > 0 ? flyout.implicitHeight
-                      : card.implicitHeight
-
-        ShelfMenu {
-          id: pileMenu
-          visible: root.menu
-          width: parent.width
-          muted: root.muted
-          piles: shelf.piles
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          onChosen: function (index) {
-            shelf.restore(index)
-            root.menu = false
-          }
-          onDismissed: root.menu = false
-        }
-
-        ShelfFlyout {
-          id: flyout
-          visible: root.pending.length > 0
-          width: parent.width
-          muted: root.muted
-          title: Run.flyoutTitle(root.pending, Model.actionPaths(card.chosen, card.rows).length)
-          rows: root.flyoutRows
-          browsable: root.pending === "move" || root.pending === "copy"
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          onChosen: function (index) { root.runChosen(root.flyoutRows[index]) }
-          // The chooser answers in its own time, so what it is choosing for is still owed until it
-          // does: clearing pending here would drop the destination the operator picked.
-          onBrowse: doing.choose(flyout.title, root.flyoutRows.length > 0 ? root.flyoutRows[0] : "")
-          onDismissed: root.pending = ""
-        }
-
-        ShelfCard {
-          id: card
-          visible: !root.menu && root.pending.length === 0
-          anchors.fill: parent
-          pile: shelf.pile
-          rows: Model.rows(shelf.pile, shelf.captures, shelf.sizes)
-          thumbs: shelf.thumbs
-          kinds: shelf.shelfSettings
-          keyHints: shelf.keyHints
-          hyprlandIcons: shelf.hyprlandIcons
-          incoming: rail.incoming
-          sendable: doing.peerable
-          // Actions: the buttons act on what the card is drawing, chosen or whole.
-          foreground: root.foreground
-          muted: root.muted
-          urgent: root.urgentColor
-          fontFamily: root.fontFamily
-          result: root.result
-          error: root.error
-          onRemoveRequested: function (index) {
-            var row = card.rows[index]
-            if (!row || row.section === "capture") {
-              return
-            }
-            root.error = ""
-            shelf.forget(row.path)
-          }
-          onPinRequested: function (index) {
-            var row = card.rows[index]
-            if (!row) {
-              return
-            }
-            root.error = ""
-            card.followPath = row.path
-            shelf.pin(row.path, !row.pinned)
-          }
-          onCaptureAddRequested: function (index) {
-            var row = card.rows[index]
-            if (!row) {
-              return
-            }
-            root.error = ""
-            shelf.add(row.path)
-          }
-          onOpenRequested: function (path) {
-            root.error = ""
-            shelf.open(path)
-          }
-          onMenuRequested: {
-            shelf.askPiles()
-            root.menu = true
-          }
-          onActionRequested: function (id) { root.actOn(id) }
-          onCancelRequested: doing.cancelRun()
-          run: doing.run
-          onLiftRequested: {
-            var carried = card.carriedPaths
-            shelf.mintDrag(Model.dragMoves(carried, card.rows, true), carried)
-          }
-          onCarried: function (carrying) { root.carrying = carrying }
-        }
+        host: root
+        service: shelf
+        doing: doing
+        rail: rail
       }
     }
   }

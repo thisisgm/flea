@@ -76,7 +76,7 @@ fn command_json_any(names: &[&str], paths: &[PathBuf]) -> String {
     format!(r#"{{"installed":{},"command":"{}","reason":"{}"}}"#, answer.0, escape(&answer.1), escape(&answer.2))
 }
 
-pub(super) fn localsend_command() -> Result<String, String> {
+pub(crate) fn localsend_command() -> Result<String, String> {
     let paths: Vec<_> = std::env::var_os("PATH")
         .map(|value| std::env::split_paths(&value).collect())
         .unwrap_or_default();

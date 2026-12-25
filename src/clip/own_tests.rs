@@ -193,3 +193,85 @@ fn an_exited_owner_clear_uses_the_verified_selection_result() {
     assert!(called.get(), "an exited owner must fall through to the verified clear");
     assert_eq!(line, r#"{"t":"clip","op":"clear","ok":true,"cleared":true}"#);
 }
+
+#[test]
+fn non_utf8_names_round_trip_through_spawn_owner_and_split_payload() {
+    let dir = TestDir::new("clip-owner-non-utf8");
+    let captured = dir.join("payload.bin");
+    let script = dir.script(
+        "owner",
+        &format!(
+            "#!/bin/sh\ncat > '{}'\nprintf 'ready\\n'\n",
+            captured.to_str().unwrap().replace('\'', "'\\''")
+        ),
+    );
+    // Exact.js encodes non-UTF-8 shelf paths as file:// URIs; exact_arg lifts them back into bytename text.
+    let from_shelf =
+        crate::shelfcli::exact_arg("file:///Downloads/%62%61%64%ff%6e%61%6d%65%2e%62%69%6e");
+    assert_eq!(
+        from_shelf,
+        flea::bytename::path_text(Path::new(OsStr::from_bytes(b"/Downloads/bad\xffname.bin")))
+    );
+    let nested = flea::bytename::path_text(Path::new(OsStr::from_bytes(
+        b"/tmp/d\xe9j\xe0/bad\xffname.bin",
+    )))
+    .into_owned();
+    let twin = "/Downloads/bad\u{fffd}name.bin".to_string();
+    let plain = "/Downloads/plain.txt".to_string();
+    let paths = vec![from_shelf, nested, twin, plain];
+
+    let token = spawn_owner_with(&script, "copy", &paths, |rx| rx.recv_timeout(watchdog()))
+        .expect("spawn_owner_with must carry non-UTF-8 paths");
+    let wire = std::fs::read(&captured).expect("captured owner stdin payload");
+    let (op, read_token, decoded) =
+        split_payload(&wire).expect("split_payload must accept non-UTF-8 paths");
+    assert_eq!(op, "copy");
+    assert_eq!(read_token, token);
+    assert_eq!(decoded, paths);
+
+    let offers: HashMap<&str, Vec<u8>> = format::payloads(&op, &decoded, &read_token)
+        .into_iter()
+        .collect();
+    assert_eq!(
+        offers[format::URILIST],
+        b"file:///Downloads/bad%FFname.bin\r\nfile:///tmp/d%E9j%E0/bad%FFname.bin\r\nfile:///Downloads/bad%EF%BF%BDname.bin\r\nfile:///Downloads/plain.txt\r\n"
+    );
+    assert_eq!(
+        offers[format::GNOME],
+        b"copy\nfile:///Downloads/bad%FFname.bin\nfile:///tmp/d%E9j%E0/bad%FFname.bin\nfile:///Downloads/bad%EF%BF%BDname.bin\nfile:///Downloads/plain.txt"
+    );
+    assert_eq!(
+        offers[format::PLAIN],
+        "/Downloads/bad\u{fffd}name.bin\n/tmp/d\u{fffd}j\u{fffd}/bad\u{fffd}name.bin\n/Downloads/bad\u{fffd}name.bin\n/Downloads/plain.txt"
+            .as_bytes()
+    );
+
+    assert!(
+        spawn_owner_with(
+            &script,
+            "copy",
+            &["/Downloads/a\0/Downloads/b".to_string()],
+            |rx| rx.recv_timeout(watchdog()),
+        )
+        .is_err(),
+        "a forged NUL must never split into two clipboard paths"
+    );
+    assert_eq!(
+        nul_paths(b"/Downloads/bad\xffname.bin\0"),
+        Ok(vec![paths[0].clone()])
+    );
+    let text_wire = build_payload("text", &token, &["plain\nline".into()]).unwrap();
+    assert_eq!(
+        split_payload(&text_wire),
+        Ok(("text".into(), token.clone(), vec!["plain\nline".into()]))
+    );
+    let bad_text_wire = format!("text\0{}\0", token)
+        .into_bytes()
+        .into_iter()
+        .chain(*b"bad\xff\0")
+        .collect::<Vec<u8>>();
+    assert!(
+        split_payload(&bad_text_wire).is_err(),
+        "text clipboard payloads must still require valid UTF-8"
+    );
+}

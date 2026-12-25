@@ -1,10 +1,11 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Exact.js" as Exact
 import "Model.js" as Model
+import "Rows.js" as Rows
 
-// The only thing here that touches the outside world: the pile's own state file, which the
-// `flea shelf` backend writes and this reads. The widget never learns how a file got into the pile.
+// The only thing here that touches the outside world: the pile file the `flea shelf` backend writes.
 Item {
   id: root
   visible: false
@@ -12,7 +13,7 @@ Item {
   property var settings: ({})
 
   readonly property string home: Quickshell.env("HOME") || ""
-  // XDG_STATE_HOME is what the driven tests point at a sandbox, the way every other plugin reads it.
+  // XDG_STATE_HOME is what the driven tests point at a sandbox.
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/omarchy/flea-shelf"
   readonly property string statePath: root.stateDir + "/shelf.json"
 
@@ -31,14 +32,12 @@ Item {
   }
 
   readonly property int refreshIntervalSec: root.intSetting("refreshIntervalSec", 5, 1, 120)
-  // EdgeRail rule 3: how long a drag rests on the rail before the card opens. A constant now, since
-  // the manifest keeps only the two technical values and Settings offers no row for a dwell.
+  // EdgeRail rule 3: how long a drag rests on the rail before the card opens.
   readonly property int railDwellMs: 120
   property string barPosition: "top"
   // SettingsRest rule 2: the edge is Flea's own setting, and the master takes the rail away with it.
   readonly property string railEdge: root.shelfSettings.enabled ? root.shelfSettings.rail : "off"
-  // The command that owns the pile. It is "flea" on an installed box and a path on a development
-  // tree, and it is a setting because the plugin ships as its own repository beside the app.
+  // The command that owns the pile: "flea" installed, a path on a development tree.
   readonly property string fleaCommand: {
     var raw = root.settings ? root.settings["fleaCommand"] : undefined
     var name = String(raw === undefined || raw === null ? "" : raw).trim()
@@ -46,13 +45,16 @@ Item {
   }
   readonly property int millisecondsPerSecond: 1000
 
-  // BarMark's Land: the pile grew, by any route, which is one of the few things this widget itself
-  // can see. Nothing is emitted for the first read, which is a shelf that was already holding.
+  // BarMark's Land: the pile grew; the first read of an already holding shelf raises nothing.
   signal grew()
 
   // An action changed the pile under us, so the file is read again rather than waited for.
   function reread() {
     file.reload()
+    if (root.drawing) {
+      root.askCaptures()
+      downloadsList.ask()
+    }
   }
 
   function load(text) {
@@ -75,16 +77,13 @@ Item {
     onLoadFailed: root.load("")
   }
 
-  // DragOut rule 1: the token is minted before the platform loop starts, and the backend binds it to
-  // these entries and this intent. The shelf is another process, so this is a command and not a wire
-  // line; flea answers with the token on stdout and nothing else.
+  // DragOut rule 1: the token is minted before the loop, bound to these entries and this intent.
   signal minted(string token, bool moving)
   signal failed(string why)
 
   property bool moving: true
 
-  // The card says what is being carried, because a pinned row and a capture row are draggable and
-  // are not pile entries. Answers whether the drag started, which is the card's carrying state.
+  // The card says what is carried: pinned, capture and download rows are draggable without join.
   function mintDrag(wantsMove, paths) {
     if (mint.running || !paths || paths.length === 0) {
       return false
@@ -92,16 +91,14 @@ Item {
     root.moving = wantsMove
     var argv = [root.fleaCommand, "shelf", "drag-begin", wantsMove ? "move" : "copy"]
     for (var i = 0; i < paths.length; i++) {
-      argv.push(paths[i])
+      argv.push(Exact.arg(paths[i]))
     }
     mint.command = argv
     mint.running = true
     return true
   }
 
-  // One queue for the verbs that answer with nothing but their status. A Process ignores an
-  // assignment to command while it runs, so a second p or a second x inside the first one's
-  // lifetime would otherwise be dropped without a word.
+  // One queue for status-only verbs: a Process ignores command while running.
   property var queued: []
 
   function runQuiet(argv, complaint) {
@@ -144,12 +141,12 @@ Item {
     if (paths.length === 0) {
       return
     }
-    root.runQuiet(["shelf", pinned ? "pin" : "unpin"].concat(paths), "The shelf could not pin that item.")
+    root.runQuiet(["shelf", pinned ? "pin" : "unpin"].concat(Exact.args(paths)), "The shelf could not pin that item.")
   }
 
   // Main rule 6: the reference leaves the pile and the file it names is not touched.
   function forget(path) {
-    root.runQuiet(["shelf", "forget", path], "The shelf kept that row.")
+    root.runQuiet(["shelf", "forget", Exact.arg(path)], "The shelf kept that row.")
   }
 
   property string token: ""
@@ -175,8 +172,7 @@ Item {
     }
   }
 
-  // Rule 11 and directive 59: the key hints toggle and the Shelf section are Flea's own settings,
-  // read from the file Flea writes rather than duplicated in this plugin's manifest.
+  // Rule 11 and directive 59: key hints and Shelf settings are read from Flea's file.
   readonly property string fleaStatePath: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/flea/ui.json"
   property string fleaSettings: ""
   readonly property bool keyHints: Model.keyHintsOf(root.fleaSettings)
@@ -197,9 +193,7 @@ Item {
     onLoadFailed: root.fleaSettings = ""
   }
 
-  // Main rule 4's budget: a size is asked for only while the card is drawing the row, one path per
-  // request, and never twice for the same path. DirSizes.js is the model for the gating and not a
-  // call this can make: its queue indexes the active listing, which the shelf is not.
+  // Main rule 4's budget: a size is asked only while drawing, one path at a time, never twice.
   property bool drawing: false
   property var sizes: ({})
   property string asking: ""
@@ -216,9 +210,9 @@ Item {
   }
   onPileChanged: root.askSize()
 
-  // What the card is drawing, which is what a size and a thumbnail are asked for and what a capture
-  // joins.
-  readonly property var drawnRows: Model.rows(root.pile, root.captures)
+  // What the card is drawing, which sizes and thumbnails follow.
+  readonly property var downloads: downloadsList.downloads
+  readonly property var drawnRows: Model.rows(root.pile, root.captures, undefined, downloadsList.downloads)
   onDrawnRowsChanged: {
     root.sizes = Model.keep(root.sizes, root.drawnRows)
     root.thumbs = Model.keep(root.thumbs, root.drawnRows)
@@ -226,8 +220,7 @@ Item {
     root.askThumbs()
   }
 
-  // Main rule 4: one path-addressed request for the rows the card is drawing, on open and on each
-  // re-read while it is up, and nothing at all while it is closed.
+  // Main rule 4: one path-addressed thumbnail request while drawing and none closed.
   property var thumbs: ({})
 
   property var asked: []
@@ -241,7 +234,7 @@ Item {
       return
     }
     root.asked = wanted
-    thumber.command = [root.fleaCommand, "shelf", "thumb"].concat(wanted)
+    thumber.command = [root.fleaCommand, "shelf", "thumb"].concat(Exact.args(wanted))
     thumber.running = true
   }
 
@@ -253,8 +246,7 @@ Item {
       onStreamFinished: root.thumbs = Model.thumbsFrom(text, root.thumbs)
     }
     stderr: StdioCollector { waitForEnd: true }
-    // A path the run did not answer for is answered here as none, or a failed run would leave it
-    // wanted and the chain would spawn this again for as long as the card is up.
+    // A path the run did not answer for becomes none, so a failed run does not respawn forever.
     onExited: {
       root.thumbs = Model.thumbsNone(root.asked, root.thumbs)
       root.asked = []
@@ -271,12 +263,11 @@ Item {
       return
     }
     root.asking = path
-    measure.command = [root.fleaCommand, "shelf", "size", path]
+    measure.command = [root.fleaCommand, "shelf", "size", Exact.arg(path)]
     measure.running = true
   }
 
-  // Sample input: `4096 1`, the bytes then whether the walk was cut short. A path that could not be
-  // read answers -1, which the card draws as the same dot a pending row draws, and is not re-asked.
+  // Sample input: `4096 1`, bytes then cut-short; an unreadable path answers -1 and is not re-asked.
   function answered(text) {
     var fields = String(text).trim().split(" ")
     var bytes = Number(fields[0])
@@ -292,13 +283,11 @@ Item {
     root.askSize()
   }
 
-  // ShelfEmpty rule 4: the two capture directories are resolved by the backend, exactly the way
-  // Omarchy's own capture scripts resolve them, so the widget stays a display.
+  // ShelfEmpty rule 4: the backend resolves the capture directories; the widget stays a display.
   property var captures: []
 
   function askCaptures() {
-    // Neither kind checked is no captures at all; a listing already in flight is simply not re-asked,
-    // because clearing the rows it is about to answer for would blink them off the card.
+    // Neither kind checked is no captures; an in-flight listing is not re-asked.
     if (!Model.wantsCaptures(root.shelfSettings)) {
       if (root.captures.length > 0) {
         root.captures = []
@@ -309,18 +298,27 @@ Item {
       return
     }
     list.command = [root.fleaCommand, "shelf", "captures",
-                    String(root.shelfSettings.recent), Model.kindsArg(root.shelfSettings)]
+                    String(root.shelfSettings.recent), Model.kindsArg(root.shelfSettings), "--identity"]
     list.running = true
   }
 
-  // Rule 9 and directive 58: while the card is up a new capture is there within a second, and this
-  // runs only then. The pile keeps its own five second re-read.
+  // Rule 9 and directive 58: captures and downloads refresh within a second while the card is up.
+  ShelfDownloads {
+    id: downloadsList
+    fleaCommand: root.fleaCommand
+    settings: root.shelfSettings
+    drawing: root.drawing
+  }
+
   Timer {
     id: fast
     interval: root.millisecondsPerSecond
     running: false
     repeat: true
-    onTriggered: root.askCaptures()
+    onTriggered: {
+      root.askCaptures()
+      downloadsList.ask()
+    }
   }
 
   Process {
@@ -328,19 +326,24 @@ Item {
     running: false
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.captures = Model.parseCaptures(text)
+      onStreamFinished: {
+        var next = Model.parseCaptures(text)
+        if (!Rows.same(root.captures, next)) root.captures = next
+      }
     }
     stderr: StdioCollector { waitForEnd: true }
   }
 
-  // Keys: enter opens the file with its own handler, or reveals a folder in Flea. Actions rule 1: it
-  // is a flea shelf call like every other, because the plugin draws and nothing else.
+  // Keys: enter opens or reveals; Actions rule 1: every action is a flea shelf call.
   function open(path) {
-    root.runQuiet(["shelf", "open", path], "That item could not be opened.")
+    root.runQuiet(["shelf", "open", Exact.arg(path)], "That item could not be opened.")
   }
 
-  // ShelfEmpty rule 5: a click on a capture adds it to the pile, the same call a drop makes, and a
-  // drop on the rail is that same call with everything it was carrying.
+  function reveal(path) {
+    root.runQuiet(["shelf", "reveal", Exact.arg(path)], "That item could not be revealed.")
+  }
+
+  // ShelfEmpty rule 5: a capture click is the drop call, with one path.
   function add(path) {
     root.addAll([path])
   }
@@ -349,7 +352,7 @@ Item {
     if (paths.length === 0) {
       return
     }
-    root.runQuiet(["shelf", "add"].concat(paths), "The shelf could not take that item.")
+    root.runQuiet(["shelf", "add"].concat(Exact.args(paths)), "The shelf could not take that item.")
   }
 
   Process {
@@ -362,9 +365,7 @@ Item {
     stderr: StdioCollector { waitForEnd: true }
   }
 
-  // Summon: the keybind, the CLI and the card all reach each other through the state directory, so
-  // none of them needs an IPC contract. The file carries a count rather than a state: every write is
-  // one ring of the bell, which the card answers by toggling, so the two can never disagree.
+  // Summon: keybind, CLI and card meet in the state directory; every write is one ring.
   signal summoned()
   signal cleared(int count)
   property int rings: -1
@@ -401,8 +402,7 @@ Item {
     root.runVerb("restore", ["shelf", "restore", String(index + 1)])
   }
 
-  // Keys board: z is undo here as it is in the pane. Which of the two reversible things is the
-  // newer one is the backend's question, so the card presses one key and reads back which it was.
+  // Keys board: z undoes; the backend says which of clear and move is newer.
   signal undone(string kind, int count)
 
   function undo() {
@@ -428,8 +428,7 @@ Item {
         if (root.pending === "clear" && isFinite(count)) {
           root.cleared(count)
         }
-        // Empty stdout is the reversal that stopped partway, which exits non-zero and says why in
-        // the error slot: a result sentence here as well would put two voices on the card at once.
+        // Empty stdout is a partial reversal; the error slot speaks instead.
         if (root.pending === "undo" && String(text).trim().length > 0) {
           var said = Model.undone(String(text))
           root.undone(said.kind, said.count)
@@ -472,9 +471,7 @@ Item {
     onTriggered: {
       file.reload()
       bell.reload()
-      // ShelfEmpty rule 4: the tray is listed on open and on each re-read while the card is up, so a
-      // capture taken with the card open appears within one poll. A re-read of an unchanged pile
-      // raises nothing, which is why this hangs off the poll itself rather than off the pile.
+      // ShelfEmpty rule 4: the tray is listed while the card is up, within one poll.
       root.askCaptures()
     }
   }

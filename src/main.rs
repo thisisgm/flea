@@ -48,7 +48,6 @@ use flea::prefetch;
 mod procsignal;
 #[cfg(test)]
 mod proptest_support;
-// Descriptor passing for the thumbnail worker, the backend link and the clipboard helper.
 mod fdpass;
 #[cfg(test)]
 mod qsregistry;
@@ -56,11 +55,15 @@ mod runfile;
 mod runid;
 mod shelf;
 mod shelfcli;
+mod shelfdownloads;
 mod shelfdrag;
+mod shelfidentity;
+mod shelflocal;
 mod shelfops;
 mod shelfplaces;
 mod shelfplugin;
 mod shelfthumb;
+mod shelftrash;
 mod shelfundo;
 mod shelfzip;
 mod summon;
@@ -151,7 +154,6 @@ fn main() {
         exit(flea::ipc::action::run(&args[1..]));
     }
 
-    // A bare version query needs no display or path parsing.
     if args.len() == 2 && matches!(args[1].as_str(), "--version" | "-V") {
         println!("{}", flea::build_info::version());
         exit(0);
@@ -330,7 +332,6 @@ fn main() {
     if help {
         usage::help();
     }
-    // A relative start or reveal is resolved here, because the window has no launch directory to read it against.
     let start = start.map(|s| paths::commandline_path(&s));
     let select_raw = select_raw.map(|s| paths::commandline_path(&s));
 

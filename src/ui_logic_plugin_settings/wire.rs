@@ -126,6 +126,7 @@ fn shelf_json(input: &super::shelf::Input) -> Json {
     obj(vec![
         ("enabled", Json::Bool(input.enabled)), ("bar", Json::Bool(input.bar)), ("rail", s(&input.rail)),
         ("screenshots", Json::Bool(input.screenshots)), ("recordings", Json::Bool(input.recordings)),
+        ("downloads", Json::Bool(input.downloads)),
         ("recent", num(input.recent)), ("pins", Json::Arr(pins.collect())),
     ])
 }

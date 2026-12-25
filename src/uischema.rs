@@ -55,7 +55,7 @@ pub const DEFAULTS: &str = r#"{
   },
   "shelf": {
     "enabled": false, "bar": true, "rail": "off",
-    "screenshots": true, "recordings": true, "recent": 3
+    "screenshots": true, "recordings": true, "recent": 3, "downloads": false
   },
   "preview": {
     "column": true, "list": false, "grid": false, "loadOn": "automatic",
@@ -174,7 +174,7 @@ pub const PLACES: &[(&str, Rule)] = &[
     ("sidebarWidth", Rule::SidebarWidth),
 ];
 
-// The shelf's own six. SettingsRest rule 3: the panel offers 1, 2, 3 or 5 and both kinds off is what
+// The shelf's own seven. SettingsRest rule 3: the panel offers 1, 2, 3 or 5 and both kinds off is what
 // removes the group, so the range here is only what a hand-edited file may leave behind.
 pub const SHELF: &[(&str, Rule)] = &[
     ("enabled", Rule::Bool),
@@ -183,6 +183,7 @@ pub const SHELF: &[(&str, Rule)] = &[
     ("screenshots", Rule::Bool),
     ("recordings", Rule::Bool),
     ("recent", Rule::Count(0.0, 6.0)),
+    ("downloads", Rule::Bool),
 ];
 
 pub const PREVIEW: &[(&str, Rule)] = &[

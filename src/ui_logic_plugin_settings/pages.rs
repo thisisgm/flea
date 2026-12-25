@@ -277,7 +277,12 @@ pub fn page_rows_with_facts(
             }
         }
     }
-    let access = access_lines(&plugin.manifest.access, i18n);
+    let mut declared = plugin.manifest.access.clone();
+    // The Shelf reads the download folder only while its own row is on, so the list says so only then.
+    if plugin.shelf.as_ref().is_some_and(|input| input.downloads) {
+        declared.push("shelf:downloads".into());
+    }
+    let access = access_lines(&declared, i18n);
     if !access.is_empty() {
         rows.push(Row::Group {
             id: "plugins.access".into(),

@@ -7,6 +7,8 @@ mod interfaces;
 mod localsendtext;
 #[path = "localsend_process.rs"]
 mod process;
+#[path = "localsend_shelf.rs"]
+pub(crate) mod shelf;
 use localsendtext::{ip, not_discovered, port_held, send_error, transfer};
 use process::Cli;
 use std::io;
