@@ -2701,6 +2701,7 @@
   "settings.places.show_sidebar": "إظهار الشريط الجانبي",
   "settings.places.show_tags": "إظهار الوسوم",
   "settings.places.show_unmounted": "إظهار وحدات التخزين غير الموصولة",
+  "settings.places.physical_only": "إظهار الأجهزة الفعلية فقط",
   "settings.places.nearby_hosts": "عرض الأجهزة القريبة عند إضافة مورد مشترك",
   "settings.places.sidebar_width": "عرض الشريط الجانبي",
   "settings.places.trash": "سلة المهملات",

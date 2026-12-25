@@ -2517,6 +2517,7 @@
   "settings.places.show_sidebar": "Pokaži stransko vrstico",
   "settings.places.show_tags": "Pokaži oznake",
   "settings.places.show_unmounted": "Pokaži odklopljene pogone",
+  "settings.places.physical_only": "Pokaži samo fizične naprave",
   "settings.places.nearby_hosts": "Prikaži bližnje gostitelje pri dodajanju skupne rabe",
   "settings.places.sidebar_width": "Širina stranske vrstice",
   "settings.places.trash": "Koš",

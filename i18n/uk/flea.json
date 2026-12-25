@@ -2517,6 +2517,7 @@
   "settings.places.show_sidebar": "Показувати бічну панель",
   "settings.places.show_tags": "Показувати мітки",
   "settings.places.show_unmounted": "Показувати демонтовані накопичувачі",
+  "settings.places.physical_only": "Показувати лише фізичні пристрої",
   "settings.places.nearby_hosts": "Показувати найближчі вузли під час додавання ресурсу",
   "settings.places.sidebar_width": "Ширина бічної панелі",
   "settings.places.trash": "Смітник",

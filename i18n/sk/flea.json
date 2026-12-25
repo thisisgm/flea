@@ -2425,6 +2425,7 @@
   "settings.places.show_sidebar": "Zobraziť bočný panel",
   "settings.places.show_tags": "Zobraziť značky",
   "settings.places.show_unmounted": "Zobraziť odpojené jednotky",
+  "settings.places.physical_only": "Zobraziť iba fyzické zariadenia",
   "settings.places.nearby_hosts": "Pri pridávaní zdieľania zobraziť blízkych hostiteľov",
   "settings.places.sidebar_width": "Šírka bočného panela",
   "settings.places.trash": "Kôš",

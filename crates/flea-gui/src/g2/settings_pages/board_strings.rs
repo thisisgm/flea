@@ -46,6 +46,7 @@ pub(super) const PLACES: &[&str] = &[
     "Sidebar",
     "Show sizes and counts",
     "Show unmounted drives",
+    "Show only physical devices",
     "Show tags",
     "Sidebar width",
 ];

@@ -2293,6 +2293,7 @@
   "settings.places.show_sidebar": "Vis sidepanel",
   "settings.places.show_tags": "Vis mærker",
   "settings.places.show_unmounted": "Vis afmonterede drev",
+  "settings.places.physical_only": "Vis kun fysiske enheder",
   "settings.places.nearby_hosts": "Vis værter i nærheden, når en deling tilføjes",
   "settings.places.sidebar_width": "Sidepanelets bredde",
   "settings.places.trash": "Papirkurv",

@@ -26,6 +26,11 @@
       "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
     },
     {
+      "from": "    \"nearbyHosts\": true,\n",
+      "to": "    \"nearbyHosts\": true,\n    \"physicalOnly\": false,\n",
+      "reason": "Settings > Places adds Show only physical devices with its fresh-install default off, keeping mounted loop images visible until opted in (#531)."
+    },
+    {
       "from": "      \"properties\",\n      \"permissions\",\n",
       "to": "",
       "reason": "0.4.1 shows Properties and Permissions and moves Show Hidden Files and Hide Code Icons off the file menu (src/uimigrate.rs menuVersion 1)"
@@ -163,6 +168,11 @@
       "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
     },
     {
+      "from": "    \"nearbyHosts\": true,\n",
+      "to": "    \"nearbyHosts\": true,\n    \"physicalOnly\": false,\n",
+      "reason": "Settings > Places adds Show only physical devices with its fresh-install default off, keeping mounted loop images visible until opted in (#531)."
+    },
+    {
       "from": "      \"properties\",\n      \"permissions\",\n",
       "to": "",
       "reason": "0.4.1 shows Properties and Permissions and moves Show Hidden Files and Hide Code Icons off the file menu (src/uimigrate.rs menuVersion 1)"
@@ -298,6 +308,11 @@
       "from": "    \"showUnmounted\": true,\n",
       "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": true,\n",
       "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
+    },
+    {
+      "from": "    \"nearbyHosts\": true,\n",
+      "to": "    \"nearbyHosts\": true,\n    \"physicalOnly\": false,\n",
+      "reason": "Settings > Places adds Show only physical devices with its fresh-install default off, keeping mounted loop images visible until opted in (#531)."
     },
     {
       "from": "      \"properties\",\n      \"permissions\",\n",

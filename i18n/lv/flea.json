@@ -2384,6 +2384,7 @@
   "settings.places.show_sidebar": "Rādīt sānjoslu",
   "settings.places.show_tags": "Rādīt birkas",
   "settings.places.show_unmounted": "Rādīt atmontētos diskus",
+  "settings.places.physical_only": "Rādīt tikai fiziskās ierīces",
   "settings.places.nearby_hosts": "Pievienojot koplietojumu, rādīt tuvumā esošos resursdatorus",
   "settings.places.sidebar_width": "Sānjoslas platums",
   "settings.places.trash": "Atkritne",

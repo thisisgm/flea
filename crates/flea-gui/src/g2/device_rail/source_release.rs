@@ -9,7 +9,21 @@ use flea::ui_logic_device_rail::{
 };
 
 impl Source {
-    /// Producer order, as Sidebar.deviceEntries: block devices, then phones.
+    /// The block devices DEVICES draws. A disk image left out stays in `rows`, so its release still answers.
+    pub fn drawn_devices(&self) -> impl Iterator<Item = &RailEntry> {
+        let scope = self.scope;
+        self.devices
+            .entries
+            .iter()
+            .filter(move |entry| scope.draws(entry))
+    }
+
+    /// The DEVICES rows in rail order: drawn block devices, then phones.
+    pub fn drawn(&self) -> impl Iterator<Item = &RailEntry> {
+        self.drawn_devices().chain(&self.phones.entries)
+    }
+
+    /// Every known device, drawn or not, as Sidebar.deviceEntries: block devices, then phones.
     pub fn rows(&self) -> Vec<RailEntry> {
         self.devices
             .entries

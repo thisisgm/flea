@@ -2293,6 +2293,7 @@
   "settings.places.show_sidebar": "Εμφάνιση πλευρικής στήλης",
   "settings.places.show_tags": "Εμφάνιση ετικετών",
   "settings.places.show_unmounted": "Εμφάνιση αποπροσαρτημένων μονάδων",
+  "settings.places.physical_only": "Εμφάνιση μόνο φυσικών συσκευών",
   "settings.places.nearby_hosts": "Εμφάνιση κοντινών κεντρικών υπολογιστών κατά την προσθήκη πόρου",
   "settings.places.sidebar_width": "Πλάτος πλευρικής στήλης",
   "settings.places.trash": "Απορρίμματα",

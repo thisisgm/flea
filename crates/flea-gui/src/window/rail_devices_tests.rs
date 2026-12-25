@@ -364,3 +364,6 @@ mod fixlogic2_phone;
 
 #[path = "rail_devices_late_tests.rs"]
 mod late;
+
+#[path = "rail_devices_physical_tests.rs"]
+mod physical;

@@ -2169,6 +2169,7 @@
   "settings.places.show_sidebar": "サイドバーを表示",
   "settings.places.show_tags": "タグを表示",
   "settings.places.show_unmounted": "未マウントのドライブを表示",
+  "settings.places.physical_only": "物理デバイスのみを表示",
   "settings.places.nearby_hosts": "共有を追加するときに近くのホストを表示",
   "settings.places.sidebar_width": "サイドバーの幅",
   "settings.places.trash": "ゴミ箱",

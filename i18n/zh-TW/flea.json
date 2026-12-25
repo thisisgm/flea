@@ -2241,6 +2241,7 @@
   "settings.places.show_sidebar": "顯示側邊欄",
   "settings.places.show_tags": "顯示標籤",
   "settings.places.show_unmounted": "顯示未掛載的磁碟機",
+  "settings.places.physical_only": "僅顯示實體裝置",
   "settings.places.nearby_hosts": "新增共用位置時列出附近的主機",
   "settings.places.sidebar_width": "側邊欄寬度",
   "settings.places.trash": "垃圾桶",

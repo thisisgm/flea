@@ -2333,6 +2333,7 @@
   "settings.places.show_sidebar": "Показвай страничния панел",
   "settings.places.show_tags": "Показвай етикетите",
   "settings.places.show_unmounted": "Показвай немонтираните устройства",
+  "settings.places.physical_only": "Показвай само физически устройства",
   "settings.places.nearby_hosts": "Показвай близките хостове при добавяне на ресурс",
   "settings.places.sidebar_width": "Ширина на страничния панел",
   "settings.places.trash": "Кошче",

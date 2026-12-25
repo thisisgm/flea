@@ -2425,6 +2425,7 @@
   "settings.places.show_sidebar": "Прикажи бочну траку",
   "settings.places.show_tags": "Прикажи ознаке",
   "settings.places.show_unmounted": "Прикажи демонтиране уређаје",
+  "settings.places.physical_only": "Прикажи само физичке уређаје",
   "settings.places.nearby_hosts": "Прикажи оближње хостове при додавању ресурса",
   "settings.places.sidebar_width": "Ширина бочне траке",
   "settings.places.trash": "Корпа",

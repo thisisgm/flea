@@ -270,6 +270,7 @@ fn the_stop_the_preset_and_the_favourites_rules_each_bite_at_their_own_edge() {
         r#"{"places":{"rail":"hidden"}}"#,
         r#"{"places":{"rail":"shown"}}"#,
         r#"{"places":{"showUnmounted":false}}"#,
+        r#"{"places":{"physicalOnly":true}}"#,
         r#"{"updates":{"autoCheck":false}}"#,
     ] {
         assert!(takes(good).is_ok(), "{} is a value its key takes", good);
@@ -304,6 +305,7 @@ fn the_stop_the_preset_and_the_favourites_rules_each_bite_at_their_own_edge() {
         (r#"{"language":"en"}"#, "language"),
         (r#"{"places":{"favourites":"/a"}}"#, "places.favourites"),
         (r#"{"places":{"driveSize":1}}"#, "places.driveSize"),
+        (r#"{"places":{"physicalOnly":"yes"}}"#, "places.physicalOnly"),
         (r#"{"places":{"trashCount":"true"}}"#, "places.trashCount"),
         (r#"{"places":{"rail":"off"}}"#, "places.rail"),
         (r#"{"places":{"rail":true}}"#, "places.rail"),

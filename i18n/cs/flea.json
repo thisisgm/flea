@@ -2384,6 +2384,7 @@
   "settings.places.show_sidebar": "Zobrazit postranní panel",
   "settings.places.show_tags": "Zobrazit štítky",
   "settings.places.show_unmounted": "Zobrazit odpojené disky",
+  "settings.places.physical_only": "Zobrazit pouze fyzická zařízení",
   "settings.places.nearby_hosts": "Při přidávání sdílení zobrazit blízké hostitele",
   "settings.places.sidebar_width": "Šířka postranního panelu",
   "settings.places.trash": "Koš",

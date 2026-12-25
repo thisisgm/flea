@@ -2293,6 +2293,7 @@
   "settings.places.show_sidebar": "Sýna hliðarstiku",
   "settings.places.show_tags": "Sýna merki",
   "settings.places.show_unmounted": "Sýna ótengd drif",
+  "settings.places.physical_only": "Sýna aðeins efnisleg tæki",
   "settings.places.nearby_hosts": "Sýna nálægar vélar þegar samnýtingu er bætt við",
   "settings.places.sidebar_width": "Breidd hliðarstiku",
   "settings.places.trash": "Rusl",

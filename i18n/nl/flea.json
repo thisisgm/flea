@@ -2397,6 +2397,7 @@
   "settings.places.show_sidebar": "Zijbalk tonen",
   "settings.places.show_tags": "Tags tonen",
   "settings.places.show_unmounted": "Afgekoppelde schijven tonen",
+  "settings.places.physical_only": "Alleen fysieke apparaten tonen",
   "settings.places.nearby_hosts": "Hosts in de buurt tonen bij het toevoegen van een gedeelde map",
   "settings.places.sidebar_width": "Zijbalkbreedte",
   "settings.places.trash_count": "Aantal in prullenbak tonen",

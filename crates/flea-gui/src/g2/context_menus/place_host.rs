@@ -41,7 +41,7 @@ impl Shell {
                 mounted: device.mounted,
                 locked: device.locked,
                 removable: device.removable,
-                loop_device: device.loop_device,
+                loop_device: device.origin.is_loop(),
                 read_only: device.read_only,
                 device: device.device.clone(),
                 fixed: false,

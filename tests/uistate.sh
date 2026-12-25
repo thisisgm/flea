@@ -71,6 +71,7 @@ check "a read answers the shipped view" "1" "$(echo "$out" | grep -c '"view": "l
 check "a read answers the shipped menu.hidden" "1" "$(echo "$out" | grep -c '"copyAs"')"
 check "a read ships Open folders while dragging off" "1" "$(echo "$out" | grep -c '"openFoldersWhileDragging": false')"
 check "a read ships Drag files normal" "1" "$(echo "$out" | grep -c '"fileDragMode": "normal"')"
+check "a read ships Show only physical devices off" "1" "$(echo "$out" | grep -c '"physicalOnly": false')"
 check "a read ships Open folders in place on" "1" "$(echo "$out" | grep -c '"outline": true')"
 check "a read ships Extract archives when opened on" "1" "$(echo "$out" | grep -c '"extractOnOpen": true')"
 # 0401-settings-view-c (design-hig/CHANGES.md:3135) approves these three additive defaults.
@@ -182,6 +183,8 @@ out=$(flea_ui '{"openFoldersWhileDragging":"yes"}' 2>&1); rc=$?
 check "a non-boolean Open folders while dragging exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'openFoldersWhileDragging')"
 out=$(flea_ui '{"fileDragMode":"off"}' 2>&1); rc=$?
 check "an unknown Drag files mode exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'fileDragMode')"
+out=$(flea_ui '{"places":{"physicalOnly":"yes"}}' 2>&1); rc=$?
+check "a non-boolean Show only physical devices exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'physicalOnly')"
 out=$(flea_ui '{"outline":"no"}' 2>&1); rc=$?
 check "a non-boolean Open folders in place exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'outline')"
 out=$(flea_ui '{"extractOnOpen":"yes"}' 2>&1); rc=$?

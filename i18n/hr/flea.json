@@ -2384,6 +2384,7 @@
   "settings.places.show_sidebar": "Prikaži bočnu traku",
   "settings.places.show_tags": "Prikaži oznake",
   "settings.places.show_unmounted": "Prikaži odmontirane diskove",
+  "settings.places.physical_only": "Prikaži samo fizičke uređaje",
   "settings.places.nearby_hosts": "Prikaži obližnje računalne domaćine pri dodavanju resursa",
   "settings.places.sidebar_width": "Širina bočne trake",
   "settings.places.trash": "Smeće",

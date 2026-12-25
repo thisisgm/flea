@@ -2333,6 +2333,7 @@
   "settings.places.show_sidebar": "පැති තීරුව පෙන්වන්න",
   "settings.places.show_tags": "ටැග් පෙන්වන්න",
   "settings.places.show_unmounted": "ගැලවූ ධාවක පෙන්වන්න",
+  "settings.places.physical_only": "භෞතික උපාංග පමණක් පෙන්වන්න",
   "settings.places.nearby_hosts": "හවුලක් එක් කරන විට ආසන්න ධාරක ලැයිස්තුගත කරන්න",
   "settings.places.sidebar_width": "පැති තීරුවේ පළල",
   "settings.places.trash": "කුණු කූඩය",

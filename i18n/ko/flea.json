@@ -1038,6 +1038,7 @@
   "settings.places.drive_size": "드라이브 크기 표시",
   "settings.places.trash_count": "휴지통 항목 수 표시",
   "settings.places.show_unmounted": "마운트 해제된 드라이브 표시",
+  "settings.places.physical_only": "물리적 장치만 표시",
   "settings.places.nearby_hosts": "공유를 추가할 때 주변 호스트 표시",
   "settings.places.show_tags": "태그 표시",
   "settings.places.auto_hide": "사이드바 자동 숨기기",

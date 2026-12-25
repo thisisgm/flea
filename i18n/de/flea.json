@@ -885,6 +885,7 @@
   "settings.places.drive_size": "Laufwerksgröße anzeigen",
   "settings.places.trash_count": "Anzahl im Papierkorb anzeigen",
   "settings.places.show_unmounted": "Nicht eingebundene Laufwerke anzeigen",
+  "settings.places.physical_only": "Nur physische Geräte anzeigen",
   "settings.places.nearby_hosts": "Geräte in der Nähe beim Hinzufügen einer Freigabe anzeigen",
   "settings.places.show_tags": "Tags anzeigen",
   "settings.places.auto_hide": "Seitenleiste automatisch ausblenden",

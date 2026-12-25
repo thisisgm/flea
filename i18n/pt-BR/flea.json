@@ -2384,6 +2384,7 @@
   "settings.places.show_sidebar": "Mostrar barra lateral",
   "settings.places.show_tags": "Mostrar etiquetas",
   "settings.places.show_unmounted": "Mostrar unidades desmontadas",
+  "settings.places.physical_only": "Mostrar apenas dispositivos físicos",
   "settings.places.nearby_hosts": "Listar hosts próximos ao adicionar um compartilhamento",
   "settings.places.sidebar_width": "Largura da barra lateral",
   "settings.places.trash": "Lixeira",

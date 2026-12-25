@@ -113,7 +113,7 @@ impl RailAction {
             Self::UnmountVolume => volume && mounted,
             Self::UnmountPhone => phone && mounted,
             Self::Unmount => share && mounted,
-            Self::Eject => volume && mounted && (entry.removable || entry.loop_device),
+            Self::Eject => volume && mounted && (entry.removable || entry.origin.is_loop()),
             Self::FlashImage => {
                 let mapper = entry.device.starts_with("/dev/mapper/") || entry.device.starts_with("/dev/dm-");
                 volume && entry.removable && !entry.read_only && !mapper

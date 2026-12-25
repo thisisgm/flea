@@ -2517,6 +2517,7 @@
   "settings.places.show_sidebar": "Показывать боковую панель",
   "settings.places.show_tags": "Показывать теги",
   "settings.places.show_unmounted": "Показывать неподключённые накопители",
+  "settings.places.physical_only": "Показывать только физические устройства",
   "settings.places.nearby_hosts": "Показывать ближайшие узлы при добавлении ресурса",
   "settings.places.sidebar_width": "Ширина боковой панели",
   "settings.places.trash": "Корзина",

@@ -115,7 +115,7 @@ pub const DETACH_FAILED_EXIT: i32 = 3;
 pub fn eject_command(entry: &RailEntry) -> Vec<String> {
     let owned = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let path = entry.path.as_str();
-    if !entry.loop_device {
+    if !entry.origin.is_loop() {
         return owned(&["gio", "mount", "-e", path]);
     }
     let Some(name) = loop_name(&entry.device) else { return owned(&["gio", "mount", "-u", path]) };

@@ -2333,6 +2333,7 @@
   "settings.places.show_sidebar": "সাইডবার দেখান",
   "settings.places.show_tags": "ট্যাগ দেখান",
   "settings.places.show_unmounted": "আনমাউন্ট করা ড্রাইভ দেখান",
+  "settings.places.physical_only": "শুধু ফিজিক্যাল ডিভাইস দেখান",
   "settings.places.nearby_hosts": "শেয়ার যোগ করার সময় কাছের হোস্ট দেখান",
   "settings.places.sidebar_width": "সাইডবারের প্রস্থ",
   "settings.places.trash": "ট্র্যাশ",
