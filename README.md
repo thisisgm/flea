@@ -48,7 +48,7 @@ curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/instal
 - **Desktop integration.** Default file manager, "Show in folder", XDG portal Open/Save dialogs, and the Omarchy bar shelf.
 - **Plugins and custom icons.** Extend file menus, folder actions, sidebar places, send targets, and custom folder/file icon packs ([PLUGINS.md](PLUGINS.md)).
 - **Terminal interface.** `flea --tui` runs Flea in a terminal.
-- **Your settings.** 50 languages, Omarchy/KDE/GTK/portal theme following, configurable menus, and Default, Vim, Mac, or Windows keys.
+- **Your settings.** 50 languages, Omarchy/KDE/GTK/portal theme following, configurable menus, and Default, Vim, Mac, Windows, or Commander keys.
 
 ## Install
 
@@ -254,6 +254,7 @@ Other built-in presets differ from the table above:
 - **Vim:** doubles `yy`/`dd`/`pp` for copy, cut, and paste; `D` trashes, `u` undoes, and redo is unbound.
 - **Mac:** `Ctrl+T` opens a new tab, `Enter` renames (`Ctrl+Down` or `Right` opens), `Super+C`/`Super+V`/`Super+Z`/`Super+Shift+Z` copy, paste, undo, and redo, and `Ctrl+X` is unbound (`x` cuts).
 - **Windows:** `Ctrl+T` opens a new tab, `Ctrl+Shift+1/2/3/4` switch views, `Ctrl+D` trashes, and `Ctrl+Y` redoes.
+- **Commander:** Default keys plus `F5` (copy to other pane), `F6` (move to other pane), `F7` (new folder), and `F8` (trash); `Ctrl+R` reloads.
 
 Customize bindings in `~/.config/flea/keys.toml` (see [PLUGINS.md](PLUGINS.md#custom-keys-and-menu-action-keys)).
 

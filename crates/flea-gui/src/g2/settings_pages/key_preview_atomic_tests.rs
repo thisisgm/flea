@@ -150,7 +150,7 @@ fn first_frame(
 #[gpui::test]
 fn first_frame_uses_only_the_key_preview_columns_that_fit(cx: &mut TestAppContext) {
     let mut checked = 0;
-    for preset in ["default", "vim", "mac", "windows"] {
+    for preset in ["default", "vim", "mac", "windows", "commander"] {
         let document = format!(r#"{{"keys":"{preset}"}}"#);
         let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel(&document), cx));
         for body in [14, 20] {

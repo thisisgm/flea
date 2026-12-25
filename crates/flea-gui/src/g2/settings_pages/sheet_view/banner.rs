@@ -20,6 +20,7 @@ impl SheetView {
             "mac" => "settings.choice.preset_mac",
             "vim" => "settings.choice.preset_vim",
             "windows" => "settings.choice.preset_windows",
+            "commander" => "settings.choice.preset_commander",
             _ => "settings.choice.preset_default",
         })
     }

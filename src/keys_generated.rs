@@ -91,6 +91,18 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "none", "F3", "f3", "viewDual", "listing", "gui", 0, 1, "keys.action.viewDual", true),
     Binding::new("all", "shift", "F3", "shift-f3", "swapPanes", "listing", "gui", 2, 1, "keys.action.swapPanes", true),
     Binding::new("all", "none", "F4", "f4", "autofitColumns", "listing", "gui", 0, 1, "keys.action.autofitColumns", true),
+    Binding::new("commander", "ctrl", "1", "ctrl-1", "viewList", "listing", "all", 1, 1, "keys.action.viewList", true),
+    Binding::new("commander", "ctrl", "2", "ctrl-2", "viewColumns", "listing", "all", 1, 1, "keys.action.viewColumns", true),
+    Binding::new("commander", "ctrl", "3", "ctrl-3", "viewGrid", "listing", "all", 1, 1, "keys.action.viewGrid", true),
+    Binding::new("commander", "ctrl", "4", "ctrl-4", "viewDual", "listing", "all", 1, 1, "keys.action.viewDual", true),
+    Binding::new("commander", "ctrl", "N", "ctrl-n", "windowNew", "listing,rail", "gui", 1, 3, "keys.action.windowNew", true),
+    Binding::new("commander", "text", "H", "H", "historyBack", "listing", "all", 0, 1, "keys.action.historyBack", true),
+    Binding::new("commander", "text", "L", "L", "historyForward", "listing", "all", 0, 1, "keys.action.historyForward", true),
+    Binding::new("commander", "ctrlshift", "Z", "ctrl-shift-z", "redo", "listing", "all", 3, 1, "keys.action.redo", true),
+    Binding::new("commander", "none", "F5", "f5", "copyToOther", "listing", "gui", 0, 1, "keys.action.copyToOther", true),
+    Binding::new("commander", "none", "F6", "f6", "moveToOther", "listing", "gui", 0, 1, "keys.action.moveToOther", true),
+    Binding::new("commander", "none", "F7", "f7", "newFolder", "listing", "all", 0, 1, "keys.action.newFolder", true),
+    Binding::new("commander", "none", "F8", "f8", "trash", "listing", "all", 0, 1, "keys.action.trash", true),
     Binding::new("all", "shift", "F10", "shift-f10", "menu", "listing,rail", "all", 2, 3, "keys.action.menu", true),
     Binding::new("all", "none", "Down", "down", "cursorDown", "rail,menu,panel,preview,pdf,media", "all", 0, 126, "keys.label.104788780cb6", true),
     Binding::new("all", "none", "Up", "up", "cursorUp", "rail,menu,panel,preview,pdf,media", "all", 0, 126, "keys.label.949098c84f5d", true),
@@ -325,7 +337,7 @@ pub static SHEET_GROUPS: &[SheetGroup] = &[
     SheetGroup { id: "move", label_key: "keys.group.move", actions: &["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open", "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes", "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape", "carry"] },
     SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet"] },
     SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
-    SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },
+    SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },
 ];
 
 #[rustfmt::skip]
@@ -371,4 +383,5 @@ pub static SHEET_TIE_PRIORITY: &[(&str, &[&str])] = &[
     ("all", &["left", "shift-f10", "ctrl-shift-plus", "ctrl-shift-minus", "ctrl-shift-0"]),
     ("default", &["ctrl-c", "ctrl-v"]),
     ("windows", &["ctrl-c", "ctrl-v"]),
+    ("commander", &["ctrl-c", "ctrl-v"]),
 ];

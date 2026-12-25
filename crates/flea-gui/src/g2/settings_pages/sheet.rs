@@ -244,6 +244,7 @@ impl Sheet {
         self.strip_taken(&mut all);
         self.live(&mut all);
         self.append_custom(&mut all);
+        self.append_unbound(&mut all);
         all
     }
 

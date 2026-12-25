@@ -20,7 +20,7 @@ mod document_tests;
 #[path = "keys_mac_info_tests.rs"]
 mod mac_info_tests;
 
-pub const PRESETS: [&str; 4] = ["default", "vim", "mac", "windows"];
+pub const PRESETS: [&str; 5] = ["default", "vim", "mac", "windows", "commander"];
 pub const CONTROL: u8 = 1;
 pub const SHIFT: u8 = 2;
 pub const ALT: u8 = 4;

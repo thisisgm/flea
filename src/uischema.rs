@@ -307,9 +307,9 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("preview", Rule::Group(PREVIEW)),
     // TallPreviews: the tall kinds' one compact facts line, or the full table `i` opens; ui/ViewState.qml reads it.
     ("previewFacts", Rule::Word(&["compact", "full"])),
-    // SettingsKeys.html's four-value chooser over ui/js/Keymap.js's shared tables. A stored name
+    // Settings > Keys five-value chooser over ui/js/Keymap.js's shared tables. A stored name
     // this build cannot honour falls back to default, which is also what a fresh ui.json holds.
-    ("keys", Rule::Word(&["default", "vim", "mac", "windows"])),
+    ("keys", Rule::Word(&["default", "vim", "mac", "windows", "commander"])),
     ("display", Rule::Group(DISPLAY)),
     ("menu", Rule::Group(MENU)),
     ("updates", Rule::Group(UPDATES)),

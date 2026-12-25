@@ -355,5 +355,5 @@ fn every_preset_section_names_its_own_preset() {
                 .value)
         })
         .collect();
-    assert_eq!(named, ["Default", "Vim", "Mac", "Windows"]);
+    assert_eq!(named, ["Default", "Vim", "Mac", "Windows", "Commander"]);
 }

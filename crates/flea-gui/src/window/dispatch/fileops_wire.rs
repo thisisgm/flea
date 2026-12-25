@@ -155,7 +155,10 @@ impl Shell {
                 }
                 false
             }
-            "menuaction" => self.fileops_delete_reply(side, line, window, cx),
+            "menuaction" => {
+                self.fileops_copy_other_reply(side, line, window, cx)
+                    || self.fileops_delete_reply(side, line, window, cx)
+            }
             _ => false,
         }
     }
