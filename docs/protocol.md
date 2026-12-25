@@ -1033,8 +1033,13 @@ folder before reading it, and any write, truncate, create, delete or rename in a
 the folder itself moving or going, retires the size, so the next `dirsize` walks again. So does
 the path coming to name another folder, as when a folder above it is renamed, which no watch
 below sees. A directory's mtime alone would miss a write several levels down, which is why every
-level is watched. A walk that would take the backend past its watch cap, counting every kept
-size's (an eighth of `max_user_watches`, no less than 8192 and no more than 65536), a FUSE or network tree, or a machine with no inotify is answered as before and never
+level is watched. For a watched tree without hard-linked files, each folder keeps its own direct
+byte contribution, so a change inside one or a few subfolders re-scans only those dirty folders
+and updates the total without re-walking the clean rest of the tree; mass changes, hard-linked
+files, sub-mount changes, trees older than 60 s, or a replaced root fall back to a full walk. A
+walk that would take the backend past its watch cap, counting every kept size's (an eighth of
+`max_user_watches`, no less than 8192 and no more than 65536), a FUSE or network tree, or a machine
+with no inotify is answered as before and never
 kept. Which settled sizes survive a new listing is the `list`
 request's `keep` field.
 

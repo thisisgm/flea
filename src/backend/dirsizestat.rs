@@ -85,7 +85,7 @@ pub(in crate::backend) fn of(dir: &File) -> Option<Entry> {
     Some(entry)
 }
 
-pub(super) fn child(dir: &File, name: &CStr, sync: bool) -> Option<Entry> {
+pub(in crate::backend) fn child(dir: &File, name: &CStr, sync: bool) -> Option<Entry> {
     let flags = if sync { 0 } else { AT_STATX_DONT_SYNC };
     let entry = query(dir.as_raw_fd(), name, flags)?;
     #[cfg(test)]
@@ -129,7 +129,7 @@ fn decode(bytes: &[u8; STATX_LEN]) -> Option<Entry> {
 }
 
 // O_PATH without O_DIRECTORY never triggers the final automount (O_DIRECTORY would); the checks below refuse the rest.
-pub(super) fn open_same(path: &Path, expected: Identity) -> Option<File> {
+pub(in crate::backend) fn open_same(path: &Path, expected: Identity) -> Option<File> {
     open_same_at(
         AT_FDCWD,
         &CString::new(path.as_os_str().as_bytes()).ok()?,
@@ -137,7 +137,7 @@ pub(super) fn open_same(path: &Path, expected: Identity) -> Option<File> {
     )
 }
 
-pub(super) fn open_same_at(fd: i32, name: &CStr, expected: Identity) -> Option<File> {
+pub(in crate::backend) fn open_same_at(fd: i32, name: &CStr, expected: Identity) -> Option<File> {
     let pinned = open_at(fd, name, O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)?;
     let entry = of(&pinned)?;
     if entry.automount || !entry.is_dir() || entry.identity() != expected {
@@ -153,7 +153,7 @@ fn open_at(fd: i32, name: &CStr, flags: i32) -> Option<File> {
     (fd >= 0).then(|| unsafe { File::from_raw_fd(fd) })
 }
 
-pub(super) fn readable(dir: &File) -> Option<File> {
+pub(in crate::backend) fn readable(dir: &File) -> Option<File> {
     let mut buf = [0; 32];
     open_at(
         AT_FDCWD,

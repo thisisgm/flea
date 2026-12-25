@@ -19,10 +19,12 @@ pub(super) struct Job {
     pub mount: PathBuf,
     pub limit: usize,
     pub stopped: Arc<AtomicBool>,
+    pub seed: Option<Pins>,
 }
 
-pub(super) type Walk =
-    dyn Fn(&Path, &(dyn Fn() -> bool + Sync)) -> (dirsize::DirSize, Pins) + Send + Sync;
+pub(super) type Walk = dyn Fn(&Path, Option<Pins>, &(dyn Fn() -> bool + Sync)) -> (dirsize::DirSize, Pins)
+    + Send
+    + Sync;
 
 #[derive(Default)]
 struct WatchState {
@@ -203,7 +205,7 @@ fn run(
             Pins::default(),
         )
     } else {
-        walk(&job.path, &stopped)
+        walk(&job.path, job.seed, &stopped)
     };
     started
         .lock()

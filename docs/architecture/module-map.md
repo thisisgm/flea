@@ -124,6 +124,9 @@
   job: how work reaches the loop, as against what the loop does with it.
 - `backend/dirsizesettled.rs` keeps the folder sizes already walked for the listings still open.
 - `backend/dirsizepass.rs` keeps every size a size-ordered re-list walks, so the next walks only what changed.
+- `backend/dirsizetree.rs`, `backend/dirsizetree_build.rs`, `backend/dirsizetree_scan.rs`, and
+  `backend/dirsizewatch_pins.rs` hold per-folder watched sizes so a changed tree re-scans only
+  its dirty folders instead of walking the whole tree again.
 - `backend/gitworker.rs` is the thread that owns the Git session and answers its requests one at a time.
 - `backend/pluginpool.rs` keeps a few idle plugin threads for the next request.
 - `backend/watch.rs` the one inotify watch on the directory the current listing came from, its

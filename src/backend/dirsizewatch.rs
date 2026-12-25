@@ -5,7 +5,8 @@ use super::watch::{
     BUF, IN_CLOEXEC, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_DONT_FOLLOW, IN_MODIFY,
     IN_MOVED_FROM, IN_MOVED_TO, IN_MOVE_SELF, IN_ONLYDIR, IN_Q_OVERFLOW,
 };
-use std::collections::HashMap;
+use foldhash::{HashMap, HashMapExt};
+use std::collections::VecDeque;
 #[cfg(test)]
 use std::ffi::CString;
 use std::ffi::{c_char, c_int, c_void, CStr};
@@ -13,10 +14,7 @@ use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc, Mutex, MutexGuard, Weak,
-};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Instant;
 
 // A write, a truncate, an entry made, removed or renamed, or the folder itself moving: anything that moves a recursive size.
@@ -37,6 +35,9 @@ const MOST: usize = 65536;
 const RELEASE_BATCH: usize = 64;
 // No instance yet; -1 is one this box refused.
 const UNOPENED: c_int = -2;
+pub(super) const NO_WD: c_int = -1;
+// Recent changed watch descriptors kept so fresh/dirty checks avoid scanning the full watch map.
+const RECENT_CAP: usize = 256;
 
 unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
@@ -53,6 +54,8 @@ struct Folder {
 struct Inner {
     fd: c_int,
     cap: usize,
+    generation: u64,
+    recent: VecDeque<(u64, c_int)>,
     folders: HashMap<c_int, Folder>,
     // One entry per pin let go whose watch still stands, so the cap counts it until the kernel has it back.
     retired: Vec<c_int>,
@@ -65,6 +68,11 @@ impl Inner {
             && !folder.changed
         {
             folder.changed = true;
+            self.generation = self.generation.wrapping_add(1);
+            if self.recent.len() == RECENT_CAP {
+                self.recent.pop_front();
+            }
+            self.recent.push_back((self.generation, wd));
             if self.fd >= 0 {
                 // SAFETY: fd is the open inotify instance; an unknown wd only fails.
                 unsafe { inotify_rm_watch(self.fd, wd) };
@@ -74,10 +82,29 @@ impl Inner {
 
     // An overflow or a dead descriptor has lost events, so every held folder counts as changed.
     fn all_changed(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.recent.clear();
         let wds: Vec<c_int> = self.folders.keys().copied().collect();
         for wd in wds {
             self.changed(wd);
         }
+        // Clear again so callers fall back to the full folder scan rather than partial recent events.
+        self.recent.clear();
+    }
+
+    fn recent_since(&self, checked_gen: u64) -> Option<Vec<c_int>> {
+        let delta = self.generation.wrapping_sub(checked_gen) as usize;
+        if delta == 0 {
+            return Some(Vec::new());
+        }
+        if delta > self.recent.len() {
+            return None;
+        }
+        let start = self.recent.len() - delta;
+        if self.recent.get(start)?.0 != checked_gen.wrapping_add(1) {
+            return None;
+        }
+        Some(self.recent.iter().skip(start).map(|&(_, wd)| wd).collect())
     }
 
     // A folder's watch goes with its last pin.
@@ -128,9 +155,47 @@ impl TreeWatch {
         TreeWatch(Arc::new(Mutex::new(Inner {
             fd: UNOPENED,
             cap: CAP,
+            generation: 0,
+            recent: VecDeque::new(),
             folders: HashMap::new(),
             retired: Vec::new(),
         })))
+    }
+
+    pub(super) fn cap_limit(&self) -> usize {
+        lock(&self.0).cap
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        lock(&self.0).generation
+    }
+
+    pub(super) fn arm_fd(&self, dir: &File) -> Option<c_int> {
+        let mut buf = [0; 32];
+        self.arm_path(stat::held(dir, true, &mut buf))
+    }
+
+    pub(super) fn retire_one(&self, wd: c_int) {
+        let mut inner = lock(&self.0);
+        inner.retired.push(wd);
+        inner.release(1);
+    }
+
+    pub(super) fn retire_wds(&self, mut wds: Vec<c_int>) {
+        if wds.is_empty() {
+            return;
+        }
+        lock(&self.0).retired.append(&mut wds);
+        loop {
+            let mut inner = lock(&self.0);
+            if inner.retired.is_empty() {
+                inner.retired = Vec::new();
+                return;
+            }
+            inner.release(RELEASE_BATCH);
+            drop(inner);
+            std::thread::yield_now();
+        }
     }
 
     #[cfg(test)]
@@ -144,6 +209,7 @@ impl TreeWatch {
             wds: Vec::new(),
             whole: true,
             root: None,
+            tree: None,
         }
     }
 
@@ -154,15 +220,15 @@ impl TreeWatch {
             return;
         }
         match CString::new(dir.as_os_str().as_encoded_bytes()) {
-            Ok(path) => self.arm_cstr(pins, &path),
+            Ok(path) => match self.arm_path(&path) {
+                Some(wd) => pins.wds.push(wd),
+                None => pins.whole = false,
+            },
             Err(_) => pins.whole = false,
         }
     }
 
-    fn arm_cstr(&self, pins: &mut Pins, dir: &CStr) {
-        if !pins.whole {
-            return;
-        }
+    fn arm_path(&self, dir: &CStr) -> Option<c_int> {
         let mut inner = lock(&self.0);
         if inner.fd == UNOPENED {
             inner.cap = if cfg!(test) { CAP } else { cap() };
@@ -187,9 +253,9 @@ impl TreeWatch {
         match folder {
             Some(folder) if !folder.changed => {
                 folder.pins += 1;
-                pins.wds.push(wd);
+                Some(wd)
             }
-            _ => pins.whole = false,
+            _ => None,
         }
     }
 }
@@ -222,28 +288,9 @@ pub(super) fn walk_pinned(
     watch: &TreeWatch,
     mounts: &str,
 ) -> (DirSize, Pins) {
-    let pins = Mutex::new(watch.pins());
-    let whole = AtomicBool::new(true);
-    let pin = |dir: &File, (dev, ino, _): stat::Identity| {
-        if !whole.load(Ordering::Relaxed) {
-            return;
-        }
-        let mut pins = lock(&pins);
-        // The root is pinned by the traversal before it dispatches any child.
-        if pins.root.is_none() {
-            pins.root = Some((dev, ino));
-        }
-        let mut buf = [0; 32];
-        watch.arm_cstr(&mut pins, stat::held(dir, true, &mut buf));
-        whole.store(pins.whole, Ordering::Relaxed);
-    };
-    let (size, linked) = walk_display_with(path, stop, mounts, None, Some(&pin));
-    let mut pins = pins.into_inner().unwrap_or_else(|p| p.into_inner());
-    // A write fires only the folder of the name it went through, so a file named outside the tree keeps nothing; see "Deliberate corners".
-    if linked {
-        pins.whole = false;
-    }
-    (size, pins)
+    let builder = tree::build::Builder::new(watch.clone());
+    let (size, linked) = walk_display_with(path, stop, mounts, None, Some(&builder));
+    (size, builder.finish(path, mounts, size, linked))
 }
 
 // The pump owns the descriptor and holds only a weak handle, so it ends at its first wake after the last handle goes.
@@ -289,63 +336,23 @@ fn pump(fd: OwnedFd, shared: Weak<Mutex<Inner>>) {
     }
 }
 
-// The watches one walk armed, one per folder it read; an empty set never armed its own start.
-#[derive(Default)]
-pub struct Pins {
-    watch: Option<TreeWatch>,
-    wds: Vec<c_int>,
-    whole: bool,
-    // The walked folder's (device, inode), since a rename above it fires no watch below.
-    root: Option<(u64, u64)>,
-}
-
 fn identity(path: &Path) -> Option<(u64, u64)> {
+    #[cfg(test)]
+    IDENTITY_CALLS.with(|calls| calls.set(calls.get() + 1));
     let meta = super::dirsize::stat::at(path)?;
     Some((meta.dev, meta.ino))
 }
 
-impl Pins {
-    // Every counted folder watched from before its read, and none changed since.
-    pub fn fresh(&self) -> bool {
-        let Some(watch) = &self.watch else {
-            return false;
-        };
-        if !self.whole || self.wds.is_empty() {
-            return false;
-        }
-        let inner = lock(&watch.0);
-        self.wds
-            .iter()
-            .all(|wd| inner.folders.get(wd).is_some_and(|folder| !folder.changed))
-    }
-}
-
-impl Pins {
-    pub(crate) fn watches(&self) -> usize {
-        self.wds.len()
-    }
-}
-
-impl Drop for Pins {
-    fn drop(&mut self) {
-        let Some(watch) = &self.watch else { return };
-        lock(&watch.0).retired.append(&mut self.wds);
-        loop {
-            let mut inner = lock(&watch.0);
-            if inner.retired.is_empty() {
-                inner.retired = Vec::new();
-                return;
-            }
-            inner.release(RELEASE_BATCH);
-            drop(inner);
-            std::thread::yield_now();
-        }
-    }
-}
+#[path = "dirsizewatch_pins.rs"]
+mod pins;
+pub use pins::Pins;
 
 #[path = "dirsizesettled.rs"]
 mod settled;
 pub use settled::Settled;
+
+#[path = "dirsizetree.rs"]
+pub(super) mod tree;
 
 #[cfg(test)]
 #[path = "dirsizewatch_tests.rs"]
@@ -354,4 +361,5 @@ mod tests;
 #[cfg(test)]
 thread_local! {
     pub(super) static SNAPSHOT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static IDENTITY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }

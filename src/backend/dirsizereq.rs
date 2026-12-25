@@ -75,9 +75,13 @@ pub fn start_next(st: &mut State) {
         .dirsize_queue
         .drain(..)
         .filter(|&row| row < st.listing.len() && st.listing.is_dir(row))
-        .map(|row| (row, st.listing.path(&st.base, row)))
+        .map(|row| {
+            let path = st.listing.path(&st.base, row);
+            let seed = st.settled.take_dirty(&path);
+            (row, path, seed)
+        })
         .collect();
-    st.dirsize_worker.submit(rows);
+    st.dirsize_worker.submit_seeded(rows);
 }
 
 // Reuse the initial window's metadata when attaching fresh sizes on the backend loop.
