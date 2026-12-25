@@ -135,6 +135,14 @@ that mtime with an empty `file`. Only a real miss is queued. A cache hit costs a
 microseconds end to end on the wire here, against 9 for `Cache::lookup` alone: treat both
 as magnitudes and remeasure.
 
+**A link to a file on a server is always a job.** Its target's mtime keys the cache, and that stat
+can hold the request loop for 5 seconds when the server is silent. So `thumb_rows` checks the type
+and the stuck list, then queues the row, and `thumbs::run_job` does the stat, the cache lookup and
+the decode on a pool worker. Even a cached picture then waits its turn in the queue. The job
+carries a `TargetStat`: `CacheOnly` never decodes, `Refresh` skips the cached entry. A request that
+needs more than the job in flight does gets a second job, which takes the row over; the first one
+still answers its own tagged subscribers.
+
 **Only a regular file is ever handed to a thumbnailer.** `scan` fills `is_dir` from `d_type`, so
 a fifo, a socket or a device node reads as an ordinary file and its NAME alone decides whether a
 thumbnailer declares it. Four fifos called `*.mp4` were enough to take the whole pool down: all
@@ -427,9 +435,9 @@ new listing.
 **The `t` flag over-promises and the renderer absorbs it rather than the wire narrowing.** `t`
 is true for every symlink whose name resolves to a declared type, whatever the link points at,
 so a symlink to a directory, to a FIFO, to a loop or to nothing at all is asked for like any
-other row. Every one of them is answered with an empty `file` in microseconds, because the
-request path stats the target and refuses it there, and an empty string is a terminal answer in
-the map. `Row.iconSource` reads it as no thumbnail and falls through to the themed icon, so the
+other row. Every one of them is answered with an empty `file`, in microseconds when the target is
+local, because the request path stats it and refuses it there, and later from a pool worker when
+the target is on a server. An empty string is a terminal answer in the map. `Row.iconSource` reads it as no thumbnail and falls through to the themed icon, so the
 row simply keeps the icon it already drew: nothing blinks, nothing waits and no slot is left
 holding a gap. That is the deliberate answer to the over-promise recorded in
 `docs/protocol.md`, and it is why this plan renders defensively instead of narrowing the flag,

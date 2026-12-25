@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 #[path = "thumbs_run.rs"]
 mod run;
-pub(crate) use run::{discard, publish, publish_if, records_marker, run_one, wrote_something};
+pub(crate) use run::{discard, publish, publish_if, records_marker, run_job, run_one, wrote_something};
 #[cfg(test)]
 pub(crate) use run::{input_for, run_one_in};
 
@@ -329,7 +329,7 @@ fn worker(
             job
         };
         let started = Instant::now();
-        let outcome = run_one(&tables, &mut job);
+        let outcome = run_job(&tables, &mut job);
         let outcome = if job.replies.as_ref().is_some_and(identity::finish_video) {
             Outcome::Cancelled
         } else {

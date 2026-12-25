@@ -102,9 +102,18 @@ pub(crate) fn thumb_rows(
             writeln!(out, "{}", answer("", since(t))).ok();
             continue;
         }
-        // corner: only a regular file is queued, so a fifo or a device node named like a video cannot block a worker; see AGENTS.md "Thumbnail requests".
+        let declared = tb
+            .thumbs
+            .listing_mime(&name, tb.mime.lookup(&name), &tb.aliases);
+        let mime = match declared {
+            // corner: a row no thumbnailer declares is answered at once and never queued, see AGENTS.md.
+            None => {
+                writeln!(out, "{}", answer("", since(t))).ok();
+                continue;
+            }
+            Some(m) => m.to_owned(),
+        };
         // Re-read the cached table per row so a mount appearing during an earlier remote stat is seen immediately.
-        let owned = path.clone();
         let table = super::iomount::mount_table()
             .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
         // A table read again after a mount change starts a new cache.
@@ -112,10 +121,27 @@ pub(crate) fn thumb_rows(
         let (mount, remote) = mounts
             .get_or_insert_with(|| super::mountinfo::ByParent::new(table))
             .classify(&path);
-        // A remote stat can block on a worker while another process repoints a cached local parent symlink.
-        if remote && let Some(held) = mounts.as_mut() {
-            held.drop_local();
+        if remote {
+            // Another process can repoint a cached local parent symlink, so the next row looks its folder up again.
+            if let Some(held) = mounts.as_mut() {
+                held.drop_local();
+            }
+            // A refresh under cacheOnly answers none, as lookup_or_queue does for a local row.
+            if (options.cache_only && options.refresh) || super::iomount::is_stuck(&mount, super::iomount::STUCK_TTL) {
+                writeln!(out, "{}", answer("", since(t))).ok();
+                continue;
+            }
+            let key_mtime = st.window_meta.get(&row).map_or(0, |m| m.1);
+            let mode = match (options.cache_only, options.refresh) {
+                (true, _) => identity::TargetStat::CacheOnly,
+                (false, true) => identity::TargetStat::Refresh,
+                (false, false) => identity::TargetStat::Resolve,
+            };
+            queue_row(out, st, pool, row, path, key_mtime, (mime, reply, mode));
+            continue;
         }
+        // corner: only a regular file is queued, so a fifo or a device node named like a video cannot block a worker; see AGENTS.md "Thumbnail requests".
+        let owned = path.clone();
         let meta = match super::iomount::call_classified(&path, mount.into(), remote, "thumb", move || {
             std::fs::metadata(&owned).ok()
         }) {
@@ -125,19 +151,11 @@ pub(crate) fn thumb_rows(
                 continue;
             }
         };
-        let declared = meta.as_ref().and_then(|_| {
-            tb.thumbs
-                .listing_mime(&name, tb.mime.lookup(&name), &tb.aliases)
-        });
-        let mime = match declared {
-            // corner: a row no thumbnailer declares is answered at once and never queued, see AGENTS.md.
-            None => {
-                writeln!(out, "{}", answer("", since(t))).ok();
-                continue;
-            }
-            Some(m) => m.to_owned(),
+        let Some(meta) = meta else {
+            writeln!(out, "{}", answer("", since(t))).ok();
+            continue;
         };
-        let mtime = meta.map(|m| m.mtime()).unwrap_or(0);
+        let mtime = meta.mtime();
         let table = tb.thumbs.fingerprint();
         lookup_or_queue(
             out,
@@ -202,7 +220,7 @@ fn lookup_or_queue(
         Hit::Ready(_) | Hit::Miss if options.cache_only => {
             writeln!(out, "{}", answer("", since(started))).ok();
         }
-        Hit::Ready(_) | Hit::Miss => queue_row(out, st, pool, row, path, mtime, (mime, reply)),
+        Hit::Ready(_) | Hit::Miss => queue_row(out, st, pool, row, path, mtime, (mime, reply, identity::TargetStat::Known)),
     }
 }
 
@@ -214,11 +232,13 @@ fn queue_row(
     row: usize,
     path: PathBuf,
     mtime: i64,
-    request: (String, Option<identity::Reply>),
+    request: (String, Option<identity::Reply>, identity::TargetStat),
 ) {
-    let (mime, reply) = request;
+    let (mime, reply, target_stat) = request;
     // A mapped path already has a job for this listing, so a repeated row costs a worker nothing; see AGENTS.md "Thumbnail requests".
-    if st.asked.iter().any(|(p, _)| *p == path) {
+    // A job that does less than this request, such as a cache-only one, cannot answer it, so a second job takes the row over.
+    let mapped = st.asked.iter().any(|(p, _)| *p == path);
+    if mapped && !identity::does_less(st, &path, target_stat) {
         if let Some(reply) = reply
             && !identity::attach(st, &path, mtime, &reply)
         {
@@ -241,10 +261,15 @@ fn queue_row(
         .ok();
         return;
     }
+    st.asked.retain(|(p, _)| *p != path);
     st.asked.push((path.clone(), row));
     st.thumb_mtimes.insert(path.clone(), mtime);
     st.outstanding += 1;
-    let replies = Some(identity::start(st, path.clone(), mtime, reply));
+    let shared = identity::start(st, path.clone(), mtime, reply);
+    if target_stat != identity::TargetStat::Known {
+        identity::set_target_stat(&shared, target_stat);
+    }
+    let replies = Some(shared);
     st.deferred.enqueue(Job {
         replies,
         path,
@@ -361,3 +386,7 @@ mod cancel_tests;
 #[cfg(test)]
 #[path = "thumbreq_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "thumbreq_remote_tests.rs"]
+mod remote_tests;

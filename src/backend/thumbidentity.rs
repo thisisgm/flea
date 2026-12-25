@@ -96,6 +96,24 @@ impl Reply {
     }
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TargetStat {
+    Known,
+    Resolve,
+    CacheOnly,
+    Refresh,
+}
+
+impl TargetStat {
+    fn strength(self) -> u8 {
+        match self {
+            Self::CacheOnly => 0,
+            Self::Known | Self::Resolve => 1,
+            Self::Refresh => 2,
+        }
+    }
+}
+
 pub struct Replies {
     path: PathBuf,
     mtime: i64,
@@ -104,6 +122,7 @@ pub struct Replies {
     refused: Vec<Reply>,
     finished: bool,
     video: VideoControl,
+    target_stat: TargetStat,
 }
 
 enum VideoControl {
@@ -145,7 +164,9 @@ pub fn attach(st: &State, path: &Path, mtime: i64, reply: &Reply) -> bool {
         {
             return true;
         }
-        if replies.mtime == mtime && replies.listing == reply.tag.listing {
+        // A job that reads the target itself was queued under the link's mtime, or under 0 before a window covered the row.
+        let same_version = replies.mtime == mtime || replies.target_stat != TargetStat::Known;
+        if same_version && replies.listing == reply.tag.listing {
             replies.replies.push(reply.clone());
             return true;
         }
@@ -155,6 +176,20 @@ pub fn attach(st: &State, path: &Path, mtime: i64, reply: &Reply) -> bool {
         lock(&shared).refused.push(reply.clone());
     }
     false
+}
+
+// Whether the job that owns this path in the current listing does less than a request in this mode needs.
+pub(in crate::backend) fn does_less(st: &State, path: &Path, mode: TargetStat) -> bool {
+    st.thumb_replies
+        .iter()
+        .rev()
+        .filter_map(std::sync::Weak::upgrade)
+        .find_map(|shared| {
+            let context = lock(&shared);
+            (context.listing == st.generation && context.path == path)
+                .then(|| context.target_stat.strength() < mode.strength())
+        })
+        .unwrap_or(false)
 }
 
 // The newest registration for the path owns the row even when two jobs share a cache mtime.
@@ -181,6 +216,7 @@ pub fn start(st: &mut State, path: PathBuf, mtime: i64, reply: Option<Reply>) ->
         refused: Vec::new(),
         finished: false,
         video: VideoControl::Disabled,
+        target_stat: TargetStat::Known,
     }));
     st.thumb_replies.push(Arc::downgrade(&shared));
     shared
@@ -250,6 +286,14 @@ pub fn retire_row(st: &State, row: usize) {
     for shared in st.thumb_replies.iter().filter_map(std::sync::Weak::upgrade) {
         lock(&shared).replies.retain(|reply| reply.row != row);
     }
+}
+
+pub(crate) fn set_target_stat(shared: &Shared, mode: TargetStat) {
+    lock(shared).target_stat = mode;
+}
+
+pub(crate) fn target_stat(shared: &Shared) -> TargetStat {
+    lock(shared).target_stat
 }
 
 pub fn retire_all(st: &mut State) {
