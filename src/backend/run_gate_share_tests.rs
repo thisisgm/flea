@@ -88,15 +88,35 @@ fn a_permanent_delete_ends_a_shares_figures() {
     ends_the_figures("rungate-share-delete", OpMsg::MenuDeleteDone { line: "{}".into() });
 }
 
-// A quick new folder answers inside its request and raises no Event::Op.
+fn mkdir(parent: &Path) -> String {
+    format!(r#"{{"c":"mkdir","path":"{}","name":"made"}}"#, crate::json::escape(&text(parent)))
+}
+
+// A new folder on a share is made on a worker, so the figures end when its Event::Op lands and not inside the request.
+#[test]
+fn a_new_folder_on_a_share_ends_its_figures_when_it_lands() {
+    let mut l = Loop::new("rungate-share-mkdir");
+    let _body = crate::backend::iomount::test_hold_body(remote_body(l.dir.path()));
+    let share = sorted_share(&mut l);
+    l.said();
+    assert!(l.request(&mkdir(&share)) == Control::Continue);
+    assert!(l.said().is_empty() && l.st.listing.sort_stats.is_some(), "the request leaves the folder to the worker");
+    let landed = std::iter::from_fn(|| l._ops.recv_timeout(EVENT_DEADLINE).ok()).find(|m| matches!(m, OpMsg::MkdirDone { .. }));
+    assert!(l.feed(Event::Op(landed.expect("the worker reports the new folder"))) == Control::Continue);
+    assert!(share.join("made").is_dir() && l.said().contains(r#""t":"made","ok":true"#));
+    assert!(l.st.listing.sort_stats.is_none(), "the new folder ended them");
+}
+
+// A new folder on a local disk answers inside its request and raises no Event::Op.
 #[test]
 fn an_own_write_answered_at_once_ends_a_shares_figures_too() {
     let mut l = Loop::new("rungate-share-inline");
+    let local = TestDir::new("rungate-share-inline-local");
     let _body = crate::backend::iomount::test_hold_body(remote_body(l.dir.path()));
-    let share = sorted_share(&mut l);
-    let made = format!(r#"{{"c":"mkdir","path":"{}","name":"made"}}"#, crate::json::escape(&text(&share)));
-    assert!(l.request(&made) == Control::Continue);
-    assert!(share.join("made").is_dir() && l.said().contains(r#""t":"made","ok":true"#));
+    sorted_share(&mut l);
+    assert!(l.request(&mkdir(local.path())) == Control::Continue);
+    assert!(local.join("made").is_dir() && l.said().contains(r#""t":"made","ok":true"#));
+    assert!(l._ops.try_recv().is_err(), "no worker took the new folder");
     assert!(l.st.listing.sort_stats.is_none(), "the new folder ended them");
 }
 
