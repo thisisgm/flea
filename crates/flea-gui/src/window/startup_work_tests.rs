@@ -21,6 +21,7 @@ fn listing(path: &str) -> Listing {
         folders_first: false,
         group_by_kind: false,
         hidden_last: false,
+        folder_size: Default::default(),
         select: None,
         request: None,
     }
@@ -43,6 +44,7 @@ fn adoption_uses_the_sent_row_count_and_checks_all_listing_inputs() {
         folders_first: false,
         group_by_kind: false,
         hidden_last: false,
+        folder_size: Default::default(),
         select: None,
         request: None,
     };

@@ -1,12 +1,48 @@
 //! Folder walks by row, with provisional display answers carried across an in-place re-read.
 use crate::list::pane::row_at as facts;
-use flea::protocol::RowFacts;
+use flea::{protocol::RowFacts, ui_logic_settings_pages::FolderSize};
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measure {
+    Bytes(u64),
+    Items(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
-    pub bytes: u64,
+    pub measure: Measure,
     pub partial: bool,
+}
+
+impl Size {
+    pub const fn bytes(bytes: u64, partial: bool) -> Self {
+        Self {
+            measure: Measure::Bytes(bytes),
+            partial,
+        }
+    }
+
+    pub const fn items(items: u64, partial: bool) -> Self {
+        Self {
+            measure: Measure::Items(items),
+            partial,
+        }
+    }
+
+    pub const fn byte_count(self) -> Option<u64> {
+        match self.measure {
+            Measure::Bytes(bytes) => Some(bytes),
+            Measure::Items(_) => None,
+        }
+    }
+
+    pub const fn mode(self) -> FolderSize {
+        match self.measure {
+            Measure::Bytes(_) => FolderSize::Size,
+            Measure::Items(_) => FolderSize::Items,
+        }
+    }
 }
 
 // A row this listing asked about: None is asked and waiting, Some is the answer.
@@ -151,10 +187,7 @@ impl DirSizes {
             if let Some(bytes) = row.inline {
                 self.remember(
                     row.listing_index.unwrap_or(start + at),
-                    Size {
-                        bytes,
-                        partial: false,
-                    },
+                    Size::bytes(bytes, false),
                     cap,
                 );
             }
@@ -230,7 +263,7 @@ mod sparse_tests {
         assert_eq!(sizes.plan(&rows, 0, 60, 60), [60]);
         assert!(sizes.plan(&rows, 0, 1, 1).is_empty());
         sizes.inlined(&rows, 0, 240);
-        assert_eq!(sizes.size_for(60).unwrap().bytes, 243);
+        assert_eq!(sizes.size_for(60).unwrap().byte_count(), Some(243));
         assert!(sizes.size_for(1).is_none());
         let moved = [
             RowFacts {
@@ -247,7 +280,7 @@ mod sparse_tests {
             },
         ];
         let carried = sizes.carried(&rows, 0, &moved, 100);
-        assert_eq!(carried.size_for(120).unwrap().bytes, 243);
+        assert_eq!(carried.size_for(120).unwrap().byte_count(), Some(243));
         assert!(carried.size_for(60).is_none());
         assert!(carried.size_for(101).is_none());
     }

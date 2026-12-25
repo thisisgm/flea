@@ -175,6 +175,7 @@ pub fn parse_request(line: &str) -> Request {
         },
         Some("dirsize") => Request::DirSize {
             rows: field_usize_array(line, "rows"),
+            mode: super::dircount::DirSizeMode::from_line(line),
         },
         Some("dirsizecancel") => Request::DirSizeCancel {
             rows: field_usize_array(line, "rows"),
@@ -315,6 +316,7 @@ pub fn parse_request(line: &str) -> Request {
             // Absent is name order, so an older client's peek reads as it did.
             by: field_str(line, "by"),
             desc: field_bool(line, "desc"),
+            folder_size: super::dircount::DirSizeMode::from_folder_size(line),
         },
         Some("owner") => Request::Owner {
             row: field_usize(line, "row").unwrap_or(0),

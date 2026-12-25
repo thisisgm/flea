@@ -191,7 +191,7 @@ pub(in crate::backend) fn held<'a>(dir: &File, dot: bool, buf: &'a mut [u8; 32])
 mod tests;
 
 #[cfg(test)]
-pub(super) mod fake {
+pub(crate) mod fake {
     use super::*;
     use std::{cell::RefCell, path::PathBuf};
 

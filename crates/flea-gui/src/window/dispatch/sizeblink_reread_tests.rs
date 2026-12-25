@@ -157,10 +157,7 @@ fn fxsizeblink_a_deep_list_keeps_its_folder_sizes_through_the_transfer_reread(
                 Some(SizeReply::Sized {
                     listing: Some(listing),
                     row: index,
-                    size: Size {
-                        bytes: bytes(&row.name),
-                        partial: false,
-                    },
+                    size: Size::bytes(bytes(&row.name), false),
                     took: Default::default(),
                 })
             })
@@ -191,7 +188,7 @@ fn fxsizeblink_a_deep_list_keeps_its_folder_sizes_through_the_transfer_reread(
     );
     for (name, size, walked) in &after {
         assert_eq!(
-            size.map(|size| size.bytes),
+            size.and_then(Size::byte_count),
             Some(bytes(name)),
             "{name} keeps its own size"
         );

@@ -63,7 +63,10 @@ impl Shell {
             // Motion samples the frame's target time, so a step never carries draw-start jitter.
             let now = window.frame_time();
             // Resolve shared font metrics during frame preparation, never inside an observer.
-            host.list.borrow_mut().measure(window);
+            let mut list = host.list.borrow_mut();
+            list.view.folder_size = self.launch.settings.render().folder_size;
+            list.measure(window);
+            drop(list);
             let header = Metrics::for_typeface(&host.list.borrow().typeface).header;
             let height = heights[side] + chrome.map_or(0., |chrome| chrome - header);
             // Clamp against the current header before capturing this frame's scroll.

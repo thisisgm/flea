@@ -53,10 +53,33 @@ fn layout_and_navigation_keep_their_control_count() {
         rows.iter()
             .filter(|row| matches!(row.kind, Kind::Check | Kind::Choice))
             .count(),
-        24
+        25
     );
     assert!(!row(&rows, "scrollKeepsCursor").on);
     assert!(row(&view(r#"{"scrollKeepsCursor":true}"#), "scrollKeepsCursor").on);
+}
+
+#[test]
+fn folder_size_follows_columns_and_ships_total_size() {
+    let rows = view("{}");
+    let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
+    assert_eq!(at("folderSize"), at("columns") + 1);
+    let size = row(&rows, "folderSize");
+    assert_eq!(
+        (size.kind, say(&size.label).as_str()),
+        (Kind::Choice, "Folder size")
+    );
+    assert_eq!(size.values, ["size", "items"]);
+    let labels: Vec<_> = size.labels.iter().map(say).collect();
+    assert_eq!(labels, ["Total size", "Item count"]);
+    for (held, drawn) in [
+        ("{}", "size"),
+        (r#"{"folderSize":"items"}"#, "items"),
+        (r#"{"folderSize":"size"}"#, "size"),
+        (r#"{"folderSize":"hidden"}"#, "size"),
+    ] {
+        assert_eq!(row(&view(held), "folderSize").selected, drawn, "{held}");
+    }
 }
 
 #[test]

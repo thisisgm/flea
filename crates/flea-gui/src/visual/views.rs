@@ -107,6 +107,7 @@ impl Shell {
                                 drawn.lane,
                                 active,
                                 chevron,
+                                drawn.size_w,
                             );
                             let rect = Bounds::new(
                                 point(drawn.bounds.origin.x, top),

@@ -149,6 +149,7 @@ pub struct Shaping {
     /// Cells a clip mark takes from either budget: ceil((gap + mark) / advance).
     pub clip_cells: usize,
     pub size: bool,
+    pub size_fit_limit: Option<f32>,
     /// ViewState.langMarks: a code file wears its language's logo.
     pub languages: bool,
     pub scale: f32,

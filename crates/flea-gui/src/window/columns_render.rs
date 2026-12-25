@@ -173,7 +173,8 @@ impl Shell {
                 paint,
                 Rc::clone(&words),
             )
-            .with_languages(languages);
+            .with_languages(languages)
+            .with_folder_size(self.launch.settings.render().folder_size);
             element = element
                 .with_tag_slot(view.slot == Slot::Active && tag_slot)
                 .with_rows(peek_row, peek_row);

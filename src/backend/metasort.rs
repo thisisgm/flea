@@ -5,6 +5,7 @@ use crate::backend::dirsize::{
 use crate::backend::extclass::classify;
 use crate::backend::listing::{Listing, Span};
 use crate::backend::meta::{stat_all_btime, stats_for, PreStat, Stat};
+use crate::backend::proto::dircount::DirSizeMode;
 use crate::backend::sort::{directed, name_order, sortkeys, SortBy};
 use std::cmp::Ordering;
 use std::path::Path;
@@ -22,6 +23,7 @@ pub fn sort_by_stat(
     sort_by_stat_known(l, base, by, desc, hidden_last, &Known::new())
 }
 
+#[cfg(test)]
 pub fn sort_by_stat_known(
     l: &mut Listing,
     base: &Path,
@@ -30,15 +32,32 @@ pub fn sort_by_stat_known(
     hidden_last: bool,
     known: &Known,
 ) -> (f64, f64, SortSizes) {
-    let class = if matches!(by, SortBy::Size) {
-        classify(base)
-    } else {
-        ""
-    };
-    sort_by_stat_as(l, base, class, by, desc, hidden_last, known)
+    sort_by_stat_mode(l, base, by, desc, hidden_last, known, DirSizeMode::Size)
+}
+
+pub fn sort_by_stat_mode(
+    l: &mut Listing,
+    base: &Path,
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+    known: &Known,
+    dir_mode: DirSizeMode,
+) -> (f64, f64, SortSizes) {
+    sort_by_stat_prepared(
+        l,
+        base,
+        by,
+        desc,
+        hidden_last,
+        known,
+        dir_mode,
+        PreStat::None,
+    )
 }
 
 // The outline path reads every group's figures in one pass and hands them in here.
+#[allow(clippy::too_many_arguments)]
 pub fn sort_by_stat_prepared(
     l: &mut Listing,
     base: &Path,
@@ -46,17 +65,29 @@ pub fn sort_by_stat_prepared(
     desc: bool,
     hidden_last: bool,
     known: &Known,
+    dir_mode: DirSizeMode,
     prepared: PreStat<'_>,
 ) -> (f64, f64, SortSizes) {
-    let class = if matches!(by, SortBy::Size) {
+    let class = if matches!(by, SortBy::Size) && dir_mode == DirSizeMode::Size {
         classify(base)
     } else {
         ""
     };
-    sort_by_stat_as_prepared(l, base, class, by, desc, hidden_last, known, prepared)
+    sort_by_stat_as_prepared(
+        l,
+        base,
+        class,
+        by,
+        desc,
+        hidden_last,
+        known,
+        dir_mode,
+        prepared,
+    )
 }
 
 // The class is a parameter so a test can sort a local tree as a share; only a size sort reads it.
+#[cfg(test)]
 fn sort_by_stat_as(
     l: &mut Listing,
     base: &Path,
@@ -66,7 +97,17 @@ fn sort_by_stat_as(
     hidden_last: bool,
     known: &Known,
 ) -> (f64, f64, SortSizes) {
-    sort_by_stat_as_prepared(l, base, class, by, desc, hidden_last, known, PreStat::None)
+    sort_by_stat_as_prepared(
+        l,
+        base,
+        class,
+        by,
+        desc,
+        hidden_last,
+        known,
+        DirSizeMode::Size,
+        PreStat::None,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -78,6 +119,7 @@ fn sort_by_stat_as_prepared(
     desc: bool,
     hidden_last: bool,
     known: &Known,
+    dir_mode: DirSizeMode,
     prepared: PreStat<'_>,
 ) -> (f64, f64, SortSizes) {
     match prepared {
@@ -89,13 +131,24 @@ fn sort_by_stat_as_prepared(
             desc,
             hidden_last,
             known,
+            dir_mode,
             stats,
             &[],
             0.0,
         ),
-        PreStat::Born(born) => {
-            finish_sort(l, base, class, by, desc, hidden_last, known, &[], born, 0.0)
-        }
+        PreStat::Born(born) => finish_sort(
+            l,
+            base,
+            class,
+            by,
+            desc,
+            hidden_last,
+            known,
+            dir_mode,
+            &[],
+            born,
+            0.0,
+        ),
         PreStat::None => {
             let (stats, born, pass_ms) = if matches!(by, SortBy::Btime) {
                 let (born, pass_ms) = stat_all_btime(base, l);
@@ -112,6 +165,7 @@ fn sort_by_stat_as_prepared(
                 desc,
                 hidden_last,
                 known,
+                dir_mode,
                 &stats,
                 &born,
                 pass_ms,
@@ -129,12 +183,13 @@ fn finish_sort(
     desc: bool,
     hidden_last: bool,
     known: &Known,
+    dir_mode: DirSizeMode,
     stats: &[Stat],
     born: &[Option<(i64, u32)>],
     mut pass_ms: f64,
 ) -> (f64, f64, SortSizes) {
     let walked = match by {
-        SortBy::Size => {
+        SortBy::Size if dir_mode == DirSizeMode::Size => {
             let t = Instant::now();
             let walked = sort_walk_known(
                 base,
@@ -156,9 +211,10 @@ fn finish_sort(
     } else {
         keyed(l, stats, born, &walked, by, desc, hidden_last)
     };
-    let seed: SortSizes = match by {
-        SortBy::Size => order.iter().map(|&i| walked[i as usize]).collect(),
-        _ => Vec::new(),
+    let seed: SortSizes = if matches!(by, SortBy::Size) && !walked.is_empty() {
+        order.iter().map(|&i| walked[i as usize]).collect()
+    } else {
+        Vec::new()
     };
     let spans: Vec<Span> = order.iter().map(|&i| l.spans[i as usize]).collect();
     l.spans = spans;

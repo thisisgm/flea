@@ -127,6 +127,7 @@ pub struct TrackPaint {
     pub typeface: Typeface,
     pub cache: TrackCache,
     advance: Option<Pixels>,
+    items_size: Option<(Rc<crate::row::format::Words>, f32)>,
     pub(super) visible: Vec<(usize, Option<Rc<Prepared>>, Clip)>,
     // Both `pictures` and `plugin_icons` (when active) are indexed in the exact order of `visible`.
     pub(super) pictures: Vec<Option<Arc<Thumbnail>>>,
@@ -158,6 +159,7 @@ impl TrackPaint {
             typeface,
             cache: TrackCache::default(),
             advance: None,
+            items_size: None,
             visible: Vec::new(),
             pictures: Vec::new(),
             plugin_icons: Vec::new(),
@@ -227,6 +229,38 @@ impl TrackPaint {
         self.advance = Some(advance);
         advance
     }
+
+    /// Reserved size-cell width on the active track: SIZE_W in byte mode, localized 5-digit item width in item mode.
+    pub fn size_width(
+        &mut self,
+        mode: flea::ui_logic_settings_pages::FolderSize,
+        words: &Rc<crate::row::format::Words>,
+        window: &Window,
+    ) -> f32 {
+        if mode != flea::ui_logic_settings_pages::FolderSize::Items {
+            return super::geometry::SIZE_W;
+        }
+        if let Some((cached, width)) = &self.items_size
+            && Rc::ptr_eq(cached, words)
+        {
+            return *width;
+        }
+        let small = f32::from(digit_advance(
+            &self.typeface.font,
+            self.typeface.body_small,
+            window,
+        ));
+        let caption = f32::from(digit_advance(
+            &self.typeface.font,
+            self.typeface.caption,
+            window,
+        ));
+        let width =
+            crate::list::measure::items_size_width(words, &self.typeface, small, caption, window)
+                .max(super::geometry::SIZE_W);
+        self.items_size = Some((Rc::clone(words), width));
+        width
+    }
 }
 
 /// One advance of "0" in `font` at `size`, six tenths of the size when the face has no digit.
@@ -255,6 +289,8 @@ pub struct Drawn {
     pub band: f32,
     /// The scroll lane this frame kept clear at the track's right edge.
     pub lane: f32,
+    /// The reserved size-cell width on this track (SIZE_W in byte mode, widened in item-count mode).
+    pub size_w: f32,
 }
 
 impl Drawn {

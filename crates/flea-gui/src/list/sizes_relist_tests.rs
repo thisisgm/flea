@@ -61,10 +61,7 @@ fn keeps_sizes_until_one_changed_answer(cx: &mut TestAppContext, view: View) {
                 shell.panes[0].as_mut().unwrap().sizes = State::default();
                 install(shell, 3, &["alpha", "beta"]);
                 shell.settle_list_sizes(window, cx);
-                let answer = Size {
-                    bytes: 120,
-                    partial: false,
-                };
+                let answer = Size::bytes(120, false);
                 let host = shell.panes[0].as_mut().unwrap();
                 host.sizes.waiting.push(1);
                 shell.list_details(
@@ -97,10 +94,7 @@ fn keeps_sizes_until_one_changed_answer(cx: &mut TestAppContext, view: View) {
                 host.sizes.waiting.extend([0, 1]);
                 assert_eq!(host.sizes.dir_sizes().size_for(0), Some(answer));
                 let revision = host.list.borrow().view.mark_revision(4);
-                let changed = Size {
-                    bytes: 180,
-                    ..answer
-                };
+                let changed = Size::bytes(180, answer.partial);
                 for _ in 0..2 {
                     shell.list_details(
                         0,
@@ -175,10 +169,7 @@ fn fxsizeblink_cancelled_refresh_clears_painted_bytes_even_when_backend_stops(
                 Reply::Sized {
                     listing: Some(3),
                     row: 0,
-                    size: Size {
-                        bytes: 120,
-                        partial: false,
-                    },
+                    size: Size::bytes(120, false),
                     took: Default::default(),
                 },
                 cx,
@@ -215,10 +206,7 @@ fn fxsizeblink_hidden_size_column_does_not_carry_unused_display_bytes(cx: &mut T
                 Reply::Sized {
                     listing: Some(3),
                     row: 0,
-                    size: Size {
-                        bytes: 120,
-                        partial: false,
-                    },
+                    size: Size::bytes(120, false),
                     took: Default::default(),
                 },
                 cx,
@@ -242,10 +230,7 @@ fn fxsizeblink_a_second_reread_keeps_sizes_while_the_first_walks_are_out(cx: &mu
     cx.simulate_resize(size(px(640.), px(400.)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
-            let answer = Size {
-                bytes: 120,
-                partial: false,
-            };
+            let answer = Size::bytes(120, false);
             install(shell, 3, &["alpha", "beta"]);
             shell.settle_list_sizes(window, cx);
             let host = shell.panes[0].as_mut().unwrap();

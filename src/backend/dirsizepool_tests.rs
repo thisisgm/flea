@@ -58,7 +58,7 @@ impl Rig {
     }
 
     fn age(&self, row: usize, elapsed: Duration) {
-        let id = self.worker.pending[&row].id;
+        let id = self.worker.pending[&(row, crate::backend::proto::dircount::DirSizeMode::Size)].id;
         *self
             .worker
             .pool

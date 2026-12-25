@@ -39,14 +39,7 @@ fn size_order_checks_known_neighbors_within_each_partition() {
         hidden_last: false,
     };
     assert_eq!(order.inversions(&held, &sizes).count(), 0);
-    sizes.remember(
-        12,
-        Size {
-            bytes: 20,
-            partial: false,
-        },
-        CAP,
-    );
+    sizes.remember(12, Size::bytes(20, false), CAP);
     assert_eq!(
         order.inversions(&held, &sizes).next(),
         Some([("small", 20), ("large", 100)])
@@ -63,14 +56,7 @@ fn size_order_checks_known_neighbors_within_each_partition() {
         rows: vec![row("small", true, 1), row(".large", true, 100)],
         ..held
     };
-    sizes.remember(
-        13,
-        Size {
-            bytes: 100,
-            partial: true,
-        },
-        CAP,
-    );
+    sizes.remember(13, Size::bytes(100, true), CAP);
     assert_eq!(order.inversions(&visible, &sizes).count(), 1);
     order.hidden_last = true;
     assert_eq!(order.inversions(&visible, &sizes).count(), 0);
@@ -80,28 +66,14 @@ fn size_order_checks_known_neighbors_within_each_partition() {
     guard.sent();
     guard.landed(true, visible.rows.len());
     assert!(!guard.propose(order, &visible, &sizes));
-    sizes.remember(
-        13,
-        Size {
-            bytes: 20,
-            partial: true,
-        },
-        CAP,
-    );
+    sizes.remember(13, Size::bytes(20, true), CAP);
     assert_eq!(
         order.inversions(&visible, &sizes).count(),
         0,
         "equal sizes keep backend ties"
     );
     order.order.desc = false;
-    sizes.remember(
-        13,
-        Size {
-            bytes: 4,
-            partial: false,
-        },
-        CAP,
-    );
+    sizes.remember(13, Size::bytes(4, false), CAP);
     assert_eq!(
         order.inversions(&visible, &sizes).next(),
         Some([("small", 20), (".large", 4)])
@@ -290,14 +262,7 @@ fn expanded_outline_keeps_sibling_history_across_depths_and_hidden_buckets() {
         let mut sizes = DirSizes::default();
         let bytes = |value| if desc { value } else { 500 - value };
         for (index, (_, value)) in names.iter().enumerate() {
-            sizes.remember(
-                index,
-                Size {
-                    bytes: bytes(*value),
-                    partial: true,
-                },
-                CAP,
-            );
+            sizes.remember(index, Size::bytes(bytes(*value), true), CAP);
         }
         assert_eq!(
             order.inversions(&held, &sizes).collect::<Vec<_>>(),

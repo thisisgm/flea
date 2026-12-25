@@ -15,10 +15,7 @@ fn fx400_repeated_folder_sizes_do_not_invalidate_list_rows() {
     let list = window
         .update(&mut cx, |view, _, _| view.list.clone())
         .unwrap();
-    let answer = Size {
-        bytes: 243,
-        partial: false,
-    };
+    let answer = Size::bytes(243, false);
     list.borrow_mut().view.folder_size(1, 0, answer);
     frame(&mut cx, window, 0.);
     let before = list.borrow().visible[0].prepared.clone().unwrap();
@@ -34,14 +31,9 @@ fn fx400_repeated_folder_sizes_do_not_invalidate_list_rows() {
             list.borrow().visible[0].prepared.as_ref().unwrap()
         ));
     }
-    list.borrow_mut().view.folder_size(
-        1,
-        0,
-        Size {
-            bytes: 900,
-            ..answer
-        },
-    );
+    list.borrow_mut()
+        .view
+        .folder_size(1, 0, Size::bytes(900, answer.partial));
     frame(&mut cx, window, 0.);
     assert_ne!(list.borrow().view.mark_revision(1), revision);
     assert_eq!(list.borrow().rows.misses, misses + 1);
@@ -49,14 +41,9 @@ fn fx400_repeated_folder_sizes_do_not_invalidate_list_rows() {
         &before,
         list.borrow().visible[0].prepared.as_ref().unwrap()
     ));
-    list.borrow_mut().view.folder_size(
-        1,
-        0,
-        Size {
-            bytes: 900,
-            partial: true,
-        },
-    );
+    list.borrow_mut()
+        .view
+        .folder_size(1, 0, Size::bytes(900, true));
     frame(&mut cx, window, 0.);
     assert_eq!(
         list.borrow().rows.misses,
@@ -96,10 +83,7 @@ fn size_cells_print_one_localized_text_in_the_list_and_the_columns() {
         .clone();
     let mut link = file.clone();
     link.mode = 0o120777;
-    let walk = Some(Size {
-        bytes: 22_100,
-        partial: false,
-    });
+    let walk = Some(Size::bytes(22_100, false));
     let cases = [(&file, None), (&folder, walk), (&link, None)];
     for (facts, walked) in cases {
         let list = size_text(facts, walked, &words);
@@ -109,7 +93,7 @@ fn size_cells_print_one_localized_text_in_the_list_and_the_columns() {
             facts,
             None,
             None,
-            walked.map(|walk| (walk.bytes, walk.partial)),
+            walked.and_then(|walk| walk.byte_count().map(|bytes| (bytes, walk.partial))),
             &words,
         );
         assert_eq!(columns, list, "the columns cell of {} differs", facts.name);
@@ -140,7 +124,7 @@ fn bfx_172_2_partial_zero_size_cells_are_unknown() {
         (0, false, words.locale.format_size(0)),
         (13, true, format!(">{}", words.locale.format_size(13))),
     ] {
-        let walk = Some(Size { bytes, partial });
+        let walk = Some(Size::bytes(bytes, partial));
         assert_eq!(size_text(&folder, walk, &words), expected);
         assert_eq!(cache::size_text(&folder, walk, &words), expected);
         assert_eq!(

@@ -1,8 +1,8 @@
 //! The metadata cells and match run as ui/Row.qml prints them, with numbers, sizes and dates from core Locale.
 use super::is_symlink;
-use crate::navigation::sort::Size;
+use crate::navigation::sort::{Measure, Size};
 use flea::{
-    i18n::{I18n, Locale},
+    i18n::{I18n, Locale, PluralForms},
     protocol::RowFacts,
 };
 use std::ffi::{c_char, c_long};
@@ -21,6 +21,7 @@ pub struct Words {
     pub mode: String,
     pub size: String,
     pub unknown_size: String,
+    pub items: PluralForms,
     pub modified: String,
     pub created: String,
     pub location: String,
@@ -42,6 +43,7 @@ impl Words {
             mode: catalog.tr("list.column_mode"),
             size: catalog.tr("window.column_size"),
             unknown_size: catalog.tr("dialogs.file.properties.unknown"),
+            items: catalog.plural_forms("items.count"),
             modified: catalog.tr("window.column_modified"),
             created: catalog.tr("window.column_created"),
             location: catalog.tr("window.column_location"),
@@ -65,13 +67,30 @@ pub fn size_text(row: &RowFacts, walked: Option<Size>, words: &Words) -> String 
     }
     match walked {
         None => NO_SIZE_YET.into(),
-        Some(size) if size.partial && size.bytes == 0 => words.unknown_size.clone(),
-        Some(size) => {
-            let bytes = words.locale.format_size(size.bytes);
-            if size.partial {
-                format!("{PARTIAL}{bytes}")
+        Some(Size {
+            measure: Measure::Bytes(0) | Measure::Items(0),
+            partial: true,
+        }) => words.unknown_size.clone(),
+        Some(Size {
+            measure: Measure::Bytes(bytes),
+            partial,
+        }) => {
+            let text = words.locale.format_size(bytes);
+            if partial {
+                format!("{PARTIAL}{text}")
             } else {
-                bytes
+                text
+            }
+        }
+        Some(Size {
+            measure: Measure::Items(items),
+            partial,
+        }) => {
+            let text = words.items.format(&words.locale, items);
+            if partial {
+                format!("{PARTIAL}{text}")
+            } else {
+                text
             }
         }
     }

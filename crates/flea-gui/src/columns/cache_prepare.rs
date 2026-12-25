@@ -53,6 +53,51 @@ pub(crate) fn bold_runs(label: &str, spans: &[(usize, usize)], font: &Font) -> V
     runs
 }
 
+/// Keeps normal labels unchanged and right-elides oversized item-count labels inside `size_fit_limit`.
+fn fit_size(label: &str, shaping: &Shaping, window: &Window) -> (String, GlyphRun) {
+    let line = layout_line(label, &shaping.font, shaping.caption, window);
+    let Some(max_width) = shaping.size_fit_limit.filter(|width| *width > 0.) else {
+        return (label.to_owned(), GlyphRun::new(line));
+    };
+    if f32::from(line.width) <= max_width + row::FIT_SLACK {
+        return (label.to_owned(), GlyphRun::new(line));
+    }
+    let caption_advance = f32::from(super::super::paint::digit_advance(
+        &shaping.font,
+        shaping.caption,
+        window,
+    ));
+    let guess = if caption_advance > 0. {
+        (max_width / caption_advance).floor().max(0.) as usize
+    } else {
+        0
+    };
+    let total = row::cell_count(label);
+    let room = max_width + row::FIT_SLACK;
+    let mut best: Option<(usize, String, Arc<LineLayout>)> = None;
+    let picked = row::fit_budget(guess, total, |cells| {
+        if cells == total {
+            return false;
+        }
+        let candidate = row::right_elide(label, cells);
+        let shaped = layout_line(&candidate, &shaping.font, shaping.caption, window);
+        let fits = f32::from(shaped.width) <= room;
+        if fits && best.as_ref().is_none_or(|(at, _, _)| cells >= *at) {
+            best = Some((cells, candidate.into_owned(), shaped));
+        }
+        fits
+    });
+    let (drawn, shaped) = best
+        .filter(|(at, _, _)| *at == picked)
+        .map(|(_, drawn, shaped)| (drawn, shaped))
+        .unwrap_or_else(|| {
+            let candidate = row::right_elide(label, picked);
+            let shaped = layout_line(&candidate, &shaping.font, shaping.caption, window);
+            (candidate.into_owned(), shaped)
+        });
+    (drawn, GlyphRun::new(shaped))
+}
+
 fn shape_name(
     (label, run, glyphs): (Cow<'_, str>, Option<(usize, usize)>, Arc<LineLayout>),
     source: &str,
@@ -169,13 +214,14 @@ pub(super) fn prepare(
     let chevron = chevron.map(|label| shape_name(label, name, &letters, rtl));
     let (chevron, chevron_match) =
         chevron.map_or((None, None), |(glyphs, matched)| (Some(glyphs), matched));
-    let size_label = match row {
-        Row::Listing(facts) if shaping.size => Some(super::size_text(facts, walk, &shaping.words)),
-        _ => None,
+    let (size_label, size) = match row {
+        Row::Listing(facts) if shaping.size => {
+            let text = super::size_text(facts, walk, &shaping.words);
+            let (drawn, run) = fit_size(&text, shaping, window);
+            (drawn, Some(run))
+        }
+        _ => (String::new(), None),
     };
-    let size = size_label
-        .as_ref()
-        .map(|label| shape(label, &shaping.font, shaping.caption, window));
     Prepared {
         plain,
         location: (!location_label.is_empty()).then(|| {
@@ -186,7 +232,7 @@ pub(super) fn prepare(
         location_label,
         chevron,
         size,
-        size_label: size_label.unwrap_or_default(),
+        size_label,
         mark: row.mark(shaping.languages),
         dir: row.dir(),
         hidden: row.hidden(),

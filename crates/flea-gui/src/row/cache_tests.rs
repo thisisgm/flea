@@ -106,10 +106,7 @@ fn a_walked_size_or_a_clip_mark_reshapes_its_row_and_nothing_else() {
     };
     let first = cache.get_or_prepare_with(0, &folder, Extra::default(), prepared);
     let walked = Extra {
-        walked: Some(Size {
-            bytes: 4_096,
-            partial: true,
-        }),
+        walked: Some(Size::bytes(4_096, true)),
         clipped: false,
         drop: None,
     };

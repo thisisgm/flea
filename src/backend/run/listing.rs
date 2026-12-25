@@ -92,7 +92,9 @@ pub fn forget_rows(st: &mut State, pool: &Pool) {
     st.window_meta.clear();
     // A list or a sort changes which row an index names, the same reason thumbnails clear their map.
     st.dirsizes.clear();
+    st.dircounts.clear();
     st.dirsize_queue.clear();
+    st.dircount_queue.clear();
     st.dirsize_worker.cancel();
 }
 

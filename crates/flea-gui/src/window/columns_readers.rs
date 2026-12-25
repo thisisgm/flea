@@ -161,6 +161,7 @@ impl Reader<'_> {
                 drawn.lane,
                 true,
                 chevron,
+                drawn.size_w,
             );
             let height = f32::from(line.ascent + line.descent);
             Some((

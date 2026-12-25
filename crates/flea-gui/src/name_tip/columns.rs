@@ -39,6 +39,7 @@ pub(super) fn candidate(
         drawn.lane,
         active,
         chevron,
+        drawn.size_w,
     );
     let top = drawn.bounds.top() + px(drawn.grow.top(position, drawn.row_height) - drawn.scroll);
     let x = drawn.bounds.left() + px(cells.name_x);

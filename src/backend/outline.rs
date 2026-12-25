@@ -76,14 +76,12 @@ impl Session {
         encode(fields)
     }
 
-    // Sample input: {"c":"sort","by":"size","desc":true,"foldersFirst":true,"anchor":"/home/gm/A"}
+    // Sample input: {"c":"sort","by":"size","desc":true,"foldersFirst":true,"folderSize":"items"}
     pub fn sort(&mut self, line: &str) {
         let mut fields = object(&self.last);
+        fields.retain(|(name, _)| name != "folderSize");
         for (key, value) in object(line) {
-            if matches!(
-                key.as_str(),
-                "by" | "desc" | "foldersFirst" | "groupByKind" | "hiddenLast"
-            ) {
+            if matches!(key.as_str(), "by" | "desc" | "foldersFirst" | "groupByKind" | "hiddenLast" | "folderSize") {
                 set(&mut fields, &key, value);
             }
         }

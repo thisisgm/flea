@@ -169,29 +169,20 @@ fn marked_folder_walked_at(
 
 #[gpui::test]
 fn one_marked_folder_states_its_finished_walk(cx: &mut TestAppContext) {
-    let walk = crate::navigation::sort::Size {
-        bytes: 243,
-        partial: false,
-    };
+    let walk = crate::navigation::sort::Size::bytes(243, false);
     assert_eq!(marked_folder(cx, Some(walk)), "1 of 4 selected · 243 B");
 }
 
 #[gpui::test]
 fn a_folder_without_a_finished_walk_states_no_size(cx: &mut TestAppContext) {
     assert_eq!(marked_folder(cx, None), "1 of 4 selected");
-    let partial = crate::navigation::sort::Size {
-        bytes: 20,
-        partial: true,
-    };
+    let partial = crate::navigation::sort::Size::bytes(20, true);
     assert_eq!(marked_folder(cx, Some(partial)), "1 of 4 selected");
 }
 
 #[gpui::test]
 fn a_walk_from_an_older_listing_states_no_size(cx: &mut TestAppContext) {
-    let walk = crate::navigation::sort::Size {
-        bytes: 243,
-        partial: false,
-    };
+    let walk = crate::navigation::sort::Size::bytes(243, false);
     assert_eq!(
         marked_folder_walked_at(cx, Some(walk), 1),
         "1 of 4 selected"

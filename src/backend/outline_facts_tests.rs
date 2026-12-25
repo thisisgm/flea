@@ -274,3 +274,44 @@ fn outline_ordered_preserves_gio_metadata_and_symlink_targets() {
         ]
     );
 }
+
+#[test]
+fn issue_533_outline_sort_updates_and_clears_folder_size_across_transitions() {
+    use crate::backend::dirsizeworker::Worker;
+    use crate::backend::events::channel;
+    use crate::backend::outline;
+    use crate::backend::state::State;
+
+    let (tx, _rx) = channel();
+    let mut st = State::new(Worker::new(tx));
+    let root = TestDir::new("outline-folder-size");
+    root.dir("sub");
+    st.base = root.path().to_path_buf();
+    st.listing.push("sub", true);
+
+    // Start in total size mode sorted by name (no folderSize field).
+    st.outline.list(
+        r#"{"c":"list","path":"/tmp/x","first":50,"by":"name","desc":false,"foldersFirst":true}"#,
+    );
+    // Transition size -> items on sort: folderSize:"items" must be propagated to outline::request.
+    st.outline.sort(
+        r#"{"c":"sort","by":"size","desc":true,"foldersFirst":true,"folderSize":"items"}"#,
+    );
+    let expanded = outline::request(&mut st, &[0], Some(0), true, None, 50).unwrap();
+    assert_eq!(
+        crate::json::field_str(&expanded, "folderSize").as_deref(),
+        Some("items"),
+        "outline expand must preserve folderSize:items after sort: {expanded}"
+    );
+    assert_eq!(crate::json::field_str(&expanded, "by").as_deref(), Some("size"));
+
+    // Transition items -> size on sort (order_fields omits folderSize): stale folderSize must be cleared.
+    st.outline
+        .sort(r#"{"c":"sort","by":"size","desc":true,"foldersFirst":true}"#);
+    let collapsed = outline::request(&mut st, &[0], Some(0), false, None, 50).unwrap();
+    assert_eq!(
+        crate::json::field_str(&collapsed, "folderSize"),
+        None,
+        "outline request must drop stale folderSize when returning to total size mode: {collapsed}"
+    );
+}

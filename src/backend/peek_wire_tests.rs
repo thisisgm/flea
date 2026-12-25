@@ -161,6 +161,7 @@ fn a_remembered_size_order_reaches_the_column_and_name_order_stays_the_default()
         Order {
             hidden_last: false,
             by: Some((crate::backend::sort::SortBy::Size, true)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         },
         "",
         &mime,
@@ -179,6 +180,7 @@ fn a_remembered_size_order_reaches_the_column_and_name_order_stays_the_default()
         Order {
             hidden_last: false,
             by: Some((crate::backend::sort::SortBy::Name, true)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         },
         "",
         &mime,
@@ -212,6 +214,7 @@ fn a_peeked_line_echoes_by_and_desc_only_when_the_request_carried_them() {
         Order {
             hidden_last: false,
             by: Some((SortBy::Size, true)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         },
         "",
         &mime,
@@ -229,6 +232,7 @@ fn a_peeked_line_echoes_by_and_desc_only_when_the_request_carried_them() {
         Order {
             hidden_last: false,
             by: Some((SortBy::Mtime, false)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         },
         "",
         &mime,
@@ -252,6 +256,7 @@ fn a_peeked_line_echoes_by_and_desc_only_when_the_request_carried_them() {
         Order {
             hidden_last: false,
             by: Some((SortBy::Name, true)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         },
         "",
         &mime,
@@ -271,28 +276,32 @@ fn the_wire_order_maps_by_and_desc_and_refuses_a_key_it_never_defined() {
         Order::wire(true, Some("size"), true),
         Ok(Order {
             hidden_last: true,
-            by: Some((SortBy::Size, true))
+            by: Some((SortBy::Size, true)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         })
     ));
     assert!(matches!(
         Order::wire(false, Some("mtime"), false),
         Ok(Order {
             hidden_last: false,
-            by: Some((SortBy::Mtime, false))
+            by: Some((SortBy::Mtime, false)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         })
     ));
     assert!(matches!(
         Order::wire(false, None, true),
         Ok(Order {
             hidden_last: false,
-            by: None
+            by: None,
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         })
     ));
     assert!(matches!(
         Order::wire(false, Some("btime"), true),
         Ok(Order {
             hidden_last: false,
-            by: Some((SortBy::Btime, true))
+            by: Some((SortBy::Btime, true)),
+            folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
         })
     ));
     assert_eq!(

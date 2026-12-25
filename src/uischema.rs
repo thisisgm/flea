@@ -8,6 +8,7 @@ pub const DEFAULTS: &str = r#"{
   "pickerModifiedTime": false,
   "density": "compact",
   "columns": ["name", "size", "date"],
+  "folderSize": "size",
   "columnOrder": ["mode", "size", "date", "created", "kind"],
   "columnsLimit": 3,
   "columnWidths": {},
@@ -256,6 +257,7 @@ pub const SCHEMA: &[(&str, Rule)] = &[
         Rule::Word(&["tight", "compact", "normal", "comfortable"]),
     ),
     ("columns", Rule::Columns),
+    ("folderSize", Rule::Word(&["size", "items"])),
     ("columnOrder", Rule::ColumnOrder),
     // ColumnsWidth board: 2 to 5 columns from the window width, capped here, shipping at 3.
     ("columnsLimit", Rule::Count(2.0, 5.0)),

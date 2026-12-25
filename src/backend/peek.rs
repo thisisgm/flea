@@ -18,28 +18,54 @@ use super::peekdetail::Fields;
 pub struct Order {
     pub hidden_last: bool,
     pub by: Option<(crate::backend::sort::SortBy, bool)>,
+    pub folder_size: crate::backend::proto::dircount::DirSizeMode,
 }
 
 impl Order {
     // The wire's by and desc: absent is name order, and a key the wire never defined is refused, as a sort refuses it.
+    #[cfg(test)]
     pub fn wire(hidden_last: bool, by: Option<&str>, desc: bool) -> Result<Order, &'static str> {
+        Self::wire_with_mode(
+            hidden_last,
+            by,
+            desc,
+            crate::backend::proto::dircount::DirSizeMode::Size,
+        )
+    }
+
+    pub fn wire_with_mode(
+        hidden_last: bool,
+        by: Option<&str>,
+        desc: bool,
+        folder_size: crate::backend::proto::dircount::DirSizeMode,
+    ) -> Result<Order, &'static str> {
         Ok(Order {
             hidden_last,
             by: by
                 .map(crate::backend::sort::parse_sort_by)
                 .transpose()?
                 .map(|b| (b, desc)),
+            folder_size,
         })
     }
 
     // The request's by and desc, echoed only when it carried them, so a reader that never sent them reads the line it always did.
     fn echo(&self) -> String {
         match self.by {
-            Some((by, desc)) => format!(
-                r#","by":"{}","desc":{}"#,
-                crate::backend::sort::sort_by_key(by),
-                desc
-            ),
+            Some((by, desc)) => {
+                let mode = if matches!(by, crate::backend::sort::SortBy::Size)
+                    && self.folder_size.is_items()
+                {
+                    r#","folderSize":"items""#
+                } else {
+                    ""
+                };
+                format!(
+                    r#","by":"{}","desc":{}{mode}"#,
+                    crate::backend::sort::sort_by_key(by),
+                    desc
+                )
+            }
             None => String::new(),
         }
     }
@@ -88,13 +114,14 @@ fn peek_line_details(
     // A row is stat'd only for a remembered size or date order, so a name-order peek stays cheap enough to run per ancestor per move.
     match order.by {
         Some((by, desc)) => {
-            crate::backend::sort::sort_listing(
+            crate::backend::sort::sort_listing_mode(
                 &mut listing,
                 &flea::bytename::view(path),
                 by,
                 desc,
                 hidden_last,
                 &Default::default(),
+                order.folder_size,
             );
         }
         None => {
@@ -174,3 +201,7 @@ mod tests;
 #[cfg(test)]
 #[path = "peek_wire_tests.rs"]
 mod wire_tests;
+
+#[cfg(test)]
+#[path = "peek_folder_size_tests.rs"]
+mod folder_size_tests;

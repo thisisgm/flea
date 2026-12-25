@@ -1,7 +1,8 @@
 // Viewport size requests, worker scheduling and generation-checked result publication.
 use crate::backend::dirsize::CachedSize;
 use crate::backend::dirsizeworker::Done;
-use crate::backend::proto::dirsized_line;
+use crate::backend::proto::dircount::{CachedCount, DirCount, DirSizeMode};
+use crate::backend::proto::{dircounted_line, dirsized_line};
 use crate::backend::state::State;
 use std::io::Write;
 
@@ -16,15 +17,48 @@ pub fn cancel(st: &mut State, rows: &[usize], line: &str) {
     }
     if rows.is_empty() {
         st.dirsize_queue.clear();
+        st.dircounts.clear();
+        st.dircount_queue.clear();
         st.dirsize_worker.cancel();
     } else {
         st.dirsize_queue.retain(|row| !rows.contains(row));
+        st.dircount_queue.retain(|row| !rows.contains(row));
         st.dirsize_worker.cancel_rows(rows);
     }
 }
 
-// Answered rows are re-answered at once, matching thumb's own cache-hit shape; only a directory can be asked for.
+// Every item-count check (including cached freshness validation) runs on the bounded worker
+// so a stalled local FUSE mount can never block the backend request loop.
+pub fn queue_dircounts(st: &mut State, rows: &[usize], mode: DirSizeMode) {
+    if st.dircount_mode != mode {
+        st.dircounts.clear();
+        st.dircount_queue.clear();
+        st.dirsize_worker.cancel_mode(st.dircount_mode);
+        st.dircount_mode = mode;
+    }
+    for &row in rows {
+        if row >= st.listing.len() || !st.listing.is_dir(row) {
+            continue;
+        }
+        if st.dircount_queue.contains(&row) || st.dirsize_worker.contains(row, mode) {
+            continue;
+        }
+        st.dircount_queue.push(row);
+    }
+}
+
 pub fn queue_dirsizes(out: &mut impl Write, st: &mut State, rows: &[usize]) {
+    if st.dircount_mode != DirSizeMode::Size
+        || !st.dircounts.is_empty()
+        || !st.dircount_queue.is_empty()
+    {
+        st.dircounts.clear();
+        st.dircount_queue.clear();
+        if st.dircount_mode.is_items() {
+            st.dirsize_worker.cancel_mode(st.dircount_mode);
+        }
+        st.dircount_mode = DirSizeMode::Size;
+    }
     for &row in rows {
         if row >= st.listing.len() || !st.listing.is_dir(row) {
             continue;
@@ -58,7 +92,7 @@ pub fn queue_dirsizes(out: &mut impl Write, st: &mut State, rows: &[usize]) {
             .ok();
             continue;
         }
-        if st.dirsize_queue.contains(&row) || st.dirsize_worker.contains(row) {
+        if st.dirsize_queue.contains(&row) || st.dirsize_worker.contains(row, DirSizeMode::Size) {
             continue;
         }
         st.dirsize_queue.push(row);
@@ -68,20 +102,28 @@ pub fn queue_dirsizes(out: &mut impl Write, st: &mut State, rows: &[usize]) {
 
 // Append new visible rows to the bounded walk queue.
 pub fn start_next(st: &mut State) {
-    if st.dirsize_queue.is_empty() {
-        return;
+    if !st.dirsize_queue.is_empty() {
+        let rows = st
+            .dirsize_queue
+            .drain(..)
+            .filter(|&row| row < st.listing.len() && st.listing.is_dir(row))
+            .map(|row| {
+                let path = st.listing.path(&st.base, row);
+                let seed = st.settled.take_dirty(&path);
+                (row, path, seed)
+            })
+            .collect();
+        st.dirsize_worker.submit_seeded(rows, DirSizeMode::Size);
     }
-    let rows = st
-        .dirsize_queue
-        .drain(..)
-        .filter(|&row| row < st.listing.len() && st.listing.is_dir(row))
-        .map(|row| {
-            let path = st.listing.path(&st.base, row);
-            let seed = st.settled.take_dirty(&path);
-            (row, path, seed)
-        })
-        .collect();
-    st.dirsize_worker.submit_seeded(rows);
+    if !st.dircount_queue.is_empty() {
+        let rows = st
+            .dircount_queue
+            .drain(..)
+            .filter(|&row| row < st.listing.len() && st.listing.is_dir(row))
+            .map(|row| (row, st.listing.path(&st.base, row), st.dircounts.get(row)))
+            .collect();
+        st.dirsize_worker.submit_counts(rows, st.dircount_mode);
+    }
 }
 
 // Reuse the initial window's metadata when attaching fresh sizes on the backend loop.
@@ -121,6 +163,39 @@ pub fn report_done(out: &mut impl Write, st: &mut State, done: Done) {
         return;
     }
     let result = done.result;
+    if done.mode.is_items() {
+        if done.mode != st.dircount_mode {
+            return;
+        }
+        let answer = DirCount {
+            items: result.bytes,
+            partial: result.partial,
+        };
+        if !answer.partial
+            && let Some(stamp) = done.count_stamp
+        {
+            st.dircounts.insert(
+                done.row,
+                CachedCount {
+                    count: answer,
+                    stamp,
+                },
+            );
+        } else {
+            st.dircounts.remove(done.row);
+        }
+        writeln!(
+            out,
+            "{}",
+            super::rowguard::stamped(
+                dircounted_line(done.row, answer.items, answer.partial, done.ms),
+                st.generation
+            )
+        )
+        .ok();
+        out.flush().ok();
+        return;
+    }
     let answer = if result.partial {
         CachedSize::WorkerFloor(result.bytes)
     } else if done.row < st.listing.len()
@@ -150,10 +225,9 @@ pub fn report_done(out: &mut impl Write, st: &mut State, done: Done) {
 mod tests {
     use super::*;
     use crate::backend::events::channel;
-    use crate::backend::{events::Event, listing::Listing, testdir::TestDir};
-    use std::collections::HashMap;
+    use crate::backend::{events::Event, testdir::TestDir};
     use std::path::PathBuf;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     #[test]
     fn fx400_selective_cancel_preserves_other_queued_rows_and_finished_facts() {
@@ -201,40 +275,13 @@ mod tests {
     }
 
     fn state(base: PathBuf, events: crate::backend::events::Sender<Event>) -> State {
-        let mut listing = Listing::new();
-        listing.push("a", true);
-        listing.push("b", true);
-        listing.push("file", false);
-        State {
-            outline: Default::default(),
-            contents: Default::default(),
-            trash_asked: Vec::new(),
-            git: None,
-            metadata: Default::default(),
-            peeks_out: 0,
-            listing,
-            filter_memo: Default::default(),
-            base,
-            asked: Vec::new(),
-            thumb_mtimes: HashMap::new(),
-            thumb_replies: Default::default(),
-            outstanding: 0,
-            deferred: Default::default(),
-            window_meta: HashMap::new(),
-            dirsizes: HashMap::new(),
-            dirsize_queue: Vec::new(),
-            dirsize_worker: crate::backend::dirsizeworker::Worker::new(events),
-            settled: Default::default(),
-            size_arming: Default::default(),
-            search: None,
-            search_session: None,
-            search_remap: Default::default(),
-            search_reported: Instant::now(),
-            generation: 0,
-            held: crate::backend::state::Held::List,
-            clip_watching: false,
-            nearby: Default::default(),
-        }
+        let mut st = State::new(crate::backend::dirsizeworker::Worker::new(events));
+        st.base = base;
+        st.generation = 0;
+        st.listing.push("a", true);
+        st.listing.push("b", true);
+        st.listing.push("file", false);
+        st
     }
 
     #[test]

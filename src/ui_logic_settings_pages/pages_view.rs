@@ -1,6 +1,7 @@
 // The View and Preview panes, from ui/js/Settings.js viewRows and previewRows, in the 0.4.0 boards' words.
 use super::super::combined;
 use super::super::rows::{choice, Role, Row};
+use super::super::FolderSize;
 use super::super::Text;
 use super::{at, column_label, drawn_columns, is_true, not_false, number, word, State};
 use crate::keys::presentation::key_for;
@@ -44,6 +45,14 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "settings.row.columns",
             "columns",
             Text::List(shown),
+        ),
+        choice(
+            "folderSize",
+            "settings.row.folder_size",
+            "",
+            &["size", "items"],
+            &["settings.choice.total_size", "settings.choice.item_count"],
+            FolderSize::from_settings(data).as_str(),
         ),
         choice(
             "addressBar",

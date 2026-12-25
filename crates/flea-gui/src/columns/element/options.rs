@@ -48,6 +48,12 @@ impl TrackElement {
         self
     }
 
+    /// Reserves item-count slot width on the active track when folderSize is items.
+    pub fn with_folder_size(mut self, mode: flea::ui_logic_settings_pages::FolderSize) -> Self {
+        self.folder_size = mode;
+        self
+    }
+
     /// The pane's thumbnail lender, which only the active track's listing rows draw from.
     pub fn with_pictures(mut self, pictures: Rc<Pictures>) -> Self {
         self.pictures = Some(pictures);

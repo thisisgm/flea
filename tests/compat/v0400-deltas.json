@@ -96,6 +96,11 @@
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
     },
     {
+      "from": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n",
+      "to": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n  \"folderSize\": \"size\",\n",
+      "reason": "Settings > View > Layout adds Folder size with its fresh-install default size (recursive directory sizes, #533)."
+    },
+    {
       "from": "  \"clickRename\": true,\n",
       "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
       "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
@@ -263,6 +268,11 @@
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
     },
     {
+      "from": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n",
+      "to": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n  \"folderSize\": \"size\",\n",
+      "reason": "Settings > View > Layout adds Folder size with its fresh-install default size (recursive directory sizes, #533)."
+    },
+    {
       "from": "  \"clickRename\": true,\n",
       "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
       "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
@@ -428,6 +438,11 @@
       "from": "  \"pickerView\": \"list\",\n",
       "to": "  \"pickerView\": \"list\",\n  \"pickerModifiedTime\": false,\n",
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
+    },
+    {
+      "from": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n",
+      "to": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n  \"folderSize\": \"size\",\n",
+      "reason": "Settings > View > Layout adds Folder size with its fresh-install default size (recursive directory sizes, #533)."
     },
     {
       "from": "  \"clickRename\": true,\n",

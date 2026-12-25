@@ -357,20 +357,18 @@ pub struct Cells {
     pub chevron_x: Option<f32>,
 }
 
-/// A row's cells at body 14's lane.
 pub fn cells(track_width: f32, shows_size: bool, chevron: bool) -> Cells {
-    cells_in(track_width, LANE, shows_size, chevron)
+    cells_in(track_width, LANE, shows_size, chevron, SIZE_W)
 }
 
-/// A row's cells in a track that keeps `lane` clear at its right edge.
-pub fn cells_in(track_width: f32, lane: f32, shows_size: bool, chevron: bool) -> Cells {
-    let content = (track_width - lane).max(0.);
+pub fn cells_in(width: f32, lane: f32, shows_size: bool, chevron: bool, size_w: f32) -> Cells {
+    let content = (width - lane).max(0.);
     let chevron_w = if chevron { CHEVRON } else { 0. };
     let size_right = content - PAD_X - chevron_w - if shows_size { GAP } else { 0. };
     Cells {
         mark_x: PAD_X,
         name_x: NAME_X,
-        name_right: size_right - if shows_size { SIZE_W + GAP } else { 0. },
+        name_right: size_right - if shows_size { size_w + GAP } else { 0. },
         size_right: shows_size.then_some(size_right),
         chevron_x: chevron.then_some(content - PAD_X - CHEVRON),
     }
@@ -389,23 +387,22 @@ impl Cells {
     }
 }
 
-/// nameBudgetPlain and nameBudgetChevron: whole body advances between the mark and the size cell.
 pub fn name_budget(track_width: f32, shows_size: bool, chevron: bool, advance: f32) -> usize {
-    name_budget_in(track_width, LANE, shows_size, chevron, advance)
+    name_budget_in(track_width, LANE, shows_size, chevron, SIZE_W, advance)
 }
 
-/// name_budget in a track that keeps `lane` clear at its right edge.
 pub fn name_budget_in(
-    track_width: f32,
+    width: f32,
     lane: f32,
     shows_size: bool,
     chevron: bool,
+    size_w: f32,
     advance: f32,
 ) -> usize {
     if advance <= 0. {
         return 0;
     }
-    let c = cells_in(track_width, lane, shows_size, chevron);
+    let c = cells_in(width, lane, shows_size, chevron, size_w);
     ((c.name_right - c.name_x) / advance).floor().max(0.) as usize
 }
 
@@ -421,3 +418,7 @@ pub fn contain_y(index: usize, total: usize, scroll: f32, height: f32, row: f32)
     };
     rel.min(total as f32 * row - height).max(0.)
 }
+
+#[cfg(test)]
+#[path = "items_geometry_tests.rs"]
+mod items_geometry_tests;

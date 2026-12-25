@@ -89,7 +89,7 @@ fn cancelled_running_job_cannot_publish_to_reused_row() {
     entry.recv_timeout(Duration::from_secs(2)).unwrap();
     worker.cancel();
     assert!(worker.busy());
-    assert!(!worker.contains(0));
+    assert!(!worker.contains(0, DirSizeMode::Size));
     release.send(()).unwrap();
     let Event::DirSize(old) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
         panic!()
@@ -245,4 +245,119 @@ fn duplicate_rows_are_walked_once_and_all_unique_rows_release_batch() {
     assert!(rx.try_recv().is_err());
     assert_eq!(calls.load(Ordering::Relaxed), 2);
     assert!(!worker.busy());
+}
+
+#[test]
+fn issue_533_worker_dedup_is_mode_aware_so_opposite_mode_is_not_dropped() {
+    use crate::backend::proto::dircount::DirSizeMode;
+    use crate::backend::testdir::TestDir;
+
+    let dir = TestDir::new("worker-mode-dedup");
+    let sub = dir.dir("sub");
+    dir.file("sub/file.txt", "hello");
+
+    let (events, rx) = crate::backend::events::channel();
+    let (entered_tx, entered_rx) = channel();
+    let (release_tx, release_rx) = channel();
+    let mut worker = Worker::with_walk(events, move |_, _| {
+        let _ = entered_tx.send(());
+        let _ = release_rx.recv();
+        dirsize::DirSize {
+            bytes: 99,
+            partial: false,
+        }
+    });
+    worker.submit_mode(vec![(0, sub.clone())], DirSizeMode::Size);
+    entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(worker.contains(0, DirSizeMode::Size));
+    assert!(!worker.contains(0, DirSizeMode::Items { hidden: false }));
+
+    // Submitting Items mode for the same row while Size is in-flight must not be dropped.
+    worker.submit_mode(vec![(0, sub)], DirSizeMode::Items { hidden: false });
+    assert!(worker.contains(0, DirSizeMode::Items { hidden: false }));
+    release_tx.send(()).unwrap();
+
+    let mut modes = Vec::new();
+    for _ in 0..2 {
+        let Event::DirSize(done) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+            panic!()
+        };
+        assert!(worker.accept(&done));
+        modes.push((done.mode, done.result.bytes));
+    }
+    assert!(modes.contains(&(DirSizeMode::Size, 99)));
+    assert!(modes.contains(&(DirSizeMode::Items { hidden: false }, 1)));
+    assert!(!worker.busy());
+}
+
+#[test]
+fn issue_533_items_mode_arms_no_watches_and_preserves_incremental_size_refresh() {
+    use crate::backend::dirsizewatch::Settled;
+    use crate::backend::proto::dircount::DirSizeMode;
+    use crate::backend::testdir::TestDir;
+
+    let dir = TestDir::new("worker-items-vs-incremental-size");
+    let sub = dir.dir("sub");
+    dir.dir("sub/nested");
+    dir.file("sub/nested/a.txt", "hello");
+    dir.file("sub/.hidden", "dot");
+
+    let (events, rx) = crate::backend::events::channel();
+    let mut worker = Worker::new(events);
+
+    // Items mode counts 1st-level children and arms zero dirsize watches.
+    worker.submit_mode(vec![(0, sub.clone())], DirSizeMode::Items { hidden: false });
+    let Event::DirSize(done) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+        panic!()
+    };
+    assert!(worker.accept(&done));
+    assert_eq!(done.mode, DirSizeMode::Items { hidden: false });
+    assert_eq!((done.result.bytes, done.result.partial), (1, false));
+    assert!(!done.pins.fresh());
+    assert_eq!(worker.watch.held(), 0);
+
+    // Size mode walks, arms watches, and settles for incremental #868 refresh.
+    worker.submit_mode(vec![(0, sub.clone())], DirSizeMode::Size);
+    let Event::DirSize(done) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+        panic!()
+    };
+    assert!(worker.accept(&done));
+    assert_eq!(done.mode, DirSizeMode::Size);
+    assert!(done.pins.fresh());
+    assert!(worker.watch.held() > 0);
+    let first_bytes = done.result.bytes;
+    let mut settled = Settled::default();
+    assert!(settled.settle(sub.clone(), first_bytes, done.pins));
+
+    // Mutate nested content, wait for inotify, then refresh incrementally via submit_seeded.
+    dir.file("sub/nested/b.txt", "world-extra-bytes");
+    let wait_end = Instant::now() + Duration::from_secs(5);
+    while settled.get(&sub).is_some() {
+        assert!(Instant::now() < wait_end, "watch never saw nested write");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let seed = settled.take_dirty(&sub).expect("dirty pins retained");
+    worker.submit_seeded(vec![(0, sub.clone(), Some(seed))], DirSizeMode::Size);
+    let Event::DirSize(refreshed) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+        panic!()
+    };
+    assert!(worker.accept(&refreshed));
+    assert_eq!(refreshed.mode, DirSizeMode::Size);
+    assert!(refreshed.result.bytes > first_bytes);
+    assert!(!refreshed.result.partial);
+    assert!(refreshed.pins.fresh());
+
+    // Passing a seed to Items mode still strips watches and answers 1st-level count.
+    worker.submit_seeded(
+        vec![(0, sub, Some(refreshed.pins))],
+        DirSizeMode::Items { hidden: true },
+    );
+    let Event::DirSize(items) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+        panic!()
+    };
+    assert!(worker.accept(&items));
+    assert_eq!(items.mode, DirSizeMode::Items { hidden: true });
+    assert_eq!((items.result.bytes, items.result.partial), (2, false));
+    assert!(!items.pins.fresh());
+    assert_eq!(worker.watch.held(), 0);
 }

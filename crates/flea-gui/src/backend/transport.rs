@@ -118,9 +118,14 @@ pub(super) fn write_rows(
     command: &str,
     action: &RowAction,
 ) -> io::Result<()> {
+    let (cmd, mode) = match command {
+        "diritems" => ("dirsize", ",\"mode\":\"items\""),
+        "diritems_hidden" => ("dirsize", ",\"mode\":\"items\",\"hidden\":true"),
+        _ => (command, ""),
+    };
     write!(
         output,
-        "{{\"c\":\"{command}\",\"listing\":{},\"rows\":[",
+        "{{\"c\":\"{cmd}\"{mode},\"listing\":{},\"rows\":[",
         action.listing
     )?;
     for (at, row) in action.rows.iter().enumerate() {
@@ -245,9 +250,14 @@ fn order_fields(
     folders_first: bool,
     group_by_kind: bool,
     hidden_last: bool,
+    folder_size: flea::ui_logic_settings_pages::FolderSize,
 ) -> String {
+    let mode = match folder_size {
+        flea::ui_logic_settings_pages::FolderSize::Items => ",\"folderSize\":\"items\"",
+        _ => "",
+    };
     format!(
-        "\"by\":\"{}\",\"desc\":{},\"foldersFirst\":{folders_first},\"groupByKind\":{group_by_kind},\"hiddenLast\":{hidden_last}",
+        "\"by\":\"{}\",\"desc\":{},\"foldersFirst\":{folders_first},\"groupByKind\":{group_by_kind},\"hiddenLast\":{hidden_last}{mode}",
         order.key, order.desc
     )
 }
@@ -270,7 +280,8 @@ pub fn list_line(listing: &Listing) -> String {
             listing.order,
             listing.folders_first,
             listing.group_by_kind,
-            listing.hidden_last
+            listing.hidden_last,
+            listing.folder_size
         )
     );
     if let Some(select) = &listing.select {
@@ -304,9 +315,16 @@ pub(super) fn command_line(command: &Command) -> Option<String> {
             folders_first,
             group_by_kind,
             hidden_last,
+            folder_size,
             first,
         } => {
-            let fields = order_fields(*order, *folders_first, *group_by_kind, *hidden_last);
+            let fields = order_fields(
+                *order,
+                *folders_first,
+                *group_by_kind,
+                *hidden_last,
+                *folder_size,
+            );
             match first {
                 Some(first) => format!(
                     "{{\"c\":\"sort\",{fields},\"settle\":true,\"anchor\":\"{}\",\"first\":{}}}",
@@ -332,53 +350,5 @@ pub(super) fn command_line(command: &Command) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tab_peek_tests {
-    use super::*;
-
-    #[test]
-    fn rev_u25_a_columns_peek_is_not_claimed_as_a_tab_peek() {
-        for first in [2, 320] {
-            let line = format!(
-                "{{\"t\":\"peeked\",\"path\":\"/files/child\",\"first\":{first},\"n\":1,\"rows\":[{{\"n\":\"seed.txt\",\"d\":false}}],\"hidden\":false,\"hiddenLast\":false}}"
-            );
-            let Event::Peeked(document) = parse(&line).unwrap() else {
-                panic!("every peek must keep its shared event shape");
-            };
-            assert_eq!(document, jsondoc::parse(&line).unwrap());
-            // The same parsed event reaches the strip, which claims only its reserved folder check.
-            let peek = crate::tabs::transfer::peeked(&document).unwrap();
-            let mut world = crate::tabs::test_support::World::new(1);
-            let mut bar = world.bar();
-            let payload =
-                crate::tabs::transfer::payload("222", "pending", "/files/child", "list", "");
-            assert!(bar.strip_drop(&mut world, &payload, 0., 1));
-            bar.on_peeked(
-                &mut world,
-                0,
-                &peek.path,
-                peek.hidden,
-                peek.read_failed,
-                peek.hidden_last,
-                peek.first,
-            );
-            assert_eq!(
-                bar.pending.is_some(),
-                first != crate::tabs::transfer::PEEK_FIRST,
-                "first={first}"
-            );
-        }
-    }
-
-    #[test]
-    fn ey65_fsinfo_figures_are_a_status_fact_with_or_without_a_class() {
-        let bare = parse(r#"{"t":"fsinfo","path":"/a","fs":"btrfs","free":5}"#).unwrap();
-        assert!(
-            matches!(bare, Event::Filesystem(facts) if facts.name == "btrfs" && facts.free == Some(5))
-        );
-        let classed =
-            parse(r#"{"t":"fsinfo","path":"/a","fs":"","free":-1,"class":"ssd"}"#).unwrap();
-        assert!(
-            matches!(classed, Event::FilesystemDetails { facts, class } if facts.name.is_empty() && class == "ssd")
-        );
-    }
-}
+#[path = "transport_tests.rs"]
+mod tab_peek_tests;

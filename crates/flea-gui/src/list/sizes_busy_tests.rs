@@ -1,10 +1,7 @@
 //! Busy same-folder reads retain display facts, while terminal paths leave no stale cells.
 use super::*;
 
-const ANSWER: Size = Size {
-    bytes: 120,
-    partial: false,
-};
+const ANSWER: Size = Size::bytes(120, false);
 
 #[gpui::test]
 fn fxsizeblink_a_queued_reread_adopts_sizes_before_its_first_busy_frame(cx: &mut TestAppContext) {
@@ -106,10 +103,7 @@ fn fxsizeblink_two_busy_rereads_change_once_when_the_fresh_walk_answers(cx: &mut
                 .borrow()
                 .view
                 .mark_revision(6);
-            let changed = Size {
-                bytes: 180,
-                ..ANSWER
-            };
+            let changed = Size::bytes(180, ANSWER.partial);
             for _ in 0..2 {
                 shell.list_details(
                     0,

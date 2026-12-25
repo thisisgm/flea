@@ -13,13 +13,7 @@ fn pb_rest_inline_sizes_answer_their_absolute_rows_only() {
     ];
     sizes.inlined(&rows, 10, 240);
     assert_eq!(sizes.size_for(10), None);
-    assert_eq!(
-        sizes.size_for(11),
-        Some(Size {
-            bytes: 96,
-            partial: false
-        })
-    );
+    assert_eq!(sizes.size_for(11), Some(Size::bytes(96, false)));
 }
 
 // A tab's own order, applied at once or after a held edit, never replaces the folder's memory or commits a fallback.
