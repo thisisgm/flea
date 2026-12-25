@@ -10,9 +10,14 @@ pub const WIDEN_CELLS: usize = 512;
 
 impl Feed {
     /// A parsed table lands; no column is measured until a view reaches it, and its new rows may widen the measured.
-    pub fn apply(&mut self, table: csv::Table) {
+    pub fn apply(&mut self, mut table: csv::Table) {
         self.parse_phase = self.parse_phase.finish();
+        if self.parse_phase == Parse::Engine && table.header.is_some() {
+            table.cols = table.cols.max(self.table.cols);
+        }
         self.table = table;
+        let by_record = &self.table.by_record;
+        self.folded.retain(|rec, _| by_record.contains_key(rec));
         if self.widening() {
             self.column_phase = Columns::Widening(0);
         }
