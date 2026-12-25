@@ -171,12 +171,14 @@ impl ListElement {
                             &mut icons,
                             wash,
                         );
+                        let row_ground = wash.map_or(plane, |wash| plane.blend(wash));
                         let cut_ground = (shown.clip == Some(crate::row::marks::ClipMark::Cut))
-                            .then(|| wash.map_or(plane, |wash| plane.blend(wash)));
+                            .then_some(row_ground);
                         let (marks, pictures) = list::picker::paint_icon(
                             shown,
                             (view, metrics),
                             ink,
+                            row_ground,
                             cut_ground,
                             frame.cut_pictures.get_mut(&shown.index),
                             origin,

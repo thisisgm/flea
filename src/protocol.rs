@@ -83,6 +83,8 @@ pub struct RowFacts {
     pub inline: Option<u64>,
     /// The optional tg field; absent rows do not latch a folder's tag slot.
     pub tags: Option<Vec<String>>,
+    /// The optional em field from `user.sync.status` xattrs; empty when absent.
+    pub emblems: crate::ui_logic_plugin_settings::emblems::EmblemPair,
 }
 
 /// A folder opened in place in a listing, with what its own read answered.

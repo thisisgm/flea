@@ -2754,5 +2754,12 @@
   "plugins.place.busy": "插件正忙。请重试。",
   "plugins.place.stopped": "插件已停止。请重新打开此位置。",
   "settings.group.quick_look": "快速查看",
-  "settings.row.quick_look_expanded": "默认展开打开"
+  "settings.row.quick_look_expanded": "默认展开打开",
+  "settings.row.emblem_corner": "状态徽章位置",
+  "settings.row.emblem_max_count": "每项最多徽章数",
+  "settings.choice.bottom_right": "右下角",
+  "settings.choice.bottom_left": "左下角",
+  "settings.choice.top_right": "右上角",
+  "settings.choice.top_left": "左上角",
+  "settings.choice.n1": "1"
 }

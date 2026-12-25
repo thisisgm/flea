@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Abala ang plugin. Subukan muli.",
   "plugins.place.stopped": "Huminto ang plugin. Buksan muli ang lugar na ito.",
   "settings.group.quick_look": "Mabilis na tingin",
-  "settings.row.quick_look_expanded": "Buksan nang malawak"
+  "settings.row.quick_look_expanded": "Buksan nang malawak",
+  "settings.row.emblem_corner": "Sulok ng badge ng katayuan",
+  "settings.row.emblem_max_count": "Max na badge bawat item",
+  "settings.choice.bottom_right": "Ibaba kanan",
+  "settings.choice.bottom_left": "Ibaba kaliwa",
+  "settings.choice.top_right": "Itaas kanan",
+  "settings.choice.top_left": "Itaas kaliwa",
+  "settings.choice.n1": "1"
 }

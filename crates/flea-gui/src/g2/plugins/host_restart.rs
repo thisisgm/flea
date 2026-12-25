@@ -57,6 +57,27 @@ impl Restart {
 }
 
 impl Host {
+    pub(super) fn failed(&mut self, cx: &mut Context<Self>) {
+        if self.backend.is_none() {
+            return;
+        }
+        self.ready.clear();
+        self.answers.clear();
+        self.last_file_icons.clear();
+        self.pending.clear();
+        self.waiters.clear();
+        // Flea's own providers need no owner process, so only the plugins it ran go with it.
+        self.plugins
+            .retain(|p| p.source == flea::ui_logic_plugin_settings::wire::Source::Builtin);
+        self.tailnet.clear(self.next);
+        self.mark_reads.clear();
+        self.marks = std::sync::Arc::default();
+        self.backend = None;
+        cx.emit(super::Closed);
+        cx.notify();
+        self.schedule_restart(cx);
+    }
+
     pub(crate) fn ensure_started(&mut self, cx: &mut Context<Self>) -> bool {
         // Once attached, a host that exits belongs to the bounded restart path.
         self.backend.is_some() || (self.restart.generation == 0 && self.start_backend(cx))

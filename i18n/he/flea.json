@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "התוסף עסוק. נסה שוב.",
   "plugins.place.stopped": "התוסף נעצר. פתח שוב מיקום זה.",
   "settings.group.quick_look": "מבט מהיר",
-  "settings.row.quick_look_expanded": "פתיחה במצב מורחב"
+  "settings.row.quick_look_expanded": "פתיחה במצב מורחב",
+  "settings.row.emblem_corner": "פינת תג המצב",
+  "settings.row.emblem_max_count": "מספר תגים מרבי לפריט",
+  "settings.choice.bottom_right": "למטה מימין",
+  "settings.choice.bottom_left": "למטה משמאל",
+  "settings.choice.top_right": "למעלה מימין",
+  "settings.choice.top_left": "למעלה משמאל",
+  "settings.choice.n1": "1"
 }

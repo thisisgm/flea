@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Priključak je zauzet. Pokušajte ponovno.",
   "plugins.place.stopped": "Priključak se zaustavio. Ponovno otvorite ovo mjesto.",
   "settings.group.quick_look": "Brzi pregled",
-  "settings.row.quick_look_expanded": "Otvori prošireno"
+  "settings.row.quick_look_expanded": "Otvori prošireno",
+  "settings.row.emblem_corner": "Kut oznake statusa",
+  "settings.row.emblem_max_count": "Maks. oznaka po stavci",
+  "settings.choice.bottom_right": "Dolje desno",
+  "settings.choice.bottom_left": "Dolje lijevo",
+  "settings.choice.top_right": "Gore desno",
+  "settings.choice.top_left": "Gore lijevo",
+  "settings.choice.n1": "1"
 }

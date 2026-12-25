@@ -29,6 +29,8 @@ pub const DEFAULTS: &str = r#"{
   "tabsAsIcons": false,
   "emptyFolderOmi": false,
   "emptyFolderRotate": false,
+  "emblemCorner": "bottom-right",
+  "emblemMaxCount": 2,
   "wrapAtEnds": false,
   "gridWrapRows": false,
   "escapeUp": false,
@@ -271,6 +273,8 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("tabsAsIcons", Rule::Bool),
     ("emptyFolderOmi", Rule::Bool),
     ("emptyFolderRotate", Rule::Bool),
+    ("emblemCorner", Rule::Word(&["bottom-right", "bottom-left", "top-right", "top-left"])),
+    ("emblemMaxCount", Rule::Count(1.0, 2.0)),
     ("wrapAtEnds", Rule::Bool),
     ("gridWrapRows", Rule::Bool),
     // ClickAndRefresh: Escape climbs when on, the pointer's open mode, and the

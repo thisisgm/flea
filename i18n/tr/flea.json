@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Eklenti meşgul. Tekrar deneyin.",
   "plugins.place.stopped": "Eklenti durdu. Bu konumu yeniden açın.",
   "settings.group.quick_look": "Hızlı bakış",
-  "settings.row.quick_look_expanded": "Genişletilmiş aç"
+  "settings.row.quick_look_expanded": "Genişletilmiş aç",
+  "settings.row.emblem_corner": "Durum rozeti köşesi",
+  "settings.row.emblem_max_count": "Öğe başına en fazla rozet",
+  "settings.choice.bottom_right": "Sağ alt",
+  "settings.choice.bottom_left": "Sol alt",
+  "settings.choice.top_right": "Sağ üst",
+  "settings.choice.top_left": "Sol üst",
+  "settings.choice.n1": "1"
 }

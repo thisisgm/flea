@@ -2,6 +2,7 @@
 pub mod airdrop;
 pub mod builtin;
 pub mod contributions;
+pub mod emblems;
 pub mod file_icons;
 pub mod flux;
 pub mod manifest;
@@ -22,7 +23,16 @@ pub struct PluginMark {
 
 // Refusals of a request rather than of a manifest; each selects plugins.error.<code>.
 pub const ERROR_CODES: [&str; 10] = [
-    "not_found", "no_manifest", "exists", "git", "write", "unknown", "builtin", "setting", "busy", "request",
+    "not_found",
+    "no_manifest",
+    "exists",
+    "git",
+    "write",
+    "unknown",
+    "builtin",
+    "setting",
+    "busy",
+    "request",
 ];
 
 // The catalog key a refusal's code selects; the detail is its %1.

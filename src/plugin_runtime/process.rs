@@ -72,7 +72,11 @@ fn limit_address_space() -> io::Result<()> {
 impl Process {
     pub(super) fn start(config: &Config, stop: &Stop) -> Result<Self, String> {
         // Keep the checkout stable until the worker acknowledges hello or startup fails.
-        let _checkout = config.startup_lock.as_ref().map(|lock| lock()).transpose()?;
+        let _checkout = config
+            .startup_lock
+            .as_ref()
+            .map(|lock| lock())
+            .transpose()?;
         let mut child = Self::spawn(config, stop)?;
         let deadline = Instant::now() + config.ready_timeout;
         let input = child.stdin.take().ok_or("missing plugin stdin")?;
@@ -141,6 +145,14 @@ impl Process {
 
     pub(super) fn id(&self) -> u32 {
         self.child.id()
+    }
+
+    pub(super) fn output_fd(&self) -> RawFd {
+        self.output.get_ref().as_raw_fd()
+    }
+
+    pub(super) fn has_buffered(&self) -> bool {
+        !self.output.buffer().is_empty()
     }
 
     pub(super) fn write(

@@ -3099,5 +3099,12 @@
   "plugins.place.busy": "Wtyczka jest zajęta. Spróbuj ponownie.",
   "plugins.place.stopped": "Wtyczka została zatrzymana. Otwórz tę lokalizację ponownie.",
   "settings.group.quick_look": "Szybki podgląd",
-  "settings.row.quick_look_expanded": "Otwieraj rozwinięte"
+  "settings.row.quick_look_expanded": "Otwieraj rozwinięte",
+  "settings.row.emblem_corner": "Narożnik plakietki stanu",
+  "settings.row.emblem_max_count": "Maks. plakietek na element",
+  "settings.choice.bottom_right": "Prawy dolny",
+  "settings.choice.bottom_left": "Lewy dolny",
+  "settings.choice.top_right": "Prawy górny",
+  "settings.choice.top_left": "Lewy górny",
+  "settings.choice.n1": "1"
 }

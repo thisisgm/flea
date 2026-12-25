@@ -5,6 +5,7 @@ use super::super::Text;
 use super::{at, column_label, drawn_columns, is_true, not_false, number, word, State};
 use crate::keys::presentation::key_for;
 use crate::ui_logic_drag_drop::FileDragMode;
+use crate::ui_logic_plugin_settings::emblems::{stored_max_count, EmblemCorner};
 
 pub fn view_rows(state: &State<'_>) -> Vec<Row> {
     let data = state.data;
@@ -16,6 +17,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
         .map(|key| column_label(key))
         .collect();
     let limit = number(data, &["columnsLimit"], 3.).to_string();
+    let emblem_max = stored_max_count(data).to_string();
     let mut out = vec![
         Row::group("dialogs.output.layout"),
         combined::row(
@@ -88,6 +90,27 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "settings.row.empty_rotate",
             "bot",
             is_true(data, &["emptyFolderRotate"]),
+        ),
+        choice(
+            "emblemCorner",
+            "settings.row.emblem_corner",
+            "",
+            &EmblemCorner::WORDS,
+            &[
+                "settings.choice.bottom_right",
+                "settings.choice.bottom_left",
+                "settings.choice.top_right",
+                "settings.choice.top_left",
+            ],
+            EmblemCorner::stored(data).word(),
+        ),
+        choice(
+            "emblemMaxCount",
+            "settings.row.emblem_max_count",
+            "",
+            &["1", "2"],
+            &["settings.choice.n1", "settings.choice.n2"],
+            &emblem_max,
         ),
         Row::group("settings.group.sorting"),
         choice(

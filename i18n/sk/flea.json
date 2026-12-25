@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Zásuvný modul je zaneprázdnený. Skúste to znova.",
   "plugins.place.stopped": "Zásuvný modul sa zastavil. Otvorte toto miesto znova.",
   "settings.group.quick_look": "Rýchly náhľad",
-  "settings.row.quick_look_expanded": "Otvoriť rozšírené"
+  "settings.row.quick_look_expanded": "Otvoriť rozšírené",
+  "settings.row.emblem_corner": "Roh odznaku stavu",
+  "settings.row.emblem_max_count": "Max. odznakov na položku",
+  "settings.choice.bottom_right": "Vpravo dole",
+  "settings.choice.bottom_left": "Vľavo dole",
+  "settings.choice.top_right": "Vpravo hore",
+  "settings.choice.top_left": "Vľavo hore",
+  "settings.choice.n1": "1"
 }

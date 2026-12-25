@@ -2754,5 +2754,12 @@
   "plugins.place.busy": "ปลั๊กอินกำลังไม่ว่าง ลองอีกครั้ง",
   "plugins.place.stopped": "ปลั๊กอินหยุดทำงานแล้ว เปิดตำแหน่งนี้อีกครั้ง",
   "settings.group.quick_look": "ดูแบบด่วน",
-  "settings.row.quick_look_expanded": "เปิดแบบขยาย"
+  "settings.row.quick_look_expanded": "เปิดแบบขยาย",
+  "settings.row.emblem_corner": "มุมป้ายสถานะ",
+  "settings.row.emblem_max_count": "จำนวนป้ายสูงสุดต่อรายการ",
+  "settings.choice.bottom_right": "ขวาล่าง",
+  "settings.choice.bottom_left": "ซ้ายล่าง",
+  "settings.choice.top_right": "ขวาบน",
+  "settings.choice.top_left": "ซ้ายบน",
+  "settings.choice.n1": "1"
 }

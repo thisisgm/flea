@@ -66,6 +66,8 @@ pub struct Shown {
     pub picture: Option<Arc<Thumbnail>>,
     /// The plugin-supplied icon name or path for this row's MIME type, when no thumbnail draws.
     pub plugin_icon: Option<SharedString>,
+    /// Up to two semantic status emblems resolved for this row (plugin over user.sync.status xattr).
+    pub emblems: flea::ui_logic_plugin_settings::emblems::EmblemPair,
     pub(crate) painted_mark: std::cell::Cell<
         Option<(
             crate::row::marks::Mark,

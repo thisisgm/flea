@@ -236,6 +236,7 @@ impl Shell {
         }
         crate::g2::status_feedback::hero::EmptyLook::apply(&data, cx);
         crate::list::hover_wash::HoverWash::apply(&data, cx);
+        crate::g2::plugins::emblems::apply_settings(&data, cx);
         crate::g2::media_preview::sound::MediaSound::follow(&data, cx);
         crate::glyph_cut::follow_settings(&data);
         if let Some(host) = self.panes.iter().flatten().next() {

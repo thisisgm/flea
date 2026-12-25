@@ -159,6 +159,7 @@ fn overlapping_verdicts(cx: &mut TestAppContext, older_last: bool) {
                         jsondoc::parse(r#"{"op":"error"}"#).unwrap()
                     },
                     ok: id == 102,
+                    code: String::new(),
                     error: if id == 101 {
                         "Checksum does not match.".into()
                     } else {

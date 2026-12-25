@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Il plugin è occupato. Riprova.",
   "plugins.place.stopped": "Il plugin si è arrestato. Riapri questa posizione.",
   "settings.group.quick_look": "Vista rapida",
-  "settings.row.quick_look_expanded": "Apri espanso"
+  "settings.row.quick_look_expanded": "Apri espanso",
+  "settings.row.emblem_corner": "Angolo del badge di stato",
+  "settings.row.emblem_max_count": "Max badge per elemento",
+  "settings.choice.bottom_right": "In basso a destra",
+  "settings.choice.bottom_left": "In basso a sinistra",
+  "settings.choice.top_right": "In alto a destra",
+  "settings.choice.top_left": "In alto a sinistra",
+  "settings.choice.n1": "1"
 }

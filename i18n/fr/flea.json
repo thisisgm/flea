@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Le greffon est occupé. Réessayez.",
   "plugins.place.stopped": "Le greffon s'est arrêté. Rouvrez cet emplacement.",
   "settings.group.quick_look": "Coup d’œil",
-  "settings.row.quick_look_expanded": "Ouvrir agrandi"
+  "settings.row.quick_look_expanded": "Ouvrir agrandi",
+  "settings.row.emblem_corner": "Coin du badge d'état",
+  "settings.row.emblem_max_count": "Max. de badges par élément",
+  "settings.choice.bottom_right": "En bas à droite",
+  "settings.choice.bottom_left": "En bas à gauche",
+  "settings.choice.top_right": "En haut à droite",
+  "settings.choice.top_left": "En haut à gauche",
+  "settings.choice.n1": "1"
 }

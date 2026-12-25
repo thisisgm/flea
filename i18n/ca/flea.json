@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "El connector està ocupat. Torneu-ho a provar.",
   "plugins.place.stopped": "El connector s'ha aturat. Torneu a obrir aquest lloc.",
   "settings.group.quick_look": "Vista ràpida",
-  "settings.row.quick_look_expanded": "Obre ampliat"
+  "settings.row.quick_look_expanded": "Obre ampliat",
+  "settings.row.emblem_corner": "Cantonada de la insígnia d'estat",
+  "settings.row.emblem_max_count": "Màx. d'insígnies per element",
+  "settings.choice.bottom_right": "A baix a la dreta",
+  "settings.choice.bottom_left": "A baix a l'esquerra",
+  "settings.choice.top_right": "A dalt a la dreta",
+  "settings.choice.top_left": "A dalt a l'esquerra",
+  "settings.choice.n1": "1"
 }

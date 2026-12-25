@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Papildinys užimtas. Bandykite dar kartą.",
   "plugins.place.stopped": "Papildinys sustojo. Atidarykite šią vietą dar kartą.",
   "settings.group.quick_look": "Greitoji peržiūra",
-  "settings.row.quick_look_expanded": "Atverti išplėstą"
+  "settings.row.quick_look_expanded": "Atverti išplėstą",
+  "settings.row.emblem_corner": "Būsenos ženkliuko kampas",
+  "settings.row.emblem_max_count": "Daugiausia ženkliukų elementui",
+  "settings.choice.bottom_right": "Apačioje dešinėje",
+  "settings.choice.bottom_left": "Apačioje kairėje",
+  "settings.choice.top_right": "Viršuje dešinėje",
+  "settings.choice.top_left": "Viršuje kairėje",
+  "settings.choice.n1": "1"
 }

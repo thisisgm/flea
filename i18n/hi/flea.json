@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "प्लगइन व्यस्त है। फिर से प्रयास करें।",
   "plugins.place.stopped": "प्लगइन रुक गया। इस स्थान को फिर से खोलें।",
   "settings.group.quick_look": "त्वरित नज़र",
-  "settings.row.quick_look_expanded": "विस्तृत खोलें"
+  "settings.row.quick_look_expanded": "विस्तृत खोलें",
+  "settings.row.emblem_corner": "स्थिति बैज का कोना",
+  "settings.row.emblem_max_count": "प्रति आइटम अधिकतम बैज",
+  "settings.choice.bottom_right": "नीचे दाएँ",
+  "settings.choice.bottom_left": "नीचे बाएँ",
+  "settings.choice.top_right": "ऊपर दाएँ",
+  "settings.choice.top_left": "ऊपर बाएँ",
+  "settings.choice.n1": "1"
 }

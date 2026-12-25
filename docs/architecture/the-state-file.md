@@ -312,6 +312,7 @@ that row is back only through its Settings > Menus switch.
 0.6.0's still empty folder has a third stamp for the same reason: `emptyVersion` 1 turns
 `emptyFolderOmi` and `emptyFolderRotate` off once in a file without the stamp, whatever it held, and a
 switch turned on afterwards stays on.
+`emblemCorner` (`bottom-right`, `bottom-left`, `top-right`, `top-left`; default `bottom-right`) and `emblemMaxCount` (`1` or `2`; default `2`) store the Settings > View > Layout placement and per-item count for status emblem badges (#275).
 0.6.2's nearby hosts default has a fourth: `nearbyVersion` 1 turns `places.nearbyHosts` on once in a file
 without the stamp, because 0.4.1 to 0.6.1 stored their off default in every file they wrote and no
 setting shows the switch. A `false` written afterwards stays off.

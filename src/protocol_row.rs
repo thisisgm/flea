@@ -3,7 +3,11 @@
 use crate::protocol::scan::{
     expect_colon, expect_literal, scan_number, scan_str, skip_value, skip_ws, step_delim, NumVal,
 };
+#[path = "protocol_emblems.rs"]
+mod emblems;
 use crate::protocol::RowFacts;
+use crate::ui_logic_plugin_settings::emblems::EmblemPair;
+use emblems::decode_emblems;
 
 pub(crate) enum Field<T> {
     Absent,
@@ -32,6 +36,7 @@ struct RowBuilder {
     depth: Field<usize>,
     open: bool,
     tags: Field<Vec<String>>,
+    emblems: Field<EmblemPair>,
     name: Field<String>,
     rule_hidden: bool,
     dir: Field<bool>,
@@ -53,6 +58,7 @@ impl Default for RowBuilder {
             depth: Field::Absent,
             open: false,
             tags: Field::Absent,
+            emblems: Field::Absent,
             name: Field::Absent,
             rule_hidden: false,
             dir: Field::Absent,
@@ -91,6 +97,11 @@ impl RowBuilder {
             Field::Ok(value) => Some(value),
             Field::Err(err) => return Err(err.into()),
         };
+        let emblems = match self.emblems {
+            Field::Absent => [None, None],
+            Field::Ok(value) => value,
+            Field::Err(err) => return Err(err.into()),
+        };
         let birth = match self.birth {
             Field::Absent => None,
             Field::Ok(value) => value,
@@ -109,6 +120,7 @@ impl RowBuilder {
                 depth,
                 open: self.open,
                 tags,
+                emblems,
                 name,
                 rule_hidden: self.rule_hidden,
                 dir,
@@ -243,6 +255,7 @@ fn decode_row(
             }
             "open" => row.open = read_opt_bool(line, at, vdepth)?.unwrap_or(false),
             "tg" => row.tags = decode_tags(line, at, vdepth)?,
+            "em" => row.emblems = decode_emblems(line, at, vdepth)?,
             _ => skip_value(line, at, vdepth)?,
         }
         if !step_delim(bytes, at, b'}')? {

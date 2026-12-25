@@ -17,6 +17,7 @@ pub(super) fn config(dir: &TestDir, script: &str) -> Config {
         identity: String::new(),
         revision: String::new(),
         startup_lock: None,
+        on_event: None,
         folder: dir.path().to_owned(),
         manifest,
         hello: json(

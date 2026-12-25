@@ -8,6 +8,8 @@ use crate::backend::listing::Listing;
 use crate::backend::meta::{thumbnailable, Meta};
 use crate::backend::mime::Db;
 use crate::backend::mountinfo;
+#[path = "sync_emblems.rs"]
+mod sync_emblems;
 use crate::backend::tags;
 use crate::backend::thumbspec::Thumbnailers;
 use crate::json::write_escaped;
@@ -321,6 +323,7 @@ fn rows_line_body(
                 Err(tags::ENOTSUP) if m.dev != 0 => tagless.push(m.dev),
                 Err(_) => {}
             }
+            sync_emblems::append_row(&mut s, &path, m.dev, &mut tagless);
         }
         s.push_str(appimage);
         s.push_str(&super::outline::row_fields(l, start + i));
@@ -358,11 +361,7 @@ fn write_quoted(out: &mut String, words: &[impl AsRef<str>]) {
 }
 
 pub(super) fn hidden_field(span: super::listing::Span) -> &'static str {
-    if span.rule_hidden() {
-        r#","h":true"#
-    } else {
-        ""
-    }
+    if span.rule_hidden() { r#","h":true"# } else { "" }
 }
 
 // A directory has no MIME type in this model, so its Kind is one hardcoded string, see docs/protocol.md "rows".

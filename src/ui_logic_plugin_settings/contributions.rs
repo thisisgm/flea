@@ -166,7 +166,7 @@ pub(super) fn validate(
                             return Err(Invalid::new("block", "omarchyPlugin"));
                         }
                     }
-                    "file-icons" => {
+                    "file-icons" | "emblems" => {
                         if value.get("glyph").is_some() {
                             text(value, "glyph")?;
                         }

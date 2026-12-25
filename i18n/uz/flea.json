@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Plagin band. Qayta urinib ko'ring.",
   "plugins.place.stopped": "Plagin to'xtadi. Bu joyni qayta oching.",
   "settings.group.quick_look": "Tezkor koʻrish",
-  "settings.row.quick_look_expanded": "Yoyilgan holda ochish"
+  "settings.row.quick_look_expanded": "Yoyilgan holda ochish",
+  "settings.row.emblem_corner": "Holat nishoni burchagi",
+  "settings.row.emblem_max_count": "Har bir element uchun maks. nishon",
+  "settings.choice.bottom_right": "Pastki o'ng",
+  "settings.choice.bottom_left": "Pastki chap",
+  "settings.choice.top_right": "Yuqori o'ng",
+  "settings.choice.top_left": "Yuqori chap",
+  "settings.choice.n1": "1"
 }

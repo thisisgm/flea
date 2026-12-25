@@ -2754,5 +2754,12 @@
   "plugins.place.busy": "Plugin sedang sibuk. Coba lagi.",
   "plugins.place.stopped": "Plugin berhenti. Buka kembali lokasi ini.",
   "settings.group.quick_look": "Lihat cepat",
-  "settings.row.quick_look_expanded": "Buka diperluas"
+  "settings.row.quick_look_expanded": "Buka diperluas",
+  "settings.row.emblem_corner": "Sudut lencana status",
+  "settings.row.emblem_max_count": "Maks. lencana per item",
+  "settings.choice.bottom_right": "Kanan bawah",
+  "settings.choice.bottom_left": "Kiri bawah",
+  "settings.choice.top_right": "Kanan atas",
+  "settings.choice.top_left": "Kiri atas",
+  "settings.choice.n1": "1"
 }

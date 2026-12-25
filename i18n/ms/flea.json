@@ -2754,5 +2754,12 @@
   "plugins.place.busy": "Pemalam sedang sibuk. Cuba lagi.",
   "plugins.place.stopped": "Pemalam telah berhenti. Buka semula tempat ini.",
   "settings.group.quick_look": "Lihat pantas",
-  "settings.row.quick_look_expanded": "Buka dikembangkan"
+  "settings.row.quick_look_expanded": "Buka dikembangkan",
+  "settings.row.emblem_corner": "Sudut lencana status",
+  "settings.row.emblem_max_count": "Maks. lencana bagi setiap item",
+  "settings.choice.bottom_right": "Bawah kanan",
+  "settings.choice.bottom_left": "Bawah kiri",
+  "settings.choice.top_right": "Atas kanan",
+  "settings.choice.top_left": "Atas kiri",
+  "settings.choice.n1": "1"
 }

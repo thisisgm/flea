@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "செருகுநிரல் பிஸியாக உள்ளது. மீண்டும் முயற்சிக்கவும்.",
   "plugins.place.stopped": "செருகுநிரல் நின்றுவிட்டது. இந்த இடத்தை மீண்டும் திறக்கவும்.",
   "settings.group.quick_look": "விரைவுக் காட்சி",
-  "settings.row.quick_look_expanded": "விரித்துத் திற"
+  "settings.row.quick_look_expanded": "விரித்துத் திற",
+  "settings.row.emblem_corner": "நிலை வில்லையின் மூலை",
+  "settings.row.emblem_max_count": "ஒரு உருப்படிக்கு அதிகபட்ச வில்லைகள்",
+  "settings.choice.bottom_right": "கீழ் வலது",
+  "settings.choice.bottom_left": "கீழ் இடது",
+  "settings.choice.top_right": "மேல் வலது",
+  "settings.choice.top_left": "மேல் இடது",
+  "settings.choice.n1": "1"
 }

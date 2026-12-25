@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Spraudnis ir aizņemts. Mēģiniet vēlreiz.",
   "plugins.place.stopped": "Spraudnis apstājās. Atveriet šo vietu vēlreiz.",
   "settings.group.quick_look": "Ātrais skats",
-  "settings.row.quick_look_expanded": "Atvērt izvērstu"
+  "settings.row.quick_look_expanded": "Atvērt izvērstu",
+  "settings.row.emblem_corner": "Statusa nozīmītes stūris",
+  "settings.row.emblem_max_count": "Maks. nozīmītes vienumam",
+  "settings.choice.bottom_right": "Apakšā pa labi",
+  "settings.choice.bottom_left": "Apakšā pa kreisi",
+  "settings.choice.top_right": "Augšā pa labi",
+  "settings.choice.top_left": "Augšā pa kreisi",
+  "settings.choice.n1": "1"
 }

@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Modulul este ocupat. Încercați din nou.",
   "plugins.place.stopped": "Modulul s-a oprit. Redeschideți această locație.",
   "settings.group.quick_look": "Privire rapidă",
-  "settings.row.quick_look_expanded": "Deschide extins"
+  "settings.row.quick_look_expanded": "Deschide extins",
+  "settings.row.emblem_corner": "Colțul insignei de stare",
+  "settings.row.emblem_max_count": "Max. insigne per element",
+  "settings.choice.bottom_right": "Dreapta jos",
+  "settings.choice.bottom_left": "Stânga jos",
+  "settings.choice.top_right": "Dreapta sus",
+  "settings.choice.top_left": "Stânga sus",
+  "settings.choice.n1": "1"
 }

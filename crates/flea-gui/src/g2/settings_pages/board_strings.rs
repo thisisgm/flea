@@ -13,6 +13,8 @@ pub(super) const VIEW: &[&str] = &[
     "Address bar",
     "Show Omi in empty folders",
     "Rotate empty folder messages",
+    "Status badge corner",
+    "Max badges per item",
     "Hidden files",
     "Navigation",
     "Wrap cursor",

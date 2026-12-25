@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "پلگ ان مصروف ہے۔ دوبارہ کوشش کریں۔",
   "plugins.place.stopped": "پلگ ان رک گیا۔ یہ مقام دوبارہ کھولیں۔",
   "settings.group.quick_look": "فوری نظر",
-  "settings.row.quick_look_expanded": "پھیلا کر کھولیں"
+  "settings.row.quick_look_expanded": "پھیلا کر کھولیں",
+  "settings.row.emblem_corner": "اسٹیٹس بیج کا کونا",
+  "settings.row.emblem_max_count": "فی آئٹم زیادہ سے زیادہ بیجز",
+  "settings.choice.bottom_right": "نیچے دائیں",
+  "settings.choice.bottom_left": "نیچے بائیں",
+  "settings.choice.top_right": "اوپر دائیں",
+  "settings.choice.top_left": "اوپر بائیں",
+  "settings.choice.n1": "1"
 }

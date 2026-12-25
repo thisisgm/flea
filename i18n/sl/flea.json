@@ -3099,5 +3099,12 @@
   "plugins.place.busy": "Vtičnik je zaseden. Poskusite znova.",
   "plugins.place.stopped": "Vtičnik se je ustavil. Ponovno odprite to mesto.",
   "settings.group.quick_look": "Hitri ogled",
-  "settings.row.quick_look_expanded": "Odpri razširjeno"
+  "settings.row.quick_look_expanded": "Odpri razširjeno",
+  "settings.row.emblem_corner": "Kot značke stanja",
+  "settings.row.emblem_max_count": "Največ značk na element",
+  "settings.choice.bottom_right": "Spodaj desno",
+  "settings.choice.bottom_left": "Spodaj levo",
+  "settings.choice.top_right": "Zgoraj desno",
+  "settings.choice.top_left": "Zgoraj levo",
+  "settings.choice.n1": "1"
 }

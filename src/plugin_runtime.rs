@@ -3,8 +3,12 @@ mod process;
 pub mod protocol;
 mod session;
 mod stop;
-pub use session::{Config, Reply, Runtime};
+pub use session::{Config, EventSink, Reply, Runtime};
 
+#[cfg(test)]
+mod emblems_failure_tests;
+#[cfg(test)]
+mod emblems_tests;
 #[cfg(test)]
 mod idle_tests;
 #[cfg(test)]

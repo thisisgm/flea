@@ -28,6 +28,7 @@ impl Shell {
     pub(crate) fn start_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A folder icon answered before the owner attaches still has to wake this window.
         self.plugin_file_icons_sync(window, cx);
+        self.plugin_emblems_sync(window, cx);
         if cx.has_global::<super::host::Service>() {
             self.follow_plugins(window, cx);
             return;
@@ -79,6 +80,7 @@ impl Shell {
                 shell.rail_tail(cx);
                 shell.plugin_rail_poll(cx);
                 shell.plugin_file_icons_sync(window, cx);
+                shell.plugin_emblems_sync(window, cx);
                 shell.plugin_places_changed(cx);
                 shell.refresh_menu(window, cx);
                 cx.notify();
@@ -88,6 +90,7 @@ impl Shell {
         self.plugins.host = Some(host);
         self.rail_tail(cx);
         self.plugin_file_icons_sync(window, cx);
+        self.plugin_emblems_sync(window, cx);
         self.user_keys_changed(window, cx);
     }
 

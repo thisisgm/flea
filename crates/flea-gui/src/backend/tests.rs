@@ -215,7 +215,13 @@ fn parse_line_routes_other_replies_to_their_owners() {
         transport::parse_line(line).unwrap().event
     }
 
-    for kind in ["plugins", "pluginop", "pluginruntime", "pluginprogress"] {
+    for kind in [
+        "plugins",
+        "pluginop",
+        "pluginruntime",
+        "pluginprogress",
+        "pluginevent",
+    ] {
         let line = format!(r#"{{"t":"{kind}"}}"#);
         assert!(
             matches!(event(&line), Event::Plugins(payload) if payload == line),

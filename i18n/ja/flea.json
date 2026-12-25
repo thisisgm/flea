@@ -2755,5 +2755,12 @@
   "plugins.place.busy": "プラグインがビジー状態です。もう一度お試しください。",
   "plugins.place.stopped": "プラグインが停止しました。この場所をもう一度開いてください。",
   "settings.group.quick_look": "クイックルック",
-  "settings.row.quick_look_expanded": "拡大して開く"
+  "settings.row.quick_look_expanded": "拡大して開く",
+  "settings.row.emblem_corner": "状態バッジの配置",
+  "settings.row.emblem_max_count": "1項目あたりの最大バッジ数",
+  "settings.choice.bottom_right": "右下",
+  "settings.choice.bottom_left": "左下",
+  "settings.choice.top_right": "右上",
+  "settings.choice.top_left": "左上",
+  "settings.choice.n1": "1"
 }

@@ -20,6 +20,7 @@ impl Render for Root {
             shell.presentation.activity.draws += 1;
             shell.sync_font_settings(cx);
             crate::g2::plugins::custom_icons::sync(&shell.launch.settings.data, cx);
+            crate::g2::plugins::emblems::apply_settings(&shell.launch.settings.data, cx);
             shell.sync_icon_pack_settings(cx);
             shell.observe_operations(window, cx);
             shell.observe_output(window, cx);

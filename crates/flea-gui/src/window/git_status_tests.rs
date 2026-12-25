@@ -134,6 +134,7 @@ fn paths_match_checks_root_folder_lengths_and_names_without_allocation() {
             bold_match: false,
             picture: None,
             plugin_icon: None,
+            emblems: [None, None],
         },
         Shown {
             painted_mark: Default::default(),
@@ -145,6 +146,7 @@ fn paths_match_checks_root_folder_lengths_and_names_without_allocation() {
             bold_match: false,
             picture: None,
             plugin_icon: None,
+            emblems: [None, None],
         },
     ];
     let normal = vec!["/files/alpha.txt".into(), "/files/beta.txt".into()];
