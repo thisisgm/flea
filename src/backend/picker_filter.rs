@@ -57,22 +57,25 @@ impl FileFilter {
                 && ((self.globs.is_empty() && self.mimes.is_empty())
                     || matches(name, &self.globs, &self.mimes, db)))
     }
+
+    pub(crate) fn retain(&self, listing: &mut Listing, db: &Db) {
+        let names = &listing.names;
+        // Keep every symlink: d_type identifies links without statting their targets outside the viewport.
+        listing.spans.retain(|span| {
+            span.is_symlink()
+                || self.keeps(
+                    &names[span.off as usize..span.off as usize + span.len as usize],
+                    span.is_dir,
+                    db,
+                )
+        });
+        // retain leaves the removed slots' room behind; the names stay, since the kept spans index into them.
+        listing.trim();
+    }
 }
 
 pub fn filter_listing(listing: &mut Listing, db: &Db, line: &str) {
-    let Some(filter) = FileFilter::from_line(line) else {
-        return;
-    };
-    let names = &listing.names;
-    // Keep every symlink: d_type identifies links without statting their targets outside the viewport.
-    listing.spans.retain(|span| {
-        span.is_symlink()
-            || filter.keeps(
-                &names[span.off as usize..span.off as usize + span.len as usize],
-                span.is_dir,
-                db,
-            )
-    });
-    // retain leaves the removed slots' room behind; the names stay, since the kept spans index into them.
-    listing.trim();
+    if let Some(filter) = FileFilter::from_line(line) {
+        filter.retain(listing, db);
+    }
 }

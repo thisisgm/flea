@@ -162,10 +162,11 @@ impl Folder {
         })
     }
 
-    fn recheck(&self) {
+    // Answers the watch it lets go of, so the caller chooses which thread waits for the kernel to close it.
+    fn recheck(&self) -> Option<Arc<PathWatch>> {
         let mut locality = self.locality.lock().unwrap_or_else(|p| p.into_inner());
         locality.generation = locality.generation.wrapping_add(1);
-        locality.watch = None;
+        locality.watch.take()
     }
 
     fn close(&self) {
@@ -181,6 +182,8 @@ impl Folder {
 struct Watched {
     open: Option<Arc<Folder>>,
     children: HashMap<PathBuf, Arc<Folder>>,
+    // Closing an inotify descriptor can wait a millisecond, so the poll thread closes these and never the loop.
+    retired: Vec<Arc<PathWatch>>,
     changed: bool,
     stopped: bool,
     #[cfg(test)]
@@ -204,7 +207,30 @@ impl Watched {
             .chain(self.children.drain().map(|(_, v)| v))
         {
             folder.close();
+            self.retired.extend(folder.recheck());
         }
+    }
+
+    // Keeps the wanted folders, each to be classified again, and says whether a fresh round is due.
+    fn set_children(&mut self, mut wanted: HashSet<PathBuf>) -> bool {
+        let had_children = !self.children.is_empty();
+        let retired = &mut self.retired;
+        self.children.retain(|path, folder| {
+            let kept = wanted.remove(path);
+            if !kept {
+                folder.close();
+            }
+            // Invalidate in-flight locality and wake the scheduler for a fresh round.
+            retired.extend(folder.recheck());
+            kept
+        });
+        let changed = had_children || !wanted.is_empty();
+        self.children.extend(
+            wanted
+                .into_iter()
+                .map(|path| (path.clone(), Folder::new(path))),
+        );
+        changed
     }
 }
 
@@ -293,13 +319,14 @@ impl Poller {
         self.startup.change(|state| {
             if let Some(previous) = state.open.replace(Folder::new(path)) {
                 previous.close();
+                state.retired.extend(previous.recheck());
             }
             true
         });
     }
 
     pub fn set_children(&self, paths: impl IntoIterator<Item = PathBuf>) {
-        let mut wanted: HashSet<_> = paths.into_iter().collect();
+        let wanted: HashSet<_> = paths.into_iter().collect();
         let schedule = if wanted.is_empty() {
             let Some(schedule) = self.startup.get() else {
                 return;
@@ -308,26 +335,7 @@ impl Poller {
         } else {
             &*self.startup
         };
-        schedule.change(|state| {
-            let had_children = !state.children.is_empty();
-            state.children.retain(|path, folder| {
-                if wanted.remove(path) {
-                    // Invalidate in-flight locality and wake the scheduler for a fresh round.
-                    folder.recheck();
-                    true
-                } else {
-                    folder.close();
-                    false
-                }
-            });
-            let changed = had_children || !wanted.is_empty();
-            state.children.extend(
-                wanted
-                    .into_iter()
-                    .map(|path| (path.clone(), Folder::new(path))),
-            );
-            changed
-        });
+        schedule.change(|state| state.set_children(wanted));
     }
 
     pub fn clear(&self) {

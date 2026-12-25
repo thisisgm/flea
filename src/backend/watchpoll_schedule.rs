@@ -161,10 +161,12 @@ pub(super) fn run(
             return;
         }
         let folders = state.folders();
+        let retired = std::mem::take(&mut state.retired);
         state.changed = false;
         #[cfg(test)]
         let settled = state.settled.take();
         drop(state);
+        drop(retired);
         if recheck {
             for folder in &folders {
                 folder.recheck();
