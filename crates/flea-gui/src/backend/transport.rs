@@ -1,21 +1,10 @@
 //! Wire adapters keep the optional denied-directory mode and captured row numbering intact.
-use super::{failure, Event, Failure, Located};
+use super::{failure, Event, Located};
 use crate::navigation::{folder_state::Order, Command, Listing};
 use crate::pane::requests::RowAction;
 use flea::protocol::{parse_reply_envelope, FolderFacts, Reply};
 use flea::{json::escape, jsondoc};
 use std::io::{self, Write};
-
-pub(super) fn failed(output: &async_channel::Sender<Event>, error: Failure) {
-    let _sent = output.send_blocking(Event::Failed(error));
-    #[cfg(test)]
-    if let Err(error) = _sent {
-        panic!(
-            "backend fixture lost a worker failure: {:?}",
-            error.into_inner()
-        );
-    }
-}
 
 pub(super) struct ParsedLine {
     pub(super) event: Event,

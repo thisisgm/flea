@@ -1,16 +1,22 @@
 // Issue 694: the default file manager and udiskie's passphrase prompt are independent choices.
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+// Serialize tests so parallel forks never inherit script write fds (ETXTBSY) or inspect another test's /proc udiskie.
+static PROC_LOCK: Mutex<()> = Mutex::new(());
 
 struct Sandbox {
     root: PathBuf,
+    _lock: MutexGuard<'static, ()>,
 }
 
 impl Sandbox {
     fn new(tag: &str, with_udiskie: bool) -> Self {
+        let _lock = PROC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -43,7 +49,7 @@ impl Sandbox {
         if with_udiskie {
             script(&root, "udiskie", "exit 0\n");
         }
-        Self { root }
+        Self { root, _lock }
     }
 
     fn path(&self, relative: &str) -> PathBuf {
@@ -84,10 +90,7 @@ impl Drop for Sandbox {
 
 fn script(root: &Path, name: &str, body: &str) {
     let path = root.join("bin").join(name);
-    fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-    let mut permissions = fs::metadata(&path).unwrap().permissions();
-    permissions.set_mode(0o700);
-    fs::set_permissions(&path, permissions).unwrap();
+    flea::executable_file::write(&path, format!("#!/bin/sh\n{body}").as_bytes(), 0o700).unwrap();
 }
 
 fn ok(output: &Output) -> String {
@@ -106,7 +109,10 @@ fn default_without_udiskie_claims_the_file_manager_and_leaves_udiskie_untouched(
     let output = sandbox.run(&["--default", "--no-udiskie"]);
     let stdout = ok(&output);
     assert!(stdout.contains("inode/directory"), "{stdout}");
-    assert!(stdout.contains("undo both with: flea --default off --no-udiskie"), "{stdout}");
+    assert!(
+        stdout.contains("undo both with: flea --default off --no-udiskie"),
+        "{stdout}"
+    );
     assert!(!sandbox.path("config/udiskie").exists());
     let bindings = fs::read_to_string(sandbox.path("config/hypr/bindings.lua")).unwrap();
     assert!(bindings.contains("flea --gui"), "{bindings}");
@@ -117,9 +123,15 @@ fn plain_default_still_claims_udiskie_and_plain_off_still_releases_it() {
     let sandbox = Sandbox::new("plain-roundtrip", true);
     let output = sandbox.run(&["--default"]);
     let stdout = ok(&output);
-    assert!(stdout.contains("undo both with: flea --default off"), "{stdout}");
+    assert!(
+        stdout.contains("undo both with: flea --default off"),
+        "{stdout}"
+    );
     let config = sandbox.path("config/udiskie/config.yml");
-    assert_eq!(fs::read_to_string(&config).unwrap(), flea::udiskierule::rule_text());
+    assert_eq!(
+        fs::read_to_string(&config).unwrap(),
+        flea::udiskierule::rule_text()
+    );
 
     let output = sandbox.run(&["--default", "off"]);
     ok(&output);
@@ -147,7 +159,10 @@ fn udiskie_can_be_claimed_and_released_on_its_own() {
     let claim = ok(&sandbox.run(&["--udiskie"]));
     assert!(claim.starts_with("udiskie:"), "{claim}");
     let config = sandbox.path("config/udiskie/config.yml");
-    assert_eq!(fs::read_to_string(&config).unwrap(), flea::udiskierule::rule_text());
+    assert_eq!(
+        fs::read_to_string(&config).unwrap(),
+        flea::udiskierule::rule_text()
+    );
 
     let release = ok(&sandbox.run(&["--udiskie", "off"]));
     assert!(release.starts_with("udiskie:"), "{release}");
@@ -174,7 +189,10 @@ fn malformed_default_and_udiskie_flags_are_usage_errors() {
             &["--default", "--no-udiskie", "off"][..],
             "--default takes nothing, off, or --no-udiskie",
         ),
-        (&["--udiskie", "bogus"][..], "--udiskie takes nothing, or off"),
+        (
+            &["--udiskie", "bogus"][..],
+            "--udiskie takes nothing, or off",
+        ),
     ] {
         let output = sandbox.run(args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
@@ -184,17 +202,35 @@ fn malformed_default_and_udiskie_flags_are_usage_errors() {
     assert!(!sandbox.path("config/udiskie").exists());
 }
 
+struct RunningUdiskie(Option<Child>);
+
+impl Drop for RunningUdiskie {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 // A script's process carries the script's own name, so this stands in for a running udiskie of this sandbox alone.
-fn running(sandbox: &Sandbox, args: &[&str]) -> std::process::Child {
-    script(&sandbox.root, "udiskie", "read -r _\n");
-    Command::new(sandbox.path("bin/udiskie"))
+fn running(sandbox: &Sandbox, args: &[&str]) -> RunningUdiskie {
+    script(&sandbox.root, "udiskie", "printf 'ready\\n'\nread -r _\n");
+    let child = Command::new(sandbox.path("bin/udiskie"))
         .args(args)
         .env_clear()
         .env("HOME", sandbox.path("home"))
         .env("XDG_CONFIG_HOME", sandbox.path("config"))
-        .stdin(std::process::Stdio::piped())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .spawn()
-        .unwrap()
+        .unwrap();
+    let mut guard = RunningUdiskie(Some(child));
+    let stdout = guard.0.as_mut().unwrap().stdout.take().unwrap();
+    let mut ready = String::new();
+    BufReader::new(stdout).read_line(&mut ready).unwrap();
+    assert_eq!(ready, "ready\n", "fake udiskie did not become ready");
+    guard
 }
 
 // The restart itself has its own unit tests: it looks at every udiskie the user runs, and that list is the builder's.
@@ -202,21 +238,17 @@ fn running(sandbox: &Sandbox, args: &[&str]) -> std::process::Child {
 fn a_running_udiskie_is_skipped_on_another_config_and_handed_over_without_the_helper() {
     let sandbox = Sandbox::new("running", true);
     let config = sandbox.path("config/udiskie/config.yml");
-    let stop = |mut child: std::process::Child| {
-        child.kill().unwrap();
-        child.wait().unwrap();
-    };
 
     let custom = running(&sandbox, &["-c", "/elsewhere.yml"]);
     let output = sandbox.run(&["--udiskie"]);
-    stop(custom);
+    drop(custom);
     assert!(ok(&output).contains("skipped, it runs as"));
     assert!(!config.exists());
 
     let plain = running(&sandbox, &["--automount"]);
     let claim = sandbox.run(&["--udiskie"]);
     let release = sandbox.run(&["--udiskie", "off"]);
-    stop(plain);
+    drop(plain);
     let yourself = format!("{}udiskie --automount", flea::udiskierule::RESTART_YOURSELF);
     assert!(ok(&claim).contains(&yourself));
     assert!(ok(&release).contains(&yourself));
@@ -229,5 +261,8 @@ fn a_failed_udiskie_step_exits_1_and_says_why() {
     let output = sandbox.run(&["--udiskie"]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.starts_with("flea: ") && stderr.contains("could not be read"), "{stderr}");
+    assert!(
+        stderr.starts_with("flea: ") && stderr.contains("could not be read"),
+        "{stderr}"
+    );
 }
