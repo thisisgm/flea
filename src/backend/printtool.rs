@@ -7,6 +7,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
+#[path = "printtool_server.rs"]
+mod server;
+pub use server::stage;
+pub(crate) use server::{asked, size, unchanged};
+
 pub struct Sources<'a> {
     pub selection: Result<Option<Vec<super::menu_actions::Selected>>, String>,
     pub mime: &'a super::mime::Db,
@@ -14,10 +19,10 @@ pub struct Sources<'a> {
 }
 
 impl Sources<'_> {
-    pub fn kinds(self, paths: &[PathBuf]) -> Result<Vec<super::printconvert::Kind>, String> {
+    pub fn kinds(self, paths: &[PathBuf], cancel: &AtomicBool) -> Result<Vec<super::printconvert::Kind>, String> {
         let selected = self.selection?;
-        super::menu_actions::validate_sources(selected.as_deref(), paths)?;
-        inputs(paths)?;
+        unchanged(selected.as_deref(), paths, cancel)?;
+        inputs(paths, cancel)?;
         Ok(paths
             .iter()
             .map(|path| {
@@ -233,24 +238,20 @@ pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<
     outcome
 }
 
-// Copies have fixed, ordinary names: ImageMagick cannot interpret a source's brackets or coder prefix.
-pub fn stage(source: &Path, dest: &Path) -> Result<(), String> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut input = super::regfile::open_if_regular(source, 0).map_err(|e| crate::error::io_message(&e))?;
-    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(dest)
-        .map_err(|e| crate::error::io_message(&e))?;
-    std::io::copy(&mut input, &mut output).map_err(|e| crate::error::io_message(&e))?;
-    Ok(())
-}
-
 pub fn publish(staged: &Path, dest: &Path, cancel: &AtomicBool) -> Result<(), String> {
     let meta = staged.symlink_metadata().map_err(|_| "the converter wrote nothing".to_string())?;
     if !meta.is_file() || meta.len() == 0 { return Err("the converter wrote no regular output file".into()); }
+    if let Some(parent) = dest.parent()
+        && !staged.starts_with(parent)
+        && super::iomount::is_sshfs_in(dest, &server::mounts())
+    {
+        return server::upload(staged, parent, dest, cancel);
+    }
     // Issue 370: a stage workhome kept off a copy-fallback mount lands by the exclusive copy, which the job's cancel stops.
     super::renamecompat::rename_cancellable(staged, dest, cancel).map_err(|e| e.msg)
 }
 
-pub fn inputs(paths: &[PathBuf]) -> Result<(), String> {
+pub fn inputs(paths: &[PathBuf], cancel: &AtomicBool) -> Result<(), String> {
     use super::printconvert::{MIN_ITEMS, MAX_ITEMS};
     if !(MIN_ITEMS..=MAX_ITEMS).contains(&paths.len()) { return Err(format!("Select between {MIN_ITEMS} and {MAX_ITEMS} items.")); }
     let mut seen = std::collections::HashSet::new();
@@ -259,7 +260,7 @@ pub fn inputs(paths: &[PathBuf]) -> Result<(), String> {
             return Err("Absolute file paths are required.".into());
         }
         if !seen.insert(path) { return Err("An item was selected more than once.".into()); }
-        super::regfile::open_if_regular(path, 0).map_err(|e| format!("{}: {}", path.display(), crate::error::io_message(&e)))?;
+        asked(path, cancel, |path| super::regfile::open_if_regular(path, 0).map(|_| ()))?.map_err(|e| format!("{}: {}", path.display(), crate::error::io_message(&e)))?;
     }
     Ok(())
 }

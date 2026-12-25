@@ -41,9 +41,10 @@ fn resolve_in(
     })
 }
 
-pub(super) fn stage_bytes(paths: &[PathBuf], joined: bool) -> u64 {
+pub(super) fn stage_bytes(paths: &[PathBuf], joined: bool, cancel: &AtomicBool) -> u64 {
     let factor = if joined { STAGE_FACTOR } else { 2 };
-    super::super::archivework::workhome::files_bytes(paths).saturating_mul(factor)
+    let sum = |sum: u64, path: &PathBuf| sum.saturating_add(printtool::size(path, cancel));
+    paths.iter().fold(0, sum).saturating_mul(factor)
 }
 
 fn argv(pdfunite: &str, pages: &[PathBuf], output: &Path) -> Vec<String> {
@@ -199,6 +200,19 @@ mod tests {
     }
 
     #[test]
+    fn a_server_known_to_be_silent_is_not_asked_for_the_stage_size() {
+        use crate::backend::iomount;
+        let d = TestDir::new("joined-silent-size");
+        let photo = d.file("a.jpg", "pixels");
+        let row = format!("2 1 0:2 / {} rw - fuse.sshfs u@h:/ rw", d.path().display());
+        let _held = iomount::test_hold_body(format!("1 0 8:1 / / rw - ext4 /dev/a rw\n{row}\n"));
+        let need = || stage_bytes(std::slice::from_ref(&photo), false, &AtomicBool::new(false));
+        assert_eq!(need(), 12);
+        let _stuck = iomount::test_hold_stuck(d.path().to_path_buf());
+        assert_eq!(need(), 0);
+    }
+
+    #[test]
     fn joined_stage_bytes_requires_three_times_input_and_rejects_short_space() {
         let drive = TestDir::new("joined-space-drive");
         let local = TestDir::new("joined-space-local");
@@ -216,14 +230,14 @@ mod tests {
             })
             .collect();
         let total = each * 2;
-        assert_eq!(stage_bytes(&paths, false), total * 2);
-        assert_eq!(stage_bytes(&paths, true), total * 3);
+        assert_eq!(stage_bytes(&paths, false, &AtomicBool::new(false)), total * 2);
+        assert_eq!(stage_bytes(&paths, true, &AtomicBool::new(false)), total * 3);
 
         let _reset = WorkHomeReset;
         workhome::test_force_off_mount(Some(drive.path()));
         workhome::test_local_roots(Some(vec![local.path().to_path_buf()]));
-        assert!(workhome::work_for(drive.path(), "convert", "convert", "a.jpg", || stage_bytes(&paths, false)).is_ok());
-        let err = workhome::work_for(drive.path(), "convert", "convert", "a.jpg", || stage_bytes(&paths, true))
+        assert!(workhome::work_for(drive.path(), "convert", "convert", "a.jpg", || stage_bytes(&paths, false, &AtomicBool::new(false))).is_ok());
+        let err = workhome::work_for(drive.path(), "convert", "convert", "a.jpg", || stage_bytes(&paths, true, &AtomicBool::new(false)))
             .err()
             .expect("3x stage estimate must reject insufficient free space");
         assert!(err.msg.contains("free on this computer"), "unexpected error: {}", err.msg);

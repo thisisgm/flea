@@ -106,8 +106,8 @@ fn print(ask: Print, selection: Result<Option<Vec<super::menu_actions::Selected>
     let mut message = String::new();
     let outcome: Result<(), String> = (|| {
         let selected = selection?;
-        super::menu_actions::validate_sources(selected.as_deref(), &ask.paths)?;
-        printtool::inputs(&ask.paths)?;
+        printtool::unchanged(selected.as_deref(), &ask.paths, &cancel)?;
+        printtool::inputs(&ask.paths, &cancel)?;
         let kinds: Vec<_> = ask.paths.iter().map(|p| printconvert::classify(&p.to_string_lossy(), mime, aliases)).collect();
         if !printconvert::can_print(&kinds) { return Err("Select PDF, images, text, code or office documents to print.".into()); }
         let options = printing::Options { destination: ask.printer.clone(), copies: ask.copies, pages: Pages::parse(&ask.pages)?, two_sided: ask.two_sided, grayscale: ask.grayscale };

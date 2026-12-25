@@ -2,6 +2,7 @@
 use super::{clear_stuck, internal_failure, is_stuck, mark_stuck, not_responding, STUCK_TTL};
 use crate::backend::mountinfo::MountTable;
 use crate::error::FleaError;
+use flea::bytename::ExactText as _;
 use std::borrow::Cow;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -9,6 +10,8 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+// How often a waiting call looks at its cancel.
+const STOP_POLL: Duration = Duration::from_millis(25);
 // One delivery decided once: the worker claims DELIVERED before its send, the loop claims ABANDONED on its timeout.
 const PENDING: u8 = 0;
 const DELIVERED: u8 = 1;
@@ -216,6 +219,7 @@ pub(crate) fn call_paced_capped_in<T: Send + 'static>(
         silence,
         STUCK_TTL,
         cap,
+        None,
         |_: T| {},
         f,
     )
@@ -242,13 +246,14 @@ pub(super) fn run_bounded<T: Send + 'static>(
         deadline,
         ttl,
         None,
+        None,
         late,
         move |_| f(),
     )
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_paced<T: Send + 'static>(
+pub(super) fn run_paced<T: Send + 'static>(
     path: &Path,
     mount: Cow<'_, Path>,
     remote: bool,
@@ -257,11 +262,17 @@ fn run_paced<T: Send + 'static>(
     silence: Duration,
     ttl: Duration,
     cap: Option<Arc<ReadCap>>,
+    stop: Option<&dyn Fn() -> bool>,
     late: impl FnOnce(T) + Send + 'static,
     f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static,
 ) -> Result<T, FleaError> {
     #[cfg(test)]
     super::note_call();
+    let cancelled = || crate::backend::opsreq::op_err(where_, &path.exact_text(), "cancelled");
+    // Checked before the worker exists, so a call already cancelled can neither win the race nor touch the disk.
+    if stop.is_some_and(|stop| stop()) {
+        return Err(cancelled());
+    }
     if is_stuck(&mount, ttl) {
         return Err(not_responding(where_, path, &mount));
     }
@@ -327,6 +338,13 @@ fn run_paced<T: Send + 'static>(
                 Err(_) => return Err(internal_failure(where_, path)),
             }
         }
+        if stop.is_some_and(|stop| stop()) {
+            if decided.loop_abandon() {
+                return Err(cancelled());
+            }
+            taken = true;
+            continue;
+        }
         let now = Instant::now();
         let silence_left = silence.saturating_sub(now.saturating_duration_since(last_beat));
         let cap_left = cap
@@ -344,7 +362,7 @@ fn run_paced<T: Send + 'static>(
             taken = true;
             continue;
         }
-        match rx.recv_timeout(wait) {
+        match rx.recv_timeout(stop.map_or(wait, |_| wait.min(STOP_POLL))) {
             Ok(Msg::Beat) => {
                 beat_pending.store(false, Ordering::Release);
                 last_beat = Instant::now();

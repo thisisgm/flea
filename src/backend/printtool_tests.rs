@@ -84,7 +84,7 @@ fn publication_never_overwrites_a_source_or_a_new_collision() {
     let output = d.join("staged.png");
     d.assert_contains(&source);
     d.assert_contains(&output);
-    stage(&source, &output).unwrap();
+    stage(&source, &output, &|| false).unwrap();
     assert_eq!(std::fs::read_to_string(&output).unwrap(), "original");
     assert!(publish(&output, &source, &AtomicBool::new(false)).is_err());
     assert_eq!(std::fs::read_to_string(&source).unwrap(), "original");
@@ -93,9 +93,9 @@ fn publication_never_overwrites_a_source_or_a_new_collision() {
     publish(&output, &dest, &AtomicBool::new(false)).unwrap();
     assert!(!output.exists());
     assert_eq!(std::fs::read_to_string(dest).unwrap(), "original");
-    assert!(inputs(&[PathBuf::from("relative.png")]).is_err());
-    assert!(inputs(&[source.clone(), source]).is_err());
-    assert!(inputs(&[d.dir("directory")]).is_err());
+    assert!(inputs(&[PathBuf::from("relative.png")], &AtomicBool::new(false)).is_err());
+    assert!(inputs(&[source.clone(), source], &AtomicBool::new(false)).is_err());
+    assert!(inputs(&[d.dir("directory")], &AtomicBool::new(false)).is_err());
 }
 
 // A print tool the system lacks says it is not installed; a missing sandbox launcher keeps its own sentence.

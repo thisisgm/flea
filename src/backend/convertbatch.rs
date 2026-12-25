@@ -33,8 +33,8 @@ pub use commands::{image_argv, pdf_argv, Ask};
 type Staged = (PathBuf, PathBuf, PathBuf);
 
 // A taken name is stepped past at publish, so only a name that cannot be read refuses before a tool runs.
-fn taken(path: &Path) -> Result<bool, String> {
-    match path.symlink_metadata() {
+fn taken(path: &Path, cancel: &AtomicBool) -> Result<bool, String> {
+    match printtool::asked(path, cancel, |path| path.symlink_metadata())? {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(crate::error::io_message(&e)),
         Ok(_) => Ok(true),
@@ -42,8 +42,8 @@ fn taken(path: &Path) -> Result<bool, String> {
 }
 
 // Combine names its own output, so a taken name refuses there.
-pub(crate) fn vacant(path: &Path) -> Result<(), String> {
-    match taken(path)? {
+pub(crate) fn vacant(path: &Path, cancel: &AtomicBool) -> Result<(), String> {
+    match taken(path, cancel)? {
         true => Err(format!(
             "{} already exists",
             path.file_name().unwrap_or_default().to_string_lossy()
@@ -52,13 +52,13 @@ pub(crate) fn vacant(path: &Path) -> Result<(), String> {
     }
 }
 
-fn destination(source: &Path, name: String, collision_suffix: bool) -> Result<PathBuf, String> {
+fn destination(source: &Path, name: String, collision_suffix: bool, cancel: &AtomicBool) -> Result<PathBuf, String> {
     let parent = source.parent().ok_or("the source has no parent folder")?;
     let mut output = parent.join(name);
-    if collision_suffix && taken(&output)? {
+    if collision_suffix && taken(&output, cancel)? {
         output = parent.join(printconvert::page_fallback(&output));
     }
-    taken(&output)?;
+    taken(&output, cancel)?;
     Ok(output)
 }
 
@@ -67,7 +67,7 @@ fn land(made: &Path, dest: &Path, cancel: &AtomicBool) -> Result<PathBuf, String
     for n in 0..=printconvert::COPY_TRIES {
         let target = printconvert::copy_path(dest, n)
             .ok_or("that name is taken and no copy name can be made from it")?;
-        if taken(&target)? {
+        if taken(&target, cancel)? {
             continue;
         }
         match printtool::publish(made, &target, cancel) {
@@ -88,11 +88,11 @@ fn step(from: &Path, to: &Path) -> Option<Step> {
     Some(super::undo::copied_as(from, to, source, created))
 }
 
-pub(crate) fn staged_inputs(paths: &[PathBuf], work: &Work) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn staged_inputs(paths: &[PathBuf], work: &Work, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
     paths
         .iter()
         .enumerate()
-        .map(|(n, path)| pool::stage_one(n, path, &work.dir))
+        .map(|(n, path)| pool::stage_one(n, path, &work.dir, &|| cancel.load(Ordering::Relaxed)))
         .collect()
 }
 
@@ -100,6 +100,7 @@ pub(crate) fn image_results(
     output: &Path,
     dest: &Path,
     source: &Path,
+    cancel: &AtomicBool,
 ) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let parent = output
         .parent()
@@ -151,7 +152,7 @@ pub(crate) fn image_results(
         .enumerate()
         .map(|(n, (_, staged))| {
             let name = printconvert::page_name(dest, (n + 1) as u32, &format);
-            Ok((staged, destination(source, name, false)?))
+            Ok((staged, destination(source, name, false, cancel)?))
         })
         .collect()
 }
@@ -164,14 +165,14 @@ fn convert_images(
     id: usize,
     tx: &Sender<OpMsg>,
 ) -> Result<Vec<Staged>, String> {
-    let outputs = image_outputs(ask)?;
+    let outputs = image_outputs(ask, cancel)?;
     let count = outputs.len();
     let combined = ask.combine && ask.format == "pdf";
     if let Some(tools) = join_tools {
         return joined::convert(ask, &outputs[0], &tools, work, cancel, id, tx);
     }
     let (inputs, per_item) = if combined || count <= 1 {
-        (staged_inputs(&ask.paths, work)?, 0)
+        (staged_inputs(&ask.paths, work, cancel)?, 0)
     } else {
         pool::stage_many(&ask.paths, &work.dir, cancel)?
     };
@@ -191,7 +192,7 @@ fn convert_images(
         };
         let args = image_argv(sources, &output, strip);
         printtool::boxed_slot(args, &work.dir, stop, threads, &lingering)?;
-        let made = image_results(&output, &outputs[n], &ask.paths[n])?
+        let made = image_results(&output, &outputs[n], &ask.paths[n], cancel)?
             .into_iter()
             .map(|(made, dest)| (made, dest, ask.paths[n].clone()))
             .collect::<Vec<_>>();
@@ -218,7 +219,7 @@ fn convert_pdf(
     tx: &Sender<OpMsg>,
 ) -> Result<Vec<Staged>, String> {
     let input = work.dir.join("input.pdf");
-    printtool::stage(&ask.paths[0], &input)?;
+    printtool::stage(&ask.paths[0], &input, &|| cancel.load(Ordering::Relaxed))?;
     let info = printtool::boxed(
         vec![
             "pdfinfo".into(),
@@ -237,6 +238,7 @@ fn convert_pdf(
                 &ask.paths[0],
                 printconvert::page_name(&ask.paths[0], *page, &ask.format),
                 true,
+                cancel,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -283,10 +285,11 @@ fn convert_office(ask: &Ask, work: &Work, cancel: Arc<AtomicBool>) -> Result<Vec
         &ask.paths[0],
         printconvert::converted_name(&ask.paths[0], "pdf"),
         false,
+        &cancel,
     )?;
-    let cached = super::officepdf::cached_pdf(&ask.paths[0], cancel)?;
+    let cached = super::officepdf::cached_pdf(&ask.paths[0], Arc::clone(&cancel))?;
     let output = work.dir.join("output.pdf");
-    printtool::stage(&cached, &output)?;
+    printtool::stage(&cached, &output, &|| cancel.load(Ordering::Relaxed))?;
     Ok(vec![(output, dest, ask.paths[0].clone())])
 }
 
@@ -300,7 +303,7 @@ pub fn run(
     let mut published = Vec::new();
     let mut journalled = Vec::new();
     let outcome = (|| {
-        let kinds = sources.kinds(&ask.paths)?;
+        let kinds = sources.kinds(&ask.paths, &cancel)?;
         if !printconvert::can_convert(&kinds) {
             return Err("Select images, one PDF or one office document to convert.".into());
         }
@@ -324,8 +327,8 @@ pub fn run(
             .flatten();
         // Joined PDF holds inputs, page PDFs and output together (3x); other jobs hold inputs and outputs (2x).
         let mut work =
-            super::archivework::workhome::work_for(parent, "convert", "convert", &leaf, || {
-                joined::stage_bytes(&ask.paths, join_tools.is_some())
+            super::archivework::workhome::work_local_if_remote(parent, "convert", "convert", &leaf, || {
+                joined::stage_bytes(&ask.paths, join_tools.is_some(), &cancel)
             })
             .map_err(|e| e.msg)?;
         let staged = match kinds[0] {

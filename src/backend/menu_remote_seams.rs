@@ -132,14 +132,14 @@ pub(in crate::backend) fn hold_path(path: &Path) {
     }
 }
 
-pub(super) struct HoldGuard {
+pub(in crate::backend) struct HoldGuard {
     path: PathBuf,
     mount: Option<PathBuf>,
     release: Option<mpsc::Sender<()>>,
 }
 
 impl HoldGuard {
-    pub(super) fn install(
+    pub(in crate::backend) fn install(
         path: PathBuf,
         mount: Option<PathBuf>,
     ) -> (Self, Arc<AtomicUsize>, mpsc::Receiver<()>, mpsc::Sender<()>) {

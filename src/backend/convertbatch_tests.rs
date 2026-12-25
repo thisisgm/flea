@@ -92,24 +92,24 @@ fn output_collisions_include_dangling_links_and_never_choose_the_original() {
         src.display()
     ));
     assert_eq!(
-        image_outputs(&ask).unwrap(),
+        image_outputs(&ask, &AtomicBool::new(false)).unwrap(),
         [d.join("photo (converted).pdf")]
     );
     d.file("photo (converted).pdf", "keep");
     assert_eq!(
-        image_outputs(&ask).unwrap(),
+        image_outputs(&ask, &AtomicBool::new(false)).unwrap(),
         [d.join("photo (converted).pdf")],
         "a taken name is stepped past at publish, not refused"
     );
     ask.format = "png".into();
     assert_eq!(
-        image_outputs(&ask).unwrap(),
+        image_outputs(&ask, &AtomicBool::new(false)).unwrap(),
         [d.join("photo (stripped).png")]
     );
     let page = d.join("report (page 1).png");
     std::os::unix::fs::symlink(d.join("missing"), &page).unwrap();
     assert_eq!(
-        destination(&src, "report (page 1).png".into(), true).unwrap(),
+        destination(&src, "report (page 1).png".into(), true, &AtomicBool::new(false)).unwrap(),
         d.join("report (page 1) (converted).png")
     );
     assert_eq!(std::fs::read_to_string(src).unwrap(), "original");
@@ -122,7 +122,7 @@ fn different_inputs_that_would_share_one_output_name_are_refused() {
     let b = d.file("photo.jpg", "b");
     let mut ask = Ask::parse(r#"{"format":"pdf","combine":false}"#);
     ask.paths = vec![a, b];
-    assert!(image_outputs(&ask)
+    assert!(image_outputs(&ask, &AtomicBool::new(false))
         .unwrap_err()
         .contains("same output name"));
 }
@@ -223,7 +223,7 @@ fn numbered_image_outputs_are_ordered_and_a_taken_page_name_waits_for_publish() 
     for scene in [10, 2] {
         d.file(&format!("stage/output-{scene}.png"), &scene.to_string());
     }
-    let pages = image_results(&staged, &dest, &source).unwrap();
+    let pages = image_results(&staged, &dest, &source, &AtomicBool::new(false)).unwrap();
     assert_eq!(
         pages
             .iter()
@@ -235,7 +235,7 @@ fn numbered_image_outputs_are_ordered_and_a_taken_page_name_waits_for_publish() 
     assert_eq!(pages[1].1, d.join("scan (converted) (page 2).png"));
     d.file("scan (converted) (page 2).png", "keep");
     assert_eq!(
-        image_results(&staged, &dest, &source).unwrap(),
+        image_results(&staged, &dest, &source, &AtomicBool::new(false)).unwrap(),
         pages,
         "a taken page name is stepped past at publish, not refused"
     );
@@ -281,7 +281,7 @@ fn a_taken_page_fallback_lands_under_its_copy_name() {
     let src = d.file("report.pdf", "original");
     d.file("report (page 1).png", "plain");
     d.file("report (page 1) (converted).png", "fallback");
-    let dest = destination(&src, "report (page 1).png".into(), true).unwrap();
+    let dest = destination(&src, "report (page 1).png".into(), true, &AtomicBool::new(false)).unwrap();
     assert_eq!(dest, d.join("report (page 1) (converted).png"));
     let made = d.file("made.png", "page");
     let copy = d.join("report (page 1) (converted) copy.png");
@@ -312,4 +312,28 @@ fn a_taken_output_steps_through_duplicates_own_copy_names() {
             assert_eq!(copy_path(&output, n).unwrap(), duplicate, "{name} {n}");
         }
     }
+}
+
+#[test]
+fn a_batch_on_a_network_mount_works_in_a_local_folder() {
+    use crate::backend::archivework::workhome::{test_force_network_mount, test_local_roots, test_take_last};
+    let magick = std::process::Command::new("magick").arg("-version").output();
+    if crate::backend::sandboxprobe::skipped() || !magick.is_ok_and(|o| o.status.success()) {
+        return;
+    }
+    let (share, local) = (TestDir::new("convert-share"), TestDir::new("convert-local"));
+    let src = share.file("pic.ppm", &format!("P3\n4 4\n255\n{}", "200 10 10\n".repeat(16)));
+    let (mime, aliases) = (crate::backend::mime::Db::load(), crate::backend::aliases::Aliases::load());
+    let sources = printtool::Sources { selection: Ok(None), mime: &mime, aliases: &aliases };
+    let ask = Ask::parse(&format!(r#"{{"paths":["{}"],"format":"png"}}"#, src.display()));
+    test_local_roots(Some(vec![local.path().to_path_buf()]));
+    test_force_network_mount(Some(share.path()));
+    let (tx, _rx) = std::sync::mpsc::channel();
+    let (line, _) = run(ask, sources, 1, Arc::new(AtomicBool::new(false)), &tx);
+    test_force_network_mount(None);
+    test_local_roots(None);
+    assert!(crate::json::field_bool(&line, "ok"), "{line}");
+    assert_eq!(test_take_last().as_deref(), Some(local.path()));
+    let made = PathBuf::from(crate::json::field_str(&line, "path").unwrap());
+    assert_eq!(made.parent(), Some(share.path()));
 }

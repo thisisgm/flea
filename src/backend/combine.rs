@@ -66,7 +66,7 @@ fn make(
     id: usize,
     tx: &Sender<OpMsg>,
 ) -> Result<PathBuf, String> {
-    let inputs = convertbatch::staged_inputs(&ask.paths, work)?;
+    let inputs = convertbatch::staged_inputs(&ask.paths, work, cancel)?;
     let probed = probe::probe_inputs(&inputs, work, cancel)?;
     let sizes: Vec<(u32, u32)> = probed.iter().map(|&(w, h, _)| (w, h)).collect();
     let size = shared_size(settings.layout, &sizes)?;
@@ -114,7 +114,7 @@ pub fn run(
 ) -> String {
     let mut published = Vec::new();
     let outcome = (|| {
-        let kinds = sources.kinds(&ask.paths)?;
+        let kinds = sources.kinds(&ask.paths, &cancel)?;
         if !printconvert::can_combine(&kinds) {
             return Err("Select at least two images to combine.".into());
         }
@@ -142,7 +142,7 @@ pub fn run(
             return Err("Enter a file name with the chosen format's extension.".into());
         }
         let dest = parent.join(name);
-        convertbatch::vacant(&dest)?;
+        convertbatch::vacant(&dest, &cancel)?;
         let leaf = dest
             .file_name()
             .unwrap_or_default()
@@ -154,7 +154,7 @@ pub fn run(
             "combine",
             "combine",
             &leaf,
-            || probe::initial_work_need(&ask.paths, &settings),
+            || probe::initial_work_need(&ask.paths, &settings, &cancel),
         )
         .map_err(|e| e.msg)?;
         let staged = make(&ask, &settings, &mut work, &cancel, id, tx)?;
