@@ -299,6 +299,7 @@ fn resolved_parent(path: &Path) -> Option<PathBuf> {
 }
 
 // The item already lives in dest: its name there is the item itself, through a symlinked folder too.
+#[cfg(test)]
 pub fn already_there(src: &Path, name: &str, dst: &Path, dest_real: &Path) -> bool {
     already_there_in(src, name, dst, dest_real, &mut Parents::default())
 }
@@ -347,6 +348,7 @@ pub(crate) fn ask_beside(ops: &mut Ops, id: usize, menu_id: usize, named: Vec<St
         (None, _) => Vec::new(),
     };
     ops.asked += 1;
+    let snap = crate::backend::iomount::mount_snapshot().ok();
     let (turn, tx, dest, mime, icons) = (ops.asked, ops.tx.clone(), dest.to_string(), Arc::clone(mime), Arc::clone(icons));
     #[cfg(test)]
     let hold = HOLD.with(|slot| slot.borrow_mut().take());
@@ -358,8 +360,7 @@ pub(crate) fn ask_beside(ops: &mut Ops, id: usize, menu_id: usize, named: Vec<St
             let _ = tx.send(OpMsg::Meta { line });
             return;
         }
-        let (mut question, shown) = ask(id, &paths, &dest, fat);
-        let mergeable = super::merge::mergeable(&paths, &dest);
+        let (mut question, shown, mergeable) = ask_with_mergeable(id, &paths, &dest, fat, snap);
         question.menu = menu;
         let line = collisions_line(id, question.seen.len() + question.twins.len(), &shown, mergeable, &mime, &icons);
         let _ = tx.send(OpMsg::Asked { turn, question, line });
@@ -377,12 +378,14 @@ pub(crate) fn landed(ops: &mut Ops, turn: usize, question: Question) -> bool {
 
 #[path = "collide_ask.rs"]
 mod ask;
-use ask::{ask, collisions_line};
-
+#[cfg(test)]
+use ask::ask;
+use ask::{ask_with_mergeable, collisions_line};
+#[path = "collide_names.rs"]
+pub(crate) mod names;
 #[path = "collide_table.rs"]
 mod table;
-pub(crate) use table::{identity_in, identity_under, Parents, Table};
-
+pub(crate) use table::{already_there_guarded, identity_in, identity_under, Parents, Table};
 #[cfg(test)]
 #[path = "collide_tests.rs"]
 pub(crate) mod tests;
@@ -392,3 +395,6 @@ mod replace_tests;
 #[cfg(test)]
 #[path = "replacebatch_tests.rs"]
 mod replacebatch_tests;
+#[cfg(test)]
+#[path = "collide_remote_tests.rs"]
+mod remote_tests;

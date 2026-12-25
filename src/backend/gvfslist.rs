@@ -120,6 +120,8 @@ pub(crate) fn raw_output(path: &str, gio: &str, timeout: Duration) -> Result<Vec
         .map_err(|e| e.to_string())
 }
 
+// Handed the output so far, answers whether to stop.
+pub(crate) type Cancel<'a> = &'a dyn Fn(&[u8]) -> bool;
 // How soon a caller that can cancel is asked again while gio is quiet.
 const CANCEL_POLL: Duration = Duration::from_millis(50);
 
@@ -127,11 +129,11 @@ pub(crate) fn raw_output_before(
     path: &str,
     gio: &str,
     timeout: Duration,
-    cancel: Option<&dyn Fn() -> bool>,
+    cancel: Option<Cancel<'_>>,
 ) -> Result<(Vec<u8>, Instant), GioListError> {
-    let cancelled = || cancel.is_some_and(|asked| asked());
+    let cancelled = |so_far: &[u8]| cancel.is_some_and(|asked| asked(so_far));
     let step = if cancel.is_some() { CANCEL_POLL.min(timeout) } else { timeout };
-    if cancelled() {
+    if cancelled(&[]) {
         return Err(GioListError::Cancelled);
     }
     // Ask for every row so Flea applies its own visibility rules.
@@ -206,7 +208,7 @@ pub(crate) fn raw_output_before(
         Err(why)
     };
     loop {
-        if cancelled() {
+        if cancelled(&bytes) {
             return stop(&mut child, GioListError::Cancelled);
         }
         count_recv();
@@ -231,7 +233,7 @@ pub(crate) fn raw_output_before(
             Woke::Deadline if Instant::now() >= deadline => {
                 return stop(&mut child, GioListError::TimedOut);
             }
-            Woke::Deadline if cancelled() => {
+            Woke::Deadline if cancelled(&bytes) => {
                 return stop(&mut child, GioListError::Cancelled);
             }
             Woke::Deadline => {}

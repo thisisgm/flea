@@ -103,7 +103,7 @@ pub(crate) fn checked_dest(
             "a destination must be an absolute path",
         ));
     }
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = crate::backend::iomount::mountinfo().unwrap_or_default();
     let owned = p.clone();
     let dest_owned = dest.to_string();
     let held = held.map(|held| Selected::opened(dest, held));

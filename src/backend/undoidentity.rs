@@ -125,6 +125,9 @@ impl ItemIdentity {
     pub(crate) fn is_dir(&self) -> bool {
         self.kind == S_IFDIR
     }
+    pub(crate) fn len(&self) -> u64 {
+        self.len
+    }
 }
 
 // The directory bit of the file-type field ItemIdentity::record keeps.

@@ -12,7 +12,7 @@ pub(crate) const CALL_DEADLINE: Duration = Duration::from_secs(5);
 // One deadline for a bulk pass, matching gio and mount rather than a single stat.
 pub(crate) const BULK_DEADLINE: Duration = Duration::from_secs(15);
 // A stuck mount answers at once until this passes, then the next request probes it again.
-pub(super) const STUCK_TTL: Duration = Duration::from_secs(30);
+pub(crate) const STUCK_TTL: Duration = Duration::from_secs(30);
 static STUCK_COUNT: AtomicUsize = AtomicUsize::new(0);
 fn stuck_table() -> &'static Mutex<HashMap<PathBuf, Instant>> {
     static STUCK: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
@@ -20,7 +20,7 @@ fn stuck_table() -> &'static Mutex<HashMap<PathBuf, Instant>> {
     &STUCK
 }
 // A mount marked stuck inside its TTL answers at once without a worker.
-pub(super) fn is_stuck(mount: &Path, ttl: Duration) -> bool {
+pub(crate) fn is_stuck(mount: &Path, ttl: Duration) -> bool {
     #[cfg(test)]
     if TEST_STUCK.with(|slot| slot.borrow().as_deref() == Some(mount)) {
         return true;
@@ -160,6 +160,15 @@ pub fn call_nofollow<T: Send + 'static>(
 }
 pub(crate) fn call_in<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
     call_with_flag_in(path, table, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
+}
+pub(crate) fn call_nofollow_in<T: Send + 'static>(
+    path: &Path,
+    table: &MountTable,
+    where_: &str,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, FleaError> {
+    let (mount, remote) = table.classify_io_nofollow(path);
+    run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
 }
 pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Path>, remote: bool, where_: &str, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
     run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)

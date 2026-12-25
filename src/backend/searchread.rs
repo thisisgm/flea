@@ -106,7 +106,6 @@ impl Directory {
         self.spans.len()
     }
 
-    #[cfg(test)]
     pub(super) fn entries(&self) -> impl Iterator<Item = (&OsStr, bool)> {
         self.typed_entries()
             .map(|(name, kind)| (name, kind == EntryKind::Directory))

@@ -2,6 +2,7 @@
 use super::super::{gvfslist, iomount, scan, scan::dot_hidden};
 use super::{is_hidden, Directory, EntryKind, GioStat, RowFlags};
 use flea::bytename::ExactText as _;
+use std::cell::Cell;
 use std::ffi::OsStr;
 use std::io::{Error, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
@@ -110,8 +111,20 @@ pub(in crate::backend) fn read_gvfs_deadline(
     total_deadline: Option<Instant>,
     cancel: impl Fn() -> bool,
 ) -> GvfsRead {
+    read_gvfs_rows(dir, body, gio, timeout, total_deadline, |_| cancel())
+}
+
+// The same read, whose cancel hears how many rows have come so far.
+pub(in crate::backend) fn read_gvfs_rows(
+    dir: &Path,
+    body: &str,
+    gio: &str,
+    timeout: Duration,
+    total_deadline: Option<Instant>,
+    cancel: impl Fn(usize) -> bool,
+) -> GvfsRead {
     let mut out = Directory::default();
-    if cancel() {
+    if cancel(0) {
         out.partial = Some("cancelled");
         return GvfsRead::Done(out);
     }
@@ -137,7 +150,12 @@ pub(in crate::backend) fn read_gvfs_deadline(
         None => timeout,
     };
     let dir_text = dir.exact_text();
-    let stop = || cancel() || expired();
+    let (rows, counted) = (Cell::new(0), Cell::new(0));
+    let stop = |text: &[u8]| {
+        let new = text.get(counted.replace(text.len())..).unwrap_or_default();
+        rows.set(rows.get() + new.iter().filter(|b| **b == b'\n').count());
+        cancel(rows.get()) || expired()
+    };
     let (bytes, rules_deadline) =
         match gvfslist::raw_output_before(&dir_text, gio, call_timeout, Some(&stop)) {
             Ok((bytes, deadline)) => {
@@ -146,7 +164,7 @@ pub(in crate::backend) fn read_gvfs_deadline(
                 (bytes, deadline)
             }
             Err(gvfslist::GioListError::Cancelled) => {
-                if !cancel() && expired() {
+                if !cancel(rows.get()) && expired() {
                     iomount::mark_stuck(&mount);
                     return GvfsRead::TimedOut(timeout_err());
                 }
@@ -181,7 +199,7 @@ pub(in crate::backend) fn read_gvfs_deadline(
     };
     let mut has_dot_hidden = false;
     for line in text.lines().filter(|l| !l.is_empty()) {
-        if cancel() {
+        if cancel(out.len()) {
             out.partial = Some("cancelled");
             return GvfsRead::Done(out);
         }
@@ -218,7 +236,7 @@ pub(in crate::backend) fn read_gvfs_deadline(
             return GvfsRead::Done(out);
         }
     }
-    if has_dot_hidden && !cancel() {
+    if has_dot_hidden && !cancel(out.len()) {
         if expired() {
             iomount::mark_stuck(&mount);
             return GvfsRead::TimedOut(timeout_err());
