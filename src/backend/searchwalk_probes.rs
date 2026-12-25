@@ -32,6 +32,10 @@ pub(crate) struct WalkProbes {
     // Test seam: the prior load this open reads instead of the process's own.
     #[cfg(test)]
     pub(crate) prior_load: Mutex<Option<&'static crate::backend::searchprior::Load>>,
+    #[cfg(test)]
+    pub(crate) gio_bin: Mutex<Option<String>>,
+    #[cfg(test)]
+    pub(crate) gio_timeout: Mutex<Option<std::time::Duration>>,
 }
 
 impl WalkProbes {
@@ -63,6 +67,10 @@ impl WalkProbes {
             close_trim: Mutex::new(None),
             #[cfg(test)]
             prior_load: Mutex::new(None),
+            #[cfg(test)]
+            gio_bin: Mutex::new(None),
+            #[cfg(test)]
+            gio_timeout: Mutex::new(None),
         }
     }
 
@@ -84,5 +92,18 @@ impl WalkProbes {
     pub(super) fn notify_progress(&self, events: &crate::backend::events::Sender<crate::backend::events::Event>) -> bool {
         self.progress_pending.swap(true, super::Ordering::AcqRel)
             || events.send(crate::backend::events::Event::SearchWalked).is_ok()
+    }
+}
+
+impl WalkProbes {
+    pub(in crate::backend) fn gio_bin(&self) -> String {
+        #[cfg(test)]
+        if let Some(b) = self.gio_bin.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone() { return b; }
+        crate::backend::gvfslist::gio_bin()
+    }
+    pub(in crate::backend) fn gio_timeout(&self) -> std::time::Duration {
+        #[cfg(test)]
+        if let Some(t) = *self.gio_timeout.lock().unwrap_or_else(std::sync::PoisonError::into_inner) { return t; }
+        crate::backend::gvfslist::GIO_TIMEOUT
     }
 }

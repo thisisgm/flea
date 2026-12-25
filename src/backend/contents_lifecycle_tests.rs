@@ -87,6 +87,7 @@ fn names_query(f: &mut Fixture) {
             .iter()
             .map(|name| ((*name).into(), false, false))
             .collect(),
+        gio_rows: Vec::new(),
         total: NAMES.len(),
         indexed: NAMES.len(),
         walking: false,

@@ -102,7 +102,7 @@ pub(crate) fn scan_in_timeout(
 }
 
 // Strip the "gio: <target>: " prefix so a folder name cannot spoof error classification.
-fn stderr_reason<'a>(stderr: &'a str, path: &str) -> &'a str {
+pub(crate) fn stderr_reason<'a>(stderr: &'a str, path: &str) -> &'a str {
     let line = stderr.lines().next().unwrap_or(stderr).trim();
     if let Some(rest) = line.strip_prefix("gio: ") {
         if let Some(after) = rest.strip_prefix(path).and_then(|s| s.strip_prefix(": ")) {
@@ -184,6 +184,7 @@ fn gvfs_error_message_with(
         }
         GioListError::NotStarted(_)
         | GioListError::WaitFailed(_)
+        | GioListError::Cancelled
         | GioListError::Unreadable(_) => "could not list the folder".to_string(),
     }
 }

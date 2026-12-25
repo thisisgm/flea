@@ -239,6 +239,40 @@ fn read_listing(
     read_with_snapshot(base, listing, start, count, remote, &snap)
 }
 
+// A search window whose rows are all cached in gio_meta answers inline without a mount worker.
+fn cached_gio_search_window(
+    listing: &super::listing::Listing,
+    start: usize,
+    count: usize,
+) -> Option<(Vec<Meta>, f64)> {
+    if !listing.search_links {
+        return None;
+    }
+    let end = start.saturating_add(count).min(listing.len());
+    let start = start.min(end);
+    if start == end {
+        return Some((Vec::new(), 0.0));
+    }
+    if listing.gio_meta.is_empty() {
+        return None;
+    }
+    let mut metas = Vec::with_capacity(end - start);
+    for i in start..end {
+        let g = listing.gio_for(i)?;
+        metas.push(Meta {
+            ino: None,
+            birth: None,
+            size: g.size,
+            mtime: g.mtime,
+            mode: g.mode,
+            target_is_dir: false,
+            target: listing.gio_target(g.name_off).to_string(),
+            dev: listing.base_dev,
+        });
+    }
+    Some((metas, 0.0))
+}
+
 fn read_with_snapshot(
     base: &std::path::Path,
     listing: &super::listing::Listing,
@@ -248,6 +282,9 @@ fn read_with_snapshot(
     snap: &super::iomount::MountSnapshot,
 ) -> Result<Read, FleaError> {
     if remote {
+        if let Some((metas, ms)) = cached_gio_search_window(listing, start, count) {
+            return Ok(Read::Here(metas, ms));
+        }
         Ok(Read::Away(Stat {
             base: base.to_path_buf(),
             rows: super::meta::window_rows(listing, start, count),
@@ -297,5 +334,66 @@ mod tests {
             crate::json::field_str(&reply, "msg").as_deref(),
             Some("/proc/self/mountinfo: fixture mount table read failed")
         );
+    }
+
+    #[test]
+    fn cached_gvfs_search_window_answers_inline_on_stuck_mount() {
+        struct ClearStuck(std::path::PathBuf);
+        impl Drop for ClearStuck {
+            fn drop(&mut self) {
+                super::super::iomount::clear_stuck(&self.0);
+            }
+        }
+        let dir = super::super::testdir::TestDir::new("window-cached-gvfs");
+        let bridge = dir.dir("bridge");
+        let share = dir.dir("bridge/smb-share:server=nas,share=lab");
+        super::super::gvfsroot::with_test_bridge(bridge.to_str().unwrap(), || {
+            let mount = super::super::extclass::gvfs_root(&share).unwrap();
+            super::super::iomount::mark_stuck(&mount);
+            let _clear = ClearStuck(mount);
+            let (events, _rx) = super::super::events::channel();
+            let mut state = State::new(super::super::dirsizeworker::Worker::new(events));
+            state.base = share.clone();
+            state.listing.search_links = true;
+            state.listing.base_dev = 77;
+            let rows = vec![
+                ("doc.txt".to_string(), false, false),
+                ("shortcut".to_string(), false, false),
+            ];
+            let gio_rows = vec![
+                (
+                    0,
+                    super::super::searchread::GioStat {
+                        mode: 0o100644,
+                        size: 1234,
+                        mtime: 9999,
+                    },
+                    false,
+                    String::new(),
+                ),
+                (
+                    1,
+                    super::super::searchread::GioStat {
+                        mode: 0o120777,
+                        size: 4,
+                        mtime: 8888,
+                    },
+                    true,
+                    "doc.txt".to_string(),
+                ),
+            ];
+            state.listing.push_search_rows(&rows, &gio_rows);
+            assert!(matches!(read(&mut state, 0, 2).unwrap(), Read::Here(..)));
+            let (metas, _) = window_metas(&mut state, 0, 2).expect("cached search window must bypass stuck mount");
+            assert_eq!(metas.len(), 2);
+            assert_eq!((metas[0].size, metas[0].mtime, metas[0].mode, metas[0].dev), (1234, 9999, 0o100644, 77));
+            assert_eq!((metas[1].size, metas[1].mtime, metas[1].target.as_str()), (4, 8888, "doc.txt"));
+
+            // Uncached rows still route through the remote mount worker.
+            let uncached = vec![("uncached.txt".to_string(), false, false)];
+            state.listing.push_search_rows(&uncached, &[]);
+            assert!(matches!(read(&mut state, 2, 1).unwrap(), Read::Away(..)));
+            assert!(window_metas(&mut state, 2, 1).is_err());
+        });
     }
 }

@@ -200,8 +200,8 @@ impl PrepBatch {
                     path: staged_path(dir, Some(os_name))?,
                     class: Some(
                         class
-                            .as_deref()
-                            .map(|path| staged_path(path, None))
+                            .as_ref()
+                            .map(|(key, gvfs)| Ok::<_, Refusal>((staged_path(key, None)?, *gvfs)))
                             .transpose()?,
                     ),
                     local_name,

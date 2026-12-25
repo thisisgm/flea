@@ -125,6 +125,31 @@ impl Listing {
         Some(row)
     }
 
+    pub(crate) fn push_search_rows(
+        &mut self,
+        rows: &[super::searchreq::SearchRow],
+        gio_rows: &[super::searchindex::GioRow],
+    ) {
+        let mut gio_iter = gio_rows.iter().peekable();
+        for (idx, (name, is_dir, rule_hidden)) in rows.iter().enumerate() {
+            let gio = gio_iter.next_if(|(at, _, _, _)| *at == idx);
+            let is_symlink = gio.is_some_and(|(_, _, link, _)| *link);
+            let Some(row) = self.push_entry(name, *is_dir, is_symlink) else {
+                continue;
+            };
+            if *rule_hidden {
+                self.spans[row].mark_hidden();
+            }
+            if let Some((_, stat, is_symlink, target)) = gio {
+                let name_off = self.spans[row].off;
+                self.gio_meta.push(GioMeta { name_off, mode: stat.mode, size: stat.size, mtime: stat.mtime });
+                if *is_symlink && !target.is_empty() {
+                    self.gio_targets.push(GioTarget { name_off, target: target.clone() });
+                }
+            }
+        }
+    }
+
     // Returns the new row index if its name fits in the span and arena.
     pub fn push_entry(&mut self, name: &str, is_dir: bool, is_symlink: bool) -> Option<usize> {
         let len = u16::try_from(name.len()).ok()?;

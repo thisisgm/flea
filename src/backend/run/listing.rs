@@ -14,16 +14,16 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
         return false;
     };
     // A listing still shown after its freeze draws on the snapshot, which keeps the same rows for a remap.
-    let rows = if st.search_remap.unsent(st.generation) > 0 {
-        st.search_remap.extend(session, end)
+    let chunk = if st.search_remap.unsent(st.generation) > 0 {
+        st.search_remap
+            .extend(session, end)
+            .map(|rows| (rows, Vec::new()))
     } else {
-        session.take_rest_chunk(end, adopted)
+        session.take_rest_chunk_with_gio(end, adopted)
     };
-    match rows {
-        Some(rows) if !rows.is_empty() => {
-            for (path, is_dir, rule_hidden) in &rows {
-                st.listing.push_search_entry(path, *is_dir, *rule_hidden);
-            }
+    match chunk {
+        Some((rows, gio_rows)) if !rows.is_empty() => {
+            st.listing.push_search_rows(&rows, &gio_rows);
             true
         }
         _ => false,
