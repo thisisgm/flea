@@ -42,6 +42,16 @@ impl RebaseMap {
         RebaseMap { pairs, by_item }
     }
 
+    // The map of an operation that moved nothing.
+    pub(crate) fn unmoved() -> RebaseMap {
+        RebaseMap { pairs: Vec::new(), by_item: HashMap::new() }
+    }
+
+    // Whether any pair starts at this item; an identity that answers no is left as it is by both tests below.
+    pub(crate) fn names(&self, item: (u64, u64, u32)) -> bool {
+        self.by_item.contains_key(&item)
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.pairs.is_empty()
     }

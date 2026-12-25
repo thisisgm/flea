@@ -15,7 +15,7 @@ fn path() -> impl Strategy<Value = PathBuf> {
     })
 }
 
-fn identity() -> impl Strategy<Value = ItemIdentity> {
+pub(in crate::backend) fn identity() -> impl Strategy<Value = ItemIdentity> {
     (
         any::<u64>(),
         any::<u64>(),
@@ -30,7 +30,7 @@ fn identity() -> impl Strategy<Value = ItemIdentity> {
         })
 }
 
-fn step() -> impl Strategy<Value = Step> {
+pub(in crate::backend) fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         path().prop_map(|path| Step::Created { path }),
         (path(), identity()).prop_map(|(path, identity)| Step::MadeFile { path, identity }),
@@ -143,7 +143,7 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
-fn entry() -> impl Strategy<Value = Entry> {
+pub(in crate::backend) fn entry() -> impl Strategy<Value = Entry> {
     ("[a-z]{1,24}", proptest::collection::vec(step(), 1..4))
         .prop_map(|(op, steps)| Entry { op, steps })
 }

@@ -131,16 +131,16 @@ fn empty_doc() -> Doc {
 }
 
 // An existing file this reader cannot understand stays owned by its original writer.
-fn ignored(_shared: &Shared) -> Result<Doc, ()> {
+fn ignored(_shared: &Shared) -> Result<Staged, ()> {
     Err(())
 }
 
-// One read and one parse; anything but a readable journal of our version is Err, so its writer keeps it.
-fn load(shared: &Shared) -> Result<Doc, ()> {
+// One read and one pass, `map` applied; anything but a readable journal of our version is Err, so its writer keeps it.
+fn load(shared: &Shared, map: &RebaseMap) -> Result<Staged, ()> {
     let path = shared.journal_path();
     let meta = match path.symlink_metadata() {
         Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(empty_doc()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Staged::new(&empty_doc())),
         Err(e) => {
             diagnostic(format_args!("the shared undo journal could not be read ({:?}), so it was ignored", e.kind()));
             return ignored(shared);
@@ -165,7 +165,7 @@ fn load(shared: &Shared) -> Result<Doc, ()> {
             return ignored(shared);
         }
     };
-    let mut bytes = Vec::new();
+    let mut bytes = Vec::with_capacity(meta.len().min(MAX_FILE_BYTES) as usize + 1);
     use std::io::Read as _;
     if file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).is_err() {
         diagnostic(format_args!("the shared undo journal could not be read, so it was ignored"));
@@ -184,8 +184,16 @@ fn load(shared: &Shared) -> Result<Doc, ()> {
             return ignored(shared);
         }
     };
+    // Bytes this writer rendered need no parse; an older version, another spelling and damage take the parse and its answer.
+    let text = match Staged::over(text, map) {
+        Ok(staged) => return Ok(staged),
+        Err(text) => text,
+    };
     match read(&text) {
-        Read::Doc(doc) => Ok(doc),
+        Read::Doc(mut doc) => {
+            rebase_doc(&mut doc, map);
+            Ok(Staged::new(&doc))
+        }
         Read::Newer => Err(()),
         Read::Malformed => {
             diagnostic(format_args!("the shared undo journal is malformed, so it was ignored"));
@@ -195,7 +203,7 @@ fn load(shared: &Shared) -> Result<Doc, ()> {
 }
 
 // Exclusive temp plus rename last, so a reader sees a complete file or none at all.
-fn store(shared: &Shared, text: &str) -> Result<(), String> {
+fn store(shared: &Shared, staged: &Staged) -> Result<(), String> {
     let dest = shared.journal_path();
     let tmp = shared.dir.join(format!("{}.{}.tmp", JOURNAL_FILE, std::process::id()));
     let _ = std::fs::remove_file(&tmp);
@@ -206,10 +214,7 @@ fn store(shared: &Shared, text: &str) -> Result<(), String> {
         .custom_flags(crate::oflags::O_NOFOLLOW)
         .open(&tmp)
         .map_err(|e| format!("the shared undo journal could not be written ({:?})", e.kind()))?;
-    use std::io::Write;
-    #[cfg(test)]
-    super::undoprobe::wrote(text.len());
-    if file.write_all(text.as_bytes()).is_err() {
+    if staged.write_to(&mut file).is_err() {
         let _ = std::fs::remove_file(&tmp);
         return Err("the undo history could not be saved".to_string());
     }
@@ -219,8 +224,7 @@ fn store(shared: &Shared, text: &str) -> Result<(), String> {
 }
 
 // One walk of the document for the whole batch of moves, however many there are.
-fn rebase_doc<'a>(doc: &mut Doc, pairs: impl IntoIterator<Item = (&'a ItemIdentity, &'a ItemIdentity)>) {
-    let map = RebaseMap::new(pairs);
+fn rebase_doc(doc: &mut Doc, map: &RebaseMap) {
     if map.is_empty() {
         return;
     }
@@ -234,11 +238,10 @@ fn rebase_doc<'a>(doc: &mut Doc, pairs: impl IntoIterator<Item = (&'a ItemIdenti
     }
 }
 
-// Renders the document once and trims by the sizes of its pieces; None when the newest record alone is over the cap.
-fn staged_to_fit(doc: &Doc) -> Option<Staged> {
-    let mut staged = Staged::new(doc);
+// Trims by the sizes of the pieces; false when the newest record alone is over the cap.
+fn trimmed_to_fit(staged: &mut Staged) -> bool {
     staged.trim_to(MAX_FILE_BYTES);
-    staged.fits(MAX_FILE_BYTES).then_some(staged)
+    staged.fits(MAX_FILE_BYTES)
 }
 
 pub(crate) fn push_entry(shared: &Shared, entry: &Entry) -> Result<PushResult, ()> {
@@ -253,48 +256,27 @@ pub(crate) fn push_entry_generation(
         return Ok((PushResult::Stored, None));
     }
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    // A newer file is unavailable, never rewritten: the caller falls back to memory.
-    let mut doc = load(shared)?;
-    rebase_doc(&mut doc, entry.steps.iter().filter_map(|step| match step {
+    let map = RebaseMap::new(entry.steps.iter().filter_map(|step| match step {
         Step::Moved { before, after, .. } => Some((before, after)),
         _ => None,
     }));
-    doc.undo.push(entry.clone());
-    while doc.undo.len() > DEPTH {
-        doc.undo.remove(0);
-    }
-    doc.redo.clear();
-    doc.push_gen = doc.push_gen.wrapping_add(1);
-    doc.job_gen = doc.job_gen.wrapping_add(1);
-    let Some(staged) = staged_to_fit(&doc) else {
+    // A newer file is unavailable, never rewritten: the caller falls back to memory.
+    let mut staged = load(shared, &map)?;
+    staged.push_undo(entry, DEPTH);
+    staged.clear_redo();
+    staged.push_gen = staged.push_gen.wrapping_add(1);
+    staged.job_gen = staged.job_gen.wrapping_add(1);
+    if !trimmed_to_fit(&mut staged) {
         return Ok((PushResult::TooBig, None));
-    };
-    store(shared, &staged.text()).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    Ok((PushResult::Stored, Some(doc.job_gen)))
+    }
+    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    Ok((PushResult::Stored, Some(staged.job_gen)))
 }
 
 // Every nonce the doc still names, so a journal drops handles for entries it no longer holds.
 pub(crate) fn live_nonces(shared: &Shared) -> Option<std::collections::HashSet<u64>> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg))).ok()?;
-    let doc = load(shared).ok()?;
-    let mut live = std::collections::HashSet::new();
-    for entry in &doc.undo {
-        for step in &entry.steps {
-            if let Step::Copied { manifest_nonce: Some(nonce), .. } = step {
-                live.insert(*nonce);
-            }
-        }
-    }
-    for stored in &doc.redo {
-        if let StoredRedo::Ok(replay) = stored {
-            for (step, ..) in replay.steps_data().1 {
-                if let Step::Copied { manifest_nonce: Some(nonce), .. } = &step {
-                    live.insert(*nonce);
-                }
-            }
-        }
-    }
-    Some(live)
+    Some(load(shared, &RebaseMap::unmoved()).ok()?.live_nonces())
 }
 
 // One locked read-modify-write pops the newest entry; the generation lets finish drop a stale replay.
@@ -308,46 +290,42 @@ pub(crate) fn claim_undo_matching(
     token: Option<&super::undo::UndoToken>,
 ) -> Result<Option<(Entry, u64)>, ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    let mut doc = load(shared)?;
-    if token.is_some_and(|key| {
-        key.generation != Some(doc.job_gen) || doc.undo.last() != Some(&key.entry)
-    }) {
+    let mut staged = load(shared, &RebaseMap::unmoved())?;
+    if token.is_some_and(|key| key.generation != Some(staged.job_gen)) {
         return Ok(None);
     }
-    let claimed = doc.undo.pop();
-    if claimed.is_some() {
-        doc.job_gen = doc.job_gen.wrapping_add(1);
-        store(shared, &Staged::new(&doc).text()).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    let claimed = staged.newest_undo()?;
+    if token.is_some_and(|key| claimed.as_ref() != Some(&key.entry)) {
+        return Ok(None);
     }
-    Ok(claimed.map(|entry| (entry, doc.push_gen)))
+    if claimed.is_some() {
+        staged.drop_newest_undo();
+        staged.job_gen = staged.job_gen.wrapping_add(1);
+        store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    }
+    Ok(claimed.map(|entry| (entry, staged.push_gen)))
 }
 
 // The entry is spent whether the reversal worked or not; a replay lands only with no push since claim.
 pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, changes: &[(ItemIdentity, ItemIdentity)], claimed_gen: u64) -> Result<(), ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    let mut doc = load(shared)?;
-    rebase_doc(&mut doc, changes.iter().map(|(old, new)| (old, new)));
+    let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
     if let Some((entry, folders)) = undone
-        && doc.push_gen == claimed_gen {
+        && staged.push_gen == claimed_gen {
             match Replay::capture(entry, folders) {
-                Some(Ok(replay)) => doc.redo.push(StoredRedo::Ok(replay)),
-                Some(Err(error)) => doc.redo.push(StoredRedo::Err(error)),
+                Some(Ok(replay)) => staged.push_redo(&StoredRedo::Ok(replay), MAX_REDOS),
+                Some(Err(error)) => staged.push_redo(&StoredRedo::Err(error), MAX_REDOS),
                 None => {}
             }
-            while doc.redo.len() > MAX_REDOS {
-                doc.redo.remove(0);
-            }
         }
-    let mut staged = Staged::new(&doc);
-    staged.trim_to(MAX_FILE_BYTES);
-    if !staged.fits(MAX_FILE_BYTES) && staged.drop_newest_redo() {
+    if !trimmed_to_fit(&mut staged) && staged.drop_newest_redo() {
         // The replay alone overflowed; keep history without it rather than publishing oversize.
         staged.trim_to(MAX_FILE_BYTES);
     }
     if !staged.fits(MAX_FILE_BYTES) {
         return Ok(());
     }
-    store(shared, &staged.text()).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     Ok(())
 }
 
@@ -361,11 +339,11 @@ pub(crate) fn redo_info(shared: &Shared) -> Result<(String, usize), FleaError> {
         diagnostic(format_args!("{}", msg));
         redo_error("the undo history could not be read")
     })?;
-    let doc = load(shared).map_err(|()| redo_error("the undo history could not be read"))?;
-    match doc.redo.last() {
+    let newest = load(shared, &RebaseMap::unmoved()).and_then(|staged| staged.newest_redo());
+    match newest.map_err(|()| redo_error("the undo history could not be read"))? {
         Some(StoredRedo::Ok(replay)) => Ok((replay.op().to_string(), replay.len())),
         Some(StoredRedo::Err(error)) => {
-            Err(FleaError { where_: "redo".into(), path: error.path.clone(), msg: error.msg.clone() })
+            Err(FleaError { where_: "redo".into(), path: error.path, msg: error.msg })
         }
         None => Err(redo_error("there is nothing to redo")),
     }
@@ -373,11 +351,12 @@ pub(crate) fn redo_info(shared: &Shared) -> Result<(String, usize), FleaError> {
 
 pub(crate) fn claim_redo(shared: &Shared) -> Result<Option<StoredRedo>, ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    let mut doc = load(shared)?;
-    let claimed = doc.redo.pop();
+    let mut staged = load(shared, &RebaseMap::unmoved())?;
+    let claimed = staged.newest_redo()?;
     if claimed.is_some() {
-        doc.job_gen = doc.job_gen.wrapping_add(1);
-        store(shared, &Staged::new(&doc).text()).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+        staged.drop_newest_redo();
+        staged.job_gen = staged.job_gen.wrapping_add(1);
+        store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     }
     Ok(claimed)
 }
@@ -385,20 +364,18 @@ pub(crate) fn claim_redo(shared: &Shared) -> Result<Option<StoredRedo>, ()> {
 // Mirrors Journal::redo's tail: the redone entry rejoins the undo stack, and a failed redo clears it.
 pub(crate) fn finish_redone(shared: &Shared, entry: Entry, changes: &[(ItemIdentity, ItemIdentity)], failed: bool) -> Result<(), ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    let mut doc = load(shared)?;
-    rebase_doc(&mut doc, changes.iter().map(|(old, new)| (old, new)));
+    let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
     if !entry.steps.is_empty() {
-        doc.job_gen = doc.job_gen.wrapping_add(1);
-        doc.undo.push(entry);
-        while doc.undo.len() > DEPTH {
-            doc.undo.remove(0);
-        }
+        staged.job_gen = staged.job_gen.wrapping_add(1);
+        staged.push_undo(&entry, DEPTH);
     }
     if failed {
-        doc.redo.clear();
+        staged.clear_redo();
     }
-    let Some(staged) = staged_to_fit(&doc) else { return Ok(()) };
-    store(shared, &staged.text()).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    if !trimmed_to_fit(&mut staged) {
+        return Ok(());
+    }
+    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     Ok(())
 }
 

@@ -343,7 +343,9 @@ fn an_oversized_doc_trims_oldest_and_keeps_newest() {
         doc.undo.push(Entry { op: format!("{}-{}", big, index), steps: vec![Step::Created { path }] });
     }
     assert!(crate::jsondoc::render(&crate::backend::undocodec::encode(&doc)).len() as u64 > super::MAX_FILE_BYTES);
-    let text = super::staged_to_fit(&doc).expect("trimmed doc fits the cap").text();
+    let mut staged = super::Staged::new(&doc);
+    assert!(super::trimmed_to_fit(&mut staged), "trimmed doc fits the cap");
+    let text = staged.text();
     assert!(text.len() as u64 <= super::MAX_FILE_BYTES && text.contains(&format!("{}-{}\"", big, 39)), "fits, newest stays");
     assert!(!text.contains(&format!("{}-{}\"", big, 0)), "the oldest record went");
 }

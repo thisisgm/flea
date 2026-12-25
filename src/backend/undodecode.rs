@@ -12,10 +12,10 @@ use crate::backend::{fatnames, filegen, link, mergeapply, redo, tagsundo, trash}
 use crate::error::FleaError;
 use crate::jsondoc::Json;
 
-const MAX_STEPS: usize = 1_000_000;
-const MAX_READ_ENTRIES: usize = 10_000;
+pub(in crate::backend) const MAX_STEPS: usize = 1_000_000;
+pub(in crate::backend) const MAX_READ_ENTRIES: usize = 10_000;
 // mode() & 0o170000 answers one of these for every file the kernel can stat.
-const KNOWN_KINDS: [u32; 7] = [
+pub(in crate::backend) const KNOWN_KINDS: [u32; 7] = [
     0o140000, 0o120000, 0o100000, 0o060000, 0o040000, 0o020000, 0o010000,
 ];
 
@@ -62,7 +62,9 @@ pub(crate) fn decode_born(value: &Json) -> Option<Option<(u64, u32)>> {
     }
 }
 
-fn decode_step(value: &Json) -> Option<Step> {
+pub(crate) fn decode_step(value: &Json) -> Option<Step> {
+    #[cfg(test)]
+    crate::backend::undoprobe::parsed();
     let pairs = value.as_object()?;
     shape::step(pairs)?;
     match get_str(pairs, "k")? {
@@ -126,7 +128,7 @@ fn decode_step(value: &Json) -> Option<Step> {
     }
 }
 
-fn decode_entry(value: &Json) -> Option<Entry> {
+pub(crate) fn decode_entry(value: &Json) -> Option<Entry> {
     let pairs = value.as_object()?;
     shape::fields(pairs, &["op", "steps"])?;
     let steps = get(pairs, "steps")?.as_array()?;
@@ -143,7 +145,7 @@ fn decode_entry(value: &Json) -> Option<Entry> {
     })
 }
 
-fn decode_replay_step(value: &Json) -> Option<redo::SavedStep> {
+pub(crate) fn decode_replay_step(value: &Json) -> Option<redo::SavedStep> {
     let pairs = value.as_object()?;
     shape::fields(pairs, &["s", "in", "parent", "dir"])?;
     let step = decode_step(get(pairs, "s")?)?;
@@ -166,7 +168,7 @@ fn decode_replay_step(value: &Json) -> Option<redo::SavedStep> {
     Some((step, input, parent, folder))
 }
 
-fn decode_redo(value: &Json) -> Option<StoredRedo> {
+pub(crate) fn decode_redo(value: &Json) -> Option<StoredRedo> {
     let pairs = value.as_object()?;
     if let Some(err) = get(pairs, "err") {
         shape::fields(pairs, &["err"])?;
