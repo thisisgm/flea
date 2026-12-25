@@ -1,7 +1,10 @@
-use std::collections::HashMap;
+use foldhash::quality::RandomState;
+use std::collections::{HashMap, HashSet};
 
 pub struct Aliases {
-    to_canonical: HashMap<String, String>,
+    to_canonical: HashMap<String, String, RandomState>,
+    raw_mimes: HashSet<String, RandomState>,
+    raw_image_only: bool,
 }
 
 impl Aliases {
@@ -19,7 +22,7 @@ impl Aliases {
     // Sample input, /usr/share/mime/aliases: "image/heic image/heif", the alias first, then its canonical name.
     // Sources arrive lowest-to-highest priority so a higher-priority alias overrides a colliding lower entry.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Aliases {
-        let mut to_canonical = HashMap::new();
+        let mut to_canonical = HashMap::with_hasher(RandomState::default());
         // corner: a blank, comment or spaceless line is skipped; see AGENTS.md "MIME aliases".
         for text in sources {
             for line in text.lines() {
@@ -36,7 +39,20 @@ impl Aliases {
                 }
             }
         }
-        Aliases { to_canonical }
+        let mut raw_mimes = HashSet::with_hasher(RandomState::default());
+        let mut raw_image_only = true;
+        for (_, mime) in flea::rawname::FORMATS {
+            let canonical = to_canonical.get(mime).map_or(mime, String::as_str);
+            if !canonical.starts_with("image/") {
+                raw_image_only = false;
+            }
+            raw_mimes.insert(canonical.to_string());
+        }
+        Aliases {
+            to_canonical,
+            raw_mimes,
+            raw_image_only,
+        }
     }
 
     // Returns a borrow of the input when there is no alias, so a caller pays no allocation per row.
@@ -45,6 +61,14 @@ impl Aliases {
             Some(c) => c,
             None => mime,
         }
+    }
+
+    // Precomputed canonical camera RAW MIME set; non-image types reject in one prefix check.
+    pub fn is_camera_raw(&self, canonical: &str) -> bool {
+        if self.raw_image_only && !canonical.starts_with("image/") {
+            return false;
+        }
+        self.raw_mimes.contains(canonical)
     }
 }
 
@@ -122,5 +146,17 @@ mod tests {
         assert_eq!(a.canonical("image/heic"), "image/heif");
         assert_eq!(a.canonical("application/x-shared"), "application/json");
         assert_eq!(a.canonical("application/x-custom"), "text/x-custom");
+    }
+
+    #[test]
+    fn camera_raw_lookup_honours_aliases_including_non_image_targets() {
+        let plain = Aliases::from_str("image/x-panasonic-raw2 image/x-panasonic-rw2\n");
+        assert!(plain.is_camera_raw(plain.canonical("image/x-panasonic-raw2")));
+        assert!(!plain.is_camera_raw("text/plain"));
+        assert!(!plain.is_camera_raw("image/png"));
+
+        let remapped = Aliases::from_str("image/x-canon-cr2 application/x-custom-raw\n");
+        assert!(remapped.is_camera_raw("application/x-custom-raw"));
+        assert!(!remapped.is_camera_raw("image/x-canon-cr2"));
     }
 }
