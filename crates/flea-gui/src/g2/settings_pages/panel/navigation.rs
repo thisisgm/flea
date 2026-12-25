@@ -73,6 +73,7 @@ impl Panel {
     pub(in crate::g2::settings_pages) fn open_search(&mut self) {
         // Results cover the rows, so a held grip has no row to land on.
         self.grip = None;
+        self.leave_tag_edit();
         self.query = Some(String::new());
         self.hit = 0;
         self.results_scroll = 0.;
@@ -141,6 +142,7 @@ impl Panel {
         let row = self.rows.get(self.cursor).cloned();
         let pane = self.side == Side::Pane;
         let favourite = pane && row.as_ref().is_some_and(|row| row.kind == Kind::Favourite);
+        let tag_row = pane && row.as_ref().is_some_and(|row| row.kind == Kind::TagName);
         let movable = favourite || pane && row.as_ref().is_some_and(pages::column_grip);
         // Shift+J and Shift+K by key, since a layout or a synthetic press can hand over the unshifted "j" as the text.
         let letter = if matches!(text, "J" | "K") { text } else { key };
@@ -150,6 +152,16 @@ impl Panel {
         }
         if favourite && (text == "x" || key == "delete") {
             return self.press(self.cursor, Press::Remove);
+        }
+        if tag_row && key == "f2" {
+            return self.begin_tag_edit(self.cursor);
+        }
+        if tag_row
+            && (text == "x" || key == "delete")
+            && let Some(row) = &row
+            && !row.value.is_empty()
+        {
+            return self.reset_tag_name(row.index);
         }
         match (key, text) {
             ("down", _) | (_, "j") => self.move_cursor(1),

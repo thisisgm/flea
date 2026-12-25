@@ -3344,5 +3344,7 @@
   "settings.choice.bottom_left": "أسفل اليسار",
   "settings.choice.top_right": "أعلى اليمين",
   "settings.choice.top_left": "أعلى اليسار",
-  "settings.choice.n1": "⁦1⁩"
+  "settings.choice.n1": "⁦1⁩",
+  "places.tag.reset_name": "إعادة ضبط الاسم",
+  "settings.group.tag_names": "أسماء الوسوم"
 }

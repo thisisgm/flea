@@ -4,6 +4,10 @@ use super::entry::{Entry, Text};
 use super::inventory::{INVENTORY, RENAME_FAVOURITE};
 use super::rows;
 
+#[path = "places_tags.rs"]
+mod tags;
+pub use tags::{decode_file_uri, on_background, place_tab, tag_menu};
+
 // Rows that act on a locked folder without listing it, in inventory order.
 pub const LOCKED_IDS: [&str; 3] = ["openTerminal", "permissions", "copyAs"];
 pub const LOCKED_REFUSAL: &str = "menu.locked.refusal";
@@ -114,6 +118,8 @@ pub enum PlaceChoice {
     CopyPath(String),
     AddFavourite { path: String, label: String },
     RenameFavourite(usize),
+    RenameTag(String),
+    ResetTag(String),
     // Removed only while the record at index still names the path the menu opened on.
     RemoveFavourite { index: usize, path: String },
     // The rail's older key: removed only while the record still serializes to the one it opened on.
@@ -127,6 +133,9 @@ pub fn place_leaf(path: &str) -> &str {
 }
 
 pub fn place_choice(action: &str, key: &str) -> PlaceChoice {
+    if let Some(tag) = key.strip_prefix("tag:") {
+        return tags::tag_choice(action, tag);
+    }
     if let Some(rest) = key.strip_prefix("favourite:") {
         let Some((index, record)) = rest.split_once(':') else {
             return PlaceChoice::Ignore;
@@ -350,49 +359,3 @@ pub enum PlaceTab {
 }
 
 pub const OPENS_HERE: &str = "menu.place.opens_here";
-
-// Sample input: "file:///home/gm/My%20Docs" is "/home/gm/My Docs".
-pub fn decode_file_uri(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("file://")?;
-    let bytes = rest.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let hex = |b: u8| (b as char).to_digit(16);
-        match (
-            bytes[at],
-            bytes.get(at + 1).copied().and_then(hex),
-            bytes.get(at + 2).copied().and_then(hex),
-        ) {
-            (b'%', Some(hi), Some(lo)) => {
-                out.push((hi * 16 + lo) as u8);
-                at += 3;
-            }
-            (byte, _, _) => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-// A middle click on a rail row: a home row or a local favourite opens a new tab on its decoded path.
-pub fn place_tab(kind: &str, label: &str, path: &str) -> PlaceTab {
-    if kind != "home" && kind != "favourite" || path.is_empty() {
-        return PlaceTab::Nothing;
-    }
-    if path.starts_with('/') {
-        return PlaceTab::Open(path.to_owned());
-    }
-    match decode_file_uri(path) {
-        Some(local) if local.starts_with('/') => PlaceTab::Open(local),
-        _ => PlaceTab::Remote(label.to_owned()),
-    }
-}
-
-// Whether a right click at a viewport point lands on bare ground: rows are counted in content space, past the scroll.
-pub fn on_background(viewport_y: f32, scroll_y: f32, row_height: f32, rows: usize) -> bool {
-    let content = viewport_y + scroll_y;
-    content < 0. || content >= row_height * rows as f32
-}

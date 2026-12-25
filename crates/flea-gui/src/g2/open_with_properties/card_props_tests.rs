@@ -21,7 +21,13 @@ fn fact_lines(card: &Card) -> String {
         .iter()
         .map(|f| match f {
             Fact::Text { name, value, tail } => format!("{name}={value}{tail}"),
-            Fact::Tags { name, tags } => format!("{name}={}", tags.join("+")),
+            Fact::Tags { name, tags } => format!(
+                "{name}={}",
+                tags.iter()
+                    .map(|tag| tag.label.as_str())
+                    .collect::<Vec<_>>()
+                    .join("+")
+            ),
         })
         .collect::<Vec<_>>()
         .join("|")

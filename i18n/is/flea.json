@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Neðst til vinstri",
   "settings.choice.top_right": "Efst til hægri",
   "settings.choice.top_left": "Efst til vinstri",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Endurstilla nafn",
+  "settings.group.tag_names": "Heiti merkja"
 }

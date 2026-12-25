@@ -2999,5 +2999,7 @@
   "settings.choice.bottom_left": "Abajo a la izquierda",
   "settings.choice.top_right": "Arriba a la derecha",
   "settings.choice.top_left": "Arriba a la izquierda",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Restablecer nombre",
+  "settings.group.tag_names": "Nombres de etiquetas"
 }

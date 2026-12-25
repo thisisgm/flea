@@ -2770,5 +2770,7 @@
   "settings.choice.bottom_left": "左下",
   "settings.choice.top_right": "右上",
   "settings.choice.top_left": "左上",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "名前をリセット",
+  "settings.group.tag_names": "タグ名"
 }

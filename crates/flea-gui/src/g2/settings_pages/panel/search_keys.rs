@@ -116,6 +116,11 @@ impl Panel {
         let Some(row) = self.everything_rows(section).get(index) else {
             return;
         };
+        if row.kind == Kind::TagName && target == Press::Row {
+            self.open_hit();
+            self.begin_tag_edit(self.cursor);
+            return;
+        }
         let data = self.store.document();
         let change = match target {
             Press::Row => edit::activate(SECTIONS[section].id, row, data, self.facts.base_size),
@@ -204,7 +209,11 @@ impl Rows<'_> {
         let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
         let steps = row.kind == Kind::Choice && !segment;
         let menu = steps && !row.labels.is_empty();
-        let clicks = steps || matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite);
+        let clicks = steps
+            || matches!(
+                row.kind,
+                Kind::Action | Kind::Group | Kind::Favourite | Kind::TagName
+            );
         let row_label = if steps {
             let value = row.value.resolve(&self.view.panel.catalog);
             if value.is_empty() {
@@ -251,6 +260,9 @@ impl Rows<'_> {
                 }
                 if clicks && !inert {
                     view.panel.press_hit(hit, Press::Row);
+                    if view.panel.editing_tag() {
+                        window.focus(&view.focus, cx);
+                    }
                 } else {
                     view.panel.hit = hit;
                     view.panel.open_hit();
@@ -285,6 +297,9 @@ impl Rows<'_> {
                     }
                     if focusable(row) && !row.inert {
                         view.panel.press(index, Press::Row);
+                        if view.panel.editing_tag() {
+                            window.focus(&view.focus, cx);
+                        }
                         view.flush(cx);
                     }
                 }))

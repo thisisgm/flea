@@ -3114,5 +3114,7 @@
   "settings.choice.bottom_left": "Унизу ліворуч",
   "settings.choice.top_right": "Угорі праворуч",
   "settings.choice.top_left": "Угорі ліворуч",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Скинути назву",
+  "settings.group.tag_names": "Назви міток"
 }

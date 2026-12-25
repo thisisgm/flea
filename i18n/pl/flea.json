@@ -3114,5 +3114,7 @@
   "settings.choice.bottom_left": "Lewy dolny",
   "settings.choice.top_right": "Prawy górny",
   "settings.choice.top_left": "Lewy górny",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Przywróć nazwę",
+  "settings.group.tag_names": "Nazwy tagów"
 }

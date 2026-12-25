@@ -3,7 +3,7 @@ mod readers;
 
 use super::{
     keys::Key,
-    shell::{Block, Button, Card, Fact, Ink},
+    shell::{Block, Button, Card, Fact, Ink, TagChip},
     Effect,
 };
 use flea::i18n::I18n;
@@ -41,6 +41,7 @@ pub struct Properties {
     mime_kind: String,
     /// The facts reply's codecs, bit rate and deferred EXIF for one file, None until it lands.
     media: Option<flea::ui_logic_preview_core::property::Facts>,
+    tag_names: flea::ui_logic_rail_places::tagnames::CustomNames,
 }
 
 impl Properties {
@@ -54,7 +55,12 @@ impl Properties {
             extras: Vec::new(),
             mime_kind: String::new(),
             media: None,
+            tag_names: Default::default(),
         }
+    }
+
+    pub fn set_tag_names(&mut self, tag_names: flea::ui_logic_rail_places::tagnames::CustomNames) {
+        self.tag_names = tag_names;
     }
 
     /// Sends the snapshot alone; Properties follows its acknowledgement, since the backend's one menu slot refuses a second queued request.
@@ -196,7 +202,17 @@ impl Properties {
                     // Tags draw one by one, each after its colour mark, as the tagged board does.
                     Name::Own(Label::Tags) => Fact::Tags {
                         name: i18n.tr(Label::Tags.key()),
-                        tags: tags.clone(),
+                        tags: tags
+                            .iter()
+                            .map(|raw| TagChip {
+                                key: raw.clone(),
+                                label: flea::ui_logic_rail_places::tagnames::display_name(
+                                    i18n,
+                                    &self.tag_names,
+                                    raw,
+                                ),
+                            })
+                            .collect(),
                     },
                     Name::Own(label @ (Label::Path | Label::LinkTarget)) => Fact::Text {
                         name: i18n.tr(label.key()),

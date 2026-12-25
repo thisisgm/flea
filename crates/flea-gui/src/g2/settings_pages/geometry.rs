@@ -160,6 +160,7 @@ pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
         }
         Kind::Hero => s.of(HERO_H),
         Kind::Favourite => s.even(FAVOURITE_H).max(crate::controls::HIT_MIN),
+        Kind::TagName => s.control_row(Kind::Choice),
         Kind::Check | Kind::Choice if lines > 1. => {
             crate::controls::even_px(2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines)
                 .max(s.control_row(row.kind))

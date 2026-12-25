@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "نیچے بائیں",
   "settings.choice.top_right": "اوپر دائیں",
   "settings.choice.top_left": "اوپر بائیں",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "نام بحال کریں",
+  "settings.group.tag_names": "ٹیگز کے نام"
 }

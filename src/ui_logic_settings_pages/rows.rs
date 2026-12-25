@@ -12,6 +12,7 @@ pub enum Kind {
     Choice,
     Action,
     Favourite,
+    TagName,
     Ruler,
     KeyPreview,
     Hero,
@@ -138,7 +139,7 @@ pub fn focusable(row: &Row) -> bool {
     match row.kind {
         Kind::Group => row.master || !row.action.is_empty(),
         Kind::Ruler => row.on,
-        Kind::Check | Kind::Choice | Kind::Action | Kind::Favourite => true,
+        Kind::Check | Kind::Choice | Kind::Action | Kind::Favourite | Kind::TagName => true,
         _ => false,
     }
 }

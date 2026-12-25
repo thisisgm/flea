@@ -2999,5 +2999,7 @@
   "settings.choice.bottom_left": "Доле лево",
   "settings.choice.top_right": "Горе десно",
   "settings.choice.top_left": "Горе лево",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Врати назив",
+  "settings.group.tag_names": "Називи ознака"
 }

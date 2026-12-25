@@ -2999,5 +2999,7 @@
   "settings.choice.bottom_left": "Apakšā pa kreisi",
   "settings.choice.top_right": "Augšā pa labi",
   "settings.choice.top_left": "Augšā pa kreisi",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Atiestatīt nosaukumu",
+  "settings.group.tag_names": "Birku nosaukumi"
 }

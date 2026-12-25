@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "පහළ වම",
   "settings.choice.top_right": "ඉහළ දකුණ",
   "settings.choice.top_left": "ඉහළ වම",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "නම යළි සකසන්න",
+  "settings.group.tag_names": "ටැග් නාම"
 }

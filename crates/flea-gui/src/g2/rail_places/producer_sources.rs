@@ -58,7 +58,7 @@ impl Producer {
                 .and_then(Json::as_bool)
                 != Some(false)
         };
-        let sections = rail_sections(
+        let mut sections = rail_sections(
             &rows,
             saved.shown,
             favourites,
@@ -83,6 +83,8 @@ impl Producer {
                 .collect(),
             &[],
         );
+        let custom = flea::ui_logic_rail_places::tagnames::custom_names(&self.state);
+        flea::ui_logic_rail_places::tagnames::apply_to_sections(&mut sections, &custom);
         let catalog = Arc::clone(&self.catalog);
         self.replace_sections(
             flea::ui_logic_rail_places::plugin::plugin_headings(sections, |heading| {

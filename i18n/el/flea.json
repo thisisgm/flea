@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Κάτω αριστερά",
   "settings.choice.top_right": "Πάνω δεξιά",
   "settings.choice.top_left": "Πάνω αριστερά",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Επαναφορά ονόματος",
+  "settings.group.tag_names": "Ονόματα ετικετών"
 }

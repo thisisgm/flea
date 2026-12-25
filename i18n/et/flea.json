@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "All vasakul",
   "settings.choice.top_right": "Ülal paremal",
   "settings.choice.top_left": "Ülal vasakul",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Taasta nimi",
+  "settings.group.tag_names": "Siltide nimed"
 }

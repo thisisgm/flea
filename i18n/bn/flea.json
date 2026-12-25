@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "নিচে বামে",
   "settings.choice.top_right": "উপরে ডানে",
   "settings.choice.top_left": "উপরে বামে",
-  "settings.choice.n1": "১"
+  "settings.choice.n1": "১",
+  "places.tag.reset_name": "নাম রিসেট করুন",
+  "settings.group.tag_names": "ট্যাগের নাম"
 }

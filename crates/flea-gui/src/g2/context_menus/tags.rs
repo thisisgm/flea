@@ -4,7 +4,10 @@ use crate::{list::pane::Held, state::Shell};
 use flea::{
     jsondoc::Json,
     ui_logic_context_menus::{Entry, Text},
-    ui_logic_rail_places::tags::{self, State},
+    ui_logic_rail_places::{
+        tagnames::CustomNames,
+        tags::{self, State},
+    },
 };
 use gpui::{Context, Window};
 use std::{collections::VecDeque, rc::Rc};
@@ -47,8 +50,8 @@ pub(super) struct Change {
     pub listing: usize,
 }
 
-pub(super) fn entries(states: &[State; 7]) -> Vec<Entry> {
-    let mut rows = flea::ui_logic_context_menus::flyouts::tag_entries();
+pub(super) fn entries(states: &[State; 7], custom: &CustomNames) -> Vec<Entry> {
+    let mut rows = flea::ui_logic_context_menus::flyouts::tag_entries_named(custom);
     for (row, state) in rows.iter_mut().zip(states) {
         row.tag_state = Some(*state);
     }
@@ -69,7 +72,7 @@ impl Shell {
                     .map(|facts| facts.tags.clone().unwrap_or_default())
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(entries(&tags::states_for(&files)))
+        Some(entries(&tags::states_for(&files), &self.tag_names()))
     }
 
     pub(crate) fn open_tags_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -233,7 +236,7 @@ impl Shell {
         }
     }
 
-    fn refresh_tag_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_tag_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.menu.tags_reading {
             return;
         }

@@ -84,7 +84,10 @@ pub fn search(sections: &[(usize, Vec<Row>)], query: &str, i18n: &I18n) -> Vec<G
                 }
             }
             let run = run_of(&searched(row, i18n), query);
-            if heading_hit || run.is_some() {
+            let value_hit = row.kind == Kind::TagName
+                && !row.value.is_empty()
+                && run_of(&row.value.resolve(i18n), query).is_some();
+            if heading_hit || run.is_some() || value_hit {
                 group.as_mut().expect("group is open").hits.push(Hit { row: index, run });
             }
         }

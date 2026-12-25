@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Sol alt",
   "settings.choice.top_right": "Sağ üst",
   "settings.choice.top_left": "Sol üst",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Adı sıfırla",
+  "settings.group.tag_names": "Etiket adları"
 }

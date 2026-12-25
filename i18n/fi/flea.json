@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Vasen alakulma",
   "settings.choice.top_right": "Oikea yläkulma",
   "settings.choice.top_left": "Vasen yläkulma",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Palauta nimi",
+  "settings.group.tag_names": "Tunnisteiden nimet"
 }

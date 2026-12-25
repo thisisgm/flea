@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Ibaba kaliwa",
   "settings.choice.top_right": "Itaas kanan",
   "settings.choice.top_left": "Itaas kaliwa",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "I-reset ang pangalan",
+  "settings.group.tag_names": "Mga pangalan ng tag"
 }

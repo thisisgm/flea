@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Pastki chap",
   "settings.choice.top_right": "Yuqori o'ng",
   "settings.choice.top_left": "Yuqori chap",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Nomni tiklash",
+  "settings.group.tag_names": "Teg nomlari"
 }

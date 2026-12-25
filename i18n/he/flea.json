@@ -2999,5 +2999,7 @@
   "settings.choice.bottom_left": "למטה משמאל",
   "settings.choice.top_right": "למעלה מימין",
   "settings.choice.top_left": "למעלה משמאל",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "איפוס שם",
+  "settings.group.tag_names": "שמות תגיות"
 }

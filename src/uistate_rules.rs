@@ -5,6 +5,13 @@ use crate::uischema::{
     MAX_LAST_TABS, SORT_KEYS, TEXT_SIZE_STOPS,
 };
 
+#[path = "uistate_tag_names.rs"]
+mod tag_names;
+pub use tag_names::sanitize_tag_name;
+pub(super) use tag_names::{
+    clean_tag_names, is_tag_names, is_tag_names_patch, tag_name_collides_canonical,
+};
+
 pub(super) fn check(
     pairs: &[(String, Json)],
     schema: &[(&str, Rule)],
@@ -34,6 +41,7 @@ pub(super) fn check(
             Rule::FolderSorts if is_folder_sorts_patch(value) => {}
             // A null folderViews entry forgets that path, and only a patch may send one.
             Rule::FolderViews if is_folder_views_patch(value) => {}
+            Rule::TagNames if is_tag_names_patch(value) => {}
             Rule::Plugins if crate::uiplugins::is_patch(value) => {}
             _ if fits(rule, value) => {}
             _ => {
@@ -86,6 +94,7 @@ pub(super) fn fits(rule: &Rule, value: &Json) -> bool {
                     .iter()
                     .all(|item| fits(&Rule::Count(1.0, 10000.0), item))
         }),
+        Rule::TagNames => is_tag_names(value),
         Rule::Plugins => crate::uiplugins::fits(value),
         Rule::Count(low, high) => match value.as_f64() {
             Some(n) => n.fract() == 0.0 && n >= *low && n <= *high,

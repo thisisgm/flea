@@ -2999,5 +2999,7 @@
   "settings.choice.bottom_left": "Vľavo dole",
   "settings.choice.top_right": "Vpravo hore",
   "settings.choice.top_left": "Vľavo hore",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Obnoviť názov",
+  "settings.group.tag_names": "Názvy značiek"
 }

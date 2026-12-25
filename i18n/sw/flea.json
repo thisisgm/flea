@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Chini kushoto",
   "settings.choice.top_right": "Juu kulia",
   "settings.choice.top_left": "Juu kushoto",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Rejesha jina",
+  "settings.group.tag_names": "Majina ya lebo"
 }

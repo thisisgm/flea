@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Linksonder",
   "settings.choice.top_right": "Rechtsboven",
   "settings.choice.top_left": "Linksboven",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Naam herstellen",
+  "settings.group.tag_names": "Tagnamen"
 }

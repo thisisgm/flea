@@ -136,6 +136,8 @@ impl Shell {
         for effect in pending.effects {
             match effect {
                 Effect::Send(line) => {
+                    let line =
+                        tag::resolve_line(line, &self.launch.settings.data, &self.locale.catalog);
                     if let Some(backend) = &host.backend
                         && let Err(error) = backend.line(line)
                     {

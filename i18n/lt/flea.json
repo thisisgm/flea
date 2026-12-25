@@ -2999,5 +2999,7 @@
   "settings.choice.bottom_left": "Apačioje kairėje",
   "settings.choice.top_right": "Viršuje dešinėje",
   "settings.choice.top_left": "Viršuje kairėje",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Atkurti pavadinimą",
+  "settings.group.tag_names": "Žymų pavadinimai"
 }

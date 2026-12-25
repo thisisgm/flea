@@ -2769,5 +2769,7 @@
   "settings.choice.bottom_left": "左下角",
   "settings.choice.top_right": "右上角",
   "settings.choice.top_left": "左上角",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "重設名稱",
+  "settings.group.tag_names": "標籤名稱"
 }

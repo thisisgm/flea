@@ -17,6 +17,7 @@ pub(crate) struct Editor {
     pub entry: Entry,
     pub drawn: RefCell<Drawn>,
     published: String,
+    published_id: usize,
     pub retired: bool,
     /// The field's Undo, Cut, Copy, Paste and Select All card while a right press holds it open.
     pub menu: crate::path::text_menu::TextMenu,
@@ -48,6 +49,9 @@ pub(crate) trait Host: Sized + 'static {
     fn editor(&self) -> &Editor;
     fn editor_mut(&mut self) -> &mut Editor;
     fn draft(&self) -> Option<&str>;
+    fn draft_id(&self) -> usize {
+        0
+    }
     fn field_owns_input(&self) -> bool {
         true
     }
@@ -62,11 +66,14 @@ pub(crate) trait Host: Sized + 'static {
     fn sync_editor(&mut self) {
         let editor = self.editor();
         let draft = self.draft();
+        let id = self.draft_id();
         if editor.retired {
             return;
         }
         let changed = match draft {
-            Some(text) => !editor.entry.editing || editor.published != text,
+            Some(text) => {
+                !editor.entry.editing || editor.published != text || editor.published_id != id
+            }
             None => editor.entry.editing,
         };
         if changed {
@@ -77,8 +84,10 @@ pub(crate) trait Host: Sized + 'static {
                 editor.entry.begin(&text);
                 editor.entry.move_to(text.len());
                 editor.published = text;
+                editor.published_id = id;
             } else {
                 editor.entry.close();
+                editor.published_id = 0;
             }
         }
     }

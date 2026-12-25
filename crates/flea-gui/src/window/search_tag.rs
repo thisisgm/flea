@@ -58,3 +58,65 @@ impl Shell {
         window.focus(&self.focus, cx);
     }
 }
+
+#[cfg(test)]
+#[path = "search_tag_wire_tests.rs"]
+mod wire_tests;
+
+pub(super) fn resolve_line(
+    line: String,
+    settings: &flea::jsondoc::Json,
+    catalog: &flea::i18n::I18n,
+) -> String {
+    if !needs_tag_resolution(&line) {
+        return line;
+    }
+    let custom = flea::ui_logic_rail_places::tagnames::custom_names(settings);
+    resolve_query_line(line, &custom, catalog)
+}
+
+pub(super) fn needs_tag_resolution(line: &str) -> bool {
+    line.contains(r#""c":"searchquery""#)
+        && line
+            .as_bytes()
+            .windows(4)
+            .any(|window| window.eq_ignore_ascii_case(b"tag:"))
+}
+
+pub(crate) fn resolve_query_line(
+    line: String,
+    custom: &flea::ui_logic_rail_places::tagnames::CustomNames,
+    catalog: &flea::i18n::I18n,
+) -> String {
+    use flea::jsondoc::{self, Json};
+    if !needs_tag_resolution(&line) {
+        return line;
+    }
+    let Ok(Json::Obj(mut pairs)) = jsondoc::parse(&line) else {
+        return line;
+    };
+    if !pairs
+        .iter()
+        .any(|(k, v)| k == "c" && v.as_str() == Some("searchquery"))
+    {
+        return line;
+    }
+    let mut changed = false;
+    for (k, v) in &mut pairs {
+        if k == "query"
+            && let Some(raw) = v.as_str()
+        {
+            let resolved =
+                flea::ui_logic_rail_places::tagnames::resolve_search_query(raw, custom, catalog);
+            if resolved != raw {
+                *v = Json::Str(resolved);
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        jsondoc::render_compact(&Json::Obj(pairs))
+    } else {
+        line
+    }
+}

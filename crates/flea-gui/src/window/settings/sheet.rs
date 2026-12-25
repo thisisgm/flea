@@ -62,6 +62,8 @@ impl Shell {
         self.cancel_pending_input();
         self.resample_shortcuts(window, cx);
         self.user_keys.goto.cancel();
+        self.settle_settings_close(cx);
+        self.sync_settings(window, cx);
         self.settings.opened = false;
         self.settings.opened_from = self.keyboard.context;
         self.keyboard.disarm();

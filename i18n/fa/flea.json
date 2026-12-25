@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "پایین چپ",
   "settings.choice.top_right": "بالا راست",
   "settings.choice.top_left": "بالا چپ",
-  "settings.choice.n1": "۱"
+  "settings.choice.n1": "۱",
+  "places.tag.reset_name": "بازنشانی نام",
+  "settings.group.tag_names": "نام برچسب‌ها"
 }

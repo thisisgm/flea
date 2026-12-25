@@ -2884,5 +2884,7 @@
   "settings.choice.bottom_left": "Unten links",
   "settings.choice.top_right": "Oben rechts",
   "settings.choice.top_left": "Oben links",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Namen zurücksetzen",
+  "settings.group.tag_names": "Tag-Namen"
 }
