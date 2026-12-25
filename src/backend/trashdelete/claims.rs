@@ -36,6 +36,7 @@ impl Reviewed {
         prepared: Prepared,
         before_claim: impl FnOnce(),
     ) -> Result<(), Refusal> {
+        let ticket = prepared.journal.batch_ticket();
         self.claimed_prepared(Op::Restore, prepared, before_claim, |quarantine| {
             let metadata = crate::backend::regfile::open_if_regular(
                 &fd_path(quarantine, OsStr::new("metadata")),
@@ -89,9 +90,31 @@ impl Reviewed {
                 hold_folder(original.parent().changed("Original parent is missing.")?)
                     .map_err(unopened)?
             } else {
-                let destination_parent = std::fs::create_dir_all(parent)
-                    .and_then(|()| parent.canonicalize())
-                    .map_err(unopened)?;
+                // Every folder made here is recorded before the move, so a refused item still leaves it for the batch to sync.
+                let created = match &ticket {
+                    Some(t) if t.tracks_dirs() && !parent.exists() => {
+                        many::missing_ancestors(parent)
+                    }
+                    _ => Vec::new(),
+                };
+                let touch = |dir: &PathBuf| -> Result<(), Refusal> {
+                    let path = dir.canonicalize().map_err(unopened)?;
+                    let dir = open_dir(&path).map_err(|refusal| refusal.wrap(Outcome::Blocked))?;
+                    if let Some(ticket) = &ticket {
+                        ticket.touch_dir_owned(dir);
+                    }
+                    Ok(())
+                };
+                // The folder that was already there opens first: one that cannot be synced gets nothing new.
+                created.last().map_or(Ok(()), touch)?;
+                let made = std::fs::create_dir_all(parent).and_then(|()| parent.canonicalize());
+                let touched: Vec<_> = created
+                    .iter()
+                    .filter(|dir| dir.exists())
+                    .map(touch)
+                    .collect();
+                let destination_parent = made.map_err(unopened)?;
+                touched.into_iter().collect::<Result<(), _>>()?;
                 open_dir(&destination_parent).map_err(|refusal| refusal.wrap(Outcome::Blocked))?
             };
             rename(
@@ -112,7 +135,11 @@ impl Reviewed {
                     ),
                 )
                 .because(reason)
-            })
+            })?;
+            if let Some(ticket) = &ticket {
+                ticket.touch_dir_owned(destination_directory);
+            }
+            Ok(())
         })
     }
     pub(super) fn with_claimed(
@@ -289,6 +316,9 @@ impl Reviewed {
             if payload_back.is_err() || info_back.is_err() {
                 return Err(refused.wrap(Outcome::Kept(recovery.clone())));
             }
+            if info_claim.is_ok() {
+                journal.touch_dir_owned(infos);
+            }
             match journal.remove_empty(&quarantine_path, &quarantine, &files) {
                 Ok(()) => settle(journal, op),
                 Err(left) => {
@@ -304,6 +334,7 @@ impl Reviewed {
             if payload_back.is_err() || info_back.is_err() {
                 return Err(error.wrap(Outcome::Stuck(op, recovery)));
             }
+            journal.touch_dir_owned(infos);
             if journal
                 .remove_empty(&quarantine_path, &quarantine, &files)
                 .is_err()
@@ -328,6 +359,7 @@ impl Reviewed {
                 error.wrap(Outcome::Partial(op))
             });
         }
+        journal.touch_dir_owned(infos);
         journal.remove_metadata(&quarantine).map_err(|e| {
             Refusal::os(
                 Outcome::InfoLeft(op, recovery.clone()),
@@ -345,3 +377,7 @@ impl Reviewed {
 #[cfg(test)]
 #[path = "restore_batch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "restore_small_batch_tests.rs"]
+mod small_batch_tests;
