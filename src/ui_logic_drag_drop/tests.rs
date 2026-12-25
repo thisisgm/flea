@@ -87,6 +87,63 @@ fn foreign_plain_text_adds_absolute_lines_but_an_own_drag_never_rereads_it() {
 }
 
 #[test]
+fn plain_lines_keep_their_order_and_come_once_while_doubled_urls_stay() {
+    let urls = s(&["file:///a/2", "file:///a/1", "file:///a/2"]);
+    let plain = "/b/9\n/a/1\n/b/3\n/b/9\n/a/2\n/b/3\n/b/1";
+    assert_eq!(
+        sources(&urls, Some(plain), false),
+        s(&["/a/2", "/a/1", "/a/2", "/b/9", "/b/3", "/b/1"])
+    );
+}
+
+#[test]
+fn links_alone_keep_their_doubles_whatever_the_text_holds() {
+    let urls = s(&["file:///a/2", "http://e/y", "file:///a/1", "file:///a/2"]);
+    let links = s(&["/a/2", "/a/1", "/a/2"]);
+    for plain in [None, Some(""), Some("\r\n"), Some("a/1\nhttp://e/y\n")] {
+        assert_eq!(sources(&urls, plain, false), links, "{plain:?}");
+    }
+    assert_eq!(sources(&urls, Some("/a/2\r\n/a/1\r\n"), false), links);
+    assert_eq!(sources(&urls, Some("/b/1\n/b/1"), true), links);
+}
+
+#[test]
+fn plain_lines_match_names_byte_for_byte() {
+    let urls = s(&["file:///a/caf%C3%A9"]);
+    let plain = "/a/caf\u{e9}\n/a/cafe\u{301}\n/a/CAF\u{e9}\n/a/caf\u{e9} \n";
+    assert_eq!(
+        sources(&urls, Some(plain), false),
+        s(&[
+            "/a/caf\u{e9}",
+            "/a/cafe\u{301}",
+            "/a/CAF\u{e9}",
+            "/a/caf\u{e9} "
+        ])
+    );
+}
+
+#[test]
+fn ten_thousand_files_sent_twice_cost_little_more_than_links_alone() {
+    let paths: Vec<String> = (0..10_000).map(|n| format!("/a/photo {n}.jpg")).collect();
+    let urls: Vec<String> = paths.iter().map(|path| uri_for(path)).collect();
+    let text = paths.join("\n");
+    let best = |plain: Option<&str>| {
+        let round = |_| {
+            let started = std::time::Instant::now();
+            assert!(sources(&urls, plain, false) == paths);
+            started.elapsed()
+        };
+        (0..5).map(round).min().expect("five rounds")
+    };
+    let (links, both) = (best(None), best(Some(&text)));
+    // Comparing every line with every file costs about a hundred times the links, one set about three.
+    assert!(
+        both < links * 20,
+        "links {links:?}, links and text {both:?}"
+    );
+}
+
+#[test]
 fn refusals_come_in_the_oracle_order() {
     let paths = s(&["/a/dir", "/a/f"]);
     assert_eq!(
