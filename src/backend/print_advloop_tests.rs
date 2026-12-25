@@ -155,3 +155,107 @@ fn adv_e_r1_three_frame_tiff_keeps_one_progress_total() {
     assert!(progress.windows(2).all(|pair| pair[0].0 <= pair[1].0), "progress never regresses");
     assert_eq!(progress.last().unwrap().0, total, "successful publication completes the job");
 }
+
+const OVERLAP_STUB: &str = r#"#!/bin/sh
+set -eu
+root=${FLEA_PRINT_TEST_ROOT:?}
+case "$root" in /*) test -f "$root/.flea-test-sandbox" ;; *) exit 98 ;; esac
+tool=${0##*/}
+last=
+for last do :; done
+test "$tool" != pdftoppm || last=$last.png
+case "$last" in png:/*|webp:/*|jpg:/*|pdf:/*) last=${last#*:} ;; esac
+case "$last" in "$root"/*) ;; *) exit 97 ;; esac
+phase=$(cat "$root/phase")
+slot="$root/active-$phase.$$"
+: > "$slot"
+i=0
+while [ "$i" -lt 40 ]; do
+  set -- "$root/active-$phase".*
+  if [ "$#" -ge 2 ]; then
+    printf '%s\n' "$#" >> "$root/peaks-$phase"
+    break
+  fi
+  sleep 0.01
+  i=$((i + 1))
+done
+set -- "$root/active-$phase".*
+printf '%s\n' "$#" >> "$root/peaks-$phase"
+unlink "$slot"
+printf 'ok %s\n' "$tool" > "$last"
+"#;
+
+#[test]
+fn convert_many_images_and_pdf_pages_overlap_by_counting() {
+    let expected = std::thread::available_parallelism().map_or(1, |n| n.get().min(2));
+    let mut rig = Rig::new(true);
+    let stub = rig.dir.script("overlap-stub", OVERLAP_STUB);
+    for tool in ["magick", "pdftoppm"] {
+        let link = rig.dir.join(&format!("bin/{tool}"));
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&stub, &link).unwrap();
+    }
+    let peak = |dir: &TestDir, phase: &str| -> usize {
+        std::fs::read_to_string(dir.join(&format!("peaks-{phase}")))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.trim().parse::<usize>().ok())
+            .max()
+            .unwrap_or(0)
+    };
+    let tiny_jpg: &[u8] = &[0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 16, 0, 16, 1, 1, 0x11, 0, 0xFF, 0xD9];
+    let imgs: Vec<_> = ["d.jpg", "a.jpg", "c.jpg", "b.jpg"].into_iter().map(|name| {
+        let p = rig.dir.join(name); std::fs::write(&p, tiny_jpg).unwrap(); p
+    }).collect();
+    std::fs::write(rig.dir.join("phase"), "single").unwrap();
+    let single = rig.ask(
+        &format!(r#"{{"c":"convertbatch","requestId":90,"paths":["{}"],"format":"png","combine":false}}"#, imgs[0].display()),
+        "convertdone",
+    );
+    assert!(field_bool(single.last().unwrap(), "ok"), "{single:?}");
+    let single_bwrap: Vec<_> = rig.calls().lines().filter(|l| l.starts_with("bwrap\0")).map(str::to_owned).collect();
+    assert!(single_bwrap.iter().all(|l| !l.contains("MAGICK_THREAD_LIMIT")), "single image keeps default threads");
+
+    std::fs::write(rig.dir.join("phase"), "images").unwrap();
+    let list = imgs.iter().map(|p| format!(r#""{}""#, p.display())).collect::<Vec<_>>().join(",");
+    let many = rig.ask(
+        &format!(r#"{{"c":"convertbatch","requestId":91,"paths":[{list}],"format":"png","combine":false}}"#),
+        "convertdone",
+    );
+    let done = many.last().unwrap();
+    assert!(field_bool(done, "ok"), "{many:?}");
+    assert_eq!(
+        crate::json::field_str_array(done, "paths"),
+        [
+            rig.dir.join("d (converted) copy.png").to_string_lossy(),
+            rig.dir.join("a (converted).png").to_string_lossy(),
+            rig.dir.join("c (converted).png").to_string_lossy(),
+            rig.dir.join("b (converted).png").to_string_lossy(),
+        ]
+    );
+    assert!(peak(&rig.dir, "images") >= expected, "images peak {} < {expected}", peak(&rig.dir, "images"));
+    if expected >= 2 {
+        assert!(
+            rig.calls().lines().any(|l| l.starts_with("bwrap\0") && l.contains("--setenv\0MAGICK_THREAD_LIMIT\x001")),
+            "parallel batch caps tool threads in jail"
+        );
+    }
+
+    let pdf = rig.dir.file("doc.pdf", "%PDF");
+    std::fs::write(rig.dir.join("phase"), "pdf").unwrap();
+    let pages = rig.ask(
+        &format!(r#"{{"c":"convertbatch","requestId":92,"path":"{}","format":"png","pages":"1-3"}}"#, pdf.display()),
+        "convertdone",
+    );
+    let pdone = pages.last().unwrap();
+    assert!(field_bool(pdone, "ok"), "{pages:?}");
+    assert_eq!(
+        crate::json::field_str_array(pdone, "paths"),
+        [
+            rig.dir.join("doc (page 1).png").to_string_lossy(),
+            rig.dir.join("doc (page 2).png").to_string_lossy(),
+            rig.dir.join("doc (page 3).png").to_string_lossy(),
+        ]
+    );
+    assert!(peak(&rig.dir, "pdf") >= expected, "pdf peak {} < {expected}", peak(&rig.dir, "pdf"));
+}
