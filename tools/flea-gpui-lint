@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gate native UI architecture and the single GPUI dependency pin."""
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -70,4 +71,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    # Freeing millions of tokens one by one at exit would take over a second.
+    os._exit(code)

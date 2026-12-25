@@ -1,5 +1,6 @@
 """Rust item scopes and calls used by the native architecture checks."""
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from .lex import pairs, path_at, scope_aliases
 from .bindings import environments
@@ -16,6 +17,22 @@ class Function:
     aliases: dict
     signature: list
     test: bool = False
+
+
+class Symbols(dict):
+    """Known symbols, complete before the first resolve, with one lookup for every path suffix."""
+
+    # Sample input: "a::b::c" is found by "b::c" and "c"; a suffix that two symbols share maps to None.
+    @cached_property
+    def suffixes(self):
+        found = {}
+        for symbol in self:
+            at = symbol.find("::")
+            while at >= 0:
+                suffix = symbol[at + 2:]
+                found[suffix] = None if suffix in found else symbol
+                at = symbol.find("::", at + 1)
+        return found
 
 
 def functions(ts, module, path, owns_directory=False):
@@ -60,7 +77,7 @@ def functions(ts, module, path, owns_directory=False):
 
     def walk(start, end, scope, inherited=None, child_module=False, test=False, folder=directory, inline=False):
         test = test or inner_test(start, end)
-        aliases = scope_aliases(ts[start:end], inherited or {}, child_module)
+        aliases = scope_aliases(ts, start, end, matched, inherited or {}, child_module)
         i = start
         # Sample: `#[cfg(test)]` and `#[path = "other/bridge.rs"]` lexed as `#`, `[`, ..., `]` before an item.
         # A #[cfg(test)] item never compiles into the product, so it is no UI path; #[path] names its file.
@@ -247,7 +264,7 @@ def calls(function, known=None, fields=None, methods=(), *, background_calls=Non
                 process_variables.add(signature[j - 1].value)
             elif image_reader_type(kind):
                 image_readers[signature[j - 1].value] = kind
-    scopes = environments(ts, aliases, local_types=image_readers, infer_type=bound_image_reader)
+    scopes = environments(ts, aliases, local_types=image_readers, infer_type=bound_image_reader, matched=matched)
     for i, token in enumerate(ts):
         if i in skipped and background_calls is None:
             continue
@@ -330,5 +347,7 @@ def resolve(symbol, function, known):
     for prefix in (function.symbol.rsplit("::", 1)[0], function.module):
         if prefix + "::" + name in known:
             return prefix + "::" + name
+    if isinstance(known, Symbols):
+        return known.suffixes.get(name) or name
     matches = [s for s in known if s.endswith("::" + name)]
     return matches[0] if len(matches) == 1 else name
