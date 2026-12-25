@@ -64,6 +64,8 @@ pub struct State {
     pub dirsize_worker: super::dirsizeworker::Worker,
     // Settled sizes by path, kept across listings while their trees stay watched and unchanged; see src/backend/dirsizewatch.rs.
     pub settled: super::dirsizewatch::Settled,
+    // Which trees a size-ordered re-list leaves unwatched for now; see src/backend/dirsizepass.rs.
+    pub size_arming: super::dirsize::pass::Arming,
     // The subtree walk the loop ticks; None means no search is running.
     pub search: Option<Search>,
     // The live search session; a list, sort or close drops it and frees its arena.
@@ -177,6 +179,7 @@ impl State {
             dirsize_queue: Vec::new(),
             dirsize_worker,
             settled: Default::default(),
+            size_arming: Default::default(),
             search: None,
             search_reported: Instant::now(),
             generation: FIRST_LISTING - 1,

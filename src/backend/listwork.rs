@@ -143,7 +143,7 @@ pub fn start(
         // A local scan runs inline and a panic ends the process, as v0.3.8 did.
         let fd = watch.raw_fd();
         let tx = gate.answers();
-        let known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
+        let mut known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
             && !crate::json::field_bool(&job.line, "foldersByName")
         {
             let open = super::outline::open_paths(&job.line);
@@ -155,6 +155,12 @@ pub fn start(
         } else {
             Default::default()
         };
+        // Only a folder read again earns watches, so passing through one costs none.
+        let again = st.held == Held::List && st.base == *flea::bytename::view(&job.path);
+        if again && crate::json::field_str(&job.line, "by").as_deref() == Some("size") {
+            known.pass = Some(st.size_arming.begin(&st.dirsize_worker.watch));
+        }
+        let known = Arc::new(known);
         let mut result = super::iomount::list_dir_known(
             job.path.clone(),
             job.hidden,
@@ -164,10 +170,11 @@ pub fn start(
             fd,
             tx,
             body,
-            Arc::new(known),
+            Arc::clone(&known),
         );
         if let Ok(listed) = &mut result {
             folder::Stamp::attach(stamp, listed);
+            listed.known = Some(known);
         }
         return Started::Inline(Box::new(Landed {
             job,

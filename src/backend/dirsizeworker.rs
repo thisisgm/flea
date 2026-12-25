@@ -63,6 +63,8 @@ pub struct Worker {
     threads: Option<usize>,
     stuck_after: Duration,
     walk: Arc<Walk>,
+    // Shared with a size-ordered re-list's own walks, so one cap covers both.
+    pub watch: TreeWatch,
     events: super::events::Sender<Event>,
     next_id: u64,
     pending: HashMap<usize, Pending>,
@@ -75,11 +77,14 @@ pub struct Worker {
 impl Worker {
     pub fn new(events: super::events::Sender<Event>) -> Self {
         let watch = TreeWatch::new();
+        let armed = watch.clone();
         let walk = Arc::new(move |path: &Path, cancelled: &(dyn Fn() -> bool + Sync)| {
             let deadline = Instant::now() + Duration::from_millis(dirsize::DEADLINE_MS);
-            super::dirsizewatch::walk_watched(path, deadline, cancelled, &watch)
+            super::dirsizewatch::walk_watched(path, deadline, cancelled, &armed)
         });
-        Self::with_pool(events, None, walk)
+        let mut worker = Self::with_pool(events, None, walk);
+        worker.watch = watch;
+        worker
     }
 
     #[cfg(test)]
@@ -105,6 +110,7 @@ impl Worker {
             threads,
             stuck_after: Duration::from_millis(dirsize::DEADLINE_MS + STUCK_GRACE_MS),
             walk,
+            watch: TreeWatch::new(),
             events,
             next_id: 0,
             pending: HashMap::new(),

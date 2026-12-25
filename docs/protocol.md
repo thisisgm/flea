@@ -1033,10 +1033,16 @@ folder before reading it, and any write, truncate, create, delete or rename in a
 the folder itself moving or going, retires the size, so the next `dirsize` walks again. So does
 the path coming to name another folder, as when a folder above it is renamed, which no watch
 below sees. A directory's mtime alone would miss a write several levels down, which is why every
-level is watched. A walk that would take the backend past 8192 watched folders, counting every
-kept size's, a FUSE or network tree, or a machine with no inotify is answered as before and never
+level is watched. A walk that would take the backend past its watch cap, counting every kept
+size's (an eighth of `max_user_watches`, no less than 8192 and no more than 65536), a FUSE or network tree, or a machine with no inotify is answered as before and never
 kept. Which settled sizes survive a new listing is the `list`
 request's `keep` field.
+
+A `list` by `"size"` that reads the folder already listed again settles every size it walks the same
+way, drawn or not. So while another program keeps changing that folder, each re-list walks only the
+trees that changed since the last one. A tree that changes again soon after, or cannot be watched, is
+still walked by every re-list; only arming its watches waits, for 50 times the walk's time and 60 s
+at most.
 
 **What the shipped client sends.** The GUI client (List, Dual, and Columns views) sends `dirsize`
 only when the list settles, using the same 70 ms first-settle and 120 ms subsequent-settle timing

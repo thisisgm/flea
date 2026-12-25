@@ -29,8 +29,10 @@ const MASK: u32 = IN_MODIFY
     | IN_MOVE_SELF
     | IN_ONLYDIR
     | IN_DONT_FOLLOW;
-// One kernel watch per counted folder, across every size held; a walk that would pass this is walked again on every return.
+// One kernel watch per counted folder, across every size held; a walk that would pass the cap is walked again on every return.
+// At least this many, and more where the box allows more.
 pub(crate) const CAP: usize = 8192;
+const MOST: usize = 65536;
 // Pins let go under one hold of the lock, so the loop reads a kept size between two batches.
 const RELEASE_BATCH: usize = 64;
 // No instance yet; -1 is one this box refused.
@@ -50,6 +52,7 @@ struct Folder {
 
 struct Inner {
     fd: c_int,
+    cap: usize,
     folders: HashMap<c_int, Folder>,
     // One entry per pin let go whose watch still stands, so the cap counts it until the kernel has it back.
     retired: Vec<c_int>,
@@ -103,6 +106,17 @@ impl Inner {
 #[derive(Clone)]
 pub struct TreeWatch(Arc<Mutex<Inner>>);
 
+// Every program of this user shares the box's limit, so one backend takes an eighth of it at most.
+fn cap() -> usize {
+    let limit = std::fs::read_to_string("/proc/sys/fs/inotify/max_user_watches");
+    cap_of(&limit.unwrap_or_default())
+}
+
+// Sample input: "524288\n" answers 65536, "124000\n" 15500 and "8192\n" 8192.
+pub(crate) fn cap_of(limit: &str) -> usize {
+    (limit.trim().parse().unwrap_or(0) / 8).clamp(CAP, MOST)
+}
+
 fn lock<T>(inner: &Mutex<T>) -> MutexGuard<'_, T> {
     inner
         .lock()
@@ -113,6 +127,7 @@ impl TreeWatch {
     pub fn new() -> TreeWatch {
         TreeWatch(Arc::new(Mutex::new(Inner {
             fd: UNOPENED,
+            cap: CAP,
             folders: HashMap::new(),
             retired: Vec::new(),
         })))
@@ -150,13 +165,14 @@ impl TreeWatch {
         }
         let mut inner = lock(&self.0);
         if inner.fd == UNOPENED {
+            inner.cap = if cfg!(test) { CAP } else { cap() };
             inner.fd = open(&self.0);
         }
         // A walk that starts while retired watches still drain takes their room instead of being refused.
-        while inner.folders.len() >= CAP && !inner.retired.is_empty() {
+        while inner.folders.len() >= inner.cap && !inner.retired.is_empty() {
             inner.release(RELEASE_BATCH);
         }
-        let wd = if inner.fd >= 0 && inner.folders.len() < CAP {
+        let wd = if inner.fd >= 0 && inner.folders.len() < inner.cap {
             // SAFETY: inner.fd is open and dir is NUL-terminated and alive for the call.
             unsafe { inotify_add_watch(inner.fd, dir.as_ptr(), MASK) }
         } else {
@@ -185,7 +201,6 @@ pub fn walk_watched(
     cancelled: &(dyn Fn() -> bool + Sync),
     watch: &TreeWatch,
 ) -> (DirSize, Pins) {
-    let pins = Mutex::new(watch.pins());
     if cancelled() {
         return (
             DirSize {
@@ -195,6 +210,19 @@ pub fn walk_watched(
             watch.pins(),
         );
     }
+    let stop = || cancelled() || Instant::now() >= deadline;
+    let mounts = super::iomount::mount_body();
+    walk_pinned(path, Stop::Shared(&stop), watch, &mounts)
+}
+
+// A re-list's workers share one mount table and stop, and each row stays on its own worker.
+pub(super) fn walk_pinned(
+    path: &Path,
+    stop: Stop<'_>,
+    watch: &TreeWatch,
+    mounts: &str,
+) -> (DirSize, Pins) {
+    let pins = Mutex::new(watch.pins());
     let whole = AtomicBool::new(true);
     let pin = |dir: &File, (dev, ino, _): stat::Identity| {
         if !whole.load(Ordering::Relaxed) {
@@ -209,14 +237,7 @@ pub fn walk_watched(
         watch.arm_cstr(&mut pins, stat::held(dir, true, &mut buf));
         whole.store(pins.whole, Ordering::Relaxed);
     };
-    let stop = || cancelled() || Instant::now() >= deadline;
-    let (size, linked) = walk_display_with(
-        path,
-        Stop::Shared(&stop),
-        &super::iomount::mount_body(),
-        None,
-        Some(&pin),
-    );
+    let (size, linked) = walk_display_with(path, stop, mounts, None, Some(&pin));
     let mut pins = pins.into_inner().unwrap_or_else(|p| p.into_inner());
     // A write fires only the folder of the name it went through, so a file named outside the tree keeps nothing; see "Deliberate corners".
     if linked {

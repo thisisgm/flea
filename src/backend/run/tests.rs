@@ -36,6 +36,7 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
         read_ms: 0.0,
         sort_ms: 0.0,
         sized: Vec::new(),
+        known: None,
         dev: 0,
         writable: true,
         first_metas: Vec::new(),

@@ -1,11 +1,10 @@
 use crate::backend::extclass::refuses_folder_sizes;
 use crate::backend::listing::Listing;
 use crate::backend::meta::Stat;
-use std::collections::HashMap;
 use std::fs::File;
 #[cfg(test)]
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -43,7 +42,8 @@ impl CachedSize {
     }
 }
 
-pub type Known = HashMap<PathBuf, CachedSize>;
+pub use pass::Known;
+
 pub type SortSizes = Vec<Option<SortSize>>;
 
 #[derive(Clone, Copy, Debug)]
@@ -74,8 +74,10 @@ pub fn walked_bytes(walked: &[Option<SortSize>], row: usize) -> u64 {
 fn walk_all_known(base: &Path, l: &Listing, deadline: Instant, known: &Known) -> SortSizes {
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
     let mounts = super::iomount::mount_body();
-    walk_unknown(base, l, known, workers, |path| {
-        walk_display(path, &|| Instant::now() >= deadline, &mounts)
+    let stop = || Instant::now() >= deadline;
+    walk_unknown(base, l, known, workers, |path| match &known.pass {
+        Some(pass) => pass.walk(path, &stop, &mounts),
+        None => walk_display(path, &stop, &mounts),
     })
 }
 
@@ -358,6 +360,9 @@ impl Stop<'_> {
         }
     }
 }
+
+#[path = "dirsizepass.rs"]
+pub mod pass;
 
 #[path = "dirsizestat.rs"]
 pub(super) mod stat;
