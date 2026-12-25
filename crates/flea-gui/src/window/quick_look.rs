@@ -356,6 +356,7 @@ impl Shell {
     }
 
     fn quick_look_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quick_look_drain();
         self.quick_look_release();
         let Some(host) = self.quick_look.as_mut() else {
             return;

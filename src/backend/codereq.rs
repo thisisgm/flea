@@ -13,6 +13,8 @@ use std::time::Duration;
 #[path = "csvrange.rs"]
 mod csvrange;
 
+#[path = "codecache.rs"]
+mod cache;
 #[path = "codeargv.rs"]
 mod codeargv;
 #[path = "codereply.rs"]
@@ -87,12 +89,13 @@ impl Ask {
     }
 
     // None when the window would end past usize::MAX, which a client can ask for and no file reaches.
+    pub(super) fn end(&self) -> Option<usize> {
+        self.first.checked_add(self.count - 1)
+    }
+
+    #[cfg(test)]
     fn range(&self) -> Option<String> {
-        Some(format!(
-            "{}:{}",
-            self.first,
-            self.first.checked_add(self.count - 1)?
-        ))
+        Some(format!("{}:{}", self.first, self.end()?))
     }
 }
 
@@ -154,8 +157,7 @@ impl Ticket {
         Cancellation(Arc::clone(&self.run))
     }
 
-    // Test tickets have no wire reply, so release their slots directly.
-    #[cfg(test)]
+    // Tickets with no wire reply release their slots directly.
     pub(super) fn discard(self) {
         let mut slots = held(table());
         if slots
@@ -179,6 +181,22 @@ impl Ticket {
         }
         *run = Run::Live(jailed);
         true
+    }
+
+    // Ends the current jail without cancelling this ticket so a fallback run may follow; false if cancelled.
+    pub(super) fn abort_jail(&self) -> bool {
+        let previous = {
+            let mut run = held(&self.run);
+            match &*run {
+                Run::Cancelled => return false,
+                Run::Idle => return true,
+                Run::Live(_) => std::mem::replace(&mut *run, Run::Idle),
+            }
+        };
+        if let Run::Live(mut jailed) = previous {
+            jail::kill_tree(&mut jailed);
+        }
+        !self.superseded()
     }
 
     // Polls under the lock the older job's end kills under, so a kill never lands on a pid already reaped; None when cancelled.
@@ -231,6 +249,17 @@ impl Ticket {
     }
 }
 
+// Drops the cached highlighted prefix and cancels any in-flight job on this slot without a reply.
+pub fn close(slot: &str) {
+    close_in(slot, cache::global());
+}
+
+fn close_in(slot: &str, store: &cache::CodeCache) {
+    let ticket = begin(&format!("code:{slot}"));
+    let _ = store.start(&Source::Text { text: String::new(), name: String::new(), lang: String::new() });
+    ticket.discard();
+}
+
 // Answered on a thread, because a read on a hung mount never returns and the loop waits on nothing.
 pub fn spawn(ask: Ask, tx: Sender<OpMsg>) {
     let ticket = begin(&format!("code:{}", ask.slot));
@@ -248,6 +277,37 @@ pub fn spawn(ask: Ask, tx: Sender<OpMsg>) {
 
 fn bat_in(path: &std::ffi::OsStr) -> Option<String> {
     sandbox::programs::bat(path).map(|program| program.exact_text().into_owned())
+}
+
+#[cfg(test)]
+pub(crate) struct TestCodeCache(cache::CodeCache);
+
+#[cfg(test)]
+impl TestCodeCache {
+    pub(crate) fn new() -> Self {
+        Self(cache::CodeCache::with_idle(Duration::from_secs(30)))
+    }
+
+    pub(crate) fn answer(&self, line: &str, bat: Option<&str>) -> String {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let slot = format!("test-code-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        let ticket = begin(&slot);
+        let reply =
+            response::answer_in(&Ask::parse(line), bat, &ticket, &self.0).expect("not superseded");
+        ticket.discard();
+        reply
+    }
+
+    pub(crate) fn seed_prefix(&self, line: &str, raw: &[u8], covered: usize) {
+        let ask = Ask::parse(line);
+        let turn = self.0.start(&ask.source);
+        let prefix = Arc::new(cache::Prefix::new(raw.to_vec(), covered, true, None));
+        self.0.install(&turn, 1, prefix);
+    }
+
+    pub(crate) fn covered(&self) -> Option<usize> {
+        self.0.covered()
+    }
 }
 
 #[cfg(test)]

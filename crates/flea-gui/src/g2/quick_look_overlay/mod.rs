@@ -327,13 +327,14 @@ impl QuickLook {
         let now = self.observation_time(cx);
         self.observations.borrow_mut().opened(now, revealed);
         // A held subject is gone from here; its view closes when the hold lets go.
+        let next_uses_code = subject.body.doc().is_some_and(doc::Doc::uses_code);
         let moved = self
             .subject
             .as_ref()
             .and_then(|s| s.body.doc())
             .filter(|old| subject.body.doc().is_none_or(|new| new.id() != old.id()));
         if let Some(old) = moved.cloned() {
-            old.close(cx);
+            old.close_with(!next_uses_code, cx);
         }
         self.doc_watch = subject.body.doc().map(|doc| doc.observe(cx));
         self.trace = crate::preview_trace::Trace::begin("look", &subject.name);

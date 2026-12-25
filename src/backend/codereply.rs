@@ -1,3 +1,4 @@
+use super::cache::{self, CodeCache, Look};
 use super::codeargv::{self, colour_argv, json_argv};
 use super::{csvrange, Ask, Source, Ticket, LARGE_BYTES, LONG_LINE, NUL_WINDOW};
 use crate::backend::jail;
@@ -7,15 +8,32 @@ use crate::json::escape;
 use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::process::Stdio;
+use std::sync::Arc;
 
 const FNV1A_128_OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
 const FNV1A_128_PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+// Margin above CACHE_BYTES for the formatted JSON line-count header before bat's bytes.
+const HEADER_SLOP: usize = 64;
+
+#[cfg(test)]
+thread_local! { static JAIL_STARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+#[cfg(test)]
+pub(super) fn reset_jail_starts() { JAIL_STARTS.with(|count| count.set(0)); }
+#[cfg(test)]
+pub(super) fn jail_starts() -> usize { JAIL_STARTS.with(std::cell::Cell::get) }
 
 // None means a newer request took the slot while this one ran.
 pub(super) fn answer(ask: &Ask, bat: Option<&str>, ticket: &Ticket) -> Option<String> {
-    let Some(range) = ask.range() else {
+    answer_in(ask, bat, ticket, cache::global())
+}
+
+pub(super) fn answer_in(ask: &Ask, bat: Option<&str>, ticket: &Ticket, store: &CodeCache) -> Option<String> {
+    if ticket.superseded() { return None; }
+    let turn = store.start(&ask.source);
+    let Some(end) = ask.end() else {
         return Some(reply(ask, "failed", 0, &[]));
     };
+    let range = format!("{}:{end}", ask.first);
     let Some(data) = load(&ask.source) else {
         return Some(reply(ask, "failed", 0, &[]));
     };
@@ -29,12 +47,49 @@ pub(super) fn answer(ask: &Ask, bat: Option<&str>, ticket: &Ticket) -> Option<St
     let Some(bat) = bat.filter(|_| !ask.raw && verdict == Verdict::Styled) else {
         return Some(plain(ask, &data));
     };
-    let line = match colour(ask, &data, (bat, &range), formatted, ticket)? {
-        Colour::Lines { total, lines } => styled(ask, total, &data, &lines),
-        Colour::Plain => plain(ask, &data),
-        Colour::Failed => reply(ask, "failed", 0, &[]),
+    let rev = source_revision(&data);
+    // Literal ESC bytes alter bat's line-range output relative to a prefix slice, so skip caching them.
+    let mode = if data.contains(&0x1b) { Look::Bounded { remember: false } } else { store.lookup(&turn, rev, ask.first, end) };
+    let line = match mode {
+        Look::Hit(prefix) => styled_rev(ask, prefix.total, &data, rev, &prefix.window(ask.first, ask.count)),
+        Look::Prefix { target, known_total } => {
+            let limit = if formatted { known_total } else { Some(line_count(&data).max(1)) };
+            let target = limit.map_or(target, |max| target.min(max).max(1));
+            let prefix_range = format!("1:{target}");
+            match colour(ask, &data, (bat, &prefix_range), formatted, ticket, true)? {
+                Colour::Raw { total, raw } => {
+                    let complete = target >= total.unwrap_or_else(|| line_count(&data));
+                    let prefix = Arc::new(cache::Prefix::new(raw, target, complete, total));
+                    let lines = prefix.window(ask.first, ask.count);
+                    if ticket.superseded() { return None; }
+                    store.install(&turn, rev, prefix);
+                    styled_rev(ask, total, &data, rev, &lines)
+                }
+                Colour::TooLarge => {
+                    if ticket.superseded() { return None; }
+                    store.mark_capped(&turn, rev);
+                    bounded(ask, &data, (bat, &range), formatted, ticket, rev, None)?
+                }
+                Colour::Plain => plain(ask, &data),
+                Colour::Failed => reply(ask, "failed", 0, &[]),
+                Colour::Lines { total, lines } => styled_rev(ask, total, &data, rev, &lines),
+            }
+        }
+        Look::Bounded { remember } => bounded(ask, &data, (bat, &range), formatted, ticket, rev, remember.then_some((store, &turn)))?,
     };
     Some(line)
+}
+
+fn bounded(ask: &Ask, data: &[u8], run: (&str, &str), formatted: bool, ticket: &Ticket, rev: u128, slot: Option<(&CodeCache, &cache::Turn)>) -> Option<String> {
+    Some(match colour(ask, data, run, formatted, ticket, false)? {
+        Colour::Lines { total, lines } => {
+            if let Some((store, turn)) = slot && !ticket.superseded() { store.remember(turn, rev); }
+            styled_rev(ask, total, data, rev, &lines)
+        }
+        Colour::Raw { total, raw } => styled_rev(ask, total, data, rev, &sgr::parse(&raw)),
+        Colour::TooLarge | Colour::Failed => reply(ask, "failed", 0, &[]),
+        Colour::Plain => plain(ask, data),
+    })
 }
 
 #[derive(Debug, PartialEq)]
@@ -151,10 +206,9 @@ fn plain_lines(data: &[u8], first: usize, count: usize) -> Vec<Line> {
 
 enum Colour {
     // total is the formatted text's line count when jq made the text, and None when the data's own count stands.
-    Lines {
-        total: Option<usize>,
-        lines: Vec<Line>,
-    },
+    Lines { total: Option<usize>, lines: Vec<Line> },
+    Raw { total: Option<usize>, raw: Vec<u8> },
+    TooLarge,
     Plain,
     Failed,
 }
@@ -166,6 +220,7 @@ fn colour(
     (bat, range): (&str, &str),
     formatted: bool,
     ticket: &Ticket,
+    keep_raw: bool,
 ) -> Option<Colour> {
     if ticket.superseded() {
         return None;
@@ -173,6 +228,8 @@ fn colour(
     let json = formatted.then(|| json_argv(bat, range)).flatten();
     let (inner, formatted) = colour_argv(&ask.source, bat, range, json);
     let full = codeargv::jail_argv(&inner);
+    #[cfg(test)]
+    JAIL_STARTS.with(|count| count.set(count.get() + 1));
     let spawned = jail::spawn_jailed(&full, |cmd| {
         cmd.env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default());
@@ -199,8 +256,15 @@ fn colour(
         });
     }
     let mut out = Vec::new();
+    let limit = keep_raw.then_some(cache::CACHE_BYTES + if formatted { HEADER_SLOP } else { 1 });
     if let Some(mut pipe) = stdout {
-        let _ = pipe.read_to_end(&mut out);
+        let _ = match limit {
+            Some(cap) => pipe.by_ref().take(cap as u64).read_to_end(&mut out),
+            None => pipe.read_to_end(&mut out),
+        };
+    }
+    if limit.is_some_and(|cap| out.len() >= cap) {
+        return ticket.abort_jail().then_some(Colour::TooLarge);
     }
     let Ok(status) = ticket.reap()? else {
         return Some(Colour::Failed);
@@ -214,29 +278,28 @@ fn colour(
         _ => return Some(Colour::Failed),
     }
     if !formatted {
-        return Some(Colour::Lines {
-            total: None,
-            lines: sgr::parse(&out),
-        });
+        return Some(if keep_raw { Colour::Raw { total: None, raw: out } } else { Colour::Lines { total: None, lines: sgr::parse(&out) } });
     }
     // The script's first line is the formatted line count, or x when jq refused the file and bat coloured it as it is.
     let Some(split) = out.iter().position(|&b| b == b'\n') else {
         return Some(Colour::Failed);
     };
-    let lines = sgr::parse(&out[split + 1..]);
-    Some(match std::str::from_utf8(&out[..split]).map(str::trim) {
-        Ok("x") => Colour::Lines { total: None, lines },
-        Ok(count) => count.parse().map_or(Colour::Failed, |total| Colour::Lines {
-            total: Some(total),
-            lines,
-        }),
-        Err(_) => Colour::Failed,
-    })
+    let total = match std::str::from_utf8(&out[..split]).map(str::trim) {
+        Ok("x") => None,
+        Ok(count) => Some(match count.parse() { Ok(total) => total, Err(_) => return Some(Colour::Failed) }),
+        Err(_) => return Some(Colour::Failed),
+    };
+    Some(if keep_raw { Colour::Raw { total, raw: out.split_off(split + 1) } } else { Colour::Lines { total, lines: sgr::parse(&out[split + 1..]) } })
 }
 
+#[cfg(test)]
 fn styled(ask: &Ask, formatted: Option<usize>, source: &[u8], lines: &[Line]) -> String {
+    styled_rev(ask, formatted, source, source_revision(source), lines)
+}
+
+fn styled_rev(ask: &Ask, formatted: Option<usize>, source: &[u8], rev: u128, lines: &[Line]) -> String {
     let total = formatted.unwrap_or_else(|| line_count(source));
-    let mut answer = reply_at(ask, "styled", ask.first, total, lines, Some(source));
+    let mut answer = reply_rev(ask, "styled", ask.first, total, lines, Some(rev));
     if formatted.is_some() {
         answer.insert_str(answer.len() - 1, r#","formatted":true"#);
     }
@@ -261,14 +324,11 @@ fn source_revision(source: &[u8]) -> u128 {
     hash
 }
 
-fn reply_at(
-    ask: &Ask,
-    state: &str,
-    first: usize,
-    total: usize,
-    lines: &[Line],
-    source: Option<&[u8]>,
-) -> String {
+fn reply_at(ask: &Ask, state: &str, first: usize, total: usize, lines: &[Line], source: Option<&[u8]>) -> String {
+    reply_rev(ask, state, first, total, lines, source.map(source_revision))
+}
+
+fn reply_rev(ask: &Ask, state: &str, first: usize, total: usize, lines: &[Line], rev: Option<u128>) -> String {
     let mut out = format!(
         r#"{{"t":"code","token":{},"slot":"{}","state":"{}","first":{},"total":{}"#,
         ask.token,
@@ -277,9 +337,9 @@ fn reply_at(
         first,
         total
     );
-    if let Some(source) = source {
+    if let Some(rev) = rev {
         use std::fmt::Write as _;
-        let _ = write!(out, r#","rev":"{:032x}""#, source_revision(source));
+        let _ = write!(out, r#","rev":"{:032x}""#, rev);
     }
     out.push_str(r#","lines":["#);
     for (i, line) in lines.iter().enumerate() {

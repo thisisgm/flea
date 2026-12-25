@@ -18,6 +18,7 @@ pub struct Code {
     generation: usize,
     asked: usize,
     first: usize,
+    active: bool,
     lines: Vec<Vec<(u8, usize)>>,
     // Each laid-out text row's source line and byte offset, from the preview layout.
     pub parts: Vec<(usize, usize)>,
@@ -34,7 +35,24 @@ impl Code {
 // Asks for the coloured window around the shown lines, sending the text the preview already holds, never the path.
 pub fn request(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
     if m.preview_body.is_empty() || m.selected.len() > 1 || (!m.preview_visible && !m.quicklook) {
-        return Ok(());
+        let code = &mut m.preview_state.code;
+        if !code.active {
+            return Ok(());
+        }
+        code.active = false;
+        code.tokens += 1;
+        code.token = 0;
+        code.lines.clear();
+        return wire.send(vec![
+            ("c", word("code")),
+            ("token", number(code.tokens)),
+            ("slot", word(SLOT)),
+            ("text", word("")),
+            ("name", word("")),
+            ("lang", word("")),
+            ("first", number(1)),
+            ("count", number(1)),
+        ]);
     }
     let code = &m.preview_state.code;
     let (Some(top), Some(bottom)) = (code.parts.first().map(|part| part.0), code.parts.last().map(|part| part.0)) else { return Ok(()) };
@@ -45,6 +63,7 @@ pub fn request(m: &mut Model, wire: &mut Wire) -> io::Result<()> {
     }
     let first = top.saturating_sub(WINDOW / 4).max(1);
     let code = &mut m.preview_state.code;
+    code.active = true;
     code.tokens += 1;
     code.token = code.tokens;
     code.generation = m.preview_generation;

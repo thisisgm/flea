@@ -96,6 +96,7 @@ pub enum Request {
     Shebang { path: String, id: usize },
     // The code preview's coloured lines for a file or a text the client holds; the wire lives in codereq.rs.
     Code(super::codereq::Ask),
+    CodeClose { slot: String },
     Html(super::htmlreq::Ask),
     Model3d(super::model3dreq::Ask),
     // Two regular files answered with their unified diff, or the reason there is none; the wire lives in compare.rs.

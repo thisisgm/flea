@@ -365,8 +365,9 @@ impl SelectionPreview {
             swap.loading_at = None;
             drop(swap);
             let next = self.pending.take();
+            let next_uses_code = next.as_ref().is_some_and(super::lifetime::frame_uses_code);
             if let Some(old) = self.drawn.take() {
-                self.dispose(old, window, cx);
+                self.dispose_with(old, !next_uses_code, window, cx);
             }
             self.drawn = next;
             self.timer = None;
