@@ -29,10 +29,22 @@ impl Snapshot {
             } else {
                 paths
                     .iter()
-                    .map(|path| Selected::inspect(path))
+                    .map(|path| {
+                        cancel.check()?;
+                        let item = Selected::inspect(path)?;
+                        cancel.note_progress();
+                        Ok(item)
+                    })
                     .collect::<Result<Vec<_>, _>>()
                     .and_then(|items| {
-                        self.cursor = cursor.map(Selected::inspect).transpose()?;
+                        cancel.check()?;
+                        self.cursor = cursor
+                            .map(|path| {
+                                let item = Selected::inspect(path)?;
+                                cancel.note_progress();
+                                Ok::<_, String>(item)
+                            })
+                            .transpose()?;
                         self.items = items;
                         self.id = id;
                         let kinds = self

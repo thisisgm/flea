@@ -26,7 +26,7 @@ const KIND_NAMES: [(Kind, &str, &str); 8] = [
     (Kind::Special, "special file", "special files"),
 ];
 
-pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String> {
+pub(super) fn single(item: &Selected, meta: &Metadata, cancel: &Cancellation) -> Result<String, String> {
     let kind = if meta.file_type().is_symlink() {
         "Symbolic link"
     } else if meta.is_dir() {
@@ -37,13 +37,21 @@ pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String>
         "Special file"
     };
     let target = if meta.file_type().is_symlink() {
-        std::fs::read_link(&item.path)
+        let link = std::fs::read_link(&item.path)
             .map_err(|e| format!("Could not read the link: {}.", crate::error::io_message(&e)))?
             .to_string_lossy()
-            .to_string()
+            .to_string();
+        cancel.note_progress();
+        link
     } else {
         String::new()
     };
+    let birth = super::birthtime::json(&item.path);
+    cancel.note_progress();
+    let tags = super::tags::names_json(&item.path);
+    cancel.note_progress();
+    let photo = super::metareq::photo_json(&super::metareq::photo(&item.path, true));
+    cancel.note_progress();
     Ok(format!(
         r#""path":"{}","kind":"{}","directory":{},"symlink":{},"target":"{}","bytes":{},"modified":{},"birth":{},"mode":"{:04o}","owner":"{}","uid":{},"group":"{}","gid":{},"tags":{},"photo":{}"#,
         escape(&item.path.exact_text()),
@@ -53,14 +61,14 @@ pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String>
         escape(&target),
         meta.len(),
         meta.mtime(),
-        super::birthtime::json(&item.path),
+        birth,
         meta.mode() & 0o7777,
         escape(&super::owner::name(meta.uid())),
         meta.uid(),
         escape(&super::owner::group(meta.gid())),
         meta.gid(),
-        super::tags::names_json(&item.path),
-        super::metareq::photo_json(&super::metareq::photo(&item.path, true))
+        tags,
+        photo
     ))
 }
 

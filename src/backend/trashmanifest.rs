@@ -16,25 +16,26 @@ pub struct Cancellation {
     generation: Arc<AtomicUsize>,
     expected: usize,
     flag: Option<Arc<std::sync::atomic::AtomicBool>>,
+    progress: Option<Arc<std::sync::atomic::AtomicU64>>,
 }
 impl Cancellation {
     pub fn operation(flag: Arc<std::sync::atomic::AtomicBool>) -> Self {
         Self { flag: Some(flag), ..Self::default() }
     }
     pub fn next(&self) -> Self {
-        Self {
-            generation: self.generation.clone(),
-            expected: self.generation.fetch_add(1, Ordering::Relaxed) + 1,
-            flag: self.flag.clone(),
-        }
+        Self { generation: self.generation.clone(), expected: self.generation.fetch_add(1, Ordering::Relaxed) + 1, flag: self.flag.clone(), progress: self.progress.clone() }
+    }
+    pub(crate) fn with_remote(&self, flag: Arc<std::sync::atomic::AtomicBool>, progress: Arc<std::sync::atomic::AtomicU64>) -> Self {
+        debug_assert!(self.flag.is_none());
+        Self { generation: self.generation.clone(), expected: self.expected, flag: Some(flag), progress: Some(progress) }
+    }
+    pub(crate) fn note_progress(&self) {
+        if let Some(counter) = &self.progress { counter.fetch_add(1, Ordering::Relaxed); }
     }
     pub fn check(&self) -> Result<(), String> {
         if self.generation.load(Ordering::Relaxed) == self.expected
-            && !self.flag.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)) {
-            Ok(())
-        } else {
-            Err("Trash request cancelled.".into())
-        }
+            && !self.flag.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)) { Ok(()) }
+        else { Err("Trash request cancelled.".into()) }
     }
 }
 
