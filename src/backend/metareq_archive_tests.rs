@@ -202,7 +202,7 @@ fn watchdog_disarm_wakes_immediately_without_waiting_for_its_budget() {
     let watchdog = Watchdog::start(Duration::from_secs(86_400), move || {
         flag.store(true, Ordering::Relaxed);
     });
-    watchdog.disarm();
+    assert!(!watchdog.disarm());
     assert!(!fired.load(Ordering::Relaxed));
 }
 

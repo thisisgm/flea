@@ -59,6 +59,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Add non-filtering fuzzy jump (`;` or `Ctrl+J`) alongside `/` filter, keeping all rows and multi-selection intact while highlighting matches in place and cycling with `n` / `N` (#329, @muellan).
 - Favorites can be removed, moved and renamed however long the list is; past about 1,450 of them every edit except adding failed.
 - Select all, restore and the size summary in the Trash read many items at a time instead of starting a helper program for each one, so large selections finish several times sooner.
+- Extracting a large .tar.xz archive uses all processor cores and is about 3x faster, and Quick Look lists .tar.xz and .txz archives that used to time out.
 - Compressing to .tar.xz and .tar.zst uses up to 8 processor cores: a 124 MB folder to .tar.xz takes 13 seconds instead of 53.
 - More than about 30 photos can go into one PDF again, and the pages are made side by side: 60 photos take about 4 seconds.
 - Thumbnails of SVG and PDF files appear faster: the thumbnail tools can use the system font cache instead of scanning every font for each file.

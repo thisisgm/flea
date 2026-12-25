@@ -2,7 +2,7 @@
 // into a private directory and renamed into place. The wire and the request plumbing are
 // archivereq.rs's job, the staging and the jail are archivework.rs's, and reading an index is
 // archivelist.rs's.
-use crate::backend::archive::Formats;
+use crate::backend::archive::{xz, Formats};
 use crate::backend::archiveenc;
 use crate::backend::archivefree;
 use crate::backend::archivepass;
@@ -184,18 +184,30 @@ pub(crate) fn extract_reporting(
         return Err(op_err("archive", &archive.to_string_lossy(), "cancelled"));
     }
     let seven = archivepass::runs_on_seven(formats, archive, password);
-    let (failure, mut progress) = super::extractrun::run(
-        super::extractrun::Command {
-            inner,
-            archive,
-            secret: password,
-            seven,
-        },
-        &mut work,
-        cancel,
-        super::extractprogress::Progress::new(index, password.is_some()),
-        report,
-    )?;
+    let plain = if seven { None } else { xz::strip_program(&inner) };
+    let mut run = |inner, index| {
+        super::extractrun::run(
+            super::extractrun::Command {
+                inner,
+                archive,
+                secret: password,
+                seven,
+            },
+            &mut work,
+            cancel,
+            super::extractprogress::Progress::new(index, password.is_some()),
+            report,
+        )
+    };
+    let (mut failure, mut progress) = run(inner, index)?;
+    // The parallel xz failed, so bsdtar reads the archive alone and its own words reach the user.
+    if let Some(plain) = plain
+        && failure.as_ref().is_some_and(|f| xz::is_program_failure(&f.message))
+        && !cancel.load(Ordering::Relaxed)
+    {
+        xz::reset_stage(&staged).map_err(|e| from_io("archive", &staged.to_string_lossy(), &e))?;
+        (failure, progress) = run(plain, progress.index)?;
+    }
     if let Some(f) = failure {
         let said = if seven {
             archivepass::extract_verdict(f.code, password.is_some(), || {

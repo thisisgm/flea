@@ -3,6 +3,7 @@ use super::super::archive::{Formats, Reader};
 use super::super::archivelist::{
     clear_counts, parse_reader, Contents, Entry, ARCHIVE_NAME_CAP, ARCHIVE_READ_MS,
 };
+use super::super::archivespec::ListSpec;
 use super::super::imagesize;
 use super::super::imgthumb::container::Input;
 use super::super::imgthumb::zip_directory::{visit_central_directory, VisitStatus};
@@ -73,10 +74,29 @@ pub(super) fn list(
         Some(v) => v,
         None => return failed,
     };
-    if !sandbox::available() {
-        return failed;
+    list_jailed(path, &inner, &spec)
+}
+
+// A parallel xz that failed gives bsdtar one read alone; a read that used up its time never gets a second one.
+fn list_jailed(path: &Path, inner: &[String], spec: &ListSpec) -> Contents {
+    let (contents, timed_out) = run_list(path, inner, spec);
+    if contents.failed && !timed_out
+        && let Some(plain) = super::super::archive::xz::strip_program(inner)
+    {
+        return run_list(path, &plain, spec).0;
     }
-    let mut full = sandbox::wrap_readonly(&inner, path);
+    contents
+}
+
+fn run_list(path: &Path, inner: &[String], spec: &ListSpec) -> (Contents, bool) {
+    let failed = Contents {
+        failed: true,
+        ..Default::default()
+    };
+    if !sandbox::available() {
+        return (failed, false);
+    }
+    let mut full = sandbox::wrap_readonly(inner, path);
     sandbox::add_status(&mut full, inner.len());
     #[cfg(test)]
     JAIL_SPAWNS.with(|c| c.set(c.get() + 1));
@@ -86,7 +106,7 @@ pub(super) fn list(
         cmd.stderr(std::process::Stdio::null());
     }) {
         Ok(j) => j,
-        Err(_) => return failed,
+        Err(_) => return (failed, false),
     };
     let pid = jailed.child.id() as i32;
     let sandbox_pid = Arc::clone(&jailed.sandbox_pid);
@@ -99,18 +119,20 @@ pub(super) fn list(
         },
     );
     let mut contents = match jailed.child.stdout.take() {
-        Some(out) => parse_reader(std::io::BufReader::new(out), &spec),
+        Some(out) => parse_reader(std::io::BufReader::new(out), spec),
         None => {
             watchdog.disarm();
-            return failed;
+            return (failed, false);
         }
     };
+    let cut_short = contents.failed;
     // A read cut short at its deadline leaves the tool alive, so the kills happen BEFORE disarm stands the watchdog down.
     if contents.failed {
         jail::kill_sandbox(&jailed.sandbox_pid, pid);
         let _ = crate::procsignal::signal_group(pid, SIGKILL);
     }
-    watchdog.disarm();
+    // The watchdog's kill ends a quiet tool's pipe like a normal end, so only the watchdog itself can tell that time ran out.
+    let timed_out = watchdog.disarm() || cut_short;
     // A failed archive listing gets a separate flag from a successful empty list.
     match jailed.child.wait() {
         Ok(status) if status.success() => {}
@@ -120,7 +142,7 @@ pub(super) fn list(
     if contents.failed {
         clear_counts(&mut contents);
     }
-    contents
+    (contents, timed_out)
 }
 
 fn is_zip_path(path: &Path) -> bool {
@@ -284,7 +306,7 @@ fn decode_bsdtar_name(raw: &[u8], utf8_flag: bool) -> Option<String> {
 // Channel-backed watchdog so the thread wakes as soon as the read finishes instead of sleeping per step.
 pub(super) struct Watchdog {
     stop: std::sync::mpsc::Sender<()>,
-    handle: std::thread::JoinHandle<()>,
+    handle: std::thread::JoinHandle<bool>,
 }
 
 impl Watchdog {
@@ -294,22 +316,29 @@ impl Watchdog {
     ) -> Self {
         let (stop, rx) = std::sync::mpsc::channel::<()>();
         let handle = std::thread::spawn(move || {
-            if matches!(
+            let fired = matches!(
                 rx.recv_timeout(budget),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-            ) {
+            );
+            if fired {
                 on_timeout();
             }
+            fired
         });
         Self { stop, handle }
     }
 
-    pub(super) fn disarm(self) {
+    // Whether the budget ran out before this call; a watchdog that panicked had started its kill.
+    pub(super) fn disarm(self) -> bool {
         let _ = self.stop.send(());
-        let _ = self.handle.join();
+        self.handle.join().unwrap_or(true)
     }
 }
 
 #[cfg(test)]
 #[path = "metareq_archive_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "metareq_archive_xz_tests.rs"]
+mod xz_tests;
