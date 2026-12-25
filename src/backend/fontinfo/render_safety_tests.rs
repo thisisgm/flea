@@ -39,6 +39,7 @@ fn a_failed_job_or_a_wrong_output_leaves_nothing_in_the_cache() {
         &rig.aliases,
         &root,
         "magick",
+        turn(),
         &mut |_, _, _| {
             Err(op_err(
                 "font",
@@ -57,6 +58,7 @@ fn a_failed_job_or_a_wrong_output_leaves_nothing_in_the_cache() {
         &rig.aliases,
         &root,
         "magick",
+        turn(),
         &mut |_, _, work| {
             for i in 0..SAMPLES {
                 std::fs::write(work.dir.join(format!("{}.png", i)), b"not a png at all")
@@ -72,6 +74,7 @@ fn a_failed_job_or_a_wrong_output_leaves_nothing_in_the_cache() {
         &rig.aliases,
         &root,
         "magick",
+        turn(),
         &mut |_, _, work| {
             std::fs::write(work.dir.join("0.png"), PNG).expect("write");
             std::fs::write(work.dir.join("1.png"), PNG).expect("write");
@@ -210,7 +213,7 @@ fn foreign_and_newer_sample_documents_survive_read_and_first_render() {
     let path = font(&d, "Inter.ttf");
     let ask = ask(&path);
     let root = d.dir("cache");
-    let key = key(&path, &path.metadata().unwrap(), &ask, &ask.text);
+    let key = key(&path, &path.metadata().unwrap(), &ask);
     let target = entry(&root, &key, 0);
     for original in [
         "{\"foreign\":true}",

@@ -64,6 +64,36 @@ enum CopyMsg {
     Done(Result<(), String>),
 }
 
+// Chunked copy reporting each chunk so callers bound silence. It never writes past max_bytes, whatever size the file claimed, and a copy that fails leaves no file.
+pub(crate) fn copy_reader(reader: &mut dyn std::io::Read, writer: &mut std::fs::File, dst: &Path, max_bytes: u64, stopped: &dyn Fn() -> bool, on_chunk: &dyn Fn()) -> Result<(), String> {
+    let copied = copy_chunks(reader, writer, max_bytes, stopped, on_chunk);
+    if copied.is_err() {
+        let _ = std::fs::remove_file(dst);
+    }
+    copied
+}
+
+fn copy_chunks(reader: &mut dyn std::io::Read, writer: &mut std::fs::File, max_bytes: u64, stopped: &dyn Fn() -> bool, on_chunk: &dyn Fn()) -> Result<(), String> {
+    use std::io::Write as _;
+    let mut left = max_bytes;
+    let mut buf = vec![0u8; 262144];
+    loop {
+        if stopped() {
+            return Err("cancelled".to_string());
+        }
+        let n = reader.read(&mut buf).map_err(|e| crate::error::io_message(&e))?;
+        if n == 0 {
+            return Ok(());
+        }
+        if stopped() {
+            return Err("cancelled".to_string());
+        }
+        left = left.checked_sub(n as u64).ok_or("that file is larger than the copy limit")?;
+        writer.write_all(&buf[..n]).map_err(|e| crate::error::io_message(&e))?;
+        on_chunk();
+    }
+}
+
 // The copy itself, chunk by chunk so a cancel or a stall deadline stops paying for bytes nobody reads.
 fn copy_into(src: &Path, dst: &Path, done: &Arc<AtomicBool>, progress: &std::sync::mpsc::Sender<CopyMsg>) -> Result<(), String> {
     let mut reader = std::fs::File::open(src).map_err(|e| crate::error::io_message(&e))?;
@@ -71,22 +101,7 @@ fn copy_into(src: &Path, dst: &Path, done: &Arc<AtomicBool>, progress: &std::syn
         std::fs::create_dir_all(parent).map_err(|e| crate::error::io_message(&e))?;
     }
     let mut writer = std::fs::File::create(dst).map_err(|e| crate::error::io_message(&e))?;
-    let mut buf = vec![0u8; 262144];
-    loop {
-        if done.load(Ordering::Relaxed) {
-            let _ = std::fs::remove_file(dst);
-            return Err("cancelled".to_string());
-        }
-        use std::io::Read;
-        let n = reader.read(&mut buf).map_err(|e| crate::error::io_message(&e))?;
-        if n == 0 {
-            break;
-        }
-        use std::io::Write;
-        writer.write_all(&buf[..n]).map_err(|e| crate::error::io_message(&e))?;
-        let _ = progress.send(CopyMsg::Chunk);
-    }
-    Ok(())
+    copy_reader(&mut reader, &mut writer, dst, u64::MAX, &|| done.load(Ordering::Relaxed), &|| { let _ = progress.send(CopyMsg::Chunk); })
 }
 
 // The wait loop with its receive as a seam, so a test drives progress without sleeping.
@@ -262,6 +277,21 @@ mod tests {
             }
         }
         assert_eq!(chunks, 3, "each 256 KiB chunk restarts the wait: {chunks}");
+    }
+
+    #[test]
+    fn a_stream_past_the_byte_limit_stops_mid_copy_and_leaves_no_file() {
+        use std::io::Read as _;
+        let d = crate::backend::testdir::TestDir::new("pdfcopy-limit");
+        let dst = d.join("copy.bin");
+        let copy = |len: u64| {
+            let mut writer = std::fs::File::create(&dst).unwrap();
+            let chunks = std::cell::Cell::new(0);
+            let done = copy_reader(&mut std::io::repeat(7).take(len), &mut writer, &dst, 600 * 1024, &|| false, &|| chunks.set(chunks.get() + 1));
+            (done.is_ok(), chunks.get(), writer.metadata().unwrap().len(), dst.exists())
+        };
+        assert_eq!(copy(600 * 1024), (true, 3, 600 * 1024, true), "a file at the limit copies whole");
+        assert_eq!(copy(4 << 20), (false, 2, 512 * 1024, false), "a longer stream stops before it writes past the limit");
     }
 
     #[test]
