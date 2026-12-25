@@ -202,7 +202,9 @@ impl Work {
         }
     }
 
-    pub fn start(&mut self, id: usize, cancel: Arc<AtomicBool>, tx: Sender<OpMsg>) {
+    #[cfg(test)]
+    pub fn start(&mut self, id: usize, cancel: Arc<AtomicBool>, tx: Sender<OpMsg>) { self.start_tracked(id, cancel, Default::default(), tx); }
+    pub fn start_tracked(&mut self, id: usize, cancel: Arc<AtomicBool>, work_dir: super::archivework::workhome::WorkSlot, tx: Sender<OpMsg>) {
         match self {
             Self::Rclone(send) => {
                 let send = send.clone();
@@ -257,6 +259,7 @@ impl Work {
                     *encrypt_names,
                 );
                 std::thread::spawn(move || {
+                    let _track = super::archivework::workhome::track_slot(work_dir);
                     let sources = if compressing {
                         paths.clone()
                     } else {

@@ -7,7 +7,42 @@ use crate::backend::opsreq::op_err;
 use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
+
+pub(crate) type WorkSlot = Arc<Mutex<Option<PathBuf>>>;
+
+thread_local! {
+    static ACTIVE_SLOT: std::cell::RefCell<Option<WorkSlot>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) struct SlotGuard(Option<WorkSlot>);
+
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        ACTIVE_SLOT.with(|s| *s.borrow_mut() = self.0.take());
+    }
+}
+
+pub(crate) fn track_slot(slot: WorkSlot) -> SlotGuard {
+    set_slot(&Some(Arc::clone(&slot)), None);
+    let prev = ACTIVE_SLOT.with(|s| s.borrow_mut().replace(slot));
+    SlotGuard(prev)
+}
+
+pub(crate) fn current_slot() -> Option<WorkSlot> {
+    ACTIVE_SLOT.with(|s| s.borrow().clone())
+}
+
+pub(crate) fn set_slot(slot: &Option<WorkSlot>, dir: Option<PathBuf>) {
+    if let Some(slot) = slot {
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+    }
+}
+
+pub(crate) fn read_slot(slot: &WorkSlot) -> Option<PathBuf> {
+    slot.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 // The FUSE types renamecompat::needs_fuse_fallback_in copies onto; a test checks the two agree on every type it names.
 const COPY_FALLBACK_MOUNTS: [&str; 2] = ["fuse.rclone", "fuse.megafs"];

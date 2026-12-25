@@ -118,7 +118,7 @@ fn selected(
     to: &str,
     item: super::super::menu_actions::Selected,
 ) -> Vec<PathBuf> {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if super::opscope::blocks_rename(ops, path, to) {
         busy(out, "rename");
         return Vec::new();
     }
@@ -133,7 +133,7 @@ fn selected(
 
 // Even a local rename can wait on the filesystem; the dispatcher only accepts its immutable paths.
 pub(crate) fn do_rename(out: &mut impl Write, ops: &mut Ops, path: &str, to: &str) -> Vec<PathBuf> {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if super::opscope::blocks_rename(ops, path, to) {
         busy(out, "rename");
         return Vec::new();
     }

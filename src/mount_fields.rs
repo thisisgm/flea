@@ -7,6 +7,8 @@ use std::{
 
 pub(crate) struct RawMount<'a> {
     pub(crate) majmin: &'a str,
+    #[allow(dead_code)]
+    pub(crate) root_escaped: &'a str,
     pub(crate) mount_escaped: &'a str,
     // Read by the backend binary; the library crate only consumes mount/fstype/majmin/source.
     #[allow(dead_code)]
@@ -23,7 +25,7 @@ pub(crate) fn parse_borrowed(line: &str) -> Option<RawMount<'_>> {
     let _id = fields.next()?;
     let _parent = fields.next()?;
     let majmin = fields.next()?;
-    let _root = fields.next()?;
+    let root_escaped = fields.next()?;
     let mount_escaped = fields.next()?;
     let mut raw_options = "";
     let mut found_sep = false;
@@ -49,6 +51,7 @@ pub(crate) fn parse_borrowed(line: &str) -> Option<RawMount<'_>> {
     let super_options = line[end..].trim();
     Some(RawMount {
         majmin,
+        root_escaped,
         mount_escaped,
         raw_options,
         fstype,

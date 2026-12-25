@@ -72,6 +72,7 @@ impl Jobs {
             cancelled: false,
             failed: Vec::new(),
             work: Some(work),
+            work_dir: Default::default(),
             cancel,
             drive: None,
             prepared: target.is_none(),

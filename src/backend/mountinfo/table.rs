@@ -9,6 +9,7 @@ const FLAG_CAN_WEDGE: u8 = 1 << 0;
 const FLAG_IS_NETWORK: u8 = 1 << 1;
 const FLAG_MODES_REAL: u8 = 1 << 2;
 const FLAG_IS_SYSTEM: u8 = 1 << 3;
+const FLAG_IS_AUTOFS: u8 = 1 << 4;
 
 #[derive(Clone, Copy)]
 struct Span {
@@ -46,6 +47,7 @@ impl MountPath {
 }
 
 struct ParsedMount {
+    root: MountPath,
     mount: MountPath,
     fstype: Span,
     majmin: Span,
@@ -64,6 +66,10 @@ pub(crate) struct MountRef<'a> {
 }
 
 impl<'a> MountRef<'a> {
+    pub(crate) fn root(self) -> &'a Path {
+        self.entry.root.as_path(self.body)
+    }
+
     pub(crate) fn mount(self) -> &'a Path {
         self.entry.mount.as_path(self.body)
     }
@@ -96,9 +102,8 @@ impl<'a> MountRef<'a> {
         self.entry.flags & FLAG_IS_NETWORK != 0
     }
 
-    pub(crate) fn modes_real(self) -> bool {
-        self.entry.flags & FLAG_MODES_REAL != 0
-    }
+    pub(crate) fn modes_real(self) -> bool { self.entry.flags & FLAG_MODES_REAL != 0 }
+    pub(crate) fn is_autofs(self) -> bool { self.entry.flags & FLAG_IS_AUTOFS != 0 }
 
     pub(crate) fn to_entry(self) -> MountEntry {
         MountEntry {
@@ -116,6 +121,7 @@ pub(crate) struct MountTable {
     entries: Box<[ParsedMount]>,
     // Indices into entries ordered by (depth DESC, file_index DESC) so the first match is the deepest/latest mount.
     by_depth: Box<[usize]>,
+    has_autofs: bool,
 }
 
 impl Default for MountTable {
@@ -124,6 +130,7 @@ impl Default for MountTable {
             body: Arc::from(""),
             entries: Box::default(),
             by_depth: Box::default(),
+            has_autofs: false,
         }
     }
 }
@@ -146,6 +153,7 @@ impl MountTable {
             return Self::default();
         }
         let mut entries = Vec::new();
+        let mut has_autofs = false;
         for line in body.lines() {
             let Some(raw) = parse_borrowed(line) else {
                 continue;
@@ -178,9 +186,20 @@ impl MountTable {
             if modes_for_mount(raw.fstype, raw.super_options) {
                 flags |= FLAG_MODES_REAL;
             }
-            if is_system_mount(mount_cow.as_ref()) {
-                flags |= FLAG_IS_SYSTEM;
+            if is_system_mount(mount_cow.as_ref()) { flags |= FLAG_IS_SYSTEM; }
+            if raw.fstype.eq_ignore_ascii_case("autofs") || raw.fstype.eq_ignore_ascii_case("autofs4") {
+                flags |= FLAG_IS_AUTOFS;
+                has_autofs = true;
             }
+            let root = match unescape_path(raw.root_escaped) {
+                Cow::Borrowed(_) => {
+                    let Some(span) = Span::from_slice(&body, raw.root_escaped) else {
+                        continue;
+                    };
+                    MountPath::Span(span)
+                }
+                Cow::Owned(path) => MountPath::Owned(path),
+            };
             let mount = match mount_cow {
                 Cow::Borrowed(_) => {
                     let Some(span) = Span::from_slice(&body, raw.mount_escaped) else {
@@ -191,6 +210,7 @@ impl MountTable {
                 Cow::Owned(path) => MountPath::Owned(path),
             };
             entries.push(ParsedMount {
+                root,
                 mount,
                 fstype,
                 majmin,
@@ -213,6 +233,7 @@ impl MountTable {
             body,
             entries: entries.into_boxed_slice(),
             by_depth: by_depth.into_boxed_slice(),
+            has_autofs,
         }
     }
 
@@ -267,6 +288,24 @@ impl MountTable {
             })
     }
 
+    pub(crate) fn has_btrfs_alias(&self, entry: MountRef<'_>) -> bool {
+        if entry.fstype() != "btrfs" {
+            return false;
+        }
+        let (root, mount, majmin, source) =
+            (entry.root(), entry.mount(), entry.majmin(), entry.source());
+        self.entries.iter().any(|other| {
+            let omount = other.mount.as_path(&self.body);
+            if omount == mount || other.fstype.get(&self.body) != "btrfs" {
+                return false;
+            }
+            let same_fs = other.majmin.get(&self.body) == majmin
+                || (!source.is_empty() && other.source.get(&self.body) == source);
+            let oroot = other.root.as_path(&self.body);
+            same_fs && (oroot.starts_with(root) || root.starts_with(oroot))
+        })
+    }
+
     pub(crate) fn on_system_volume(&self, majmin: &str) -> bool {
         self.entries
             .iter()
@@ -278,6 +317,13 @@ impl MountTable {
             return true;
         }
         self.enclosing_spelled(path).is_some_and(MountRef::can_wedge)
+    }
+
+    pub(crate) fn is_autofs(&self, path: &Path) -> bool {
+        self.has_autofs && self.enclosing_spelled(path).is_some_and(MountRef::is_autofs)
+    }
+    pub(crate) fn has_autofs_child(&self, dir: &Path) -> bool {
+        self.has_autofs && self.entries.iter().any(|e| e.flags & FLAG_IS_AUTOFS != 0 && e.mount.as_path(&self.body).parent() == Some(dir))
     }
 
     pub(crate) fn mount_key<'a>(&'a self, path: &Path) -> Cow<'a, Path> {
