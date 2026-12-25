@@ -8,16 +8,21 @@ use crate::backend::fontinfo::cache::{
 use crate::backend::fontinfo::{self, Facts};
 use crate::backend::iomount;
 use crate::backend::mime::Db;
+use crate::backend::mountinfo::MountTable;
 use crate::backend::opsreq::{op_err, OpMsg};
 use crate::error::FleaError;
 use crate::json::{escape, field_str, field_usize, field_usize_array};
 use flea::bytename::ExactText as _;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::Duration;
+
+#[path = "stage.rs"]
+mod stage;
+use stage::{Turn, COPY_LIMIT};
 
 const MAGICK: &str = "magick";
 // TrueType and OpenType (font/ttf, font/otf) and the collection type, by canonical name after aliases.
@@ -177,9 +182,10 @@ pub fn answer(
     aliases: &Aliases,
     root: &Path,
     program: &str,
+    turn: Turn,
     run: &mut Runner,
 ) -> String {
-    match look(ask, mime, aliases, root, program, run) {
+    match look(ask, mime, aliases, root, program, turn, run) {
         Ok((facts, files)) => looked_line(ask.id, &facts, &files),
         Err(err) => failed_line(ask.id, &err),
     }
@@ -191,6 +197,7 @@ fn look(
     aliases: &Aliases,
     root: &Path,
     program: &str,
+    turn: Turn,
     run: &mut Runner,
 ) -> Result<(Facts, Vec<PathBuf>), String> {
     check(ask)?;
@@ -207,42 +214,57 @@ fn look(
         return Err("only TrueType and OpenType fonts are drawn".to_string());
     }
     // Absolute and canonical, so magick can never read the font as an option and the jail binds the file itself.
-    let (font, meta, facts, text) = iomount::call(&ask.path, &iomount::mount_body(), "font", {
-        let (path, wanted) = (ask.path.clone(), ask.text.clone());
+    let table = iomount::mount_table().unwrap_or_else(|_| MountTable::empty());
+    let (font, meta) = iomount::call_in(&ask.path, &table, "font", {
+        let path = ask.path.clone();
         move || {
             let font = std::fs::canonicalize(&path).map_err(|e| crate::error::io_message(&e))?;
             let meta = std::fs::metadata(&font).map_err(|e| crate::error::io_message(&e))?;
             if !meta.is_file() {
                 return Err("that is not a regular file".to_string());
             }
-            let facts = fontinfo::read(&font);
-            if ambiguous_otf && facts == Facts::default() {
-                return Err("that file has no readable font tables".to_string());
-            }
-            // A font with no Latin letters draws a sample in a script it covers, never a blank specimen.
-            let text = fontinfo::sample::choose(&wanted, &fontinfo::sample::ranges(&font));
-            Ok((font, meta, facts, text))
+            Ok((font, meta))
         }
     })
     .map_err(|e| e.msg)??;
-    let label = label_text(&text)?;
-    let key = key(&font, &meta, ask, &text);
+    let key = key(&font, &meta, ask);
     for i in 0..SAMPLES {
         crate::cachewrite::require(&entry(root, &key, i)).map_err(|e| e.to_string())?;
     }
     if let Some(files) = cached(root, &key) {
+        let path = font.clone();
+        let facts = iomount::call_in(&font, &table, "font", move || fontinfo::read(&path))
+            .map_err(|e| e.msg)?;
         return Ok((facts, files));
     }
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(root)
-        .map_err(|e| crate::error::io_message(&e))?;
-    let mut work = Work::new(root, WORK_TAG).map_err(|e| e.msg)?;
+    let (staged, source, (facts, text)) = if table.is_remote(&font) && meta.len() <= COPY_LIMIT {
+        let work = open_work(root)?;
+        let source = stage::copy(&font, &table, &work.dir, turn)?;
+        let tables = read_tables(&source, &ask.text, ambiguous_otf)?;
+        (Some(work), source, tables)
+    } else {
+        let (path, wanted) = (font.clone(), ask.text.clone());
+        let tables = iomount::call_in(&font, &table, "font", move || {
+            read_tables(&path, &wanted, ambiguous_otf)
+        })
+        .map_err(|e| e.msg)??;
+        (None, font.clone(), tables)
+    };
+    let label = label_text(&text)?;
+    let mut work = match staged {
+        Some(work) => work,
+        None => open_work(root)?,
+    };
     let drawn: Vec<PathBuf> = (0..SAMPLES)
         .map(|i| work.dir.join(format!("{}.png", i)))
         .collect();
-    run(&argv(program, &font, ask, &label, &drawn), &font, &mut work).map_err(|e| e.msg)?;
+    // A refusal names the font the user picked, never its private copy.
+    run(
+        &argv(program, &source, ask, &label, &drawn),
+        &source,
+        &mut work,
+    )
+    .map_err(|e| e.msg.replace(&*source.exact_text(), &font.exact_text()))?;
     if !drawn.iter().all(|f| is_png(f)) {
         return Err("ImageMagick did not draw the sample".to_string());
     }
@@ -256,10 +278,42 @@ fn look(
     Ok((facts, files))
 }
 
+fn read_tables(font: &Path, wanted: &str, ambiguous_otf: bool) -> Result<(Facts, String), String> {
+    let facts = fontinfo::read(font);
+    if ambiguous_otf && facts == Facts::default() {
+        return Err("that file has no readable font tables".to_string());
+    }
+    // A font with no Latin letters draws a sample in a script it covers, never a blank specimen.
+    let text = fontinfo::sample::choose(wanted, &fontinfo::sample::ranges(font));
+    Ok((facts, text))
+}
+
+fn open_work(root: &Path) -> Result<Work, String> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(root)
+        .map_err(|e| crate::error::io_message(&e))?;
+    Work::new(root, WORK_TAG).map_err(|e| e.msg)
+}
+
+// Only Quick Look asks for a look, so one count orders every request of this backend.
+static NEWEST: AtomicU64 = AtomicU64::new(0);
+
 // On its own thread: a font on a hung mount or a slow render never holds the request loop.
 pub fn spawn(ask: Ask, mime: Arc<Db>, aliases: Arc<Aliases>, tx: Sender<OpMsg>) {
+    // Taken on the request loop, so the turns follow the order the requests came in.
+    let turn = Turn::take(&NEWEST);
     std::thread::spawn(move || {
-        let line = answer(&ask, &mime, &aliases, &cache_root(), MAGICK, &mut jail);
+        let line = answer(
+            &ask,
+            &mime,
+            &aliases,
+            &cache_root(),
+            MAGICK,
+            turn,
+            &mut jail,
+        );
         let _ = tx.send(OpMsg::Meta { line });
     });
 }

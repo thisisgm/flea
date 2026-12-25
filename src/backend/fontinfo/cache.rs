@@ -26,12 +26,12 @@ pub(super) fn root() -> PathBuf {
 // Samples drawn before font paths were literal are keyed by the bare stamp, so this prefix makes them misses.
 const KEY_VERSION: &str = "literal-imagemagick-paths-v1\n";
 
-// text is the sample drawn, which a font with no Latin letters picks for itself.
-pub(super) fn key(font: &Path, meta: &std::fs::Metadata, ask: &Ask, text: &str) -> String {
-    md5::hex(format!("{}{}", KEY_VERSION, stamp(font, meta, ask, text)).as_bytes())
+// Keyed by the text asked for, not the sample a font with no Latin letters picks: finding that pick reads the whole font.
+pub(super) fn key(font: &Path, meta: &std::fs::Metadata, ask: &Ask) -> String {
+    md5::hex(format!("{}{}", KEY_VERSION, stamp(font, meta, ask)).as_bytes())
 }
 
-pub(super) fn stamp(font: &Path, meta: &std::fs::Metadata, ask: &Ask, text: &str) -> String {
+pub(super) fn stamp(font: &Path, meta: &std::fs::Metadata, ask: &Ask) -> String {
     let sizes: Vec<String> = ask.sizes.iter().map(|s| s.to_string()).collect();
     format!(
         "{}\n{}.{}\n{}\n{}\n{}\n{}",
@@ -41,7 +41,7 @@ pub(super) fn stamp(font: &Path, meta: &std::fs::Metadata, ask: &Ask, text: &str
         ask.fg,
         ask.bg,
         sizes.join(","),
-        text
+        ask.text
     )
 }
 
