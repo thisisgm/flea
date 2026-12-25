@@ -11,7 +11,7 @@ fn send(paths: Vec<String>) -> Send {
         peer: "86:08:04:8a:2b:f4".into(),
         paths,
         request: 7,
-        items: Vec::new(),
+        items: None,
     }
 }
 

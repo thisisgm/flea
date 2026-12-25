@@ -102,7 +102,7 @@ pub(crate) fn sent_line(request: usize, ok: bool, cancelled: bool, reason: &str)
     )
 }
 
-// Bounded regular-file size sum run off the main loop for LocalSend and Taildrop jobs.
+// Bounded regular-file size sum run off the main loop for LocalSend, Taildrop and AirDrop jobs.
 fn report_total_bytes(
     id: usize,
     paths: &[String],

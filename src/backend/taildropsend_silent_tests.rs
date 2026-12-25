@@ -1,9 +1,11 @@
 // A send whose server goes silent, or that is cancelled, while it looks at its files before its program starts.
 use super::*;
+use crate::backend::collide::Policy;
 use crate::backend::jobevents;
 use crate::backend::jobs::State;
 use crate::backend::testdir::TestDir;
 use crate::backend::{iomount, localsend};
+use flea::ui_logic_send_share::airdrop;
 use std::cell::RefCell;
 use std::sync::mpsc::{channel, Receiver};
 
@@ -44,17 +46,16 @@ pub(super) fn turn<T>(
     }
 }
 
-// Runs the named test again with stand-ins for both programs on PATH; that run gets their folder, this one None.
+// Runs the named test again with stand-ins for the send programs on PATH; that run gets their folder, this one None.
 fn stand_ins(test: &str) -> Option<PathBuf> {
     if let Some(folder) = std::env::var_os(STAND_INS) {
         return Some(folder.into());
     }
     let dir = TestDir::new("send-stand-ins");
     dir.script(flea::taildrop_send::OMARCHY, "#!/bin/sh\nshift\nprintf '%s\\n' \"$@\" >> \"${0%/*}/sent\"\n");
-    dir.script(
-        localsend::COMMAND,
-        "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nprintf '%s\\n' \"$@\" >> \"${0%/*}/sent\"\n",
-    );
+    let after_dashes = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift\nprintf '%s\\n' \"$@\" >> \"${0%/*}/sent\"\n";
+    dir.script(localsend::COMMAND, after_dashes);
+    dir.script(airdrop::PROGRAM, &format!("{after_dashes}echo '{{\"event\":\"sent\"}}'\n"));
     let path = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(std::iter::once(dir.path().into()).chain(std::env::split_paths(&path))).unwrap();
     let (_, module) = module_path!().split_once("::").unwrap();
@@ -119,22 +120,35 @@ fn retry_sends_all(ops: &mut Ops, rx: &Receiver<OpMsg>, programs: &Path, paths: 
 #[test]
 fn a_send_refused_by_a_silent_server_is_sent_whole_on_retry() {
     let Some(programs) = stand_ins("a_send_refused_by_a_silent_server_is_sent_whole_on_retry") else { return };
-    for taildrop in [true, false] {
+    for transport in [SendTransport::Taildrop, SendTransport::LocalSend, SendTransport::AirDrop] {
         let dir = TestDir::new("send-silent-request");
         let paths = three_files(&dir);
         let mount = iomount::mount_table().unwrap().classify_io(dir.path()).0.into_owned();
         let (tx, rx) = channel();
         let (mut ops, mut out) = (Ops::new(tx), Vec::new());
         iomount::mark_stuck(&mount);
-        if taildrop {
-            request(&mut out, &mut ops, "nas".into(), "NAS".into(), paths.clone(), 9);
-        } else {
-            localsend::request(&mut out, &mut ops, "send".into(), "Phone".into(), "192.0.2.7".into(), paths.clone(), 9);
-        }
+        let case = match transport {
+            SendTransport::Taildrop => {
+                request(&mut out, &mut ops, "nas".into(), "NAS".into(), paths.clone(), 9);
+                "taildrop"
+            }
+            SendTransport::LocalSend => {
+                localsend::request(&mut out, &mut ops, "send".into(), "Phone".into(), "192.0.2.7".into(), paths.clone(), 9);
+                "localsend"
+            }
+            SendTransport::AirDrop => {
+                let (peer, name) = ("86:08:04:8a:2b:f4".into(), "Phone".into());
+                let work = Work::Send { peer, name, paths: paths.clone(), request: 9, selection: None, transport };
+                let (job, spec) = (ops.claim_id(), Spec { kind: "send", label: "Sending", target: None });
+                ops.jobs.submit(&mut out, job, spec, work, &ops.detached, &ops.tx);
+                "airdrop"
+            }
+        };
         settle(&mut ops, &rx);
         iomount::clear_stuck(&mount);
-        assert_eq!(ops.jobs.rows[0].reason, format!("{} is not responding.", mount.display()));
-        retry_sends_all(&mut ops, &rx, &programs, &paths, &format!("taildrop: {taildrop}"));
+        assert_eq!(ops.jobs.rows[0].reason, format!("{} is not responding.", mount.display()), "{case}");
+        assert!(ops.jobs.rows[0].failed.is_empty(), "{case}: identities were kept before all were read");
+        retry_sends_all(&mut ops, &rx, &programs, &paths, case);
     }
 }
 
@@ -192,9 +206,9 @@ fn cancel_answers_at_every_look_before_the_program_starts() {
     }
 }
 
-// Only a LocalSend or Taildrop send whose identities were never read retries without them.
+// Only a send whose identities were never read retries without them.
 #[test]
-fn a_retry_without_identities_stays_refused_for_every_other_send() {
+fn a_retry_without_identities_stays_refused_once_they_were_read() {
     let paths = vec!["/nowhere/a".to_string()];
     for taildrop in [true, false] {
         let mut work = unread(taildrop, &paths);
@@ -212,7 +226,13 @@ fn a_retry_without_identities_stays_refused_for_every_other_send() {
     let refused = Err("No unchanged failed items can be retried.".to_string());
     assert_eq!(send(Some(Vec::new()), SendTransport::Taildrop).retry(&[]), refused);
     assert_eq!(send(Some(Vec::new()), SendTransport::LocalSend).retry(&[]), refused);
-    assert_eq!(send(None, SendTransport::AirDrop).retry(&[]), refused);
+    assert_eq!(send(Some(Vec::new()), SendTransport::AirDrop).retry(&[]), refused);
+    // A copy or a move is never repeated without identities.
+    for moving in [false, true] {
+        let (dest, policy) = ("/nowhere/b".into(), Policy::default());
+        let mut work = Work::Transfer { moving, paths: paths.clone(), dest, selection: None, destination: None, policy };
+        assert_eq!(work.retry(&[]), refused, "moving: {moving}");
+    }
 }
 
 // Maps the sandbox onto an sshfs mount for looks taken on this thread.
