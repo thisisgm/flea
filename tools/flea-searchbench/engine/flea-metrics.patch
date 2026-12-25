@@ -1,6 +1,6 @@
 --- a/src/backend/run/requests.rs
 +++ b/src/backend/run/requests.rs
-@@ -81,6 +81,51 @@
+@@ -132,9 +132,54 @@
          say(out, &refused);
          return Control::Continue;
      }
@@ -50,6 +50,9 @@
 +        _ => {}
 +    }
      let request = parse_request(line);
+     if services.ops.undo.defer_if_needed(&request, line, st) {
+         return Control::Continue;
+     }
      if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool, services.loop_tx) {
          return Control::Continue;
 --- a/src/backend/run/listing.rs

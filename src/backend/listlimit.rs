@@ -185,11 +185,15 @@ fn classify(line: &str) -> Kind {
 pub(crate) fn independent(line: &str, deferred: &VecDeque<String>) -> bool {
     match classify(line) {
         Kind::Always => true,
-        Kind::Op => !deferred
-            .iter()
-            .any(|queued| matches!(classify(queued), Kind::Op | Kind::RowOp)),
+        Kind::Op => !op_waits(deferred),
         Kind::RowOp | Kind::Wait => false,
     }
+}
+
+pub(crate) fn op_waits(deferred: &VecDeque<String>) -> bool {
+    deferred
+        .iter()
+        .any(|queued| matches!(classify(queued), Kind::Op | Kind::RowOp))
 }
 
 // The ops that only read, close or prepare; any op not named here counts as a write, so a new one is never dropped.
@@ -221,4 +225,25 @@ pub(crate) fn write_waits(deferred: &VecDeque<String>) -> bool {
         .iter()
         .take_while(|line| !is_quit(line))
         .any(|line| writes(line))
+}
+
+// The events that can put other files under the rows shown.
+pub(crate) fn renumbers(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Contents(_)
+            | Event::SearchWalked
+            | Event::SearchDelta(_)
+            | Event::SearchHeld
+            | Event::SearchRefresh
+    )
+}
+
+// Matches and walks stay held while a request that waits names rows, since they would give those rows new numbers.
+pub(crate) fn split_held(deferred: &VecDeque<String>, held: Vec<Event>) -> (Vec<Event>, Vec<Event>) {
+    let rows_wait = deferred
+        .iter()
+        .any(|line| crate::backend::opsdispatch::undowork::names_rows(line));
+    held.into_iter()
+        .partition(|event| rows_wait && renumbers(event))
 }

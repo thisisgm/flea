@@ -356,7 +356,9 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
                 paths.extend(Journal::touched_paths(steps));
             }
         }
-        OpMsg::RedoDone { touched, .. } => paths.extend(touched.dirs.clone()),
+        OpMsg::RedoDone { touched, .. } | OpMsg::UndoDone { touched, .. } => {
+            paths.extend(touched.dirs.clone())
+        }
         _ => {}
     }
     paths
@@ -373,7 +375,7 @@ pub fn op_tag_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
             ),
             ..
         } => crate::backend::undo::Reached::of(steps).tags,
-        OpMsg::RedoDone { touched, .. } => touched.tags.clone(),
+        OpMsg::RedoDone { touched, .. } | OpMsg::UndoDone { touched, .. } => touched.tags.clone(),
         _ => Vec::new(),
     }
 }

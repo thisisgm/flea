@@ -61,6 +61,7 @@ pub enum OpMsg {
     // The legacy operation still owns its journal and slot; the optional GUI receipt is published with it.
     CreationReceipt { request: usize, inner: Box<OpMsg> },
     RedoDone { journal: Box<crate::backend::undo::Journal>, result: Result<String, FleaError>, touched: crate::backend::undo::Reached },
+    UndoDone { id: usize, journal: Box<crate::backend::undo::Journal>, result: Result<String, FleaError>, touched: crate::backend::undo::Reached, invalidate_jobs: bool },
     MenuDeleteDone { line: String },
     // Legacy archive worker receipt used by archivequit_tests and archivepass_tests.
     #[cfg(test)]

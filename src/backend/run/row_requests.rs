@@ -223,10 +223,7 @@ pub(in crate::backend::run) fn route(
             }
         }
         Request::Undo => {
-            // An undo is an own write: its reversal patches the index with no walk.
-            let reached = do_undo(out, ops);
-            patch_session_paths(st, reached.dirs);
-            note_tag_writes(st, &reached.tags);
+            start_undo(out, ops);
         }
         Request::Redo => start_redo(out, ops),
         rest => return preview_requests::route((rest, line), out, st, services),

@@ -6,6 +6,13 @@ use crate::backend::movebatch::undo_batch::UndoBatch;
 use crate::backend::redo::Ran;
 use crate::error::FleaError;
 
+pub(crate) struct ClaimedUndo {
+    pub(crate) entry: Entry,
+    shared: Option<(crate::backend::undoshare::Shared, u64)>,
+    // Held from claim to reversal finish so sweep_lists never deletes a list in transit.
+    _lists: Option<std::fs::File>,
+}
+
 // Reverses one undo step, routing consecutive cross-device regular-file moves through UndoBatch.
 fn reverse_one(
     step: &Step,
@@ -101,16 +108,25 @@ fn run_undo_pass(
 
 impl Journal {
     // A failing step stops the rest, mode and tag steps skip changed paths with a note, and shared entries reattach this backend's manifests.
+    #[cfg(test)]
     pub fn undo(&mut self) -> Result<String, FleaError> {
         self.undo_matching(None)
     }
 
+    #[cfg(test)]
     pub(super) fn undo_matching(&mut self, token: Option<&UndoToken>) -> Result<String, FleaError> {
-        // One mount table serves the whole pass, so a thousand steps never read it a thousand times.
-        let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
+        let claimed = self.claim_undo_entry(token)?;
+        self.reverse_claimed(claimed)
+    }
+
+    // Claims the exact entry undo will reverse so the worker's scope guard matches it before spawning.
+    pub(crate) fn claim_undo_entry(
+        &mut self,
+        token: Option<&UndoToken>,
+    ) -> Result<ClaimedUndo, FleaError> {
         self.last_touched = Reached::default();
         self.retry_pending();
-        let _lists = self.hold_lists();
+        let lists = self.hold_lists();
         if self.has_pending() {
             return Err(err("the undo history is busy; try again"));
         }
@@ -164,8 +180,38 @@ impl Journal {
                     *manifest = Some(handle);
                 }
             }
+            return Ok(ClaimedUndo {
+                entry,
+                shared: Some((shared, r#gen)),
+                _lists: lists,
+            });
+        }
+        if token.is_some_and(|key| self.entries.last() != Some(&key.entry)) {
+            return Err(err("That job can no longer be undone."));
+        }
+        let entry = match self.entries.pop() {
+            Some(e) => e,
+            None => return Err(err("there is nothing to undo")),
+        };
+        self.revision = self.revision.wrapping_add(1);
+        Ok(ClaimedUndo {
+            entry,
+            shared: None,
+            _lists: lists,
+        })
+    }
+
+    pub(crate) fn reverse_claimed(&mut self, claimed: ClaimedUndo) -> Result<String, FleaError> {
+        // One mount table serves the whole pass, so a thousand steps never read it a thousand times.
+        let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
+        let ClaimedUndo {
+            entry,
+            shared,
+            _lists,
+        } = claimed;
+        self.last_touched = Reached::of(&entry.steps);
+        if let Some((shared, r#gen)) = shared {
             let op = entry.op.clone();
-            self.last_touched = Reached::of(&entry.steps);
             let pass = run_undo_pass(self, &entry, &mounts, false);
             if let Err(error) = pass.result {
                 let _ = crate::backend::undoshare::finish_undone(
@@ -179,15 +225,6 @@ impl Journal {
             self.prune();
             return Ok(op);
         }
-        if token.is_some_and(|key| self.entries.last() != Some(&key.entry)) {
-            return Err(err("That job can no longer be undone."));
-        }
-        let entry = match self.entries.pop() {
-            Some(e) => e,
-            None => return Err(err("there is nothing to undo")),
-        };
-        self.revision = self.revision.wrapping_add(1);
-        self.last_touched = Reached::of(&entry.steps);
         let PassOut { folders, skipped, mut restored, result, .. } =
             run_undo_pass(self, &entry, &mounts, true);
         result?;

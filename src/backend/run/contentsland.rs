@@ -11,15 +11,18 @@ pub(super) fn let_go_or_defer(
 ) -> Option<Control> {
     while st.contents.away.reading() && st.contents.away.let_go(line) {
         let quit = replay_requests(out, st, services, gate, search_jobs);
-        st.contents.clear();
-        for held in st.contents.away.take_held() {
-            dispatch_event(held, out, st, services, gate, search_jobs.as_deref_mut());
+        if !services.ops.undo.rows_waiting() {
+            st.contents.clear();
         }
+        release_held(out, st, services, gate, search_jobs);
         if quit {
             return Some(Control::Quit);
         }
     }
     if st.contents.away.reading() {
+        if listwork::limit::is_quit(line) {
+            gate.leave();
+        }
         st.contents.away.defer(line.to_owned());
         return Some(Control::Continue);
     }
@@ -52,22 +55,40 @@ pub(super) fn land(
     for held in st.contents.away.take_held() {
         dispatch_event(held, out, st, services, gate, search_jobs.as_deref_mut());
     }
-    if replay_requests(out, st, services, gate, &mut search_jobs) {
+    if replay_requests(out, st, services, gate, &mut search_jobs)
+        || requests::replay_undo_queued(out, st, services, gate, &mut search_jobs)
+    {
         return Control::Quit;
     }
-    if st.contents.away.closed() && st.contents.away.idle() && !gate.holds() {
-        return close_when_idle(search_jobs);
+    // What stayed held for the rows those requests named goes on now.
+    release_held(out, st, services, gate, &mut search_jobs);
+    requests::replay_undo_held_events(out, st, services, gate, &mut search_jobs);
+    if (st.contents.away.closed() || services.ops.undo.closed()) && st.contents.away.idle() {
+        return close_or_quit(st, gate, services, search_jobs);
     }
     Control::Continue
 }
 
-fn close_when_idle(jobs: Option<&mut crate::backend::searchjobs::Gate>) -> Control {
-    match jobs.filter(|jobs| jobs.busy()) {
-        Some(jobs) => {
-            jobs.close_after_waiting();
-            Control::Continue
+fn release_held(
+    out: &mut impl Write,
+    st: &mut State,
+    services: &mut Services<'_>,
+    gate: &mut Gate,
+    search_jobs: &mut Option<&mut crate::backend::searchjobs::Gate>,
+) {
+    if st.contents.away.reading() {
+        return;
+    }
+    for held in st.contents.away.take_held() {
+        if gate.holds() {
+            gate.hold(held);
+            continue;
         }
-        None => Control::Quit,
+        if st.contents.away.reading() && rowsland::follows(&held) {
+            st.contents.away.hold(held);
+            continue;
+        }
+        requests::replay_event(held, out, st, services, gate, search_jobs);
     }
 }
 
@@ -78,23 +99,15 @@ fn replay_requests(
     gate: &mut Gate,
     jobs: &mut Option<&mut crate::backend::searchjobs::Gate>,
 ) -> bool {
-    while !st.contents.away.reading() && !gate.holds() {
-        let Some(waiting) = st.contents.away.pop_deferred() else {
-            break;
-        };
-        if requests::handle_with_jobs(&waiting, out, st, services, gate, jobs.as_deref_mut())
-            == Control::Quit
-        {
-            return true;
-        }
+    if st.contents.away.reading() {
+        return false;
     }
-    if gate.holds() {
-        while let Some(rest) = st.contents.away.pop_deferred() {
-            gate.defer(rest);
-        }
-        if st.contents.away.closed() {
-            gate.close();
-        }
+    let waiting = st.contents.away.take_deferred();
+    if requests::replay_waiting(waiting, out, st, services, gate, jobs) {
+        return true;
+    }
+    if gate.holds() && st.contents.away.closed() {
+        gate.close();
     }
     false
 }

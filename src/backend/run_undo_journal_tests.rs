@@ -26,6 +26,8 @@ fn a_single_permissions_apply_is_what_z_undoes_and_redo_replays() {
     assert!(h.said().contains(r#""op":"apply","ok":true"#));
     assert_eq!(mode(&item), 0o755);
     h.request(r#"{"c":"undo"}"#);
+    let done = h._ops.recv_timeout(EVENT_DEADLINE).expect("undo reports");
+    h.feed(Event::Op(done));
     assert!(h
         .said()
         .contains(r#"{"t":"undone","op":"permissions","ok":true}"#));
@@ -76,9 +78,16 @@ fn a_refused_permissions_apply_journals_nothing() {
         "{gone}"
     );
     h.request(r#"{"c":"undo"}"#);
+    if h.ops.undo.running() {
+        let done = h._ops.recv_timeout(EVENT_DEADLINE).expect("undo reports");
+        h.feed(Event::Op(done));
+    }
     assert!(
         h.said().contains("nothing to undo"),
         "a refused apply leaves nothing for z"
     );
     assert_eq!(mode(&moved), 0o644);
 }
+
+#[path = "run_undowork_tests.rs"]
+mod undowork_tests;

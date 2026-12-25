@@ -3,7 +3,7 @@ use crate::backend::iomount::{mount_body, mount_key, mount_key_nofollow, CALL_DE
 use crate::backend::ops;
 use crate::backend::opsreq::{
     duplicated_line, made_line, op_err, run_trash,
-    transferdone_line, transferitem_line, transferprogress_line, transferstarted_line, undone_line,
+    transferdone_line, transferitem_line, transferprogress_line, transferstarted_line,
     LinkOutcome, OpMsg,
 };
 use crate::backend::opsreq::destdir::{checked_dest, DestDir};
@@ -24,6 +24,8 @@ use std::time::Duration;
 pub(crate) mod created_request;
 #[path = "opscope.rs"]
 pub(crate) mod opscope;
+#[path = "undowork.rs"]
+pub(crate) mod undowork;
 
 // The answer for a menu route whose captured selection is gone or differs from the request; a path outside a held selection gets selected_path's own sentence.
 pub(crate) const SELECTION_CHANGED: &str = "Selected items changed; reopen the menu.";
@@ -56,6 +58,7 @@ pub(crate) struct Ops {
     pub settling: Vec<(usize, String)>,
     // Detached jobs, so a quit cancels each one; they run alongside by design.
     pub detached: Arc<super::opscancel::DetachedJobs>,
+    pub undo: undowork::State,
     pub tx: super::lazy::DeferredSender<OpMsg>,
 }
 
@@ -83,6 +86,7 @@ impl Ops {
             pending: Vec::new(),
             settling: Vec::new(),
             detached: Arc::clone(&live.1),
+            undo: undowork::State::default(),
             tx: tx.into(),
         }
     }
@@ -341,34 +345,22 @@ fn land_mkdir(out: &mut impl Write, ops: &mut Ops, result: Result<(PathBuf, Vec<
     touched
 }
 
-// Answers every path the reversal may have touched, failed or not, so a session patches its index.
-pub(crate) fn do_undo(out: &mut impl Write, ops: &mut Ops) -> super::undo::Reached {
-    do_undo_matching(out, ops, None)
+// Undo runs on a worker; tests still drive the same worker synchronously through do_undo.
+pub(crate) fn start_undo(out: &mut impl Write, ops: &mut Ops) -> bool {
+    undowork::start(out, ops, None)
 }
 
-pub(crate) fn do_undo_matching(
+pub(crate) fn start_undo_matching(
     out: &mut impl Write,
     ops: &mut Ops,
-    token: Option<&super::undo::UndoToken>,
-) -> super::undo::Reached {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
-        busy(out, "undo");
-        return Default::default();
-    }
-    if pending_busy(out, ops, "undo") {
-        return Default::default();
-    }
-    match if let Some(key) = token {
-        ops.journal.undo_for_job(key)
-    } else {
-        ops.journal.undo()
-    } {
-        Ok(op) => writeln!(out, "{}", undone_line(&op, true)).ok(),
-        Err(e) => writeln!(out, "{}", error_line(&e)).ok(),
-    };
-    out.flush().ok();
-    // A failing older step stops after newer steps already reversed, so a failed undo patches too.
-    ops.journal.take_last_touched()
+    token: Option<super::undo::UndoToken>,
+) -> bool {
+    undowork::start(out, ops, token)
+}
+
+#[cfg(test)]
+pub(crate) fn do_undo(out: &mut impl Write, ops: &mut Ops) -> super::undo::Reached {
+    undowork::test_sync(out, ops, None)
 }
 
 fn add_note(note: &mut String, sentence: &str) {
@@ -770,7 +762,8 @@ pub(crate) fn do_newfile(out: &mut impl Write, ops: &mut Ops, parent: &str, name
     let created = super::menu_actions::create_file(&flea::bytename::view(parent), name);
     let touched = created.as_ref().map(|(path, _)| vec![path.clone()]).unwrap_or_default();
     let result = created.map(|(path, identity)| {
-        ops.journal.push(Entry { op: "newfile".into(), steps: vec![super::undo::Step::MadeFile { path: path.clone(), identity }] });
+        let steps = vec![super::undo::Step::MadeFile { path: path.clone(), identity }];
+        ops.journal.push(Entry { op: "newfile".into(), steps });
         format!(r#""path":"{}""#, crate::json::escape(&path.exact_text()))
     });
     let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
@@ -978,6 +971,9 @@ pub(crate) fn report_op(out: &mut impl Write, ops: &mut Ops, mut msg: OpMsg) {
                 Ok(op) => writeln!(out, "{}", super::opsreq::redone_line(&op, &touched.left)).ok(),
                 Err(error) => writeln!(out, "{}", error_line(&error)).ok(),
             };
+        }
+        OpMsg::UndoDone { id, journal, result, invalidate_jobs, .. } => {
+            undowork::land(out, ops, id, *journal, result, invalidate_jobs);
         }
     }
     if !returned {

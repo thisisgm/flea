@@ -73,6 +73,18 @@ fn a_line_that_does_not_decode_stops_input_where_it_failed() {
     assert!(!flag.load(Ordering::Relaxed), "a cancel past the failure is never acted on");
 }
 
+// Quit is the last request: a write behind it never reaches the loop, so no gate has to tell it from one sent before.
+#[test]
+fn nothing_after_a_quit_is_read() {
+    let (live, flag) = claimed(4);
+    let (tx, rx) = channel();
+    let lines: &[u8] = b"{\"c\":\"mkdir\",\"path\":\"/quit\",\"name\":\"quit\"}\n{\"c\":\"quit\"}\r\n{\"c\":\"undo\"}\n";
+    assert!(!feed(&mut Vec::new(), lines, false, &tx, &live), "quit closes input");
+    drop(tx);
+    assert_eq!(rx.iter().count(), 2, "the write before quit and quit itself");
+    assert!(flag.load(Ordering::Relaxed), "quit still cancels the operation out");
+}
+
 // BufRead::lines joins split reads, strips CR LF and preserves a final unterminated line's CR.
 #[test]
 fn input_framing_matches_the_line_reader_it_replaced() {

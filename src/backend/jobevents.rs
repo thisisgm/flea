@@ -342,9 +342,10 @@ pub(crate) fn request(out: &mut impl Write, ops: &mut Ops, line: &str) -> super:
                     .find(|j| j.id == id)
                     .and_then(|j| j.undo_key.take());
                 if let Some(key) = key {
-                    let reached = super::opsdispatch::do_undo_matching(out, ops, Some(&key));
-                    ops.jobs.invalidate_undo(out);
-                    return reached;
+                    if !super::opsdispatch::start_undo_matching(out, ops, Some(key)) {
+                        ops.jobs.invalidate_undo(out);
+                    }
+                    return Default::default();
                 }
             }
             "That job can no longer be undone.".to_string()

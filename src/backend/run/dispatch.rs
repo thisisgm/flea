@@ -63,6 +63,7 @@ pub(super) fn dispatch_inner<W: Write>(
 mod rowsland;
 #[path = "contentsland.rs"]
 mod contentsland;
+use rowsland::{close_or_quit, replay_requests};
 
 pub(super) fn dispatch_event(
     event: Event,
@@ -80,6 +81,13 @@ pub(super) fn dispatch_event(
         st.contents.away.hold(event);
         return Control::Continue;
     }
+    let event = if gate.holds() || st.contents.away.reading() {
+        event
+    } else if let Some(event) = services.ops.undo.hold_event(event, st) {
+        event
+    } else {
+        return Control::Continue;
+    };
     match event {
         Event::Contents(done) => crate::backend::contentsreq::done(
             out,
@@ -99,9 +107,8 @@ pub(super) fn dispatch_event(
                 gate.arm_quit();
                 return Control::Continue;
             }
-            if crate::backend::nearby::is_request(&line)
-                || (gate.holds() && gate.can_bypass(&line))
-            {
+            // While an undo runs, read queues such a write on the undo, which a scan given up on quit never drops.
+            if crate::backend::nearby::is_request(&line) || (gate.holds() && gate.can_bypass(&line)) {
                 return requests::read(&line, out, st, services, gate);
             }
             // A list for another folder takes the place of a plain list scan still out, after the requests that waited replay against the listing still current.
@@ -115,7 +122,8 @@ pub(super) fn dispatch_event(
                     .into_iter()
                     .for_each(|late| services.watch.abandon_wd(late)); // a local list answers inline, with no Event::List to release them
                 // The list ends these searches anyway, and answering one here would stat the folder being left.
-                if rows {
+                // A request that waits for an undo still reads its rows from them, so they stay until it has run.
+                if rows && !services.ops.undo.rows_waiting() {
                     close_search_session(st);
                     st.contents.clear();
                 }
@@ -148,7 +156,7 @@ pub(super) fn dispatch_event(
         Event::QuitScan => {
             if gate.holds() && !gate.quit_lets_write_land() {
                 gate.abandon();
-                return Control::Quit;
+                return close_or_quit(st, gate, services, search_jobs);
             }
         }
         // The scan answered: it becomes the listing, then every request that waited replays in order.
@@ -304,7 +312,17 @@ pub(super) fn dispatch_event(
             if matches!(&m, crate::backend::opsreq::OpMsg::RenameDone { .. }) {
                 crate::backend::renametiming::mark("patch_end");
             }
+            let undo_landed = matches!(&m, OpMsg::UndoDone { .. });
             report_op(out, services.ops, m);
+            if undo_landed {
+                if requests::replay_undo_queued(out, st, services, gate, &mut search_jobs) {
+                    return Control::Quit;
+                }
+                requests::replay_undo_held_events(out, st, services, gate, &mut search_jobs);
+                if services.ops.undo.closed() && !services.ops.undo.running() {
+                    return close_or_quit(st, gate, services, search_jobs);
+                }
+            }
         }
         // A session walk landed; the standing query is re-run once when it is still the newest.
         Event::SearchWalked => {
@@ -342,49 +360,14 @@ pub(super) fn dispatch_event(
             // The framing cannot be trusted past a decode failure, so this reports at once and the reader reads no further.
             writeln!(out, "{}", error_line(&e)).ok();
             out.flush().ok();
-            // The requests read before the failure are sound, so a scan still out is answered first, as for Closed.
-            if gate.holds() {
-                gate.close();
-                return Control::Continue;
-            }
-            if st.contents.away.reading() {
-                st.contents.away.close();
-                return Control::Continue;
-            }
-            return Control::Quit;
+            // The requests read before the failure are sound, so a scan, read, undo, or search still out finishes first.
+            return close_or_quit(st, gate, services, search_jobs);
         }
-        // A scan still out is answered before the process leaves, so no client loses its listing.
+        // A scan, read, undo, or search still out finishes before the process leaves, so no client loses its work.
         Event::Closed => {
             st.nearby.close();
-            if gate.holds() {
-                gate.close();
-                return Control::Continue;
-            }
-            if st.contents.away.reading() {
-                st.contents.away.close();
-                return Control::Continue;
-            }
-            return Control::Quit;
+            return close_or_quit(st, gate, services, search_jobs);
         }
     }
     Control::Continue
-}
-
-// Listing-gate replays enter the same execution gate as requests read by the main loop.
-fn replay_requests(
-    out: &mut impl Write,
-    st: &mut State,
-    services: &mut Services<'_>,
-    gate: &mut Gate,
-    jobs: &mut Option<&mut crate::backend::searchjobs::Gate>,
-) -> bool {
-    listwork::replay(gate, |waiting, gate| {
-        // Contents that landed while the listing gate held may be reading rows by now, so the rest waits for those.
-        if st.contents.away.reading() {
-            st.contents.away.defer(waiting.to_owned());
-            return false;
-        }
-        requests::handle_with_jobs(waiting, out, st, services, gate, jobs.as_deref_mut())
-            == Control::Quit
-    })
 }

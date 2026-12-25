@@ -45,6 +45,8 @@ fn newfolder_localized_bases_collide_with_every_entry_kind_and_undo() {
         );
         assert!(made.is_dir());
         h.request(r#"{"c":"undo"}"#);
+        let done = h._ops.recv_timeout(EVENT_DEADLINE).expect("undo reports");
+        h.feed(Event::Op(done));
         assert!(h.said().contains(r#""ok":true"#));
         assert!(!made.exists());
         assert_eq!(
@@ -144,6 +146,8 @@ fn newfolder_undo_refuses_a_replacement_identity() {
     std::fs::remove_dir(&made).unwrap();
     h.dir.dir("新建文件夹");
     h.request(r#"{"c":"undo"}"#);
+    let done = h._ops.recv_timeout(EVENT_DEADLINE).expect("undo reports");
+    h.feed(Event::Op(done));
     assert!(h.said().contains(r#""t":"error"#));
     assert!(made.is_dir());
     drop(held);

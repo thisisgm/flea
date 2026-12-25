@@ -219,6 +219,9 @@ fn review_job_undo_must_not_reverse_another_windows_job() {
     review_drain(&mut b, &rx_b);
     out.clear();
     super::jobevents::request(&mut out, &mut a, r#"{"op":"undo","id":1}"#);
+    while a.undo.running() {
+        super::opsdispatch::report_op(&mut out, &mut a, rx_a.recv_timeout(std::time::Duration::from_secs(10)).unwrap());
+    }
     assert!(String::from_utf8_lossy(&out).contains("That job can no longer be undone."));
     assert!(!a.jobs.rows[0].undo);
     assert_eq!(

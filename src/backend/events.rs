@@ -79,10 +79,14 @@ pub(crate) fn read_line(line: String, live: &Live) -> Event {
         live.cancel(crate::json::field_usize(&line, "id").unwrap_or(0));
     }
     // A quit cancels here too, as Cancel does, so a listing still out cannot hold a copy past it.
-    if line.contains("quit") && crate::json::field_str(&line, "c").as_deref() == Some("quit") {
+    if asks_quit(&line) {
         cancel_running(live);
     }
     Event::Request(line)
+}
+
+fn asks_quit(line: &str) -> bool {
+    line.contains("quit") && crate::json::field_str(line, "c").as_deref() == Some("quit")
 }
 
 // The slot operation and every detached job (a copy is one), as the drain does once the loop gets there.
@@ -108,7 +112,10 @@ pub(crate) fn feed(
         if tail.last() == Some(&b'\r') {
             tail.pop();
         }
-        if !send_line(std::mem::take(tail), tx, live) {
+        let line = std::mem::take(tail);
+        // Quit is the last request, so nothing sent after it is ever read, whatever quit still waits for.
+        let last = std::str::from_utf8(&line).is_ok_and(asks_quit);
+        if !send_line(line, tx, live) || last {
             return false;
         }
     }
