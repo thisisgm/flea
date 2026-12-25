@@ -317,6 +317,10 @@ pub(crate) mod landed;
 pub(crate) mod stamps;
 #[path = "movesync.rs"]
 pub(crate) mod sync;
+#[path = "gvfsgio.rs"]
+mod gio;
+#[path = "gvfscopy.rs"]
+mod gvfs;
 #[path = "mtpcopy.rs"]
 mod mtp;
 #[path = "copytree.rs"]

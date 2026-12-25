@@ -175,13 +175,15 @@ fn journal_partial(
     manifest: Option<crate::backend::copymanifest::Writer>,
     steps: &mut Vec<Step>,
     err: &mut FleaError,
-) -> Result<(), FleaError> {
+) {
     let (manifest, loud) = crate::backend::copymanifest::finish_loud(manifest);
     if let Some(e) = loud {
         err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
     }
-    steps.push(undo::copied_partial(src, dst, source.clone(), manifest)?);
-    Ok(())
+    match undo::copied_partial(src, dst, source.clone(), manifest) {
+        Ok(step) => steps.push(step),
+        Err(record) => err.msg = crate::backend::ops::unjournaled_partial(&err.msg, dst, &record.msg),
+    }
 }
 
 // The folders a batch filled, confirmed once; held files settle first so sources go after the bytes.
@@ -286,10 +288,9 @@ pub(crate) fn stage_copy(
             MoveOutcome::Deferred
         }
         Err(mut err) => {
-            if let Some(path) = partial
-                && let Err(record) = journal_partial(src, &path, &source, manifest, steps, &mut err) {
-                    return MoveOutcome::Done(Err(record));
-                }
+            if let Some(path) = partial {
+                journal_partial(src, &path, &source, manifest, steps, &mut err);
+            }
             MoveOutcome::Done(Err(err))
         }
     }
@@ -313,10 +314,7 @@ fn journal_unconfirmed(
             path: item.dst.to_string_lossy().to_string(),
             msg: DIR_UNCONFIRMED.to_string(),
         };
-        let err = match journal_partial(&item.src, &item.dst, &item.source, item.manifest, steps, &mut err) {
-            Ok(()) => err,
-            Err(record) => record,
-        };
+        journal_partial(&item.src, &item.dst, &item.source, item.manifest, steps, &mut err);
         counts.failed += 1;
         retry.push((item.src.clone(), item.source.clone()));
         send_item(tx, id, item.index, &item.name, false, &err.msg);
