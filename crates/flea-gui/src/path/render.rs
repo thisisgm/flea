@@ -7,6 +7,7 @@ use super::{
     suggestions::Popup,
     view::PathView,
 };
+use crate::strips::query_input::move_caret;
 use crate::window::input::{paste_key, read_dialog_paste};
 use gpui::{
     canvas, deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, DispatchPhase,
@@ -166,12 +167,16 @@ impl PathView {
             cx.stop_propagation();
             return;
         }
+        if self.entry.control_erase(key, held) || self.entry.undo_key(key, held) {
+            self.edited(cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.entry.control_move(key, held) {
             cx.notify();
             cx.stop_propagation();
             return;
         }
-        let at = self.entry.cursor();
         match key {
             "escape" => self.close(cx),
             "enter" => match self.press_enter() {
@@ -186,23 +191,7 @@ impl PathView {
                 }
             }
             "left" | "right" | "home" | "end" => {
-                let to = match key {
-                    "left" if !held.shift && !self.entry.selected.is_empty() => {
-                        self.entry.selected.start
-                    }
-                    "right" if !held.shift && !self.entry.selected.is_empty() => {
-                        self.entry.selected.end
-                    }
-                    "left" => self.entry.previous(at),
-                    "right" => self.entry.next(at),
-                    "home" => 0,
-                    _ => self.entry.text.len(),
-                };
-                if held.shift {
-                    self.entry.select_to(to);
-                } else {
-                    self.entry.move_to(to);
-                }
+                move_caret(&mut self.entry, key, held.shift);
                 cx.notify();
             }
             "backspace" | "delete" => {

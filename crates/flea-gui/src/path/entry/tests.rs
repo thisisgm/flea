@@ -42,7 +42,7 @@ fn vf_more_entry_undo_restores_text_and_selection_without_retaining_private_text
     for _ in 0..80 {
         entry.replace(None, "x");
     }
-    assert_eq!(entry.history.len(), 64);
+    assert_eq!(entry.history.undo.len(), 64);
     entry.close();
     assert!(!entry.can_undo());
     entry.kind = Kind::Private;

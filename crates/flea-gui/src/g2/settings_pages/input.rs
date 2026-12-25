@@ -201,6 +201,7 @@ impl Editor {
             }
             return KeyUse::Handled;
         }
+        self.entry.end_composition();
         let at = self.entry.cursor();
         match key {
             "left" | "right" | "home" | "end" => {

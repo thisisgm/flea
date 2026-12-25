@@ -2088,6 +2088,7 @@
   "picker.browser.selected_none": "0 roghnaithe",
   "picker.browser.selected_some": "%1 roghnaithe · %2",
   "picker.browser.hints_save": "enter sábháil · esc cealaigh",
+  "picker.browser.hints_save_vim_insert": "enter sábháil · esc gnáthmhód",
   "picker.browser.hints_open_one": "enter oscail · esc cealaigh",
   "picker.browser.hints_open_many": "space roghnaigh · enter oscail/seol · esc cealaigh",
   "picker.browser.hints_open_dir": "enter oscail · space marcáil fillteán · esc cealaigh",

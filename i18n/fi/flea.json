@@ -1500,6 +1500,7 @@
   "picker.browser.hints_open_many": "space valitsee · enter avaa/lähettää · esc peruuttaa",
   "picker.browser.hints_open_one": "enter avaa · esc peruuttaa",
   "picker.browser.hints_save": "enter tallentaa · esc peruuttaa",
+  "picker.browser.hints_save_vim_insert": "enter tallentaa · esc normaalitila",
   "picker.browser.list_failed": "Kansion sisältöä ei voitu luetella.",
   "picker.browser.list_failed_gone": "Flea lakkasi vastaamasta, joten kansion sisältöä ei voitu luetella.",
   "picker.browser.list_failed_reason": "%1",

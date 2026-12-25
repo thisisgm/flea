@@ -1478,6 +1478,7 @@
   "picker.browser.hints_open_many": "space เลือก · enter เปิด/ส่ง · esc ยกเลิก",
   "picker.browser.hints_open_one": "enter เปิด · esc ยกเลิก",
   "picker.browser.hints_save": "enter บันทึก · esc ยกเลิก",
+  "picker.browser.hints_save_vim_insert": "enter บันทึก · esc โหมดปกติ",
   "picker.browser.list_failed": "แสดงรายการในโฟลเดอร์นี้ไม่ได้",
   "picker.browser.list_failed_gone": "Flea หยุดตอบสนอง จึงแสดงรายการในโฟลเดอร์นี้ไม่ได้",
   "picker.browser.list_failed_reason": "%1",

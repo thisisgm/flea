@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space atlasa · enter atver/nosūta · esc atceļ",
   "picker.browser.hints_open_one": "enter atver · esc atceļ",
   "picker.browser.hints_save": "enter saglabā · esc atceļ",
+  "picker.browser.hints_save_vim_insert": "enter saglabā · esc parastais režīms",
   "picker.browser.list_failed": "Šīs mapes saturu nevarēja nolasīt.",
   "picker.browser.list_failed_gone": "Flea pārstāja atbildēt, tāpēc šīs mapes saturu nevarēja nolasīt.",
   "picker.browser.list_failed_reason": "%1",

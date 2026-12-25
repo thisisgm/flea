@@ -1946,6 +1946,7 @@
   "picker.browser.selected_none": "0 selecionados",
   "picker.browser.selected_some": "%1 selecionados · %2",
   "picker.browser.hints_save": "enter guarda · esc cancela",
+  "picker.browser.hints_save_vim_insert": "enter guarda · esc modo normal",
   "picker.browser.hints_open_one": "enter abre · esc cancela",
   "picker.browser.hints_open_many": "space seleciona · enter abre/envia · esc cancela",
   "picker.browser.hints_open_dir": "enter abre · space marca pasta · esc cancela",

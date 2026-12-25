@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space seleziona · enter apre/invia · esc annulla",
   "picker.browser.hints_open_one": "enter apre · esc annulla",
   "picker.browser.hints_save": "enter salva · esc annulla",
+  "picker.browser.hints_save_vim_insert": "enter salva · esc modalità normale",
   "picker.browser.list_failed": "Impossibile elencare questa cartella.",
   "picker.browser.list_failed_gone": "Flea ha smesso di rispondere e non è stato possibile elencare questa cartella.",
   "picker.browser.list_failed_reason": "%1",

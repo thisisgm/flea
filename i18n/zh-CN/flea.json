@@ -1782,6 +1782,7 @@
   "picker.browser.selected_none": "已选择 0 个",
   "picker.browser.selected_some": "已选择 %1 个 · %2",
   "picker.browser.hints_save": "enter 保存 · esc 取消",
+  "picker.browser.hints_save_vim_insert": "enter 保存 · esc 普通模式",
   "picker.browser.hints_open_one": "enter 打开 · esc 取消",
   "picker.browser.hints_open_many": "space 选择 · enter 打开/发送 · esc 取消",
   "picker.browser.hints_open_dir": "enter 打开 · space 标记文件夹 · esc 取消",

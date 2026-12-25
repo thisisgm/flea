@@ -1533,6 +1533,7 @@
   "picker.browser.hints_open_many": "space தேர்ந்தெடுக்கும் · enter திறக்கும்/அனுப்பும் · esc ரத்து செய்யும்",
   "picker.browser.hints_open_one": "enter திறக்கும் · esc ரத்து செய்யும்",
   "picker.browser.hints_save": "enter சேமிக்கும் · esc ரத்து செய்யும்",
+  "picker.browser.hints_save_vim_insert": "enter சேமிக்கும் · esc இயல்பு முறை",
   "picker.browser.list_failed": "இந்தக் கோப்புறையைப் பட்டியலிட முடியவில்லை.",
   "picker.browser.list_failed_gone": "Flea பதிலளிப்பதை நிறுத்தியதால் இந்தக் கோப்புறையைப் பட்டியலிட முடியவில்லை.",
   "picker.browser.list_failed_reason": "%1",

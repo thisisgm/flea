@@ -1770,6 +1770,7 @@
   "picker.browser.hints_open_one": "enter opent · esc annuleert",
   "picker.portal.hints.open": "enter opent · esc annuleert",
   "picker.browser.hints_save": "enter slaat op · esc annuleert",
+  "picker.browser.hints_save_vim_insert": "enter slaat op · esc normale modus",
   "picker.portal.hints.save": "enter slaat op · esc annuleert",
   "picker.browser.list_failed": "De inhoud van deze map kon niet worden weergegeven.",
   "picker.browser.list_failed_gone": "Flea reageert niet meer, dus de inhoud van deze map kon niet worden weergegeven.",

@@ -1,4 +1,5 @@
 //! The chooser's status bar: what is checked or said on the left, the keys on the right (PickerWindow.qml status).
+use super::chrome::NameEscape;
 use super::drawn::Slot;
 use super::size::Size;
 use super::view::{GAP, SIDE};
@@ -13,6 +14,9 @@ impl Picker {
         } else if self.chrome.folder.is_some() {
             // New Folder's card holds the keyboard, so enter and esc act on it (0401-picker-new-folder).
             self.labels.hints_folder.clone()
+        } else if self.chrome.name_escape == NameEscape::Normal {
+            // Vim's Insert mode takes the first esc, so the hint names the mode it opens.
+            self.labels.hints_save_vim_insert.clone()
         } else if self.find.holds_query() {
             // While a query stands, esc clears it, so the hint says so (picker-filter board).
             self.labels.hints_filtered.clone()

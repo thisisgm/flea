@@ -1478,6 +1478,7 @@
   "picker.browser.hints_open_many": "space chọn · enter mở/gửi · esc hủy",
   "picker.browser.hints_open_one": "enter mở · esc hủy",
   "picker.browser.hints_save": "enter lưu · esc hủy",
+  "picker.browser.hints_save_vim_insert": "enter lưu · esc chế độ thường",
   "picker.browser.list_failed": "Không thể liệt kê thư mục này.",
   "picker.browser.list_failed_gone": "Flea ngừng phản hồi nên không thể liệt kê thư mục này.",
   "picker.browser.list_failed_reason": "%1",

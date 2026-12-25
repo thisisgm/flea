@@ -1875,6 +1875,7 @@
   "picker.browser.selected_none": "0 kijelölve",
   "picker.browser.selected_some": "%1 kijelölve · %2",
   "picker.browser.hints_save": "enter: mentés · esc: mégse",
+  "picker.browser.hints_save_vim_insert": "enter: mentés · esc: normál mód",
   "picker.browser.hints_open_one": "enter: megnyitás · esc: mégse",
   "picker.browser.hints_open_many": "space: kijelölés · enter: megnyitás/küldés · esc: mégse",
   "picker.browser.hints_open_dir": "enter: megnyitás · space: mappa megjelölése · esc: mégse",

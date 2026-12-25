@@ -1500,6 +1500,7 @@
   "picker.browser.hints_open_many": "space चुनें · enter खोलें/भेजें · esc रद्द करें",
   "picker.browser.hints_open_one": "enter खोलें · esc रद्द करें",
   "picker.browser.hints_save": "enter सहेजें · esc रद्द करें",
+  "picker.browser.hints_save_vim_insert": "enter सहेजें · esc सामान्य मोड",
   "picker.browser.list_failed": "इस फ़ोल्डर की सूची नहीं बनाई जा सकी।",
   "picker.browser.list_failed_gone": "Flea ने जवाब देना बंद कर दिया, इसलिए इस फ़ोल्डर की सूची नहीं बनाई जा सकी।",
   "picker.browser.list_failed_reason": "%1",

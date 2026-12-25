@@ -1533,6 +1533,7 @@
   "picker.browser.hints_open_many": "space kuchagua · enter kufungua/kutuma · esc kughairi",
   "picker.browser.hints_open_one": "enter kufungua · esc kughairi",
   "picker.browser.hints_save": "enter kuhifadhi · esc kughairi",
+  "picker.browser.hints_save_vim_insert": "enter kuhifadhi · esc hali ya kawaida",
   "picker.browser.list_failed": "Folda hii haikuweza kuorodheshwa.",
   "picker.browser.list_failed_gone": "Flea imeacha kuitikia, kwa hivyo folda hii haikuweza kuorodheshwa.",
   "picker.browser.list_failed_reason": "%1",

@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space vybere · enter otevře/odešle · esc zruší",
   "picker.browser.hints_open_one": "enter otevře · esc zruší",
   "picker.browser.hints_save": "enter uloží · esc zruší",
+  "picker.browser.hints_save_vim_insert": "enter uloží · esc normální režim",
   "picker.browser.list_failed": "Obsah této složky nelze vypsat.",
   "picker.browser.list_failed_gone": "Flea přestalo odpovídat, obsah této složky proto nelze vypsat.",
   "picker.browser.list_failed_reason": "%1",

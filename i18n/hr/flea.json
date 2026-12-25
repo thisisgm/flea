@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space odabire · enter otvara/šalje · esc odustaje",
   "picker.browser.hints_open_one": "enter otvara · esc odustaje",
   "picker.browser.hints_save": "enter sprema · esc odustaje",
+  "picker.browser.hints_save_vim_insert": "enter sprema · esc normalni način",
   "picker.browser.list_failed": "Nije moguće prikazati sadržaj ove mape.",
   "picker.browser.list_failed_gone": "Flea je prestao odgovarati pa nije moguće prikazati sadržaj ove mape.",
   "picker.browser.list_failed_reason": "%1",

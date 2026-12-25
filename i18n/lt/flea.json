@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space pasirenka · enter atidaro / siunčia · esc atšaukia",
   "picker.browser.hints_open_one": "enter atidaro · esc atšaukia",
   "picker.browser.hints_save": "enter įrašo · esc atšaukia",
+  "picker.browser.hints_save_vim_insert": "enter įrašo · esc įprastas režimas",
   "picker.browser.list_failed": "Nepavyko pateikti šio aplanko sąrašo.",
   "picker.browser.list_failed_gone": "Flea nebeatsako, todėl nepavyko pateikti šio aplanko sąrašo.",
   "picker.browser.list_failed_reason": "%1",

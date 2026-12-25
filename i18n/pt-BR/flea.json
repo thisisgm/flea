@@ -1555,6 +1555,7 @@
   "picker.browser.hints_open_many": "space seleciona · enter abre/envia · esc cancela",
   "picker.browser.hints_open_one": "enter abre · esc cancela",
   "picker.browser.hints_save": "enter salva · esc cancela",
+  "picker.browser.hints_save_vim_insert": "enter salva · esc modo normal",
   "picker.browser.list_failed": "Não foi possível listar esta pasta.",
   "picker.browser.list_failed_gone": "O Flea parou de responder, por isso não foi possível listar esta pasta.",
   "picker.browser.list_failed_reason": "%1",

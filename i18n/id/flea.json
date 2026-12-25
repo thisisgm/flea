@@ -544,6 +544,7 @@
   "picker.browser.hints_open_dir": "enter buka · space tandai folder · esc batal",
   "picker.portal.hints.save": "enter simpan · esc batal",
   "picker.browser.hints_save": "enter simpan · esc batal",
+  "picker.browser.hints_save_vim_insert": "enter simpan · esc mode normal",
   "picker.portal.hints.unavailable": "esc batal",
   "picker.portal.save_name_empty": "Beri nama berkas sebelum menyimpannya",
   "picker.browser.save_empty": "Beri nama berkas sebelum menyimpannya",

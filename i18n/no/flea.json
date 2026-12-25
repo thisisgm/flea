@@ -1500,6 +1500,7 @@
   "picker.browser.hints_open_many": "space velger · enter åpner/sender · esc avbryter",
   "picker.browser.hints_open_one": "enter åpner · esc avbryter",
   "picker.browser.hints_save": "enter lagrer · esc avbryter",
+  "picker.browser.hints_save_vim_insert": "enter lagrer · esc normal modus",
   "picker.browser.list_failed": "Kunne ikke vise innholdet i denne mappen.",
   "picker.browser.list_failed_gone": "Flea sluttet å svare, så innholdet i denne mappen kunne ikke vises.",
   "picker.browser.list_failed_reason": "%1",

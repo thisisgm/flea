@@ -1533,6 +1533,7 @@
   "picker.browser.hints_open_many": "space තෝරයි · enter විවෘත කරයි/යවයි · esc අවලංගු කරයි",
   "picker.browser.hints_open_one": "enter විවෘත කරයි · esc අවලංගු කරයි",
   "picker.browser.hints_save": "enter සුරකියි · esc අවලංගු කරයි",
+  "picker.browser.hints_save_vim_insert": "enter සුරකියි · esc සාමාන්‍ය මාදිලිය",
   "picker.browser.list_failed": "මෙම ෆෝල්ඩරය ලැයිස්තුගත කළ නොහැකි විය.",
   "picker.browser.list_failed_gone": "Flea ප්‍රතිචාර දැක්වීම නැවතුණු නිසා මෙම ෆෝල්ඩරය ලැයිස්තුගත කළ නොහැකි විය.",
   "picker.browser.list_failed_reason": "%1",

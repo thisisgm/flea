@@ -60,6 +60,7 @@ pub(crate) fn apply(entry: &mut Entry, action: &str, cx: &mut App) -> Applied {
     if entry.marked.is_some() {
         return Applied::Nothing;
     }
+    entry.end_composition();
     match action {
         "edit:undo" if entry.can_undo() => {
             entry.undo();

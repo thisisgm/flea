@@ -1500,6 +1500,7 @@
   "picker.browser.hints_open_many": "space انتخاب می‌کند · enter باز/ارسال می‌کند · esc لغو می‌کند",
   "picker.browser.hints_open_one": "enter باز می‌کند · esc لغو می‌کند",
   "picker.browser.hints_save": "enter ذخیره می‌کند · esc لغو می‌کند",
+  "picker.browser.hints_save_vim_insert": "enter ذخیره می‌کند · esc به حالت عادی می‌رود",
   "picker.browser.list_failed": "فهرست کردن این پوشه ممکن نشد.",
   "picker.browser.list_failed_gone": "Flea پاسخ نمی‌دهد، بنابراین فهرست کردن این پوشه ممکن نشد.",
   "picker.browser.list_failed_reason": "⁨%1⁩",

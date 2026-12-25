@@ -1902,6 +1902,7 @@
   "picker.browser.selected_none": "0 selected",
   "picker.browser.selected_some": "%1 selected · %2",
   "picker.browser.hints_save": "enter save · esc cancel",
+  "picker.browser.hints_save_vim_insert": "enter save · esc normal",
   "picker.browser.hints_open_one": "enter open · esc cancel",
   "picker.browser.hints_open_many": "space select · enter open/send · esc cancel",
   "picker.browser.hints_open_dir": "enter open · space mark folder · esc cancel",

@@ -1588,6 +1588,7 @@
   "picker.browser.hints_open_many": "space vyberie · enter otvorí/odošle · esc zruší",
   "picker.browser.hints_open_one": "enter otvorí · esc zruší",
   "picker.browser.hints_save": "enter uloží · esc zruší",
+  "picker.browser.hints_save_vim_insert": "enter uloží · esc normálny režim",
   "picker.browser.list_failed": "Obsah tohto priečinka sa nepodarilo zobraziť.",
   "picker.browser.list_failed_gone": "Flea prestala odpovedať, preto sa obsah tohto priečinka nepodarilo zobraziť.",
   "picker.browser.list_failed_reason": "%1",
