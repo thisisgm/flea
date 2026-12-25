@@ -1,5 +1,7 @@
 //! The drag marker and the uri-list and plain-text codecs a drop reads (Drag.js markerPayload, DragOut.js filePath and sources).
 
+use std::collections::HashSet;
+
 /// What a lift bakes into the drag: sender, rows, lift keys, source folder and its device, deletability and listing numbering.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Marker {
@@ -164,25 +166,34 @@ pub fn uri_lines(bytes: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// Sample input "/a/x.txt\nhttp://e/y\n" answers ["/a/x.txt"] (DragOut.plainPaths).
-pub fn plain_paths(plain: &str) -> Vec<String> {
+// The absolute path lines of a plain text, borrowed from it.
+fn plain_lines(plain: &str) -> impl Iterator<Item = &str> {
     plain
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
         .filter(|line| line.starts_with('/'))
-        .map(str::to_owned)
-        .collect()
+}
+
+/// Sample input "/a/x.txt\nhttp://e/y\n" answers ["/a/x.txt"] (DragOut.plainPaths).
+pub fn plain_paths(plain: &str) -> Vec<String> {
+    plain_lines(plain).map(str::to_owned).collect()
 }
 
 /// The local paths a drop carries; plain text adds lines only to a drag without Flea's marker (DragOut.sources).
 pub fn sources(urls: &[String], plain: Option<&str>, has_marker: bool) -> Vec<String> {
     let mut paths = file_paths(urls);
-    if !has_marker {
-        for extra in plain.map(plain_paths).unwrap_or_default() {
-            if !paths.contains(&extra) {
-                paths.push(extra);
-            }
-        }
+    let Some(plain) = plain.filter(|_| !has_marker) else {
+        return paths;
+    };
+    let mut extras = plain_lines(plain).peekable();
+    // A links-only drag never pays for the set.
+    if extras.peek().is_some() {
+        let mut seen: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let fresh: Vec<String> = extras
+            .filter(|line| seen.insert(line))
+            .map(str::to_owned)
+            .collect();
+        paths.extend(fresh);
     }
     paths
 }
