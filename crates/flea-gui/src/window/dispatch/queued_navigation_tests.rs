@@ -370,3 +370,5 @@ mod smoothness_tests;
 
 #[path = "high_hz_scroll_tests.rs"]
 mod high_hz_tests;
+#[path = "watch_rest_tests.rs"]
+mod watch_rest_tests;

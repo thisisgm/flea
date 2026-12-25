@@ -233,6 +233,7 @@ pub struct Model {
     pub restore_id: usize,
     pub delete_marks: BTreeMap<PathBuf, Row>,
     pub prompts: super::prompts::Prompts,
+    pub relist: super::relist::Relist,
 }
 // "Renamed 1 item · Undo reverts one", the bulk completion line next_rename reports.
 #[cfg(test)]
@@ -425,13 +426,18 @@ impl Model {
             restore_id: 0,
             delete_marks: BTreeMap::new(),
             prompts: super::prompts::Prompts::new(i18n),
+            relist: Default::default(),
         };
         model.taildrop.refresh_locale(&model.i18n);
         model
     }
     pub fn open(&mut self, path: PathBuf, wire: &mut Wire) -> io::Result<()> {
         if self.pending.is_some() {
+            if path == self.path { self.relist.again(); }
             return Ok(());
+        }
+        if path == self.path {
+            self.relist.sent();
         }
         // Cleared on send: a late re-sort reply belongs to the old listing, and a re-sort sent after this names its own anchor.
         super::contents::navigate(self, wire)?;
@@ -763,7 +769,10 @@ impl Model {
                 wire.listing = value.get("listing").map(|_| count(&value, "listing"));
                 if let Some(path) = self.pending.take() {
                     self.empty_at = std::time::Instant::now();
-                    let same = self.prompts.trash.take().is_none() & (std::mem::replace(&mut self.path, path) == self.path);
+                    let same_path = path == self.path;
+                    self.path = path;
+                    self.relist.landed(same_path);
+                    let same = self.prompts.trash.take().is_none() && same_path;
                     self.last_directory = Some(self.path.clone());
                     self.cursor = self.restore_cursor.take().unwrap_or(0);
                     self.top = if same { self.top } else { self.cursor };
@@ -955,15 +964,7 @@ impl Model {
                 if self.deletion.is_some() && self.menu_action == "deleteConfirm" {
                     self.refresh_deletion(wire)?;
                 }
-                if self.pending.is_none()
-                    && !self.choose_pending
-                    && self.search.is_empty() && self.prompts.trash.is_none()
-                    && text(&value, "path") == self.path.exact_text()
-                {
-                    self.restore_cursor = Some(self.cursor);
-                    if self.menu_action != "deleteRestore" { self.restore_path = self.current_path(); }
-                    self.open(self.path.clone(), wire)?;
-                }
+                if text(&value, "path") == self.path.exact_text() { self.folder_changed(wire)?; }
             }
             "paths" => {
                 let choosing = self.choose_pending;
@@ -1231,6 +1232,7 @@ impl Model {
                         .is_some_and(|p| p.exact_text() == text(&value, "path"))
                 {
                     self.pending = None;
+                    self.relist.landed(true);
                     self.restore_navigation();
                     if self.find.active.is_some() { self.refresh(wire)?; }
                 }

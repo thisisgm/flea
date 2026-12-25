@@ -64,6 +64,8 @@ pub struct Shell {
     pub(crate) seam: Seam,
     pub(crate) ipc_events: Option<async_channel::Receiver<Event>>,
     pub(crate) _ipc_reader: Option<Task<()>>,
+    pub(crate) pending_ipc: Vec<Event>,
+    pub(crate) ipc_watch_timer: Option<Task<()>>,
     /// Set once Frame 1 is on screen, or the fallback gave up waiting for it; a pane opened later starts settled.
     pub(crate) first_frame: FirstFrame,
     /// True until the first listing answers; calls meanwhile are refused at once, never queued.
@@ -180,6 +182,8 @@ impl Shell {
             lifecycle: Lifecycle::default(),
             ipc_events: Some(events),
             _ipc_reader: None,
+            pending_ipc: Vec::new(),
+            ipc_watch_timer: None,
             ipc_cold: true,
             first_frame: FirstFrame::Waiting,
             _locale_reader: None,

@@ -51,6 +51,7 @@ impl Shell {
         }
         self.chrome.jumps[side] = 0;
         self.retire_status_owner(side, window, cx);
+        self.flush_pending_ipc(true, window, cx);
         self.lifecycle.drained(side);
         if self.lifecycle.phase() == Phase::Closed {
             window.remove_window();
@@ -228,6 +229,34 @@ mod tests {
             notifications.get() > 0,
             "a failure always reaches the window"
         );
+    }
+
+    // Another program writing: the lines and the re-list they start draw nothing until its rows land.
+    #[gpui::test]
+    fn a_changed_folder_paints_nothing_before_its_rows_land(cx: &mut gpui::TestAppContext) {
+        use std::{cell::Cell, time::Duration};
+        let (shell, cx, send) = installed_reader(cx);
+        let notifications = Rc::new(Cell::new(0));
+        let heard = Rc::clone(&notifications);
+        let _subscription =
+            cx.update(|_, app| app.observe(&shell, move |_, _| heard.set(heard.get() + 1)));
+        for _ in 0..5 {
+            let path = "/files".into();
+            send.try_send(BackendEvent::Changed { path }).unwrap();
+            cx.executor().advance_clock(Duration::from_millis(100));
+            cx.run_until_parked();
+        }
+        let lists = |shell: &Shell| shell.panes[0].as_ref().unwrap().nav.counters.lists;
+        assert_eq!(shell.read_with(cx, |shell, _| lists(shell)), 1);
+        let listed = shell.read_with(cx, |shell, _| {
+            let path = "/files".into();
+            let reply = flea::protocol::Reply::Listed { path, total: 3 };
+            let pane = &shell.panes[0].as_ref().unwrap().pane;
+            BackendEvent::test_listed(reply, Default::default(), pane)
+        });
+        send.try_send(listed).unwrap();
+        cx.run_until_parked();
+        assert_eq!(notifications.get(), 0, "nothing on screen changed");
     }
 
     #[gpui::test]

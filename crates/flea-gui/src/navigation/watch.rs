@@ -54,6 +54,11 @@ pub struct Watch {
     pub notices: usize,
     pub rereads: usize,
     owed: bool,
+    // Something outside the window reads it, so its debt is paid although nobody sees it.
+    wanted: bool,
+    // Earliest time an outside IPC reader on a hidden window may trigger another watched re-list.
+    ipc_floor: u64,
+    pace: flea::relistpace::Pace,
 }
 
 impl Watch {
@@ -65,7 +70,7 @@ impl Watch {
         self.notices += 1;
         self.stale = true;
         if self.due.is_none() {
-            self.due = Some(now.saturating_add(WATCH_MS));
+            self.due = Some(self.pace.after(now.saturating_add(WATCH_MS)));
         }
         true
     }
@@ -77,6 +82,47 @@ impl Watch {
         self.owed = true;
     }
 
+    /// A listing landed or failed: a notice that came meanwhile waits out the rest its re-read earned.
+    pub(crate) fn landed(&mut self, now: u64) {
+        if self.pace.landed(now) {
+            self.ipc_floor = self.pace.after(now.saturating_add(WATCH_MS));
+        }
+        if !self.owed {
+            self.due = self.due.map(|due| {
+                let floor = if self.wanted { self.ipc_floor } else { 0 };
+                self.pace.after(due.max(floor))
+            });
+        }
+    }
+
+    /// Nobody sees the rows: the debt stays and its timer goes, unless this pane's own write or a reader outside asks.
+    pub(crate) fn rest_unseen(&mut self) -> bool {
+        let rests = !self.owed && !self.wanted;
+        if rests {
+            self.due = None;
+        }
+        rests
+    }
+
+    /// The window is seen again, or something outside reads it: a debt left resting is due.
+    pub(crate) fn seen(&mut self, now: u64, wanted: bool) {
+        if self.stale {
+            self.wanted = wanted;
+            if self.due.is_none() {
+                self.due = Some(self.pace.after(now));
+            }
+        }
+    }
+
+    /// An outside IPC reader on a hidden window wants stale rows flushed once any rest floor has elapsed.
+    pub(crate) fn seen_now(&mut self, now: u64) {
+        if self.stale {
+            self.wanted = true;
+            let earliest = self.pace.after(self.ipc_floor);
+            self.due = Some(now.max(earliest));
+        }
+    }
+
     /// The re-read owed is this pane's own finished write.
     pub(crate) fn own_write(&self) -> bool {
         self.owed
@@ -84,7 +130,11 @@ impl Watch {
 
     // True when the owed re-read is due and nothing holds the rows; a held debt is kept, not dropped.
     pub fn fire(&mut self, now: u64, busy: bool, navigation_until: u64) -> bool {
-        if !self.owed && now < navigation_until && self.due.is_some_and(|due| now >= due) {
+        if !self.owed
+            && !self.wanted
+            && now < navigation_until
+            && self.due.is_some_and(|due| now >= due)
+        {
             self.due = Some(navigation_until);
             return false;
         }
@@ -95,7 +145,10 @@ impl Watch {
                     return false;
                 }
                 self.stale = false;
-                self.owed = false;
+                self.wanted = false;
+                if !std::mem::take(&mut self.owed) {
+                    self.pace.asked(now);
+                }
                 self.rereads += 1;
                 true
             }
@@ -109,7 +162,7 @@ impl Watch {
             self.due = Some(if self.owed {
                 now
             } else {
-                now.saturating_add(WATCH_MS)
+                self.pace.after(now.saturating_add(WATCH_MS))
             });
         }
     }
@@ -123,6 +176,14 @@ impl Watch {
         self.stale = false;
         self.due = None;
         self.owed = false;
+        self.wanted = false;
+    }
+
+    /// Another folder opened: neither the debt nor the rest is its own.
+    pub(crate) fn left(&mut self) {
+        self.clear();
+        self.ipc_floor = 0;
+        self.pace = Default::default();
     }
 }
 

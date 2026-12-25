@@ -17,6 +17,7 @@ impl Shell {
         self.settle_size_order(side, window, cx);
         self.run_navigation(side, window, cx);
         self.rows_released(side, window, cx);
+        self.flush_pending_ipc(false, window, cx);
     }
 
     /// Input held for the rows goes first, then a view switch that waited for them, then the watch.

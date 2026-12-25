@@ -68,6 +68,7 @@ pub mod protocol;
 pub mod qscrash;
 pub mod rawname;
 pub mod rawthumb;
+pub mod relistpace;
 pub mod runharden;
 pub mod runtime_program;
 pub mod sandbox_layout;

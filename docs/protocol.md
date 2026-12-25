@@ -1055,7 +1055,7 @@ as `thumb`, so a fling issues nothing at all. One request names only the directo
 visible and not already known.
 
 A size the backend could not keep is owed again after every re-list, and a folder another program
-keeps writing to is re-listed up to every 400 ms. So the GUI rests a costly row between the re-lists
+keeps writing to is re-listed up to every 400 ms while it is cheap to list. So the GUI rests a costly row between the re-lists
 its watch asks for, by two rules:
 
 - **An answered walk** rests its row for 50 times the `ms` of its `dirsized`, 60 s at most, and the

@@ -35,6 +35,15 @@ first `changed` after idle and lets later ones land inside it rather than restar
 would mean a directory under continuous writing never settled and so never refreshed at all. Worst
 case is one full re-scan per 400 ms while something is actively rewriting the folder the user is
 looking at, which is 25 to 38 ms of that on the 100,000 file fixture.
+Since then the re-read also rests: `src/relistpace.rs` holds the next one back for twenty times what
+the last one took beyond 10 ms, 3 s at most, counted from the moment its rows landed. A folder that
+lists in 10 ms (30 ms in a window) never notices, the first change after quiet waits only its 400 ms, and the last change is
+always read. The window's own writes, a navigation and a sort wait for no rest. A window the
+compositor says nobody can see keeps the debt and re-reads once when it is seen again, or when a
+`flea ipc` call reads it (respecting the rest floor between repeated polls, waiting up to 1.5 s for
+an in-flight watched refresh, and timing out cleanly rather than returning stale rows if it is still
+in flight). The `changed` line and the re-read's `listed` line repaint nothing; its rows do.
+The terminal client uses the same pace after every `changed` line, with no 400 ms in front.
 **The test for this has to sample while the writing is still going**, which is what makes it a
 test: measured after the writer stops, a restarted timer and an absorbing one both show a re-read
 and the check passes either way. `tests/ui.sh watch` samples once inside a background writer's run

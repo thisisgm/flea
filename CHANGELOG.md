@@ -8,6 +8,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - A file created or deleted anywhere under an open file-name search no longer makes Flea rank and copy every match: with 300,000 matches the window follows the change in about 40 ms instead of 640 ms, and the pause shortly after a broad search is gone.
 - A new folder, rename, tag, small copy, undo or redo after a large move no longer waits for the whole undo history to be parsed and rendered again: with a 27 MiB history a new folder answers in about 30 ms instead of about 500 ms.
 - Opening or closing a folder in place in List view no longer slows with the square of the folders already open or with their depth: one request and one mount table are read for the whole listing, and each row is written once.
+- A large folder that another program keeps writing to no longer keeps the processor busy, and a hidden window waits until you see it again.
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).
 - Add Settings > Places > "Show only physical devices" (`places.physicalOnly`, off by default) to hide mounted loop and virtual block devices (such as ISO images, NBD, RBD, and zram volumes) from the sidebar and chooser rail while keeping physical drives, mapped physical volumes, and release notifications intact (#531, @muellan).

@@ -83,6 +83,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             keycaps.apply(&mut model, &map);
             hold.sync(&model, std::time::Instant::now());
             drain_wire_events(&mut model, &mut wire)?;
+            model.relist_due(&mut wire)?;
             model.poll_launches();
             if let Some(path) = model.edit_file.take() {
                 graphics.clear();
