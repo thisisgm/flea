@@ -66,7 +66,8 @@ impl Journal {
         self.file_inner(entry, false);
     }
 
-    pub(super) fn file_inner(&mut self, entry: Entry, job: bool) {
+    // undolist.rs's file_inner wraps this, for the lists an entry names.
+    pub(super) fn file_entry(&mut self, entry: Entry, job: bool) {
         if entry.steps.is_empty() {
             return;
         }

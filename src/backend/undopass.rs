@@ -16,6 +16,7 @@ impl Journal {
         let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
         self.last_touched = Reached::default();
         self.retry_pending();
+        let _lists = self.hold_lists();
         if self.has_pending() {
             return Err(err("the undo history is busy; try again"));
         }
@@ -86,6 +87,7 @@ impl Journal {
                     Ok(Reversed::Done) => {}
                     Err(error) => {
                         syncs.close();
+                        super::list::moved(changes.iter().map(|(old, new)| (old, new)));
                         let _ = crate::backend::undoshare::finish_undone(
                             &shared, None, &changes, r#gen,
                         );
@@ -95,6 +97,7 @@ impl Journal {
                 }
             }
             syncs.close();
+            super::list::moved(changes.iter().map(|(old, new)| (old, new)));
             let undone = Some((entry, folders));
             let _ = crate::backend::undoshare::finish_undone(&shared, undone, &changes, r#gen);
             self.prune();
@@ -110,6 +113,7 @@ impl Journal {
         self.revision = self.revision.wrapping_add(1);
         self.last_touched = Reached::of(&entry.steps);
         let mut skipped: Vec<String> = Vec::new();
+        let mut changes = Vec::new();
         let mut restored: Vec<Step> = Vec::new();
         let mut folders = Vec::new();
         let mut freed = Freed::default();
@@ -123,12 +127,17 @@ impl Journal {
                 }
                 continue;
             }
-            match reverse_in(step, &entry.op, &mounts, &mut freed)? {
-                Reversed::Moved(old, new) => self.rebase(&old, &new),
+            let reversed = reverse_in(step, &entry.op, &mounts, &mut freed);
+            match reversed.inspect_err(|_| super::list::moved(changes.iter().map(|(old, new)| (old, new))))? {
+                Reversed::Moved(old, new) => {
+                    self.rebase(&old, &new);
+                    changes.push((old, new));
+                }
                 Reversed::Unlinked(folder) => folders.push(folder),
                 Reversed::Done => {}
             }
         }
+        super::list::moved(changes.iter().map(|(old, new)| (old, new)));
         syncs.close();
         if !skipped.is_empty() {
             // The undone half stays redoable, so redo replays it before anything older.
@@ -201,11 +210,15 @@ impl Journal {
         self.revision = self.revision.wrapping_add(1);
         self.recorded = None;
         self.last_touched = Reached::default();
+        let lists = self.hold_lists();
         if self.shared.is_some() {
             let (result, touched) =
                 crate::backend::undoshare::redo_newest(&mut self.shared, id, cancel, tx);
             self.last_touched = touched;
+            super::list::unpark(&self.last_touched.lists);
             self.prune();
+            drop(lists);
+            self.sweep_lists();
             return result;
         }
         let replay = self.redo.pop().ok_or_else(|| FleaError {

@@ -209,6 +209,16 @@ the name a kept copy came from may be left whole, half emptied, or already gone;
 promises the copy only, says that name may now be incomplete, and tells the operator to check it
 before deleting anything. Removing the duplicate is the operator's call, not Ctrl+Z's.
 
+**A copy of many selected files is one step (Unreleased).** A run of 512 or more plain `Copied` steps into one folder is written, as
+the copy runs, to a list file in `undo-lists/` beside the shared history (folder 0700, file 0600), and the entry keeps one `Copied` step
+for all of them: `from` is the list, `to` the folder, `merge` is true and its source is a regular file, which no real merge top is. A
+shorter run keeps a step for each file. Undo reads the list from its newest file back and puts each file through the same identity check
+its own step had, stopping at the first that changed; redo judges every source and target before it writes the first. A move, an undo or a
+redo that gives an item a new identity patches the lists in place, as it rebases the history. A list goes when no history names it, and the
+oldest go once all of them pass 128 MiB, which answers "That operation was too large to undo." A build without lists reads the step as a
+merge from another window and refuses it, so it deletes nothing. Without a shared history, or when the list cannot be written, every file
+keeps its own step.
+
 **One undo history for every Flea window.** Each backend keeps its in-memory journal until the session dir validates, then every push and take goes through the file under `$XDG_RUNTIME_DIR/flea/` (`FLEA_UNDO_DIR` when set) under an flock, so the newest entry from any window is what Ctrl+Z undoes. A take is one locked read-modify-write, so two windows pressing Ctrl+Z undo two different operations; the filesystem work runs after the claim, so a slow undo never holds the lock. The published doc stays under 32 MiB by dropping oldest undo then redo records until it fits; an entry too big alone stores a small barrier through the normal store path, its op name only and no paths, and no window keeps the payload. Any window's undo that claims a barrier consumes it in the same locked claim and answers `That operation was too large to undo.`, the next undo continues with older entries, and a barrier never enters redo. The codec versions the file: a decoder meeting a newer version treats the file as unavailable, falls back to memory, and never rewrites the newer file. A key added to an existing record is optional and keeps the version: an older decoder ignores it and its re-render drops it, so a reader treats a record without it as the older record (`gen` reads 0, a trash step without `before` and `time` refuses its undo as 0.3.8 did). Only a record an older decoder would reject moves the version, as the barrier moved it to 2; a link's redo record is the one exception, so an older window loses the shared history only while such a record is in it (see `"dir"` below). A claim stamps the push generation, and the finish replays only when no push ran since, otherwise the stale replay is dropped.
 
 **The journal records only what an operation created or moved.** `undo.rs`'s `Step` has nine shapes the

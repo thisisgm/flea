@@ -1,6 +1,7 @@
 // Redo repeats journaled operations against their recorded inputs and never replaces a destination.
 use super::copyfile::{copy_any, move_any, Progress};
 use super::opsreq::{OpMsg, PROGRESS_EVERY};
+use super::undo::list::{self, List};
 use super::undo::{self, Entry, ItemIdentity, Step};
 use crate::error::{from_io, FleaError};
 use std::collections::HashSet;
@@ -100,12 +101,15 @@ impl Replay {
             if matches!(step, Step::Created { .. } | Step::Barrier) || matches!(entry.op.as_str(), "convert" | undo::PASTE_OP) {
                 return Err(error(Path::new(""), "this operation cannot be redone"));
             }
+            let listed = list::is_list(&step);
             let input = match &step {
+                // A list's files carry their own sources, and it names the folder they go back into.
+                _ if listed => None,
                 Step::Copied { source, .. } => Some(source.clone()),
                 _ => source(&step).map(ItemIdentity::inspect).transpose()?,
             };
             let parent = destination(&step).map(|path| {
-                let parent = path.parent().filter(|p| p.is_absolute())
+                let parent = if listed { Some(path) } else { path.parent() }.filter(|p| p.is_absolute())
                     .ok_or_else(|| error(path, "the destination has no absolute parent"))?;
                 Ok::<_, FleaError>((parent.to_path_buf(), ItemIdentity::inspect(parent)?))
             }).transpose()?;
@@ -119,7 +123,9 @@ impl Replay {
         Ok(Self { op: entry.op, steps })
     }
     pub fn op(&self) -> &str { &self.op }
-    pub fn len(&self) -> usize { self.steps.len() }
+    pub fn len(&self) -> usize {
+        self.steps.iter().map(|saved| if list::is_list(&saved.step) { List::open(&saved.step).map_or(1, |files| files.count) } else { 1 }).sum()
+    }
     pub(crate) fn steps(&self) -> impl Iterator<Item = &Step> { self.steps.iter().map(|saved| &saved.step) }
     // Every field the file needs to rebuild this replay for a redo in another window.
     pub(crate) fn steps_data(&self) -> (String, SavedSteps) {
@@ -143,6 +149,25 @@ impl Replay {
             super::undorebase::rebase_step(&mut saved.step, moved);
         }
     }
+    fn check_folder(saved: &ReplayStep) -> Result<(), FleaError> {
+        if let Some((path, identity)) = &saved.parent
+            && !same_folder(identity, &ItemIdentity::inspect(path)?, || super::fsinfo::magic_of(path)) {
+                return Err(error(path, redolink::REPLACED));
+            }
+        Ok(())
+    }
+    // Each file of a list as the step it stands for, once the folder they go into is judged.
+    fn each(saved: &ReplayStep, cancel: &AtomicBool, mut one: impl FnMut(ReplayStep) -> Result<(), FleaError>) -> Result<(), FleaError> {
+        Self::check_folder(saved)?;
+        let redo = |e| FleaError { where_: "redo".into(), ..e };
+        let mut files = List::open(&saved.step).map_err(redo)?;
+        while let Some(step) = files.next().map_err(redo)? {
+            if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(""), "redo cancelled")); }
+            let input = if let Step::Copied { source, .. } = &step { Some(source.clone()) } else { None };
+            one(ReplayStep { step, input, parent: None, folder: None })?;
+        }
+        Ok(())
+    }
     fn check(saved: &ReplayStep, vacated: bool) -> Result<(), FleaError> {
         if let (Some(path), Some(identity)) = (source(&saved.step), &saved.input) {
             // A tag write moves the file's ctime, so a tag step is judged by the item alone and its replay compares the tags.
@@ -151,10 +176,7 @@ impl Replay {
                 return Err(error(path, CHANGED));
             }
         }
-        if let Some((path, identity)) = &saved.parent
-            && !same_folder(identity, &ItemIdentity::inspect(path)?, || super::fsinfo::magic_of(path)) {
-                return Err(error(path, redolink::REPLACED));
-            }
+        Self::check_folder(saved)?;
         super::mergeapply::check_emptied(&saved.step)?;
         if let Some(path) = destination(&saved.step).filter(|_| !vacated && !matches!(saved.step, Step::RemovedEmptyDir { .. })) {
             match path.symlink_metadata() {
@@ -177,21 +199,46 @@ impl Replay {
             let mounts = super::iomount::mountinfo().unwrap_or_default();
             for saved in &self.steps {
                 if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(""), "redo cancelled")); }
-                Self::check(saved, destination(&saved.step).is_some_and(|path| vacates(&vacated, path)))?;
+                let judge = |saved: &ReplayStep| Self::check(saved, destination(&saved.step).is_some_and(|path| vacates(&vacated, path)));
+                if list::is_list(&saved.step) {
+                    Self::each(saved, cancel, |file| judge(&file))?;
+                    continue;
+                }
+                judge(saved)?;
                 // Asked before the first step, since a replace trashes the original before its link is made.
                 redolink::check(saved, &mounts)?;
                 if let Step::Trashed(entry) = &saved.step { vacated.insert(entry.original.as_path()); }
             }
             let mut skipped: Vec<String> = Vec::new();
+            // Files a list added to the count, so each file reports under its own place.
+            let mut more = 0;
             for (index, saved) in self.steps.iter().enumerate() {
                 if cancel.load(Ordering::Relaxed) { return Err(error(Path::new(""), "redo cancelled")); }
+                if let (true, Step::Copied { from, to, rename_fat, .. }) = (list::is_list(&saved.step), &saved.step) {
+                    let history = from.parent().and_then(Path::parent).map(Path::to_path_buf);
+                    let start = entry.steps.len();
+                    let mut run = list::Run::new(history, to, start);
+                    let landed = Self::each(saved, cancel, |file| {
+                        Self::check(&file, false)?;
+                        let landed = land((&file, None), (id, index + more), cancel, tx, &mut entry.steps, &mut changes, &mut notes);
+                        run.gather(&mut entry.steps);
+                        more += 1;
+                        landed
+                    });
+                    run.finish(&mut entry.steps);
+                    if *rename_fat {
+                        entry.steps.get_mut(start..).into_iter().flatten().for_each(super::fatnames::mark_step);
+                    }
+                    landed?;
+                    more = more.saturating_sub(1);
+                    continue;
+                }
                 // The item a link replaced goes to the Trash on the link's own turn, from the folder the link holds open.
                 if redolink::replaces(self.steps.get(index + 1), saved) { continue; }
                 let original = index.checked_sub(1).map(|at| &self.steps[at]).filter(|original| redolink::replaces(Some(saved), original));
                 if let Some(original) = original { Self::check(original, false)?; }
                 Self::check(saved, original.is_some())?;
-                let before = entry.steps.len();
-                match apply((saved, original), id, index, cancel, tx, &mut entry.steps, &mut notes) {
+                match land((saved, original), (id, index + more), cancel, tx, &mut entry.steps, &mut changes, &mut notes) {
                     Ok(()) => {}
                     Err(e) if matches!(saved.step, Step::Mode { .. } | Step::Tags { .. }) => {
                         skipped.push(format!("{}: {}", e.path, e.msg));
@@ -199,24 +246,13 @@ impl Replay {
                     }
                     Err(e) => return Err(e),
                 }
-                if let Some(step) = entry.steps.get(before..).and_then(<[Step]>::last) {
-                    match (&saved.step, step) {
-                        (Step::Copied { created: old, .. }, Step::Copied { created: new, .. }) => changes.push((old.clone(), new.clone())),
-                        (Step::MadeFile { identity: old, .. }, Step::MadeFile { identity: new, .. }) => changes.push((old.clone(), new.clone())),
-                        (Step::MadeDir { identity: old, .. }, Step::MadeDir { identity: new, .. }) => changes.push((old.clone(), new.clone())),
-                        (Step::Linked { identity: old, .. }, Step::Linked { identity: new, .. }) => changes.push((old.clone(), new.clone())),
-                        (_, Step::Moved { after, .. }) => {
-                            if let Some(old) = &saved.input { changes.push((old.clone(), after.clone())); }
-                        }
-                        _ => {}
-                    }
-                }
             }
             if !skipped.is_empty() {
                 return Err(error(Path::new(""), &left_in_place(&skipped)));
             }
             Ok(self.op.clone())
         })();
+        list::moved(changes.iter().map(|(old, new)| (old, new)));
         // What a landed step left behind is said beside any failure, and by itself it is none: the redo is done.
         let result = result.map_err(|mut e| {
             e.where_ = "redo".into();
@@ -226,6 +262,26 @@ impl Replay {
         });
         Ran { entry, changes, result, left: notes.join("; ") }
     }
+}
+
+// One step done again, with the identities it gave its item for the rest of the history.
+fn land(pair: (&ReplayStep, Option<&ReplayStep>), (id, index): (usize, usize), cancel: &AtomicBool, tx: &Sender<OpMsg>,
+    steps: &mut Vec<Step>, changes: &mut Vec<(ItemIdentity, ItemIdentity)>, notes: &mut Vec<String>) -> Result<(), FleaError> {
+    let (saved, before) = (pair.0, steps.len());
+    apply(pair, id, index, cancel, tx, steps, notes)?;
+    if let Some(step) = steps.get(before..).and_then(<[Step]>::last) {
+        match (&saved.step, step) {
+            (Step::Copied { created: old, .. }, Step::Copied { created: new, .. }) => changes.push((old.clone(), new.clone())),
+            (Step::MadeFile { identity: old, .. }, Step::MadeFile { identity: new, .. }) => changes.push((old.clone(), new.clone())),
+            (Step::MadeDir { identity: old, .. }, Step::MadeDir { identity: new, .. }) => changes.push((old.clone(), new.clone())),
+            (Step::Linked { identity: old, .. }, Step::Linked { identity: new, .. }) => changes.push((old.clone(), new.clone())),
+            (_, Step::Moved { after, .. }) => {
+                if let Some(old) = &saved.input { changes.push((old.clone(), after.clone())); }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 // `original` is the step whose item a link replaces, which only a link has.

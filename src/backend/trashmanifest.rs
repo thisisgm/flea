@@ -262,6 +262,8 @@ impl Manifest {
         if !metadata.is_file() { return Err("Recovery record is not a regular file.".into()); }
         Ok(Some(Self { file: Arc::new(LockedFile(file)), end: metadata.len() }))
     }
+    // A named file its caller opened, which holds `end` bytes of records.
+    pub(crate) fn over(file: File, end: u64) -> Self { Self { file: Arc::new(LockedFile(file)), end } }
     pub fn file(&self) -> &File { &self.file }
     pub fn sync(&self) -> Result<(), String> {
         self.file.sync_all().map_err(|e| format!("Could not sync recovery record: {}", e))
