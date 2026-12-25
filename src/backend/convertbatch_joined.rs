@@ -72,7 +72,7 @@ fn verify_joined(
         pdfinfo_argv(pdfinfo, output),
         work_dir,
         &|| cancel.load(Ordering::Relaxed),
-        false,
+        printtool::Threads::ToolDefault,
         lingering,
     )?;
     let pages = pdf_pages(&info).ok_or("the joined PDF page count could not be read")?;
@@ -94,19 +94,19 @@ pub(super) fn convert(
     let (inputs, per_item) = pool::stage_many(&ask.paths, &work.dir, cancel)?;
     let count = inputs.len();
     let workers = pool::workers_for(count, per_item);
-    let single_thread = workers > 1;
+    let threads = printtool::Threads::beside(workers);
     let prog = pool::Progress::new(tx, id, ask.request_id, count + 1);
     prog.start(dest);
     let lingering = AtomicBool::new(false);
     let pages = pool::run_all(count, workers, cancel, |n, stop| {
         let page = work.dir.join(format!("page-{n}.pdf"));
-        printtool::boxed_slot(image_argv(&inputs[n..n + 1], &page, false), &work.dir, stop, single_thread, &lingering)?;
+        printtool::boxed_slot(image_argv(&inputs[n..n + 1], &page, false), &work.dir, stop, threads, &lingering)?;
         prog.step(dest);
         Ok(page)
     });
     let output = work.dir.join("output-0.pdf");
     let joined = pages.and_then(|pages| {
-        printtool::boxed_slot(argv(&tools.pdfunite, &pages, &output), &work.dir, &|| cancel.load(Ordering::Relaxed), false, &lingering)?;
+        printtool::boxed_slot(argv(&tools.pdfunite, &pages, &output), &work.dir, &|| cancel.load(Ordering::Relaxed), printtool::Threads::ToolDefault, &lingering)?;
         verify_joined(&tools.pdfinfo, &output, pages.len(), &work.dir, cancel, &lingering)?;
         prog.step(dest);
         Ok(vec![(output, dest.to_path_buf(), ask.paths[0].clone())])

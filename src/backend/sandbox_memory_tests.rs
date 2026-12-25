@@ -343,3 +343,29 @@ else:
         assert!(got.contains("exists=False\n") && got.contains("var_exists=False\n"), "{got}");
     }
 }
+
+#[test]
+fn every_backend_jail_has_the_optional_nix_system_binds() {
+    let inner = ["tool".into()];
+    let input = Path::new("/input");
+    let output = Path::new("/output");
+    for argv in [
+        wrap(&inner, input, output),
+        wrap_worker(&inner, input),
+        wrap_readonly(&inner, input),
+        wrap_compile(&inner, &[input], output),
+        wrap_convert(&inner, &[input], output),
+        wrap_stream(&inner, Some(input)),
+        wrap_html(&inner, input, output, &[]),
+    ] {
+        for path in ["/nix/store", "/run/current-system"] {
+            assert_eq!(
+                argv.windows(3)
+                    .filter(|args| *args == ["--ro-bind-try", path, path])
+                    .count(),
+                1,
+                "{argv:?}",
+            );
+        }
+    }
+}

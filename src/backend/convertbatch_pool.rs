@@ -12,6 +12,12 @@ pub(super) const MAX_WORKERS: usize = 8;
 const MAX_INPUT_EXTENSION_BYTES: usize = 10;
 const BASE_IMAGE_BYTES: u64 = 128 * 1024 * 1024;
 const BYTES_PER_PIXEL: u64 = 16;
+// One HEIC encode starts up to two threads per core, so three at a time fill the machine and more only add threads.
+const HEIC_WORKERS: usize = 3;
+// The threaded encoder peaked at about three times the single-thread estimate for a photo with transparency.
+const HEIC_MEMORY_FACTOR: u64 = 3;
+// Photos up to 4 megapixels finish far inside 30 CPU seconds, so enough of them to fill the pool run one thread each.
+const HEIC_SMALL_BYTES: u64 = BASE_IMAGE_BYTES + 4_000_000 * BYTES_PER_PIXEL;
 pub(super) const PDF_PAGE_BYTES: u64 = 256 * 1024 * 1024;
 
 // Keep half of available memory free; one item always runs even on a tight box.
@@ -101,6 +107,17 @@ pub(super) fn workers_for(count: usize, per_item_bytes: u64) -> usize {
         return 1;
     }
     worker_limit(available_memory_bytes(), per_item_bytes, available_cores()).min(count)
+}
+
+// How many pictures convert at once, and the threads each may start.
+pub(super) fn image_slots(format: &str, count: usize, per_item_bytes: u64) -> (usize, printtool::Threads) {
+    let small_batch = count > 1 && count >= available_cores().min(MAX_WORKERS) && per_item_bytes <= HEIC_SMALL_BYTES;
+    if format == "heic" && !small_batch {
+        let workers = workers_for(count.min(HEIC_WORKERS), per_item_bytes.saturating_mul(HEIC_MEMORY_FACTOR));
+        return (workers, printtool::Threads::HeicEncoder);
+    }
+    let workers = workers_for(count, per_item_bytes);
+    (workers, printtool::Threads::beside(workers))
 }
 
 pub(super) fn stage_one(n: usize, path: &Path, work_dir: &Path) -> Result<PathBuf, String> {

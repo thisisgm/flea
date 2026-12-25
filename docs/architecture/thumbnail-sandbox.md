@@ -74,6 +74,18 @@ combined RSS. A cgroup would provide that different bound but adds a service
 manager dependency and a separate launch per thumbnail. Concurrent sparse-mapping
 and forked allocation-bomb tests pin the chosen finite per-process limit.
 
+**A threaded HEIC encode has its own jail, `sandbox::wrap_convert`.** libx265 reads the processor
+list from `/sys/devices/system/node` and encodes on one thread without it, so this jail binds that
+folder read-only. It keeps `--as=2147483648` and adds `--stack=1048576`: a thread's default stack is
+the stack limit, the encoder starts one thread per core and a second set for transparency, and 8 MiB
+each took a transparent photo past 2 GiB at 32 and 64 simulated cores (an abort or a hang). `--cpu=`
+is 30 seconds per core, from 120 up to 480, because the limit counts the time of every thread; a
+photo of 60 megapixels used about 90. ImageMagick itself stays on one thread there, and
+batches run at most three such encodes at a time. Every other
+conversion and print tool (`pdfinfo`, `pdftoppm`, `pdfunite`, other image formats, Combine, and many
+small HEIC photos on one thread each) stays in `wrap_compile` with `--cpu=30`, the default stack and
+no processor list.
+
 **Extract and compress run without the CPU cap, and that is issue #211.** `wrap` is
 the decoder's wrapper. `sandbox::wrap_archive` is the one `run_boxed_cancellable` builds for
 both archive jobs, the same flags and the same 2 GiB address-space cap with the `--cpu`
