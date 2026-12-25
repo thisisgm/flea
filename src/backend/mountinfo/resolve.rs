@@ -162,10 +162,21 @@ pub(crate) fn is_read_only_nofollow_in(path: &Path, body: &str) -> bool {
         .is_some_and(|(_, raw)| has_ro(raw.raw_options) || has_ro(raw.super_options))
 }
 
+struct ParentInfo {
+    resolved: PathBuf,
+    mount: PathBuf,
+    remote: bool,
+    check_child: Option<bool>,
+}
+
+fn push_unique(out: &mut Vec<PathBuf>, mount: &Path) {
+    if !out.iter().any(|seen| seen.as_path() == mount) { out.push(mount.to_path_buf()); }
+}
+
 // The mount and remoteness of many paths, with each folder's links followed once.
 pub(crate) struct ByParent {
     table: Arc<MountTable>,
-    parents: HashMap<PathBuf, (PathBuf, PathBuf, bool)>,
+    parents: HashMap<PathBuf, ParentInfo>,
 }
 
 impl ByParent {
@@ -181,28 +192,74 @@ impl ByParent {
     }
 
     pub(crate) fn drop_local(&mut self) {
-        self.parents.retain(|_, (_, _, remote)| *remote);
+        self.parents.retain(|_, info| info.remote);
+    }
+
+    fn ensure_parent(&mut self, parent: &Path) {
+        if self.parents.contains_key(parent) { return; }
+        let resolved = self.table.resolve_path(parent).into_owned();
+        let (mount, remote) = self.table.classify_resolved(&resolved);
+        self.parents.insert(parent.to_path_buf(), ParentInfo { resolved, mount: mount.into_owned(), remote, check_child: None });
+    }
+
+    fn needs_child_check(&self, resolved: &Path, remote: bool) -> bool {
+        if crate::backend::extclass::gvfs_class(resolved).is_none()
+            && crate::backend::extclass::gvfs_class(&resolved.join("_")).is_some()
+        {
+            return true;
+        }
+        if remote {
+            self.table.mounts().any(|e| e.mount() != resolved && e.mount().starts_with(resolved))
+        } else {
+            self.table.mounts().any(|e| e.can_wedge() && e.mount().starts_with(resolved))
+        }
     }
 
     pub(crate) fn classify(&mut self, path: &Path) -> (PathBuf, bool) {
-        let table = &self.table;
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
-            let (mount, remote) = table.classify_io(path);
+            let (mount, remote) = self.table.classify_io(path);
             return (mount.into_owned(), remote);
         };
-        if !self.parents.contains_key(parent) {
-            let resolved = table.resolve_path(parent).into_owned();
-            let (mount, remote) = table.classify_resolved(&resolved);
-            let known = (resolved, mount.into_owned(), remote);
-            self.parents.insert(parent.to_path_buf(), known);
-        }
-        let (resolved, mount, remote) = &self.parents[parent];
+        self.ensure_parent(parent);
+        let info = &self.parents[parent];
         // Nothing below a server is read, unless another mount sits right there.
-        if *remote && !table.has_mount_at(&resolved.join(name)) {
-            return (mount.clone(), true);
+        if info.remote && !self.table.has_mount_at(&info.resolved.join(name)) {
+            return (info.mount.clone(), true);
         }
-        let (mount, remote) = table.classify_under(resolved, Path::new(name));
+        let (mount, remote) = self.table.classify_under(&info.resolved, Path::new(name));
         (mount.into_owned(), remote)
+    }
+
+    // Collects distinct remote mounts holding or below path, resolving each parent once and the leaf only when asked.
+    pub(crate) fn collect_remote_mounts(&mut self, path: &Path, follow_leaf: bool, out: &mut Vec<PathBuf>) {
+        let follow_leaf = follow_leaf || has_trailing_follow(path);
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            let resolved = self.table.resolve_path(path);
+            self.push_remote_for_resolved(&resolved, out);
+            return;
+        };
+        if !self.parents.get(parent).is_some_and(|info| info.check_child.is_some()) {
+            self.ensure_parent(parent);
+            let check = self.needs_child_check(&self.parents[parent].resolved, self.parents[parent].remote);
+            if let Some(info) = self.parents.get_mut(parent) { info.check_child = Some(check); }
+        }
+        let info = &self.parents[parent];
+        let check_child = info.check_child.unwrap_or(true);
+        if info.remote && !check_child { return push_unique(out, &info.mount); }
+        if !follow_leaf {
+            if !info.remote && !check_child { return; }
+            return self.push_remote_for_resolved(&info.resolved.join(name), out);
+        }
+        let target = resolve_under(&info.resolved, Path::new(name), |next, ahead| self.table.stops_link_walk(next, ahead));
+        self.push_remote_for_resolved(&target, out);
+    }
+
+    fn push_remote_for_resolved(&self, resolved: &Path, out: &mut Vec<PathBuf>) {
+        let (mount, remote) = self.table.classify_resolved(resolved);
+        if remote { push_unique(out, mount.as_ref()); }
+        for entry in self.table.mounts() {
+            if entry.can_wedge() && entry.mount().starts_with(resolved) { push_unique(out, entry.mount()); }
+        }
     }
 }
 

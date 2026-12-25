@@ -74,12 +74,9 @@ pub(super) fn serve(
     replies: &Sender<OpMsg>,
     cancel: &Cancellation,
     body: &str,
+    mounts: &[PathBuf],
 ) -> bool {
-    let mounts = items
-        .iter()
-        .flat_map(|item| walkmounts::remote_mounts_under(&item.path, body))
-        .collect::<Vec<_>>();
-    if walkmounts::stuck_among(&mounts).is_some() {
+    if walkmounts::stuck_among(mounts).is_some() {
         let floor = Summary {
             partial: true,
             ..Summary::default()
