@@ -55,6 +55,8 @@ mod rowlimit;
 mod gate;
 pub use gate::{Gate, Landing, Rows};
 pub use rowlimit::RowPermit;
+#[path = "listlimit.rs"]
+pub(crate) mod limit;
 #[path = "requestgen.rs"]
 pub(crate) mod requestgen;
 

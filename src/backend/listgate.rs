@@ -45,6 +45,8 @@ pub struct Gate {
     reading: Option<u64>,
     row_limit: RowLimit,
     tickets: u64,
+    // Runs from the first quit that had to wait, across every read that follows it.
+    quit: super::limit::QuitGrace,
     deferred: VecDeque<String>,
     changes: Vec<i32>,
     unmounts: Vec<i32>,
@@ -65,6 +67,7 @@ impl Gate {
             reading: None,
             row_limit: RowLimit::default(),
             tickets: 0,
+            quit: super::limit::QuitGrace::default(),
             deferred: VecDeque::new(),
             changes: Vec::new(),
             unmounts: Vec::new(),
@@ -219,6 +222,42 @@ impl Gate {
             scanner.abandon();
         }
         true
+    }
+
+    // Nothing asked after a waiting quit runs, because quit ends the session where it was asked.
+    pub fn can_bypass(&self, line: &str) -> bool {
+        !self.quit.armed() && super::limit::independent(line, &self.deferred)
+    }
+
+    // Lets quit wait up to QUIT_WAIT for the reads ahead of it before giving them up.
+    pub fn arm_quit(&mut self) {
+        self.quit.arm(&self.answers);
+    }
+
+    // True while a write asked before quit waits for a sort or a window, whose own limit ends the read. The grace starts
+    // again, so a folder scan that follows, which has no such limit, still ends within one.
+    pub fn quit_lets_write_land(&mut self) -> bool {
+        let lands = self.reading() && super::limit::write_waits(&self.deferred);
+        if lands {
+            self.quit = super::limit::QuitGrace::default();
+            self.arm_quit();
+        }
+        lands
+    }
+
+    // Gives up the scan, sort or window out after quit waited out its grace.
+    pub fn abandon(&mut self) {
+        if self
+            .fate
+            .compare_exchange(READING, LET_GO, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+            && let Some(scanner) = &self.scanner
+        {
+            scanner.abandon();
+        }
+        self.job = None;
+        self.reading = None;
+        self.deferred.clear();
     }
 
     // Runs the scan on the kept thread; it answers exactly once, a panic included, or the gate would hold for good.

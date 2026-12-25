@@ -2405,6 +2405,9 @@ Stops the read loop, then answers the thumbnail work already asked for: every qu
 running job is drained and reported before the process exits, because a worker inside a
 child owns a temp file in the shared cache that only its own return publishes or removes.
 Draining is bounded; see `thumbed` below. Apart from those `thumbed` lines, no response.
+A remote folder's list, sort or window still being read gets 1 second from the `quit` to answer. After that it
+is given up without a reply, as is every request still waiting behind it. A sort or window with a write waiting
+behind it, sent before the `quit`, is read to its own limit instead, so that write runs or answers first.
 Once it is done the backend points its stdin and stdout at `/dev/null` and then exits, so a client
 reads the end of output even while the kernel still holds a thread of it in a dead mount's call.
 
