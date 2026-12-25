@@ -175,9 +175,10 @@ impl Formats {
         self.seven_zip.is_some()
     }
 
-    pub(crate) fn seven_zip(&self) -> Option<&str> {
-        self.seven_zip.as_deref()
-    }
+    pub(crate) fn seven_zip(&self) -> Option<&str> { self.seven_zip.as_deref() }
+    pub(crate) fn bsdtar(&self) -> Option<&str> { self.bsdtar.as_deref() }
+    #[cfg(test)]
+    pub(crate) fn has_compress_seam(&self) -> bool { self.block || self.probe }
 
     // bsdtar's -a picks the compression from the destination's own extension, so one argv covers
     // every tar flavour, and zip on a box without 7z; 7z is its own tool and its own shape.

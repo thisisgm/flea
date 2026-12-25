@@ -43,6 +43,9 @@ pub fn plan(parent: &Path, names: &[String], cancel: &AtomicBool) -> Result<Plan
     };
     let mut dirs: Vec<PathBuf> = Vec::new();
     for name in names {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(op_err("archive", name, "cancelled"));
+        }
         let rel = flea::bytename::exact(name.as_str());
         backslash(&rel)?;
         match parent.join(&rel).symlink_metadata() {

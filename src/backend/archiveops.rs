@@ -6,8 +6,10 @@ use crate::backend::archive::Formats;
 use crate::backend::archiveenc;
 use crate::backend::archivefree;
 use crate::backend::archivepass;
+#[cfg(test)]
+use crate::backend::archivework::run_boxed_cancellable;
 use crate::backend::archivework::{
-    is_empty_dir, run_boxed_cancellable, run_boxed_cancellable_capped, Work,
+    is_empty_dir, run_boxed_cancellable_capped, run_boxed_cancellable_extra, Work,
 };
 use crate::backend::archivework::workhome;
 use crate::backend::convert;
@@ -72,31 +74,19 @@ pub(crate) fn compress_leaving(
     let leaf = dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let mut work = workhome::work_for(parent, "arc", "archive", &leaf, || workhome::tree_bytes(parent, names))?;
     let staged = work.dir.join(format!("archive.{}", format));
+    let target = listfile::Target { format, staged: &staged, parent, names, skipped };
     // The password arm builds its own 7z argv and runs it in the archive jail beside every other archive job.
     if let Some((password, program)) = password.zip(formats.seven_zip()) {
-        let mut inner = archivepass::compress_argv(
-            program,
-            format,
-            &staged,
-            parent,
-            names,
-            password.encrypt_names,
-        );
-        zipplan::exclude(&mut inner, skipped);
-        match archivepass::run_boxed_cancellable_password("archive", &leaf, inner, parent, &mut work, Some(password.secret), cancel)? {
+        let prep = listfile::prepare_password(program, &target, password.encrypt_names, &work)?;
+        match archivepass::run_boxed_cancellable_password_extra(
+            "archive", &leaf, (prep.inner, &prep.jail_extra), parent, &mut work, Some(password.secret), cancel,
+        )? {
             None => {}
             Some(f) => return Err(op_err("archive", format, &f.message)),
         }
     } else {
-        let mut inner = match formats.compress_argv(format, &staged, parent, names) {
-            Some(a) => a,
-            None => return Err(op_err("archive", format, "no installed tool can create that format")),
-        };
-        // bsdtar's zip writer skips a special file itself; 7z opens one to read it, so it is told to leave each out.
-        if formats.seven_writes(format) {
-            zipplan::exclude(&mut inner, skipped);
-        }
-        run_boxed_cancellable("archive", inner, parent, &mut work, cancel)?;
+        let prep = listfile::prepare_plain(formats, &target, &work)?;
+        run_boxed_cancellable_extra("archive", prep.inner, &prep.jail_extra, parent, &mut work, cancel)?;
     }
     if staged.symlink_metadata().is_err() {
         return Err(op_err("archive", format, "the archive tool wrote nothing"));
@@ -352,6 +342,8 @@ pub fn split_paths(paths: &[String]) -> Option<(PathBuf, Vec<String>)> {
     Some((parent, names))
 }
 
+#[path = "archivelistfile.rs"]
+pub(crate) mod listfile;
 #[path = "archivezip.rs"]
 pub(crate) mod zipplan;
 #[path = "extractnames.rs"]
@@ -387,3 +379,7 @@ mod free_name_tests;
 #[cfg(test)]
 #[path = "archiveunwrap_tests.rs"]
 mod unwrap_tests;
+
+#[cfg(test)]
+#[path = "archivelistfile_tests.rs"]
+mod listfile_tests;

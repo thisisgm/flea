@@ -20,11 +20,11 @@ const WRONG_PASSWORD_CODE: i32 = 2;
 // 7z exits 255 (Break signaled) when it must ask for a password and stdin is closed.
 pub(crate) const NEEDS_PASSWORD_CODE: i32 = 255;
 // Bare, so a compress reads the secret off stdin rather than off argv.
-const PASSWORD_PROMPT: &str = "-p";
+pub(crate) const PASSWORD_PROMPT: &str = "-p";
 // Hides the entry names of a password .7z.
-const HEADER_ENCRYPTION: &str = "-mhe=on";
+pub(crate) const HEADER_ENCRYPTION: &str = "-mhe=on";
 // A password zip is AES-256, never the broken default ZipCrypto.
-const ZIP_AES: &str = "-mem=AES256";
+pub(crate) const ZIP_AES: &str = "-mem=AES256";
 // A cancel is seen within this.
 const PW_POLL: Duration = Duration::from_millis(50);
 // Only 7z's reader takes a password; any other reader is refused with this sentence and never sees the secret.
@@ -130,6 +130,7 @@ pub(crate) fn refuse_line_break(what: &str, archive: &str, secret: Option<&str>)
 }
 
 // The archive jail around 7z writing the archive named; a secret rides its stdin, None leaves stdin closed. Ok(None) is a clean exit.
+#[cfg(test)]
 pub fn run_boxed_cancellable_password(
     what: &str,
     archive: &str,
@@ -139,14 +140,42 @@ pub fn run_boxed_cancellable_password(
     secret: Option<&str>,
     cancel: &AtomicBool,
 ) -> Result<Option<SevenFailure>, FleaError> {
-    refuse_line_break(what, archive, secret)?;
-    run_with(what, inner, read_only, work, secret, cancel, answer_prompt)
+    run_boxed_cancellable_password_extra(
+        what, archive, (inner, &[]), read_only, work, secret, cancel,
+    )
 }
 
-// The stdin write is a parameter so a test can fail it without a race.
+// Same password jail with extra read-only binds or --chdir spliced before inner.
+pub(crate) fn run_boxed_cancellable_password_extra(
+    what: &str,
+    archive: &str,
+    cmd: (Vec<String>, &[String]),
+    read_only: &Path,
+    work: &mut Work,
+    secret: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<Option<SevenFailure>, FleaError> {
+    refuse_line_break(what, archive, secret)?;
+    run_with_extra(what, cmd, read_only, work, secret, cancel, answer_prompt)
+}
+
+#[cfg(test)]
 fn run_with(
     what: &str,
     inner: Vec<String>,
+    read_only: &Path,
+    work: &mut Work,
+    secret: Option<&str>,
+    cancel: &AtomicBool,
+    write: fn(&mut Child, &str) -> std::io::Result<()>,
+) -> Result<Option<SevenFailure>, FleaError> {
+    run_with_extra(what, (inner, &[]), read_only, work, secret, cancel, write)
+}
+
+// The stdin write is a parameter so a test can fail it without a race.
+fn run_with_extra(
+    what: &str,
+    (inner, extra): (Vec<String>, &[String]),
     read_only: &Path,
     work: &mut Work,
     secret: Option<&str>,
@@ -158,6 +187,10 @@ fn run_with(
         return Err(op_err(what, tool, SANDBOX_MISSING));
     }
     let mut full = sandbox::wrap_archive(&inner, read_only, &work.dir);
+    if !extra.is_empty() {
+        let at = full.len().saturating_sub(inner.len().min(full.len()));
+        full.splice(at..at, extra.iter().cloned());
+    }
     sandbox::add_status(&mut full, inner.len());
     let mut jailed = crate::backend::jail::spawn_jailed(&full, |cmd| {
         cmd.stdin(if secret.is_some() { Stdio::piped() } else { Stdio::null() });
