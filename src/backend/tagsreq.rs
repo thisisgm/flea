@@ -14,8 +14,21 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-// What one tag change wrote: the number of files changed, one journal step for each, the op it applied, and the skipped rows by name.
-pub(crate) type Written = Result<(usize, Vec<Step>, &'static str, Vec<String>), FleaError>;
+// What one tag change left on disk: either every target succeeded, or a write failed and some earlier changes could not be rolled back.
+pub(crate) enum TagOutcome {
+    Done {
+        ok: usize,
+        steps: Vec<Step>,
+        op: &'static str,
+        skipped: Vec<String>,
+    },
+    Partial {
+        error: FleaError,
+        applied: Vec<Step>,
+    },
+}
+
+pub(crate) type Written = Result<TagOutcome, FleaError>;
 
 // Sample output: {"t":"settagged","ok":2,"op":"remove"}
 pub fn settagged_line(ok: usize, op: &str) -> String {
@@ -234,10 +247,16 @@ where
 pub(crate) fn land(out: &mut impl Write, ops: &mut Ops, result: Written) -> Vec<PathBuf> {
     let mut changed = Vec::new();
     match result {
-        Ok((written, steps, op, skipped)) => {
+        Ok(TagOutcome::Done { ok, steps, op, skipped }) => {
             changed = super::undo::Reached::of(&steps).tags;
             ops.journal.push(Entry { op: "settags".into(), steps });
-            writeln!(out, "{}", settagged_skipped(written, op, &skipped)).ok();
+            writeln!(out, "{}", settagged_skipped(ok, op, &skipped)).ok();
+        }
+        Ok(TagOutcome::Partial { error, applied }) => {
+            // A failed rollback journals what stayed tagged, matching Flea's batch recovery contract.
+            changed = super::undo::Reached::of(&applied).tags;
+            ops.journal.push(Entry { op: "settags".into(), steps: applied });
+            writeln!(out, "{}", error_line(&error)).ok();
         }
         Err(e) => {
             writeln!(out, "{}", error_line(&e)).ok();

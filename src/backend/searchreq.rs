@@ -308,7 +308,10 @@ pub fn op_tag_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
     use crate::backend::opsreq::OpMsg;
     match msg {
         OpMsg::SetTagsDone {
-            result: Ok((_, steps, _, _)),
+            result: Ok(
+                crate::backend::tagsreq::TagOutcome::Done { steps, .. }
+                | crate::backend::tagsreq::TagOutcome::Partial { applied: steps, .. },
+            ),
             ..
         } => crate::backend::undo::Reached::of(steps).tags,
         OpMsg::RedoDone { touched, .. } => touched.tags.clone(),

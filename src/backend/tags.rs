@@ -4,8 +4,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 
 // The attribute Dolphin reads and writes; a comma separated list of names.
-pub(super) const ATTR_NAME: &str = "user.xdg.tags";
-const ATTR: &CStr = c"user.xdg.tags";
+pub(super) const ATTR: &CStr = c"user.xdg.tags";
 // ENOTSUP on Linux; EOPNOTSUPP shares this value, so one constant refuses either spelling.
 pub(super) const ENOTSUP: i32 = 95;
 // ENODATA: the filesystem answers tags, this file just has none.
@@ -99,7 +98,7 @@ fn io_err(where_: &str, path: &Path, code: i32) -> FleaError {
 thread_local! { pub(crate) static SEARCH_TAG_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
 // Why a stored value could not be read: a name no syscall takes, a value past MAX_VALUE, or the kernel's own code.
-enum Unread {
+pub(super) enum Unread {
     Name,
     TooLarge,
     Code(i32),
@@ -126,7 +125,7 @@ fn with_value<T>(path: &Path, read: impl FnOnce(&[u8]) -> T) -> Result<Option<T>
 }
 
 // `get` stores the value and answers its size, or answers the size alone for an empty buffer.
-fn read_value<T>(
+pub(super) fn read_value<T>(
     mut get: impl FnMut(&mut [u8]) -> Result<usize, i32>,
     read: impl FnOnce(&[u8]) -> T,
 ) -> Result<Option<T>, Unread> {
