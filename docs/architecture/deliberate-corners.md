@@ -2033,16 +2033,22 @@ lays `fsinfo.list_arrived` and `poller.set` beside a landed listing, and
 **Request order is what `Gate` keeps.** A scan takes an unbounded time on a wedged mount, and the
 protocol is a sequential command stream: `protocol.sh` sends `list A`, `list B`, `paths [0]` with
 listing 1 and requires the refusal that only exists if B replaced A before `paths` ran. So while a
-scan is out, every request that arrives waits in `Gate` and replays in the order it arrived once the
-scan lands. The loop is still free for events (progress, thumbnails, sizes, figures, the watch),
+scan is out, every request that needs a listing waits in `Gate` and replays in the order it arrived
+once the scan lands. `listlimit.rs` names the ones that need none (explicit paths and global reads):
+they answer at once, except that a write never passes a write already waiting. The loop is still free for events (progress, thumbnails, sizes, figures, the watch),
 which is the half the issue asked for; only requests queue, and during a list the client sends none
-while its own `listInFlight` holds. A `quit` or a closed stdin while a scan is out is kept too, so a listing a
-script asked for is still answered before the process leaves, exactly as the inline scan did.
+while its own `listInFlight` holds. A closed stdin while a scan is out is kept too, so a listing a
+script asked for is still answered before the process leaves, exactly as the inline scan did. A `quit`
+is kept for `QUIT_WAIT`, 1 s from the quit however many reads follow it; then `Gate::abandon` gives up
+the scan, sort or window out with every request still waiting, and nothing asked after the quit runs.
+A write waiting ahead of the `quit` behind a sort or a window keeps that read until it lands or reaches its
+own limit, so an accepted Trash runs or answers instead of vanishing. A folder scan has no such limit and
+still ends at the grace.
 
 **A remote folder's sort and window wait in the same gate.** `Gate::read` runs the bounded stats on
 their own thread and `Event::Rows` lands them, so a server that drops for up to 15 s (sort) or 5 s
-(window) holds only the requests about its folder and not the loop. Every request waits, not only the
-ones that name rows, because clients count replies in the order they asked. Events that can change
+(window) holds only the requests about its folder and not the loop. Every request that needs a listing
+waits, not only the ones that name rows, because clients count replies in the order they asked. Events that can change
 those rows or speak of the folder wait too (`rowsland::follows`), and a subtree walk takes no step.
 A `list` for another folder lets the read go (`Gate::let_go_rows`): its late answer carries an old
 ticket and is dropped. A later sort, window or `list` of the same folder keeps its turn, because the

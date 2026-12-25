@@ -85,6 +85,8 @@
 - `backend/run/sort_request.rs` answers the `sort` request, off the loop only for a mount that can hang.
 - `backend/windowaway.rs` answers a `window`, or a sort's first rows, the same way.
 - `backend/run/rowsland.rs` lands either one on the loop and lets go of what waited behind it.
+- `backend/listlimit.rs` names the requests that need no listing, which pass a remote read still out, and times how
+  long `quit` waits for one.
 - `backend/run/retire.rs` tears down the listing a navigation left, once its reply is written, and trims the heap
   once a run of large listings or filters goes quiet, all on one short-lived thread.
 - `backend/listingdiff.rs` counts the rows a re-list added and removed.

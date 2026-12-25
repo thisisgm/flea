@@ -85,7 +85,14 @@ pub(super) fn dispatch_event(
             (services.watch, services.poller),
         ),
         Event::Request(line) => {
-            if crate::backend::nearby::is_request(&line) {
+            if gate.holds() && listwork::limit::is_quit(&line) {
+                gate.defer(line);
+                gate.arm_quit();
+                return Control::Continue;
+            }
+            if crate::backend::nearby::is_request(&line)
+                || (gate.holds() && gate.can_bypass(&line))
+            {
                 return requests::read(&line, out, st, services, gate);
             }
             // A list for another folder takes the place of a plain list scan still out, after the requests that waited replay against the listing still current.
@@ -123,6 +130,12 @@ pub(super) fn dispatch_event(
                 gate,
                 search_jobs.as_deref_mut(),
             );
+        }
+        Event::QuitScan => {
+            if gate.holds() && !gate.quit_lets_write_land() {
+                gate.abandon();
+                return Control::Quit;
+            }
         }
         // The scan answered: it becomes the listing, then every request that waited replays in order.
         Event::List(done) => {

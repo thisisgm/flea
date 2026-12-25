@@ -28,6 +28,8 @@ pub enum Event {
     List(crate::backend::listwork::Done),
     // A remote folder's sort or window, read off the loop as its scan is.
     Rows(Box<crate::backend::listwork::Landing>),
+    // Quit waited out its grace behind a pending remote read and now gives it up.
+    QuitScan,
     // A flash worker's own thread reports here, on the same single receiver as every other event.
     Flash(super::flashslot::FlashMsg),
     // The descriptor serves as a guard against a notice from the previous directory.
