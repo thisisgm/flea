@@ -1,10 +1,15 @@
 //! Orders needed by the optional yazi preset, over the same listing snapshot.
+#[cfg(test)]
+use super::sort::{cmp_extension, name_order};
 use super::{
     listing::Listing,
-    sort::{cmp_extension, name_order},
+    sort::{roworder, sortkeys},
 };
-use std::{cmp::Ordering, hash::BuildHasher, time::Instant};
+#[cfg(test)]
+use std::cmp::Ordering;
+use std::{hash::BuildHasher, time::Instant};
 
+#[cfg(test)]
 fn compare_row(
     l: &Listing,
     by: &str,
@@ -48,16 +53,22 @@ fn compare_row(
 
 pub fn sort(l: &mut Listing, by: &str, desc: bool, folders: bool, hidden_last: bool) -> f64 {
     let start = Instant::now();
-    let mut indices: Vec<_> = (0..l.len()).collect();
+    let extensions = (by == "extension").then(|| roworder::extensions(l));
     let random = std::collections::hash_map::RandomState::new();
     // A rank is fixed before comparison, so this is a total order and window reads never reshuffle.
-    let ranks: Vec<_> = if by == "random" {
+    let ranks: Vec<u64> = if by == "random" {
         (0..l.len()).map(|i| random.hash_one(l.name(i))).collect()
     } else {
         Vec::new()
     };
-    indices.sort_by(|&a, &b| compare_row(l, by, &ranks, (desc, folders, hidden_last), a, b));
-    l.spans = indices.into_iter().map(|i| l.spans[i]).collect();
+    let order = roworder::order(
+        l,
+        desc,
+        |row| sortkeys::rank(l.name(row), folders && l.is_dir(row), hidden_last),
+        |row| ranks.get(row).map_or(0, |&rank| rank.into()),
+        extensions.as_ref(),
+    );
+    l.spans = order.iter().map(|&row| l.spans[row as usize]).collect();
     start.elapsed().as_secs_f64() * 1000.0
 }
 

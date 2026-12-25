@@ -77,6 +77,8 @@
 - `backend/sort.rs` parses the sort key, holds the name order, and holds the one sentence a key it does not know answers with.
 - `backend/sortkeys.rs` packs each row's order into a fixed-width key for large listings and merges sorted
   chunks in parallel; rows the key cannot tell apart fall back to the exact comparison.
+- `backend/roworder.rs` orders by kind, extension or group: it ranks the distinct kinds and extensions once, packs
+  each row's fields and name into one key, and hands the keys to `sortkeys.rs`.
 - `backend/sortstats.rs` keeps the metadata pass of a size or date sort with its unchanged listing, reading child
   folders and hard-linked files again on every sort.
 - `backend/folderwatch.rs` is the private inotify watch that says whether one local folder changed since it was armed.

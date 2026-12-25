@@ -87,6 +87,29 @@ fn sort_by_stat_as(
     (pass_ms, t.elapsed().as_secs_f64() * 1000.0, seed)
 }
 
+// One row's size or date as a number that orders as the figure itself does.
+pub(super) fn figure(
+    l: &Listing,
+    stats: &[Stat],
+    born: &[Option<(i64, u32)>],
+    walked: &[Option<SortSize>],
+    by: SortBy,
+    row: usize,
+) -> u128 {
+    // Flipping the sign bit orders dates before 1970 below the later ones.
+    const SIGN: u64 = 1 << 63;
+    match by {
+        SortBy::Size if l.is_dir(row) => walked_bytes(walked, row).into(),
+        SortBy::Size => stats[row].size.into(),
+        SortBy::Mtime => (stats[row].mtime as u64 ^ SIGN).into(),
+        // An unavailable birth time is 0, below every known one, as Option orders it.
+        SortBy::Btime => born[row].map_or(0, |(secs, nanos)| {
+            (1 << 96) | (u128::from(secs as u64 ^ SIGN) << 32) | u128::from(nanos)
+        }),
+        SortBy::Name => 0,
+    }
+}
+
 // The rank, then the figure itself, so only equal figures read a name.
 fn keyed(
     l: &Listing,
@@ -97,23 +120,12 @@ fn keyed(
     desc: bool,
     hidden_last: bool,
 ) -> Vec<u32> {
-    // Flipping the sign bit orders dates before 1970 below the later ones.
-    const SIGN: u64 = 1 << 63;
     // A birth time is the widest figure: one bit for known, 64 of seconds and 32 of nanoseconds.
     const FIGURE_BITS: u32 = 97;
     sortkeys::order(
         l.len(),
         |row| {
-            let figure: u128 = match by {
-                SortBy::Size if l.is_dir(row) => walked_bytes(walked, row).into(),
-                SortBy::Size => stats[row].size.into(),
-                SortBy::Mtime => (stats[row].mtime as u64 ^ SIGN).into(),
-                // An unavailable birth time is 0, below every known one, as Option orders it.
-                SortBy::Btime => born[row].map_or(0, |(secs, nanos)| {
-                    (1 << 96) | (u128::from(secs as u64 ^ SIGN) << 32) | u128::from(nanos)
-                }),
-                SortBy::Name => 0,
-            };
+            let figure = figure(l, stats, born, walked, by, row);
             let figure = if desc {
                 !figure & ((1 << FIGURE_BITS) - 1)
             } else {

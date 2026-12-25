@@ -1,12 +1,12 @@
 use super::mime::{last_component, with_lower, Db, HashMap};
 
 // One pass over many names: each spelling of an extension is resolved once.
-pub struct Lookups<'a, 'n> {
+pub struct Lookups<'a> {
     db: &'a Db,
-    seen: HashMap<&'n str, Option<&'a str>>,
+    seen: HashMap<String, Option<&'a str>>,
 }
 
-impl<'a, 'n> Lookups<'a, 'n> {
+impl<'a> Lookups<'a> {
     pub fn new(db: &'a Db) -> Self {
         Lookups {
             db,
@@ -15,29 +15,30 @@ impl<'a, 'n> Lookups<'a, 'n> {
     }
 
     // The answer Db::lookup gives. Only a whole-name glob can part two names that agree from their first inner dot on.
-    pub fn lookup(&mut self, name: &'n str) -> Option<&'a str> {
+    pub fn lookup(&mut self, name: &str) -> Option<&'a str> {
         let db = self.db;
         let base = last_component(name);
-        let inner_dot = base
+        let shown = flea::bytename::display(base);
+        let inner_dot = shown
             .bytes()
             .skip(1)
             .position(|byte| byte == b'.')
             .map(|at| at + 1);
         // Lowercasing can depend on the letters before it outside ASCII, so only an ASCII extension is shared.
-        let suffix = inner_dot
-            .map(|dot| &base[dot..])
-            .filter(|suffix| suffix.is_ascii());
-        let (Some(suffix), std::borrow::Cow::Borrowed(shown)) =
-            (suffix, flea::bytename::display(base))
+        let Some(suffix) = inner_dot
+            .map(|dot| &shown[dot..])
+            .filter(|suffix| suffix.is_ascii())
         else {
             return db.lookup(base);
         };
-        with_lower(shown, |lower| {
-            db.by_whole_name(shown, lower).or_else(|| {
-                *self
-                    .seen
-                    .entry(suffix)
-                    .or_insert_with(|| db.by_extension(shown, lower))
+        with_lower(shown.as_ref(), |lower| {
+            db.by_whole_name(shown.as_ref(), lower).or_else(|| {
+                if let Some(found) = self.seen.get(suffix) {
+                    return *found;
+                }
+                let found = db.by_extension(shown.as_ref(), lower);
+                self.seen.insert(suffix.to_owned(), found);
+                found
             })
         })
     }
@@ -63,6 +64,8 @@ mod tests {
         );
         let d = Db::from_str(globs);
         let long = format!("{}.LONG", "a".repeat(super::super::mime::LOWER_BYTES));
+        let exact_txt = flea::bytename::name_text(b"bad\xff.txt");
+        let exact_long = flea::bytename::name_text(b"bad\xff.LONG");
         let names = [
             "a.txt",
             "b.txt",
@@ -91,6 +94,8 @@ mod tests {
             "trailing.",
             "..",
             long.as_str(),
+            exact_txt.as_ref(),
+            exact_long.as_ref(),
         ];
         let mut pass = Lookups::new(&d);
         for _ in 0..2 {

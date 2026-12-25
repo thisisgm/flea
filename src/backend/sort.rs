@@ -8,6 +8,9 @@ use std::time::Instant;
 #[path = "sortkeys.rs"]
 pub(in crate::backend) mod sortkeys;
 
+#[path = "roworder.rs"]
+pub(in crate::backend) mod roworder;
+
 #[derive(Clone, Copy, Debug)]
 pub enum SortBy {
     Name,
@@ -56,6 +59,12 @@ pub fn sort_listing(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    // How many Finder comparisons this thread has made.
+    pub(in crate::backend) static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 // The order the operator sees, and it is macOS Finder's rather than the byte order a raw cmp gives.
 // Three properties, applied per segment as the two names are walked together:
 //   1. a run of digits compares by value, so file_2 comes before file_10
@@ -65,6 +74,8 @@ pub fn sort_listing(
 // collation table; this tree ships zero dependencies with Cargo.lock byte-identical as a gate, so a
 // byte above 0x7f falls back to byte order, which for UTF-8 is code point order.
 fn finder_cmp(a: &[u8], b: &[u8]) -> Ordering {
+    #[cfg(test)]
+    COMPARED.set(COMPARED.get() + 1);
     let mut i = 0;
     let mut j = 0;
     while i < a.len() && j < b.len() {
@@ -146,6 +157,7 @@ pub fn extension(name: &str) -> Option<&str> {
 }
 
 // None sorts before any extension; two extensions use the Finder comparison without the byte tie-break.
+#[cfg(test)]
 pub fn cmp_extension(a: &str, b: &str) -> Ordering {
     match (extension(a), extension(b)) {
         (None, None) => Ordering::Equal,
