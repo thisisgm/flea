@@ -256,6 +256,7 @@ pub fn join_argv(
 
 // JPEG has no alpha. A PDF page takes the virtual canvas, which +append leaves at the first image's size,
 // and a gravity still set places the image on a Letter page, so both are reset.
+// MIFF defaults to 16-bit half-float on HDRI builds after fractional operations; force unsigned integers.
 fn finish_format(args: &mut Vec<String>, output: &Path) {
     match output::extension(output).as_str() {
         "jpg" => args.extend([
@@ -264,6 +265,7 @@ fn finish_format(args: &mut Vec<String>, output: &Path) {
             "-alpha".into(),
             "off".into(),
         ]),
+        "miff" => args.extend(["-define".into(), "quantum:format=unsigned".into()]),
         "pdf" => args.extend(["+repage".into(), "+gravity".into()]),
         _ => {}
     }
@@ -280,7 +282,7 @@ pub fn join_commands(
         return vec![join_argv(inputs, output, size, settings)];
     }
     let intermediate = output.with_file_name(format!(
-        "{}.grid.png",
+        "{}.grid.miff",
         output.file_name().unwrap_or_default().to_string_lossy()
     ));
     let mut finish = vec![

@@ -48,7 +48,7 @@ case "$tool" in
    previous=$arg; last=$arg
   done
   if test "$last" = info:; then
-   for arg do case "$arg" in --|-read) printf '800 600\n' ;; esac; done
+   for arg do case "$arg" in --|-read) printf '800 600 Undefined 8 PNG\n' ;; esac; done
    exit 0
   fi
   test "$tool" != pdftoppm || last=$last.$codec

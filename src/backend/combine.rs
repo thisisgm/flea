@@ -11,6 +11,11 @@ use std::sync::{
 
 pub use flea::ui_logic_print_convert::composition::*;
 
+#[path = "combine_probe.rs"]
+mod probe;
+#[cfg(test)]
+pub(crate) use probe::identify_argv;
+
 pub struct Ask {
     pub request_id: usize,
     pub menu_id: usize,
@@ -53,22 +58,6 @@ impl Ask {
     }
 }
 
-// The staged inputs sit inside the user's folder, so a [0] read without the define expands that folder's percent bytes.
-pub(crate) fn identify_argv(inputs: &[PathBuf]) -> Vec<String> {
-    let mut identify: Vec<String> = vec!["magick".into()];
-    identify.extend(printconvert::MAGICK_LITERAL.map(String::from));
-    for input in inputs {
-        identify.extend(["-read".into(), printconvert::magick_first_frame(input)]);
-    }
-    identify.extend([
-        "-auto-orient".into(),
-        "-format".into(),
-        "%w %h\n".into(),
-        "info:".into(),
-    ]);
-    identify
-}
-
 fn make(
     ask: &Ask,
     settings: &Settings,
@@ -78,23 +67,8 @@ fn make(
     tx: &Sender<OpMsg>,
 ) -> Result<PathBuf, String> {
     let inputs = convertbatch::staged_inputs(&ask.paths, work)?;
-    let info = printtool::boxed(identify_argv(&inputs), work, cancel)?;
-    // magick -auto-orient -format "%w %h\n" info: sample: 800 600
-    let sizes = info
-        .lines()
-        .map(|line| {
-            let mut words = line.split_whitespace();
-            let size = words
-                .next()
-                .and_then(|w| w.parse().ok())
-                .zip(words.next().and_then(|h| h.parse().ok()));
-            size.filter(|_| words.next().is_none())
-                .ok_or_else(|| "The image dimensions could not be used.".to_string())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    if sizes.len() != inputs.len() {
-        return Err("The image dimensions could not be used.".into());
-    }
+    let probed = probe::probe_inputs(&inputs, work, cancel)?;
+    let sizes: Vec<(u32, u32)> = probed.iter().map(|&(w, h, _)| (w, h)).collect();
     let size = shared_size(settings.layout, &sizes)?;
     let mut scaled = Vec::new();
     for (n, input) in inputs.iter().enumerate() {
@@ -107,9 +81,9 @@ fn make(
             inputs.len() + 1,
             &ask.paths[n],
         );
-        let output = work.dir.join(format!("scaled-{n}.png"));
+        let output = work.dir.join(format!("scaled-{n}.miff"));
         printtool::boxed(
-            scale_argv(input, &output, size, settings, n == 0),
+            probe::scale_step_argv(input, &output, size, settings, n == 0, probed[n].2),
             work,
             cancel,
         )?;
@@ -174,12 +148,15 @@ pub fn run(
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        // The inputs are copied into the stage beside the output, so it holds them twice over.
-        let mut work =
-            super::archivework::workhome::work_for(parent, "combine", "combine", &leaf, || {
-                super::archivework::workhome::files_bytes(&ask.paths).saturating_mul(2)
-            })
-            .map_err(|e| e.msg)?;
+        // Uncompressed MIFF steps need room for decoded tiles and prefer local staging on network mounts.
+        let mut work = super::archivework::workhome::work_local_if_remote(
+            parent,
+            "combine",
+            "combine",
+            &leaf,
+            || probe::initial_work_need(&ask.paths, &settings),
+        )
+        .map_err(|e| e.msg)?;
         let staged = make(&ask, &settings, &mut work, &cancel, id, tx)?;
         if cancel.load(Ordering::Relaxed) {
             return Err("cancelled".into());
@@ -212,3 +189,7 @@ pub fn run(
 #[cfg(test)]
 #[path = "combine_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "combine_raw_tests.rs"]
+mod raw_tests;
