@@ -14,7 +14,17 @@ control = json.loads((root / 'control.json').read_text())
 args = sys.argv[1:]
 with (root / 'argv.jsonl').open('a') as log:
     log.write(json.dumps(args) + '\n')
+
+
+def read_list():
+    if '--files-from-raw' not in args:
+        return None
+    assert args[args.index('--files-from-raw') + 1] == '-'
+    return sys.stdin.buffer.read()
+
+
 if control.get('real'):
+    stdin_bytes = None
     if args[0] == 'mkdir':
         destination = args[args.index('--') + 1]
         target_root = Path(destination.split(':', 1)[1])
@@ -42,8 +52,14 @@ if control.get('real'):
             sys.exit(result.returncode)
     if args[0] == 'check' and control.get('mismatch'):
         source, destination = args[args.index('--') + 1:]
-        if Path(source).name == control['mismatch']:
-            target = Path(destination.split(':', 1)[1]) / Path(source).name
+        stdin_bytes = read_list()
+        if stdin_bytes is not None:
+            listed = [line for line in stdin_bytes.decode().splitlines() if line]
+            matched_source = (Path(source) / control['mismatch']) if control['mismatch'] in listed else None
+        else:
+            matched_source = Path(source) if Path(source).name == control['mismatch'] else None
+        if matched_source is not None:
+            target = Path(destination.split(':', 1)[1]) / matched_source.name
             assert str(target) and target.is_absolute() and target.is_relative_to(root)
             assert target.resolve(strict=True).is_relative_to(root)
             before = target.stat()
@@ -51,9 +67,12 @@ if control.get('real'):
             os.utime(target, ns=(before.st_atime_ns, before.st_mtime_ns))
             after = target.stat()
             assert after.st_size == before.st_size and after.st_mtime_ns == before.st_mtime_ns
-            assert target.read_bytes() != Path(source).read_bytes()
-            (root / 'injected.json').write_text(json.dumps(dict(source=source, target=str(target),
+            assert target.read_bytes() != matched_source.read_bytes()
+            (root / 'injected.json').write_text(json.dumps(dict(source=str(matched_source), target=str(target),
                 size=before.st_size, mtime_ns=before.st_mtime_ns)))
+    if stdin_bytes is not None:
+        result = subprocess.run([control['real'], *args], input=stdin_bytes, check=False)
+        sys.exit(result.returncode)
     os.execv(control['real'], [control['real'], *args])
 failure = control.get({'listremotes': 'list_error', 'backend': 'features_error', 'mkdir': 'mkdir_error'}.get(args[0], ''))
 if failure:
@@ -78,8 +97,12 @@ if args[:2] == ['backend', 'features']:
 assert '--' in args, args
 source, destination = args[args.index('--') + 1:]
 assert Path(source).is_absolute()
-name = Path(source).name
 assert str(root) in source and destination.startswith('gdrive:')
+raw_list = read_list()
+names = [line for line in raw_list.decode().splitlines() if line] if raw_list is not None else None
+if names is not None:
+    with (root / 'lists.jsonl').open('a') as log:
+        log.write(json.dumps(dict(op=args[0], source=source, destination=destination, names=names)) + '\n')
 
 
 def emit(**fields):
@@ -95,18 +118,71 @@ if control.get('hang') == args[0]:
     time.sleep(60)
 if args[0] in ('copy', 'copyto'):
     assert '--use-json-log' in args and args[args.index('--stats') + 1] == '150ms'
+    if names is not None:
+        sizes = [(n, (Path(source) / n).stat().st_size) for n in names]
+        total = sum(sz for _, sz in sizes)
+        done_bytes = 0
+        transfers = 0
+        failed = False
+        pace = 0.0 if control.get('fast') else (0.17 if len(names) <= 5 else 0.0)
+        if control.get('sibling_skip'):
+            emit(level='notice', object='unselected-link',
+                 msg="Can't follow symlink without -L/--copy-links")
+            emit(level='notice', object='unselected-fifo',
+                 msg="Can't transfer non file/directory")
+        for n, size in sizes:
+            for count in (size // 3, size // 5, size):
+                emit(msg='\nTransferred: ...\n', stats=dict(bytes=done_bytes + count, totalBytes=total,
+                     speed=240000.0, eta=0.003, transfers=transfers,
+                     transferring=[dict(name=n, size=size, bytes=count)]))
+                if pace:
+                    time.sleep(pace)
+            if n == control.get('fail'):
+                emit(level='error', object=n, msg='Failed to copy: connection reset')
+                failed = True
+            else:
+                done_bytes += size
+                transfers += 1
+                emit(level='info', object=n, msg='Copied (new)', size=size)
+        emit(msg='\nTransferred: ...\n', stats=dict(bytes=done_bytes, totalBytes=total,
+             speed=240000.0, eta=0.0, transfers=transfers))
+        sys.exit(1 if failed else 0)
+    name = Path(source).name
     size = Path(source).stat().st_size
+    pace = 0.0 if control.get('fast') else 0.17
     for count in (size // 3, size // 5, size):
         emit(msg='\nTransferred: ...\n', stats=dict(bytes=count, totalBytes=size, speed=240000.0,
              eta=0.003, transfers=0, transferring=[dict(name=name, size=size, bytes=count)]))
-        time.sleep(0.17)
+        if pace:
+            time.sleep(pace)
     if name == control.get('fail'):
         emit(level='error', object=name, msg='Failed to copy: connection reset')
         sys.exit(1)
     sys.exit(0)
 if args[0] == 'check':
     assert '--one-way' in args
-    time.sleep(0.18)
+    if names is not None:
+        if not control.get('fast') and len(names) <= 5:
+            time.sleep(0.18)
+        if control.get('sibling_skip'):
+            emit(level='notice', object='unselected-link',
+                 msg="Can't follow symlink without -L/--copy-links")
+            emit(level='notice', object='unselected-fifo',
+                 msg="Can't transfer non file/directory")
+        mismatch = control.get('mismatch')
+        if mismatch and mismatch in names:
+            emit(level='error', object=mismatch, msg='md5 differ', source='operations/check.go:272')
+            if len(names) > 1 and not control.get('omit_matches'):
+                emit(msg=f'{len(names) - 1} matching files', source='operations/check.go:246')
+            sys.exit(1)
+        if control.get('sizes') or control.get('no_hash'):
+            emit(msg=f'{len(names)} hashes could not be checked', source='operations/check.go:243')
+        if not control.get('omit_matches'):
+            emit(msg=f'{len(names)} matching files', source='operations/check.go:246')
+        sys.exit(0)
+    name = Path(source).name
+    if not control.get('fast'):
+        time.sleep(0.18)
     if name == control.get('mismatch'):
         emit(level='error', object=name, msg='md5 differ', source='operations/check.go:272')
         sys.exit(1)

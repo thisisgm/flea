@@ -1,5 +1,6 @@
 // Parse only rclone's documented JSON fields, retaining bounded errors and absolute byte samples.
 use crate::jsondoc::{parse, Json};
+use std::collections::{HashMap, HashSet};
 
 // Bytes kept from one log row's error, skip or file name, so a long row cannot grow the job line.
 const MAX_TEXT: usize = 4096;
@@ -12,10 +13,23 @@ pub(super) struct Log {
     pub file: String,
     pub rate: u64,
     pub left: Option<u64>,
+    pub transfers: usize,
+    pub fatal_error: bool,
+    pub matched_files: Option<usize>,
     pub error: String,
     pub no_hash: bool,
     pub skipped: String,
     file_error: bool,
+    // Only a batch asks which file failed, so a folder of a million files keeps no names.
+    pub files: Option<Files>,
+}
+
+// What rclone said about each file of a batch, by its name in the list.
+#[derive(Default)]
+pub(super) struct Files {
+    pub copied: HashSet<String>,
+    pub errors: HashMap<String, String>,
+    pub skipped: HashMap<String, String>,
 }
 
 fn number(value: Option<&Json>) -> u64 {
@@ -27,29 +41,65 @@ fn number(value: Option<&Json>) -> u64 {
 }
 
 impl Log {
+    pub fn per_file() -> Self {
+        Self { files: Some(Files::default()), ..Self::default() }
+    }
+
     // Sample input: {"level":"error","object":"a.jpg","msg":"md5 differ"} or {"level":"notice","msg":"...","stats":{"bytes":4000,"totalBytes":12000,"speed":240000.0,"eta":3,"transferring":[{"name":"a.jpg","size":12000}]}}.
     pub fn line(&mut self, text: &str) -> bool {
         let Ok(row) = parse(text) else { return false };
+        let level = row.get("level").and_then(Json::as_str);
         let msg = row.get("msg").and_then(Json::as_str).unwrap_or_default();
+        let object = row.get("object").and_then(Json::as_str).unwrap_or_default();
         if msg.contains("hashes could not be checked") || msg.contains("could not check hash") {
             self.no_hash = true;
         }
-        if self.skipped.is_empty()
-            && (msg.starts_with("Can't follow symlink without -L/--copy-links")
-                || msg.starts_with("Can't transfer non file/directory"))
+        if let Some(count) = msg
+            .strip_suffix(" matching files")
+            .and_then(|prefix| prefix.parse::<usize>().ok())
         {
-            let object = row.get("object").and_then(Json::as_str).unwrap_or_default();
-            self.skipped = bounded(&format!("{}: {}", object, msg));
+            self.matched_files = Some(count);
         }
-        let object = row.get("object").and_then(Json::as_str).unwrap_or_default();
+        if msg.starts_with("Can't follow symlink without -L/--copy-links")
+            || msg.starts_with("Can't transfer non file/directory")
+        {
+            let detail = bounded(&format!("{}: {}", object, msg));
+            if self.skipped.is_empty() {
+                self.skipped = detail.clone();
+            }
+            if let Some(files) = self.files.as_mut().filter(|_| !object.is_empty()) {
+                files.skipped.entry(bounded(object)).or_insert(detail);
+            }
+        }
+        if msg.starts_with("Duplicate ")
+            && msg.contains("found in source")
+            && let Some(files) = self.files.as_mut().filter(|_| !object.is_empty())
+        {
+            let detail = bounded(&format!("{}: {}", object, msg));
+            files.skipped.entry(bounded(object)).or_insert(detail);
+        }
+        let copied = level == Some("info")
+            && !object.is_empty()
+            && (msg.starts_with("Copied ") || msg.starts_with("Multi-thread Copied "));
+        if let Some(files) = self.files.as_mut().filter(|_| copied) {
+            let name = bounded(object);
+            // A later retry attempt can copy a file that logged an error on an earlier attempt.
+            files.errors.remove(&name);
+            if files.errors.is_empty() {
+                self.file_error = false;
+            }
+            files.copied.insert(name);
+        }
         // rclone 1.75 ends a failed command with a notice row "Failed to <command>: <cause>", its whole cause.
         let summary = object.is_empty() && msg.starts_with("Failed to ");
-        let failed = summary
-            || matches!(
-                row.get("level").and_then(Json::as_str),
-                Some("error" | "critical" | "alert" | "emergency")
-            );
-        if failed && !self.file_error && (self.error.is_empty() || !object.is_empty() || summary) {
+        let is_error = matches!(level, Some("error" | "critical" | "alert" | "emergency"));
+        if let Some(files) = self.files.as_mut().filter(|_| is_error && !object.is_empty()) {
+            files.errors.entry(bounded(object)).or_insert_with(|| bounded(msg));
+        }
+        if (summary || is_error)
+            && !self.file_error
+            && (self.error.is_empty() || !object.is_empty() || summary)
+        {
             self.error = bounded(&format!(
                 "{}{}{}",
                 object,
@@ -67,6 +117,11 @@ impl Log {
             .max(number(stats.get("totalBytes")))
             .max(self.bytes);
         self.rate = number(stats.get("speed"));
+        self.transfers = self.transfers.max(number(stats.get("transfers")) as usize);
+        self.fatal_error |= stats
+            .get("fatalError")
+            .and_then(Json::as_bool)
+            .unwrap_or(false);
         self.left = stats
             .get("eta")
             .and_then(Json::as_f64)
@@ -87,9 +142,12 @@ impl Log {
         }
         true
     }
-}
 
-impl Log {
+    pub fn done_in_batch(&self, count: usize) -> usize {
+        let copied = self.files.as_ref().map_or(0, |files| files.copied.len());
+        self.transfers.max(copied).min(count)
+    }
+
     // A failure sentence followed by the error rclone itself logged, already bounded, when there is one.
     pub fn explain(&self, sentence: String) -> String {
         if self.error.is_empty() {
@@ -162,5 +220,31 @@ mod tests {
         assert_eq!(log.error, "bad.jpg: md5 differ");
         log.line(r#"{"msg":"1 hashes could not be checked"}"#);
         assert!(log.no_hash);
+    }
+
+    #[test]
+    fn rclone_batch_log_tracks_per_object_errors_copies_retries_and_matches() {
+        let mut log = Log::per_file();
+        log.line(r#"{"level":"error","object":"a.txt","msg":"Failed to copy: transient"}"#);
+        log.line(r#"{"level":"info","object":"a.txt","msg":"Copied (new)"}"#);
+        log.line(r#"{"level":"error","object":"b.txt","msg":"Failed to copy: permission denied"}"#);
+        log.line(r#"{"level":"notice","msg":"2 matching files"}"#);
+        log.line(r#"{"stats":{"bytes":100,"totalBytes":200,"transfers":2,"fatalError":true}}"#);
+        let files = log.files.as_ref().unwrap();
+        assert!(!files.errors.contains_key("a.txt"));
+        assert!(files.copied.contains("a.txt"));
+        assert_eq!(
+            files.errors.get("b.txt").map(String::as_str),
+            Some("Failed to copy: permission denied")
+        );
+        assert_eq!(log.done_in_batch(5), 2);
+        assert_eq!(log.matched_files, Some(2));
+        assert!(log.fatal_error);
+
+        let mut folder = Log::default();
+        folder.line(r#"{"level":"info","object":"a.txt","msg":"Copied (new)"}"#);
+        folder.line(r#"{"level":"error","object":"b.txt","msg":"Failed to copy"}"#);
+        assert!(folder.files.is_none());
+        assert!(folder.error.starts_with("b.txt"), "{}", folder.error);
     }
 }
