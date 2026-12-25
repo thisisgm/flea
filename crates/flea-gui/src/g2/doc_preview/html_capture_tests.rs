@@ -113,7 +113,7 @@ fn html_and_markdown_release_drop_atlas_images() {
             if let Some(view) = &self.md {
                 root = root.child(view.clone());
             }
-            if let Some(image) = self.seed.take() {
+            if let Some(image) = self.seed.as_ref().cloned() {
                 root = root.child(
                     canvas(
                         |_, _, _| {},
@@ -251,6 +251,7 @@ fn html_and_markdown_release_drop_atlas_images() {
         .update(&mut cx, |host, _, _| {
             host.html = None;
             host.md = None;
+            host.seed = None;
         })
         .unwrap();
     cx.run_until_parked();
