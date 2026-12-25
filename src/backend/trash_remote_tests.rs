@@ -276,7 +276,7 @@ fn sshfs_topdir_respects_sticky_trash_refuses_symlinks_and_skips_read_only_mount
 
     // Read-only sshfs mount is not served by topdirtrash.
     topdirtrash::test_set_mount_body(Some(sshfs_body(&mnt2, "ro")));
-    assert!(topdirtrash::Batch::read().sshfs_mount(&f3).is_none());
+    assert!(topdirtrash::Batch::read().remote_mount(&f3).is_none());
 }
 
 #[test]
@@ -332,7 +332,7 @@ fn sshfs_mount_is_purely_lexical_and_nfs_skips_hometrash_and_topdir() {
     topdirtrash::test_set_mount_body(Some(body.to_string()));
     let batch = topdirtrash::Batch::read();
     assert_eq!(
-        batch.sshfs_mount(Path::new("/nonexistent-sshfs-mount/sub/file.txt")),
+        batch.remote_mount(Path::new("/nonexistent-sshfs-mount/sub/file.txt")),
         Some(PathBuf::from("/nonexistent-sshfs-mount")),
         "sshfs_mount classifies nonexistent path lexically with zero syscalls"
     );
@@ -344,7 +344,7 @@ fn sshfs_mount_is_purely_lexical_and_nfs_skips_hometrash_and_topdir() {
     let nfs_table = crate::backend::mountinfo::MountTable::parse(&nfs_body);
     let (nfs_mount, nfs_remote) = nfs_table.classify_io(&nfs_file);
     assert!(!can_direct_trash(&mut nfs_batch, &nfs_file, (&nfs_mount, nfs_remote), (false, Some(Path::new("/")))), "nfs mount skips both hometrash and topdir");
-    let _ = batch.sshfs_mount(&nfs_file);
+    let _ = batch.remote_mount(&nfs_file);
 }
 
 #[test]

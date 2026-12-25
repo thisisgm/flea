@@ -164,6 +164,13 @@ pub(crate) fn reserve(
 #[cfg(test)]
 thread_local! {
     static RECORD_SYNCS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static FAIL_RECORD_SYNC: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+}
+
+// Test seam: the next record sync on this thread answers this errno, as a full server does.
+#[cfg(test)]
+pub(crate) fn test_fail_record_sync(code: i32) {
+    FAIL_RECORD_SYNC.with(|v| v.set(Some(code)));
 }
 
 // Test seam: how many info files were synced one by one since the last read.
@@ -176,6 +183,10 @@ pub(crate) fn test_take_record_syncs() -> usize {
 fn sync_record(file: &std::fs::File) -> std::io::Result<()> {
     #[cfg(test)]
     RECORD_SYNCS.with(|v| v.set(v.get() + 1));
+    #[cfg(test)]
+    if let Some(code) = FAIL_RECORD_SYNC.with(|v| v.take()) {
+        return Err(std::io::Error::from_raw_os_error(code));
+    }
     file.sync_all()
 }
 

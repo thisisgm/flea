@@ -198,8 +198,9 @@ fn whole_disk_classification_excludes_ro_autofs_network_and_fuse() {
     assert_eq!(kind("/mnt/sub"), Some(TopdirKind::Local));
     assert_eq!(kind("/mnt/ext4"), Some(TopdirKind::WholeLocal));
     assert_eq!(kind("/mnt/xfs"), Some(TopdirKind::WholeLocal));
-    assert_eq!(kind("/mnt/ssh"), Some(TopdirKind::Sshfs));
-    for p in ["/mnt/ro1", "/mnt/ro2", "/mnt/auto", "/mnt/nfs", "/mnt/ntfs"] {
+    assert_eq!(kind("/mnt/ssh"), Some(TopdirKind::Remote));
+    assert_eq!(kind("/mnt/nfs"), Some(TopdirKind::Remote));
+    for p in ["/mnt/ro1", "/mnt/ro2", "/mnt/auto", "/mnt/ntfs"] {
         assert_eq!(kind(p), Some(TopdirKind::None), "{p} must not be served");
     }
 }

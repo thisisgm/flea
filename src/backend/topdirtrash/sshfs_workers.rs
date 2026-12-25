@@ -50,12 +50,13 @@ pub(super) fn run_mount_workers(
     let workers = work.len().min(SSHFS_WORKERS);
     let location = Arc::new(location);
     let refused_parents = Arc::new(Mutex::new(HashSet::new()));
+    let mount_refused = Arc::new(AtomicBool::new(false));
     run_workers_with(
         STALL_DEADLINE,
         DRAIN_DEADLINE,
         workers,
         work,
-        move |original, stop| move_one(&location, original, &refused_parents, stop),
+        move |original, stop| move_one(&location, original, &refused_parents, &mount_refused, stop),
         on_late,
         result,
     );
@@ -215,7 +216,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(35));
                 answered();
             };
-            prepare_mount(top, vec![sub], &hooked)
+            prepare_mount(top, vec![sub], None, &hooked)
         });
         assert!(setup.is_some_and(|s| s.location.is_some()), "healthy slow setup succeeds past silence bound");
         assert!(replies.load(Ordering::Relaxed) >= 10, "at_checked reported every open, stat, and mkdir reply");
@@ -312,11 +313,34 @@ mod tests {
             assert_eq!(std::fs::read_dir(&info_dir).unwrap().count(), 1, "reserve created .trashinfo");
             trip.store(true, Ordering::Release);
         })));
-        let outcome = move_one(&loc, &file, &refused, &stop);
+        let mount_refused = AtomicBool::new(false);
+        let outcome = move_one(&loc, &file, &refused, &mount_refused, &stop);
         assert!(matches!(outcome, ItemOutcome::Cancelled));
         assert!(file.exists(), "cancelled move left file intact without rename");
         assert_eq!(std::fs::read_dir(locations::fd_path(&loc.files)).unwrap().count(), 0);
         assert_eq!(std::fs::read_dir(locations::fd_path(&loc.info)).unwrap().count(), 0, "reserved .trashinfo cleaned up");
+    }
+
+    #[test]
+    fn a_record_the_server_refuses_to_keep_leaves_the_item_in_place() {
+        const ENOSPC: i32 = 28;
+        const EDQUOT: i32 = 122;
+        let d = TestDir::new("sshfs-record-refused");
+        let top = d.dir("mnt").canonicalize().unwrap();
+        let file = d.file("mnt/keep.txt", "still here");
+        let loc = locations::at(&top, true).into_iter().next().unwrap();
+        let count = |dir: &std::fs::File| std::fs::read_dir(locations::fd_path(dir)).unwrap().count();
+        let go = || move_one(&loc, &file, &Mutex::new(HashSet::new()), &AtomicBool::new(false), &AtomicBool::new(false));
+        for code in [ENOSPC, EDQUOT] {
+            crate::backend::hometrash::test_fail_record_sync(code);
+            assert!(matches!(go(), ItemOutcome::Fallback), "{code} leaves the answer to gio");
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "still here");
+            assert_eq!((count(&loc.files), count(&loc.info)), (0, 0), "no record and no payload in the Trash");
+        }
+        let _ = crate::backend::hometrash::test_take_record_syncs();
+        assert!(matches!(go(), ItemOutcome::Moved(_)));
+        assert_eq!(crate::backend::hometrash::test_take_record_syncs(), 1, "the record is flushed before the move");
+        assert_eq!((count(&loc.files), count(&loc.info)), (1, 1));
     }
 
     #[test]
@@ -339,7 +363,8 @@ mod tests {
         let refused = Mutex::new(HashSet::new());
         let stop = AtomicBool::new(false);
         crate::backend::renamecompat::test_force_fallback(true);
-        let outcome = move_one(&loc, &file, &refused, &stop);
+        let mount_refused = AtomicBool::new(false);
+        let outcome = move_one(&loc, &file, &refused, &mount_refused, &stop);
         assert!(matches!(outcome, ItemOutcome::Fallback));
         assert_eq!(std::fs::read_dir(locations::fd_path(&loc.files)).unwrap().count(), 0);
         assert_eq!(std::fs::read_dir(locations::fd_path(&loc.info)).unwrap().count(), 0);

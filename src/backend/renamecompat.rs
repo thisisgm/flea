@@ -169,6 +169,12 @@ pub(crate) fn test_fail_hard_link_probe(errno: Option<i32>) { FAIL_LINK_PROBE.wi
 pub(crate) fn test_before_fallback_link(hook: Option<Box<dyn FnOnce()>>) {
     BEFORE_FALLBACK_LINK.with(|slot| *slot.borrow_mut() = hook);
 }
+#[cfg(test)]
+pub(crate) fn test_fallback_hooks_armed() -> bool {
+    FAIL_RENAMEAT2.with(|f| f.get().is_some())
+        || FAIL_HARD_LINK.with(|f| f.get().is_some())
+        || BEFORE_FALLBACK_LINK.with(|s| s.borrow().is_some())
+}
 
 // A test hook answers first when armed, so a linkless filesystem is reachable without one.
 pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {

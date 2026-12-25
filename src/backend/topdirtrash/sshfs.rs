@@ -1,4 +1,4 @@
-// Bounded concurrent topdir Trash moves for writable fuse.sshfs mounts.
+// Bounded concurrent topdir Trash moves for writable sshfs and kernel NFS mounts.
 use super::{locations, records, Batch};
 #[path = "sshfs_workers.rs"]
 mod workers;
@@ -16,7 +16,7 @@ pub(crate) type LatePublish = Arc<dyn Fn(Vec<Entry>) + Send + Sync>;
 
 pub(super) const SSHFS_WORKERS: usize = 8;
 // Matches iomount::CALL_DEADLINE; every answered setup reply starts it again, so only a silent server ends setup.
-const SETUP_DEADLINE: Duration = Duration::from_secs(5);
+pub(super) const SETUP_DEADLINE: Duration = Duration::from_secs(5);
 // Matches TRASH_TIMEOUT: reset on every completed item, so a live batch finishes and a dead server stops.
 pub(super) const STALL_DEADLINE: Duration = Duration::from_secs(10);
 pub(super) const DRAIN_DEADLINE: Duration = Duration::from_secs(2);
@@ -87,18 +87,19 @@ pub(super) fn transport_message(error: &std::io::Error, unknown_in_flight: bool)
 // None in the channel is one answered remote step, Some the finished work; timeout sets cancelled for the worker.
 pub(super) fn run_bounded_cancellable<T: Send + 'static>(
     silence: Duration,
-    f: impl FnOnce(&dyn Fn(), &Arc<AtomicBool>) -> T + Send + 'static,
+    f: impl FnOnce(&(dyn Fn() + Sync), &Arc<AtomicBool>) -> T + Send + 'static,
 ) -> Option<T> {
     let (tx, rx) = mpsc::channel();
     let cancelled = Arc::new(AtomicBool::new(false));
     let worker_cancel = Arc::clone(&cancelled);
     std::thread::spawn(move || {
-        let done = f(
-            &|| {
-                let _ = tx.send(None);
-            },
-            &worker_cancel,
-        );
+        let ping_tx = Mutex::new(tx.clone());
+        let ping = || {
+            if let Ok(guard) = ping_tx.lock() {
+                let _ = guard.send(None);
+            }
+        };
+        let done = f(&ping, &worker_cancel);
         let _ = tx.send(Some(done));
     });
     loop {
@@ -115,7 +116,7 @@ pub(super) fn run_bounded_cancellable<T: Send + 'static>(
 
 pub(super) fn run_bounded<T: Send + 'static>(
     silence: Duration,
-    f: impl FnOnce(&dyn Fn()) -> T + Send + 'static,
+    f: impl FnOnce(&(dyn Fn() + Sync)) -> T + Send + 'static,
 ) -> Option<T> {
     run_bounded_cancellable(silence, move |answered, _| f(answered))
 }
@@ -126,16 +127,18 @@ pub(super) struct MountSetup {
     pub(super) transport: Option<std::io::Error>,
 }
 
-pub(super) fn prepare_mount(top: PathBuf, parents: Vec<PathBuf>, answered: &dyn Fn()) -> MountSetup {
-    let home_dev = home_trash_root()
+pub(super) fn prepare_mount(
+    top: PathBuf,
+    parents: Vec<PathBuf>,
+    home: Option<PathBuf>,
+    answered: &(dyn Fn() + Sync),
+) -> MountSetup {
+    let home_dev = home
         .and_then(|root| root.ancestors().find_map(|at| at.metadata().ok()))
         .map(|meta| meta.dev());
-    let location = match locations::at_checked_reporting(&top, true, answered) {
-        Ok(locs) => {
-            let loc = locs.into_iter().next();
-            // If the home Trash itself sits on this mount, leave these paths to hometrash.
-            loc.filter(|loc| home_dev != Some(loc.dev))
-        }
+    // A home Trash on this same device is refused before any folder is made there.
+    let location = match locations::at_checked_reporting(&top, true, home_dev, answered) {
+        Ok(locs) => locs.into_iter().next(),
         Err(error) if is_transport_error(&error) => {
             return MountSetup {
                 location: None,
@@ -182,10 +185,14 @@ pub(super) fn move_one(
     location: &locations::Location,
     original: &Path,
     refused_parents: &Mutex<HashSet<PathBuf>>,
+    mount_refused: &AtomicBool,
     stop: &AtomicBool,
 ) -> ItemOutcome {
     if stop.load(Ordering::Acquire) {
         return ItemOutcome::Cancelled;
+    }
+    if mount_refused.load(Ordering::Acquire) {
+        return ItemOutcome::Fallback;
     }
     let Some(name) = original.file_name() else {
         return ItemOutcome::Fallback;
@@ -222,10 +229,16 @@ pub(super) fn move_one(
     };
     let files = locations::fd_path(&location.files);
     let info = locations::fd_path(&location.info);
-    let (candidate, info_path) = match reserve(&files, &info, relative, name, false) {
+    // Synced, since a full or over-quota server refuses the bytes only when they are flushed, and the item must not move without its record.
+    let (candidate, info_path) = match reserve(&files, &info, relative, name, true) {
         Ok(pair) => pair,
         Err(error) if is_transport_error(&error) => return ItemOutcome::Transport(error),
-        Err(_) => return ItemOutcome::Fallback,
+        Err(error) => {
+            if error.raw_os_error() == Some(libc::EROFS) {
+                mount_refused.store(true, Ordering::Release);
+            }
+            return ItemOutcome::Fallback;
+        }
     };
     #[cfg(test)]
     if let Some(hook) = BEFORE_RENAME.with(|slot| slot.borrow_mut().take()) {
@@ -244,7 +257,11 @@ pub(super) fn move_one(
         if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err() {
             return ItemOutcome::Missing;
         }
-        if error.kind() == std::io::ErrorKind::PermissionDenied
+        if error.raw_os_error() == Some(libc::EROFS) {
+            mount_refused.store(true, Ordering::Release);
+        }
+        // Only EACCES marks the folder unwritable; EPERM in a sticky shared folder affects only another user's item.
+        if error.raw_os_error() == Some(libc::EACCES)
             && let Some(dir) = parent
         {
             refused_parents
@@ -265,7 +282,7 @@ pub(super) fn move_one(
 }
 
 pub(crate) fn trash_sshfs_with_late(
-    batch: &Batch,
+    batch: &mut Batch,
     paths: &[PathBuf],
     indices: &[usize],
     on_late: Option<LatePublish>,
@@ -279,7 +296,7 @@ pub(crate) fn trash_sshfs_with_late(
     };
     let mut by_mount: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
     for &idx in indices {
-        if let Some(mount) = batch.sshfs_mount(&paths[idx]) {
+        if let Some(mount) = batch.remote_trash_mount(&paths[idx]) {
             by_mount.entry(mount).or_default().push(idx);
         } else {
             result.fallback.push(idx);
@@ -292,8 +309,9 @@ pub(crate) fn trash_sshfs_with_late(
             .collect();
         parents.sort();
         parents.dedup();
+        let home = home_trash_root();
         let setup = run_bounded(SETUP_DEADLINE, move |answered| {
-            prepare_mount(top, parents, answered)
+            prepare_mount(top, parents, home, answered)
         });
         let Some(setup) = setup else {
             result.stopped_failed += mount_indices.len();
@@ -322,7 +340,9 @@ pub(crate) fn trash_sshfs_with_late(
                     .get_or_insert_with(|| "those items are still moving to the Trash".to_string());
                 continue;
             }
-            let parent = destdir::spelled(&paths[idx]).parent().map(Path::to_path_buf);
+            let parent = destdir::spelled(&paths[idx])
+                .parent()
+                .map(Path::to_path_buf);
             match parent.and_then(|p| setup.canonical.get(&p).copied()) {
                 Some(Some(true)) => work.push((idx, paths[idx].clone())),
                 Some(None) => result.missing += 1,
