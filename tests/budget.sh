@@ -61,7 +61,7 @@ esac
 
 # Exercise measured source bytes at each ratcheted debt, without reading the registry into the expected result.
 git -C "$scratch" init -q || exit 1
-for file in src/backend/thumbworker.rs ui/PreviewMarkdown.qml; do
+for file in src/backend/mod.rs ui/PreviewMarkdown.qml; do
   measured=$(wc -l < "$repo/$file") || exit 1
   if [ "$measured" -le 400 ]; then
     echo "FAIL measured-debt fixture: $file no longer exceeds the 400-line hard cap"
@@ -138,6 +138,16 @@ check "a tracked crates file deleted from the worktree fails" 1 $?
 case $(cat "$scratch/deleted.log") in
   *"UNREADABLE crates/flea-gui/src/gone.rs"*) echo "ok   deleted file is named" ;;
   *) echo "FAIL deleted file is named: got '$(cat "$scratch/deleted.log")'"; fail=1 ;;
+esac
+
+# A wc that loses one count must stop the gate, because every later count would belong to the wrong file.
+seq 1 3 | sed 's/^/\/\/ line /' > "$gone"
+mkdir -p "$scratch/shortwc" && printf '#!/bin/sh\n/usr/bin/wc "$@" | sed 1d\n' > "$scratch/shortwc/wc" && chmod +x "$scratch/shortwc/wc" || exit 1
+( cd "$scratch" && PATH="$scratch/shortwc:$PATH" "$repo/tools/flea-file-budget" > short.log 2>&1 )
+check "a missing count stops the gate" 2 $?
+case $(cat "$scratch/short.log") in
+  *"ERROR wc did not count all"*) echo "ok   the missing count is named" ;;
+  *) echo "FAIL the missing count is named: got '$(cat "$scratch/short.log")'"; fail=1 ;;
 esac
 
 exit $fail
