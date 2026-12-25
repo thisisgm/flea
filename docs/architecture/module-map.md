@@ -90,6 +90,8 @@
 - `backend/owner.rs` resolves a uid to its login name from `/etc/passwd` alone, for the meta reply.
 - `backend/mime.rs` resolves a file name to a MIME type from the shared globs2 database.
 - `backend/mimelookups.rs` gives the same answers over a whole listing, resolving each extension once.
+- `backend/menu_types.rs` types a selection for Open With from the `mime.cache` tables `gio` itself reads, and leaves
+  to `gio info` every link, special file, gvfs path and name that no glob or more than one type claims.
 - `backend/icons.rs` resolves a MIME type to a freedesktop icon name from generic-icons.
 - `backend/md5.rs` computes the thumbnail cache's filename digest, see "Thumbnail cache".
 - `backend/thumbspec.rs` parses the `.thumbnailer` files on the search path into a table of
