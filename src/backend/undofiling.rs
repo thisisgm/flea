@@ -4,6 +4,10 @@ use super::{placeholder_op, Entry, Journal, Step, UndoToken, DEPTH};
 impl Journal {
     // Drops every manifest whose nonce left the shared doc with its entry.
     pub(super) fn prune(&mut self) {
+        // With no manifest held there is nothing to drop, so the shared doc is not read for it.
+        if self.manifests.is_empty() {
+            return;
+        }
         let Some(shared) = self.shared.clone() else {
             return;
         };

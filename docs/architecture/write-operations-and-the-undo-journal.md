@@ -39,14 +39,29 @@ Recovery log assertions inspect only lines after a `seen` offset captured before
 `docs/protocol.md` carries the wire; this is the part a reader of the code needs that the wire does not
 say.
 
-**One operation on the shared journal is one parse, one render and one walk (0.3.8).** The file is one JSON
-document of up to 32 MiB, and every push, take and finish rewrites it whole, so the cost is linear in its size by
-design. It was once that cost several times over: the file read and parsed twice, rendered three times for one
-store, and walked once per Moved step of the new entry. `undoshare.rs` `load` reads and parses once, `Staged`
-renders once and trims by the pieces' byte sizes, and `RebaseMap` rebases every stored step in one walk however many
-moves the entry holds. `undocost_tests.rs` pins the counts (decodes, renders, steps visited, identity comparisons,
-bytes read and written) with per-thread counters in `undoprobe.rs`, never wall time, and `undostage_tests.rs` pins
-the written bytes to `tests/fixtures/undo-journal-golden.json`, which the code before the change produced.
+**One operation on the shared journal is one pass over its bytes, and reads and renders only the records it changes.**
+The file is one JSON document of up to 32 MiB, and every push, take and finish rewrites it whole, so the cost stays
+linear in its size, but it is the cost of reading, checking and copying bytes. `undoshare.rs` `load` reads the file once
+under the lock and `undoscan.rs` walks it once, building no value: it marks where each record starts and ends, the
+manifest nonces it names, and the steps that name an item the operation moved. `Staged` keeps every other record as the
+bytes it already is, renders the new record, rebases only the marked steps, trims by the pieces' byte sizes and writes
+the pieces in order. An undo or redo reads the one record it takes.
+
+The scan proves more than a boundary search would: a text it takes is byte for byte what `Staged` would write for the
+document the full parse reads from it (every key in its order, the indents, canonical numbers inside their ranges, known
+kinds, bounded absolute paths, bounded text, valid UTF-8). So a splice changes no byte an older or newer window would
+have written, and a cut, altered or unfamiliar record anywhere in the file is not taken. It never refuses a file itself:
+whatever it does not take (version 1 or 2, another spelling, a field it does not know, damage) goes to `undostage.rs`
+`read`, the full parse, whose answer is the same as before, so a file nobody can read is still never rewritten. Like the
+full parse, it cannot tell a changed value that is still a valid record, such as another inode number, from the original.
+A step that gains a field needs it in `undoscan.rs` as well; without it the file stays correct and takes the slow path,
+and `undoscan_tests.rs` fails.
+
+`undocost_tests.rs` pins the counts (passes, documents written, stored steps parsed, bytes rendered, steps visited,
+identity comparisons, bytes read and written) with per-thread counters in `undoprobe.rs`, never wall time.
+`undostage_tests.rs` pins the written bytes to `tests/fixtures/undo-journal-golden.json`, and `undoscan_tests.rs` holds
+the scan to the full parse on damaged documents and every operation to a reference that parses and renders the whole
+file. The rewrite stays on the backend's loop, because the next request may be the undo of the entry being written.
 
 **A write names its files once, when it arrives.** The viewport's read requests (`window`, `thumb`, `dirsize`) name
 a row of the current listing, because a viewport is a fact about the listing. A write outlives the

@@ -120,6 +120,7 @@ impl Replay {
     }
     pub fn op(&self) -> &str { &self.op }
     pub fn len(&self) -> usize { self.steps.len() }
+    pub(crate) fn steps(&self) -> impl Iterator<Item = &Step> { self.steps.iter().map(|saved| &saved.step) }
     // Every field the file needs to rebuild this replay for a redo in another window.
     pub(crate) fn steps_data(&self) -> (String, SavedSteps) {
         (self.op.clone(), self.steps.iter().map(|saved| (saved.step.clone(), saved.input.clone(), saved.parent.clone(), saved.folder.clone())).collect())

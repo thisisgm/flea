@@ -3,9 +3,13 @@ use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Counts {
-    // Parses of a journal text.
+    // Passes over a whole journal text, by the scan or by the parser.
     pub decodes: u64,
+    // Documents put together for the file.
     pub renders: u64,
+    // Stored steps read into values, and bytes rendered from values.
+    pub parsed: u64,
+    pub rendered: u64,
     // Identity comparisons: one per same_item call.
     pub compares: u64,
     // Stored steps a rebase walk looked at.
@@ -15,7 +19,7 @@ pub(crate) struct Counts {
 }
 
 thread_local! {
-    static COUNTS: Cell<Counts> = const { Cell::new(Counts { decodes: 0, renders: 0, compares: 0, visits: 0, bytes_read: 0, bytes_written: 0 }) };
+    static COUNTS: Cell<Counts> = const { Cell::new(Counts { decodes: 0, renders: 0, parsed: 0, rendered: 0, compares: 0, visits: 0, bytes_read: 0, bytes_written: 0 }) };
 }
 
 fn bump(change: impl FnOnce(&mut Counts)) {
@@ -34,13 +38,21 @@ pub(crate) fn snapshot() -> Counts {
     COUNTS.with(|cell| cell.get())
 }
 
-// One bump per parse of a journal text, from the parsers themselves.
+// One bump per pass over a journal text, from the scan and the parser themselves.
 pub(crate) fn decode() {
     bump(|c| c.decodes += 1);
 }
 
 pub(crate) fn render() {
     bump(|c| c.renders += 1);
+}
+
+pub(crate) fn parsed() {
+    bump(|c| c.parsed += 1);
+}
+
+pub(crate) fn rendered(bytes: usize) {
+    bump(|c| c.rendered += bytes as u64);
 }
 
 pub(crate) fn compare() {
