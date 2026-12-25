@@ -885,6 +885,7 @@
   "settings.places.devices": "Eszközök",
   "settings.places.trash": "Kuka",
   "settings.places.drive_size": "Meghajtóméret megjelenítése",
+  "settings.places.drive_usage": "Meghajtóhasználat megjelenítése",
   "settings.places.trash_count": "Kuka elemszámának megjelenítése",
   "settings.places.show_unmounted": "Leválasztott meghajtók megjelenítése",
   "settings.places.physical_only": "Csak fizikai eszközök megjelenítése",

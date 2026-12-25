@@ -2289,6 +2289,7 @@
   "settings.places.auto_hide": "Piilota sivupalkki automaattisesti",
   "settings.places.devices": "Laitteet",
   "settings.places.drive_size": "Näytä aseman koko",
+  "settings.places.drive_usage": "Näytä aseman käyttö",
   "settings.places.home": "Koti",
   "settings.places.network": "Verkko",
   "settings.places.recent": "Viimeisimmät",

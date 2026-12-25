@@ -2380,6 +2380,7 @@
   "settings.places.auto_hide": "Automaticky skrývat postranní panel",
   "settings.places.devices": "Zařízení",
   "settings.places.drive_size": "Zobrazit velikost disku",
+  "settings.places.drive_usage": "Zobrazit využití disku",
   "settings.places.home": "Domovská složka",
   "settings.places.network": "Síť",
   "settings.places.recent": "Nedávné",

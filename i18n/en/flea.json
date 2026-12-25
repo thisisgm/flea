@@ -894,6 +894,7 @@
   "settings.places.devices": "Devices",
   "settings.places.trash": "Trash",
   "settings.places.drive_size": "Show drive size",
+  "settings.places.drive_usage": "Show drive usage",
   "settings.places.trash_count": "Show Trash count",
   "settings.places.show_unmounted": "Show unmounted drives",
   "settings.places.physical_only": "Show only physical devices",

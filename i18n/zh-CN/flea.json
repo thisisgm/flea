@@ -859,6 +859,7 @@
   "settings.places.devices": "设备",
   "settings.places.trash": "回收站",
   "settings.places.drive_size": "显示驱动器容量",
+  "settings.places.drive_usage": "显示驱动器使用率",
   "settings.places.trash_count": "显示回收站项目数",
   "settings.places.show_unmounted": "显示未挂载的驱动器",
   "settings.places.physical_only": "仅显示物理设备",

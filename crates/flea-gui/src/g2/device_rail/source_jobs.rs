@@ -84,6 +84,7 @@ impl Source {
                 }
             }
         }
+        self.sync_usage_revision(cx);
         self.publish(cx);
         self.arm(cx);
     }
@@ -162,6 +163,7 @@ impl Source {
             }
             Child::Sectors => self.devices.note_power_sectors(&outcome.stdout, now),
             Child::Device(proc) => {
+                let prev_revision = self.devices.revision;
                 let effects = match proc {
                     Proc::List => self.devices.list_exited(&outcome),
                     Proc::Mount => self.devices.mount_exited(&outcome, now),
@@ -174,6 +176,9 @@ impl Source {
                     self.late = None;
                     self.hidden_listed(cx);
                     let failed = self.devices.list_timed_out || failure.is_some();
+                    if !failed && self.devices.revision == prev_revision {
+                        self.refresh_usage(cx);
+                    }
                     let follow_up = self.devices.poll_after_exit(now, failed);
                     if !follow_up.is_empty() {
                         self.apply(follow_up, cx);
@@ -235,6 +240,7 @@ impl Source {
         self.slots.iter_mut().for_each(Slot::kill);
         self.timer = None;
         self.late = None;
+        self.usage.cancel();
     }
 }
 

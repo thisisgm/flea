@@ -9,7 +9,7 @@ mod spacing;
 mod visual_geometry_tests;
 
 // HIG row text sits one logical pixel above the centred font box, independent of its icon and menu anchor.
-const ROW_TEXT_LIFT: f32 = 1.;
+pub(super) const ROW_TEXT_LIFT: f32 = 1.;
 
 #[cfg(test)]
 thread_local! {
@@ -30,7 +30,45 @@ pub(super) fn layout(
     LAYOUT_CALLS.with(|calls| calls.set(calls.get() + 1));
     let (width, height) = dimensions;
     let mut metrics = RailMetrics::for_typeface(typeface);
-    spacing::fit_headings(&mut metrics, sections, height);
+    let base = f32::from(typeface.base);
+    let (extra_height, first_device_extra) = {
+        let fit = usage::FitContext {
+            metrics: &metrics,
+            base,
+            rail_width: width,
+            detail_face,
+            model,
+        };
+        let total = sections
+            .iter()
+            .flat_map(|s| &s.rows)
+            .map(|r| usage::row_extra(&fit, r, window, cache))
+            .sum();
+        let first_device = sections
+            .iter()
+            .find(|s| {
+                s.rows
+                    .first()
+                    .is_some_and(|r| r.group == flea::ui_logic_rail_places::rail::Group::Device)
+            })
+            .and_then(|s| s.rows.first())
+            .map_or(0., |r| usage::row_extra(&fit, r, window, cache));
+        (total, first_device)
+    };
+    spacing::fit_headings(
+        &mut metrics,
+        sections,
+        height,
+        extra_height,
+        first_device_extra,
+    );
+    let fit = usage::FitContext {
+        metrics: &metrics,
+        base,
+        rail_width: width,
+        detail_face,
+        model,
+    };
     let mut laid = Laid {
         painted: true,
         width,
@@ -50,7 +88,7 @@ pub(super) fn layout(
             let group_gap = if first {
                 0.
             } else {
-                spacing::group_gap(&metrics, section, height - y)
+                spacing::group_gap(&metrics, section, height - y, first_device_extra)
             };
             let tracking = if section.caseless {
                 0.
@@ -98,32 +136,42 @@ pub(super) fn layout(
             y += rect.height;
         }
         for row in &section.rows {
+            let row_height = metrics.row + usage::row_extra(&fit, row, window, cache);
             let top = y - model.scroll;
             if Some(index) == model.cursor {
                 laid.cursor_y = Some(top);
+                laid.cursor_height = row_height;
             }
-            if top + metrics.row <= 0. || top >= height {
+            if top + row_height <= 0. || top >= height {
                 index += 1;
-                y += metrics.row;
+                y += row_height;
                 continue;
             }
             // SidebarRow.qml: a drop cue replaces the trailing detail and the slot, and reserves its caption's width.
             let cue = model
                 .drop_target
                 .as_ref()
-                .filter(|(target, _)| *target == index)
-                .map(|(_, label)| label.to_string());
+                .filter(|(t, _)| *t == index)
+                .map(|(_, l)| l.to_string());
             let dropbox = row.kind == flea::ui_logic_rail_places::rail::Kind::Dropbox;
             let plugin_state = row.kind == flea::ui_logic_rail_places::rail::Kind::PluginRow
                 && row.mounted.is_some();
             let dot =
                 cue.is_none() && !dropbox && (indicator_slot(row.group, row.kind) || plugin_state);
-            // RailDetails: a drive size ends on one x for every device row, the slot kept after it with or without a square.
+            // RailDetails: a drive size or usage ends on one x for every device row, the slot kept after it.
             let size = cue.is_none()
                 && model.drive_size_shown
                 && row.group == flea::ui_logic_rail_places::rail::Group::Device
                 && !row.size.is_empty();
-            let slot_width = if dot || size { metrics.slot } else { 0. };
+            let row_usage = cue
+                .is_none()
+                .then(|| usage::active_for_width(&fit, row, window, cache))
+                .flatten();
+            let slot_width = if dot || size || row_usage.is_some() {
+                metrics.slot
+            } else {
+                0.
+            };
             let detail = if let Some(cue) = cue {
                 cue
             } else if row.kind == flea::ui_logic_rail_places::rail::Kind::Trash
@@ -133,6 +181,8 @@ pub(super) fn layout(
                 model.trash_count.to_string()
             } else if size {
                 row.size.to_string()
+            } else if row_usage.is_some() {
+                row.usage_label.to_string()
             } else {
                 String::new()
             };
@@ -143,31 +193,65 @@ pub(super) fn layout(
             } else {
                 detail_run.width
             };
-            // SidebarRow.qml: the label ends one gap before the detail, and the detail one gap before a slot.
             let slot_gap = if slot_width > 0. { metrics.gap } else { 0. };
             let detail_gap = if detail_width > 0. { metrics.gap } else { 0. };
-            let right = width - metrics.pad - slot_width - slot_gap - detail_width - detail_gap;
+            let detail_right = width - metrics.pad - slot_width - slot_gap;
+            let right = detail_right - detail_width - detail_gap;
             let label_left =
                 metrics.pad + metrics.icon * if dropbox { 1.18 } else { 1. } + metrics.gap;
             let label_width = (right - label_left).max(0.);
             let label_run = cache.get(&row.label, typeface.body, label_width, 0., typeface, window);
-            let needs = label_run.width;
-            let label_height = label_run.height;
-            let label_rect = Rect::new(
-                label_left,
-                top + (metrics.row - label_height) / 2. - ROW_TEXT_LIFT,
-                label_width,
-                label_height,
-            );
+            let (needs, label_height) = (label_run.width, label_run.height);
+            let (label_y, detail_y, laid_usage) = if let Some(u) = row_usage {
+                let label_slot = if size {
+                    usage::UsageLabelSlot::BelowSize
+                } else {
+                    usage::UsageLabelSlot::Inline
+                };
+                let (ly, dy, bar) = usage::layout_bar(
+                    &usage::BarInput {
+                        usage: u,
+                        usage_label: row.usage_label.as_ref(),
+                        base,
+                        top,
+                        row_height,
+                        nominal_row: metrics.row,
+                        label_left,
+                        label_width,
+                        label_height,
+                        detail_right,
+                        detail_height: detail_run.height,
+                        label_slot,
+                        gap: metrics.gap,
+                        rail_width: width,
+                        detail_face,
+                    },
+                    window,
+                    cache,
+                );
+                (ly, dy, Some(bar))
+            } else {
+                (
+                    top + (metrics.row - label_height) / 2. - ROW_TEXT_LIFT,
+                    top + (metrics.row - detail_run.height) / 2. - ROW_TEXT_LIFT,
+                    None,
+                )
+            };
+            let label_rect = Rect::new(label_left, label_y, label_width, label_height);
             let detail_rect = Rect::new(
-                width - metrics.pad - slot_width - slot_gap - detail_width,
-                top + (metrics.row - detail_run.height) / 2. - ROW_TEXT_LIFT,
+                detail_right - detail_width,
+                detail_y,
                 detail_width,
                 detail_run.height,
             );
+            let indicator_y = if laid_usage.is_some() {
+                label_y + (label_height - metrics.slot) / 2. + ROW_TEXT_LIFT
+            } else {
+                top + (row_height - metrics.slot) / 2.
+            };
             let indicator_rect = Rect::new(
                 width - metrics.pad - slot_width,
-                top + (metrics.row - metrics.slot) / 2.,
+                indicator_y,
                 slot_width,
                 metrics.slot,
             );
@@ -176,11 +260,10 @@ pub(super) fn layout(
             laid.rows.push(LaidRow {
                 index,
                 label: row.label.to_string(),
-                rect: Rect::new(0., top, width, metrics.row),
+                rect: Rect::new(0., top, width, row_height),
                 label_rect,
                 detail_rect,
                 indicator_rect,
-                // The lock already identifies an unmounted encrypted volume.
                 indicator_visible: dot && row.glyph != "lock",
                 eject: dot && row.releasable,
                 label_width,
@@ -196,181 +279,15 @@ pub(super) fn layout(
                 error: row.error.is_some(),
                 mounted: row.mounted,
                 editor,
+                usage: laid_usage,
             });
             index += 1;
-            y += metrics.row;
+            y += row_height;
         }
     }
     laid.content_height = y + metrics.top;
     laid
 }
 
-impl RailElement {
-    pub(super) fn prepaint_rows(
-        &mut self,
-        bounds: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Ready {
-        let theme = crate::window::glass::producers::chrome_theme(window, cx);
-        let palette = rail_palette(&window.text_style(), theme);
-        let metrics = RailMetrics::for_typeface(&self.typeface);
-        let mut model = self.model.borrow_mut();
-        let mut cache = std::mem::take(&mut model.cache);
-        let original_scroll = model.scroll;
-        let mut laid = layout(
-            &model.sections,
-            (f32::from(bounds.size.width), f32::from(bounds.size.height)),
-            &self.typeface,
-            &self.detail_face,
-            &model,
-            window,
-            &mut cache,
-        );
-        if let Some(top) = laid.cursor_y.filter(|_| model.reveal_cursor) {
-            if top < 0. {
-                model.scroll = (model.scroll + top).max(0.);
-            } else if top + metrics.row > laid.height {
-                let inset = metrics.top.min((laid.height - metrics.row).max(0.));
-                model.scroll += top + metrics.row + inset - laid.height;
-            }
-        }
-        model.reveal_cursor = false;
-        model.scroll = model
-            .scroll
-            .min((laid.content_height - laid.height).max(0.));
-        if model.scroll != original_scroll {
-            laid = layout(
-                &model.sections,
-                (f32::from(bounds.size.width), f32::from(bounds.size.height)),
-                &self.typeface,
-                &self.detail_face,
-                &model,
-                window,
-                &mut cache,
-            );
-        }
-        let (dx, dy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-        for header in &mut laid.headers {
-            header.rect.x += dx;
-            header.rect.y += dy;
-            if let Some(add) = &mut header.add {
-                add.x += dx;
-                add.y += dy;
-            }
-        }
-        for row in &mut laid.rows {
-            row.rect.x += dx;
-            row.rect.y += dy;
-            row.label_rect.x += dx;
-            row.label_rect.y += dy;
-            row.detail_rect.x += dx;
-            row.detail_rect.y += dy;
-            row.indicator_rect.x += dx;
-            row.indicator_rect.y += dy;
-            if let Some(editor) = &mut row.editor {
-                editor.x += dx;
-                editor.y += dy;
-            }
-        }
-        let headers = laid
-            .headers
-            .iter()
-            .map(|h| {
-                cache.get(
-                    &h.text,
-                    self.typeface.caption,
-                    laid.width - 2. * metrics.pad,
-                    h.tracking,
-                    &self.typeface,
-                    window,
-                )
-            })
-            .collect();
-        let labels: Vec<Rc<text::Prepared>> = laid
-            .rows
-            .iter()
-            .map(|row| {
-                if model.renaming == Some(row.index) {
-                    cache.get(
-                        &model.editor.text,
-                        self.typeface.body,
-                        f32::INFINITY,
-                        0.,
-                        &self.typeface,
-                        window,
-                    )
-                } else {
-                    cache.get(
-                        &row.label,
-                        self.typeface.body,
-                        row.label_width,
-                        0.,
-                        &self.typeface,
-                        window,
-                    )
-                }
-            })
-            .collect();
-        model.editor_line = model
-            .renaming
-            .and_then(|index| laid.rows.iter().position(|row| row.index == index))
-            .map(|at| Rc::clone(&labels[at]));
-        if let Some(rect) = model
-            .renaming
-            .and_then(|index| laid.row(index))
-            .and_then(|row| row.editor)
-        {
-            let room = (rect.width - 8.).max(0.);
-            let caret = model.editor_x(model.editor.cursor());
-            if caret - model.editor_scroll > room {
-                model.editor_scroll = caret - room;
-            } else if caret < model.editor_scroll {
-                model.editor_scroll = caret;
-            }
-        }
-        let details = laid
-            .rows
-            .iter_mut()
-            .map(|row| {
-                let ink = super::paint::detail_ink(&model, row.index, &palette);
-                row.detail_color = Some(ink);
-                cache.get(
-                    &row.detail,
-                    self.detail_face.caption,
-                    laid.width,
-                    0.,
-                    &self.detail_face,
-                    window,
-                )
-            })
-            .collect();
-        let digit_face = Typeface {
-            font: gpui::Font {
-                weight: gpui::FontWeight::BOLD,
-                ..self.typeface.font.clone()
-            },
-            ..self.typeface.clone()
-        };
-        let digits = laid
-            .rows
-            .iter()
-            .map(|row| match row.mark {
-                RowMark::Tag(tag) if tag.fill.is_none() => {
-                    Some(cache.get(tag.digit, px(10.), TAG, 0., &digit_face, window))
-                }
-                _ => None,
-            })
-            .collect();
-        cache.bound(((laid.height / metrics.row).ceil() as usize + 2) * 12);
-        model.cache = cache;
-        *self.laid.borrow_mut() = laid;
-        Ready {
-            palette,
-            headers,
-            labels,
-            details,
-            digits,
-        }
-    }
-}
+#[path = "prepaint.rs"]
+mod prepaint;

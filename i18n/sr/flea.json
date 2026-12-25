@@ -2421,6 +2421,7 @@
   "settings.places.auto_hide": "Аутоматски сакриј бочну траку",
   "settings.places.devices": "Уређаји",
   "settings.places.drive_size": "Прикажи величину уређаја",
+  "settings.places.drive_usage": "Прикажи заузеће уређаја",
   "settings.places.home": "Почетна фасцикла",
   "settings.places.network": "Мрежа",
   "settings.places.recent": "Недавно",

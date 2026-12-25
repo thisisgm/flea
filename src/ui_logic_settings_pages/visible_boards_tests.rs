@@ -167,6 +167,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Sidebar",
             "Show sizes and counts",
             "Off",
+            "Show drive usage",
+            "[off]",
             "Show unmounted drives",
             "[on]",
             "Show only physical devices",

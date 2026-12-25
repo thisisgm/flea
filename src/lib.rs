@@ -14,10 +14,13 @@ mod desktop_ini;
 mod desktop_kde;
 pub mod desktop_palette;
 pub mod desktop_theme;
+pub mod drive_usage;
 pub mod dxf;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
+#[path = "backend/fsinfo.rs"]
+pub mod fsinfo;
 #[cfg(test)]
 mod fuzzy_test_scores;
 pub mod gvfs_paths;

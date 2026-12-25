@@ -50,14 +50,19 @@ pub(super) fn paint_ground(
 const DROPBOX_ASPECT: f32 = 1.18;
 
 /// The box a row's mark draws inside: the icon slot at the row's padding, wider for Dropbox's own mark.
+/// Rows with a usage bar align the mark optically with the drive label instead of centring across label+bar.
 pub(super) fn mark_slot(row: &LaidRow, metrics: &RailMetrics) -> Bounds<Pixels> {
     let wide = row.glyph == "dropbox";
     let width = metrics.icon * if wide { DROPBOX_ASPECT } else { 1. };
+    let y = if row.usage.is_some() {
+        row.label_rect.y
+            + (row.label_rect.height - metrics.icon) / 2.
+            + super::layout::ROW_TEXT_LIFT
+    } else {
+        row.rect.y + (row.rect.height - metrics.icon) / 2.
+    };
     Bounds::new(
-        point(
-            px(row.rect.x + metrics.pad),
-            px(row.rect.y + (metrics.row - metrics.icon) / 2.),
-        ),
+        point(px(row.rect.x + metrics.pad), px(y)),
         size(px(width), px(metrics.icon)),
     )
 }
@@ -221,6 +226,7 @@ pub(super) fn ghost(palette: Palette) -> Palette {
     Palette {
         foreground: disabled,
         error: disabled,
+        error_on_surface: disabled,
         metadata: disabled,
         muted: disabled,
         muted_frame: disabled,

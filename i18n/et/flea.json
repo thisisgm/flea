@@ -885,6 +885,7 @@
   "settings.places.devices": "Seadmed",
   "settings.places.trash": "Prügikast",
   "settings.places.drive_size": "Näita ketta suurust",
+  "settings.places.drive_usage": "Näita ketta kasutust",
   "settings.places.trash_count": "Näita prügikasti üksuste arvu",
   "settings.places.show_unmounted": "Näita haakimata kettaid",
   "settings.places.physical_only": "Näita ainult füüsilisi seadmeid",

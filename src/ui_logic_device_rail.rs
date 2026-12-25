@@ -11,6 +11,7 @@ pub mod protocols;
 pub mod rail;
 pub mod scope;
 pub mod unlock;
+pub mod usage;
 
 #[cfg(test)]
 mod bitlocker_tests;
@@ -36,6 +37,8 @@ mod release_tests;
 mod unlock_b_tests;
 #[cfg(test)]
 mod unlock_tests;
+#[cfg(test)]
+mod usage_tests;
 
 /// Which rail section a row sits in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

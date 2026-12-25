@@ -2471,6 +2471,7 @@
   "settings.places.auto_hide": "Automatycznie ukrywaj panel boczny",
   "settings.places.devices": "Urządzenia",
   "settings.places.drive_size": "Pokaż rozmiar dysku",
+  "settings.places.drive_usage": "Pokaż użycie dysku",
   "settings.places.home": "Katalog domowy",
   "settings.places.network": "Sieć",
   "settings.places.recent": "Ostatnie",

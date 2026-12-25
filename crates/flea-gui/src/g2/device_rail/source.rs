@@ -21,6 +21,8 @@ mod late;
 mod release;
 #[path = "source_seed.rs"]
 pub mod seed;
+#[path = "source_usage.rs"]
+mod usage;
 #[path = "source_watch.rs"]
 mod watch;
 #[path = "source_witness.rs"]
@@ -95,6 +97,7 @@ pub struct Source {
     quiesce_side: usize,
     /// Ctrl+E with the rail hidden waits for one listing: folder, system flag and side.
     hidden_release: Option<(String, bool, usize)>,
+    usage: usage::Tracker,
     events: RefCell<Vec<Request>>,
 }
 
@@ -132,6 +135,7 @@ impl Source {
             after_quiesce: Vec::new(),
             quiesce_side: 0,
             hidden_release: None,
+            usage: usage::Tracker::default(),
             events: RefCell::default(),
         };
         source.settings(state);
@@ -142,22 +146,31 @@ impl Source {
         self.epoch.elapsed(cx.background_executor().now())
     }
 
-    fn settings(&mut self, state: &Json) {
+    fn settings(&mut self, state: &Json) -> bool {
         let places = state.get("places");
         let shown = |key| places.and_then(|p| p.get(key)).and_then(Json::as_bool) != Some(false);
         self.scope = DeviceScope::stored(state);
         self.show_devices = shown("showDevices");
         self.show_network = shown("showNetwork");
         self.devices.show_unmounted = shown("showUnmounted");
+        let usage_on = places
+            .and_then(|p| p.get("driveUsage"))
+            .and_then(Json::as_bool)
+            == Some(true);
+        self.usage.set_enabled(usage_on)
     }
 
     pub fn adopt_state(&mut self, state: &Json, cx: &mut Context<Self>) {
-        self.settings(state);
+        let usage_toggled = self.settings(state);
         if !self.started {
             return;
         }
+        let before = self.usage.generation();
         let effects = self.devices.rebuild();
         self.apply(effects, cx);
+        if usage_toggled && self.usage.is_enabled() && self.usage.generation() == before {
+            self.refresh_usage(cx);
+        }
     }
 
     /// The rail's host owns this gate; a reveal polls immediately and a withdrawal keeps its last rows.
@@ -221,7 +234,10 @@ impl Source {
     pub fn picker_sections(&self) -> Vec<RailSection> {
         vec![RailSection {
             heading: Heading::Key("settings.places.devices"),
-            rows: self.drawn().map(rail_row).collect(),
+            rows: self
+                .drawn()
+                .map(|entry| usage::rail_row(entry, None))
+                .collect(),
         }]
     }
 
@@ -289,7 +305,10 @@ impl Source {
             });
         }
         if devices && self.show_devices {
-            let rows = self.drawn().map(rail_row).collect::<Vec<_>>();
+            let rows = self
+                .drawn()
+                .map(|entry| usage::rail_row(entry, self.usage.for_entry(entry)))
+                .collect::<Vec<_>>();
             if !rows.is_empty() {
                 sections.push(RailSection {
                     heading: Heading::Key("settings.places.devices"),
@@ -339,33 +358,6 @@ impl Source {
 /// Both hostname sources pass here, so the machine row never carries the file's newline.
 pub(super) fn hostname_of(text: &str) -> String {
     text.trim().to_owned()
-}
-
-fn rail_row(entry: &RailEntry) -> places::RailEntry {
-    places::RailEntry {
-        group: places::Group::Device,
-        kind: match entry.kind {
-            Kind::Disk => places::Kind::Disk,
-            Kind::Phone => places::Kind::Phone,
-            _ => places::Kind::Volume,
-        },
-        label: entry.label.clone(),
-        path: entry.path.clone(),
-        uri: entry.uri.clone(),
-        device: entry.device.clone(),
-        mounted: Some(entry.mounted),
-        releasable: flea::ui_logic_device_rail::eject::releasable(entry),
-        cannot_unlock: entry.locked
-            && flea::ui_logic_device_rail::encrypted::cannot_unlock(&entry.fstype),
-        size: entry.size,
-        glyph: match entry.glyph.as_str() {
-            "lock" => "lock",
-            "smartphone" => "smartphone",
-            "camera" => "camera",
-            _ => "drive",
-        },
-        ..places::RailEntry::default()
-    }
 }
 
 /// Existing window unit fixtures have no hardware; device controls inject their own recording runner.

@@ -42,6 +42,10 @@ pub struct DrawnRow {
     pub error: Option<SharedString>,
     /// A device's size in the locale's SI form, empty when lsblk gave none; places.driveSize shows it.
     pub size: SharedString,
+    /// A mounted drive's storage usage share when places.driveUsage is on.
+    pub usage: Option<flea::ui_logic_device_rail::usage::DriveUsage>,
+    /// Localized percentage caption for `usage` using `progress.percent`, empty when none.
+    pub usage_label: SharedString,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -155,6 +159,20 @@ fn row(catalog: &I18n, theme: &TagTheme, entry: &RailEntry) -> DrawnRow {
             .size
             .filter(|_| entry.group == Group::Device)
             .map(|bytes| catalog.locale().format_size(bytes).into())
+            .unwrap_or_default(),
+        usage: entry.usage.filter(|_| {
+            entry.group == Group::Device
+                && entry.mounted == Some(true)
+                && matches!(entry.kind, Kind::Disk | Kind::Volume)
+        }),
+        usage_label: entry
+            .usage
+            .filter(|_| {
+                entry.group == Group::Device
+                    && entry.mounted == Some(true)
+                    && matches!(entry.kind, Kind::Disk | Kind::Volume)
+            })
+            .map(|u| u.format_percent(catalog).into())
             .unwrap_or_default(),
     }
 }

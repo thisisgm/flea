@@ -2380,6 +2380,7 @@
   "settings.places.auto_hide": "Amaga la barra lateral automàticament",
   "settings.places.devices": "Dispositius",
   "settings.places.drive_size": "Mostra la mida de la unitat",
+  "settings.places.drive_usage": "Mostra l'ús de la unitat",
   "settings.places.home": "Carpeta personal",
   "settings.places.network": "Xarxa",
   "settings.places.recent": "Recents",

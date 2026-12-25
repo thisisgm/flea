@@ -2513,6 +2513,7 @@
   "settings.places.auto_hide": "Samodejno skrij stransko vrstico",
   "settings.places.devices": "Naprave",
   "settings.places.drive_size": "Pokaži velikost pogona",
+  "settings.places.drive_usage": "Pokaži zasedenost pogona",
   "settings.places.home": "Domov",
   "settings.places.network": "Omrežje",
   "settings.places.recent": "Nedavno",

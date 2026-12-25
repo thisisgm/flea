@@ -2237,6 +2237,7 @@
   "settings.places.auto_hide": "ซ่อนแถบด้านข้างอัตโนมัติ",
   "settings.places.devices": "อุปกรณ์",
   "settings.places.drive_size": "แสดงขนาดไดรฟ์",
+  "settings.places.drive_usage": "แสดงการใช้พื้นที่ไดรฟ์",
   "settings.places.home": "โฮม",
   "settings.places.network": "เครือข่าย",
   "settings.places.recent": "ล่าสุด",

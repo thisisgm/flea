@@ -2329,6 +2329,7 @@
   "settings.places.auto_hide": "Автоматично скривай страничния панел",
   "settings.places.devices": "Устройства",
   "settings.places.drive_size": "Показвай размера на устройствата",
+  "settings.places.drive_usage": "Показвай използването на устройствата",
   "settings.places.home": "Домашна папка",
   "settings.places.network": "Мрежа",
   "settings.places.recent": "Скорошни",

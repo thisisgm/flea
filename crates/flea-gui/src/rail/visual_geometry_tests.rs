@@ -22,6 +22,8 @@ fn section(heading: &'static str, group: Group, labels: &[&str]) -> DrawnSection
                 releasable: false,
                 error: None,
                 size: "".into(),
+                usage: None,
+                usage_label: "".into(),
             })
             .collect(),
     }

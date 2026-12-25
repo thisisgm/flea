@@ -1038,6 +1038,7 @@
   "settings.places.devices": "장치",
   "settings.sheet.where_devices": "장치",
   "settings.places.drive_size": "드라이브 크기 표시",
+  "settings.places.drive_usage": "드라이브 사용량 표시",
   "settings.places.trash_count": "휴지통 항목 수 표시",
   "settings.places.show_unmounted": "마운트 해제된 드라이브 표시",
   "settings.places.physical_only": "물리적 장치만 표시",

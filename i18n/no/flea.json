@@ -2289,6 +2289,7 @@
   "settings.places.auto_hide": "Skjul sidepanelet automatisk",
   "settings.places.devices": "Enheter",
   "settings.places.drive_size": "Vis diskstørrelse",
+  "settings.places.drive_usage": "Vis diskbruk",
   "settings.places.home": "Hjem",
   "settings.places.network": "Nettverk",
   "settings.places.recent": "Nylige",

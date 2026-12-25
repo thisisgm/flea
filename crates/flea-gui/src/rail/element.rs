@@ -3,6 +3,30 @@ use super::accessibility::{Control, Target};
 use super::*;
 use crate::accessibility::Viewport;
 
+impl RailElement {
+    pub fn new(
+        model: Rc<RefCell<RowsModel>>,
+        laid: Rc<RefCell<Laid>>,
+        typeface: Typeface,
+        producer: gpui::Entity<crate::g2::rail_places::producer::Producer>,
+    ) -> Self {
+        let detail_face = Typeface {
+            font: gpui::Font {
+                features: gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])),
+                ..typeface.font.clone()
+            },
+            ..typeface.clone()
+        };
+        Self {
+            model,
+            laid,
+            typeface,
+            detail_face,
+            producer,
+        }
+    }
+}
+
 impl Element for RailElement {
     type RequestLayoutState = ();
     type PrepaintState = (Ready, Viewport<Target>, Option<(String, Vec<Control>)>);
