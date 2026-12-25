@@ -64,9 +64,10 @@ pub struct Listing {
     // Empty for readdir listings; the gvfs path fills it, so local rows pay no store.
     pub gio_meta: Vec<GioMeta>,
     pub gio_targets: Vec<GioTarget>,
-    // The directory's device once per listing; every cached row takes this dev.
+    // The directory's device and writability once per listing; cached rows and sorts reuse them.
     pub base_dev: u64,
     pub base_ino: Option<u64>,
+    pub base_writable: Option<bool>,
     // The slow-pass answer, read from mountinfo once when a pass first crosses SLOW_PASS_MS.
     thread_hint: OnceLock<bool>,
 }
@@ -90,8 +91,14 @@ impl Listing {
             gio_targets: Vec::new(),
             base_dev: 0,
             base_ino: None,
+            base_writable: None,
             thread_hint: OnceLock::new(),
         }
+    }
+
+    // An outline rebuilds the rows; the folder they came from stays the same.
+    pub fn keep_base(&mut self, from: &Listing) {
+        (self.base_dev, self.base_ino, self.base_writable) = (from.base_dev, from.base_ino, from.base_writable);
     }
 
     // Whether dropping this listing closes an inotify descriptor.

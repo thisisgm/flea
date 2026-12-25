@@ -36,8 +36,7 @@ pub(in crate::backend) fn expand(done: &mut ListOut, base: &Path, ask: &Arc<Ask>
     }
     let own = std::mem::replace(&mut done.listing, Listing::new());
     let sizes = std::mem::take(&mut done.sized);
-    done.listing.base_dev = own.base_dev;
-    done.listing.base_ino = own.base_ino;
+    done.listing.keep_base(&own);
     let mut drawing = Drawing {
         carry_sizes: !sizes.is_empty(),
         done,

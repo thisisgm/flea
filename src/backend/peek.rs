@@ -3,8 +3,9 @@ use crate::backend::fsinfo::dev_of;
 use crate::backend::icons::Names;
 use crate::backend::mime::Db;
 use crate::backend::ops::dir_writable;
-use crate::backend::scan::{mode_of, scan};
+use crate::backend::scan::{mode_after, scan};
 use crate::backend::sort::sort_by_name;
+use crate::error::FleaError;
 use crate::json::escape;
 
 #[path = "peek_worker.rs"]
@@ -82,7 +83,7 @@ fn peek_line_details(
     let (mut listing, _read_ms) = match scan(path, hidden) {
         Ok(v) => v,
         // The child needs to distinguish a refusal from an empty directory.
-        Err(_) => return failed_peek(path, first, hidden, order),
+        Err(e) => return failed_peek(path, &e, first, hidden, order),
     };
     // A row is stat'd only for a remembered size or date order, so a name-order peek stays cheap enough to run per ancestor per move.
     match order.by {
@@ -148,8 +149,8 @@ fn peek_line_details(
 }
 
 // Include the directory mode on a failed scan when its stat succeeds.
-fn failed_peek(path: &str, first: usize, hidden: bool, order: Order) -> String {
-    let mode = mode_of(path);
+fn failed_peek(path: &str, error: &FleaError, first: usize, hidden: bool, order: Order) -> String {
+    let mode = mode_after(path, error);
     let mode_field = if mode == 0 {
         String::new()
     } else {

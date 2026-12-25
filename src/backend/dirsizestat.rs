@@ -67,6 +67,8 @@ pub(crate) fn at(path: &Path) -> Option<Entry> {
 }
 
 pub(super) fn probe(path: &Path, sync: bool) -> Option<Entry> {
+    #[cfg(test)]
+    fake::count_probe();
     let flags = if sync { 0 } else { AT_STATX_DONT_SYNC };
     let entry = query(
         AT_FDCWD,
@@ -196,6 +198,19 @@ pub(super) mod fake {
     type Mount = (PathBuf, bool, Option<u64>);
     thread_local! {
         static MOUNT: RefCell<Option<Mount>> = const { RefCell::new(None) };
+        static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    pub fn count_probe() {
+        PROBES.with(|count| count.set(count.get() + 1));
+    }
+
+    pub fn reset_probes() {
+        PROBES.with(|count| count.set(0));
+    }
+
+    pub fn probes() -> usize {
+        PROBES.with(|count| count.get())
     }
 
     pub struct Guard(Option<Mount>);
