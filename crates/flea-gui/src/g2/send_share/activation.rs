@@ -4,6 +4,13 @@ use crate::state::Shell;
 use flea::ui_logic_send_share::providers::Role;
 use gpui::{Context, Window};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Pending,
+    Refreshing,
+    Ready,
+}
+
 #[derive(Clone)]
 pub(super) struct Activation {
     pub side: usize,
@@ -11,20 +18,19 @@ pub(super) struct Activation {
     action: String,
     leaf: String,
     role: Role,
-    fresh_requested: bool,
-    ready: bool,
+    stage: Stage,
 }
 
 impl Senders {
     pub(super) fn destination_needed(&self, side: usize) -> bool {
-        // Activation validates the existing destination capture; capturing again would accept a replacement folder.
-        self.activation.as_ref().is_none_or(|a| a.side != side)
+        // Activation validates an existing destination capture; recapture would accept a replacement folder.
+        self.destination[side].is_none() || self.activation.as_ref().is_none_or(|a| a.side != side)
     }
 
     pub(super) fn activation_role(&self, side: usize) -> Option<Role> {
         self.activation
             .as_ref()
-            .filter(|a| a.side == side && a.fresh_requested && !a.ready)
+            .filter(|a| a.side == side && a.stage == Stage::Refreshing)
             .map(|a| a.role)
     }
 }
@@ -81,8 +87,7 @@ impl Shell {
                 action: action.clone(),
                 leaf: leaf.clone(),
                 role,
-                fresh_requested: false,
-                ready: false,
+                stage: Stage::Pending,
             });
         }
         self.provider_activation_ready(window, cx);
@@ -90,7 +95,7 @@ impl Shell {
             .providers
             .activation
             .as_ref()
-            .is_none_or(|a| !a.ready)
+            .is_none_or(|a| a.stage != Stage::Ready)
     }
 
     pub(in crate::g2::send_share) fn provider_activation_ready(
@@ -98,27 +103,51 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(a) = self.menu.providers.activation.clone().filter(|a| !a.ready) else {
+        let Some(a) = self
+            .menu
+            .providers
+            .activation
+            .clone()
+            .filter(|a| a.stage != Stage::Ready)
+        else {
             return;
         };
-        let current = self
+        let Some(capture) = self
             .menu
             .captured
             .as_ref()
-            .is_some_and(|c| c.side == a.side && c.id == a.id)
-            && self.menu.pending.as_ref() == Some(&(a.action.clone(), a.leaf.clone()));
-        if !current || self.menu.providers.asked[a.side] != 0 {
+            .filter(|c| c.side == a.side && c.id == a.id)
+        else {
+            return;
+        };
+        if self.menu.pending.as_ref() != Some(&(a.action.clone(), a.leaf.clone())) {
             return;
         }
-        if !a.fresh_requested {
+        if capture.identity != self.menu_identity()
+            || (self.menu.from_sheet && !self.menu_opened() && self.focus_side != capture.side)
+        {
+            self.menu_outcome(
+                crate::g2::context_menus::menu::Outcome::Refused("menu.refusal.moved"),
+                window,
+                cx,
+            );
+            return;
+        }
+        let waiting_dest = a.role == Role::Dropbox
+            && self.menu.providers.sides[a.side].row_on(Role::Dropbox)
+            && !self.menu.providers.account[a.side].path.is_empty()
+            && self.menu.providers.destination[a.side].is_none();
+        if self.menu.providers.asked[a.side] != 0 || waiting_dest {
+            return;
+        }
+        if a.stage == Stage::Pending {
             if let Some(live) = self.menu.providers.activation.as_mut() {
-                live.fresh_requested = true;
+                live.stage = Stage::Refreshing;
             }
             self.provider_query(a.side, a.id, cx);
             return;
         }
-        let providers = &self.menu.providers;
-        let sender = &providers.sides[a.side];
+        let sender = &self.menu.providers.sides[a.side];
         if sender.row_on(a.role) {
             let busy = match a.role {
                 Role::Tailscale => sender.td_checking,
@@ -131,7 +160,7 @@ impl Shell {
             }
         }
         if let Some(live) = self.menu.providers.activation.as_mut() {
-            live.ready = true;
+            live.stage = Stage::Ready;
         }
         self.activate_menu(window, cx);
     }

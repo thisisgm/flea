@@ -75,7 +75,7 @@ pub(crate) fn validation_choice(action: &str, leaf: &str, cursor_in_targets: boo
 impl Shell {
     pub(crate) fn plugin_provider_states(&mut self) {
         let states = self.declared_provider_states();
-        let hidden = self.menu_hidden();
+        let hidden = self.effective_menu_hidden();
         for sender in &mut self.menu.providers.sides {
             sender.states_changed(Some(&states), &hidden);
         }

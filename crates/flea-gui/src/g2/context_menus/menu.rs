@@ -10,7 +10,7 @@ use flea::ui_logic_context_menus::{
 use gpui::Window;
 
 mod card;
-mod choice;
+pub(super) mod choice;
 pub mod fade;
 mod pointer;
 pub use card::Card;
@@ -260,7 +260,7 @@ impl Menu {
         let Some(card) = &self.card else {
             return Outcome::Nothing;
         };
-        match rows::submenu_for(action, &card.entries, clipboard) {
+        match choice::submenu_for(action, &card.entries, clipboard) {
             Submenu::None => Outcome::Nothing,
             Submenu::Refuse => {
                 self.close();
@@ -272,11 +272,12 @@ impl Menu {
             }
             Submenu::Row(row) => {
                 let leaves = card.entries[row].submenu.clone().unwrap_or_default();
+                let row_action = card.entries[row].action.to_string();
                 if let Some(card) = &mut self.card {
                     card.cursor = Some(row);
                     card.settle_cursor(self.last_pointer);
                 }
-                self.open_flyout(Some(row), action, leaves, env, window);
+                self.open_flyout(Some(row), &row_action, leaves, env, window);
                 Outcome::Redraw
             }
             Submenu::Lone => {

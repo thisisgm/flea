@@ -201,7 +201,7 @@ impl Sheet {
         }
     }
 
-    /// Built-in listing actions with no chord in this preset stay searchable and bindable in the shortcut editor.
+    /// Built-in listing actions with no chord in this preset and unbound commands from keys.toml stay searchable and bindable.
     pub(super) fn append_unbound(&self, all: &mut Vec<Candidate>) {
         if !self.editable() {
             return;
@@ -217,6 +217,17 @@ impl Sheet {
                     ..Default::default()
                 });
             }
+        }
+        for row in keys::UNBOUND_ACTIONS {
+            if all.iter().any(|existing| existing.action == row.action) {
+                continue;
+            }
+            all.push(Candidate {
+                label: Text::Key(row.label_key),
+                keys: String::new(),
+                action: row.action.to_owned(),
+                ..Default::default()
+            });
         }
     }
 

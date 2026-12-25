@@ -119,6 +119,10 @@ fn slot(proc: Proc) -> usize {
 }
 
 impl AirDrop {
+    pub(crate) fn doctor_waiting(&self) -> bool {
+        self.doctor_wait.is_some()
+    }
+
     // The backend's facts name the CLI path, or nothing when it is not on PATH.
     pub fn facts(&mut self, program: &str) {
         if self.program != program {

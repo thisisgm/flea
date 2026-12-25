@@ -147,6 +147,10 @@ impl Shell {
             .as_ref()
             .is_some_and(|current| current.id == capture.id)
         {
+            if !self.menu_opened() && self.menu.tags.choices.is_empty() {
+                self.retire_menu(window, cx);
+                return;
+            }
             self.menu.pending = self.menu.tags.choices.pop_front();
             self.activate_menu(window, cx);
         }

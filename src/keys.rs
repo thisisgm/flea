@@ -195,6 +195,23 @@ pub struct SheetGroup {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct UnboundAction {
+    pub action: &'static str,
+    pub label_key: &'static str,
+    pub group: &'static str,
+}
+
+impl UnboundAction {
+    const fn new(action: &'static str, label_key: &'static str, group: &'static str) -> Self {
+        Self {
+            action,
+            label_key,
+            group,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct SequenceBinding {
     pub arm: &'static str,
     pub action: &'static str,

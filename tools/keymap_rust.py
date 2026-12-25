@@ -88,6 +88,28 @@ def validate(data):
                 or not row.get('does') or not isinstance(row.get('label'), str)):
             raise ValueError(f'invalid pointer binding: {row}')
         pointer_parts(row['press'])
+    groups = set(data.get('sheetgroups', {}))
+    seen_unbound = set()
+    listing_bound = set()
+    for table in ('ctrlshift', 'ctrl', 'shift', 'code', 'text', 'preset'):
+        for row in data.get(table, []):
+            if row.get('frontend', 'all') not in ('all', 'gui'):
+                continue
+            contexts = row.get('context', 'listing').split(',')
+            if 'listing' in contexts or 'all' in contexts:
+                if row.get('action'):
+                    listing_bound.add(row['action'])
+    for row in data.get('unbound', []):
+        action = row.get('action')
+        group = row.get('group')
+        label = row.get('label')
+        if (not isinstance(action, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', action)
+                or action in seen_unbound or action in listing_bound
+                or group not in groups):
+            raise ValueError(f'invalid or duplicate unbound action: {row}')
+        if action not in data['native_labels'] and (not isinstance(label, str) or not label):
+            raise ValueError(f'unbound action requires native_labels entry or catalog label key: {row}')
+        seen_unbound.add(action)
 
 
 def pointer_parts(press):
@@ -116,7 +138,7 @@ def generate_rust(data, bindings, shared, contexts, extra):
         return '"' + ''.join(escapes.get(char, f'\\u{{{ord(char):x}}}' if ord(char) < 32 else char)
                              for char in value) + '"'
     lines = ['// Generated from keys.toml by tools/flea-keymap-gen. Do not edit.',
-             'use super::{Binding, Digit, PointerBinding, SequenceBinding, SheetBinding, SheetGroup};']
+             'use super::{\n    Binding, Digit, PointerBinding, SequenceBinding, SheetBinding, SheetGroup, UnboundAction,\n};']
     def table(name, kind, rows):
         lines.extend(['', '#[rustfmt::skip]', f'pub static {name}: &[{kind}] = &['])
         lines.extend('    ' + row + ',' for row in rows)
@@ -157,4 +179,13 @@ def generate_rust(data, bindings, shared, contexts, extra):
     table('SHEET_TIE_PRIORITY', '(&str, &[&str])', [
         '(' + quote(name) + ', &[' + ', '.join(map(quote, chords)) + '])'
         for name, chords in priorities.items()])
+    unbound_items = [
+        'UnboundAction::new(' + ', '.join([
+            quote(row['action']),
+            quote('keys.action.' + row['action'] if row['action'] in data['native_labels'] else row['label']),
+            quote(row['group']),
+        ]) + ')'
+        for row in data.get('unbound', [])]
+    table('UNBOUND_ACTIONS', 'UnboundAction', [
+        ', '.join(unbound_items[i:i + 12]) for i in range(0, len(unbound_items), 12)])
     return '\n'.join(lines)
