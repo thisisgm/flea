@@ -72,7 +72,7 @@ fn fixture_read(
     before_read: impl Fn(usize, &Path) + Send + Sync + 'static,
 ) -> Box<dyn Fn(Probe) + Send> {
     let before_read = Arc::new(before_read);
-    Box::new(move |(job, key): Probe| {
+    Box::new(move |(job, key, _): Probe| {
         let token = job.token;
         let before_read = before_read.clone();
         job.run_with(key, deadline, move |path, text, media, archive| {
@@ -88,11 +88,7 @@ fn lanes(local_read: Option<Box<dyn Fn(Probe) + Send>>, remote: Option<Worker<Pr
         remote,
         ..Fixtures::snapshot()
     };
-    Workers {
-        routing: None,
-        next_order: 0,
-        fixtures: Some(fixtures),
-    }
+    Workers::with_fixtures(fixtures)
 }
 
 #[test]
@@ -395,3 +391,6 @@ fn a_stalled_remote_probe_only_marks_its_own_mount_stuck() {
 
 #[path = "metareq_worker_resolve_tests.rs"]
 mod resolve_tests;
+
+#[path = "metareq_worker_progress_tests.rs"]
+mod progress_tests;

@@ -28,7 +28,6 @@ const MAX_PX: usize = 400;
 const MAX_TEXT_BYTES: usize = 200;
 // A cold magick run is well under a second; this bounds a font on a mount that never answers.
 const JOB_WAIT: Duration = Duration::from_secs(15);
-const WATCH_STEP: Duration = Duration::from_millis(50);
 
 pub struct Ask {
     pub id: usize,
@@ -151,22 +150,20 @@ fn jail(inner: &[String], font: &Path, work: &mut Work) -> Result<(), FleaError>
         return Err(op_err("font", MAGICK, "ImageMagick is not installed"));
     }
     let cancel = Arc::new(AtomicBool::new(false));
-    let finished = Arc::new(AtomicBool::new(false));
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
     let watch = {
-        let (cancel, finished) = (Arc::clone(&cancel), Arc::clone(&finished));
+        let cancel = Arc::clone(&cancel);
         std::thread::spawn(move || {
-            let until = std::time::Instant::now() + JOB_WAIT;
-            while !finished.load(Ordering::Relaxed) {
-                if std::time::Instant::now() >= until {
-                    cancel.store(true, Ordering::Relaxed);
-                    return;
-                }
-                std::thread::sleep(WATCH_STEP);
+            if matches!(
+                done_rx.recv_timeout(JOB_WAIT),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            ) {
+                cancel.store(true, Ordering::Relaxed);
             }
         })
     };
     let result = run_boxed_cancellable_capped("font", inner.to_vec(), font, work, &cancel);
-    finished.store(true, Ordering::Relaxed);
+    let _ = done_tx.send(());
     let _ = watch.join();
     result
 }

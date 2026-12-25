@@ -1,24 +1,20 @@
 // Preview metadata is read for the one row a client requested.
-use crate::backend::archive::Formats;
-use crate::backend::archivelist::{parse_reader, Contents, Entry, ARCHIVE_READ_MS};
-use crate::backend::imagesize;
-use crate::backend::linecount::count_lines_from;
-use crate::backend::mediaprobe;
-use crate::backend::opsreq::OpMsg;
-use crate::backend::owner;
-use crate::backend::rawembed::{self, is_raw_name, RawFacts};
-use crate::backend::rawpreview::{self, Extracted};
-use crate::backend::rawtiff;
-use crate::backend::regfile::open_regular;
-use crate::backend::sandbox;
+use super::archive::Formats;
+use super::archivelist::Entry;
+use super::imagesize;
+use super::linecount::count_lines_from;
+use super::mediaprobe;
+use super::opsreq::OpMsg;
+use super::owner;
+use super::rawembed::{self, is_raw_name, RawFacts};
+use super::rawpreview::{self, Extracted};
+use super::rawtiff;
+use super::regfile::open_regular;
 use crate::json::escape;
 use flea::bytename::ExactText as _;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-
-const SIGKILL: i32 = 9;
 
 // A JPEG's Exif APP1 follows its first segment or two, so the photo facts never read past this.
 pub(crate) const JPEG_EXIF_READ: u64 = 65_536;
@@ -81,17 +77,40 @@ impl Meta {
 }
 
 // The client supplies text and media hints, so only a row that needs duration starts a probe.
+#[cfg(test)]
 pub fn read(path: &Path, text: bool, media: bool, archive: Option<&Formats>) -> Meta {
     read_in(path, text, media, archive, &rawpreview::cache_dir())
 }
 
+pub(super) fn read_with_progress(
+    path: &Path,
+    text: bool,
+    media: bool,
+    archive: Option<&Formats>,
+    progress: &mut dyn FnMut() -> bool,
+) -> Meta {
+    read_in_with(path, text, media, archive, &rawpreview::cache_dir(), progress)
+}
+
 // A camera RAW's copy goes in raw_dir, which a test points at its sandbox instead of the user's cache.
+#[cfg(test)]
 pub(crate) fn read_in(
     path: &Path,
     text: bool,
     media: bool,
     archive: Option<&Formats>,
     raw_dir: &Path,
+) -> Meta {
+    read_in_with(path, text, media, archive, raw_dir, &mut || true)
+}
+
+fn read_in_with(
+    path: &Path,
+    text: bool,
+    media: bool,
+    archive: Option<&Formats>,
+    raw_dir: &Path,
+    progress: &mut dyn FnMut() -> bool,
 ) -> Meta {
     let mut m = Meta::empty();
     m.owner = owner::of(path);
@@ -100,7 +119,7 @@ pub(crate) fn read_in(
         m.target = link.to_string_lossy().to_string();
         m.target_is_dir = path.metadata().map(|t| t.is_dir()).unwrap_or(false);
     }
-    // One open serves image header detection, GIF frame counting, and text line counting.
+    // One open serves image header detection, GIF frame counting, zip central directory, and text line counting.
     let mut opened = open_regular(path);
     let mut head = Vec::new();
     let mut moved = false;
@@ -113,6 +132,7 @@ pub(crate) fn read_in(
             moved = true;
             head.clear();
         }
+        let _ = progress();
         if let Some((image, frames)) =
             super::imageformats::header_from(path, file, &head, &mut moved)
         {
@@ -126,7 +146,7 @@ pub(crate) fn read_in(
         m.raw = rawpreview::ensure_in(raw_dir, path);
     }
     if let Some(formats) = archive {
-        let listed = list_archive(path, formats);
+        let listed = archive::list(path, formats, opened.as_mut(), &head, &mut moved, progress);
         m.entries = listed.entries;
         m.unpacked = listed.unpacked;
         m.names = listed.names;
@@ -241,80 +261,6 @@ pub fn photo_json(f: &RawFacts) -> String {
     }
 }
 
-// The jailed archive tool reads only the index.
-fn list_archive(path: &Path, formats: &Formats) -> Contents {
-    let failed = Contents {
-        failed: true,
-        ..Default::default()
-    };
-    let (inner, spec) = match formats.list_argv(path) {
-        Some(v) => v,
-        None => return failed,
-    };
-    if !sandbox::available() {
-        return failed;
-    }
-    let mut full = sandbox::wrap_readonly(&inner, path);
-    sandbox::add_status(&mut full, inner.len());
-    let mut jailed = match crate::backend::jail::spawn_jailed(&full, |cmd| {
-        cmd.stdin(std::process::Stdio::null());
-        cmd.stdout(std::process::Stdio::piped());
-        cmd.stderr(std::process::Stdio::null());
-    }) {
-        Ok(j) => j,
-        Err(_) => return failed,
-    };
-    // The tool deadline can interrupt a blocked read and is cancelled when the read finishes.
-    let done = Arc::new(AtomicBool::new(false));
-    let watchdog = {
-        let done = Arc::clone(&done);
-        let pid = jailed.child.id() as i32;
-        let sandbox_pid = Arc::clone(&jailed.sandbox_pid);
-        std::thread::spawn(move || {
-            let step = std::time::Duration::from_millis(50);
-            let mut waited = std::time::Duration::ZERO;
-            let budget = std::time::Duration::from_millis(ARCHIVE_READ_MS);
-            while waited < budget {
-                if done.load(Ordering::Relaxed) {
-                    return;
-                }
-                std::thread::sleep(step);
-                waited += step;
-            }
-            if !done.load(Ordering::Relaxed) {
-                // The group ends bwrap and the sandbox pid ends the tool --new-session hid; the child is still ours until wait() reaps it.
-                crate::backend::jail::kill_sandbox(&sandbox_pid, pid);
-                let _ = crate::procsignal::signal_group(pid, SIGKILL);
-            }
-        })
-    };
-    let mut contents = match jailed.child.stdout.take() {
-        Some(out) => parse_reader(std::io::BufReader::new(out), &spec),
-        None => {
-            done.store(true, Ordering::Relaxed);
-            let _ = watchdog.join();
-            return failed;
-        }
-    };
-    // A read cut short at its deadline leaves the tool alive, so the kills happen BEFORE done stands the watchdog down.
-    if contents.failed {
-        crate::backend::jail::kill_sandbox(&jailed.sandbox_pid, jailed.child.id() as i32);
-        let _ = crate::procsignal::signal_group(jailed.child.id() as i32, SIGKILL);
-    }
-    done.store(true, Ordering::Relaxed);
-    let _ = watchdog.join();
-    // A failed archive listing gets a separate flag from a successful empty list.
-    match jailed.child.wait() {
-        Ok(status) if status.success() => {}
-        _ => contents.failed = true,
-    }
-    // The exit status arrives after parsing, so failure discards partial counts.
-    if contents.failed {
-        crate::backend::archivelist::clear_counts(&mut contents);
-    }
-    contents
-}
-
 // Sample output: {"t":"meta","row":4,"w":0,"h":0,"orient":1,"ms":0,"rate":0,"entries":214,"unpacked":3400,"afailed":false,"names":[{"n":"ui","d":true}],"lines":0,"partial":false,"lfailed":false,"frames":0,"photo":null,"target":"","targetdir":false,"raw":null,"owner":"gm"}
 pub fn meta_line(row: usize, m: &Meta) -> String {
     let names: Vec<String> = m
@@ -369,6 +315,8 @@ pub fn meta_reply(row: usize, meta: &Meta, token: usize) -> String {
 }
 
 pub(super) use worker::{bounded, resolve_key, Job, ProbeKey, Workers};
+#[path = "metareq_archive.rs"]
+mod archive;
 #[path = "metareq_worker.rs"]
 mod worker;
 

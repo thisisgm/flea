@@ -4,11 +4,7 @@ use super::*;
 mod hop_tests;
 
 fn workers(fixtures: Fixtures) -> Workers {
-    Workers {
-        routing: None,
-        next_order: 0,
-        fixtures: Some(fixtures),
-    }
+    Workers::with_fixtures(fixtures)
 }
 
 #[test]
@@ -36,7 +32,7 @@ fn dotdot_after_a_link_routes_to_the_remote_lane_before_the_local_read() {
             let _ = blocked.lock().unwrap().recv_timeout(2 * WAIT);
         }
     });
-    let local = Box::new(move |(job, key): Probe| {
+    let local = Box::new(move |(job, key, _): Probe| {
         let good = good.clone();
         job.run_with(key, DEADLINE, move |path, text, media, archive| {
             assert_eq!(path, Path::new("/work/rows/good"));
@@ -104,7 +100,7 @@ fn parked_second_link_marks_only_the_redirected_directory() {
         }
         Err(io::Error::from(io::ErrorKind::InvalidInput))
     });
-    let local = Box::new(move |(job, key): Probe| {
+    let local = Box::new(move |(job, key, _): Probe| {
         let good = good.clone();
         job.run_with(key, DEADLINE, move |path, text, media, archive| {
             assert_eq!(path, Path::new("/local/healthy/good.txt"));
@@ -160,7 +156,7 @@ fn local_drive_keys_leave_the_sibling_drive_readable() {
         let (release, blocked) = mpsc::channel::<()>();
         let blocked = Arc::new(Mutex::new(blocked));
         let (tx, rx) = mpsc::channel();
-        let local = Box::new(move |(job, key): Probe| {
+        let local = Box::new(move |(job, key, _): Probe| {
             let token = job.token;
             let good = good.clone();
             let entered = entered.clone();
