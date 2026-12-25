@@ -146,9 +146,12 @@ pub(super) fn serve(line: &str, id: usize, items: &[Selected], replies: &Sender<
     if id == 0 || field_usize(line, "id") != Some(id) || items.len() < 2 {
         return replies.send(OpMsg::Meta { line: response(line, Err(SELECTION_CHANGED.into())) }).is_ok();
     }
-    let body = super::iomount::mount_body();
-    if items.iter().any(|item| !super::walkmounts::remote_mounts_under(&item.path, &body).is_empty()) {
-        remote::serve(line, items, replies, cancel, &body)
+    let snap = super::iomount::mount_snapshot().ok();
+    let table = snap.as_ref().map(|s| std::sync::Arc::clone(&s.table)).unwrap_or_else(super::mountinfo::MountTable::empty);
+    let mounts = super::walkmounts::remote_mounts_for_selected(items, table);
+    if !mounts.is_empty() {
+        let body = snap.as_ref().map(|s| &*s.body).unwrap_or("");
+        remote::serve(line, items, replies, cancel, body, &mounts)
     } else { serve_local(line, items, replies, cancel, None) }
 }
 
@@ -162,7 +165,7 @@ fn serve_local(line: &str, items: &[Selected], replies: &Sender<OpMsg>, cancel: 
     };
     if let Some(work) = work { work.metadata(&summary); }
     if !folders.is_empty() && !send(Ok(summary.fields(false, false))) { return false; }
-    for folder in folders {
+    for &folder in &folders {
         if cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
         let (base, partial) = (summary.bytes, summary.partial);
         let mut failure = None;
@@ -196,10 +199,12 @@ fn serve_local(line: &str, items: &[Selected], replies: &Sender<OpMsg>, cancel: 
         if cancelled || cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
     }
     // A replacement or disappearance while a folder was walked cannot publish an exact total for the old selection.
-    for item in items {
-        if cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
-        if let Some(work) = work { work.before(&item.path); }
-        if let Err(error) = item.current() { return send(Err(error)); }
+    if !folders.is_empty() {
+        for item in items {
+            if cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
+            if let Some(work) = work { work.before(&item.path); }
+            if let Err(error) = item.current() { return send(Err(error)); }
+        }
     }
     send(Ok(summary.fields(true, cancel.check().is_err())))
 }

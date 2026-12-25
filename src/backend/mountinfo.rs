@@ -362,6 +362,10 @@ pub(crate) fn test_reads() -> usize {
     READS.with(|reads| reads.get())
 }
 
+// The counted mountinfo parses since the last reset.
+#[cfg(test)]
+pub(crate) fn test_parses() -> usize { table::test_parses() }
+
 // Device lookups on this thread, so a window proves it decides each distinct device only once.
 #[cfg(test)]
 pub(crate) fn test_device_lookups() -> usize {

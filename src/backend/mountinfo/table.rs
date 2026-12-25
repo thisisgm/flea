@@ -355,6 +355,7 @@ impl MountTable {
             .map(MountRef::mount)
             .unwrap_or(path)
     }
+    pub(super) fn mounts(&self) -> impl Iterator<Item = MountRef<'_>> { self.entries.iter().map(|entry| MountRef { body: &self.body, entry }) }
 }
 
 // Canonical "major:minor" packed into glibc's dev_t layout, rejecting non-canonical spellings so it matches dev_majmin.
@@ -387,6 +388,7 @@ pub(crate) fn reset_parses() {
     PARSES.with(|parses| parses.set(0));
 }
 
+#[cfg(test)] pub(super) fn count_parse() { PARSES.with(|parses| parses.set(parses.get() + 1)); }
 #[cfg(test)]
 pub(crate) fn test_parses() -> usize {
     PARSES.with(|parses| parses.get())

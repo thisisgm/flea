@@ -9,6 +9,8 @@ pub(crate) enum TopdirKind {
 
 // Every mount point and its filesystem type, in file order, read once for a caller that asks about many paths.
 pub(crate) fn mounts_in(body: &str) -> Vec<(PathBuf, String)> {
+    #[cfg(test)]
+    super::table::count_parse();
     flea::mount_table::entries(body)
         .map(|entry| (entry.point, entry.kind.to_string()))
         .collect()
