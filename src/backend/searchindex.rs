@@ -365,7 +365,7 @@ fn read_bounded(
 #[path = "searchorder.rs"]
 mod order;
 #[cfg(test)]
-pub(crate) use order::{cut_elapsed, rank_cmp};
+pub(crate) use order::{cut_elapsed, path_compares, rank_cmp, reset_path_compares};
 pub(crate) use order::{select_head, RankOrder};
 
 #[cfg(test)]

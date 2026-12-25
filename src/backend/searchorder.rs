@@ -9,11 +9,22 @@ pub(crate) use family::RankOrder;
 #[cfg(test)]
 thread_local! {
     static CUT: std::cell::Cell<std::time::Duration> = const { std::cell::Cell::new(std::time::Duration::ZERO) };
+    static PATH_COMPARES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
 pub(crate) fn cut_elapsed() -> std::time::Duration {
     CUT.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+pub(crate) fn path_compares() -> usize {
+    PATH_COMPARES.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_path_compares() {
+    PATH_COMPARES.with(|c| c.set(0));
 }
 
 // The raw path of one row, yielded byte by byte from the root without building it.
@@ -132,6 +143,8 @@ fn natural(a: PathBytes<'_>, b: PathBytes<'_>) -> CmpOrdering {
 
 // Same parent: the identical raw prefix ends in a slash, so the basenames decide exactly as the full paths would.
 fn path_order(index: &Index, a: usize, b: usize) -> CmpOrdering {
+    #[cfg(test)]
+    PATH_COMPARES.with(|c| c.set(c.get() + 1));
     if a == b {
         return CmpOrdering::Equal;
     }

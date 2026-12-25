@@ -7,9 +7,14 @@ use std::path::{Path, PathBuf};
 
 // Shrink held tail buffers when capacity exceeds this multiple of the remaining hits.
 const NARROW_RATIO: usize = 4;
+// Rank 1/32 of the remaining hits per block (at least 4,096) so later pages pop without re-ranking the tail.
+const READY_DIVISOR: usize = 32;
+const READY_MIN: usize = 4096;
 
 pub(crate) struct Rest {
     pub(super) ranked: Vec<(i32, u32)>,
+    // Hits already in final order, worst first so pages pop from the tail without shifting the rest.
+    ready: Vec<(i32, u32)>,
     // Pass-1 or exact scores; every row here ranks below every row in `ranked`.
     below: Vec<(i32, u32)>,
     query: String,
@@ -42,6 +47,7 @@ impl Rest {
         }
         Some(Self {
             ranked,
+            ready: Vec::new(),
             below,
             query: query.to_string(),
             priors,
@@ -52,7 +58,34 @@ impl Rest {
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.ranked.len() + self.below.len()
+        self.ready.len() + self.ranked.len() + self.below.len()
+    }
+
+    fn take_hits(&mut self, take: usize, index: &Index) -> Vec<(i32, u32)> {
+        let mut taken = Vec::with_capacity(take.min(self.ready.len() + self.ranked.len()));
+        let from_ready = take.min(self.ready.len());
+        taken.extend(self.ready.drain(self.ready.len() - from_ready..).rev());
+        let missing = take - taken.len();
+        if missing > 0 && !self.ranked.is_empty() {
+            let block = missing
+                .max(self.ranked.len() / READY_DIVISOR)
+                .max(READY_MIN)
+                .min(self.ranked.len());
+            let order = RankOrder::new(index, &self.ranked, self.query.contains('/'));
+            let cut = self.ranked.len() - block;
+            let mut batch = if cut == 0 {
+                std::mem::take(&mut self.ranked)
+            } else {
+                self.ranked
+                    .select_nth_unstable_by(cut, |a, b| order.cmp(index, b, a));
+                self.ranked.split_off(cut)
+            };
+            batch.sort_unstable_by(|a, b| order.cmp(index, b, a));
+            let take_now = missing.min(batch.len());
+            taken.extend(batch.drain(batch.len() - take_now..).rev());
+            self.ready = batch;
+        }
+        taken
     }
 
     // Re-ranking the remaining dependency graph preserves the suffix of its stable total order.
@@ -61,15 +94,7 @@ impl Rest {
         take: usize,
         index: &Index,
     ) -> (Vec<SearchRow>, Vec<crate::backend::searchindex::GioRow>) {
-        let order = RankOrder::new(index, &self.ranked, self.query.contains('/'));
-        let ranked = &mut self.ranked;
-        if take < ranked.len() {
-            ranked.select_nth_unstable_by(take - 1, |a, b| order.cmp(index, a, b));
-            ranked[..take].sort_by(|a, b| order.cmp(index, a, b));
-        } else {
-            ranked.sort_by(|a, b| order.cmp(index, a, b));
-        }
-        let taken: Vec<(i32, u32)> = ranked.drain(..take).collect();
+        let taken = self.take_hits(take, index);
         let rows = taken
             .iter()
             .map(|&(_, row)| index.result(row as usize))
@@ -80,7 +105,8 @@ impl Rest {
 
     // Whole lower classes join the ranked part, best first, until it holds `need` rows, scored as the answer would have.
     pub(super) fn promote(&mut self, need: usize, index: &Index, scratch: &mut QueryScratch) {
-        let Some(last) = boundary(&self.below, need.saturating_sub(self.ranked.len())) else {
+        let ready_and_ranked = self.ready.len() + self.ranked.len();
+        let Some(last) = boundary(&self.below, need.saturating_sub(ready_and_ranked)) else {
             return;
         };
         let (mut joining, below): (Vec<_>, Vec<_>) = std::mem::take(&mut self.below)
@@ -97,6 +123,11 @@ impl Rest {
             &mut joining,
             self.matched,
         );
+        if let Some(&(worst_ready, _)) = self.ready.first()
+            && joining.iter().any(|&(score, _)| score >= worst_ready)
+        {
+            self.ranked.append(&mut self.ready);
+        }
         self.ranked.append(&mut joining);
     }
 }
@@ -159,3 +190,7 @@ impl super::Session {
         Some((rows, gio))
     }
 }
+
+#[cfg(test)]
+#[path = "searchrest_tests.rs"]
+mod tests;
