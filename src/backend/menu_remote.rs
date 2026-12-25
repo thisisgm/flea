@@ -86,25 +86,26 @@ pub(super) fn mounts_for(
 ) -> Vec<PathBuf> {
     let owned;
     let (table, body) = match snap {
-        Some((table, body)) => (table.as_ref(), body.as_ref()),
+        Some((table, body)) => (table, body.as_ref()),
         None => match capture_mounts() {
             Some(captured) => {
                 owned = captured;
-                (owned.0.as_ref(), owned.1.as_ref())
+                (&owned.0, owned.1.as_ref())
             }
             None => return Vec::new(),
         },
     };
     let mut out = Vec::new();
+    let mut mounts = mountinfo::ByParent::new(Arc::clone(table));
     if op == "snapshot" {
         if field_usize(line, "id").unwrap_or(0) == 0 || paths.is_empty() {
             return out;
         }
         for path in paths {
-            add_path(&flea::bytename::view(path), table, &mut out);
+            add_cached_nofollow(&flea::bytename::view(path), &mut mounts, &mut out);
         }
         if let Some(cursor) = cursor {
-            add_path(&flea::bytename::view(cursor), table, &mut out);
+            add_cached_nofollow(&flea::bytename::view(cursor), &mut mounts, &mut out);
         }
         return out;
     }
@@ -130,10 +131,17 @@ pub(super) fn mounts_for(
         Vec::new()
     };
     for item in &state.items {
-        add_path(&item.path, table, &mut out);
+        let (mount, remote) = if item.is_symlink() {
+            mounts.classify(&item.path)
+        } else {
+            mounts.classify_nofollow(&item.path)
+        };
+        if remote && !out.iter().any(|known| known.as_path() == mount.as_path()) {
+            out.push(mount);
+        }
         if follow_links
             && item.is_symlink()
-            && !table.is_remote(&item.path)
+            && !remote
             && let Ok(target) = std::fs::read_link(&item.path)
         {
             let resolved = if target.is_absolute() {
@@ -143,7 +151,7 @@ pub(super) fn mounts_for(
                     .parent()
                     .map_or(target.clone(), |parent| parent.join(&target))
             };
-            add_path(&resolved, table, &mut out);
+            add_cached(&resolved, &mut mounts, &mut out);
         }
         if !remote_points.is_empty() && (item.is_dir() || op == "refreshDelete") {
             for mount in &remote_points {
@@ -155,21 +163,21 @@ pub(super) fn mounts_for(
     }
     if op == "providerDestination" {
         if let Some(dest) = field_str(line, "dest") {
-            add_path(&flea::bytename::view(&dest), table, &mut out);
+            add_cached(&flea::bytename::view(&dest), &mut mounts, &mut out);
         }
     } else if matches!(op, "validate" | "activate") {
         if let Some(cursor) = &state.cursor {
-            add_path(&cursor.path, table, &mut out);
+            add_cached(&cursor.path, &mut mounts, &mut out);
         }
         if let Some(dest) = &state.provider_destination {
-            add_path(&dest.path, table, &mut out);
+            add_cached(&dest.path, &mut mounts, &mut out);
         }
         if matches!(
             field_str(line, "action").as_deref(),
             Some("dropbox" | "sharelink")
         ) && let Some(dest) = field_str(line, "dest")
         {
-            add_path(&flea::bytename::view(&dest), table, &mut out);
+            add_cached(&flea::bytename::view(&dest), &mut mounts, &mut out);
         }
     }
     out
@@ -196,6 +204,20 @@ fn add_path(path: &Path, table: &MountTable, out: &mut Vec<PathBuf>) {
     let (mount, remote) = table.classify_io(path);
     if remote && !out.iter().any(|known| known.as_path() == mount.as_ref()) {
         out.push(mount.into_owned());
+    }
+}
+
+fn add_cached(path: &Path, mounts: &mut mountinfo::ByParent, out: &mut Vec<PathBuf>) {
+    let (mount, remote) = mounts.classify(path);
+    if remote && !out.iter().any(|known| known.as_path() == mount.as_path()) {
+        out.push(mount);
+    }
+}
+
+fn add_cached_nofollow(path: &Path, mounts: &mut mountinfo::ByParent, out: &mut Vec<PathBuf>) {
+    let (mount, remote) = mounts.classify_nofollow(path);
+    if remote && !out.iter().any(|known| known.as_path() == mount.as_path()) {
+        out.push(mount);
     }
 }
 

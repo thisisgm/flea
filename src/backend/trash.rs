@@ -198,24 +198,24 @@ pub(crate) fn trash_announcing_with_late(
         return Ok((Vec::new(), 0, String::new()));
     }
     let mut topdir = super::topdirtrash::Batch::read();
+    let table = super::iomount::mount_table()
+        .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+    let mut mounts = super::mountinfo::ByParent::new(table);
     let (sshfs_idx, other_idx): (Vec<usize>, Vec<usize>) = (0..paths.len())
         .partition(|&i| topdir.sshfs_mount(&paths[i]).is_some());
     if sshfs_idx.is_empty() {
-        return trash_other(paths, quiet_gone, selection, &mut topdir, announce);
+        return trash_other(paths, quiet_gone, selection, &mut topdir, &mut mounts, announce);
     }
-    trash_with_sshfs(paths, quiet_gone, selection, &mut topdir, &sshfs_idx, &other_idx, announce, on_late)
+    trash_with_sshfs(paths, quiet_gone, selection, &mut topdir, &mut mounts, &sshfs_idx, &other_idx, announce, on_late)
 }
 
 fn can_direct_trash(
     topdir: &mut super::topdirtrash::Batch,
     path: &Path,
-    body: &str,
-    home_remote: bool,
-    home_mount: Option<&Path>,
+    (mount, remote): (&Path, bool),
+    home: (bool, Option<&Path>),
 ) -> bool {
-    let remote = super::iomount::is_remote(path, body);
-    let skip_home = remote
-        && (!home_remote || home_mount != Some(super::iomount::mount_key(path, body).as_path()));
+    let skip_home = remote && (!home.0 || home.1 != Some(mount));
     (!skip_home && super::hometrash::renames_to_home(path))
         || (!remote && super::topdirtrash::renames_to_topdir(topdir, path))
 }
@@ -225,22 +225,31 @@ fn trash_other(
     quiet_gone: bool,
     selection: Option<&[super::menu_actions::Selected]>,
     topdir: &mut super::topdirtrash::Batch,
+    mounts: &mut super::mountinfo::ByParent,
     announce: &mut dyn FnMut(&[PathBuf], usize, &str),
 ) -> Result<(Vec<Entry>, usize, String), String> {
-    let body = super::iomount::mount_body();
-    let any_remote = paths.iter().any(|p| super::iomount::is_remote(p, &body));
-    let states = gio_batch::probe_states(paths, any_remote);
-    if any_remote && states.iter().all(|s| *s == gio_batch::PathState::Unknown) {
+    let classes: Vec<(PathBuf, bool)> = paths.iter().map(|p| mounts.classify_nofollow(p)).collect();
+    let any_remote = classes.iter().any(|(_, remote)| *remote);
+    let looks = gio_batch::look_all(paths, any_remote);
+    if any_remote && looks.iter().all(|s| *s == gio_batch::Look::Unknown) {
         let reason = "The Trash took too long to answer".to_string();
         announce(&[], paths.len(), &reason);
         return Ok((Vec::new(), paths.len(), reason));
     }
     // Issue 88, nixfred: a path already gone before the call must fail rather than journal an empty step.
-    let mut present: Vec<&PathBuf> = Vec::new();
-    let mut missing = 0usize;
-    let mut unknown = 0usize;
-    for (p, state) in paths.iter().zip(states) {
-        match state { gio_batch::PathState::Present => present.push(p), gio_batch::PathState::Gone => missing += 1, gio_batch::PathState::Unknown => unknown += 1 }
+    let (mut present, mut present_class) = (Vec::new(), Vec::new());
+    let (mut missing, mut unknown) = (0usize, 0usize);
+    for ((p, look), class) in paths.iter().zip(looks).zip(classes) {
+        match look {
+            gio_batch::Look::Present(id) => {
+                // Plain items keep the parent classification; symlinks follow the leaf as before.
+                let class = if id.parts().2 == 0o120000 { mounts.classify(p) } else { class };
+                present.push(p);
+                present_class.push(class);
+            }
+            gio_batch::Look::Gone => missing += 1,
+            gio_batch::Look::Unknown => unknown += 1,
+        }
     }
     if present.is_empty() {
         let failed = if quiet_gone { unknown } else { missing + unknown };
@@ -253,11 +262,11 @@ fn trash_other(
         };
         return Ok((Vec::new(), failed, reason));
     }
-    let home_root = super::hometrash::home_trash_root();
-    let home_remote = home_root.as_deref().is_some_and(|r| super::iomount::is_remote(r, &body));
-    let home_mount = home_root.as_deref().map(|r| super::iomount::mount_key(r, &body));
-    let (direct, mut rest): (Vec<usize>, Vec<usize>) = (0..present.len())
-        .partition(|&i| can_direct_trash(topdir, present[i], &body, home_remote, home_mount.as_deref()));
+    let home = super::hometrash::home_trash_root().map(|r| mounts.classify(&r));
+    let home_ref = (home.as_ref().is_some_and(|(_, r)| *r), home.as_ref().map(|(m, _)| m.as_path()));
+    let (direct, mut rest): (Vec<usize>, Vec<usize>) = (0..present.len()).partition(|&i| {
+        can_direct_trash(topdir, present[i], (&present_class[i].0, present_class[i].1), home_ref)
+    });
     let mut before = if rest.is_empty() { None } else { Some(list()) };
     super::menu_actions::validate_sources(selection, paths)?;
     let mut entries: Vec<Option<Entry>> = vec![None; present.len()];
@@ -282,15 +291,14 @@ fn trash_with_sshfs(
     quiet_gone: bool,
     selection: Option<&[super::menu_actions::Selected]>,
     topdir: &mut super::topdirtrash::Batch,
+    mounts: &mut super::mountinfo::ByParent,
     sshfs_idx: &[usize],
     other_idx: &[usize],
     announce: &mut dyn FnMut(&[PathBuf], usize, &str),
     on_late: Option<super::topdirtrash::LatePublish>,
 ) -> Result<(Vec<Entry>, usize, String), String> {
-    let body = super::iomount::mount_body();
-    let home_root = super::hometrash::home_trash_root();
-    let home_remote = home_root.as_deref().is_some_and(|r| super::iomount::is_remote(r, &body));
-    let home_mount = home_root.as_deref().map(|r| super::iomount::mount_key(r, &body));
+    let home = super::hometrash::home_trash_root().map(|r| mounts.classify(&r));
+    let home_ref = (home.as_ref().is_some_and(|(_, r)| *r), home.as_ref().map(|(m, _)| m.as_path()));
     let present: Vec<&PathBuf> = paths.iter().collect();
     let mut entries: Vec<Option<Entry>> = vec![None; paths.len()];
     let mut failed = 0usize;
@@ -298,13 +306,15 @@ fn trash_with_sshfs(
     let (mut unsynced, mut durable) = (std::collections::BTreeSet::new(), None);
     let mut other_direct = Vec::new();
     for &i in other_idx {
-        let remote = super::iomount::is_remote(&paths[i], &body);
-        match gio_batch::probe_states(std::slice::from_ref(&paths[i]), remote)[0] {
-            gio_batch::PathState::Gone => { if !quiet_gone { failed += 1; } continue; }
-            gio_batch::PathState::Unknown => { failed += 1; continue; }
-            gio_batch::PathState::Present => {}
+        let (mut mount, mut remote) = mounts.classify_nofollow(&paths[i]);
+        match &gio_batch::look_all(std::slice::from_ref(&paths[i]), remote)[0] {
+            gio_batch::Look::Gone => { if !quiet_gone { failed += 1; } continue; }
+            gio_batch::Look::Unknown => { failed += 1; continue; }
+            gio_batch::Look::Present(id) => {
+                if id.parts().2 == 0o120000 { (mount, remote) = mounts.classify(&paths[i]); }
+            }
         }
-        if can_direct_trash(topdir, &paths[i], &body, home_remote, home_mount.as_deref()) {
+        if can_direct_trash(topdir, &paths[i], (&mount, remote), home_ref) {
             other_direct.push(i);
         } else {
             rest.push(i);
@@ -394,3 +404,7 @@ mod wording;
 #[cfg(test)]
 #[path = "trash_remote_tests.rs"]
 mod remote_tests;
+
+#[cfg(test)]
+#[path = "trash_links_tests.rs"]
+mod links_tests;

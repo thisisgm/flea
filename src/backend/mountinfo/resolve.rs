@@ -216,7 +216,11 @@ impl ByParent {
     }
 
     pub(crate) fn classify(&mut self, path: &Path) -> (PathBuf, bool) {
-        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        if let Some(root) = crate::backend::extclass::gvfs_root(path) {
+            return (root, true);
+        }
+        let spelled = crate::backend::opsreq::destdir::spelled(path);
+        let (Some(parent), Some(name)) = (spelled.parent(), spelled.file_name()) else {
             let (mount, remote) = self.table.classify_io(path);
             return (mount.into_owned(), remote);
         };
@@ -227,6 +231,29 @@ impl ByParent {
             return (info.mount.clone(), true);
         }
         let (mount, remote) = self.table.classify_under(&info.resolved, Path::new(name));
+        (mount.into_owned(), remote)
+    }
+
+    // Classifies path without reading a final link unless trailing syntax forces it, resolving each parent once.
+    pub(crate) fn classify_nofollow(&mut self, path: &Path) -> (PathBuf, bool) {
+        if let Some(root) = crate::backend::extclass::gvfs_root(path) {
+            return (root, true);
+        }
+        if has_trailing_follow(path) {
+            return self.classify(path);
+        }
+        let spelled = crate::backend::opsreq::destdir::spelled(path);
+        let (Some(parent), Some(name)) = (spelled.parent(), spelled.file_name()) else {
+            let (mount, remote) = self.table.classify_io_nofollow(path);
+            return (mount.into_owned(), remote);
+        };
+        self.ensure_parent(parent);
+        let info = &self.parents[parent];
+        let child = info.resolved.join(name);
+        if info.remote && !self.table.has_mount_at(&child) {
+            return (info.mount.clone(), true);
+        }
+        let (mount, remote) = self.table.classify_resolved(&child);
         (mount.into_owned(), remote)
     }
 

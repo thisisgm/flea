@@ -323,3 +323,57 @@ fn worker_panic_reports_error_without_marking_mount_stuck() {
     assert!(matches!(outcome, Outcome::Stopped));
     assert!(!iomount::is_stuck(&mount, iomount::STUCK_TTL));
 }
+
+#[test]
+fn mounts_for_100_files_in_one_folder_walks_parent_links_once() {
+    let d = TestDir::new("menu-remote-100-link-walks");
+    d.dir("batch");
+    let paths: Vec<String> = (0..100)
+        .map(|i| d.file(&format!("batch/f{i:03}.txt"), "body").to_string_lossy().into_owned())
+        .collect();
+    let _body = iomount::test_hold_body(remote_body(Path::new("/mnt/nas")));
+    let snap = capture_mounts();
+    mountinfo::test_reset_link_reads();
+    let found = mounts_for("snapshot", r#"{"c":"menuaction","op":"snapshot","id":1}"#, &paths, Some(&paths[0]), &Snapshot::default(), snap.as_ref());
+    assert!(found.is_empty());
+    let snap_reads = mountinfo::test_link_reads().len();
+    assert!(snap_reads <= 20, "snapshot mounts_for 100 files must walk parent once, got {snap_reads}");
+    let items: Vec<super::super::Selected> = paths.iter().map(|p| super::super::Selected::inspect(p).unwrap()).collect();
+    let state = Snapshot { id: 1, items, ..Snapshot::default() };
+    for op in ["applications", "openWith", "prepareDelete", "delete"] {
+        let line = format!(r#"{{"c":"menuaction","op":"{op}","id":1}}"#);
+        mountinfo::test_reset_link_reads();
+        let found = mounts_for(op, &line, &[], None, &state, snap.as_ref());
+        let reads = mountinfo::test_link_reads().len();
+        assert!(found.is_empty(), "{op} must stay local");
+        assert!(reads <= 20, "{op} mounts_for 100 files must walk parent once, got {reads}");
+    }
+}
+
+#[test]
+fn mounts_for_preserves_mountpoints_and_links_into_cut_server() {
+    use std::os::unix::fs::symlink;
+    let d = TestDir::new("menu-remote-links-edge");
+    let remote = d.dir("remote");
+    let remote_sub = d.dir("remote/sub");
+    d.file("remote/sub/inside.txt", "r");
+    let local = d.dir("local");
+    let link = local.join("link_to_remote");
+    symlink(&remote_sub, &link).unwrap();
+    let _body = iomount::test_hold_body(remote_body(&remote));
+    let _stuck = iomount::test_hold_stuck(remote.clone());
+    let snap = capture_mounts();
+
+    let mp = remote.to_string_lossy().into_owned();
+    assert_eq!(mounts_for("snapshot", r#"{"c":"menuaction","op":"snapshot","id":2}"#, &[mp], None, &Snapshot::default(), snap.as_ref()), vec![remote.clone()]);
+
+    let inside = link.join("inside.txt").to_string_lossy().into_owned();
+    mountinfo::test_reset_link_reads();
+    assert_eq!(mounts_for("snapshot", r#"{"c":"menuaction","op":"snapshot","id":3}"#, &[inside], None, &Snapshot::default(), snap.as_ref()), vec![remote.clone()]);
+    assert!(mountinfo::test_link_reads().iter().all(|p| !p.starts_with(&remote)));
+
+    let state = Snapshot { id: 4, items: vec![super::super::Selected::inspect(&link.to_string_lossy()).unwrap()], ..Snapshot::default() };
+    mountinfo::test_reset_link_reads();
+    assert_eq!(mounts_for("applications", r#"{"c":"menuaction","op":"applications","id":4}"#, &[], None, &state, snap.as_ref()), vec![remote.clone()]);
+    assert!(mountinfo::test_link_reads().iter().all(|p| !p.starts_with(&remote)));
+}

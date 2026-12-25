@@ -83,7 +83,7 @@ pub(super) fn path_is_gone(path: &Path) -> bool {
 }
 
 // The limit is per answer, so many files on a slow server are all read and a silent one never wedges trash or trashland.
-fn look_all(paths: &[PathBuf], remote: bool) -> Vec<Look> {
+pub(super) fn look_all(paths: &[PathBuf], remote: bool) -> Vec<Look> {
     if !remote {
         return paths.iter().map(|p| look(p)).collect();
     }
@@ -125,10 +125,10 @@ pub(crate) fn exists_bounded(path: &Path, remote: bool) -> bool {
 }
 
 pub(super) fn run(paths: &[&PathBuf], rest: &[usize]) -> GioBatch {
-    let body = super::super::iomount::mount_body();
-    let any_remote = rest
-        .iter()
-        .any(|&i| super::super::iomount::is_remote(paths[i], &body));
+    let table = super::super::iomount::mount_table()
+        .unwrap_or_else(|_| super::super::mountinfo::MountTable::empty());
+    let mut mounts = super::super::mountinfo::ByParent::new(table);
+    let any_remote = rest.iter().any(|&i| mounts.classify(paths[i]).1);
     run_with(
         paths,
         rest,
