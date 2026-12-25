@@ -91,7 +91,8 @@ pub(crate) fn merge_folder(
     let mut manifest = if moving { None } else { crate::backend::copymanifest::writer_for(src, dst_top) };
     // The top folder already exists, so only its children are recorded; recording it would risk it on undo.
     let mut deferred = Deferred::begin();
-    let r = merge_into(src, dst_top, dest, moving, inner, steps, cancel, &mut sink, &mut carried, &mut manifest, ctx, counts, &mut deferred);
+    let table = crate::backend::collide::Table::read(dst_top);
+    let r = merge_into(src, dst_top, dest, moving, inner, &table, steps, cancel, &mut sink, &mut carried, &mut manifest, ctx, counts, &mut deferred);
     deferred.settle(steps);
     if moving {
         remove_emptied(src, steps);
@@ -139,6 +140,7 @@ fn merge_into(
     dest: &Path,
     moving: bool,
     inner: &Policy,
+    table: &crate::backend::collide::Table,
     steps: &mut Vec<Step>,
     cancel: &AtomicBool,
     sink: &mut dyn FnMut(u64, u64),
@@ -149,6 +151,7 @@ fn merge_into(
     deferred: &mut Deferred,
 ) -> Result<(), FleaError> {
     let dir_rel = dst_dir.strip_prefix(dest).unwrap_or(dst_dir).to_string_lossy().to_string();
+    let dir_remote = table.for_dir(dst_dir);
     let entries = match std::fs::read_dir(src_dir) {
         Ok(entries) => entries,
         Err(e) => {
@@ -192,7 +195,7 @@ fn merge_into(
         }
         if meta.is_dir() && !meta.file_type().is_symlink() && real_dir(&dst_inner) {
             // A nested fold shares the counts, so a failure naming it fails this folder too.
-            let nested = merge_into(&src_inner, &dst_inner, dest, moving, inner, steps, cancel, sink, carried, manifest, ctx, counts, deferred);
+            let nested = merge_into(&src_inner, &dst_inner, dest, moving, inner, table, steps, cancel, sink, carried, manifest, ctx, counts, deferred);
             // A cancel inside the last nested folder leaves no later entry for the loop-top check.
             if nested.is_err() && cancel.load(Ordering::Relaxed) {
                 return nested;
@@ -204,7 +207,7 @@ fn merge_into(
             continue;
         }
         // Files that exist in both take the second card's answer, asked once before anything was written.
-        match inner.place(&src_inner, dst_inner.clone(), false, moving) {
+        match inner.place_in(&src_inner, dst_inner.clone(), false, moving, table, dir_remote) {
             Place::Skip => counts.skipped += 1,
             Place::Refuse(err) => counts.failed.push(format!("{rel}: {err}")),
             Place::Land { to, replace } => {

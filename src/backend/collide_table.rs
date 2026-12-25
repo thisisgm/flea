@@ -21,15 +21,34 @@ impl Table {
         Table { dest_remote: crate::backend::iomount::is_remote(dest, &body), points: crate::backend::mountinfo::wedge_points_in(&body), body }
     }
 
+    pub(crate) fn dest_remote(&self) -> bool {
+        self.dest_remote
+    }
+
+    // Whether dir sits on a remote mount in this table, computed once per nested folder.
+    pub(crate) fn for_dir(&self, dir: &Path) -> bool {
+        crate::backend::iomount::is_remote(dir, &self.body)
+    }
+
+    // A name one component under a folder sits on that folder's mount unless it is a mountpoint itself.
+    pub(super) fn remote_under(&self, dst: &Path, dir_remote: bool) -> bool {
+        self.points.get(&*crate::backend::opsreq::destdir::spelled(dst)).copied().unwrap_or(dir_remote)
+    }
+
     // A name one component under dest sits on dest's mount unless it is a mountpoint itself, so the table is asked about that name alone.
     pub(super) fn remote(&self, dst: &Path) -> bool {
-        self.points.get(&*crate::backend::opsreq::destdir::spelled(dst)).copied().unwrap_or(self.dest_remote)
+        self.remote_under(dst, self.dest_remote)
     }
 }
 
 // A name on a local mount is looked at inline, as iomount::call does; only a remote one pays its guarded hop for every name.
 pub(crate) fn identity_in(dst: &Path, table: &Table) -> Result<ItemIdentity, crate::error::FleaError> {
-    if table.remote(dst) {
+    identity_under(dst, table, table.dest_remote)
+}
+
+// Same as identity_in for a file one component under a nested folder whose own remoteness was read once.
+pub(crate) fn identity_under(dst: &Path, table: &Table, dir_remote: bool) -> Result<ItemIdentity, crate::error::FleaError> {
+    if table.remote_under(dst, dir_remote) {
         return ItemIdentity::inspect_in(dst, &table.body);
     }
     dst.symlink_metadata().map(|meta| ItemIdentity::record(&meta)).map_err(|e| crate::error::from_io("journal", &dst.to_string_lossy(), &e))
