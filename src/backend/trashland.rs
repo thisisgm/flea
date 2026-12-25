@@ -76,8 +76,7 @@ fn read_only_reason(paths: &[PathBuf], moved: &[PathBuf], failed: usize, reason:
 
 // Sample input: "36 1 7:3 / /run/media/gm/S8RO ro,nosuid - ext4 /dev/loop3 ro" answers true for a path under that mount.
 fn read_only_in(path: &std::path::Path, body: &str) -> bool {
-    let ro = |options: Option<String>| options.is_some_and(|options| options.split(',').any(|option| option == "ro"));
-    ro(super::mountinfo::raw_mount_options_in(path, body)) || ro(super::mountinfo::mount_options_in(path, body))
+    super::mountinfo::is_read_only_nofollow_in(path, body)
 }
 
 // The first batch whose entry is still pending, which is the path undo and redo answer busy with.

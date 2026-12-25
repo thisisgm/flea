@@ -122,11 +122,11 @@ fn resolve_action((parent, old, leaf, auto): Req<'_>, table: &MountTable) -> Res
         if table.is_autofs(&cand) {
             return Err(());
         }
-        if is_old && table.is_remote(&cand) {
+        if is_old && table.is_remote_raw(&cand) {
             act.mounts.push(RemoteKey::of(&cand, table));
             continue;
         }
-        (!table.is_remote(&cand) && !is_bind(&cand, table))
+        (!table.is_remote_raw(&cand) && !is_bind(&cand, table))
             .then_some(())
             .ok_or(())?;
         if let Some(fid) = lstat_id(&cand, true)? {
@@ -198,7 +198,7 @@ impl Gate<'_> {
                     s.file_name().is_none_or(|leaf| {
                         let item = jp_canon.join(leaf);
                         self.table.is_autofs(&item)
-                            || (!self.table.is_remote(&item)
+                            || (!self.table.is_remote_raw(&item)
                                 && lstat_id(&item, true).map_or(true, |o| {
                                     o.is_some_and(|id| self.act.remote_chain.contains(&id))
                                 }))
@@ -240,7 +240,7 @@ impl Gate<'_> {
             }
             let item = jp_canon.join(leaf);
             self.table.is_autofs(&item)
-                || (!self.table.is_remote(&item)
+                || (!self.table.is_remote_raw(&item)
                     && lstat_id(&item, true)
                         .map_or(true, |o| o.is_some_and(|id| sd_chain.contains(&id))))
         })

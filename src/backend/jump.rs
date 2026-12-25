@@ -273,7 +273,9 @@ fn remote(kind: &str) -> bool {
 
 // What a check is known by: the mount on a remote filesystem, else the path itself; lexical, never a stat.
 fn key_for(path: &str, mounts: &[(PathBuf, String)]) -> String {
-    match enclosing(&flea::bytename::view(path), mounts) {
+    let view = flea::bytename::view(path);
+    let resolved = crate::backend::mountinfo::resolve_in_mounts(&view, mounts);
+    match enclosing(&resolved, mounts) {
         Some((point, kind)) if remote(kind) => format!("mount {}", point.display()),
         _ => path.to_string(),
     }

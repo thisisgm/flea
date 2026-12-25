@@ -36,6 +36,7 @@ pub(crate) fn thumb_rows(
 ) {
     let options = options.into();
     let cache_only = options.cache_only;
+    let mut mounts: Option<super::mountinfo::ByParent> = None;
     for &row in rows {
         if row >= st.listing.len() {
             continue;
@@ -106,7 +107,16 @@ pub(crate) fn thumb_rows(
         let owned = path.clone();
         let table = super::iomount::mount_table()
             .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
-        let meta = match super::iomount::call_in(&path, &table, "thumb", move || {
+        // A table read again after a mount change starts a new cache.
+        mounts.take_if(|held| !held.reads(&table));
+        let (mount, remote) = mounts
+            .get_or_insert_with(|| super::mountinfo::ByParent::new(table))
+            .classify(&path);
+        // A remote stat can block on a worker while another process repoints a cached local parent symlink.
+        if remote && let Some(held) = mounts.as_mut() {
+            held.drop_local();
+        }
+        let meta = match super::iomount::call_classified(&path, mount.into(), remote, "thumb", move || {
             std::fs::metadata(&owned).ok()
         }) {
             Ok(found) => found.filter(|m| m.is_file()),

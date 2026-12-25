@@ -133,6 +133,7 @@ pub(crate) fn shell_with(backend: Backend, cx: &mut Context<Shell>) -> Shell {
         run_card: None,
         open_with: None,
         open_with_launch: [None; 2],
+        device_release: Default::default(),
         dual_focus: crate::dual::focus::Focus::new(cx),
         dual_pending: false,
         dual_written: None,

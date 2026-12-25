@@ -1,5 +1,4 @@
 use super::{
-    iomount,
     probe::{bounded, ActiveProbe, TimedOut},
     Duration, Path, PathBuf, ProbeKey,
 };
@@ -14,7 +13,16 @@ use std::{
 const MAX_LINK_HOPS: usize = 8;
 
 pub(super) fn remote_key(path: &Path, body: &str) -> Option<ProbeKey> {
-    iomount::is_remote(path, body).then(|| ProbeKey::Mount(iomount::mount_key(path, body)))
+    if let Some(root) = crate::backend::extclass::gvfs_root(path) {
+        return Some(ProbeKey::Mount(root));
+    }
+    if crate::backend::extclass::gvfs_class(path).is_some() {
+        return Some(ProbeKey::Mount(PathBuf::from("/")));
+    }
+    let spelled = crate::backend::opsreq::destdir::spelled(path);
+    mountinfo::mount_entry_raw(&spelled, body)
+        .filter(|e| crate::backend::netfs::can_wedge(&e.fstype))
+        .map(|e| ProbeKey::Mount(e.mount))
 }
 
 fn mount_container(path: &Path, mount: Option<&Path>) -> bool {
@@ -27,7 +35,8 @@ fn mount_container(path: &Path, mount: Option<&Path>) -> bool {
 }
 
 pub(super) fn local_key(path: &Path, body: &str) -> ProbeKey {
-    let mount = mountinfo::mount_entry_in(path, body).map(|entry| entry.mount);
+    let spelled = crate::backend::opsreq::destdir::spelled(path);
+    let mount = mountinfo::mount_entry_raw(&spelled, body).map(|entry| entry.mount);
     let dir = match path.parent() {
         _ if mount.as_deref() == Some(path) => path,
         Some(parent) if parent.as_os_str().is_empty() => Path::new("."),

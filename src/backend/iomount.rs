@@ -61,8 +61,9 @@ pub fn mount_key(path: &Path, body: &str) -> PathBuf {
     if let Some(root) = super::extclass::gvfs_root(path) {
         return root;
     }
-    super::mountinfo::mount_entry_in(path, body)
-        .map(|e| e.mount)
+    let resolved = super::mountinfo::resolve_in(path, body);
+    super::extclass::gvfs_root(&resolved)
+        .or_else(|| super::mountinfo::mount_entry_raw(&resolved, body).map(|e| e.mount))
         .unwrap_or_else(|| PathBuf::from("/"))
 }
 #[cfg(test)]
@@ -81,33 +82,50 @@ pub fn is_remote(path: &Path, body: &str) -> bool {
     if super::extclass::gvfs_class(path).is_some() {
         return true;
     }
-    super::mountinfo::mount_entry_in(path, body).is_some_and(|e| super::netfs::can_wedge(&e.fstype))
+    let resolved = super::mountinfo::resolve_in(path, body);
+    super::extclass::gvfs_class(&resolved).is_some()
+        || super::mountinfo::mount_entry_raw(&resolved, body).is_some_and(|e| super::netfs::can_wedge(&e.fstype))
 }
-pub(crate) fn is_remote_in(path: &Path, table: &MountTable) -> bool {
-    table.is_remote(path)
-}
-pub(crate) fn mount_key_in(path: &Path, table: &MountTable) -> PathBuf {
-    table.mount_key(path).into_owned()
-}
-pub(crate) fn mount_key_plain_in(path: &Path, table: &MountTable) -> PathBuf {
-    table.mount_key_plain(path).to_path_buf()
-}
+pub(crate) fn is_remote_in(path: &Path, table: &MountTable) -> bool { table.is_remote(path) }
+pub(crate) fn mount_key_in(path: &Path, table: &MountTable) -> PathBuf { table.mount_key(path).into_owned() }
+pub(crate) fn mount_key_plain_in(path: &Path, table: &MountTable) -> PathBuf { table.mount_key_plain(path).to_path_buf() }
 fn classify_body(path: &Path, body: &str) -> (PathBuf, bool) {
     if let Some(table) = cached_table_for(body) {
         let (mount, remote) = table.classify_io(path);
         return (mount.into_owned(), remote);
     }
+    classify_resolved_in_body(path, body, super::mountinfo::resolve_in)
+}
+
+fn classify_body_nofollow(path: &Path, body: &str) -> (PathBuf, bool) {
+    if let Some(table) = cached_table_for(body) {
+        let (mount, remote) = table.classify_io_nofollow(path);
+        return (mount.into_owned(), remote);
+    }
+    classify_resolved_in_body(path, body, super::mountinfo::resolve_nofollow_in)
+}
+
+fn classify_resolved_in_body<'a>(
+    path: &'a Path,
+    body: &str,
+    resolve: impl FnOnce(&'a Path, &str) -> Cow<'a, Path>,
+) -> (PathBuf, bool) {
     if let Some(root) = super::extclass::gvfs_root(path) {
         return (root, true);
     }
-    let gvfs = super::extclass::gvfs_class(path).is_some();
-    match super::mountinfo::mount_entry_in(path, body) {
-        Some(entry) => {
-            let remote = gvfs || super::netfs::can_wedge(&entry.fstype);
-            (entry.mount, remote)
-        }
+    let resolved = resolve(path, body);
+    if let Some(root) = super::extclass::gvfs_root(&resolved) {
+        return (root, true);
+    }
+    let gvfs = super::extclass::gvfs_class(&resolved).is_some();
+    match super::mountinfo::mount_entry_raw(&resolved, body) {
+        Some(e) => (e.mount, gvfs || super::netfs::can_wedge(&e.fstype)),
         None => (PathBuf::from("/"), gvfs),
     }
+}
+
+pub(crate) fn mount_key_nofollow(path: &Path, body: &str) -> PathBuf {
+    classify_body_nofollow(path, body).0
 }
 // One plain sentence naming the mount: "<mount> is not responding."
 pub(crate) fn not_responding(where_: &str, path: &Path, mount: &Path) -> FleaError {
@@ -126,13 +144,25 @@ pub fn call<T: Send + 'static>(
 ) -> Result<T, FleaError> {
     call_with(path, body, where_, CALL_DEADLINE, STUCK_TTL, f)
 }
-pub(crate) fn call_in<T: Send + 'static>(
+// Non-following bound for lstat/rename on a link itself: resolves parent links only.
+pub fn call_nofollow<T: Send + 'static>(
     path: &Path,
-    table: &MountTable,
+    body: &str,
     where_: &str,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, FleaError> {
+    if let Some(table) = cached_table_for(body) {
+        let (mount, remote) = table.classify_io_nofollow(path);
+        return run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f);
+    }
+    let (mount, remote) = classify_body_nofollow(path, body);
+    run_bounded(path, Cow::Owned(mount), remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
+}
+pub(crate) fn call_in<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
     call_with_flag_in(path, table, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
+}
+pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Path>, remote: bool, where_: &str, f: impl FnOnce() -> T + Send + 'static) -> Result<T, FleaError> {
+    run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
 }
 // A worker that died before answering is this machine's fault, never the mount's.
 pub(crate) fn internal_failure(where_: &str, path: &Path) -> FleaError {
@@ -215,7 +245,7 @@ fn call_with_flag<T: Send + 'static>(
         f,
     )
 }
-fn call_with_flag_in<T: Send + 'static>(
+pub(super) fn call_with_flag_in<T: Send + 'static>(
     path: &Path,
     table: &MountTable,
     where_: &str,

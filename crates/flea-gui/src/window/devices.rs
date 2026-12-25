@@ -2,9 +2,15 @@
 use crate::backend::transfers::Kind;
 use crate::g2::device_rail::devices::Moved;
 use crate::state::Shell;
-use flea::ui_logic_device_rail::{mounts::inside, Note};
+use flea::mount_table::path_lexically_under;
+use flea::ui_logic_device_rail::Note;
 use flea::ui_logic_rail_places::rail::{Group, RailEntry};
 use gpui::{Context, Window};
+use std::collections::HashSet;
+
+#[path = "device_release.rs"]
+mod release_async;
+pub(crate) use release_async::Pending;
 
 impl Shell {
     /// Ctrl+E from the rail releases its cursor row; from a listing, the volume holding the folder.
@@ -26,36 +32,26 @@ impl Shell {
             .read(cx)
             .cursor()
             .and_then(|index| entries.get(index).cloned());
-        // A share is the network owner's to release: the rail's cursor row, or the share holding the folder (Mounts.holding).
-        let share = if from_rail {
-            cursor.clone().filter(|row| row.group == Group::Network)
-        } else {
-            entries
-                .iter()
-                .find(|row| {
-                    row.group == Group::Network && !row.path.is_empty() && inside(&path, &row.path)
-                })
-                .cloned()
-        };
-        if let Some(share) = share {
+        if !from_rail {
+            self.resolve_release_device(side, path, system_volume, entries, cx);
+            return;
+        }
+        if let Some(share) = cursor.clone().filter(|row| row.group == Group::Network) {
             self.release_share(side, &share, cx);
             return;
         }
-        if let Some(place) = cursor
-            .as_ref()
-            .filter(|row| from_rail && row.group != Group::Device)
-        {
+        if let Some(place) = cursor.as_ref().filter(|row| row.group != Group::Device) {
             self.say_nothing_to_release(place, cx);
             return;
         }
         let source = join.devices.clone();
         source.update(cx, |source, cx| {
-            source.release(&path, from_rail, cursor.as_ref(), system_volume, side, cx)
+            source.release(&path, true, cursor.as_ref(), system_volume, side, cx)
         });
     }
 
     /// A mounted share unmounts through the network owner, as the rail menu's Unmount does; any other share has nothing to release (ui/js/Eject.js:211-216).
-    fn release_share(&mut self, side: usize, share: &RailEntry, cx: &mut Context<Self>) {
+    pub(super) fn release_share(&mut self, side: usize, share: &RailEntry, cx: &mut Context<Self>) {
         let row = self
             .network_row(share)
             .filter(|row| row.mounted && row.kind == flea::ui_logic_device_rail::Kind::Share);
@@ -88,19 +84,29 @@ impl Shell {
         origin: u64,
         cx: &mut Context<Self>,
     ) {
-        let held = !row.path.is_empty();
-        if let Some(kind) = held
-            .then(|| self.transfer_where(&|path| inside(path, &row.path)))
-            .flatten()
-        {
-            let label = if row.label.is_empty() {
-                &row.path
-            } else {
-                &row.label
-            };
-            self.say_device_note(Note::new(kind.refusal(), &[label]), cx);
-            return;
-        }
+        self.resolve_network_unmount(row.clone(), origin, 0, cx);
+    }
+
+    pub(super) fn refuse_network_unmount(
+        &mut self,
+        row: &flea::ui_logic_device_rail::RailEntry,
+        kind: Kind,
+        cx: &mut Context<Self>,
+    ) {
+        let label = if row.label.is_empty() {
+            &row.path
+        } else {
+            &row.label
+        };
+        self.say_device_note(Note::new(kind.refusal(), &[label]), cx);
+    }
+
+    pub(super) fn finish_network_unmount(
+        &mut self,
+        row: &flea::ui_logic_device_rail::RailEntry,
+        origin: u64,
+        cx: &mut Context<Self>,
+    ) {
         let Some(network) = self.network() else {
             return;
         };
@@ -149,15 +155,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let side = side.min(1);
+        self.resolve_quiesce_volume(side.min(1), volume.to_owned(), 0, window, cx);
+    }
+
+    pub(super) fn finish_quiesce_volume(
+        &mut self,
+        side: usize,
+        volume: &str,
+        matched: &HashSet<(String, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let source = self.rail.as_ref().map(|join| join.devices.clone());
-        if let Some((label, kind)) = self.transfer_on(volume, cx) {
-            let note = Note::new(kind.refusal(), &[&label]);
-            if let Some(source) = source {
-                source.update(cx, |source, cx| source.refused(note, cx));
-            }
-            return;
-        }
         let mut failed = Vec::new();
         let mut moved = Vec::new();
         let home = std::env::var("HOME").unwrap_or_default();
@@ -165,8 +174,12 @@ impl Shell {
             let Some(host) = self.panes[pane_side].as_ref() else {
                 continue;
             };
+            let place = host.pane.place();
             let on_volume = !volume.is_empty()
-                && (inside(&host.path, volume) || inside(host.pane.place(), volume));
+                && (path_lexically_under(&host.path, volume)
+                    || path_lexically_under(place, volume)
+                    || matched.contains(&(host.path.clone(), volume.to_owned()))
+                    || matched.contains(&(place.to_owned(), volume.to_owned())));
             if pane_side != side && !on_volume {
                 continue;
             }
@@ -180,8 +193,10 @@ impl Shell {
                 preview.update(cx, |preview, cx| preview.hide(window, cx));
             }
             if !home.is_empty() {
-                let from = if inside(host.pane.place(), volume) {
-                    host.pane.place().to_owned()
+                let place_on = path_lexically_under(place, volume)
+                    || matched.contains(&(place.to_owned(), volume.to_owned()));
+                let from = if place_on {
+                    place.to_owned()
                 } else {
                     host.path.clone()
                 };
@@ -210,22 +225,14 @@ impl Shell {
         }
     }
 
-    /// The shown name of a volume the release takes down that a transfer of this window reads or writes, and that transfer's kind, if any.
-    fn transfer_on(&self, volume: &str, cx: &mut Context<Self>) -> Option<(String, Kind)> {
-        let devices = &self.rail.as_ref()?.devices.read(cx).devices;
-        let volumes = devices.release_volumes(volume);
-        let (busy, kind) = volumes
+    /// Snapshot of active transfers and their paths across panes for off-thread volume resolution.
+    pub(super) fn transfer_paths(&self) -> Vec<(Kind, Vec<String>)> {
+        self.panes
             .iter()
-            .filter(|volume| !volume.is_empty())
-            .find_map(|volume| {
-                Some((volume, self.transfer_where(&|path| inside(path, volume))?))
-            })?;
-        let label = devices
-            .entries
-            .iter()
-            .find(|entry| entry.path == *busy)
-            .map(|entry| entry.label.clone());
-        Some((label.unwrap_or_else(|| busy.clone()), kind))
+            .flatten()
+            .filter_map(|host| host.backend.as_ref())
+            .flat_map(|backend| backend.transfer_paths())
+            .collect()
     }
 
     /// The kind of a transfer of this window, sent and not yet refused or ended, that names a path `on` accepts.

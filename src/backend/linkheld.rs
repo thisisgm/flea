@@ -10,7 +10,7 @@ pub struct Identity {
     pub item: ItemIdentity,
 }
 pub fn capture(paths: &[String]) -> Result<Vec<Identity>, String> {
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = super::iomount::mountinfo().unwrap_or_default();
     paths
         .iter()
         .map(|path| {

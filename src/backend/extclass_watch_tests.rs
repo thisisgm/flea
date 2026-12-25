@@ -75,3 +75,45 @@ fn shared_mount_classifies_for_polling_without_changing_its_general_class() {
     assert_eq!(class_with(&path, || Ok(body.clone())), Some("network"));
     assert_eq!(super::super::classify_in(&path, &body), "");
 }
+
+#[test]
+fn classify_with_probes_uses_raw_mount_lookup_without_rewalking_links() {
+    use std::os::unix::fs::symlink;
+    let dir = TestDir::new("poll-probe-raw");
+    let remote = dir.dir("remote");
+    let link = dir.join("link");
+    symlink(&remote, &link).unwrap();
+    let body = format!("{LOCAL}2 1 0:40 / {} rw - fuse.sshfs me@nas:/ rw\n", remote.display());
+    mountinfo::test_reset_link_reads();
+    let class = classify_with_probes(
+        &link,
+        || Ok(body),
+        plain_path,
+        |_| Some(EXT4_SUPER_MAGIC),
+    );
+    assert!(
+        mountinfo::test_link_reads().is_empty(),
+        "classify_with_probes must not re-walk resolved path via std::fs::read_link: {:?}",
+        mountinfo::test_link_reads()
+    );
+    assert_eq!(class, Some(""));
+}
+
+#[test]
+fn class_with_paths_arms_parents_without_mountinfo_read_link_rewalks() {
+    let dir = TestDir::new("poll-arm-raw");
+    let sub = dir.dir("sub");
+    let leaf = sub.join("leaf");
+    std::fs::create_dir(&leaf).unwrap();
+    let path = leaf.canonicalize().unwrap();
+    mountinfo::test_reset_link_reads();
+    let mut watch = None;
+    let class = class_with_paths(&path, || Ok(LOCAL.into()), &mut watch);
+    assert!(
+        mountinfo::test_link_reads().is_empty(),
+        "class_with_paths must check parent mount lexically before arming: {:?}",
+        mountinfo::test_link_reads()
+    );
+    assert_eq!(class, Some(""));
+    assert!(watch.is_some());
+}

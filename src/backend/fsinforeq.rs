@@ -80,7 +80,7 @@ impl FsInfo {
             return self.slow_answer(root, path, slow_class(path));
         }
         // The raw path's own mount first, so a kernel share whose server died is decided with no syscall on the loop.
-        if let Some(entry) = mount_entry_in(path, body).filter(|e| fstype_is_network(&e.fstype)) {
+        if let Some(entry) = super::mountinfo::mount_entry_raw(&crate::backend::opsreq::destdir::spelled(path), body).filter(|e| fstype_is_network(&e.fstype)) {
             return self.slow_answer(entry.mount, path, "network");
         }
         let owned = resolved_in(path, body);

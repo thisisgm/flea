@@ -78,7 +78,7 @@ impl ItemIdentity {
     // The same against a mount table the caller read once, so a pass over a thousand names does not read it a thousand times.
     pub fn inspect_in(path: &std::path::Path, body: &str) -> Result<Self, FleaError> {
         let owned = path.to_path_buf();
-        crate::backend::iomount::call(path, body, "journal", move || {
+        crate::backend::iomount::call_nofollow(path, body, "journal", move || {
             owned
                 .symlink_metadata()
                 .map(|meta| Self::record(&meta))

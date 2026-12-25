@@ -377,7 +377,7 @@ fn pin_selection(items: Vec<Selected>) -> Vec<Selected> {
 }
 
 pub(crate) fn capture(paths: &[String]) -> Vec<Selected> {
-    let body = super::mountinfo::read_body();
+    let body = super::iomount::mountinfo().unwrap_or_default();
     paths
         .iter()
         .filter_map(|path| {

@@ -4,7 +4,11 @@ use crate::mount_fields::unescape;
 use crate::mount_fields::{parse_borrowed, unescape_path};
 use std::path::{Path, PathBuf};
 
+mod resolve;
 mod table;
+pub(crate) use resolve::{body_has_mounts, is_read_only_nofollow_in, stops_in_body, ByParent};
+#[cfg(test)]
+pub(crate) use resolve::{test_link_reads, test_reset_link_reads};
 pub(crate) use table::{MountRef, MountTable};
 
 // Sample: `2 1 0:9 / /home/pi/My\040Drive rw - fuse.rclone remote: rw`; longest enclosing mount wins after octal unescaping.
@@ -25,7 +29,11 @@ pub(crate) fn modes_are_real(path: &Path, body: &str) -> bool {
     if let Some(real) = super::gvfsroot::gvfs_modes_are_real(path) {
         return real;
     }
-    let path = &*crate::backend::opsreq::destdir::spelled(path);
+    let resolved = resolve_in(path, body);
+    if let Some(real) = super::gvfsroot::gvfs_modes_are_real(&resolved) {
+        return real;
+    }
+    let path = resolved.as_ref();
     let mut best: Option<(usize, &str, &str)> = None;
     for raw in body.lines().filter_map(parse_borrowed) {
         let mount = unescape_path(raw.mount_escaped);
@@ -46,8 +54,12 @@ pub(crate) fn modes_are_real_in(path: &Path, table: &MountTable) -> bool {
     if let Some(real) = super::gvfsroot::gvfs_modes_are_real(path) {
         return real;
     }
+    let resolved = table.resolve_path(path);
+    if let Some(real) = super::gvfsroot::gvfs_modes_are_real(&resolved) {
+        return real;
+    }
     table
-        .enclosing_spelled(path)
+        .enclosing_raw(&resolved)
         .is_none_or(MountRef::modes_real)
 }
 
@@ -181,29 +193,52 @@ pub(crate) struct MountEntry {
     pub source: String,
 }
 
-// Sample: the line above answers mount "/home/pi/My Drive", fstype "fuse.rclone" and majmin "0:9".
-pub(crate) fn mount_entry_in(path: &Path, body: &str) -> Option<MountEntry> {
-    if let Some(table) = super::iomount::cached_table_for(body) {
-        return table.enclosing_spelled(path).map(MountRef::to_entry);
-    }
-    let path = &*crate::backend::opsreq::destdir::spelled(path);
-    let mut best: Option<(usize, crate::mount_fields::RawMount<'_>)> = None;
-    for raw in body.lines().filter_map(parse_borrowed) {
-        let mount = unescape_path(raw.mount_escaped);
-        if !path.starts_with(mount.as_ref()) {
-            continue;
-        }
-        let depth = mount.components().count();
-        if best.as_ref().is_none_or(|(old, _)| depth >= *old) {
-            best = Some((depth, raw));
-        }
-    }
-    best.map(|(_, raw)| MountEntry {
+pub(crate) fn mount_entry_raw(path: &Path, body: &str) -> Option<MountEntry> {
+    resolve::enclosing_raw_in_body(path, body).map(|(_, raw)| MountEntry {
         mount: unescape_path(raw.mount_escaped).into_owned(),
         fstype: raw.fstype.to_string(),
         majmin: raw.majmin.to_string(),
         source: raw.source.to_string(),
     })
+}
+
+pub(crate) fn resolve_in<'a>(path: &'a Path, body: &str) -> std::borrow::Cow<'a, Path> {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return table.resolve_path(path);
+    }
+    if !body_has_mounts(body) {
+        return std::borrow::Cow::Borrowed(path);
+    }
+    resolve::resolve_spelled(path, |next, ahead| stops_in_body(next, ahead, body))
+}
+
+pub(crate) fn resolve_nofollow_in<'a>(path: &'a Path, body: &str) -> std::borrow::Cow<'a, Path> {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return table.resolve_nofollow(path);
+    }
+    if !body_has_mounts(body) {
+        return std::borrow::Cow::Borrowed(path);
+    }
+    resolve::resolve_nofollow_spelled(path, |next, ahead| stops_in_body(next, ahead, body))
+}
+
+pub(crate) fn resolve_in_mounts<'a>(
+    path: &'a Path,
+    mounts: &[(PathBuf, String)],
+) -> std::borrow::Cow<'a, Path> {
+    if mounts.is_empty() {
+        return std::borrow::Cow::Borrowed(path);
+    }
+    resolve::resolve_spelled(path, |next, ahead| resolve::stops_in_mounts(next, ahead, mounts))
+}
+
+// Sample: the line above answers mount "/home/pi/My Drive", fstype "fuse.rclone" and majmin "0:9".
+pub(crate) fn mount_entry_in(path: &Path, body: &str) -> Option<MountEntry> {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return table.enclosing_spelled(path).map(MountRef::to_entry);
+    }
+    let resolved = resolve_in(path, body);
+    mount_entry_raw(&resolved, body)
 }
 
 // Every mount point with whether its filesystem can wedge a syscall, a later line winning a point mounted twice as mount_entry_in does.
@@ -226,7 +261,8 @@ pub(crate) fn mount_options_in(path: &Path, body: &str) -> Option<String> {
             .enclosing_spelled(path)
             .map(|e| e.super_options().to_string());
     }
-    let path = &*crate::backend::opsreq::destdir::spelled(path);
+    let resolved = resolve_in(path, body);
+    let path = resolved.as_ref();
     let mut best: Option<(usize, &str)> = None;
     for raw in body.lines().filter_map(parse_borrowed) {
         let mount = unescape_path(raw.mount_escaped);
@@ -245,10 +281,12 @@ pub(crate) fn mount_options_in(path: &Path, body: &str) -> Option<String> {
 pub(crate) fn raw_mount_options_in(path: &Path, body: &str) -> Option<String> {
     if let Some(table) = super::iomount::cached_table_for(body) {
         return table
-            .enclosing_raw(path)
+            .enclosing_spelled(path)
             .filter(|e| !e.raw_options().is_empty())
             .map(|e| e.raw_options().to_string());
     }
+    let resolved = resolve_in(path, body);
+    let path = resolved.as_ref();
     let mut best: Option<(usize, &str)> = None;
     for raw in body.lines().filter_map(parse_borrowed) {
         if raw.raw_options.is_empty() {
