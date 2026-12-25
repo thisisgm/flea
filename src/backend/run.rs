@@ -306,7 +306,7 @@ use requests::handle_line;
 pub(crate) use writes::patch_session_paths;
 #[cfg(not(test))]
 use writes::patch_session_paths;
-use writes::note_tag_writes;
+use writes::{note_own_write, note_tag_writes, wrote_unnamed};
 
 #[path = "run_rows.rs"]
 mod row_needs;

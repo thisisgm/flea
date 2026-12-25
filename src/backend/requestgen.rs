@@ -115,6 +115,7 @@ mod tests {
             hidden: false,
             want_changed: false,
             session: None,
+            own_writes: 0,
         };
         let mut bytes = Vec::new();
         let Started::Inline(landed) = listwork::start(

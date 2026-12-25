@@ -28,6 +28,8 @@ pub struct Job {
     pub want_changed: bool,
     // Set when the scan answers a search session's empty query rather than replacing the listing.
     pub session: Option<ForSession>,
+    // State::own_writes when the scan started.
+    pub own_writes: u64,
 }
 
 // The session gen an empty query claimed, and whether its walk was running at the claim.

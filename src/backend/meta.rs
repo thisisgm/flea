@@ -41,9 +41,17 @@ struct StatDirectory<'a> {
 
 impl<'a> StatDirectory<'a> {
     fn new(base: &'a Path) -> Self {
+        Self::with_open(base, None)
+    }
+
+    fn with_open(base: &'a Path, open: Option<File>) -> Self {
+        let dir = OnceLock::new();
+        if let Some(file) = open {
+            let _ = dir.set(Some(file));
+        }
         Self {
             base,
-            dir: OnceLock::new(),
+            dir,
             defer_links: false,
         }
     }
@@ -273,6 +281,8 @@ fn zeroes() -> Meta {
     }
 }
 
+#[path = "meta_netfs.rs"]
+mod netfs_pass;
 #[path = "meta_remote.rs"]
 mod remote;
 #[path = "meta_window.rs"]
@@ -314,8 +324,17 @@ fn stat_workers() -> usize {
 // 282 ms on twelve threads at 100k rows; available_parallelism follows the affinity mask, so
 // `taskset -c 0` is how the serial figure is taken from the same binary.
 pub fn stat_all(base: &Path, l: &Listing) -> (Vec<Stat>, f64) {
-    let dir = StatDirectory::new(base);
-    stat_all_at(Some(base), l, |_, name, buf| stat_one(&dir, name, buf))
+    let t = Instant::now();
+    let flat = l.gio_meta.is_empty() && l.len() > 1 && !l.names.as_bytes().contains(&b'/');
+    let open = (flat && netfs_pass::reads_plus(base))
+        .then(|| netfs_pass::warm_readdirplus(base, window::current_pace().as_deref()))
+        .flatten();
+    let dont_sync = open.is_some();
+    let dir = StatDirectory::with_open(base, open);
+    let (stats, _) = stat_all_at(Some(base), l, !dont_sync, |_, name, buf| {
+        stat_one_with(&dir, name, buf, dont_sync)
+    });
+    (stats, t.elapsed().as_secs_f64() * 1000.0)
 }
 
 // The seam the kept pass and the tests share: a prefetched gio listing answers from its store with no stat at all.
@@ -324,19 +343,21 @@ fn stat_all_with(
     l: &Listing,
     stat: impl Fn(usize, &str, &mut NameBuffer) -> Stat + Sync,
 ) -> (Vec<Stat>, f64) {
-    stat_all_at(None, l, stat)
+    stat_all_at(None, l, true, stat)
 }
 
 fn stat_all_at(
     base: Option<&Path>,
     l: &Listing,
+    remote_early: bool,
     stat: impl Fn(usize, &str, &mut NameBuffer) -> Stat + Sync,
 ) -> (Vec<Stat>, f64) {
     let cached = |g: &GioMeta| Stat {
         size: g.size,
         mtime: g.mtime,
     };
-    let early = l.gio_meta.is_empty()
+    let early = remote_early
+        && l.gio_meta.is_empty()
         && l.len() > 1
         && l.len() < READ_PARALLEL_ROWS
         && base.is_some_and(early_threads);
@@ -475,10 +496,13 @@ pub(crate) use groups::{stat_btime_groups, stat_groups};
 
 // corner: a row that vanished between listing and stat reports zeroes, the same zeroes stat_range sends.
 fn stat_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Stat {
+    stat_one_with(dir, name, buf, false)
+}
+
+fn stat_one_with(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer, dont_sync: bool) -> Stat {
+    let call = if dont_sync { statx::statx_at_dont_sync } else { statx::statx_at };
     let (size, mtime) = dir
-        .with_entry(name, buf, |fd, name| {
-            statx::statx_at(fd, name, statx::STATX_SORT).map(|out| out.size_and_mtime())
-        })
+        .with_entry(name, buf, |fd, name| call(fd, name, statx::STATX_SORT).map(|out| out.size_and_mtime()))
         .unwrap_or_default();
     Stat { size, mtime }
 }

@@ -56,6 +56,7 @@ impl Fixture {
                 hidden,
                 want_changed: false,
                 session,
+                own_writes: 0,
             },
             Arc::clone(&self.tb.mime),
         ) {

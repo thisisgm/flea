@@ -5,15 +5,23 @@ use super::{
 use crate::backend::listing::Listing;
 use crate::backend::listwork::folder::FolderWatch;
 use crate::backend::{extclass, iomount, mountinfo, netfs};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 // A write through a mapped page, or through a link made after the pass, raises no event here, so held figures also age out.
 const HELD_FOR: Duration = Duration::from_secs(30);
+// Mounts without inotify cannot notify on server-side edits, so held figures age out quickly while flips and column switches stay instant.
+const UNWATCHED_HELD_FOR: Duration = Duration::from_secs(5);
 // The folder's watch cannot vouch for a child folder's date or a hard-linked file, so those rows are read again. Past this many the parallel pass is quicker.
 const REREAD_LIMIT: usize = 4096;
+
+#[derive(Debug)]
+enum Guard {
+    Watched(FolderWatch),
+    Unwatched(PathBuf),
+}
 
 #[derive(Debug)]
 pub(in crate::backend) struct SortStats {
@@ -22,7 +30,7 @@ pub(in crate::backend) struct SortStats {
     // Arena offsets, ascending, of the files another folder can write through a link.
     linked: Vec<u32>,
     arena: usize,
-    watch: FolderWatch,
+    guard: Guard,
     at: Instant,
 }
 
@@ -37,7 +45,11 @@ pub(in crate::backend) fn stats_for(base: &Path, l: &mut Listing) -> (Vec<Stat>,
     }
     // Armed before the pass it vouches for.
     let Some(watch) = watchable(base, l).then(|| FolderWatch::arm(base)).flatten() else {
-        return stat_all(base, l);
+        return if unwatched_share(base, l) {
+            hold_unwatched(base, l)
+        } else {
+            stat_all(base, l)
+        };
     };
     let (stats, ms, linked) = stat_linked(base, l);
     l.sort_stats = linked.map(|linked| {
@@ -45,7 +57,7 @@ pub(in crate::backend) fn stats_for(base: &Path, l: &mut Listing) -> (Vec<Stat>,
             stats: arena_order(l).map(|row| stats[row]).collect(),
             linked,
             arena: l.names.len(),
-            watch,
+            guard: Guard::Watched(watch),
             at: start,
         })
     });
@@ -54,6 +66,29 @@ pub(in crate::backend) fn stats_for(base: &Path, l: &mut Listing) -> (Vec<Stat>,
 
 fn folders(l: &Listing) -> usize {
     l.spans.iter().filter(|span| span.is_dir).count()
+}
+
+// A scanned folder on a share, where no watch reports what another computer writes.
+fn unwatched_share(base: &Path, l: &Listing) -> bool {
+    l.len() > 0
+        && l.base_ino.is_some()
+        && l.gio_meta.is_empty()
+        && iomount::mountinfo().is_ok_and(|body| !sees_every_write(base, &body))
+}
+
+fn hold_unwatched(base: &Path, l: &mut Listing) -> (Vec<Stat>, f64) {
+    let (stats, ms) = stat_all(base, l);
+    // A pass that was stopped holds zeroes for the rows it never read.
+    if !super::window::current_pace().is_some_and(|pace| pace.stopped()) {
+        l.sort_stats = Some(Arc::new(SortStats {
+            stats: arena_order(l).map(|row| stats[row]).collect(),
+            linked: Vec::new(),
+            arena: l.names.len(),
+            guard: Guard::Unwatched(base.to_path_buf()),
+            at: Instant::now(),
+        }));
+    }
+    (stats, ms)
 }
 
 // Only a scanned local folder few of whose rows need reading again; a set of paths is no folder.
@@ -78,7 +113,7 @@ fn stat_linked(base: &Path, l: &Listing) -> (Vec<Stat>, f64, Option<Vec<u32>>) {
     let room = REREAD_LIMIT.saturating_sub(folders(l));
     let met = AtomicUsize::new(0);
     let linked = Mutex::new(Vec::new());
-    let (stats, ms) = stat_all_at(Some(base), l, |row, name, buf| {
+    let (stats, ms) = stat_all_at(Some(base), l, true, |row, name, buf| {
         if l.is_dir(row) {
             return stat_one(&dir, name, buf);
         }
@@ -115,23 +150,40 @@ fn arena_order(l: &Listing) -> impl Iterator<Item = usize> {
 }
 
 impl SortStats {
+    // Whether these figures hold an inotify descriptor, which reports a change and is slow to close.
+    pub(in crate::backend) fn watched(&self) -> bool {
+        matches!(self.guard, Guard::Watched(_))
+    }
+
     fn answer(&self, base: &Path, l: &Listing) -> Option<Vec<Stat>> {
-        if self.stats.len() != l.len()
-            || self.arena != l.names.len()
-            || self.at.elapsed() >= HELD_FOR
-            || !self.watch.unchanged(base)
-        {
+        if self.stats.len() != l.len() || self.arena != l.names.len() {
             return None;
         }
+        let reread = match &self.guard {
+            Guard::Watched(watch) => {
+                if self.at.elapsed() >= HELD_FOR || !watch.unchanged(base) {
+                    return None;
+                }
+                true
+            }
+            Guard::Unwatched(held_base) => {
+                if self.at.elapsed() >= UNWATCHED_HELD_FOR || held_base != base {
+                    return None;
+                }
+                false
+            }
+        };
         let mut stats = vec![Stat { size: 0, mtime: 0 }; l.len()];
         for (row, stat) in arena_order(l).zip(&self.stats) {
             stats[row] = *stat;
         }
-        let dir = StatDirectory::new(base);
-        let mut buf: NameBuffer = [0; NAME_BUF_BYTES];
-        for (row, span) in l.spans.iter().enumerate() {
-            if span.is_dir || self.linked.binary_search(&span.off).is_ok() {
-                stats[row] = stat_one(&dir, l.name(row), &mut buf);
+        if reread {
+            let dir = StatDirectory::new(base);
+            let mut buf: NameBuffer = [0; NAME_BUF_BYTES];
+            for (row, span) in l.spans.iter().enumerate() {
+                if span.is_dir || self.linked.binary_search(&span.off).is_ok() {
+                    stats[row] = stat_one(&dir, l.name(row), &mut buf);
+                }
             }
         }
         Some(stats)

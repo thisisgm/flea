@@ -78,6 +78,8 @@ pub struct State {
     pub search_reported: Instant,
     // Which numbering the rows are in; forget_rows moves it, see src/backend/rowguard.rs.
     pub generation: u64,
+    // Counts Flea's own landed writes, so a remote sort or list that was out over one keeps no figures from before it.
+    pub own_writes: u64,
     // The source of the held listing, set by the arm that answered it.
     pub held: Held,
     // The clipboard watcher runs once per backend; a second clipWatch is a no-op.
@@ -190,6 +192,7 @@ impl State {
             search: None,
             search_reported: Instant::now(),
             generation: FIRST_LISTING - 1,
+            own_writes: 0,
             held: Held::List,
             search_session: None,
             search_remap: Default::default(),

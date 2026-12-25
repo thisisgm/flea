@@ -99,6 +99,7 @@ fn mtp_reload_has_two_readers_and_only_the_latest_queued_scan() {
             hidden: false,
             want_changed: false,
             session: None,
+            own_writes: 0,
         });
         let started = started.clone();
         let (release, held) = channel();
@@ -150,6 +151,7 @@ fn job(path: &str) -> Job {
         hidden: false,
         want_changed: false,
         session: None,
+        own_writes: 0,
     }
 }
 

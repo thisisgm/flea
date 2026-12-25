@@ -56,6 +56,7 @@ fn a_delta_held_behind_the_folder_scan_patches_the_index_before_the_query_that_w
             r#gen: 1,
             walking: false,
         }),
+        own_writes: 0,
     });
     let gone = l.dir.join("scope/alpha0.txt");
     l.dir.assert_contains(&gone);
@@ -206,6 +207,7 @@ fn a_refresh_held_behind_the_folder_scan_answers_once_the_scan_lands() {
             r#gen: 1,
             walking: false,
         }),
+        own_writes: 0,
     });
     step(&mut l, &mut jobs, &mut buffered, Event::SearchRefresh);
     assert!(

@@ -11,7 +11,7 @@ pub(in crate::backend) fn for_each_entry(
     dir: &File,
     buf: &mut [u8],
     stop: Stop<'_>,
-    mut visit: impl FnMut(&CStr) -> bool,
+    visit: impl FnMut(&CStr) -> bool,
 ) -> bool {
     if stop.requested() {
         return false;
@@ -19,6 +19,16 @@ pub(in crate::backend) fn for_each_entry(
     let Some(readable) = stat::readable(dir) else {
         return false;
     };
+    for_each_held(&readable, buf, stop, visit)
+}
+
+// The same read through a descriptor the caller opened for reading, so a share is not asked to open the folder twice.
+pub(in crate::backend) fn for_each_held(
+    readable: &File,
+    buf: &mut [u8],
+    stop: Stop<'_>,
+    mut visit: impl FnMut(&CStr) -> bool,
+) -> bool {
     loop {
         // SAFETY: the output buffer is writable for the supplied length and the fd is live.
         let read = unsafe {

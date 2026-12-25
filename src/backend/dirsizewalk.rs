@@ -11,7 +11,7 @@ use std::time::Instant;
 
 #[path = "dirsizeentries.rs"]
 mod entries;
-pub(in crate::backend) use entries::for_each_entry;
+pub(in crate::backend) use entries::{for_each_entry, for_each_held};
 #[path = "dirsizeparallel.rs"]
 mod parallel;
 

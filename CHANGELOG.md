@@ -57,6 +57,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Rename file tags inline from sidebar tag rows (context menu Rename or `F2`, clear to restore default) or in Settings > Places > Tag Names with reset-to-default support, storing optional display names in `tagNames` while keeping on-disk `user.xdg.tags` keys immutable (#340, @agworkgit).
 - Pin a filter with `Shift+Enter` or the pin in the filter strip: `Esc` in the file list then clears marks and closes overlays without clearing the filter, until you unpin it, press `/`, or open another folder. The `x` beside the pin clears any filter with one click (#452, @muellan).
 - Add non-filtering fuzzy jump (`;` or `Ctrl+J`) alongside `/` filter, keeping all rows and multi-selection intact while highlighting matches in place and cycling with `n` / `N` (#329, @muellan).
+- Sorting a folder of 1,000 files by size or date on an NFS mount 40 ms away is about 15x faster, and turning the order round or switching between the two columns right after is instant on every kind of share.
 - Favorites can be removed, moved and renamed however long the list is; past about 1,450 of them every edit except adding failed.
 - Select all, restore and the size summary in the Trash read many items at a time instead of starting a helper program for each one, so large selections finish several times sooner.
 - Extracting a large .tar.xz archive uses all processor cores and is about 3x faster, and Quick Look lists .tar.xz and .txz archives that used to time out.
