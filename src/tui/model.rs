@@ -210,6 +210,7 @@ pub struct Model {
     pub completion: String,
     pub completer: super::completion::Completion,
     pub jump: super::jump::Jump,
+    pub places: super::places::State,
     pub preview_failed: Option<PathBuf>,
     pub playback: Option<(PathBuf, f64, bool)>,
     pub taildrop: super::taildrop::Taildrop,
@@ -402,6 +403,7 @@ impl Model {
             completion: String::new(),
             completer: super::completion::Completion::new(settings),
             jump: super::jump::Jump::default(),
+            places: super::places::State::new(settings),
             preview_failed: None,
             playback: None,
             taildrop: super::taildrop::Taildrop::new(),
@@ -480,6 +482,7 @@ impl Model {
     }
     pub(super) fn resize_body(&mut self, cells: usize) {
         self.height = cells.max(1);
+        super::places::resize(self);
     }
     pub(super) fn file_capacity(&self) -> usize {
         (self.height / super::contents::row_height(self)).max(1)

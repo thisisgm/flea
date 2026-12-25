@@ -13,7 +13,6 @@ pub fn refusal_text(action: &str) -> super::words::Text {
     }
     let key = match action {
         "viewList" | "viewColumns" | "viewGrid" | "viewDual" => "tui.parity.alternate_listing_views_are_available_in_the_flea_window",
-        "sidebar" => "tui.parity.the_terminal_interface_has_no_sidebar",
         "textSizeUp" | "textSizeDown" | "textSizeReset" => "tui.parity.change_text_size_in_your_terminal_settings",
         "settings" => "tui.parity.settings_are_available_in_the_flea_window",
         "addNetwork" => "tui.parity.add_network_places_in_the_flea_window",

@@ -3863,6 +3863,23 @@ context = "listing"
 
 [[tui]]
 name = "all"
+mods = "text"
+key = "b"
+action = "sidebar"
+label = "Places"
+context = "listing"
+
+[[tui]]
+name = "yazi"
+mods = "text"
+key = "p"
+action = "sidebar"
+label = "Places"
+context = "listing"
+prefix = "g"
+
+[[tui]]
+name = "all"
 mods = "alt"
 key = "B"
 action = "wordBackward"

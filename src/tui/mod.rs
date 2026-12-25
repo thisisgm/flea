@@ -83,6 +83,7 @@ mod parity;
 mod parity17;
 mod pdf;
 mod picture;
+mod places;
 mod preview;
 mod preview_keys;
 mod print;

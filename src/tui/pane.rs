@@ -139,7 +139,7 @@ fn stacked(m: &Model, i: usize, area: &Area, theme: &Theme) -> String {
     let focused = m.preview_focus || m.quicklook;
     match picture::slot(m, i, area) {
         // Behind a card (Quick Look, the keys sheet, Properties or the delete card) the pane's picture is cleared; a terminal could only dim it by sending it again.
-        Slot::Picture(y) => match picture::grid(m).filter(|_| area.card || !(m.quicklook || m.sheet || m.deletion.is_some())) {
+        Slot::Picture(y) => match picture::grid(m).filter(|_| area.card || !(m.quicklook || m.sheet || m.places.is_open() || m.deletion.is_some())) {
             Some(grid) => {
                 let offset = if area.card { width.saturating_sub(grid.columns) / 2 } else { 0 };
                 format!("{}{}", " ".repeat(offset), super::still::row(grid, y, width - offset, theme))

@@ -26,6 +26,7 @@ fn listing_has_keys(m: &Model) -> bool {
     m.editor.is_none()
         && !m.menu
         && !m.sheet
+        && !m.places.is_open()
         && m.properties.is_none()
         && m.prompts.question.is_none()
         && m.deletion.is_none()

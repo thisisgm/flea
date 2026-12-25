@@ -53,6 +53,9 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
     if model.menu {
         return super::render::menu_run::key(model, key, map, wire);
     }
+    if model.places.is_open() {
+        return super::places::key(model, key, map, wire, &armed);
+    }
     if model.sheet {
         return super::render::cards::sheet_key(model, key, map, &armed);
     }
@@ -662,6 +665,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             }
         }
         "menu" => super::render::menu_run::open(m, w)?,
+        "sidebar" => super::places::open(m),
         "keymapSheet" => {
             m.properties = None;
             m.sheet = true;
@@ -884,6 +888,7 @@ fn find_holds(m: &Model, action: &str) -> bool {
                 | "goHome"
                 | "goConfig"
                 | "goDownloads"
+                | "sidebar"
                 | "tabNext"
                 | "tabPrevious"
         )
