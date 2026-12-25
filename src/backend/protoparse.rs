@@ -322,6 +322,7 @@ pub fn parse_request(line: &str) -> Request {
             id: field_usize(line, "id").unwrap_or(0),
         },
         Some("code") => Request::Code(crate::backend::codereq::Ask::parse(line)),
+        Some("codeclose") => Request::CodeClose { slot: field_str(line, "slot").unwrap_or_default() },
         Some("html") => Request::Html(crate::backend::htmlreq::Ask::parse(line)),
         Some("model3d") => Request::Model3d(crate::backend::model3dreq::Ask::parse(line)),
         Some("compare") => Request::Compare(crate::backend::compare::Ask::parse(line)),

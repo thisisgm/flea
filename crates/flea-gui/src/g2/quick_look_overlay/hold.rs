@@ -42,13 +42,14 @@ impl QuickLook {
             return;
         };
         let current = self.subject.as_ref().and_then(|subject| subject.body.doc());
+        let current_uses_code = current.is_some_and(super::doc::Doc::uses_code);
         if let Some(old) = held
             .subject
             .as_ref()
             .and_then(|subject| subject.body.doc())
             .filter(|old| current.is_none_or(|new| new.id() != old.id()))
         {
-            old.close(cx);
+            old.close_with(!current_uses_code, cx);
         }
         if let Some(svg) = held.svg {
             if svg.interim {

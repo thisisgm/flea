@@ -1855,6 +1855,12 @@ end through the last record as above. This lets a table jump directly by delegat
 without fetching a prefix or receiving a file-wide index. `record` is ignored without a
 valid raw `csv` delimiter; zero is clamped to 1. A record beyond EOF returns no lines.
 
+### codeclose
+
+`{"c":"codeclose","slot":"<string>"}`
+
+Cancels any in-flight `code` job on `slot` and drops the cached highlighted prefix immediately without sending a reply.
+
 ### html
 
 `{"c":"html","token":<uint>,"slot":"<string>","path":"<absolute path>","width":<uint>,"height":<uint>,"cancel":<bool>}`

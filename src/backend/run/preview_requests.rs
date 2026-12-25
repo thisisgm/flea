@@ -200,6 +200,7 @@ pub(in crate::backend::run) fn route(
         }
         // Answered on a thread, since bat runs in a jail and a read on a hung mount never returns.
         Request::Code(ask) => crate::backend::codereq::spawn(ask, ops.tx.clone()),
+        Request::CodeClose { slot } => crate::backend::codereq::close(&slot),
         Request::Html(ask) => crate::backend::htmlreq::spawn(ask, ops.tx.clone()),
         Request::Model3d(ask) => crate::backend::model3dreq::spawn(ask, ops.tx.clone()),
         // Answered on a thread: diff runs in a jail and a read on a hung mount never returns.

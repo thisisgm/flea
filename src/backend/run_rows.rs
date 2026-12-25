@@ -73,6 +73,7 @@ pub(super) fn rows_needed(request: &Request) -> usize {
         // Lines, dialogs and the clipboard name paths or nothing, never a row index.
         Request::Shebang { .. }
         | Request::Code(_)
+        | Request::CodeClose { .. }
         | Request::Html(_)
         | Request::Model3d(_)
         | Request::Compare(_)

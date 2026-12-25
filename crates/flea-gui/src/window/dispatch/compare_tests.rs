@@ -387,10 +387,11 @@ fn a_superseded_or_closed_compare_snapshot_is_closed(cx: &mut gpui::TestAppConte
     cx.simulate_keystrokes("escape");
     draw(cx);
     assert_eq!(read(&shell, cx, "previewOpen", &[]), "false");
-    assert_eq!(
-        ops(&mut requests),
-        [("menuaction close".to_string(), pending)]
-    );
+    let expected = [
+        ("codeclose ".into(), 0),
+        ("menuaction close".into(), pending),
+    ];
+    assert_eq!(ops(&mut requests), expected);
     close(&shell, cx);
 }
 

@@ -9,10 +9,14 @@ const BEL: u8 = 0x07;
 // Sample input: b"\x1b[35mfn\x1b[0m \x1b[34mmain\x1b[0m() {}\n" gives [[(5,"fn"),(0," "),(4,"main"),(0,"() {}")]].
 // A role set before a newline carries into the next line, and a CR right before a newline is dropped.
 pub fn parse(bytes: &[u8]) -> Vec<Line> {
+    parse_from(bytes, 0)
+}
+
+// Parses an SGR slice starting from a role carried in by an earlier line.
+pub fn parse_from(bytes: &[u8], mut role: u8) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut line: Line = Vec::new();
     let mut text: Vec<u8> = Vec::new();
-    let mut role = 0u8;
     let mut at = 0;
     while at < bytes.len() {
         match bytes[at] {
@@ -51,6 +55,40 @@ pub fn parse(bytes: &[u8]) -> Vec<Line> {
         lines.push(line);
     }
     lines
+}
+
+// Byte offset and starting role of each line in an SGR stream, matching parse.
+pub fn index(bytes: &[u8]) -> (Vec<u32>, Vec<u8>) {
+    let mut starts = Vec::new();
+    let mut roles = Vec::new();
+    let mut role = 0u8;
+    let mut start_role = 0u8;
+    let mut line_start = 0usize;
+    let mut at = 0usize;
+    while at < bytes.len() {
+        match bytes[at] {
+            ESC => {
+                let (next, params) = escape(bytes, at);
+                if let Some(params) = params {
+                    role = apply(params, role);
+                }
+                at = next;
+            }
+            b'\n' => {
+                starts.push(line_start as u32);
+                roles.push(start_role);
+                line_start = at + 1;
+                start_role = role;
+                at += 1;
+            }
+            _ => at += 1,
+        }
+    }
+    if line_start < bytes.len() && !parse_from(&bytes[line_start..], start_role).is_empty() {
+        starts.push(line_start as u32);
+        roles.push(start_role);
+    }
+    (starts, roles)
 }
 
 // A run next to one of the same role joins it, since bat resets after every token.
@@ -211,5 +249,36 @@ mod tests {
         assert_eq!(parse(b"a\r\n\n\x1b[0m\nb"), vec![vec![run(0, "a")], vec![], vec![], vec![run(0, "b")]]);
         assert_eq!(parse(b"x\n\x1b[0m"), vec![vec![run(0, "x")]], "a trailing reset is not a line");
         assert!(parse(b"").is_empty());
+    }
+
+    #[test]
+    fn index_slices_match_full_parse_on_every_window() {
+        let cases: &[&[u8]] = &[
+            b"",
+            b"only",
+            b"x\n\x1b[0m",
+            b"\x1b[32m/* a\nb\nc */\x1b[0m d\n",
+            b"a\r\n\n\x1b[31mred\r\nstill\x1b[0m",
+            b"a\x1b]0;hi\nthere\x07b\nc\n",
+        ];
+        for bytes in cases {
+            let full = parse(bytes);
+            let (starts, roles) = index(bytes);
+            assert_eq!(starts.len(), full.len(), "{bytes:?}");
+            assert_eq!(roles.len(), full.len(), "{bytes:?}");
+            for start in 0..=full.len() {
+                for count in 0..=full.len() + 1 {
+                    let expected = &full[start.min(full.len())..(start + count).min(full.len())];
+                    let actual = if start >= starts.len() || count == 0 {
+                        Vec::new()
+                    } else {
+                        let end = (start + count).min(starts.len());
+                        let finish = if end < starts.len() { starts[end] as usize } else { bytes.len() };
+                        parse_from(&bytes[starts[start] as usize..finish], roles[start])
+                    };
+                    assert_eq!(actual, expected, "slice {start}..+{count} on {bytes:?}");
+                }
+            }
+        }
     }
 }

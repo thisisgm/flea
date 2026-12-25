@@ -38,6 +38,9 @@ impl doc_preview::code::CodeHost for Wire {
         ));
         id
     }
+    fn close_code(&self, slot: &str) {
+        self.send(format!(r#"{{"c":"codeclose","slot":"{}"}}"#, escape(slot)));
+    }
 }
 impl doc_preview::markdown::CodeHost for Wire {
     fn ask_code(&self, slot: &str, source: CodeSource, first: usize, count: usize) -> u64 {

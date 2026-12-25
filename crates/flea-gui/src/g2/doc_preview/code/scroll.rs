@@ -198,3 +198,21 @@ impl CodeView {
         self.scroll_by(-delta, cx);
     }
 }
+
+impl CodeView {
+    /// Deactivates a view superseded by another view on the same code slot without clearing its cache.
+    pub fn close_replaced(&mut self, cx: &mut Context<Self>) {
+        self.backend_active = false;
+        self.set_active(false, cx);
+    }
+
+    pub(super) fn close_backend(&mut self) {
+        if !self.backend_active {
+            return;
+        }
+        self.backend_active = false;
+        if let Some(host) = &self.host {
+            host.close_code(self.slot);
+        }
+    }
+}
