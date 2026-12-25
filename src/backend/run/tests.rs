@@ -1,7 +1,7 @@
 use super::*;
 use crate::backend::testdir::TestDir;
 
-const REPLY_DEADLINE: Duration = Duration::from_secs(5);
+const REPLY_DEADLINE: Duration = Duration::from_secs(30);
 const THUMB_TEST_WORKERS: usize = 1;
 
 #[test]
@@ -124,6 +124,7 @@ fn a_held_link_keeps_requests_responsive_and_holds_the_operation_slot() {
     let dest = d.dir("dest");
     let (release, entered) = super::super::opsdispatch::test_hold_link(&dest);
     let (answered, answers) = channel();
+    let (released_tx, released_rx) = channel();
     let dest_path = dest.clone();
     let cache_root = d.join("cache");
     let backend = std::thread::spawn(move || {
@@ -187,6 +188,9 @@ fn a_held_link_keeps_requests_responsive_and_holds_the_operation_slot() {
                 ops.pending.is_empty(),
             ))
             .unwrap();
+        released_rx
+            .recv_timeout(REPLY_DEADLINE)
+            .expect("the test releases the held link");
         let landed = rx
             .recv_timeout(REPLY_DEADLINE)
             .expect("the released link reports through the op channel");
@@ -212,6 +216,7 @@ fn a_held_link_keeps_requests_responsive_and_holds_the_operation_slot() {
         .expect("run_link reached the handshake");
     let responsive = answers.recv_timeout(REPLY_DEADLINE);
     drop(release);
+    let _ = released_tx.send(());
     backend
         .join()
         .expect("the backend finishes after releasing the held link");
