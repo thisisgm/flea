@@ -4,6 +4,16 @@ use crate::g2::media_preview::{self, strip::StripInput};
 use gpui::{div, prelude::*, AppContext, IntoElement, Window};
 
 impl SelectionPreview {
+    pub(super) fn resume_media(
+        exposed: bool,
+        player: Option<&Entity<MediaPlayer>>,
+        cx: &mut gpui::App,
+    ) {
+        if exposed && let Some(p) = player.filter(|p| p.read(cx).picture_off()) {
+            p.update(cx, |p, cx| p.show_picture(cx));
+        }
+    }
+
     /// A host may provide the decoder seam while this owner keeps playback lifetime.
     pub fn set_media_backend(&mut self, backend: Rc<dyn media_preview::engine::Backend>) {
         self.media_backend = Some(backend);

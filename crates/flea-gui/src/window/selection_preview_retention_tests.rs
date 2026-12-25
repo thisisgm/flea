@@ -1,6 +1,10 @@
 //! Count the atlas resources retained by each playback-to-selection transition, independent of RSS.
 use super::*;
-use crate::{g2::media_preview::engine, list::Typeface};
+use crate::{
+    g2::media_preview::{engine, player},
+    list::Typeface,
+};
+use flea::ui_logic_media_preview::frame::{Command, Event};
 use gpui::{AppContext, TestAppContext};
 
 struct UnusedDecoder;
@@ -10,6 +14,29 @@ impl engine::Backend for UnusedDecoder {
         _: &engine::Request,
     ) -> Result<(Box<dyn engine::Playback>, engine::Feed), String> {
         panic!("the test supplies the decoded frame without starting a helper")
+    }
+}
+
+type Sent = Rc<RefCell<Vec<Command>>>;
+struct Recorder(Sent, RefCell<Option<engine::FeedSender>>);
+struct Recording(Sent);
+impl engine::Playback for Recording {
+    fn send(&mut self, command: Command) {
+        self.0.borrow_mut().push(command);
+    }
+
+    fn pids(&self) -> Vec<u32> {
+        Vec::new()
+    }
+}
+impl engine::Backend for Recorder {
+    fn start(
+        &self,
+        _: &engine::Request,
+    ) -> Result<(Box<dyn engine::Playback>, engine::Feed), String> {
+        let (sender, feed) = engine::feed();
+        *self.1.borrow_mut() = Some(sender);
+        Ok((Box::new(Recording(self.0.clone())), feed))
     }
 }
 
@@ -280,4 +307,41 @@ fn unknown_storage_on_a_different_device_shows_the_navigation_mark_at_one_second
     assert!(!draw(cx));
     cx.executor().advance_clock(Duration::from_millis(1));
     assert!(draw(cx));
+}
+
+#[gpui::test]
+fn a_covered_column_leaves_its_hidden_clip_off_until_it_is_exposed(cx: &mut TestAppContext) {
+    let sent = Sent::default();
+    let backend = Rc::new(Recorder(sent.clone(), RefCell::default()));
+    let player = cx.new(|cx| {
+        let mut player = MediaPlayer::new(backend.clone(), None, cx);
+        player.mpris_program = "/nonexistent/flea-mpris".into();
+        let subject = player::Subject {
+            path: "/fixture/clip.mp4".into(),
+            video: true,
+            box_w: 280,
+            box_h: 158,
+            autoplay: true,
+        };
+        player.open(subject, cx);
+        player
+    });
+    let feed = backend.1.borrow().clone().unwrap();
+    feed.event(Event::Loaded {
+        video: true,
+        duration_ms: 60_000,
+    });
+    feed.event(Event::Playing);
+    for _ in 0..player::hide::UNPAINTED_LIMIT {
+        feed.frame(picture());
+        cx.run_until_parked();
+    }
+    assert_eq!(sent.take().last(), Some(&Command::Picture(false)));
+
+    cx.update(|cx| SelectionPreview::resume_media(false, Some(&player), cx));
+    assert!(sent.borrow().is_empty(), "Quick Look covers the column");
+    cx.update(|cx| SelectionPreview::resume_media(true, Some(&player), cx));
+    assert_eq!(sent.take(), [Command::Picture(true)]);
+    cx.update(|cx| SelectionPreview::resume_media(true, Some(&player), cx));
+    assert!(sent.borrow().is_empty(), "a shown clip is asked for once");
 }

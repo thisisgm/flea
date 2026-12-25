@@ -182,6 +182,7 @@ pub enum Command {
     Gain(f64),
     /// The current picture box in device pixels, without restarting playback.
     Resize(u32, u32),
+    Picture(bool),
     Quit,
 }
 
@@ -195,6 +196,7 @@ impl Command {
             Self::Mute(muted) => format!("mute {}", u8::from(muted)),
             Self::Gain(gain) => format!("gain {:.6}", gain.clamp(0., 1.)),
             Self::Resize(w, h) => format!("resize {w} {h}"),
+            Self::Picture(on) => format!("picture {}", u8::from(on)),
             Self::Quit => "quit".into(),
         }
     }
@@ -210,6 +212,8 @@ impl Command {
             ("seek", Some(ms)) => Self::Seek(ms.parse::<i64>().ok().filter(|ms| *ms >= 0)?),
             ("mute", Some("0")) => Self::Mute(false),
             ("mute", Some("1")) => Self::Mute(true),
+            ("picture", Some("0")) => Self::Picture(false),
+            ("picture", Some("1")) => Self::Picture(true),
             ("resize", Some(width)) => Self::Resize(
                 width
                     .parse::<u32>()

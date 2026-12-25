@@ -273,6 +273,7 @@ impl Render for SelectionPreview {
                     .debug_selector(|| "column-audio-mark".into()),
                 ),
                 Mounted::Media(player) => {
+                    Self::resume_media(exposed, player.as_ref(), cx);
                     // Audio took its mark above, so a frame with no player yet is a video's poster.
                     let picture = column_media(
                         player.as_ref().map(|player| player.read(cx)),
