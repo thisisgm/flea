@@ -171,10 +171,11 @@ mod tests {
         assert_eq!(paths.len(), budget + 1, "read-only source files supply both sides of the budget boundary");
         let state = super::super::State::default();
         let soft_budget = INITIAL_SOFT as usize - DESCRIPTOR_RESERVE;
-        let within_hard = state.check_budget(&paths[..soft_budget + 1], false);
+        let cancel = super::super::Cancellation::default();
+        let within_hard = state.check_budget(&paths[..soft_budget + 1], false, &cancel);
         assert!(within_hard.is_ok(), "picker budget must use the hard limit: {:?}", within_hard);
         assert_eq!(current().unwrap().soft, HARD_LIMIT);
-        let error = state.check_budget(&paths, false).unwrap_err();
+        let error = state.check_budget(&paths, false, &cancel).unwrap_err();
         assert!(error.ends_with(&format!("The file chooser takes at most {}.", budget)), "{}", error);
     }
 }

@@ -320,6 +320,7 @@ pub(crate) mod stamps;
 pub(crate) mod sync;
 #[path = "gvfsgio.rs"]
 mod gio;
+pub(super) use gio::die_with_parent;
 #[path = "gvfscopy.rs"]
 mod gvfs;
 #[path = "mtpcopy.rs"]

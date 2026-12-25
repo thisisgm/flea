@@ -285,6 +285,7 @@ fn zeroes() -> Meta {
 mod netfs_pass;
 #[path = "meta_remote.rs"]
 mod remote;
+pub(super) use remote::drain_dir;
 #[path = "meta_window.rs"]
 mod window;
 #[cfg(test)]

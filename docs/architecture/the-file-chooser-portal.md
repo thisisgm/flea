@@ -36,6 +36,14 @@ waits for both workers only after the reply file has been saved. `tests/picker-s
 blocked FIFO reads, latest-navigation recovery, incomplete stale output, early cancellation,
 failed spawn and process reaping under offscreen Quickshell; it needs no production mount.
 
+**Chosen items are looked at once.** `picker_looks.rs` opens a new item and looks at it once per check; a mark
+chosen earlier is looked at once more. Items on a server go by folder to one paced worker, which holds the folder
+(the names of a path expire after a second on a desktop mount) and asks up to 8 items at a time. Over sshfs a slow
+first look reads the folder first, because the kernel lets only one new name of a folder through at a time. On a
+desktop SMB share 8 or more new items come from one `gio list`, and their marks hold the server's file number instead of
+a handle; SFTP sends no such number, so its marks keep handles. A server silent for 5 s (15 s for `gio list`) fails that
+check with "is not responding", leaves the marks as they were and frees the next one.
+
 **Recent, and why it is read-only.** `SendPicker.html` draws a Recent row above Home in the rail,
 says the location's own name where the path would be, and draws Parent disabled with the words
 "unavailable in Recent". The history it lists is the desktop's own,
