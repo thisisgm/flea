@@ -5,7 +5,7 @@ use gpui::{Context, FocusHandle, KeyDownEvent, Window};
 
 impl Picker {
     pub(super) fn read_control_focus(&mut self, window: &Window) {
-        self.chrome.focused = [
+        let focused = [
             ("picker-rail", &self.rail.focus),
             ("picker-back", &self.chrome.back),
             ("picker-up", &self.chrome.up),
@@ -19,6 +19,11 @@ impl Picker {
         .into_iter()
         .find(|(_, focus)| focus.is_focused(window))
         .map(|(id, _)| id);
+        // Tab may land on a cursor the wheel left out of view.
+        if focused == Some("picker-rail") && self.chrome.focused != focused {
+            self.rail.reveal_cursor();
+        }
+        self.chrome.focused = focused;
     }
 
     pub(super) fn focus_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {

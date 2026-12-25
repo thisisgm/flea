@@ -119,6 +119,8 @@ mod rail2_tests;
 #[cfg(test)]
 mod rail_press_tests;
 #[cfg(test)]
+mod rail_scroll_tests;
+#[cfg(test)]
 mod rail_tests;
 #[cfg(test)]
 mod save_click_space_tests;
