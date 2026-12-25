@@ -13,6 +13,7 @@ pub(super) fn remove_tree_cancellable(
         return Err(refused);
     }
     let (mut reader, mut offset) = (tree.reader(), tree.end());
+    let mut emptying = super::lend::Emptying::new(tree);
     let mut deleted_any = false;
     while let Some(bytes) = reader
         .previous(&mut offset)
@@ -28,7 +29,9 @@ pub(super) fn remove_tree_cancellable(
         })?;
         let node = Node::decode(&bytes)?;
         let (parent, child_name) = parent_at(quarantine, OsStr::new("payload"), &node.relative)?;
-        node.claim_remove(&parent, &child_name, quarantine, offset - tree.start())?;
+        let at = offset - tree.start();
+        let holder = emptying.holder(&node.relative, &parent, quarantine, false);
+        node.claim_remove(&parent, &child_name, quarantine, at, Some(holder))?;
         deleted_any = true;
         on_node();
     }

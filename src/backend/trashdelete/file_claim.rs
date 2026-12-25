@@ -157,6 +157,10 @@ impl FileClaim {
         })
     }
 
+    pub(super) fn expected(&self) -> &Identity {
+        &self.expected
+    }
+
     pub(super) fn kernel_mark(&self, marks: &InodeMarks) -> Result<i32, Refusal> {
         marks.descriptor(self.held.as_raw_fd())
     }

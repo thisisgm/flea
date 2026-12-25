@@ -93,7 +93,8 @@ fn fixture(home: &Path) -> (Vec<PathBuf>, Vec<Vec<PathBuf>>, Vec<PathBuf>) {
     (payloads, remove, keep)
 }
 
-fn run_case(case: &str, test: &str) {
+// Runs `test` again in a child with a private HOME and the fixture gio, where this answers that HOME.
+fn private_home(case: &str, test: &str) -> Option<PathBuf> {
     if std::env::var("FLEA_TRASH_PURGE_CASE").ok().as_deref() != Some(case) {
         let d = TestDir::new("trashthumb-purge-home");
         let made = std::process::Command::new("mktemp")
@@ -146,10 +147,17 @@ fn run_case(case: &str, test: &str) {
             String::from_utf8_lossy(&result.stdout),
             String::from_utf8_lossy(&result.stderr)
         );
-        return;
+        return None;
     }
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
     assert!(home.is_absolute() && home.join(".flea-test-sandbox").is_file());
+    Some(home)
+}
+
+fn run_case(case: &str, test: &str) {
+    let Some(home) = private_home(case, test) else {
+        return;
+    };
     let (payloads, owned, keep) = fixture(&home);
     // Beside the two listed items: a file with no record, one whose record has no Path, a record with no file and a file that is no record.
     let empty = case == "empty" || case == "sweep";
@@ -353,3 +361,5 @@ fn run_case(case: &str, test: &str) {
 
 #[path = "trashbrowse/purge_cases.rs"]
 mod cases;
+#[path = "trashbrowse/readonly_tests.rs"]
+mod readonly;

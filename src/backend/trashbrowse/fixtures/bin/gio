@@ -3,7 +3,7 @@ import os, pathlib, sys, urllib.parse
 root = pathlib.Path(os.environ['HOME'])
 assert root.is_absolute() and (root / '.flea-test-sandbox').is_file()
 files = root / 'data/Trash/files'
-names = sorted(p.name for p in files.iterdir() if p.is_file())
+names = sorted(p.name for p in files.iterdir() if p.is_file() or p.is_dir())
 args = sys.argv[1:]
 def uri(name): return 'trash:///' + urllib.parse.quote(name)
 # As gio 2.90.1 does, an item with no record, or a record with no Path line, lists with no orig-path.
@@ -28,7 +28,7 @@ elif args[0] == 'info':
         path = files / name
         meta = path.lstat()
         print('  standard::size: ' + str(meta.st_size))
-        print('  standard::type: 1')
+        print('  standard::type: ' + ('2' if path.is_dir() else '1'))
         print('  standard::icon: image-x-generic')
         print('  standard::target-uri: ' + path.as_uri())
         print('  trash::deletion-date: 2026-10-18T09:00:00')

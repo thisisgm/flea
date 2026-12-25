@@ -1,4 +1,5 @@
 // Shared claims preserve the same checks for single operations and bounded restore batches.
+use super::lend::Locked;
 use super::*;
 use crate::backend::opsreq::destdir::{is_held, spelled};
 use crate::backend::undo::privatedir::hold_folder;
@@ -239,7 +240,12 @@ impl Reviewed {
             recovery.file_name().changed("Invalid quarantine name.")?,
         );
         before_claim();
-        if let Err(error) = rename(&files, name, &quarantine, OsStr::new("payload")) {
+        // The item is the first record of its reviewed tree.
+        let mut locked = match op {
+            Op::Delete => Locked::item(&files, name, &self.payload, 0, &quarantine),
+            Op::Restore => Locked::default(),
+        };
+        if let Err(error) = locked.rename(&files, name, &quarantine, OsStr::new("payload")) {
             match journal.remove_empty(&quarantine_path, &quarantine, &files) {
                 Ok(()) => settle(journal, op),
                 Err(left) => {
@@ -274,7 +280,7 @@ impl Reviewed {
                 )
                 .because(reason.clone()),
             };
-            let payload_back = rename(&quarantine, OsStr::new("payload"), &files, name);
+            let payload_back = locked.rename(&quarantine, OsStr::new("payload"), &files, name);
             let info_back = if info_claim.is_ok() {
                 rename(&quarantine, OsStr::new("metadata"), &infos, info_name)
             } else {
@@ -293,7 +299,7 @@ impl Reviewed {
         }
         let removal = perform(&quarantine);
         if let Err(error) = removal {
-            let payload_back = rename(&quarantine, OsStr::new("payload"), &files, name);
+            let payload_back = locked.rename(&quarantine, OsStr::new("payload"), &files, name);
             let info_back = rename(&quarantine, OsStr::new("metadata"), &infos, info_name);
             if payload_back.is_err() || info_back.is_err() {
                 return Err(error.wrap(Outcome::Stuck(op, recovery)));

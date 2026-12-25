@@ -12,6 +12,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Network's + lists nearby hosts by default, also finds NAS servers through GVFS (`gio list network://`) when `avahi-browse` is missing, and accepts host names with an underscore. Existing installs are switched on once; setting `places.nearbyHosts` to `false` afterwards keeps it off.
 - The file picker's Places sidebar scrolls to keep the keyboard cursor in view when its places overflow the dialog, and the mouse wheel still scrolls it freely (#880, @prodehghan).
 - The Save dialog's name field and New Folder's take `Ctrl+Backspace` and `Ctrl+Delete` to erase a word, `Ctrl+Z` to undo, and `Ctrl+Shift+Z` or `Ctrl+Y` to redo. Redo also works in inline rename, dialog fields and the path bar, which erases by word too. With the Vim key preset, `Esc` in the Save name switches to Normal mode (`b`, `w`, `e`, `x`, `dw`, `cw`, `dd`, `u`, `Ctrl+R` and more), and a second `Esc` cancels the dialog; the footer says which one `Esc` does next. Text from an input method now undoes in one step on Wayland (#881, @prodehghan).
+- Delete permanently and Empty Trash now remove trashed folders that contain read-only folders you own, instead of stopping partway with a permission error (#878, @IHosseini083).
 
 ## [0.6.1] - 2026-12-24
 

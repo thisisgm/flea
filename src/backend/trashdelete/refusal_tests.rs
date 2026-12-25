@@ -135,13 +135,14 @@ fn a_name_taken_at_the_original_place_keeps_the_item_in_the_trash() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), "payload");
 }
 
-// corner: these three run as a plain user, where a folder without its write bit refuses the claim and the removals.
+// corner: these three run as a plain user. A delete lends a locked folder its write bit only while its mode is the reviewed one, and a restore never does.
 fn locked(d: &TestDir, name: &str) -> PathBuf {
     let path = d.dir(name);
     d.file(&format!("{name}/child.txt"), "survive");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
     path
 }
+fn relock(path: &Path) { std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o500)).unwrap(); }
 
 #[test]
 fn a_locked_folder_refuses_the_claim_before_anything_is_deleted_or_restored() {
@@ -152,7 +153,8 @@ fn a_locked_folder_refuses_the_claim_before_anything_is_deleted_or_restored() {
     d.file("info/item.trashinfo", &format!("[Trash Info]\nPath={}\n", d.join("restored").display()));
     let reviewed = review(&d, &path);
     let seen = logged().len();
-    let deleted = reviewed.delete(d.path());
+    let deleted = reviewed.delete_after(d.path(), || relock(&path));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
     let restored = reviewed.restore(&d.join("restored"), d.path());
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     let (deleted, restored) = (deleted.unwrap_err(), restored.unwrap_err());
@@ -168,8 +170,11 @@ fn a_locked_child_leaves_the_rest_in_the_trash_and_says_so() {
     d.dir("files/item");
     d.dir("info");
     d.file("info/item.trashinfo", "[Trash Info]\nPath=/original\n");
+    d.dir("files/item/inner/deep");
+    d.file("files/item/inner/deep/leaf", "goes first");
     let inner = locked(&d, "files/item/inner");
     let reviewed = review(&d, &d.join("files/item"));
+    directory_tests::lock_after_leaf(open_dir(&inner).unwrap());
     let seen = logged().len();
     let refused = reviewed.delete(d.path());
     std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -182,8 +187,10 @@ fn a_locked_child_leaves_the_rest_in_the_trash_and_says_so() {
 #[test]
 fn a_locked_child_of_an_ordinary_path_stays_where_it_was() {
     let d = TestDir::new("refusal-partial-path");
-    d.dir("selected");
+    d.dir("selected/inner/deep");
+    d.file("selected/inner/deep/leaf", "goes first");
     let inner = locked(&d, "selected/inner");
+    directory_tests::lock_after_leaf(open_dir(&inner).unwrap());
     let (reviewed, _) = PathReview::prepare(d.join("selected"), &mut Manifest::new(d.path()).unwrap(), d.path(), &Cancellation::default()).unwrap();
     let seen = logged().len();
     let refused = reviewed.delete(d.path());
@@ -316,7 +323,7 @@ fn a_child_that_changed_is_named_as_the_cause() {
     let refused = reviewed.with_claimed(Op::Delete, d.path(), None, || {}, |quarantine| {
         std::fs::write(fd_path(quarantine, OsStr::new("payload/child")), "changed size").unwrap();
         let (parent, name) = parent_at(quarantine, OsStr::new("payload"), &node.relative)?;
-        node.claim_remove(&parent, &name, quarantine, 0)
+        node.claim_remove(&parent, &name, quarantine, 0, None)
     }).unwrap_err();
     assert_eq!(refused.shown(), "The item could not be fully deleted: an item in the Trash changed. What is left stays in the Trash, and a folder may be partly deleted.");
     assert_logged(seen, "Trash child changed; remaining data was preserved.");

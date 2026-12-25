@@ -53,7 +53,7 @@ pub fn executable_by_caller(opened: &Opened) -> bool {
     if caller_uid() == opened.uid {
         return opened.mode & S_IXUSR != 0;
     }
-    if caller_gid() == opened.gid || caller_groups().contains(&opened.gid) {
+    if caller_in_group(opened.gid) {
         return opened.mode & S_IXGRP != 0;
     }
     opened.mode & S_IXOTH != 0
@@ -71,6 +71,10 @@ pub(crate) fn caller_uid() -> u32 {
 
 fn caller_gid() -> u32 {
     unsafe { getegid() }
+}
+
+pub(crate) fn caller_in_group(gid: u32) -> bool {
+    caller_gid() == gid || caller_groups().contains(&gid)
 }
 
 // The supplementary groups beside the effective one, empty when the list cannot be read.

@@ -79,7 +79,7 @@ fn a_claim_failure_keeps_its_cause_when_record_cleanup_also_fails() {
             let seen = logged().len();
             let refused = reviewed.with_claimed(op, &root, (op == Op::Restore).then_some(original.as_path()), || {
                 replace_record(&d, &root);
-                if metadata_claim { std::fs::set_permissions(&infos, std::fs::Permissions::from_mode(0o500)).unwrap(); }
+                relock(if metadata_claim { &infos } else { &path });
             }, |_| panic!("a failed claim must not perform the operation"));
             std::fs::set_permissions(&infos, std::fs::Permissions::from_mode(0o700)).unwrap();
             if !metadata_claim { std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap(); }
@@ -108,7 +108,10 @@ fn an_ordinary_path_claim_failure_keeps_its_cause_when_record_cleanup_also_fails
     let (reviewed, _) = PathReview::prepare(path.clone(), &mut Manifest::new(d.path()).unwrap(), d.path(), &Cancellation::default()).unwrap();
     let root = d.dir("recovery");
     let seen = logged().len();
-    let refused = reviewed.delete_after(&root, || { replace_record(&d, &root); });
+    let refused = reviewed.delete_after(&root, || {
+        replace_record(&d, &root);
+        relock(&path);
+    });
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     let refused = refused.unwrap_err();
     assert_eq!(refused.shown(), "Could not prepare the deletion, so nothing was deleted: permission denied.");

@@ -103,9 +103,9 @@ fn deletes_only_reviewed_item_and_preserves_later_arrival() {
     assert!(later.exists());
     assert!(!d.join("info/item.trashinfo").exists());
 }
-// corner: runs as a plain user, where a directory without its write bit refuses the claim.
+// corner: runs as a plain user; the claim lends a locked directory its write bit only while its mode is the reviewed one.
 #[test]
-fn a_locked_directory_fails_with_the_reason_spelled_by_io_message() {
+fn a_directory_locked_again_after_its_review_fails_with_the_reason_spelled_by_io_message() {
     use std::os::unix::fs::PermissionsExt;
     let d = TestDir::new("trash-delete-locked");
     d.dir("files");
@@ -114,12 +114,11 @@ fn a_locked_directory_fails_with_the_reason_spelled_by_io_message() {
     d.file("files/locked/child.txt", "survive");
     d.file("info/locked.trashinfo", "[Trash Info]\nPath=/original/locked\n");
     guard(&d, &path);
-    // Locked before the review, as the ui case locks the backing before it opens the confirmation, because the mode is part of the identity.
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
     let meta = path.symlink_metadata().unwrap();
     let mut reviewed = Reviewed::inspect(path.clone(), &format!("l{}:{}", meta.dev(), meta.ino())).unwrap();
     reviewed.snapshot(&mut Manifest::new(d.path()).unwrap(), d.path(), &Cancellation::default()).unwrap();
-    let refused = reviewed.delete(d.path());
+    let refused = reviewed.delete_after(d.path(), || std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o500)).unwrap());
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     // ui/TrashView.qml puts "<name> failed: " before this, so the name is the view's and the reason is io_message's for EACCES.
     assert_eq!(refused.map_err(|error| error.shown()),
@@ -245,7 +244,7 @@ fn deleting_a_reviewed_child_does_not_remove_unreviewed_siblings() {
     let later = d.file("directory/later", "keep");
     let quarantine = d.dir("quarantine");
     guard(&d, &path);
-    node.claim_remove(&open_dir(&directory).unwrap(), OsStr::new("reviewed"), &open_dir(&quarantine).unwrap(), 0).unwrap();
+    node.claim_remove(&open_dir(&directory).unwrap(), OsStr::new("reviewed"), &open_dir(&quarantine).unwrap(), 0, None).unwrap();
     assert!(!path.exists());
     assert_eq!(std::fs::read_to_string(later).unwrap(), "keep");
 }

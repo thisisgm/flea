@@ -5,13 +5,14 @@ pub use claims::{restore_many, RESTORE_BATCH_ITEMS};
 mod file_claim;
 mod held;
 use held::{identity_at, remove_at};
+mod lend;
 mod node;
 mod parents;
 mod path;
 mod recovery;
 use cancel::remove_tree_cancellable;
 use flea::bytename::ExactText as _;
-use parents::parent_at;
+use parents::{optional_dir_at, parent_at};
 pub use path::PathReview;
 #[cfg(test)]
 mod cancel_tests;
