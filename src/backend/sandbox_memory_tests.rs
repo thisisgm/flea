@@ -251,3 +251,95 @@ print('reservation=ok bomb=stopped rss_kib=' + str(rss))
         }
     });
 }
+
+#[test]
+fn only_thumbnail_and_office_jails_bind_the_system_font_cache() {
+    let font_cache = ["--ro-bind-try", FONT_CACHE, FONT_CACHE];
+    let input = Path::new("/in/a.svg");
+    let output = Path::new("/out/t.png");
+    let count = |argv: &[String]| argv.windows(3).filter(|w| *w == font_cache).count();
+    for inner in [
+        vec!["/usr/bin/evince-thumbnailer".into(), "/in/a.pdf".into(), "/out/t.png".into()],
+        vec!["/usr/bin/gdk-pixbuf-thumbnailer".into(), "/in/a.svg".into(), "/out/t.png".into()],
+        vec!["/usr/bin/f3d".into(), "/in/a.obj".into()],
+        vec!["/usr/bin/ffmpegthumbnailer".into(), "-i".into(), "/in/a.mp4".into()],
+        Vec::new(),
+    ] {
+        let argv = wrap(&inner, input, output);
+        assert_eq!(count(&argv), 1, "thumbnail jail must bind font cache once: {argv:?}");
+        let bwrap_at = argv.iter().position(|a| a == BWRAP).unwrap();
+        let bind_at = argv.windows(3).position(|w| w == font_cache).unwrap();
+        assert!(bwrap_at < bind_at && bind_at + 3 <= argv.len() - inner.len(), "{argv:?}");
+    }
+    let inner = vec!["/usr/bin/tool".into()];
+    assert_eq!(count(&wrap_office(&inner, input, output)), 1);
+    for other in [
+        wrap_archive(&inner, input, output),
+        wrap_with(&inner, input, output, Some(CPU_SECONDS), ADDRESS_SPACE_BYTES),
+        wrap_worker(&inner, input),
+        wrap_readonly(&inner, input),
+        wrap_readonly_extra(&inner, &[input]),
+        wrap_compile(&inner, &[input], output),
+        wrap_stream(&inner, Some(input)),
+        wrap_html(&inner, input, output, &[]),
+    ] {
+        assert!(
+            !other.iter().any(|a| a == FONT_CACHE),
+            "non-font jail must not bind font cache: {other:?}"
+        );
+    }
+}
+
+#[test]
+fn the_thumbnail_jail_reads_the_system_font_cache_and_stays_confined() {
+    if crate::backend::sandboxprobe::skipped() || !Path::new(FONT_CACHE).is_dir() {
+        return;
+    }
+    let dir = crate::backend::testdir::TestDir::new("sandbox-fontcache");
+    let out = dir.file("out.png", "");
+    let input = Path::new("/etc/hostname");
+    let probe = r#"
+import errno, os, subprocess
+print("exists=" + str(os.path.isdir("/var/cache/fontconfig")))
+if os.path.isdir("/var/cache/fontconfig"):
+    print("var=" + ",".join(sorted(os.listdir("/var"))))
+    print("var_cache=" + ",".join(sorted(os.listdir("/var/cache"))))
+    print("entries=" + str(len(os.listdir("/var/cache/fontconfig"))))
+    try:
+        open("/var/cache/fontconfig/.probe", "wb").close()
+        print("ro=no")
+    except OSError as e:
+        print("ro=" + ("yes" if e.errno in (errno.EROFS, errno.EACCES, errno.EPERM) else str(e.errno)))
+    if os.path.isfile("/usr/bin/fc-match"):
+        env = dict(os.environ, FC_DEBUG="16")
+        r = subprocess.run(["/usr/bin/fc-match", "-f", "%{file}\n", "sans"], capture_output=True, text=True, env=env)
+        print("fc_rc=" + str(r.returncode))
+        print("fc_valid=" + str(r.stdout.count("FcCacheTimeValid")))
+        print("fc_err=" + str(r.stderr.count("No writable cache directories")))
+else:
+    print("var_exists=" + str(os.path.exists("/var")))
+"#;
+    let inner = vec![PYTHON.into(), "-c".into(), probe.into()];
+    let thumb = wrapped_output(&wrap(&inner, input, &out));
+    assert!(thumb.contains("exists=True\n"), "thumbnail jail must see font cache: {thumb}");
+    assert!(thumb.contains("var=cache\n"), "nothing else under /var: {thumb}");
+    assert!(thumb.contains("var_cache=fontconfig\n"), "nothing else under /var/cache: {thumb}");
+    assert!(thumb.contains("ro=yes\n"), "font cache must be read-only: {thumb}");
+    let host_cache = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}\n", "sans"])
+        .env("FC_DEBUG", "16")
+        .env("XDG_CACHE_HOME", "/nonexistent-flea-test")
+        .output();
+    if let Ok(host) = host_cache
+        && host.status.success()
+        && String::from_utf8_lossy(&host.stdout).contains("FcCacheTimeValid")
+    {
+        assert!(thumb.contains("fc_rc=0\n"), "{thumb}");
+        assert!(thumb.contains("fc_err=0\n"), "fontconfig must not complain about missing cache: {thumb}");
+        assert!(!thumb.contains("fc_valid=0\n"), "fontconfig must hit the bound cache: {thumb}");
+    }
+    for other in [wrap_archive(&inner, input, &out), wrap_readonly(&inner, input)] {
+        let got = wrapped_output(&other);
+        assert!(got.contains("exists=False\n") && got.contains("var_exists=False\n"), "{got}");
+    }
+}
