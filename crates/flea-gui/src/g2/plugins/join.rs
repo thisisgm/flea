@@ -15,7 +15,6 @@ pub(crate) struct Join {
     pub(crate) tailnet: super::tailnet::Peers,
     /// Each pane's machine waiting for Tailscale to say it is online now; a newer choice there drops it.
     pub(crate) tailnet_checks: [Option<gpui::Task<()>>; 2],
-    pub(crate) taildrop: crate::g2::send_share::TaildropSender,
     start_fallback: Option<gpui::Task<()>>,
 }
 

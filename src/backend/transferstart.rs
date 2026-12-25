@@ -277,7 +277,7 @@ mod tests {
             paths: paths.clone(),
             request: 7,
             selection: Some(Vec::new()),
-            airdrop: false,
+            transport: crate::backend::jobwork::SendTransport::LocalSend,
         };
         let spec = Spec {
             kind: "send",

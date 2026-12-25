@@ -312,14 +312,16 @@ impl Transfers {
     }
 }
 
-/// The command a kept line starts: a transfer, an archive, an action run or a LocalSend, AirDrop or rclone send.
+/// The command a kept line starts: a transfer, an archive, an action run or a LocalSend, Taildrop, AirDrop or rclone send.
 fn kept(line: &str) -> Option<&'static str> {
     let op = field_str(line, "op");
     match field_str(line, "c").as_deref() {
         Some("transfer") => Some("transfer"),
         Some("archive") => Some("archive"),
         Some("actions") if op.as_deref() == Some("run") => Some("actions"),
-        Some("localsend" | "airdrop" | "rclone") if op.as_deref() == Some("send") => Some("send"),
+        Some("localsend" | "airdrop" | "taildrop" | "rclone") if op.as_deref() == Some("send") => {
+            Some("send")
+        }
         _ => None,
     }
 }

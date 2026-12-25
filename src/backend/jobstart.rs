@@ -46,11 +46,13 @@ impl Jobs {
                 .map(|name| name.to_string_lossy().into())
                 .unwrap_or_default(),
         };
+        let provider = work.provider();
         self.next_order += 1;
         self.rows.push(Job {
             id,
             order: self.next_order,
             kind: kind.into(),
+            provider,
             label: label.into(),
             phase: String::new(),
             check: String::new(),

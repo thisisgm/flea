@@ -364,3 +364,6 @@ mod jobs_visibility_tests;
 
 #[path = "uish_escape_tests.rs"]
 mod uish_escape_tests;
+
+#[path = "send_gate_tests.rs"]
+mod send_gate_tests;

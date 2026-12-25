@@ -58,7 +58,7 @@ fn capability_json((installed, command, reason): &(bool, String, String)) -> Str
 fn taildrop_sender(paths: &[PathBuf], stock: &(bool, String, String)) -> (bool, String, String) {
     let omarchy = command(taildrop_send::OMARCHY, paths);
     if omarchy.1.is_empty() && !stock.1.is_empty() {
-        // The GUI resolves this marker to a runtime alias when it starts a send.
+        // The GUI only reads this as a sender being there; the taildrop job finds the program itself.
         return (true, taildrop_send::GUI_SENDER.into(), String::new());
     }
     omarchy

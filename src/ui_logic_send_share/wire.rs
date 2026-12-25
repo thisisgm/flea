@@ -22,6 +22,12 @@ pub enum Event {
         ok: bool,
         reason: String,
     },
+    TaildropSent {
+        id: u64,
+        ok: bool,
+        cancelled: bool,
+        reason: String,
+    },
 }
 
 fn text(doc: &Json, key: &str) -> Result<String, String> {
@@ -74,6 +80,12 @@ pub fn parse_line(line: &str) -> Option<Event> {
             ok: flag(&doc, "ok"),
             reason: text(&doc, "reason").ok()?,
         }),
+        "taildropsent" => Some(Event::TaildropSent {
+            id: number(&doc, "id").ok()?,
+            ok: flag(&doc, "ok"),
+            cancelled: flag(&doc, "cancelled"),
+            reason: text(&doc, "reason").ok()?,
+        }),
         _ => None,
     }
 }
@@ -88,6 +100,15 @@ pub fn send_line(id: u64, peer: &str, address: &str, paths: &[String]) -> String
         r#"{{"c":"localsend","op":"send","peer":"{}","address":"{}","paths":{},"id":{id}}}"#,
         crate::json::escape(peer),
         crate::json::escape(address),
+        crate::json::string_array(paths)
+    )
+}
+
+pub fn taildrop_send_line(id: u64, peer: &str, name: &str, paths: &[String]) -> String {
+    format!(
+        r#"{{"c":"taildrop","op":"send","peer":"{}","name":"{}","paths":{},"id":{id}}}"#,
+        crate::json::escape(peer),
+        crate::json::escape(name),
         crate::json::string_array(paths)
     )
 }
@@ -154,6 +175,24 @@ mod tests {
                 &["/home/gm/a.txt".to_string()]
             ),
             r#"{"c":"localsend","op":"send","peer":"Clean Lemon","address":"192.168.21.23","paths":["/home/gm/a.txt"],"id":4}"#
+        );
+        assert_eq!(
+            taildrop_send_line(
+                5,
+                "nas.ts.net",
+                "NAS",
+                &["/home/gm/a.txt".to_string(), "/home/gm/b.txt".to_string()]
+            ),
+            r#"{"c":"taildrop","op":"send","peer":"nas.ts.net","name":"NAS","paths":["/home/gm/a.txt","/home/gm/b.txt"],"id":5}"#
+        );
+        assert_eq!(
+            parse_line(r#"{"t":"taildropsent","id":5,"ok":false,"cancelled":true,"reason":"Send cancelled."}"#),
+            Some(Event::TaildropSent {
+                id: 5,
+                ok: false,
+                cancelled: true,
+                reason: "Send cancelled.".into(),
+            })
         );
     }
 }

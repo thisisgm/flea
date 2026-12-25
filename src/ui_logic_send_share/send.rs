@@ -34,11 +34,16 @@ impl Send {
 
     // Applies one parsed event; anything for another request or after the end changes nothing.
     pub fn apply(&mut self, event: &Event) -> bool {
-        let Event::Sent { id, ok, reason } = event else { return false };
-        if *id != self.request || self.phase != Phase::Asked {
+        let (id, ok, reason) = match event {
+            Event::Sent { id, ok, reason } | Event::TaildropSent { id, ok, reason, .. } => {
+                (*id, *ok, reason)
+            }
+            _ => return false,
+        };
+        if id != self.request || self.phase != Phase::Asked {
             return false;
         }
-        self.phase = if *ok { Phase::Done } else { Phase::Failed(reason.clone()) };
+        self.phase = if ok { Phase::Done } else { Phase::Failed(reason.clone()) };
         true
     }
 

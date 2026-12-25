@@ -89,8 +89,14 @@ fn l8_a_quit_kills_the_drive_share_and_taildrop_children_it_leaves(cx: &mut Test
         "{:?}",
         runner.0.borrow().iter().map(|j| &j.0).collect::<Vec<_>>()
     );
-    let sends = shell.read_with(cx, |shell, _| shell.menu.providers.sends.clone());
     shell.update(cx, |shell, cx| shell.quit(cx));
     assert_eq!(killed(), [true, true]);
-    assert!(sends.stopped(), "no Taildrop send starts after the quit");
+    assert!(
+        shell.read_with(cx, |shell, _| shell.panes[0]
+            .as_ref()
+            .unwrap()
+            .backend
+            .is_none()),
+        "closing backend stdin ends detached backend jobs including Taildrop"
+    );
 }

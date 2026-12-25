@@ -1,18 +1,77 @@
-//! Files released on a Tailnet machine in the rail go out as one Taildrop send with its own outcome.
-use super::sends::Sends;
+//! Taildrop sends from both the context menu and rail drag-and-drop go through one backend send job.
+use super::{
+    join::Pipe,
+    seams::{Action, Wire},
+    ProviderSend,
+};
 use crate::{g2::plugins::tailnet::Peer, state::Shell};
-use flea::ui_logic_send_share::share;
+use flea::i18n::I18n;
+use flea::ui_logic_send_share::{providers::Role, share, wire, Send};
 use gpui::Context;
 
-/// The blocking sender behind a drop; a test window never starts one unless it sets its own.
-pub(crate) struct TaildropSender(pub fn(&[String], &Sends) -> bool);
+impl ProviderSend {
+    // The menu chose a Taildrop peer: batch all selected files into one backend job; stale picks refuse.
+    pub fn send_taildrop(
+        &mut self,
+        wire: &dyn Wire,
+        peer_id: &str,
+        paths: &[String],
+        i18n: &I18n,
+    ) -> Vec<Action> {
+        if !self.row_on(Role::Tailscale) {
+            return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
+        }
+        if paths.is_empty() || !paths.iter().all(|path| path.starts_with('/')) {
+            return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
+        }
+        let Some(label) = self
+            .td_peers
+            .iter()
+            .find(|peer| peer.id == peer_id)
+            .map(|peer| peer.label.clone())
+        else {
+            return vec![Action::Say(
+                share::taildrop_refusal(i18n, &self.td_code, &self.td_reason),
+                true,
+            )];
+        };
+        if self.send_command.is_empty() || self.td_checking {
+            return vec![Action::Say(
+                share::taildrop_refusal(i18n, &self.td_code, &self.td_reason),
+                true,
+            )];
+        }
+        let Some(address) = self.td_addresses.get(peer_id).cloned() else {
+            return vec![Action::Say(
+                share::taildrop_refusal(i18n, &self.td_code, &self.td_reason),
+                true,
+            )];
+        };
+        self.send_taildrop_direct(wire, &address, &label, paths, i18n)
+    }
 
-impl Default for TaildropSender {
-    fn default() -> Self {
-        #[cfg(not(test))]
-        return Self(|argv, sends| sends.send(argv));
-        #[cfg(test)]
-        return Self(|_, _| false);
+    // Direct Taildrop dispatch (used by context menu after validation and by rail drag-and-drop).
+    pub fn send_taildrop_direct(
+        &mut self,
+        wire: &dyn Wire,
+        address: &str,
+        label: &str,
+        paths: &[String],
+        i18n: &I18n,
+    ) -> Vec<Action> {
+        let id = self.request_id();
+        let subject = share::taildrop_subject(i18n, paths);
+        if !wire.send(wire::taildrop_send_line(id, address, label, paths)) {
+            return vec![Action::Say(
+                share::taildrop_failed(i18n, label, &subject),
+                true,
+            )];
+        }
+        self.td_sends.push(Send::new(id, label, paths));
+        vec![Action::Say(
+            share::taildrop_sending(i18n, label, &subject),
+            false,
+        )]
     }
 }
 
@@ -33,16 +92,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let catalog = self.locale.catalog.clone();
-        let subject = share::taildrop_subject(&catalog, &paths);
-        let sending = share::taildrop_sending(&catalog, &peer.label, &subject);
-        let sent = share::taildrop_sent(&catalog, &peer.label, &subject);
-        let failed = share::taildrop_failed(&catalog, &peer.label, &subject);
-        let mut argv = vec![
-            flea::taildrop_send::GUI_SENDER.to_owned(),
-            peer.taildrop.clone(),
-        ];
-        let send = self.plugins.taildrop.0;
-        let sends = self.menu.providers.sends.clone();
+        let address = peer.taildrop.clone();
+        let label = peer.label.clone();
         cx.spawn(async move |this, cx| {
             let (paths, files) = cx
                 .background_executor()
@@ -51,24 +102,29 @@ impl Shell {
                     (paths, files)
                 })
                 .await;
-            let said = if files {
-                (sending, false)
-            } else {
-                (catalog.tr("tailnet.drop.files_only"), true)
-            };
-            let _ = this.update(cx, |shell, cx| shell.opener_say(side, said.0, said.1, cx));
-            if !files {
-                return;
-            }
-            argv.extend(paths);
-            // A send may run for minutes, so it holds a thread of its own and never an executor's.
-            let (done, outcome) = async_channel::bounded(1);
-            std::thread::spawn(move || {
-                let _ = done.send_blocking(send(&argv, &sends));
+            let _ = this.update(cx, |shell, cx| {
+                if !files {
+                    shell.opener_say(side, catalog.tr("tailnet.drop.files_only"), true, cx);
+                    return;
+                }
+                let backend = shell
+                    .panes
+                    .get(side)
+                    .and_then(Option::as_ref)
+                    .and_then(|host| host.backend.as_ref());
+                let actions = shell.menu.providers.sides[side].send_taildrop_direct(
+                    &Pipe(backend),
+                    &address,
+                    &label,
+                    &paths,
+                    &catalog,
+                );
+                for action in actions {
+                    if let Action::Say(text, error) = action {
+                        shell.opener_say(side, text, error, cx);
+                    }
+                }
             });
-            let ok = outcome.recv().await == Ok(true);
-            let line = if ok { sent } else { failed };
-            let _ = this.update(cx, |shell, cx| shell.opener_say(side, line, !ok, cx));
         })
         .detach();
     }

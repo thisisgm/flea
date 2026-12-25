@@ -5,7 +5,6 @@ use super::{
 };
 use crate::g2::send_share::seams::RunKind;
 use gpui::{Context, Window};
-use std::ffi::OsString;
 
 impl Shell {
     // Says go to the footer; runs leave the UI thread and answer back on this side's sender.
@@ -18,38 +17,7 @@ impl Shell {
     ) {
         for action in actions {
             match action {
-                Action::Say(text, error) => {
-                    self.status_messages(cx, |messages, now| {
-                        messages.say(
-                            &text,
-                            error,
-                            "",
-                            flea::ui_logic_status_feedback::status::Hint::None,
-                            now,
-                        );
-                    });
-                }
-                // A send may run for minutes, so it waits on its own thread and answers through a channel.
-                Action::Spawn(argv, failed) => {
-                    let (done, outcome) = async_channel::bounded(1);
-                    let sends = self.menu.providers.sends.clone();
-                    std::thread::spawn(move || {
-                        let _ = done.send_blocking(sends.send(&argv));
-                    });
-                    cx.spawn_in(window, async move |this, cx| {
-                        if outcome.recv().await != Ok(true) {
-                            let _ = this.update_in(cx, |shell, window, cx| {
-                                shell.provider_actions(
-                                    side,
-                                    vec![Action::Say(failed, true)],
-                                    window,
-                                    cx,
-                                );
-                            });
-                        }
-                    })
-                    .detach();
-                }
+                Action::Say(text, error) => self.opener_say(side, text, error, cx),
                 Action::Run(kind, argv) => self.provider_run(side, kind, argv, window, cx),
             }
         }
@@ -157,34 +125,6 @@ impl Limit {
     }
 }
 
-/// The sender's program and arguments in their exact bytes, its launcher alias resolved.
-pub(in crate::g2::send_share) fn sender_args(argv: &[String]) -> std::io::Result<Vec<OsString>> {
-    sender_args_with(argv, || {
-        flea::taildrop_send::gui_sender(&crate::window::startup::binary())
-            .inspect_err(|error| eprintln!("flea: {error}"))
-    })
-}
-
-fn sender_args_with(
-    argv: &[String],
-    sender: impl FnOnce() -> std::io::Result<std::path::PathBuf>,
-) -> std::io::Result<Vec<OsString>> {
-    use flea::{bytename, taildrop_send};
-
-    let Some((program, arguments)) = argv.split_first() else {
-        return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
-    };
-    let program = if program == taildrop_send::GUI_SENDER {
-        sender()?.into_os_string()
-    } else {
-        bytename::text_path(program).as_ref().into()
-    };
-    let arguments = bytename::args(arguments);
-    Ok(std::iter::once(program)
-        .chain(arguments.map(Into::into))
-        .collect())
-}
-
 // A signal death reads as 128 plus the signal, as a shell and ui/Taildrop.qml's exit code do.
 pub(in crate::g2::send_share) fn exit_code(status: &std::process::ExitStatus) -> i32 {
     use std::os::unix::process::ExitStatusExt;
@@ -201,45 +141,7 @@ mod bfx_net_tests;
 #[cfg(test)]
 mod send_tests {
     use super::*;
-    use flea::{bytename::ExactText, taildrop_send::GUI_SENDER};
-    use std::ffi::OsStr;
     use std::io;
-    use std::os::unix::ffi::OsStrExt;
-    use std::path::{Path, PathBuf};
-
-    #[test]
-    fn gui_sender_uses_the_resolved_alias_and_keeps_the_resolver_error() {
-        let argv = [GUI_SENDER.into(), "peer".into()];
-        let alias = PathBuf::from("/tmp/flea-fixture/flea-taildrop-send");
-        let command = sender_args_with(&argv, || Ok(alias.clone())).unwrap();
-        assert_eq!(command, [alias.as_os_str(), OsStr::new("peer")]);
-
-        let denied = sender_args_with(&argv, || {
-            Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "alias refused",
-            ))
-        })
-        .unwrap_err();
-        assert_eq!(denied.kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(denied.to_string(), "alias refused");
-    }
-
-    #[test]
-    fn send_command_decodes_exact_program_and_argument_bytes() {
-        let program = OsStr::from_bytes(b"/tmp/sender\xff");
-        let argument = OsStr::from_bytes(b"/tmp/file\xfe");
-        let command = sender_args(&[
-            Path::new(program).exact_text().into_owned(),
-            Path::new(argument).exact_text().into_owned(),
-        ])
-        .unwrap();
-        assert_eq!(command, [program, argument]);
-        assert_eq!(
-            sender_args(&[]).unwrap_err().kind(),
-            io::ErrorKind::InvalidInput
-        );
-    }
 
     #[test]
     fn l8_a_hung_or_flooding_helper_is_given_up() {

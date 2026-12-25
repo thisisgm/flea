@@ -216,7 +216,7 @@ exit 1"#,
             paths: transfer.paths.clone(),
             request: transfer.request,
             selection: Some(Vec::new()),
-            airdrop: true,
+            transport: jobwork::SendTransport::AirDrop,
         },
         &ops.detached,
         &tx,
@@ -350,7 +350,7 @@ fn the_job_card_uses_the_device_name_when_available() {
             paths: vec!["/nonexistent/flea-airdrop-head/a.png".into()],
             request: job,
             selection: Some(Vec::new()),
-            airdrop: true,
+            transport: crate::backend::jobwork::SendTransport::AirDrop,
         };
         let spec = crate::backend::jobwork::Spec {
             kind: "send",
