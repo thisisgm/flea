@@ -14,6 +14,8 @@ mod i50_ime_tests;
 #[cfg(test)]
 mod place_edge_tests;
 #[cfg(test)]
+mod service_many_tests;
+#[cfg(test)]
 mod service_tests;
 #[cfg(test)]
 mod tests;
