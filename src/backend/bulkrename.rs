@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 // Linux filename components hold at most 255 bytes, the same bound the TUI batch enforces.
 const NAME_BYTES: usize = 255;
 // The staged names swaps ride through, named in the error when one strands them.
-const TEMP_PREFIX: &str = ".flea-bulk-";
+pub(crate) const TEMP_PREFIX: &str = ".flea-bulk-";
 
 // The landed steps with the batch counts, factored out so the worker outcome stays readable.
 pub(crate) type BulkOutcome = (Vec<Step>, Result<(usize, usize), FleaError>);
