@@ -222,9 +222,15 @@ fn ordered_known(
         };
         let order = key
             .then_with(|| {
-                // Directories keep name order so folders are unaffected; files break a kind tie by extension first.
-                if by == "kind" && !l.is_dir(a) && !l.is_dir(b) {
-                    cmp_extension(l.name(a), l.name(b))
+                // Folders precede files on a kind tie so a custom inode/directory glob keeps a total order.
+                if by == "kind" {
+                    l.is_dir(b).cmp(&l.is_dir(a)).then_with(|| {
+                        if l.is_dir(a) {
+                            Ordering::Equal
+                        } else {
+                            cmp_extension(l.name(a), l.name(b))
+                        }
+                    })
                 } else {
                     Ordering::Equal
                 }
