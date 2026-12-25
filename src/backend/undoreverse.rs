@@ -46,7 +46,7 @@ pub(super) fn reverse_in(
             from, to, after, ..
         } => {
             let current = ItemIdentity::inspect_in(to, mounts)?;
-            if !after.same_item(&current) {
+            if !after.same_item(&current) && !after.renumbered(&current, mounts) {
                 return Err(FleaError {
                     where_: "undo".into(),
                     path: to.to_string_lossy().into(),
@@ -119,7 +119,9 @@ pub(super) fn reverse_in(
             }
         }
         Step::MadeDir { path, identity } => {
-            if !identity.same_item(&ItemIdentity::inspect_in(path, mounts)?) {
+            let current = ItemIdentity::inspect_in(path, mounts)?;
+            // rmdir takes only an empty folder, so an equal date is proof enough where the number is made up.
+            if !identity.same_item(&current) && !identity.renumbered(&current, mounts) {
                 return Err(FleaError {
                     where_: "undo".into(),
                     path: path.to_string_lossy().into(),

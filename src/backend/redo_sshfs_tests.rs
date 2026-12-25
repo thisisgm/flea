@@ -3,7 +3,9 @@ use super::*;
 use crate::backend::{
     bulkrename, iomount, opsdispatch::Ops, renamecompat, testdir::TestDir, undo::Journal,
 };
+use std::cell::Cell;
 use std::os::unix::fs::MetadataExt;
+use std::rc::Rc;
 use std::sync::mpsc::channel;
 
 struct CopyFallbackGuard;
@@ -123,4 +125,104 @@ fn a_same_folder_new_inode_plain_batch_on_a_stalled_mount_still_undoes() {
     assert_eq!(journal.undo().unwrap(), "bulkrename");
     assert_eq!((read(&a), read(&b)), ("aaa".into(), "bbb".into()));
     assert!(!x.exists() && !y.exists());
+}
+
+type ParentProbe = Box<dyn FnMut()>;
+
+thread_local! {
+    static AFTER_PARENT_PROBE: std::cell::RefCell<Option<ParentProbe>> = const { std::cell::RefCell::new(None) };
+}
+
+struct ParentProbeGuard;
+
+impl Drop for ParentProbeGuard {
+    fn drop(&mut self) {
+        AFTER_PARENT_PROBE.with(|slot| *slot.borrow_mut() = None);
+    }
+}
+
+pub(super) fn after_parent_probe() {
+    AFTER_PARENT_PROBE.with(|slot| {
+        if let Some(hook) = slot.borrow_mut().as_mut() {
+            hook();
+        }
+    });
+}
+
+fn count_parent_probes(mut after: impl FnMut() + 'static) -> (Rc<Cell<usize>>, ParentProbeGuard) {
+    let probes = Rc::new(Cell::new(0));
+    let count = Rc::clone(&probes);
+    AFTER_PARENT_PROBE.with(|slot| {
+        *slot.borrow_mut() = Some(Box::new(move || {
+            count.set(count.get() + 1);
+            after();
+        }));
+    });
+    (probes, ParentProbeGuard)
+}
+
+fn cancelled_parent_probes(pre_cancel: bool) -> usize {
+    use crate::backend::{mountinfo, newfolder};
+    use std::sync::Arc;
+
+    let dir = TestDir::new("redo-sshfs-cancel-parents");
+    let dev = mountinfo::dev_majmin(dir.path().metadata().unwrap().dev());
+    let _mount = iomount::test_hold_body(format!(
+        "1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 {dev} / {} rw - fuse.sshfs me@nas:/ rw\n",
+        dir.path().display()
+    ));
+    let mut journal = Journal::new();
+    let mut steps = Vec::new();
+    let parents = ["a", "b", "c"].map(|name| dir.dir(name));
+    for parent in &parents {
+        steps.extend(newfolder::mkdir(parent, "new").unwrap().1);
+    }
+    journal.push(Entry { op: "mkdir".into(), steps });
+    assert_eq!(journal.undo().unwrap(), "mkdir");
+
+    let cancel = Arc::new(AtomicBool::new(pre_cancel));
+    let set_cancel = Arc::clone(&cancel);
+    let (probes, _hook) = count_parent_probes(move || set_cancel.store(true, Ordering::Relaxed));
+    let error = journal.redo(1, &cancel, &channel().0).unwrap_err();
+    assert_eq!(error.msg, "redo cancelled");
+    for parent in parents {
+        assert!(!parent.join("new").exists());
+    }
+    probes.get()
+}
+
+#[test]
+fn sshfs_redo_pre_cancel_skips_all_parent_probes() {
+    assert_eq!(cancelled_parent_probes(true), 0);
+}
+
+#[test]
+fn sshfs_redo_cancel_after_one_parent_skips_the_rest() {
+    assert_eq!(cancelled_parent_probes(false), 1);
+}
+
+// The path is inside sshfs, but its link leads to a folder on the local disk.
+#[test]
+fn redo_into_a_local_folder_never_probes_its_parent_early() {
+    use crate::backend::{mountinfo, newfolder};
+
+    let dir = TestDir::new("redo-sshfs-local-parent");
+    let (remote, local) = (dir.dir("remote"), dir.dir("local"));
+    let parent = dir.dir("local/in");
+    std::os::unix::fs::symlink(&local, remote.join("link")).unwrap();
+    let dev = parent.metadata().unwrap().dev();
+    let _mount = iomount::test_hold_body(format!(
+        "1 0 {} / / rw - ext4 /dev/a rw\n2 1 {} / {} rw - fuse.sshfs me@nas:/ rw\n",
+        mountinfo::dev_majmin(dev),
+        mountinfo::dev_majmin(dev ^ 1),
+        remote.display()
+    ));
+    let mut journal = Journal::new();
+    let (_, steps) = newfolder::mkdir(&remote.join("link/in"), "new").unwrap();
+    journal.push(Entry { op: "mkdir".into(), steps });
+    assert_eq!(journal.undo().unwrap(), "mkdir");
+    let (probes, _hook) = count_parent_probes(|| {});
+    assert_eq!(redo(&mut journal).unwrap(), "mkdir");
+    assert_eq!(probes.get(), 0);
+    assert!(parent.join("new").is_dir());
 }

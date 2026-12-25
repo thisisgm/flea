@@ -194,7 +194,8 @@ impl Replay {
             } else if let Some(identity) = expected {
                 // A tag write moves the file's ctime, so a tag step is judged by the item alone and its replay compares the tags.
                 let judge: fn(&ItemIdentity, &ItemIdentity) -> bool = if matches!(saved.step, Step::Tags { .. }) { ItemIdentity::same_item } else { ItemIdentity::unchanged_for_move };
-                if !path.is_absolute() || !judge(identity, &ItemIdentity::inspect_in(path, mounts)?) {
+                let same = |now: &ItemIdentity| judge(identity, now) || identity.renumbered(now, mounts);
+                if !path.is_absolute() || !same(&ItemIdentity::inspect_in(path, mounts)?) {
                     return Err(error(path, CHANGED));
                 }
             } else if matches!(saved.step, Step::Moved { .. }) {
@@ -222,14 +223,16 @@ impl Replay {
         }
         Ok(same_slot)
     }
-    pub fn run(self, id: usize, cancel: &AtomicBool, tx: &Sender<OpMsg>) -> Ran {
+    pub fn run(mut self, id: usize, cancel: &AtomicBool, tx: &Sender<OpMsg>) -> Ran {
         let mut state = RunState::default();
         let mounts = super::iomount::mountinfo().unwrap_or_default();
+        let folders = self.renumber_folders(&mounts, cancel);
         let staged_paths: HashSet<PathBuf> = self.steps.iter().filter_map(|saved| match &saved.step {
             Step::Moved { from, .. } if saved.input.is_none() => Some(from.clone()),
             _ => None,
         }).collect();
         let result = (|| {
+            folders?;
             // Earlier Trashed or Moved steps can free a name or stage a source for a later step of the same entry.
             let mut preflight = Preflight::default();
             for (index, saved) in self.steps.iter().enumerate() {
@@ -344,8 +347,11 @@ fn land(
                 let old = expected.unwrap_or(before);
                 state.live.remove(from);
                 state.live.insert(to.clone(), after.clone());
-                state.chain.record(old, after);
-                state.changes.push((old.clone(), after.clone()));
+                // A match without the number may be another item, and an older copy step would take this one as its own to delete.
+                if old.unchanged_for_move(before) {
+                    state.chain.record(old, after);
+                    state.changes.push((old.clone(), after.clone()));
+                }
             }
             _ => {}
         }

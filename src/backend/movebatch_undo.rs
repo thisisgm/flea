@@ -96,7 +96,7 @@ impl UndoBatch {
                 return Err(e);
             }
         };
-        if !after.same_item(&current) {
+        if !after.same_item(&current) && !after.renumbered(&current, mounts) {
             self.flush(mounts, on_moved)?;
             return Err(FleaError {
                 where_: "undo".into(),

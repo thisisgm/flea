@@ -1,4 +1,5 @@
 // Paths freed or populated by earlier steps of one redo, plus identity tracking and staged rollback.
+use super::{error, Replay};
 use crate::backend::bulkrename::TEMP_PREFIX;
 use crate::backend::durable::Durability;
 use crate::backend::renamecompat;
@@ -7,6 +8,7 @@ use crate::error::FleaError;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
 pub(super) struct Preflight {
@@ -104,6 +106,40 @@ impl MoveChain {
             }
         }
         cur
+    }
+}
+
+impl Replay {
+    // sshfs may number an untouched folder anew. Its record takes that number before the first step moves the folder's date.
+    pub(super) fn renumber_folders(&mut self, mounts: &str, cancel: &AtomicBool) -> Result<(), FleaError> {
+        let mut seen: HashMap<PathBuf, Option<ItemIdentity>> = HashMap::new();
+        let mut device = (0, false);
+        for (path, recorded) in self.steps.iter_mut().filter_map(|saved| saved.parent.as_mut()) {
+            let dev = recorded.parts().0;
+            if device.0 != dev {
+                device = (dev, recorded.on_sshfs(mounts));
+            }
+            // A link in the folder place keeps its number, since an equal link can lead to another folder.
+            if !device.1 || !recorded.is_dir() {
+                continue;
+            }
+            if !seen.contains_key(path) {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(error(Path::new(""), "redo cancelled"));
+                }
+                seen.insert(path.clone(), ItemIdentity::inspect_in(path, mounts).ok());
+                #[cfg(test)]
+                super::sshfs_tests::after_parent_probe();
+            }
+            if let Some(Some(now)) = seen.get(path)
+                && now.is_dir()
+                && !recorded.same_item(now)
+                && recorded.renumbered(now, mounts)
+            {
+                *recorded = now.clone();
+            }
+        }
+        Ok(())
     }
 }
 
