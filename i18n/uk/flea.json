@@ -2516,6 +2516,7 @@
   "settings.places.auto_hide": "Автоматично приховувати бічну панель",
   "settings.places.devices": "Пристрої",
   "settings.places.drive_size": "Показувати розмір накопичувача",
+  "settings.places.drive_usage": "Показувати використання накопичувача",
   "settings.places.home": "Домівка",
   "settings.places.network": "Мережа",
   "settings.places.recent": "Нещодавні",

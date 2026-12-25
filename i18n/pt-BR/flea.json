@@ -2383,6 +2383,7 @@
   "settings.places.auto_hide": "Ocultar barra lateral automaticamente",
   "settings.places.devices": "Dispositivos",
   "settings.places.drive_size": "Mostrar tamanho da unidade",
+  "settings.places.drive_usage": "Mostrar uso da unidade",
   "settings.places.home": "Pasta pessoal",
   "settings.places.network": "Rede",
   "settings.places.recent": "Recentes",

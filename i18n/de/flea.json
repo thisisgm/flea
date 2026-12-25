@@ -886,6 +886,7 @@
   "settings.places.devices": "Geräte",
   "settings.places.trash": "Papierkorb",
   "settings.places.drive_size": "Laufwerksgröße anzeigen",
+  "settings.places.drive_usage": "Laufwerksbelegung anzeigen",
   "settings.places.trash_count": "Anzahl im Papierkorb anzeigen",
   "settings.places.show_unmounted": "Nicht eingebundene Laufwerke anzeigen",
   "settings.places.physical_only": "Nur physische Geräte anzeigen",

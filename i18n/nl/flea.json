@@ -2399,6 +2399,7 @@
   "settings.places.devices": "Apparaten",
   "settings.sheet.where_devices": "Apparaten",
   "settings.places.drive_size": "Schijfgrootte tonen",
+  "settings.places.drive_usage": "Schijfgebruik tonen",
   "settings.places.show_sidebar": "Zijbalk tonen",
   "settings.places.show_tags": "Tags tonen",
   "settings.places.show_unmounted": "Afgekoppelde schijven tonen",

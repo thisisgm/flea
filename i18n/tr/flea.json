@@ -2332,6 +2332,7 @@
   "settings.places.auto_hide": "Kenar çubuğunu otomatik gizle",
   "settings.places.devices": "Cihazlar",
   "settings.places.drive_size": "Sürücü boyutunu göster",
+  "settings.places.drive_usage": "Sürücü kullanımını göster",
   "settings.places.home": "Ev",
   "settings.places.network": "Ağ",
   "settings.places.recent": "Son kullanılanlar",

@@ -902,6 +902,7 @@
   "settings.places.devices": "Dispositivos",
   "settings.places.trash": "Lixo",
   "settings.places.drive_size": "Mostrar tamanho da unidade",
+  "settings.places.drive_usage": "Mostrar utilização da unidade",
   "settings.places.trash_count": "Mostrar contagem do Lixo",
   "settings.places.show_unmounted": "Mostrar unidades desmontadas",
   "settings.places.physical_only": "Mostrar apenas dispositivos físicos",

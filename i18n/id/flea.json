@@ -1051,6 +1051,7 @@
   "settings.places.devices": "Perangkat",
   "settings.sheet.where_devices": "Perangkat",
   "settings.places.drive_size": "Tampilkan ukuran drive",
+  "settings.places.drive_usage": "Tampilkan penggunaan drive",
   "settings.places.trash_count": "Tampilkan jumlah Sampah",
   "settings.places.show_unmounted": "Tampilkan drive yang tidak dikaitkan",
   "settings.places.physical_only": "Tampilkan hanya perangkat fisik",

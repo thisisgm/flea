@@ -2332,6 +2332,7 @@
   "settings.places.auto_hide": "Dölj sidofältet automatiskt",
   "settings.places.devices": "Enheter",
   "settings.places.drive_size": "Visa enhetsstorlek",
+  "settings.places.drive_usage": "Visa enhetsanvändning",
   "settings.places.home": "Hem",
   "settings.places.network": "Nätverk",
   "settings.places.recent": "Senaste",

@@ -2516,6 +2516,7 @@
   "settings.places.auto_hide": "Автоматически скрывать боковую панель",
   "settings.places.devices": "Устройства",
   "settings.places.drive_size": "Показывать размер накопителя",
+  "settings.places.drive_usage": "Показывать заполнение накопителя",
   "settings.places.home": "Домашняя папка",
   "settings.places.network": "Сеть",
   "settings.places.recent": "Недавние",

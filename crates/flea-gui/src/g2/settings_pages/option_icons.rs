@@ -24,6 +24,7 @@ pub(super) fn name(row: &Row) -> &'static str {
         "openMode" => "mouse",
         "scrollKeepsCursor" => "text-cursor",
         "places.sizesAndCounts" => "gauge",
+        "places.driveUsage" => "drive-usage",
         "places.showUnmounted" => "eject",
         "places.physicalOnly" => "drive-check",
         "places.sidebar" => "sidebar",
@@ -83,6 +84,10 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "file-browser" => option!("file-browser", "M3 4h18v16H3z M3 9h18 M9 9v11"),
         "drive-check" => option!("drive-check", "M3 13h18v8H3z M7 17h.01 M11 17h6 M8 6l3 3 5-6"),
         "drive-unlock" => option!("drive-unlock", "M3 13h18v8H3z M7 13V7a4 4 0 0 1 8 0 M7 17h.01 M11 17h6"),
+        "drive-usage" => (
+            "flea-settings:drive-usage",
+            br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 3h12l3 6v12H3V9z"/><rect x="6" y="13.5" width="7.5" height="3" fill="currentColor" stroke="none"/><rect x="13.5" y="13.5" width="4.5" height="3" fill="currentColor" opacity="0.42" stroke="none"/></svg>"#,
+        ),
         "arrow-right" => option!("arrow-right", "M5 12H19 M12 19l7-7-7-7"),
         "arrow-left" => option!("arrow-left", "M19 12H5 M12 19l-7-7 7-7"),
         "breadcrumbs" => option!("breadcrumbs", "M3 7l5 5-5 5 M12 7l5 5-5 5 M21 6v12"),

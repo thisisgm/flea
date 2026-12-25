@@ -144,6 +144,11 @@
       "from": "    \"animations\": true\n",
       "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
       "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
+    },
+    {
+      "from": "    \"driveSize\": false,\n",
+      "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
+      "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
     }
   ],
   "cli:ui-state-write": [
@@ -291,6 +296,11 @@
       "from": "    \"animations\": true\n",
       "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
       "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
+    },
+    {
+      "from": "    \"driveSize\": false,\n",
+      "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
+      "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
     }
   ],
   "state:ui-state": [
@@ -443,6 +453,11 @@
       "from": "      \"actions\",\n",
       "to": "",
       "reason": "8cfdaeeb9 stops migration step 4 from hiding Actions, so a 0.3.12 document shows the row."
+    },
+    {
+      "from": "    \"driveSize\": false,\n",
+      "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
+      "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
     }
   ],
   "cli:gui-desktop": [

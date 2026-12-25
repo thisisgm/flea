@@ -2168,6 +2168,7 @@
   "settings.places.auto_hide": "サイドバーを自動的に隠す",
   "settings.places.devices": "デバイス",
   "settings.places.drive_size": "ドライブの容量を表示",
+  "settings.places.drive_usage": "ドライブの使用量を表示",
   "settings.places.home": "ホーム",
   "settings.places.network": "ネットワーク",
   "settings.places.recent": "最近使った項目",

@@ -2700,6 +2700,7 @@
   "settings.places.auto_hide": "إخفاء الشريط الجانبي تلقائيًا",
   "settings.places.devices": "الأجهزة",
   "settings.places.drive_size": "إظهار حجم وحدة التخزين",
+  "settings.places.drive_usage": "إظهار استخدام وحدة التخزين",
   "settings.places.home": "المنزل",
   "settings.places.network": "الشبكة",
   "settings.places.recent": "الأخيرة",

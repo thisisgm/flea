@@ -251,6 +251,9 @@ mod inactive;
 #[path = "rail_drive_rows_tests.rs"]
 mod rows;
 
+#[path = "rail_drive_usage_tests.rs"]
+mod usage;
+
 #[path = "rail_drive_focus_tests.rs"]
 mod focus;
 

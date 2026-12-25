@@ -97,6 +97,7 @@ pub fn places_rows(state: &State<'_>) -> Vec<Row> {
     out.extend(builtins.into_iter().map(switch));
     out.push(Row::group("settings.group.sidebar"));
     out.push(combined::row(data, "places.sizesAndCounts", "settings.places.sizes_and_counts", "drive"));
+    out.push(switch(("driveUsage", "settings.places.drive_usage", "drive", false)));
     out.push(switch(("showUnmounted", "settings.places.show_unmounted", "drive", true)));
     out.push(switch(("physicalOnly", "settings.places.physical_only", "drive", false)));
     out.push(switch(("showTags", "settings.places.show_tags", "tag", false)));

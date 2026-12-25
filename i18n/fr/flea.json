@@ -2383,6 +2383,7 @@
   "settings.places.auto_hide": "Masquer automatiquement la barre latérale",
   "settings.places.devices": "Périphériques",
   "settings.places.drive_size": "Afficher la taille des disques",
+  "settings.places.drive_usage": "Afficher l'utilisation des disques",
   "settings.places.home": "Dossier personnel",
   "settings.places.network": "Réseau",
   "settings.places.recent": "Récents",

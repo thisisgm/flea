@@ -2240,6 +2240,7 @@
   "settings.places.auto_hide": "自動隱藏側邊欄",
   "settings.places.devices": "裝置",
   "settings.places.drive_size": "顯示磁碟機大小",
+  "settings.places.drive_usage": "顯示磁碟機使用率",
   "settings.places.home": "家目錄",
   "settings.places.network": "網路",
   "settings.places.recent": "最近使用",

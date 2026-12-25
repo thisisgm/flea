@@ -235,6 +235,7 @@ fn tailnet_sidebar_rows_announce_online_or_offline_not_mounted() {
         error: false,
         mounted: None,
         editor: None,
+        usage: None,
     };
     let catalog = crate::test_catalogs::english();
     let model = RowsModel::default();

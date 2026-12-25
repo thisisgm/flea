@@ -61,7 +61,12 @@ fn sidebar_and_sizes_choices_read_legacy_leaves() {
     let rows = places("{}", "");
     assert_eq!(find(&rows, "places.sidebar").selected, "shown");
     assert_eq!(find(&rows, "places.sizesAndCounts").selected, "0");
+    assert!(!find(&rows, "places.driveUsage").on);
+    assert_eq!(say(&find(&rows, "places.driveUsage").label), "Show drive usage");
+    let sizes_idx = rows.iter().position(|r| r.id == "places.sizesAndCounts").unwrap();
+    assert_eq!(rows[sizes_idx + 1].id, "places.driveUsage");
     assert!(find(&rows, "places.showUnmounted").on);
+    assert!(find(&places(r#"{"places":{"driveUsage":true}}"#, ""), "places.driveUsage").on);
     let rows = places(r#"{"places":{"rail":"hidden","autoHide":true,"trashCount":true}}"#, "");
     assert_eq!(find(&rows, "places.sidebar").selected, "auto");
     assert_eq!(find(&rows, "places.sizesAndCounts").selected, "2");
