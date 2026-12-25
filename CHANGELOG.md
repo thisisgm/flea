@@ -28,6 +28,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Favorites can be removed, moved and renamed however long the list is; past about 1,450 of them every edit except adding failed.
 - Select all, restore and the size summary in the Trash read many items at a time instead of starting a helper program for each one, so large selections finish several times sooner.
 - Thumbnails of SVG and PDF files appear faster: the thumbnail tools can use the system font cache instead of scanning every font for each file.
+- Moving many files to Trash on an sshfs folder is much faster and no longer stops after 10 seconds; a server that stops answering is reported instead of freezing the app.
 - Network lists NAS shares the system mounts under `/run/media`, and keeps a row for an idle `x-systemd.automount` or `x-gvfs-show` share from `/etc/fstab`. Opening an automount's row mounts it; an `x-gvfs-show` share without an automount opens its local folder and mounts nothing. A linked `/etc/fstab`, as on NixOS, is read too. `x-gvfs-name` names the row and `x-gvfs-hide` hides it.
 - Searching file contents no longer fails or fills memory when a folder holds a file with one very long line, such as minified code: a line over 4 KiB shows the text around its match.
 - Network's + lists nearby hosts by default, also finds NAS servers through GVFS (`gio list network://`) when `avahi-browse` is missing, and accepts host names with an underscore. Existing installs are switched on once; setting `places.nearbyHosts` to `false` afterwards keeps it off.

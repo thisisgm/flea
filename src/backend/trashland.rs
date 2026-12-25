@@ -33,8 +33,19 @@ pub(crate) fn run_trash(id: usize, request: usize, paths: Vec<String>, tx: Sende
             })
             .is_ok();
     };
+    let late_tx = tx.clone();
+    let on_late: super::topdirtrash::LatePublish = std::sync::Arc::new(move |late_entries| {
+        let steps: Vec<Step> = late_entries.into_iter().map(Step::Trashed).collect();
+        if !steps.is_empty() {
+            let ok = steps.len();
+            let _ = late_tx.send(OpMsg::Trashed {
+                id: LATE_TRASH_ID, request: 0, ok, failed: 0,
+                entry: Entry { op: "trash".to_string(), steps }, reason: String::new(), announced: true,
+            });
+        }
+    });
     let (entries, failed, reason) =
-        match trash::trash_announcing(&owned, selection.as_deref(), &mut announce) {
+        match trash::trash_announcing_with_late(&owned, selection.as_deref(), &mut announce, Some(on_late)) {
             Ok(result) => result,
             Err(error) => {
                 let line = super::proto::error_line(&op_err("trash", "", &error));
@@ -63,12 +74,30 @@ pub(crate) fn run_trash(id: usize, request: usize, paths: Vec<String>, tx: Sende
 
 // linux/errno.h's read-only filesystem, whose sentence src/error.rs already holds.
 const EROFS: i32 = 30;
+// Reserved id for late sshfs moves published after a timed-out batch; claim_id starts at 1.
+const LATE_TRASH_ID: usize = 0;
 
 // A read-only drive has no Trash folder gio can make, so items left there say the drive is read-only, as every other write does.
 fn read_only_reason(paths: &[PathBuf], moved: &[PathBuf], failed: usize, reason: &str) -> String {
+    if failed == 0 {
+        return reason.to_string();
+    }
     let body = super::iomount::mount_body();
-    let mut left = paths.iter().filter(|path| !path.as_os_str().is_empty() && !moved.contains(path) && path.symlink_metadata().is_ok()).peekable();
-    if failed > 0 && left.peek().is_some() && left.all(|path| read_only_in(path, &body)) {
+    if !paths
+        .iter()
+        .any(|path| !path.as_os_str().is_empty() && !moved.contains(path) && read_only_in(path, &body))
+    {
+        return reason.to_string();
+    }
+    let mut left = paths
+        .iter()
+        .filter(|path| {
+            !path.as_os_str().is_empty()
+                && !moved.contains(path)
+                && trash::gio_batch::exists_bounded(path, super::iomount::is_remote(path, &body))
+        })
+        .peekable();
+    if left.peek().is_some() && left.all(|path| read_only_in(path, &body)) {
         return crate::error::from_io("trash", "", &std::io::Error::from_raw_os_error(EROFS)).msg;
     }
     reason.to_string()
@@ -99,15 +128,13 @@ pub(crate) fn land(out: &mut impl Write, ops: &mut Ops, msg: OpMsg) {
             )
             .ok();
         }
-        OpMsg::Trashed {
-            id,
-            request,
-            ok,
-            failed,
-            entry,
-            reason,
-            announced,
-        } => {
+        OpMsg::Trashed { id, request, ok, failed, entry, reason, announced } => {
+            if id == LATE_TRASH_ID {
+                if !entry.steps.is_empty() {
+                    super::renamework::publish(ops, super::renamework::Publication::Push(entry));
+                }
+                return;
+            }
             let moved: Vec<String> = entry
                 .steps
                 .iter()

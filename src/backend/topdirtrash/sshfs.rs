@@ -1,0 +1,347 @@
+// Bounded concurrent topdir Trash moves for writable fuse.sshfs mounts.
+use super::{locations, records, Batch};
+#[path = "sshfs_workers.rs"]
+mod workers;
+use crate::backend::hometrash::{home_trash_root, reserve};
+use crate::backend::opsreq::destdir;
+use crate::backend::trash::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
+
+pub(crate) type LatePublish = Arc<dyn Fn(Vec<Entry>) + Send + Sync>;
+
+pub(super) const SSHFS_WORKERS: usize = 8;
+// Matches iomount::CALL_DEADLINE; every answered setup reply starts it again, so only a silent server ends setup.
+const SETUP_DEADLINE: Duration = Duration::from_secs(5);
+// Matches TRASH_TIMEOUT: reset on every completed item, so a live batch finishes and a dead server stops.
+pub(super) const STALL_DEADLINE: Duration = Duration::from_secs(10);
+pub(super) const DRAIN_DEADLINE: Duration = Duration::from_secs(2);
+
+pub(super) use workers::is_in_flight;
+
+pub(crate) struct SshfsResult {
+    pub entries: Vec<(usize, Entry)>,
+    pub missing: usize,
+    pub fallback: Vec<usize>,
+    pub stopped_failed: usize,
+    pub stop_reason: Option<String>,
+}
+
+pub(super) enum ItemOutcome {
+    Moved(Entry),
+    Missing,
+    Fallback,
+    Cancelled,
+    Transport(std::io::Error),
+}
+
+// Network/FUSE disconnect errors mean the server is gone; stopping avoids falling back to gio on a dead mount.
+pub(crate) fn is_transport_error(error: &std::io::Error) -> bool {
+    const EIO: i32 = 5;
+    const EPIPE: i32 = 32;
+    const ENETDOWN: i32 = 100;
+    const ENETUNREACH: i32 = 101;
+    const ENETRESET: i32 = 102;
+    const ECONNABORTED: i32 = 103;
+    const ECONNRESET: i32 = 104;
+    const ENOTCONN: i32 = 107;
+    const ESHUTDOWN: i32 = 108;
+    const ETIMEDOUT: i32 = 110;
+    const EHOSTUNREACH: i32 = 113;
+    const ESTALE: i32 = 116;
+    matches!(
+        error.raw_os_error(),
+        Some(
+            EIO | EPIPE
+                | ENETDOWN
+                | ENETUNREACH
+                | ENETRESET
+                | ECONNABORTED
+                | ECONNRESET
+                | ENOTCONN
+                | ESHUTDOWN
+                | ETIMEDOUT
+                | EHOSTUNREACH
+                | ESTALE
+        )
+    )
+}
+
+pub(super) fn transport_message(error: &std::io::Error, unknown_in_flight: bool) -> String {
+    let base = if error.raw_os_error() == Some(110) {
+        "The Trash took too long to answer".to_string()
+    } else {
+        crate::error::from_io("trash", "", error).msg
+    };
+    if unknown_in_flight {
+        format!("{base}; whether the remaining items moved is unknown")
+    } else {
+        base
+    }
+}
+
+// None in the channel is one answered remote step, Some the finished work; timeout sets cancelled for the worker.
+pub(super) fn run_bounded_cancellable<T: Send + 'static>(
+    silence: Duration,
+    f: impl FnOnce(&dyn Fn(), &Arc<AtomicBool>) -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let worker_cancel = Arc::clone(&cancelled);
+    std::thread::spawn(move || {
+        let done = f(
+            &|| {
+                let _ = tx.send(None);
+            },
+            &worker_cancel,
+        );
+        let _ = tx.send(Some(done));
+    });
+    loop {
+        match rx.recv_timeout(silence) {
+            Ok(Some(done)) => return Some(done),
+            Ok(None) => {}
+            Err(_) => {
+                cancelled.store(true, Ordering::Release);
+                return None;
+            }
+        }
+    }
+}
+
+pub(super) fn run_bounded<T: Send + 'static>(
+    silence: Duration,
+    f: impl FnOnce(&dyn Fn()) -> T + Send + 'static,
+) -> Option<T> {
+    run_bounded_cancellable(silence, move |answered, _| f(answered))
+}
+
+pub(super) struct MountSetup {
+    pub(super) location: Option<locations::Location>,
+    pub(super) canonical: HashMap<PathBuf, Option<bool>>,
+    pub(super) transport: Option<std::io::Error>,
+}
+
+pub(super) fn prepare_mount(top: PathBuf, parents: Vec<PathBuf>, answered: &dyn Fn()) -> MountSetup {
+    let home_dev = home_trash_root()
+        .and_then(|root| root.ancestors().find_map(|at| at.metadata().ok()))
+        .map(|meta| meta.dev());
+    let location = match locations::at_checked_reporting(&top, true, answered) {
+        Ok(locs) => {
+            let loc = locs.into_iter().next();
+            // If the home Trash itself sits on this mount, leave these paths to hometrash.
+            loc.filter(|loc| home_dev != Some(loc.dev))
+        }
+        Err(error) if is_transport_error(&error) => {
+            return MountSetup {
+                location: None,
+                canonical: HashMap::new(),
+                transport: Some(error),
+            };
+        }
+        Err(_) => None,
+    };
+    let mut canonical = HashMap::new();
+    if location.is_some() {
+        for parent in parents {
+            let outcome = parent.canonicalize();
+            answered();
+            match outcome {
+                Ok(real) => {
+                    let same = real == parent;
+                    canonical.insert(parent, Some(same));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    canonical.insert(parent, None);
+                }
+                Err(error) if is_transport_error(&error) => {
+                    return MountSetup {
+                        location: None,
+                        canonical,
+                        transport: Some(error),
+                    };
+                }
+                Err(_) => {
+                    canonical.insert(parent, Some(false));
+                }
+            }
+        }
+    }
+    MountSetup {
+        location,
+        canonical,
+        transport: None,
+    }
+}
+
+pub(super) fn move_one(
+    location: &locations::Location,
+    original: &Path,
+    refused_parents: &Mutex<HashSet<PathBuf>>,
+    stop: &AtomicBool,
+) -> ItemOutcome {
+    if stop.load(Ordering::Acquire) {
+        return ItemOutcome::Cancelled;
+    }
+    let Some(name) = original.file_name() else {
+        return ItemOutcome::Fallback;
+    };
+    let parent = original.parent().map(Path::to_path_buf);
+    if let Some(dir) = &parent
+        && refused_parents
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(dir)
+    {
+        return ItemOutcome::Fallback;
+    }
+    match original.symlink_metadata() {
+        Ok(meta) => {
+            if meta.dev() != location.dev {
+                return ItemOutcome::Fallback;
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return ItemOutcome::Missing;
+        }
+        Err(error) if is_transport_error(&error) => {
+            return ItemOutcome::Transport(error);
+        }
+        Err(_) => return ItemOutcome::Fallback,
+    }
+    if stop.load(Ordering::Acquire) {
+        return ItemOutcome::Cancelled;
+    }
+    let shown = destdir::spelled(original);
+    let Ok(relative) = shown.strip_prefix(&location.top) else {
+        return ItemOutcome::Fallback;
+    };
+    let files = locations::fd_path(&location.files);
+    let info = locations::fd_path(&location.info);
+    let (candidate, info_path) = match reserve(&files, &info, relative, name, false) {
+        Ok(pair) => pair,
+        Err(error) if is_transport_error(&error) => return ItemOutcome::Transport(error),
+        Err(_) => return ItemOutcome::Fallback,
+    };
+    #[cfg(test)]
+    if let Some(hook) = BEFORE_RENAME.with(|slot| slot.borrow_mut().take()) {
+        hook();
+    }
+    if stop.load(Ordering::Acquire) {
+        let _ = std::fs::remove_file(&info_path);
+        return ItemOutcome::Cancelled;
+    }
+    // Single atomic server-side rename after exclusive .trashinfo reserve so a read-only refusal or cut never leaves a hard link or orphan record.
+    if let Err(error) = std::fs::rename(original, files.join(&candidate)) {
+        if is_transport_error(&error) {
+            return ItemOutcome::Transport(error);
+        }
+        let _ = std::fs::remove_file(&info_path);
+        if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err() {
+            return ItemOutcome::Missing;
+        }
+        if error.kind() == std::io::ErrorKind::PermissionDenied
+            && let Some(dir) = parent
+        {
+            refused_parents
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(dir);
+        }
+        return ItemOutcome::Fallback;
+    }
+    let uri = records::uri(&location.root.join("files").join(&candidate));
+    ItemOutcome::Moved(Entry {
+        original: original.to_path_buf(),
+        uri,
+        before: Vec::new(),
+        trashed_at: String::new(),
+        folder: None,
+    })
+}
+
+pub(crate) fn trash_sshfs_with_late(
+    batch: &Batch,
+    paths: &[PathBuf],
+    indices: &[usize],
+    on_late: Option<LatePublish>,
+) -> SshfsResult {
+    let mut result = SshfsResult {
+        entries: Vec::new(),
+        missing: 0,
+        fallback: Vec::new(),
+        stopped_failed: 0,
+        stop_reason: None,
+    };
+    let mut by_mount: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
+    for &idx in indices {
+        if let Some(mount) = batch.sshfs_mount(&paths[idx]) {
+            by_mount.entry(mount).or_default().push(idx);
+        } else {
+            result.fallback.push(idx);
+        }
+    }
+    for (top, mount_indices) in by_mount {
+        let mut parents: Vec<PathBuf> = mount_indices
+            .iter()
+            .filter_map(|&i| destdir::spelled(&paths[i]).parent().map(Path::to_path_buf))
+            .collect();
+        parents.sort();
+        parents.dedup();
+        let setup = run_bounded(SETUP_DEADLINE, move |answered| {
+            prepare_mount(top, parents, answered)
+        });
+        let Some(setup) = setup else {
+            result.stopped_failed += mount_indices.len();
+            result
+                .stop_reason
+                .get_or_insert_with(|| "The Trash took too long to answer".to_string());
+            continue;
+        };
+        if let Some(error) = setup.transport {
+            result.stopped_failed += mount_indices.len();
+            result
+                .stop_reason
+                .get_or_insert_with(|| transport_message(&error, false));
+            continue;
+        }
+        let Some(location) = setup.location else {
+            result.fallback.extend(mount_indices);
+            continue;
+        };
+        let mut work = Vec::new();
+        for idx in mount_indices {
+            if is_in_flight(&paths[idx]) {
+                result.stopped_failed += 1;
+                result
+                    .stop_reason
+                    .get_or_insert_with(|| "those items are still moving to the Trash".to_string());
+                continue;
+            }
+            let parent = destdir::spelled(&paths[idx]).parent().map(Path::to_path_buf);
+            match parent.and_then(|p| setup.canonical.get(&p).copied()) {
+                Some(Some(true)) => work.push((idx, paths[idx].clone())),
+                Some(None) => result.missing += 1,
+                _ => result.fallback.push(idx),
+            }
+        }
+        if work.is_empty() {
+            continue;
+        }
+        workers::run_mount_workers(location, work, on_late.clone(), &mut result);
+    }
+    result
+}
+
+#[cfg(test)]
+thread_local! {
+    static BEFORE_RENAME: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(test)]
+pub(super) fn test_before_rename(hook: Option<Box<dyn FnOnce()>>) {
+    BEFORE_RENAME.with(|slot| *slot.borrow_mut() = hook);
+}
