@@ -33,6 +33,7 @@ pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
             kind_keys: BTreeMap::new(), kinds: crate::backend::kind::Kinds::new() };
         m.invalidate_rows();
         m.filter.clear();
+        super::fuzzy_jump::close(m);
         m.search.clear();
         m.search_query.clear();
         m.searching = false;

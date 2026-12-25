@@ -177,7 +177,8 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
         {
             "open".into()
         } else {
-            map.action(key, &model.preset)
+            super::fuzzy_jump::cycle(model, key, map, &armed)
+                .unwrap_or_else(|| map.action(key, &model.preset))
         };
     if action.is_empty() && key.text == "F" && matches!(key.mods.as_str(), "" | "shift") {
         action = "convert".into();
@@ -268,7 +269,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
     {
         return Ok(());
     }
-    if (m.pending.is_some() || m.held || m.name_filter.waiting)
+    if (m.pending.is_some() || m.held || m.name_filter.waiting || m.fuzzy_jump.holds())
         && !matches!(
             action,
             "quit" | "quitNoCwd" | "escape" | "keymapSheet" | "suspend"
@@ -469,8 +470,15 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             m.completion = m.completer.request("", &m.path, None);
             super::jump::open(m, w)?;
         }
-        "filter" => m.editor = Some(Editor::new("filter", m.filter.clone(), m.path.clone())),
+        "jumpTo" => super::fuzzy_jump::open(m, w)?,
+        "nextJumpMatch" => super::fuzzy_jump::step(m, true, w)?,
+        "prevJumpMatch" => super::fuzzy_jump::step(m, false, w)?,
+        "filter" => {
+            super::fuzzy_jump::close(m);
+            m.editor = Some(Editor::new("filter", m.filter.clone(), m.path.clone()));
+        }
         "search" | "searchContents" => {
+            super::fuzzy_jump::close(m);
             m.find.mode = action == "searchContents";
             if m.find.mode {
                 m.find.session.scope = flea::ui_logic_file_search::Scope::Folder;
@@ -734,6 +742,8 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             }
             if !m.error.is_empty() {
                 m.dismiss_error();
+            } else if super::fuzzy_jump::standing(m) {
+                super::fuzzy_jump::close(m);
             } else if !m.filter.is_empty() {
                 m.apply_filter(String::new(), w)?;
             } else if m.searching {
@@ -839,6 +849,7 @@ fn tab(m: &mut Model, index: usize, w: &mut Wire) -> io::Result<()> {
     if m.pending.is_some() || index >= m.tabs.len() || index == m.tab {
         return Ok(());
     }
+    super::fuzzy_jump::close(m);
     m.navigation_before = Some((m.back.clone(), m.forward.clone(), m.tab));
     m.tabs[m.tab] = Tab {
         path: m.path.clone(),

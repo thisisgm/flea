@@ -90,7 +90,7 @@ pub(super) fn pointer_key(
         }
         return Ok(());
     }
-    if m.pending.is_some() || m.held || m.name_filter.waiting {
+    if m.pending.is_some() || m.held || m.name_filter.waiting || m.fuzzy_jump.holds() {
         return Ok(());
     }
     if scroll != 0 {

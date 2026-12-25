@@ -50,6 +50,7 @@ mod external_editor;
 mod filter;
 mod finder;
 mod footer_errors;
+mod fuzzy_jump;
 mod gone;
 pub(crate) mod graphics;
 mod hold;

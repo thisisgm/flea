@@ -131,7 +131,7 @@ fn rule_direction(columns: usize, preview: bool, bottom: bool, theme: &Theme, rt
 }
 pub fn focused(m: &Model) -> bool {
     m.combining.card.is_none() && m.converting.card.is_none() && m.printing.card.is_none() && !m.preview_focus && !m.menu && !m.sheet && !m.places.is_open() && m.deletion.is_none() && !m.quicklook
-        && m.editor.as_ref().map_or(m.prompts.question.is_none(), |editor| matches!(editor.kind, "filter" | "search"))
+        && m.editor.as_ref().map_or(m.prompts.question.is_none(), |editor| matches!(editor.kind, "filter" | "search" | "jump"))
 }
 // An empty listing leaves the preview nothing to take keys unless a player or document is still drawn; an unfetched row counts.
 pub fn preview_focusable(m: &Model) -> bool {

@@ -81,6 +81,10 @@ impl Theme {
     }
     #[cfg(test)]
     pub fn load() -> Self { Self::from_text(&read(&Self::path()).unwrap_or_default()) }
+    // The ink that marks matched letters: a fill on a plain row, bold where the row already has one.
+    pub fn match_ink(&self, lifted: bool) -> &str {
+        if lifted { "\x1b[1m" } else if self.depth.reverses() { "\x1b[1;4m" } else { &self.match_fill }
+    }
     pub fn base(&self) -> String { format!("\x1b[0m{}{}", self.background, self.foreground) }
     #[cfg(test)]
     pub(super) fn from_text(text: &str) -> Self { Self::with_depth(text, Depth::Truecolor) }

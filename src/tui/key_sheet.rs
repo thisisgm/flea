@@ -33,6 +33,9 @@ const ROWS: &[Row] = &[
     ("find", &["filter"], "keys.filter", &["/"]),
     ("find", &["search"], "keys.search", &["f", "ctrl-f"]),
     ("find", &["searchContents"], "keys.searchContents", &["ctrl-g"]),
+    ("find", &["jumpTo"], "keys.action.jumpTo", &[";", "ctrl-j"]),
+    ("find", &["nextJumpMatch"], "keys.action.nextJumpMatch", &["n"]),
+    ("find", &["prevJumpMatch"], "keys.action.prevJumpMatch", &["N"]),
     ("find", &["reveal"], "keys.reveal", &["o"]),
     ("find", &["sortNext", "sortName"], "keys.sortNext", &["s"]),
     ("find", &["sortReverse"], "keys.sortReverse", &["S"]),
@@ -80,7 +83,8 @@ const ROWS: &[Row] = &[
 
 ];
 fn context(actions: &[&str]) -> &'static str {
-    if actions.iter().any(|a| a.starts_with("word") || a.starts_with("kill")) { "editor" } else { "listing" }
+    if actions.iter().any(|a| a.starts_with("word") || a.starts_with("kill")) { "editor" }
+        else if actions.iter().any(|a| a.ends_with("JumpMatch")) { "jump" } else { "listing" }
 }
 const GROUPS: [&str; 4] = ["move", "look", "find", "change"];
 // At most three columns, four cells apart.
@@ -178,12 +182,12 @@ pub fn resolve(m: &Model, map: &Map, snapshot: &flea::keys::display::KeycapSnaps
     }
     Ok(labels)
 }
-// New editor chords compose existing immutable keycap atoms; an ambiguous atom keeps its canonical legend, an unavailable one still fails the epoch.
+// New editor and jump chords compose existing immutable keycap atoms; an ambiguous atom keeps its canonical legend, an unavailable one still fails the epoch.
 fn label(canonical: &str, snapshot: &flea::keys::display::KeycapSnapshot) -> Result<String, flea::keys::display::KeycapError> {
     canonical.split(" / ").map(|alternative| alternative.split(' ').map(|part| {
         match snapshot.legend(part) {
             Ok(label) => Ok(label.to_owned()),
-            Err(flea::keys::display::KeycapError::UnknownChord(_)) if matches!(part, "alt-b" | "alt-f" | "alt-d" | "ctrl-left" | "ctrl-right" | "ctrl-backspace") => {
+            Err(flea::keys::display::KeycapError::UnknownChord(_)) if matches!(part, "alt-b" | "alt-f" | "alt-d" | "ctrl-left" | "ctrl-right" | "ctrl-backspace" | "ctrl-j") => {
                 let (modifier, key) = part.split_once('-').unwrap();
                 snapshot.legend(key).map(|key| format!("{modifier}-{key}"))
             }

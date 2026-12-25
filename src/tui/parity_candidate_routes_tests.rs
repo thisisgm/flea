@@ -236,6 +236,8 @@ fn tui_parity_sheet_and_protocol_alternatives_match_candidate() {
         let mut m = crate::tui::render::frame_tests::model();
         m.preset = preset.into();
         m.sheet = true;
+        // Tall enough for yazi's longest column, which scrolls on a shorter screen.
+        m.height = 60;
         let mut output = String::new();
         let theme = crate::tui::theme::Theme::from_text("");
         crate::tui::render::key_sheet::draw(&mut output, &m, &theme, &map);

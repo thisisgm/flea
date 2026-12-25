@@ -210,6 +210,7 @@ pub struct Model {
     pub completion: String,
     pub completer: super::completion::Completion,
     pub jump: super::jump::Jump,
+    pub fuzzy_jump: super::fuzzy_jump::FuzzyJump,
     pub places: super::places::State,
     pub preview_failed: Option<PathBuf>,
     pub playback: Option<(PathBuf, f64, bool)>,
@@ -404,6 +405,7 @@ impl Model {
             completion: String::new(),
             completer: super::completion::Completion::new(settings),
             jump: super::jump::Jump::default(),
+            fuzzy_jump: Default::default(),
             places: super::places::State::new(settings),
             preview_failed: None,
             playback: None,
@@ -768,14 +770,17 @@ impl Model {
             "officepdf" => super::office::receive(self, &value, wire)?,
             "filtered" => super::filter::receive(self, &value, wire)?,
             "jumped" => super::jump::receive(self, &value, wire)?,
+            "fuzzyjumped" => super::fuzzy_jump::receive(self, &value, wire)?,
             "listed" => {
                 wire.listing = value.get("listing").map(|_| count(&value, "listing"));
+                let mut same_folder = true;
                 if let Some(path) = self.pending.take() {
                     self.empty_at = std::time::Instant::now();
                     let same_path = path == self.path;
                     self.path = path;
                     self.relist.landed(same_path);
                     let same = self.prompts.trash.take().is_none() && same_path;
+                    same_folder = same;
                     self.last_directory = Some(self.path.clone());
                     self.cursor = self.restore_cursor.take().unwrap_or(0);
                     self.top = if same { self.top } else { self.cursor };
@@ -830,6 +835,7 @@ impl Model {
                     ])?;
                 }
                 if !self.searching { self.locate_survivors(wire)?; }
+                super::fuzzy_jump::listed(self, same_folder, wire)?;
             }
             "located" if value.get("matches").is_some() => {
                 if self.restore_survivors(&value) {
