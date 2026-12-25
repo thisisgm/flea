@@ -1,4 +1,6 @@
 // Banded optimal-string-alignment distance at word starts, with literal digits and punctuation.
+#[path = "searchtypo_presence.rs"]
+mod presence;
 use super::searchmatch::{
     ascii::{Ascii, Text},
     Letter,
@@ -10,10 +12,18 @@ pub(crate) struct Scratch {
     older: [Vec<usize>; 2],
     previous: [Vec<usize>; 2],
     current: [Vec<usize>; 2],
+    hay_editable: Vec<bool>,
+    hay_other: Vec<char>,
+    #[cfg(test)]
+    pub(crate) presence_steps: usize,
 }
 
-fn editable(c: char) -> bool {
-    c.is_alphabetic()
+pub(crate) fn editable(c: char) -> bool {
+    if c.is_ascii() {
+        c.is_ascii_alphabetic()
+    } else {
+        c.is_alphabetic()
+    }
 }
 
 // A match only a query letter dropped inside a word gives is reported SHADOW edits further: narrowing keeps it, answers never list it.
@@ -28,20 +38,45 @@ fn reported(best: usize, plain: usize, budget: usize) -> Option<usize> {
     }
 }
 
-fn word_end(hay: &[Letter], at: usize) -> bool {
-    at == hay.len() || !editable(hay[at].lower) || hay[at].boundary
+fn word_end(hay: &[Letter], hay_editable: &[bool], at: usize) -> bool {
+    at == hay.len() || !hay_editable[at] || hay[at].boundary
 }
 
 impl Scratch {
+    #[cfg(test)]
     pub(crate) fn distance(
         &mut self,
         query: &[char],
         hay: &[Letter],
         budget: usize,
     ) -> Option<usize> {
+        let query_editable: Vec<bool> = query.iter().map(|&c| editable(c)).collect();
+        self.distance_editable(query, &query_editable, hay, budget)
+    }
+
+    fn distance_editable(
+        &mut self,
+        query: &[char],
+        query_editable: &[bool],
+        hay: &[Letter],
+        budget: usize,
+    ) -> Option<usize> {
         if budget == 0 {
             return None;
         }
+        if !self.within_char_budget(query, query_editable, hay, budget) {
+            return None;
+        }
+        self.hay_editable.clear();
+        self.hay_editable
+            .extend(hay.iter().map(|letter| editable(letter.lower)));
+        let Self {
+            older,
+            previous,
+            current,
+            hay_editable,
+            ..
+        } = self;
         let (mut best, mut plain) = (budget + 1, budget + 1);
         for start in 0..hay.len() {
             if !hay[start].boundary || hay.len() - start + budget < query.len() {
@@ -49,68 +84,70 @@ impl Scratch {
             }
             let len = (hay.len() - start).min(query.len() + budget);
             for layer in 0..2 {
-                self.older[layer].resize(len + 1, budget + 1);
-                self.previous[layer].resize(len + 1, budget + 1);
-                self.current[layer].resize(len + 1, budget + 1);
-                self.previous[layer].fill(budget + 1);
+                older[layer].resize(len + 1, budget + 1);
+                previous[layer].resize(len + 1, budget + 1);
+                current[layer].resize(len + 1, budget + 1);
+                previous[layer].fill(budget + 1);
             }
-            self.previous[0][0] = 0;
+            previous[0][0] = 0;
             for j in 1..=len.min(budget) {
-                self.previous[0][j] = if editable(hay[start + j - 1].lower) {
-                    self.previous[0][j - 1] + 1
+                previous[0][j] = if hay_editable[start + j - 1] {
+                    previous[0][j - 1] + 1
                 } else {
                     budget + 1
                 };
             }
             for i in 1..=query.len() {
-                for row in &mut self.current {
+                for row in current.iter_mut() {
                     row.fill(budget + 1);
                 }
-                if editable(query[i - 1]) {
-                    self.current[1][0] = self.previous[0][0].min(self.previous[1][0]) + 1;
+                let editable_a = query_editable[i - 1];
+                if editable_a {
+                    current[1][0] = previous[0][0].min(previous[1][0]) + 1;
                 }
-                let mut low = self.current[1][0];
+                let mut low = current[1][0];
                 for j in i.saturating_sub(budget).max(1)..=len.min(i + budget) {
                     let (a, b) = (query[i - 1], hay[start + j - 1].lower);
+                    let editable_b = hay_editable[start + j - 1];
                     for layer in 0..2 {
-                        let previous = &self.previous[layer];
+                        let prev = &previous[layer];
                         let mut value = if a == b {
-                            previous[j - 1]
-                        } else if editable(a) && editable(b) {
-                            previous[j - 1] + 1
+                            prev[j - 1]
+                        } else if editable_a && editable_b {
+                            prev[j - 1] + 1
                         } else {
                             budget + 1
                         };
-                        if layer == 1 && editable(a) {
-                            value = value.min(self.previous[0][j].min(self.previous[1][j]) + 1);
+                        if layer == 1 && editable_a {
+                            value = value.min(previous[0][j].min(previous[1][j]) + 1);
                         }
-                        if editable(b) {
-                            value = value.min(self.current[layer][j - 1] + 1);
+                        if editable_b {
+                            value = value.min(current[layer][j - 1] + 1);
                         }
                         if i > 1
                             && j > 1
                             && a == hay[start + j - 2].lower
                             && query[i - 2] == b
-                            && editable(a)
-                            && editable(b)
+                            && editable_a
+                            && editable_b
                         {
-                            value = value.min(self.older[layer][j - 2] + 1);
+                            value = value.min(older[layer][j - 2] + 1);
                         }
-                        self.current[layer][j] = value.min(budget + 1);
+                        current[layer][j] = value.min(budget + 1);
                         low = low.min(value);
                     }
                 }
-                std::mem::swap(&mut self.older, &mut self.previous);
-                std::mem::swap(&mut self.previous, &mut self.current);
+                std::mem::swap(older, previous);
+                std::mem::swap(previous, current);
                 if low > budget {
                     break;
                 }
                 if i == query.len() {
                     for j in query.len().saturating_sub(budget)..=len {
-                        best = best.min(self.previous[0][j]);
-                        plain = plain.min(self.previous[0][j]).min(self.previous[1][j]);
-                        if word_end(hay, start + j) {
-                            best = best.min(self.previous[1][j]);
+                        best = best.min(previous[0][j]);
+                        plain = plain.min(previous[0][j]).min(previous[1][j]);
+                        if word_end(hay, hay_editable, start + j) {
+                            best = best.min(previous[1][j]);
                         }
                     }
                 }
@@ -128,6 +165,7 @@ pub(crate) struct Plan {
     goal: u64,
     segments: Vec<(usize, u32)>,
     literals: Vec<char>,
+    editable: Vec<bool>,
 }
 
 impl Plan {
@@ -138,8 +176,10 @@ impl Plan {
             goal: 0,
             segments: Vec::new(),
             literals: Vec::new(),
+            editable: Vec::new(),
         };
         if query.len() >= 64 || !query.iter().all(char::is_ascii) {
+            plan.editable = query.iter().map(|&c| editable(c)).collect();
             return plan;
         }
         plan.goal = 1 << query.len();
@@ -268,7 +308,8 @@ impl Plan {
             return None;
         }
         if self.goal == 0 {
-            return scratch.distance(query, hay, budget);
+            debug_assert_eq!(query.len(), self.editable.len());
+            return scratch.distance_editable(query, &self.editable, hay, budget);
         }
         self.bit_distance(hay, budget)
     }

@@ -63,6 +63,7 @@ pub(crate) struct Matcher {
     pub parent_bits: u64,
     pub suffix_bits: Vec<u64>,
     pub budget: usize,
+    pub unknown: searchbits::Unknown,
     span: Option<usize>,
     abbreviation: Option<usize>,
     pub tokens: Tokens,
@@ -108,13 +109,8 @@ impl Matcher {
             .iter()
             .all(char::is_ascii)
             .then(|| needle.iter().map(|&c| c as u8).collect());
-        let parent: String = needle[..prefix].iter().collect();
-        let mut suffix_bits = vec![0; needle.len() + 1];
-        let mut encoded = [0; 4];
-        for at in (0..needle.len()).rev() {
-            suffix_bits[at] = suffix_bits[at + 1]
-                | searchbits::mask(needle[at].encode_utf8(&mut encoded).as_bytes());
-        }
+        let (bits, parent_bits, suffix_bits, unknown) =
+            searchbits::analyze(&needle, prefix, super::searchtypo::editable);
         let lanes = (needle.len() < u64::BITS as usize).then(|| {
             let mut lanes = Box::new([0u64; 256]);
             for byte in 0..=u8::MAX {
@@ -129,10 +125,11 @@ impl Matcher {
         Self {
             needle,
             ascii,
-            bits: searchbits::mask(query.as_bytes()),
-            parent_bits: searchbits::mask(parent.as_bytes()),
+            bits,
+            parent_bits,
             suffix_bits,
             budget,
+            unknown,
             span,
             abbreviation,
             tokens,
@@ -308,6 +305,10 @@ impl Matcher {
 
     pub(crate) fn reach(&self, bytes: &[u8], at: usize) -> usize {
         subsequence_reach(&self.needle, bytes, at)
+    }
+
+    pub(crate) fn possible(&self, candidate: u64, edits: usize) -> bool {
+        searchbits::possible_unknown(self.bits, candidate, edits, self.unknown)
     }
 
     pub(crate) fn distance(

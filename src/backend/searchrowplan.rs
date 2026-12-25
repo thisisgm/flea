@@ -49,11 +49,7 @@ impl RowPlan {
         self.parents.extend((0..index.blocks.len()).map(|dir| {
             let dir_bits = index.blocks.bits(dir as u32);
             gates.parent_possible(matcher, dir_bits)
-                && searchbits::possible(
-                    matcher.bits,
-                    dir_bits | postings.leaf_bits(dir),
-                    gates.path_edits,
-                )
+                && matcher.possible(dir_bits | postings.leaf_bits(dir), gates.path_edits)
         }));
         let mut visited = self.candidates.len();
         for (dir, eligible) in self.parents.iter_mut().enumerate() {

@@ -303,8 +303,18 @@ impl Names {
         self.refs[id as usize].len as usize
     }
 
+    #[cfg(test)]
     pub(super) fn filter(&self, query: u64, budget: usize) -> Filter<'_> {
-        self.columns.filter(query, budget)
+        self.filter_unknown(query, budget, super::searchbits::Unknown::from_mask(query))
+    }
+
+    pub(super) fn filter_unknown(
+        &self,
+        query: u64,
+        budget: usize,
+        unknown: super::searchbits::Unknown,
+    ) -> Filter<'_> {
+        self.columns.filter_unknown(query, budget, unknown)
     }
 
     pub(crate) fn len(&self) -> usize {
