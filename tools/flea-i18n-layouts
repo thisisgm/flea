@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 POLICY = ROOT / "i18n/keyboard-policy.json"
 FIXTURES = ROOT / "tests/i18n/fixtures/xkb"
 LINTER = ROOT / "tools/flea-keymap-lint"
-CONTEXTS = ["listing", "rail", "menu", "panel", "preview", "pdf", "media", "editor"]
+CONTEXTS = ["listing", "rail", "menu", "panel", "preview", "pdf", "media", "editor", "jump"]
 MODS = {"shift": 1, "ctrl": 2, "alt": 4, "super": 8, "altgr": 16}
 MOD_NAMES = {"shift": "Shift", "ctrl": "Control", "alt": "Mod1", "super": "Mod4", "altgr": "Mod5"}
 ALIASES = {"Comma": ",", "Period": ".", "Equal": "=", "Plus": "+", "Minus": "-",

@@ -61,6 +61,7 @@ pub fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<bool> {
             ));
         }
         "findPrevious" => {
+            super::fuzzy_jump::close(m);
             m.editor = Some(super::editor::Editor::new(
                 "findPrevious",
                 m.parity17.finder.query.clone(),

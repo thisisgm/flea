@@ -259,6 +259,8 @@ pub struct RowStyle {
     pub quiet: bool,
     pub parent: bool,
     pub rtl: bool,
+    // The query marks every stretch Fuzzy Jump matched, not one substring.
+    pub fuzzy: bool,
 }
 pub fn row(
     entry: &Row,
@@ -340,16 +342,13 @@ pub fn row(
     } else {
         ellipsis(&format!(" → {}", clean(&entry.link)), target_width)
     };
-    let mut label = String::new();
-    if let Some((start, end)) = match_range(&name, query) {
-        label.push_str(&name[..start]);
-        label.push_str("\x1b[1m");
-        label.push_str(&name[start..end]);
-        label.push_str(&reset);
-        label.push_str(&name[end..]);
+    let label = if style.fuzzy {
+        super::fuzzy_jump::label(&display_name, &name, query, theme.match_ink(lifted), &reset)
+    } else if let Some((start, end)) = match_range(&name, query) {
+        format!("{}\x1b[1m{}{reset}{}", &name[..start], &name[start..end], &name[end..])
     } else {
-        label.push_str(&name);
-    }
+        name
+    };
     out.push_str(&edge);
     out.push_str(&mark);
     out.push_str(&label);

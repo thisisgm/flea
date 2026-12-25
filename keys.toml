@@ -3018,6 +3018,39 @@ label = "Duplicate"
 context = "listing"
 
 [[tui]]
+name = "all"
+mods = "text"
+key = ";"
+action = "jumpTo"
+label = "Jump to"
+context = "listing"
+
+[[tui]]
+name = "all"
+mods = "ctrl"
+key = "J"
+action = "jumpTo"
+label = "Jump to"
+context = "listing"
+
+# Issue 984: n and N cycle only while a committed jump stands, so N stays New folder at every other time.
+[[tui]]
+name = "all"
+mods = "text"
+key = "n"
+action = "nextJumpMatch"
+label = "Next jump match"
+context = "jump"
+
+[[tui]]
+name = "all"
+mods = "text"
+key = "N"
+action = "prevJumpMatch"
+label = "Previous jump match"
+context = "jump"
+
+[[tui]]
 name = "yazi"
 mods = "text"
 key = "i"

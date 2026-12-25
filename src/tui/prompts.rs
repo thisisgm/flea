@@ -56,7 +56,7 @@ pub fn status(m: &Model, theme: &Theme, columns: usize, elapsed: Duration) -> (S
     let i18n = &m.prompts.i18n;
     let base = theme.base();
     let label = i18n.tr(match editor.kind {
-        "rename" => "prompt.rename", "mkdir" => "prompt.folder", "newfile" => "prompt.file", "path" => "prompt.path", "filter" => "prompt.filter", _ => "prompt.find",
+        "rename" => "prompt.rename", "mkdir" => "prompt.folder", "newfile" => "prompt.file", "path" => "prompt.path", "filter" => "prompt.filter", "jump" => "jump.label", _ => "prompt.find",
     });
     let mut used = text_width(&label).min(columns);
     let mut out = format!("{}{}", theme.muted, fit(&label, used));
@@ -88,6 +88,7 @@ fn after<'a>(m: &Model, editor: &Editor, theme: &'a Theme) -> (String, &'a str, 
     match editor.kind {
         "rename" => (i18n.tr("prompt.renameHint"), &theme.muted, true),
         "filter" => (shown(m), &theme.muted, false),
+        "jump" => (super::fuzzy_jump::counter(m), &theme.muted, false),
         "search" if tab_scope(&m.find.session, folder(m)).is_none() => {
             (scope(m, m.find.mode), &theme.muted, false)
         }
@@ -129,14 +130,20 @@ fn scope(m: &Model, contents: bool) -> String {
     let root = root(folder(m), m.find.session.scope);
     scope_label(&m.prompts.i18n, root.as_deref(), &home, m.find.session.scope, if contents { Kind::Contents } else { Kind::Names })
 }
-// The footer's leading runs: an applied filter in muted ink with its count, Find's count and its query in muted ink, or the item count.
+// The footer's leading runs: an applied filter in muted ink with its count, a standing jump beside the marks it leaves alone, Find's count and its query in muted ink, or the item count.
 pub fn lead<'a>(m: &Model, theme: &'a Theme, count: String) -> Vec<(&'a str, String, usize)> {
     let i18n = &m.prompts.i18n;
     if !m.filter.is_empty() {
         return vec![(theme.muted.as_str(), format!("{} {}", i18n.tr("prompt.filter"), m.filter), 0), (theme.foreground.as_str(), shown(m), 2)];
     }
-    if m.search.is_empty() { return vec![(theme.foreground.as_str(), count, 0)]; }
+    let jumping = super::fuzzy_jump::standing(m);
+    if m.search.is_empty() && !jumping { return vec![(theme.foreground.as_str(), count, 0)]; }
     let mut parts = if m.selected.is_empty() { Vec::new() } else { vec![(theme.foreground.as_str(), count, 0)] };
+    if jumping {
+        parts.push((&theme.muted, format!("{} {}", i18n.tr("jump.label"), m.fuzzy_jump.query()), 2));
+        parts.push((&theme.foreground, super::fuzzy_jump::counter(m), 2));
+        return parts;
+    }
     parts.push((&theme.foreground, m.search.clone(), 2));
     parts.push((&theme.muted, i18n.tr_args("tui.find.status", &[&m.search_query, &scope(m, m.find.active.as_ref().is_some_and(|q| q.contents))]), 2));
     parts
