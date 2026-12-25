@@ -273,7 +273,9 @@ pub fn unique(candidates: &[Candidate]) -> Vec<Candidate> {
                     held.menu_action = candidate.menu_action.clone();
                     if candidate.disabled {
                         held.disabled = true;
-                        held.reason = candidate.reason.clone();
+                        if !candidate.reason.is_empty() {
+                            held.reason = candidate.reason.clone();
+                        }
                     }
                 }
             }
@@ -332,7 +334,7 @@ pub fn rank(candidates: &[Candidate], query: &str, catalog: &I18n) -> Vec<Candid
 }
 
 // A flyout parent whose leaves the bounded list shows is not itself a row.
-fn without_listed_parents(rows: Vec<Candidate>) -> Vec<Candidate> {
+pub(super) fn without_listed_parents(rows: Vec<Candidate>) -> Vec<Candidate> {
     let listed: HashSet<String> =
         rows.iter().filter(|row| !row.parent_action.is_empty()).map(|row| row.parent_action.clone()).collect();
     rows.into_iter()

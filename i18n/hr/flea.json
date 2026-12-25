@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Gore lijevo",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Poništi naziv",
-  "settings.group.tag_names": "Nazivi oznaka"
+  "settings.group.tag_names": "Nazivi oznaka",
+  "keys.action.commandPalette": "Paleta naredbi",
+  "palette.title": "Paleta naredbi",
+  "palette.placeholder": "Upišite naredbu",
+  "palette.group.actions": "Radnje",
+  "palette.group.recent": "Nedavno",
+  "palette.reason.no_items": "Nema stavki",
+  "palette.reason.single_item": "Odaberite jednu stavku",
+  "palette.reason.dual_only": "Samo u dvostrukom prikazu",
+  "palette.reason.preview_only": "Pregled nije otvoren",
+  "palette.reason.search_only": "Samo u rezultatima pretrage",
+  "palette.reason.one_tab": "Samo jedna kartica",
+  "palette.reason.read_only": "Mapa je samo za čitanje",
+  "palette.reason.no_history": "Nema povijesti"
 }

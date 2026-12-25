@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Juu kushoto",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Rejesha jina",
-  "settings.group.tag_names": "Majina ya lebo"
+  "settings.group.tag_names": "Majina ya lebo",
+  "keys.action.commandPalette": "Paleti ya amri",
+  "palette.title": "Paleti ya Amri",
+  "palette.placeholder": "Andika amri",
+  "palette.group.actions": "Vitendo",
+  "palette.group.recent": "Hivi karibuni",
+  "palette.reason.no_items": "Hakuna vipengee",
+  "palette.reason.single_item": "Chagua kipengee kimoja",
+  "palette.reason.dual_only": "Paneli mbili pekee",
+  "palette.reason.preview_only": "Onyesho la awali halijafunguliwa",
+  "palette.reason.search_only": "Matokeo ya utafutaji pekee",
+  "palette.reason.one_tab": "Kichupo kimoja pekee",
+  "palette.reason.read_only": "Folda ni ya kusoma pekee",
+  "palette.reason.no_history": "Hakuna historia"
 }

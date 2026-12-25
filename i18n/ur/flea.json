@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "اوپر بائیں",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "نام بحال کریں",
-  "settings.group.tag_names": "ٹیگز کے نام"
+  "settings.group.tag_names": "ٹیگز کے نام",
+  "keys.action.commandPalette": "کمانڈ پیلیٹ",
+  "palette.title": "کمانڈ پیلیٹ",
+  "palette.placeholder": "کمانڈ لکھیں",
+  "palette.group.actions": "اعمال",
+  "palette.group.recent": "حالیہ",
+  "palette.reason.no_items": "کوئی آئٹم نہیں",
+  "palette.reason.single_item": "ایک آئٹم منتخب کریں",
+  "palette.reason.dual_only": "صرف دوہرے پین میں",
+  "palette.reason.preview_only": "پیش نظارہ کھلا نہیں ہے",
+  "palette.reason.search_only": "صرف تلاش کے نتائج میں",
+  "palette.reason.one_tab": "صرف ایک ٹیب",
+  "palette.reason.read_only": "فولڈر صرف پڑھنے کے لیے ہے",
+  "palette.reason.no_history": "کوئی تاریخچہ نہیں"
 }

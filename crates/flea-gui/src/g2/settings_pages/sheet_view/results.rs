@@ -16,6 +16,25 @@ pub(super) fn result_ink(ink: &Ink, tint: f32) -> Ink {
     }
 }
 
+/// Tracks a list slot's vertical advance, setting the clip cut or fade height at the viewport foot.
+pub(super) fn advance_slot(
+    top: &mut f32,
+    height: f32,
+    scroll: f32,
+    foot: f32,
+    cut: &mut Option<f32>,
+    fade: &mut f32,
+) {
+    if *top < foot && *top + height > foot {
+        if foot - *top < height / 2. {
+            *cut = Some(*top - scroll);
+        } else {
+            *fade = (foot - *top).min(COLUMN_FADE);
+        }
+    }
+    *top += height;
+}
+
 pub(super) fn custom_ink(ink: &Ink, matched: bool) -> gpui::Hsla {
     let bg = if matched { ink.wash14 } else { ink.surface };
     on_ground(ink.accent, color(bg).quantized(), 4.9)
@@ -23,7 +42,7 @@ pub(super) fn custom_ink(ink: &Ink, matched: bool) -> gpui::Hsla {
 
 impl SheetView {
     pub(super) fn result_height(&self) -> f32 {
-        if self.sheet.keyboard.is_some() {
+        if self.sheet.keyboard.is_some() || self.sheet.is_palette() {
             EDIT_ROW
         } else {
             KEY_ROW
@@ -67,20 +86,17 @@ impl SheetView {
             let foot = scroll + measured.body;
             // Fade only the clipped slot, including when the cut falls inside a heading. Less than half of one reads as
             // a stray button edge, so the list ends on the slot before it instead.
-            let mut advance = |height: f32| {
-                if top < foot && top + height > foot {
-                    if foot - top < height / 2. {
-                        cut = Some(top - scroll);
-                    } else {
-                        fade = (foot - top).min(COLUMN_FADE);
-                    }
-                }
-                top += height;
-            };
             if self.sheet.result_head(index).is_some() {
-                advance(result_heading(index));
+                advance_slot(
+                    &mut top,
+                    result_heading(index),
+                    scroll,
+                    foot,
+                    &mut cut,
+                    &mut fade,
+                );
             }
-            advance(row_height);
+            advance_slot(&mut top, row_height, scroll, foot, &mut cut, &mut fade);
             if keyboard && (top < scroll || top > scroll + SHEET_H + row_height) {
                 return div()
                     .id(("sheet-spacer", index))

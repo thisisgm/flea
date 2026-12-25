@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Vasen yläkulma",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Palauta nimi",
-  "settings.group.tag_names": "Tunnisteiden nimet"
+  "settings.group.tag_names": "Tunnisteiden nimet",
+  "keys.action.commandPalette": "Komentovalikoima",
+  "palette.title": "Komentovalikoima",
+  "palette.placeholder": "Kirjoita komento",
+  "palette.group.actions": "Toiminnot",
+  "palette.group.recent": "Viimeisimmät",
+  "palette.reason.no_items": "Ei kohteita",
+  "palette.reason.single_item": "Valitse yksi kohde",
+  "palette.reason.dual_only": "Vain jaetussa näkymässä",
+  "palette.reason.preview_only": "Esikatselu ei ole auki",
+  "palette.reason.search_only": "Vain hakutuloksissa",
+  "palette.reason.one_tab": "Vain yksi välilehti",
+  "palette.reason.read_only": "Kansio on vain luku -tilassa",
+  "palette.reason.no_history": "Ei historiaa"
 }

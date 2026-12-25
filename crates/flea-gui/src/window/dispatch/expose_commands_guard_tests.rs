@@ -19,7 +19,7 @@ fn readonly_recent_and_virtual_folders_refuse_ineligible_bound_actions(cx: &mut 
         cx,
         "[[ctrlshift]]\nkey = \"R\"\naction = \"copyRelative\"\n\
          [[ctrlshift]]\nkey = \"F\"\naction = \"addFavourite\"\n\
-         [[ctrlshift]]\nkey = \"P\"\naction = \"pasteAs\"\n\
+         [[ctrlshift]]\nkey = \"B\"\naction = \"pasteAs\"\n\
          [[ctrlshift]]\nkey = \"T\"\naction = \"trash\"\n",
     );
 
@@ -43,7 +43,7 @@ fn readonly_recent_and_virtual_folders_refuse_ineligible_bound_actions(cx: &mut 
         })
     };
     assert!(!favs(cx).contains("/files"));
-    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_keystrokes("ctrl-shift-b");
     settle(cx);
     assert!(!shell.read_with(cx, |s, _| s.menu_opened()));
 
@@ -89,7 +89,7 @@ fn readonly_recent_and_virtual_folders_refuse_ineligible_bound_actions(cx: &mut 
             .test_writable("/ro", false);
     });
     let _ = sent();
-    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_keystrokes("ctrl-shift-b");
     answer(&shell, cx, &[FILE]);
     cx.simulate_keystrokes("enter");
     settle(cx);
@@ -121,7 +121,7 @@ fn readonly_recent_and_virtual_folders_refuse_ineligible_bound_actions(cx: &mut 
             .test_writable("/ro", true);
     });
     let _ = sent();
-    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_keystrokes("ctrl-shift-b");
     answer(&shell, cx, &[FILE]);
     cx.simulate_keystrokes("enter");
     settle(cx);

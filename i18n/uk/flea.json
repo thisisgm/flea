@@ -3116,5 +3116,18 @@
   "settings.choice.top_left": "Угорі ліворуч",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Скинути назву",
-  "settings.group.tag_names": "Назви міток"
+  "settings.group.tag_names": "Назви міток",
+  "keys.action.commandPalette": "Палітра команд",
+  "palette.title": "Палітра команд",
+  "palette.placeholder": "Введіть команду",
+  "palette.group.actions": "Дії",
+  "palette.group.recent": "Нещодавні",
+  "palette.reason.no_items": "Немає елементів",
+  "palette.reason.single_item": "Виберіть один елемент",
+  "palette.reason.dual_only": "Лише у двопанельному режимі",
+  "palette.reason.preview_only": "Попередній перегляд закрито",
+  "palette.reason.search_only": "Лише в результатах пошуку",
+  "palette.reason.one_tab": "Лише одна вкладка",
+  "palette.reason.read_only": "Тека лише для читання",
+  "palette.reason.no_history": "Немає історії"
 }

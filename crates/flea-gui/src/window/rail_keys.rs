@@ -9,6 +9,7 @@ fn window_action(action: &str) -> bool {
             | "focusPrevious"
             | "focusPreview"
             | "keymapSheet"
+            | "commandPalette"
             | "pathBar"
             | "windowNew"
             | "reload"

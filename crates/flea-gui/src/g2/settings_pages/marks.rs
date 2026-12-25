@@ -116,6 +116,25 @@ pub fn washed(
     )
 }
 
+/// A label with one or more fuzzy-matched character runs `(start, length)` highlighted.
+pub fn washed_runs(label: &str, runs: &[(usize, usize)], lifted: bool, wash: Hsla) -> Div {
+    match runs {
+        [] => div()
+            .whitespace_nowrap()
+            .child(SharedString::from(label.to_owned())),
+        &[only] => washed(label, Some(only), lifted, wash, 0.),
+        many => {
+            let spans: Vec<_> = many
+                .iter()
+                .map(|&(start, len)| highlight(label, start, start + len, lifted, wash))
+                .collect();
+            div()
+                .whitespace_nowrap()
+                .child(StyledText::new(label.to_owned()).with_highlights(spans))
+        }
+    }
+}
+
 // GPUI's decoration painter can collapse a right-to-left match near the visual end.
 fn bidi_wash(label: SharedString, range: Range<usize>, wash: Hsla) -> impl IntoElement {
     canvas(

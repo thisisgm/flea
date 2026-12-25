@@ -26,6 +26,11 @@ impl Shell {
         update::menu_version(&self.settings.update)
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_update_status(&mut self, status: update::Status) {
+        self.settings.update = status;
+    }
+
     pub(super) fn sync_settings_update(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = &self.settings.panel {
             view.update(cx, |view, cx| {

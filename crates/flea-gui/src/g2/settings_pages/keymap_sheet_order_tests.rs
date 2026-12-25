@@ -70,6 +70,7 @@ const LOOK: &[&str] = &[
     "ctrl-shift-minus|Smaller text",
     "ctrl-shift-0|Reset text size",
     "?|Keyboard Shortcuts",
+    "ctrl-shift-p|Command palette",
 ];
 
 // FF-2 lists the find editor's Ctrl+Return under the search rows; keymap.html predates that key.

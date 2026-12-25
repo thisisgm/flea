@@ -3116,5 +3116,18 @@
   "settings.choice.top_left": "Lewy górny",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Przywróć nazwę",
-  "settings.group.tag_names": "Nazwy tagów"
+  "settings.group.tag_names": "Nazwy tagów",
+  "keys.action.commandPalette": "Paleta poleceń",
+  "palette.title": "Paleta poleceń",
+  "palette.placeholder": "Wpisz polecenie",
+  "palette.group.actions": "Akcje",
+  "palette.group.recent": "Ostatnie",
+  "palette.reason.no_items": "Brak elementów",
+  "palette.reason.single_item": "Wybierz jeden element",
+  "palette.reason.dual_only": "Tylko w widoku dwupanelowym",
+  "palette.reason.preview_only": "Podgląd nie jest otwarty",
+  "palette.reason.search_only": "Tylko w wynikach wyszukiwania",
+  "palette.reason.one_tab": "Tylko jedna karta",
+  "palette.reason.read_only": "Folder jest tylko do odczytu",
+  "palette.reason.no_history": "Brak historii"
 }

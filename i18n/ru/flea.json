@@ -3116,5 +3116,18 @@
   "settings.choice.top_left": "Сверху слева",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Сбросить имя",
-  "settings.group.tag_names": "Названия тегов"
+  "settings.group.tag_names": "Названия тегов",
+  "keys.action.commandPalette": "Палитра команд",
+  "palette.title": "Палитра команд",
+  "palette.placeholder": "Введите команду",
+  "palette.group.actions": "Действия",
+  "palette.group.recent": "Недавние",
+  "palette.reason.no_items": "Нет элементов",
+  "palette.reason.single_item": "Выберите один элемент",
+  "palette.reason.dual_only": "Только в двухпанельном режиме",
+  "palette.reason.preview_only": "Предпросмотр закрыт",
+  "palette.reason.search_only": "Только в результатах поиска",
+  "palette.reason.one_tab": "Только одна вкладка",
+  "palette.reason.read_only": "Папка только для чтения",
+  "palette.reason.no_history": "Нет истории"
 }

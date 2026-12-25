@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "ऊपर बाएँ",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "नाम रीसेट करें",
-  "settings.group.tag_names": "टैग के नाम"
+  "settings.group.tag_names": "टैग के नाम",
+  "keys.action.commandPalette": "कमांड पैलेट",
+  "palette.title": "कमांड पैलेट",
+  "palette.placeholder": "कमांड लिखें",
+  "palette.group.actions": "क्रियाएं",
+  "palette.group.recent": "हाल का",
+  "palette.reason.no_items": "कोई आइटम नहीं",
+  "palette.reason.single_item": "एक आइटम चुनें",
+  "palette.reason.dual_only": "केवल डुअल पेन में",
+  "palette.reason.preview_only": "पूर्वावलोकन खुला नहीं है",
+  "palette.reason.search_only": "केवल खोज परिणामों में",
+  "palette.reason.one_tab": "केवल एक टैब",
+  "palette.reason.read_only": "फ़ोल्डर केवल पढ़ने योग्य है",
+  "palette.reason.no_history": "कोई इतिहास नहीं"
 }

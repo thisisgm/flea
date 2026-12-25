@@ -160,7 +160,10 @@ impl SheetView {
 
     /// The search is open: Ctrl+F opened it, or the field holds text.
     pub(in crate::g2::settings_pages) fn searching(&self) -> bool {
-        self.sheet.typing || !self.sheet.query.is_empty() || !self.editor.entry.text.is_empty()
+        self.sheet.is_palette()
+            || self.sheet.typing
+            || !self.sheet.query.is_empty()
+            || !self.editor.entry.text.is_empty()
     }
 
     /// Where the field waits at rest for the first typed key: below the keyboard when one is drawn.

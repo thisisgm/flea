@@ -8,19 +8,31 @@ use flea::ui_logic_trash_browser::host::{self, Item};
 use gpui::{App, Context, Window};
 
 impl Shell {
-    pub(crate) fn prepare_trash_sheet(&self, sheet: &mut Sheet, cx: &App) {
+    /// Applies Trash's rows, menu snapshot, and palette eligibility without re-ranking yet.
+    pub(crate) fn apply_trash_sheet(&self, sheet: &mut Sheet, cx: &App) -> bool {
+        use flea::ui_logic_settings_pages::palette::Eligibility;
         let Some(host) = self
             .trash
             .as_ref()
             .filter(|host| host.side == self.focus_side)
         else {
-            return;
+            return false;
         };
         let view = host.pane.read(cx).view();
         if !view.opened {
-            return;
+            return false;
         }
         sheet.bindings.read_only = true;
+        if sheet.is_palette() {
+            sheet.eligibility.set(Eligibility::IN_TRASH, true);
+            sheet.eligibility.set(Eligibility::HAS_ROWS, view.total > 0);
+            sheet
+                .eligibility
+                .set(Eligibility::MULTI_SELECT, view.selected_count() > 1);
+            sheet
+                .eligibility
+                .set(Eligibility::LIST_BUSY, view.busy() || view.operation_active);
+        }
         sheet.rows.retain(|row| host::sheet_action(row.action));
         sheet.sources.menus = host::sheet_menu(view.selected_count(), view.total, view.busy())
             .into_iter()
@@ -35,8 +47,14 @@ impl Shell {
                 Item::Separator => None,
             })
             .collect();
-        // The sheet ranks the rows Trash kept as it ranks any folder's, so its search finds what its list shows.
-        sheet.rerank();
+        true
+    }
+
+    pub(crate) fn prepare_trash_sheet(&self, sheet: &mut Sheet, cx: &App) {
+        if self.apply_trash_sheet(sheet, cx) {
+            // The sheet ranks the rows Trash kept as it ranks any folder's, so its search finds what its list shows.
+            sheet.rerank();
+        }
     }
 
     pub(crate) fn sync_trash_sheet(&self, cx: &mut Context<Self>) {

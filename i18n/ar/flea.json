@@ -3346,5 +3346,18 @@
   "settings.choice.top_left": "أعلى اليسار",
   "settings.choice.n1": "⁦1⁩",
   "places.tag.reset_name": "إعادة ضبط الاسم",
-  "settings.group.tag_names": "أسماء الوسوم"
+  "settings.group.tag_names": "أسماء الوسوم",
+  "keys.action.commandPalette": "لوحة الأوامر",
+  "palette.title": "لوحة الأوامر",
+  "palette.placeholder": "اكتب أمرا",
+  "palette.group.actions": "الإجراءات",
+  "palette.group.recent": "الأخيرة",
+  "palette.reason.no_items": "لا توجد عناصر",
+  "palette.reason.single_item": "حدد عنصرا واحدا",
+  "palette.reason.dual_only": "الجزء المزدوج فقط",
+  "palette.reason.preview_only": "المعاينة غير مفتوحة",
+  "palette.reason.search_only": "نتائج البحث فقط",
+  "palette.reason.one_tab": "علامة تبويب واحدة فقط",
+  "palette.reason.read_only": "المجلد للقراءة فقط",
+  "palette.reason.no_history": "لا يوجد سجل"
 }

@@ -1,3 +1,5 @@
+The GUI Command palette binding (`Ctrl+Shift+P`) adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 432 to 433 lines.
+
 The Commander keybinding preset adds twelve generated rows to `ui/js/Keymap.js`, moving its ceiling from 420 to 432 lines.
 
 The GUI Swap panes binding adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 418 to 419 lines.

@@ -3116,5 +3116,18 @@
   "settings.choice.top_left": "Zgoraj levo",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Ponastavi ime",
-  "settings.group.tag_names": "Imena oznak"
+  "settings.group.tag_names": "Imena oznak",
+  "keys.action.commandPalette": "Paleta ukazov",
+  "palette.title": "Paleta ukazov",
+  "palette.placeholder": "Vnesite ukaz",
+  "palette.group.actions": "Dejanja",
+  "palette.group.recent": "Nedavno",
+  "palette.reason.no_items": "Ni elementov",
+  "palette.reason.single_item": "Izberite en element",
+  "palette.reason.dual_only": "Samo v dvojnem pogledu",
+  "palette.reason.preview_only": "Predogled ni odprt",
+  "palette.reason.search_only": "Samo v rezultatih iskanja",
+  "palette.reason.one_tab": "Samo en zavihek",
+  "palette.reason.read_only": "Mapa je samo za branje",
+  "palette.reason.no_history": "Ni zgodovine"
 }

@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Itaas kaliwa",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "I-reset ang pangalan",
-  "settings.group.tag_names": "Mga pangalan ng tag"
+  "settings.group.tag_names": "Mga pangalan ng tag",
+  "keys.action.commandPalette": "Paleta ng utos",
+  "palette.title": "Paleta ng Utos",
+  "palette.placeholder": "Mag-type ng utos",
+  "palette.group.actions": "Mga Aksyon",
+  "palette.group.recent": "Kamakailan",
+  "palette.reason.no_items": "Walang item",
+  "palette.reason.single_item": "Pumili ng isang item",
+  "palette.reason.dual_only": "Para sa dual pane lang",
+  "palette.reason.preview_only": "Hindi nakabukas ang preview",
+  "palette.reason.search_only": "Para sa resulta ng paghahanap lang",
+  "palette.reason.one_tab": "Isang tab lang",
+  "palette.reason.read_only": "Read-only ang folder",
+  "palette.reason.no_history": "Walang kasaysayan"
 }

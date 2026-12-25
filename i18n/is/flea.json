@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Efst til vinstri",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Endurstilla nafn",
-  "settings.group.tag_names": "Heiti merkja"
+  "settings.group.tag_names": "Heiti merkja",
+  "keys.action.commandPalette": "Skipanaspjald",
+  "palette.title": "Skipanaspjald",
+  "palette.placeholder": "Sláðu inn skipun",
+  "palette.group.actions": "Aðgerðir",
+  "palette.group.recent": "Nýlegt",
+  "palette.reason.no_items": "Engin atriði",
+  "palette.reason.single_item": "Veldu eitt atriði",
+  "palette.reason.dual_only": "Aðeins í tvískiptri sýn",
+  "palette.reason.preview_only": "Forskoðun er ekki opin",
+  "palette.reason.search_only": "Aðeins í leitarniðurstöðum",
+  "palette.reason.one_tab": "Aðeins einn flipi",
+  "palette.reason.read_only": "Mappan er skrifvarin",
+  "palette.reason.no_history": "Engin ferill"
 }

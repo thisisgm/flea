@@ -2771,5 +2771,18 @@
   "settings.choice.top_left": "左上角",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "重置名称",
-  "settings.group.tag_names": "标签名称"
+  "settings.group.tag_names": "标签名称",
+  "keys.action.commandPalette": "命令面板",
+  "palette.title": "命令面板",
+  "palette.placeholder": "输入命令",
+  "palette.group.actions": "操作",
+  "palette.group.recent": "最近",
+  "palette.reason.no_items": "没有项目",
+  "palette.reason.single_item": "请选择一个项目",
+  "palette.reason.dual_only": "仅限双窗格视图",
+  "palette.reason.preview_only": "预览未打开",
+  "palette.reason.search_only": "仅限搜索结果",
+  "palette.reason.one_tab": "只有一个标签页",
+  "palette.reason.read_only": "文件夹为只读",
+  "palette.reason.no_history": "没有历史记录"
 }

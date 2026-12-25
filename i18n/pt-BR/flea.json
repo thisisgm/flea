@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Superior esquerdo",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Redefinir nome",
-  "settings.group.tag_names": "Nomes das etiquetas"
+  "settings.group.tag_names": "Nomes das etiquetas",
+  "keys.action.commandPalette": "Paleta de comandos",
+  "palette.title": "Paleta de comandos",
+  "palette.placeholder": "Digite um comando",
+  "palette.group.actions": "Ações",
+  "palette.group.recent": "Recentes",
+  "palette.reason.no_items": "Nenhum item",
+  "palette.reason.single_item": "Selecione um item",
+  "palette.reason.dual_only": "Somente painel duplo",
+  "palette.reason.preview_only": "Visualização fechada",
+  "palette.reason.search_only": "Somente resultados de pesquisa",
+  "palette.reason.one_tab": "Somente uma aba",
+  "palette.reason.read_only": "A pasta é somente leitura",
+  "palette.reason.no_history": "Sem histórico"
 }

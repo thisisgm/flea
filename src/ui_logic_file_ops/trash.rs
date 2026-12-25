@@ -167,7 +167,9 @@ pub fn delete_route(has_trash: bool, writable: bool) -> Route {
 
 // The window-level keys the Trash view borrows: direct skips the pane, act goes through it.
 pub fn view_route(action: &str) -> &'static str {
-    if action == "keymapSheet" || action == "pathBar" || action.starts_with("textSize") {
+    if matches!(action, "keymapSheet" | "commandPalette" | "pathBar")
+        || action.starts_with("textSize")
+    {
         "direct"
     } else if action == "settings" || action == "sidebar" || action.starts_with("tab") {
         "act"

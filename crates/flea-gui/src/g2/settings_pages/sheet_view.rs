@@ -17,6 +17,7 @@ use gpui::{
 mod banner;
 mod controls;
 mod keyboard;
+mod palette;
 mod plan;
 mod record;
 mod results;
@@ -239,30 +240,6 @@ impl SheetView {
                 linear_color_stop(ink.surface, 1.),
             ))
     }
-
-    fn search_field(&self, window: &Window, ink: &Ink, cx: &Context<Self>) -> Div {
-        SettingsView::field(
-            (self, cx.entity()),
-            ink,
-            self.corner,
-            &self.typeface,
-            super::geometry::Scale::default(),
-            window,
-            super::input_host::clear_button(
-                div()
-                    .id("sheet-query-clear")
-                    .debug_selector(|| "sheet-query-clear".into()),
-                self,
-                cx,
-                |view, cx| {
-                    view.editor.clear();
-                    view.sheet.query_changed(String::new());
-                    cx.notify();
-                },
-            ),
-        )
-        .flex_none()
-    }
 }
 
 impl Render for SheetView {
@@ -291,7 +268,7 @@ impl Render for SheetView {
         }
         let measured = self.laid_out(window, cx);
         let (left, top, card_w, card_h) = self.card(window);
-        let title = self.sheet.catalog.tr("keys.action.keymapSheet");
+        let title = self.sheet_title();
         let mut card = div()
             .id("sheet-card")
             .debug_selector(|| "sheet-card".into())
@@ -352,7 +329,10 @@ impl Render for SheetView {
             .children(self.keyboard_band(window, &ink, cx))
             .children(self.legend(window, &ink))
             .children(self.controls(window, &ink, cx));
-        card = if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
+        card = if self.sheet.is_palette() {
+            card.child(self.palette_search_field(window, &ink, cx))
+                .child(self.palette_results(&measured, &ink, window, cx))
+        } else if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
             card.child(held)
         } else if self.sheet.keyboard.is_some() {
             card.child(self.results(&measured, &ink, window, cx))
@@ -377,7 +357,7 @@ impl Render for SheetView {
                 .on_children_prepainted(self.probe.first_child("card"))
                 .id("sheet-ground")
                 .role(gpui::Role::Dialog)
-                .aria_label(self.sheet.catalog.tr("keys.action.keymapSheet")),
+                .aria_label(self.sheet_title()),
             cx.listener(|view, _, _, cx| {
                 view.sheet.requests.push(Request::Close);
                 view.flush(cx);

@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Ülal vasakul",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Taasta nimi",
-  "settings.group.tag_names": "Siltide nimed"
+  "settings.group.tag_names": "Siltide nimed",
+  "keys.action.commandPalette": "Käsualus",
+  "palette.title": "Käsualus",
+  "palette.placeholder": "Sisesta käsk",
+  "palette.group.actions": "Toimingud",
+  "palette.group.recent": "Hiljutised",
+  "palette.reason.no_items": "Üksusi pole",
+  "palette.reason.single_item": "Vali üks üksus",
+  "palette.reason.dual_only": "Ainult kahe paaniga",
+  "palette.reason.preview_only": "Eelvaade pole avatud",
+  "palette.reason.search_only": "Ainult otsingutulemustes",
+  "palette.reason.one_tab": "Ainult üks vahekaart",
+  "palette.reason.read_only": "Kaust on kirjutuskaitstud",
+  "palette.reason.no_history": "Ajalugu puudub"
 }

@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "למעלה משמאל",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "איפוס שם",
-  "settings.group.tag_names": "שמות תגיות"
+  "settings.group.tag_names": "שמות תגיות",
+  "keys.action.commandPalette": "לוח פקודות",
+  "palette.title": "לוח פקודות",
+  "palette.placeholder": "הקלד פקודה",
+  "palette.group.actions": "פעולות",
+  "palette.group.recent": "אחרונים",
+  "palette.reason.no_items": "אין פריטים",
+  "palette.reason.single_item": "בחר פריט אחד",
+  "palette.reason.dual_only": "בתצוגה כפולה בלבד",
+  "palette.reason.preview_only": "התצוגה המקדימה סגורה",
+  "palette.reason.search_only": "בתוצאות חיפוש בלבד",
+  "palette.reason.one_tab": "לשונית אחת בלבד",
+  "palette.reason.read_only": "התיקייה לקריאה בלבד",
+  "palette.reason.no_history": "אין היסטוריה"
 }

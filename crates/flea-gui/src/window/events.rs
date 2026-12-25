@@ -32,6 +32,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.receive_one(side, event, window, cx);
+        if self.settings.sheet.is_some() && side == self.focus_side {
+            self.refresh_sheet_sources(cx);
+        }
         self.cancel_covered_input(cx);
         cx.notify();
     }

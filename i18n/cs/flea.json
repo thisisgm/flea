@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Vlevo nahoře",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Obnovit název",
-  "settings.group.tag_names": "Názvy štítků"
+  "settings.group.tag_names": "Názvy štítků",
+  "keys.action.commandPalette": "Paleta příkazů",
+  "palette.title": "Paleta příkazů",
+  "palette.placeholder": "Zadejte příkaz",
+  "palette.group.actions": "Akce",
+  "palette.group.recent": "Nedávné",
+  "palette.reason.no_items": "Žádné položky",
+  "palette.reason.single_item": "Vyberte jednu položku",
+  "palette.reason.dual_only": "Pouze ve dvou panelech",
+  "palette.reason.preview_only": "Náhled není otevřen",
+  "palette.reason.search_only": "Pouze ve výsledcích hledání",
+  "palette.reason.one_tab": "Pouze jedna karta",
+  "palette.reason.read_only": "Složka je jen pro čtení",
+  "palette.reason.no_history": "Žádná historie"
 }
