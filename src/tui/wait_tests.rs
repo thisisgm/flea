@@ -138,6 +138,17 @@ fn model_wait(model: &tui::model::Model, graphics: &tui::graphics::Graphics, at:
 }
 
 #[test]
+fn a_held_preview_wakes_the_loop_once_the_cursor_has_rested() {
+    let mut model = tui::render::frame_tests::model();
+    let graphics = tui::graphics::Graphics::new();
+    let now = Instant::now();
+    model.preview_reader.held = Some((1, now + MS(35)));
+    assert_eq!(model_wait(&model, &graphics, now), 35);
+    model.preview_reader.held = None;
+    assert_eq!(model_wait(&model, &graphics, now), -1);
+}
+
+#[test]
 fn settled_model_blocks_without_a_periodic_wake() {
     let model = tui::render::frame_tests::model();
     assert_eq!(

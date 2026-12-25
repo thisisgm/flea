@@ -235,12 +235,16 @@ pub use super::pane::{prepare, preview_scroll_limit};
 #[cfg(test)]
 pub use super::pane::preview;
 
+// Rows crossed within this of the last move start no read and no backend request; the row the cursor rests on does.
+const PREVIEW_REST: Duration = Duration::from_millis(50);
+
 pub struct Live {
     pub theme: Theme,
     source: PaletteSource,
     depth: Depth,
     probe: icons::Probe,
     watcher: super::theme::Watch,
+    moved: Option<Instant>,
 }
 impl Live {
     pub fn new(model: &mut Model) -> std::io::Result<Self> {
@@ -253,6 +257,7 @@ impl Live {
             depth,
             probe: icons::Probe::start(),
             watcher: super::theme::Watch::start(Theme::path())?,
+            moved: None,
         })
     }
     pub fn prepare(&mut self, model: &mut Model, wire: &mut super::wire::Wire, now: Instant) -> std::io::Result<()> {
@@ -262,11 +267,27 @@ impl Live {
         if state.ground != self.theme.ground { state.ground = self.theme.ground.clone(); }
         if model.quicklook != state.probed { state.probed = model.quicklook; if model.quicklook { super::render::cards::probe(&model.rounded); } }
         model.request_sizes(wire, now)?;
-        super::preview::load(model, false);
-        super::preview::poll(model);
-        super::preview::request(model, wire)?;
+        self.preview(model, wire, now)?;
         super::preview::layout(model);
         Ok(())
+    }
+    fn preview(&mut self, model: &mut Model, wire: &mut super::wire::Wire, now: Instant) -> std::io::Result<()> {
+        let next = model.preview_generation.wrapping_add(1);
+        // A folder just opened has no preview path yet, so its first preview never waits.
+        let crossing = !model.preview_path.as_os_str().is_empty() && self.moved.is_some_and(|at| now < at + PREVIEW_REST);
+        let waiting = std::mem::replace(&mut model.preview_reader.held, crossing.then(|| (next, now + PREVIEW_REST)));
+        super::preview::load(model, false);
+        if model.preview_generation == next {
+            self.moved = Some(now);
+        } else {
+            model.preview_reader.held = waiting.filter(|(_, until)| now < *until);
+        }
+        model.preview_reader.start();
+        super::preview::poll(model);
+        if model.preview_reader.held.is_some_and(|(held, _)| held == model.preview_generation) {
+            return Ok(());
+        }
+        super::preview::request(model, wire)
     }
     fn poll(&mut self, model: &mut Model) {
         let mut changed = false;

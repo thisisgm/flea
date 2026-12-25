@@ -111,6 +111,7 @@ impl Wait {
         self.at(model.size_deadline(prepared));
         self.at(super::detail::retry_deadline(model));
         self.at(model.taildrop.deadline());
+        self.at(model.preview_reader.held.map(|(_, until)| until));
         if model.combining.card.is_none() {
             self.at(model.preview_state.office.check_deadline());
             self.at(model
