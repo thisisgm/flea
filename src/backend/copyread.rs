@@ -16,6 +16,8 @@ const MAX_READ_WORKERS: usize = 4;
 static LIVE_READ_WORKERS: AtomicUsize = AtomicUsize::new(0);
 // Local sources keep the original chunk sizes and direct read, with no channel or extra data copy.
 pub(super) const CHUNK: usize = 256 * 1024;
+// Non-local sources scale up to st_blksize within this cap to bound memory and cancel latency.
+const MAX_REMOTE_CHUNK: usize = 4 * 1024 * 1024;
 const SMALL_CHUNK: usize = 8 * 1024;
 // lseek(2) whence values and the errors a hole search answers, the same on x86_64 and aarch64.
 const SEEK_SET: i32 = 0;
@@ -115,7 +117,7 @@ pub(super) struct Reader {
 }
 
 impl Reader {
-    pub(super) fn new(file: super::regfile::RegularFile, size: u64, magic: Option<i64>) -> Reader {
+    pub(super) fn new(file: super::regfile::RegularFile, size: u64, blksize: u64, magic: Option<i64>) -> Reader {
         let file = file.into_inner();
         let isolated = magic == Some(FUSE_MAGIC);
         #[cfg(test)]
@@ -128,7 +130,13 @@ impl Reader {
         } else {
             Source::File(file)
         };
-        let chunk = usize::try_from(size).map_or(CHUNK, |len| len.clamp(SMALL_CHUNK, CHUNK));
+        let remote = magic.is_some_and(|m| m == FUSE_MAGIC || super::extclass::magic_is_network(m));
+        let cap = if remote {
+            usize::try_from(blksize).unwrap_or(CHUNK).clamp(CHUNK, MAX_REMOTE_CHUNK)
+        } else {
+            CHUNK
+        };
+        let chunk = usize::try_from(size).map_or(cap, |len| len.clamp(SMALL_CHUNK, cap));
         Reader { source, chunk }
     }
 

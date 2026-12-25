@@ -128,7 +128,7 @@ pub(super) fn copy_file_with(
     )
     .magic();
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
-    let mut r = Reader::new(r, src_meta.len(), source_magic);
+    let mut r = Reader::new(r, src_meta.len(), src_meta.blksize(), source_magic);
     // The bytes go to a hidden sibling, which takes the name only once they are whole; see copystage.rs.
     let (stage, mut w) = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Stage::create(dst.at, dest_magic, mode, inside))
