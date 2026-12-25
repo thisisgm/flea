@@ -10,7 +10,11 @@ fn fallback_without_hard_links_moves_by_plain_rename() {
         let to = d.join("target.txt");
         test_force_fallback(true);
         test_fail_hard_link(Some(code));
+        if code == EPERM {
+            test_fail_hard_link_probe(Some(EPERM));
+        }
         let outcome = rename_noreplace(&from, &to);
+        test_fail_hard_link_probe(None);
         test_force_fallback(false);
         outcome.expect("no hard links still renames through the plain fallback");
         assert!(!from.exists(), "the source goes through the fallback too");
@@ -181,7 +185,11 @@ fn megafs_file_move_falls_through_on_eperm_and_einval_from_hard_link() {
         test_rename_mount(Some("fuse.megafs"));
         test_force_fallback(true);
         test_fail_hard_link(Some(code));
+        if code == EPERM {
+            test_fail_hard_link_probe(Some(EPERM));
+        }
         rename_noreplace(&from, &to).unwrap_or_else(|e| panic!("link errno {code}: {e}"));
+        test_fail_hard_link_probe(None);
         test_rename_mount(None);
         assert!(!from.exists());
         assert_eq!(to.metadata().unwrap().ino(), inode);

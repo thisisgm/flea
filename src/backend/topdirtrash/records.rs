@@ -4,7 +4,7 @@ use std::io::{Read, Seek};
 
 pub(crate) const PREFIX: &str = "trash:///.flea-topdir/";
 // A record's Path line is at most three times PATH_MAX once encoded, so a larger file is not a record.
-const MAX_RECORD_BYTES: u64 = 16384;
+pub(super) const MAX_RECORD_BYTES: u64 = 16384;
 
 pub(crate) struct Record {
     pub entry: Entry,
@@ -116,31 +116,44 @@ pub(crate) fn resolve(uri: &str) -> Option<Record> {
     resolver()(uri)
 }
 
-// Opens the known Trash directories on the first mount entry only, then reuses them for every later one.
+// Opens only the mount named by each URI (caching per mount), so a stalled network mount elsewhere is never touched.
 pub(crate) fn resolver() -> impl Fn(&str) -> Option<Record> {
-    let known = std::cell::OnceCell::new();
+    let mounts = std::cell::OnceCell::new();
+    let opened = std::cell::RefCell::new(std::collections::HashMap::<
+        PathBuf,
+        Vec<locations::Location>,
+    >::new());
     move |uri| {
         if !uri.starts_with(PREFIX) {
             return None;
         }
-        resolve_in(known.get_or_init(locations::known), uri)
+        let path = PathBuf::from(
+            <std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(
+                crate::paths::percent_decode_bytes(uri.strip_prefix(PREFIX)?),
+            ),
+        );
+        if path.components().any(|part| {
+            matches!(
+                part,
+                std::path::Component::ParentDir | std::path::Component::CurDir
+            )
+        }) {
+            return None;
+        }
+        let mounts = mounts.get_or_init(|| mountinfo::topdir_mounts_in(&mount_body()));
+        let (mount, _, kind) = mountinfo::deepest_topdir(&path, mounts)?;
+        if *kind == mountinfo::TopdirKind::None {
+            return None;
+        }
+        let mut cache = opened.borrow_mut();
+        let known = cache
+            .entry(mount.clone())
+            .or_insert_with(|| locations::at(mount, false));
+        resolve_in(known, &path)
     }
 }
 
-fn resolve_in(known: &[locations::Location], uri: &str) -> Option<Record> {
-    let path = PathBuf::from(
-        <std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(
-            crate::paths::percent_decode_bytes(uri.strip_prefix(PREFIX)?),
-        ),
-    );
-    if path.components().any(|part| {
-        matches!(
-            part,
-            std::path::Component::ParentDir | std::path::Component::CurDir
-        )
-    }) {
-        return None;
-    }
+fn resolve_in(known: &[locations::Location], path: &Path) -> Option<Record> {
     let name = path.file_name()?;
     known.iter().find_map(|location| {
         (path.parent() == Some(location.root.join("files").as_path()))

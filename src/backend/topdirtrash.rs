@@ -1,7 +1,7 @@
-// The topdir Trash handles subvolume and bind mounts that gio refuses without copying between devices.
+// The topdir Trash handles subvolume and bind mounts that gio refuses without copying between devices, plus writable sshfs mounts.
 use crate::backend::hometrash::{info_name, percent_encode, reserve};
-use crate::backend::mountinfo;
-use crate::backend::opsreq::destdir::spelled;
+use crate::backend::mountinfo::{self, TopdirKind};
+use crate::backend::opsreq::destdir;
 use crate::backend::trash::Entry;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 
 mod locations;
 mod records;
+mod sshfs;
+mod sshfs_restore;
 pub(crate) use records::{list, resolve, resolver, Record, PREFIX};
+pub(crate) use sshfs::{trash_sshfs_with_late, LatePublish};
 
 pub(crate) fn roots() -> Vec<PathBuf> {
     locations::known()
@@ -22,7 +25,7 @@ pub(crate) fn roots() -> Vec<PathBuf> {
 // One trash request reads the mount table once, checks each parent folder once and decides durability per mount.
 #[derive(Default)]
 pub(crate) struct Batch {
-    mounts: Vec<(PathBuf, PathBuf, bool)>,
+    mounts: Vec<(PathBuf, PathBuf, TopdirKind)>,
     canonical: std::collections::HashMap<PathBuf, bool>,
     durable: std::collections::HashMap<PathBuf, bool>,
 }
@@ -30,15 +33,23 @@ pub(crate) struct Batch {
 impl Batch {
     pub(crate) fn read() -> Self {
         Self {
-            mounts: mountinfo::mount_roots_in(&mount_body()),
+            mounts: mountinfo::topdir_mounts_in(&mount_body()),
             ..Self::default()
         }
     }
+
+    // Purely lexical check via destdir::spelled (in-memory held-fd lookup, zero syscalls) and mountinfo.
+    pub(crate) fn sshfs_mount(&self, original: &Path) -> Option<PathBuf> {
+        let shown = destdir::spelled(original);
+        let (mount, kind) = lexical_topdir(&self.mounts, &shown)?;
+        (*kind == TopdirKind::Sshfs).then(|| mount.clone())
+    }
 }
 
-// The home filesystem keeps its fast path; mount roots and paths through aliases stay with gio.
-fn topdir_root_for(batch: &mut Batch, original: &Path) -> Option<PathBuf> {
-    let original = &*spelled(original);
+fn lexical_topdir<'a>(
+    mounts: &'a [(PathBuf, PathBuf, TopdirKind)],
+    original: &Path,
+) -> Option<(&'a PathBuf, &'a TopdirKind)> {
     original.file_name()?;
     if !original.is_absolute()
         || original.components().any(|part| {
@@ -50,16 +61,8 @@ fn topdir_root_for(batch: &mut Batch, original: &Path) -> Option<PathBuf> {
     {
         return None;
     }
-    let parent = original.parent()?;
-    let canonical = *batch
-        .canonical
-        .entry(parent.to_path_buf())
-        .or_insert_with(|| parent.canonicalize().is_ok_and(|real| real == parent));
-    if !canonical {
-        return None;
-    }
-    let (mount, _, served) = mountinfo::deepest(original, &batch.mounts)?;
-    if !served || original == mount {
+    let (mount, _, kind) = mountinfo::deepest_topdir(original, mounts)?;
+    if *kind == TopdirKind::None || original == mount {
         return None;
     }
     let uid = crate::backend::manifestdir::current_uid();
@@ -68,7 +71,26 @@ fn topdir_root_for(batch: &mut Batch, original: &Path) -> Option<PathBuf> {
     {
         return None;
     }
-    Some(mount.clone())
+    Some((mount, kind))
+}
+
+// The home filesystem keeps its fast path; mount roots and paths through aliases stay with gio.
+fn topdir_root_for(batch: &mut Batch, original: &Path) -> Option<PathBuf> {
+    let shown = destdir::spelled(original);
+    let (mount, kind) = lexical_topdir(&batch.mounts, &shown)?;
+    if *kind != TopdirKind::Local {
+        return None;
+    }
+    let mount = mount.clone();
+    let parent = shown.parent()?;
+    let canonical = *batch
+        .canonical
+        .entry(parent.to_path_buf())
+        .or_insert_with(|| parent.canonicalize().is_ok_and(|real| real == parent));
+    if !canonical {
+        return None;
+    }
+    Some(mount)
 }
 
 #[cfg(test)]
@@ -88,8 +110,15 @@ fn mount_body() -> String {
     mountinfo::read_body()
 }
 
-// Classification is read-only; source validation happens before directories or records are created.
+// Check mount eligibility lexically first so remote/fallback mounts never reach unbounded hometrash stats.
 pub(crate) fn renames_to_topdir(batch: &mut Batch, original: &Path) -> bool {
+    let shown = destdir::spelled(original);
+    if !matches!(
+        lexical_topdir(&batch.mounts, &shown),
+        Some((_, TopdirKind::Local))
+    ) {
+        return false;
+    }
     !crate::backend::hometrash::renames_to_home(original)
         && topdir_root_for(batch, original).is_some()
 }
@@ -101,7 +130,7 @@ pub(crate) fn rename_to_topdir(
 ) -> Option<Result<Entry, String>> {
     let top = topdir_root_for(batch, original)?;
     let name = original.file_name()?;
-    let shown = spelled(original);
+    let shown = destdir::spelled(original);
     let relative = shown.strip_prefix(&top).ok()?;
     let confirm = *batch
         .durable
@@ -147,10 +176,13 @@ pub(crate) fn restore_from_topdir(entry: &Entry) -> Option<Result<(), String>> {
     if !entry.uri.starts_with(PREFIX) {
         return None;
     }
+    if let Some(done) = sshfs_restore::restore_sshfs(entry) {
+        return Some(done);
+    }
     Some((|| {
         let record = resolve(&entry.uri)
             .ok_or_else(|| "the Trash entry could not be verified".to_string())?;
-        if record.entry.original != spelled(&entry.original) {
+        if record.entry.original != destdir::spelled(&entry.original) {
             return Err("the Trash entry's original location changed".into());
         }
         if entry.original.symlink_metadata().is_ok() {
@@ -160,7 +192,9 @@ pub(crate) fn restore_from_topdir(entry: &Entry) -> Option<Result<(), String>> {
         let recovery = crate::backend::trashdelete::recovery_root()?;
         #[cfg(test)]
         let recovery = {
-            let top = topdir_root_for(&mut Batch::read(), &entry.original)
+            let batch = Batch::read();
+            let top = lexical_topdir(&batch.mounts, &destdir::spelled(&entry.original))
+                .map(|(m, _)| m.clone())
                 .ok_or("test mount is missing")?;
             if !top.ancestors().any(crate::backend::testdir::removable) {
                 return Err("test mount is not sandboxed".into());

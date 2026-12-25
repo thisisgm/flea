@@ -12,6 +12,9 @@ mod copy;
 #[cfg(test)]
 pub(crate) use copy::copy_then_remove;
 use copy::copy_then_remove_with;
+#[path = "renamecompat_link.rs"]
+mod link;
+use link::noreplace_fallback;
 
 // Both paths passed here are absolute, so renameat2 never consults AT_FDCWD.
 const AT_FDCWD: i32 = -100;
@@ -119,37 +122,6 @@ fn canonical_lenient(path: &Path) -> Option<PathBuf> {
     path.canonicalize().ok().or_else(|| Some(canonical_lenient(path.parent()?)?.join(path.file_name()?)))
 }
 
-// The flagless fallback keeps no-clobber by a check, so a name created between the check and a plain rename can still be taken; a file links first and a taken name stays EEXIST.
-fn noreplace_fallback(from: &Path, to: &Path) -> Result<(), RenameFail> {
-    let metadata = to.symlink_metadata();
-    #[cfg(test)]
-    let metadata = match FAIL_TARGET_STAT.with(|fail| fail.replace(None)) {
-        Some(code) => Err(io::Error::from_raw_os_error(code)),
-        None => metadata,
-    };
-    match metadata {
-        Ok(_) => return Err(RenameFail::Hard(io::Error::from_raw_os_error(EEXIST))),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(RenameFail::Hard(e)),
-    }
-    if from.symlink_metadata().is_ok_and(|m| m.is_file()) {
-        match hard_link(from, to) {
-            Ok(()) => return std::fs::remove_file(from).map_err(RenameFail::Hard),
-            Err(link) => match link.raw_os_error() {
-                Some(EPERM | EOPNOTSUPP | ENOSYS | EMLINK | EXDEV | EINVAL) => {}
-                _ => return Err(RenameFail::Hard(link)),
-            },
-        }
-    }
-    plain_rename(from, to).map_err(|error| {
-        if error.raw_os_error() == Some(EXDEV) || needs_copy_fallback(from, &error) {
-            RenameFail::CopyEligible(error)
-        } else {
-            RenameFail::Hard(error)
-        }
-    })
-}
-
 fn plain_rename(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(test)]
     if let Some(code) = FAIL_PLAIN_RENAME.with(|fail| fail.replace(None)) {
@@ -162,6 +134,7 @@ fn plain_rename(from: &Path, to: &Path) -> io::Result<()> {
 thread_local! {
     static FAIL_RENAMEAT2: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
     static FAIL_HARD_LINK: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    static FAIL_LINK_PROBE: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
     static TEST_MOUNT_TYPE: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
     static FAIL_TARGET_STAT: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
     static FAIL_PLAIN_RENAME: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
@@ -169,49 +142,32 @@ thread_local! {
     static FAIL_TWIN_FORWARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_TAKE_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FORCE_COPY_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BEFORE_FALLBACK_LINK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
 }
 
-// Force EINVAL straight to a copy for existing copy-fallback tests.
 #[cfg(test)]
-pub fn test_force_copy_fallback(force: bool) {
-    FORCE_COPY_FALLBACK.with(|flag| flag.set(force));
-}
-
+pub fn test_force_copy_fallback(force: bool) { FORCE_COPY_FALLBACK.with(|flag| flag.set(force)); }
 #[cfg(test)]
 fn force_copy_fallback() -> bool { FORCE_COPY_FALLBACK.with(|flag| flag.get()) }
 #[cfg(not(test))]
 fn force_copy_fallback() -> bool { false }
-
 #[cfg(test)]
-pub(crate) fn test_rename_mount(fstype: Option<&'static str>) {
-    TEST_MOUNT_TYPE.with(|mount| mount.set(fstype));
-}
-
+pub(crate) fn test_rename_mount(fstype: Option<&'static str>) { TEST_MOUNT_TYPE.with(|m| m.set(fstype)); }
 #[cfg(test)]
-pub(crate) fn test_fail_plain_rename(code: i32) {
-    FAIL_PLAIN_RENAME.with(|fail| fail.set(Some(code)));
-}
-
-// The next renameat2 answers as a kernel without the flag.
+pub(crate) fn test_fail_plain_rename(code: i32) { FAIL_PLAIN_RENAME.with(|f| f.set(Some(code))); }
 #[cfg(test)]
-pub fn test_force_fallback(force: bool) {
-    FAIL_RENAMEAT2.with(|fail| fail.set(force.then_some(EINVAL)));
-}
-
+pub fn test_force_fallback(force: bool) { FAIL_RENAMEAT2.with(|f| f.set(force.then_some(EINVAL))); }
 #[cfg(test)]
-pub(crate) fn test_fail_renameat2(code: i32) {
-    FAIL_RENAMEAT2.with(|fail| fail.set(Some(code)));
-}
-
+pub(crate) fn test_fail_renameat2(code: i32) { FAIL_RENAMEAT2.with(|f| f.set(Some(code))); }
 #[cfg(test)]
-pub(crate) fn test_fail_target_stat(code: i32) {
-    FAIL_TARGET_STAT.with(|fail| fail.set(Some(code)));
-}
-
-// The injected link failure: the next fallback link answers this errno instead of linking.
+pub(crate) fn test_fail_target_stat(code: i32) { FAIL_TARGET_STAT.with(|f| f.set(Some(code))); }
 #[cfg(test)]
-pub(crate) fn test_fail_hard_link(errno: Option<i32>) {
-    FAIL_HARD_LINK.with(|fail| fail.set(errno));
+pub(crate) fn test_fail_hard_link(errno: Option<i32>) { FAIL_HARD_LINK.with(|f| f.set(errno)); }
+#[cfg(test)]
+pub(crate) fn test_fail_hard_link_probe(errno: Option<i32>) { FAIL_LINK_PROBE.with(|f| f.set(errno)); }
+#[cfg(test)]
+pub(crate) fn test_before_fallback_link(hook: Option<Box<dyn FnOnce()>>) {
+    BEFORE_FALLBACK_LINK.with(|slot| *slot.borrow_mut() = hook);
 }
 
 // A test hook answers first when armed, so a linkless filesystem is reachable without one.
@@ -221,6 +177,14 @@ pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
         return Err(io::Error::from_raw_os_error(code));
     }
     std::fs::hard_link(from, to)
+}
+
+fn probe_hard_link(from: &Path, probe: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    if let Some(code) = FAIL_LINK_PROBE.with(|fail| fail.replace(None)) {
+        return Err(io::Error::from_raw_os_error(code));
+    }
+    std::fs::hard_link(from, probe)
 }
 
 fn take_forced_rename_error() -> Option<i32> {
@@ -395,3 +359,6 @@ mod fallback_tests;
 #[cfg(test)]
 #[path = "renamecompat_noreplace_tests.rs"]
 mod noreplace_tests;
+#[cfg(test)]
+#[path = "renamecompat_eperm_tests.rs"]
+mod eperm_tests;

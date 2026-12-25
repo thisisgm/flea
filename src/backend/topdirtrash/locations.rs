@@ -10,6 +10,8 @@ const STICKY_BIT: u32 = 0o1000;
 pub(super) struct Location {
     pub top: PathBuf,
     pub root: PathBuf,
+    pub dev: u64,
+    pub volume: File,
     pub files: File,
     pub info: File,
 }
@@ -18,61 +20,102 @@ pub(super) fn fd_path(dir: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()))
 }
 
-fn open(path: &Path, private: bool) -> Option<File> {
+pub(super) fn open_dir_nofollow(path: &Path) -> std::io::Result<(File, u64)> {
     let dir = OpenOptions::new()
         .read(true)
         .custom_flags(crate::oflags::O_NOFOLLOW | crate::oflags::O_DIRECTORY)
-        .open(path)
-        .ok()?;
-    let meta = dir.metadata().ok()?;
-    (!private
-        || (meta.uid() == crate::backend::manifestdir::current_uid() && meta.mode() & 0o077 == 0))
-        .then_some(dir)
+        .open(path)?;
+    let meta = dir.metadata()?;
+    Ok((dir, meta.dev()))
 }
 
-fn child(parent: &File, name: &OsStr, create: bool) -> Option<File> {
+fn open_io(path: &Path, private: bool, answered: &dyn Fn()) -> std::io::Result<Option<(File, u64)>> {
+    let dir = OpenOptions::new()
+        .read(true)
+        .custom_flags(crate::oflags::O_NOFOLLOW | crate::oflags::O_DIRECTORY)
+        .open(path)?;
+    answered();
+    let meta = dir.metadata()?;
+    answered();
+    let allowed = !private
+        || (meta.uid() == crate::backend::manifestdir::current_uid() && meta.mode() & 0o077 == 0);
+    Ok(allowed.then_some((dir, meta.dev())))
+}
+
+fn open(path: &Path, private: bool, answered: &dyn Fn()) -> Option<File> {
+    let res = open_io(path, private, answered);
+    if res.is_err() {
+        answered();
+    }
+    res.ok().flatten().map(|(dir, _)| dir)
+}
+
+fn child(
+    parent: &File,
+    parent_dev: u64,
+    name: &OsStr,
+    create: bool,
+    answered: &dyn Fn(),
+) -> Option<File> {
     let path = fd_path(parent).join(name);
     if create {
         match std::fs::DirBuilder::new().mode(0o700).create(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(_) => return None,
+            Ok(()) => answered(),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => answered(),
+            Err(_) => {
+                answered();
+                return None;
+            }
         }
     }
-    let dir = open(&path, true)?;
-    (dir.metadata().ok()?.dev() == parent.metadata().ok()?.dev()).then_some(dir)
+    let (dir, dev) = open_io(&path, true, answered).ok().flatten()?;
+    (dev == parent_dev).then_some(dir)
 }
 
-// Read-only discovery never creates a Trash; moves try the administrator's directory first.
-pub(super) fn at(top: &Path, create: bool) -> Vec<Location> {
-    let Some(volume) = open(top, false) else {
-        return Vec::new();
+// Surfaces transport errors opening the mount root itself and reports each answered setup step so silence, not cumulative latency, bounds setup.
+pub(super) fn at_checked_reporting(
+    top: &Path,
+    create: bool,
+    answered: &dyn Fn(),
+) -> std::io::Result<Vec<Location>> {
+    let Some((volume, top_dev)) = open_io(top, false, answered)? else {
+        return Ok(Vec::new());
     };
     let uid = crate::backend::manifestdir::current_uid();
     let mut candidates = Vec::new();
-    if let Some(admin) = open(&fd_path(&volume).join(".Trash"), false)
-        && admin.metadata().is_ok_and(|meta| {
-            meta.mode() & STICKY_BIT != 0
-                && volume.metadata().is_ok_and(|top| top.dev() == meta.dev())
-        })
-            && let Some(shared) = child(&admin, OsStr::new(&uid.to_string()), create) {
-                candidates.push((top.join(".Trash").join(uid.to_string()), shared));
-            }
+    if let Some(admin) = open(&fd_path(&volume).join(".Trash"), false, answered) {
+        let admin_ok = admin
+            .metadata()
+            .is_ok_and(|meta| meta.mode() & STICKY_BIT != 0 && top_dev == meta.dev());
+        answered();
+        if admin_ok
+            && let Some(shared) = child(&admin, top_dev, OsStr::new(&uid.to_string()), create, answered)
+        {
+            candidates.push((top.join(".Trash").join(uid.to_string()), shared));
+        }
+    }
     let name = format!(".Trash-{uid}");
-    if let Some(own) = child(&volume, OsStr::new(&name), create) {
+    if let Some(own) = child(&volume, top_dev, OsStr::new(&name), create, answered) {
         candidates.push((top.join(name), own));
     }
-    candidates
+    Ok(candidates
         .into_iter()
         .filter_map(|(root, dir)| {
             Some(Location {
                 top: top.to_path_buf(),
                 root,
-                files: child(&dir, OsStr::new("files"), create)?,
-                info: child(&dir, OsStr::new("info"), create)?,
+                dev: top_dev,
+                volume: volume.try_clone().ok()?,
+                files: child(&dir, top_dev, OsStr::new("files"), create, answered)?,
+                info: child(&dir, top_dev, OsStr::new("info"), create, answered)?,
             })
         })
-        .collect()
+        .collect())
+}
+
+// Read-only discovery never creates a Trash; moves try the administrator's directory first.
+pub(super) fn at(top: &Path, create: bool) -> Vec<Location> {
+    at_checked_reporting(top, create, &|| {}).unwrap_or_default()
 }
 
 // Only mounts a move could have used are opened, so a stalled network mount or an automount point is never touched.
