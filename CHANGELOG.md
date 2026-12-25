@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Sending with Taildrop or LocalSend from a server that stopped answering now ends after 5 seconds of silence and says that the server is not responding. Retry sends every file once the server is back, and Cancel answers at once. Before, the send hung before its program started: LocalSend ignored Cancel, and Taildrop answered it after about 4 seconds with a wrong message.
 - Pasting a picture into an SMB share opened as Anonymous works instead of failing with "Permission denied", and on sshfs a pasted picture or link no longer leaves a hidden `.flea-private-` folder with a second copy behind.
 - Converting photos, PDFs and office files in an sshfs, SMB or SFTP folder is faster, because the work happens on the local disk. While Flea checks or reads the files, a server that goes silent no longer holds the conversion: Cancel answers at once, and without it photos and PDFs end with a message after about 15 seconds. Sending the finished result to the server has no such limit yet.
 - Dragging thousands of files over Flea from a program that sends them both as links and as plain text, as GTK programs do, no longer freezes the window at each folder under the pointer: 10,000 files take about 1 ms instead of 70 or more.

@@ -4,9 +4,11 @@ use crate::backend::jobwork::{failures, SendTransport, Spec, Work};
 use crate::backend::menu_actions::Selected;
 use crate::backend::opsdispatch::Ops;
 use crate::backend::opsreq::OpMsg;
+use crate::backend::printtool::{asked, unchanged};
+use crate::backend::undo::ItemIdentity;
 use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -35,7 +37,7 @@ pub(crate) struct Send {
     pub peer: String,
     pub paths: Vec<String>,
     pub request: usize,
-    pub items: Vec<Selected>,
+    pub items: Option<Vec<Selected>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -43,6 +45,53 @@ pub(crate) enum Outcome {
     Ok,
     Cancelled,
     Failed(String),
+}
+
+// One look at a file before the program starts: a silent server ends it after its limit, and Cancel at once.
+fn look<T: std::marker::Send + 'static>(
+    path: &Path,
+    cancel: &AtomicBool,
+    f: impl FnOnce(&Path) -> T + std::marker::Send + 'static,
+) -> Result<T, String> {
+    #[cfg(test)]
+    let f = silent_tests::turn(f);
+    unless_cancelled(cancel, asked(path, cancel, f))
+}
+
+fn unless_cancelled<T>(cancel: &AtomicBool, done: Result<T, String>) -> Result<T, String> {
+    if cancel.load(Ordering::Relaxed) { Err(CANCELLED.into()) } else { done }
+}
+
+// Reads the sizes for the progress, the identities of a send that came without them, then checks the selection.
+// Items stay None until every identity is read, so a retry never takes a part of the files for all of them.
+pub(crate) fn check(
+    id: usize,
+    paths: &[String],
+    items: &mut Option<Vec<Selected>>,
+    cancel: &AtomicBool,
+    tx: &Sender<OpMsg>,
+) -> Result<(), String> {
+    report_total_bytes(id, paths, cancel, tx)?;
+    let sources: Vec<PathBuf> = paths.iter().map(flea::bytename::exact).collect();
+    if items.is_none() {
+        let mut read = Vec::new();
+        for path in &sources {
+            if let Ok(meta) = look(path, cancel, Path::symlink_metadata)? {
+                read.push(Selected::retry_item(path.clone(), ItemIdentity::record(&meta)));
+            }
+        }
+        *items = Some(read);
+    }
+    unless_cancelled(cancel, unchanged(items.as_deref(), &sources, cancel))
+}
+
+pub(crate) fn first_folder<'p>(paths: &'p [String], cancel: &AtomicBool) -> Result<Option<&'p String>, String> {
+    for path in paths {
+        if look(&flea::bytename::view(path), cancel, Path::is_dir)? {
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
 }
 
 // Sample output: {"t":"taildropsent","id":4,"ok":true,"cancelled":false,"reason":""}
@@ -54,19 +103,16 @@ pub(crate) fn sent_line(request: usize, ok: bool, cancelled: bool, reason: &str)
 }
 
 // Bounded regular-file size sum run off the main loop for LocalSend and Taildrop jobs.
-pub(crate) fn report_total_bytes(
+fn report_total_bytes(
     id: usize,
     paths: &[String],
     cancel: &AtomicBool,
     tx: &Sender<OpMsg>,
-) -> u64 {
+) -> Result<u64, String> {
     let mut total = 0u64;
     let mut first = 0u64;
     for (idx, path) in paths.iter().take(SEND_SIZE_STAT_LIMIT).enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            return 0;
-        }
-        if let Ok(meta) = std::fs::symlink_metadata(flea::bytename::view(path))
+        if let Ok(meta) = look(&flea::bytename::view(path), cancel, Path::symlink_metadata)?
             && meta.is_file()
         {
             let len = meta.len();
@@ -92,7 +138,7 @@ pub(crate) fn report_total_bytes(
             item_bytes: if paths.len() == 1 { total } else { first },
         });
     }
-    total
+    Ok(total)
 }
 
 pub(crate) fn request(
@@ -126,10 +172,8 @@ pub(crate) fn request(
 }
 
 pub(crate) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sender<OpMsg>) {
-    report_total_bytes(id, &send.paths, &cancel, &tx);
-    let sources: Vec<PathBuf> = send.paths.iter().map(flea::bytename::exact).collect();
-    let outcome = match crate::backend::menu_actions::validate_sources(Some(&send.items), &sources)
-    {
+    let mut items = send.items;
+    let outcome = match check(id, &send.paths, &mut items, &cancel, &tx) {
         Ok(()) => drive(
             flea::taildrop_send::command,
             &send.peer,
@@ -142,7 +186,7 @@ pub(crate) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
     let (ok, cancelled, error) = match outcome {
         Outcome::Ok => (true, false, String::new()),
         Outcome::Cancelled => (false, true, CANCELLED.into()),
-        Outcome::Failed(msg) => (false, false, msg),
+        Outcome::Failed(msg) => (false, msg == CANCELLED, msg),
     };
     let line = sent_line(send.request, ok, cancelled, &error);
     let _ = tx.send(OpMsg::JobDone {
@@ -150,7 +194,7 @@ pub(crate) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
         failed: if ok || cancelled {
             Vec::new()
         } else {
-            failures(&send.items)
+            failures(items.as_deref().unwrap_or_default())
         },
         error,
         line,
@@ -176,7 +220,11 @@ where
     if peer.is_empty() {
         return Outcome::Failed("Taildrop was given no target device.".into());
     }
-    if let Some(folder) = paths.iter().find(|p| flea::bytename::view(p).is_dir()) {
+    let folder = match first_folder(paths, cancel) {
+        Ok(folder) => folder,
+        Err(error) => return Outcome::Failed(error),
+    };
+    if let Some(folder) = folder {
         let leaf = flea::bytename::view(folder)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -323,3 +371,7 @@ fn stop_child(mut child: Child, graceful: bool) {
 #[cfg(test)]
 #[path = "taildropsend_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "taildropsend_silent_tests.rs"]
+mod silent_tests;

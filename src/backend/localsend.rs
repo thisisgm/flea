@@ -11,6 +11,7 @@ mod process;
 pub(crate) mod shelf;
 use localsendtext::{ip, not_discovered, port_held, send_error, transfer};
 use process::Cli;
+use super::jobwork::taildropsend;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::net::TcpListener;
@@ -105,7 +106,7 @@ fn drive(
     if paths.is_empty() {
         return Err("LocalSend was given nothing to send.".into());
     }
-    if let Some(folder) = paths.iter().find(|p| flea::bytename::view(p).is_dir()) {
+    if let Some(folder) = taildropsend::first_folder(paths, cancel)? {
         let leaf = flea::bytename::view(folder)
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -266,10 +267,8 @@ pub(super) fn background(
     cancel: std::sync::Arc<AtomicBool>,
     tx: std::sync::mpsc::Sender<super::opsreq::OpMsg>,
 ) {
-    super::jobwork::taildropsend::report_total_bytes(id, &paths, &cancel, &tx);
-    let items = selection.unwrap_or_else(|| super::jobwork::capture(&paths));
-    let source_paths: Vec<_> = paths.iter().map(flea::bytename::exact).collect();
-    let result = super::menu_actions::validate_sources(Some(&items), &source_paths)
+    let mut items = selection;
+    let result = taildropsend::check(id, &paths, &mut items, &cancel, &tx)
         .and_then(|()| send_cancelled(&name, &peer, &paths, &cancel));
     let error = result.err().unwrap_or_default();
     let line = format!(
@@ -280,10 +279,10 @@ pub(super) fn background(
     );
     let _ = tx.send(super::opsreq::OpMsg::JobDone {
         id,
-        failed: if error.is_empty() {
+        failed: if error.is_empty() || error == CANCELLED {
             Vec::new()
         } else {
-            super::jobwork::failures(&items)
+            super::jobwork::failures(items.as_deref().unwrap_or_default())
         },
         error,
         line,

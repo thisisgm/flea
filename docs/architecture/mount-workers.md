@@ -67,6 +67,10 @@ the recorded folder read time is plausible for a pipelined READDIR of the folder
 half the silence limit.
 `contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
+A Taildrop or LocalSend job looks at its files before its program starts (sizes, identities, the check of the
+selection, is it a folder) through `printtool::asked`: every look is a call of its own with the 5 s silence
+limit, and Cancel ends the wait without marking the mount stuck.
+A send that fails before every identity is read keeps none of them, so Retry sends its whole list and reads them again.
 
 ---
 
