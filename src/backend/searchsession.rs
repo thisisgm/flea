@@ -148,7 +148,15 @@ impl Session {
         !self.walk_done.load(Ordering::Relaxed) && !self.probes.cancel.load(Ordering::Relaxed)
     }
 
+    pub(crate) fn sync_root_info(&mut self) {
+        if let Some(&(dev, writable)) = self.probes.root_info.get() {
+            self.dev = dev;
+            self.writable = writable;
+        }
+    }
+
     pub(crate) fn sync_refreshed_body(&mut self) {
+        self.sync_root_info();
         if let Some(body) = self.probes.refreshed_body.lock().unwrap().take() {
             if crate::backend::iomount::is_remote(&self.scope, &body) {
                 self.sizes.disable_walks();
