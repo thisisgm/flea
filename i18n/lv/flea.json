@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Šī izvēlnes darbība nav pieejama spraudņa vietā.",
   "plugins.place.cross_plugin_copy": "Kopēšana starp dažādu spraudņu vietām nav pieejama.",
   "plugins.place.busy": "Spraudnis ir aizņemts. Mēģiniet vēlreiz.",
-  "plugins.place.stopped": "Spraudnis apstājās. Atveriet šo vietu vēlreiz."
+  "plugins.place.stopped": "Spraudnis apstājās. Atveriet šo vietu vēlreiz.",
+  "settings.group.quick_look": "Ātrais skats",
+  "settings.row.quick_look_expanded": "Atvērt izvērstu"
 }

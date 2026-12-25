@@ -2747,5 +2747,7 @@
   "plugins.place.menu_unavailable": "คำสั่งเมนูนี้ไม่พร้อมใช้งานในตำแหน่งปลั๊กอิน",
   "plugins.place.cross_plugin_copy": "ไม่สามารถคัดลอกข้ามตำแหน่งปลั๊กอินที่ต่างกันได้",
   "plugins.place.busy": "ปลั๊กอินกำลังไม่ว่าง ลองอีกครั้ง",
-  "plugins.place.stopped": "ปลั๊กอินหยุดทำงานแล้ว เปิดตำแหน่งนี้อีกครั้ง"
+  "plugins.place.stopped": "ปลั๊กอินหยุดทำงานแล้ว เปิดตำแหน่งนี้อีกครั้ง",
+  "settings.group.quick_look": "ดูแบบด่วน",
+  "settings.row.quick_look_expanded": "เปิดแบบขยาย"
 }

@@ -224,11 +224,15 @@ impl QuickLook {
         .overflow_hidden()
         .children(self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)));
         surface = if framed {
-            surface
-                .bg(look.surface)
-                .border_1()
-                .border_color(look.muted_frame)
-                .rounded(look.corner)
+            let surface = surface.bg(look.surface);
+            if self.expanded {
+                surface
+            } else {
+                surface
+                    .border_1()
+                    .border_color(look.muted_frame)
+                    .rounded(look.corner)
+            }
         } else {
             surface.bg(crate::window::glass::ground(look.background, window, cx))
         };
@@ -289,7 +293,11 @@ impl QuickLook {
                 parts
             }
             Body::Image { .. } | Body::Link { .. } | Body::Raw { .. } => {
-                self.picture_parts(subject, w, h, &raster, frame, look, cx)
+                let mut parts = self.picture_parts(subject, w, h, &raster, frame, look, cx);
+                if self.expanded && !is_held && !matches!(shown.as_ref(), Body::Link { .. }) {
+                    parts.push(self.expanded_image_close(look, cx));
+                }
+                parts
             }
             Body::CannotShow {
                 sentence, error, ..
@@ -321,12 +329,13 @@ impl QuickLook {
                     hidden: subject.hidden,
                     tail: None,
                 };
+                let edge = if self.expanded { 0. } else { -1. };
                 let head = bar::bar(mark_of, name, Some(copy), false, look, self, cx);
                 let mut parts = vec![div()
                     .absolute()
-                    .left(px(-1.))
-                    .top(px(-1.))
-                    .right(px(-1.))
+                    .left(px(edge))
+                    .top(px(edge))
+                    .right(px(edge))
                     .child(head)
                     .into_any_element()];
                 if let Some(view) = self.scroll.view {
@@ -336,7 +345,7 @@ impl QuickLook {
                         .content_w
                         .max(f64::from(f32::from(view.bounds.size.width)));
                     let lines = visible.map(|i| diff_row(i, &rows[i], s, look, (x, y), width));
-                    let pane = pane(look::bar_height(s) - 1., 0., 0.)
+                    let pane = pane(look::bar_height(s) + edge, 0., 0.)
                         .children(lines)
                         .children(self.scroll.bars(look));
                     // File content keeps its own layout in a mirrored window.

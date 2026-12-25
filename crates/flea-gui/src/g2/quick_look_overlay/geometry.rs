@@ -34,15 +34,17 @@ impl QuickLook {
     pub(crate) fn media_box(
         &self,
         state: State,
+        expanded: bool,
         window: &gpui::Window,
         face: &crate::list::Typeface,
     ) -> (u32, u32) {
         let scale = f64::from(window.scale_factor());
         let mut geometry = self.card_geometry(window.viewport_size(), scale);
+        geometry.expanded = expanded;
         let type_scale = crate::g2::type_scale::TypeScale::at(face);
         geometry.tokens.bar = f64::from(super::look::bar_height(type_scale));
         let card = geometry.card(&Shape::unknown(state));
-        media_pixels(card, scale)
+        media_pixels(card, scale, expanded)
     }
 
     pub(super) fn card_geometry(&self, window: gpui::Size<Pixels>, device: f64) -> Geometry {
@@ -64,8 +66,9 @@ const BORDER: f64 = 1.;
 const SCALE_SLACK: f64 = 1. / 1024.;
 
 /// The whole device pixels inside the card's border and above its strip, so a decoded frame never passes its slot.
-pub(super) fn media_pixels(card: Bounds<Pixels>, scale: f64) -> (u32, u32) {
-    let side = |length: f64| (((length - 2. * BORDER) * scale + SCALE_SLACK) as u32).max(1);
+pub(super) fn media_pixels(card: Bounds<Pixels>, scale: f64, expanded: bool) -> (u32, u32) {
+    let border = if expanded { 0. } else { BORDER };
+    let side = |length: f64| (((length - 2. * border) * scale + SCALE_SLACK) as u32).max(1);
     (
         side(f64::from(card.size.width)),
         side(f64::from(card.size.height) - f64::from(crate::g2::media_preview::ink::size::STRIP)),

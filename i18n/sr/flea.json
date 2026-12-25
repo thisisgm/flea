@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Ова радња менија није доступна на месту додатка.",
   "plugins.place.cross_plugin_copy": "Копирање између различитих места додатака није доступно.",
   "plugins.place.busy": "Додатак је заузет. Покушајте поново.",
-  "plugins.place.stopped": "Додатак се зауставио. Поново отворите ово место."
+  "plugins.place.stopped": "Додатак се зауставио. Поново отворите ово место.",
+  "settings.group.quick_look": "Брзи преглед",
+  "settings.row.quick_look_expanded": "Отвори проширено"
 }

@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Deze menubewerking is niet beschikbaar op een plug-inlocatie.",
   "plugins.place.cross_plugin_copy": "Kopiëren tussen verschillende plug-inlocaties is niet beschikbaar.",
   "plugins.place.busy": "De plug-in is bezig. Probeer het opnieuw.",
-  "plugins.place.stopped": "De plug-in is gestopt. Open deze locatie opnieuw."
+  "plugins.place.stopped": "De plug-in is gestopt. Open deze locatie opnieuw.",
+  "settings.group.quick_look": "Snelle weergave",
+  "settings.row.quick_look_expanded": "Uitgevouwen openen"
 }

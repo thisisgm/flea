@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Þessi valmyndaraðgerð er ekki tiltæk á viðbótarstað.",
   "plugins.place.cross_plugin_copy": "Afritun milli ólíkra viðbótarstaða er ekki tiltæk.",
   "plugins.place.busy": "Viðbótin er upptekin. Reyndu aftur.",
-  "plugins.place.stopped": "Viðbótin stöðvaðist. Opnaðu þennan stað aftur."
+  "plugins.place.stopped": "Viðbótin stöðvaðist. Opnaðu þennan stað aftur.",
+  "settings.group.quick_look": "Flýtiskoðun",
+  "settings.row.quick_look_expanded": "Opna víkkað"
 }

@@ -136,6 +136,11 @@
       "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
     },
     {
+      "from": "    \"tracks\": [],\n    \"wrap\": false\n",
+      "to": "    \"tracks\": [],\n    \"wrap\": false,\n    \"quickLookExpanded\": false\n",
+      "reason": "Settings > Preview > Quick Look adds Open expanded with its fresh-install default off (#517)."
+    },
+    {
       "from": "    \"animations\": true\n",
       "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
       "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
@@ -278,6 +283,11 @@
       "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
     },
     {
+      "from": "    \"tracks\": [],\n    \"wrap\": false\n",
+      "to": "    \"tracks\": [],\n    \"wrap\": false,\n    \"quickLookExpanded\": false\n",
+      "reason": "Settings > Preview > Quick Look adds Open expanded with its fresh-install default off (#517)."
+    },
+    {
       "from": "    \"animations\": true\n",
       "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
       "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
@@ -418,6 +428,11 @@
       "from": "    \"loadOn\": \"automatic\",\n",
       "to": "    \"loadOn\": \"automatic\",\n    \"listWidth\": 0,\n",
       "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
+    },
+    {
+      "from": "    \"tracks\": [],\n    \"wrap\": false\n",
+      "to": "    \"tracks\": [],\n    \"wrap\": false,\n    \"quickLookExpanded\": false\n",
+      "reason": "Settings > Preview > Quick Look adds Open expanded with its fresh-install default off (#517)."
     },
     {
       "from": "    \"animations\": true\n",

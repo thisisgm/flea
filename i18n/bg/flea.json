@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Тази операция от менюто не е налична в място на приставка.",
   "plugins.place.cross_plugin_copy": "Копирането между различни места на приставки не е налично.",
   "plugins.place.busy": "Приставката е заета. Опитайте отново.",
-  "plugins.place.stopped": "Приставката спря. Отворете това място отново."
+  "plugins.place.stopped": "Приставката спря. Отворете това място отново.",
+  "settings.group.quick_look": "Бърз преглед",
+  "settings.row.quick_look_expanded": "Отваряй разгънато"
 }

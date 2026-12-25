@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Šis meniu veiksmas nepasiekiamas papildinio vietoje.",
   "plugins.place.cross_plugin_copy": "Kopijavimas tarp skirtingų papildinių vietų nepasiekiamas.",
   "plugins.place.busy": "Papildinys užimtas. Bandykite dar kartą.",
-  "plugins.place.stopped": "Papildinys sustojo. Atidarykite šią vietą dar kartą."
+  "plugins.place.stopped": "Papildinys sustojo. Atidarykite šią vietą dar kartą.",
+  "settings.group.quick_look": "Greitoji peržiūra",
+  "settings.row.quick_look_expanded": "Atverti išplėstą"
 }

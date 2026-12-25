@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Tato operace nabídky není v místě zásuvného modulu dostupná.",
   "plugins.place.cross_plugin_copy": "Kopírování mezi různými místy zásuvných modulů není dostupné.",
   "plugins.place.busy": "Zásuvný modul je zaneprázdněn. Zkuste to znovu.",
-  "plugins.place.stopped": "Zásuvný modul se zastavil. Otevřete toto místo znovu."
+  "plugins.place.stopped": "Zásuvný modul se zastavil. Otevřete toto místo znovu.",
+  "settings.group.quick_look": "Rychlý náhled",
+  "settings.row.quick_look_expanded": "Otevřít rozbalené"
 }

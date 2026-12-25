@@ -271,6 +271,8 @@ fn the_stop_the_preset_and_the_favourites_rules_each_bite_at_their_own_edge() {
         r#"{"places":{"rail":"shown"}}"#,
         r#"{"places":{"showUnmounted":false}}"#,
         r#"{"places":{"physicalOnly":true}}"#,
+        r#"{"preview":{"quickLookExpanded":true}}"#,
+        r#"{"preview":{"quickLookExpanded":false}}"#,
         r#"{"updates":{"autoCheck":false}}"#,
     ] {
         assert!(takes(good).is_ok(), "{} is a value its key takes", good);
@@ -309,6 +311,10 @@ fn the_stop_the_preset_and_the_favourites_rules_each_bite_at_their_own_edge() {
         (r#"{"places":{"trashCount":"true"}}"#, "places.trashCount"),
         (r#"{"places":{"rail":"off"}}"#, "places.rail"),
         (r#"{"places":{"rail":true}}"#, "places.rail"),
+        (
+            r#"{"preview":{"quickLookExpanded":"yes"}}"#,
+            "preview.quickLookExpanded",
+        ),
         (r#"{"updates":{"autoCheck":"yes"}}"#, "updates.autoCheck"),
         (r#"{"stateVersion":0}"#, "stateVersion"),
         (r#"{"stateVersion":2}"#, "stateVersion"),

@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "Bu menü işlemi bir eklenti konumunda kullanılamaz.",
   "plugins.place.cross_plugin_copy": "Farklı eklenti konumları arasında kopyalama kullanılamaz.",
   "plugins.place.busy": "Eklenti meşgul. Tekrar deneyin.",
-  "plugins.place.stopped": "Eklenti durdu. Bu konumu yeniden açın."
+  "plugins.place.stopped": "Eklenti durdu. Bu konumu yeniden açın.",
+  "settings.group.quick_look": "Hızlı bakış",
+  "settings.row.quick_look_expanded": "Genişletilmiş aç"
 }

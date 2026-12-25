@@ -78,6 +78,7 @@ check "a read ships Extract archives when opened on" "1" "$(echo "$out" | grep -
 check "a read ships tabsAsIcons off" "1" "$(echo "$out" | grep -c '"tabsAsIcons": false')"
 check "a read ships emptyFolderOmi off" "1" "$(echo "$out" | grep -c '"emptyFolderOmi": false')"
 check "a read ships emptyFolderRotate off" "1" "$(echo "$out" | grep -c '"emptyFolderRotate": false')"
+check "a read ships quickLookExpanded off" "1" "$(echo "$out" | grep -c '"quickLookExpanded": false')"
 # 651d3f115 adds highlightHover=false and 0402-settings-cursor adds gridWrapRows=false to the complete default document.
 check "a read answers every top-level key" "57" "$(echo "$out" | grep -c '^  "')"
 check "a fresh read answers empty plugin state" "{}" "$(printf '%s\n' "$out" | plugins_value)"
@@ -189,6 +190,8 @@ out=$(flea_ui '{"outline":"no"}' 2>&1); rc=$?
 check "a non-boolean Open folders in place exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'outline')"
 out=$(flea_ui '{"extractOnOpen":"yes"}' 2>&1); rc=$?
 check "a non-boolean Extract archives when opened exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'extractOnOpen')"
+out=$(flea_ui '{"preview":{"quickLookExpanded":"yes"}}' 2>&1); rc=$?
+check "a non-boolean preview.quickLookExpanded exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'preview.quickLookExpanded')"
 out=$(flea_ui '{"notAKey":1}' 2>&1); rc=$?
 check "an unknown patch key exits 2" "2" "$rc"
 check "an unknown patch key names itself" "1" "$(echo "$out" | grep -c 'notAKey')"

@@ -245,6 +245,22 @@ impl Doc {
         }
     }
 
+    /// Keeps a PDF or Office document's viewer flag aligned with the card's expanded state.
+    pub fn sync_expanded(&self, expanded: bool, cx: &mut App) {
+        let pdf = match &self.view {
+            View::Pdf(pdf) => Some(pdf.clone()),
+            View::Office(office) => Some(office.read(cx).pdf.clone()),
+            _ => None,
+        };
+        if let Some(pdf) = pdf {
+            pdf.update(cx, |pdf, _| {
+                if let Some(viewer) = pdf.viewer.as_mut() {
+                    viewer.expanded = expanded;
+                }
+            });
+        }
+    }
+
     /// The PDF opens at the column's page once its pages are known; true when that turn ran.
     pub fn settle(&mut self, cx: &mut App) -> bool {
         let Some(pdf) = self.pages(cx).filter(|_| self.page > 0) else {

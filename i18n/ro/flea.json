@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Această operațiune din meniu nu este disponibilă într-o locație de modul.",
   "plugins.place.cross_plugin_copy": "Copierea între locații de module diferite nu este disponibilă.",
   "plugins.place.busy": "Modulul este ocupat. Încercați din nou.",
-  "plugins.place.stopped": "Modulul s-a oprit. Redeschideți această locație."
+  "plugins.place.stopped": "Modulul s-a oprit. Redeschideți această locație.",
+  "settings.group.quick_look": "Privire rapidă",
+  "settings.row.quick_look_expanded": "Deschide extins"
 }

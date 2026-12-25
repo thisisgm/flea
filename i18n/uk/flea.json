@@ -3092,5 +3092,7 @@
   "plugins.place.menu_unavailable": "Ця операція меню недоступна в розташуванні плагіна.",
   "plugins.place.cross_plugin_copy": "Копіювання між різними розташуваннями плагінів недоступне.",
   "plugins.place.busy": "Плагін зайнятий. Спробуйте ще раз.",
-  "plugins.place.stopped": "Плагін зупинився. Відкрийте це розташування знову."
+  "plugins.place.stopped": "Плагін зупинився. Відкрийте це розташування знову.",
+  "settings.group.quick_look": "Швидкий перегляд",
+  "settings.row.quick_look_expanded": "Відкривати розгорнутим"
 }

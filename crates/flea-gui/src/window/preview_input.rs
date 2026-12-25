@@ -100,7 +100,10 @@ impl Shell {
                 if let Some(look) = self.quick_look.as_mut() {
                     look.prior = flea::keys::Context::Listing;
                 }
-                return self.quick_look_action(event, window, cx);
+                if let Some(view) = self.quick_look.as_ref().map(|host| host.view.clone()) {
+                    view.update(cx, |view, cx| view.set_expanded(true, cx));
+                }
+                return true;
             }
             // Focus.js:127: e expands a PDF only; on any other shown preview it is quiet, never refused (EY-518).
             "expand" => return true,

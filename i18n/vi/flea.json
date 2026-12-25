@@ -2747,5 +2747,7 @@
   "plugins.place.menu_unavailable": "Thao tác menu này không khả dụng trong vị trí plugin.",
   "plugins.place.cross_plugin_copy": "Không thể sao chép giữa các vị trí plugin khác nhau.",
   "plugins.place.busy": "Plugin đang bận. Hãy thử lại.",
-  "plugins.place.stopped": "Plugin đã dừng. Hãy mở lại vị trí này."
+  "plugins.place.stopped": "Plugin đã dừng. Hãy mở lại vị trí này.",
+  "settings.group.quick_look": "Xem nhanh",
+  "settings.row.quick_look_expanded": "Mở rộng sẵn"
 }

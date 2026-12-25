@@ -2862,5 +2862,7 @@
   "plugins.place.menu_unavailable": "මෙම මෙනු ක්‍රියාව ප්ලගින ස්ථානයක නොමැත.",
   "plugins.place.cross_plugin_copy": "වෙනස් ප්ලගින ස්ථාන අතර පිටපත් කිරීම නොමැත.",
   "plugins.place.busy": "ප්ලගිනය කාර්යබහුලයි. නැවත උත්සාහ කරන්න.",
-  "plugins.place.stopped": "ප්ලගිනය නැවතුණි. මෙම ස්ථානය නැවත විවෘත කරන්න."
+  "plugins.place.stopped": "ප්ලගිනය නැවතුණි. මෙම ස්ථානය නැවත විවෘත කරන්න.",
+  "settings.group.quick_look": "ඉක්මන් බැල්ම",
+  "settings.row.quick_look_expanded": "විහිදුවා විවෘත කරන්න"
 }

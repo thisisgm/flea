@@ -158,9 +158,14 @@ impl Adapter for PreviewState<'_> {
             "previewPdfZoom" => pdf
                 .and_then(|pdf| pdf.viewer.as_ref())
                 .map_or_else(String::new, |viewer| viewer.zoom.to_string()),
-            "previewExpanded" => pdf
-                .and_then(|pdf| pdf.viewer.as_ref())
-                .map_or_else(String::new, |viewer| viewer.expanded.to_string()),
+            "previewExpanded" => pdf.and_then(|pdf| pdf.viewer.as_ref()).map_or_else(
+                || {
+                    self.look()
+                        .filter(|look| look.is_open())
+                        .map_or_else(String::new, |look| look.is_expanded().to_string())
+                },
+                |viewer| viewer.expanded.to_string(),
+            ),
             "previewSelectionState" => return self.selection(),
             "previewCloseState" => return Some(self.close()),
             "previewSwapState" => return Some(self.swap()),

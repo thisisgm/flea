@@ -10,6 +10,7 @@ mod cache;
 pub mod card;
 mod catalog;
 pub mod chrome;
+mod close_chip;
 pub mod column;
 pub mod decode;
 pub mod doc;
@@ -285,6 +286,24 @@ impl QuickLook {
         self.expanded
     }
 
+    pub fn set_expanded(&mut self, expanded: bool, cx: &mut Context<Self>) {
+        self.expanded = expanded;
+        if !expanded
+            && self.focused == Some(Hit::Close)
+            && self.subject.as_ref().is_some_and(|s| !s.body.has_bar())
+        {
+            self.focused = None;
+        }
+        self.sync_expanded(cx);
+        cx.notify();
+    }
+
+    pub(super) fn sync_expanded(&self, cx: &mut Context<Self>) {
+        if let Some(doc) = self.subject.as_ref().and_then(|s| s.body.doc()).cloned() {
+            doc.sync_expanded(self.expanded, cx);
+        }
+    }
+
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.backdrop.cancel_pill();
@@ -319,6 +338,7 @@ impl QuickLook {
         self.doc_watch = subject.body.doc().map(|doc| doc.observe(cx));
         self.trace = crate::preview_trace::Trace::begin("look", &subject.name);
         self.subject = Some(subject);
+        self.sync_expanded(cx);
         // Let go only after the new subject is in place, so a held view it reuses stays open.
         if !moving || revealed || same_view {
             self.release_held(cx);

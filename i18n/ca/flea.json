@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Aquesta operació del menú no està disponible en un lloc de connector.",
   "plugins.place.cross_plugin_copy": "No es pot copiar entre llocs de connectors diferents.",
   "plugins.place.busy": "El connector està ocupat. Torneu-ho a provar.",
-  "plugins.place.stopped": "El connector s'ha aturat. Torneu a obrir aquest lloc."
+  "plugins.place.stopped": "El connector s'ha aturat. Torneu a obrir aquest lloc.",
+  "settings.group.quick_look": "Vista ràpida",
+  "settings.row.quick_look_expanded": "Obre ampliat"
 }

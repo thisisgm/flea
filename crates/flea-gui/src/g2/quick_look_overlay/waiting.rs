@@ -113,9 +113,11 @@ impl QuickLook {
                 .w(card.size.width)
                 .h(card.size.height)
                 .bg(look.surface)
-                .rounded(look.corner)
-                .border_1()
-                .border_color(look.muted_frame)
+                .when(!self.expanded, |card| {
+                    card.rounded(look.corner)
+                        .border_1()
+                        .border_color(look.muted_frame)
+                })
                 .flex()
                 .flex_col()
                 .child(refusal_bar(

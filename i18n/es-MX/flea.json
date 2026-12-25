@@ -2977,5 +2977,7 @@
   "plugins.place.menu_unavailable": "Esta operación del menú no está disponible en una ubicación de complemento.",
   "plugins.place.cross_plugin_copy": "No está disponible copiar entre distintas ubicaciones de complementos.",
   "plugins.place.busy": "El complemento está ocupado. Inténtelo de nuevo.",
-  "plugins.place.stopped": "El complemento se detuvo. Vuelva a abrir esta ubicación."
+  "plugins.place.stopped": "El complemento se detuvo. Vuelva a abrir esta ubicación.",
+  "settings.group.quick_look": "Vista rápida",
+  "settings.row.quick_look_expanded": "Abrir expandido"
 }

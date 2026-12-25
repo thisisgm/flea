@@ -22,9 +22,18 @@ impl Shell {
         let poster = (kind == mount::Mount::Video)
             .then(|| self.quick_look_video_poster(side, index, row, cx))
             .flatten();
+        let start_expanded = open_expanded(&self.launch.settings.data);
         let face = self.active_typeface();
         let card = self.quick_look_host(side, window, cx).view.read(cx);
-        (poster, card.media_box(kind.state(), window, &face))
+        let expanded = if card.is_open() {
+            card.is_expanded()
+        } else {
+            start_expanded
+        };
+        (
+            poster,
+            card.media_box(kind.state(), expanded, window, &face),
+        )
     }
 
     pub(super) fn quick_look_video_poster(

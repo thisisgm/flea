@@ -2747,5 +2747,7 @@
   "plugins.place.menu_unavailable": "此菜单操作在插件位置中不可用。",
   "plugins.place.cross_plugin_copy": "无法在不同的插件位置之间复制。",
   "plugins.place.busy": "插件正忙。请重试。",
-  "plugins.place.stopped": "插件已停止。请重新打开此位置。"
+  "plugins.place.stopped": "插件已停止。请重新打开此位置。",
+  "settings.group.quick_look": "快速查看",
+  "settings.row.quick_look_expanded": "默认展开打开"
 }

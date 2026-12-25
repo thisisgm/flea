@@ -3207,5 +3207,7 @@
   "plugins.place.menu_unavailable": "Níl an oibríocht roghchláir seo ar fáil i suíomh breiseáin.",
   "plugins.place.cross_plugin_copy": "Níl cóipeáil idir suíomhanna breiseáin éagsúla ar fáil.",
   "plugins.place.busy": "Tá an breiseán gnóthach. Bain triail eile as.",
-  "plugins.place.stopped": "Stop an breiseán. Oscail an suíomh seo arís."
+  "plugins.place.stopped": "Stop an breiseán. Oscail an suíomh seo arís.",
+  "settings.group.quick_look": "Mearamharc",
+  "settings.row.quick_look_expanded": "Oscail leathnaithe"
 }

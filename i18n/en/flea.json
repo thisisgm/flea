@@ -2863,5 +2863,7 @@
   "plugins.place.menu_unavailable": "This menu operation is unavailable in a plugin place.",
   "plugins.place.cross_plugin_copy": "Copy between different plugin places is unavailable.",
   "plugins.place.busy": "The plugin is busy. Try again.",
-  "plugins.place.stopped": "The plugin stopped. Reopen this place."
+  "plugins.place.stopped": "The plugin stopped. Reopen this place.",
+  "settings.group.quick_look": "Quick Look",
+  "settings.row.quick_look_expanded": "Open expanded"
 }

@@ -69,9 +69,10 @@ impl QuickLook {
             }
             _ => {}
         }
+        let ground_inside = self.expanded_image_hit_inside(inside, at, card);
         match self
             .ground
-            .handle(pointer, inside, self.revealed || self.waiting_due)
+            .handle(pointer, ground_inside, self.revealed || self.waiting_due)
         {
             Effect::Swallow => {}
             Effect::Reveal => self.reveal(cx),
