@@ -259,6 +259,12 @@ fn m9_integ_archive_effects_reach_origin() {
         &mut cx,
         handle,
         0,
+        r#"{"t":"flashimage","path":"/files/photos.zip","kind":"","bytes":0,"unpacked":0,"known":false,"member":""}"#,
+    );
+    receive(
+        &mut cx,
+        handle,
+        0,
         &format!(
             r#"{{"t":"menuaction","id":{snapshot},"op":"applications","ok":true,"applications":[]}}"#
         ),

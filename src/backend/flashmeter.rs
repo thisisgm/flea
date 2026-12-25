@@ -42,7 +42,7 @@ impl<'a> Meter<'a> {
             self.last = now;
             let perm = if self.known { permille(written, self.total) } else { permille(input, self.file_bytes) };
             let line = flashprogress_line(self.id, phase, written, self.total, perm);
-            let _ = self.tx.send(FlashMsg { id: self.id, line, terminal: false });
+            let _ = self.tx.send(FlashMsg { id: self.id, line, terminal: false, probe: false });
         }
     }
 }
