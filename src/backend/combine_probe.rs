@@ -148,11 +148,11 @@ pub(crate) fn scale_step_argv(
 }
 
 // Pre-staging estimate for remote mounts: staged inputs + uncompressed MIFF tiles + spaced grid + output.
-pub(crate) fn initial_work_need(paths: &[PathBuf], settings: &Settings) -> u64 {
+pub(crate) fn initial_work_need(paths: &[PathBuf], settings: &Settings, cancel: &AtomicBool) -> u64 {
     let mut inputs = 0u64;
     let mut scaled = 0u64;
     for path in paths {
-        let len = path.metadata().map_or(0, |m| m.len());
+        let len = printtool::size(path, cancel);
         inputs = inputs.saturating_add(len);
         let factor = if matches!(
             printconvert::extension(path).as_str(),

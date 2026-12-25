@@ -58,7 +58,7 @@ fn print_review_multipage_tiff_preserves_every_page() {
     let png = d.join("fanout.png");
     tool(&d, convertbatch::image_argv(std::slice::from_ref(&source), &png, true));
     let destination = d.join("two-pages (converted).png");
-    let pages = convertbatch::image_results(&png, &destination, &source).unwrap();
+    let pages = convertbatch::image_results(&png, &destination, &source, &std::sync::atomic::AtomicBool::new(false)).unwrap();
     assert_eq!(pages.len(), 2, "single-page targets publish every page");
     for (n, ((staged, dest), color)) in pages.iter().zip(["255,0,0", "0,0,255"]).enumerate() {
         assert_eq!(dest, &d.join(&format!("two-pages (converted) (page {}).png", n + 1)));

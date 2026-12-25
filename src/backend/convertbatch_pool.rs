@@ -120,7 +120,7 @@ pub(super) fn image_slots(format: &str, count: usize, per_item_bytes: u64) -> (u
     (workers, printtool::Threads::beside(workers))
 }
 
-pub(super) fn stage_one(n: usize, path: &Path, work_dir: &Path) -> Result<PathBuf, String> {
+pub(super) fn stage_one(n: usize, path: &Path, work_dir: &Path, stop: &dyn Fn() -> bool) -> Result<PathBuf, String> {
     let ext = printconvert::extension(path);
     let ext = if ext.len() <= MAX_INPUT_EXTENSION_BYTES
         && ext.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -130,7 +130,7 @@ pub(super) fn stage_one(n: usize, path: &Path, work_dir: &Path) -> Result<PathBu
         "image"
     };
     let staged = work_dir.join(format!("input-{n}.{ext}"));
-    printtool::stage(path, &staged)?;
+    printtool::stage(path, &staged, stop)?;
     Ok(staged)
 }
 
@@ -144,7 +144,7 @@ pub(super) fn stage_many(
         if stop() {
             return Err("cancelled".into());
         }
-        let path = stage_one(n, &paths[n], work_dir)?;
+        let path = stage_one(n, &paths[n], work_dir, stop)?;
         let estimate = image_bytes(&path);
         Ok((path, estimate))
     })?;

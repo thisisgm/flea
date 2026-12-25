@@ -154,10 +154,10 @@ fn stage_need_counts_uncompressed_miff_and_grid_intermediate() {
         spacing: Spacing::Small,
         ..row
     };
-    let need_jpg_row = probe::initial_work_need(&[jpg.clone(), jpg.clone()], &row);
+    let need_jpg_row = probe::initial_work_need(&[jpg.clone(), jpg.clone()], &row, &AtomicBool::new(false));
     assert!(need_jpg_row >= 6_000_000 * 12);
-    assert!(probe::initial_work_need(&[jpg.clone(), jpg], &grid) > need_jpg_row);
-    assert!(probe::initial_work_need(&[bmp.clone(), bmp], &row) < need_jpg_row);
+    assert!(probe::initial_work_need(&[jpg.clone(), jpg], &grid, &AtomicBool::new(false)) > need_jpg_row);
+    assert!(probe::initial_work_need(&[bmp.clone(), bmp], &row, &AtomicBool::new(false)) < need_jpg_row);
 }
 
 #[test]

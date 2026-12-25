@@ -4,7 +4,7 @@ use crate::backend::{opsreq::OpMsg, printconvert};
 use crate::json::{escape, field_bool, field_str, field_usize};
 use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Sender;
+use std::sync::{atomic::AtomicBool, mpsc::Sender};
 
 pub struct Ask {
     pub request_id: usize,
@@ -129,7 +129,7 @@ pub(crate) fn finished(
     )
 }
 
-pub(super) fn image_outputs(ask: &Ask) -> Result<Vec<PathBuf>, String> {
+pub(super) fn image_outputs(ask: &Ask, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
     let paths = if ask.combine && ask.format == "pdf" {
         &ask.paths[..1]
     } else {
@@ -143,6 +143,7 @@ pub(super) fn image_outputs(ask: &Ask) -> Result<Vec<PathBuf>, String> {
                 source,
                 printconvert::converted_name(source, &ask.format),
                 false,
+                cancel,
             )?;
             if !seen.insert(dest.clone()) {
                 return Err("The selected files would have the same output name.".into());
