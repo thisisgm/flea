@@ -25,9 +25,11 @@ impl PathReview {
         let payload = identity(&path)
             .changed("Item unreadable")
             .map_err(Refusal::logged)?;
+        cancel.note_progress();
         let held = super::file_claim::FileClaim::for_review(&path, &payload)
             .map_err(Refusal::logged)?
             .map(Box::new);
+        cancel.note_progress();
         let (tree, bytes, _) =
             snapshot_tree(&path, &payload, manifest, scratch, cancel).map_err(Refusal::logged)?;
         Ok((
@@ -46,8 +48,10 @@ impl PathReview {
         {
             return Ok(false);
         }
+        cancel.note_progress();
         (|| {
             let parent = open_dir(self.path.parent().changed("Missing deletion parent.")?)?;
+            cancel.note_progress();
             matches(
                 &self.tree,
                 &parent,

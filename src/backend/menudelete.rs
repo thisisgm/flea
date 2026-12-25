@@ -49,18 +49,18 @@ impl Review {
         let mut bytes = 0u64;
         for item in &selected {
             check_cancel(cancel)?;
-            let metadata = item.current()?;
+            let metadata = item.current()?; cancel.note_progress();
             if covered.as_ref().is_some_and(|parent| item.path.starts_with(parent)) {
                 roots.last_mut().unwrap().selected += 1;
                 continue;
             }
             covered = metadata.is_dir().then(|| item.path.clone());
             let (review, size) = PathReview::prepare(item.path.clone(), &mut manifest, scratch, cancel)?;
-            item.current()?;
+            item.current()?; cancel.note_progress();
             bytes = bytes.checked_add(size).ok_or("The selected byte total exceeds the supported range.")?;
             roots.push(Root { review, path: item.path.clone(), selected: 1 });
         }
-        for item in &selected { check_cancel(cancel)?; item.current()?; }
+        for item in &selected { check_cancel(cancel)?; item.current()?; cancel.note_progress(); }
         let selection = selected.into_iter().cloned().collect::<Vec<_>>();
         let review = Self { token: NEXT_TOKEN.fetch_add(1, Ordering::Relaxed), count: selection.len(), bytes, roots, selection };
         review.validate(cancel)?;

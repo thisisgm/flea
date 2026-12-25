@@ -1,9 +1,10 @@
 // The menu worker's one pending request: it bounds repeated activation while a registry query runs.
+use super::menu_actions::remote::MountSnap;
 use super::trashmanifest::Cancellation;
 use crate::json::field_str;
 use std::sync::{Arc, Condvar, Mutex};
 
-pub(super) type MenuJob = (String, Vec<String>, Option<String>, Cancellation);
+pub(super) type MenuJob = (String, Vec<String>, Option<String>, Cancellation, Option<MountSnap>);
 
 // What became of a sent job; a displaced or refused job is handed back so its caller can answer it.
 pub(super) enum Sent {
@@ -86,7 +87,7 @@ mod tests {
     use super::*;
 
     fn snapshot(id: usize) -> MenuJob {
-        (format!(r#"{{"c":"menuaction","op":"snapshot","id":{}}}"#, id), Vec::new(), None, Cancellation::default())
+        (format!(r#"{{"c":"menuaction","op":"snapshot","id":{}}}"#, id), Vec::new(), None, Cancellation::default(), None)
     }
 
     #[test]

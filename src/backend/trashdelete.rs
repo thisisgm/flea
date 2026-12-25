@@ -146,24 +146,22 @@ fn matches(
         let Ok((parent, name)) = parent_at(base, root, &node.relative) else {
             return Ok(false);
         };
-        if identity_at(&parent, &name).ok().as_ref() != Some(&node.identity) {
-            return Ok(false);
-        }
+        if identity_at(&parent, &name).ok().as_ref() != Some(&node.identity) { return Ok(false); }
+        cancel.note_progress();
         if node.directory() {
-            let directory = open_dir(&fd_path(&parent, &name))?;
+            let directory = open_dir(&fd_path(&parent, &name))?; cancel.note_progress();
             let mut children = 0;
             for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
                 .changed("Could not read a Trash folder")?
             {
                 cancel.check().map_err(Refusal::cancelled)?;
-                entry.changed("Could not read a Trash folder entry")?;
+                entry.changed("Could not read a Trash folder entry")?; cancel.note_progress();
                 children += 1;
             }
             if children != node.children
                 || identity_at(&parent, &name).ok().as_ref() != Some(&node.identity)
-            {
-                return Ok(false);
-            }
+            { return Ok(false); }
+            cancel.note_progress();
         }
     }
     Ok(true)
@@ -244,33 +242,26 @@ fn snapshot_tree(
         cancel.check().map_err(Refusal::said)?;
         let mut node = Node::decode(&record)?;
         let (parent, entry_name) = parent_at(&files, name, &node.relative)?;
-        if identity_at(&parent, &entry_name).changed("Trash item unreadable while reviewing")?
-            != node.identity
-        {
-            return Err(Refusal::changed(
-                "Trash changed while reviewing its contents.",
-            ));
+        if identity_at(&parent, &entry_name).changed("Trash item unreadable while reviewing")? != node.identity {
+            return Err(Refusal::changed("Trash changed while reviewing its contents."));
         }
+        cancel.note_progress();
         if node.directory() {
             let directory = open_dir(&fd_path(&parent, &entry_name))?;
-            check_directory_identity(&directory, &node.identity)?;
+            check_directory_identity(&directory, &node.identity)?; cancel.note_progress();
             for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
                 .changed("Could not read a Trash folder")?
             {
                 cancel.check().map_err(Refusal::said)?;
-                let child_name = entry
-                    .changed("Could not read a Trash folder entry")?
-                    .file_name();
+                let child_name = entry.changed("Could not read a Trash folder entry")?.file_name();
                 let child = Node {
                     relative: node.relative.join(&child_name),
                     identity: identity_at(&directory, &child_name)
                         .changed("Trash item unreadable while reviewing")?,
                     children: 0,
                 };
-                stored(
-                    queued.push(&mut queue, child.encode()),
-                    "Could not write the Trash review",
-                )?;
+                cancel.note_progress();
+                stored(queued.push(&mut queue, child.encode()), "Could not write the Trash review")?;
                 node.children += 1;
             }
             // The walk may reach these next, so the queue holds every child before the folder is done.

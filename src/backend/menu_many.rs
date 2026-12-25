@@ -34,9 +34,12 @@ pub(super) fn perform(
     let paths: Vec<&Path> = items.iter().map(|item| item.path.as_path()).collect();
     let app = menu_registry::resolve(&field_str(line, "application").unwrap_or_default(), cancel)?;
     let current = |range: std::ops::Range<usize>| {
-        items[range]
-            .iter()
-            .try_for_each(|item| item.current().map(|_| ()))
+        items[range].iter().try_for_each(|item| {
+            cancel.check()?;
+            item.current()?;
+            cancel.note_progress();
+            Ok(())
+        })
     };
     launch(registry, &app.path, &paths, current, cancel)?;
     let named = paths

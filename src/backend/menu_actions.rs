@@ -18,6 +18,8 @@ pub(crate) const SELECTION_CHANGED: &str = "Selected items changed; reopen the m
 const MENU_STOPPED: &str = "The menu stopped answering; reopen this window.";
 const DELETE_EXPIRED: &str = "The delete confirmation expired; confirm again.";
 
+#[path = "menu_remote.rs"]
+pub(super) mod remote;
 #[path = "menu_selection.rs"]
 mod selection;
 #[path = "menu_worker.rs"]
@@ -29,6 +31,7 @@ pub struct MenuActions {
     replies: Sender<OpMsg>,
     snapshot: Arc<Mutex<Snapshot>>,
     cancellation: Mutex<Cancellation>,
+    cancel_wake: remote::CancelWake,
     registry: Registry,
     catalogue_registry: Registry,
     requested_id: AtomicUsize,
@@ -67,6 +70,7 @@ impl MenuActions {
                 return false;
             }
             *cancellation = cancellation.next();
+            self.cancel_wake.notify();
             self.requested_id.store(if op == "snapshot" { id } else { 0 }, Ordering::Relaxed);
             *self.snapshot.lock().unwrap() = Snapshot::default();
             if let Some(error) = [self.registry.cancel(), self.catalogue_registry.cancel()].into_iter().find_map(Result::err) {
@@ -78,7 +82,8 @@ impl MenuActions {
                 return false;
             }
         }
-        let refusal = match (if op == "applications" { &self.catalogue } else { &self.slot }).send((line, paths, cursor, cancellation.clone())) {
+        let mounts = remote::capture_mounts();
+        let refusal = match (if op == "applications" { &self.catalogue } else { &self.slot }).send((line, paths, cursor, cancellation.clone(), mounts)) {
             Sent::Queued => return true,
             Sent::Displaced(older) => {
                 let mut reply = response(&older.0, Err("Menu request cancelled.".into()));
@@ -98,6 +103,7 @@ impl MenuActions {
 impl Drop for MenuActions {
     fn drop(&mut self) {
         self.cancellation.lock().unwrap().next();
+        self.cancel_wake.notify();
         self.slot.close();
         self.catalogue.close();
         for registry in [&self.registry, &self.catalogue_registry] {
@@ -108,11 +114,11 @@ impl Drop for MenuActions {
 
 #[derive(Clone, Default)]
 pub(super) struct Snapshot {
-    id: usize,
-    items: Vec<Selected>,
-    cursor: Option<Selected>,
-    deletion: Option<Arc<super::menudelete::Review>>,
-    provider_destination: Option<Selected>,
+    pub(super) id: usize,
+    pub(super) items: Vec<Selected>,
+    pub(super) cursor: Option<Selected>,
+    pub(super) deletion: Option<Arc<super::menudelete::Review>>,
+    pub(super) provider_destination: Option<Selected>,
     provider_transfer: bool,
 }
 
@@ -144,6 +150,8 @@ impl Selected {
         if !path.is_absolute() || path.file_name().is_none() {
             return Err("Menu selection requires an absolute item path.".into());
         }
+        #[cfg(test)]
+        remote::test_seams::hold_path(&path);
         let meta = path.symlink_metadata().map_err(|e| {
             format!(
                 "Could not inspect selected item {}: {}.",
@@ -176,11 +184,15 @@ impl Selected {
     pub(crate) fn retry_identity(&self) -> Option<super::undo::ItemIdentity> {
         self.retry.clone()
     }
+    pub(super) fn is_dir(&self) -> bool { self.kind == 0o040000 }
+    pub(super) fn is_symlink(&self) -> bool { self.kind == 0o120000 }
     /// Whether opened metadata is this very item, whatever name reached it.
     pub(crate) fn is(&self, meta: &Metadata) -> bool {
         (meta.dev(), meta.ino(), meta.mode() & 0o170000) == (self.dev, self.ino, self.kind)
     }
     pub(crate) fn current(&self) -> Result<Metadata, String> {
+        #[cfg(test)]
+        remote::test_seams::hold_path(&self.path);
         let meta = self
             .path
             .symlink_metadata()
@@ -231,19 +243,20 @@ impl Snapshot {
             for item in &self.items {
                 cancel.check()?;
                 match item.path.symlink_metadata() {
-                    Ok(_) => current.push(Selected::inspect(&item.path.exact_text())?),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                    Ok(_) => { cancel.note_progress(); current.push(Selected::inspect(&item.path.exact_text())?); cancel.note_progress(); }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => cancel.note_progress(),
                     Err(error) => return Err(format!("Could not inspect {}: {}.", item.path.display(), error)),
                 }
             }
             self.items = current;
         }
         if op == "prepareDelete" { self.deletion = None; }
-        for item in &self.items { item.current()?; }
+        for item in &self.items { cancel.check()?; item.current()?; cancel.note_progress(); }
         if op == "providerDestination" {
             let dest = field_str(line, "dest").unwrap_or_default();
-            let selected = Selected::inspect(&dest)?;
+            let selected = Selected::inspect(&dest)?; cancel.note_progress();
             if !selected.current()?.is_dir() { return Err("The Dropbox account path is not a folder.".into()); }
+            cancel.note_progress();
             self.provider_destination = Some(selected);
             return Ok(String::new());
         }
@@ -263,7 +276,7 @@ impl Snapshot {
             if action == "extract" && self.items.len() > 1 {
                 let mut paths = Vec::with_capacity(self.items.len());
                 for item in &self.items {
-                    item.current()?;
+                    cancel.check()?; item.current()?; cancel.note_progress();
                     paths.push(format!(r#""{}""#, escape(&item.path.exact_text())));
                 }
                 return Ok(format!(
@@ -291,9 +304,9 @@ impl Snapshot {
         if self.items.len() > 1 && matches!(op, "applications" | "openWith") { return super::menu_many::perform(op, &self.items, line, registry, cancel); }
         if self.items.len() != 1 { return Err("This action requires one selected item.".into()); }
         let item = &self.items[0];
-        let meta = item.current()?;
+        let meta = item.current()?; cancel.note_progress();
         match op {
-            "properties" => super::menuproperties::single(item, &meta),
+            "properties" => super::menuproperties::single(item, &meta, cancel),
             "applications" => {
                 let found = menu_registry::catalogue(registry, &item.path, field_bool(line, "installed"), cancel)?;
                 Ok(format!(r#""applications":[{}],"installed":[{}],"mime":"{}","kind":"{}","path":"{}""#,
@@ -302,7 +315,7 @@ impl Snapshot {
             }
             "openWith" => {
                 let app = menu_registry::resolve(&field_str(line, "application").unwrap_or_default(), cancel)?;
-                item.current()?;
+                item.current()?; cancel.note_progress();
                 registry.launch(
                     &app.path,
                     &[&item.path],
@@ -328,7 +341,7 @@ impl Snapshot {
             _ => Err("Unknown menu operation.".into()),
         }
     }
-    fn take_deletion(&mut self, token: usize) -> Result<Arc<super::menudelete::Review>, String> {
+    pub(super) fn take_deletion(&mut self, token: usize) -> Result<Arc<super::menudelete::Review>, String> {
         self.deletion.take().filter(|review| token > 0 && review.token == token)
             .ok_or_else(|| DELETE_EXPIRED.into())
     }
@@ -388,6 +401,7 @@ mod tests {
             replies: tx,
             snapshot: Arc::new(Mutex::new(Snapshot::default())),
             cancellation: Mutex::new(Cancellation::default()),
+            cancel_wake: remote::CancelWake::default(),
             registry: Registry::default(),
             catalogue_registry: Registry::default(),
             requested_id: AtomicUsize::new(0),
