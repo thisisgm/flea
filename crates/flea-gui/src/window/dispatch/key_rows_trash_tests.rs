@@ -198,3 +198,53 @@ fn a_trash_reply_does_not_move_the_cursor_once_the_folder_changed(cx: &mut TestA
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[gpui::test]
+fn oversized_trashed_reply_frames_through_lines_and_updates_selection_and_marks(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = launched(cx, "list");
+    let mut sent = wire(&shell, cx);
+    shell.update(cx, |shell, _| {
+        *shell.panes[0].as_mut().expect("pane").selected = vec![0, 2]
+    });
+    cx.simulate_keystrokes("delete");
+    settle(cx);
+    assert_eq!(
+        sent(),
+        [r#"{"c":"trash","rows":[0,2],"menuId":0,"listing":1}"#]
+    );
+    let mut raw = String::from(r#"{"t":"trashed","id":1,"ok":2,"failed":0,"moved":["#);
+    for i in 0.. {
+        if i > 0 {
+            raw.push(',');
+        }
+        raw.push_str(&format!(r#""/d_{i:06}/{}/f.txt""#, "p".repeat(150)));
+        if raw.len() > flea::backend_lines::MAX_LINE_BYTES {
+            break;
+        }
+    }
+    raw.push_str("]}\n");
+    let (mut lines, mut framed) = (flea::backend_lines::Lines::default(), Vec::new());
+    for chunk in raw.as_bytes().chunks(16 * 1024) {
+        lines.push(chunk, false, |line| framed.push(line.map(<[u8]>::to_vec)));
+    }
+    let line = framed
+        .pop()
+        .flatten()
+        .expect("Lines must accept >16 MiB trashed reply");
+    reply(&shell, cx, std::str::from_utf8(&line).expect("utf8"));
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![row("beta", true), row("todo.md", false)],
+        2,
+    );
+    assert_eq!(
+        state(&shell, cx),
+        (0, vec![0]),
+        "marks clear and replacement row takes selection"
+    );
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

@@ -3150,7 +3150,7 @@ The helper's eject verdict: `busy` keeps the rail's shipped "still mounted" sent
 
 Example: `{"t":"trashed","id":3,"ok":1,"failed":0,"moved":["/home/user/old.txt"]}`
 
-`id` echoes the request. `moved` names the original paths that went, so a client records an undo step for only those. Counts, plus the batch's own reason when anything failed: `{"t":"trashed","id":3,"ok":0,"failed":1,"err":"<string>","moved":[]}`.
+`id` echoes the request. `moved` names the first original path that went in each parent folder, keeping the reply small for large batches while giving a client an undo cursor anchor per folder. Counts, plus the batch's own reason when anything failed: `{"t":"trashed","id":3,"ok":0,"failed":1,"err":"<string>","moved":[]}`.
 Unlike `transferitem` there is no per-path error text, because trash is one `gio` call for
 the batch and its exit status cannot attribute a failure to a single path; a path that is still on disk
 afterwards is counted in `failed`. `err` rides only on a failure, so a successful line has no `err` key.
