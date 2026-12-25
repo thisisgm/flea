@@ -1,8 +1,9 @@
-//! The sort request: the held listing in a new order, read off the loop only when its mount can hang.
+//! The sort request: the held listing in a new order, read off the loop when its mount can hang.
 use super::*;
 use crate::backend::dirsize::{Known, SortSizes};
 use crate::backend::iomount;
 use crate::backend::mime::Db;
+use crate::backend::windowreq;
 
 struct Sorted {
     pass_ms: f64,
@@ -12,14 +13,41 @@ struct Sorted {
     writable: bool,
 }
 
+type Ordered = (Listing, Result<Sorted, &'static str>);
+
+// What the answer names from its request, kept with the read while it is out.
+struct Named {
+    by: String,
+    anchor: Option<String>,
+    first: Option<usize>,
+}
+
+// A remote folder's order, or the refusal of a mount that never answered.
+pub(crate) struct Remote {
+    named: Named,
+    done: Result<Ordered, FleaError>,
+}
+
+// A sorted listing held back until its first window lands so listed + rows are emitted atomically.
+pub(crate) struct Pending {
+    named: Named,
+    listing: Listing,
+    sorted: Sorted,
+}
+
+impl Pending {
+    pub(crate) fn listing(&self) -> &Listing {
+        &self.listing
+    }
+}
+
 // Orders the listing in place and gives it back either way, so a refused key leaves the rows as they were.
-fn order(
-    mut listing: Listing,
-    base: &Path,
-    mime: &Db,
-    line: &str,
-    known: &Known,
-) -> (Listing, Result<Sorted, &'static str>) {
+fn order(mut listing: Listing, base: &Path, mime: &Db, line: &str, known: &Known) -> Ordered {
+    #[cfg(test)]
+    crate::backend::scanhold::held(
+        &base.to_string_lossy(),
+        crate::backend::scanhold::Stage::Rows,
+    );
     let dev = if listing.base_dev != 0 {
         listing.base_dev
     } else {
@@ -39,6 +67,7 @@ fn order(
     (listing, sorted)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn answer(
     by: &str,
     anchor: Option<&str>,
@@ -47,6 +76,7 @@ pub(super) fn answer(
     st: &mut State,
     tb: &Tables,
     pool: &Pool,
+    gate: &mut Gate,
 ) {
     st.outline.sort(line);
     close_search_session(st);
@@ -65,36 +95,105 @@ pub(super) fn answer(
     } else {
         Default::default()
     };
-    let first = crate::json::field_usize(line, "first").filter(|&first| first > 0);
+    let named = Named {
+        by: by.to_string(),
+        anchor: anchor.map(str::to_string),
+        first: crate::json::field_usize(line, "first").filter(|&first| first > 0),
+    };
     // A share's worker can outlive its deadline, so it works on a copy and the loop keeps the rows it holds.
-    let (listing, sorted) = if remote {
-        let (base, mime) = (st.base.clone(), Arc::clone(&tb.mime));
-        let (copy, request) = (st.listing.clone(), line.to_string());
-        match iomount::call_bulk(&st.base, &body, "sort", move || {
-            order(copy, &base, &mime, &request, &known)
-        }) {
-            Ok(done) => done,
-            Err(error) => return say(out, &error_line(&error)),
-        }
-    } else {
-        let held = std::mem::replace(&mut st.listing, Listing::with_reserve(0, 0));
-        order(held, &st.base, &tb.mime, line, &known)
-    };
-    // A key that names no order is refused by name, so a client's sort mark can only describe the order it got.
-    let sorted = match sorted {
-        Ok(sorted) => sorted,
-        Err(msg) => {
-            if !remote {
-                st.listing = listing;
+    if remote {
+        let mount = iomount::mount_key(&st.base, &body);
+        return gate.read_lazy("sort", st.base.clone(), mount, None, || {
+            let (base, mime) = (st.base.clone(), Arc::clone(&tb.mime));
+            let (copy, request) = (st.listing.clone(), line.to_string());
+            move |permit| {
+                let path = base.clone();
+                let done = iomount::call_bulk(&path, &body, "sort", move || {
+                    let _permit = permit;
+                    order(copy, &base, &mime, &request, &known)
+                });
+                listwork::Rows::Sort(Box::new(Remote { named, done }))
             }
-            let error = FleaError {
-                where_: "sort".to_string(),
-                path: by.to_string(),
-                msg: msg.to_string(),
-            };
-            return say(out, &error_line(&error));
+        });
+    }
+    let held = std::mem::replace(&mut st.listing, Listing::with_reserve(0, 0));
+    let (listing, sorted) = order(held, &st.base, &tb.mime, line, &known);
+    match sorted {
+        Ok(sorted) => {
+            if let Some((start, first)) = publish(out, st, pool, &named, listing, &sorted) {
+                write_window(out, st, start, first, tb);
+            }
+            out.flush().ok();
+            listing::trim_after(st.listing.len());
         }
+        Err(msg) => {
+            st.listing = listing;
+            refuse(out, named.by, msg);
+        }
+    }
+}
+
+// A remote order landed; when first rows are needed, publishing waits until they land so listed + rows stay paired.
+pub(in crate::backend::run) fn land(
+    out: &mut impl Write,
+    st: &mut State,
+    tb: &Tables,
+    pool: &Pool,
+    gate: &mut Gate,
+    Remote { named, done }: Remote,
+) {
+    let (listing, sorted) = match done {
+        Ok((listing, Ok(sorted))) => (listing, sorted),
+        Ok((_, Err(msg))) => return refuse(out, named.by, msg),
+        Err(error) => return say(out, &error_line(&error)),
     };
+    if let Some(first) = named.first {
+        let start = listing.first_start(&st.base, named.anchor.as_deref(), first);
+        let pending = Pending {
+            named,
+            listing,
+            sorted,
+        };
+        windowreq::away::ask_first(out, st, tb, pool, gate, start, first, pending);
+        return;
+    }
+    publish(out, st, pool, &named, listing, &sorted);
+    out.flush().ok();
+    listing::trim_after(st.listing.len());
+}
+
+pub(crate) fn publish_pending(
+    out: &mut impl Write,
+    st: &mut State,
+    pool: &Pool,
+    pending: Pending,
+) {
+    publish(out, st, pool, &pending.named, pending.listing, &pending.sorted);
+}
+
+pub(crate) fn trim_after(rows: usize) {
+    listing::trim_after(rows);
+}
+
+// A key that names no order is refused by name, so a client's sort mark can only describe the order it got.
+fn refuse(out: &mut impl Write, by: String, msg: &str) {
+    let error = FleaError {
+        where_: "sort".to_string(),
+        path: by,
+        msg: msg.to_string(),
+    };
+    say(out, &error_line(&error));
+}
+
+// Adopts the new order and says it; the window its first rows need is the caller's to read.
+fn publish(
+    out: &mut impl Write,
+    st: &mut State,
+    pool: &Pool,
+    named: &Named,
+    listing: Listing,
+    sorted: &Sorted,
+) -> Option<(usize, usize)> {
     st.listing = listing;
     forget_rows(st, pool);
     // After forget_rows, which clears the very map this seeds.
@@ -108,6 +207,7 @@ pub(super) fn answer(
         sorted.writable,
     );
     let listed = crate::backend::outline::with_open(listed, &st.listing);
+    let anchor = named.anchor.as_deref();
     let listed = match anchor {
         // The listing is a snapshot, so only a path it never held answers -1.
         Some(anchor) => {
@@ -120,12 +220,8 @@ pub(super) fn answer(
         None => listed,
     };
     writeln!(out, "{listed}").ok();
-    if let Some(first) = first {
-        let start = st.listing.first_start(&st.base, anchor, first);
-        write_window(out, st, start, first, tb);
-    }
-    out.flush().ok();
-    listing::trim_after(st.listing.len());
+    let first = named.first?;
+    Some((st.listing.first_start(&st.base, anchor, first), first))
 }
 
 #[cfg(test)]

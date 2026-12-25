@@ -25,7 +25,8 @@ like a dead read worker.
 What runs where: `list_dir` scans, sorts and stats the first window on the worker; `search` reads
 each directory as one bound call returning (name, is_dir) pairs; `window` stats inline with no
 listing clone on a local mount and moves only the window's rows to the worker on a remote one;
-`sort` re-sorts on the bulk worker; `peek`, `thumb` and `listpaths` bound their per-row stats the
+`sort` re-sorts on the bulk worker. For a remote folder the loop does not wait for either: the listing
+gate holds the requests behind the read, see "Request order is what `Gate` keeps". `peek`, `thumb` and `listpaths` bound their per-row stats the
 same way; the search root's dev and writability go through the bound before any walk starts.
 `listpaths`' first window goes through `write_window`, which runs `window_metas`: a local base stats
 inline on the loop's thread, a remote one moves its rows to the mount worker under the same deadline. A

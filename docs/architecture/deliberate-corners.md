@@ -2039,6 +2039,17 @@ which is the half the issue asked for; only requests queue, and during a list th
 while its own `listInFlight` holds. A `quit` or a closed stdin while a scan is out is kept too, so a listing a
 script asked for is still answered before the process leaves, exactly as the inline scan did.
 
+**A remote folder's sort and window wait in the same gate.** `Gate::read` runs the bounded stats on
+their own thread and `Event::Rows` lands them, so a server that drops for up to 15 s (sort) or 5 s
+(window) holds only the requests about its folder and not the loop. Every request waits, not only the
+ones that name rows, because clients count replies in the order they asked. Events that can change
+those rows or speak of the folder wait too (`rowsland::follows`), and a subtree walk takes no step.
+A `list` for another folder lets the read go (`Gate::let_go_rows`): its late answer carries an old
+ticket and is dropped. A later sort, window or `list` of the same folder keeps its turn, because the
+GUI pops one entry for each `sort` and `window` it sent and a missing reply would shift the rest. A
+waiting action on rows without a `listing` number keeps the list waiting as well, so it never runs
+against another order. A local folder's sort and window stay inline and never touch the gate.
+
 **A search session's empty query takes the same route.** When a session's query is emptied, the
 folder answers itself with one readdir in its own sort, and that readdir is a `listwork::Job` whose
 `session` names the gen the empty query claimed and whether the walk was running then. A local
@@ -2074,7 +2085,7 @@ at once it met the old descriptor and was dropped for the new folder or applied 
 A network poll's `PollChanged` and a probe's `FsInfo` wait the same way (`Gate::hold`) and run through `dispatch` after `land`, or once a let-go list has replayed the requests that waited, so each is judged against the folder that is current by then.
 
 **What is still synchronous, honestly.** `peek` scans a preview directory inline, `listpaths`
-`lstat`s each named path, and `window`'s `stat_range` and a size/mtime `sort`'s `stat_all` run on the
+`lstat`s each named path, and a local folder's `window` and `sort` stats run on the
 loop. None of these is on the path the report measured (open
 a phone folder, or a re-read of it), and a gvfs listing answers `stat_range`/`stat_all` from its gio
 store with no lstat, so a phone folder's default name order pays none of them. They are named here

@@ -67,7 +67,9 @@ pub fn mount_key(path: &Path, body: &str) -> PathBuf {
 }
 #[cfg(test)]
 pub(crate) use mount_cache::with_mountinfo_failure;
-pub(crate) use mount_cache::{cached_table_for, mount_snapshot, mount_table, mountinfo};
+pub(crate) use mount_cache::{
+    cached_table_for, mount_snapshot, mount_table, mountinfo, MountSnapshot,
+};
 #[path = "iomount_cache.rs"]
 mod mount_cache;
 
@@ -108,7 +110,7 @@ fn classify_body(path: &Path, body: &str) -> (PathBuf, bool) {
     }
 }
 // One plain sentence naming the mount: "<mount> is not responding."
-fn not_responding(where_: &str, path: &Path, mount: &Path) -> FleaError {
+pub(crate) fn not_responding(where_: &str, path: &Path, mount: &Path) -> FleaError {
     FleaError {
         where_: where_.to_string(),
         path: path.to_string_lossy().to_string(),
@@ -247,14 +249,19 @@ fn run_bounded<T: Send + 'static>(
     let decided = std::sync::Arc::new(Delivery::new());
     let worker = std::sync::Arc::clone(&decided);
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let value = f();
-        if worker.worker_claim() {
-            let _ = tx.send(value);
-        } else {
-            late(value);
-        }
-    });
+    if std::thread::Builder::new()
+        .spawn(move || {
+            let value = f();
+            if worker.worker_claim() {
+                let _ = tx.send(value);
+            } else {
+                late(value);
+            }
+        })
+        .is_err()
+    {
+        return Err(internal_failure(where_, path));
+    }
     match rx.recv_timeout(deadline) {
         Ok(value) => {
             clear_stuck(&mount);

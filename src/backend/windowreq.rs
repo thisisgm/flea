@@ -19,7 +19,21 @@ pub fn write_window_gen(
     r#gen: Option<usize>,
 ) {
     let start = st.window_start(start);
-    let (metas, ms, failure) = match window_metas(st, start, count) {
+    let read = window_metas(st, start, count);
+    put_window(out, st, start, count, tb, r#gen, read);
+}
+
+// The answer a window's read makes, whichever thread read it.
+fn put_window(
+    out: &mut impl Write,
+    st: &mut State,
+    start: usize,
+    count: usize,
+    tb: &Tables,
+    r#gen: Option<usize>,
+    read: Result<(Vec<Meta>, f64), FleaError>,
+) {
+    let (metas, ms, failure) = match read {
         Ok((metas, ms)) => (metas, ms, None),
         // A failed stat still answers its rows, each with the zeroes a lost stat renders, so a listing hold never waits on rows that cannot come.
         Err(error) => (
@@ -97,41 +111,111 @@ pub(crate) fn window_metas(
     if count == 0 {
         return Ok((Vec::new(), 0.0));
     }
-    let (mut metas, mut ms) = read_window_metas(st, start, count)?;
+    let metas = match read(st, start, count)? {
+        Read::Here(metas, ms) => (metas, ms),
+        Read::Away(stat) => stat.run(None)?,
+    };
+    Ok(with_links(st, start, metas))
+}
+
+fn with_links(st: &State, start: usize, (mut metas, mut ms): (Vec<Meta>, f64)) -> (Vec<Meta>, f64) {
     if st.listing.search_links {
         let began = std::time::Instant::now();
         search_links::resolve(&st.base, &st.listing, start, &mut metas);
         ms += began.elapsed().as_secs_f64() * 1000.0;
     }
-    Ok((metas, ms))
+    (metas, ms)
 }
 
 #[path = "search_window_links.rs"]
 pub(super) mod search_links;
 
-fn read_window_metas(
-    st: &mut State,
-    start: usize,
-    count: usize,
-) -> Result<(Vec<Meta>, f64), FleaError> {
+#[path = "windowaway.rs"]
+pub(crate) mod away;
+
+// A window already statted, or the stat a remote folder owes, which its caller runs on the loop or off it.
+enum Read {
+    Here(Vec<Meta>, f64),
+    Away(Stat),
+}
+
+// The window's own rows and nothing else, so no listing is cloned for the mount's worker.
+struct Stat {
+    base: std::path::PathBuf,
+    table: std::sync::Arc<super::mountinfo::MountTable>,
+    rows: Vec<super::meta::WindowRow>,
+    threaded: bool,
+}
+
+impl Stat {
+    fn mount(&self) -> std::path::PathBuf {
+        super::iomount::mount_key_in(&self.base, &self.table)
+    }
+
+    fn run(
+        self,
+        permit: Option<super::listwork::RowPermit>,
+    ) -> Result<(Vec<Meta>, f64), FleaError> {
+        let Stat {
+            base,
+            table,
+            rows,
+            threaded,
+        } = self;
+        super::iomount::call_in(&base.clone(), &table, "window", move || {
+            let _permit = permit;
+            #[cfg(test)]
+            super::scanhold::held(&base.to_string_lossy(), super::scanhold::Stage::Rows);
+            super::meta::stat_window_rows(&base, &rows, threaded)
+        })
+    }
+}
+
+fn read(st: &mut State, start: usize, count: usize) -> Result<Read, FleaError> {
     let snap = super::iomount::mount_snapshot().map_err(|err| mountinfo_failure(&st.base, err))?;
     let remote = super::iomount::is_remote_in(&st.base, &snap.table);
     if st.held == Held::Walk
         && let Some(session) = st.search_session.as_mut()
-            && st.base == session.scope && !remote {
-                return Ok(session
-                    .row_cache
-                    .window(&st.base, &st.listing, start, count, &snap.body));
-            }
+        && st.base == session.scope
+        && !remote
+    {
+        let (metas, ms) = session
+            .row_cache
+            .window(&st.base, &st.listing, start, count, &snap.body);
+        return Ok(Read::Here(metas, ms));
+    }
+    read_with_snapshot(&st.base, &st.listing, start, count, remote, &snap)
+}
+
+fn read_listing(
+    base: &std::path::Path,
+    listing: &super::listing::Listing,
+    start: usize,
+    count: usize,
+) -> Result<Read, FleaError> {
+    let snap = super::iomount::mount_snapshot().map_err(|err| mountinfo_failure(base, err))?;
+    let remote = super::iomount::is_remote_in(base, &snap.table);
+    read_with_snapshot(base, listing, start, count, remote, &snap)
+}
+
+fn read_with_snapshot(
+    base: &std::path::Path,
+    listing: &super::listing::Listing,
+    start: usize,
+    count: usize,
+    remote: bool,
+    snap: &super::iomount::MountSnapshot,
+) -> Result<Read, FleaError> {
     if remote {
-        let rows = super::meta::window_rows(&st.listing, start, count);
-        let threaded = st.listing.threaded_cached_with(&snap.body);
-        let base = st.base.clone();
-        super::iomount::call_in(&base.clone(), &snap.table, "window", move || {
-            super::meta::stat_window_rows(&base, &rows, threaded)
-        })
+        Ok(Read::Away(Stat {
+            base: base.to_path_buf(),
+            rows: super::meta::window_rows(listing, start, count),
+            threaded: listing.threaded_cached_with(&snap.body),
+            table: std::sync::Arc::clone(&snap.table),
+        }))
     } else {
-        Ok(super::meta::stat_range(&st.base, &st.listing, start, count))
+        let (metas, ms) = super::meta::stat_range(base, listing, start, count);
+        Ok(Read::Here(metas, ms))
     }
 }
 

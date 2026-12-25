@@ -523,9 +523,14 @@ above that while the pass ran. Measured on that fixture, warm, on 2026-09-02, fr
 125 to 135 ms pinned to one with `taskset -c 0`, and the sort behind it 6 to 7 ms against
 5 ms for name; on a three-row directory the whole request stayed under half a millisecond.
 Cold is IO-bound, and an earlier measurement in the maintainer's notes, not in this repository,
-put the same pass at about 1 s serial and 0.3 s on twelve threads. The pass runs inside the
-loop, so a size or date sort of a very large directory on a slow mount stalls other backend
-requests for its duration. An initial `list` explicitly requesting one of those orders pays
+put the same pass at about 1 s serial and 0.3 s on twelve threads. A local folder's pass runs
+inside the loop. A folder on a mount that can hang (network, FUSE or gvfs) is sorted on that mount's
+worker, and its `window` rows are read there too: requests that arrive meanwhile wait and are
+answered after it, in the order they came, so the replies and their order are the same. Only a
+`list` for another folder does not wait. It ends that sort or window and every `sort`, `window` and
+`searchquery` behind it without an answer, answers the other waiting requests against the listing
+still current, then lists. If one of those acts on `rows` and names no `listing`, the `list` waits its
+turn instead. An initial `list` explicitly requesting one of those orders pays
 that same metadata pass.
 
 **An unsupported, empty, missing, or non-string `by` answers an `error` line**,

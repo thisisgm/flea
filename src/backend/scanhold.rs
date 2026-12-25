@@ -12,6 +12,8 @@ const BOUND: Duration = Duration::from_secs(5);
 pub enum Stage {
     Read,
     Mode,
+    // The stats behind a sort or a window of rows already listed.
+    Rows,
 }
 
 struct Slot {
