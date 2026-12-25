@@ -168,6 +168,12 @@ impl Policy {
         self.choice == Some(Collide::Merge)
     }
 
+    // True when this transfer or link policy can trash replaced destination items.
+    pub(crate) fn can_replace(&self) -> bool {
+        self.choice == Some(Collide::Replace)
+            || (self.choice == Some(Collide::Merge) && self.inner == Some(Collide::Replace))
+    }
+
     // The second card's answer as its own policy over the same question, so inner names keep the race story.
     pub(crate) fn inner(&self) -> Policy {
         Policy { choice: self.inner, inner: None, fat: self.fat, on_fat: self.on_fat, seen: Arc::clone(&self.seen), twins: Arc::clone(&self.twins), batch: self.batch.clone(), held: OnceCell::new() }

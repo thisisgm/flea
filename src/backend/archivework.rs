@@ -2,17 +2,11 @@
 // two reads an extract is verified against. The jobs themselves are archiveops.rs.
 use crate::backend::sandbox;
 #[cfg(test)]
-use crate::backend::archive::Formats;
-#[cfg(test)]
-use crate::backend::archivespec::ListSpec;
-#[cfg(test)]
-use crate::backend::archivelist::parse_reader;
+use crate::backend::{archive::Formats, archivelist::parse_reader, archivespec::ListSpec};
 use crate::backend::opsreq::op_err;
 use crate::error::{from_io, FleaError};
 #[cfg(test)]
-use std::io::Read;
-#[cfg(test)]
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
@@ -77,6 +71,7 @@ pub(crate) fn drain_secs() -> u64 {
 pub struct Work {
     pub dir: PathBuf,
     kept: bool,
+    slot: Option<workhome::WorkSlot>,
 }
 
 // Concurrent jobs share a destination, so each folder ends in a number of its own, drawn from the kernel's randomness because /var/tmp is shared too.
@@ -94,18 +89,19 @@ impl Work {
 
     // One create, owner-only from its first instant: a taken name is a collision and must never merge with a live directory.
     fn numbered(beside: &Path, tag: &str, number: fn() -> u64) -> Result<Work, FleaError> {
+        let slot = workhome::current_slot();
         let mut last = String::new();
         for _ in 0..WORK_ATTEMPTS {
             let dir = beside.join(format!("{}{}-{}-{}", WORK_PREFIX, tag, std::process::id(), number()));
+            workhome::set_slot(&slot, Some(dir.clone()));
             match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
-                Ok(()) => return Ok(Work { dir, kept: false }),
+                Ok(()) => return Ok(Work { dir, kept: false, slot }),
                 // A taken name may be a live sibling's, so the only safe answer is a different name.
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    last = dir.to_string_lossy().to_string();
-                }
-                Err(e) => return Err(from_io("archive", &dir.to_string_lossy(), &e)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = dir.to_string_lossy().to_string(),
+                Err(e) => { workhome::set_slot(&slot, None); return Err(from_io("archive", &dir.to_string_lossy(), &e)); }
             }
         }
+        workhome::set_slot(&slot, None);
         Err(op_err("archive", &last, "a temporary folder could not be made beside the destination"))
     }
 
@@ -117,12 +113,10 @@ impl Work {
 
 impl Drop for Work {
     fn drop(&mut self) {
-        if self.kept {
-            return;
-        }        // Only ever a directory this process made, under a name only this module writes.
-        if self.dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with(WORK_PREFIX)) {
+        if !self.kept && self.dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with(WORK_PREFIX)) {
             let _ = std::fs::remove_dir_all(&self.dir);
         }
+        workhome::set_slot(&self.slot, None);
     }
 }
 

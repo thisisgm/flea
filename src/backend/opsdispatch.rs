@@ -22,6 +22,8 @@ use std::time::Duration;
 
 #[path = "created_request.rs"]
 pub(crate) mod created_request;
+#[path = "opscope.rs"]
+pub(crate) mod opscope;
 
 // The answer for a menu route whose captured selection is gone or differs from the request; a path outside a held selection gets selected_path's own sentence.
 pub(crate) const SELECTION_CHANGED: &str = "Selected items changed; reopen the menu.";
@@ -47,6 +49,7 @@ pub(crate) struct Ops {
     pub next_id: usize,
     // The operation on the thread and its cancel flag, shared with the stdin helper; one at a time.
     pub live: Arc<super::opscancel::Live>,
+    pub live_scope: Option<(usize, opscope::LiveScope)>,
     // Pending writes; a second write on the same mount waits until the first journals.
     pub pending: Vec<SlowClaim>,
     // Trash batches announced but not yet journaled: undo and redo wait on them, every other write runs.
@@ -76,6 +79,7 @@ impl Ops {
             asked: 0,
             next_id: 1,
             live: Arc::clone(&live),
+            live_scope: None,
             pending: Vec::new(),
             settling: Vec::new(),
             detached: Arc::clone(&live.1),
@@ -255,6 +259,7 @@ pub(crate) fn start_trash(out: &mut impl Write, ops: &mut Ops, paths: Vec<String
         return;
     }
     let (id, _) = ops.claim_transfer();
+    ops.live_scope = opscope::trash_scope(&sources).map(|scope| (id, scope));
     writeln!(out, r#"{{"t":"trashstarted","id":{},"n":{},"cancellable":false}}"#, id, paths.iter().filter(|path| !path.is_empty()).count()).ok();
     out.flush().ok();
     let tx = ops.tx.clone();
@@ -284,7 +289,7 @@ pub(crate) fn do_mkdir(out: &mut impl Write, ops: &mut Ops, parent: &str, name: 
     do_mkdir_requested(out, ops, parent, name, default_base, 0)
 }
 pub(crate) fn do_mkdir_requested(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, default_base: Option<&str>, request: usize) -> Vec<PathBuf> {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if opscope::blocks_mkdir(ops, parent, name, default_base) {
         let mut legacy = Vec::new();
         busy(&mut legacy, "mkdir");
         created_request::refused(out, request, "made", legacy);
@@ -447,7 +452,8 @@ pub(crate) fn start_link_held(out: &mut impl Write, ops: &mut Ops, op: &str, pat
         return;
     }
     let policy = collide.policy(ops.question.take(), &dest_path).for_batch(&paths);
-    ops.claim_transfer();
+    let (id, _) = ops.claim_transfer();
+    ops.live_scope = opscope::transfer_scope(sources, dest_path.clone(), policy.can_replace()).map(|sc| (id, sc));
     let tx = ops.tx.clone();
     let owned_op = op.to_string();
     let owned_dest = dest.to_string();
@@ -738,7 +744,7 @@ pub(crate) fn do_permissions_batch(out: &mut impl Write, ops: &mut Ops, paths: V
 }
 
 pub(crate) fn do_newfile(out: &mut impl Write, ops: &mut Ops, parent: &str, name: &str, id: usize) -> Vec<PathBuf> {
-    if ops.live.running().is_some() || ops.jobs.unfinished() > 0 {
+    if opscope::blocks_newfile(ops, parent, name) {
         let request = format!(r#"{{"op":"newFile","id":{}}}"#, id);
         writeln!(out, "{}", super::menu_actions::response(&request, Err("An operation is already running.".into()))).ok();
         out.flush().ok();

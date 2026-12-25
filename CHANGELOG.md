@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- New folders, new files and renames work elsewhere while a copy, archive or Trash batch runs, instead of being refused until it ends.
 - A file created or deleted anywhere under an open file-name search no longer makes Flea rank and copy every match: with 300,000 matches the window follows the change in about 40 ms instead of 640 ms, and the pause shortly after a broad search is gone.
 - Searching names with accents, brackets, or Cyrillic, Chinese and Japanese letters is as fast in large folders as a plain search.
 - A new folder, rename, tag, small copy, undo or redo after a large move no longer waits for the whole undo history to be parsed and rendered again: with a 27 MiB history a new folder answers in about 30 ms instead of about 500 ms.

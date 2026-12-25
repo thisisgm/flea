@@ -1,0 +1,192 @@
+// Scope builders for live operations and queued jobs, including Trash roots for replacing ops.
+use super::super::super::{jobwork::Work, menu_actions::Selected};
+use super::walk::{is_remote_or_present, walk_path, Walk};
+use crate::backend::{archivework::workhome, iomount::mount_table, mountinfo::MountTable};
+use std::path::{Path, PathBuf};
+
+pub(crate) struct LiveScope {
+    pub sources: Vec<PathBuf>,
+    pub targets: Vec<PathBuf>,
+}
+
+pub(crate) fn trash_scope(sources: &[PathBuf]) -> Option<LiveScope> {
+    let table = mount_table().ok()?;
+    let home = crate::backend::hometrash::home_trash_root()?;
+    let roots = crate::backend::topdirtrash::roots();
+    Some(trash_scope_in(sources, home, roots, &table))
+}
+
+pub(super) fn trash_scope_in(
+    sources: &[PathBuf],
+    home: PathBuf,
+    roots: Vec<PathBuf>,
+    table: &MountTable,
+) -> LiveScope {
+    let (mut srcs, mut tgts) = (sources.to_vec(), Vec::new());
+    push_trash_roots(sources, home, roots, table, &mut srcs, &mut tgts);
+    LiveScope {
+        sources: srcs,
+        targets: tgts,
+    }
+}
+
+pub(crate) fn transfer_scope(sources: Vec<PathBuf>, dest: PathBuf, replaces: bool) -> Option<LiveScope> {
+    let mut tgts = vec![dest];
+    if !replaces {
+        return Some(LiveScope { sources, targets: tgts });
+    }
+    let table = mount_table().ok()?;
+    let mut srcs = sources;
+    add_replace_trash(&mut srcs, &mut tgts, &table)?;
+    Some(LiveScope {
+        sources: srcs,
+        targets: tgts,
+    })
+}
+
+pub(crate) fn duplicate_scope(sources: &[PathBuf], path: &str) -> Option<LiveScope> {
+    let mut tgts = std::iter::once(flea::bytename::exact(path))
+        .chain(sources.iter().cloned())
+        .map(|p| p.parent().map(Path::to_path_buf))
+        .collect::<Option<Vec<_>>>()?;
+    tgts.sort();
+    tgts.dedup();
+    Some(LiveScope {
+        sources: sources.to_vec(),
+        targets: tgts,
+    })
+}
+
+fn add_replace_trash(
+    srcs: &mut Vec<PathBuf>,
+    tgts: &mut Vec<PathBuf>,
+    table: &MountTable,
+) -> Option<()> {
+    let home = crate::backend::hometrash::home_trash_root()?;
+    let roots = crate::backend::topdirtrash::roots();
+    let mut items = tgts.clone();
+    for d in tgts.iter() {
+        match walk_path(d, table) {
+            Ok(Walk::Local { hops, .. }) | Ok(Walk::Remote { hops, .. }) => {
+                for h in hops {
+                    if !items.contains(&h) {
+                        items.push(h);
+                    }
+                }
+            }
+            Err(()) => return None,
+        }
+    }
+    push_trash_roots(&items, home, roots, table, srcs, tgts);
+    Some(())
+}
+
+fn push_trash_roots(
+    items: &[PathBuf],
+    home: PathBuf,
+    roots: Vec<PathBuf>,
+    table: &MountTable,
+    srcs: &mut Vec<PathBuf>,
+    tgts: &mut Vec<PathBuf>,
+) {
+    let mut candidates = Vec::with_capacity(1 + roots.len() + 2);
+    candidates.push(home);
+    candidates.extend(roots);
+    let mut mounts: Vec<&Path> = items
+        .iter()
+        .filter_map(|s| table.enclosing_spelled(s).map(|m| m.mount()))
+        .collect();
+    mounts.sort_unstable();
+    mounts.dedup();
+    let own = format!(".Trash-{}", crate::backend::manifestdir::current_uid());
+    for mount in mounts {
+        candidates.push(mount.join(".Trash"));
+        candidates.push(mount.join(&own));
+    }
+    candidates.sort();
+    candidates.dedup();
+    // Runs on the loop, so a Trash root on or behind a remote or autofs mount is never lstat'd.
+    for d in candidates {
+        if is_remote_or_present(&d, table) {
+            tgts.push(d);
+        } else {
+            srcs.push(d);
+        }
+    }
+}
+
+pub(super) fn work_roots(
+    work: &Work,
+    table: &MountTable,
+    work_dir: &workhome::WorkSlot,
+) -> Option<(Vec<PathBuf>, Vec<PathBuf>)> {
+    let mut s = Vec::new();
+    let mut add = |p: &[String], sel: Option<&[Selected]>| {
+        s.extend(
+            p.iter()
+                .filter(|x| !x.is_empty())
+                .map(flea::bytename::exact),
+        );
+        s.extend(sel.into_iter().flatten().map(|i| i.path.clone()));
+    };
+    let t = match work {
+        Work::Transfer {
+            paths,
+            dest,
+            selection,
+            destination,
+            policy,
+            ..
+        } => {
+            add(paths, selection.as_deref());
+            let mut v = vec![dest.clone()];
+            if let Some(h) = destination {
+                v.push(h.path.clone());
+            }
+            if policy.can_replace() {
+                add_replace_trash(&mut s, &mut v, table)?;
+            }
+            v
+        }
+        Work::Archive {
+            compressing,
+            paths,
+            archive,
+            dest,
+            selection,
+            ..
+        } => {
+            add(paths, selection.as_deref());
+            if !compressing {
+                s.push(archive.clone());
+                match walk_path(archive, table) {
+                    Ok(Walk::Local { hops, .. }) | Ok(Walk::Remote { hops, .. }) => {
+                        for h in hops {
+                            if !s.contains(&h) {
+                                s.push(h);
+                            }
+                        }
+                    }
+                    Err(()) => return None,
+                }
+            }
+            let mut v = vec![dest.parent()?.to_path_buf()];
+            if let Some(dir) = workhome::read_slot(work_dir) {
+                v.push(dir);
+            }
+            v
+        }
+        Work::Send {
+            paths, selection, ..
+        } => {
+            add(paths, selection.as_deref());
+            vec![]
+        }
+        Work::Rclone(r) => {
+            add(&r.paths, r.selection.as_deref());
+            vec![]
+        }
+        Work::Action { .. } => return None,
+    };
+    Some((s, t))
+}

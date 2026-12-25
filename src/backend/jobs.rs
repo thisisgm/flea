@@ -44,6 +44,7 @@ pub(crate) struct Job {
     pub cancelled: bool,
     pub failed: Vec<(PathBuf, ItemIdentity)>,
     pub work: Option<Work>,
+    pub work_dir: super::archivework::workhome::WorkSlot,
     pub cancel: Arc<AtomicBool>,
     pub drive: Option<String>,
     pub prepared: bool,
@@ -197,7 +198,7 @@ impl Jobs {
             job.reason.clear();
             job.started = Instant::now();
             if let Some(work) = &mut job.work {
-                work.start(job.id, Arc::clone(&job.cancel), tx.clone());
+                work.start_tracked(job.id, Arc::clone(&job.cancel), Arc::clone(&job.work_dir), tx.clone());
             }
             self.update(out, self.rows[index].id);
         }
@@ -245,6 +246,7 @@ impl Jobs {
             cancelled: false,
             failed: Vec::new(),
             work: None,
+            work_dir: Default::default(),
             cancel,
             drive: None,
             prepared: true,

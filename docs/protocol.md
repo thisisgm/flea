@@ -1121,9 +1121,11 @@ Writes to different drives run together; another running job never causes a busy
 requests. An extraction writes to the filesystem holding its destination, just as compression does.
 Ordinary `trash`, `duplicate`, `link` and menu deletion share one non-job operation slot.
 Reviewed Trash deletion also claims that slot and refuses while its previous Trash journal is settling;
-destination-queued transfers do not hold it. Ordinary non-job mutations, including `rename`, `mkdir`
-and `permissionsBatch`, refuse while the slot or an unfinished job is active. `rename` and `mkdir`
-do not claim the slot themselves, and `convert` remains independent.
+destination-queued transfers do not hold it. Single-item `rename`, `mkdir` and menu `newFile` refuse
+only when the item, its parent, or a folder above or below it overlaps an active operation or
+unfinished job, or when the conflict cannot be ruled out; they do not claim the slot themselves. Other non-job mutations, including `permissionsBatch`,
+`undo`, `redo`, `trash`, `duplicate`, `link`, and menu deletion, refuse while the slot or an unfinished
+job is active, and `convert` remains independent.
 
 The answer is a `transferstarted` line for a file transfer, then per top-level item a bounded stream of
 `transferprogress` lines and exactly one `transferitem`, then one `transferdone`. An archive `extract`
