@@ -116,6 +116,10 @@ pub fn parse_request(line: &str) -> Request {
             query: field_str(line, "query").unwrap_or_default(),
             id: field_usize(line, "id").unwrap_or(0),
         },
+        Some("fuzzyjump") => Request::FuzzyJump {
+            query: field_str(line, "query").unwrap_or_default(),
+            id: field_usize(line, "id").unwrap_or(0),
+        },
         Some("sort") => Request::Sort {
             by: field_str(line, "by").unwrap_or_default(),
             desc: field_bool(line, "desc"),

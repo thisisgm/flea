@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "केवल खोज परिणामों में",
   "palette.reason.one_tab": "केवल एक टैब",
   "palette.reason.read_only": "फ़ोल्डर केवल पढ़ने योग्य है",
-  "palette.reason.no_history": "कोई इतिहास नहीं"
+  "palette.reason.no_history": "कोई इतिहास नहीं",
+  "jump.clear": "जंप साफ़ करें",
+  "jump.count": "%1 / %2",
+  "jump.label": "यहाँ जाएँ",
+  "keys.action.jumpTo": "यहाँ जाएँ",
+  "keys.action.nextJumpMatch": "अगला जंप मिलान",
+  "keys.action.prevJumpMatch": "पिछला जंप मिलान"
 }

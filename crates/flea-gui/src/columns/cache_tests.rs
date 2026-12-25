@@ -22,6 +22,7 @@ fn ey437_columns_draws_a_late_filter_run_whole_inside_the_name(cx: &mut TestAppC
             words: Default::default(),
             locating: false,
             query: "[native2-late]".into(),
+            jump_matches: None,
         };
         let mut cache = TrackCache::default();
         cache.begin(&shaping, 4);
@@ -54,7 +55,7 @@ fn ey437_columns_draws_a_late_filter_run_whole_inside_the_name(cx: &mut TestAppC
                     .expect("the filter run is marked");
                 assert_eq!(matched.label, label);
                 assert_eq!(
-                    &matched.label[matched.run.0..matched.run.1],
+                    &matched.label[matched.letters[0].0..matched.letters[0].1],
                     "[native2-late]"
                 );
                 assert!(
@@ -86,6 +87,7 @@ fn i50_fit_columns_glyphs_stay_inside_the_column(cx: &mut TestAppContext) {
             words: Default::default(),
             locating: false,
             query: "".into(),
+            jump_matches: None,
         };
         let mut cache = TrackCache::default();
         cache.begin(&shaping, 3);
@@ -145,6 +147,7 @@ fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppCont
             words: Default::default(),
             locating: false,
             query: "".into(),
+            jump_matches: None,
         };
         let folder = |name: &str| RowFacts {
             name: name.into(),
@@ -209,6 +212,7 @@ fn issue_719_columns_shape_the_suffix_after_elision(cx: &mut TestAppContext) {
             words: Default::default(),
             locating: false,
             query: "".into(),
+            jump_matches: None,
         };
         let mut cache = TrackCache::default();
         cache.begin(&shaping, REPROS.len());
@@ -248,6 +252,7 @@ fn issue_719_columns_rtl_washes_and_bold_mark_the_same_glyphs() {
             words: Default::default(),
             locating: false,
             query: MATCH_QUERY.into(),
+            jump_matches: None,
         };
         let facts = RowFacts {
             name: MATCH_NAME.into(),
@@ -286,6 +291,7 @@ fn issue_719_columns_keep_the_whole_rtl_match_at_ten_cells() {
             words: Default::default(),
             locating: false,
             query: "needle".into(),
+            jump_matches: None,
         };
         let facts = RowFacts {
             name: "\u{5d0}-long-prefix-needle.txt".into(),
@@ -293,10 +299,80 @@ fn issue_719_columns_keep_the_whole_rtl_match_at_ten_cells() {
         };
         let row = Row::Listing(&facts);
         // A zero advance keeps the exact cell budget, independent of font metrics.
-        let prepared = super::prepare::prepare(row, false, None, &shaping, (0., window));
+        let prepared = super::prepare::prepare(0, row, false, None, &shaping, (0., window));
         let matched = prepared.matched(false).expect("a drawn match");
-        assert_eq!(&matched.label[matched.run.0..matched.run.1], "needle");
+        assert_eq!(
+            &matched.label[matched.letters[0].0..matched.letters[0].1],
+            "needle"
+        );
         assert!(!prepared.washes(false, false).is_empty());
         assert!(crate::row::cell_count(&prepared.label) <= 10);
     });
+}
+
+#[test]
+fn columns_jump_wash_applies_only_to_unclaimed_active_jump_matches() {
+    use super::super::focus_paint::{jump_hit, Focus};
+    use super::super::geometry::Slot;
+    use super::super::paint::{Palette, HOVER, WASH};
+    use crate::palette::Theme;
+    use std::rc::Rc;
+
+    let palette = Palette::inherited(&gpui::TextStyle::default(), Theme::default());
+    let matches = [1usize, 3usize];
+    let focus = Focus {
+        cursor: Some(1),
+        selected: Rc::from([3usize]),
+        hover: Some((Slot::Active, 2)),
+        hover_wash: true,
+        drop: Some((Slot::Active, 4, "Move".into())),
+        ..Focus::default()
+    };
+
+    // No jump active (filter/search/plain): never jump_hit and no jump wash.
+    assert!(!jump_hit(Slot::Active, None, 0));
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 0, false, None),
+        None
+    );
+
+    // Active jump: non-cursor match without stronger ground gets JUMP_ROW_WASH.
+    let active_matches = [0usize, 1usize, 2usize, 3usize, 4usize];
+    assert!(jump_hit(Slot::Active, Some(&active_matches), 0));
+    assert!(!jump_hit(Slot::Active, Some(&matches), 0));
+    assert!(!jump_hit(Slot::Parent, Some(&active_matches), 0));
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 0, false, Some(&active_matches)),
+        Some(palette.accent.opacity(crate::list::JUMP_ROW_WASH))
+    );
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 0, false, Some(&matches)),
+        None
+    );
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Parent, 0, false, Some(&active_matches)),
+        None
+    );
+
+    // Cursor, selection, hover, lifted, and drop grounds all take precedence over jump wash.
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 1, false, Some(&active_matches)),
+        Some(crate::controls::cursor_wash(palette.foreground, true))
+    );
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 2, false, Some(&active_matches)),
+        Some(palette.foreground.opacity(HOVER))
+    );
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 3, false, Some(&active_matches)),
+        Some(palette.selection.fill)
+    );
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 4, false, Some(&active_matches)),
+        Some(palette.accent.opacity(WASH))
+    );
+    assert_eq!(
+        focus.plate_or_jump(&palette, Slot::Active, 0, true, Some(&active_matches)),
+        Some(palette.foreground.opacity(HOVER))
+    );
 }

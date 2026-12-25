@@ -56,7 +56,9 @@ impl TrackElement {
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
                 let selected = focus.marked(view.slot, *index);
-                if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
+                let jump = self.jump_matches.as_deref();
+                if let Some(plate) = focus.plate_or_jump(&palette, view.slot, *index, lifted, jump)
+                {
                     let ground = row_box(top, width, at);
                     if focus.dropping(view.slot, *index) {
                         let stroke = (row_box(top, EDGE, at), palette.accent_frame);
@@ -139,7 +141,13 @@ impl TrackElement {
                                 inks.clip = marks.muted_frame;
                             }
                             let selected = focus.marked(view.slot, *index);
-                            let wash = focus.plate(&palette, view.slot, *index, lifted);
+                            let wash = focus.plate_or_jump(
+                                &palette,
+                                view.slot,
+                                *index,
+                                lifted,
+                                self.jump_matches.as_deref(),
+                            );
                             if selected {
                                 inks.mark = palette.selection.file_icon(*clip == Clip::Cut);
                                 inks.chevron = palette.selection.icon;

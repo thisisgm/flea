@@ -170,12 +170,13 @@ def generate_rust(data, bindings, shared, contexts, extra):
     table('SEQUENCES', 'SequenceBinding', [
         'SequenceBinding { arm: ' + quote(row['arm']) + ', action: ' + quote(row['action'])
         + ', paired: ' + str(row['kind'] == 'pair').lower() + ' }' for row in data['sequence']])
-    table('DIGITS', 'Digit', [
+    digit_items = [
         'Digit { text: ' + quote(str(digit)) + ', action: ' + quote(data['digits']['prefix'] + str(digit)) + ' }'
-        for digit in range(data['digits']['from'], data['digits']['to'] + 1)])
+        for digit in range(data['digits']['from'], data['digits']['to'] + 1)]
+    table('DIGITS', 'Digit', [', '.join(digit_items[i:i + 3]) for i in range(0, len(digit_items), 3)])
     lines.extend(['', 'pub const SHEET_CAP_BUDGET: usize = ' + str(data['sheetoptions']['cap_budget']) + ';'])
-    table('SHEET_MIRRORS', '[&str; 2]', ['[' + ', '.join(map(quote, pair)) + ']'
-        for pair in data['sheetoptions']['mirrors']])
+    mirror_items = ['[' + ', '.join(map(quote, pair)) + ']' for pair in data['sheetoptions']['mirrors']]
+    table('SHEET_MIRRORS', '[&str; 2]', [', '.join(mirror_items[i:i + 4]) for i in range(0, len(mirror_items), 4)])
     table('SHEET_TIE_PRIORITY', '(&str, &[&str])', [
         '(' + quote(name) + ', &[' + ', '.join(map(quote, chords)) + '])'
         for name, chords in priorities.items()])

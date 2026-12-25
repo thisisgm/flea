@@ -98,6 +98,7 @@ impl Shell {
                 _ => return false,
             }
         };
+        host.jump.owner.cancel_pending_moves();
         if grid.next_view.is_some() {
             return true;
         }

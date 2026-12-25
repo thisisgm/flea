@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "தேடல் முடிவுகளில் மட்டும்",
   "palette.reason.one_tab": "ஒரே ஒரு தாவல் மட்டும்",
   "palette.reason.read_only": "கோப்புறை படிக்க மட்டும்",
-  "palette.reason.no_history": "வரலாறு இல்லை"
+  "palette.reason.no_history": "வரலாறு இல்லை",
+  "jump.clear": "தாவலை அழி",
+  "jump.count": "%1 / %2",
+  "jump.label": "இங்கு தாவு",
+  "keys.action.jumpTo": "இங்கு தாவு",
+  "keys.action.nextJumpMatch": "அடுத்த தாவல் பொருத்தம்",
+  "keys.action.prevJumpMatch": "முந்தைய தாவல் பொருத்தம்"
 }

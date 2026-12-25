@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "සෙවුම් ප්‍රතිඵලවල පමණි",
   "palette.reason.one_tab": "එක් ටැබයක් පමණි",
   "palette.reason.read_only": "ෆෝල්ඩරය කියවීමට පමණි",
-  "palette.reason.no_history": "ඉතිහාසය නැත"
+  "palette.reason.no_history": "ඉතිහාසය නැත",
+  "jump.clear": "පැනීම හිස් කරන්න",
+  "jump.count": "%1 / %2",
+  "jump.label": "වෙත පනින්න",
+  "keys.action.jumpTo": "වෙත පනින්න",
+  "keys.action.nextJumpMatch": "ඊළඟ පැනීම් ගැළපුම",
+  "keys.action.prevJumpMatch": "පෙර පැනීම් ගැළපුම"
 }

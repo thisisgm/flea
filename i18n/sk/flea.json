@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Iba vo výsledkoch hľadania",
   "palette.reason.one_tab": "Iba jedna karta",
   "palette.reason.read_only": "Priečinok je iba na čítanie",
-  "palette.reason.no_history": "Žiadna história"
+  "palette.reason.no_history": "Žiadna história",
+  "jump.clear": "Vymazať skok",
+  "jump.count": "%1 / %2",
+  "jump.label": "Skočiť na",
+  "keys.action.jumpTo": "Skočiť na",
+  "keys.action.nextJumpMatch": "Ďalšia zhoda skoku",
+  "keys.action.prevJumpMatch": "Predchádzajúca zhoda"
 }

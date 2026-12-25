@@ -346,23 +346,32 @@ pub struct LineMark {
 /// GridNames.captionMarks: the run picked in the caption without its breaks, split per drawn line.
 pub fn caption_marks(caption: &str, query: &str) -> Vec<LineMark> {
     let whole: String = caption.split('\n').collect();
-    let Some(found) = run(&whole, query) else {
-        return Vec::new();
+    let ranges: Vec<Range<usize>> = match run(&whole, query) {
+        Some(found) => vec![found],
+        None => crate::row::format::match_letters(&whole, query)
+            .into_iter()
+            .map(|(s, e)| s..e)
+            .collect(),
     };
+    if ranges.is_empty() {
+        return Vec::new();
+    }
     let mut out = Vec::new();
     let mut pos = 0;
     for (line, text) in caption.split('\n').enumerate() {
         let centred = text
             .trim_end_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
             .len();
-        let from = found.start.max(pos) - pos;
-        let to = found.end.min(pos + centred).saturating_sub(pos);
-        if from < to {
-            out.push(LineMark {
-                line,
-                run: from..to,
-                centred,
-            });
+        for found in &ranges {
+            let from = found.start.max(pos) - pos;
+            let to = found.end.min(pos + centred).saturating_sub(pos);
+            if from < to {
+                out.push(LineMark {
+                    line,
+                    run: from..to,
+                    centred,
+                });
+            }
         }
         pos += text.len();
     }

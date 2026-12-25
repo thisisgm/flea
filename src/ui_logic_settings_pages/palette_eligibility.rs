@@ -28,6 +28,7 @@ impl Eligibility {
     pub const HAS_FILTER: u32 = 1 << 20;
     pub const HAS_EXT_THUMBS: u32 = 1 << 21;
     pub const HAS_UPDATE: u32 = 1 << 22;
+    pub const HAS_JUMP: u32 = 1 << 23;
 
     pub const fn new(bits: u32) -> Self {
         Self(bits)
@@ -53,7 +54,8 @@ impl Eligibility {
                 | Self::HAS_MOVE_CLIPBOARD
                 | Self::HAS_FILTER
                 | Self::HAS_EXT_THUMBS
-                | Self::HAS_UPDATE,
+                | Self::HAS_UPDATE
+                | Self::HAS_JUMP,
         )
     }
 

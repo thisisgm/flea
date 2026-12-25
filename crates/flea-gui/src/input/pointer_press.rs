@@ -156,6 +156,7 @@ impl Shell {
                 .as_ref()
                 .is_some_and(|host| host.input.press.is_some());
         self.commit_filter_typing(side, cx);
+        self.commit_jump_typing(side, cx);
         if row_press {
             self.commit_search_typing(side, window, cx);
         }

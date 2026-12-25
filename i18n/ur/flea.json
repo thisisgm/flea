@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "صرف تلاش کے نتائج میں",
   "palette.reason.one_tab": "صرف ایک ٹیب",
   "palette.reason.read_only": "فولڈر صرف پڑھنے کے لیے ہے",
-  "palette.reason.no_history": "کوئی تاریخچہ نہیں"
+  "palette.reason.no_history": "کوئی تاریخچہ نہیں",
+  "jump.clear": "جمپ صاف کریں",
+  "jump.count": "⁨%1⁩ / ⁨%2⁩",
+  "jump.label": "یہاں جائیں",
+  "keys.action.jumpTo": "یہاں جائیں",
+  "keys.action.nextJumpMatch": "اگلا جمپ میچ",
+  "keys.action.prevJumpMatch": "پچھلا جمپ میچ"
 }

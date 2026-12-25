@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Samo u rezultatima pretrage",
   "palette.reason.one_tab": "Samo jedna kartica",
   "palette.reason.read_only": "Mapa je samo za čitanje",
-  "palette.reason.no_history": "Nema povijesti"
+  "palette.reason.no_history": "Nema povijesti",
+  "jump.clear": "Očisti skok",
+  "jump.count": "%1 / %2",
+  "jump.label": "Skoči na",
+  "keys.action.jumpTo": "Skoči na",
+  "keys.action.nextJumpMatch": "Sljedeće podudaranje",
+  "keys.action.prevJumpMatch": "Prethodno podudaranje"
 }

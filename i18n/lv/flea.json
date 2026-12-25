@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Tikai meklēšanas rezultātos",
   "palette.reason.one_tab": "Tikai viena cilne",
   "palette.reason.read_only": "Mape ir tikai lasāma",
-  "palette.reason.no_history": "Nav vēstures"
+  "palette.reason.no_history": "Nav vēstures",
+  "jump.clear": "Notīrīt lēcienu",
+  "jump.count": "%1 / %2",
+  "jump.label": "Pārlēkt uz",
+  "keys.action.jumpTo": "Pārlēkt uz",
+  "keys.action.nextJumpMatch": "Nākamā atbilstība",
+  "keys.action.prevJumpMatch": "Iepriekšējā atbilstība"
 }

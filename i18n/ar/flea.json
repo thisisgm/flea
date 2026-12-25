@@ -3359,5 +3359,11 @@
   "palette.reason.search_only": "نتائج البحث فقط",
   "palette.reason.one_tab": "علامة تبويب واحدة فقط",
   "palette.reason.read_only": "المجلد للقراءة فقط",
-  "palette.reason.no_history": "لا يوجد سجل"
+  "palette.reason.no_history": "لا يوجد سجل",
+  "jump.clear": "مسح الانتقال",
+  "jump.count": "⁨%1⁩ / ⁨%2⁩",
+  "jump.label": "الانتقال إلى",
+  "keys.action.jumpTo": "الانتقال إلى",
+  "keys.action.nextJumpMatch": "نتيجة الانتقال التالية",
+  "keys.action.prevJumpMatch": "نتيجة الانتقال السابقة"
 }

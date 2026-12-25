@@ -69,18 +69,22 @@ fn shaped(
     text: &str,
     range: Range<usize>,
     font: &Font,
-    style: (bool, Option<usize>, Option<Range<usize>>),
+    style: (bool, Option<usize>, &[Range<usize>]),
     size: Pixels,
     window: &Window,
 ) -> Line {
-    let (rtl, suffix_at, mark) = style;
+    let (rtl, suffix_at, marks) = style;
     let trimmed = if rtl { text.trim_end() } else { text };
     let suffix = suffix_at.and_then(|at| trimmed.get(at..));
     let (label, indices) = filename::display_with_suffix(trimmed, rtl, suffix);
-    let mark = mark.map(|mark| indices.span((mark.start, mark.end.min(trimmed.len()))));
     let text_system = window.text_system();
-    let layout = if let Some(mark) = mark {
-        let runs = crate::g2::file_search::run::text_runs(&label, Some(mark), true, font);
+    let layout = if !marks.is_empty() {
+        let mut spans: Vec<(usize, usize)> = marks
+            .iter()
+            .map(|mark| indices.span((mark.start, mark.end.min(trimmed.len()))))
+            .collect();
+        spans.sort_unstable();
+        let runs = crate::columns::cache::bold_runs(&label, &spans, font);
         text_system.layout_line(label.as_ref(), size, &runs, None)
     } else {
         let run = TextRun {
@@ -171,7 +175,7 @@ pub fn prepare(
             text,
             range,
             &shaping.font,
-            (rtl, suffix, None),
+            (rtl, suffix, &[]),
             shaping.size,
             window,
         ));
@@ -226,17 +230,26 @@ pub fn bold(
     shaping: &Shaping,
     window: &Window,
 ) -> [Option<Line>; 2] {
-    let mut out = [None, None];
+    let mut per_line: [Vec<Range<usize>>; 2] = [Vec::new(), Vec::new()];
     for mark in marks {
-        let (Some(line), Some(slot)) = (tile.lines.get(mark.line), out.get_mut(mark.line)) else {
+        if let Some(bucket) = per_line.get_mut(mark.line) {
+            bucket.push(mark.run.clone());
+        }
+    }
+    let mut out = [None, None];
+    for (idx, line_marks) in per_line.iter().enumerate() {
+        if line_marks.is_empty() {
+            continue;
+        }
+        let Some(line) = tile.lines.get(idx) else {
             continue;
         };
         let text = &tile.caption[line.range.clone()];
-        *slot = Some(shaped(
+        out[idx] = Some(shaped(
             text,
             line.range.clone(),
             &shaping.font,
-            (line.rtl, line.suffix_at, Some(mark.run.clone())),
+            (line.rtl, line.suffix_at, line_marks.as_slice()),
             shaping.size,
             window,
         ));

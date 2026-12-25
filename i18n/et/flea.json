@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Ainult otsingutulemustes",
   "palette.reason.one_tab": "Ainult üks vahekaart",
   "palette.reason.read_only": "Kaust on kirjutuskaitstud",
-  "palette.reason.no_history": "Ajalugu puudub"
+  "palette.reason.no_history": "Ajalugu puudub",
+  "jump.clear": "Tühjenda hüpe",
+  "jump.count": "%1 / %2",
+  "jump.label": "Hüppa asukohta",
+  "keys.action.jumpTo": "Hüppa asukohta",
+  "keys.action.nextJumpMatch": "Järgmine hüppevaste",
+  "keys.action.prevJumpMatch": "Eelmine hüppevaste"
 }

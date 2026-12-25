@@ -93,6 +93,10 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "none", "Menu", "menu", "menu", "listing,rail", "all", 0, 3, "keys.action.menu", true),
     Binding::new("all", "none", "F3", "f3", "viewDual", "listing", "gui", 0, 1, "keys.action.viewDual", true),
     Binding::new("all", "shift", "F3", "shift-f3", "swapPanes", "listing", "gui", 2, 1, "keys.action.swapPanes", true),
+    Binding::new("all", "text", ";", ";", "jumpTo", "listing", "gui", 0, 1, "keys.action.jumpTo", true),
+    Binding::new("all", "ctrl", "J", "ctrl-j", "jumpTo", "listing", "gui", 1, 1, "keys.action.jumpTo", true),
+    Binding::new("all", "text", "n", "n", "nextJumpMatch", "listing", "gui", 0, 1, "keys.action.nextJumpMatch", true),
+    Binding::new("all", "text", "N", "N", "prevJumpMatch", "listing", "gui", 0, 1, "keys.action.prevJumpMatch", true),
     Binding::new("all", "none", "F4", "f4", "autofitColumns", "listing", "gui", 0, 1, "keys.action.autofitColumns", true),
     Binding::new("commander", "ctrl", "1", "ctrl-1", "viewList", "listing", "all", 1, 1, "keys.action.viewList", true),
     Binding::new("commander", "ctrl", "2", "ctrl-2", "viewColumns", "listing", "all", 1, 1, "keys.action.viewColumns", true),
@@ -339,7 +343,7 @@ pub static BASE_SHEET: &[SheetBinding] = &[
 pub static SHEET_GROUPS: &[SheetGroup] = &[
     SheetGroup { id: "move", label_key: "keys.group.move", actions: &["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open", "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes", "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape", "carry"] },
     SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet", "commandPalette"] },
-    SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
+    SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
     SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },
 ];
 
@@ -354,31 +358,18 @@ pub static SEQUENCES: &[SequenceBinding] = &[
 
 #[rustfmt::skip]
 pub static DIGITS: &[Digit] = &[
-    Digit { text: "1", action: "tab1" },
-    Digit { text: "2", action: "tab2" },
-    Digit { text: "3", action: "tab3" },
-    Digit { text: "4", action: "tab4" },
-    Digit { text: "5", action: "tab5" },
-    Digit { text: "6", action: "tab6" },
-    Digit { text: "7", action: "tab7" },
-    Digit { text: "8", action: "tab8" },
-    Digit { text: "9", action: "tab9" },
+    Digit { text: "1", action: "tab1" }, Digit { text: "2", action: "tab2" }, Digit { text: "3", action: "tab3" },
+    Digit { text: "4", action: "tab4" }, Digit { text: "5", action: "tab5" }, Digit { text: "6", action: "tab6" },
+    Digit { text: "7", action: "tab7" }, Digit { text: "8", action: "tab8" }, Digit { text: "9", action: "tab9" },
 ];
 
 pub const SHEET_CAP_BUDGET: usize = 16;
 
 #[rustfmt::skip]
 pub static SHEET_MIRRORS: &[[&str; 2]] = &[
-    ["cursorDown", "cursorUp"],
-    ["cursorFirst", "cursorLast"],
-    ["pageDown", "pageUp"],
-    ["historyBack", "historyForward"],
-    ["tabNext", "tabPrevious"],
-    ["tabMoveLeft", "tabMoveRight"],
-    ["zoomIn", "zoomOut"],
-    ["textSizeUp", "textSizeDown"],
-    ["extendDown", "extendUp"],
-    ["extendLeft", "extendRight"],
+    ["cursorDown", "cursorUp"], ["cursorFirst", "cursorLast"], ["pageDown", "pageUp"], ["historyBack", "historyForward"],
+    ["tabNext", "tabPrevious"], ["tabMoveLeft", "tabMoveRight"], ["zoomIn", "zoomOut"], ["textSizeUp", "textSizeDown"],
+    ["extendDown", "extendUp"], ["extendLeft", "extendRight"],
 ];
 
 #[rustfmt::skip]

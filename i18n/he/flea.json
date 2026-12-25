@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "בתוצאות חיפוש בלבד",
   "palette.reason.one_tab": "לשונית אחת בלבד",
   "palette.reason.read_only": "התיקייה לקריאה בלבד",
-  "palette.reason.no_history": "אין היסטוריה"
+  "palette.reason.no_history": "אין היסטוריה",
+  "jump.clear": "ניקוי קפיצה",
+  "jump.count": "⁨%1⁩ / ⁨%2⁩",
+  "jump.label": "קפיצה אל",
+  "keys.action.jumpTo": "קפיצה אל",
+  "keys.action.nextJumpMatch": "התאמת הקפיצה הבאה",
+  "keys.action.prevJumpMatch": "התאמת הקפיצה הקודמת"
 }

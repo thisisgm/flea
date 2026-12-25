@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Kun i søgeresultater",
   "palette.reason.one_tab": "Kun én fane",
   "palette.reason.read_only": "Mappen er skrivebeskyttet",
-  "palette.reason.no_history": "Ingen historik"
+  "palette.reason.no_history": "Ingen historik",
+  "jump.clear": "Ryd spring",
+  "jump.count": "%1 / %2",
+  "jump.label": "Spring til",
+  "keys.action.jumpTo": "Spring til",
+  "keys.action.nextJumpMatch": "Næste springmatch",
+  "keys.action.prevJumpMatch": "Forrige springmatch"
 }

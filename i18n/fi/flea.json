@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Vain hakutuloksissa",
   "palette.reason.one_tab": "Vain yksi välilehti",
   "palette.reason.read_only": "Kansio on vain luku -tilassa",
-  "palette.reason.no_history": "Ei historiaa"
+  "palette.reason.no_history": "Ei historiaa",
+  "jump.clear": "Tyhjennä hyppy",
+  "jump.count": "%1 / %2",
+  "jump.label": "Hyppää kohteeseen",
+  "keys.action.jumpTo": "Hyppää kohteeseen",
+  "keys.action.nextJumpMatch": "Seuraava hyppyosuma",
+  "keys.action.prevJumpMatch": "Edellinen hyppyosuma"
 }

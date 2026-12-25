@@ -91,6 +91,10 @@ impl Shell {
                     Eligibility::HAS_FILTER,
                     !searching && host.filter.owner.up(),
                 );
+                elig.set(
+                    Eligibility::HAS_JUMP,
+                    !searching && host.jump.owner.standing(),
+                );
                 elig.set(Eligibility::IN_RECENT, host.recent.on);
                 elig.set(Eligibility::LIST_BUSY, host.pane.busy());
                 elig.set(
@@ -169,6 +173,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.cancel_pending_input();
+        self.commit_jump_typing(self.focus_side, cx);
         self.resample_shortcuts(window, cx);
         self.user_keys.goto.cancel();
         self.settle_settings_close(cx);

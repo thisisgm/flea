@@ -169,7 +169,8 @@ impl ListElement {
                     prepare_cached(facts, extra, &env, captions, window)
                 },
             );
-            let bold_match = marks.cursor && (view.searching || !marks.selected);
+            let bold_match =
+                row_bold_match(marks, view.searching, self.jump_matches.as_deref(), index);
             if bold_match && prepared.run.is_some() {
                 prepared
                     .bold
@@ -248,5 +249,63 @@ impl ListElement {
             row_width,
             caption,
         }
+    }
+}
+
+fn row_bold_match(
+    marks: crate::list::RowState,
+    searching: bool,
+    jump_matches: Option<&[usize]>,
+    index: usize,
+) -> bool {
+    if !marks.cursor {
+        return false;
+    }
+    match jump_matches {
+        Some(rows) => rows.binary_search(&index).is_ok(),
+        None => searching || !marks.selected,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::row_bold_match;
+    use crate::list::RowState;
+
+    #[test]
+    fn selected_jump_cursor_match_bolds_while_filter_mode_stays_unchanged() {
+        let selected_cursor = RowState {
+            cursor: true,
+            selected: true,
+            ..RowState::default()
+        };
+        let unselected_cursor = RowState {
+            cursor: true,
+            selected: false,
+            ..RowState::default()
+        };
+        let selected_non_cursor = RowState {
+            cursor: false,
+            selected: true,
+            ..RowState::default()
+        };
+
+        // Jump mode: a matching cursor row bolds even when selected (including lone cursor selection).
+        assert!(row_bold_match(selected_cursor, false, Some(&[1, 3]), 1));
+        assert!(row_bold_match(unselected_cursor, false, Some(&[1, 3]), 1));
+        assert!(!row_bold_match(selected_cursor, false, Some(&[1, 3]), 2));
+        assert!(!row_bold_match(
+            selected_non_cursor,
+            false,
+            Some(&[1, 3]),
+            1
+        ));
+
+        // Filter mode (jump_matches = None, searching = false): selected cursor row stays unbolded.
+        assert!(!row_bold_match(selected_cursor, false, None, 1));
+        assert!(row_bold_match(unselected_cursor, false, None, 1));
+
+        // Search mode (jump_matches = None, searching = true): selected cursor row still bolds.
+        assert!(row_bold_match(selected_cursor, true, None, 1));
     }
 }

@@ -34,6 +34,7 @@ fn words(query: &str, pinned: bool) -> StripText {
             enabled: true,
             clear: "Clear filter".into(),
         }),
+        ..Default::default()
     }
 }
 

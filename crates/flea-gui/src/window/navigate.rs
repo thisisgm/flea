@@ -162,8 +162,8 @@ impl Shell {
             return;
         };
         // The filter went with the folder it narrowed, so its strip goes too.
-        if !host.filter.owner.up() && self.slots.strips[side].is_some() {
-            self.filter_refresh(side, cx);
+        if !host.filter.owner.up() && !host.jump.owner.up() && self.slots.strips[side].is_some() {
+            self.jump_refresh(side, cx);
         }
         let Some(host) = self.panes[side].as_mut() else {
             return;

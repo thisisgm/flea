@@ -97,6 +97,9 @@ impl Sheet {
         }
         match action {
             "toggleFilterPin" => return self.eligibility.has(Eligibility::HAS_FILTER),
+            "nextJumpMatch" | "prevJumpMatch" => {
+                return self.eligibility.has(Eligibility::HAS_JUMP)
+            }
             "extThumbs" => return self.eligibility.has(Eligibility::HAS_EXT_THUMBS),
             "updateFlea" => return self.eligibility.has(Eligibility::HAS_UPDATE),
             _ => {}

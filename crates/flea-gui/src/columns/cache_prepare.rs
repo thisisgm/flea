@@ -20,9 +20,43 @@ pub(super) fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> G
     GlyphRun::new(layout_line(text, font, size, window))
 }
 
+pub(crate) fn bold_runs(label: &str, spans: &[(usize, usize)], font: &Font) -> Vec<TextRun> {
+    let make = |len: usize, font: &Font| TextRun {
+        len,
+        font: font.clone(),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let bold = Font {
+        weight: gpui::FontWeight::BOLD,
+        ..font.clone()
+    };
+    let mut runs = Vec::with_capacity(spans.len() * 2 + 1);
+    let mut at = 0;
+    for &(start, end) in spans {
+        let start = start.max(at).min(label.len());
+        let end = end.min(label.len());
+        if end <= start {
+            continue;
+        }
+        if start > at {
+            runs.push(make(start - at, font));
+        }
+        runs.push(make(end - start, &bold));
+        at = end;
+    }
+    if label.len() > at || runs.is_empty() {
+        runs.push(make(label.len().saturating_sub(at), font));
+    }
+    runs
+}
+
 fn shape_name(
     (label, run, glyphs): (Cow<'_, str>, Option<(usize, usize)>, Arc<LineLayout>),
     source: &str,
+    letters: &[(usize, usize)],
     rtl: bool,
 ) -> (GlyphRun, Option<MatchedName>) {
     let matched = run.map(|run| {
@@ -31,11 +65,15 @@ fn shape_name(
             Cow::Owned(drawn) => drawn,
             Cow::Borrowed(_) => label.into_owned(),
         };
-        let run = indices.span(run);
+        let mapped: Vec<_> = row::letters_drawn(source, letters, run)
+            .into_iter()
+            .map(|range| indices.span(range))
+            .collect();
+        let washes = filename::washes(&glyphs, &mapped, rtl);
         MatchedName {
             label,
-            run,
-            washes: filename::washes(&glyphs, &[run], rtl),
+            letters: mapped,
+            washes,
             bold: OnceCell::new(),
         }
     });
@@ -44,6 +82,7 @@ fn shape_name(
 
 /// Shapes one row once, the name middle-elided to its cells first so no long name is shaped whole.
 pub(super) fn prepare(
+    index: usize,
     row: Row<'_>,
     clipped: bool,
     walk: Option<Size>,
@@ -86,7 +125,23 @@ pub(super) fn prepare(
         location_label.chars().map(row::cells_of).sum::<usize>() + 1
     };
     let budget = |cells: usize| cells.saturating_sub(take).saturating_sub(reserved);
-    let run = crate::g2::file_search::run::run_in(name, &shaping.query);
+    let jump_hit = shaping
+        .jump_matches
+        .as_deref()
+        .is_none_or(|rows| rows.binary_search(&index).is_ok());
+    let letters: Vec<(usize, usize)> = if !jump_hit {
+        Vec::new()
+    } else if shaping.locating {
+        crate::g2::file_search::run::run_in(name, &shaping.query)
+            .into_iter()
+            .collect()
+    } else {
+        crate::row::format::match_letters(name, &shaping.query)
+    };
+    let run = letters
+        .first()
+        .zip(letters.last())
+        .map(|(first, last)| (first.0, last.1));
     let rtl = filename::is_rtl(name);
     let elide_at = |cells: usize| match run {
         Some(run) => {
@@ -110,8 +165,8 @@ pub(super) fn prepare(
         || label.0 != name
         || chevron.as_ref().is_some_and(|label| label.0 != name);
     let plain_label = label.0.clone().into_owned();
-    let (plain, plain_match) = shape_name(label, name, rtl);
-    let chevron = chevron.map(|label| shape_name(label, name, rtl));
+    let (plain, plain_match) = shape_name(label, name, &letters, rtl);
+    let chevron = chevron.map(|label| shape_name(label, name, &letters, rtl));
     let (chevron, chevron_match) =
         chevron.map_or((None, None), |(glyphs, matched)| (Some(glyphs), matched));
     let size_label = match row {

@@ -22,6 +22,7 @@ pub(crate) struct PaneHost {
     pub search: super::search::Runtime,
     pub look_warm: super::quick_look::warm::Warm,
     pub filter: super::filter::Runtime,
+    pub jump: super::jump::Runtime,
     pub preview: Option<gpui::Entity<super::selection_preview::SelectionPreview>>,
     pub preview_port: super::selection_preview::Port,
     pub preview_watch: Option<gpui::Subscription>,
@@ -175,6 +176,7 @@ impl PaneHost {
             search: super::search::Runtime::new(typeface.clone()),
             look_warm: Default::default(),
             filter: super::filter::Runtime::new(typeface.clone()),
+            jump: super::jump::Runtime::new(typeface.clone()),
             preview: None,
             preview_port: Default::default(),
             preview_watch: None,
@@ -334,6 +336,7 @@ impl PaneHost {
             }
             self.applied_listing = generation;
             self.filter_follow(&before);
+            self.jump_follow(&before);
         }
         self.path = self.pane.path().into();
         // Leaving the folder drops the operation line that was written there.

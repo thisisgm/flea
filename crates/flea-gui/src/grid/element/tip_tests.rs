@@ -66,6 +66,7 @@ fn hovered_tile() -> Drawn {
         clip: None,
         language: None,
         bold: false,
+        jump_hit: false,
         painted_mark: Default::default(),
     }
 }

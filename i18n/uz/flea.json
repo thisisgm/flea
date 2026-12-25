@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Faqat qidiruv natijalarida",
   "palette.reason.one_tab": "Faqat bitta yorliq",
   "palette.reason.read_only": "Jild faqat o'qish uchun",
-  "palette.reason.no_history": "Tarix yo'q"
+  "palette.reason.no_history": "Tarix yo'q",
+  "jump.clear": "O‘tishni tozalash",
+  "jump.count": "%1 / %2",
+  "jump.label": "O‘tish",
+  "keys.action.jumpTo": "O‘tish",
+  "keys.action.nextJumpMatch": "Keyingi o‘tish mosligi",
+  "keys.action.prevJumpMatch": "Oldingi o‘tish mosligi"
 }

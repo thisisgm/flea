@@ -269,6 +269,9 @@ impl Shell {
             host.search
                 .left_from(self.view, &host.path, host.pane.scroll_y);
         }
+        if opens {
+            self.close_jump_if_up(side, cx);
+        }
         self.as_user_input(cx, |shell, cx| {
             let act = |search: &mut Search, host: &mut dyn Host| {
                 search.action(action, host);

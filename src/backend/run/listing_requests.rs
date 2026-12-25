@@ -110,6 +110,11 @@ pub(in crate::backend::run) fn route(
             say(out, &crate::backend::rowguard::stamped(line, st.generation));
             listing::trim_after(st.listing.len());
         }
+        Request::FuzzyJump { query, id } => {
+            let line = crate::backend::filter::fuzzyjump::answer(&st.listing, &query, id);
+            say(out, &crate::backend::rowguard::stamped(line, st.generation));
+            listing::trim_after(st.listing.len());
+        }
         Request::Window { start, count } => {
             let picker = crate::json::field_usize(line, "pickerGen");
             let start = st.window_start(start);

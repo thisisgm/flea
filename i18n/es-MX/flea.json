@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Solo en resultados de búsqueda",
   "palette.reason.one_tab": "Solo una pestaña",
   "palette.reason.read_only": "La carpeta es de solo lectura",
-  "palette.reason.no_history": "Sin historial"
+  "palette.reason.no_history": "Sin historial",
+  "jump.clear": "Borrar salto",
+  "jump.count": "%1 / %2",
+  "jump.label": "Saltar a",
+  "keys.action.jumpTo": "Saltar a",
+  "keys.action.nextJumpMatch": "Siguiente coincidencia",
+  "keys.action.prevJumpMatch": "Coincidencia anterior"
 }

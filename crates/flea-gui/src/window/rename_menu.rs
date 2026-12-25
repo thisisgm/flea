@@ -4,6 +4,7 @@ use crate::{
         context_menus::menu::{Face, Outcome},
         file_search::input::FindRoute,
         listing_filter::input::FilterRoute,
+        listing_jump::input::JumpRoute,
     },
     path::{
         entry::Entry,
@@ -21,6 +22,7 @@ enum Line {
     Rename,
     Find,
     Filter,
+    Jump,
 }
 
 impl Shell {
@@ -36,6 +38,12 @@ impl Shell {
         if host.search.owner.typing() && host.search.owner.entry.borrow().session() == Some(session)
         {
             return Some((side, Line::Find));
+        }
+        if host.jump.owner.typing()
+            && !host.search.owner.active()
+            && host.jump.owner.entry.borrow().session() == Some(session)
+        {
+            return Some((side, Line::Jump));
         }
         (host.filter.owner.typing()
             && !host.search.owner.active()
@@ -58,7 +66,10 @@ impl Shell {
                 let filter = host.filter.owner.typing()
                     && !host.search.owner.active()
                     && inside(host.filter.strip.borrow().query.room());
-                find || filter
+                let jump = host.jump.owner.typing()
+                    && !host.search.owner.active()
+                    && inside(host.jump.strip.borrow().query.room());
+                find || filter || jump
             })
     }
 
@@ -80,6 +91,9 @@ impl Shell {
             Line::Filter => self.panes[side]
                 .as_ref()
                 .map(|host| change(&mut host.filter.owner.entry.borrow_mut())),
+            Line::Jump => self.panes[side]
+                .as_ref()
+                .map(|host| change(&mut host.jump.owner.entry.borrow_mut())),
         }
     }
 
@@ -97,6 +111,7 @@ impl Shell {
                 .unwrap_or_default(),
             (Line::Find, Some(host)) => rows(&host.search.owner.entry.borrow(), paste),
             (Line::Filter, Some(host)) => rows(&host.filter.owner.entry.borrow(), paste),
+            (Line::Jump, Some(host)) => rows(&host.jump.owner.entry.borrow(), paste),
             _ => Vec::new(),
         }
     }
@@ -252,6 +267,12 @@ impl Shell {
                     FilterRoute::commit(self, side, generation, window, cx);
                 }
                 FilterRoute::redraw(self, side, cx);
+            }
+            (Line::Jump, _) => {
+                if edited {
+                    JumpRoute::commit(self, side, generation, window, cx);
+                }
+                JumpRoute::redraw(self, side, cx);
             }
         }
     }

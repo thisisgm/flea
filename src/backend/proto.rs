@@ -43,6 +43,8 @@ pub enum Request {
     Window { start: usize, count: usize },
     // A name-only subsequence of the whole listing, carrying original row indices.
     Filter { query: String, id: usize },
+    // A non-filtering fuzzy jump query over the whole listing, carrying matching row indices.
+    FuzzyJump { query: String, id: usize },
     // ordering::request reads desc from the raw line, so this parsed copy is read by tests alone; anchor is the cursor's row.
     Sort { by: String, #[cfg_attr(not(test), allow(dead_code))] desc: bool, anchor: Option<String> },
     Search { path: String, query: String, hidden: bool },

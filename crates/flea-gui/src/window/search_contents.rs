@@ -11,10 +11,7 @@ impl Shell {
         dual: bool,
     ) {
         use crate::list::columns::{Column, Switched};
-        let query = match host.filter.shown {
-            Some(_) if !host.pane.state.search => host.filter.owner.query(),
-            _ => &host.pane.state.query,
-        };
+        let query = host.highlight_query();
         let mut list = host.list.borrow_mut();
         list.view.set_query(query);
         list.view.set_searching(host.pane.state.search);

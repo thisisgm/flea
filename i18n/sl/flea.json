@@ -3129,5 +3129,11 @@
   "palette.reason.search_only": "Samo v rezultatih iskanja",
   "palette.reason.one_tab": "Samo en zavihek",
   "palette.reason.read_only": "Mapa je samo za branje",
-  "palette.reason.no_history": "Ni zgodovine"
+  "palette.reason.no_history": "Ni zgodovine",
+  "jump.clear": "Počisti skok",
+  "jump.count": "%1 / %2",
+  "jump.label": "Skoči na",
+  "keys.action.jumpTo": "Skoči na",
+  "keys.action.nextJumpMatch": "Naslednje ujemanje",
+  "keys.action.prevJumpMatch": "Prejšnje ujemanje skoka"
 }

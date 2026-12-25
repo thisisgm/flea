@@ -829,7 +829,7 @@ move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "page
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
         "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown",
         "textSizeReset", "keymapSheet", "commandPalette"]
-find = ["filter", "search", "searchContents", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"]
+find = ["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"]
 change = ["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash",
           "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent",
           "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject",
@@ -1106,6 +1106,9 @@ commandPalette = "Command palette"
 filter = "Filter"
 search = "Find"
 searchContents = "Search contents"
+jumpTo = "Jump to"
+nextJumpMatch = "Next jump match"
+prevJumpMatch = "Previous jump match"
 reveal = "Reveal"
 sortNext = "Sort"
 sortReverse = "Reverse sort"
@@ -2201,6 +2204,47 @@ key = "F3"
 keys = "shift-f3"
 action = "swapPanes"
 label = "Swap panes"
+frontend = "gui"
+context = "listing"
+
+# Issue 329: non-filtering fuzzy jump bar beside /, plus n / N match cycling in every GUI preset.
+[[preset]]
+name = "all"
+mods = "text"
+key = ";"
+keys = ";"
+action = "jumpTo"
+label = "Jump to"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "all"
+mods = "ctrl"
+key = "J"
+keys = "ctrl-j"
+action = "jumpTo"
+label = "Jump to"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "all"
+mods = "text"
+key = "n"
+keys = "n"
+action = "nextJumpMatch"
+label = "Next jump match"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "all"
+mods = "text"
+key = "N"
+keys = "N"
+action = "prevJumpMatch"
+label = "Previous jump match"
 frontend = "gui"
 context = "listing"
 

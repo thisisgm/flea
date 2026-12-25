@@ -2784,5 +2784,11 @@
   "palette.reason.search_only": "검색 결과에서만 사용 가능",
   "palette.reason.one_tab": "탭이 하나뿐임",
   "palette.reason.read_only": "읽기 전용 폴더",
-  "palette.reason.no_history": "기록 없음"
+  "palette.reason.no_history": "기록 없음",
+  "jump.clear": "이동 지우기",
+  "jump.count": "%1 / %2",
+  "jump.label": "바로 이동",
+  "keys.action.jumpTo": "바로 이동",
+  "keys.action.nextJumpMatch": "다음 이동 일치",
+  "keys.action.prevJumpMatch": "이전 이동 일치"
 }

@@ -101,7 +101,10 @@ impl GridElement {
                     .filter(|thumb| thumb.identity.is(row))
             });
             let decoded = thumbnail.as_ref().map(|thumb| thumb.decoded());
-            let marked = !query.is_empty() && !editing && tile.is_some();
+            let jumps = self.overlay.jump_matches.as_deref();
+            let jump_hit = jumps.is_some_and(|rows| rows.binary_search(&listing).is_ok());
+            let marked =
+                !query.is_empty() && !editing && tile.is_some() && (jumps.is_none() || jump_hit);
             let washes = if marked && !cursor {
                 tiles.washes(listing, query, (caption.width, line), |cached| {
                     tile::washes(
@@ -183,6 +186,7 @@ impl GridElement {
                 tile,
                 clip,
                 bold: marked && cursor,
+                jump_hit,
             });
         }
         if !drawn.iter().any(|drawn| drawn.bold) {

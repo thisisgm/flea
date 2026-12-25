@@ -3014,5 +3014,11 @@
   "palette.reason.search_only": "Résultats de recherche uniquement",
   "palette.reason.one_tab": "Un seul onglet",
   "palette.reason.read_only": "Dossier en lecture seule",
-  "palette.reason.no_history": "Aucun historique"
+  "palette.reason.no_history": "Aucun historique",
+  "jump.clear": "Effacer le saut",
+  "jump.count": "%1 / %2",
+  "jump.label": "Aller à",
+  "keys.action.jumpTo": "Aller à",
+  "keys.action.nextJumpMatch": "Occurrence suivante",
+  "keys.action.prevJumpMatch": "Occurrence précédente"
 }

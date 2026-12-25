@@ -2899,5 +2899,11 @@
   "palette.reason.search_only": "Endast i sökresultat",
   "palette.reason.one_tab": "Endast en flik",
   "palette.reason.read_only": "Mappen är skrivskyddad",
-  "palette.reason.no_history": "Ingen historik"
+  "palette.reason.no_history": "Ingen historik",
+  "jump.clear": "Rensa hopp",
+  "jump.count": "%1 / %2",
+  "jump.label": "Hoppa till",
+  "keys.action.jumpTo": "Hoppa till",
+  "keys.action.nextJumpMatch": "Nästa hoppträff",
+  "keys.action.prevJumpMatch": "Föregående hoppträff"
 }
