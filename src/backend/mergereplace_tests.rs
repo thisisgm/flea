@@ -221,3 +221,31 @@ fn a_merge_with_no_replace_lists_the_trash_never() {
 
 #[path = "mergetrash_tests.rs"]
 mod inprocess;
+
+// Merging 20 replaced files reuses one mount table instead of reading /proc/self/mountinfo per file.
+#[test]
+fn merge_replace_reuses_mount_table_instead_of_reading_per_file() {
+    let d = TestDir::new("merge-replace-table");
+    let to = d.dir("to");
+    let album = d.dir("from/trip");
+    d.dir("to/trip");
+    let trash = d.dir("trash");
+    crate::backend::hometrash::set_test_trash_root(Some(trash));
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            crate::backend::hometrash::set_test_trash_root(None);
+        }
+    }
+    let _reset = Reset;
+    for i in 0..20 {
+        d.file(&format!("from/trip/f{i:02}.txt"), "yours");
+        d.file(&format!("to/trip/f{i:02}.txt"), "there");
+    }
+    let policy = merged_policy(7, &[&album], &to, "replace");
+    let watch = crate::backend::opsprobe::watch(&to);
+    let (ok, failed, _, _, _, merged, _, _) = transfer(false, &[&album], &to, policy);
+    assert_eq!((ok, failed, merged), (1, 0, 20));
+    let reads = watch.snapshot().table_reads;
+    assert!(reads <= 3, "20 merged replaces should read mountinfo at most 3 times, got {reads}");
+}

@@ -4,7 +4,67 @@ use crate::backend::trash::NewEntries;
 use crate::backend::undo::Step;
 use crate::error::FleaError;
 use flea::bytename::ExactText as _;
+use foldhash::HashMap;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+
+#[cfg(test)]
+thread_local! {
+    static SETTLE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn note_visit() {
+    SETTLE_VISITS.with(|v| v.set(v.get() + 1));
+}
+
+#[cfg(not(test))]
+#[inline]
+fn note_visit() {}
+
+#[cfg(test)]
+pub(crate) fn test_take_settle_visits() -> usize {
+    SETTLE_VISITS.with(|v| v.replace(0))
+}
+
+struct Slots {
+    first: usize,
+    empty: VecDeque<usize>,
+}
+
+// Indexes Trashed steps once per settle so each replaced path finds its slot in O(1).
+fn index_steps(steps: &[Step]) -> HashMap<PathBuf, Slots> {
+    let mut out: HashMap<PathBuf, Slots> = HashMap::default();
+    for (idx, step) in steps.iter().enumerate() {
+        note_visit();
+        if let Step::Trashed(existing) = step {
+            if let Some(slot) = out.get_mut(&existing.original) {
+                if existing.uri.is_empty() {
+                    slot.empty.push_back(idx);
+                }
+            } else {
+                let mut empty = VecDeque::new();
+                if existing.uri.is_empty() {
+                    empty.push_back(idx);
+                }
+                out.insert(existing.original.clone(), Slots { first: idx, empty });
+            }
+        }
+    }
+    out
+}
+
+// Built lazily only when a gio settle falls back to recording before-URIs.
+fn index_before(before: &[crate::backend::trash::Entry]) -> HashMap<&Path, Vec<String>> {
+    let mut out: HashMap<&Path, Vec<String>> = HashMap::default();
+    for entry in before {
+        note_visit();
+        out.entry(entry.original.as_path())
+            .or_default()
+            .push(entry.uri.clone());
+    }
+    out
+}
 
 // One merge's replaces under a single before/after list pair: each gio trash stays synchronous, so N replaces cost 2 lists instead of 2N, and a marked put-back restores at settle.
 pub(crate) struct Deferred {
@@ -12,11 +72,16 @@ pub(crate) struct Deferred {
     listed: bool,
     // Each trashed path with the local time its trash began, so an unattributed step names when it went, not when the batch settled.
     trashed: Vec<(PathBuf, String)>,
-    home: Vec<(PathBuf, String)>,
+    // First home Trash URI per path, preserving linear scan order.
+    home: HashMap<PathBuf, String>,
+    // Newest trash start time per path, preserving reverse scan order.
+    newest: HashMap<PathBuf, String>,
     // The Trash and parent folders an in-process rename left unsynced, synced once when the batch settles.
     unsynced: std::collections::BTreeSet<PathBuf>,
     // Whether the first renamed item's folder, which shares the home Trash's filesystem, is on a drive Flea confirms.
     trash_durable: Option<bool>,
+    // Per-folder casefold flag keyed by live (path, dev, ino) so remounts or symlink swaps re-probe.
+    folds_cache: HashMap<(PathBuf, u64, u64), bool>,
 }
 
 impl Deferred {
@@ -26,10 +91,29 @@ impl Deferred {
             before: None,
             listed: false,
             trashed: Vec::new(),
-            home: Vec::new(),
+            home: HashMap::default(),
+            newest: HashMap::default(),
             unsynced: std::collections::BTreeSet::new(),
             trash_durable: None,
+            folds_cache: HashMap::default(),
         }
+    }
+    // Resolves dst's on-disk spelling using a per-batch folds cache verified against parent's live (dev, ino).
+    pub(crate) fn spelled(&mut self, dst: &Path) -> PathBuf {
+        crate::backend::fatnames::casefold::spelled_with(dst, |dir| self.folder_folds(dir))
+    }
+    fn folder_folds(&mut self, dir: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(meta) = dir.metadata() else {
+            return crate::backend::fatnames::casefold::folds(dir);
+        };
+        let key = (dir.to_path_buf(), meta.dev(), meta.ino());
+        if let Some(&cached) = self.folds_cache.get(&key) {
+            return cached;
+        }
+        let value = crate::backend::fatnames::casefold::folds(dir);
+        self.folds_cache.insert(key, value);
+        value
     }
     // Trash one replaced file now, refusing a path already gone before gio runs, the Issue 88 rule.
     pub(crate) fn trash_one(
@@ -72,21 +156,21 @@ impl Deferred {
         if dst.symlink_metadata().is_ok() {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
+        self.newest.insert(dst.to_path_buf(), began.clone());
         self.trashed.push((dst.to_path_buf(), began));
         Ok(())
     }
     // Records a home Trash entry with its own URI, so neither attribute nor settle lists for it.
     fn keep_home(&mut self, dst: &Path, entry: crate::backend::trash::Entry) {
-        self.home.push((dst.to_path_buf(), entry.uri));
-        self.trashed.push((
-            dst.to_path_buf(),
-            crate::backend::hometrash::deletion_date_local(),
-        ));
+        let began = crate::backend::hometrash::deletion_date_local();
+        self.home.entry(dst.to_path_buf()).or_insert(entry.uri);
+        self.newest.insert(dst.to_path_buf(), began.clone());
+        self.trashed.push((dst.to_path_buf(), began));
     }
     // One list now attributes one failed replace, so its put-back restores at once.
     pub(crate) fn attribute(&self, dst: &Path) -> crate::backend::trash::Entry {
         // A home Trash entry carries its own URI, so no gio list can attribute it.
-        if let Some((_, uri)) = self.home.iter().find(|(path, _)| path == dst) {
+        if let Some(uri) = self.home.get(dst) {
             return crate::backend::trash::Entry {
                 original: dst.to_path_buf(),
                 uri: uri.clone(),
@@ -121,13 +205,10 @@ impl Deferred {
     }
     // The time this path's newest trash began; a path this session never trashed takes the time now.
     fn trashed_at(&self, dst: &Path) -> String {
-        self.trashed
-            .iter()
-            .rev()
-            .find(|(path, _)| path == dst)
-            .map_or_else(crate::backend::hometrash::deletion_date_local, |(_, at)| {
-                at.clone()
-            })
+        self.newest
+            .get(dst)
+            .cloned()
+            .unwrap_or_else(crate::backend::hometrash::deletion_date_local)
     }
     // The renames' folders sync once, then one list-after attributes every trashed path whose step is still journaled.
     pub(crate) fn settle(&mut self, steps: &mut [Step]) {
@@ -136,12 +217,12 @@ impl Deferred {
             return;
         }
         let home = std::mem::take(&mut self.home);
+        self.newest.clear();
         // A batch whose every Replace went to the home Trash already holds each URI, so it lists nothing.
-        let after = if self
-            .trashed
-            .iter()
-            .all(|(dst, _)| home.iter().any(|(path, _)| path == dst))
-        {
+        let after = if self.trashed.iter().all(|(dst, _)| {
+            note_visit();
+            home.contains_key(dst)
+        }) {
             None
         } else {
             match crate::backend::trash::list() {
@@ -155,35 +236,43 @@ impl Deferred {
             .as_ref()
             .zip(after.as_ref())
             .map(|(b, a)| NewEntries::between(b, a));
+        let mut slots = index_steps(steps);
+        let mut before_by_path: Option<HashMap<&Path, Vec<String>>> = None;
         for (dst, at) in std::mem::take(&mut self.trashed) {
+            note_visit();
             // A home Trash entry carries its own URI, so it lands here and never in the gio pairing.
-            if let Some((_, uri)) = home.iter().find(|(path, _)| path == &dst) {
-                for step in steps.iter_mut() {
-                    if let Step::Trashed(existing) = step
-                        && existing.original == dst
-                    {
-                        existing.uri.clone_from(uri);
-                        break;
-                    }
+            if let Some(uri) = home.get(&dst) {
+                if let Some(slot) = slots.get(&dst)
+                    && let Step::Trashed(existing) = &mut steps[slot.first]
+                {
+                    existing.uri.clone_from(uri);
                 }
                 continue;
             }
             let found = listed.as_ref().and_then(|new| new.first(&dst));
-            for step in steps.iter_mut() {
-                if let Step::Trashed(existing) = step {
-                    // Only an unattributed step takes resolution data; a put-back already filled its URI.
-                    if existing.original == dst && existing.uri.is_empty() {
-                        match found {
-                            Some(entry) => existing.uri.clone_from(&entry.uri),
-                            // The path and the time stay, so undo resolves the URI from a fresh list.
-                            None => {
-                                if let Some(uris) = self.before_uris(&dst) {
-                                    existing.before = uris;
-                                    existing.trashed_at.clone_from(&at);
-                                }
-                            }
+            let Some(slot) = slots.get_mut(&dst) else {
+                continue;
+            };
+            let Some(&idx) = slot.empty.front() else {
+                continue;
+            };
+            if let Step::Trashed(existing) = &mut steps[idx] {
+                match found {
+                    Some(entry) => {
+                        existing.uri.clone_from(&entry.uri);
+                        if !existing.uri.is_empty() {
+                            slot.empty.pop_front();
                         }
-                        break;
+                    }
+                    // The path and the time stay, so undo resolves the URI from a fresh list.
+                    None => {
+                        if let Some(before) = self.before.as_deref() {
+                            let by_path =
+                                before_by_path.get_or_insert_with(|| index_before(before));
+                            existing.before =
+                                by_path.get(dst.as_path()).cloned().unwrap_or_default();
+                            existing.trashed_at.clone_from(&at);
+                        }
                     }
                 }
             }
@@ -200,7 +289,7 @@ pub(crate) fn replacing_deferred(
     land: impl FnOnce(&mut Vec<Step>) -> Result<(), FleaError>,
 ) -> Result<(), FleaError> {
     // On a case-insensitive drive A.txt replaces a.txt, which goes to Trash and comes back under its own spelling.
-    let held = crate::backend::fatnames::casefold::spelled(dst);
+    let held = deferred.spelled(dst);
     let dst = held.as_path();
     if let Err(reason) = deferred.trash_one(dst, cancel) {
         return Err(FleaError {
@@ -236,3 +325,7 @@ pub(crate) fn replacing_deferred(
     }
     outcome
 }
+
+#[cfg(test)]
+#[path = "replacedefer_tests.rs"]
+mod tests;

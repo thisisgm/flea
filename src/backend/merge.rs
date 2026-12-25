@@ -256,8 +256,8 @@ pub(crate) fn kept_name(dst: &Path, name: &str) -> bool {
 }
 
 // A merge entry that is not a folder pair takes the second card's answer through the same land below.
-pub(crate) fn merge_place(policy: &Policy, src: &Path, dst: PathBuf, moving: bool) -> Place {
-    policy.inner().place(src, dst, false, moving)
+pub(crate) fn merge_place(policy: &Policy, src: &Path, dst: PathBuf, moving: bool, table: &super::collide::Table, dir_remote: bool) -> Place {
+    policy.inner().place_in(src, dst, false, moving, table, dir_remote)
 }
 
 // One merging folder names itself, several name the destination they folded into.

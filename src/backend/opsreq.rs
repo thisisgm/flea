@@ -426,7 +426,7 @@ fn run_transfer_into(
         // A folder landing on a folder folds in, closing any open batch first so earlier items report first; files take the second card's answer.
         let (mut folded_top, mut kept_top) = (false, false);
         enum Landed { Now(Result<(), FleaError>), Later }
-        let landed = if merging && !here && !src_is_link && metadata.is_dir() && super::merge::is_mergeable(&src, &dst) && policy.covers(&src, &dst) {
+        let landed = if merging && !here && !src_is_link && metadata.is_dir() && super::merge::is_mergeable(&src, &dst) && policy.covers_in(&src, &dst, &table) {
             merged_names.push(flea::bytename::display(&name).into_owned());
             if !batch.is_empty() { let closed = close_open(&mut batch, id, &tx, &mut steps, &mut durability, [&mut ok, &mut failed, &mut skipped], &mut retry); close_merged(&closed, merging, &mut merged_total, &mut kept_total); }
             let inner = policy.inner();
@@ -439,8 +439,8 @@ fn run_transfer_into(
             folded_top = true;
             Landed::Now(outcome)
         } else {
-        let placed = if merging && !here { super::merge::merge_place(&policy, &src, dst, moving) }
-            else { policy.place(&src, dst, here, moving) };
+        let placed = if merging && !here { super::merge::merge_place(&policy, &src, dst, moving, &table, table.dest_remote()) }
+            else { policy.place_in(&src, dst, here, moving, &table, table.dest_remote()) };
         let (dst, replace) = match placed {
             Place::Land { to, replace } => (to, replace),
             Place::Skip => {

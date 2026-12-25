@@ -20,8 +20,20 @@ fn folds_by_type(fstype: &str) -> Option<bool> {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static FOLDS_PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn test_take_folds_probes() -> usize {
+    FOLDS_PROBES.with(|v| v.replace(0))
+}
+
 // Sample input: a folder on a vfat stick trues, a +F folder on ext4 trues, a plain ext4 or tmpfs folder falses.
 pub fn folds(dir: &Path) -> bool {
+    #[cfg(test)]
+    FOLDS_PROBES.with(|v| v.set(v.get() + 1));
     #[cfg(test)]
     if STOOD
         .lock()
@@ -78,17 +90,23 @@ impl Claimed {
 }
 
 // The path of the entry the kernel finds at path, spelled as the folder holds it: a.txt for a lookup of A.txt on a FAT stick.
+#[cfg(test)]
 pub fn spelled(path: &Path) -> PathBuf {
+    spelled_with(path, folds)
+}
+
+// Same as spelled, reusing a caller's per-batch folds check verified against the folder's live identity.
+pub(crate) fn spelled_with(path: &Path, is_folding: impl FnOnce(&Path) -> bool) -> PathBuf {
     let (Some(parent), Some(leaf)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
     else {
         return path.to_path_buf();
     };
+    if !is_folding(parent) {
+        return path.to_path_buf();
+    }
     let Ok(meta) = path.symlink_metadata() else {
         return path.to_path_buf();
     };
-    if !folds(parent) {
-        return path.to_path_buf();
-    }
     let Ok(entries) = std::fs::read_dir(parent) else {
         return path.to_path_buf();
     };
