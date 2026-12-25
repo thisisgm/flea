@@ -84,3 +84,20 @@ fn recovery_finishes_marked_cleanup_before_and_after_quarantine_removal() {
         assert!(!reviewed.info.exists());
     }
 }
+
+#[test]
+fn recovery_drops_a_half_written_record_unless_its_writer_lives() {
+    let d = TestDir::new("recovery-part");
+    let (_, _, journal) = fixture(&d, None, None);
+    let names = || std::fs::read_dir(d.join("recovery")).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>();
+    assert_eq!(names(), [journal.path.file_name().unwrap()]);
+    let path = d.join("recovery/.flea-delete-torn.review.part");
+    let mut writer = Manifest::create(&path).unwrap();
+    writer.append(b"half").unwrap();
+    assert!(replay(&d).failures.is_empty());
+    assert!(path.exists());
+    drop(writer);
+    let report = replay(&d);
+    assert_eq!((report.recovered, report.failures.len()), (0, 0));
+    assert!(!path.exists());
+}

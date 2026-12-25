@@ -1,6 +1,9 @@
 use super::*;
 #[path = "directory.rs"]
 mod directory;
+#[path = "path_many.rs"]
+mod many;
+pub use many::delete_paths_many;
 
 // Ordinary-path deletion shares the complete tree review; only Trash requires paired .trashinfo claims.
 pub struct PathReview {
@@ -8,6 +11,33 @@ pub struct PathReview {
     payload: Identity,
     tree: Records,
     pub(super) held: Option<Box<super::file_claim::FileClaim>>,
+}
+pub(super) struct PreparedPath {
+    pub(super) parent: File,
+    pub(super) quarantine: File,
+    pub(super) recovery: PathBuf,
+    pub(super) journal: Recovery,
+    held: Option<super::file_claim::FileClaim>,
+    directory: bool,
+    batched: bool,
+}
+impl PreparedPath {
+    pub(super) fn abandon(self, op: Op, batched: bool) {
+        let mut journal = if batched {
+            self.journal
+        } else {
+            self.journal.unbatched()
+        };
+        let Some(name) = self.recovery.file_name() else {
+            return;
+        };
+        match journal.remove_empty(&fd_path(&self.parent, name), &self.quarantine, &self.parent) {
+            Ok(()) => settle(journal, op),
+            Err(left) => {
+                left.logged();
+            }
+        }
+    }
 }
 impl PathReview {
     pub fn prepare(
@@ -74,7 +104,20 @@ impl PathReview {
         self.removed(recovery_root, before_claim)
             .map_err(Refusal::logged)
     }
+    pub(super) fn parent_supports_syncfs(&self) -> bool {
+        self.path
+            .parent()
+            .is_some_and(recovery::batch::supports_syncfs_path)
+    }
     fn removed(&self, recovery_root: &Path, before_claim: impl FnOnce()) -> Result<(), Refusal> {
+        let prepared = self.prepare_delete(recovery_root, None)?;
+        self.delete_prepared(prepared, before_claim)
+    }
+    pub(super) fn prepare_delete(
+        &self,
+        recovery_root: &Path,
+        batch: Option<recovery::batch::Ticket>,
+    ) -> Result<PreparedPath, Refusal> {
         let op = Op::Delete;
         let parent_path = self.path.parent().changed("Missing deletion parent.")?;
         let parent = open_dir(parent_path)?;
@@ -97,7 +140,7 @@ impl PathReview {
                 name,
                 &self.payload,
             )?)
-        } else if self.payload.directory() {
+        } else if self.payload.directory() || batch.is_some() {
             None
         } else {
             Some(super::file_claim::FileClaim::open(
@@ -112,9 +155,19 @@ impl PathReview {
             NEXT.fetch_add(1, Ordering::Relaxed)
         );
         let quarantine_path = fd_path(&parent, OsStr::new(&quarantine_name));
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&quarantine_path)
+        #[cfg(test)]
+        let injected_mkdir = TEST_QUARANTINE_MKDIR_ERR.with(|slot| {
+            let mut state = slot.borrow_mut();
+            match *state {
+                Some((0, code)) => { *state = None; Some(code) }
+                Some((n, code)) => { *state = Some((n - 1, code)); None }
+                None => None,
+            }
+        });
+        #[cfg(not(test))]
+        let injected_mkdir: Option<i32> = None;
+        injected_mkdir
+            .map_or_else(|| std::fs::DirBuilder::new().mode(0o700).create(&quarantine_path), |code| Err(std::io::Error::from_raw_os_error(code)))
             .map_err(|e| {
                 Refusal::os(
                     Outcome::Prepare(op),
@@ -125,7 +178,8 @@ impl PathReview {
         let quarantine =
             open_dir(&quarantine_path).map_err(|refusal| refusal.wrap(Outcome::Prepare(op)))?;
         let recovery = parent_path.join(&quarantine_name);
-        let mut journal = match Recovery::begin(
+        let batched = batch.is_some();
+        let journal = match Recovery::prepare(
             recovery_root,
             recovery::RecordInput {
                 source: &self.path,
@@ -137,12 +191,80 @@ impl PathReview {
                 tree: Some(&self.tree),
                 destination: None,
             },
+            batch,
         ) {
             Ok(journal) => journal,
             Err(error) => {
                 let _ = std::fs::remove_dir(&quarantine_path);
                 return Err(error.wrap(Outcome::NoRecord(op)));
             }
+        };
+        Ok(PreparedPath {
+            parent,
+            quarantine,
+            recovery,
+            journal,
+            held,
+            directory,
+            batched,
+        })
+    }
+    pub(super) fn delete_prepared(
+        &self,
+        prepared: PreparedPath,
+        before_claim: impl FnOnce(),
+    ) -> Result<(), Refusal> {
+        let op = Op::Delete;
+        let PreparedPath {
+            parent,
+            quarantine,
+            recovery,
+            mut journal,
+            held,
+            directory,
+            batched,
+        } = prepared;
+        let name = self
+            .path
+            .file_name()
+            .changed("Missing deletion filename.")?;
+        let quarantine_path = fd_path(
+            &parent,
+            recovery.file_name().changed("Invalid quarantine name.")?,
+        );
+        if batched && !directory {
+            let current = identity(&fd_path(&parent, name)).changed("Item unreadable");
+            if current.as_ref().ok() != Some(&self.payload) {
+                match journal.remove_empty(&quarantine_path, &quarantine, &parent) {
+                    Ok(()) => settle(journal, op),
+                    Err(left) => {
+                        left.logged();
+                    }
+                }
+                return match current {
+                    Ok(_) => Err(Refusal::new(
+                        Outcome::ItemChanged,
+                        "Item changed; confirm again.",
+                    )),
+                    Err(error) => Err(error),
+                };
+            }
+        }
+        let held = if held.is_none() && batched && !directory && !self.payload.directory() {
+            match super::file_claim::FileClaim::open(&parent, name, &self.payload) {
+                Ok(claim) => Some(claim),
+                Err(error) => {
+                    match journal.remove_empty(&quarantine_path, &quarantine, &parent) {
+                        Ok(()) => settle(journal, op),
+                        Err(left) => {
+                            left.logged();
+                        }
+                    }
+                    return Err(error);
+                }
+            }
+        } else {
+            held
         };
         let mut locked = super::lend::Locked::default();
         let removal = if directory {
@@ -211,4 +333,10 @@ impl PathReview {
             .map_err(|e| e.wrap(Outcome::FolderLeft(op, Some(recovery.clone()))))?;
         finish(journal, op, true)
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_QUARANTINE_MKDIR_ERR: std::cell::RefCell<Option<(usize, i32)>> =
+        const { std::cell::RefCell::new(None) };
 }

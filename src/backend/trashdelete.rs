@@ -15,7 +15,7 @@ use rename::{claim_rename_raw, rename, rename_claim};
 use cancel::remove_tree_cancellable;
 use flea::bytename::ExactText as _;
 use parents::{optional_dir_at, parent_at};
-pub use path::PathReview;
+pub use path::{delete_paths_many, PathReview};
 #[cfg(test)]
 mod cancel_tests;
 use recovery::Recovery;

@@ -95,6 +95,17 @@ pub(crate) fn catch_file_size_signal() {
     unsafe { signal(SIGXFSZ, on_file_size as extern "C" fn(i32) as usize) };
 }
 
+// Grow the descriptor table past 64 while single-threaded so multi-threaded batch deletes avoid RCU stalls.
+fn grow_fd_table() {
+    unsafe extern "C" {
+        fn close(fd: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    // SAFETY: F_DUPFD_CLOEXEC duplicates fd 0 to a fresh cloexec fd >= 256; close releases that owned fd.
+    let fd = unsafe { fcntl(0, flea::forkjail::F_DUPFD_CLOEXEC, 256) };
+    if fd >= 0 { unsafe { close(fd) }; }
+}
+
 // Errors are responses, so the loop never exits on a bad request.
 pub fn run() -> i32 {
     catch_file_size_signal();
@@ -105,6 +116,7 @@ pub fn run() -> i32 {
     const BACKEND_MAX_ARENAS: i32 = 2;
     heap::cap_arenas(BACKEND_MAX_ARENAS);
     heap::pin_mmap_threshold();
+    grow_fd_table();
     // After the worker entries return, so only a window's backend sweeps; the sweep runs on its own thread, so the first listing never waits.
     super::archivework::workhome::sweep_at_start();
     let mut out = BufWriter::new(io::stdout());

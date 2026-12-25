@@ -12,14 +12,33 @@ thread_local! {
     static SYNCED: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
 }
 
-pub struct FolderSyncs;
+pub struct FolderSyncs {
+    owner: bool,
+}
+
+struct PauseSyncs(Option<BTreeSet<PathBuf>>);
+impl Drop for PauseSyncs {
+    fn drop(&mut self) {
+        let held = self.0.take();
+        FOLDERS.with(|open| *open.borrow_mut() = held);
+    }
+}
 
 impl FolderSyncs {
     pub fn open() -> Self {
-        FOLDERS.with(|open| {
-            open.borrow_mut().get_or_insert_with(BTreeSet::new);
+        let owner = FOLDERS.with(|open| {
+            let mut slot = open.borrow_mut();
+            let first = slot.is_none();
+            slot.get_or_insert_with(BTreeSet::new);
+            first
         });
-        Self
+        Self { owner }
+    }
+
+    // Unbatched FUSE fallbacks run outside deferred folder syncs so per-file fsync stays intact.
+    pub(in crate::backend::trashdelete) fn without<T>(f: impl FnOnce() -> T) -> T {
+        let _pause = PauseSyncs(FOLDERS.with(|open| open.borrow_mut().take()));
+        f()
     }
 
     // The folder a restored item went back to: synced at the batch's close, or now with no batch open.
@@ -33,6 +52,9 @@ impl FolderSyncs {
 impl Drop for FolderSyncs {
     // The items are in place already, so a folder that will not sync is logged, never a failure.
     fn drop(&mut self) {
+        if !self.owner {
+            return;
+        }
         for dir in FOLDERS
             .with(|open| open.borrow_mut().take())
             .unwrap_or_default()

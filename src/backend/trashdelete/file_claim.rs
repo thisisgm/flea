@@ -264,15 +264,19 @@ fn open_handle(parent: &File, name: &OsStr) -> Result<File, Refusal> {
         .map_err(hold_failed)
 }
 
+#[cfg(test)]
+pub(super) fn simulated_fuse() -> bool {
+    super::claim_tests::simulated_fuse()
+        || hold_tests::simulated_fuse()
+        || super::directory_tests::simulated_fuse()
+        || super::rename::simulated_fuse()
+}
+
 pub(super) fn retains(parent: &Path) -> bool {
     let magic = crate::backend::fsinfo::magic_of(parent);
     let retain = magic.is_none() || magic == Some(crate::backend::copyread::FUSE_MAGIC);
     #[cfg(test)]
-    let retain = retain
-        || super::claim_tests::simulated_fuse()
-        || hold_tests::simulated_fuse()
-        || super::directory_tests::simulated_fuse()
-        || super::rename::simulated_fuse();
+    let retain = retain || simulated_fuse();
     retain
 }
 

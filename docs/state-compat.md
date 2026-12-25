@@ -40,7 +40,7 @@ Unsupported state reads as defaults in memory; writers refuse it with the path a
 | same directory/reply.json | transient picker response JSON | GPUI picker writes; Rust shelf/flash chooser reads/removes | Picker publishes the reply before child exit |
 | same directory/archives/shelf-date[-n].zip | ZIP user archives, unversioned | Rust shelf zip publishes and adds to pile | Fixture shelf zip writer; persistent user content, never disposable cache |
 | same directory/cancel | cancel plus newline | Rust CLI writes; transfer polls | Fixture cancel |
-| STATE/flea/recovery/*.review | framed JSON records, header version 1 | Rust durable Trash recovery | Existing recovery tests reject foreign versions |
+| STATE/flea/recovery/*.review, *.review.part while one is written | framed JSON records, header version 1 | Rust durable Trash recovery; a killed writer's `.part` claimed nothing and is removed at the next recovery | Existing recovery tests reject foreign versions |
 | DATA/Trash/files and info | freedesktop payload and .trashinfo | Rust backend reads/writes | Existing Trash suites; no format change |
 | CACHE/thumbnails/large/*.png | freedesktop PNG Thumb metadata | Rust thumbnail cache; GPUI consumes path | Existing thumbs suite; GPUI media views consume the returned path |
 | CACHE/thumbnails/fail/flea/*.png | PNG failure metadata, X-Flea-Table | Rust | Existing thumbs suite |
