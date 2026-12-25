@@ -1,7 +1,10 @@
 //! The provider join through the live window: two pane backends with overlapping request ids.
 use crate::{
     backend::{Backend, Event as BackendEvent},
-    g2::context_menus::join::{Captured, Chosen},
+    g2::{
+        context_menus::join::{Captured, Chosen},
+        send_share::join::Pipe,
+    },
     state::{tests::shell_with, Shell},
     window::pane::PaneHost,
 };
@@ -74,6 +77,22 @@ fn open(
     open_at(shell, cx, side, 0, receive)
 }
 
+fn open_with_scan(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    side: usize,
+    receive: &mut impl FnMut() -> Option<String>,
+) -> Captured {
+    let captured = open(shell, cx, side, receive);
+    shell.update_in(cx, |shell, _, _| {
+        let backend = shell.panes[side]
+            .as_ref()
+            .and_then(|host| host.backend.as_ref());
+        shell.menu.providers.sides[side].scan_localsend(&Pipe(backend));
+    });
+    captured
+}
+
 fn open_at(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
@@ -137,37 +156,27 @@ fn peer_names(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize) ->
 }
 
 #[gpui::test]
-fn a_waiting_localsend_discovery_retries_only_while_the_menu_is_open(cx: &mut TestAppContext) {
+fn a_menu_never_starts_or_retries_localsend_discovery(cx: &mut TestAppContext) {
     for close in [false, true] {
         let (left, mut lines) = Backend::test_lines();
         let (shell, cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
         open(&shell, cx, 0, &mut lines);
-        assert_eq!(with(&drain(&mut lines), r#""op":"peers""#).len(), 1);
+        assert!(with(&drain(&mut lines), r#""op":"peers""#).is_empty());
         open(&shell, cx, 0, &mut lines);
         assert!(with(&drain(&mut lines), r#""op":"peers""#).is_empty());
         if close {
             shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
         }
-
         feed(
             &shell,
             cx,
             0,
             r#"{"t":"localsendpeers","id":1,"peers":[],"code":"appOpen","reason":"unavailable"}"#,
         );
-        let asks = with(&drain(&mut lines), r#""op":"peers""#);
-        if close {
-            assert!(asks.is_empty());
-        } else {
-            assert_eq!(
-                asks,
-                [r#"{"c":"localsend","op":"peers","peer":"","paths":[],"id":2}"#]
-            );
-        }
-        assert_eq!(
-            shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
-                .localsend_checking()),
-            !close
+        assert!(with(&drain(&mut lines), r#""op":"peers""#).is_empty());
+        assert!(
+            !shell.read_with(cx, |shell, _| shell.menu.providers.sides[0]
+                .localsend_checking())
         );
     }
 }
@@ -181,13 +190,13 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
         shell.panes[1] = Some(right(&shell, other));
         shell
     });
-    let first = open(&shell, cx, 0, &mut left_lines);
+    open_with_scan(&shell, cx, 0, &mut left_lines);
     let asked = with(&drain(&mut left_lines), "\"op\":\"peers\"");
     assert_eq!(
         asked,
         vec![r#"{"c":"localsend","op":"peers","peer":"","paths":[],"id":1}"#.to_string()]
     );
-    open(&shell, cx, 1, &mut right_lines);
+    open_with_scan(&shell, cx, 1, &mut right_lines);
     let asked = with(&drain(&mut right_lines), "\"op\":\"peers\"");
     // Each backend numbers its own requests, so both discovery asks carry id 1.
     assert_eq!(
@@ -216,22 +225,21 @@ fn m9_integ_two_provider_backends_cannot_consume_each_others_reply(cx: &mut Test
     feed(&shell, cx, 0, &peers(1, "Ghost"));
     assert_eq!(peer_names(&shell, cx, 0), vec!["Phone A".to_string()]);
 
-    // The checked LocalSend row on side 0 writes its send on side 0's pipe only.
-    let claimed = Rc::new(Cell::new(false));
-    let chosen = Chosen {
-        captured: Captured {
-            ready: true,
-            ..first
-        },
-        action: "localsend".into(),
-        leaf: "ip:10.0.0.2".into(),
-        paths: vec!["/files/a.txt".into()],
-        rule_hidden: false,
-        claimed: Rc::clone(&claimed),
-    };
-    shell.update_in(cx, |_, _, cx| cx.emit(chosen));
+    // A discovered peer on side 0 writes its send on side 0's pipe only.
+    shell.update_in(cx, |shell, window, cx| {
+        let backend = shell.panes[0]
+            .as_ref()
+            .and_then(|host| host.backend.as_ref());
+        let catalog = shell.locale.catalog.clone();
+        let actions = shell.menu.providers.sides[0].send_localsend(
+            &Pipe(backend),
+            "ip:10.0.0.2",
+            &["/files/a.txt".into()],
+            &catalog,
+        );
+        shell.provider_actions(0, actions, window, cx);
+    });
     cx.run_until_parked();
-    assert!(claimed.get(), "the provider join claims its row");
     let sent = with(&drain(&mut left_lines), "\"op\":\"send\"");
     assert_eq!(
         sent,
@@ -284,7 +292,7 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
 ) {
     let (left, mut lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(left, cx));
-    open(&shell, cx, 0, &mut lines);
+    open_with_scan(&shell, cx, 0, &mut lines);
     feed(&shell, cx, 0, &peers(1, "Phone A"));
     let context = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| {

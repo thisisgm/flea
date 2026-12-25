@@ -223,12 +223,13 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
         if !p.localsend_installed {
             return false;
         }
-        provider(
-            e,
-            Brand::LocalSend,
-            &p.localsend_peers,
-            p.localsend_checking,
-        );
+        // The row is a leaf: clicking it opens the card, which then owns discovery and the pick.
+        e.brand = Some(Brand::LocalSend);
+        e.glyph = None;
+        e.submenu = None;
+        e.disabled = false;
+        e.pending = false;
+        e.errored = false;
     }
     if action == "dropbox" || action == "sharelink" {
         if !p.dropbox_installed

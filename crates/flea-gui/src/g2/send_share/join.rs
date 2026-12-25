@@ -28,6 +28,8 @@ pub(crate) struct Senders {
     pub(super) account: [dropbox::Account; 2],
     pub(super) destination: [Option<bool>; 2],
     pub(super) activation: Option<super::activation::Activation>,
+    /// The one LocalSend card over the panes, with its discovery wake.
+    pub(crate) localsend: crate::g2::localsend_send::Card,
     pub(crate) sends: super::sends::Sends,
     pub(crate) airdrop_pids: super::airdrop_pids::Pids,
     pub(crate) airdrop: super::airdrop::AirDrop,
@@ -46,7 +48,7 @@ impl Drop for Senders {
 }
 
 // The pane backend's ordered pipe; false when that backend is gone.
-pub(super) struct Pipe<'a>(pub(super) Option<&'a Backend>);
+pub(crate) struct Pipe<'a>(pub(crate) Option<&'a Backend>);
 
 impl Wire for Pipe<'_> {
     fn send(&self, line: String) -> bool {
@@ -98,6 +100,7 @@ impl Shell {
         let line = match event {
             BackendEvent::Producer(line) | BackendEvent::Operations(line) => line,
             BackendEvent::Failed(_) | BackendEvent::Drained => {
+                self.localsend_backend_gone(side, cx);
                 self.menu.rclone[side].borrow_mut().backend_ended();
                 self.menu.providers.sides[side].backend_dead();
                 self.menu.providers.asked[side] = 0;
@@ -161,18 +164,21 @@ impl Shell {
             }
             return true;
         }
-        let sender = &mut self.menu.providers.sides[side];
         let now = now_ms();
-        let actions = sender.line(line, &self.locale.catalog, now);
+        let actions = {
+            let sender = &mut self.menu.providers.sides[side];
+            sender.line(line, &self.locale.catalog, now)
+        };
         let peers = kind == "localsendpeers";
         if peers {
             let backend = self.panes[side]
                 .as_ref()
                 .and_then(|host| host.backend.as_ref());
-            sender.localsend_followup(&Pipe(backend), now);
+            self.menu.providers.sides[side].localsend_followup(&Pipe(backend), now);
         }
+        self.localsend_reply(side, kind, id, &reply, window, cx);
         self.provider_actions(side, actions, window, cx);
-        if peers {
+        if peers && !self.localsend_showing() {
             self.provider_refresh(window, cx);
         }
         false

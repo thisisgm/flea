@@ -41,7 +41,7 @@ use flea::ui_logic_context_menus::build::Peer;
 use flea::ui_logic_send_share::providers::{self, Facts, Provider, Role};
 use flea::ui_logic_send_share::{share, Send};
 use seams::ProviderState;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 /// One pane backend's provider send state, one per backend since each numbers its localsend requests from 1.
 #[derive(Default)]
@@ -53,7 +53,7 @@ pub struct ProviderSend {
     hidden: Vec<String>,
     // The facts the open menu was handed, kept so a plugin toggle re-derives rows without a spawn.
     facts: Facts,
-    // LocalSend discovery starts on menu open and can hold settled peers during a refresh.
+    // LocalSend discovery starts on a card look and can hold settled peers during a refresh.
     ls_asking: Option<u64>,
     ls_settled: Option<flea::ui_logic_context_menus::refresh::Settled>,
     ls_addresses: std::collections::HashMap<String, (String, String)>,
@@ -76,6 +76,10 @@ pub struct ProviderSend {
     send_command: String,
     // One LocalSend send per request id, newest last; each ends exactly once on its verdict.
     sends: Vec<Send>,
+    // Card-owned requests stay quiet even when their late verdict arrives after Close/Cancel.
+    card_sends: HashSet<u64>,
+    // A Cancel pressed before roots arrives remains here until the backend names the job.
+    card_cancels: HashSet<u64>,
     // The ShareBrowser overlay state shared with its Element and its IPC read-back.
     browser: Rc<RefCell<share::ShareBrowser>>,
     rows: Rc<RefCell<view::ShapedShares>>,
@@ -145,6 +149,52 @@ impl ProviderSend {
             Role::Tailscale => self.td_peers.clone(),
             Role::Dropbox | Role::AirDrop | Role::Flux => Vec::new(),
         }
+    }
+
+    /// The card's devices in discovery order, with the stable id a send carries.
+    pub fn localsend_devices(&self) -> Vec<flea::ui_logic_send_share::dialogue::Device> {
+        let Some(settled) = self.ls_settled.as_ref() else {
+            return Vec::new();
+        };
+        settled
+            .localsend(self.row_on(Role::LocalSend))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|peer| {
+                let (name, address) = self.ls_addresses.get(&peer.id).cloned()?;
+                Some(flea::ui_logic_send_share::dialogue::Device {
+                    id: peer.id.clone(),
+                    name,
+                    address,
+                })
+            })
+            .collect()
+    }
+
+    pub fn localsend_code(&self) -> &str {
+        &self.ls_code
+    }
+
+    /// The request counter before a dispatch, so the host can tell whether a send was queued.
+    pub fn send_count(&self) -> usize {
+        self.sends.len()
+    }
+
+    pub fn mark_card_send(&mut self, request: u64) {
+        self.card_sends.insert(request);
+    }
+
+    pub fn mark_card_cancel(&mut self, request: u64) {
+        self.card_cancels.insert(request);
+    }
+
+    pub fn take_card_cancel(&mut self, request: u64) -> bool {
+        self.card_cancels.remove(&request)
+    }
+
+    /// The request added by one dispatch, if that dispatch actually reached the backend.
+    pub fn send_asked_after(&self, before: usize) -> Option<u64> {
+        self.sends.get(before).map(|send| send.request)
     }
 
     pub fn localsend_checking(&self) -> bool {

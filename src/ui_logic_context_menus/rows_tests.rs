@@ -287,9 +287,9 @@ fn provider_rows_and_state_words() {
         "true|true|undefined".into(),
     );
     check(
-        "LocalSend with nobody answering is red and wordless",
+        "LocalSend opens its card even when nobody is answering",
         red(&|p| p.localsend_installed = true, "localsend"),
-        "true|true|undefined".into(),
+        "false|false|undefined".into(),
     );
     check(
         "LocalSend on a folder with a device answering stays live, as v0.3.12 MenuContext.js hands it every peer",
@@ -305,7 +305,7 @@ fn provider_rows_and_state_words() {
         "false|false|undefined".into(),
     );
     check(
-        "LocalSend still being read is dimmed and says nothing",
+        "LocalSend stays an enabled card leaf while its discovery runs",
         red(
             &|p| {
                 p.localsend_installed = true;
@@ -313,7 +313,7 @@ fn provider_rows_and_state_words() {
             },
             "localsend",
         ),
-        "true|false|undefined".into(),
+        "false|false|undefined".into(),
     );
     for code in ["signedOut", "notRunning", "", "readFailed", "statusFailed"] {
         check(
@@ -918,7 +918,7 @@ fn refresh_keeps_rows_and_cursor() {
         (true, false),
     );
     check("and Dropbox", dim("dropbox"), (true, false));
-    check("and LocalSend", dim("localsend"), (true, false));
+    check("and LocalSend", dim("localsend"), (false, false));
     let reinstalled = drawn(
         Some(&settle(&Live {
             taildrop_installed: false,

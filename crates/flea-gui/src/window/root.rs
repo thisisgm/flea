@@ -150,6 +150,14 @@ impl Render for Root {
                 deferred(div().absolute().top_0().left_0().size_full().child(layer))
                     .with_priority(usize::MAX)
             });
+        // Send with LocalSend's card takes the same highest layer while it stands.
+        let localsend = self
+            .shell
+            .update(cx, |shell, cx| shell.localsend_layer(window, cx))
+            .map(|layer| {
+                deferred(div().absolute().top_0().left_0().size_full().child(layer))
+                    .with_priority(usize::MAX)
+            });
         #[cfg(test)]
         let audit = crate::theme_gate::frame::probe(self.shell.clone(), cx);
         #[cfg(not(test))]
@@ -160,8 +168,8 @@ impl Render for Root {
             .capture_any_mouse_down(move |event, window, cx| {
                 if event.button == gpui::MouseButton::Right {
                     shell.update(cx, |shell, cx| {
-                        // A typing line takes its own right press before the pane menu captures it.
-                        if shell.text_line_at(event.position) {
+                        // The modal card owns the pointer too; never open a pane menu behind it.
+                        if shell.localsend_showing() || shell.text_line_at(event.position) {
                             return;
                         }
                         if shell.shown_view() != crate::window::startup::View::Columns {
@@ -192,6 +200,7 @@ impl Render for Root {
             .children(open_with)
             .children(permissions)
             .children(archive)
+            .children(localsend)
             .children(audit)
     }
 }

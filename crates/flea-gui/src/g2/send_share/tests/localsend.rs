@@ -5,15 +5,23 @@ use flea::ui_logic_send_share::localsend::WARM_MS;
 const PEER_ID: &str = "ip:192.168.21.23";
 const PEERS: &str = r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Clean Lemon","address":"192.168.21.23"}],"reason":""}"#;
 
+/// A test that needs a discovery answer asks for it explicitly, as the card does.
+fn discover(send: &mut ProviderSend, wire: &Fake, at: u64) {
+    send.menu_opened(wire, &facts(), Some(&states()), &[], at);
+    send.scan_localsend(wire);
+}
+
 #[test]
-fn menu_open_asks_peers_and_machines_nothing_runs_before_it() {
+fn menu_open_asks_machines_but_not_localsend() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     assert!(wire.lines.borrow().is_empty());
     let actions = send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
-    assert_eq!(wire.lines.borrow().len(), 1);
-    assert!(wire.lines.borrow()[0].contains(r#""op":"peers""#));
-    assert!(send.localsend_checking());
+    assert!(
+        wire.lines.borrow().is_empty(),
+        "the menu is not a discovery card"
+    );
+    assert!(!send.localsend_checking());
     assert!(send.taildrop_refreshing());
     let run = actions.iter().find_map(|action| match action {
         Action::Run(RunKind::TaildropStatus(_), argv) => Some(argv.clone()),
@@ -62,7 +70,7 @@ fn discovery_rests_warm_but_taildrop_asks_every_open() {
 fn a_stale_peer_reply_is_dropped_and_the_matching_one_lands() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut send, &wire, 0);
     let i18n = english();
     send.line(r#"{"t":"localsendpeers","id":9,"peers":[{"name":"Ghost","address":"10.0.0.9"}],"reason":""}"#, &i18n, 0);
     assert!(send.peers_for(Role::LocalSend).is_empty());
@@ -84,7 +92,7 @@ fn an_answered_localsend_stays_answered_while_a_reopen_reads_again() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     let i18n = english();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut send, &wire, 0);
     assert!(
         !send.localsend_answered(),
         "nothing answered before the first reply"
@@ -92,7 +100,7 @@ fn an_answered_localsend_stays_answered_while_a_reopen_reads_again() {
     send.line(r#"{"t":"localsendpeers","id":1,"peers":[],"reason":"no devices are answering on this network"}"#, &i18n, 0);
     assert!(send.localsend_answered());
     send.menu_closed();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 20_000);
+    discover(&mut send, &wire, 20_000);
     assert!(
         send.localsend_checking(),
         "the warm window ended, so the list is read again"
@@ -113,10 +121,10 @@ fn a_scoped_refresh_forgets_discovery_when_localsend_is_uninstalled() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     let i18n = english();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut send, &wire, 0);
     send.line(PEERS, &i18n, 0);
     assert!(send.localsend_answered());
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], WARM_MS + 1);
+    discover(&mut send, &wire, WARM_MS + 1);
     assert!(send.localsend_checking());
     let mut gone = facts();
     gone.localsend_command = String::new();
@@ -149,7 +157,7 @@ fn a_stale_localsend_pick_never_reaches_the_backend() {
             vec![Action::Say(message.into(), true)]
         );
     }
-    assert_eq!(wire.lines.borrow().len(), 1);
+    assert!(wire.lines.borrow().is_empty());
     assert_eq!(send.live_sends(), 0);
 }
 
@@ -157,7 +165,7 @@ fn a_stale_localsend_pick_never_reaches_the_backend() {
 fn a_localsend_send_says_its_dispatch_once_then_its_verdict_once() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut send, &wire, 0);
     let i18n = english();
     send.line(PEERS, &i18n, 0);
     let paths = vec!["/home/gm/a file.txt".to_string()];
@@ -202,7 +210,7 @@ fn a_localsend_send_says_its_dispatch_once_then_its_verdict_once() {
 fn a_finished_localsend_send_leaves_the_live_list() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut send, &wire, 0);
     let i18n = english();
     send.line(PEERS, &i18n, 0);
     send.send_localsend(&wire, PEER_ID, &["/home/gm/a.txt".to_string()], &i18n);
@@ -218,7 +226,7 @@ fn a_finished_localsend_send_leaves_the_live_list() {
 fn an_empty_pick_and_a_dead_wire_each_say_their_sentence() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut send, &wire, 0);
     let i18n = english();
     send.line(PEERS, &i18n, 0);
     assert_eq!(
@@ -284,10 +292,10 @@ fn r2_e_an_empty_localsend_peer_writes_nothing() {
 fn a_dead_backend_ends_discovery_and_loses_live_sends() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut send, &wire, 0);
     let i18n = english();
     send.line(PEERS, &i18n, 0);
-    send.menu_opened(&wire, &facts(), Some(&states()), &[], WARM_MS + 1);
+    discover(&mut send, &wire, WARM_MS + 1);
     assert!(send.localsend_checking());
     send.send_localsend(&wire, PEER_ID, &["/home/gm/a.txt".to_string()], &i18n);
     assert_eq!(send.live_sends(), 1);
@@ -308,43 +316,11 @@ fn a_dead_backend_ends_discovery_and_loses_live_sends() {
 }
 
 #[test]
-fn retryable_errors_coalesce_and_reopen_immediately() {
-    let i18n = english();
-    for code in ["appOpen", "failed", "noPeers", ""] {
-        let mut sender = ProviderSend::default();
-        let wire = Fake::default();
-        let open = |sender: &mut ProviderSend, at| {
-            sender.menu_opened(&wire, &facts(), Some(&states()), &[], at);
-        };
-        open(&mut sender, 0);
-        sender.menu_closed();
-        open(&mut sender, 1);
-        sender.menu_closed();
-        open(&mut sender, 2);
-        assert_eq!(wire.lines.borrow().len(), 1, "{code}");
-        sender.line(
-            &format!(r#"{{"t":"localsendpeers","id":1,"peers":[],"code":"{code}","reason":""}}"#),
-            &i18n,
-            3,
-        );
-        sender.localsend_followup(&wire, 3);
-        sender.localsend_followup(&wire, 4);
-        let retryable = matches!(code, "appOpen" | "failed");
-        assert_eq!(
-            wire.lines.borrow().len(),
-            if retryable { 2 } else { 1 },
-            "{code}"
-        );
-        assert_eq!(sender.localsend_checking(), retryable);
-    }
-}
-
-#[test]
 fn a_reopen_holds_the_last_peers_and_their_distinct_addresses() {
     let mut sender = ProviderSend::default();
     let wire = Fake::default();
     let i18n = english();
-    sender.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    discover(&mut sender, &wire, 0);
     sender.line(
         r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Twin","address":"192.0.2.7"},{"name":"Twin","address":"192.0.2.8"}],"code":""}"#,
         &i18n,
@@ -365,6 +341,7 @@ fn a_reopen_holds_the_last_peers_and_their_distinct_addresses() {
     assert_eq!(sender.peers_for(Role::LocalSend), peers);
     sender.menu_closed();
     sender.menu_opened(&wire, &facts(), Some(&states()), &[], WARM_MS + 1);
+    sender.scan_localsend(&wire);
     assert_eq!(wire.lines.borrow().len(), 2);
     assert!(sender.localsend_checking());
     assert_eq!(sender.peers_for(Role::LocalSend), peers);
@@ -374,27 +351,4 @@ fn a_reopen_holds_the_last_peers_and_their_distinct_addresses() {
         .last()
         .unwrap()
         .contains(r#""peer":"Twin","address":"192.0.2.8""#));
-}
-
-#[test]
-fn a_finished_retryable_discovery_reopens_now() {
-    let i18n = english();
-    for code in ["appOpen", "failed"] {
-        let mut sender = ProviderSend::default();
-        let wire = Fake::default();
-        sender.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
-        sender.menu_closed();
-        sender.line(
-            &format!(r#"{{"t":"localsendpeers","id":1,"peers":[],"code":"{code}","reason":"unavailable"}}"#),
-            &i18n,
-            50,
-        );
-        assert_eq!(wire.lines.borrow().len(), 1);
-        sender.menu_opened(&wire, &facts(), Some(&states()), &[], 51);
-        assert_eq!(
-            wire.lines.borrow().len(),
-            2,
-            "{code} should retry before the warm window"
-        );
-    }
 }

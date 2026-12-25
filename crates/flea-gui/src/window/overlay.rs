@@ -89,6 +89,7 @@ impl Shell {
             || self.open_with.is_some()
             || self.plugins.input.is_some()
             || self.unlock_holds_keyboard(cx)
+            || self.localsend_showing()
             || self
                 .overlay
                 .as_ref()

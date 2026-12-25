@@ -122,7 +122,12 @@ fn s11j4_an_app_row_reading_draws_at_rest_and_settles_once(cx: &mut TestAppConte
                 3,
                 "Taildrop, LocalSend and Dropbox: {reading:?}"
             );
-            for ((read, down), up) in reading.iter().zip(&gone).zip(&live) {
+            for ((read, down), up) in reading
+                .iter()
+                .zip(&gone)
+                .zip(&live)
+                .filter(|((read, _), _)| read.0 != Some(Brand::LocalSend))
+            {
                 assert_eq!(
                     read.1,
                     Look::Rest,
@@ -156,6 +161,18 @@ fn s11j4_an_app_row_reading_draws_at_rest_and_settles_once(cx: &mut TestAppConte
                 );
                 assert_eq!(read.3, down.3, "{:?} keeps its width as it settles", read.0);
             }
+            let local = reading
+                .iter()
+                .find(|row| row.0 == Some(Brand::LocalSend))
+                .unwrap();
+            assert_eq!(local.1, Look::Rest);
+            assert_eq!(local.2, (true, true), "the card leaf stays reachable");
+            let local_down = gone
+                .iter()
+                .find(|row| row.0 == Some(Brand::LocalSend))
+                .unwrap();
+            assert_eq!(local_down.1, Look::Rest);
+            assert_eq!(local_down.2, (true, true));
         })
         .unwrap();
 }

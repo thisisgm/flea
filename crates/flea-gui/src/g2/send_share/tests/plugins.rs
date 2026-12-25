@@ -172,6 +172,7 @@ fn r2_d_a_disabled_dropbox_plugin_runs_no_sharelink() {
 fn r3_c_a_switch_that_hides_a_row_forgets_its_peers() {
     let (mut send, wire, i18n) = (ProviderSend::default(), Fake::default(), english());
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    send.scan_localsend(&wire);
     send.line(
         r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Clean Lemon","address":"192.168.21.23"}],"reason":""}"#,
         &i18n,
@@ -205,6 +206,7 @@ fn r3_c_a_switch_that_hides_a_row_forgets_its_peers() {
 fn r3_d_a_disabled_localsend_open_forgets_its_peers() {
     let (mut send, wire, i18n) = (ProviderSend::default(), Fake::default(), english());
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
+    send.scan_localsend(&wire);
     send.line(
         r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Clean Lemon","address":"192.168.21.23"}],"reason":""}"#,
         &i18n,

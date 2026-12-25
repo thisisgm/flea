@@ -27,6 +27,7 @@ fn ready_builtins(fixture: &Fixture, cx: &mut TestAppContext) {
             &[],
             0,
         );
+        sender.scan_localsend(&Pipe);
         sender.line(r#"{"t":"localsendpeers","id":1,"peers":[{"name":"Receiver","address":"10.0.0.2"}],"reason":""}"#, &shell.locale.catalog, 0);
         sender.taildrop_done(1, 0, r#"{"BackendState":"Running","Self":{"Capabilities":["https://tailscale.com/cap/file-sharing"]},"Peer":{"peer":{"HostName":"Receiver","DNSName":"receiver.invalid.","Online":true,"TaildropTarget":1}}}"#, "", &shell.locale.catalog);
         shell.plugin_fixture_dropbox(1, "Up to date");
@@ -44,13 +45,32 @@ fn plugin_menu_runtime_builtins_use_declared_targets_and_localsend_receives_the_
     fixture.menu(cx, 1, vec![0]);
     ready_builtins(&fixture, cx);
     let entries = fixture.entries(cx);
-    assert!(entries.iter().any(|r| r.id == "localsend" && !r.disabled));
+    assert!(entries
+        .iter()
+        .any(|r| r.id == "localsend" && !r.disabled && r.submenu.is_none()));
     assert!(entries
         .iter()
         .any(|r| r.id == "taildrop" && r.action == "plugin-send:flea.tailscale" && !r.disabled));
     assert!(entries.iter().any(|r| r.id == "dropbox" && !r.disabled));
-    let validate = fixture.choose(cx, "localsend", "ip:10.0.0.2").unwrap();
+    let validate = fixture.choose(cx, "localsend", "").unwrap();
     fixture.validated(cx, &validate, &[root.join("notes.txt")]);
+    let look = fixture
+        .drain()
+        .into_iter()
+        .find(|r| r.get("op").and_then(Json::as_str) == Some("peers"))
+        .unwrap();
+    let look_id = look.get("id").unwrap().as_f64().unwrap() as u64;
+    fixture.feed(
+        cx,
+        flea::jsondoc::parse(&format!(
+            r#"{{"t":"localsendpeers","id":{look_id},"peers":[{{"name":"Receiver","address":"10.0.0.2"}}],"reason":"","code":""}}"#
+        ))
+        .unwrap(),
+    );
+    update(cx, fixture.handle, |shell, window, cx| {
+        let effects = shell.menu.providers.localsend.model.confirm();
+        shell.localsend_effects(effects, window, cx);
+    });
     let send = fixture
         .drain()
         .into_iter()
@@ -67,6 +87,10 @@ fn plugin_menu_runtime_builtins_use_declared_targets_and_localsend_receives_the_
             root.join("notes.txt").to_string_lossy().into()
         )]))
     );
+    update(cx, fixture.handle, |shell, window, cx| {
+        let effects = shell.menu.providers.localsend.model.leave();
+        shell.localsend_effects(effects, window, cx);
+    });
     for (id, row) in [
         ("flea.localsend", "localsend"),
         ("flea.tailscale", "taildrop"),
@@ -150,6 +174,7 @@ fn plugin_menu_runtime_builtin_unavailable_rows_have_no_state_word_and_keep_the_
             &[],
             20_000,
         );
+        sender.scan_localsend(&Pipe);
         sender.line(
             r#"{"t":"localsendpeers","id":2,"peers":[],"code":"appOpen","reason":"LocalSend is already running."}"#,
             &shell.locale.catalog,
@@ -180,6 +205,13 @@ fn plugin_menu_runtime_builtin_unavailable_rows_have_no_state_word_and_keep_the_
             "every unavailable row stays in the menu"
         );
         for (row, line) in brands {
+            if row.id == "localsend" {
+                assert!(
+                    !row.disabled && row.submenu.is_none(),
+                    "LocalSend stays a card leaf"
+                );
+                continue;
+            }
             assert!(row.disabled, "{} remains unavailable", row.id);
             assert!(line.word.is_none(), "{} has no state word", row.id);
             assert_eq!(line.ink, crate::g2::context_menus::lines::Ink::Errored);

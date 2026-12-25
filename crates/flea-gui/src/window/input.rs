@@ -112,6 +112,11 @@ impl Shell {
                 }
             }
         }
+        // Send with LocalSend holds every key while its card stands, Escape included.
+        if self.localsend_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         // The Properties card holds every key while it shows.
         if self.properties_key(event, window, cx) {
             return;

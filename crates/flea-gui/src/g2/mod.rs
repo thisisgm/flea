@@ -11,6 +11,7 @@ pub mod file_clipboard;
 pub mod file_ops;
 pub mod file_search;
 pub mod listing_filter;
+pub(crate) mod localsend_send;
 pub mod media_preview;
 pub mod model_preview;
 pub mod network_shares;

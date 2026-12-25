@@ -1,9 +1,52 @@
 use super::{seams::Wire, ProviderSend};
+use flea::i18n::I18n;
 use flea::ui_logic_context_menus::{build::Peer, refresh::Settled};
 use flea::ui_logic_send_share::{localsend, providers::Role, wire};
 use std::collections::HashMap;
 
 impl ProviderSend {
+    /// A card look reports a missing CLI or a dead pipe as an answered refusal.
+    pub fn scan_localsend_for_card(&mut self, wire: &dyn Wire, i18n: &I18n) {
+        if self.localsend_checking() {
+            return;
+        }
+        if !self.row_on(Role::LocalSend) || self.facts.localsend_command.is_empty() {
+            let note = if self.row_on(Role::LocalSend) {
+                localsend::missing(
+                    i18n,
+                    (!self.facts.localsend_reason.is_empty())
+                        .then_some(self.facts.localsend_reason.as_str()),
+                )
+            } else {
+                i18n.tr("send.providers.menu_stale")
+            };
+            self.fail_localsend(note);
+            return;
+        }
+        self.ls_reason.clear();
+        self.ls_code.clear();
+        let id = self.request_id();
+        if wire.send(wire::peers_line(id)) {
+            self.ls_asking = Some(id);
+            self.ls_waiting = false;
+        } else {
+            self.fail_localsend(i18n.tr("send.providers.unfinished"));
+        }
+    }
+
+    fn fail_localsend(&mut self, note: String) {
+        self.ls_asking = None;
+        self.ls_waiting = false;
+        self.ls_asked_at_ms = None;
+        self.ls_code = localsend::FAILED.into();
+        self.ls_reason = note;
+        self.ls_addresses.clear();
+        self.ls_settled = Some(Settled {
+            localsend_installed: true,
+            ..Settled::default()
+        });
+    }
+
     pub(super) fn refresh_localsend(&mut self, wire: &dyn Wire, now_ms: u64) {
         if !self.row_on(Role::LocalSend) || self.facts.localsend_command.is_empty() {
             self.clear_localsend();

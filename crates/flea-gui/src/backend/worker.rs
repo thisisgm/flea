@@ -7,6 +7,9 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{mpsc::Receiver, Arc, Mutex, PoisonError};
 use std::time::Instant;
 
+#[path = "worker_roots.rs"]
+mod worker_roots;
+
 #[repr(C)]
 struct PollFd {
     fd: i32,
@@ -292,13 +295,14 @@ impl<'a> Worker<'a> {
                 return;
             }
         };
-        // A roots line only feeds the eject check, so it is never parsed for an owner downstream.
-        if self
+        // Ordinary roots feed only the eject check. Request-bearing roots also go to the card,
+        // which needs the job id to cancel a send after its popup has closed.
+        let answered = self
             .transfers
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .answered(line)
-        {
+            .answered(line);
+        if answered && !worker_roots::forwards_roots(line) {
             return;
         }
         let parsed = transport::wire_line(line);

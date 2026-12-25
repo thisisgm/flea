@@ -1,4 +1,4 @@
-use super::{join::Pipe, seams::Action};
+use super::seams::Action;
 use crate::state::Shell;
 use flea::ui_logic_file_ops::collide::{self, Request};
 use gpui::{Context, Window};
@@ -21,20 +21,15 @@ impl Shell {
         {
             return;
         }
-        let catalog = self.locale.catalog.clone();
         let id = chosen.captured.id;
+        if chosen.action == "localsend" {
+            // The row is a leaf. Retiring the menu closes its snapshot before the card looks.
+            self.localsend_open(side, &chosen.paths, window, cx);
+            return;
+        }
+        let catalog = self.locale.catalog.clone();
         let actions = match chosen.action.as_str() {
-            "localsend" => {
-                let backend = self.panes[side]
-                    .as_ref()
-                    .and_then(|host| host.backend.as_ref());
-                self.menu.providers.sides[side].send_localsend(
-                    &Pipe(backend),
-                    &chosen.leaf,
-                    &chosen.paths,
-                    &catalog,
-                )
-            }
+            "localsend" => Vec::new(),
             "airdrop" => {
                 self.airdrop_chosen(side, &chosen.leaf, &chosen.paths, window, cx);
                 Vec::new()

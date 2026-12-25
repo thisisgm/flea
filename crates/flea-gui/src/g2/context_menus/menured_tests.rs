@@ -1,4 +1,4 @@
-//! GM 2026-10-29: an app row that cannot answer (LocalSend with no devices, Dropbox signed out, Taildrop) draws its label red and no state word, so the menu keeps its size.
+//! GM 2026-10-29: an app row that cannot answer (Dropbox signed out, Taildrop) draws its label red and no state word, so the menu keeps its size. LocalSend is now a card leaf, not an unavailable peer submenu.
 use super::{
     lines::{Env, Ink},
     menu::{Card, Face, Menu},
@@ -112,7 +112,7 @@ fn an_unavailable_app_row_reads_red_with_no_state_word_and_the_menu_keeps_its_si
                 3,
                 "Taildrop, LocalSend and Dropbox are drawn: {gone:?}"
             );
-            for row in &gone {
+            for row in gone.iter().filter(|row| row.0 != Some(Brand::LocalSend)) {
                 assert!(!row.1, "{:?} draws no state word", row.0);
                 assert!(row.2, "{:?} draws its label in the theme's red", row.0);
             }
@@ -131,9 +131,14 @@ fn an_unavailable_app_row_reads_red_with_no_state_word_and_the_menu_keeps_its_si
             assert!(
                 down.entries
                     .iter()
-                    .filter(|e| e.brand.is_some())
+                    .filter(|e| e.brand.is_some() && e.brand != Some(Brand::LocalSend))
                     .all(|e| e.disabled),
-                "the rows stay unavailable"
+                "the peer rows stay unavailable"
+            );
+            let local = down.entries.iter().find(|e| e.id == "localsend").unwrap();
+            assert!(
+                !local.disabled && local.submenu.is_none(),
+                "LocalSend is a card leaf"
             );
             assert_eq!(down.frame.w, up.frame.w, "the menu keeps its original size");
         })

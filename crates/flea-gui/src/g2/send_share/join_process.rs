@@ -9,7 +9,7 @@ use std::ffi::OsString;
 
 impl Shell {
     // Says go to the footer; runs leave the UI thread and answer back on this side's sender.
-    pub(in crate::g2::send_share) fn provider_actions(
+    pub(crate) fn provider_actions(
         &mut self,
         side: usize,
         actions: Vec<Action>,
@@ -19,6 +19,10 @@ impl Shell {
         for action in actions {
             match action {
                 Action::Say(text, error) => {
+                    // The card carries its own caption; a modal card must not duplicate it in the footer.
+                    if self.localsend_showing() {
+                        continue;
+                    }
                     self.status_messages(cx, |messages, now| {
                         messages.say(
                             &text,

@@ -8,6 +8,7 @@ use flea::ui_logic_send_share::providers::{
 use std::cell::RefCell;
 use std::path::PathBuf;
 mod browser;
+mod card;
 mod fixmenus;
 mod link;
 mod localsend;
