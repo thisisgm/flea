@@ -5,6 +5,7 @@ use super::*;
 fn every_legacy_errno_keeps_its_operation_path_and_sentence() {
     for (name, errno, expected) in [
         ("EIO", 5, "the drive could not read or write the data"),
+        ("E2BIG", 7, "too many arguments for the command"),
         ("EBUSY", 16, "file or device is busy"),
         ("EXDEV", 18, "the source and destination are on different drives"),
         ("ENODEV", 19, "the drive is unavailable"),
@@ -42,6 +43,7 @@ fn synthetic_newer_kinds_keep_the_legacy_fallback() {
         ErrorKind::FileTooLarge,
         ErrorKind::StorageFull,
         ErrorKind::ReadOnlyFilesystem,
+        ErrorKind::ArgumentListTooLong,
         ErrorKind::InvalidFilename,
         ErrorKind::DirectoryNotEmpty,
         ErrorKind::StaleNetworkFileHandle,
