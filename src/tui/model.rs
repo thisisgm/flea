@@ -774,7 +774,7 @@ impl Model {
             "jumped" => super::jump::receive(self, &value, wire)?,
             "listed" => {
                 wire.listing = value.get("listing").map(|_| count(&value, "listing"));
-                if let Some(path) = self.pending.take() {
+                let same_folder = if let Some(path) = self.pending.take() {
                     self.empty_at = std::time::Instant::now();
                     let same_path = path == self.path;
                     self.path = path;
@@ -790,7 +790,15 @@ impl Model {
                     self.filter.clear();
                     self.tabs[self.tab].path = self.path.clone();
                     self.navigation_before = None;
-                }
+                    same
+                } else {
+                    self.prompts.trash.is_none()
+                        && (text(&value, "path").is_empty()
+                            || text(&value, "path") == self.path.exact_text())
+                };
+                let saved_jump = same_folder
+                    .then(|| super::fuzzy_jump::save_for_relist(self))
+                    .flatten();
                 if self.total > 0 && count(&value, "n") == 0 { self.empty_at = std::time::Instant::now(); }
                 self.total = count(&value, "n");
                 self.invalidate_rows();
@@ -827,6 +835,9 @@ impl Model {
                 }
                 self.fs_requested = None;
                 self.window(wire)?;
+                if let Some(saved) = saved_jump {
+                    super::fuzzy_jump::restore_after_relist(self, saved, wire)?;
+                }
                 if let Some(path) = self.restore_path.as_ref().filter(|_| !self.searching) {
                     wire.send(vec![
                         ("c", word("locate")),

@@ -310,11 +310,11 @@ class LayoutTests(unittest.TestCase):
         palette = [r for r in common if r["action"] == "commandPalette"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
                           for r in palette], [("preset", "all", "P", "ctrlshift", "commandPalette", ["listing", "rail"], "gui")])
-        # Issue 329 adds non-filtering fuzzy jump (;, Ctrl+J) and match cycling (n, N) to GUI listings.
+        # Issue 329 adds non-filtering fuzzy jump (;, Ctrl+J) to both frontends and match cycling (n, N) to GUI listings.
         fuzzy_jump = [r for r in common if r["action"] in ("jumpTo", "nextJumpMatch", "prevJumpMatch")]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
-                          for r in fuzzy_jump], [("preset", "all", ";", "text", "jumpTo", ["listing"], "gui"),
-                                                 ("preset", "all", "J", "ctrl", "jumpTo", ["listing"], "gui"),
+                          for r in fuzzy_jump], [("preset", "all", ";", "text", "jumpTo", ["listing"], "all"),
+                                                 ("preset", "all", "J", "ctrl", "jumpTo", ["listing"], "all"),
                                                  ("preset", "all", "n", "text", "nextJumpMatch", ["listing"], "gui"),
                                                  ("preset", "all", "N", "text", "prevJumpMatch", ["listing"], "gui")])
         horizontal = [r for r in common if r["action"] in ("extendLeft", "extendRight")]

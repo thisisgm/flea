@@ -213,6 +213,13 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
         action.as_str(),
         "copyArm" | "cutArm" | "pasteArm" | "cursorFirstArm" | "trashArm"
     ) {
+        if model.pending.is_some()
+            || model.held
+            || model.name_filter.waiting
+            || model.fuzzy.waiting()
+        {
+            return Ok(());
+        }
         const TRASH_ARM: std::time::Duration = std::time::Duration::from_millis(1500);
         let expired = action == "trashArm"
             && model
@@ -271,7 +278,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
     {
         return Ok(());
     }
-    if (m.pending.is_some() || m.held || m.name_filter.waiting)
+    if (m.pending.is_some() || m.held || m.name_filter.waiting || m.fuzzy.waiting())
         && !matches!(
             action,
             "quit" | "quitNoCwd" | "escape" | "keymapSheet" | "suspend"
@@ -636,6 +643,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
         "openTerminal" | "windowNew" => super::terminal::launch(m, action == "windowNew")?,
         "openAgent" => super::launch::agent(m)?,
         "tabClose" => {
+            super::fuzzy_jump::close(m);
             if m.tabs.len() == 1 {
                 m.quit = true;
             } else {
@@ -849,6 +857,7 @@ fn tab(m: &mut Model, index: usize, w: &mut Wire) -> io::Result<()> {
     if m.pending.is_some() || index >= m.tabs.len() || index == m.tab {
         return Ok(());
     }
+    super::fuzzy_jump::close(m);
     m.navigation_before = Some((m.back.clone(), m.forward.clone(), m.tab));
     m.tabs[m.tab] = Tab {
         path: m.path.clone(),

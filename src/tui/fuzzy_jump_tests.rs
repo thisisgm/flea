@@ -137,3 +137,129 @@ fn no_matches_leave_cursor_and_selection_and_return_normal_shortcuts() {
     assert_eq!(m.editor.as_ref().unwrap().kind, "filter");
     wire::finish(w, reader);
 }
+
+#[test]
+fn same_folder_relist_keeps_jump_prompt_open_and_requeries() {
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = large(&mut w);
+    typed(&mut m, &mut w, ";r");
+    let first_id = count(
+        drain(&mut w).iter().find(|v| text(v, "c") == "fuzzyjump").unwrap(),
+        "id",
+    );
+    m.receive(jsondoc::parse(r#"{"t":"changed","path":"/large"}"#).unwrap(), &mut w).unwrap();
+    assert!(m.pending.is_some());
+    drain(&mut w);
+    m.receive(
+        jsondoc::parse(&format!(r#"{{"t":"listed","path":"/large","n":{LARGE},"listing":2}}"#)).unwrap(),
+        &mut w,
+    )
+    .unwrap();
+    assert_eq!(m.editor.as_ref().unwrap().kind, "jumpTo");
+    assert_eq!(m.editor.as_ref().unwrap().value, "r");
+    let sent = drain(&mut w);
+    let ask = sent.iter().find(|v| text(v, "c") == "fuzzyjump").unwrap();
+    assert_eq!(text(ask, "query"), "r");
+    assert!(count(ask, "id") > first_id);
+    typed(&mut m, &mut w, "dd");
+    assert_eq!(m.editor.as_ref().unwrap().value, "rdd");
+    assert!(drain(&mut w).iter().all(|v| text(v, "c") != "trash"));
+    wire::finish(w, reader);
+}
+
+#[test]
+fn inflight_jump_holds_actions_and_guards_receive_and_cycle() {
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = large(&mut w);
+    typed(&mut m, &mut w, ";n");
+    let id = count(
+        drain(&mut w).iter().find(|v| text(v, "c") == "fuzzyjump").unwrap(),
+        "id",
+    );
+    press(&mut m, &mut w, Key::named("Return", ""));
+    assert!(m.fuzzy.waiting());
+    for k in [
+        Key::character('d', ""),
+        Key::character('d', ""),
+        Key::named("Return", ""),
+        Key::character('r', ""),
+        Key::character('v', ""),
+    ] {
+        press(&mut m, &mut w, k);
+    }
+    assert!(m.selected.is_empty());
+    assert!(m.editor.is_none());
+    assert!(m.key_arm.is_empty());
+    assert!(drain(&mut w).is_empty());
+    m.pending = Some(m.path.clone());
+    reply(&mut m, &mut w, id, "n", 1);
+    assert_eq!(m.cursor, 0);
+    m.pending = None;
+    m.held = true;
+    reply(&mut m, &mut w, id, "n", 1);
+    assert_eq!(m.cursor, 0);
+    m.held = false;
+    reply(&mut m, &mut w, id, "n", 1);
+    assert_eq!(m.cursor, 99999);
+    m.pending = Some(m.path.clone());
+    typed(&mut m, &mut w, "n");
+    assert_eq!(m.cursor, 99999);
+    m.pending = None;
+    // Kitty Shift+n (mods == "shift", text == "n") cycles backwards.
+    press(&mut m, &mut w, Key::character('n', "shift"));
+    assert_eq!(m.cursor, 1);
+    wire::finish(w, reader);
+}
+
+#[test]
+fn wire_validation_filter_wait_and_tab_close_safety() {
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = large(&mut w);
+    w.listing = Some(0);
+    typed(&mut m, &mut w, ";n");
+    let id = count(
+        drain(&mut w).iter().find(|v| text(v, "c") == "fuzzyjump").unwrap(),
+        "id",
+    );
+    // Missing "listing" must be rejected even when w.listing is Some(0).
+    let missing_listing = format!(
+        r#"{{"t":"fuzzyjumped","id":{id},"query":"n","n":{LARGE},"rows":[1],"best":0}}"#
+    );
+    m.receive(jsondoc::parse(&missing_listing).unwrap(), &mut w).unwrap();
+    assert!(m.fuzzy.waiting());
+    // Unanswered standing filter must not land unfiltered rows.
+    m.filter = "one".into();
+    let valid_listing = format!(
+        r#"{{"t":"fuzzyjumped","id":{id},"query":"n","listing":0,"n":{LARGE},"rows":[1],"best":0}}"#
+    );
+    m.receive(jsondoc::parse(&valid_listing).unwrap(), &mut w).unwrap();
+    assert!(m.fuzzy.waiting());
+    m.filter.clear();
+    // Negative/float indices are ignored, unsorted/duplicate rows are sorted/deduped, best:-1 does not coerce to 0.
+    let messy = format!(
+        r#"{{"t":"fuzzyjumped","id":{id},"query":"n","listing":0,"n":{LARGE},"rows":[-1,1.5,99999,1,1],"best":-1}}"#
+    );
+    m.receive(jsondoc::parse(&messy).unwrap(), &mut w).unwrap();
+    assert!(!m.fuzzy.waiting());
+    assert!(m.fuzzy.contains(1) && m.fuzzy.contains(99999) && !m.fuzzy.contains(0));
+    assert_eq!(m.cursor, 1);
+    press(&mut m, &mut w, Key::named("Return", ""));
+    // tabClose clears active jump so it cannot carry over onto a surviving tab on the same folder.
+    m.tabs.push(crate::tui::model::Tab {
+        path: m.path.clone(),
+        cursor: 0,
+        back: Vec::new(),
+        forward: Vec::new(),
+    });
+    m.tab = 1;
+    actions::act(&mut m, "tabClose", &mut w).unwrap();
+    assert!(m.fuzzy.query.is_empty());
+    drain(&mut w);
+    m.receive(
+        jsondoc::parse(&format!(r#"{{"t":"listed","path":"/large","n":{LARGE},"listing":1}}"#)).unwrap(),
+        &mut w,
+    )
+    .unwrap();
+    assert!(drain(&mut w).iter().all(|v| text(v, "c") != "fuzzyjump"));
+    wire::finish(w, reader);
+}
