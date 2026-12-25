@@ -9,6 +9,33 @@ use flea::ui_logic_preview_core::{
 };
 use std::path::PathBuf;
 
+/// preview.nameBar: whether plain pictures, video and audio draw Quick Look's header bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum MediaNameBar {
+    #[default]
+    Hidden,
+    Shown,
+}
+
+impl MediaNameBar {
+    pub(crate) fn is_shown(self) -> bool {
+        self == Self::Shown
+    }
+
+    pub(crate) fn of(data: &flea::jsondoc::Json) -> Self {
+        let on = data
+            .get("preview")
+            .and_then(|preview| preview.get("nameBar"))
+            .and_then(flea::jsondoc::Json::as_bool)
+            == Some(true);
+        if on {
+            Self::Shown
+        } else {
+            Self::Hidden
+        }
+    }
+}
+
 /// A bar control left of Close, as the PDF strip lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Control {
@@ -182,6 +209,73 @@ impl Subject {
 }
 
 impl super::QuickLook {
+    pub(super) fn picture_has_bar(&self, body: &Body) -> bool {
+        matches!(body, Body::Link { .. })
+            || (self.name_bar.is_shown() && matches!(body, Body::Image { .. } | Body::Raw { .. }))
+    }
+
+    pub(super) fn body_has_bar(&self, body: &Body) -> bool {
+        self.picture_has_bar(body)
+            || body.has_bar()
+            || (self.name_bar.is_shown()
+                && body
+                    .doc()
+                    .is_some_and(|doc| matches!(doc.view, View::Media(_))))
+    }
+
+    /// The body the card actually renders: refused pictures and refused documents become a can't-show card.
+    pub(super) fn shown_body<'a>(
+        &self,
+        subject: &'a Subject,
+        refusal: Option<super::raster::RasterRefusal>,
+        cx: &gpui::App,
+    ) -> std::borrow::Cow<'a, Body> {
+        use super::raster::RasterRefusal;
+        use std::borrow::Cow;
+        match (&subject.body, refusal) {
+            // With no sandbox nothing was decoded, and the card says so rather than calling the file unreadable.
+            (
+                Body::Image { .. } | Body::Link { .. } | Body::Raw { .. },
+                Some(RasterRefusal::NoSandbox),
+            ) => Cow::Owned(Body::CannotShow {
+                sentence: self.i18n.tr("actions.preview.no_sandbox"),
+                error: true,
+                controls: Vec::new(),
+            }),
+            (Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }, Some(refusal)) => {
+                let too_large = refusal == RasterRefusal::TooLarge;
+                match Body::cannot_show(
+                    &self.i18n,
+                    subject.state,
+                    too_large,
+                    !too_large,
+                    Vec::new(),
+                ) {
+                    Some(body) => Cow::Owned(body),
+                    None => Cow::Borrowed(&subject.body),
+                }
+            }
+            // A refused code read draws the calm card in the view's place, as a refused picture does.
+            _ => match self.calm_body(cx) {
+                Some(body) => Cow::Owned(body),
+                None => Cow::Borrowed(&subject.body),
+            },
+        }
+    }
+
+    pub(super) fn clear_hidden_close_focus(&mut self, cx: &gpui::App) {
+        let refusal = self.svg.as_ref().and_then(|s| s.refusal);
+        if self.focused == Some(super::Hit::Close)
+            && !self.subject.as_ref().is_some_and(|subject| {
+                let shown = self.shown_body(subject, refusal, cx);
+                self.body_has_bar(shown.as_ref())
+                    || self.expanded_image_has_close(Some(shown.as_ref()))
+            })
+        {
+            self.focused = None;
+        }
+    }
+
     pub fn apply_preview_settings(
         &mut self,
         data: &flea::jsondoc::Json,
@@ -189,8 +283,15 @@ impl super::QuickLook {
     ) {
         self.ctrl_zoom = crate::grid::zoom::ctrl_zoom(data);
         let languages = data.get("langMarks").and_then(flea::jsondoc::Json::as_bool) != Some(false);
-        if self.languages != languages {
-            self.languages = languages;
+        let name_bar = super::MediaNameBar::of(data);
+        let changed = self.languages != languages || self.name_bar != name_bar;
+        self.languages = languages;
+        if self.name_bar != name_bar {
+            self.name_bar = name_bar;
+            self.cancel_prefetch();
+            self.clear_hidden_close_focus(cx);
+        }
+        if changed {
             cx.notify();
         }
     }

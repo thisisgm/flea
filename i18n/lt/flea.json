@@ -2427,6 +2427,7 @@
   "settings.row.preview_column": "Rodyti peržiūros stulpelį",
   "settings.row.preview_list": "Rodyti peržiūros sritį sąrašo rodinyje",
   "settings.row.preview_grid": "Rodyti peržiūros sritį tinklelio rodinyje",
+  "settings.row.preview_name_bar": "Rodyti failo pavadinimą virš vaizdų, vaizdo įrašų ir garso",
   "settings.row.remember_sort": "Įsiminti kiekvieno aplanko rikiavimą",
   "settings.row.remember_view": "Įsiminti kiekvieno aplanko rodinį",
   "settings.row.scale": "Mastelis",

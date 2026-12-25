@@ -2468,6 +2468,7 @@
   "settings.row.preview_column": "Zobraziť stĺpec náhľadu",
   "settings.row.preview_list": "Zobraziť panel náhľadu v zobrazení zoznamu",
   "settings.row.preview_grid": "Zobraziť panel náhľadu v mriežkovom zobrazení",
+  "settings.row.preview_name_bar": "Zobraziť názov súboru nad obrázkami, videom a zvukom",
   "settings.row.remember_sort": "Pamätať zoradenie každého priečinka",
   "settings.row.remember_view": "Pamätať zobrazenie každého priečinka",
   "settings.row.scale": "Mierka",

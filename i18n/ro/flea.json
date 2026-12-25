@@ -2427,6 +2427,7 @@
   "settings.row.preview_column": "Afișează coloana de previzualizare",
   "settings.row.preview_list": "Afișează panoul de previzualizare în vizualizarea listă",
   "settings.row.preview_grid": "Afișează panoul de previzualizare în vizualizarea grilă",
+  "settings.row.preview_name_bar": "Afișează numele fișierului peste imagini, video și audio",
   "settings.row.remember_sort": "Reține sortarea fiecărui dosar",
   "settings.row.remember_view": "Reține vizualizarea fiecărui dosar",
   "settings.row.scale": "Scară",

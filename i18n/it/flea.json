@@ -2427,6 +2427,7 @@
   "settings.row.preview_column": "Mostra la colonna di anteprima",
   "settings.row.preview_list": "Mostra il pannello di anteprima nella vista elenco",
   "settings.row.preview_grid": "Mostra il pannello di anteprima nella vista a griglia",
+  "settings.row.preview_name_bar": "Mostra il nome del file su immagini, video e audio",
   "settings.row.remember_sort": "Ricorda l'ordinamento di ogni cartella",
   "settings.row.remember_view": "Ricorda la vista di ogni cartella",
   "settings.row.scale": "Scala",

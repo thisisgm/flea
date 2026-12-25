@@ -2468,6 +2468,7 @@
   "settings.row.preview_column": "Прикажи колону прегледа",
   "settings.row.preview_list": "Прикажи окно за преглед у приказу списка",
   "settings.row.preview_grid": "Прикажи окно за преглед у приказу мреже",
+  "settings.row.preview_name_bar": "Прикажи име датотеке изнад слика, видеа и звука",
   "settings.row.remember_sort": "Памти сортирање сваке фасцикле",
   "settings.row.remember_view": "Памти приказ сваке фасцикле",
   "settings.row.scale": "Размера",

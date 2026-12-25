@@ -74,6 +74,7 @@ pub(super) const PREVIEW: &[&str] = &[
     "All",
     "Quick Look",
     "Open expanded",
+    "Show file name over pictures, video, and audio",
 ];
 
 pub(super) const KEYS: &[&str] = &[

@@ -202,3 +202,36 @@ fn quick_look_expanded_sits_in_its_group_and_ships_off() {
     ));
     assert!(row(&on, "preview.quickLookExpanded").on);
 }
+
+#[test]
+fn quick_look_name_bar_ships_off_and_toggles_cleanly() {
+    use crate::ui_logic_settings_pages::edit::{activate, Edit};
+
+    let defaults = parse("{}").unwrap();
+    let rows = preview_rows(&State::new(&defaults));
+    let at = rows
+        .iter()
+        .position(|row| row.id == "preview.nameBar")
+        .expect("preview.nameBar row");
+    assert_eq!(rows[at - 2].kind, Kind::Group);
+    assert_eq!(say(&rows[at - 2].label), "Quick Look");
+    assert_eq!(rows[at - 1].id, "preview.quickLookExpanded");
+    let check = &rows[at];
+    assert_eq!(check.kind, Kind::Check);
+    assert_eq!(
+        say(&check.label),
+        "Show file name over pictures, video, and audio"
+    );
+    assert!(!check.on);
+    assert_eq!(
+        activate("preview", check, &defaults, 14),
+        Edit::Patch(parse(r#"{"preview":{"nameBar":true}}"#).unwrap())
+    );
+    let enabled = parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
+    let on_row = row(&preview_rows(&State::new(&enabled)), "preview.nameBar").clone();
+    assert!(on_row.on);
+    assert_eq!(
+        activate("preview", &on_row, &enabled, 14),
+        Edit::Patch(parse(r#"{"preview":{"nameBar":false}}"#).unwrap())
+    );
+}

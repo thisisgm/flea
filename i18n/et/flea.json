@@ -790,6 +790,7 @@
   "settings.row.preview_column": "Näita eelvaateveergu",
   "settings.row.preview_list": "Näita loendivaates eelvaatepaani",
   "settings.row.preview_grid": "Näita ruudustikuvaates eelvaatepaani",
+  "settings.row.preview_name_bar": "Näita failinime piltide, video ja heli kohal",
   "settings.row.load": "Laadimine",
   "settings.row.thumbnails": "Pisipildid",
   "settings.row.thumb_size": "Pisipildi suurus",

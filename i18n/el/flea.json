@@ -2336,6 +2336,7 @@
   "settings.row.preview_column": "Εμφάνιση στήλης προεπισκόπησης",
   "settings.row.preview_list": "Εμφάνιση του πλαισίου προεπισκόπησης στην προβολή λίστας",
   "settings.row.preview_grid": "Εμφάνιση του πλαισίου προεπισκόπησης στην προβολή πλέγματος",
+  "settings.row.preview_name_bar": "Εμφάνιση ονόματος αρχείου σε εικόνες, βίντεο και ήχο",
   "settings.row.remember_sort": "Απομνημόνευση ταξινόμησης κάθε φακέλου",
   "settings.row.remember_view": "Απομνημόνευση προβολής κάθε φακέλου",
   "settings.row.scale": "Κλίμακα",

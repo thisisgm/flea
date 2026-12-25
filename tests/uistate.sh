@@ -74,6 +74,7 @@ check "a read ships Drag files normal" "1" "$(echo "$out" | grep -c '"fileDragMo
 check "a read ships Show only physical devices off" "1" "$(echo "$out" | grep -c '"physicalOnly": false')"
 check "a read ships Open folders in place on" "1" "$(echo "$out" | grep -c '"outline": true')"
 check "a read ships Extract archives when opened on" "1" "$(echo "$out" | grep -c '"extractOnOpen": true')"
+check "a read ships Quick Look name bar off" "1" "$(echo "$out" | grep -c '"nameBar": false')"
 # 0401-settings-view-c (design-hig/CHANGES.md:3135) approves these three additive defaults.
 check "a read ships tabsAsIcons off" "1" "$(echo "$out" | grep -c '"tabsAsIcons": false')"
 check "a read ships emptyFolderOmi off" "1" "$(echo "$out" | grep -c '"emptyFolderOmi": false')"
@@ -192,6 +193,8 @@ out=$(flea_ui '{"extractOnOpen":"yes"}' 2>&1); rc=$?
 check "a non-boolean Extract archives when opened exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'extractOnOpen')"
 out=$(flea_ui '{"preview":{"quickLookExpanded":"yes"}}' 2>&1); rc=$?
 check "a non-boolean preview.quickLookExpanded exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'preview.quickLookExpanded')"
+out=$(flea_ui '{"preview":{"nameBar":"yes"}}' 2>&1); rc=$?
+check "a non-boolean Quick Look name bar exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'nameBar')"
 out=$(flea_ui '{"notAKey":1}' 2>&1); rc=$?
 check "an unknown patch key exits 2" "2" "$rc"
 check "an unknown patch key names itself" "1" "$(echo "$out" | grep -c 'notAKey')"

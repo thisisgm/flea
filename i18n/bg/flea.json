@@ -2376,6 +2376,7 @@
   "settings.row.preview_column": "Показвай колоната за преглед",
   "settings.row.preview_list": "Показване на панела за преглед в изгледа на списък",
   "settings.row.preview_grid": "Показване на панела за преглед в изгледа като мрежа",
+  "settings.row.preview_name_bar": "Показване на името на файла над снимки, видео и аудио",
   "settings.row.remember_sort": "Запомняй сортирането на всяка папка",
   "settings.row.remember_view": "Запомняй изгледа на всяка папка",
   "settings.row.scale": "Мащаб",

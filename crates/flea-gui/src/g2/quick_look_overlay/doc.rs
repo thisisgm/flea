@@ -386,6 +386,7 @@ impl Doc {
             _ => match &self.view {
                 View::Office(v) if v.read(cx).office.wants_sheets() => Shape::unknown(State::Text),
                 View::Pdf(_) | View::Office(_) => Shape::unknown(State::Pdf),
+                View::Media(media) => media.shape(state, cx),
                 _ => Shape::unknown(state),
             },
         }

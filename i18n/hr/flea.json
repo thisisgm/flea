@@ -2427,6 +2427,7 @@
   "settings.row.preview_column": "Prikaži stupac pretpregleda",
   "settings.row.preview_list": "Prikaži okno pretpregleda u prikazu popisa",
   "settings.row.preview_grid": "Prikaži okno pretpregleda u prikazu mreže",
+  "settings.row.preview_name_bar": "Prikaži naziv datoteke iznad slika, videa i zvuka",
   "settings.row.remember_sort": "Zapamti razvrstavanje svake mape",
   "settings.row.remember_view": "Zapamti prikaz svake mape",
   "settings.row.scale": "Skaliranje",

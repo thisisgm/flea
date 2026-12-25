@@ -47,6 +47,7 @@ impl QuickLook {
         let keys = self.raster_cache.keys();
         let geometry = self.card_geometry(viewport, device);
         let bar = f64::from(super::look::bar_height(self.scale));
+        let name_bar = self.name_bar.is_shown();
         cx.spawn(async move |this, cx| {
             for path in paths {
                 let current_epoch = latest.clone();
@@ -61,7 +62,8 @@ impl QuickLook {
                         let vector = path
                             .to_str()
                             .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
-                        let (target, shape) = target(&path, geometry, bar, device, vector)?;
+                        let (target, shape) =
+                            target(&path, geometry, bar, device, vector, name_bar)?;
                         let mode = if vector {
                             jail::Mode::host(&path)
                         } else {
@@ -120,6 +122,7 @@ fn target(
     bar: f64,
     device: f64,
     vector: bool,
+    name_bar: bool,
 ) -> Option<((u32, u32), Shape)> {
     let header = if vector {
         svg_header(path)?
@@ -143,9 +146,19 @@ fn target(
         w,
         h,
     };
-    let card = geometry.card(&shape);
-    let room = (f64::from(card.size.width), f64::from(card.size.height));
-    let (_, fit, source) = picture::fit_body(&body, room, device, bar)?;
+    let card = geometry
+        .with_name_bar(name_bar)
+        .card_for(&shape, Some(&body), false, false);
+    let inset = if name_bar && !geometry.expanded {
+        2. * super::geometry::BORDER
+    } else {
+        0.
+    };
+    let room = (
+        (f64::from(card.size.width) - inset).max(1.),
+        (f64::from(card.size.height) - inset).max(1.),
+    );
+    let (_, fit, source) = picture::fit_body(&body, room, device, bar, name_bar)?;
     Some((
         picture::target((fit.w, fit.h), source, device, 1., vector),
         shape,
@@ -169,11 +182,102 @@ mod tests {
         .unwrap();
         let look = QuickLook::new(Arc::new(crate::test_catalogs::english()));
         let geometry = look.card_geometry(size(px(1200.), px(800.)), 1.);
-        let result = target(&svg, geometry, f64::from(look.scale.bar), 1., true);
+        let result = target(&svg, geometry, f64::from(look.scale.bar), 1., true, false);
         let _ = std::fs::remove_file(&svg);
         let ((tw, th), shape) = result.expect("svg target");
         assert!(shape.known);
         assert_eq!((shape.w, shape.h), (800., 200.));
         assert!(tw > th * 3 && tw != th, "proportional target: {tw}x{th}");
+    }
+
+    struct TempFixture {
+        dir: PathBuf,
+        file: PathBuf,
+    }
+
+    impl TempFixture {
+        fn new(name: &str, bytes: &[u8]) -> Self {
+            use std::io::Write;
+            use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+            use std::sync::atomic::AtomicU64;
+            use std::time::{SystemTime, UNIX_EPOCH};
+
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!(
+                "flea-namebar-prefetch-{}-{stamp}-{n}",
+                std::process::id()
+            ));
+            std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+            let file = dir.join(name);
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&file)
+                .unwrap()
+                .write_all(bytes)
+                .unwrap();
+            Self { dir, file }
+        }
+    }
+
+    impl Drop for TempFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.file);
+            let _ = std::fs::remove_dir(&self.dir);
+        }
+    }
+
+    #[test]
+    fn name_bar_prefetch_target_matches_live_fit() {
+        let look = QuickLook::new(Arc::new(crate::test_catalogs::english()));
+        let geometry = look.card_geometry(size(px(1200.), px(800.)), 1.);
+        let bar = f64::from(super::super::look::bar_height(look.scale));
+        for (w, h) in [(1600u32, 1200u32), (3000, 2000), (900, 4000), (200, 100)] {
+            let mut encoded = Vec::new();
+            image::RgbaImage::new(w, h)
+                .write_to(
+                    &mut std::io::Cursor::new(&mut encoded),
+                    image::ImageFormat::Png,
+                )
+                .unwrap();
+            let fixture = TempFixture::new(&format!("{w}x{h}.png"), &encoded);
+            for name_bar in [false, true] {
+                let (prefetched, shape) =
+                    target(&fixture.file, geometry, bar, 1., false, name_bar).expect("png target");
+                let body = Body::Image {
+                    path: fixture.file.clone(),
+                    w: f64::from(w),
+                    h: f64::from(h),
+                };
+                let card =
+                    geometry
+                        .with_name_bar(name_bar)
+                        .card_for(&shape, Some(&body), false, false);
+                let inset = if name_bar {
+                    2. * super::super::geometry::BORDER
+                } else {
+                    0.
+                };
+                let (_, fit, source) = picture::fit_body(
+                    &body,
+                    (
+                        (f64::from(card.size.width) - inset).max(1.),
+                        (f64::from(card.size.height) - inset).max(1.),
+                    ),
+                    1.,
+                    bar,
+                    name_bar,
+                )
+                .expect("live fit");
+                let live = picture::target((fit.w, fit.h), source, 1., 1., false);
+                assert_eq!(prefetched, live, "{w}x{h} name_bar={name_bar}");
+            }
+        }
     }
 }

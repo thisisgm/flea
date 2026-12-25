@@ -1,7 +1,7 @@
 //! A touchpad pinch over a picture (#505), or ctrl and the wheel: the zoom follows, and the point under the pointer stays put.
 use super::{body::Fit, Body, QuickLook};
 use flea::ui_logic_preview_core::keys::{ZOOM_MAX, ZOOM_MIN, ZOOM_STEP};
-use gpui::{Bounds, Context, Pixels, Point, ScrollDelta, TouchPhase};
+use gpui::{Bounds, Context, Pixels, Point, ScrollDelta, Size, TouchPhase};
 
 fn f(value: Pixels) -> f64 {
     f64::from(f32::from(value))
@@ -45,6 +45,7 @@ impl QuickLook {
         delta: f32,
         at: Point<Pixels>,
         card: Bounds<Pixels>,
+        window: Size<Pixels>,
         cx: &mut Context<Self>,
     ) {
         if !self.shows_picture() || phase == TouchPhase::Ended {
@@ -58,7 +59,7 @@ impl QuickLook {
         };
         let next = scaled(self.zoom, &mut scale, f64::from(delta));
         self.pinch = Some(scale);
-        self.zoom_about(next, at, card, cx);
+        self.zoom_about(next, at, card, window, cx);
     }
 
     /// Ctrl and the wheel over a picture, for a mouse without a pinch; false when no picture shows, so the wheel scrolls.
@@ -67,6 +68,7 @@ impl QuickLook {
         delta: ScrollDelta,
         at: Point<Pixels>,
         card: Bounds<Pixels>,
+        window: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
         let factor = wheel_factor(delta);
@@ -74,7 +76,7 @@ impl QuickLook {
             return false;
         }
         let next = (self.zoom * factor).clamp(ZOOM_MIN, ZOOM_MAX);
-        self.zoom_about(next, at, card, cx);
+        self.zoom_about(next, at, card, window, cx);
         true
     }
 
@@ -84,6 +86,7 @@ impl QuickLook {
         next: f64,
         at: Point<Pixels>,
         card: Bounds<Pixels>,
+        window: Size<Pixels>,
         cx: &mut Context<Self>,
     ) {
         let Some((_, fit, source)) = self.picture_fit(f(card.size.width), f(card.size.height))
@@ -94,9 +97,13 @@ impl QuickLook {
         if !self.zoom_to(next) {
             return;
         }
-        if let Some(view) = self.picture_viewport(card) {
+        let next_card = self.card(window);
+        if let Some(view) = self.picture_viewport(next_card)
+            && let Some((_, next_fit, next_source)) =
+                self.picture_fit(f(next_card.size.width), f(next_card.size.height))
+        {
             // The new content places the picture centred, as picture_parts draws it.
-            let (pw, ph) = self.picture_size(&fit, source);
+            let (pw, ph) = self.picture_size(&next_fit, next_source);
             self.scroll.anchor = None;
             self.scroll.x = (view.content_w - pw) / 2. + px * pw - f(at.x - view.bounds.origin.x);
             self.scroll.y = (view.content_h - ph) / 2. + py * ph - f(at.y - view.bounds.origin.y);
@@ -118,10 +125,13 @@ impl QuickLook {
                 (f(at.x - view.bounds.origin.x) + self.scroll.x - (view.content_w - pw) / 2.) / pw,
                 (f(at.y - view.bounds.origin.y) + self.scroll.y - (view.content_h - ph) / 2.) / ph,
             ),
-            None => (
-                (f(at.x - card.origin.x) - fit.x) / pw,
-                (f(at.y - card.origin.y) - fit.y) / ph,
-            ),
+            None => {
+                let inset = self.picture_inset();
+                (
+                    (f(at.x - card.origin.x) - inset - fit.x) / pw,
+                    (f(at.y - card.origin.y) - inset - fit.y) / ph,
+                )
+            }
         };
         (x.clamp(0., 1.), y.clamp(0., 1.))
     }

@@ -2376,6 +2376,7 @@
   "settings.row.preview_column": "Önizleme sütununu göster",
   "settings.row.preview_list": "Liste görünümünde önizleme bölmesini göster",
   "settings.row.preview_grid": "Izgara görünümünde önizleme bölmesini göster",
+  "settings.row.preview_name_bar": "Resim, video ve ses üzerinde dosya adını göster",
   "settings.row.remember_sort": "Her klasörün sıralamasını hatırla",
   "settings.row.remember_view": "Her klasörün görünümünü hatırla",
   "settings.row.scale": "Ölçek",

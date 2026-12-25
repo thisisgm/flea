@@ -2336,6 +2336,7 @@
   "settings.row.preview_column": "Ipakita ang column ng preview",
   "settings.row.preview_list": "Ipakita ang panel ng preview sa listahang view",
   "settings.row.preview_grid": "Ipakita ang panel ng preview sa grid na view",
+  "settings.row.preview_name_bar": "Ipakita ang pangalan ng file sa larawan, video, at audio",
   "settings.row.remember_sort": "Tandaan ang ayos ng bawat folder",
   "settings.row.remember_view": "Tandaan ang tingin ng bawat folder",
   "settings.row.scale": "Iskala",

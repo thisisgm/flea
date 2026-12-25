@@ -2560,6 +2560,7 @@
   "settings.row.preview_column": "Показувати стовпець перегляду",
   "settings.row.preview_list": "Показувати панель попереднього перегляду в режимі списку",
   "settings.row.preview_grid": "Показувати панель попереднього перегляду в режимі перегляду сіткою",
+  "settings.row.preview_name_bar": "Показувати назву файлу над фото, відео та аудіо",
   "settings.row.remember_sort": "Пам’ятати сортування кожної теки",
   "settings.row.remember_view": "Пам’ятати перегляд кожної теки",
   "settings.row.scale": "Масштаб",

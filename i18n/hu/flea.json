@@ -790,6 +790,7 @@
   "settings.row.preview_column": "Előnézeti oszlop megjelenítése",
   "settings.row.preview_list": "Előnézeti panel megjelenítése listanézetben",
   "settings.row.preview_grid": "Előnézeti panel megjelenítése rácsnézetben",
+  "settings.row.preview_name_bar": "Fájlnév megjelenítése képek, videók és hang felett",
   "settings.row.load": "Betöltés",
   "settings.row.thumbnails": "Bélyegképek",
   "settings.row.thumb_size": "Bélyegképméret",
