@@ -19,8 +19,11 @@
   the walk counted has all its names inside the walked tree. A hard link made after that walk,
   from a name outside the tree to a file inside it, raises no inotify event on the counted folders
   (`link(2)` reports only to the new name's folder), so a later write through the new name leaves
-  the size stale until something inside the folder changes or its parent leaves every tab. Closing
-  it would take a time limit on settled sizes or a watch per file; neither is taken.
+  the size stale until a full walk runs or its parent leaves every tab. Incremental dirty-folder
+  refreshes (`src/backend/dirsizetree.rs`) fall back to a full walk once the tree is 60 s past its
+  last full walk (`MAX_REFRESH_AGE`) or whenever the mount points under the root change, bounding
+  how long an outside hard link can survive across refreshes without adding idle timers or per-file
+  watches.
 
 ### Size formatting matches real GLib, not Finder, and not the design spec's assumed rounding
 

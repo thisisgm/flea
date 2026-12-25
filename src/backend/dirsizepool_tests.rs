@@ -23,7 +23,8 @@ impl Rig {
             held.insert(PathBuf::from(path), release);
             blocks.insert(PathBuf::from(path), Mutex::new(blocked));
         }
-        let walk = Arc::new(move |path: &Path, stopped: &(dyn Fn() -> bool + Sync)| {
+        let walk = Arc::new(
+            move |path: &Path, _seed: Option<Pins>, stopped: &(dyn Fn() -> bool + Sync)| {
             if let Some(blocked) = blocks.get(path) {
                 entered.send(path.to_path_buf()).unwrap();
                 let _ = blocked.lock().unwrap().recv_timeout(WAIT);

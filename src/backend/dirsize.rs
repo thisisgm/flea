@@ -1,7 +1,6 @@
 use crate::backend::extclass::refuses_folder_sizes;
 use crate::backend::listing::Listing;
 use crate::backend::meta::Stat;
-use std::fs::File;
 #[cfg(test)]
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -344,7 +343,7 @@ pub fn walk_counted<'a>(
 pub(super) type DevLookup<'a> = Option<&'a dyn Fn(&Path) -> Option<u64>>;
 pub(super) type Arm<'a> = Option<&'a dyn Fn(&Path, &Path)>;
 
-type PinFolder<'a> = Option<&'a (dyn Fn(&File, stat::Identity) + Sync)>;
+pub(super) type PinFolder<'a> = Option<&'a dyn Pin>;
 
 #[derive(Clone, Copy)]
 pub(super) enum Stop<'a> {
@@ -353,7 +352,7 @@ pub(super) enum Stop<'a> {
 }
 
 impl Stop<'_> {
-    fn requested(self) -> bool {
+    pub(in crate::backend) fn requested(self) -> bool {
         match self {
             Self::Local(stop) => stop(),
             Self::Shared(stop) => stop(),
@@ -371,6 +370,7 @@ pub(super) mod stat;
 mod traversal;
 #[cfg(test)]
 use traversal::same_device;
+pub(in crate::backend) use traversal::{for_each_entry, Pin};
 pub(super) use traversal::walk_core;
 
 #[cfg(test)]

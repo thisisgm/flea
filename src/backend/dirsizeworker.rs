@@ -78,10 +78,28 @@ impl Worker {
     pub fn new(events: super::events::Sender<Event>) -> Self {
         let watch = TreeWatch::new();
         let armed = watch.clone();
-        let walk = Arc::new(move |path: &Path, cancelled: &(dyn Fn() -> bool + Sync)| {
-            let deadline = Instant::now() + Duration::from_millis(dirsize::DEADLINE_MS);
-            super::dirsizewatch::walk_watched(path, deadline, cancelled, &armed)
-        });
+        let walk = Arc::new(
+            move |path: &Path, seed: Option<Pins>, cancelled: &(dyn Fn() -> bool + Sync)| {
+                let deadline = Instant::now() + Duration::from_millis(dirsize::DEADLINE_MS);
+                if let Some(mut pins) = seed {
+                    let stop = || cancelled() || Instant::now() >= deadline;
+                    let mounts = super::iomount::mount_body();
+                    if let Some(bytes) =
+                        pins.refresh(path, dirsize::Stop::Shared(&stop), &mounts)
+                    {
+                        return (
+                            dirsize::DirSize {
+                                bytes,
+                                partial: false,
+                            },
+                            pins,
+                        );
+                    }
+                    drop(pins);
+                }
+                super::dirsizewatch::walk_watched(path, deadline, cancelled, &armed)
+            },
+        );
         let mut worker = Self::with_pool(events, None, walk);
         worker.watch = watch;
         worker
@@ -93,10 +111,12 @@ impl Worker {
         F: Fn(&Path, &dyn Fn() -> bool) -> dirsize::DirSize + Send + 'static,
     {
         let walk = std::sync::Mutex::new(walk);
-        let walk = Arc::new(move |path: &Path, cancelled: &(dyn Fn() -> bool + Sync)| {
-            let walk = walk.lock().unwrap_or_else(|p| p.into_inner());
-            (walk(path, cancelled), Pins::default())
-        });
+        let walk = Arc::new(
+            move |path: &Path, _seed: Option<Pins>, cancelled: &(dyn Fn() -> bool + Sync)| {
+                let walk = walk.lock().unwrap_or_else(|p| p.into_inner());
+                (walk(path, cancelled), Pins::default())
+            },
+        );
         Self::with_pool(events, Some(1), walk)
     }
 
@@ -180,7 +200,16 @@ impl Worker {
         self.submit(rows);
     }
 
+    #[cfg(test)]
     pub fn submit(&mut self, rows: Vec<(usize, PathBuf)>) {
+        self.submit_seeded(
+            rows.into_iter()
+                .map(|(row, path)| (row, path, None))
+                .collect(),
+        );
+    }
+
+    pub fn submit_seeded(&mut self, rows: Vec<(usize, PathBuf, Option<Pins>)>) {
         self.retire_overdue();
         self.prune_stuck();
         let body = super::iomount::mountinfo().unwrap_or_default();
@@ -190,7 +219,7 @@ impl Worker {
         } else {
             self.local_mount_limit()
         };
-        for (row, path) in rows {
+        for (row, path, seed) in rows {
             if self.contains(row) {
                 continue;
             }
@@ -217,6 +246,7 @@ impl Worker {
                 mount,
                 limit,
                 stopped,
+                seed,
             });
         }
         self.dispatch();
