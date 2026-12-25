@@ -162,17 +162,25 @@ const SYSTEM_MOUNTS: &[&str] = &[
 // Sample: "/" and "/home" answer true, "/home/gm/Data" and "/mnt/data" false; ui/js/Devices.js isSystemPath, rule for rule.
 pub(super) fn is_system_mount(mount: &Path) -> bool {
     let p = mount.to_string_lossy();
+    p.contains("/.") || is_system_path(&p)
+}
+
+// GIO's own rule for a mount whose Trash it neither fills nor lists: the system paths, but not every hidden folder, so sshfs on ~/.mnt/nas still counts.
+pub(crate) fn gio_skips_trash_of(mount: &Path) -> bool {
+    mount.ends_with(".gvfs") || mount.to_str().is_some_and(is_system_path)
+}
+
+fn is_system_path(p: &str) -> bool {
     let under = |dir: &str| {
         p == dir
             || p.strip_prefix(dir)
                 .is_some_and(|rest| rest.starts_with('/'))
     };
     p == "/"
-        || p.contains("/.")
         || under("/dev")
         || under("/proc")
         || under("/sys")
-        || SYSTEM_MOUNTS.contains(&&*p)
+        || SYSTEM_MOUNTS.contains(&p)
 }
 
 // Sample: against `1 0 0:29 /@ / rw - btrfs /dev/mapper/root rw` an entry on 0:29 answers true, as a mount of its device sits on "/".

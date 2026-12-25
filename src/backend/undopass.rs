@@ -86,6 +86,9 @@ fn run_undo_pass(
         out.changes.push((old, new));
     };
     out.result = (|| -> Result<(), FleaError> {
+        if let Some(done) = crate::backend::topdirtrash::try_restore_remote_batch(&entry.steps) {
+            return done;
+        }
         for step in entry.steps.iter().rev() {
             if skip_mode_tags && matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
                 batch.flush(mounts, &mut on_moved)?;

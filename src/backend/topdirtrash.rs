@@ -1,18 +1,24 @@
-// The topdir Trash handles subvolume and bind mounts that gio refuses without copying between devices, plus writable sshfs mounts.
+// The topdir Trash handles subvolume and bind mounts that gio refuses without copying between devices, plus writable sshfs and kernel NFS mounts.
 use crate::backend::hometrash::{info_name, percent_encode, reserve};
 use crate::backend::mountinfo::{self, TopdirKind};
 use crate::backend::opsreq::destdir;
 use crate::backend::trash::Entry;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+#[cfg(test)]
+use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 mod locations;
 mod records;
+mod remote_undo;
+mod restore_parent;
+mod restore_record;
 mod sshfs;
 mod sshfs_restore;
 pub(crate) use records::{list, resolve, resolver, Record, PREFIX};
+pub(crate) use remote_undo::try_restore_remote_batch;
 pub(crate) use sshfs::{trash_sshfs_with_late, LatePublish};
 
 pub(crate) fn roots() -> Vec<PathBuf> {
@@ -40,11 +46,30 @@ impl Batch {
     }
 
     // Purely lexical check via destdir::spelled (in-memory held-fd lookup, zero syscalls) and mountinfo.
-    pub(crate) fn sshfs_mount(&self, original: &Path) -> Option<PathBuf> {
+    pub(crate) fn remote_mount(&self, original: &Path) -> Option<PathBuf> {
         let shown = destdir::spelled(original);
         let (mount, kind) = lexical_topdir(&self.mounts, &shown)?;
-        (*kind == TopdirKind::Sshfs).then(|| mount.clone())
+        (*kind == TopdirKind::Remote).then(|| mount.clone())
     }
+
+    // The remote mount whose own Trash may take this item. Undo asks remote_mount instead, so an opt-out added later strands nothing.
+    pub(crate) fn remote_trash_mount(&mut self, original: &Path) -> Option<PathBuf> {
+        let mount = self.remote_mount(original)?;
+        let left_to_gio =
+            mountinfo::gio_skips_trash_of(&mount) || opted_out(&mut self.opted_out, &mount);
+        (!left_to_gio).then_some(mount)
+    }
+}
+
+// Read once for each mount; tables that cannot be read count as opted out.
+fn opted_out(known: &mut std::collections::HashMap<PathBuf, bool>, mount: &Path) -> bool {
+    if let Some(answer) = known.get(mount) {
+        return *answer;
+    }
+    let answer = mount_options()
+        .is_none_or(|[utab, fstab]| mountinfo::opts_out_of_trash(mount, &utab, &fstab));
+    known.insert(mount.to_path_buf(), answer);
+    answer
 }
 
 fn lexical_topdir<'a>(
@@ -86,11 +111,7 @@ fn topdir_root_for(batch: &mut Batch, original: &Path, whole_local: bool) -> Opt
                 return None;
             }
             // Asked here and not in the table, so undo still finds what an earlier Replace moved.
-            let opted_out = batch.opted_out.entry(mount.clone()).or_insert_with(|| {
-                mount_options()
-                    .is_none_or(|[utab, fstab]| mountinfo::opts_out_of_trash(mount, &utab, &fstab))
-            });
-            if *opted_out {
+            if opted_out(&mut batch.opted_out, mount) {
                 return None;
             }
         }
@@ -266,5 +287,9 @@ mod integration_tests;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod nfs_tests;
+#[cfg(test)]
+mod nfs_undo_tests;
 #[cfg(test)]
 mod whole_disk_replace_tests;

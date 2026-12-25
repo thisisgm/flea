@@ -5,7 +5,7 @@ pub(crate) enum TopdirKind {
     None,
     Local,
     WholeLocal,
-    Sshfs,
+    Remote,
 }
 
 // Every mount point and its filesystem type, in file order, read once for a caller that asks about many paths.
@@ -45,7 +45,7 @@ fn is_whole_local_topdir(entry: &flea::mount_table::Mount<'_>, line: &str) -> bo
         && !line_is_read_only(line)
 }
 
-// Active trash moves and direct URI restores also serve writable whole local disks and whole-mount fuse.sshfs mounts; passive discovery still skips them.
+// Active trash moves and direct URI restores also serve writable whole local disks and whole-mount sshfs or kernel NFS mounts; passive discovery still skips them.
 pub(crate) fn topdir_mounts_in(body: &str) -> Vec<(PathBuf, PathBuf, TopdirKind)> {
     body.lines()
         .filter_map(|line| {
@@ -54,11 +54,11 @@ pub(crate) fn topdir_mounts_in(body: &str) -> Vec<(PathBuf, PathBuf, TopdirKind)
                 TopdirKind::Local
             } else if is_whole_local_topdir(&entry, line) {
                 TopdirKind::WholeLocal
-            } else if entry.kind == "fuse.sshfs"
+            } else if matches!(entry.kind, "fuse.sshfs" | "nfs" | "nfs4")
                 && entry.root == Path::new("/")
                 && !line_is_read_only(line)
             {
-                TopdirKind::Sshfs
+                TopdirKind::Remote
             } else {
                 TopdirKind::None
             };

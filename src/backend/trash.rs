@@ -201,8 +201,12 @@ pub(crate) fn trash_announcing_with_late(
     let table = super::iomount::mount_table()
         .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
     let mut mounts = super::mountinfo::ByParent::new(table);
+    let remote: Vec<Option<PathBuf>> = paths.iter().map(|p| topdir.remote_trash_mount(p)).collect();
+    // An item on the home Trash's own mount renames into it, so that mount never gets a second Trash.
+    let home = if remote.iter().any(Option::is_some) { super::hometrash::home_trash_root() } else { None };
+    let home = home.map(|root| mounts.classify(&root).0);
     let (sshfs_idx, other_idx): (Vec<usize>, Vec<usize>) = (0..paths.len())
-        .partition(|&i| topdir.sshfs_mount(&paths[i]).is_some());
+        .partition(|&i| remote[i].is_some() && remote[i] != home);
     if sshfs_idx.is_empty() {
         return trash_other(paths, quiet_gone, selection, &mut topdir, &mut mounts, announce);
     }
