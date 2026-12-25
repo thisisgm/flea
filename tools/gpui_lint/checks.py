@@ -2,7 +2,7 @@
 import re
 
 from .lex import pairs, path_at
-from .rust import calls, resolve
+from .rust import Symbols, calls, resolve
 from .bindings import environments
 from .fields import struct_fields
 
@@ -10,6 +10,7 @@ COLOR_HEX = re.compile(r"0x(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 COLOR_TYPES = {"Hsla", "Hsla32", "Rgba", "Rgb", "Color", "Srgb", "Srgba"}
 COLOR_CALLS = {"rgb", "rgba", "hsl", "hsla", "hex", "from_hex", "from_rgb", "from_rgba", "from_u32"}
 COLOR_SETTERS = {"bg", "background", "border_color", "text_color", "color", "fill", "stroke"}
+TEXT_COLOR_SETTERS = COLOR_SETTERS - {"fill", "stroke"}
 COLOR_NAMES = set("""aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet
 brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan
 darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred
@@ -24,6 +25,12 @@ orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papa
 powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna
 silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato transparent
 turquoise violet wheat white whitesmoke yellow yellowgreen""".split())
+
+
+# A resolved path holds only words its file spells out, so a file with none of these cannot name a colour.
+COLOR_WORDS = COLOR_TYPES | COLOR_CALLS | TEXT_COLOR_SETTERS
+CURSOR_WORDS = {"cursor_pointer", "PointingHand"}
+EDGE_WORDS = {"rounded_r", "rounded_l", "paint_edge"}
 
 
 # Sample input: crates/flea-gui/tests/g1_03/transport.rs belongs to the g1_03 test crate; every src/ file to the package's own.
@@ -97,10 +104,9 @@ def immediate(ts, matched, start, stop):
     return result
 
 
-def allowed_hex_tokens(unit, entries):
+def allowed_hex_tokens(unit, entries, matched):
     """Only a named module-level constant can exempt its exact non-colour hex value."""
     ts = unit["tokens"]
-    matched = pairs(ts)
     allowed, i = set(), 0
     while i < len(ts):
         if ts[i].value == "const" and i + 1 < len(ts):
@@ -233,7 +239,7 @@ def motion_checks(path, ts):
 
 
 def source_checks(units, policy):
-    errors, known = [], {}
+    errors, known = [], Symbols()
     for unit in units:
         for function in unit["functions"]:
             # A test-only twin never shadows the product function of the same name.
@@ -251,7 +257,7 @@ def source_checks(units, policy):
                       for j, t in enumerate(function.signature[:-1]))}
     exceptions = {(e["caller"], e["symbol"]): e["reason"] for e in policy["blocking_exceptions"]}
     fields = struct_fields(units)
-    function_targets, method_targets = known.keys() | helpers, methods | helpers
+    function_targets, method_targets = Symbols.fromkeys(known.keys() | helpers), Symbols.fromkeys(methods | helpers)
     pending, seen, drawing_decodes = list(roots), set(), []
     while pending:
         name = pending.pop()
@@ -278,12 +284,14 @@ def source_checks(units, policy):
     for unit in units:
         path = unit["path"]
         ts = unit["tokens"]
+        words = {token.value for token in ts}
         errors.extend(motion_checks(path, ts))
-        for i, token in enumerate(ts):
-            if token.value in {"cursor_pointer", "PointingHand"} and path not in cursor_files:
+        reserved = not words.isdisjoint(CURSOR_WORDS | EDGE_WORDS | {"edge"})
+        for i, token in enumerate(ts if reserved else ()):
+            if token.value in CURSOR_WORDS and path not in cursor_files:
                 errors.append(f"{path}:{token.line}: {token.value} is reserved for URL hyperlinks")
             qualified_edge = token.value == "edge" and [t.value for t in ts[max(0, i - 2):i]] == ["controls", "::"]
-            if (qualified_edge or token.value in {"rounded_r", "rounded_l", "paint_edge"}) and path not in row_edges:
+            if (qualified_edge or token.value in EDGE_WORDS) and path not in row_edges:
                 errors.append(f"{path}:{token.line}: {token.value} is reserved for row painters")
         drawing = unit["elements"] or unit["path"] in surfaces
         if drawing:
@@ -298,17 +306,21 @@ def source_checks(units, policy):
             continue
         ts = unit["tokens"]
         matched = pairs(ts)
-        if path.startswith("crates/flea-gui/src/") and path not in ELEMENT_OPACITY_FILES:
+        if path.startswith("crates/flea-gui/src/") and path not in ELEMENT_OPACITY_FILES and "opacity" in words:
             for i, token in enumerate(ts[:-1]):
                 if token.value == "opacity" and ancestor_opacity(ts, matched, i):
                     errors.append(f"{path}:{token.line}: element opacity obscures its children; use leaf ink")
-        scopes = environments(ts)
-        allowed = allowed_hex_tokens(unit, policy.get("non_color_hex_constants", []))
+        hex_surface = unit["path"] in surfaces
+        colors = not words.isdisjoint(COLOR_WORDS) or any(word.lower() in COLOR_NAMES for word in words)
+        if not colors and not hex_surface:
+            continue
+        scopes = environments(ts, matched=matched)
+        allowed = allowed_hex_tokens(unit, policy.get("non_color_hex_constants", []), matched) if hex_surface else ()
         signatures = {id(token) for function in unit["functions"] for token in function.signature}
         image_shadowed = any(t.value in ("mod", "struct", "enum", "type", "trait", "union")
                              and ts[j + 1].value == "image" for j, t in enumerate(ts[:-1]))
         for i, token in enumerate(ts):
-            if unit["path"] in surfaces and token.kind == "number" and COLOR_HEX.fullmatch(digits(token.value)) and i not in allowed:
+            if hex_surface and token.kind == "number" and COLOR_HEX.fullmatch(digits(token.value)) and i not in allowed:
                 errors.append(f"{unit['path']}:{token.line}: literal colour-sized hex {token.value}; use theme roles or a named non-colour constant exception")
             if token.kind != "ident" or id(token) in signatures or (i and ts[i - 1].value == "::"):
                 continue
@@ -323,18 +335,18 @@ def source_checks(units, policy):
             if environment.glob and following == "(" and len(path) == 1 and path[0] not in environment.items and path[0] not in environment.lets and not (i and ts[i - 1].value in (".", "fn")):
                 path = ("gpui", path[0])
             image_pixel = path[:2] in (("image", "Rgb"), ("image", "Rgba")) and not image_shadowed
-            constructor = not image_pixel and following in ("(", "{") and (name in COLOR_CALLS or any(p in COLOR_TYPES for p in path))
-            gpui_symbol = path[0] == "gpui" or path[0].startswith("gpui_") or any(p in COLOR_TYPES for p in path)
+            color_type = not COLOR_TYPES.isdisjoint(path)
+            constructor = not image_pixel and following in ("(", "{") and (name in COLOR_CALLS or color_type)
+            gpui_symbol = path[0] == "gpui" or path[0].startswith("gpui_") or color_type
             # A named colour is a call, a constant or a function value; a variant of a type that is not a colour type is not one.
             named = gpui_symbol and name.lower() in COLOR_NAMES and not any(p[0].isupper() and p not in COLOR_TYPES for p in path[:-1])
-            args = ts[end + 1:matched[end]] if following in ("(", "{") else []
-            literal = any(t.kind in ("number", "string") for t in args)
-            direct = immediate(ts, matched, end + 1, matched[end]) if following in ("(", "{") else []
-            text_color = following == "(" and name in COLOR_SETTERS - {"fill", "stroke"} and (
-                any(t.kind == "number" for t in direct) or any(t.kind == "string" and (
-                t.value[1:-1].lower() in COLOR_NAMES or t.value[1:-1].startswith("#")) for t in direct)
-            )
-            if (constructor and literal) or named or text_color:
+            # Only a colour constructor or setter reads its arguments; every other call would slice them for nothing.
+            literal = constructor and any(t.kind in ("number", "string") for t in ts[end + 1:matched[end]])
+            text_color = following == "(" and name in TEXT_COLOR_SETTERS and any(
+                t.kind == "number" or t.kind == "string" and (
+                    t.value[1:-1].lower() in COLOR_NAMES or t.value[1:-1].startswith("#"))
+                for t in immediate(ts, matched, end + 1, matched[end]))
+            if literal or named or text_color:
                 errors.append(f"{unit['path']}:{token.line}: literal colour { '::'.join(path) }; use theme roles")
 
     if drawing_decodes:

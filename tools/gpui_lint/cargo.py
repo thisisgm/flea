@@ -233,11 +233,15 @@ def native_sources(root, paths, metadata):
             target_roots.add((path, target["kind"] in (["test"], ["bench"])))
     from .lex import tokens, use_aliases
     from .rust import functions
+    product, folders = root.resolve(), {}
     for path in paths:
         for base, name in roots:
             if path.suffix != ".rs" or not path.is_relative_to(base):
                 continue
-            if (root / path).is_symlink() or not (root / path).resolve().is_relative_to(root.resolve()):
+            # The file itself is no link past the first test, so its folder decides, once per folder.
+            if path.parent not in folders:
+                folders[path.parent] = (root / path.parent).resolve().is_relative_to(product)
+            if (root / path).is_symlink() or not folders[path.parent]:
                 raise ValueError(f"{path}: native source must be a file inside the product tree")
             source_base = base / "src" if path.is_relative_to(base / "src") else base
             parts = list(path.relative_to(source_base).with_suffix("").parts)

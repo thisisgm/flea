@@ -1,4 +1,5 @@
 """Lexical gpui glob scopes: a crate:: glob, or a self::, super:: or child-module glob path through a name that is not an inline child module there and that the file does not declare only as a type, counts as gpui when any module holds one."""
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from .lex import pairs, path_at, scope_aliases
 
@@ -176,12 +177,14 @@ def imported(table, types, key, path):
 
 
 # Sample input: tokens of a whole Rust file, or of one function body with its parent aliases.
-def environments(ts, aliases=None, *, local_types=None, infer_type=None):
+def environments(ts, aliases=None, *, local_types=None, infer_type=None, matched=None):
     """Imports and items are block-wide; lets take effect after their statement and never cross an item body."""
     # Parameters, for, match, if-let and closure bindings are not modelled, so they never shadow a glob.
-    matched = pairs(ts)
+    matched = pairs(ts) if matched is None else matched
     table, types = module_table(ts, matched)
     result = [None] * len(ts)
+    # Most blocks import nothing, so they share the parent's aliases instead of being parsed again.
+    imports_at = [i for i, token in enumerate(ts) if token.value in ("use", "extern")]
 
     # Sample input: tokens of "let ink = theme.raw; paint(ink);" from the let, which ends at the first semicolon.
     def statement_end(start, end):
@@ -206,11 +209,19 @@ def environments(ts, aliases=None, *, local_types=None, infer_type=None):
 
     # Sample input: tokens of one block from start to end, under the environment of the block around it.
     def walk(start, end, parent, key, module=False, container=False, item=False):
-        imports = scope_aliases(ts[start:end], parent.aliases, module)
+        if start == end:
+            return
+        at = bisect_left(imports_at, start)
+        importing = at < len(imports_at) and imports_at[at] < end
+        if importing:
+            imports = scope_aliases(ts, start, end, matched, parent.aliases, module)
+        else:
+            imports = {} if module else parent.aliases
         if module:
             environment = Environment(imports, table[key].holds, frozenset(table[key].names))
         else:
-            carried = [imported(table, types, key, path) for path in glob_paths(ts, start, end, matched)]
+            carried = [imported(table, types, key, path)
+                       for path in (glob_paths(ts, start, end, matched) if importing else ())]
             own_glob = any(holds for holds, _ in carried)
             items = set() if container else declared(ts, start, end, matched)
             items |= set().union(*(names for _, names in carried))
