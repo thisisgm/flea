@@ -23,17 +23,20 @@ pub(super) fn one_item(
     let mut p = Progress { cancel, on_bytes: &mut sink, partial: None, tree: None, manifest: if moving { crate::backend::copymanifest::writer_for_move(src, dst) } else { crate::backend::copymanifest::writer_for(src, dst) }, durability: Some(durability), for_move: moving };
     let mut outcome = if moving { move_any(src, dst, &mut p) } else { copy_any(src, dst, &mut p) };
     pace.ended(index, name);
-    match &outcome {
+    match &mut outcome {
         Ok(()) if moving => steps.push(undo::moved(src, dst, source)?),
         Ok(()) => steps.push(undo::copied_as(src, dst, source, identity_in(dst, table)?)),
         // The partial is this operation's, so it is journaled and undo removes it like any created path.
-        Err(_) => {
+        Err(err) => {
             if let Some(path) = p.partial.take() {
                 let (manifest, loud) = crate::backend::copymanifest::finish_loud(p.manifest.take());
-                if let (Err(outcome), Some(e)) = (&mut outcome, loud) {
-                    outcome.msg = crate::backend::ops::manifest_failed(&outcome.msg, &e);
+                if let Some(e) = loud {
+                    err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
                 }
-                steps.push(undo::copied_partial(src, &path, source, manifest)?);
+                match undo::copied_partial(src, &path, source, manifest) {
+                    Ok(step) => steps.push(step),
+                    Err(record) => err.msg = crate::backend::ops::unjournaled_partial(&err.msg, &path, &record.msg),
+                }
             }
         }
     }

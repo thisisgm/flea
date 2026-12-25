@@ -88,7 +88,7 @@ pub(super) fn copy_dir_at(
     let (keep, source_fs) = folder_mode(&from, None);
     // A native MTP upload addresses the final folder by URI, so its folder must exist under that name.
     let native_mtp = mtp::uses_gio(src.named, dst.named);
-    let in_place = inside || native_mtp;
+    let in_place = inside || native_mtp || mtp::gvfs_route(src.named, dst.named) == Some(mtp::GvfsRoute::Upload);
     let folder = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, in_place))
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;

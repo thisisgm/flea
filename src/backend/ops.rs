@@ -27,7 +27,7 @@ pub(crate) fn manifest_failed(msg: &str, detail: &str) -> String {
 }
 
 // Sample output: "cancelled; undo cannot remove the partial copy of a.txt: the journal is full".
-fn unjournaled_partial(msg: &str, partial: &Path, detail: &str) -> String {
+pub(crate) fn unjournaled_partial(msg: &str, partial: &Path, detail: &str) -> String {
     format!("{msg}; undo cannot remove the partial copy of {}: {detail}", partial.file_name().unwrap_or(partial.as_os_str()).to_string_lossy())
 }
 

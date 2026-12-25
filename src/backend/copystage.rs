@@ -33,6 +33,7 @@ unsafe extern "C" {
 enum Held {
     InPlace,
     Sibling,
+    PrivateDir(PathBuf),
     Unnamed,
 }
 
@@ -58,9 +59,23 @@ impl Stage {
         Ok((Stage { at, held: Held::Sibling }, file))
     }
 
+    // Wraps a file written inside a private 0700 .flea-part- folder (for example by a native gio download).
+    pub(crate) fn existing_in_dir(dir: PathBuf, file: PathBuf) -> Stage {
+        Stage { at: file, held: Held::PrivateDir(dir) }
+    }
+
     // The path that reaches the file: its name, its sibling's, or its own descriptor's /proc entry.
     pub(crate) fn at(&self) -> &Path {
         &self.at
+    }
+
+    // The hidden .flea-part- entry name in the destination folder, for partial-leftover journaling.
+    pub(crate) fn sibling_leaf(&self) -> Option<&std::ffi::OsStr> {
+        match &self.held {
+            Held::PrivateDir(dir) => dir.file_name(),
+            Held::Sibling => self.at.file_name(),
+            Held::InPlace | Held::Unnamed => None,
+        }
     }
 
     pub(crate) fn staged(&self) -> bool {
@@ -69,10 +84,15 @@ impl Stage {
 
     // linkat and the no-clobber rename both answer EEXIST for a name another writer took, as the exclusive create did.
     pub(crate) fn publish(&self, dst: &Path) -> io::Result<()> {
-        match self.held {
+        match &self.held {
             Held::InPlace => Ok(()),
             Held::Unnamed => failed_publish().map_or_else(|| link(&self.at, dst), Err),
             Held::Sibling => failed_publish().map_or_else(|| crate::backend::renamecompat::rename_noreplace(&self.at, dst), Err),
+            Held::PrivateDir(dir) => {
+                failed_publish().map_or_else(|| crate::backend::renamecompat::rename_noreplace(&self.at, dst), Err)?;
+                let _ = std::fs::remove_dir(dir);
+                Ok(())
+            }
         }
     }
 
@@ -85,7 +105,21 @@ impl Stage {
         if let Some(errno) = FAIL_DISCARD.with(|v| v.take()) {
             return Err(io::Error::from_raw_os_error(errno));
         }
-        std::fs::remove_file(&self.at)
+        match &self.held {
+            Held::PrivateDir(dir) => {
+                match std::fs::remove_file(&self.at) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e),
+                }
+                match std::fs::remove_dir(dir) {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                    Err(e) => Err(e),
+                }
+            }
+            _ => std::fs::remove_file(&self.at),
+        }
     }
 }
 
@@ -179,6 +213,10 @@ fn sibling<T>(parent: &Path, make: impl Fn(&Path) -> io::Result<T>) -> io::Resul
             Err(e) => return Err(e),
         }
     }
+}
+
+pub(crate) fn next_leaf() -> String {
+    leaf(NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 // Sample output: ".flea-part-3f2a9c1e-48211-7", the boot, this process and its seventh file or folder.

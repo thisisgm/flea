@@ -82,8 +82,43 @@ pub(super) fn copy_file_with(
             })
         }
     };
+    let gvfs_route = super::gvfs::route_for(src.named, dst.named, src_meta.len());
     if let Some(result) = mtp::try_copy(src, &r, &src_meta, dst, p) {
         return result;
+    }
+    if let Some(route) = gvfs_route {
+        // GVFS sources are always FUSE_MAGIC, so native downloads skip remote statfs on the source fd.
+        let source_magic = if route == mtp::GvfsRoute::Download {
+            Some(FUSE_MAGIC)
+        } else {
+            space::SourceFs::read(
+                r.as_file(),
+                src_meta.dev(),
+                tree.as_ref().and_then(|t| t.source),
+            )
+            .magic()
+        };
+        let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
+        if let Some(result) = super::gvfs::try_copy(
+            super::gvfs::Request {
+                route,
+                src,
+                source: &r,
+                src_meta: &src_meta,
+                dst,
+                total,
+                dest_magic,
+                source_magic,
+                mode,
+                durable,
+            },
+            p,
+        ) {
+            if let Some(tree) = tree {
+                tree.space.charge(src_meta.len());
+            }
+            return result;
+        }
     }
     // Issue 109: start with the source mode so umask can narrow it without exposing private bytes.
     let source_magic = space::SourceFs::read(
@@ -137,41 +172,81 @@ pub(super) fn copy_file_with(
     // The copy carries the source mtime, best effort, so a copied tree still sorts by its own history.
     keep_mtime(&w, &src_meta);
     crate::backend::tags::copy_tags_onto(src.at, &w);
+    commit_staged(
+        Commit {
+            src,
+            dst,
+            stage: &stage,
+            done,
+            len: src_meta.len(),
+            total,
+            durable,
+            inflight,
+            send_final_bytes: false,
+        },
+        w,
+        p,
+    )
+}
+
+pub(super) struct Commit<'a> {
+    pub src: At<'a>,
+    pub dst: At<'a>,
+    pub stage: &'a Stage,
+    pub done: u64,
+    pub len: u64,
+    pub total: u64,
+    pub durable: bool,
+    pub inflight: bool,
+    pub send_final_bytes: bool,
+}
+
+pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Result<(), FleaError> {
+    let target = Target {
+        dst: commit.dst,
+        stage: commit.stage,
+    };
     // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
-    let batch = durable && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
-    if durable && (!batch || inflight) {
+    let batch = commit.durable && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
+    if commit.durable && (!batch || commit.inflight) {
         crate::backend::durable::fsync_file(&w).map_err(|e| target.sync_failure(p, &w, e))?;
     }
-    publish(p, src, dst, &stage)?;
+    publish(p, commit.src, commit.dst, commit.stage)?;
     if batch {
         // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
-        if let Err(e) = landed::await_landed(dst.at, src_meta.len(), p.cancel) {
+        if let Err(e) = landed::await_landed(commit.dst.at, commit.len, p.cancel) {
             if let Some(durability) = p.durability.as_mut() {
                 durability.note_file_failed();
             }
-            record_open(p, dst.named, &w);
-            return Err(left_partial(p, dst.named, e.error("copy", dst.named)));
+            record_open(p, commit.dst.named, &w);
+            return Err(left_partial(
+                p,
+                commit.dst.named,
+                e.error("copy", commit.dst.named),
+            ));
         }
     }
-    if durable {
-        report_landed(p, dst, done, total);
+    if commit.durable {
+        report_landed(p, commit.dst, commit.done, commit.total);
+    } else if commit.send_final_bytes {
+        stream::report_bytes(p, commit.done, commit.total);
     }
-    record_open(p, dst.named, &w);
+    record_open(p, commit.dst.named, &w);
     if batch {
         if let Some(durability) = p.durability.as_mut() {
-            durability.hold(w, if inflight { 0 } else { done });
+            durability.hold(w, if commit.inflight { 0 } else { commit.done });
         }
     } else {
-        land(p, src_meta.len(), dst, w)?;
+        land(p, commit.len, commit.dst, w)?;
     }
     if let Some(carried) = p.tree.as_mut() {
-        *carried += done;
+        *carried += commit.done;
     }
     Ok(())
 }
 
 // gvfs answers fsync and close before a WebDAV upload ends, so the file counts once close succeeds and a fresh stat shows all of it.
-fn land(p: &mut Progress, len: u64, dst: At, w: std::fs::File) -> Result<(), FleaError> {
+pub(super) fn land(p: &mut Progress, len: u64, dst: At, w: std::fs::File) -> Result<(), FleaError> {
     let landed = landed::close_file(w)
         .map_err(landed::Unlanded::Failed)
         .and_then(|()| landed::await_landed(dst.at, len, p.cancel));
@@ -197,17 +272,17 @@ fn left_half_written(
     if stage.staged() && stage.discard().is_ok() {
         return e;
     }
-    let named = match stage.at().file_name() {
-        Some(leaf) if stage.staged() => dst.named.with_file_name(leaf),
-        _ => dst.named.to_path_buf(),
+    let named = match stage.sibling_leaf() {
+        Some(leaf) => dst.named.with_file_name(leaf),
+        None => dst.named.to_path_buf(),
     };
     record_open(p, &named, w);
     left_partial(p, &named, e)
 }
 
 // Inside a tree the torn file is named and skipped like a refusal; at the top it is the item's own failure.
-fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError {
-    let e = unheld::marked(
+pub(super) fn torn_error(p: &Progress, dst: At) -> FleaError {
+    unheld::marked(
         dst.named,
         if p.for_move {
             "changed during the move"
@@ -215,7 +290,11 @@ fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError
             "changed during the copy"
         }
         .to_string(),
-    );
+    )
+}
+
+fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError {
+    let e = torn_error(p, dst);
     if stage.discard().is_ok() {
         return e;
     }
@@ -231,7 +310,7 @@ fn publish(p: &Progress, src: At, dst: At, stage: &Stage) -> Result<(), FleaErro
 }
 
 // The identity is fstat'd off the still-open descriptor, so undo verifies what is on disk without a later sweep.
-fn record_open(p: &mut Progress, named: &Path, w: &std::fs::File) {
+pub(super) fn record_open(p: &mut Progress, named: &Path, w: &std::fs::File) {
     if let Some(writer) = p.manifest.as_mut() {
         match w.metadata() {
             Ok(meta) => writer.record(named, &meta),
