@@ -210,3 +210,67 @@ fn outline_facts_stop_a_queued_paste_whose_folder_is_replaced_before_it_runs() {
     assert!(empty(&other));
     assert_eq!(std::fs::read_to_string(source).unwrap(), "keep");
 }
+
+#[test]
+fn outline_ordered_preserves_gio_metadata_and_symlink_targets() {
+    use crate::backend::listing::{GioMeta, GioTarget, Listing};
+    const S_IFDIR: u32 = 0o040_000;
+    const S_IFREG: u32 = 0o100_000;
+    const S_IFLNK: u32 = 0o120_000;
+
+    let mut listing = Listing::new();
+    let mut add = |name: &str, is_dir: bool, is_link: bool, mode: u32, size: u64, target: &str| {
+        let row = listing.push_entry(name, is_dir, is_link).unwrap();
+        let off = listing.spans[row].off;
+        listing.gio_meta.push(GioMeta {
+            name_off: off,
+            mode,
+            size,
+            mtime: size as i64,
+        });
+        if !target.is_empty() {
+            listing.gio_targets.push(GioTarget {
+                name_off: off,
+                target: target.to_owned(),
+            });
+        }
+    };
+    add("sub", true, false, S_IFDIR, 0, "");
+    add("sub/small.txt", false, false, S_IFREG, 10, "");
+    add("sub/big.txt", false, false, S_IFREG, 900, "");
+    add("sub/link", false, true, S_IFLNK, 40, "/remote/a");
+    add("root_link", false, true, S_IFLNK, 200, "/remote/b");
+    add("root_small.txt", false, false, S_IFREG, 5, "");
+    listing.outline_open.insert(
+        "sub".into(),
+        super::Opened {
+            writable: true,
+            identity: None,
+        },
+    );
+
+    let mime = Db::from_str("");
+    let sort = r#"{"c":"sort","by":"size","desc":true,"foldersFirst":true}"#;
+    super::ordered(&mut listing, Path::new("/gvfs"), &mime, sort, &Default::default()).unwrap();
+
+    let rows: Vec<(&str, u64, &str)> = (0..listing.len())
+        .map(|i| {
+            (
+                listing.name(i),
+                listing.gio_for(i).expect("gio meta").size,
+                listing.gio_target(listing.spans[i].off),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("sub", 0, ""),
+            ("sub/big.txt", 900, ""),
+            ("sub/link", 40, "/remote/a"),
+            ("sub/small.txt", 10, ""),
+            ("root_link", 200, "/remote/b"),
+            ("root_small.txt", 5, ""),
+        ]
+    );
+}

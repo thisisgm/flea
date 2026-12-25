@@ -182,8 +182,14 @@ fn appended() -> usize {
 fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Option<usize> {
     #[cfg(test)]
     APPENDED.with(|rows| rows.set(rows.get() + 1));
-    let name = format!("{prefix}{}", from.name(index));
-    let row = out.push_entry(&name, from.is_dir(index), from.spans[index].is_symlink())?;
+    let owned;
+    let name = if prefix.is_empty() {
+        from.name(index)
+    } else {
+        owned = format!("{prefix}{}", from.name(index));
+        &owned
+    };
+    let row = out.push_entry(name, from.is_dir(index), from.spans[index].is_symlink())?;
     if from.spans[index].rule_hidden() {
         out.spans[row].mark_hidden();
     }
@@ -241,8 +247,15 @@ pub fn ordered(
         let name = listing.name(i);
         // Sample input: "A", "A/b.txt" and "A/B/c.txt", grouped under "", "A" and "A/B".
         let (parent, leaf) = name.rsplit_once('/').unwrap_or(("", name));
-        let group = groups.entry(parent.to_owned()).or_insert_with(Listing::new);
-        let before = group.names.len();
+        let group = match groups.get_mut(parent) {
+            Some(group) => group,
+            None => groups.entry(parent.to_owned()).or_insert_with(Listing::new),
+        };
+        let (before, meta_before, target_before) = (
+            group.names.len(),
+            group.gio_meta.len(),
+            group.gio_targets.len(),
+        );
         let Some(row) = append(group, listing, i, "") else {
             continue;
         };
@@ -250,12 +263,12 @@ pub fn ordered(
         span.off += (name.len() - leaf.len()) as u32;
         span.len = leaf.len() as u16;
         // Offsets remain stable for cached GIO metadata while the span names only its leaf.
-        for meta in &mut group.gio_meta {
+        for meta in &mut group.gio_meta[meta_before..] {
             if meta.name_off == before as u32 {
                 meta.name_off = span.off;
             }
         }
-        for target in &mut group.gio_targets {
+        for target in &mut group.gio_targets[target_before..] {
             if target.name_off == before as u32 {
                 target.name_off = span.off;
             }
@@ -281,6 +294,7 @@ pub fn ordered(
         parent: &str,
         groups: &std::collections::BTreeMap<String, Listing>,
         seeds: &std::collections::BTreeMap<String, SortSizes>,
+        any_seed: bool,
         out: &mut Listing,
         sized: &mut SortSizes,
     ) {
@@ -292,30 +306,41 @@ pub fn ordered(
         } else {
             format!("{parent}/")
         };
+        let seed = seeds.get(parent).filter(|seed| !seed.is_empty());
+        let mut child_key = String::new();
         for i in 0..group.len() {
             if append(out, group, i, &prefix).is_none() {
                 continue;
             }
-            sized.push(
-                seeds
-                    .get(parent)
-                    .and_then(|seed| seed.get(i).copied().flatten()),
-            );
-            flatten(
-                &format!("{prefix}{}", group.name(i)),
-                groups,
-                seeds,
-                out,
-                sized,
-            );
+            if any_seed {
+                sized.push(seed.and_then(|seed| seed.get(i).copied().flatten()));
+            }
+            if group.is_dir(i) {
+                let child = if prefix.is_empty() {
+                    group.name(i)
+                } else {
+                    child_key.clear();
+                    child_key.push_str(&prefix);
+                    child_key.push_str(group.name(i));
+                    &child_key
+                };
+                if groups.contains_key(child) {
+                    flatten(child, groups, seeds, any_seed, out, sized);
+                }
+            }
         }
     }
-    let mut out = Listing::new();
-    let mut sized = Vec::new();
+    let any_seed = seeds.values().any(|seed| !seed.is_empty());
+    let mut out = Listing::with_reserve(listing.names.len(), listing.len());
+    let mut sized = if any_seed {
+        Vec::with_capacity(listing.len())
+    } else {
+        Vec::new()
+    };
     out.keep_base(listing);
-    out.outline_open = listing.outline_open.clone();
-    out.outline_watches = listing.outline_watches.clone();
-    flatten("", &groups, &seeds, &mut out, &mut sized);
+    out.outline_open = std::mem::take(&mut listing.outline_open);
+    out.outline_watches = std::mem::take(&mut listing.outline_watches);
+    flatten("", &groups, &seeds, any_seed, &mut out, &mut sized);
     *listing = out;
     if sized.iter().all(Option::is_none) {
         sized.clear();
