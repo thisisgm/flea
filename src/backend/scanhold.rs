@@ -21,6 +21,7 @@ struct Slot {
     release: Mutex<Receiver<()>>,
     over: AtomicBool,
     bound: Duration,
+    beat_every: Option<Duration>,
 }
 
 type Table = Mutex<HashMap<(String, Stage), Arc<Slot>>>;
@@ -43,6 +44,14 @@ pub fn hold(path: &str, stage: Stage) -> Hold {
 }
 
 pub fn hold_for(path: &str, stage: Stage, bound: Duration) -> Hold {
+    hold_with(path, stage, bound, None)
+}
+
+pub fn hold_beating(path: &str, stage: Stage, beat_every: Duration, bound: Duration) -> Hold {
+    hold_with(path, stage, bound, Some(beat_every))
+}
+
+fn hold_with(path: &str, stage: Stage, bound: Duration, beat_every: Option<Duration>) -> Hold {
     let (entered_tx, entered) = channel();
     let (release, release_rx) = channel();
     let slot = Arc::new(Slot {
@@ -50,6 +59,7 @@ pub fn hold_for(path: &str, stage: Stage, bound: Duration) -> Hold {
         release: Mutex::new(release_rx),
         over: AtomicBool::new(false),
         bound,
+        beat_every,
     });
     let key = (path.to_string(), stage);
     table()
@@ -86,18 +96,40 @@ impl Drop for Hold {
 
 // Called by the read and the stat themselves, so a path nobody holds passes straight through.
 pub fn held(path: &str, stage: Stage) {
+    held_beating(path, stage, None);
+}
+
+pub(crate) fn held_beating(path: &str, stage: Stage, pace: Option<&crate::backend::iomount::Pace>) {
     let slot = table()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .get(&(path.to_string(), stage))
         .cloned();
-    if let Some(slot) = slot {
-        let _ = slot.entered.send(());
-        let _ = slot
-            .release
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .recv_timeout(slot.bound);
-        slot.over.store(true, Ordering::SeqCst);
+    let Some(slot) = slot else {
+        return;
+    };
+    let _ = slot.entered.send(());
+    let rx = slot
+        .release
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match (slot.beat_every, pace) {
+        (Some(step), Some(pace)) => {
+            let started = std::time::Instant::now();
+            while !pace.stopped() {
+                let left = slot.bound.saturating_sub(started.elapsed());
+                if left.is_zero() {
+                    break;
+                }
+                match rx.recv_timeout(step.min(left)) {
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => pace.beat(),
+                    Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            }
+        }
+        _ => {
+            let _ = rx.recv_timeout(slot.bound);
+        }
     }
+    slot.over.store(true, Ordering::SeqCst);
 }

@@ -3,7 +3,7 @@ use super::rowlimit::{RowLimit, RowPermit};
 use super::scanner::{Scanner, Work};
 use super::{Done, Job, Requested};
 use crate::backend::events::Event;
-use crate::backend::iomount::{internal_failure, not_responding, ListErr, ListOut};
+use crate::backend::iomount::{internal_failure, not_responding, ListErr, ListOut, ReadCap};
 use crate::backend::proto::{parse_request, Request};
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -43,6 +43,7 @@ pub struct Gate {
     job: Option<Job>,
     // The sort or window out, by ticket, so the late answer of one let go names nothing.
     reading: Option<u64>,
+    reading_cap: Option<Arc<ReadCap>>,
     row_limit: RowLimit,
     tickets: u64,
     // Runs from the first quit that had to wait, across every read that follows it.
@@ -65,6 +66,7 @@ impl Gate {
             fate: Arc::new(AtomicU8::new(ANSWERED)),
             job: None,
             reading: None,
+            reading_cap: None,
             row_limit: RowLimit::default(),
             tickets: 0,
             quit: super::limit::QuitGrace::default(),
@@ -85,6 +87,14 @@ impl Gate {
     // True while a sort or a window is out over the listing still current.
     pub fn reading(&self) -> bool {
         self.reading.is_some()
+    }
+
+    // Fresh total-time cap for the next remote sort or window; pre-armed if quit already waits.
+    pub fn read_cap(&mut self) -> Arc<ReadCap> {
+        let cap = Arc::new(ReadCap::default());
+        if self.quit.armed() || self.closed { cap.arm(); }
+        self.reading_cap = Some(Arc::clone(&cap));
+        cap
     }
 
     // Reads a remote folder's rows on their own thread under a per-mount cap; answers once on failure too.
@@ -172,6 +182,7 @@ impl Gate {
     pub fn landed(&mut self, landing: Landing) -> Option<Rows> {
         (self.reading == Some(landing.ticket)).then(|| {
             self.reading = None;
+            self.reading_cap = None;
             landing.rows
         })
     }
@@ -186,6 +197,7 @@ impl Gate {
             return false;
         }
         self.reading = None;
+        self.reading_cap = None;
         self.deferred.retain(|line| {
             !matches!(
                 parse_request(line),
@@ -231,6 +243,7 @@ impl Gate {
 
     // Lets quit wait up to QUIT_WAIT for the reads ahead of it before giving them up.
     pub fn arm_quit(&mut self) {
+        if let Some(cap) = &self.reading_cap { cap.arm(); }
         self.quit.arm(&self.answers);
     }
 
@@ -257,6 +270,7 @@ impl Gate {
         }
         self.job = None;
         self.reading = None;
+        self.reading_cap = None;
         self.deferred.clear();
     }
 
@@ -310,34 +324,14 @@ impl Gate {
             .send(mount, run);
     }
 
-    pub fn take(&mut self) -> Option<Job> {
-        self.job.take()
-    }
-
-    pub fn defer(&mut self, line: String) {
-        self.deferred.push_back(line);
-    }
-
-    pub fn next(&mut self) -> Option<String> {
-        self.deferred.pop_front()
-    }
-
-    pub fn note_change(&mut self, wd: i32) {
-        self.changes.push(wd);
-    }
-
-    pub fn take_changes(&mut self) -> Vec<i32> {
-        std::mem::take(&mut self.changes)
-    }
-
+    pub fn take(&mut self) -> Option<Job> { self.job.take() }
+    pub fn defer(&mut self, line: String) { self.deferred.push_back(line); }
+    pub fn next(&mut self) -> Option<String> { self.deferred.pop_front() }
+    pub fn note_change(&mut self, wd: i32) { self.changes.push(wd); }
+    pub fn take_changes(&mut self) -> Vec<i32> { std::mem::take(&mut self.changes) }
     // An unmount waits like a change does, but is replayed one by one, in the order it arrived.
-    pub fn note_unmount(&mut self, wd: i32) {
-        self.unmounts.push(wd);
-    }
-
-    pub fn take_unmounts(&mut self) -> Vec<i32> {
-        std::mem::take(&mut self.unmounts)
-    }
+    pub fn note_unmount(&mut self, wd: i32) { self.unmounts.push(wd); }
+    pub fn take_unmounts(&mut self) -> Vec<i32> { std::mem::take(&mut self.unmounts) }
 
     pub fn hold(&mut self, event: Event) {
         // A walk reports many times and one landing reads them all.
@@ -369,16 +363,11 @@ impl Gate {
 
     pub fn close(&mut self) {
         self.closed = true;
+        if let Some(cap) = &self.reading_cap { cap.arm(); }
     }
-
-    pub fn closed(&self) -> bool {
-        self.closed
-    }
-
+    pub fn closed(&self) -> bool { self.closed }
     // Nothing outstanding and nothing queued: the point at which a closed stdin can leave.
-    pub fn idle(&self) -> bool {
-        !self.holds() && self.deferred.is_empty()
-    }
+    pub fn idle(&self) -> bool { !self.holds() && self.deferred.is_empty() }
 }
 
 #[cfg(test)]

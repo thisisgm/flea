@@ -273,11 +273,15 @@ fn zeroes() -> Meta {
     }
 }
 
+#[path = "meta_remote.rs"]
+mod remote;
 #[path = "meta_window.rs"]
 mod window;
 #[cfg(test)]
 use window::stat_window_rows_with;
-pub(crate) use window::{lost_window, stat_window_rows_paced, with_pace};
+pub(crate) use window::{
+    lost_window, stat_window_rows_paced, stat_window_rows_remote, with_pace,
+};
 pub use window::{stat_window_rows, window_rows, CachedRow, WindowRow};
 
 // What a sort by size or date reads for every row: the same lstat stat_range makes, without the
@@ -336,7 +340,7 @@ fn stat_all_at(
         && l.len() > 1
         && l.len() < READ_PARALLEL_ROWS
         && base.is_some_and(early_threads);
-    read_all(l, Stat { size: 0, mtime: 0 }, cached, stat, early)
+    read_all_at(base, l, Stat { size: 0, mtime: 0 }, cached, stat, early)
 }
 
 // A network or FUSE mount pays a round trip per stat, so one fast row proves nothing there.
@@ -346,7 +350,19 @@ fn early_threads(base: &Path) -> bool {
 }
 
 // One value per row in listing order: a gio row answers from `cached`, every other row from `read`.
+#[cfg(test)]
 fn read_all<T: Clone + Send>(
+    l: &Listing,
+    empty: T,
+    cached: impl Fn(&GioMeta) -> T,
+    read: impl Fn(usize, &str, &mut NameBuffer) -> T + Sync,
+    early: bool,
+) -> (Vec<T>, f64) {
+    read_all_at(None, l, empty, cached, read, early)
+}
+
+fn read_all_at<T: Clone + Send>(
+    base: Option<&Path>,
     l: &Listing,
     empty: T,
     cached: impl Fn(&GioMeta) -> T,
@@ -356,6 +372,9 @@ fn read_all<T: Clone + Send>(
     let t = Instant::now();
     let n = l.len();
     let pace = window::current_pace();
+    if let Some(done) = remote::try_read_all(base, l, &empty, pace.as_deref(), &read) {
+        return done;
+    }
     let stopped = || pace.as_ref().is_some_and(|pace| pace.stopped());
     let read = |i: usize, name: &str, buf: &mut NameBuffer| {
         let value = read(i, name, buf);
@@ -421,7 +440,7 @@ fn read_serial<T: Clone + Send>(
     (out, t.elapsed().as_secs_f64() * 1000.0)
 }
 
-fn read_chunks<T: Send>(
+pub(super) fn read_chunks<T: Send>(
     l: &Listing,
     out: &mut [T],
     start: usize,
@@ -470,7 +489,8 @@ pub fn stat_all_btime(base: &Path, l: &Listing) -> (Vec<Option<(i64, u32)>>, f64
     let early =
         l.gio_meta.is_empty() && l.len() > 1 && l.len() < READ_PARALLEL_ROWS && early_threads(base);
     // The gio store carries no creation time, so a cached row stays unavailable without a stat.
-    read_all(
+    read_all_at(
+        Some(base),
         l,
         None,
         |_| None,

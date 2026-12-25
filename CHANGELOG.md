@@ -18,6 +18,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Multi-sheet `.xlsx` and `.ods` workbooks open much faster in the preview: sheet order is read from the workbook XML so LibreOffice runs once instead of once per sheet when sheet names match directly (legacy `.xls` workbooks and renamed sheets still fall back to per-sheet runs).
 - A folder that waits for a server that stopped answering no longer holds up menus, new files and other work in local folders, and quitting stops waiting for that server after 1 second.
 - When a server drops while Flea sorts or scrolls one of its folders, local folders and other tabs in that pane keep working instead of freezing for up to 15 seconds.
+- Scrolling or sorting an sshfs folder opened more than 20 seconds ago reads the folder once instead of asking the server about every file, and a slow but healthy server no longer fails with "is not responding" while it still answers.
 - Opening or closing a folder in place in List view no longer slows with the square of the folders already open or with their depth: one request and one mount table are read for the whole listing, and each row is written once.
 - Adding, pinning, unpinning or dropping thousands of files on the shelf no longer slows with the square of their number: 10,000 files are added in about 25 ms instead of 590.
 - A large folder that another program keeps writing to no longer keeps the processor busy, and a hidden window waits until you see it again.

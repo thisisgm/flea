@@ -42,20 +42,36 @@ impl Pending {
 }
 
 // Orders the listing in place and gives it back either way, so a refused key leaves the rows as they were.
-fn order(mut listing: Listing, base: &Path, mime: &Db, line: &str, known: &Known) -> Ordered {
+fn order(
+    mut listing: Listing,
+    base: &Path,
+    mime: &Db,
+    line: &str,
+    known: &Known,
+    pace: Option<&iomount::Pace>,
+) -> Ordered {
     #[cfg(test)]
-    crate::backend::scanhold::held(
+    crate::backend::scanhold::held_beating(
         &base.to_string_lossy(),
         crate::backend::scanhold::Stage::Rows,
+        pace,
     );
     let dev = if listing.base_dev != 0 {
         listing.base_dev
     } else {
-        crate::backend::fsinfo::dev_of(base)
+        let dev = crate::backend::fsinfo::dev_of(base);
+        if let Some(active) = pace {
+            active.beat();
+        }
+        dev
     };
-    let writable = listing
-        .base_writable
-        .unwrap_or_else(|| crate::backend::ops::dir_writable(base));
+    let writable = listing.base_writable.unwrap_or_else(|| {
+        let writable = crate::backend::ops::dir_writable(base);
+        if let Some(active) = pace {
+            active.beat();
+        }
+        writable
+    });
     let sorted = crate::backend::ordering::request_known(&mut listing, base, mime, line, known)
         .map(|(pass_ms, sort_ms, sized)| Sorted {
             pass_ms,
@@ -84,8 +100,9 @@ pub(super) fn answer(
     if finish_search(out, st, true) {
         forget_rows(st, pool);
     }
-    let body = iomount::mountinfo().unwrap_or_default();
-    let remote = iomount::is_remote(&st.base, &body);
+    let table =
+        iomount::mount_table().unwrap_or_else(|_| crate::backend::mountinfo::MountTable::empty());
+    let remote = iomount::is_remote_in(&st.base, &table);
     let known = if by == "size"
         && st.held == Held::List
         && !crate::json::field_bool(line, "foldersByName")
@@ -102,22 +119,32 @@ pub(super) fn answer(
     };
     // A share's worker can outlive its deadline, so it works on a copy and the loop keeps the rows it holds.
     if remote {
-        let mount = iomount::mount_key(&st.base, &body);
+        let mount = iomount::mount_key_in(&st.base, &table);
+        let cap = gate.read_cap();
         return gate.read_lazy("sort", st.base.clone(), mount, None, || {
             let (base, mime) = (st.base.clone(), Arc::clone(&tb.mime));
             let (copy, request) = (st.listing.clone(), line.to_string());
             move |permit| {
                 let path = base.clone();
-                let done = iomount::call_bulk(&path, &body, "sort", move || {
-                    let _permit = permit;
-                    order(copy, &base, &mime, &request, &known)
-                });
+                let done = iomount::call_paced_capped_in(
+                    &path,
+                    &table,
+                    "sort",
+                    iomount::BULK_DEADLINE,
+                    Some(cap),
+                    move |pace| {
+                        let _permit = permit;
+                        crate::backend::meta::with_pace(pace, || {
+                            order(copy, &base, &mime, &request, &known, Some(pace))
+                        })
+                    },
+                );
                 listwork::Rows::Sort(Box::new(Remote { named, done }))
             }
         });
     }
     let held = std::mem::replace(&mut st.listing, Listing::with_reserve(0, 0));
-    let (listing, sorted) = order(held, &st.base, &tb.mime, line, &known);
+    let (listing, sorted) = order(held, &st.base, &tb.mime, line, &known, None);
     match sorted {
         Ok(sorted) => {
             if let Some((start, first)) = publish(out, st, pool, &named, listing, &sorted) {
@@ -280,6 +307,7 @@ mod gvfs_cached_tests {
                 &mime,
                 r#"{"c":"sort","by":"mtime","desc":true}"#,
                 &known,
+                None,
             );
             let sorted = sorted.expect("sort succeeds");
             assert_eq!(sorted.dev, expected_dev + 1, "sort must reuse the listing's device");

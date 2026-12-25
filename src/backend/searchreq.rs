@@ -41,6 +41,10 @@ pub fn finish_search(out: &mut impl Write, st: &mut State, cancelled: bool) -> b
     };
     let reordered = s.rank(&mut st.listing);
     let ms = since(s.started);
+    if !cancelled {
+        st.listing.read_ms = Some(ms);
+        st.listing.read_rows = s.scanned;
+    }
     writeln!(
         out,
         "{}",

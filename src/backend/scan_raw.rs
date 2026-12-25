@@ -121,7 +121,7 @@ pub(in crate::backend) fn dirent(buf: &[u8]) -> Option<(usize, u8, &CStr)> {
 }
 
 // Raw getdents with an fstatat fallback for typeless entries only, so xfs ftype=0 resolves before any order.
-pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), FleaError> {
+pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<usize, FleaError> {
     // The folder's exact bytes, so a folder whose own name is not UTF-8 lists like any other.
     let dir =
         open_dir(&flea::bytename::text_path(path)).map_err(|err| from_io("scan", path, &err))?;
@@ -133,6 +133,7 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
     }
 
     let mut has_dot_hidden = false;
+    let mut scanned = 0usize;
     // Zeroed once: the kernel skips the padding after a name, so only an initialized buffer may be read as bytes.
     let mut buf = [0u8; DENTS_BYTES];
     loop {
@@ -155,6 +156,7 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
             if matches!(bytes, b"." | b"..") {
                 continue;
             }
+            scanned += 1;
             if bytes.starts_with(b".") {
                 has_dot_hidden |= bytes == dot_hidden::NAME.as_bytes();
                 if !hidden {
@@ -181,7 +183,7 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
             }
         });
     }
-    Ok(())
+    Ok(scanned)
 }
 
 #[cfg(test)]
