@@ -196,6 +196,23 @@ pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
     }
 }
 
+// Whether a selected item, spelled through its resolved folder, is a link; an item on a server is never read.
+pub(super) fn is_local_link(item: &Path, table: &MountTable) -> Result<bool, ()> {
+    if table.is_autofs(item) {
+        return Err(());
+    }
+    if table.is_remote_raw(item) {
+        return Ok(false);
+    }
+    #[cfg(test)]
+    check_probe(item);
+    match item.symlink_metadata() {
+        Ok(m) => Ok(m.is_symlink()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err(()),
+    }
+}
+
 pub(super) fn is_remote_or_present(path: &Path, table: &MountTable) -> bool {
     if table.is_autofs(path) {
         return true;

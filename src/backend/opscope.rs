@@ -258,3 +258,7 @@ mod links_tests;
 #[cfg(test)]
 #[path = "opscope_guard_tests.rs"]
 mod guard_tests;
+
+#[cfg(test)]
+#[path = "opscope_action_tests.rs"]
+mod action_tests;

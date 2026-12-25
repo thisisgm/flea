@@ -1,7 +1,8 @@
 // Scope builders for live operations and queued jobs, including Trash roots for replacing ops.
 use super::super::super::{jobwork::Work, menu_actions::Selected};
-use super::walk::{is_remote_or_present, walk_path, Walk};
+use super::walk::{is_local_link, is_remote_or_present, walk_path, Walk};
 use crate::backend::{archivework::workhome, iomount::mount_table, mountinfo::MountTable};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct LiveScope {
@@ -93,7 +94,7 @@ fn push_trash_roots(
     candidates.push(home);
     candidates.extend(roots);
     // Trash acts on each link itself, so resolve each parent folder's links once per batch.
-    let mut parents: std::collections::HashMap<&Path, PathBuf> = std::collections::HashMap::new();
+    let mut parents: HashMap<&Path, PathBuf> = HashMap::new();
     let mut mounts: Vec<&Path> = items
         .iter()
         .filter_map(|s| {
@@ -123,6 +124,33 @@ fn push_trash_roots(
             srcs.push(d);
         }
     }
+}
+
+// A command opens a selected link's target, so every hop is a source and a folder or server at the end is a target.
+fn add_link_targets(
+    srcs: &mut Vec<PathBuf>,
+    tgts: &mut Vec<PathBuf>,
+    table: &MountTable,
+) -> Option<()> {
+    let mut bases: HashMap<&Path, PathBuf> = HashMap::new();
+    let mut found = Vec::new();
+    for item in srcs.iter() {
+        let (parent, name) = (item.parent()?, item.file_name()?);
+        let base = bases
+            .entry(parent)
+            .or_insert_with(|| table.resolve_path(parent).into_owned());
+        if !is_local_link(&base.join(name), table).ok()? {
+            continue;
+        }
+        let (hops, on_server) = match walk_path(item, table).ok()? {
+            Walk::Local { hops, .. } => (hops, false),
+            Walk::Remote { hops, .. } => (hops, true),
+        };
+        tgts.extend(hops.last().filter(|end| on_server || end.is_dir()).cloned());
+        found.extend(hops);
+    }
+    srcs.extend(found);
+    Some(())
 }
 
 pub(super) fn work_roots(
@@ -196,7 +224,24 @@ pub(super) fn work_roots(
             add(&r.paths, r.selection.as_deref());
             vec![]
         }
-        Work::Action { .. } => return None,
+        Work::Action {
+            paths, selection, ..
+        } => {
+            add(paths, selection.as_deref());
+            if s.is_empty() {
+                return None;
+            }
+            // An action runs in each item's folder, so every selected folder is a target dir.
+            let mut parents: Vec<&Path> = s
+                .iter()
+                .map(|p| p.parent())
+                .collect::<Option<_>>()?;
+            parents.sort_unstable();
+            parents.dedup();
+            let mut v = parents.into_iter().map(Path::to_path_buf).collect();
+            add_link_targets(&mut s, &mut v, table)?;
+            v
+        }
     };
     Some((s, t))
 }
