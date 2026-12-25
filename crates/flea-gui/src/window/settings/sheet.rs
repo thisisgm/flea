@@ -49,7 +49,7 @@ impl Shell {
         sources
     }
 
-    fn refresh_sheet_sources(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_sheet_sources(&mut self, cx: &mut Context<Self>) {
         let sources = self.sheet_sources(cx);
         if let Some(view) = &self.settings.sheet {
             view.update(cx, |view, cx| {
@@ -65,6 +65,7 @@ impl Shell {
         self.settings.opened = false;
         self.settings.opened_from = self.keyboard.context;
         self.keyboard.disarm();
+        self.check_menu_zip(self.focus_side);
         let preset = flea::ui_logic_settings_pages::pages::word(
             &self.launch.settings.data,
             &["keys"],

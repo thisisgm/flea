@@ -382,3 +382,5 @@ fn finish_request(out: &mut impl Write, ops: &mut Ops) -> Control {
 
 #[cfg(test)]
 mod preview_tests;
+#[cfg(test)]
+mod flashprobe_tests;

@@ -103,8 +103,9 @@ pub struct Joined {
     pub tags_reading: bool,
     // Open With flyout launches still waiting on their answer: the side and the menu id whose snapshot they hold.
     pub(crate) launching: Vec<(usize, u64)>,
-    // Each side's Flash to drive zip probe, asked as the target row changes and read when a menu opens.
+    // Each side's Flash to drive zip probe, asked when a menu or keyboard sheet opens on a zip.
     pub(crate) zip: [super::zip::ZipProbe; 2],
+    pub(crate) zip_waiting: bool,
 }
 
 pub type AgentLaunch = Rc<dyn Fn(&std::path::Path) -> std::io::Result<()>>;
@@ -341,8 +342,8 @@ impl Shell {
             background,
             target: target.and_then(|target| target.row),
         };
-        // A right click that moves the cursor onto a zip asks about it ahead of the snapshot.
-        self.check_menu_zip(side);
+        // Ask for a target zip ahead of the snapshot and hold drawing briefly so Flash to drive never jumps in.
+        self.arm_menu_zip_wait(side, &capture, window, cx);
         self.menu.context = self.captured_menu_context(&capture);
         self.cancel_pending_input();
         self.menu.captured = Some(capture.clone());
@@ -371,7 +372,7 @@ impl Shell {
                 self.providers_menu_opened(side, capture.id, window, cx);
             }
             if self.menu.captured.is_some() {
-                if pointer {
+                if pointer && !self.menu.zip_waiting {
                     self.refresh_menu(window, cx);
                 } else {
                     self.arm_menu_loading(cx);

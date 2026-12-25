@@ -41,7 +41,9 @@ pub(super) fn drain_buffered(
     pool: &Pool,
     cache: &Cache,
 ) {
-    let deadline = Instant::now() + DRAIN_LIMIT;
+    let now = Instant::now();
+    let deadline = now + DRAIN_LIMIT;
+    let probe_deadline = (now + flash.probe_drain_limit()).min(deadline);
     // A clean shutdown cancels the slot operation and each detached job, so a cancelled copy removes its partial destination and each Work cleanup runs.
     if let Some(id) = ops.live.running() {
         ops.live.cancel(id);
@@ -52,21 +54,26 @@ pub(super) fn drain_buffered(
         flash.slot.cancel(id);
     }
     // A trash batch past its announce has freed the slot but still owes its journal entry, so the drain waits for it too; a journal no request started owes none.
-    while !buffered.is_empty()
-        || st.peeks_out > 0
-        || st.outstanding > 0
-        || ops.live.running().is_some()
-        || !ops.pending.is_empty()
-        || ops
-            .journal
-            .get()
-            .is_some_and(|journal| journal.deferred.is_some())
-        || !ops.settling.is_empty()
-        || !ops.detached.is_empty()
-        || flash.slot.running().is_some()
-    {
+    loop {
+        let other_work = !buffered.is_empty()
+            || st.peeks_out > 0
+            || st.outstanding > 0
+            || ops.live.running().is_some()
+            || !ops.pending.is_empty()
+            || ops
+                .journal
+                .get()
+                .is_some_and(|journal| journal.deferred.is_some())
+            || !ops.settling.is_empty()
+            || !ops.detached.is_empty()
+            || flash.slot.running().is_some();
+        let waiting_probe = flash.probes_out() > 0 && Instant::now() < probe_deadline;
+        if !other_work && !waiting_probe {
+            break;
+        }
+        let wait_until = if other_work { deadline } else { probe_deadline };
         let event = buffered.pop_front().map_or_else(
-            || rx.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+            || rx.recv_timeout(wait_until.saturating_duration_since(Instant::now())),
             Ok,
         );
         match event {

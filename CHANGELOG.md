@@ -42,6 +42,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Open the context menu faster over a large selection: Open With no longer starts a `gio` process for every 256 files whose names already settle their type.
 - Browse Places and saved Favorites in the terminal interface (`flea --tui`) with `b`, `Ctrl+B`, or `g p` (in the yazi preset): navigate Home, Downloads, Trash, your shared Favorites from `ui.json`, mounted Network shares, and mounted Devices with `Up`/`Down` or `j`/`k`, open with `Enter`, or press `Esc` to close without moving the cursor (#386, @brianblakely).
 - Tagging more than about a thousand selected files from the context menu works; it failed with "too many files are open".
+- Moving the cursor over zip files no longer freezes Flea on a slow or dropped server, and no longer starts a program for every zip.
 
 ## [0.6.1] - 2026-12-24
 

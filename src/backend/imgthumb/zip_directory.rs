@@ -7,19 +7,31 @@ const CENTRAL_SIZE: usize = 46;
 const LOCAL_SIZE: u64 = 30;
 const MAX_DIRECTORY: usize = 4 * 1024 * 1024;
 
-pub(super) struct Directory {
-    pub(super) entries: Vec<Entry>,
+pub(crate) struct Directory {
+    pub(crate) entries: Vec<Entry>,
     start: u64,
 }
 
-pub(super) struct Entry {
-    pub(super) name: Vec<u8>,
+pub(crate) struct Entry {
+    pub(crate) name: Vec<u8>,
+    made_by: u16,
     flags: u16,
     method: u16,
     crc: u32,
     packed: u64,
     expanded: u64,
+    ext_attr: u32,
     local: u64,
+}
+
+impl Entry {
+    pub(crate) fn is_dir(&self) -> bool {
+        self.name.ends_with(b"/")
+            || (self.expanded == 0
+                && ((self.ext_attr & 0x10 != 0)
+                    || ((self.made_by >> 8) == 3
+                        && ((self.ext_attr >> 16) & 0o170000) == 0o040000)))
+    }
 }
 
 fn le16(bytes: &[u8], at: usize) -> Option<u16> {
@@ -96,7 +108,17 @@ fn size_value(value: u32, extra: &mut &[u8]) -> Option<u64> {
 
 impl Directory {
     pub(super) fn read<R: Read + Seek>(input: &mut Input<R>) -> Option<Self> {
+        Self::read_bounded(input, u64::MAX)?.ok()
+    }
+
+    pub(crate) fn read_bounded<R: Read + Seek>(
+        input: &mut Input<R>,
+        max_entries: u64,
+    ) -> Option<Result<Self, u64>> {
         let (start, size, count) = end_record(input)?;
+        if count > max_entries {
+            return Some(Err(count));
+        }
         let bytes = input.bytes(start, usize::try_from(size).ok()?, MAX_DIRECTORY)?;
         if count > (bytes.len() / CENTRAL_SIZE) as u64 {
             return None;
@@ -122,16 +144,18 @@ impl Directory {
             }
             entries.push(Entry {
                 name: name.to_vec(),
+                made_by: le16(rest, 4)?,
                 flags: le16(rest, 8)?,
                 method: le16(rest, 10)?,
                 crc: le32(rest, 16)?,
                 packed,
                 expanded,
+                ext_attr: le32(rest, 38)?,
                 local,
             });
             rest = rest.get(next..)?;
         }
-        rest.is_empty().then_some(Self { entries, start })
+        rest.is_empty().then_some(Ok(Self { entries, start }))
     }
 
     pub(super) fn get(&self, name: &[u8]) -> Option<&Entry> {
