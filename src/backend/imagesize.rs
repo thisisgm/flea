@@ -1,10 +1,15 @@
 // Pixel dimensions and orientation come from a header and bounded metadata walks. This probe never decodes pixels.
-use crate::backend::regfile::open_regular;
+use crate::backend::regfile::{open_regular, RegularFile};
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
+#[path = "imagesize_gif.rs"]
+mod gif_walk;
+#[cfg(test)]
+use gif_walk::gif_frames;
+
 // Enough for every header but a JPEG's, whose frame can sit behind tens of kilobytes of EXIF.
-const PROBE: usize = 8192;
+pub(crate) const PROBE: usize = 8192;
 
 // PNG's IHDR width and height sit at a fixed offset.
 const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -22,19 +27,34 @@ pub struct Header {
 }
 
 pub fn header(path: &Path) -> Option<Header> {
-    let mut buf = vec![0u8; PROBE];
     let mut f = open_regular(path)?;
-    let n = f.read(&mut buf).ok()?;
-    buf.truncate(n);
+    let mut buf = Vec::with_capacity(PROBE);
+    (&mut f).take(PROBE as u64).read_to_end(&mut buf).ok()?;
+    probe_header(&mut f, &buf, &mut false)
+}
+
+// The metadata reader's form, which also counts a GIF's frames. That walk reads up to GIF_WALK, so header() never takes it.
+pub fn header_from(f: &mut RegularFile, buf: &[u8], moved: &mut bool) -> Option<(Header, u32)> {
+    let found = probe_header(f, buf, moved)?;
+    if !buf.starts_with(GIF_MAGIC) {
+        return Some((found, 0));
+    }
+    *moved = true;
+    Some((found, gif_walk::gif_frames_from(f)))
+}
+
+fn probe_header(f: &mut RegularFile, buf: &[u8], moved: &mut bool) -> Option<Header> {
     // Issue 90, nixfred: a camera writes an EXIF segment of tens of kilobytes carrying its preview, and the frame header sits behind it, so a JPEG's chain is walked over the file and not the probe.
     if buf.starts_with(&[0xFF, 0xD8]) {
+        *moved = true;
         f.seek(SeekFrom::Start(2)).ok()?;
         // Buffered, because the walk resyncs a byte at a time and a raw File makes that a syscall each.
-        return jpeg_header(&mut BufReader::new(&mut f));
+        return jpeg_header(&mut BufReader::new(f));
     }
-    let (width, height) = from_header(&buf)?;
+    let (width, height) = from_header(buf)?;
     let orientation = if buf.starts_with(PNG_MAGIC) {
-        png_orientation(&mut f).unwrap_or(NO_TURN)
+        *moved = true;
+        png_orientation(f).unwrap_or(NO_TURN)
     } else {
         NO_TURN
     };
@@ -273,85 +293,6 @@ fn gif(b: &[u8]) -> Option<(u32, u32)> {
     Some((le16(b, 6)?, le16(b, 8)?))
 }
 
-// The walk never goes past this offset: a GIF that has not ended by then gets no frame count.
-const GIF_WALK: u64 = 16 * 1024 * 1024;
-
-// Frames in a GIF (0 if not a GIF, malformed, truncated or past GIF_WALK), counted by skipping sub-blocks, no pixel decoded.
-pub fn gif_frames(path: &Path) -> u32 {
-    let Some(f) = open_regular(path) else {
-        return 0;
-    };
-    let Ok(size) = f.metadata().map(|m| m.len()) else {
-        return 0;
-    };
-    gif_frame_count(&mut BufReader::new(f), size).unwrap_or(0)
-}
-
-// Skips a run of sub-blocks, each a length byte then that many bytes, ended by a zero length.
-fn gif_sub_blocks<R: Read + Seek>(r: &mut BufReader<R>, pos: &mut u64, size: u64) -> Option<()> {
-    loop {
-        let mut len = [0u8; 1];
-        r.read_exact(&mut len).ok()?;
-        *pos += 1 + len[0] as u64;
-        if *pos > size.min(GIF_WALK) {
-            return None;
-        }
-        if len[0] == 0 {
-            return Some(());
-        }
-        r.seek_relative(len[0] as i64).ok()?;
-    }
-}
-
-// Sample input: "GIF89a" | screen descriptor(7, flags in its fifth byte) | [palette] | blocks: 0x21 label sub-blocks.. | 0x2C descriptor(9) [palette] lzw(1) sub-blocks.. | 0x3B
-fn gif_frame_count<R: Read + Seek>(r: &mut BufReader<R>, size: u64) -> Option<u32> {
-    let mut head = [0u8; 13];
-    r.read_exact(&mut head).ok()?;
-    if &head[..4] != GIF_MAGIC {
-        return None;
-    }
-    let mut pos = 13u64;
-    if head[10] & 0x80 != 0 {
-        let table = 3u64 << ((head[10] & 7) + 1);
-        pos += table;
-        r.seek_relative(table as i64).ok()?;
-    }
-    let mut frames = 0u32;
-    loop {
-        if pos >= size.min(GIF_WALK) {
-            return None;
-        }
-        let mut kind = [0u8; 1];
-        r.read_exact(&mut kind).ok()?;
-        pos += 1;
-        match kind[0] {
-            0x3B => return Some(frames),
-            0x21 => {
-                // The label byte, then the extension's sub-blocks.
-                r.seek_relative(1).ok()?;
-                pos += 1;
-                gif_sub_blocks(r, &mut pos, size)?;
-            }
-            0x2C => {
-                let mut desc = [0u8; 9];
-                r.read_exact(&mut desc).ok()?;
-                pos += 9;
-                if desc[8] & 0x80 != 0 {
-                    let table = 3u64 << ((desc[8] & 7) + 1);
-                    pos += table;
-                    r.seek_relative(table as i64).ok()?;
-                }
-                // The LZW minimum code size, then the pixel data's sub-blocks.
-                r.seek_relative(1).ok()?;
-                pos += 1;
-                gif_sub_blocks(r, &mut pos, size)?;
-                frames += 1;
-            }
-            _ => return None,
-        }
-    }
-}
-
 // Sample input: "BM" ... | width(4, little endian, signed) at 18 | height(4) at 22, height may be negative for a top-down bitmap.
 fn bmp(b: &[u8]) -> Option<(u32, u32)> {
     let w = le32(b, 18)? as i32;
@@ -388,7 +329,3 @@ fn webp(b: &[u8]) -> Option<(u32, u32)> {
 #[cfg(test)]
 #[path = "imagesize_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "imagesize_gif_tests.rs"]
-mod gif_tests;

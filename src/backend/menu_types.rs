@@ -56,9 +56,12 @@ impl NameTypes {
         Self(caches)
     }
 
-    // None is a question for gio: a link, a special file, a gvfs path (its server names the type), or a name that does not settle it.
+    // None is a question for gio: a link, a special file, or a name that does not settle it.
     pub(super) fn certain(&self, item: &Selected, meta: &Metadata) -> Option<&str> {
-        if !(meta.is_dir() || meta.is_file()) || extclass::gvfs_class(&item.path).is_some() {
+        if extclass::gvfs_class(&item.path).is_some() {
+            return self.certain_gvfs(&item.path, meta.is_dir(), meta.is_file());
+        }
+        if !(meta.is_dir() || meta.is_file()) {
             return None;
         }
         // gio's answer names the path too, and a path that is not text fails that answer.
@@ -68,6 +71,28 @@ impl NameTypes {
         }
         if meta.len() == 0 {
             return Some("application/x-zerosize");
+        }
+        self.by_name(name)
+    }
+
+    // On GVFS, folders are always inode/directory; regular files settle by name only on
+    // backends that type by name (SMB, SFTP, FTP, NFS, MTP), leaving WebDAV, OneDrive,
+    // gphoto2 and Google Drive (which supply provider getcontenttype) to gio.
+    pub(super) fn certain_gvfs(
+        &self,
+        path: &std::path::Path,
+        is_dir: bool,
+        is_file: bool,
+    ) -> Option<&str> {
+        if !(is_dir || is_file) {
+            return None;
+        }
+        let name = path.to_str().and(path.file_name())?.to_str()?;
+        if is_dir {
+            return Some("inode/directory");
+        }
+        if !crate::backend::gvfsroot::gvfs_types_by_name(path).unwrap_or(false) {
+            return None;
         }
         self.by_name(name)
     }

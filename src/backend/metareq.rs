@@ -2,7 +2,7 @@
 use crate::backend::archive::Formats;
 use crate::backend::archivelist::{parse_reader, Contents, Entry, ARCHIVE_READ_MS};
 use crate::backend::imagesize;
-use crate::backend::linecount::count_lines;
+use crate::backend::linecount::count_lines_from;
 use crate::backend::mediaprobe;
 use crate::backend::opsreq::OpMsg;
 use crate::backend::owner;
@@ -13,7 +13,7 @@ use crate::backend::regfile::open_regular;
 use crate::backend::sandbox;
 use crate::json::escape;
 use flea::bytename::ExactText as _;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -100,11 +100,27 @@ pub(crate) fn read_in(
         m.target = link.to_string_lossy().to_string();
         m.target_is_dir = path.metadata().map(|t| t.is_dir()).unwrap_or(false);
     }
-    if let Some(image) = super::imageformats::header(path) {
-        m.width = image.width;
-        m.height = image.height;
-        m.orientation = image.orientation;
-        m.frames = imagesize::gif_frames(path);
+    // One open serves image header detection, GIF frame counting, and text line counting.
+    let mut opened = open_regular(path);
+    let mut head = Vec::new();
+    let mut moved = false;
+    if let Some(ref mut file) = opened {
+        if (&mut *file)
+            .take(imagesize::PROBE as u64)
+            .read_to_end(&mut head)
+            .is_err()
+        {
+            moved = true;
+            head.clear();
+        }
+        if let Some((image, frames)) =
+            super::imageformats::header_from(path, file, &head, &mut moved)
+        {
+            m.width = image.width;
+            m.height = image.height;
+            m.orientation = image.orientation;
+            m.frames = frames;
+        }
     }
     if is_raw_name(&path.to_string_lossy()) {
         m.raw = rawpreview::ensure_in(raw_dir, path);
@@ -128,10 +144,19 @@ pub(crate) fn read_in(
     }
     // A recognized image never needs a line count, regardless of the client's hint.
     if text && m.width == 0 {
-        let counted = count_lines(path);
-        m.lines = counted.lines;
-        m.lines_partial = counted.partial;
-        m.lines_failed = counted.failed;
+        match opened {
+            Some(mut file) => {
+                if moved && file.seek(SeekFrom::Start(0)).is_err() {
+                    m.lines_failed = true;
+                } else {
+                    let counted = count_lines_from(file, if moved { &[] } else { &head });
+                    m.lines = counted.lines;
+                    m.lines_partial = counted.partial;
+                    m.lines_failed = counted.failed;
+                }
+            }
+            None => m.lines_failed = true,
+        }
     }
     m
 }

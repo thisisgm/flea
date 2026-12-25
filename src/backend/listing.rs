@@ -231,6 +231,40 @@ impl Listing {
         }
         found
     }
+
+    pub fn gio_for_paths(&self, base: &Path, paths: &[String]) -> Vec<Option<GioMeta>> {
+        if self.gio_meta.is_empty() || paths.is_empty() {
+            return Vec::new();
+        }
+        if paths.len() == 1 {
+            let one = self
+                .index_of(base, Path::new(&paths[0]))
+                .and_then(|i| self.gio_for(i).copied());
+            return vec![one];
+        }
+        let mut by_name: HashMap<std::borrow::Cow<'_, str>, Vec<usize>> =
+            HashMap::with_capacity(paths.len());
+        for (slot, path) in paths.iter().enumerate() {
+            if let Some(name) = relative_name(base, Path::new(path)) {
+                by_name.entry(name).or_default().push(slot);
+            }
+        }
+        let mut out = vec![None; paths.len()];
+        let mut left = by_name.len();
+        for index in 0..self.len() {
+            if left == 0 {
+                break;
+            }
+            if let Some(slots) = by_name.remove(self.name(index)) {
+                let meta = self.gio_for(index).copied();
+                for slot in slots {
+                    out[slot] = meta;
+                }
+                left -= 1;
+            }
+        }
+        out
+    }
 }
 
 // The row text a path names under base, whether the path is wire text or the exact bytes, so both meet as bytes.

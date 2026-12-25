@@ -7,11 +7,24 @@ const MAX_NAMED_ITEMS: usize = 512;
 
 impl Snapshot {
     // Sample input: {"c":"menuaction","op":"snapshot","id":3}; run.rs resolves explicit paths or listing rows.
+    #[cfg(test)]
     pub(super) fn handle_request(
         &mut self,
         line: &str,
         paths: Vec<String>,
         cursor: Option<&str>,
+        registry: &Registry,
+        cancel: &Cancellation,
+    ) -> String {
+        self.handle_request_listed(line, paths, cursor, Listed::default(), registry, cancel)
+    }
+
+    pub(super) fn handle_request_listed(
+        &mut self,
+        line: &str,
+        paths: Vec<String>,
+        cursor: Option<&str>,
+        listed: Listed,
         registry: &Registry,
         cancel: &Cancellation,
     ) -> String {
@@ -29,9 +42,11 @@ impl Snapshot {
             } else {
                 paths
                     .iter()
-                    .map(|path| {
+                    .enumerate()
+                    .map(|(at, path)| {
                         cancel.check()?;
-                        let item = Selected::inspect(path)?;
+                        let item =
+                            inspect_item(path, listed.items.get(at).copied().flatten(), listed.dev)?;
                         cancel.note_progress();
                         Ok(item)
                     })
@@ -40,7 +55,7 @@ impl Snapshot {
                         cancel.check()?;
                         self.cursor = cursor
                             .map(|path| {
-                                let item = Selected::inspect(path)?;
+                                let item = inspect_item(path, listed.cursor, listed.dev)?;
                                 cancel.note_progress();
                                 Ok::<_, String>(item)
                             })
@@ -103,6 +118,21 @@ impl Snapshot {
         };
         response(line, result)
     }
+}
+
+// Reuse GVFS listing metadata for regular files and folders when the listing captured its device;
+// symlinks, special files, and listings without a captured device still lstat.
+fn inspect_item(
+    path: &str,
+    gio: Option<crate::backend::listing::GioMeta>,
+    dev: Option<u64>,
+) -> Result<Selected, String> {
+    if let (Some(meta), Some(dev)) = (gio, dev.filter(|&d| d != 0))
+        && matches!(meta.mode & 0o170000, 0o100000 | 0o040000)
+    {
+        return Selected::from_gio(path, meta, dev);
+    }
+    Selected::inspect(path)
 }
 
 fn compare_rule_hidden(items: &[Selected]) -> &'static str {

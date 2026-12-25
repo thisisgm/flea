@@ -136,3 +136,39 @@ fn a_gif_longer_than_the_walk_has_no_frame_count() {
     assert_eq!(gif_frames(&d.join("short.gif")), 24);
     assert_eq!(gif_frames(&d.join("missing.gif")), 0);
 }
+
+// Runs one call and answers its result with the bytes this thread read from files meanwhile.
+// Sample input: "rchar: 2837" among the "name: count" rows of /proc/thread-self/io.
+fn bytes_read<T>(call: impl FnOnce() -> T) -> (T, u64) {
+    let sample = || {
+        let io = std::fs::read_to_string("/proc/thread-self/io").expect("per-thread io counters");
+        let count = io.lines().find_map(|l| l.strip_prefix("rchar: ")).expect("rchar line");
+        (count.trim().parse::<u64>().expect("a count"), io.len() as u64)
+    };
+    let (before, own) = sample();
+    let out = call();
+    // The first sample's own read lands in the second count.
+    (out, sample().0 - before - own)
+}
+
+#[test]
+fn a_header_probe_of_a_long_animated_gif_stays_inside_the_probe() {
+    use crate::backend::imagesize::{header, header_from, Header, PROBE};
+    const FRAMES: usize = 4000;
+    let d = TestDir::new("imagesizegifprobe");
+    let path = d.join("long.gif");
+    let gif = gif_of(FRAMES);
+    assert!(gif.len() > 64 * 1024, "the fixture outgrows the probe: {} bytes", gif.len());
+    std::fs::write(&path, &gif).unwrap();
+
+    let (found, read) = bytes_read(|| header(&path));
+    assert_eq!(found, Some(Header { width: 4, height: 4, orientation: 1 }));
+    assert!(read > 0 && read <= PROBE as u64, "header() read {read} bytes of a {} byte GIF", gif.len());
+
+    // The form metareq reads through still walks the whole file and names every frame.
+    let mut file = open_regular(&path).unwrap();
+    let mut head = vec![0; PROBE];
+    file.read_exact(&mut head).unwrap();
+    let counted = header_from(&mut file, &head, &mut false);
+    assert_eq!(counted, found.map(|h| (h, FRAMES as u32)));
+}

@@ -116,6 +116,18 @@ pub(crate) fn gvfs_modes_are_real(path: &Path) -> Option<bool> {
         | "dav" | "davs" | "http" | "https" | "google-drive" | "onedrive"))
 }
 
+// Backends whose gio types regular files strictly by filename, never a server or provider getcontenttype.
+// Sample input: "/run/user/1000/gvfs/smb-share:server=n,share=x/a.txt" -> Some(true);
+// "/run/user/1000/gvfs/dav:host=n/a.txt" -> Some(false); non-GVFS -> None.
+pub(crate) fn gvfs_types_by_name(path: &Path) -> Option<bool> {
+    let (_, share) = mounted(path)?;
+    let backend = share.split(':').next().unwrap_or_default().to_ascii_lowercase();
+    Some(matches!(
+        backend.as_str(),
+        "smb-share" | "smb-server" | "sftp" | "ftp" | "ftps" | "nfs" | "mtp"
+    ))
+}
+
 // Sample input: "/run/user/1000/gvfs/smb-share:server=n,share=x/dir" answers "/run/user/1000/gvfs/smb-share:server=n,share=x".
 pub fn gvfs_root(path: &Path) -> Option<PathBuf> {
     let (root, share) = mounted(path)?;

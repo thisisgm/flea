@@ -254,12 +254,74 @@ fn an_item_that_is_not_a_plain_file_is_typed_by_its_kind_or_by_gio() {
     let folder = certain(&types, &sandbox.dir("folder.txt"));
     assert_eq!(folder.as_deref(), Some("inode/directory"));
     let bridge = sandbox.path().to_str().unwrap();
+    let smb_dir = sandbox.dir("smb-share:server=nas,share=docs");
+    let smb_text = smb_dir.join("a.txt");
+    let smb_empty = smb_dir.join("empty_gvfs.txt");
+    let smb_link = smb_dir.join("link.txt");
+    std::fs::write(&smb_text, "text
+").unwrap();
+    std::fs::write(&smb_empty, "").unwrap();
+    std::os::unix::fs::symlink(&smb_text, &smb_link).unwrap();
     crate::backend::gvfsroot::with_test_bridge(bridge, || {
+        assert_eq!(certain(&types, &smb_text).as_deref(), Some("text/plain"));
         assert_eq!(
-            certain(&types, &text),
-            None,
-            "a gvfs server names its own types"
+            certain(&types, &smb_empty).as_deref(),
+            Some("text/plain"),
+            "name-typed gvfs backends type empty named files by name, not x-zerosize"
         );
+        assert_eq!(
+            certain(&types, &smb_link),
+            None,
+            "links still go to gio on gvfs"
+        );
+    });
+}
+
+#[test]
+fn gvfs_provider_typed_backends_ask_gio_while_name_typed_stay_fast() {
+    let sandbox = TestDir::new("menu-types-gvfs-schemes");
+    let table = table(&[("*.txt", "text/plain", false), ("*.log", "text/x-log", false)]);
+    let types = NameTypes::from_roots(vec![root(&sandbox, "system", &table)]);
+    let bridge = sandbox.path().to_str().unwrap();
+    crate::backend::gvfsroot::with_test_bridge(bridge, || {
+        for share in [
+            "dav:host=nas.local,ssl=false",
+            "davs:host=nas.local",
+            "http:host=nas.local",
+            "https:host=nas.local",
+            "onedrive:host=graph.microsoft.com",
+            "gphoto2:host=usb%3A001%2C010",
+            "google-drive:host=gmail.com,user=u",
+        ] {
+            let file = sandbox.path().join(share).join("server.log");
+            let dir = sandbox.path().join(share).join("sub");
+            assert_eq!(
+                types.certain_gvfs(&file, false, true),
+                None,
+                "{share} must defer regular files to gio"
+            );
+            assert_eq!(
+                types.certain_gvfs(&dir, true, false),
+                Some("inode/directory"),
+                "{share} folders stay inode/directory"
+            );
+        }
+        for share in [
+            "smb-share:server=nas,share=docs",
+            "smb-server:server=nas",
+            "sftp:host=nas.local",
+            "ftp:host=nas.local",
+            "ftps:host=nas.local",
+            "nfs:host=nas.local",
+            "mtp:host=phone",
+        ] {
+            let file = sandbox.path().join(share).join("notes.txt");
+            assert_eq!(
+                types.certain_gvfs(&file, false, true),
+                Some("text/plain"),
+                "{share} stays fast via filename typing"
+            );
+        }
     });
 }
 

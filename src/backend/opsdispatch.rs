@@ -139,7 +139,12 @@ pub(crate) fn start_transfer(out: &mut impl Write, ops: &mut Ops, op: &str, path
     start_transfer_checked(out, ops, op, paths, dest, crate::backend::opsreq::TransferChecks { selection: None, destination: None, collision: collide })
 }
 
+#[cfg(test)]
 pub(crate) fn request_menu_action(out: &mut impl Write, ops: &mut Ops, line: String, paths: Vec<String>, cursor: Option<String>) {
+    request_menu_action_listed(out, ops, line, paths, cursor, super::menu_actions::Listed::default());
+}
+
+pub(crate) fn request_menu_action_listed(out: &mut impl Write, ops: &mut Ops, line: String, paths: Vec<String>, cursor: Option<String>, listed: super::menu_actions::Listed) {
     let deleting = crate::json::field_str(&line, "op").as_deref() == Some("delete");
     if deleting && (ops.live.running().is_some() || ops.jobs.unfinished() > 0) {
         writeln!(out, "{}", super::menu_actions::response(&line, Err("An operation is already running.".into()))).ok();
@@ -155,7 +160,7 @@ pub(crate) fn request_menu_action(out: &mut impl Write, ops: &mut Ops, line: Str
         return;
     }
     let replies = ops.tx.clone();
-    let accepted = ops.menuactions.get_or_insert_with(|| super::menu_actions::MenuActions::new(replies)).request(line, paths, cursor);
+    let accepted = ops.menuactions.get_or_insert_with(|| super::menu_actions::MenuActions::new(replies)).request_listed(line, paths, cursor, listed);
     if deleting && accepted { ops.claim_transfer(); }
 }
 

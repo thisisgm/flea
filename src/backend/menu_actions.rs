@@ -2,6 +2,7 @@
 use crate::backend::opsreq::OpMsg;
 use flea::bytename::ExactText as _;
 use super::menu_registry::{self, Registry};
+pub(crate) use super::menu_slot::Listed;
 use super::menu_slot::{CloseOnExit, MenuSlot, Sent};
 use super::trashmanifest::Cancellation;
 use crate::json::{escape, field_bool, field_str, field_usize};
@@ -60,7 +61,11 @@ impl MenuActions {
         snapshot.items.iter().find(|item| item.path == path).cloned()
             .ok_or_else(|| "That item is no longer selected; reopen the menu.".into())
     }
+    #[cfg(test)]
     pub fn request(&self, line: String, paths: Vec<String>, cursor: Option<String>) -> bool {
+        self.request_listed(line, paths, cursor, Listed::default())
+    }
+    pub(crate) fn request_listed(&self, line: String, paths: Vec<String>, cursor: Option<String>, listed: Listed) -> bool {
         let op = field_str(&line, "op").unwrap_or_default();
         let mut cancellation = self.cancellation.lock().unwrap();
         if op == "snapshot" || op == "close" {
@@ -83,7 +88,7 @@ impl MenuActions {
             }
         }
         let mounts = remote::capture_mounts();
-        let refusal = match (if op == "applications" { &self.catalogue } else { &self.slot }).send((line, paths, cursor, cancellation.clone(), mounts)) {
+        let refusal = match (if op == "applications" { &self.catalogue } else { &self.slot }).send((line, paths, cursor, listed, cancellation.clone(), mounts)) {
             Sent::Queued => return true,
             Sent::Displaced(older) => {
                 let mut reply = response(&older.0, Err("Menu request cancelled.".into()));
@@ -133,6 +138,8 @@ pub(crate) struct Selected {
     ino: u64,
     kind: u32,
     mode: u32,
+    // True when seeded from GVFS Listing.gio_meta; mutating checks still lstat and match device and kind.
+    listed: bool,
     retry: Option<super::undo::ItemIdentity>,
     /// What an item says when this is its destination and no longer stands.
     pub gone: &'static str,
@@ -143,8 +150,16 @@ impl Selected {
     pub(crate) fn opened(path: &str, (dev, ino): (u64, u64)) -> Self {
         let kind = 0o040000;
         let gone = super::opsreq::destdir::DEST_REPLACED;
-        Self { path: flea::bytename::exact(path), dev, ino, kind, mode: kind, retry: None, gone }
+        Self { path: flea::bytename::exact(path), dev, ino, kind, mode: kind, listed: false, retry: None, gone }
     }
+    pub(super) fn from_gio(path: &str, meta: super::listing::GioMeta, dev: u64) -> Result<Self, String> {
+        let path = flea::bytename::exact(path);
+        if !path.is_absolute() || path.file_name().is_none() {
+            return Err("Menu selection requires an absolute item path.".into());
+        }
+        Ok(Self { path, dev, ino: 0, kind: meta.mode & 0o170000, mode: meta.mode, listed: true, retry: None, gone: PROVIDER_GONE })
+    }
+    pub(super) fn listed_info(&self) -> Option<(bool, bool)> { self.listed.then_some((self.kind == 0o040000, self.kind == 0o100000)) }
     pub(crate) fn inspect(path: &str) -> Result<Self, String> {
         let path = flea::bytename::exact(path);
         if !path.is_absolute() || path.file_name().is_none() {
@@ -165,6 +180,7 @@ impl Selected {
             ino: meta.ino(),
             kind: meta.mode() & 0o170000,
             mode: meta.mode(),
+            listed: false,
             retry: None,
             gone: PROVIDER_GONE,
         })
@@ -177,6 +193,7 @@ impl Selected {
             ino,
             kind,
             mode: kind,
+            listed: false,
             retry: Some(identity),
             gone: PROVIDER_GONE,
         }
@@ -188,6 +205,9 @@ impl Selected {
     pub(super) fn is_symlink(&self) -> bool { self.kind == 0o120000 }
     /// Whether opened metadata is this very item, whatever name reached it.
     pub(crate) fn is(&self, meta: &Metadata) -> bool {
+        if self.listed {
+            return self.dev != 0 && (meta.dev(), meta.mode() & 0o170000) == (self.dev, self.kind);
+        }
         (meta.dev(), meta.ino(), meta.mode() & 0o170000) == (self.dev, self.ino, self.kind)
     }
     pub(crate) fn current(&self) -> Result<Metadata, String> {
@@ -251,7 +271,7 @@ impl Snapshot {
             self.items = current;
         }
         if op == "prepareDelete" { self.deletion = None; }
-        for item in &self.items { cancel.check()?; item.current()?; cancel.note_progress(); }
+        if op != "applications" { for item in &self.items { cancel.check()?; item.current()?; cancel.note_progress(); } }
         if op == "providerDestination" {
             let dest = field_str(line, "dest").unwrap_or_default();
             let selected = Selected::inspect(&dest)?; cancel.note_progress();
@@ -304,15 +324,10 @@ impl Snapshot {
         if self.items.len() > 1 && matches!(op, "applications" | "openWith") { return super::menu_many::perform(op, &self.items, line, registry, cancel); }
         if self.items.len() != 1 { return Err("This action requires one selected item.".into()); }
         let item = &self.items[0];
+        if op == "applications" { return super::menu_many::single_applications(item, field_bool(line, "installed"), registry, cancel); }
         let meta = item.current()?; cancel.note_progress();
         match op {
             "properties" => super::menuproperties::single(item, &meta, cancel),
-            "applications" => {
-                let found = menu_registry::catalogue(registry, &item.path, field_bool(line, "installed"), cancel)?;
-                Ok(format!(r#""applications":[{}],"installed":[{}],"mime":"{}","kind":"{}","path":"{}""#,
-                    application_entries(&found.handlers), application_entries(&found.installed),
-                    escape(&found.mime), escape(&found.kind), escape(&item.path.exact_text())))
-            }
             "openWith" => {
                 let app = menu_registry::resolve(&field_str(line, "application").unwrap_or_default(), cancel)?;
                 item.current()?; cancel.note_progress();
