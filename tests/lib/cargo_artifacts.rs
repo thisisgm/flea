@@ -1,7 +1,6 @@
 //! Locate final Cargo artifacts without depending on an intermediate unit's hash.
 use std::{
-    fs::{self, File, OpenOptions},
-    io,
+    fs::{self, File},
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -114,23 +113,10 @@ pub(crate) fn copy_pinned_with_meta(built: &Path, destination: &Path) -> Option<
         ino: meta.ino(),
         modified: meta.modified().ok()?,
     };
-    let staging = destination.with_extension(format!("tmp-{}", std::process::id()));
-    let _ = fs::remove_file(&staging);
-    let copied = (|| -> io::Result<()> {
-        let mut dst = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&staging)?;
-        io::copy(&mut src, &mut dst)?;
-        dst.set_permissions(meta.permissions())?;
-        Ok(())
-    })();
-    if copied.is_ok() && fs::rename(&staging, destination).is_ok() {
-        return Some(record);
-    }
-    let _ = fs::remove_file(&staging);
-    None
+    // A child writes the copy: a sibling test's fork would inherit a writer held here, and the exec would fail with ETXTBSY.
+    let mode = meta.mode() & 0o777;
+    flea::executable_file::copy_new(destination, &mut src, meta.len(), mode).ok()?;
+    Some(record)
 }
 
 /// Pin a built Cargo binary to a process-private path so a concurrent rebuild cannot unlink it.

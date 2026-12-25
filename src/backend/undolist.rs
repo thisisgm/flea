@@ -24,7 +24,7 @@ const REGULAR: u32 = 0o100000;
 // Every folder of lists this process has met, so a move patches the lists that name the moved item.
 static FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 // The folder locks of lists whose step no history holds yet, by nonce.
-static PARKED: Mutex<Vec<(u64, File)>> = Mutex::new(Vec::new());
+static PARKED: Mutex<Vec<(u64, ListHold)>> = Mutex::new(Vec::new());
 
 fn guard<T>(shared: &'static Mutex<T>) -> MutexGuard<'static, T> {
     shared
@@ -45,14 +45,23 @@ fn meet(folder: &Path) {
     }
 }
 
+// A lock on the folder of lists. A child forked by another thread shares it until its exec, so closing alone would not let go.
+pub(super) struct ListHold(File);
+
+impl Drop for ListHold {
+    fn drop(&mut self) {
+        let _ = crate::uistore::unlock(&self.0);
+    }
+}
+
 // A shared lock on the folder keeps every window's sweep out while a list is between two holders.
-fn hold(folder: &Path) -> Option<File> {
+fn hold(folder: &Path) -> Option<ListHold> {
     let dir = OpenOptions::new()
         .read(true)
         .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
         .open(folder)
         .ok()?;
-    dir.lock_shared().ok().map(|()| dir)
+    dir.lock_shared().ok().map(|()| ListHold(dir))
 }
 
 fn make_folder(history: &Path) -> std::io::Result<PathBuf> {
@@ -128,8 +137,10 @@ pub(crate) fn is_list(step: &Step) -> bool {
 
 // Removes lists no history names, then the oldest past the cap; skipped while any window has a list in hand.
 fn sweep(folder: &Path, cap: u64, live: impl FnOnce() -> Option<HashSet<u64>>) {
-    let Ok(dir) = File::open(folder) else { return };
-    if !crate::uistore::try_lock_exclusive(&dir).unwrap_or(false) {
+    let Ok(dir) = File::open(folder).map(ListHold) else {
+        return;
+    };
+    if !crate::uistore::try_lock_exclusive(&dir.0).unwrap_or(false) {
         return;
     }
     let lists = lists_in(folder);
@@ -180,7 +191,7 @@ impl Journal {
     }
 
     // Held from a claim to its finish: in between no history names the list, and a sweep would take it.
-    pub(super) fn hold_lists(&mut self) -> Option<File> {
+    pub(super) fn hold_lists(&mut self) -> Option<ListHold> {
         let held = self.lists.as_deref().and_then(hold);
         self.stale_lists |= held.is_some();
         held

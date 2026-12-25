@@ -128,6 +128,8 @@ impl Host {
         if !self.restart.is_current(generation) {
             return;
         }
+        #[cfg(test)]
+        self.restart.note_end(&event);
         match event {
             Event::Plugins(line) => self.receive(&line, cx),
             Event::Failed(_) | Event::Drained => self.failed(cx),
@@ -381,7 +383,7 @@ mod startup;
 mod events;
 
 #[path = "host_restart.rs"]
-mod restart;
+pub(super) mod restart;
 
 #[cfg(test)]
 #[path = "host_tests.rs"]
