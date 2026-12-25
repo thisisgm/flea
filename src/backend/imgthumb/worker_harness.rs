@@ -29,6 +29,7 @@ pub(super) fn spawn_test_worker_on(theirs: OwnedFd, codecs: Codecs, idle: Durati
         "--nocapture",
     ])
     .env(WORKER_IDLE_MS_ENV, idle.as_millis().to_string())
+    .env("MALLOC_ARENA_MAX", "2")
     .stdin(Stdio::from(theirs))
     .stdout(Stdio::null())
     .stderr(Stdio::null());
@@ -78,6 +79,7 @@ fn isolated_test_worker_helper() {
     if std::env::var_os(WORKER_NO_FREETYPE_ENV).is_some() {
         codecs.freetype = None;
     }
+    wait_for_main_thread_parked();
     // SAFETY: spawn_test_worker_on placed the request socketpair end on stdin (fd 0) before exec.
     let requests = unsafe { OwnedFd::from_raw_fd(0) };
     let code = serve_until_idle(&requests, abi, Duration::from_millis(idle_ms), &|payload| {
@@ -121,5 +123,28 @@ pub(crate) fn send_job(
     )
     .unwrap();
     drop(theirs);
-    read_byte(&reply, Duration::from_secs(10))
+    read_byte(&reply, JOB_TIMEOUT + Duration::from_secs(10))
+}
+
+// libtest runs each test on a spawned thread even with --test-threads=1; wait for the main
+// thread to park in rx.recv() so fork() inside serve_until_idle never inherits a live allocator lock.
+fn wait_for_main_thread_parked() {
+    let stat_path = format!("/proc/self/task/{}/stat", std::process::id());
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let mut buf = [0u8; 512];
+    while std::time::Instant::now() < deadline {
+        let parked = std::fs::File::open(&stat_path)
+            .and_then(|mut f| std::io::Read::read(&mut f, &mut buf))
+            .ok()
+            .and_then(|n| {
+                let line = &buf[..n];
+                let rparen = line.iter().rposition(|&b| b == b')')?;
+                line.get(rparen + 2).copied()
+            })
+            == Some(b'S');
+        if parked {
+            return;
+        }
+        std::thread::yield_now();
+    }
 }

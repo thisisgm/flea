@@ -1,4 +1,4 @@
-use super::{command, transport, worker, Backend, Closing, Event, Writable};
+use super::{command, transport, worker, Backend, Closing, Event, Failure, Writable};
 use flea::protocol::Request;
 use std::{
     io,
@@ -49,6 +49,7 @@ impl Backend {
         listener.set_nonblocking(true)?;
         let closing = Arc::new(Mutex::new(Closing::Open));
         let state = closing.clone();
+        let closing_on_fail = closing.clone();
         let folders = Arc::new(Mutex::new(Writable::default()));
         let listed = folders.clone();
         let transfers = Arc::new(Mutex::new(super::transfers::Transfers::default()));
@@ -63,7 +64,7 @@ impl Backend {
                 let worker =
                     worker::Worker::new(receiver, listener, state, (listed, answered), &output);
                 if let Err(error) = worker.run(command, first_line) {
-                    transport::failed(&output, error);
+                    failed(&output, &closing_on_fail, error);
                 }
                 exited.lock().unwrap_or_else(PoisonError::into_inner).stop();
                 let _ = output.send_blocking(Event::Drained);
@@ -84,5 +85,28 @@ impl Backend {
             folders,
             transfers,
         })
+    }
+}
+
+pub(super) fn failed(
+    output: &async_channel::Sender<Event>,
+    _closing: &Mutex<Closing>,
+    error: Failure,
+) {
+    let _sent = output.send_blocking(Event::Failed(error));
+    #[cfg(test)]
+    if let Err(err) = _sent {
+        let event = err.into_inner();
+        let closing = *_closing.lock().unwrap_or_else(PoisonError::into_inner);
+        let timed_out = matches!(
+            &event,
+            Event::Failed(Failure {
+                key: "window.backend_timeout",
+                ..
+            })
+        );
+        if closing == Closing::Open || timed_out {
+            panic!("backend fixture lost a worker failure: {event:?}");
+        }
     }
 }
