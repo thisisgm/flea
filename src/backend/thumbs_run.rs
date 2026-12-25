@@ -56,7 +56,7 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         None => return Outcome::Failed,
     };
     // corner: an input that will not canonicalise is not recorded in fail/, because a vanished file is not a broken one; see AGENTS.md "Thumbnail pool".
-    let (abs, inner) = match argv(spec, &input, &temp, THUMB_SIZE) {
+    let (abs, inner) = match argv(spec, input.path(), &temp, THUMB_SIZE) {
         Some(a) => a,
         None => return discard(&temp),
     };
@@ -198,13 +198,13 @@ fn publish_written(
 }
 
 // What the thumbnailer is handed: a camera RAW's embedded JPEG, copied out once per file version, or the file itself unless it is a TIFF over budget.
-pub(crate) fn input_for(tables: &Tables, job: &Job, raw_dir: &Path) -> Option<PathBuf> {
+pub(crate) fn input_for(tables: &Tables, job: &Job, raw_dir: &Path) -> Option<rawpreview::ThumbInput> {
     match tables.specs.raw_route(&job.mime, &tables.aliases) {
         Some(_) if tables.aliases.canonical(&job.mime) == super::super::thumbspec::IIQ_MIME => {
-            super::super::tiffbudget::admit(tables, job).then(|| job.path.clone())
+            super::super::tiffbudget::admit(tables, job).then(|| rawpreview::ThumbInput::borrowed(job.path.clone()))
         }
-        Some(_) => rawpreview::ensure_in(raw_dir, &job.path).map(|copy| copy.file),
-        None => super::super::tiffbudget::admit(tables, job).then(|| job.path.clone()),
+        Some(_) => rawpreview::ensure_for_thumb_in(raw_dir, &job.path, THUMB_SIZE),
+        None => super::super::tiffbudget::admit(tables, job).then(|| rawpreview::ThumbInput::borrowed(job.path.clone())),
     }
 }
 

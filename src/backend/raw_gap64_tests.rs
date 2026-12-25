@@ -118,8 +118,8 @@ fn sol_gap64_iiq_thumbnailer_gets_the_original_tiff_input_instead_of_a_jpeg_copy
         trace: None,
     };
     assert_eq!(
-        crate::backend::thumbs::input_for(&tables, &job, &dir.join("raw")),
-        Some(input)
+        crate::backend::thumbs::input_for(&tables, &job, &dir.join("raw")).as_ref().map(|i| i.path()),
+        Some(input.as_path())
     );
     assert!(
         !dir.join("raw").exists(),
