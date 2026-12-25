@@ -35,6 +35,7 @@ mod photo_source_tests;
 #[cfg(test)]
 mod photo_tests;
 mod picture;
+mod picture_fit;
 mod pinch;
 mod pointer;
 mod prefetch;
@@ -79,6 +80,7 @@ use std::{
 };
 
 pub use act::{Event, Hit};
+pub(crate) use body::MediaNameBar;
 pub use body::{Body, Control, Subject};
 pub use doc_keys::Outcome;
 pub use look::Look;
@@ -121,6 +123,8 @@ pub struct QuickLook {
     pinch: Option<f64>,
     /// preview.ctrlZoom: ctrl and the wheel zoom a picture, as they zoom the grid.
     ctrl_zoom: bool,
+    /// preview.nameBar: show the header bar over plain pictures, video and audio.
+    pub(crate) name_bar: MediaNameBar,
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
@@ -185,6 +189,7 @@ impl QuickLook {
             zoom: 1.,
             pinch: None,
             ctrl_zoom: true,
+            name_bar: MediaNameBar::Hidden,
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,
@@ -288,12 +293,7 @@ impl QuickLook {
 
     pub fn set_expanded(&mut self, expanded: bool, cx: &mut Context<Self>) {
         self.expanded = expanded;
-        if !expanded
-            && self.focused == Some(Hit::Close)
-            && self.subject.as_ref().is_some_and(|s| !s.body.has_bar())
-        {
-            self.focused = None;
-        }
+        self.clear_hidden_close_focus(cx);
         self.sync_expanded(cx);
         cx.notify();
     }

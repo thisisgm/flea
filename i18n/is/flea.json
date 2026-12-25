@@ -2336,6 +2336,7 @@
   "settings.row.preview_column": "Sýna forskoðunardálkinn",
   "settings.row.preview_list": "Sýna forskoðunarrúðu í listasýn",
   "settings.row.preview_grid": "Sýna forskoðunarrúðu í reitasýn",
+  "settings.row.preview_name_bar": "Sýna skráarheiti yfir myndum, myndböndum og hljóði",
   "settings.row.remember_sort": "Muna röðun hverrar möppu",
   "settings.row.remember_view": "Muna sýn hverrar möppu",
   "settings.row.scale": "Kvörðun",

@@ -2744,6 +2744,7 @@
   "settings.row.preview_column": "إظهار عمود المعاينة",
   "settings.row.preview_list": "إظهار جزء المعاينة في عرض القائمة",
   "settings.row.preview_grid": "إظهار جزء المعاينة في عرض الشبكة",
+  "settings.row.preview_name_bar": "إظهار اسم الملف فوق الصور والفيديو والصوت",
   "settings.row.remember_sort": "تذكّر ترتيب كل مجلد",
   "settings.row.remember_view": "تذكّر عرض كل مجلد",
   "settings.row.scale": "المقياس",

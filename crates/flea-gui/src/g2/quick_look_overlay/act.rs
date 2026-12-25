@@ -135,8 +135,11 @@ impl QuickLook {
             return Command::Nothing;
         }
         let subject = self.subject.as_ref();
-        let body = calm.as_ref().or(subject.map(|s| &s.body));
-        let has_bar = body.is_some_and(|b| b.has_bar()) || self.expanded_image_has_close(body);
+        let refusal = self.svg.as_ref().and_then(|s| s.refusal);
+        let shown = subject.map(|s| self.shown_body(s, refusal, cx));
+        let body = shown.as_deref();
+        let has_bar =
+            body.is_some_and(|b| self.body_has_bar(b)) || self.expanded_image_has_close(body);
         let doc = body.and_then(|b| b.doc()).cloned();
         let surface = Surface {
             html_rendered: doc.as_ref().is_some_and(|d| d.html_rendered(cx)),
@@ -191,5 +194,169 @@ impl QuickLook {
             _ => {}
         }
         command
+    }
+}
+
+#[cfg(test)]
+mod name_bar_tests {
+    use super::*;
+    use crate::g2::quick_look_overlay::{raster::RasterRefusal, Subject};
+    use flea::{
+        jsondoc,
+        ui_logic_preview_core::{kinds::State, rect::Shape},
+    };
+    use gpui::{px, RenderImage, TestAppContext, VisualTestContext};
+    use std::sync::Arc;
+
+    fn draw(cx: &mut VisualTestContext) {
+        cx.run_until_parked();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn name_bar_too_large_picture_skips_hidden_close_focus(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (look, cx) =
+            cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+        let on = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
+        for body in [
+            Body::Image {
+                path: "/too-large/huge.png".into(),
+                w: 8000.,
+                h: 6000.,
+            },
+            Body::Link {
+                path: "/too-large/huge.png".into(),
+                w: 8000.,
+                h: 6000.,
+                target: "→ huge.png".into(),
+            },
+        ] {
+            look.update(cx, |look, cx| {
+                look.manual_raster = true;
+                look.apply_preview_settings(&on, cx);
+                look.open(
+                    Subject {
+                        name: "huge.png".into(),
+                        hidden: false,
+                        icon: "image-x-generic".into(),
+                        mode: 0o100644,
+                        state: State::Image,
+                        shape: Shape::unknown(State::Image),
+                        body,
+                    },
+                    true,
+                    cx,
+                );
+            });
+            draw(cx);
+            look.update(cx, |look, cx| {
+                look.svg.as_mut().expect("raster slot").refusal = Some(RasterRefusal::TooLarge);
+                cx.notify();
+            });
+            draw(cx);
+            assert!(cx.debug_bounds("pv1-bar").is_none(), "calm card has no bar");
+            assert!(
+                cx.debug_bounds("pv1-close").is_none(),
+                "calm card draws no Close"
+            );
+            look.update(cx, |look, cx| {
+                look.action("focusNext", cx);
+                assert_ne!(look.focused, Some(Hit::Close));
+                assert_eq!(look.focused, Some(Hit::OpenWith));
+                look.action("open", cx);
+                assert!(
+                    look.is_open(),
+                    "Enter on Open With does not close Quick Look"
+                );
+            });
+        }
+        cx.update(|window, _| window.remove_window());
+    }
+
+    #[gpui::test]
+    fn name_bar_raw_and_zoom_layout_sit_between_top_bar_and_bottom_strip(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let (look, cx) =
+            cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+        let on = jsondoc::parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
+        let off = jsondoc::parse(r#"{"preview":{"nameBar":false}}"#).unwrap();
+        look.update(cx, |look, cx| {
+            look.manual_raster = true;
+            look.apply_preview_settings(&on, cx);
+            look.open(
+                Subject {
+                    name: "camera.dng".into(),
+                    hidden: false,
+                    icon: "image-raw".into(),
+                    mode: 0o100644,
+                    state: State::Image,
+                    shape: Shape::unknown(State::Image),
+                    body: Body::Raw {
+                        path: "/raw-name-bar/embedded.jpg".into(),
+                        w: 3000.,
+                        h: 2000.,
+                        caption: "Embedded JPEG preview".into(),
+                    },
+                },
+                true,
+                cx,
+            );
+        });
+        draw(cx);
+        look.update(cx, |look, cx| {
+            let image = RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(30, 20))]);
+            let profile = super::super::backdrop::analyze(&image);
+            look.land_raster(Arc::new(image), profile, true, None, cx);
+        });
+        draw(cx);
+        let card = cx.debug_bounds("pv1-card").expect("raw card draws");
+        let bar = cx.debug_bounds("pv1-bar").expect("raw name bar draws");
+        let caption = cx.debug_bounds("pv1-caption").expect("raw caption draws");
+        let picture = cx.debug_bounds("pv1-picture").expect("raw picture draws");
+        assert_eq!(bar.origin.y, card.origin.y + px(1.));
+        assert_eq!(bar.size.height, px(34.));
+        assert_eq!(bar.size.width, picture.size.width);
+        assert_eq!(card.size.width, picture.size.width + px(2.));
+        assert_eq!(
+            caption.origin.y + caption.size.height,
+            card.origin.y + card.size.height - px(1.)
+        );
+        assert_eq!(picture.origin.x, card.origin.x + px(1.));
+        assert_eq!(picture.origin.y, bar.origin.y + bar.size.height);
+        assert_eq!(picture.origin.y + picture.size.height, caption.origin.y);
+
+        // Zoom in with nameBar on: scroll viewport matches painted surface between bar and zoom strip.
+        look.update(cx, |look, cx| {
+            look.action("zoomIn", cx);
+        });
+        draw(cx);
+        let surface_on = cx.debug_bounds("pv1-surface").expect("zoomed surface");
+        let view_on = look.read_with(cx, |look, _| look.scroll.view.expect("scroll viewport"));
+        assert_eq!(view_on.bounds, surface_on);
+        assert_eq!(
+            surface_on.origin.y,
+            card.origin.y + px(1.) + bar.size.height
+        );
+        assert_eq!(
+            surface_on.size.height,
+            card.size.height - px(2.) - bar.size.height - bar.size.height
+        );
+
+        // Live toggle off while zoomed: bar and frame leave and viewport rises to the unframed card top.
+        look.update(cx, |look, cx| look.apply_preview_settings(&off, cx));
+        draw(cx);
+        assert!(cx.debug_bounds("pv1-bar").is_none());
+        let card_off = cx.debug_bounds("pv1-card").expect("unframed card off");
+        let surface_off = cx.debug_bounds("pv1-surface").expect("zoomed surface off");
+        let view_off = look.read_with(cx, |look, _| look.scroll.view.expect("scroll viewport off"));
+        assert_eq!(view_off.bounds, surface_off);
+        assert_eq!(surface_off.origin.y, card_off.origin.y);
+        assert_eq!(
+            surface_off.size.height,
+            card_off.size.height - bar.size.height
+        );
+        cx.update(|window, _| window.remove_window());
     }
 }

@@ -2427,6 +2427,7 @@
   "settings.row.preview_column": "Mostrar columna de vista previa",
   "settings.row.preview_list": "Mostrar el panel de vista previa en la vista de lista",
   "settings.row.preview_grid": "Mostrar el panel de vista previa en la vista de cuadrícula",
+  "settings.row.preview_name_bar": "Mostrar el nombre del archivo sobre fotos, video y audio",
   "settings.row.remember_sort": "Recordar el orden de cada carpeta",
   "settings.row.remember_view": "Recordar la vista de cada carpeta",
   "settings.row.scale": "Escala",

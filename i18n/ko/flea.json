@@ -937,6 +937,7 @@
   "settings.row.preview_column": "미리보기 열 표시",
   "settings.row.preview_list": "목록 보기에서 미리 보기 패널 표시",
   "settings.row.preview_grid": "격자 보기에서 미리 보기 패널 표시",
+  "settings.row.preview_name_bar": "사진, 동영상, 오디오 위에 파일 이름 표시",
   "settings.row.load": "불러오기",
   "settings.row.thumb_size": "썸네일 크기",
   "settings.row.thumb_network": "네트워크 공유에서",

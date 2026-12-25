@@ -6,14 +6,14 @@ use super::{
     shield::{OnPointer, Shield},
     viewport::pane,
     waiting::recipe,
-    Body, QuickLook, RasterRefusal,
+    Body, QuickLook,
 };
 use crate::row::marks::Mark;
 use flea::ui_logic_preview_core::scroll;
 use gpui::{
     div, prelude::*, px, AnyElement, Bounds, Context, Hsla, Pixels, Render, SharedString, Window,
 };
-use std::{borrow::Cow, rc::Rc};
+use std::rc::Rc;
 
 #[path = "card_diff.rs"]
 mod diff;
@@ -43,7 +43,7 @@ impl Render for QuickLook {
             .as_ref()
             .is_some_and(|s| s.body.picture_path().is_some());
         // Start raster work before making the card visible.
-        if picture {
+        if picture && !self.svg_refused() {
             let card = self.card(window.viewport_size());
             self.picture_raster(
                 f64::from(f32::from(card.size.width)),
@@ -79,8 +79,9 @@ impl Render for QuickLook {
             None => self.scroll.view = None,
         }
         let this = cx.entity().downgrade();
-        let on_pointer: OnPointer = Rc::new(move |hand, _, cx| {
-            let _ = this.update(cx, |ql, cx| ql.pointer(hand, cx));
+        let on_pointer: OnPointer = Rc::new(move |hand, window, cx| {
+            let viewport = window.viewport_size();
+            let _ = this.update(cx, |ql, cx| ql.pointer(hand, viewport, cx));
         });
         // Unrevealed, the ground still takes every event but draws nothing, so the held listing shows through.
         let ground = look.scrim().opacity(motion.opacity);
@@ -178,36 +179,9 @@ impl QuickLook {
         };
         let subject = self.subject.as_ref().expect("an open card has a subject");
         // A refused or unreadable host-decoded picture shows the kind's can't-show card, never img(path).
-        let shown: Cow<'_, Body> = match (&subject.body, raster.refusal) {
-            // With no sandbox nothing was decoded, and the card says so rather than calling the file unreadable.
-            (
-                Body::Image { .. } | Body::Link { .. } | Body::Raw { .. },
-                Some(RasterRefusal::NoSandbox),
-            ) => Cow::Owned(Body::CannotShow {
-                sentence: self.i18n.tr("actions.preview.no_sandbox"),
-                error: true,
-                controls: Vec::new(),
-            }),
-            (Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }, Some(refusal)) => {
-                let too_large = refusal == RasterRefusal::TooLarge;
-                match Body::cannot_show(
-                    &self.i18n,
-                    subject.state,
-                    too_large,
-                    !too_large,
-                    Vec::new(),
-                ) {
-                    Some(body) => Cow::Owned(body),
-                    None => Cow::Borrowed(&subject.body),
-                }
-            }
-            // A refused code read draws the calm card in the view's place, as a refused picture does.
-            _ => match self.calm_body(cx) {
-                Some(body) => Cow::Owned(body),
-                None => Cow::Borrowed(&subject.body),
-            },
-        };
-        let framed = shown.framed(cx);
+        let shown = self.shown_body(subject, raster.refusal, cx);
+        let framed =
+            shown.framed(cx) || (self.name_bar.is_shown() && shown.picture_path().is_some());
         let look = &look.on_ground(framed, window, cx);
         let mut surface = crate::accessibility::dialog(
             div().id(id).debug_selector(move || id.into()),
@@ -294,7 +268,7 @@ impl QuickLook {
             }
             Body::Image { .. } | Body::Link { .. } | Body::Raw { .. } => {
                 let mut parts = self.picture_parts(subject, w, h, &raster, frame, look, cx);
-                if self.expanded && !is_held && !matches!(shown.as_ref(), Body::Link { .. }) {
+                if self.expanded && !is_held && !self.picture_has_bar(shown.as_ref()) {
                     parts.push(self.expanded_image_close(look, cx));
                 }
                 parts

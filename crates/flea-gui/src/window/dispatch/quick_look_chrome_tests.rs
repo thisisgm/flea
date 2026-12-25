@@ -13,6 +13,12 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 #[path = "quick_look_symlink_tests.rs"]
 mod symlink;
 
+#[path = "quick_look_name_bar_tests.rs"]
+mod name_bar;
+
+#[path = "quick_look_name_bar_compose_tests.rs"]
+mod name_bar_compose;
+
 #[path = "fixreaders_ey190_tests.rs"]
 mod fixreaders_ey190;
 

@@ -2336,6 +2336,7 @@
   "settings.row.preview_column": "Näytä esikatselusarake",
   "settings.row.preview_list": "Näytä esikatseluruutu luettelonäkymässä",
   "settings.row.preview_grid": "Näytä esikatseluruutu ruudukkonäkymässä",
+  "settings.row.preview_name_bar": "Näytä tiedostonimi kuvien, videoiden ja äänen yllä",
   "settings.row.remember_sort": "Muista kunkin kansion lajittelu",
   "settings.row.remember_view": "Muista kunkin kansion näkymä",
   "settings.row.scale": "Skaalaus",

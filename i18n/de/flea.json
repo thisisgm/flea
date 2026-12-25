@@ -790,6 +790,7 @@
   "settings.row.preview_column": "Vorschauspalte anzeigen",
   "settings.row.preview_list": "Vorschaubereich in der Listenansicht anzeigen",
   "settings.row.preview_grid": "Vorschaubereich in der Rasteransicht anzeigen",
+  "settings.row.preview_name_bar": "Dateinamen über Bildern, Videos und Audio anzeigen",
   "settings.row.load": "Laden",
   "settings.row.thumbnails": "Vorschaubilder",
   "settings.row.thumb_size": "Größe der Vorschaubilder",

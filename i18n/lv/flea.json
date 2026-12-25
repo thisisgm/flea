@@ -2427,6 +2427,7 @@
   "settings.row.preview_column": "Rādīt priekšskatījuma kolonnu",
   "settings.row.preview_list": "Rādīt priekšskatījuma rūti saraksta skatā",
   "settings.row.preview_grid": "Rādīt priekšskatījuma rūti režģa skatā",
+  "settings.row.preview_name_bar": "Rādīt faila nosaukumu virs attēliem, video un audio",
   "settings.row.remember_sort": "Atcerēties katras mapes kārtošanu",
   "settings.row.remember_view": "Atcerēties katras mapes skatu",
   "settings.row.scale": "Mērogs",

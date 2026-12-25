@@ -2560,6 +2560,7 @@
   "settings.row.preview_column": "Показывать колонку просмотра",
   "settings.row.preview_list": "Показывать панель предпросмотра в режиме списка",
   "settings.row.preview_grid": "Показывать панель предпросмотра в режиме сетки",
+  "settings.row.preview_name_bar": "Показывать имя файла над фото, видео и аудио",
   "settings.row.remember_sort": "Запоминать сортировку каждой папки",
   "settings.row.remember_view": "Запоминать вид каждой папки",
   "settings.row.scale": "Масштаб",

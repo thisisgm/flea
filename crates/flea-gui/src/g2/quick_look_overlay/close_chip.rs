@@ -13,6 +13,7 @@ impl QuickLook {
     /// True when an expanded barless image or RAW card shows its floating close chip.
     pub(super) fn expanded_image_has_close(&self, body: Option<&Body>) -> bool {
         self.expanded
+            && !self.name_bar.is_shown()
             && self.chrome_visible(Hit::Close)
             && body.is_some_and(|b| matches!(b, Body::Image { .. } | Body::Raw { .. }))
             && self.svg.as_ref().is_none_or(|svg| svg.refusal.is_none())
@@ -116,8 +117,14 @@ impl QuickLook {
         {
             return true;
         }
+        let inset = self.picture_inset() as f32;
+        if self.picture_has_bar(&subject.body)
+            && at.y < card.origin.y + px(inset + look::bar_height(self.scale))
+        {
+            return true;
+        }
         if matches!(subject.body, Body::Raw { .. })
-            && at.y >= card.bottom() - px(look::bar_height(self.scale))
+            && at.y >= card.bottom() - px(inset + look::bar_height(self.scale))
         {
             return true;
         }
@@ -130,7 +137,7 @@ impl QuickLook {
         };
         let (pw, ph) = self.picture_size(&fit, source);
         let picture = Bounds::new(
-            card.origin + point(px(fit.x as f32), px(fit.y as f32)),
+            card.origin + point(px(inset + fit.x as f32), px(inset + fit.y as f32)),
             size(px(pw as f32), px(ph as f32)),
         );
         picture.contains(&at)

@@ -100,6 +100,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Quick Look",
             "Open expanded",
             "[off]",
+            "Show file name over pictures, video, and audio",
+            "[off]",
         ],
     ),
     (

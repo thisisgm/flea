@@ -149,6 +149,11 @@
       "from": "    \"driveSize\": false,\n",
       "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
       "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
+    },
+    {
+      "from": "    \"quickLookExpanded\": false\n",
+      "to": "    \"quickLookExpanded\": false,\n    \"nameBar\": false\n",
+      "reason": "Settings > Preview > Quick Look adds the name bar switch, off on a fresh install (#523)."
     }
   ],
   "cli:ui-state-write": [
@@ -301,6 +306,11 @@
       "from": "    \"driveSize\": false,\n",
       "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
       "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
+    },
+    {
+      "from": "    \"quickLookExpanded\": false\n",
+      "to": "    \"quickLookExpanded\": false,\n    \"nameBar\": false\n",
+      "reason": "Settings > Preview > Quick Look adds the name bar switch, off on a fresh install (#523)."
     }
   ],
   "state:ui-state": [
@@ -458,6 +468,11 @@
       "from": "    \"driveSize\": false,\n",
       "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
       "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
+    },
+    {
+      "from": "    \"quickLookExpanded\": false\n",
+      "to": "    \"quickLookExpanded\": false,\n    \"nameBar\": false\n",
+      "reason": "Settings > Preview > Quick Look adds the name bar switch, off on a fresh install (#523)."
     }
   ],
   "cli:gui-desktop": [

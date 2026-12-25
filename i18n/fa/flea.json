@@ -2336,6 +2336,7 @@
   "settings.row.preview_column": "نمایش ستون پیش‌نمایش",
   "settings.row.preview_list": "نمایش پنل پیش‌نمایش در نمای فهرست",
   "settings.row.preview_grid": "نمایش پنل پیش‌نمایش در نمای شبکه‌ای",
+  "settings.row.preview_name_bar": "نمایش نام پرونده بالای تصاویر، ویدیو و صدا",
   "settings.row.remember_sort": "به خاطر سپردن ترتیب هر پوشه",
   "settings.row.remember_view": "به خاطر سپردن نمای هر پوشه",
   "settings.row.scale": "مقیاس",

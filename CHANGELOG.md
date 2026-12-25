@@ -11,6 +11,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Opening or closing a folder in place in List view no longer slows with the square of the folders already open or with their depth: one request and one mount table are read for the whole listing, and each row is written once.
 - A large folder that another program keeps writing to no longer keeps the processor busy, and a hidden window waits until you see it again.
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
+- Quick Look adds an opt-in setting under Settings > Preview > Quick Look (`preview.nameBar`, off by default) to show the standard file name header bar over pictures, video, and audio while fitting the media cleanly below it (#523, @MDrueke).
 - Permanent delete and Trash delete on sshfs and other mounts without `RENAME_NOREPLACE` now claim files into their private quarantine with flagless `renameat` instead of hard-link and unlink, so held handles and FUSE inodes stay intact instead of refusing every file as changed.
 - Copying many selected files no longer keeps every one of them in memory for undo, and undo and redo now also work after a copy of 50,000 or 200,000 selected files.
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).

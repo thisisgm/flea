@@ -58,11 +58,10 @@ pub const DEFAULTS: &str = r#"{
     "screenshots": true, "recordings": true, "recent": 3, "downloads": false
   },
   "preview": {
-    "column": true, "list": false, "grid": false, "loadOn": "automatic",
-    "listWidth": 0,
+    "column": true, "list": false, "grid": false, "loadOn": "automatic", "listWidth": 0,
     "thumbnails": "media", "thumbSize": "medium",
     "thumbNetwork": false, "thumbPhone": false, "thumbUsb": true,
-    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false, "quickLookExpanded": false
+    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false, "quickLookExpanded": false, "nameBar": false
   },
   "previewFacts": "compact",
   "keys": "default",
@@ -208,9 +207,10 @@ pub const PREVIEW: &[(&str, Rule)] = &[
     ("width", Rule::Count(0.0, 100.0)),
     // Columns: each column's share of the room left of the preview, left to right, [] for equal columns.
     ("tracks", Rule::Tracks),
-    // Quick Look's w: wraps long lines in a code or text file; off until pressed.
+    // Quick Look: w wraps code/text; nameBar shows the header bar over pictures, video and audio.
     ("wrap", Rule::Bool),
     ("quickLookExpanded", Rule::Bool),
+    ("nameBar", Rule::Bool),
 ];
 
 // mode is "system" or one stop, so there is nowhere to put a free number; see the handoff's Display row.

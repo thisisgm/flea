@@ -321,6 +321,12 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
             "maximize",
             quick_look_expanded,
         ),
+        Row::check(
+            "preview.nameBar",
+            "settings.row.preview_name_bar",
+            "preview",
+            is_true(data, &p("nameBar")),
+        ),
     ]);
     out
 }
