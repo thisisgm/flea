@@ -444,7 +444,10 @@ aliases. The orders are:
   or mtime. Like yazi's optional-time comparison, unavailable sorts before known
   times ascending and after them descending; equal times use the name tie-break.
 - `"extension"` reads only existing filename extension bytes, without MIME lookups
-  or a metadata pass. Directories retain name order.
+  or a metadata pass. Folders sort before files in ascending order (and after files
+  when `desc` is true with `foldersFirst:false`), keeping name order among
+  themselves; files sort by extension, none first with the Finder comparison, then
+  by name.
 - `"random"` materializes one random rank per entry before comparing and installs
   the resulting permutation for that listing generation. Window reads do not
   reshuffle it and require no per-entry metadata. Both name-only orders report
