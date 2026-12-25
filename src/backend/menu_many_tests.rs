@@ -286,3 +286,60 @@ fn menu_many_batch_child() {
         launch(&registry, &root.join("editor.desktop"), &paths, |_| Ok(()), &cancel).unwrap();
     }
 }
+
+// Names that settle their type start no gio info at all; the rest share one, in a selection of 1,000.
+#[test]
+fn a_large_selection_asks_gio_only_about_names_that_do_not_settle_a_type() {
+    use super::table::table;
+    let fixture = TestDir::new("menu-many-asked");
+    let table = table(&[
+        ("*.txt", "text/plain", false),
+        ("*.md", "text/markdown", false),
+    ]);
+    std::fs::write(fixture.dir("mime").join("mime.cache"), table).unwrap();
+    fixture.dir("items");
+    for n in 0..1000 {
+        let ending = ["txt", "md"][n % 2];
+        let name = if n % 100 == 99 {
+            format!("items/{n}")
+        } else {
+            format!("items/{n}.{ending}")
+        };
+        fixture.file(&name, "text\n");
+    }
+    fixture.script(
+        "gio",
+        r#"#!/bin/sh
+echo "$1 $(($# - 2))" >> "$FLEA_TEST_SCOPE_ROOT/asked"
+[ "$1" = info ] || exit 0
+shift 2
+for path; do printf '  standard::content-type: application/x-asked\n'; done
+"#,
+    );
+    let test = "backend::menu_many::tests::menu_many_asked_child";
+    let output = crate::open::scope_tests::scope_child(&fixture, test).output();
+    crate::open::scope_tests::assert_scope_child(output.unwrap());
+    let asked = std::fs::read_to_string(fixture.join("asked")).unwrap();
+    assert_eq!(
+        asked, "info 10\nmime 0\nmime 0\nmime 0\n",
+        "one info over the ten names without an ending, then one per type"
+    );
+}
+
+#[test]
+fn menu_many_asked_child() {
+    let Some(root) = crate::open::scope_tests::scope_root() else {
+        return;
+    };
+    let paths = (0..1000)
+        .map(|n| match n % 100 {
+            99 => format!("items/{n}"),
+            _ => format!("items/{n}.{}", ["txt", "md"][n % 2]),
+        })
+        .map(|name| root.join(name).to_str().unwrap().to_string())
+        .collect();
+    let mut snapshot = Snapshot::default();
+    snapshot.handle(r#"{"op":"snapshot","id":5}"#, paths);
+    let reply = snapshot.handle(r#"{"op":"applications","id":5}"#, vec![]);
+    assert!(reply.contains(r#""ok":true"#), "{reply}");
+}

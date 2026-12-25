@@ -6,6 +6,13 @@ use super::trashmanifest::Cancellation;
 use crate::json::{escape, field_str};
 use std::ffi::OsString;
 use std::path::Path;
+use types::NameTypes;
+
+#[cfg(test)]
+#[path = "menu_types_table.rs"]
+mod table;
+#[path = "menu_types.rs"]
+mod types;
 
 // One gio info names the type of each file it is given; a bounded batch keeps its argument list short.
 const BATCH: usize = 256;
@@ -17,14 +24,14 @@ pub(super) fn perform(
     registry: &Registry,
     cancel: &Cancellation,
 ) -> Result<String, String> {
-    let paths: Vec<&Path> = items.iter().map(|item| item.path.as_path()).collect();
     if op == "applications" {
-        let apps = catalogue(registry, &paths, cancel)?;
+        let apps = catalogue(registry, items, cancel)?;
         return Ok(format!(
             r#""applications":[{}],"installed":[]"#,
             application_entries(&apps)
         ));
     }
+    let paths: Vec<&Path> = items.iter().map(|item| item.path.as_path()).collect();
     let app = menu_registry::resolve(&field_str(line, "application").unwrap_or_default(), cancel)?;
     let current = |range: std::ops::Range<usize>| {
         items[range]
@@ -42,27 +49,44 @@ pub(super) fn perform(
 // The flyout's applications: those the registry names for every selected type, in the first type's order.
 fn catalogue(
     registry: &Registry,
-    paths: &[&Path],
+    items: &[Selected],
     cancel: &Cancellation,
 ) -> Result<Vec<Application>, String> {
-    let mut types: Vec<String> = Vec::new();
-    for batch in paths.chunks(BATCH) {
+    let names = NameTypes::load();
+    // Each type once, beside the first item that has it.
+    let mut types: Vec<(usize, String)> = Vec::new();
+    let mut asked: Vec<usize> = Vec::new();
+    for (at, item) in items.iter().enumerate() {
+        menu_registry::cancelled(cancel)?;
+        match names.certain(item, &item.current()?) {
+            Some(mime) => note(&mut types, at, mime),
+            None => asked.push(at),
+        }
+    }
+    for batch in asked.chunks(BATCH) {
         let mut args: Vec<&std::ffi::OsStr> = vec![
             "info".as_ref(),
             "--attributes=standard::content-type".as_ref(),
         ];
-        args.extend(batch.iter().map(|path| path.as_os_str()));
-        for mime in content_types(&registry.query(&args, cancel)?, batch.len())? {
-            if !types.contains(&mime) {
-                types.push(mime);
-            }
+        args.extend(batch.iter().map(|at| items[*at].path.as_os_str()));
+        let mimes = content_types(&registry.query(&args, cancel)?, batch.len())?;
+        for (at, mime) in batch.iter().zip(&mimes) {
+            note(&mut types, *at, mime);
         }
     }
+    types.sort_unstable_by_key(|(at, _)| *at);
     let lists = types
         .iter()
-        .map(|mime| menu_registry::handlers(registry, mime, cancel))
+        .map(|(_, mime)| menu_registry::handlers(registry, mime, cancel))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(intersect(lists))
+}
+
+fn note(types: &mut Vec<(usize, String)>, at: usize, mime: &str) {
+    match types.iter_mut().find(|(_, known)| known == mime) {
+        Some((first, _)) => *first = at.min(*first),
+        None => types.push((at, mime.into())),
+    }
 }
 
 // Sample gio info block per file: "uri: file:///a.png" ... "  standard::content-type: image/png"; a count that differs is refused.

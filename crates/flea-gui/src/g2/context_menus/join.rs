@@ -111,8 +111,12 @@ pub type AgentLaunch = Rc<dyn Fn(&std::path::Path) -> std::io::Result<()>>;
 
 pub(crate) fn identity(host: &PaneHost, side: usize, background: bool) -> String {
     format!(
-        "{side}:{}:{}:{:?}:{}:{background}",
-        host.path, host.pane.held.listing, host.selected, host.pane.cursor
+        "{side}:{}:{}:{}:{:x}:{}:{background}",
+        host.path,
+        host.pane.held.listing,
+        host.selected.len(),
+        host.selected.print(),
+        host.pane.cursor
     )
 }
 

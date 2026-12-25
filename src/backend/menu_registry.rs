@@ -170,7 +170,7 @@ fn terminate(pid: i32, group: bool) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-fn cancelled(cancel: &Cancellation) -> Result<(), String> { Work::List.check(cancel) }
+pub(super) fn cancelled(cancel: &Cancellation) -> Result<(), String> { Work::List.check(cancel) }
 
 fn reader(pipe: impl Read + Send + 'static, registry: Registry) -> Result<std::thread::JoinHandle<Result<Vec<u8>, String>>, String> {
     std::thread::Builder::new().spawn(move || {
@@ -276,7 +276,7 @@ pub(crate) fn resolve(id: &str, cancel: &Cancellation) -> Result<Application, St
 }
 
 // The XDG data roots in search order, the user's own first, which every lookup below walks.
-fn data_roots() -> Vec<PathBuf> {
+pub(super) fn data_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(home) = std::env::var_os("XDG_DATA_HOME").filter(|p| !p.is_empty()) {
         roots.push(PathBuf::from(home));
