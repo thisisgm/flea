@@ -9,6 +9,7 @@ impl PathReview {
         name: &OsStr,
         quarantine: &File,
         held: &FileClaim,
+        mut gvfs: Option<(&str, &mut Recovery)>,
         before_claim: impl FnOnce(),
     ) -> Result<(), Refusal> {
         before_claim();
@@ -19,6 +20,7 @@ impl PathReview {
         let directories = self.directory_marks(parent, name, held, &marks)?;
         let mut offset = self.tree.end();
         let mut emptying = super::super::lend::Emptying::new(&self.tree);
+        let mut place = super::super::gvfs_claim::ClaimPlace::Quarantine;
         let mut deleted_any = false;
         let result = (|| {
             while let Some(bytes) = self
@@ -42,20 +44,25 @@ impl PathReview {
                 let proof = directories
                     .get(&node.relative)
                     .map(|watch| (&marks, *watch));
-                node.claim_remove_held(
-                    &node_parent,
-                    &node_name,
+                let slot = super::super::gvfs_claim::ClaimSlot {
                     quarantine,
-                    offset - self.tree.start(),
-                    proof,
-                    Some(holder),
-                )?;
+                    offset: offset - self.tree.start(),
+                    fallback: gvfs.as_mut().map(|(prefix, journal)| {
+                        super::super::gvfs_claim::SameDirFallback {
+                            prefix,
+                            source: &self.path,
+                            place: &mut place,
+                            journal,
+                        }
+                    }),
+                };
+                node.claim_remove_held(&node_parent, &node_name, slot, proof, Some(holder))?;
                 deleted_any = true;
             }
             Ok(())
         })();
         result.map_err(|error| {
-            if deleted_any {
+            if deleted_any && !matches!(error.outcome(), Outcome::Stuck(..)) {
                 error.wrap(Outcome::PartialAtOriginal)
             } else {
                 error

@@ -3,6 +3,7 @@ mod cancel;
 mod claims;
 pub use claims::{restore_many, RESTORE_BATCH_ITEMS};
 mod file_claim;
+mod gvfs_claim;
 mod held;
 use held::{identity_at, remove_at};
 mod lend;

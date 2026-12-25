@@ -270,6 +270,7 @@ pub(super) fn simulated_fuse() -> bool {
         || hold_tests::simulated_fuse()
         || super::directory_tests::simulated_fuse()
         || super::rename::simulated_fuse()
+        || super::gvfs_claim::simulated_gvfs()
 }
 
 pub(super) fn retains(parent: &Path) -> bool {
