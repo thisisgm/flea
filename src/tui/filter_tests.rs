@@ -193,3 +193,6 @@ fn the_preview_gate_costs_one_search_per_frame_at_a_million_matches() {
     drain(&mut w);
     wire::finish(w, reader);
 }
+
+#[path = "fuzzy_jump_tests.rs"]
+mod fuzzy_jump;

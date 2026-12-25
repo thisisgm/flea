@@ -253,6 +253,7 @@ pub(super) fn supported(action: &str) -> bool {
             | "toggleHidden"
             | "pathBar"
             | "filter"
+            | "jumpTo"
             | "search"
             | "rename"
             | "newFolder"

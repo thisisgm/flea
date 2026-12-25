@@ -32,6 +32,9 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             && key.mods == "ctrl"
             && matches!(key.name.as_str(), "C" | "BracketLeft"))
     {
+        if kind == "jumpTo" {
+            super::fuzzy_jump::close(m);
+        }
         if kind == "filter" {
             m.apply_filter(String::new(), w)?;
         }
@@ -146,7 +149,9 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         editor.update(key);
         unchanged = editor.value == before;
     }
-    if kind == "filter" {
+    if kind == "jumpTo" && !unchanged {
+        super::fuzzy_jump::change(m, &editor.value, w)?;
+    } else if kind == "filter" {
         m.apply_filter(editor.value.clone(), w)?;
     } else if kind == "findPrevious" {
         super::finder::query(m, editor.value.clone(), true, w)?;

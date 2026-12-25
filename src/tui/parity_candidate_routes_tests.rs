@@ -239,7 +239,13 @@ fn tui_parity_sheet_and_protocol_alternatives_match_candidate() {
         let mut output = String::new();
         let theme = crate::tui::theme::Theme::from_text("");
         crate::tui::render::key_sheet::draw(&mut output, &m, &theme, &map);
+        // The extra Jump to row pushes part of Yazi's Change group below the fold.
+        m.sheet_top = crate::tui::render::key_sheet::limit(&m, &map);
+        if m.sheet_top > 0 {
+            crate::tui::render::key_sheet::draw(&mut output, &m, &theme, &map);
+        }
         for pair in [
+            "ctrl-j",
             "ctrl-enter / O",
             "ctrl-shift-z / ctrl-y",
             "ctrl-shift-n / N",

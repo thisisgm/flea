@@ -106,7 +106,7 @@ pub(super) fn render_rows(
         }
         let _ = write!(line, "\x1b[{term_row};{left_sep_col}H{}\u{2502}{base}\x1b[{term_row};{middle_col}H", base_theme.border);
         if let Some((index, entry)) = visible.get(y / row_height).filter(|_| y / row_height < body / row_height).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
-            let style = RowStyle { cursor: index == m.cursor, focused, marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl, ..Default::default() };
+            let style = RowStyle { jump_match: m.fuzzy.contains(index), cursor: index == m.cursor, focused, marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl, ..Default::default() };
             if row_height == 2 && y % 2 == 1 {
                 line.push_str(&contents_line(m, index, middle, style, base_theme));
             } else {

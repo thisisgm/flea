@@ -172,6 +172,9 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
     if key.name == "Paste" {
         return Ok(());
     }
+    if armed.is_empty() && super::fuzzy_jump::cycle_key(model, key, wire)? {
+        return Ok(());
+    }
     let mut action =
         if model.choosing && key.mods.is_empty() && matches!(key.name.as_str(), "Return" | "Enter")
         {
@@ -370,6 +373,12 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
     ) {
         m.sort_anchor = None;
     }
+    if !m.fuzzy.query.is_empty() && !matches!(action, "toggleSelect" | "selectNext") {
+        super::fuzzy_jump::close(m);
+        if action == "escape" {
+            return Ok(());
+        }
+    }
     if super::parity17::act(m, action, w)? {
         return Ok(());
     }
@@ -469,6 +478,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             m.completion = m.completer.request("", &m.path, None);
             super::jump::open(m, w)?;
         }
+        "jumpTo" => m.editor = Some(Editor::new("jumpTo", String::new(), m.path.clone())),
         "filter" => m.editor = Some(Editor::new("filter", m.filter.clone(), m.path.clone())),
         "search" | "searchContents" => {
             m.find.mode = action == "searchContents";

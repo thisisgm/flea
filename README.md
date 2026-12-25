@@ -243,6 +243,7 @@ Default preset keys in the GUI window. Press `?` for the full keymap, or `,` to 
 | New folder | `Ctrl+Shift+N` |
 | Search | `f` |
 | Filter list | `/` |
+| Jump to a filename without hiding rows (TUI) | `;` then type, `Enter` to keep the match, `n` / `N` to cycle, `Esc` to dismiss |
 | Enter path or jump by name | `:` or `Ctrl+L` |
 | List / columns / grid / dual pane | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` / `Ctrl+4` |
 | New / close / switch tab | `t` / `w` / `1` to `9` |

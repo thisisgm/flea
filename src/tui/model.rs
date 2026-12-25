@@ -187,6 +187,7 @@ pub struct Model {
     pub media_probe: Option<(usize, usize, usize)>,
     pub thumb_index: Option<usize>,
     pub filter: String,
+    pub fuzzy: super::fuzzy_jump::Jump,
     pub name_filter: super::filter::Matches,
     pub restore_cursor: Option<usize>,
     pub restore_path: Option<PathBuf>,
@@ -383,6 +384,7 @@ impl Model {
             media_probe: None,
             thumb_index: None,
             filter: String::new(),
+            fuzzy: Default::default(),
             name_filter: Default::default(),
             restore_cursor: None,
             restore_path: None,
@@ -680,6 +682,7 @@ impl Model {
     }
     pub fn invalidate_rows(&mut self) {
         self.parity17.follow = None;
+        super::fuzzy_jump::close(self);
         self.name_filter.reset();
         self.cancel_taildrop();
         self.rows.clear();
@@ -766,6 +769,7 @@ impl Model {
             "code" => super::syntax::receive(self, &value),
             "model3d" => super::model3d::receive(self, &value),
             "officepdf" => super::office::receive(self, &value, wire)?,
+            "fuzzyjumped" => super::fuzzy_jump::receive(self, &value, wire)?,
             "filtered" => super::filter::receive(self, &value, wire)?,
             "jumped" => super::jump::receive(self, &value, wire)?,
             "listed" => {

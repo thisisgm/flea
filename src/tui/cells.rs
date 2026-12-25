@@ -255,6 +255,7 @@ pub struct RowStyle {
     pub cursor: bool,
     pub focused: bool,
     pub marked: bool,
+    pub jump_match: bool,
     pub dimmed: bool,
     pub quiet: bool,
     pub parent: bool,
@@ -341,7 +342,11 @@ pub fn row(
         ellipsis(&format!(" → {}", clean(&entry.link)), target_width)
     };
     let mut label = String::new();
-    if let Some((start, end)) = match_range(&name, query) {
+    if style.jump_match {
+        label.push_str(if lifted { "\x1b[1m" } else if theme.depth.reverses() { "\x1b[1;4m" } else { &theme.match_fill });
+        label.push_str(&name);
+        label.push_str(&reset);
+    } else if let Some((start, end)) = match_range(&name, query) {
         label.push_str(&name[..start]);
         label.push_str("\x1b[1m");
         label.push_str(&name[start..end]);

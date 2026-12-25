@@ -48,6 +48,7 @@ mod empty;
 mod exact_name_tests;
 mod external_editor;
 mod filter;
+mod fuzzy_jump;
 mod finder;
 mod footer_errors;
 mod gone;

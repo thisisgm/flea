@@ -2215,7 +2215,7 @@ key = ";"
 keys = ";"
 action = "jumpTo"
 label = "Jump to"
-frontend = "gui"
+frontend = "all"
 context = "listing"
 
 [[preset]]
@@ -2225,7 +2225,7 @@ key = "J"
 keys = "ctrl-j"
 action = "jumpTo"
 label = "Jump to"
-frontend = "gui"
+frontend = "all"
 context = "listing"
 
 [[preset]]

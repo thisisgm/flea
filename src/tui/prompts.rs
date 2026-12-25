@@ -56,6 +56,7 @@ pub fn status(m: &Model, theme: &Theme, columns: usize, elapsed: Duration) -> (S
     let i18n = &m.prompts.i18n;
     let base = theme.base();
     let label = i18n.tr(match editor.kind {
+        "jumpTo" => "jump.label",
         "rename" => "prompt.rename", "mkdir" => "prompt.folder", "newfile" => "prompt.file", "path" => "prompt.path", "filter" => "prompt.filter", _ => "prompt.find",
     });
     let mut used = text_width(&label).min(columns);
@@ -87,6 +88,7 @@ fn after<'a>(m: &Model, editor: &Editor, theme: &'a Theme) -> (String, &'a str, 
     if editor.pending { return (i18n.tr(if editor.kind == "rename" { "prompt.renaming" } else { "prompt.working" }), &theme.muted, false); }
     match editor.kind {
         "rename" => (i18n.tr("prompt.renameHint"), &theme.muted, true),
+        "jumpTo" => (super::fuzzy_jump::counter(m), &theme.muted, false),
         "filter" => (shown(m), &theme.muted, false),
         "search" if tab_scope(&m.find.session, folder(m)).is_none() => {
             (scope(m, m.find.mode), &theme.muted, false)
@@ -132,6 +134,10 @@ fn scope(m: &Model, contents: bool) -> String {
 // The footer's leading runs: an applied filter in muted ink with its count, Find's count and its query in muted ink, or the item count.
 pub fn lead<'a>(m: &Model, theme: &'a Theme, count: String) -> Vec<(&'a str, String, usize)> {
     let i18n = &m.prompts.i18n;
+    if !m.fuzzy.query.is_empty() {
+        let label = format!("{} {}", i18n.tr("jump.label"), m.fuzzy.query);
+        return vec![(theme.muted.as_str(), label, 0), (theme.foreground.as_str(), super::fuzzy_jump::counter(m), 2)];
+    }
     if !m.filter.is_empty() {
         return vec![(theme.muted.as_str(), format!("{} {}", i18n.tr("prompt.filter"), m.filter), 0), (theme.foreground.as_str(), shown(m), 2)];
     }

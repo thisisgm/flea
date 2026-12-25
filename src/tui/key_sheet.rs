@@ -30,6 +30,7 @@ const ROWS: &[Row] = &[
     ("look", &["preview"], "keys.preview", &["space"]),
     ("look", &["toggleHidden"], "keys.toggleHidden", &["."]),
     ("look", &["detailNext"], "keys.detailNext", &["I"]),
+    ("find", &["jumpTo"], "jump.label", &[";", "ctrl-j"]),
     ("find", &["filter"], "keys.filter", &["/"]),
     ("find", &["search"], "keys.search", &["f", "ctrl-f"]),
     ("find", &["searchContents"], "keys.searchContents", &["ctrl-g"]),
@@ -183,7 +184,7 @@ fn label(canonical: &str, snapshot: &flea::keys::display::KeycapSnapshot) -> Res
     canonical.split(" / ").map(|alternative| alternative.split(' ').map(|part| {
         match snapshot.legend(part) {
             Ok(label) => Ok(label.to_owned()),
-            Err(flea::keys::display::KeycapError::UnknownChord(_)) if matches!(part, "alt-b" | "alt-f" | "alt-d" | "ctrl-left" | "ctrl-right" | "ctrl-backspace") => {
+            Err(flea::keys::display::KeycapError::UnknownChord(_)) if matches!(part, "ctrl-j" | "alt-b" | "alt-f" | "alt-d" | "ctrl-left" | "ctrl-right" | "ctrl-backspace") => {
                 let (modifier, key) = part.split_once('-').unwrap();
                 snapshot.legend(key).map(|key| format!("{modifier}-{key}"))
             }
