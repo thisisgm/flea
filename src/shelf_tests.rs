@@ -239,3 +239,44 @@ fn an_empty_or_blank_pile_file_is_an_empty_pile_as_0312_read_it() {
         assert_eq!(shelf.pile(), vec![one], "{tag}: and the pile holds it");
     }
 }
+
+#[test]
+fn add_and_pin_do_not_scan_the_pile_quadratically() {
+    let (dir, shelf) = shelf("shelflinear");
+    let paths: Vec<String> = (0..400).map(|i| file(&dir, &format!("f{i:04}.txt"))).collect();
+    let (res, add_work) = crate::jsondoc::cost::measured(50_000, || shelf.add(&paths));
+    res.unwrap();
+    let (res, pin_work) = crate::jsondoc::cost::measured(50_000, || shelf.pin(&paths, true));
+    res.unwrap();
+    assert!(add_work <= 25_000, "add JSON key work stayed linear: {add_work}");
+    assert!(pin_work <= 25_000, "pin JSON key work stayed linear: {pin_work}");
+}
+
+#[test]
+fn hashed_ops_preserve_order_duplicates_first_repoint_and_pinned_settle() {
+    let (dir, shelf) = shelf("shelfhashparity");
+    let a = file(&dir, "with spaces.txt");
+    let b = file(&dir, "quote\"slash\\.txt");
+    let c = file(&dir, "cafe\u{00e9}.txt");
+    let d = file(&dir, ".hidden");
+    let a_dot = format!("{}/./with spaces.txt", dir.path().display());
+    shelf.add(&[a.clone(), b.clone(), a_dot, a.clone()]).unwrap();
+    assert_eq!(shelf.pile(), vec![a.clone(), b.clone()]);
+    // Hand-edited duplicate rows of b must both update on pin/unpin.
+    let mut rows = shelf.held().unwrap();
+    rows.push(rows[1].clone());
+    shelf.put(rows).unwrap();
+    shelf.pin(&[b.clone(), c.clone(), c.clone()], true).unwrap();
+    assert_eq!(shelf.pile(), vec![a.clone(), b.clone(), b.clone(), c.clone()]);
+    assert_eq!(shelf.pinned_among(&[a.clone(), b.clone(), c.clone()]), vec![b.clone(), b.clone(), c.clone()]);
+    // Unpinning a missing file leaves it out; settling keeps pinned rows and drops loose ones.
+    shelf.pin(std::slice::from_ref(&d), false).unwrap();
+    shelf.settle(&[a.clone(), b.clone(), c.clone()]).unwrap();
+    assert_eq!(shelf.pile(), vec![b.clone(), b.clone(), c.clone()]);
+    // Repoint honours the first mapping when a source path appears twice.
+    shelf.repoint(&[(c.clone(), "/moved/first.txt".into()), (c.clone(), "/moved/second.txt".into())]).unwrap();
+    assert_eq!(shelf.pile(), vec![b.clone(), b.clone(), "/moved/first.txt".to_string()]);
+    // Remove drops matching rows even when pinned.
+    shelf.remove(std::slice::from_ref(&b)).unwrap();
+    assert_eq!(shelf.pile(), vec!["/moved/first.txt".to_string()]);
+}
