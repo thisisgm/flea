@@ -762,13 +762,15 @@ for text in ("first span-less warning", "second span-less warning"):
     lines.append({"reason": "compiler-message", "message": {"level": "warning",
       "code": {"code": "clippy::seed_spanless"}, "spans": [], "message": text}})
 lines.append({"reason": "compiler-artifact", "target": {"name": "flea"}})
+lines.append({"reason": "compiler-artifact", "package_id": "path+file:///w/flea/crates/flea-gui#0.6.1", "target": {"name": "flea_gui"}})
 lines.append({"reason": "build-finished", "success": True})
 print("\n".join(json.dumps(l) for l in lines))
 PY
 stub_clippy "$root/stub-nospan.json" 0 "$root/out/s-nospan" > "$root/fix/s-nospan.out" 2>&1
 check "STUB clippy keeps distinct span-less warnings apart" 1 $?
 expect_grep "STUB clippy counts both findings" "$root/fix/s-nospan.out" "findings=2"
-printf '{"reason":"compiler-artifact","target":{"name":"flea"}}\n{"reason":"build-finished","success":true}\n' > "$root/stub-clean.json"
+printf '{"reason":"compiler-artifact","target":{"name":"flea"}}\n{"reason":"build-finished","success":true}\n' > "$root/stub-anon.json"
+printf '{"reason":"compiler-artifact","target":{"name":"flea"}}\n{"reason": "compiler-artifact", "package_id": "path+file:///w/flea/crates/flea-gui#0.6.1", "target": {"name": "flea_gui"}}\n{"reason":"build-finished","success":true}\n' > "$root/stub-clean.json"
 stub_clippy "$root/stub-clean.json" 1 "$root/out/s-rc" > "$root/fix/s-rc.out" 2>&1
 check "STUB clippy refuses a nonzero cargo exit" 2 $?
 printf '{"reason":"compiler-artifact","target":{"name":"flea"}}\n' > "$root/stub-nofinish.json"
@@ -799,6 +801,7 @@ lines = []
 lines.append({"reason": "compiler-message", "message": {"level": "warning", "code": {"code": "clippy::seed_lint"},
   "spans": [{"is_primary": True, "file_name": "src/a.rs", "line_start": 3, "column_start": 4}], "message": "seed"}})
 lines.append({"reason": "compiler-artifact", "target": {"name": "flea"}})
+lines.append({"reason": "compiler-artifact", "package_id": "path+file:///w/flea/crates/flea-gui#0.6.1", "target": {"name": "flea_gui"}})
 lines.append({"reason": "build-finished", "success": True})
 print("\n".join(json.dumps(l) for l in lines))
 PY
@@ -840,6 +843,7 @@ for i in range(1, 13):
       "code": {"code": "clippy::bool_assert_comparison"},
       "spans": [{"is_primary": True, "file_name": "src/b.rs", "line_start": i, "column_start": 1}], "message": "m"}})
 lines.append({"reason": "compiler-artifact", "target": {"name": "flea"}})
+lines.append({"reason": "compiler-artifact", "package_id": "path+file:///w/flea/crates/flea-gui#0.6.1", "target": {"name": "flea_gui"}})
 lines.append({"reason": "build-finished", "success": True})
 print("\n".join(json.dumps(l) for l in lines))
 PY
@@ -850,6 +854,35 @@ if grep -q "and .* more" "$root/fix/s-rose.out"; then echo "FAIL STUB clippy cap
 stub_clippy "$root/stub-clean.json" 0 "$root/out/s-pass" > "$root/fix/s-pass.out" 2>&1
 check "STUB clippy passes a clean stream" 0 $?
 expect_grep "STUB clippy summary is PASS" "$root/fix/s-pass.out" "clippy: PASS"
+# One stream carries both crates; flea-gui and the core library spend no allowance, and the core tests stay with the ratchet.
+python3 - "$root" <<'PY'
+import json, sys
+core, gui = "path+file:///w/flea#0.6.1", "path+file:///w/flea/crates/flea-gui#0.6.1"
+def artifact(package, name):
+    return {"reason": "compiler-artifact", "package_id": package, "target": {"name": name}}
+def warning(package, kind, code):
+    return {"reason": "compiler-message", "package_id": package, "target": {"kind": [kind]}, "message": {"level": "warning",
+      "code": code and {"code": code}, "spans": [], "message": "seeded", "rendered": "warning: seeded finding\n"}}
+streams = {"gui-clean": [], "gui-warn": [warning(gui, "lib", "unused_variables")], "gui-summary": [warning(gui, "lib", None)],
+           "gui-core-lib": [warning(core, "lib", "clippy::bool_assert_comparison")],
+           "gui-core-test": [warning(core, "test", "clippy::bool_assert_comparison")]}
+for name, found in streams.items():
+    lines = found + [artifact(core, "flea"), artifact(gui, "flea_gui"), {"reason": "build-finished", "success": True}]
+    open(f"{sys.argv[1]}/stub-{name}.json", "w").write("\n".join(map(json.dumps, lines)) + "\n")
+lines = [artifact(core, "flea"), {"reason": "build-finished", "success": True}]
+open(f"{sys.argv[1]}/stub-gui-missing.json", "w").write("\n".join(map(json.dumps, lines)) + "\n")
+PY
+for case in gui-clean:0:PASS gui-warn:1:FAIL gui-summary:0:PASS gui-core-lib:1:FAIL gui-core-test:0:PASS; do
+  IFS=: read -r name want verdict <<< "$case"
+  stub_clippy "$root/stub-$name.json" 0 "$root/out/s-$name" > "$root/fix/s-$name.out" 2>&1
+  check "STUB clippy exits $want for $name" "$want" $?
+  expect_grep "STUB clippy judges flea-gui $verdict for $name" "$root/fix/s-$name.out" "clippy flea-gui: $verdict"
+done
+expect_grep "STUB clippy logs the flea-gui finding as an error" "$root/out/s-gui-warn/clippy-gui.log" "error: seeded finding"
+stub_clippy "$root/stub-gui-missing.json" 0 "$root/out/s-gui-missing" > "$root/fix/s-gui-missing.out" 2>&1
+check "STUB clippy refuses a stream with no flea-gui target" 2 $?
+stub_clippy "$root/stub-anon.json" 0 "$root/out/s-anon" > "$root/fix/s-anon.out" 2>&1
+check "STUB clippy refuses anonymous artifacts with no flea-gui package_id" 2 $?
 
 # REAL hk and git hooks where the pinned hk exists.
 if command -v hk >/dev/null 2>&1 && [ "$(hk --version)" = "hk 2.4.0" ]; then
