@@ -4,6 +4,7 @@ use super::*;
 pub(crate) enum TopdirKind {
     None,
     Local,
+    WholeLocal,
     Sshfs,
 }
 
@@ -33,13 +34,26 @@ fn is_local_topdir(entry: &flea::mount_table::Mount<'_>) -> bool {
         && !entry.kind.starts_with("fuse")
 }
 
-// Active trash moves and direct URI restores also serve writable whole-mount fuse.sshfs mounts; passive discovery still skips them.
+// Writable whole local disks with real modes serve Replace moves and direct restores only; GIO lists no Trash on its system-internal paths or on cluster kinds, so those are left out.
+fn is_whole_local_topdir(entry: &flea::mount_table::Mount<'_>, line: &str) -> bool {
+    entry.root == Path::new("/")
+        && entry.source.starts_with("/dev/")
+        && entry.kind != "autofs"
+        && !crate::backend::netfs::inotify_blind(entry.kind)
+        && modes_for_mount(entry.kind, "")
+        && !is_system_mount(&entry.point)
+        && !line_is_read_only(line)
+}
+
+// Active trash moves and direct URI restores also serve writable whole local disks and whole-mount fuse.sshfs mounts; passive discovery still skips them.
 pub(crate) fn topdir_mounts_in(body: &str) -> Vec<(PathBuf, PathBuf, TopdirKind)> {
     body.lines()
         .filter_map(|line| {
             let entry = flea::mount_table::entries(line).next()?;
             let kind = if is_local_topdir(&entry) {
                 TopdirKind::Local
+            } else if is_whole_local_topdir(&entry, line) {
+                TopdirKind::WholeLocal
             } else if entry.kind == "fuse.sshfs"
                 && entry.root == Path::new("/")
                 && !line_is_read_only(line)
@@ -51,6 +65,36 @@ pub(crate) fn topdir_mounts_in(body: &str) -> Vec<(PathBuf, PathBuf, TopdirKind)
             Some((entry.point, entry.root, kind))
         })
         .collect()
+}
+
+// Whether utab or fstab gives this mount x-gvfs-notrash, which the kernel's table never carries; GIO then neither trashes nor lists there.
+// Sample: utab `ID=56 SRC=/dev/sdb1 TARGET=/mnt/My\040Disk ROOT=/ OPTS=x-gvfs-notrash`, fstab `/dev/sdb1 /mnt/My\040Disk ext4 rw,x-gvfs-notrash 0 2`.
+pub(crate) fn opts_out_of_trash(mount: &Path, utab: &str, fstab: &str) -> bool {
+    let names = |target: Option<&str>, options: Option<&str>| {
+        target.is_some_and(|field| unescape_path(field) == mount)
+            && options.is_some_and(|field| field.contains("x-gvfs-notrash"))
+    };
+    utab.lines().any(|line| {
+        let field = |key| {
+            line.split_ascii_whitespace()
+                .find_map(|part| part.strip_prefix(key))
+        };
+        names(field("TARGET="), field("OPTS="))
+    }) || fstab
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .any(|line| {
+            let mut fields = line.split_ascii_whitespace().skip(1);
+            names(fields.next(), fields.nth(1))
+        })
+}
+
+// A missing table names no options; one that cannot be read answers None, so the caller cannot rule an opt-out out.
+pub(crate) fn read_options(table: &Path) -> Option<String> {
+    match std::fs::read_to_string(table) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
+        body => body.ok(),
+    }
 }
 
 fn line_is_read_only(line: &str) -> bool {
@@ -92,3 +136,7 @@ pub(crate) fn deepest_topdir<'a>(
     }
     best.map(|(_, entry)| entry)
 }
+
+#[cfg(test)]
+#[path = "topdir_tests.rs"]
+mod tests;

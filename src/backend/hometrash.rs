@@ -228,19 +228,24 @@ pub(crate) fn test_set_other_filesystem(on: bool) {
     OTHER_FS.with(|v| v.set(on));
 }
 
-// Compares the item's folder with the home Trash, or the nearest folder above it that exists yet.
 fn same_filesystem(original: &Path, root: &Path) -> bool {
+    filesystems_match(original, root) == Some(true)
+}
+
+// Compares the item's folder with the home Trash, or the nearest folder above it that exists yet; None when either cannot be read.
+fn filesystems_match(original: &Path, root: &Path) -> Option<bool> {
     use std::os::unix::fs::MetadataExt;
     #[cfg(test)]
     if OTHER_FS.with(|v| v.get()) {
-        return false;
+        return Some(false);
     }
-    let Some(parent) = original.parent().and_then(|p| p.metadata().ok()) else { return false };
+    let parent = original.parent()?.metadata().ok()?;
     // GLib reads the item's own device, so a mounted or nested volume under a shared parent still goes to gio.
     if original.symlink_metadata().is_ok_and(|own| own.dev() != parent.dev()) {
-        return false;
+        return Some(false);
     }
-    root.ancestors().find_map(|at| at.metadata().ok()).is_some_and(|trash| trash.dev() == parent.dev())
+    let trash = root.ancestors().find_map(|at| at.metadata().ok())?;
+    Some(trash.dev() == parent.dev())
 }
 
 // The home Trash and the item's file name when the item may be renamed into it in-process; an item inside the Trash itself, or on another filesystem, is left to gio.
@@ -252,6 +257,12 @@ fn rename_target(original: &Path) -> Option<(PathBuf, &OsStr)> {
         return None;
     }
     Some((root, name))
+}
+
+// True unless original is known to be off the home Trash's device, so an unknown home or a failed stat never opens a disk's own Trash.
+// A nested Btrfs subvolume has a device number of its own and answers false even on the home disk; the rename out of it then fails and the older path runs.
+pub(crate) fn on_home_filesystem(original: &Path) -> bool {
+    home_trash_root().is_none_or(|root| filesystems_match(original, &root) != Some(false))
 }
 
 // Whether rename_to_home would try this item, so a batch knows before it moves anything which paths still need gio.

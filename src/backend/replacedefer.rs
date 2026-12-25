@@ -80,6 +80,8 @@ pub(crate) struct Deferred {
     unsynced: std::collections::BTreeSet<PathBuf>,
     // Whether the first renamed item's folder, which shares the home Trash's filesystem, is on a drive Flea confirms.
     trash_durable: Option<bool>,
+    // Mount table and per-mount checks reused across one Replace batch's topdir Trash renames.
+    topdir: Option<crate::backend::topdirtrash::Batch>,
     // Per-folder casefold flag keyed by live (path, dev, ino) so remounts or symlink swaps re-probe.
     folds_cache: HashMap<(PathBuf, u64, u64), bool>,
 }
@@ -95,6 +97,7 @@ impl Deferred {
             newest: HashMap::default(),
             unsynced: std::collections::BTreeSet::new(),
             trash_durable: None,
+            topdir: None,
             folds_cache: HashMap::default(),
         }
     }
@@ -126,8 +129,14 @@ impl Deferred {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
         if destdir::is_held(dst) {
-            return destdir::trash_held(dst, cancel, &mut self.unsynced, &mut self.trash_durable)
-                .map(|entry| self.keep_home(dst, entry));
+            return destdir::trash_held(
+                dst,
+                cancel,
+                &mut self.unsynced,
+                &mut self.trash_durable,
+                &mut self.topdir,
+            )
+            .map(|entry| self.keep_home(dst, entry));
         }
         // A location with no Trash of its own keeps the old item in the home Trash, which names its own entry, so it needs no list.
         if !crate::backend::hometrash::trashable(dst) {
@@ -142,6 +151,15 @@ impl Deferred {
         ) {
             return moved.map(|entry| self.keep_home(dst, entry));
         }
+        // A local subvolume or whole disk renames into its own topdir Trash in-process without starting gio.
+        let topdir = self
+            .topdir
+            .get_or_insert_with(crate::backend::topdirtrash::Batch::read);
+        if let Some(moved) =
+            crate::backend::topdirtrash::rename_to_replace_topdir(topdir, dst, &mut self.unsynced)
+        {
+            return moved.map(|entry| self.keep_home(dst, entry));
+        }
         if !self.listed {
             self.before = crate::backend::trash::list();
             self.listed = true;
@@ -153,7 +171,7 @@ impl Deferred {
         // Stamped before gio runs, as a chunk is, so the deletion date falls after it and undo's window starts there.
         let began = crate::backend::hometrash::deletion_date_local();
         let _ = crate::backend::trash::gio(&["trash", "--", &dst.exact_text()]);
-        if dst.symlink_metadata().is_ok() {
+        if !matches!(dst.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             return Err(crate::backend::collide::TRASH_REFUSED.to_string());
         }
         self.newest.insert(dst.to_path_buf(), began.clone());

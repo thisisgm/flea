@@ -307,7 +307,10 @@ pub(crate) fn raw_mount_options_in(path: &Path, body: &str) -> Option<String> {
 mod topdir;
 #[cfg(test)]
 pub(crate) use topdir::deepest;
-pub(crate) use topdir::{deepest_topdir, mount_roots_in, mounts_in, topdir_mounts_in, TopdirKind};
+pub(crate) use topdir::{
+    deepest_topdir, mount_roots_in, mounts_in, opts_out_of_trash, read_options, topdir_mounts_in,
+    TopdirKind,
+};
 
 // The deepest mount holding path, the later line winning a tie as the kernel's own stacking order does.
 pub(crate) fn enclosing<'a>(
