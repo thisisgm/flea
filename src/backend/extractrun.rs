@@ -12,7 +12,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc::Sender, Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 // A hostile member name cannot grow a line past this, in a listing or in the extracting tool's output.
 pub(crate) const LINE_LIMIT: usize = 65_536;
@@ -75,22 +75,26 @@ pub(crate) fn run(
     .map_err(|e| from_io("archive", &full[0], &e))?;
     let stdout = jailed.child.stdout.take();
     let stderr = jailed.child.stderr.take();
-    let output_progress = Arc::clone(&progress);
-    let output_stage = stage.clone();
-    let output = std::thread::spawn(move || {
-        stdout
-            .map(|pipe| {
-                read(
-                    pipe,
-                    (!seven_stderr).then_some((&output_progress, output_stage.as_path(), true)),
-                )
-            })
-            .unwrap_or_default()
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let mut pending = 1usize;
+    let output = stdout.map(|pipe| {
+        pending += 1;
+        let output_progress = Arc::clone(&progress);
+        let output_stage = stage.clone();
+        let out_done = done_tx.clone();
+        std::thread::spawn(move || {
+            let text = read(
+                pipe,
+                (!seven_stderr).then_some((&output_progress, output_stage.as_path(), true)),
+            );
+            let _ = out_done.send(());
+            text
+        })
     });
     let error_progress = Arc::clone(&progress);
     let error_stage = stage.clone();
     let errors = std::thread::spawn(move || {
-        stderr
+        let text = stderr
             .map(|pipe| {
                 read(
                     pipe,
@@ -101,7 +105,9 @@ pub(crate) fn run(
                     )),
                 )
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let _ = done_tx.send(());
+        text
     });
     let mut prompt = match Prompt::new(&mut jailed.child, secret) {
         Ok(prompt) => prompt,
@@ -110,6 +116,7 @@ pub(crate) fn run(
             return Err(from_io("archive", &full[0], &error));
         }
     };
+    let mut exited = false;
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(cancel_failure("archive", &mut jailed, errors, work));
@@ -118,34 +125,61 @@ pub(crate) fn run(
         if let Some((id, tx)) = report {
             progress.lock().unwrap().sample(&stage, id, tx, false);
         }
-        match jailed.child.try_wait() {
-            Ok(Some(status)) if output.is_finished() && errors.is_finished() => {
-                let stdout = output.join().unwrap_or_default();
-                let stderr = errors.join().unwrap_or_default();
-                // Under -bse1 7z's own errors are on stdout; stderr keeps only the jail's refusal, read first.
-                let text = if seven_stderr {
-                    format!("{stderr}\n{stdout}")
-                } else {
-                    stderr
-                };
-                let progress = Arc::try_unwrap(progress)
-                    .ok()
-                    .unwrap()
-                    .into_inner()
-                    .unwrap();
-                let failed = (!status.success()).then(|| SevenFailure {
-                    code: status.code(),
-                    message: failure_message("archive", &status, &text),
-                });
-                return Ok((failed, progress));
-            }
-            Ok(_) => std::thread::sleep(POLL),
+        let step = Instant::now() + POLL;
+        let status = match wait_step(&mut jailed.child, &mut exited, &mut pending, &done_rx, step) {
+            Ok(None) => continue,
+            Ok(Some(status)) => status,
             Err(e) => {
                 jail::kill_tree(&mut jailed);
                 return Err(from_io("archive", &full[0], &e));
             }
+        };
+        let stdout = output
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+        let stderr = errors.join().unwrap_or_default();
+        // Under -bse1 7z's own errors are on stdout; stderr keeps only the jail's refusal, read first.
+        let text = if seven_stderr {
+            format!("{stderr}\n{stdout}")
+        } else {
+            stderr
+        };
+        let progress = Arc::try_unwrap(progress)
+            .ok()
+            .unwrap()
+            .into_inner()
+            .unwrap();
+        let failed = (!status.success()).then(|| SevenFailure {
+            code: status.code(),
+            message: failure_message("archive", &status, &text),
+        });
+        return Ok((failed, progress));
+    }
+}
+
+// The status once the child has exited and its pipes are read, or None at `step`; the child is reaped only then.
+pub(crate) fn wait_step(
+    child: &mut std::process::Child,
+    exited: &mut bool,
+    pending: &mut usize,
+    done: &std::sync::mpsc::Receiver<()>,
+    step: Instant,
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+    if !*exited {
+        match super::child::wait_for_exit(child, step) {
+            super::child::Woke::Exited => *exited = true,
+            super::child::Woke::Deadline => return Ok(None),
+            super::child::Woke::Failed(e) => return Err(e),
         }
     }
+    while *pending > 0 {
+        match done.recv_timeout(step.saturating_duration_since(Instant::now())) {
+            Ok(()) => *pending -= 1,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return Ok(None),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => *pending = 0,
+        }
+    }
+    child.wait().map(Some)
 }
 
 // The progress a pipe feeds, the staging directory it samples, and whether the tool is 7z.
@@ -264,3 +298,7 @@ fn jail_line(text: &str) -> bool {
 #[cfg(test)]
 #[path = "extractrun_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "extract_wait_tests.rs"]
+mod wait_tests;
