@@ -1,5 +1,5 @@
 use super::{
-    parse::{self, Hit, Record},
+    parse::{self, Hit, Record, Records},
     Ask, Outcome, Snapshot,
 };
 use crate::backend::{jail, sandbox, sort::name_order};
@@ -209,7 +209,7 @@ fn execute(
         }
     }
     let mut reaped = false;
-    let result = collect(&mut child, stop, started, &mut reaped);
+    let result = collect(&ask.query, &mut child, stop, started, &mut reaped);
     if !reaped {
         jail::kill_tree(&mut child);
     }
@@ -272,6 +272,7 @@ pub(super) fn ranked(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
 }
 
 fn collect(
+    query: &str,
     child: &mut jail::Jailed,
     stop: &AtomicBool,
     started: Instant,
@@ -281,8 +282,7 @@ fn collect(
     let mut stderr = child.child.stderr.take().ok_or("missing ripgrep stderr")?;
     nonblocking(stdout.as_raw_fd()).map_err(|error| error.to_string())?;
     nonblocking(stderr.as_raw_fd()).map_err(|error| error.to_string())?;
-    let mut pending = Vec::new();
-    let mut checked = 0;
+    let mut records = Records::new(query);
     let mut errors = Vec::new();
     // The stderr line still arriving, and whether a finished one named anything but a path rg skipped.
     let mut line = Vec::new();
@@ -305,22 +305,11 @@ fn collect(
             Ok(0) => eof = true,
             Ok(n) => {
                 progress = true;
-                pending.extend_from_slice(&chunk[..n]);
-                while let Some(end) = pending[checked..]
-                    .iter()
-                    .position(|byte| *byte == b'\n')
-                    .map(|relative| checked + relative)
-                {
-                    if end > RESULT_LIMIT {
-                        return Err(super::message("search.contents.limit", ""));
-                    }
-                    match parse::parse(&pending[..end])? {
+                let within = records.feed(&chunk[..n], |line| {
+                    match parse::parse(line)? {
                         Record::Hit(hit) => {
                             if !hits.contains_key(&hit.path) {
                                 bytes = bytes.saturating_add(hit.path.len() + hit.text.len());
-                                if bytes > RESULT_LIMIT {
-                                    return Err(super::message("search.contents.limit", ""));
-                                }
                                 hits.insert(hit.path.clone(), hit);
                             }
                         }
@@ -330,11 +319,9 @@ fn collect(
                         Record::Summary(searches) => summary = Some(searches),
                         _ => {}
                     }
-                    pending.drain(..=end);
-                    checked = 0;
-                }
-                checked = pending.len();
-                if pending.len() > RESULT_LIMIT {
+                    Ok(())
+                })?;
+                if !within || bytes > RESULT_LIMIT {
                     return Err(super::message("search.contents.limit", ""));
                 }
             }
@@ -379,7 +366,7 @@ fn collect(
                     _ => None,
                 };
                 if let (Some(skipped), Some(searches), true) =
-                    (skipped, summary, pending.is_empty())
+                    (skipped, summary, records.is_empty())
                 {
                     return Ok(Some((hits.into_values().collect(), searches, skipped)));
                 }
@@ -389,7 +376,24 @@ fn collect(
                 ));
             }
         if !progress {
-            std::thread::sleep(POLL);
+            wait_for_output(&stdout, eof, &stderr, err_eof);
         }
+    }
+}
+
+// Sleeps until ripgrep writes again, POLL at most: its pipe holds 64 KiB, so a fixed sleep would leave it waiting on a full one.
+fn wait_for_output(stdout: &impl AsRawFd, eof: bool, stderr: &impl AsRawFd, err_eof: bool) {
+    let waiting = |fd: i32, ended: bool| libc::pollfd {
+        fd: if ended { -1 } else { fd },
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let mut fds = [
+        waiting(stdout.as_raw_fd(), eof),
+        waiting(stderr.as_raw_fd(), err_eof),
+    ];
+    // SAFETY: fds is two writable pollfds for the whole call, and the pipes outlive it.
+    if unsafe { libc::poll(fds.as_mut_ptr(), 2, POLL.as_millis() as i32) } < 0 {
+        std::thread::sleep(POLL);
     }
 }

@@ -394,5 +394,7 @@ fn m9_g2rows_01_missing_rg_and_failure_never_publish_success() {
 #[path = "search_hidden_rows_tests.rs"]
 mod hidden_rows;
 
+#[path = "contents_longline_tests.rs"]
+mod longline;
 #[path = "contents_picker_tests.rs"]
 mod picker;
