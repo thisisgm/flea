@@ -9,6 +9,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Searching names with accents, brackets, or Cyrillic, Chinese and Japanese letters is as fast in large folders as a plain search.
 - A new folder, rename, tag, small copy, undo or redo after a large move no longer waits for the whole undo history to be parsed and rendered again: with a 27 MiB history a new folder answers in about 30 ms instead of about 500 ms.
 - Opening or closing a folder in place in List view no longer slows with the square of the folders already open or with their depth: one request and one mount table are read for the whole listing, and each row is written once.
+- A large folder that another program keeps writing to no longer keeps the processor busy, and a hidden window waits until you see it again.
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
 - Permanent delete and Trash delete on sshfs and other mounts without `RENAME_NOREPLACE` now claim files into their private quarantine with flagless `renameat` instead of hard-link and unlink, so held handles and FUSE inodes stay intact instead of refusing every file as changed.
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).

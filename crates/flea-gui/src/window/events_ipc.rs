@@ -10,6 +10,17 @@ mod reader;
 
 impl Shell {
     pub(crate) fn ipc(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(event) = self.defer_hidden_ipc(event, window, cx) {
+            self.dispatch_ipc(event, window, cx);
+        }
+    }
+
+    pub(super) fn dispatch_ipc(
+        &mut self,
+        event: Event,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match event {
             Event::AgentCall(request) => {
                 self.agent_call(request, window, cx);

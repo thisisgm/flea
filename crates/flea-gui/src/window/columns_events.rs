@@ -81,7 +81,10 @@ impl Shell {
         }
         flush(host, &self.locale);
         self.arm_columns(window, cx);
-        cx.notify();
+        // A changed line only asks again; the column drawn stays until its reply.
+        if !matches!(event, Event::Changed { .. }) {
+            cx.notify();
+        }
         matches!(event, Event::Peeked(_))
     }
 

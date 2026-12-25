@@ -9,6 +9,12 @@ impl Shell {
         let rail = self.dual_focus.rail.clone();
         cx.on_focus_out(&rail, window, |shell, _, _, _| shell.keep_rail_keyboard())
             .detach();
+        cx.observe_window_visibility(window, |shell, visibility, window, cx| {
+            if visibility.is_visible() {
+                shell.watch_seen(false, window, cx);
+            }
+        })
+        .detach();
         cx.observe_window_activation(window, move |shell, window, cx| {
             shell.plugin_rail_focus(window.is_window_active(), cx);
             if shell.properties.is_some() || shell.open_with.is_some() {

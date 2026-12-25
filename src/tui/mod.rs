@@ -97,6 +97,7 @@ mod print_tests;
 #[cfg(test)]
 mod print_ui_tests;
 mod prompts;
+mod relist;
 mod render;
 mod run;
 mod settings;

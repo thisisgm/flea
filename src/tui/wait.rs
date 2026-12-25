@@ -108,6 +108,7 @@ impl Wait {
             }
         }
         self.at(model.footer_deadline());
+        self.at(model.relist_deadline());
         self.at(model.size_deadline(prepared));
         self.at(super::detail::retry_deadline(model));
         self.at(model.taildrop.deadline());
