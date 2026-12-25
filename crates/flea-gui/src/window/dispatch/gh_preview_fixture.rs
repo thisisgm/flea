@@ -148,9 +148,16 @@ fn look(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> Entity<QuickLook> 
 }
 
 fn png(path: &Path, w: u32, h: u32) {
-    image::RgbaImage::from_pixel(w, h, image::Rgba([40, 120, 200, 255]))
-        .save(path)
-        .unwrap();
+    use image::{codecs::png, ImageEncoder};
+    let picture = image::RgbaImage::from_pixel(w, h, image::Rgba([40, 120, 200, 255]));
+    // A debug build spends seconds on the default compression of a large flat picture.
+    png::PngEncoder::new_with_quality(
+        std::io::BufWriter::new(std::fs::File::create(path).unwrap()),
+        png::CompressionType::Fast,
+        png::FilterType::NoFilter,
+    )
+    .write_image(picture.as_raw(), w, h, image::ExtendedColorType::Rgba8)
+    .unwrap();
 }
 
 /// GPUI's decoded picture for this file once its loader has answered.

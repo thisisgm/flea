@@ -99,15 +99,18 @@ fn a_still_past_its_cap_is_reduced_and_keeps_its_natural_size() {
 }
 
 fn gif(side: u16, frames: usize) -> Vec<u8> {
-    let mut out = Vec::new();
-    let mut encoder = image::codecs::gif::GifEncoder::new_with_speed(&mut out, 30);
-    let frame = image::RgbaImage::from_pixel(side.into(), side.into(), image::Rgba([9, 9, 9, 255]));
+    // Valid GIF89a with a side x side logical screen and 1x1 sub-frames; decoding still materializes full side x side RGBA frames.
+    let mut out = Vec::with_capacity(20 + frames * 23);
+    out.extend_from_slice(b"GIF89a");
+    out.extend_from_slice(&side.to_le_bytes());
+    out.extend_from_slice(&side.to_le_bytes());
+    out.extend_from_slice(&[0x80, 0x00, 0x00, 9, 9, 9, 0, 0, 0]);
     for _ in 0..frames {
-        encoder
-            .encode_frame(image::Frame::new(frame.clone()))
-            .unwrap();
+        out.extend_from_slice(&[0x21, 0xF9, 0x04, 0x00, 0x0A, 0x00, 0x00, 0x00]);
+        out.extend_from_slice(&[0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0]);
+        out.extend_from_slice(&[0x02, 0x02, 0x44, 0x01, 0x00]);
     }
-    drop(encoder);
+    out.push(0x3B);
     out
 }
 

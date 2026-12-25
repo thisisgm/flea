@@ -238,13 +238,27 @@ fn a_svgz_bomb_is_refused_without_inflating_it_whole(cx: &mut TestAppContext) {
     let path = root.join("bomb.svgz");
     {
         use std::io::Write;
-        let out = std::fs::File::create(&path).expect("a bomb fixture");
-        let mut enc = flate2::write::GzEncoder::new(out, flate2::Compression::best());
+        // One 1 MiB zero block flushed to a byte boundary repeats 3072 times to form a valid 3 GiB RFC 1952 gzip member under MAX_SVG_BYTES.
         let zeros = vec![0u8; 1 << 20];
+        let mut comp = flate2::Compress::new(flate2::Compression::best(), false);
+        let mut chunk = Vec::with_capacity(2048);
+        comp.compress_vec(&zeros, &mut chunk, flate2::FlushCompress::Sync)
+            .expect("zeros compress");
+        assert_eq!(comp.total_in(), zeros.len() as u64);
+        let mut out =
+            std::io::BufWriter::new(std::fs::File::create(&path).expect("a bomb fixture"));
+        out.write_all(&[0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0x02, 0xff])
+            .expect("gzip header");
         for _ in 0..3072 {
-            enc.write_all(&zeros).expect("zeros compress");
+            out.write_all(&chunk).expect("bomb chunk");
         }
-        enc.finish().expect("a finished bomb");
+        // Final empty fixed-Huffman block (BFINAL=1, BTYPE=01, EOB=0) + RFC 1952 trailer (CRC32 + ISIZE for 3 GiB zeros).
+        out.write_all(&[0x03, 0x00]).expect("final deflate block");
+        let crc: u32 = 0x480b_be37;
+        let isize_mod: u32 = (3072u64 << 20) as u32;
+        out.write_all(&crc.to_le_bytes()).expect("gzip crc");
+        out.write_all(&isize_mod.to_le_bytes()).expect("gzip isize");
+        out.flush().expect("a finished bomb");
     }
     let compressed = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     eprintln!("bomb: {compressed} compressed bytes inflate past the {MAX_SVG_BYTES}-byte bound");
