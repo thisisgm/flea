@@ -6,6 +6,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ## [Unreleased]
 
 - Moving many files to the Trash is about 3x faster, and tags in the right-click menu on many files show 6x to 9x faster: the links of a folder are followed once, not once for every file in it.
+- Copying many freshly written small files (up to 64 KiB) on XFS and Btrfs streams them instead of waiting for per-file clone flushes, while saved and cold files still clone and share space.
 - Copying, moving or merging thousands of files over existing ones with Replace no longer slows with the square of their number.
 - Name search in a large folder on an SMB, SFTP or WebDAV share finds every file; names past about the first 800 were left out without a word.
 - Thumbnails of camera RAW files appear 1.8x to 2.2x faster on desktop SMB shares at 40 ms for tested Nikon and Sony files (up to 4.5x on synthetic DNGs, and about 2x faster locally with a quarter of the memory). Quick Look still shows the largest picture in the file.

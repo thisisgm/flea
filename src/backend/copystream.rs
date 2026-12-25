@@ -110,10 +110,13 @@ impl Transfer<'_> {
             meta: src_meta,
             total,
             durable,
-            fast: mut range,
+            fast,
             holes_kept,
         } = self;
         let dst = target.dst;
+        let mut range = fast
+            && !cancelled(p)
+            && !r.file().is_some_and(|file| kernel::should_stream_dirty(file, src_meta.len()));
         if let Some(file) = r.file().filter(|_| range && !cancelled(p))
             && kernel::clone(file, w).map_err(|e| target.failure(p, w, dst, e))?
         {
