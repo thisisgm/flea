@@ -161,6 +161,7 @@ fn plugin_runtime_a_stopped_session_error_drops_it_and_keeps_a_live_replacement(
         identity: found.plugin.identity.clone(),
         revision: found.revision.clone(),
         startup_lock: None,
+        on_event: None,
         manifest: found.plugin.manifest.clone(),
         hello: super::plugins::greeting(&found.plugin.manifest, None),
         ready_timeout: env.ready_deadline,

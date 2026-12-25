@@ -24,6 +24,7 @@ fn queued_cancellation_reports_stopped_and_unexpected_disconnect_remains_a_failu
             identity: String::new(),
             revision: String::new(),
             requests,
+            wake: Arc::new(WakeBell::new()),
             stop,
             settings_gen: AtomicU64::new(0),
             busy: AtomicBool::new(false),
@@ -45,6 +46,7 @@ fn a_busy_worker_is_woken_once_for_the_latest_settings() {
         identity: String::new(),
         revision: String::new(),
         requests,
+        wake: Arc::new(WakeBell::new()),
         settings_gen: AtomicU64::new(0),
         stop: Arc::new(Stop::new()),
         busy: AtomicBool::new(true),
@@ -81,16 +83,16 @@ done
     );
     let runtime = Runtime::new(config(&dir, &script));
     let (greeting, generation) = runtime
-        .begin_call(|| Ok(Greeting::Sync {
-            settings: parse(r#"{"n":3}"#).unwrap(),
-            refresh_only: false,
-        }))
+        .begin_call(|| {
+            Ok(Greeting::Sync {
+                settings: parse(r#"{"n":3}"#).unwrap(),
+                refresh_only: false,
+            })
+        })
         .unwrap()
         .unwrap();
     // Queue Wake while the older call owns busy, but before it has entered the request channel.
-    runtime
-        .refresh_settings(|| parse(r#"{"n":9}"#))
-        .unwrap();
+    runtime.refresh_settings(|| parse(r#"{"n":9}"#)).unwrap();
     let run = parse(r#"{"op":"run","action":"run","paths":[],"settings":{"n":3}}"#).unwrap();
     runtime
         .finish_call(Some(run), greeting, generation, &mut |_| {})

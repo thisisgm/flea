@@ -104,6 +104,31 @@ fn ref_parse_envelope(line: &str) -> Result<RefEnvelope, String> {
                                 .collect::<Result<Vec<_>, _>>()
                         })
                         .transpose()?,
+                    emblems: row
+                        .get("em")
+                        .map(|v| {
+                            let items = v
+                                .as_array()
+                                .ok_or_else(|| "em must be an array".to_owned())?;
+                            let mut pair = [None, None];
+                            for item in items {
+                                let word = item
+                                    .as_str()
+                                    .ok_or_else(|| "em must be strings".to_owned())?;
+                                if let Some(emblem) =
+                                    crate::ui_logic_plugin_settings::emblems::Emblem::from_word(
+                                        word,
+                                    )
+                                {
+                                    crate::ui_logic_plugin_settings::emblems::push_pair(
+                                        &mut pair, emblem,
+                                    );
+                                }
+                            }
+                            Ok::<_, String>(pair)
+                        })
+                        .transpose()?
+                        .unwrap_or([None, None]),
                     name: ref_string(row, "n")?.to_owned(),
                     rule_hidden: row.get("h").and_then(Json::as_bool).unwrap_or(false),
                     dir: row

@@ -183,17 +183,7 @@ fn exchanges() -> Vec<(String, String)> {
     let found = fences(GUIDE, "json exchange=");
     let mut names: Vec<_> = found.iter().map(|(n, _)| n.as_str()).collect();
     names.sort_unstable();
-    assert_eq!(
-        names,
-        [
-            "checksums",
-            "file-icons",
-            "send-target",
-            "syncthing",
-            "torrent-preview",
-            "virtual-place"
-        ]
-    );
+    assert_eq!(names, ["checksums", "emblems", "file-icons", "send-target", "syncthing", "torrent-preview", "virtual-place"]);
     found
 }
 

@@ -152,12 +152,12 @@ pub struct Drawn {
     pub editing: bool,
     pub drop: Option<DropKind>,
     pub lines: usize,
-    /// The step between its caption lines, the board's own unless a tall script needs more.
     pub pitch: f32,
     pub washes: Option<Rc<[Rect]>>,
     tile: Option<Rc<Tile>>,
     image: Option<Arc<RenderImage>>,
     pub(crate) plugin_icon: Option<SharedString>,
+    pub(crate) emblems: flea::ui_logic_plugin_settings::emblems::EmblemPair,
     clip: Option<Clip>,
     language: Option<(SharedString, &'static [u8])>,
     bold: bool,

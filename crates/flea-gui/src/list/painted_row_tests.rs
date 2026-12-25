@@ -19,6 +19,7 @@ fn shown(width: f32) -> Shown {
         bold_match: false,
         picture: None,
         plugin_icon: None,
+        emblems: [None, None],
         painted_mark: Default::default(),
     }
 }

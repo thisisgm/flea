@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Lisäosa on varattu. Yritä uudelleen.",
   "plugins.place.stopped": "Lisäosa pysähtyi. Avaa tämä sijainti uudelleen.",
   "settings.group.quick_look": "Pikakatselu",
-  "settings.row.quick_look_expanded": "Avaa laajennettuna"
+  "settings.row.quick_look_expanded": "Avaa laajennettuna",
+  "settings.row.emblem_corner": "Tilamerkin kulma",
+  "settings.row.emblem_max_count": "Enintään merkkejä kohdetta kohti",
+  "settings.choice.bottom_right": "Oikea alakulma",
+  "settings.choice.bottom_left": "Vasen alakulma",
+  "settings.choice.top_right": "Oikea yläkulma",
+  "settings.choice.top_left": "Vasen yläkulma",
+  "settings.choice.n1": "1"
 }

@@ -377,3 +377,10 @@ fn every_default_key_carries_a_rule_and_no_rule_is_orphaned() {
         "the schema and the shipped shape must name the same keys"
     );
 }
+
+#[test]
+fn emblem_badges_default_to_two_in_the_bottom_right_corner() {
+    let d = defaults();
+    assert_eq!(d.get("emblemCorner").and_then(Json::as_str), Some("bottom-right"));
+    assert_eq!(d.get("emblemMaxCount").and_then(Json::as_f64), Some(2.0));
+}

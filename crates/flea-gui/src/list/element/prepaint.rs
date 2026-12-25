@@ -109,6 +109,8 @@ impl ListElement {
         let slot_pixels = (side * window.scale_factor()).ceil() as u32;
         let mut row_icons =
             crate::g2::plugins::custom_icons::Frame::new(self.icon_path.as_deref(), cx);
+        let mut row_emblems =
+            crate::g2::plugins::emblems::Frame::new(self.icon_path.as_deref(), cx);
         for view_at in first..last.max(first) {
             let index = self.shown.as_ref().map_or(view_at, |rows| rows[view_at]);
             let marks = self.states.row(index, held.listing);
@@ -123,6 +125,7 @@ impl ListElement {
                     bold_match: false,
                     picture: None,
                     plugin_icon: None,
+                    emblems: [None, None],
                     painted_mark: Default::default(),
                 });
                 continue;
@@ -188,6 +191,7 @@ impl ListElement {
                 cut_pictures.insert(index, element);
             }
             let plugin_icon = row_icons.row(Some(facts), picture.is_some(), cx);
+            let emblems = row_emblems.row(&facts.name, facts.emblems, cx);
             visible.push(Shown {
                 index,
                 view: view_at,
@@ -199,9 +203,11 @@ impl ListElement {
                 // Row.qml dims a cut row's thumbnail with the rest of its mark.
                 picture,
                 plugin_icon,
+                emblems,
             });
         }
         row_icons.queue(metrics.mark, window, cx);
+        row_emblems.finish(window, cx);
         let mut text = palette.text_inks(window, cx);
         if self.states.selected.is_some() {
             text.selection = crate::palette::Selection::for_list(&palette, window, cx);

@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Das Plugin ist beschäftigt. Versuchen Sie es erneut.",
   "plugins.place.stopped": "Das Plugin wurde beendet. Öffnen Sie diesen Ort erneut.",
   "settings.group.quick_look": "Schnellvorschau",
-  "settings.row.quick_look_expanded": "Erweitert öffnen"
+  "settings.row.quick_look_expanded": "Erweitert öffnen",
+  "settings.row.emblem_corner": "Ecke für Statusabzeichen",
+  "settings.row.emblem_max_count": "Max. Abzeichen pro Objekt",
+  "settings.choice.bottom_right": "Unten rechts",
+  "settings.choice.bottom_left": "Unten links",
+  "settings.choice.top_right": "Oben rechts",
+  "settings.choice.top_left": "Oben links",
+  "settings.choice.n1": "1"
 }

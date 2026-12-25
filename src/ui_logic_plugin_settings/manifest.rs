@@ -4,7 +4,7 @@ use crate::jsondoc::{self, Json};
 
 pub const SCHEMA_VERSION: f64 = 1.0;
 // Each kind is a place Flea already draws, paired with the block that describes it.
-pub const KINDS: [(&str, &str); 7] = [
+pub const KINDS: [(&str, &str); 8] = [
     ("send-target", "sendTargets"),
     ("menu-action", "menuActions"),
     ("rail-section", "railSection"),
@@ -12,6 +12,7 @@ pub const KINDS: [(&str, &str); 7] = [
     ("previewer", "previewer"),
     ("shelf", "shelf"),
     ("file-icons", "fileIcons"),
+    ("emblems", "emblems"),
 ];
 pub const RESERVED_PREFIX: &str = "flea.";
 const MAX_ID: usize = 64;
@@ -46,14 +47,27 @@ pub struct Invalid {
 
 impl Invalid {
     pub fn new(code: &'static str, detail: impl Into<String>) -> Self {
-        Self { code, detail: detail.into() }
+        Self {
+            code,
+            detail: detail.into(),
+        }
     }
 
     // True when manifest.json itself is at fault, so nothing of the plugin was ever started.
     pub fn in_manifest(&self) -> bool {
         matches!(
             self.code,
-            "json" | "schema_version" | "missing" | "id" | "reserved" | "kind" | "block" | "run" | "field" | "long" | "manifest"
+            "json"
+                | "schema_version"
+                | "missing"
+                | "id"
+                | "reserved"
+                | "kind"
+                | "block"
+                | "run"
+                | "field"
+                | "long"
+                | "manifest"
         )
     }
 
@@ -68,13 +82,18 @@ pub fn is_id(id: &str) -> bool {
     id.len() <= MAX_ID
         && segments.len() >= 2
         && segments.iter().all(|s| {
-            !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
         })
 }
 
 // A path inside the plugin's own folder: relative, and never climbing out of it.
 pub fn is_inner_path(path: &str) -> bool {
-    !path.is_empty() && !path.starts_with('/') && !path.contains('\0') && path.split('/').all(|part| part != "..")
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\0')
+        && path.split('/').all(|part| part != "..")
 }
 
 fn text<'a>(doc: &'a Json, key: &'static str, required: bool) -> Result<&'a str, Invalid> {
@@ -91,7 +110,11 @@ fn strings(doc: &Json, key: &'static str) -> Result<Vec<String>, Invalid> {
         None => Ok(Vec::new()),
         Some(Json::Arr(items)) => items
             .iter()
-            .map(|item| item.as_str().map(str::to_string).ok_or_else(|| Invalid::new("missing", key)))
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| Invalid::new("missing", key))
+            })
             .collect(),
         Some(_) => Err(Invalid::new("missing", key)),
     }
@@ -131,12 +154,20 @@ pub fn parse(text_in: &str, builtin: bool) -> Result<Manifest, Invalid> {
         return Err(Invalid::new("missing", "kinds"));
     }
     for kind in &kinds {
-        let block = KINDS.iter().find(|(k, _)| k == kind).map(|(_, b)| *b).ok_or_else(|| Invalid::new("kind", kind.as_str()))?;
+        let block = KINDS
+            .iter()
+            .find(|(k, _)| k == kind)
+            .map(|(_, b)| *b)
+            .ok_or_else(|| Invalid::new("kind", kind.as_str()))?;
         if doc.get(block).is_none() {
             return Err(Invalid::new("block", block));
         }
     }
-    let run = match doc.get("entryPoints").and_then(|e| e.get("run")).and_then(Json::as_str) {
+    let run = match doc
+        .get("entryPoints")
+        .and_then(|e| e.get("run"))
+        .and_then(Json::as_str)
+    {
         Some(run) if is_inner_path(run) => run,
         Some(run) => return Err(Invalid::new("run", run)),
         None if builtin => "",
@@ -177,13 +208,27 @@ pub fn parse(text_in: &str, builtin: bool) -> Result<Manifest, Invalid> {
 impl Manifest {
     pub fn block(&self, kind: &str) -> Option<&Json> {
         let (_, name) = KINDS.iter().find(|(name, _)| *name == kind)?;
-        self.kinds.iter().any(|k| k == kind).then(|| self.blocks.iter().find(|(key, _)| key == name).map(|(_, v)| v)).flatten()
+        self.kinds
+            .iter()
+            .any(|k| k == kind)
+            .then(|| {
+                self.blocks
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, v)| v)
+            })
+            .flatten()
     }
 }
 
 // The row mark a plugin without its own SVG names: the first glyph any of its blocks gives.
 fn glyph(doc: &Json) -> String {
-    let named = |value: &Json| value.get("glyph").and_then(Json::as_str).map(str::to_string);
+    let named = |value: &Json| {
+        value
+            .get("glyph")
+            .and_then(Json::as_str)
+            .map(str::to_string)
+    };
     for (_, block) in KINDS {
         match doc.get(block) {
             Some(Json::Arr(items)) => {

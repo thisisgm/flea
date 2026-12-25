@@ -242,6 +242,7 @@ impl Element for TrackElement {
             visible,
             pictures,
             plugin_icons,
+            emblems,
             first: start,
             ..
         } = &mut *paint;
@@ -249,8 +250,13 @@ impl Element for TrackElement {
         visible.clear();
         pictures.clear();
         plugin_icons.clear();
+        emblems.clear();
         let visible_track = bounds.intersect(&window.content_mask().bounds).size.width > px(0.);
         let mut row_icons = crate::g2::plugins::custom_icons::Frame::new(
+            visible_track.then_some(view.path.as_str()),
+            cx,
+        );
+        let mut row_emblems = crate::g2::plugins::emblems::Frame::new(
             visible_track.then_some(view.path.as_str()),
             cx,
         );
@@ -329,10 +335,20 @@ impl Element for TrackElement {
                 plugin_icons.resize_with(visible.len(), || None);
                 plugin_icons.push(icon);
             }
+            let row_badge = match row {
+                Some(Row::Listing(facts)) => row_emblems.row(&facts.name, facts.emblems, cx),
+                Some(Row::Peek(peek)) => row_emblems.row(&peek.name, [None, None], cx),
+                None => [None, None],
+            };
+            if row_badge[0].is_some() {
+                emblems.resize_with(visible.len(), || [None, None]);
+                emblems.push(row_badge);
+            }
             pictures.push(picture);
             visible.push((index, prepared, mark));
         }
         row_icons.queue(mark_box(self.band).2, window, cx);
+        row_emblems.finish(window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);
         if view.slot == Slot::Active && !self.focus.selected.is_empty() {
             let base = crate::list::Palette::inherited(&window.text_style(), theme);

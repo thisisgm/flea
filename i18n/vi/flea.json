@@ -2754,5 +2754,12 @@
   "plugins.place.busy": "Plugin đang bận. Hãy thử lại.",
   "plugins.place.stopped": "Plugin đã dừng. Hãy mở lại vị trí này.",
   "settings.group.quick_look": "Xem nhanh",
-  "settings.row.quick_look_expanded": "Mở rộng sẵn"
+  "settings.row.quick_look_expanded": "Mở rộng sẵn",
+  "settings.row.emblem_corner": "Góc huy hiệu trạng thái",
+  "settings.row.emblem_max_count": "Số huy hiệu tối đa mỗi mục",
+  "settings.choice.bottom_right": "Dưới phải",
+  "settings.choice.bottom_left": "Dưới trái",
+  "settings.choice.top_right": "Trên phải",
+  "settings.choice.top_left": "Trên trái",
+  "settings.choice.n1": "1"
 }

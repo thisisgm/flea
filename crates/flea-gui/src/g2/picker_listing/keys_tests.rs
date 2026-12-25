@@ -60,6 +60,7 @@ fn landed() -> Listing {
                 kind: String::new(),
                 inline: None,
                 tags: None,
+                emblems: [None, None],
             },
             RowFacts {
                 rule_hidden: false,
@@ -80,6 +81,7 @@ fn landed() -> Listing {
                 kind: String::new(),
                 inline: None,
                 tags: None,
+                emblems: [None, None],
             },
         ]
     ));

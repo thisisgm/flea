@@ -131,6 +131,7 @@ pub struct TrackPaint {
     // Both `pictures` and `plugin_icons` (when active) are indexed in the exact order of `visible`.
     pub(super) pictures: Vec<Option<Arc<Thumbnail>>>,
     pub(super) plugin_icons: Vec<Option<gpui::SharedString>>,
+    pub(super) emblems: Vec<flea::ui_logic_plugin_settings::emblems::EmblemPair>,
     /// Thumbnails the last paint drew in mark slots.
     pub painted_pictures: std::cell::Cell<usize>,
     // The view position of visible[0]; each later entry is the next position.
@@ -160,6 +161,7 @@ impl TrackPaint {
             visible: Vec::new(),
             pictures: Vec::new(),
             plugin_icons: Vec::new(),
+            emblems: Vec::new(),
             painted_pictures: Default::default(),
             first: 0,
             painted: None,

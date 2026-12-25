@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Το πρόσθετο είναι απασχολημένο. Δοκιμάστε ξανά.",
   "plugins.place.stopped": "Το πρόσθετο σταμάτησε. Ανοίξτε ξανά αυτήν την τοποθεσία.",
   "settings.group.quick_look": "Γρήγορη προβολή",
-  "settings.row.quick_look_expanded": "Άνοιγμα σε ανάπτυξη"
+  "settings.row.quick_look_expanded": "Άνοιγμα σε ανάπτυξη",
+  "settings.row.emblem_corner": "Γωνία σήματος κατάστασης",
+  "settings.row.emblem_max_count": "Μέγ. σήματα ανά στοιχείο",
+  "settings.choice.bottom_right": "Κάτω δεξιά",
+  "settings.choice.bottom_left": "Κάτω αριστερά",
+  "settings.choice.top_right": "Πάνω δεξιά",
+  "settings.choice.top_left": "Πάνω αριστερά",
+  "settings.choice.n1": "1"
 }

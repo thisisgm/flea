@@ -38,6 +38,8 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "tabsAsIcons",
             "emptyFolderOmi",
             "emptyFolderRotate",
+            "emblemCorner",
+            "emblemMaxCount",
             "wrapAtEnds",
             "gridWrapRows",
             "escapeUp",

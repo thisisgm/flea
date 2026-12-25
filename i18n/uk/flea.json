@@ -3099,5 +3099,12 @@
   "plugins.place.busy": "Плагін зайнятий. Спробуйте ще раз.",
   "plugins.place.stopped": "Плагін зупинився. Відкрийте це розташування знову.",
   "settings.group.quick_look": "Швидкий перегляд",
-  "settings.row.quick_look_expanded": "Відкривати розгорнутим"
+  "settings.row.quick_look_expanded": "Відкривати розгорнутим",
+  "settings.row.emblem_corner": "Кут значка стану",
+  "settings.row.emblem_max_count": "Макс. значків на елемент",
+  "settings.choice.bottom_right": "Унизу праворуч",
+  "settings.choice.bottom_left": "Унизу ліворуч",
+  "settings.choice.top_right": "Угорі праворуч",
+  "settings.choice.top_left": "Угорі ліворуч",
+  "settings.choice.n1": "1"
 }

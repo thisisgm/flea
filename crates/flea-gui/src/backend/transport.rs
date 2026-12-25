@@ -65,7 +65,7 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
         Reply::Other => {
             let kind = envelope.other_kind.as_deref().unwrap_or("");
             let event = match kind {
-                "plugins" | "pluginop" | "pluginruntime" | "pluginprogress" => {
+                "plugins" | "pluginop" | "pluginruntime" | "pluginprogress" | "pluginevent" => {
                     Event::Plugins(line.into())
                 }
                 "trashbrowse" | "trashthumbed" | "trashdeletestarted" => {

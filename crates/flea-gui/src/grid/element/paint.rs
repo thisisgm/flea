@@ -61,6 +61,8 @@ impl GridElement {
         let line = layout.metrics.caption_line;
         let query = &self.overlay.query;
         let mut row_icons = custom_icons::Frame::new(self.icon_path.as_deref(), cx);
+        let mut row_emblems =
+            crate::g2::plugins::emblems::Frame::new(self.icon_path.as_deref(), cx);
         for at in range {
             let Some(listing) = shown.at(at) else {
                 continue;
@@ -174,6 +176,9 @@ impl GridElement {
                     .filter(|_| thumbnail.is_none())
                     .and_then(|row| self.decor.language(row)),
                 plugin_icon: row_icons.row(row, thumbnail.is_some(), cx),
+                emblems: row.map_or([None, None], |facts| {
+                    row_emblems.row(&facts.name, facts.emblems, cx)
+                }),
                 image: thumbnail.map(|thumb| thumb.image.clone()),
                 tile,
                 clip,
@@ -187,6 +192,7 @@ impl GridElement {
             .first()
             .map_or(1., |first| layout.mark(first.slot).width);
         row_icons.queue(logical, window, cx);
+        row_emblems.finish(window, cx);
         self.prepare_hover(state, layout, scroll, bounds);
         let shown_tip = state.drawn.iter().find(|drawn| {
             drawn.hovered && !drawn.editing && drawn.drop.is_none() && drawn.elided()

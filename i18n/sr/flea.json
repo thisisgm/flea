@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "Додатак је заузет. Покушајте поново.",
   "plugins.place.stopped": "Додатак се зауставио. Поново отворите ово место.",
   "settings.group.quick_look": "Брзи преглед",
-  "settings.row.quick_look_expanded": "Отвори проширено"
+  "settings.row.quick_look_expanded": "Отвори проширено",
+  "settings.row.emblem_corner": "Угао значке статуса",
+  "settings.row.emblem_max_count": "Макс. значки по ставци",
+  "settings.choice.bottom_right": "Доле десно",
+  "settings.choice.bottom_left": "Доле лево",
+  "settings.choice.top_right": "Горе десно",
+  "settings.choice.top_left": "Горе лево",
+  "settings.choice.n1": "1"
 }

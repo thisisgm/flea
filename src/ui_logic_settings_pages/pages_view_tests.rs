@@ -53,7 +53,7 @@ fn layout_and_navigation_keep_their_control_count() {
         rows.iter()
             .filter(|row| matches!(row.kind, Kind::Check | Kind::Choice))
             .count(),
-        22
+        24
     );
     assert!(!row(&rows, "scrollKeepsCursor").on);
     assert!(row(&view(r#"{"scrollKeepsCursor":true}"#), "scrollKeepsCursor").on);

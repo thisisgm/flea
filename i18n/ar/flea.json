@@ -3329,5 +3329,12 @@
   "plugins.place.busy": "الإضافة مشغولة. حاول مرة أخرى.",
   "plugins.place.stopped": "توقفت الإضافة. أعد فتح هذا الموقع.",
   "settings.group.quick_look": "نظرة سريعة",
-  "settings.row.quick_look_expanded": "فتح موسّعًا"
+  "settings.row.quick_look_expanded": "فتح موسّعًا",
+  "settings.row.emblem_corner": "زاوية شارة الحالة",
+  "settings.row.emblem_max_count": "الحد الأقصى للشارات لكل عنصر",
+  "settings.choice.bottom_right": "أسفل اليمين",
+  "settings.choice.bottom_left": "أسفل اليسار",
+  "settings.choice.top_right": "أعلى اليمين",
+  "settings.choice.top_left": "أعلى اليسار",
+  "settings.choice.n1": "⁦1⁩"
 }

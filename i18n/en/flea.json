@@ -2870,5 +2870,12 @@
   "plugins.place.busy": "The plugin is busy. Try again.",
   "plugins.place.stopped": "The plugin stopped. Reopen this place.",
   "settings.group.quick_look": "Quick Look",
-  "settings.row.quick_look_expanded": "Open expanded"
+  "settings.row.quick_look_expanded": "Open expanded",
+  "settings.row.emblem_corner": "Status badge corner",
+  "settings.row.emblem_max_count": "Max badges per item",
+  "settings.choice.bottom_right": "Bottom right",
+  "settings.choice.bottom_left": "Bottom left",
+  "settings.choice.top_right": "Top right",
+  "settings.choice.top_left": "Top left",
+  "settings.choice.n1": "1"
 }

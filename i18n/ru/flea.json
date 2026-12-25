@@ -3099,5 +3099,12 @@
   "plugins.place.busy": "Плагин занят. Попробуйте снова.",
   "plugins.place.stopped": "Плагин остановлен. Откройте это расположение снова.",
   "settings.group.quick_look": "Быстрый просмотр",
-  "settings.row.quick_look_expanded": "Открывать развёрнутым"
+  "settings.row.quick_look_expanded": "Открывать развёрнутым",
+  "settings.row.emblem_corner": "Угол значка состояния",
+  "settings.row.emblem_max_count": "Макс. значков на объект",
+  "settings.choice.bottom_right": "Снизу справа",
+  "settings.choice.bottom_left": "Снизу слева",
+  "settings.choice.top_right": "Сверху справа",
+  "settings.choice.top_left": "Сверху слева",
+  "settings.choice.n1": "1"
 }

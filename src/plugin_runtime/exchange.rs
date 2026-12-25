@@ -1,8 +1,94 @@
 //! Only a validated progress frame can extend a transfer's stall deadline.
-use super::{empty_reply, protocol, Config, Event, Json, Process, Reply, Stop};
+use super::{empty_reply, protocol, Config, Event, EventSink, Json, Process, Reply, Stop};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+const MAX_INVALIDATIONS_PER_SECOND: usize = 64;
+const INVALIDATION_WINDOW: Duration = Duration::from_secs(1);
+const INLINE_FLOOD_PACE_BYTES: usize = 8 * 1024;
+const INLINE_FLOOD_PACE_WAIT: Duration = Duration::from_millis(5);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Overflow {
+    Clear,
+    Pending,
+}
+
+/// Shared 1-second rate limiter for both idle and inline `emblems` invalidations.
+/// Bursts past the cap coalesce into one trailing full `{"op":"invalidate"}` at window end.
+pub(super) struct InvalidationLimiter {
+    window_start: Instant,
+    count: usize,
+    overflow: Overflow,
+}
+
+impl InvalidationLimiter {
+    pub(super) fn new(now: Instant) -> Self {
+        Self {
+            window_start: now,
+            count: 0,
+            overflow: Overflow::Clear,
+        }
+    }
+
+    fn full_invalidation() -> Json {
+        Json::Obj(vec![("op".into(), Json::Str("invalidate".into()))])
+    }
+
+    pub(super) fn flush_due(&mut self, now: Instant, sink: Option<&EventSink>) {
+        if now.duration_since(self.window_start) < INVALIDATION_WINDOW {
+            return;
+        }
+        self.window_start = now;
+        self.count = 0;
+        if self.overflow == Overflow::Pending {
+            self.overflow = Overflow::Clear;
+            self.count = 1;
+            if let Some(sink) = sink {
+                sink(Self::full_invalidation());
+            }
+        }
+    }
+
+    pub(super) fn record(&mut self, msg: Json, now: Instant, sink: Option<&EventSink>) -> bool {
+        if now.duration_since(self.window_start) >= INVALIDATION_WINDOW {
+            self.window_start = now;
+            self.count = 0;
+            if self.overflow == Overflow::Pending {
+                self.overflow = Overflow::Clear;
+                self.count = 1;
+                if let Some(sink) = sink {
+                    sink(Self::full_invalidation());
+                }
+                return true;
+            }
+        }
+        if self.count < MAX_INVALIDATIONS_PER_SECOND {
+            self.count += 1;
+            if let Some(sink) = sink {
+                sink(msg);
+            }
+            true
+        } else {
+            self.overflow = Overflow::Pending;
+            false
+        }
+    }
+
+    pub(super) fn is_throttled(&self, now: Instant) -> bool {
+        self.count >= MAX_INVALIDATIONS_PER_SECOND
+            && now.duration_since(self.window_start) < INVALIDATION_WINDOW
+    }
+
+    pub(super) fn next_window(&self, now: Instant) -> Option<Duration> {
+        if self.is_throttled(now) || self.overflow == Overflow::Pending {
+            Some(INVALIDATION_WINDOW.saturating_sub(now.duration_since(self.window_start)))
+        } else {
+            None
+        }
+    }
+}
 
 struct Budget {
     deadline: Instant,
@@ -16,6 +102,8 @@ impl Budget {
         let op = request.get("op").and_then(Json::as_str).unwrap_or_default();
         let limit = if protocol::TRANSFER_OPERATIONS.contains(&op) {
             Duration::from_secs(protocol::TRANSFER_TIMEOUT_SECONDS)
+        } else if op == "emblems" {
+            stall.min(Duration::from_secs(protocol::EMBLEM_TIMEOUT_SECONDS))
         } else {
             stall
         };
@@ -55,6 +143,25 @@ impl Budget {
     }
 }
 
+fn inline_flood_pace(
+    delivered: bool,
+    size: usize,
+    discarded_bytes: &mut usize,
+) -> Option<Duration> {
+    if delivered {
+        *discarded_bytes = 0;
+        return None;
+    }
+    *discarded_bytes = discarded_bytes.saturating_add(size.max(1));
+    let chunks = *discarded_bytes / INLINE_FLOOD_PACE_BYTES;
+    if chunks == 0 {
+        return None;
+    }
+    *discarded_bytes %= INLINE_FLOOD_PACE_BYTES;
+    let steps = u32::try_from(chunks).unwrap_or(u32::MAX);
+    Some(INLINE_FLOOD_PACE_WAIT.saturating_mul(steps))
+}
+
 pub(super) fn exchange(
     process: &mut Process,
     request: Option<&Json>,
@@ -62,6 +169,7 @@ pub(super) fn exchange(
     config: &Config,
     stop: &Stop,
     events: Option<&mpsc::SyncSender<Event>>,
+    limiter: &mut InvalidationLimiter,
 ) -> Result<Reply, String> {
     let Some(request) = request else {
         return Ok(empty_reply());
@@ -70,8 +178,22 @@ pub(super) fn exchange(
     let mut budget = Budget::new(request, Instant::now(), config.request_timeout);
     process.write(request, budget.deadline, stop)?;
     let mut latest = None;
+    let allows_invalidate = config.manifest.block("emblems").is_some();
+    let mut discarded_bytes = 0usize;
     loop {
         let (message, size) = process.read(expected, budget.deadline, stop)?;
+        if allows_invalidate && message.get("op").and_then(Json::as_str) == Some("invalidate") {
+            protocol::invalidation(&message)?;
+            let now = Instant::now();
+            if let Some(wait) = inline_flood_pace(
+                limiter.record(message, now, config.on_event.as_ref()),
+                size,
+                &mut discarded_bytes,
+            ) {
+                stop.wait(-1, 0, (now + wait).min(budget.deadline));
+            }
+            continue;
+        }
         if budget.response(&message, expected, size, config.request_timeout)? {
             return Ok(Reply {
                 message,
@@ -143,6 +265,13 @@ mod tests {
                 let cutoff = start + Duration::from_secs(3600);
                 assert_eq!(budget.deadline, cutoff);
                 assert!(budget.progress(42, cutoff, stall).is_err());
+            } else if op == "emblems" {
+                let emblem_limit = Duration::from_secs(protocol::EMBLEM_TIMEOUT_SECONDS);
+                budget
+                    .progress(42, start + emblem_limit / 2, stall)
+                    .unwrap();
+                assert_eq!(budget.deadline, start + emblem_limit);
+                assert!(budget.progress(42, start + emblem_limit, stall).is_err());
             } else {
                 budget.progress(42, start + stall / 2, stall).unwrap();
                 assert_eq!(budget.deadline, start + stall);
@@ -168,5 +297,23 @@ mod tests {
             }
             assert!(budget.progress(size, now, stall).is_err());
         }
+    }
+
+    #[test]
+    fn inline_flood_pace_waits_5ms_per_8kib_of_discarded_lines() {
+        let mut discarded = 0;
+        assert_eq!(inline_flood_pace(false, 8191, &mut discarded), None);
+        assert_eq!(
+            inline_flood_pace(false, 1, &mut discarded),
+            Some(Duration::from_millis(5))
+        );
+        assert_eq!(discarded, 0);
+        assert_eq!(
+            inline_flood_pace(false, 20 * 1024, &mut discarded),
+            Some(Duration::from_millis(10))
+        );
+        assert_eq!(discarded, 4 * 1024);
+        assert_eq!(inline_flood_pace(true, 32, &mut discarded), None);
+        assert_eq!(discarded, 0);
     }
 }

@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "El complemento está ocupado. Inténtelo de nuevo.",
   "plugins.place.stopped": "El complemento se detuvo. Vuelva a abrir esta ubicación.",
   "settings.group.quick_look": "Vista rápida",
-  "settings.row.quick_look_expanded": "Abrir expandido"
+  "settings.row.quick_look_expanded": "Abrir expandido",
+  "settings.row.emblem_corner": "Esquina de insignia de estado",
+  "settings.row.emblem_max_count": "Máx. de insignias por elemento",
+  "settings.choice.bottom_right": "Abajo a la derecha",
+  "settings.choice.bottom_left": "Abajo a la izquierda",
+  "settings.choice.top_right": "Arriba a la derecha",
+  "settings.choice.top_left": "Arriba a la izquierda",
+  "settings.choice.n1": "1"
 }

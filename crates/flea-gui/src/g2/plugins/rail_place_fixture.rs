@@ -56,6 +56,7 @@ impl Fixture {
             identity: String::new(),
             revision: String::new(),
             startup_lock: None,
+            on_event: None,
             folder: folder.clone(),
             manifest: manifest.clone(),
             hello: object(&[

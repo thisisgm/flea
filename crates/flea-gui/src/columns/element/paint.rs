@@ -151,8 +151,8 @@ impl TrackElement {
                                 point(left + px(mark_x), top + px(mark_y)),
                                 size(px(mark), px(mark)),
                             );
-                            let cut_ground = (*clip == Clip::Cut)
-                                .then(|| wash.map_or(plane, |wash| plane.blend(wash)));
+                            let row_ground = wash.map_or(plane, |wash| plane.blend(wash));
+                            let cut_ground = (*clip == Clip::Cut).then_some(row_ground);
                             let painted_plugin = paint
                                 .plugin_icons
                                 .get(at)
@@ -163,15 +163,17 @@ impl TrackElement {
                                     )
                                 });
                             // ColumnRow.qml: a thumbnail fills the whole mark slot, fitted whole, in place of the glyph.
-                            if painted_plugin {
+                            let badge_slot = if painted_plugin {
+                                slot
                             } else if let Some(picture) = picture {
                                 let (slot_x, slot_y, side) = picture_box(self.band);
-                                let slot = Bounds::new(
+                                let pic_slot = Bounds::new(
                                     point(left + px(slot_x), top + px(slot_y)),
                                     size(px(side), px(side)),
                                 );
-                                paint_in_slot(picture, slot, window);
+                                paint_in_slot(picture, pic_slot, window);
                                 pictures_painted += 1;
+                                pic_slot
                             } else {
                                 let (key, data) = prepared.mark.svg();
                                 if !selected {
@@ -206,6 +208,18 @@ impl TrackElement {
                                         },
                                     );
                                 }
+                                slot
+                            };
+                            if let Some(&pair) = paint.emblems.get(at) {
+                                crate::row::emblems::paint(
+                                    pair,
+                                    badge_slot,
+                                    row_ground,
+                                    *clip == Clip::Cut,
+                                    crate::row::emblems::Style::COMPACT,
+                                    window,
+                                    cx,
+                                );
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);

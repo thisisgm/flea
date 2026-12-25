@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Viðbótin er upptekin. Reyndu aftur.",
   "plugins.place.stopped": "Viðbótin stöðvaðist. Opnaðu þennan stað aftur.",
   "settings.group.quick_look": "Flýtiskoðun",
-  "settings.row.quick_look_expanded": "Opna víkkað"
+  "settings.row.quick_look_expanded": "Opna víkkað",
+  "settings.row.emblem_corner": "Horn stöðumerkis",
+  "settings.row.emblem_max_count": "Hámark merkja á atriði",
+  "settings.choice.bottom_right": "Neðst til hægri",
+  "settings.choice.bottom_left": "Neðst til vinstri",
+  "settings.choice.top_right": "Efst til hægri",
+  "settings.choice.top_left": "Efst til vinstri",
+  "settings.choice.n1": "1"
 }

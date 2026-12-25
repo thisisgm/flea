@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "Kijalizo kina shughuli. Jaribu tena.",
   "plugins.place.stopped": "Kijalizo kimesimama. Fungua mahali hapa tena.",
   "settings.group.quick_look": "Mwonekano wa haraka",
-  "settings.row.quick_look_expanded": "Fungua kwa upana"
+  "settings.row.quick_look_expanded": "Fungua kwa upana",
+  "settings.row.emblem_corner": "Kona ya beji ya hali",
+  "settings.row.emblem_max_count": "Kiwango cha juu cha beji kwa kipengee",
+  "settings.choice.bottom_right": "Chini kulia",
+  "settings.choice.bottom_left": "Chini kushoto",
+  "settings.choice.top_right": "Juu kulia",
+  "settings.choice.top_left": "Juu kushoto",
+  "settings.choice.n1": "1"
 }

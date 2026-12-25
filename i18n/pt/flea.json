@@ -2984,5 +2984,12 @@
   "plugins.place.busy": "O plugin está ocupado. Tente novamente.",
   "plugins.place.stopped": "O plugin parou. Reabra este local.",
   "settings.group.quick_look": "Vista rápida",
-  "settings.row.quick_look_expanded": "Abrir expandido"
+  "settings.row.quick_look_expanded": "Abrir expandido",
+  "settings.row.emblem_corner": "Canto do emblema de estado",
+  "settings.row.emblem_max_count": "Máx. de emblemas por item",
+  "settings.choice.bottom_right": "Inferior direito",
+  "settings.choice.bottom_left": "Inferior esquerdo",
+  "settings.choice.top_right": "Superior direito",
+  "settings.choice.top_left": "Superior esquerdo",
+  "settings.choice.n1": "1"
 }

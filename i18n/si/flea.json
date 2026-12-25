@@ -2869,5 +2869,12 @@
   "plugins.place.busy": "ප්ලගිනය කාර්යබහුලයි. නැවත උත්සාහ කරන්න.",
   "plugins.place.stopped": "ප්ලගිනය නැවතුණි. මෙම ස්ථානය නැවත විවෘත කරන්න.",
   "settings.group.quick_look": "ඉක්මන් බැල්ම",
-  "settings.row.quick_look_expanded": "විහිදුවා විවෘත කරන්න"
+  "settings.row.quick_look_expanded": "විහිදුවා විවෘත කරන්න",
+  "settings.row.emblem_corner": "තත්ත්ව ලාංඡන කෙළවර",
+  "settings.row.emblem_max_count": "අයිතමයකට උපරිම ලාංඡන",
+  "settings.choice.bottom_right": "පහළ දකුණ",
+  "settings.choice.bottom_left": "පහළ වම",
+  "settings.choice.top_right": "ඉහළ දකුණ",
+  "settings.choice.top_left": "ඉහළ වම",
+  "settings.choice.n1": "1"
 }
