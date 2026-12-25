@@ -170,7 +170,7 @@ jobs:
 
   clippy:
     name: Clippy
-    needs: [changes]
+    needs: [changes, fast]
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
     timeout-minutes: 25
@@ -206,10 +206,10 @@ jobs:
 
   test:
     name: Build and test (${{ matrix.arch }})
-    needs: [changes]
+    needs: [changes, fast]
     if: needs.changes.outputs.rust == 'true'
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         include:
           - arch: x86_64
