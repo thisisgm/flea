@@ -2,21 +2,25 @@
 use crate::backend::archive::{Formats, STORE_LINKS, ZIP_TYPE};
 use crate::backend::archiveops::zipplan;
 use crate::backend::archivepass::{HEADER_ENCRYPTION, PASSWORD_PROMPT, ZIP_AES};
-use crate::backend::archivework::Work;
+use crate::backend::archivework::{run_boxed_cancellable_extra, Work};
 use crate::backend::opsreq::op_err;
 use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
 use std::fs::OpenOptions;
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, ErrorKind, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // Mounted at root so it never collides with user files under /tmp or parent and stays pure ASCII for 7z.
 pub(crate) const JAIL_LIST_PATH: &str = "/.flea-names";
 const HOST_LIST_NAME: &str = ".flea-names";
 const SEVEN_UTF8_LIST: &str = "-scsUTF-8";
 const NO_TOOL: &str = "no installed tool can create that format";
+const MAX_THREADS: usize = 8;
+// xz multithreading takes ~120 MiB per thread (~150 MiB worst-case); half of available/jail memory keeps headroom.
+const XZ_BYTES_PER_THREAD: u64 = 120 * 1024 * 1024;
 
 pub(crate) struct Prepared {
     pub inner: Vec<String>,
@@ -98,8 +102,68 @@ pub(crate) fn prepare_password(
     prepare_seven(program, target, Some(encrypt_names), work)
 }
 
+pub(crate) fn run_plain(formats: &Formats, target: &Target<'_>, work: &mut Work, cancel: &AtomicBool) -> Result<(), FleaError> {
+    let prep = prepare_plain(formats, target, work)?;
+    run_with_option_fallback(formats.bsdtar(), prep, target, work, cancel)
+}
+
+// Retry once without --options when an older bsdtar refuses the threads option before writing anything.
+pub(crate) fn run_with_option_fallback(
+    bsdtar: Option<&str>, prep: Prepared, target: &Target<'_>, work: &mut Work, cancel: &AtomicBool,
+) -> Result<(), FleaError> {
+    let had_opt = prep.inner.get(3).map(String::as_str) == Some("--options");
+    let res = run_boxed_cancellable_extra("archive", prep.inner, &prep.jail_extra, target.parent, work, cancel);
+    if let Err(err) = res {
+        let refusal = err.msg.contains("Undefined option:")
+            || err.msg.contains("Unknown module name:")
+            || err.msg.contains("Invalid or unsupported options");
+        let empty = match target.staged.symlink_metadata() {
+            Err(e) => e.kind() == ErrorKind::NotFound,
+            Ok(m) if m.is_file() && m.len() == 0 => std::fs::remove_file(target.staged).is_ok(),
+            Ok(_) => false,
+        };
+        if had_opt && !cancel.load(Ordering::Relaxed) && refusal && empty && let Some(program) = bsdtar {
+            let fallback = bsdtar_argv(program, target, None);
+            return run_boxed_cancellable_extra("archive", fallback, &prep.jail_extra, target.parent, work, cancel);
+        }
+        return Err(err);
+    }
+    Ok(())
+}
+
+pub(crate) fn thread_option_for(format: &str, cores: usize, avail_mem: Option<u64>) -> Option<String> {
+    let filter = match format { "tar.zst" => "zstd", "tar.xz" => "xz", _ => return None };
+    let mut threads = cores.clamp(1, MAX_THREADS);
+    if format == "tar.xz" {
+        let cap = crate::backend::sandbox::ADDRESS_SPACE_BYTES;
+        let budget = avail_mem.map_or(cap, |m| m.min(cap)) / 2;
+        threads = threads.min((budget / XZ_BYTES_PER_THREAD).max(1) as usize);
+    }
+    (threads > 1).then(|| format!("{filter}:threads={threads}"))
+}
+
+pub(crate) fn parse_mem_available(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    line.split_whitespace().next()?.parse::<u64>().ok()?.checked_mul(1024)
+}
+
+fn bsdtar_thread_option(format: &str) -> Option<String> {
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let mem = std::fs::read_to_string("/proc/meminfo").ok().and_then(|text| parse_mem_available(&text));
+    thread_option_for(format, cores, mem)
+}
+
+fn bsdtar_argv(program: &str, target: &Target<'_>, option: Option<String>) -> Vec<String> {
+    let staged = target.staged.exact_text();
+    let parent = target.parent.exact_text();
+    let mut inner: Vec<String> = [program, "-a", "-c", "-f", &staged, "-C", &parent, "-s", ",^\\./,,S", "--null", "-T", JAIL_LIST_PATH]
+        .into_iter().map(String::from).collect();
+    if let Some(opt) = option { inner.splice(3..3, ["--options".into(), opt]); }
+    inner
+}
+
 // bsdtar --null -T reads every legal Linux filename verbatim; ./ with -s strips the prefix without activating @ archive copy.
-fn prepare_bsdtar(program: &str, target: &Target<'_>, work: &Work) -> Result<Prepared, FleaError> {
+pub(crate) fn prepare_bsdtar(program: &str, target: &Target<'_>, work: &Work) -> Result<Prepared, FleaError> {
     let host_list = write_list_file(work, |writer| {
         for name in target.names {
             let raw = flea::bytename::text_name(name);
@@ -109,27 +173,7 @@ fn prepare_bsdtar(program: &str, target: &Target<'_>, work: &Work) -> Result<Pre
         }
         Ok(())
     })?;
-    let inner = [
-        program,
-        "-a",
-        "-c",
-        "-f",
-        &target.staged.exact_text(),
-        "-C",
-        &target.parent.exact_text(),
-        "-s",
-        ",^\\./,,S",
-        "--null",
-        "-T",
-        JAIL_LIST_PATH,
-    ]
-    .into_iter()
-    .map(String::from)
-    .collect();
-    Ok(Prepared {
-        inner,
-        jail_extra: jail_extra(Some(&host_list), None),
-    })
+    Ok(Prepared { inner: bsdtar_argv(program, target, bsdtar_thread_option(target.format)), jail_extra: jail_extra(Some(&host_list), None) })
 }
 
 // 7z strips outer quotes per line and keeps inner quotes and spaces; "./name" also defeats BOM, -switch and @list prefixes.

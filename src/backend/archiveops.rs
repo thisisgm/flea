@@ -9,7 +9,7 @@ use crate::backend::archivepass;
 #[cfg(test)]
 use crate::backend::archivework::run_boxed_cancellable;
 use crate::backend::archivework::{
-    is_empty_dir, run_boxed_cancellable_capped, run_boxed_cancellable_extra, Work,
+    is_empty_dir, run_boxed_cancellable_capped, Work,
 };
 use crate::backend::archivework::workhome;
 use crate::backend::convert;
@@ -85,8 +85,7 @@ pub(crate) fn compress_leaving(
             Some(f) => return Err(op_err("archive", format, &f.message)),
         }
     } else {
-        let prep = listfile::prepare_plain(formats, &target, &work)?;
-        run_boxed_cancellable_extra("archive", prep.inner, &prep.jail_extra, parent, &mut work, cancel)?;
+        listfile::run_plain(formats, &target, &mut work, cancel)?;
     }
     if staged.symlink_metadata().is_err() {
         return Err(op_err("archive", format, "the archive tool wrote nothing"));

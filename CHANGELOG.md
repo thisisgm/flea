@@ -40,6 +40,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Pin a filter with `Shift+Enter` or the pin in the filter strip: `Esc` in the file list then clears marks and closes overlays without clearing the filter, until you unpin it, press `/`, or open another folder. The `x` beside the pin clears any filter with one click (#452, @muellan).
 - Favorites can be removed, moved and renamed however long the list is; past about 1,450 of them every edit except adding failed.
 - Select all, restore and the size summary in the Trash read many items at a time instead of starting a helper program for each one, so large selections finish several times sooner.
+- Compressing to .tar.xz and .tar.zst uses up to 8 processor cores: a 124 MB folder to .tar.xz takes 13 seconds instead of 53.
 - Thumbnails of SVG and PDF files appear faster: the thumbnail tools can use the system font cache instead of scanning every font for each file.
 - Moving many files to Trash on an sshfs folder is much faster and no longer stops after 10 seconds; a server that stops answering is reported instead of freezing the app.
 - Delete permanently from the menu is several times faster for 64 files or more: every 64 files now share the waits for the disk, where each file had six of its own.
