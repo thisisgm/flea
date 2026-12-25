@@ -168,6 +168,7 @@ fn a_watch_starts_once_and_the_second_is_silent() {
         search_remap: Default::default(),
         search_reported: std::time::Instant::now(),
         generation: 0,
+        own_writes: 0,
         held: Held::List,
         clip_watching: false,
         nearby: Default::default(),

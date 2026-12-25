@@ -131,6 +131,7 @@ fn piped_backend() {
             r#gen: 0,
             walking: true,
         }),
+        own_writes: 0,
     };
     assert!(matches!(
         listwork::start(

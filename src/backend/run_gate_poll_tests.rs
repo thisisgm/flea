@@ -91,3 +91,5 @@ fn a_poll_held_for_a_scan_let_go_is_answered_against_the_folder_still_current() 
 
 #[path = "run_gate_contents_tests.rs"]
 mod contents_join;
+#[path = "run_gate_share_tests.rs"]
+mod share;

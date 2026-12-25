@@ -260,6 +260,7 @@ pub(super) fn dispatch_event(
         Event::PollChanged(path) if gate.holds() => gate.hold(Event::PollChanged(path)),
         Event::PollChanged(path) => {
             if crate::backend::outline::watched(&st.listing, &st.base, &path) {
+                st.listing.forget_unwatched_stats();
                 say(out, &changed_line(&st.base));
             }
         }
@@ -284,6 +285,9 @@ pub(super) fn dispatch_event(
             let write_paths = op_write_paths(&m);
             let before_epoch = crate::backend::searchremap::session_epoch(st);
             let before_gen = st.generation;
+            if !write_paths.is_empty() || wrote_unnamed(&m) {
+                note_own_write(st);
+            }
             if !write_paths.is_empty() {
                 crate::backend::searchremap::freeze(st);
             }

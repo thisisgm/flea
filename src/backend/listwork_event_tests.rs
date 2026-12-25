@@ -13,6 +13,7 @@ fn requests_that_arrive_while_a_scan_is_out_replay_in_order() {
         hidden: false,
         want_changed: false,
         session: None,
+        own_writes: 0,
     });
     assert!(gate.holds());
     gate.defer("first".into());
@@ -42,6 +43,7 @@ fn a_change_seen_during_a_scan_is_decided_once_the_scan_lands() {
         hidden: false,
         want_changed: false,
         session: None,
+        own_writes: 0,
     });
     gate.note_change(7);
     gate.note_change(9);
@@ -67,6 +69,7 @@ fn an_unmount_seen_during_a_scan_waits_apart_from_the_changes_and_keeps_its_orde
         hidden: false,
         want_changed: false,
         session: None,
+        own_writes: 0,
     });
     gate.note_change(7);
     gate.note_unmount(9);

@@ -20,6 +20,7 @@ struct Named {
     by: String,
     anchor: Option<String>,
     first: Option<usize>,
+    own_writes: u64,
 }
 
 // A remote folder's order, or the refusal of a mount that never answered.
@@ -117,6 +118,7 @@ pub(super) fn answer(
         by: by.to_string(),
         anchor: anchor.map(str::to_string),
         first: crate::json::field_usize(line, "first").filter(|&first| first > 0),
+        own_writes: st.own_writes,
     };
     // A share's worker can outlive its deadline, so it works on a copy and the loop keeps the rows it holds.
     if remote {
@@ -223,6 +225,9 @@ fn publish(
     sorted: &Sorted,
 ) -> Option<(usize, usize)> {
     st.listing = listing;
+    if named.own_writes != st.own_writes {
+        st.listing.forget_unwatched_stats();
+    }
     forget_rows(st, pool);
     // After forget_rows, which clears the very map this seeds.
     seed_answered(st, &sorted.sized);

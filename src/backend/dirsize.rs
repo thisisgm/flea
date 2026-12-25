@@ -380,7 +380,7 @@ pub(crate) mod stat;
 mod traversal;
 #[cfg(test)]
 use traversal::same_device;
-pub(in crate::backend) use traversal::{for_each_entry, Pin};
+pub(in crate::backend) use traversal::{for_each_entry, for_each_held, Pin};
 pub(super) use traversal::walk_core;
 
 #[cfg(test)]

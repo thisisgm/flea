@@ -69,6 +69,10 @@ pub(super) fn statx_at(dirfd: RawFd, name: &CStr, mask: u32) -> Option<Statx> {
     call(dirfd, name, AT_SYMLINK_NOFOLLOW, mask)
 }
 
+pub(super) fn statx_at_dont_sync(dirfd: RawFd, name: &CStr, mask: u32) -> Option<Statx> {
+    call(dirfd, name, AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC, mask)
+}
+
 pub(super) fn target_is_dir_at(dirfd: RawFd, name: &CStr) -> bool {
     call(dirfd, name, 0, STATX_TYPE).is_some_and(|out| mode(&out.0) & S_IFMT == S_IFDIR)
 }

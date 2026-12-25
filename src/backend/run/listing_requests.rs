@@ -82,6 +82,7 @@ pub(in crate::backend::run) fn route(
                 hidden,
                 want_changed,
                 session: None,
+                own_writes: st.own_writes,
             };
             if let listwork::Started::Inline(landed) =
                 listwork::start(out, st, pool, watch, gate, job, Arc::clone(&tb.mime))
@@ -283,6 +284,7 @@ pub(in crate::backend::run) fn route(
                         hidden,
                         want_changed: false,
                         session,
+                        own_writes: st.own_writes,
                     };
                     if let listwork::Started::Inline(landed) =
                         listwork::start(out, st, pool, watch, gate, job, Arc::clone(&tb.mime))

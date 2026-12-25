@@ -66,6 +66,7 @@ impl Rig {
             hidden: false,
             want_changed: false,
             session: None,
+            own_writes: 0,
         };
         start(
             out,
@@ -204,6 +205,7 @@ fn a_failed_scan_answers_the_mode_the_worker_read_not_a_fresh_stat() {
             hidden: false,
             want_changed: false,
             session: None,
+            own_writes: 0,
         },
         done: Done {
             result: Err(ListErr {
@@ -336,6 +338,7 @@ fn a_scan_that_panics_answers_an_error_and_leaves_the_gate_free() {
         hidden: false,
         want_changed: false,
         session: None,
+        own_writes: 0,
     });
     quietpanic::quiet();
     r.gate.scan(

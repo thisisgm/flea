@@ -121,7 +121,12 @@ impl Listing {
 
     // Whether dropping this listing closes an inotify descriptor.
     pub(in crate::backend) fn guarded(&self) -> bool {
-        self.search_reset.is_some() || self.sort_stats.is_some()
+        self.search_reset.is_some() || self.sort_stats.as_ref().is_some_and(|held| held.watched())
+    }
+
+    // No watch vouches for a share's figures, so a change Flea knows of ends them; a watched folder's own watch does that.
+    pub(in crate::backend) fn forget_unwatched_stats(&mut self) {
+        self.sort_stats.take_if(|held| !held.watched());
     }
 
     // corner: u32 offsets cap the arena at 4 GiB of names, see AGENTS.md.

@@ -10,8 +10,14 @@ pub(in crate::backend::run) fn land<W: Write>(
     watch: &mut Watch,
     fsinfo: &mut FsInfo,
     poller: &crate::backend::watchpoll::Poller,
-    landed: listwork::Landed,
+    mut landed: listwork::Landed,
 ) {
+    // Its figures may be from before a write that landed while it was out.
+    if landed.job.own_writes != st.own_writes
+        && let Ok(listed) = &mut landed.done.result
+    {
+        listed.listing.forget_unwatched_stats();
+    }
     if let Some(scan) = landed.job.session {
         listwork::finish_session(out, st, tb, pool, watch, landed, scan);
         return;

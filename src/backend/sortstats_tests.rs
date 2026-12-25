@@ -149,14 +149,17 @@ fn a_listing_with_too_many_rows_to_read_again_holds_nothing() {
 }
 
 #[test]
-fn a_share_and_a_set_of_paths_hold_nothing() {
+fn a_share_holds_unwatched_figures_for_flips_and_a_set_of_paths_holds_nothing() {
     let root = TestDir::new("sort-stats-share");
     let shared = root.dir("shared");
     std::fs::write(shared.join("a"), "xxx").unwrap();
+    std::fs::write(shared.join("b"), "x").unwrap();
+    std::fs::write(shared.join("c"), "xx").unwrap();
     let link = root.path().join("link");
     std::os::unix::fs::symlink(&shared, &link).unwrap();
-    for (kind, kept) in [
+    for (kind, watched) in [
         ("nfs4", false),
+        ("cifs", false),
         ("fuse.sshfs", false),
         ("virtiofs", false),
         ("vboxsf", false),
@@ -170,10 +173,67 @@ fn a_share_and_a_set_of_paths_hold_nothing() {
         let _mounted = iomount::test_hold_body(body);
         for path in [&shared, &link] {
             let mut l = scan(path.to_str().unwrap(), false).unwrap().0;
-            stats_for(path, &mut l);
-            assert_eq!(l.sort_stats.is_some(), kept, "{kind} {}", path.display());
+            let w = statx::calls::watch(&shared);
+            let known = Default::default();
+            sort_listing(&mut l, path, SortBy::Size, false, false, &known);
+            let first = held(&l);
+            assert!(first.is_some(), "{kind} {}", path.display());
+            assert_eq!(
+                matches!(l.sort_stats.as_ref().unwrap().guard, Guard::Watched(_)),
+                watched,
+                "{kind} {}",
+                path.display()
+            );
+            assert_eq!(l.guarded(), watched, "{kind}: only a watch holds a descriptor to close");
+            let after_first = w.for_name("a").len();
+            assert!(after_first > 0, "{kind}: first sort reads attributes");
+            // Flipping direction and switching to mtime must not stat again.
+            sort_listing(&mut l, path, SortBy::Size, true, false, &known);
+            assert_eq!(
+                (0..l.len()).map(|r| l.name(r)).collect::<Vec<_>>(),
+                ["a", "c", "b"]
+            );
+            sort_listing(&mut l, path, SortBy::Mtime, false, false, &known);
+            assert_eq!(held(&l), first, "{kind}: held figures reused");
+            assert_eq!(
+                w.for_name("a").len(),
+                after_first,
+                "{kind} {}: flip and column switch must make zero extra attribute reads",
+                path.display()
+            );
         }
     }
+    // Unwatched figures expire after UNWATCHED_HELD_FOR, miss on another path, and drop on refresh.
+    let body = format!(
+        "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:9 / {} rw - nfs4 host rw\n",
+        shared.display()
+    );
+    let _mounted = iomount::test_hold_body(body);
+    let mut l = scan(shared.to_str().unwrap(), false).unwrap().0;
+    stats_for(&shared, &mut l);
+    let held_stats = l.sort_stats.take().unwrap();
+    assert!(held_stats.answer(&shared, &l).is_some());
+    assert!(held_stats.answer(Path::new("/"), &l).is_none());
+    let mut old = Arc::try_unwrap(held_stats).unwrap();
+    old.at = Instant::now().checked_sub(UNWATCHED_HELD_FOR).unwrap();
+    assert!(old.answer(&shared, &l).is_none());
+
+    // A stopped Pace does not cache partial figures.
+    let pace = iomount::Pace::test_stoppable();
+    pace.stop_for_test();
+    let mut stopped_l = scan(shared.to_str().unwrap(), false).unwrap().0;
+    crate::backend::meta::with_pace(&pace, || stats_for(&shared, &mut stopped_l));
+    assert!(stopped_l.sort_stats.is_none());
+
+    // Refresh (a fresh Listing) reads again and observes server-side changes.
+    std::fs::write(shared.join("b"), "xxxxxxxxx").unwrap();
+    let mut refreshed = scan(shared.to_str().unwrap(), false).unwrap().0;
+    let w = statx::calls::watch(&shared);
+    sort_listing(&mut refreshed, &shared, SortBy::Size, true, false, &Default::default());
+    assert!(!w.for_name("b").is_empty(), "refresh must read again");
+    assert_eq!(refreshed.name(0), "b", "refresh must sort by new size");
+
+    // A set of paths (no base_ino) still holds nothing.
     let mut paths = Listing::new();
     paths.push("a", false);
     stats_for(&shared, &mut paths);
