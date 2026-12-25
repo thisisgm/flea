@@ -1,4 +1,5 @@
 // One undo or redo of the newest entry, over the session's own journal or the shared one.
+use super::list::ListHold;
 use super::pair::Freed;
 use super::reversal::{reverse_in, Reversed};
 use super::{err, is_barrier, Entry, ItemIdentity, Journal, Reached, Step, UndoToken};
@@ -10,7 +11,7 @@ pub(crate) struct ClaimedUndo {
     pub(crate) entry: Entry,
     shared: Option<(crate::backend::undoshare::Shared, u64)>,
     // Held from claim to reversal finish so sweep_lists never deletes a list in transit.
-    _lists: Option<std::fs::File>,
+    _lists: Option<ListHold>,
 }
 
 // Reverses one undo step, routing consecutive cross-device regular-file moves through UndoBatch.
