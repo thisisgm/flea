@@ -59,6 +59,7 @@ fn setup_undo_remote_list_and_mkdir(
         r#"{{"c":"mkdir","path":"{}","name":"second"}}"#,
         touched.display()
     ));
+    super::remote_queue_tests::settle(&mut h);
     let _ = h.said();
 
     let (entered, release) = h.ops.undo.hold_next();
@@ -80,6 +81,7 @@ fn setup_undo_remote_list_and_mkdir(
     assert!(h.gate.holds(), "replayed remote list must hold the scan gate");
     hold.entered.recv_timeout(EVENT_DEADLINE).expect("scan entered");
     assert!(!second.exists(), "first undo removed second");
+    super::remote_queue_tests::settle(&mut h);
     assert!(kept.is_dir(), "mkdir passes the scan the replay started");
     (h, body, touched, local, first, kept, hold)
 }

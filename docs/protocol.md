@@ -1113,7 +1113,8 @@ Example: `{"c":"transfer","op":"copy","paths":["/home/user/a.txt","/home/user/ph
 Copies or moves each top-level path into `dest`. `op` of `"move"` moves; **anything else, including a
 missing `op`, copies**, so a malformed request can never remove a source. `paths` are absolute; `dest`
 is an absolute directory that must already exist, because Flea does not create a destination as a side
-effect of a transfer. A `dest` that is missing, relative, not a directory, or cannot be written answers a single `error`
+effect of a transfer. A `dest` on a network or FUSE mount is checked by the job itself, so one that fails there ends that job as failed.
+A `dest` that is missing, relative, not a directory, or cannot be written otherwise answers a single `error`
 line with `where` of `transfer` and nothing is started.
 
 Unlike `thumb` and `dirsize`, this names paths rather than row indices: a transfer outlives the listing
@@ -3181,17 +3182,19 @@ The line is sent once per batch.
 
 Example: `{"t":"slow","op":"rename","path":"/hung/a.txt","msg":"/hung is slow. The rename will finish on its own."}`
 
-A remote `rename`, `mkdir`, `bulkrename` or `settags` past the single-call deadline answers this line and moves
-on: the write stays running on its own worker, so the loop keeps answering every other request,
+A remote `rename`, `mkdir`, `newfile`, `bulkrename`, `settags`, `permissions` apply or `permissionsBatch` past the single-call deadline answers this line and moves
+on: the write runs on its own worker from dispatch, so the loop keeps answering every other request immediately,
 and the mount is never marked stuck for a write still running. `op` names the request (`rename`,
-`mkdir`, `bulkrename` or `settags`), `path` the path it is writing (the rename source, the mkdir parent, the
-bulk batch's folder or the folder of the first remote row a settags names), and `msg` the sentence the client shows as information, never as an error. The
+`mkdir`, `newfile`, `bulkrename`, `settags` or `permissions`), `path` the path it is writing (the rename source, the parent folder or item path), and `msg` the sentence the client shows as information, never as an error. The
 `slow` line releases the one-at-a-time slot at once, so writes on other mounts and on local paths
-still run; the write stays pending under its mount root instead. A write touching a mount with a
-pending slow write answers `an operation is already running` and journals nothing, and `undo` and
-`redo` answer the same while any slow write is pending, naming its path. The late reply clears
+still run; the write stays pending under its mount root instead. Before `slow` is sent, a write touching that mount, an `undo` or `redo`, and a list or search of the
+folder being written wait in order and run when the write lands. Local folders and other mounts do not
+wait, except a write that names a file a waiting write also names, and a menu's `snapshot` or `close` while a
+write sent from a menu waits. Once `slow` is sent,
+waiting and later writes touching that mount answer `an operation is already running` and journal
+nothing, and `undo` and `redo` answer the same while any slow write is pending, naming its path. The late reply clears
 only its own pending entry. There is still no cancel id and no progress for the running write.
-The write's own reply follows whenever it lands: the same `renamed`, `made`, `bulkrenamed` or `settagged` line the
+The write's own reply follows whenever it lands: the same `renamed`, `made`, `menuaction`, `bulkrenamed`, `settagged` or `permissions` line the
 in-time path writes, or the same `error` line if the write failed, journaled exactly once either
 way, so one `undo` reverses it.
 

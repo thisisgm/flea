@@ -5,7 +5,6 @@ use crate::backend::copyfile::{held_path, open_dir};
 use crate::backend::menu_actions::Selected;
 use crate::backend::undo::{privatedir::hold_folder, ItemIdentity, Step};
 use crate::backend::{homerestore, hometrash, topdirtrash, trash};
-use crate::error::{from_io, FleaError};
 use crate::jsondoc::Json;
 use flea::bytename::ExactText as _;
 use std::borrow::Cow;
@@ -17,6 +16,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, MutexGuard};
+
+#[path = "destcheck.rs"]
+mod check;
+pub(crate) use check::{checked_dest, checked_dest_in, dest_or_later, Later};
 
 pub const DEST_REPLACED: &str = "the destination folder changed, so nothing was written there";
 pub(crate) const NOT_RETURNED: &str = "the Trash could not return it to the held folder";
@@ -87,39 +90,6 @@ pub(crate) fn asked_dest(
             let _ = out.flush();
         })
         .ok()
-}
-
-// held is the directory the asker was shown, so another folder or a link that took its name is refused.
-pub(crate) fn checked_dest(
-    dest: &str,
-    require_writable: bool,
-    held: Option<(u64, u64)>,
-) -> Result<PathBuf, FleaError> {
-    let p = flea::bytename::exact(dest);
-    if !p.is_absolute() {
-        return Err(op_err(
-            "transfer",
-            dest,
-            "a destination must be an absolute path",
-        ));
-    }
-    let body = crate::backend::iomount::mountinfo().unwrap_or_default();
-    let owned = p.clone();
-    let dest_owned = dest.to_string();
-    let held = held.map(|held| Selected::opened(dest, held));
-    crate::backend::iomount::call(&p, &body, "transfer", move || {
-        let refuse = |msg| Err(op_err("transfer", &dest_owned, msg));
-        match owned.metadata() {
-            _ if held.is_some_and(|held| held.current().is_err()) => refuse(DEST_REPLACED),
-            Ok(m) if !m.is_dir() => refuse("the destination is not a folder"),
-            Ok(_) if require_writable && !crate::backend::ops::dir_writable(&owned) => {
-                refuse("that folder cannot be written")
-            }
-            Ok(_) => Ok(owned),
-            Err(e) => Err(from_io("transfer", &dest_owned, &e)),
-        }
-    })
-    .unwrap_or_else(Err)
 }
 
 // Every folder held open now, by descriptor, with the name it was shown under.

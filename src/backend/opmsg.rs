@@ -78,6 +78,10 @@ pub enum OpMsg {
     RenameSlow { id: usize, line: String },
     JournalDone { journal: Box<crate::backend::undo::Journal>, renames: Vec<(usize, crate::backend::renamework::Outcome)> },
     MkdirDone { id: usize, result: Result<(PathBuf, Vec<Step>), FleaError> },
+    NewFileDone { id: usize, request_id: usize, result: Result<(PathBuf, ItemIdentity), String> },
+    PermissionsInspected { id: usize, token: u64, result: Result<(String, crate::backend::permissions::Reviewed), String> },
+    PermissionsApplied { id: usize, request_id: usize, token: u64, held: Option<crate::backend::permissions::Reviewed>, result: Result<(String, Step), String> },
+    PermissionsBatchDone { id: usize, request_id: usize, shown: String, result: Result<Vec<Step>, crate::backend::permissions::BatchError> },
     // A slow bulk rename reporting late: the landed steps with the batch counts.
     BulkRenameDone { id: usize, result: Result<crate::backend::bulkrename::BulkOutcome, FleaError> },
     SetTagsDone { id: usize, result: crate::backend::tagsreq::Written },

@@ -395,3 +395,6 @@ mod r6_tests;
 
 #[path = "run_undowork_r7_tests.rs"]
 mod r7_tests;
+
+#[path = "run_remote_queue_tests.rs"]
+mod remote_queue_tests;

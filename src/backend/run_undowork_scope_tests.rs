@@ -266,6 +266,7 @@ fn eof_during_undo_with_queued_async_list_quits_when_list_lands() {
         r#"{{"c":"mkdir","path":"{}","name":"gone"}}"#,
         touched.display()
     ));
+    super::remote_queue_tests::settle(&mut h);
     let _ = h.said();
 
     let (entered, release) = h.ops.undo.hold_next();

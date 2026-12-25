@@ -2,8 +2,8 @@
 #[path = "undoscope.rs"]
 mod scope;
 
-pub(crate) use scope::{names_rows, writes_by_path, State};
-use scope::{Active, Scope};
+use scope::Active;
+pub(crate) use scope::{defer_if_needed, names_rows, writes_by_path, Scope, State};
 
 use crate::backend::opsreq::{op_err, renamed_line, undone_line, OpMsg};
 use crate::backend::proto::error_line;

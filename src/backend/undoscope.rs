@@ -1,96 +1,23 @@
-// Tracks which folders an active undo touches and queues requests that must see its result.
+// Queues the requests that must see what an active undo, or a write on a server, leaves behind.
 use crate::backend::events::Event;
 use crate::backend::proto::{parse_request, Request};
 use crate::backend::state::State as Shown;
-use crate::backend::undo::Step;
-use crate::json::field_str;
-use std::collections::{BTreeSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::collections::VecDeque;
+use std::path::Path;
 
+#[path = "undoqueue.rs"]
+mod queue;
+#[path = "undoreach.rs"]
+mod reach;
+#[path = "remotewait.rs"]
+mod remotewait;
 #[path = "undorules.rs"]
 mod rules;
+use queue::{Mark, Waiting};
+pub(crate) use reach::Scope;
+use reach::{Ahead, ANYWHERE};
+pub(crate) use remotewait::defer_if_needed;
 pub(crate) use rules::{names_rows, writes_by_path};
-
-const MAX_SCOPE_ITEMS: usize = 256;
-
-#[derive(Default)]
-pub(super) struct Scope {
-    parents: BTreeSet<PathBuf>,
-    items: Vec<PathBuf>,
-}
-
-impl Scope {
-    fn record(&mut self, path: &Path) {
-        if let Some(parent) = path.parent() {
-            self.parents.insert(parent.to_path_buf());
-        }
-        if self.items.len() < MAX_SCOPE_ITEMS && !self.items.iter().any(|p| p == path) {
-            self.items.push(path.to_path_buf());
-        }
-    }
-
-    fn record_dir(&mut self, dir: &Path) {
-        self.parents.insert(dir.to_path_buf());
-        if self.items.len() < MAX_SCOPE_ITEMS && !self.items.iter().any(|p| p == dir) {
-            self.items.push(dir.to_path_buf());
-        }
-    }
-
-    pub(super) fn of_steps(steps: &[Step]) -> Scope {
-        let mut scope = Scope::default();
-        for step in steps {
-            match step {
-                Step::Moved { from, to, .. } => {
-                    scope.record(from);
-                    scope.record(to);
-                }
-                Step::Copied { to, .. } if crate::backend::undo::list::is_list(step) => {
-                    scope.record_dir(to);
-                }
-                Step::Copied { to, .. } => scope.record(to),
-                Step::MadeDir { path, .. }
-                | Step::MadeFile { path, .. }
-                | Step::Created { path, .. }
-                | Step::RemovedEmptyDir { path, .. }
-                | Step::Linked { path, .. }
-                | Step::Mode { path, .. }
-                | Step::Tags { path, .. } => scope.record(path),
-                Step::Trashed(entry) => scope.record(&entry.original),
-                Step::Barrier => {}
-            }
-        }
-        scope
-    }
-
-    fn is_empty(&self) -> bool {
-        self.parents.is_empty() && self.items.is_empty()
-    }
-
-    // An empty/unknown scope fails closed so reads never race an undo whose paths are unknown.
-    pub(super) fn touches(&self, path: &Path) -> bool {
-        self.is_empty()
-            || self.parents.contains(path)
-            || self
-                .items
-                .iter()
-                .any(|item| path == item || path.starts_with(item))
-            // Past the cap the items are incomplete, so anything below a touched folder counts.
-            || (self.items.len() >= MAX_SCOPE_ITEMS
-                && path.ancestors().any(|above| self.parents.contains(above)))
-    }
-
-    fn overlaps_tree(&self, root: &Path) -> bool {
-        self.is_empty()
-            || self
-                .parents
-                .iter()
-                .any(|p| p.starts_with(root) || root.starts_with(p))
-            || self
-                .items
-                .iter()
-                .any(|p| p.starts_with(root) || root.starts_with(p))
-    }
-}
 
 pub(super) struct Active {
     pub(super) id: usize,
@@ -100,9 +27,15 @@ pub(super) struct Active {
 #[derive(Default)]
 pub(crate) struct State {
     pub(super) active: Option<Active>,
-    queued: VecDeque<String>,
+    queued: VecDeque<Waiting>,
     held_events: VecDeque<Event>,
     closed: bool,
+    // Writes on a server that have not answered or gone slow, by claim id, with what each one changes.
+    remote: Vec<(usize, Scope)>,
+    // Permission inspections on a server, by request id; only the same dialog's requests wait for one.
+    inspecting: Vec<usize>,
+    // Something a waiting request may have waited for ended since the loop last asked.
+    freed: bool,
     #[cfg(test)]
     pub(super) hold: VecDeque<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
     #[cfg(test)]
@@ -123,6 +56,47 @@ impl State {
         self.active.is_some()
     }
 
+    // True while a request may have to wait for an undo, a write on a server or an inspection there.
+    pub(crate) fn holding(&self) -> bool {
+        self.running() || !self.remote.is_empty() || !self.inspecting.is_empty()
+    }
+
+    // True while an accepted request has not run yet, so the backend cannot leave.
+    pub(crate) fn waiting(&self) -> bool {
+        !self.queued.is_empty()
+    }
+
+    pub(crate) fn begin_remote(&mut self, id: usize, scope: Scope) {
+        self.remote.push((id, scope));
+    }
+
+    // The write landed or went slow; either way what waited for it is asked again.
+    pub(crate) fn end_remote(&mut self, id: usize) {
+        let before = self.remote.len();
+        self.remote.retain(|(held, _)| *held != id);
+        self.freed |= self.remote.len() != before;
+    }
+
+    pub(crate) fn begin_inspection(&mut self, id: usize) {
+        self.inspecting.push(id);
+    }
+
+    pub(crate) fn end_inspection(&mut self, id: usize) {
+        if let Some(at) = self.inspecting.iter().position(|held| *held == id) {
+            self.inspecting.remove(at);
+            // Only the same dialog's requests wait for an inspection, so nothing else is asked again.
+            self.freed |= self.queued.iter().any(|waiting| waiting.of_dialog(id));
+        }
+    }
+
+    pub(crate) fn inspecting(&self) -> bool {
+        !self.inspecting.is_empty()
+    }
+
+    pub(crate) fn take_freed(&mut self) -> bool {
+        std::mem::take(&mut self.freed)
+    }
+
     pub(crate) fn closed(&self) -> bool {
         self.closed
     }
@@ -132,7 +106,8 @@ impl State {
     }
 
     pub(crate) fn take_queued(&mut self) -> VecDeque<String> {
-        std::mem::take(&mut self.queued)
+        let queued = std::mem::take(&mut self.queued);
+        queued.into_iter().map(|waiting| waiting.line).collect()
     }
 
     pub(crate) fn take_held_events(&mut self) -> VecDeque<Event> {
@@ -140,8 +115,9 @@ impl State {
     }
 
     // Holds an event that would replace or reorder the listing while the undo changes it or a request waits on it.
+    // A write on a server patches the listing when it lands, so there only a waiting request that names rows holds one.
     pub(crate) fn hold_event(&mut self, event: Event, st: &Shown) -> Option<Event> {
-        if !self.running() {
+        if !self.holding() {
             return Some(event);
         }
         let touched = match &event {
@@ -158,7 +134,11 @@ impl State {
                 .is_some_and(|session| self.touches_search(&session.scope)),
             _ => return Some(event),
         };
-        if self.queued.is_empty() && !touched {
+        let waits = match self.running() {
+            true => touched || self.waiting(),
+            false => self.rows_waiting(),
+        };
+        if !waits {
             return Some(event);
         }
         let repeated = |held: &Event| same_search_event(held, &event);
@@ -170,48 +150,32 @@ impl State {
 
     // A waiting request that names rows means the listing in force now, so nothing may renumber it first.
     pub(crate) fn rows_waiting(&self) -> bool {
-        self.running() && self.queued.iter().any(|queued| rules::names_rows(queued))
+        self.any_waiting(Mark::NamesRows)
     }
 
-    fn has_queued_undo(&self) -> bool {
-        self.queued.iter().any(|line| {
-            matches!(field_str(line, "c").as_deref(), Some("undo"))
-                || (field_str(line, "c").as_deref() == Some("jobs")
-                    && field_str(line, "op").as_deref() == Some("undo"))
-        })
+    fn any_waiting(&self, mark: Mark) -> bool {
+        self.queued.iter().any(|waiting| waiting.is(mark))
     }
 
-    fn touches_path_buf(&self, path: &Path) -> bool {
-        self.has_queued_undo()
-            || self
-                .active
-                .as_ref()
-                .is_some_and(|active| active.scope.touches(path))
-    }
-
-    fn touches_path(&self, raw: &str) -> bool {
-        let path = flea::bytename::view(raw);
-        self.touches_path_buf(&path)
-    }
-
-    // A list also draws every folder open in place under it, whatever the request itself names.
-    fn touches_list(&self, raw: &str, st: &Shown) -> bool {
-        let base = flea::bytename::view(raw);
-        self.touches_path_buf(&base)
-            || (!st.outline.disabled
-                && st
-                    .outline
-                    .open
-                    .iter()
-                    .any(|child| child.starts_with(&base) && self.touches_path_buf(child)))
+    // What the undo out changes, and everything once another undo waits, since its paths are not known yet.
+    fn ahead(&self) -> Ahead<'_> {
+        let undoing = self.active.as_ref().map(|active| &active.scope);
+        Ahead(
+            undoing
+                .into_iter()
+                .chain(self.any_waiting(Mark::Undoes).then_some(&ANYWHERE))
+                .collect(),
+        )
     }
 
     fn touches_search(&self, root: &Path) -> bool {
-        self.has_queued_undo()
-            || self
-                .active
-                .as_ref()
-                .is_some_and(|active| active.scope.overlaps_tree(root))
+        self.ahead().touches_search(root)
+    }
+
+    // Leaving now would drop the writes that wait, so the loop closes once they have run.
+    fn quit_waits(&mut self) -> bool {
+        self.closed |= self.waiting();
+        self.closed
     }
 
     // Requests that depend on the undo's result wait until UndoDone. Once one waits, the rest wait behind it in
@@ -225,25 +189,27 @@ impl State {
             return false;
         }
         if matches!(request, Request::Quit) {
-            // Leaving now would drop the writes that wait, so the loop closes once they have run.
-            self.closed |= !self.queued.is_empty();
-            return self.closed;
+            return self.quit_waits();
         }
         if !self.rows_waiting() {
             self.drop_stale(request, st);
         }
-        let mut waiting = self.queued.iter();
         let passes = if rules::reads_listing(request) {
-            !waiting.any(|queued| rules::renumbers(queued))
+            !self.any_waiting(Mark::Renumbers)
         } else if matches!(request, Request::List { .. }) {
             // The folder's own watch reports what a waiting write changes in it, so browsing goes on.
-            waiting.all(|queued| rules::writes_by_path(queued))
+            self.queued
+                .iter()
+                .all(|waiting| waiting.is(Mark::WritesByPath))
         } else {
             self.queued.is_empty()
         };
-        let defer = !passes || self.needs_undo(request, line, st);
+        let writes = rules::is_write(request, line);
+        let defer = !passes || writes || self.ahead().reads(request, line, st);
         if defer {
-            self.queued.push_back(line.to_string());
+            // Every line is asked again once the undo lands, so until then a write may touch anything.
+            let scope = writes.then(Scope::default);
+            self.queued.push_back(Waiting::new(request, line, scope));
         }
         defer
     }
@@ -256,8 +222,8 @@ impl State {
         };
         let again = |folder: &Path| matches!(request, Request::List { path, .. } if *flea::bytename::text_path(path) == *folder);
         let mut same = again(&st.base);
-        self.queued.retain(|line| {
-            let queued = parse_request(line);
+        self.queued.retain(|waiting| {
+            let queued = parse_request(&waiting.line);
             match &queued {
                 Request::List { path, .. } => same = again(&flea::bytename::text_path(path)),
                 Request::ListPaths { .. } | Request::Search { .. } => same = false,
@@ -267,36 +233,10 @@ impl State {
         });
     }
 
-    fn needs_undo(&self, request: &Request, line: &str, st: &Shown) -> bool {
-        rules::is_write(request, line)
-            || match request {
-                Request::List { path, .. } => self.touches_list(path, st),
-                Request::SearchQuery { .. } => st
-                    .search_session
-                    .as_ref()
-                    .is_some_and(|session| self.touches_search(&session.scope)),
-                Request::SearchOpen { path, folder, .. } => {
-                    self.touches_search(&flea::bytename::view(path))
-                        || (!folder.is_empty() && self.touches_path(folder))
-                }
-                Request::Search { path, .. } => self.touches_search(&flea::bytename::view(path)),
-                Request::SearchContents { .. } => field_str(line, "path")
-                    .filter(|p| !p.is_empty())
-                    .is_some_and(|p| self.touches_search(&flea::bytename::view(&p))),
-                Request::ListPaths { paths, .. } => paths.iter().any(|p| self.touches_path(p)),
-                Request::Locate { path } | Request::Peek { path, .. } => self.touches_path(path),
-                Request::Outline {
-                    undo: false,
-                    settle,
-                    ..
-                } => settle.is_empty() && self.touches_path_buf(&st.base),
-                _ => false,
-            }
-    }
-
     pub(super) fn finish(&mut self, id: usize) {
         if self.active.as_ref().is_some_and(|active| active.id == id) {
             self.active = None;
+            self.freed = true;
         }
     }
 

@@ -312,9 +312,9 @@ pub(super) fn dispatch_event(
             if matches!(&m, crate::backend::opsreq::OpMsg::RenameDone { .. }) {
                 crate::backend::renametiming::mark("patch_end");
             }
-            let undo_landed = matches!(&m, OpMsg::UndoDone { .. });
             report_op(out, services.ops, m);
-            if undo_landed {
+            // An undo, a write on a server or an inspection there ended, so what waited for it is asked again.
+            if services.ops.undo.take_freed() {
                 if requests::replay_undo_queued(out, st, services, gate, &mut search_jobs) {
                     return Control::Quit;
                 }

@@ -94,6 +94,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Moving 100,000 or more files to Trash at once no longer ends with "the backend sent a line this build cannot read", and the move uses far less memory.
 - Tagging more than about a thousand selected files from the context menu works; it failed with "too many files are open".
 - Moving the cursor over zip files no longer freezes Flea on a slow or dropped server, and no longer starts a program for every zip.
+- A new file, new folder, permission change, bulk rename, tag change, paste or link on a server that stopped answering no longer freezes local folders.
 - Stop the listing watch reader thread and close its inotify descriptor when a backend watch drops, preventing inotify instance leaks across backend lifetimes.
 - The file dialog filters a large folder faster when the filter has many patterns: 100,000 files against 67 patterns take about 20 ms instead of 100.
 

@@ -32,6 +32,7 @@ fn held_undo(tag: &str) -> Held {
     let _body = crate::backend::iomount::test_hold_body(body);
     h.request(&made(&touched, "first"));
     h.request(&made(&touched, "second"));
+    super::remote_queue_tests::settle(&mut h);
     let _ = h.said();
     let (entered, release) = h.ops.undo.hold_next();
     h.request(r#"{"c":"undo"}"#);

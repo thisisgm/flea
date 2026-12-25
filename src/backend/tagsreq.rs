@@ -1,11 +1,13 @@
 // The wire side of file tags: one write and one read, each naming rows of the listing in force.
-use crate::backend::iomount::{internal_failure, is_remote, mount_body, slow_sentence, slow_write_with, CALL_DEADLINE, SlowWrite, SLOW_TAGS};
-use crate::backend::opsdispatch::{pending_busy_for, resolve_rows, Ops, SlowClaim};
+use crate::backend::iomount::{first_remote, internal_failure, CALL_DEADLINE, SLOW_TAGS};
+use crate::backend::opsdispatch::undowork::Scope;
+use crate::backend::opsdispatch::{pending_busy_for, resolve_rows, Ops};
 use crate::backend::opsreq::OpMsg;
 use crate::backend::rowguard::stamped;
-use crate::backend::proto::{error_line, slow_line, Request};
+use crate::backend::proto::{error_line, Request};
+use crate::backend::renamework::{spawn_remote_write, RemoteWrite};
 use crate::backend::state::State;
-use crate::backend::undo::{Entry, Step};
+use crate::backend::undo::Step;
 use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::collections::HashSet;
@@ -213,70 +215,48 @@ where
     if pending_busy_for(out, ops, "settags", &[], &paths) {
         return Vec::new();
     }
-    let snap = crate::backend::iomount::mount_snapshot().ok();
-    let owned_body;
-    let body: &str = match &snap {
-        Some(snap) => &snap.body,
-        None => {
-            owned_body = mount_body();
-            &owned_body
-        }
-    };
     // The first target on a remote mount decides, so a search row on a share never runs inline beside local ones.
-    let first = match &snap {
-        Some(snap) => {
-            let mut mounts = crate::backend::mountinfo::ByParent::new(std::sync::Arc::clone(&snap.table));
-            paths.iter().find(|path| mounts.classify(path).1).unwrap_or(&paths[0])
-        }
-        None => paths.iter().find(|path| is_remote(path, body)).unwrap_or(&paths[0]),
-    };
     // The row's own mount decides: a row that is itself a remote mount root is remote even where its parent is local.
-    match slow_write_with(first, body, "settags", deadline, work) {
-        SlowWrite::Ready(result) => return land(out, ops, result),
-        SlowWrite::Slow { mount, rx } => {
-            // The slow line names the row's own directory, as the parent key did.
-            let path = first
-                .parent()
-                .unwrap_or(Path::new("/"))
-                .exact_text()
-                .into_owned();
-            writeln!(
-                out,
-                "{}",
-                slow_line("settags", &path, &slow_sentence(&mount, SLOW_TAGS))
-            )
-            .ok();
-            out.flush().ok();
-            // The pending id is only a number: settags never takes the slot, so the transfer beside it keeps its own.
-            let id = ops.claim_id();
-            ops.pending.push(SlowClaim { id, path, mount });
-            let tx = ops.tx.clone();
-            let failed = internal_failure("settags", first);
-            std::thread::spawn(move || {
-                let result = rx.recv().unwrap_or(Err(failed));
-                let _ = tx.send(OpMsg::SetTagsDone { id, result });
-            });
-        }
+    if let Some((first, mount)) = first_remote(&paths) {
+        // The slow line names the row's own directory, as the parent key did.
+        let path = first
+            .parent()
+            .unwrap_or(Path::new("/"))
+            .exact_text()
+            .into_owned();
+        let failed = internal_failure("settags", first);
+        let write = RemoteWrite {
+            op: "settags",
+            path,
+            touches: Some(Scope::on_server(&mount, &paths)),
+            mount,
+            sentence: SLOW_TAGS,
+            deadline,
+        };
+        let done = |id, result| OpMsg::SetTagsDone { id, result };
+        spawn_remote_write(ops, write, work, move || Err(failed), done);
+        return Vec::new();
     }
-    Vec::new()
+    land(out, ops, 0, work())
 }
 
 // One journal entry per request, so one undo reverses the in-time answer and the late one alike; answers the files it changed.
-pub(crate) fn land(out: &mut impl Write, ops: &mut Ops, result: Written) -> Vec<PathBuf> {
+pub(crate) fn land(out: &mut impl Write, ops: &mut Ops, claim: usize, result: Written) -> Vec<PathBuf> {
     let mut changed = Vec::new();
     match result {
         Ok(TagOutcome::Done { ok, steps, op, skipped }) => {
             changed = super::undo::Reached::of(&steps).tags;
-            ops.journal.push(Entry { op: "settags".into(), steps });
+            ops.record(claim, "settags", steps);
             writeln!(out, "{}", settagged_skipped(ok, op, &skipped)).ok();
         }
         Ok(TagOutcome::Partial { error, applied }) => {
             // A failed rollback journals what stayed tagged, matching Flea's batch recovery contract.
             changed = super::undo::Reached::of(&applied).tags;
-            ops.journal.push(Entry { op: "settags".into(), steps: applied });
+            ops.record(claim, "settags", applied);
             writeln!(out, "{}", error_line(&error)).ok();
         }
         Err(e) => {
+            ops.record(claim, "settags", Vec::new());
             writeln!(out, "{}", error_line(&e)).ok();
         }
     }
@@ -287,6 +267,10 @@ pub(crate) fn land(out: &mut impl Write, ops: &mut Ops, result: Written) -> Vec<
 #[cfg(test)]
 fn write_all(base: &Path, paths: &[PathBuf], op: &str, tag: &str) -> Written {
     targets::write(base, targets::capture(paths.to_vec(), None)?, op, tag)
+}
+#[cfg(test)]
+pub(crate) fn write_for_test(base: &Path, paths: Vec<PathBuf>, op: &str, tag: &str) -> Written {
+    write_all(base, &paths, op, tag)
 }
 
 #[path = "tagsreq_targets.rs"]

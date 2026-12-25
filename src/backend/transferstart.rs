@@ -11,6 +11,7 @@ pub(crate) fn start_transfer_into(
     collision: crate::backend::collide::Ask,
 ) {
     if held.is_some()
+        && crate::backend::iomount::remote_mount(&flea::bytename::view(dest)).is_none()
         && let Err(e) = crate::backend::opsreq::destdir::checked_dest(dest, false, held)
     {
         writeln!(out, "{}", error_line(&e)).ok();
@@ -30,12 +31,20 @@ pub(super) fn start_transfer_checked(out: &mut impl Write, ops: &mut Ops, op: &s
         return;
     }
     // Jobs retain permission failures so Retry can run them after the folder becomes writable.
-    let dest = match crate::backend::opsreq::directory_dest(dest) {
-        Ok(d) => d,
-        Err(e) => {
-            writeln!(out, "{}", error_line(&e)).ok();
-            out.flush().ok();
-            return;
+    let raw_dest = flea::bytename::exact(dest);
+    // The job checks a folder on a server, so a server that stopped answering delays only its own job.
+    let dest = if raw_dest.is_absolute()
+        && crate::backend::iomount::remote_mount(&raw_dest).is_some()
+    {
+        raw_dest
+    } else {
+        match crate::backend::opsreq::directory_dest(dest) {
+            Ok(d) => d,
+            Err(e) => {
+                writeln!(out, "{}", error_line(&e)).ok();
+                out.flush().ok();
+                return;
+            }
         }
     };
     // A source or target on a pending mount waits; writes elsewhere run beside the held write.

@@ -137,7 +137,7 @@ pub(super) fn close_or_quit(
         gate.close();
     } else if st.contents.away.reading() {
         st.contents.away.close();
-    } else if services.ops.undo.running() {
+    } else if services.ops.undo.running() || services.ops.undo.waiting() {
         services.ops.undo.close();
     } else if let Some(jobs) = search_jobs.filter(|jobs| jobs.busy()) {
         jobs.close_after_waiting();

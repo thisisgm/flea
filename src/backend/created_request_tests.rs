@@ -141,7 +141,13 @@ fn creation_slow_mkdir_retains_pending_claim_until_correlated_publication() {
     assert_eq!(ops.pending.len(), 1);
     assert!(!String::from_utf8_lossy(&out).contains(r#""op":"creation""#));
     release.send(()).unwrap();
-    let msg = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    let msg = loop {
+        let m = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        if !matches!(m, OpMsg::RenameSlow { .. }) {
+            break m;
+        }
+        report_op(&mut out, &mut ops, m);
+    };
     assert!(crate::backend::searchreq::op_write_paths(&msg).contains(&root.join("later")));
     report_op(&mut out, &mut ops, msg);
     let text = String::from_utf8(out).unwrap();

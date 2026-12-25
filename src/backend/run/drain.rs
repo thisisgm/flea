@@ -64,6 +64,7 @@ pub(super) fn drain_buffered(
                 .journal
                 .get()
                 .is_some_and(|journal| journal.deferred.is_some())
+            || ops.undo.inspecting()
             || !ops.settling.is_empty()
             || !ops.detached.is_empty()
             || flash.slot.running().is_some();

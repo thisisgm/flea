@@ -1,6 +1,6 @@
 // The backend reads the clipboard image and saves it as a named file without sending bytes over JSON.
 use crate::backend::menu_actions::Selected;
-use crate::backend::opsreq::destdir::{checked_dest, held_dest, spelled, DestDir};
+use crate::backend::opsreq::destdir::{dest_or_later, held_dest, spelled, DestDir, Later};
 use crate::backend::opsreq::{op_err, OpMsg};
 use crate::backend::proto::{error_line, error_line_with_code};
 use crate::backend::undo::{Entry, Step, PASTE_OP};
@@ -47,6 +47,9 @@ pub struct Ask {
 }
 
 impl Ask {
+    pub(crate) fn dest(&self) -> &str {
+        &self.dest
+    }
     // Sample input: {"c":"pasteimage","dest":"/home/gm/Pictures","name":"Pasted image 2026-09-23 at 10.14.32.png"}
     pub fn parse(line: &str) -> Ask {
         let doc = jsondoc::parse(line).unwrap_or(Json::Null);
@@ -62,6 +65,15 @@ impl Ask {
 
 pub fn start(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, ask: Ask) {
     start_with(out, ops, ask, read_now);
+}
+#[cfg(test)]
+pub(crate) fn start_with_for_test(
+    out: &mut impl Write,
+    ops: &mut super::opsdispatch::Ops,
+    ask: Ask,
+    read: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+) {
+    start_with(out, ops, ask, read);
 }
 
 // Reads the PNG offered now only to name it, beside the loop as the paste itself does.
@@ -100,10 +112,10 @@ fn start_with(
 ) {
     let (dest, name) = (ask.dest.as_str(), ask.name.as_str());
     let checked = match &ask.held {
-        Ok(held) => checked_dest(dest, true, *held).map_err(|e| error_line(&e)),
+        Ok(held) => dest_or_later(dest, *held).map_err(|e| error_line(&e)),
         Err(malformed) => Err(error_line(malformed)),
     };
-    let dest_path = match checked {
+    let (dest_path, later) = match checked {
         Ok(d) => d,
         Err(line) => {
             writeln!(out, "{line}").ok();
@@ -126,6 +138,11 @@ fn start_with(
     let held = ask.held.as_ref().map_or(None, |held| *held);
     let shown = held.map(|held| Selected::opened(dest, held));
     std::thread::spawn(move || {
+        if let Some(Err(e)) = later.map(Later::check) {
+            let (line, entry) = (error_line(&e), None);
+            let _ = tx.send(OpMsg::Pasted { line, entry });
+            return;
+        }
         let own = |png: Vec<u8>| match &ask.sha256 {
             // The clipboard is read after the paste was asked for, so it may hold a newer image by now.
             Some(hash) if !png.is_empty() && image_hash(&png) != *hash => {

@@ -1,7 +1,8 @@
 // Bulk rename: one validated batch, swaps through temp names, one undo entry.
 use crate::backend::ops::valid_name;
+use crate::backend::opsdispatch::undowork::Scope;
 use crate::backend::renamecompat;
-use crate::backend::undo::{Entry, ItemIdentity, Step};
+use crate::backend::undo::{ItemIdentity, Step};
 use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
 use std::collections::{BTreeMap, BTreeSet};
@@ -260,19 +261,35 @@ fn stranded_error(mut error: FleaError, live: &BTreeMap<PathBuf, (PathBuf, ItemI
     error
 }
 
-// Like rename, a batch answers inline on a local mount and on a worker past the deadline on a remote one.
+// A local batch answers inline; a remote batch runs on its own worker and answers slow after its deadline.
 pub(crate) fn do_bulkrename(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, paths: Vec<String>, names: Vec<String>) -> Vec<PathBuf> {
+    let sources: Vec<PathBuf> = paths.iter().map(flea::bytename::exact).collect();
+    let folder = paths
+        .first()
+        .and_then(|first| flea::bytename::view(first).parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("/"));
+    do_bulkrename_with(out, ops, sources, folder, super::iomount::CALL_DEADLINE, move || {
+        Ok(bulk_work(paths, names))
+    })
+}
+
+pub(crate) fn do_bulkrename_with<F>(
+    out: &mut impl Write,
+    ops: &mut super::opsdispatch::Ops,
+    sources: Vec<PathBuf>,
+    folder: PathBuf,
+    deadline: std::time::Duration,
+    work: F,
+) -> Vec<PathBuf>
+where
+    F: FnOnce() -> Result<BulkOutcome, FleaError> + Send + 'static,
+{
     if ops.live.running().is_some() {
         let e = super::opsreq::op_err("bulkrename", "", "an operation is already running");
         writeln!(out, "{}", super::proto::error_line(&e)).ok();
         out.flush().ok();
         return Vec::new();
     }
-    let sources: Vec<PathBuf> = paths.iter().map(flea::bytename::exact).collect();
-    let folder = paths
-        .first()
-        .and_then(|first| flea::bytename::view(first).parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| PathBuf::from("/"));
     // A source or the folder on a pending mount waits, so the late journal lands first.
     if super::opsdispatch::pending_busy_for(
         out,
@@ -283,47 +300,32 @@ pub(crate) fn do_bulkrename(out: &mut impl Write, ops: &mut super::opsdispatch::
     ) {
         return Vec::new();
     }
-    let body = super::iomount::mount_body();
-    let key = folder.clone();
-    match super::iomount::slow_write_with(
-        &key,
-        &body,
-        "bulkrename",
-        super::iomount::CALL_DEADLINE,
-        move || Ok(bulk_work(paths, names)),
-    ) {
-        super::iomount::SlowWrite::Ready(outcome) => land_bulkrename(out, ops, outcome),
-        super::iomount::SlowWrite::Slow { mount, rx } => {
-            writeln!(
-                out,
-                "{}",
-                super::proto::slow_line(
-                    "bulkrename",
-                    &key.exact_text(),
-                    &super::iomount::slow_sentence(&mount, super::iomount::SLOW_BULK_RENAME)
-                )
-            )
-            .ok();
-            out.flush().ok();
-            // The pending id is only a number: the slot stays with whatever holds it, so a transfer beside this write keeps its id and its cancel.
-            let id = ops.claim_id();
-            ops.pending.push(super::opsdispatch::SlowClaim {
-                id,
-                path: key.exact_text().to_string(),
-                mount,
-            });
-            let tx = ops.tx.clone();
-            let failed = super::iomount::internal_failure("bulkrename", &key);
-            std::thread::spawn(move || {
-                let result = rx.recv().unwrap_or(Ok((Vec::new(), Err(failed))));
-                let _ = tx.send(super::opsreq::OpMsg::BulkRenameDone { id, result });
-            });
-            // The slow path lands later through BulkRenameDone, which the session patches on arrival.
-            Vec::new()
-        }
+    let remote = super::iomount::first_remote(&sources)
+        .map(|(_, mount)| mount)
+        .or_else(|| super::iomount::remote_mount(&folder));
+    if let Some(mount) = remote {
+        let failed = super::iomount::internal_failure("bulkrename", &folder);
+        let write = super::renamework::RemoteWrite {
+            op: "bulkrename",
+            path: folder.exact_text().into_owned(),
+            touches: Some(Scope::into_folder(&mount, &folder)),
+            mount,
+            sentence: super::iomount::SLOW_BULK_RENAME,
+            deadline,
+        };
+        let failed = move || Ok((Vec::new(), Err(failed)));
+        super::renamework::spawn_remote_write(ops, write, work, failed, |id, result| {
+            super::opsreq::OpMsg::BulkRenameDone { id, result }
+        });
+        return Vec::new();
     }
+    land_bulkrename(out, ops, 0, work())
 }
 
+#[cfg(test)]
+pub(crate) fn bulk_work_for_test(paths: Vec<String>, names: Vec<String>) -> BulkOutcome {
+    bulk_work(paths, names)
+}
 // The whole batch is planned and run as one worker job, so a remote plan never holds the loop.
 fn bulk_work(paths: Vec<String>, names: Vec<String>) -> BulkOutcome {
     let (items, unchanged) = match plan(&paths, &names) {
@@ -342,31 +344,15 @@ fn bulk_work(paths: Vec<String>, names: Vec<String>) -> BulkOutcome {
 }
 
 // One journal entry per request, so one undo reverses the in-time answer and the late one alike; answers the landed paths for a session patch.
-pub(crate) fn land_bulkrename(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, outcome: Result<BulkOutcome, FleaError>) -> Vec<PathBuf> {
-    let (steps, result) = match outcome {
-        Ok(landed) => landed,
-        Err(error) => {
-            writeln!(out, "{}", super::proto::error_line(&error)).ok();
-            out.flush().ok();
-            return Vec::new();
-        }
-    };
+pub(crate) fn land_bulkrename(out: &mut impl Write, ops: &mut super::opsdispatch::Ops, claim: usize, outcome: Result<BulkOutcome, FleaError>) -> Vec<PathBuf> {
+    let (steps, result) = outcome.unwrap_or_else(|error| (Vec::new(), Err(error)));
     let touched = super::undo::Journal::touched_paths(&steps);
+    // What landed stays journalled as one entry, so z reverts a partial batch too.
+    ops.record(claim, "bulkrename", steps);
     match result {
-        Ok((ok, unchanged)) => {
-            if !steps.is_empty() {
-                ops.journal.push(Entry { op: "bulkrename".to_string(), steps });
-            }
-            writeln!(out, "{}", bulkrenamed_line(ok, unchanged)).ok();
-        }
-        Err(error) => {
-            // What landed stays journalled as one entry, so z reverts the partial batch.
-            if !steps.is_empty() {
-                ops.journal.push(Entry { op: "bulkrename".to_string(), steps });
-            }
-            writeln!(out, "{}", super::proto::error_line(&error)).ok();
-        }
-    }
+        Ok((ok, unchanged)) => writeln!(out, "{}", bulkrenamed_line(ok, unchanged)).ok(),
+        Err(error) => writeln!(out, "{}", super::proto::error_line(&error)).ok(),
+    };
     out.flush().ok();
     touched
 }

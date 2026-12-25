@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::opsdispatch::undowork;
 
 #[path = "replay.rs"]
 mod replay;
@@ -15,7 +16,7 @@ pub(super) fn route_main_event(
     search_jobs: &mut crate::backend::searchjobs::Gate,
     buffered: &mut VecDeque<Event>,
 ) -> Option<Event> {
-    let event = if gate.holds() || st.contents.away.reading() || search_jobs.busy() || !services.ops.undo.running() {
+    let event = if gate.holds() || st.contents.away.reading() || search_jobs.busy() || !services.ops.undo.holding() {
         event
     } else if let Event::Request(line) = &event {
         if waits_for_undo(line, st, services, gate) {
@@ -37,10 +38,10 @@ pub(super) fn route_main_event(
     )
 }
 
-// True when the undo out kept the line. A quit it kept no longer waits in the gate, so the gate is told to time later scans.
+// True when an undo out, or a write on a server, kept the line. A quit it kept no longer waits in the gate, so the gate is told to time later scans.
 fn waits_for_undo(line: &str, st: &State, services: &mut Services<'_>, gate: &mut Gate) -> bool {
-    let undo = &mut services.ops.undo;
-    let waits = undo.running() && undo.defer_if_needed(&parse_request(line), line, st);
+    let waits = services.ops.undo.holding()
+        && undowork::defer_if_needed(services.ops, &parse_request(line), line, st);
     if waits && listwork::limit::is_quit(line) {
         gate.leave();
     }
@@ -133,7 +134,7 @@ pub(super) fn read(
         return Control::Continue;
     }
     let request = parse_request(line);
-    if services.ops.undo.defer_if_needed(&request, line, st) {
+    if undowork::defer_if_needed(services.ops, &request, line, st) {
         return Control::Continue;
     }
     if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool, services.loop_tx) {
@@ -174,7 +175,7 @@ fn route(
             .get_or_insert_with(|| crate::backend::gitreq::Worker::new(loop_tx.clone()))
             .request(line),
         Request::Plugins { line } => crate::backend::plugins::request(line, ops.tx.clone()),
-        Request::Permissions { line } => say(out, &ops.permissions.handle(&line, &mut ops.journal)),
+        Request::Permissions { line } => crate::backend::permissions::work::handle(out, ops, &line),
         Request::Picker { line } => {
             let replies = ops.tx.clone();
             ops.picker
