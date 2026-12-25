@@ -12,6 +12,7 @@ type BornTime = Option<(i64, u32)>;
 pub(crate) fn stat_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64) {
     read_groups(
         groups,
+        Stat { size: 0, mtime: 0 },
         |g| Stat {
             size: g.size,
             mtime: g.mtime,
@@ -22,15 +23,18 @@ pub(crate) fn stat_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<Stat>>, f64)
 
 // The birth-time pass over every open outline group's rows; gio rows carry no creation time.
 pub(crate) fn stat_btime_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<BornTime>>, f64) {
-    read_groups(groups, |_| None, stat_btime_one)
+    read_groups(groups, None, |_| None, stat_btime_one)
 }
 
-fn read_groups<'a, T: Send>(
+fn read_groups<'a, T: Clone + Send + Sync>(
     groups: &[(&'a Path, &'a Listing)],
+    empty: T,
     cached: impl Fn(&GioMeta) -> T + Sync,
     read: impl Fn(&StatDirectory<'_>, &str, &mut NameBuffer) -> T + Sync,
 ) -> (Vec<Vec<T>>, f64) {
     let t = Instant::now();
+    let pace = super::window::current_pace();
+    let stopped = || pace.as_ref().is_some_and(|pace| pace.stopped());
     let mut offsets = Vec::with_capacity(groups.len() + 1);
     offsets.push(0);
     for (_, l) in groups {
@@ -62,6 +66,8 @@ fn read_groups<'a, T: Send>(
                 && let Some(meta) = l.gio_for(row)
             {
                 cached(meta)
+            } else if stopped() {
+                empty.clone()
             } else {
                 if dir_g != g {
                     dir_g = g;
@@ -70,30 +76,55 @@ fn read_groups<'a, T: Send>(
                 let Some(dir) = dir.as_ref() else {
                     unreachable!();
                 };
-                read(dir, l.name(row), &mut buf)
+                let value = read(dir, l.name(row), &mut buf);
+                if let Some(active) = pace.as_deref() {
+                    active.beat();
+                }
+                value
             };
             out[g].push(value);
             let check = f < 8 || (f & 63) == 0;
-            if check && total - (f + 1) > 1 && t.elapsed().as_secs_f64() * 1000.0 >= SLOW_PASS_MS {
+            if check
+                && total - (f + 1) > 1
+                && t.elapsed().as_secs_f64() * 1000.0 >= SLOW_PASS_MS
+                && !stopped()
+            {
                 parallel_from = f + 1;
                 break;
             }
         }
     }
     if parallel_from < total {
+        if stopped() {
+            for (slot, (_, l)) in out.iter_mut().zip(groups) {
+                slot.resize(l.len(), empty.clone());
+            }
+            return (out, t.elapsed().as_secs_f64() * 1000.0);
+        }
         let rest = total - parallel_from;
         let workers = stat_workers().min(rest);
         let per_worker = rest.div_ceil(workers).max(1);
         let cached_ref = &cached;
         let read_ref = &read;
         let offsets_ref = &offsets;
+        let empty_ref = &empty;
+        let pace_ref = pace.as_deref();
         std::thread::scope(|s| {
             let handles: Vec<_> = (parallel_from..total)
                 .step_by(per_worker)
                 .map(|start| {
                     let end = (start + per_worker).min(total);
                     s.spawn(move || {
-                        read_group_range(start, end, offsets_ref, groups, cached_ref, read_ref)
+                        read_group_range(
+                            start,
+                            end,
+                            offsets_ref,
+                            groups,
+                            empty_ref,
+                            pace_ref,
+                            cached_ref,
+                            read_ref,
+                        )
                     })
                 })
                 .collect();
@@ -132,11 +163,14 @@ fn early_threads_groups(groups: &[(&Path, &Listing)]) -> bool {
     uncached.any(|base| table.is_remote(base))
 }
 
-fn read_group_range<'a, T: Send>(
+#[allow(clippy::too_many_arguments)]
+fn read_group_range<'a, T: Clone + Send>(
     start: usize,
     end: usize,
     offsets: &[usize],
     groups: &[(&'a Path, &'a Listing)],
+    empty: &T,
+    pace: Option<&crate::backend::iomount::Pace>,
     cached: &(impl Fn(&GioMeta) -> T + Sync),
     read: &(impl Fn(&StatDirectory<'_>, &str, &mut NameBuffer) -> T + Sync),
 ) -> Vec<T> {
@@ -157,6 +191,10 @@ fn read_group_range<'a, T: Send>(
             out.push(cached(meta));
             continue;
         }
+        if pace.is_some_and(crate::backend::iomount::Pace::stopped) {
+            out.push(empty.clone());
+            continue;
+        }
         if dir_g != g {
             dir_g = g;
             dir = Some(StatDirectory::new(base));
@@ -164,7 +202,11 @@ fn read_group_range<'a, T: Send>(
         let Some(dir) = dir.as_ref() else {
             unreachable!();
         };
-        out.push(read(dir, l.name(row), &mut buf));
+        let value = read(dir, l.name(row), &mut buf);
+        if let Some(active) = pace {
+            active.beat();
+        }
+        out.push(value);
     }
     out
 }

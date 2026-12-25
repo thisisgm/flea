@@ -100,3 +100,6 @@ mod outline;
 
 #[path = "run_gate_limit_tests.rs"]
 mod limit_tests;
+
+#[path = "run_gate_pace_quit_tests.rs"]
+mod pace_quit_tests;

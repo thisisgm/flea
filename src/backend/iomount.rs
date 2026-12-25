@@ -326,15 +326,6 @@ pub(super) fn note_call() {
 pub fn test_calls() -> usize {
     CALLS.with(|calls| calls.get())
 }
-// Bulk passes share the single-call sentence and bound, with their own longer deadline.
-pub fn call_bulk<T: Send + 'static>(
-    path: &Path,
-    body: &str,
-    where_: &str,
-    f: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, FleaError> {
-    call_with(path, body, where_, BULK_DEADLINE, STUCK_TTL, f)
-}
 // Resets this thread's call count; the stuck table is shared by parallel tests, each keying its marks by its own mount, so a clear would land inside another test.
 #[cfg(test)]
 pub fn test_reset() {
@@ -352,8 +343,10 @@ mod listing;
 mod pace;
 use pace::run_bounded;
 #[cfg(test)]
+pub(crate) use pace::test_hold_read_cap_limit;
+#[cfg(test)]
 use pace::Delivery;
-pub(crate) use pace::{call_paced_in, Pace};
+pub(crate) use pace::{call_paced_capped_in, call_paced_in, is_sshfs_in, Pace, ReadCap};
 
 #[cfg(test)]
 #[path = "iomount_tests.rs"]

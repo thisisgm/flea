@@ -37,7 +37,7 @@ impl Ask {
 
 pub(crate) struct Remote {
     ask: Ask,
-    read: Result<(Vec<Meta>, f64), FleaError>,
+    read: Result<(Vec<Meta>, f64, bool), FleaError>,
 }
 
 // A local window answers here and now; a remote one goes out and holds the gate until it lands.
@@ -54,14 +54,15 @@ pub(crate) fn ask(
         Ok(Read::Away(stat)) => {
             let mount = stat.mount();
             let ask = Ask::window(start, count, picker);
+            let cap = gate.read_cap();
             gate.read("window", st.base.clone(), mount, picker, move |permit| {
                 Rows::Window(Remote {
                     ask,
-                    read: stat.run(Some(permit)),
+                    read: stat.run(Some(permit), Some(cap)),
                 })
             });
         }
-        Ok(Read::Here(metas, ms)) => land_window(out, st, tb, start, picker, Ok((metas, ms))),
+        Ok(Read::Here(metas, ms)) => land_window(out, st, tb, start, picker, Ok((metas, ms, false))),
         Err(error) => land_window(out, st, tb, start, picker, Err(error)),
     }
 }
@@ -83,17 +84,18 @@ pub(crate) fn ask_first(
         Ok(Read::Away(stat)) => {
             let mount = stat.mount();
             let ask = Ask::first(start, count, pending);
+            let cap = gate.read_cap();
             // If gate.read fails before stat.run (at cap, spawn error, or panic), pending is dropped
             // without a listed line; reporting "sort" lets the client clear its queued sort cleanly.
             gate.read("sort", st.base.clone(), mount, None, move |permit| {
                 Rows::Window(Remote {
                     ask,
-                    read: stat.run(Some(permit)),
+                    read: stat.run(Some(permit), Some(cap)),
                 })
             });
         }
         Ok(Read::Here(metas, ms)) => {
-            land_first(out, st, tb, pool, start, count, pending, Ok((metas, ms)));
+            land_first(out, st, tb, pool, start, count, pending, Ok((metas, ms, false)));
         }
         Err(error) => {
             land_first(out, st, tb, pool, start, count, pending, Err(error));
@@ -125,10 +127,15 @@ fn land_first(
     start: usize,
     count: usize,
     pending: Pending,
-    read: Result<(Vec<Meta>, f64), FleaError>,
+    read: Result<(Vec<Meta>, f64, bool), FleaError>,
 ) {
     sort_request::publish_pending(out, st, pool, pending);
-    let read = read.map(|read| with_links(st, start, read));
+    let read = read.map(|(metas, ms, failed)| {
+        if failed {
+            st.listing.mark_refill_skip();
+        }
+        with_links(st, start, (metas, ms))
+    });
     put_window(out, st, start, count, tb, None, read);
     out.flush().ok();
     sort_request::trim_after(st.listing.len());
@@ -140,9 +147,14 @@ fn land_window(
     tb: &Tables,
     start: usize,
     picker: Option<usize>,
-    read: Result<(Vec<Meta>, f64), FleaError>,
+    read: Result<(Vec<Meta>, f64, bool), FleaError>,
 ) {
-    let read = read.map(|read| with_links(st, start, read));
+    let read = read.map(|(metas, ms, failed)| {
+        if failed {
+            st.listing.mark_refill_skip();
+        }
+        with_links(st, start, (metas, ms))
+    });
     let out = &mut requestgen::Writer::new(out, picker);
     let line = match read {
         Ok((metas, ms)) => {

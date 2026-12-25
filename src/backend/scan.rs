@@ -96,9 +96,12 @@ pub(crate) fn scan_in_timeout(
     }
     let t = Instant::now();
     let mut l = Listing::new();
-    scan_raw(path, hidden, &mut l)?;
+    let scanned = scan_raw(path, hidden, &mut l)?;
     l.trim();
-    Ok((l, t.elapsed().as_secs_f64() * 1000.0))
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    l.read_ms = Some(ms);
+    l.read_rows = scanned;
+    Ok((l, ms))
 }
 
 // Strip the "gio: <target>: " prefix so a folder name cannot spoof error classification.

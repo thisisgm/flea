@@ -70,6 +70,13 @@ pub struct Listing {
     pub base_writable: Option<bool>,
     // The slow-pass answer, read from mountinfo once when a pass first crosses SLOW_PASS_MS.
     thread_hint: OnceLock<bool>,
+    // Folder read time (or full search walk upper bound) in ms, used to judge whether one sshfs refill pays safely.
+    pub(crate) read_ms: Option<f64>,
+    // Entry count paired with read_ms to reject cached sshfs replays: scan counts all entries
+    // including hidden, while search counts post-hidden entries (and session search carries no read_ms).
+    pub(crate) read_rows: usize,
+    // Set once when an sshfs folder read did not warm stats (cache=no), so this listing never retries it.
+    refill_skip: OnceLock<()>,
 }
 
 impl Listing {
@@ -93,7 +100,18 @@ impl Listing {
             base_ino: None,
             base_writable: None,
             thread_hint: OnceLock::new(),
+            read_ms: None,
+            read_rows: 0,
+            refill_skip: OnceLock::new(),
         }
+    }
+
+    pub(crate) fn refill_skipped(&self) -> bool {
+        self.refill_skip.get().is_some()
+    }
+
+    pub(crate) fn mark_refill_skip(&self) {
+        let _ = self.refill_skip.set(());
     }
 
     // An outline rebuilds the rows; the folder they came from stays the same.

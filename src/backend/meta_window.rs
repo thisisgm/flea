@@ -82,14 +82,122 @@ pub(crate) fn stat_window_rows_paced(
 ) -> (Vec<Meta>, f64) {
     let mut dir = StatDirectory::new(base);
     dir.defer_links = rows.first().is_some_and(|row| row.defer_links);
-    stat_pass(0, rows.len(), SLOW_PASS_MS, || threaded, |i, buf| {
-        if pace.stopped() {
-            return zeroes();
-        }
-        let meta = window_meta_one(&dir, &rows[i], buf);
-        pace.beat();
-        meta
+    remote::stat_pass_paced(0, rows.len(), SLOW_PASS_MS, threaded, Some(pace), |i, buf| {
+        window_meta_one(&dir, &rows[i], buf)
     })
+}
+// Cap post-refill check probes so a window of symlinks or vanished rows hands off to threads.
+pub(super) const REFILL_CHECK_ROWS: usize = 4;
+
+// Remote window pass: resets the silence beat per row and refills an expired fuse.sshfs folder once when it pays.
+pub(crate) fn stat_window_rows_remote(
+    base: &Path,
+    rows: &[WindowRow],
+    threaded: bool,
+    read_ms: Option<f64>,
+    folder_rows: usize,
+    pace: &crate::backend::iomount::Pace,
+) -> (Vec<Meta>, f64, bool) {
+    let mut dir = StatDirectory::new(base);
+    dir.defer_links = rows.first().is_some_and(|row| row.defer_links);
+    stat_window_rows_sshfs_with(
+        base,
+        rows,
+        threaded,
+        read_ms,
+        folder_rows,
+        SLOW_PASS_MS,
+        pace.limit_ms(),
+        Some(pace),
+        |row, buf| {
+            let t = Instant::now();
+            (
+                window_meta_one(&dir, row, buf),
+                t.elapsed().as_secs_f64() * 1000.0,
+            )
+        },
+        |folder| remote::drain_dir(folder, Some(pace)),
+    )
+}
+// One stat of the first row tells whether sshfs still holds this folder's answers. When it does not, one read of
+// the folder brings them all back, and the next live row tells whether this mount keeps them. Rows of several
+// folders go straight to the threads, which sshfs answers side by side.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn stat_window_rows_sshfs_with(
+    base: &Path,
+    rows: &[WindowRow],
+    threaded: bool,
+    read_ms: Option<f64>,
+    folder_rows: usize,
+    slow_ms: f64,
+    limit_ms: f64,
+    pace: Option<&crate::backend::iomount::Pace>,
+    stat: impl Fn(&WindowRow, &mut NameBuffer) -> (Meta, f64) + Sync,
+    refill: impl FnOnce(&Path) -> bool,
+) -> (Vec<Meta>, f64, bool) {
+    let t = Instant::now();
+    let mut out = Vec::with_capacity(rows.len());
+    let mut kept_nothing = false;
+    let stopped = || pace.is_some_and(crate::backend::iomount::Pace::stopped);
+    if !stopped()
+        && let Some(folder) = read_ms.and_then(|_| one_folder(rows))
+    {
+        let mut buf = [0; NAME_BUF_BYTES];
+        let mut read = |row: &WindowRow| {
+            let answer = stat(row, &mut buf);
+            if let Some(active) = pace {
+                active.beat();
+            }
+            answer
+        };
+        let (meta, first_ms) = read(&rows[0]);
+        out.push(meta);
+        let dir_path: std::borrow::Cow<'_, Path> = if folder.is_empty() {
+            std::borrow::Cow::Borrowed(base)
+        } else {
+            std::borrow::Cow::Owned(base.join(flea::bytename::text_path(folder)))
+        };
+        if !stopped()
+            && remote::should_refill(first_ms, rows.len() - 1, folder_rows, read_ms, limit_ms)
+            && refill(dir_path.as_ref())
+        {
+            let mut check_ms = 0.0;
+            for row in rows[1..].iter().take(REFILL_CHECK_ROWS) {
+                if stopped() {
+                    break;
+                }
+                let (meta, row_ms) = read(row);
+                let live = meta.mode != 0 && meta.mode & S_IFMT != S_IFLNK;
+                out.push(meta);
+                if live {
+                    kept_nothing = row_ms >= remote::SLOW_ROW_MS;
+                    break;
+                }
+                check_ms += row_ms;
+                if check_ms >= slow_ms {
+                    break;
+                }
+            }
+        }
+    }
+    let wait_ms = (slow_ms - t.elapsed().as_secs_f64() * 1000.0).max(0.0);
+    let (rest, _) =
+        remote::stat_pass_paced(out.len(), rows.len(), wait_ms, threaded, pace, |i, b| {
+            stat(&rows[i], b).0
+        });
+    out.extend(rest);
+    (out, t.elapsed().as_secs_f64() * 1000.0, kept_nothing)
+}
+// The one folder that holds every row, or none when there is nothing to gain from reading it again.
+fn one_folder(rows: &[WindowRow]) -> Option<&str> {
+    fn parent(row: &WindowRow) -> Option<&str> {
+        (!row.name.starts_with('/')).then(|| row.name.rsplit_once('/').map_or("", |(dir, _)| dir))
+    }
+    let first = rows.first().filter(|_| rows.len() > 1)?;
+    let folder = parent(first)?;
+    rows.iter()
+        .all(|row| row.cached.is_none() && parent(row) == Some(folder))
+        .then_some(folder)
 }
 thread_local! {
     static STAT_PACE: std::cell::RefCell<Option<std::sync::Arc<crate::backend::iomount::Pace>>> =
@@ -118,3 +226,11 @@ pub(crate) fn lost_window(l: &Listing, start: usize, count: usize) -> Vec<Meta> 
     let end = start.saturating_add(count).min(l.len());
     (start.min(end)..end).map(|_| zeroes()).collect()
 }
+
+#[cfg(test)]
+#[path = "remote_rows_tests.rs"]
+mod remote_rows_tests;
+
+#[cfg(test)]
+#[path = "remote_rows_r2_tests.rs"]
+mod remote_rows_r2_tests;

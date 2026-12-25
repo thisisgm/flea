@@ -29,7 +29,8 @@ listing clone on a local mount and moves only the window's rows to the worker on
 gate holds the requests behind the read, see "Request order is what `Gate` keeps". `peek`, `thumb` and `listpaths` bound their per-row stats the
 same way; the search root's dev and writability go through the bound before any walk starts.
 `listpaths`' first window goes through `write_window`, which runs `window_metas`: a local base stats
-inline on the loop's thread, a remote one moves its rows to the mount worker under the same deadline. A
+inline on the loop's thread, a remote one moves its rows to the mount worker under `call_paced_capped_in`
+with a 5 s silence limit. A
 window whose call fails answers its rows with zeroed metadata, then one error line naming the mount, so
 the listing hold ends and the failure is still said. The zeroes are not cached in `window_meta`, so the
 next window over those rows asks the mount again. A plain `window` request still answers only its error
@@ -38,9 +39,15 @@ scan, `set_incoming` plus `commit` on success, and on failure the loop drops the
 a worker that outlives its call hands its descriptor back as `Event::AbandonWatch` for the same
 guarded drop, kept when a re-list aliased it onto the live watch.
 
-Contents results read their first rows, windows and sorts through `call_paced_in` instead: each row that
-answers resets the clock (`Pace`), so the limit is silence (5 s for rows, 15 s for a sort) and not total
-time. `contentsaway.rs` holds the requests behind such a read, as the listing gate does for a folder, and
+Remote folder windows, folder sorts and contents results all run through `call_paced_in` or
+`call_paced_capped_in`: each row that answers resets the silence clock (`Pace`), so the limit is silence
+(5 s for rows, 15 s for a sort) and not total time during normal browsing. Once quit or stdin close is
+waiting on the listing gate, `ReadCap` caps the active remote read's total runtime at that same limit
+(without marking a still-beating mount stuck) so queued writes still run before exit. On `fuse.sshfs`,
+an expired window or flat-folder sort refills the directory once via `drain_dir` when row 0 is slow and
+the recorded folder read time is plausible for a pipelined READDIR of the folder's entry count and under
+half the silence limit.
+`contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
 
 ---
