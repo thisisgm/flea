@@ -896,7 +896,8 @@ per visible row and no read, so a NAS folder costs a metadata round trip instead
 about 48 MB. A row already in the shared cache answers with that entry's path, whether
 or not the source can still be opened, and thumbnails another application already made
 still show. Absent `cacheOnly` is today's full path, so a local folder and an older
-client are unchanged.
+client are unchanged. For a link to a file on a server that one stat runs on a worker, so
+its `thumbed` line arrives later, also for a cache-only miss.
 
 Optional `"refresh":true` (default `false`) bypasses an existing cached thumbnail
 (`Hit::Ready`) so a client whose decode of a cached PNG failed can ask the backend to
@@ -916,6 +917,11 @@ condition the `t` flag in a `rows` object reports, so a client that honors `t` n
 A row already in the shared cache at the file's current mtime answers immediately with that
 entry's path, and a row recorded as failed at that mtime answers immediately with an empty
 `file`. Only a genuine cache miss is queued, and its `thumbed` line arrives later.
+
+A link to a file on a server is the exception. The target's mtime is not known without asking
+that server, so once its type passes, every answer comes later from a worker: a cached entry,
+a recorded failure, a cache-only miss and a target that is not a regular file. A server that is
+already known to be silent is answered with an empty `file` at once.
 
 The queue is bounded, and a request larger than it is still answered in full. When the queue
 is full the oldest job in it is dropped to make room, and the row that job belonged to is
