@@ -14,11 +14,14 @@ pub use syncs::FolderSyncs;
 
 #[path = "records.rs"]
 mod records;
+#[cfg(test)]
+pub(in crate::backend::trashdelete) use records::TEST_RECORD_WRITE_ERR;
 pub(super) use records::RecordInput;
 #[path = "batch.rs"]
 pub(super) mod batch;
 
 const FINISHED: &[u8] = b"flea recovery complete 1";
+const PART: &str = ".review.part";
 
 #[cfg(test)]
 thread_local! {
@@ -339,6 +342,11 @@ fn recover_entries(root: &Path, entries: impl IntoIterator<Item = std::io::Resul
             }
         };
         let name = entry.file_name();
+        if name.to_str().is_some_and(|name| name.starts_with(".flea-delete-") && name.ends_with(PART)) {
+            // The lock tells a live writer from a killed one; a part that is already renamed or gone needs nothing.
+            if let Ok(Some(_locked)) = Manifest::open_inactive(&entry.path()) { let _ = std::fs::remove_file(entry.path()); }
+            continue;
+        }
         if !name.to_str().map(|name| name.starts_with(".flea-delete-") && name.ends_with(".review")).unwrap_or(false) { continue; }
         let path = entry.path();
         let result_for_record = (|| {
