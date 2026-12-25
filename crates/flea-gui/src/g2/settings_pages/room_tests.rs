@@ -155,7 +155,7 @@ fn i50_fit_room_gpui_breaks_only_between_pieces() {
     let locales = roster.as_object().unwrap();
     assert_eq!(locales.len(), 50);
 
-    let mut breaks = 0;
+    let mut all_labels = std::collections::BTreeSet::new();
     for (code, _) in locales {
         let catalog = crate::row::fit_tests::catalog(code);
         let mut panel = Panel::new(
@@ -163,31 +163,33 @@ fn i50_fit_room_gpui_breaks_only_between_pieces() {
             Facts::default(),
             catalog,
         );
-        let mut labels = std::collections::BTreeSet::new();
+        let mut count = 0usize;
         for section in SECTIONS {
             panel.show_section(section.id);
-            labels.extend(
-                panel
-                    .rows
-                    .iter()
-                    .filter(|row| {
-                        matches!(
-                            row.kind,
-                            Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
-                        )
-                    })
-                    .map(|row| row.label.resolve(&panel.catalog))
-                    .filter(|label| !label.is_empty()),
-            );
-        }
-        assert!(!labels.is_empty(), "{code}");
-        breaks += cx.update(|window, cx| {
-            labels
+            for label in panel
+                .rows
                 .iter()
-                .map(|label| check_wrap(label, view.read(cx), window))
-                .sum::<usize>()
-        });
+                .filter(|row| {
+                    matches!(
+                        row.kind,
+                        Kind::Fact | Kind::Lock | Kind::Check | Kind::Choice | Kind::Action
+                    )
+                })
+                .map(|row| row.label.resolve(&panel.catalog))
+                .filter(|label| !label.is_empty())
+            {
+                count += 1;
+                all_labels.insert(label);
+            }
+        }
+        assert!(count > 0, "{code}");
     }
+    let breaks: usize = cx.update(|window, cx| {
+        all_labels
+            .iter()
+            .map(|label| check_wrap(label, view.read(cx), window))
+            .sum()
+    });
 
     let probes = [
         "E-Mail-Adresse beim Start anzeigen",

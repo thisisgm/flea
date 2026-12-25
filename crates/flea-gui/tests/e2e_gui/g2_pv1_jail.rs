@@ -215,7 +215,7 @@ fn an_animation_crosses_in_chunks_frame_for_frame() {
             image::Delay::from_numer_denom_ms(40 + i * 10, 1),
         )
     });
-    image::codecs::gif::GifEncoder::new(std::fs::File::create(&gif).unwrap())
+    image::codecs::gif::GifEncoder::new_with_speed(std::fs::File::create(&gif).unwrap(), 30)
         .encode_frames(frames)
         .unwrap();
     let sharp = jail::decode(&gif, (400, 400), Mode::Sharp, &|| true).unwrap();
@@ -265,11 +265,20 @@ fn a_decode_nobody_wants_any_more_returns_at_once() {
     jail::use_worker(PathBuf::from(env!("CARGO_BIN_EXE_flea-gui")));
     let dir = Dir::new();
     let png = dir.path("large.png");
-    image::RgbImage::from_fn(6000, 4000, |x, y| {
-        image::Rgb([(x ^ y) as u8, x as u8, y as u8])
-    })
-    .save(&png)
-    .unwrap();
+    {
+        use image::ImageEncoder;
+        let img = image::RgbImage::from_fn(6000, 4000, |x, y| {
+            image::Rgb([(x ^ y) as u8, x as u8, y as u8])
+        });
+        let file = std::io::BufWriter::new(std::fs::File::create(&png).unwrap());
+        image::codecs::png::PngEncoder::new_with_quality(
+            file,
+            image::codecs::png::CompressionType::Fast,
+            image::codecs::png::FilterType::NoFilter,
+        )
+        .write_image(img.as_raw(), 6000, 4000, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    }
     // A started worker first, so the timed decode measures the cancel and not the worker's start.
     assert!(decoded(&png, (20, 15), Mode::First).is_ok());
     let wanted_for = Duration::from_millis(30);

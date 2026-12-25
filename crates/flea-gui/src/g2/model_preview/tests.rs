@@ -12,7 +12,7 @@ use flea::{
         wire::{self, Data},
     },
 };
-use gpui::{AppContext, TestAppContext, WindowHandle};
+use gpui::{px, size, AppContext, TestAppContext, WindowHandle};
 use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc, time::Duration};
 
 pub(super) const DARK: Palette = Palette {
@@ -120,9 +120,9 @@ pub(super) fn open(
     alive: bool,
 ) -> (WindowHandle<Model3dView>, Rc<Lines>) {
     let lines = Rc::new(Lines(RefCell::new(Vec::new()), alive));
-    let wire: Rc<dyn Wire> = lines.clone();
-    let handle =
-        cx.add_window(|_, cx| Model3dView::new(surface, wire, Arc::new(Boxes), english(), cx));
+    let handle = cx.open_window(size(px(240.), px(180.)), |_, cx| {
+        Model3dView::new(surface, lines.clone(), Arc::new(Boxes), english(), cx)
+    });
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
