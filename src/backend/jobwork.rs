@@ -220,7 +220,7 @@ impl Work {
                 let (selection, destination, policy) =
                     (selection.clone(), destination.clone(), policy.clone());
                 std::thread::spawn(move || {
-                    super::opsreq::run_transfer_checked(
+                    super::opsreq::run_transfer_listed(
                         id,
                         moving,
                         paths,
@@ -228,6 +228,7 @@ impl Work {
                         cancel,
                         tx,
                         crate::backend::opsreq::TransferChecks { selection, destination, collision: policy },
+                        crate::backend::undo::list::session(),
                     )
                 });
             }

@@ -1,0 +1,222 @@
+// A many-file copy's records in one file beside the undo history, so the history and this process hold one step for all of them.
+use super::{Entry, ItemIdentity, Journal, Step};
+use crate::backend::manifestdir::current_uid;
+use std::collections::HashSet;
+use std::fs::{DirBuilder, File, OpenOptions};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+#[path = "undolistrecord.rs"]
+mod record;
+#[path = "undolistrun.rs"]
+mod run;
+pub(crate) use record::{moved, List};
+pub(crate) use run::Run;
+
+// A run of fewer copies stays one step each, as it always was.
+pub(crate) const AT_LEAST: usize = 512;
+// All lists together, some 700,000 files; past it the oldest go, and a copy too big alone cannot be undone.
+const MAX_BYTES: u64 = 128 * 1024 * 1024;
+const FOLDER: &str = "undo-lists";
+const OWNER_ONLY: u32 = 0o700;
+const REGULAR: u32 = 0o100000;
+// Every folder of lists this process has met, so a move patches the lists that name the moved item.
+static FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+// The folder locks of lists whose step no history holds yet, by nonce.
+static PARKED: Mutex<Vec<(u64, File)>> = Mutex::new(Vec::new());
+
+fn guard<T>(shared: &'static Mutex<T>) -> MutexGuard<'static, T> {
+    shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+// The folder the shared history lives in, as undoshare.rs picks it.
+pub(crate) fn session() -> Option<PathBuf> {
+    crate::userfile::env_dir("FLEA_UNDO_DIR")
+        .or_else(|| crate::userfile::env_dir("XDG_RUNTIME_DIR").map(|runtime| runtime.join("flea")))
+}
+
+fn meet(folder: &Path) {
+    let mut folders = guard(&FOLDERS);
+    if !folders.iter().any(|known| known == folder) {
+        folders.push(folder.to_path_buf());
+    }
+}
+
+// A shared lock on the folder keeps every window's sweep out while a list is between two holders.
+fn hold(folder: &Path) -> Option<File> {
+    let dir = OpenOptions::new()
+        .read(true)
+        .custom_flags(crate::oflags::O_DIRECTORY | crate::oflags::O_NOFOLLOW)
+        .open(folder)
+        .ok()?;
+    dir.lock_shared().ok().map(|()| dir)
+}
+
+fn make_folder(history: &Path) -> std::io::Result<PathBuf> {
+    let folder = history.join(FOLDER);
+    for dir in [history, &folder] {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(OWNER_ONLY)
+            .create(dir)?;
+        let meta = dir.symlink_metadata()?;
+        if !meta.is_dir() || meta.uid() != current_uid() || meta.mode() & 0o077 != 0 {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+    }
+    Ok(folder)
+}
+
+// Sample input: a list with nonce 255 is the file 00000000000000ff.
+fn lists_in(folder: &Path) -> Vec<(u64, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            Some((
+                u64::from_str_radix(entry.file_name().to_str()?, 16).ok()?,
+                entry.path(),
+            ))
+        })
+        .collect()
+}
+
+// The one step that stands for a list. A merge top is always a folder, so a merge from a regular file is only ever this,
+// and a build that predates it refuses to undo or redo it as a merge from another window.
+fn step_of(path: &Path, dest: &Path, id: ItemIdentity, nonce: u64) -> Step {
+    Step::Copied {
+        from: path.to_path_buf(),
+        to: dest.to_path_buf(),
+        source: id.clone(),
+        created: id,
+        manifest: None,
+        manifest_nonce: Some(nonce),
+        merge: true,
+        rename_fat: false,
+    }
+}
+
+fn nonce_of(step: &Step) -> Option<u64> {
+    match step {
+        Step::Copied {
+            source,
+            merge: true,
+            manifest_nonce,
+            ..
+        } if source.parts().2 == REGULAR => *manifest_nonce,
+        _ => None,
+    }
+}
+
+pub(super) fn nonces(steps: &[Step]) -> Vec<u64> {
+    steps.iter().filter_map(nonce_of).collect()
+}
+
+// These lists' steps are in the history, or nowhere, so their locks can go.
+pub(super) fn unpark(nonces: &[u64]) {
+    guard(&PARKED).retain(|(nonce, _)| !nonces.contains(nonce));
+}
+
+pub(crate) fn is_list(step: &Step) -> bool {
+    nonce_of(step).is_some()
+}
+
+// Removes lists no history names, then the oldest past the cap; skipped while any window has a list in hand.
+fn sweep(folder: &Path, cap: u64, live: impl FnOnce() -> Option<HashSet<u64>>) {
+    let Ok(dir) = File::open(folder) else { return };
+    if !crate::uistore::try_lock_exclusive(&dir).unwrap_or(false) {
+        return;
+    }
+    let lists = lists_in(folder);
+    if lists.is_empty() {
+        return;
+    }
+    let Some(live) = live() else { return };
+    let (kept, dead): (Vec<_>, Vec<_>) = lists
+        .into_iter()
+        .partition(|(nonce, _)| live.contains(nonce));
+    let mut kept: Vec<_> = kept
+        .into_iter()
+        .filter_map(|(_, path)| {
+            path.symlink_metadata().ok().map(|meta| {
+                (
+                    meta.created().or_else(|_| meta.modified()).ok(),
+                    meta.len(),
+                    path,
+                )
+            })
+        })
+        .collect();
+    kept.sort();
+    let mut total: u64 = kept.iter().map(|(_, len, _)| len).sum();
+    let mut gone: Vec<PathBuf> = dead.into_iter().map(|(_, path)| path).collect();
+    for (_, len, path) in kept {
+        if total <= cap {
+            break;
+        }
+        total -= len;
+        gone.push(path);
+    }
+    for path in gone {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+impl Journal {
+    // The history's own folder is where its lists are; what an earlier window left behind goes now.
+    pub(super) fn attach_lists(&mut self, history: Option<PathBuf>) {
+        self.lists = history
+            .filter(|_| self.shared.is_some())
+            .map(|history| history.join(FOLDER));
+        if let Some(folder) = &self.lists {
+            meet(folder);
+            self.sweep_lists();
+        }
+    }
+
+    // Held from a claim to its finish: in between no history names the list, and a sweep would take it.
+    pub(super) fn hold_lists(&mut self) -> Option<File> {
+        let held = self.lists.as_deref().and_then(hold);
+        self.stale_lists |= held.is_some();
+        held
+    }
+
+    pub(super) fn sweep_lists(&mut self) {
+        if let (Some(folder), Some(shared)) = (&self.lists, &self.shared) {
+            sweep(folder, MAX_BYTES, || {
+                crate::backend::undoshare::live_nonces(shared)
+            });
+            self.stale_lists = false;
+        }
+    }
+
+    // Files one entry, then lets go of its lists and drops the ones this push or an earlier undo left unnamed.
+    pub(super) fn file_inner(&mut self, entry: Entry, job: bool) {
+        moved(entry.steps.iter().filter_map(|step| match step {
+            Step::Moved { before, after, .. } => Some((before, after)),
+            _ => None,
+        }));
+        let nonces = nonces(&entry.steps);
+        self.file_entry(entry, job);
+        // A history that is busy or gone names nothing yet, so the locks stay with this process.
+        if self.shared.is_none() || self.has_pending() {
+            return;
+        }
+        unpark(&nonces);
+        if !nonces.is_empty() || self.stale_lists {
+            self.sweep_lists();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "undolistkeep_tests.rs"]
+mod keep_tests;
+#[cfg(test)]
+#[path = "undolist_tests.rs"]
+mod tests;

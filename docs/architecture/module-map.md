@@ -161,6 +161,8 @@
 - `backend/undopass.rs` is one undo or redo of the newest entry, sharing one mount table read across its steps;
   `backend/undoreverse.rs` puts one step back, `backend/undopair.rs` returns the item a link replaced to the held folder the link was taken from, `backend/undoidentity.rs` is what a step remembers of its item, and
   `backend/undofiling.rs` joins an entry to the journal.
+- `backend/undolist.rs` a many-file copy's undo records in one file beside the history: its folder, locks and sweep;
+  `backend/undolistrecord.rs` writes and reads the records, `backend/undolistrun.rs` gathers them while the copy runs.
 - `backend/trashentries.rs` tells the entry a trash call added from the ones already there, `backend/trashstep.rs` is
   its journal record and `backend/trashrestore.rs` puts one entry back.
 - `heap.rs` pins glibc's mmap threshold for the backend, keeps the TUI to one arena and gives the TUI's freed heap pages

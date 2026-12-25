@@ -75,6 +75,15 @@ pub(super) fn reverse_in(
             freed.by_link(path, dir, &folder);
             return Ok(Reversed::Unlinked(undone_in(path, folder, mounts)));
         }
+        // Newest first, and the first file that is not this copy's any more stops it, as a step each did.
+        Step::Copied { .. } if super::list::is_list(step) => {
+            let mut files = super::list::List::open(step)?.backwards();
+            while let Some(file) = files.previous()? {
+                if let Step::Copied { to, created, .. } = &file {
+                    remove_copied(to, created, mounts)?;
+                }
+            }
+        }
         Step::Copied {
             to,
             created,
