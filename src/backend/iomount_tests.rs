@@ -281,7 +281,7 @@ fn an_expanded_listing_holds_no_spare_capacity() {
         0,
         line,
         mime,
-        -1,
+        crate::backend::watch::WatchLease::raw(-1),
         tx,
     )
     .unwrap();

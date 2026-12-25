@@ -92,7 +92,7 @@ impl Drawing<'_> {
         };
         self.done.read_ms += child.read_ms;
         self.done.sort_ms += child.sort_ms;
-        if watch_refused(self.ask.fd, child.watch_wd) {
+        if watch_refused(self.ask.fd(), child.watch_wd) {
             eprintln!(
                 "flea: {} will not follow outside changes, inotify refused a watch on it",
                 path.display()

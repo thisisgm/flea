@@ -2,7 +2,7 @@
 use super::{call_with_flag, call_with_flag_in, CALL_DEADLINE, STUCK_TTL};
 use crate::backend::{
     dirsize::Known, events::Event, events::Sender, mime::Db, mountinfo::MountTable, ordering,
-    outline::OpenPaths, picker::FileFilter,
+    outline::OpenPaths, picker::FileFilter, watch::WatchLease,
 };
 use crate::error::FleaError;
 use flea::bytename::ExactText as _;
@@ -70,7 +70,7 @@ pub fn list_dir(
         first,
         line,
         mime,
-        fd,
+        WatchLease::raw(fd),
         loop_tx,
         body,
         Default::default(),
@@ -84,7 +84,7 @@ pub(crate) struct Ask {
     order: Result<ordering::Request, &'static str>,
     pub(in crate::backend) open: OpenPaths,
     mime: Arc<Db>,
-    pub(crate) fd: std::ffi::c_int,
+    watch: WatchLease,
     pub(crate) loop_tx: Sender<Event>,
     known: Arc<Known>,
     base: PathBuf,
@@ -99,7 +99,7 @@ impl Ask {
         hidden: bool,
         line: &str,
         mime: Arc<Db>,
-        fd: std::ffi::c_int,
+        watch: WatchLease,
         loop_tx: Sender<Event>,
         known: Arc<Known>,
         seed: Option<Arc<MountTable>>,
@@ -114,12 +114,16 @@ impl Ask {
             order: ordering::Request::parse(line),
             open: OpenPaths::from_line(line),
             mime,
-            fd,
+            watch,
             loop_tx,
             known,
             base: flea::bytename::exact(path),
             mounts,
         })
+    }
+
+    pub(crate) fn fd(&self) -> std::ffi::c_int {
+        self.watch.raw_fd()
     }
 
     fn mounts(&self) -> &MountTable {
@@ -136,7 +140,7 @@ pub(crate) fn list_dir_known(
     first: usize,
     line: String,
     mime: Arc<Db>,
-    fd: std::ffi::c_int,
+    watch: WatchLease,
     loop_tx: Sender<Event>,
     body: &str,
     known: Arc<Known>,
@@ -146,7 +150,7 @@ pub(crate) fn list_dir_known(
             .unwrap_or_else(|| Arc::new(MountTable::parse_shared(Arc::from(body))))
     });
     bounded(path, body, loop_tx.clone(), move |path| {
-        let ask = Ask::new(&path, hidden, &line, mime, fd, loop_tx, known, seed);
+        let ask = Ask::new(&path, hidden, &line, mime, watch, loop_tx, known, seed);
         scan_root(path, first, &line, &ask)
     })
 }
@@ -221,7 +225,7 @@ pub(crate) fn scan_dir(
     first: usize,
     line: String,
     mime: Arc<Db>,
-    fd: std::ffi::c_int,
+    watch: WatchLease,
     loop_tx: Sender<Event>,
 ) -> Result<ListOut, ListErr> {
     let ask = Ask::new(
@@ -229,7 +233,7 @@ pub(crate) fn scan_dir(
         hidden,
         &line,
         mime,
-        fd,
+        watch,
         loop_tx,
         Default::default(),
         None,
@@ -259,7 +263,7 @@ fn scan_root(path: String, first: usize, line: &str, ask: &Arc<Ask>) -> Result<L
 
 // One folder's own rows, filtered and ordered, before any folder open inside it joins them.
 fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr> {
-    let wd = crate::backend::watch::Watch::add_raw(ask.fd, base);
+    let wd = crate::backend::watch::Watch::add_raw(ask.fd(), base);
     let failed = |error, mode| ListErr {
         error,
         mode,

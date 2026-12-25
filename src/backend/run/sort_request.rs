@@ -265,7 +265,7 @@ mod gvfs_cached_tests {
                 10,
                 r#"{"c":"list","by":"name"}"#.into(),
                 Arc::clone(&mime),
-                -1,
+                crate::backend::watch::WatchLease::raw(-1),
                 tx.clone(),
             )
             .expect("gvfs scan succeeds");
