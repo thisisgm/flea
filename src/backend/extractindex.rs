@@ -1,5 +1,5 @@
 // One streamed index supplies extraction totals, the password gate and the empty-output check.
-use super::archive::Formats;
+use super::archive::{xz, Formats};
 use super::archivespec::{row_of, ListSpec};
 use super::extractrun::{wait_step, LINE_LIMIT};
 use super::{archivepass, jail, sandbox};
@@ -126,8 +126,10 @@ pub(crate) fn read(
         if seven && status.code() == Some(archivepass::NEEDS_PASSWORD_CODE) && password.is_none() {
             return Index::unknown(true);
         }
+        // A parallel xz that failed must not cost the name, room and password checks, so bsdtar lists the archive alone.
         return index
             .filter(|_| status.success())
+            .or_else(|| xz::without_program(formats, &inner).map(|plain| read(&plain, archive, password, cancel)))
             .unwrap_or_else(|| Index::unknown(encrypted.load(Ordering::Relaxed)));
     }
 }
