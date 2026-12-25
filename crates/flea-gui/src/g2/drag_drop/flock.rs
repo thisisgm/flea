@@ -20,6 +20,17 @@ use std::{
 const HEIGHT: u32 = 60;
 /// How long a new window settles before the rehearsal, so a launch does none of its work.
 const SETTLE: Duration = Duration::from_secs(1);
+/// The rehearsed name includes every printable ASCII character, giving usvg's
+/// randomly seeded glyph caches many chances to compare two distinct glyphs.
+const REHEARSED_NAME: &str = concat!(
+    "photo_2026-11-06_23-43-51.jpg ",
+    r##"!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~"##
+);
+/// Each picture uses fresh seeds. With 95 distinct glyphs, one draw misses a
+/// cache's key comparison about once in 1,350 on x86_64 (16-slot groups) or
+/// once in 60 on aarch64 (8-slot NEON groups). Six draws make the estimated
+/// per-cache miss about 1 in 6 quintillion and 1 in 46 billion, respectively.
+const REHEARSED_PICTURES: usize = 6;
 /// Set once this process has rehearsed.
 static REHEARSED: AtomicBool = AtomicBool::new(false);
 /// Set by a test that runs alone in its process, to keep the rehearsal `follow_file_drags` schedules.
@@ -247,7 +258,16 @@ pub(super) fn draw(renderer: &SvgRenderer, sketch: &Sketch) -> Option<ExternalDr
     ExternalDragImage::new(rgba.into(), width, height, sketch.scale, (0, 0)).ok()
 }
 
-/// Draws one throwaway picture off the UI thread, once per process: the SVG text shaper is code no launch runs, and the first drag would read it from disk while the pointer waits.
+fn rehearsal_sketch(font: &gpui::Font, window: &Window, cx: &App) -> Option<Sketch> {
+    // Warm both arc and straight-line SVG paths as well as the text shaper.
+    let flock = carry::Flock {
+        marks: vec![Mark::Image, Mark::FileText],
+        name: REHEARSED_NAME.into(),
+    };
+    sketch(&flock, font, palette(window, cx), window)
+}
+
+/// Draws throwaway pictures off the UI thread, once per process: the SVG text shaper is code no launch runs, and the first drag would read it from disk while the pointer waits.
 pub(super) fn rehearse(window: &Window, cx: &mut Context<crate::state::Shell>) {
     cx.spawn_in(window, async move |shell, cx| {
         cx.background_executor().timer(SETTLE).await;
@@ -255,18 +275,15 @@ pub(super) fn rehearse(window: &Window, cx: &mut Context<crate::state::Shell>) {
             if REHEARSED.swap(true, Ordering::Relaxed) {
                 return None;
             }
-            // Warm arc (Image) and straight-line (FileText) SVG paths plus wide-text digits/punctuation in background draw.
-            let flock = carry::Flock {
-                marks: vec![Mark::Image, Mark::FileText],
-                name: "photo_2026-11-06_23-43-51.jpg".into(),
-            };
             let font = shell.active_typeface().font;
-            let sketch = sketch(&flock, &font, palette(window, cx), window)?;
+            let sketch = rehearsal_sketch(&font, window, cx)?;
             Some((cx.svg_renderer(), sketch))
         });
         if let Ok(Some((renderer, sketch))) = sample {
             cx.background_spawn(async move {
-                draw(&renderer, &sketch);
+                for _ in 0..REHEARSED_PICTURES {
+                    draw(&renderer, &sketch);
+                }
             })
             .await;
         }
