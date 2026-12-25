@@ -1,5 +1,8 @@
-// A spreadsheet becomes one cached CSV per sheet: LibreOffice's CSV filter in the office jail, one whole-workbook run for every sheet's cells, then one run per sheet for the workbook's order.
+// A spreadsheet becomes one cached CSV per sheet: LibreOffice's CSV filter in the office jail, one whole-workbook run for every sheet's cells, then sheet order from the workbook XML or per-sheet runs as fallback.
 use super::*;
+
+#[path = "officesheets_order.rs"]
+pub(super) mod order;
 
 // UTF-8, comma and double quote, values as Calc shows them; option 12 is the sheet, -1 for every sheet as <stem>-<sheet>.csv (LibreOffice 7.2 and later).
 const CSV_FILTER: &str =
@@ -162,32 +165,40 @@ impl Service {
             )));
         }
         let count = left.len().min(MAX_SHEETS);
-        let mut ordered = Vec::with_capacity(count);
-        for n in 1..=count {
-            if left.len() == 1 {
-                ordered.append(&mut left);
-                break;
+        let ordered = if let Some(sheets) = (left.len() > 1)
+            .then(|| order::from_workbook(&job.input, &mut left, count))
+            .flatten()
+        {
+            sheets
+        } else {
+            let mut ordered = Vec::with_capacity(count);
+            for n in 1..=count {
+                if left.len() == 1 {
+                    ordered.append(&mut left);
+                    break;
+                }
+                let out = work.dir.join(format!("s{n}"));
+                self.jailed(
+                    job,
+                    (self.sheet_build)(&job.program, &job.input, &out, n as i32),
+                    &mut work,
+                    end,
+                )?;
+                let one = produced_csvs(&out, &stem);
+                let at = match one.as_slice() {
+                    [(name, _)] => left.iter().position(|(known, _)| known == name),
+                    _ => None,
+                };
+                let at = at.ok_or_else(|| {
+                    Fail::Converter(format!(
+                        "{PROGRAM} wrote no known sheet {n} of {}",
+                        job.input.display()
+                    ))
+                })?;
+                ordered.push(left.remove(at));
             }
-            let out = work.dir.join(format!("s{n}"));
-            self.jailed(
-                job,
-                (self.sheet_build)(&job.program, &job.input, &out, n as i32),
-                &mut work,
-                end,
-            )?;
-            let one = produced_csvs(&out, &stem);
-            let at = match one.as_slice() {
-                [(name, _)] => left.iter().position(|(known, _)| known == name),
-                _ => None,
-            };
-            let at = at.ok_or_else(|| {
-                Fail::Converter(format!(
-                    "{PROGRAM} wrote no known sheet {n} of {}",
-                    job.input.display()
-                ))
-            })?;
-            ordered.push(left.remove(at));
-        }
+            ordered
+        };
         let published = self
             .store
             .publish_sheets(&job.key, job.mtime, &ordered)

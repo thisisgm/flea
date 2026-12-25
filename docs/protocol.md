@@ -1975,9 +1975,11 @@ and the one-at-a-time queue are those of `officepdf` above, with `"t":"officeshe
 requests share that queue, and a workbook's PDF and its sheets are separate cache entries.
 A file that is not a spreadsheet answers
 `{"t":"officesheets","id":5,"state":"failed","err":"that file is not a spreadsheet","unavailable":true}`.
-The converter runs once over the whole workbook, then once per sheet to fix the order, skipping
-the last sheet, which is the one left; a workbook with more than 24 sheets lists its first 24, one
-order run each.
+The converter runs once over the whole workbook; for `.xlsx` and `.ods` workbooks, sheet order is
+read from the workbook XML (`xl/workbook.xml` or `content.xml`) when its names match the converted
+sheets one to one. Legacy `.xls` workbooks and any mismatch fall back to one converter run per
+sheet to fix the order, skipping the last sheet, which is the one left; a workbook with more than
+24 sheets lists its first 24.
 
 ### settags
 

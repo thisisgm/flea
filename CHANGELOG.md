@@ -9,6 +9,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - A file created or deleted anywhere under an open file-name search no longer makes Flea rank and copy every match: with 300,000 matches the window follows the change in about 40 ms instead of 640 ms, and the pause shortly after a broad search is gone.
 - Searching names with accents, brackets, or Cyrillic, Chinese and Japanese letters is as fast in large folders as a plain search.
 - A new folder, rename, tag, small copy, undo or redo after a large move no longer waits for the whole undo history to be parsed and rendered again: with a 27 MiB history a new folder answers in about 30 ms instead of about 500 ms.
+- Multi-sheet `.xlsx` and `.ods` workbooks open much faster in the preview: sheet order is read from the workbook XML so LibreOffice runs once instead of once per sheet when sheet names match directly (legacy `.xls` workbooks and renamed sheets still fall back to per-sheet runs).
 - When a server drops while Flea sorts or scrolls one of its folders, local folders and other tabs in that pane keep working instead of freezing for up to 15 seconds.
 - Opening or closing a folder in place in List view no longer slows with the square of the folders already open or with their depth: one request and one mount table are read for the whole listing, and each row is written once.
 - A large folder that another program keeps writing to no longer keeps the processor busy, and a hidden window waits until you see it again.
