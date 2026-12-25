@@ -5,7 +5,6 @@ use crate::backend::{
     picker::FileFilter,
 };
 use crate::error::FleaError;
-use crate::jsondoc::Json;
 use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -82,7 +81,7 @@ pub fn list_dir(
 pub(crate) struct Ask {
     hidden: bool,
     filter: Option<FileFilter>,
-    order: Result<Json, &'static str>,
+    order: Result<ordering::Request, &'static str>,
     pub(in crate::backend) open: OpenPaths,
     mime: Arc<Db>,
     pub(crate) fd: std::ffi::c_int,
@@ -106,7 +105,7 @@ impl Ask {
         Arc::new(Self {
             hidden,
             filter: FileFilter::from_line(line),
-            order: ordering::parsed(line),
+            order: ordering::Request::parse(line),
             open: OpenPaths::from_line(line),
             mime,
             fd,
@@ -243,7 +242,14 @@ fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr>
         filter.retain(&mut listing, &ask.mime);
     }
     let ordered = match &ask.order {
-        Ok(order) => ordering::request_parsed(&mut listing, base, &ask.mime, order, &ask.known),
+        Ok(order) => ordering::request_known_prepared(
+            &mut listing,
+            base,
+            &ask.mime,
+            order,
+            &ask.known,
+            crate::backend::meta::PreStat::None,
+        ),
         Err(msg) => Err(*msg),
     };
     let (pass_ms, sort_ms, sized) = ordered.map_err(|msg| {

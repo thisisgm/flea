@@ -1,9 +1,30 @@
-use super::{dirsize::SortSizes, listing::Listing, meta::stats_for, sort::name_order};
+use super::{
+    dirsize::SortSizes,
+    listing::Listing,
+    meta::{stats_for, PreStat, Stat},
+    sort::name_order,
+};
 use std::{cmp::Ordering, path::Path, time::Instant};
 
 // The TUI keeps folders alphabetic before size-sorted files; folder display sizes stay viewport requests.
-pub fn sort(l: &mut Listing, base: &Path, desc: bool, hidden_last: bool) -> (f64, f64, SortSizes) {
-    let (stats, ms) = stats_for(base, l);
+pub(crate) fn sort_with(
+    l: &mut Listing,
+    base: &Path,
+    desc: bool,
+    hidden_last: bool,
+    prepared: PreStat<'_>,
+) -> (f64, f64, SortSizes) {
+    let (owned, ms) = match prepared {
+        PreStat::Stats(_) => (None, 0.0),
+        _ => {
+            let (stats, ms) = stats_for(base, l);
+            (Some(stats), ms)
+        }
+    };
+    let stats: &[Stat] = match prepared {
+        PreStat::Stats(stats) => stats,
+        _ => owned.as_deref().unwrap_or(&[]),
+    };
     let start = Instant::now();
     let mut indices: Vec<usize> = (0..l.len()).collect();
     indices.sort_by(|&a, &b| {

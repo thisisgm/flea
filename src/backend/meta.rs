@@ -23,6 +23,8 @@ pub fn thumbnailable(mode: u32) -> bool {
 
 // The pass runs serially until it has spent SLOW_PASS_MS; see AGENTS.md "Two-phase listing".
 pub const SLOW_PASS_MS: f64 = 10.0;
+// Warm local stat crosses over around 800 rows; a wedging mount threads even for a few rows.
+const READ_PARALLEL_ROWS: usize = 768;
 const STAT_THREADS: usize = 8;
 // Stack scratch for one basename plus NUL; longer names fall back to a heap CString.
 const NAME_BUF_BYTES: usize = 512;
@@ -290,17 +292,43 @@ pub struct Stat {
     pub mtime: i64,
 }
 
+// A group sort's metadata pass already read by the caller, so each group sorts without a second pass.
+#[derive(Clone, Copy)]
+pub(crate) enum PreStat<'a> {
+    None,
+    Stats(&'a [Stat]),
+    Born(&'a [Option<(i64, u32)>]),
+}
+
+fn stat_workers() -> usize {
+    static WORKERS: OnceLock<usize> = OnceLock::new();
+    *WORKERS.get_or_init(|| {
+        std::thread::available_parallelism()
+            .map(|w| w.get())
+            .unwrap_or(1)
+    })
+}
+
 // The metadata pass: every row once, in listing order, so the caller's index i is row i. Split
 // across the cores because the pass is IO-bound cold, measured at 1005 ms serial against
 // 282 ms on twelve threads at 100k rows; available_parallelism follows the affinity mask, so
 // `taskset -c 0` is how the serial figure is taken from the same binary.
 pub fn stat_all(base: &Path, l: &Listing) -> (Vec<Stat>, f64) {
     let dir = StatDirectory::new(base);
-    stat_all_with(l, |_, name, buf| stat_one(&dir, name, buf))
+    stat_all_at(Some(base), l, |_, name, buf| stat_one(&dir, name, buf))
 }
 
 // The seam the kept pass and the tests share: a prefetched gio listing answers from its store with no stat at all.
+#[cfg(test)]
 fn stat_all_with(
+    l: &Listing,
+    stat: impl Fn(usize, &str, &mut NameBuffer) -> Stat + Sync,
+) -> (Vec<Stat>, f64) {
+    stat_all_at(None, l, stat)
+}
+
+fn stat_all_at(
+    base: Option<&Path>,
     l: &Listing,
     stat: impl Fn(usize, &str, &mut NameBuffer) -> Stat + Sync,
 ) -> (Vec<Stat>, f64) {
@@ -308,7 +336,14 @@ fn stat_all_with(
         size: g.size,
         mtime: g.mtime,
     };
-    read_all(l, Stat { size: 0, mtime: 0 }, cached, stat)
+    let early = l.gio_meta.is_empty() && l.len() > 1 && l.len() < READ_PARALLEL_ROWS && base.is_some_and(early_threads);
+    read_all(l, Stat { size: 0, mtime: 0 }, cached, stat, early)
+}
+
+// A network or FUSE mount pays a round trip per stat, so one fast row proves nothing there.
+// Uses the thread-local POLLPRI-cached mount table so sorting many small folders reads mountinfo at most once.
+fn early_threads(base: &Path) -> bool {
+    crate::backend::iomount::mount_table().is_ok_and(|table| table.is_remote(base))
 }
 
 // One value per row in listing order: a gio row answers from `cached`, every other row from `read`.
@@ -317,6 +352,7 @@ fn read_all<T: Clone + Send>(
     empty: T,
     cached: impl Fn(&GioMeta) -> T,
     read: impl Fn(usize, &str, &mut NameBuffer) -> T + Sync,
+    early: bool,
 ) -> (Vec<T>, f64) {
     let t = Instant::now();
     let n = l.len();
@@ -330,10 +366,22 @@ fn read_all<T: Clone + Send>(
             .collect();
         return (out, t.elapsed().as_secs_f64() * 1000.0);
     }
+    if (early && n > 1) || n >= READ_PARALLEL_ROWS {
+        read_parallel(l, empty, read, t)
+    } else {
+        read_serial(l, empty, read, t)
+    }
+}
+
+fn read_parallel<T: Clone + Send>(
+    l: &Listing,
+    empty: T,
+    read: impl Fn(usize, &str, &mut NameBuffer) -> T + Sync,
+    t: Instant,
+) -> (Vec<T>, f64) {
+    let n = l.len();
     let mut out = vec![empty; n];
-    let workers = std::thread::available_parallelism()
-        .map(|w| w.get())
-        .unwrap_or(1);
+    let workers = stat_workers();
     // Ceiling division, so every row lands in exactly one chunk; max(1) keeps chunks_mut off zero.
     let per_worker = n.div_ceil(workers).max(1);
     let read_ref = &read;
@@ -351,6 +399,49 @@ fn read_all<T: Clone + Send>(
     (out, t.elapsed().as_secs_f64() * 1000.0)
 }
 
+#[inline(never)]
+fn read_serial<T: Clone + Send>(
+    l: &Listing,
+    empty: T,
+    read: impl Fn(usize, &str, &mut NameBuffer) -> T + Sync,
+    t: Instant,
+) -> (Vec<T>, f64) {
+    let n = l.len();
+    let mut out = vec![empty; n];
+    let mut parallel_from = n;
+    let mut buf = [0; NAME_BUF_BYTES];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = read(i, l.name(i), &mut buf);
+        let check = i < 8 || (i & 63) == 0;
+        if check && n - (i + 1) > 1 && t.elapsed().as_secs_f64() * 1000.0 >= SLOW_PASS_MS {
+            parallel_from = i + 1;
+            break;
+        }
+    }
+    if parallel_from < n {
+        let remaining = n - parallel_from;
+        let workers = stat_workers().min(remaining);
+        let per_worker = remaining.div_ceil(workers).max(1);
+        let read_ref = &read;
+        std::thread::scope(|s| {
+            for (k, slots) in out[parallel_from..].chunks_mut(per_worker).enumerate() {
+                let first = parallel_from + k * per_worker;
+                s.spawn(move || {
+                    let mut buf = [0; NAME_BUF_BYTES];
+                    for (j, slot) in slots.iter_mut().enumerate() {
+                        *slot = read_ref(first + j, l.name(first + j), &mut buf);
+                    }
+                });
+            }
+        });
+    }
+    (out, t.elapsed().as_secs_f64() * 1000.0)
+}
+
+#[path = "meta_groups.rs"]
+mod groups;
+pub(crate) use groups::{stat_btime_groups, stat_groups};
+
 // corner: a row that vanished between listing and stat reports zeroes, the same zeroes stat_range sends.
 fn stat_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Stat {
     let (size, mtime) = dir
@@ -364,12 +455,14 @@ fn stat_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Stat {
 // The birth-time pass for btime sorts: never follows links, automounts, or fakes from ctime/mtime.
 pub fn stat_all_btime(base: &Path, l: &Listing) -> (Vec<Option<(i64, u32)>>, f64) {
     let dir = StatDirectory::new(base);
+    let early = l.gio_meta.is_empty() && l.len() > 1 && l.len() < READ_PARALLEL_ROWS && early_threads(base);
     // The gio store carries no creation time, so a cached row stays unavailable without a stat.
     read_all(
         l,
         None,
         |_| None,
         |_, name, buf| stat_btime_one(&dir, name, buf),
+        early,
     )
 }
 

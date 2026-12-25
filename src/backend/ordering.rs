@@ -1,14 +1,125 @@
 use super::dirsize::{sort_walk_known, Known, SortSizes, SORT_BUDGET_MS};
 use super::extclass::classify;
 use super::listing::Listing;
-use super::meta::{stat_all_btime, stats_for};
+use super::meta::{stat_all_btime, stats_for, PreStat};
 use super::metasort;
 use super::mime::Db;
 use super::sort::{parse_sort_by, roworder, sort_listing, sortkeys};
 use super::sortkey::SortKey;
-use crate::jsondoc::Json;
 use std::path::Path;
 use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy)]
+pub(crate) enum StatKind {
+    Stats,
+    Born,
+}
+
+// A sort request parsed once and shared by every open group in one re-sort.
+pub(crate) struct Request {
+    by: String,
+    flags: u8,
+}
+
+impl Request {
+    const DESC: u8 = 1;
+    const FOLDERS: u8 = 2;
+    const GROUPS: u8 = 4;
+    const HIDDEN_LAST: u8 = 8;
+    const FOLDERS_BY_NAME: u8 = 16;
+
+    fn flag(&self, mask: u8) -> bool {
+        self.flags & mask != 0
+    }
+
+    pub(crate) fn parse(line: &str) -> Result<Self, &'static str> {
+        let value = crate::jsondoc::parse(line).map_err(|_| "invalid ordering request")?;
+        let default_by = if value.get("c").and_then(|v| v.as_str()) == Some("sort") {
+            ""
+        } else {
+            "name"
+        };
+        let bool_field =
+            |key: &str, default: bool| value.get(key).and_then(|v| v.as_bool()).unwrap_or(default);
+        let mut flags = 0;
+        flags |= u8::from(bool_field("desc", false)) * Self::DESC;
+        flags |= u8::from(bool_field("foldersFirst", true)) * Self::FOLDERS;
+        flags |= u8::from(bool_field("groupByKind", false)) * Self::GROUPS;
+        // Absent is today's order, so an older client that never names it keeps it.
+        flags |= u8::from(bool_field("hiddenLast", false)) * Self::HIDDEN_LAST;
+        flags |= u8::from(bool_field("foldersByName", false)) * Self::FOLDERS_BY_NAME;
+        Ok(Self {
+            by: value
+                .get("by")
+                .and_then(|v| v.as_str())
+                .unwrap_or(default_by)
+                .to_owned(),
+            flags,
+        })
+    }
+
+    fn normalized(&self) -> &str {
+        match self.by.as_str() {
+            "date" => "mtime",
+            "created" => "btime",
+            other => other,
+        }
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), &'static str> {
+        let by = self.normalized();
+        if matches!(by, "extension" | "random") {
+            return Ok(());
+        }
+        if !["name", "size", "mtime", "btime", "kind"].contains(&by) {
+            return Err("no such sort key; send name, size, mtime, btime or kind");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn stat_kind(&self) -> Option<StatKind> {
+        match self.normalized() {
+            "size" | "mtime" => Some(StatKind::Stats),
+            "btime" => Some(StatKind::Born),
+            _ => None,
+        }
+    }
+
+    fn apply(
+        &self,
+        l: &mut Listing,
+        base: &Path,
+        mime: &Db,
+        known: &Known,
+        prepared: PreStat<'_>,
+    ) -> Result<(f64, f64, SortSizes), &'static str> {
+        if self.by == "size" && self.flag(Self::FOLDERS_BY_NAME) {
+            return Ok(super::tuifolders::sort_with(
+                l,
+                base,
+                self.flag(Self::DESC),
+                self.flag(Self::HIDDEN_LAST),
+                prepared,
+            ));
+        }
+        ordered_known(
+            l,
+            base,
+            mime,
+            SortKey {
+                by: &self.by,
+                desc: self.flag(Self::DESC),
+            },
+            (
+                self.flag(Self::FOLDERS),
+                self.flag(Self::GROUPS),
+                self.flag(Self::HIDDEN_LAST),
+            ),
+            known,
+            prepared,
+        )
+    }
+}
 
 // Sample input: {"c":"list","by":"name","desc":false,"foldersFirst":true,"groupByKind":false,"hiddenLast":false}
 pub fn request(
@@ -30,55 +141,20 @@ pub fn request_known(
     if !l.outline_open.is_empty() {
         return super::outline::ordered(l, base, mime, line, known);
     }
-    request_parsed(l, base, mime, &parsed(line)?, known)
+    let request = Request::parse(line)?;
+    request.apply(l, base, mime, known, PreStat::None)
 }
 
-// Read once for every folder one listing orders by it.
-pub(super) fn parsed(line: &str) -> Result<Json, &'static str> {
-    crate::jsondoc::parse(line).map_err(|_| "invalid ordering request")
-}
-
-pub(super) fn request_parsed(
+// One group of an outline listing, with the request already parsed and its figures already read.
+pub(crate) fn request_known_prepared(
     l: &mut Listing,
     base: &Path,
     mime: &Db,
-    value: &Json,
+    request: &Request,
     known: &Known,
+    prepared: PreStat<'_>,
 ) -> Result<(f64, f64, SortSizes), &'static str> {
-    let default_by = if value.get("c").and_then(|v| v.as_str()) == Some("sort") {
-        ""
-    } else {
-        "name"
-    };
-    let by = value
-        .get("by")
-        .and_then(|v| v.as_str())
-        .unwrap_or(default_by);
-    let desc = value.get("desc").and_then(|v| v.as_bool()).unwrap_or(false);
-    let folders = value
-        .get("foldersFirst")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true);
-    let groups = value
-        .get("groupByKind")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    // Absent is today's order, so an older client that never names it keeps it.
-    let hidden_last = value
-        .get("hiddenLast")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    if by == "size" && value.get("foldersByName").and_then(|v| v.as_bool()) == Some(true) {
-        return Ok(super::tuifolders::sort(l, base, desc, hidden_last));
-    }
-    ordered_known(
-        l,
-        base,
-        mime,
-        SortKey { by, desc },
-        (folders, groups, hidden_last),
-        known,
-    )
+    request.apply(l, base, mime, known, prepared)
 }
 
 #[cfg(test)]
@@ -98,6 +174,7 @@ pub fn ordered(
         key,
         (folders, groups, hidden_last),
         &Known::new(),
+        PreStat::None,
     )
 }
 
@@ -109,6 +186,7 @@ fn ordered_known(
     key: SortKey<'_>,
     (folders, groups, hidden_last): (bool, bool, bool),
     known: &Known,
+    prepared: PreStat<'_>,
 ) -> Result<(f64, f64, SortSizes), &'static str> {
     let SortKey { by, desc } = key;
     let by = match by {
@@ -125,21 +203,36 @@ fn ordered_known(
         return Err("no such sort key; send name, size, mtime, btime or kind");
     }
     if by != "kind" && folders && !groups {
-        return Ok(sort_listing(
+        let parsed = parse_sort_by(by)?;
+        if matches!(parsed, super::sort::SortBy::Name) {
+            return Ok(sort_listing(l, base, parsed, desc, hidden_last, known));
+        }
+        return Ok(metasort::sort_by_stat_prepared(
             l,
             base,
-            parse_sort_by(by)?,
+            parsed,
             desc,
             hidden_last,
             known,
+            prepared,
         ));
     }
     let (stats, born, mut pass_ms) = if by == "size" || by == "mtime" {
-        let (stats, pass_ms) = stats_for(base, l);
-        (stats, Vec::new(), pass_ms)
+        match prepared {
+            PreStat::Stats(stats) => (stats.to_vec(), Vec::new(), 0.0),
+            _ => {
+                let (stats, pass_ms) = stats_for(base, l);
+                (stats, Vec::new(), pass_ms)
+            }
+        }
     } else if by == "btime" {
-        let (born, pass_ms) = stat_all_btime(base, l);
-        (Vec::new(), born, pass_ms)
+        match prepared {
+            PreStat::Born(born) => (Vec::new(), born.to_vec(), 0.0),
+            _ => {
+                let (born, pass_ms) = stat_all_btime(base, l);
+                (Vec::new(), born, pass_ms)
+            }
+        }
     } else {
         (Vec::new(), Vec::new(), 0.0)
     };

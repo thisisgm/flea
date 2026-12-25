@@ -4,7 +4,7 @@ use crate::backend::dirsize::{
 };
 use crate::backend::extclass::classify;
 use crate::backend::listing::{Listing, Span};
-use crate::backend::meta::{stat_all_btime, stats_for, Stat};
+use crate::backend::meta::{stat_all_btime, stats_for, PreStat, Stat};
 use crate::backend::sort::{directed, name_order, sortkeys, SortBy};
 use std::cmp::Ordering;
 use std::path::Path;
@@ -38,6 +38,24 @@ pub fn sort_by_stat_known(
     sort_by_stat_as(l, base, class, by, desc, hidden_last, known)
 }
 
+// The outline path reads every group's figures in one pass and hands them in here.
+pub fn sort_by_stat_prepared(
+    l: &mut Listing,
+    base: &Path,
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+    known: &Known,
+    prepared: PreStat<'_>,
+) -> (f64, f64, SortSizes) {
+    let class = if matches!(by, SortBy::Size) {
+        classify(base)
+    } else {
+        ""
+    };
+    sort_by_stat_as_prepared(l, base, class, by, desc, hidden_last, known, prepared)
+}
+
 // The class is a parameter so a test can sort a local tree as a share; only a size sort reads it.
 fn sort_by_stat_as(
     l: &mut Listing,
@@ -48,13 +66,73 @@ fn sort_by_stat_as(
     hidden_last: bool,
     known: &Known,
 ) -> (f64, f64, SortSizes) {
-    let (stats, born, mut pass_ms) = if matches!(by, SortBy::Btime) {
-        let (born, pass_ms) = stat_all_btime(base, l);
-        (Vec::new(), born, pass_ms)
-    } else {
-        let (stats, pass_ms) = stats_for(base, l);
-        (stats, Vec::new(), pass_ms)
-    };
+    sort_by_stat_as_prepared(l, base, class, by, desc, hidden_last, known, PreStat::None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sort_by_stat_as_prepared(
+    l: &mut Listing,
+    base: &Path,
+    class: &str,
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+    known: &Known,
+    prepared: PreStat<'_>,
+) -> (f64, f64, SortSizes) {
+    match prepared {
+        PreStat::Stats(stats) => finish_sort(
+            l,
+            base,
+            class,
+            by,
+            desc,
+            hidden_last,
+            known,
+            stats,
+            &[],
+            0.0,
+        ),
+        PreStat::Born(born) => {
+            finish_sort(l, base, class, by, desc, hidden_last, known, &[], born, 0.0)
+        }
+        PreStat::None => {
+            let (stats, born, pass_ms) = if matches!(by, SortBy::Btime) {
+                let (born, pass_ms) = stat_all_btime(base, l);
+                (Vec::new(), born, pass_ms)
+            } else {
+                let (stats, pass_ms) = stats_for(base, l);
+                (stats, Vec::new(), pass_ms)
+            };
+            finish_sort(
+                l,
+                base,
+                class,
+                by,
+                desc,
+                hidden_last,
+                known,
+                &stats,
+                &born,
+                pass_ms,
+            )
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_sort(
+    l: &mut Listing,
+    base: &Path,
+    class: &str,
+    by: SortBy,
+    desc: bool,
+    hidden_last: bool,
+    known: &Known,
+    stats: &[Stat],
+    born: &[Option<(i64, u32)>],
+    mut pass_ms: f64,
+) -> (f64, f64, SortSizes) {
     let walked = match by {
         SortBy::Size => {
             let t = Instant::now();
@@ -62,7 +140,7 @@ fn sort_by_stat_as(
                 base,
                 class,
                 l,
-                &stats,
+                stats,
                 t + Duration::from_millis(SORT_BUDGET_MS),
                 known,
             );
@@ -74,9 +152,9 @@ fn sort_by_stat_as(
     let t = Instant::now();
     // An index is sorted and the spans gathered after it, so Span stays the 8 bytes every listing pays.
     let order = if l.len() < sortkeys::KEYED_ROWS {
-        compared(l, &stats, &born, &walked, by, desc, hidden_last)
+        compared(l, stats, born, &walked, by, desc, hidden_last)
     } else {
-        keyed(l, &stats, &born, &walked, by, desc, hidden_last)
+        keyed(l, stats, born, &walked, by, desc, hidden_last)
     };
     let seed: SortSizes = match by {
         SortBy::Size => order.iter().map(|&i| walked[i as usize]).collect(),
