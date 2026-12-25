@@ -5,6 +5,7 @@ use super::menu_registry::{self, Application, Registry};
 use super::trashmanifest::Cancellation;
 use crate::json::{escape, field_str};
 use std::ffi::OsString;
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use types::NameTypes;
 
@@ -176,7 +177,7 @@ fn launch(
     let exec = menu_registry::desktop_key(desktop, "Exec=")?.unwrap_or_default();
     let mut first = 0;
     let mut scope = flea::app_scope::Batch::default();
-    for group in groups(&exec, paths) {
+    for group in groups(&exec, desktop, paths)? {
         current(first..first + group.len())?;
         registry.launch(desktop, &group, cancel, &mut scope)?;
         first += group.len();
@@ -184,24 +185,33 @@ fn launch(
     Ok(())
 }
 
-// An entry whose Exec takes a list (%F or %U) launches once with every file; any other launches once per file.
+// A list entry (%F or %U) splits only past the OS argv budget; any other launches once per file.
 // Sample Exec values: "imv %F", "editor %f", "printf 100%%F %f".
-fn groups<'a>(exec: &str, paths: &[&'a Path]) -> Vec<Vec<&'a Path>> {
-    let mut codes = exec.split('%').skip(1);
-    let mut list = false;
+fn groups<'a>(exec: &str, desktop: &Path, paths: &[&'a Path]) -> Result<Vec<Vec<&'a Path>>, String> {
+    let fixed = flea::argbudget::raw_arg_bytes(desktop.as_os_str().as_bytes()) + exec.len() + 320;
+    groups_in(flea::argbudget::available_bytes(fixed), exec, desktop, paths)
+}
+
+fn groups_in<'a>(limit: usize, exec: &str, desktop: &Path, paths: &[&'a Path]) -> Result<Vec<Vec<&'a Path>>, String> {
+    let (mut codes, mut has_f, mut has_u) = (exec.split('%').skip(1), false, false);
     while let Some(after) = codes.next() {
         // "%%" is a literal percent sign, so the piece after it is not a field code.
         if after.is_empty() {
             codes.next();
             continue;
         }
-        list |= after.starts_with('F') || after.starts_with('U');
+        has_f |= after.starts_with('F');
+        has_u |= after.starts_with('U');
     }
-    if list {
-        vec![paths.to_vec()]
-    } else {
-        paths.iter().map(|path| vec![*path]).collect()
+    if !has_f && !has_u {
+        return Ok(paths.iter().map(|path| vec![*path]).collect());
     }
+    flea::argbudget::split_in(limit, paths, |p| {
+        let b = p.as_os_str().as_bytes();
+        if has_u { flea::argbudget::uri_encoded_len(b) } else { b.len() }
+    })
+    .map(|batches| batches.into_iter().map(|b| b.to_vec()).collect())
+        .ok_or_else(|| format!("Could not open {} with {}: too many arguments for the command.", named(paths), desktop.display()))
 }
 
 pub(super) fn launch_args(desktop: &Path, paths: &[&Path]) -> Vec<OsString> {
