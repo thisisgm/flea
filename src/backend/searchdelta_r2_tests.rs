@@ -25,8 +25,17 @@ impl R2Harness {
     fn open(root: &TestDir, query: &str, count: usize) -> Self {
         let (events, rx) = crate::backend::events::channel();
         let scope = root.path().to_str().unwrap();
-        let mut session = Session::open_async(scope, scope, false, events.clone());
-        session.join_walk();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut session = loop {
+            let mut s = Session::open_async(scope, scope, false, events.clone());
+            s.join_walk();
+            if s.partial_reason() != Some("watch_failed") || Instant::now() >= deadline {
+                break s;
+            }
+            s.close();
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(session.partial_reason(), None, "watch must arm cleanly");
         let tb = Tables::load();
         let (results, _done) = channel();
         let pool = Pool::new(
@@ -59,16 +68,16 @@ impl R2Harness {
         self.st.search_session.as_ref().unwrap().watch_token()
     }
 
-    fn flush_watch(&self) {
-        self.st
-            .search_session
-            .as_ref()
-            .unwrap()
-            .watch
-            .as_ref()
-            .unwrap()
-            .core
-            .flush();
+    fn watch_core(&self) -> &crate::backend::searchwatch::Core {
+        &self.st.search_session.as_ref().unwrap().watch.as_ref().unwrap().core
+    }
+
+    fn wait_touched(&self, rel: &str) {
+        self.watch_core().wait_touched(std::path::Path::new(rel));
+    }
+
+    fn wait_structural(&self) {
+        self.watch_core().wait_structural();
     }
 
     fn route_and_drain(&mut self, event: Event) -> String {
@@ -120,7 +129,7 @@ fn meta_refresh_then_temp_churn_and_atomic_save_preserve_pending_rest_and_remap(
 
     // 1. Metadata write to displayed file bumps stamp to G2 and sets RestSource::Live.
     std::fs::write(dir.join("needle-000.txt"), "v2-meta-write").unwrap();
-    h.flush_watch();
+    h.wait_touched("needle-000.txt");
     let meta_out = h.route_and_drain(Event::SearchDelta(token));
     assert!(meta_out.contains(r#""n":120"#), "{meta_out}");
     assert!(h.st.generation as usize > stamp1);
@@ -129,7 +138,7 @@ fn meta_refresh_then_temp_churn_and_atomic_save_preserve_pending_rest_and_remap(
     let tmp = dir.join("scratch-temp.tmp");
     std::fs::write(&tmp, "transient").unwrap();
     std::fs::remove_file(&tmp).unwrap();
-    h.flush_watch();
+    h.wait_structural();
     let _ = h.route_and_drain(Event::SearchDelta(token));
     assert_eq!(
         h.st.search_session.as_ref().unwrap().pending_rest_count(),
@@ -141,7 +150,7 @@ fn meta_refresh_then_temp_churn_and_atomic_save_preserve_pending_rest_and_remap(
     let stage = dir.join("atomic-stage.tmp");
     std::fs::write(&stage, "v3-atomic-save-payload").unwrap();
     std::fs::rename(&stage, dir.join("needle-000.txt")).unwrap();
-    h.flush_watch();
+    h.wait_touched("needle-000.txt");
     let atomic_out = h.route_and_drain(Event::SearchDelta(token));
     assert!(
         atomic_out.contains(r#""n":120"#),
@@ -179,7 +188,7 @@ fn sync_on_delta_atomic_save_preserves_pending_rest_and_total() {
     let tmp = dir.join("transient.tmp");
     std::fs::write(&tmp, "gone").unwrap();
     std::fs::remove_file(&tmp).unwrap();
-    h.flush_watch();
+    h.wait_structural();
     let mut none_out = Vec::new();
     on_delta(&mut none_out, &mut h.st, &h.tb, &h.pool, token);
     assert_eq!(
@@ -192,7 +201,7 @@ fn sync_on_delta_atomic_save_preserves_pending_rest_and_total() {
     let stage = dir.join("stage.tmp");
     std::fs::write(&stage, "v2-atomic-sync").unwrap();
     std::fs::rename(&stage, dir.join("needle-000.txt")).unwrap();
-    h.flush_watch();
+    h.wait_touched("needle-000.txt");
 
     let mut out = Vec::new();
     on_delta(&mut out, &mut h.st, &h.tb, &h.pool, token);
@@ -232,7 +241,7 @@ fn apply_watch_deltas_evicts_cached_folder_size_on_child_metadata_write() {
 
     // Child metadata-only write (+16 bytes, no name change), followed by walk-completion apply_watch_deltas().
     std::fs::write(&child, "1234567890abcdefghij").unwrap();
-    h.flush_watch();
+    h.wait_touched("target_dir/child.txt");
     let structural = h.st.search_session.as_mut().unwrap().apply_watch_deltas();
     assert!(!structural, "child content write is metadata-only, not structural");
 
@@ -276,7 +285,7 @@ fn dot_hidden_without_hiding_entries_refreshes_displayed_folder_mtime() {
         .as_secs();
     assert!(new_mtime > old_mtime, "folder mtime must advance on .hidden creation");
 
-    h.flush_watch();
+    h.wait_touched("folder_target");
     let reply = h.route_and_drain(Event::SearchDelta(token));
     assert!(
         reply.contains(r#""t":"rows""#) && reply.contains(&format!(r#""m":{new_mtime}"#)),
