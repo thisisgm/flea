@@ -165,12 +165,13 @@ fn tui_words_review_binding_columns_are_never_clipped_to_key_width() {
     let map = Map::load();
     let mut m = model();
     for preset in PRESETS {
+        m.preset = preset.into();
+        let groups = groups(&m, &map);
         for columns in 12..=300 {
             for height in [1, 12, 27] {
-                m.preset = preset.into();
                 (m.columns, m.height) = (columns, height);
-                let sheet = sheet(&m, &map);
-                let card = card(&m, &map);
+                let sheet = arrange(&m, &groups);
+                let card = frame(&m, &sheet);
                 let mut offset = 0;
                 for column in &sheet.columns {
                     let (key, label) = widths(column);
