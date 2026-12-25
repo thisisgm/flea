@@ -46,6 +46,29 @@ impl<R: Read + Seek> Input<R> {
         self.read_at(offset, &mut buf)?;
         Some(buf)
     }
+
+    pub(super) fn seek_start(&mut self, offset: u64) -> Option<()> {
+        if offset > self.len {
+            return None;
+        }
+        match self.reader.seek(SeekFrom::Start(offset)) {
+            Ok(_) => Some(()),
+            Err(err) => {
+                self.failed |= err.kind() != io::ErrorKind::UnexpectedEof;
+                None
+            }
+        }
+    }
+
+    pub(super) fn read_chunk(&mut self, buf: &mut [u8]) -> Option<usize> {
+        match self.reader.read(buf) {
+            Ok(n) => Some(n),
+            Err(err) => {
+                self.failed |= err.kind() != io::ErrorKind::UnexpectedEof;
+                None
+            }
+        }
+    }
 }
 
 pub(super) enum JobError {

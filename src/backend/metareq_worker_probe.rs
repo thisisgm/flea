@@ -1,7 +1,10 @@
 use super::{iomount, Duration, PathBuf};
 use std::{
     collections::HashMap,
-    sync::{mpsc, Arc, LazyLock, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Arc, LazyLock, Mutex,
+    },
     time::Instant,
 };
 
@@ -13,6 +16,22 @@ pub(in crate::backend) enum ProbeKey {
     Mount(PathBuf),
     Local(PathBuf),
     Isolated(PathBuf),
+}
+
+#[derive(Clone)]
+pub(in crate::backend) struct Cancel {
+    latest: Arc<AtomicU64>,
+    order: u64,
+}
+
+impl Cancel {
+    pub(super) fn new(latest: Arc<AtomicU64>, order: u64) -> Self {
+        Self { latest, order }
+    }
+
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.latest.load(Ordering::Acquire) > self.order
+    }
 }
 
 type ProbeTable = Mutex<HashMap<ProbeKey, usize>>;
@@ -82,21 +101,32 @@ impl ProbePermit {
 impl Drop for ProbePermit {
     fn drop(&mut self) {
         if let Ok(mut probes) = self.0.probes().lock()
-            && let Some(active) = probes.get_mut(&self.0) {
-                *active -= 1;
-                if *active == 0 {
-                    probes.remove(&self.0);
-                }
+            && let Some(active) = probes.get_mut(&self.0)
+        {
+            *active -= 1;
+            if *active == 0 {
+                probes.remove(&self.0);
             }
+        }
     }
 }
 
 pub(in crate::backend) struct TimedOut;
 
+enum ProbeMsg<T> {
+    Progress,
+    Done(Result<Option<T>, TimedOut>),
+}
+
 pub(in crate::backend) struct ActiveProbe {
     permit: ProbePermit,
     attribution: Arc<Mutex<Option<ProbeKey>>>,
+    silence: Duration,
     expires: Instant,
+    total_expires: Instant,
+    cancel: Option<Cancel>,
+    aborted: bool,
+    beat: Box<dyn Fn() -> bool + Send>,
 }
 
 impl ActiveProbe {
@@ -105,6 +135,26 @@ impl ActiveProbe {
             return Err(TimedOut);
         }
         Ok(())
+    }
+
+    pub(super) fn was_aborted(&self) -> bool {
+        self.aborted
+    }
+
+    // Reset the silence window whenever a slow-but-healthy server delivers another chunk,
+    // bounded by slot superseding and the total wall-time limit.
+    pub(in crate::backend) fn beat(&mut self) -> bool {
+        let now = Instant::now();
+        if self.cancel.as_ref().is_some_and(Cancel::is_cancelled) || now >= self.total_expires {
+            self.aborted = true;
+            return false;
+        }
+        self.expires = now + self.silence;
+        if !(self.beat)() {
+            self.aborted = true;
+            return false;
+        }
+        true
     }
 
     pub(super) fn redirect(&mut self, key: ProbeKey) -> Result<bool, TimedOut> {
@@ -123,14 +173,39 @@ impl ActiveProbe {
     }
 }
 
+fn seal_and_mark_stuck(attribution: &Mutex<Option<ProbeKey>>) {
+    // Seal the current key so a late classifier cannot advance to another hop.
+    if let Ok(mut active) = attribution.lock()
+        && let Some(key) = active.take()
+    {
+        key.mark_stuck();
+    }
+}
+
 pub(in crate::backend) fn bounded<T: Send + 'static>(
     key: ProbeKey,
     deadline: Duration,
     run: impl FnOnce(&mut ActiveProbe) -> Result<Option<T>, TimedOut> + Send + 'static,
 ) -> Option<T> {
+    bounded_with(key, deadline, deadline.saturating_mul(3), None, run)
+}
+
+pub(super) fn bounded_with<T: Send + 'static>(
+    key: ProbeKey,
+    silence: Duration,
+    total: Duration,
+    cancel: Option<Cancel>,
+    run: impl FnOnce(&mut ActiveProbe) -> Result<Option<T>, TimedOut> + Send + 'static,
+) -> Option<T> {
+    if cancel.as_ref().is_some_and(Cancel::is_cancelled) {
+        return None;
+    }
     let permit = ProbePermit::take(key.clone())?;
     let (send, receive) = mpsc::channel();
-    let expires = Instant::now() + deadline;
+    let beat_send = send.clone();
+    let start = Instant::now();
+    let mut silence_expires = start + silence;
+    let total_expires = start + total;
     let attribution = Arc::new(Mutex::new(Some(key)));
     let active = Arc::clone(&attribution);
     std::thread::Builder::new()
@@ -138,24 +213,45 @@ pub(in crate::backend) fn bounded<T: Send + 'static>(
             let mut probe = ActiveProbe {
                 permit,
                 attribution: active,
-                expires,
+                silence,
+                expires: silence_expires,
+                total_expires,
+                cancel,
+                aborted: false,
+                beat: Box::new(move || beat_send.send(ProbeMsg::Progress).is_ok()),
             };
             let result = run(&mut probe);
             drop(probe);
-            let _ = send.send(result);
+            let _ = send.send(ProbeMsg::Done(result));
         })
         .ok()?;
 
-    match receive.recv_timeout(expires.saturating_duration_since(Instant::now())) {
-        Ok(Ok(value)) => value,
-        Ok(Err(TimedOut)) | Err(mpsc::RecvTimeoutError::Timeout) => {
-            // Seal the current key so a late classifier cannot advance to another hop.
-            if let Ok(mut active) = attribution.lock()
-                && let Some(key) = active.take() {
-                    key.mark_stuck();
-                }
-            None
+    loop {
+        let now = Instant::now();
+        if now >= total_expires {
+            return None;
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => None,
+        let hit_silence = silence_expires <= total_expires;
+        let next_limit = if hit_silence {
+            silence_expires
+        } else {
+            total_expires
+        };
+        let wait = next_limit.saturating_duration_since(now);
+        match receive.recv_timeout(wait) {
+            Ok(ProbeMsg::Progress) => silence_expires = Instant::now() + silence,
+            Ok(ProbeMsg::Done(Ok(value))) => return value,
+            Ok(ProbeMsg::Done(Err(TimedOut))) => {
+                seal_and_mark_stuck(&attribution);
+                return None;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if hit_silence {
+                    seal_and_mark_stuck(&attribution);
+                }
+                return None;
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+        }
     }
 }
