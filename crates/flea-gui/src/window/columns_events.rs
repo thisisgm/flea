@@ -65,11 +65,34 @@ impl Shell {
                 }
             }
             Event::Changed { path } => {
+                if !host.columns.as_ref().is_some_and(|c| c.area.visible) {
+                    return false;
+                }
+                let state = |host: &crate::window::pane::PaneHost| {
+                    host.columns.as_ref().map(|c| {
+                        (
+                            host.stopped,
+                            c.area.landing.version,
+                            c.area.peeks.version,
+                            c.seen.is_some(),
+                            c.entering,
+                            c.area.host.fallback_at,
+                            (c.area.host.shown.has_row, c.area.host.shown.is_dir),
+                            std::rc::Rc::as_ptr(c.area.tracks()),
+                        )
+                    })
+                };
+                let before = state(host);
                 with_area(host, |columns, pane, _| {
-                    if columns.area.visible {
-                        columns.area.changed(path, &pane.lens);
-                    }
+                    columns.area.changed(path, &pane.lens);
                 });
+                flush(host, &self.locale);
+                let changed = state(host) != before;
+                self.arm_columns(window, cx);
+                if changed {
+                    cx.notify();
+                }
+                return false;
             }
             Event::Drained | Event::Failed(_) => {
                 if let Some(columns) = &mut host.columns {
@@ -81,10 +104,7 @@ impl Shell {
         }
         flush(host, &self.locale);
         self.arm_columns(window, cx);
-        // A changed line only asks again; the column drawn stays until its reply.
-        if !matches!(event, Event::Changed { .. }) {
-            cx.notify();
-        }
+        cx.notify();
         matches!(event, Event::Peeked(_))
     }
 
@@ -127,5 +147,137 @@ impl Shell {
             });
         });
         columns.timer = Some((due, task));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::window::columns_tests::host;
+    use std::{cell::Cell, rc::Rc};
+
+    #[test]
+    fn visible_columns_change_flushes_repeek_without_notifying_shell() {
+        let mut cx = host::context();
+        let (handle, _requests) = host::open(&mut cx, "/rows");
+        host::change(&mut cx, handle, |shell, window, cx| {
+            host::peek(shell, "/rows/d01", &[("before", true)], false, window, cx);
+            host::settle(shell, window, cx);
+        });
+        host::frame(&mut cx, handle);
+        let notifications = Rc::new(Cell::new(0));
+        let heard = Rc::clone(&notifications);
+        let _sub = cx.update(|app| {
+            let entity = handle.entity(app).expect("columns shell");
+            app.observe(&entity, move |_, _| heard.set(heard.get() + 1))
+        });
+        host::change(&mut cx, handle, |shell, window, cx| {
+            let before = shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area
+                .peeks
+                .pending
+                .len();
+            assert!(!shell.columns_event(
+                0,
+                &Event::Changed {
+                    path: "/rows/d01".into(),
+                },
+                window,
+                cx,
+            ));
+            let area = &shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area;
+            assert_eq!(area.peeks.pending.len(), before + 1);
+            assert!(area.outbox.is_empty(), "re-peek request was flushed");
+        });
+        assert_eq!(notifications.get(), 0, "re-peek ask draws nothing yet");
+    }
+
+    #[test]
+    fn visible_columns_change_notifies_when_overdue_loading_deadline_releases_rows() {
+        use crate::columns::{geometry::Slot, TrackState};
+        use std::time::Duration;
+
+        let mut cx = host::context();
+        let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
+        host::frame(&mut cx, handle);
+        host::advance(
+            &mut cx,
+            handle,
+            Duration::from_millis(crate::pane::swap::CAP_MS + 20),
+        );
+        host::change(&mut cx, handle, |shell, _, _| {
+            let host = shell.panes[0].as_mut().unwrap();
+            let now = host.pane.now();
+            with_area(host, |columns, pane, ports| {
+                columns.timer = None;
+                columns.area.tick(&pane, ports, now);
+            });
+        });
+        host::frame(&mut cx, handle);
+        host::change(&mut cx, handle, |shell, window, cx| {
+            host::peek(
+                shell,
+                "/srv/a/b/c/d01",
+                &[("ready", false)],
+                false,
+                window,
+                cx,
+            );
+        });
+        host::frame(&mut cx, handle);
+        host::change(&mut cx, handle, |shell, _, _| {
+            let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+            let child = columns
+                .area
+                .tracks()
+                .iter()
+                .find(|v| v.slot == Slot::Child)
+                .unwrap();
+            assert_eq!(
+                child.state,
+                TrackState::Loading,
+                "child stays held behind loading floor before deadline"
+            );
+        });
+        host::advance(&mut cx, handle, Duration::from_secs(2));
+        let notifications = Rc::new(Cell::new(0));
+        let heard = Rc::clone(&notifications);
+        let _sub = cx.update(|app| {
+            let entity = handle.entity(app).expect("columns shell");
+            app.observe(&entity, move |_, _| heard.set(heard.get() + 1))
+        });
+        host::change(&mut cx, handle, |shell, window, cx| {
+            assert!(!shell.columns_event(
+                0,
+                &Event::Changed {
+                    path: "/srv/a/b/c/d01".into(),
+                },
+                window,
+                cx,
+            ));
+            let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+            let child = columns
+                .area
+                .tracks()
+                .iter()
+                .find(|v| v.slot == Slot::Child)
+                .unwrap();
+            assert_eq!(child.state, TrackState::Rows);
+        });
+        assert!(
+            notifications.get() > 0,
+            "releasing ready rows on an overdue loading deadline must notify"
+        );
     }
 }
