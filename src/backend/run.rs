@@ -7,8 +7,9 @@ mod contents_tests;
 #[cfg(test)]
 #[path = "trashthumb_protocol_tests.rs"]
 mod trashthumb_protocol_tests;
-use super::windowreq::window_line;
-pub(crate) use super::windowreq::window_metas;
+use super::windowreq;
+#[cfg(test)]
+use super::windowreq::window_metas;
 pub use super::windowreq::{write_window, write_window_gen};
 use crate::backend::archivereq::{formats_line, start_archive, start_convert};
 use crate::backend::convert;
@@ -168,7 +169,8 @@ pub fn run() -> i32 {
         // A request or any send wakes the loop here, with no hop through another thread; only search still needs idle ticks.
         let event = match buffered.pop_front() { Some(ev) => {
             ev
-        } _ => if st.search.is_none() {
+        // A walk adds rows, so it takes no step while a sort or a window out reads them.
+        } _ => if st.search.is_none() || gate.reading() {
             match inbox.next(&rx) {
                 Some(e) => e,
                 None => break,
@@ -276,6 +278,7 @@ pub use drain::let_go_of_client;
 pub(crate) use drain::search_root_info;
 pub(crate) use landing::say;
 use landing::{land, say_changed};
+pub(in crate::backend) use listing_requests::sort_request;
 
 pub use listing::forget_rows;
 pub(crate) use listing::{

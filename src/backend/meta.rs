@@ -278,9 +278,9 @@ pub(crate) fn lost_window(l: &Listing, start: usize, count: usize) -> Vec<Meta> 
 
 #[path = "meta_window.rs"]
 mod window;
-pub use window::{stat_window_rows, window_rows, CachedRow};
 #[cfg(test)]
-use window::{stat_window_rows_with, WindowRow};
+use window::stat_window_rows_with;
+pub use window::{stat_window_rows, window_rows, CachedRow, WindowRow};
 
 // What a sort by size or date reads for every row: the same lstat stat_range makes, without the
 // symlink's second stat, because an order needs no icon.

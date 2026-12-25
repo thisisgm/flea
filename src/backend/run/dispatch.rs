@@ -59,6 +59,9 @@ pub(super) fn dispatch_inner<W: Write>(
     dispatch_event(event, out, st, &mut services, gate, jobs)
 }
 
+#[path = "rowsland.rs"]
+mod rowsland;
+
 pub(super) fn dispatch_event(
     event: Event,
     out: &mut impl Write,
@@ -67,6 +70,10 @@ pub(super) fn dispatch_event(
     gate: &mut Gate,
     mut search_jobs: Option<&mut crate::backend::searchjobs::Gate>,
 ) -> Control {
+    if gate.reading() && rowsland::follows(&event) {
+        gate.hold(event);
+        return Control::Continue;
+    }
     match event {
         Event::Contents(done) => crate::backend::contentsreq::done(
             out,
@@ -82,12 +89,20 @@ pub(super) fn dispatch_event(
                 return requests::read(&line, out, st, services, gate);
             }
             // A list for another folder takes the place of a plain list scan still out, after the requests that waited replay against the listing still current.
-            while gate.holds() && listwork::list_path(&line).is_some_and(|path| gate.let_go(&path))
-            {
+            while gate.holds() && let Some(path) = listwork::list_path(&line) {
+                let rows = gate.let_go_rows(&path, &st.base);
+                if !rows && !gate.let_go(&path) {
+                    break;
+                }
                 let quit = replay_requests(out, st, services, gate, &mut search_jobs);
                 gate.release_late()
                     .into_iter()
                     .for_each(|late| services.watch.abandon_wd(late)); // a local list answers inline, with no Event::List to release them
+                // The list ends these searches anyway, and answering one here would stat the folder being left.
+                if rows {
+                    close_search_session(st);
+                    st.contents.clear();
+                }
                 for held in gate.take_held() {
                     dispatch_event(held, out, st, services, gate, search_jobs.as_deref_mut());
                 }
@@ -147,36 +162,13 @@ pub(super) fn dispatch_event(
                 });
                 if empty {
                     on_search_walked(out, st, services.tb, services.pool);
-                } else if let Some(jobs) = search_jobs.as_deref_mut() {
-                    jobs.route(
-                        Event::SearchWalked,
-                        st,
-                        out,
-                        services.tb,
-                        services.pool,
-                        services.loop_tx,
-                        &mut VecDeque::new(),
-                        false,
-                    );
                 } else {
-                    on_search_walked(out, st, services.tb, services.pool);
+                    rowsland::walked(out, st, services, &mut search_jobs);
                 }
             }
-            gate.release_late()
-                .into_iter()
-                .for_each(|late| services.watch.abandon_wd(late)); // judged against the watch that landed
-            if replay_requests(out, st, services, gate, &mut search_jobs) {
-                return Control::Quit;
-            }
-            // stdin closed while the scan was out: the listing was answered first, so now leave.
-            if gate.closed() && gate.idle() {
-                if let Some(jobs) = search_jobs.filter(|jobs| jobs.busy()) {
-                    jobs.close_after_waiting();
-                } else {
-                    return Control::Quit;
-                }
-            }
+            return rowsland::resume(out, st, services, gate, search_jobs);
         }
+        Event::Rows(landing) => return rowsland::land(*landing, out, st, services, gate, search_jobs),
         Event::Git(line) => say(out, &line),
         Event::Thumb(d) => report_done(out, st, services.pool, d),
         Event::Nearby { ticket, line } => {
@@ -279,7 +271,7 @@ pub(super) fn dispatch_event(
         Event::SearchWalked => {
             // A scan out with a session open is that session's folder answer, so the landing announces the walk.
             if !gate.holds() {
-                on_search_walked(out, st, services.tb, services.pool);
+                rowsland::walked(out, st, services, &mut search_jobs);
             }
         }
         Event::SearchHeld => {

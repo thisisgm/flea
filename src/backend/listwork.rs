@@ -49,9 +49,12 @@ pub struct Landed {
     pub done: Done,
 }
 
+#[path = "rowlimit.rs"]
+mod rowlimit;
 #[path = "listgate.rs"]
 mod gate;
-pub use gate::Gate;
+pub use gate::{Gate, Landing, Rows};
+pub use rowlimit::RowPermit;
 #[path = "requestgen.rs"]
 pub(crate) mod requestgen;
 

@@ -147,6 +147,7 @@ pub(crate) fn event_name(event: &crate::backend::events::Event) -> String {
         Event::FsInfo(_) => "FsInfo".into(),
         Event::Op(_) => "Op".into(),
         Event::List(_) => "List".into(),
+        Event::Rows(_) => "Rows".into(),
         Event::Flash(_) => "Flash".into(),
         Event::Changed(wd) => format!("Changed({wd})"),
         Event::Unmounted(wd) => format!("Unmounted({wd})"),

@@ -352,6 +352,8 @@ mod gone;
 mod unmount;
 #[path = "run_gate_newest_tests.rs"]
 mod newest;
+#[path = "run_gate_rows_tests.rs"]
+mod rows;
 #[path = "run_gate_alias_tests.rs"]
 mod alias;
 #[path = "run_gate_poll_tests.rs"]

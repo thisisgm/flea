@@ -9,7 +9,7 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
     const REMOTE_PATH: &str = "/run/user/999991/gvfs/smb-share:server=test,share=wire/folder \"caf\u{e9}\"\\name/../";
     const NO_WATCH: i32 = -1;
     let tb = Tables::load();
-    let (events, _events_rx) = crate::backend::events::channel();
+    let (events, events_rx) = crate::backend::events::channel();
     let mut st = State::new(super::super::dirsizeworker::Worker::new(events.clone()));
     let (results, _done) = channel();
     let cache_root = std::env::temp_dir().join("flea-window-error-cache");
@@ -65,8 +65,9 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
         "the fixture takes the remote window branch"
     );
     let mount = super::super::iomount::mount_key(&st.base, "");
-    let _stuck = super::super::iomount::test_hold_stuck(mount);
+    super::super::iomount::mark_stuck(&mount);
     let calls_before = super::super::iomount::test_calls();
+    let mut gate = Gate::new(events.clone());
     assert!(
         handle_line(
             r#"{"c":"window","start":0,"count":1}"#,
@@ -83,14 +84,23 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
                 fsinfo: &mut fsinfo,
                 poller: &poller,
                 loop_tx: &events,
-                gate: &mut Gate::new(events.clone())
+                gate: &mut gate
             }
         ) == Control::Continue
     );
-    assert!(
-        super::super::iomount::test_calls() > calls_before,
-        "the window reaches the real mount bound"
+    assert_eq!(
+        super::super::iomount::test_calls(),
+        calls_before,
+        "the loop's own thread waits on no mount"
     );
+    let Ok(Event::Rows(landing)) = events_rx.recv_timeout(REPLY_DEADLINE) else {
+        panic!("the window's worker answers");
+    };
+    let Some(listwork::Rows::Window(done)) = gate.landed(*landing) else {
+        panic!("the gate waits for that window");
+    };
+    windowreq::away::land(&mut out, &mut st, &tb, &pool, done);
+    super::super::iomount::clear_stuck(&mount);
     let response = String::from_utf8(out).expect("the error wire is UTF-8");
     let mut lines = response.lines();
     let error = lines.next().expect("the refused window emits an error");

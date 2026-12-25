@@ -1,7 +1,7 @@
 use super::*;
 
 #[path = "sort_request.rs"]
-mod sort_request;
+pub(in crate::backend) mod sort_request;
 
 pub(in crate::backend::run) fn route(
     (request, line): (Request, &str),
@@ -111,12 +111,10 @@ pub(in crate::backend::run) fn route(
             listing::trim_after(st.listing.len());
         }
         Request::Window { start, count } => {
-            let out = &mut listwork::requestgen::Writer::new(
-                out,
-                crate::json::field_usize(line, "pickerGen"),
-            );
+            let picker = crate::json::field_usize(line, "pickerGen");
             let start = st.window_start(start);
             if count == 0 {
+                let out = &mut listwork::requestgen::Writer::new(out, picker);
                 say(
                     out,
                     &crate::backend::rowguard::stamped(
@@ -126,21 +124,11 @@ pub(in crate::backend::run) fn route(
                 );
                 return Control::Continue;
             }
-            match window_metas(st, start, count) {
-                Ok((metas, ms)) => {
-                    let line = window_line(st, tb, &metas, start, ms);
-                    writeln!(
-                        out,
-                        "{}",
-                        crate::backend::rowguard::stamped(line, st.generation)
-                    )
-                    .ok();
-                }
-                Err(e) => {
-                    writeln!(out, "{}", error_line(&e)).ok();
-                }
+            windowreq::away::ask(out, st, tb, gate, start, count, picker);
+            // Out on its mount's worker: landing it finishes the request.
+            if gate.holds() {
+                return Control::Continue;
             }
-            out.flush().ok();
         }
         Request::Search {
             path,
@@ -319,7 +307,12 @@ pub(in crate::backend::run) fn route(
             by,
             desc: _,
             anchor,
-        } => sort_request::answer(&by, anchor.as_deref(), line, out, st, tb, pool),
+        } => {
+            sort_request::answer(&by, anchor.as_deref(), line, out, st, tb, pool, gate);
+            if gate.holds() {
+                return Control::Continue;
+            }
+        }
         rest => return row_requests::route(rest, line, out, st, services),
     }
     finish_request(out, ops)
