@@ -246,3 +246,107 @@ fn missing_file_in_list_fails_without_publishing_archive() {
         assert!(dest.symlink_metadata().is_err(), "{format}");
     }
 }
+
+#[test]
+fn bsdtar_passes_thread_option_only_for_xz_and_zstd() {
+    let d = TestDir::new("arcthreads");
+    let names = vec!["a.txt".to_string()];
+    let formats = Formats::from_tools(true, false);
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    for format in ["tar", "tar.gz", "tar.bz2", "zip", "tar.xz", "tar.zst"] {
+        let work = Work::new(d.path(), "arc").unwrap();
+        let staged = work.dir.join(format!("archive.{format}"));
+        let target = listfile::Target { format, staged: &staged, parent: d.path(), names: &names, skipped: &[] };
+        let prep = listfile::prepare_plain(&formats, &target, &work).unwrap();
+        let opt = prep.inner.windows(2).find_map(|w| (w[0] == "--options").then_some(w[1].as_str()));
+        match format {
+            "tar.zst" if cores > 1 => {
+                let n: usize = opt.expect("tar.zst must pass --options").strip_prefix("zstd:threads=").unwrap().parse().unwrap();
+                assert!((2..=8).contains(&n), "{n}");
+            }
+            "tar.xz" if cores > 1 => {
+                let n: usize = opt.expect("tar.xz must pass --options").strip_prefix("xz:threads=").unwrap().parse().unwrap();
+                assert!((2..=8).contains(&n), "{n}");
+            }
+            _ => assert!(opt.is_none(), "{format} must not pass --options: {:?}", prep.inner),
+        }
+    }
+}
+
+#[test]
+fn thread_option_bounds_cores_address_space_and_available_memory() {
+    let (gib, mib) = (1024u64 * 1024 * 1024, 1024u64 * 1024);
+    for other in ["tar", "tar.gz", "tar.bz2", "zip", "7z", "custom"] {
+        assert_eq!(listfile::thread_option_for(other, 8, Some(16 * gib)), None, "{other}");
+    }
+    assert_eq!(listfile::thread_option_for("tar.zst", 1, Some(16 * gib)), None);
+    assert_eq!(listfile::thread_option_for("tar.zst", 2, Some(16 * gib)), Some("zstd:threads=2".into()));
+    assert_eq!(listfile::thread_option_for("tar.zst", 4, Some(512 * mib)), Some("zstd:threads=4".into()));
+    assert_eq!(listfile::thread_option_for("tar.zst", 32, Some(512 * mib)), Some("zstd:threads=8".into()));
+    assert_eq!(listfile::thread_option_for("tar.xz", 1, Some(16 * gib)), None);
+    assert_eq!(listfile::thread_option_for("tar.xz", 4, Some(16 * gib)), Some("xz:threads=4".into()));
+    assert_eq!(listfile::thread_option_for("tar.xz", 32, Some(16 * gib)), Some("xz:threads=8".into()));
+    assert_eq!(listfile::thread_option_for("tar.xz", 8, None), Some("xz:threads=8".into()));
+    assert_eq!(listfile::thread_option_for("tar.xz", 8, Some(gib)), Some("xz:threads=4".into()));
+    assert_eq!(listfile::thread_option_for("tar.xz", 8, Some(512 * mib)), Some("xz:threads=2".into()));
+    assert_eq!(listfile::thread_option_for("tar.xz", 8, Some(200 * mib)), None);
+}
+
+#[test]
+fn available_memory_is_read_from_meminfo() {
+    let sample = "MemTotal:       16400120 kB\nMemAvailable:    1048576 kB\n";
+    assert_eq!(listfile::parse_mem_available(sample), Some(1024 * 1024 * 1024));
+    assert_eq!(listfile::parse_mem_available("MemTotal: 100 kB\n"), None);
+}
+
+#[test]
+fn older_bsdtar_option_refusal_falls_back_once_when_nothing_written() {
+    if crate::backend::sandboxprobe::skipped() || !tool("bsdtar", "--version")
+        || std::thread::available_parallelism().map_or(1, usize::from) <= 1 { return; }
+    let d = TestDir::new("arcfallback");
+    let src = d.dir("src");
+    std::fs::write(src.join("hello.txt"), b"hello multi").unwrap();
+    let names = vec!["hello.txt".to_string()];
+    let run_case = |script: &str, body: &str, format: &str| {
+        let bin = d.script(script, body);
+        let mut work = Work::new(d.path(), "arc").unwrap();
+        let staged = work.dir.join(format!("archive.{format}"));
+        let target = listfile::Target { format, staged: &staged, parent: &src, names: &names, skipped: &[] };
+        let prog = bin.to_string_lossy().to_string();
+        let prep = listfile::prepare_bsdtar(&prog, &target, &work).unwrap();
+        let res = listfile::run_with_option_fallback(Some(&prog), prep, &target, &mut work, &NO_CANCEL);
+        (res, staged.metadata().map(|m| m.len()).unwrap_or(0))
+    };
+    let (r1, sz1) = run_case(
+        "src/fake-old-bsdtar",
+        r#"#!/bin/sh
+for a in "$@"; do [ "$a" = "--options" ] && { printf '%s\n' "bsdtar: Undefined option: \`zstd:threads'" >&2; exit 1; }; done
+exec /usr/bin/bsdtar "$@"
+"#,
+        "tar.zst",
+    );
+    assert!(r1.is_ok() && sz1 > 0, "fallback without --options must succeed: {r1:?} {sz1}");
+    let (r2, sz2) = run_case(
+        "src/fake-zero-bsdtar",
+        r#"#!/bin/sh
+out=""; prev=""; has=0
+for a in "$@"; do [ "$prev" = "-f" ] && out="$a"; [ "$a" = "--options" ] && has=1; prev="$a"; done
+[ "$has" = 1 ] && { : > "$out"; echo 'bsdtar: Internal error initializing compression library: Invalid or unsupported options' >&2; exit 1; }
+exec /usr/bin/bsdtar "$@"
+"#,
+        "tar.xz",
+    );
+    assert!(r2.is_ok() && sz2 > 0, "fallback after 0-byte staged file must succeed: {r2:?} {sz2}");
+    let (r3, _) = run_case(
+        "src/fake-partial-bsdtar",
+        r#"#!/bin/sh
+out=""; prev=""
+for a in "$@"; do [ "$prev" = "-f" ] && out="$a"; prev="$a"; done
+printf partial > "$out"
+printf '%s\n' "bsdtar: Undefined option: \`zstd:threads'" >&2
+exit 1
+"#,
+        "tar.zst",
+    );
+    assert!(r3.unwrap_err().msg.contains("Undefined option:"), "partial staged output must not retry");
+}
