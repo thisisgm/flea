@@ -227,6 +227,8 @@ thread_local! {
     pub static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     // Counts copy_tags calls on this thread, so a test pins the copy_node branch.
     pub static COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    // The next file copied answers ENOTSUP and the ones after it do not, as on a pooled mount.
+    pub static REFUSE_ONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -363,12 +365,19 @@ pub fn copy_tags(src: &Path, dst: &Path) {
     }
 }
 
-// The same through the destination's descriptor, which reaches an O_TMPFILE inode that has no name yet.
-pub fn copy_tags_onto(src: &Path, dst: &std::fs::File) {
+// The same through the destination's descriptor, which reaches an O_TMPFILE inode that has no name yet; false when the source's file system keeps no tags.
+pub fn copy_tags_onto(src: &Path, dst: &std::fs::File) -> bool {
     use std::os::unix::io::AsRawFd;
     #[cfg(test)]
     COPIES.with(|calls| calls.set(calls.get() + 1));
-    if let Ok(Some(bytes)) = read_raw(src) {
+    let stored = if forced_unsupported() {
+        Err(Unread::Code(ENOTSUP))
+    } else {
+        with_value(src, <[u8]>::to_vec)
+    };
+    #[cfg(test)]
+    let stored = if REFUSE_ONE.take() { Err(Unread::Code(ENOTSUP)) } else { stored };
+    if let Ok(Some(bytes)) = &stored {
         // SAFETY: dst holds the descriptor open, the name is NUL-terminated and bytes is readable for its length.
         unsafe {
             fsetxattr(
@@ -380,6 +389,7 @@ pub fn copy_tags_onto(src: &Path, dst: &std::fs::File) {
             )
         };
     }
+    !matches!(stored, Err(Unread::Code(ENOTSUP)))
 }
 
 // Test seam: the copy_tags calls this thread made since the last read.

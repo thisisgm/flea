@@ -32,17 +32,17 @@ pub(super) fn note_dir_read(path: &Path) {
     }
 }
 
-pub(super) struct AskWatch(PathBuf);
+pub(crate) struct AskWatch(PathBuf);
 
 impl AskWatch {
-    pub(super) fn on(root: &Path) -> Self {
+    pub(crate) fn on(root: &Path) -> Self {
         ASK_WATCH
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push((root.to_path_buf(), 0, 0));
         Self(root.to_path_buf())
     }
-    pub(super) fn counts(&self) -> (u64, u64) {
+    pub(crate) fn counts(&self) -> (u64, u64) {
         ASK_WATCH
             .lock()
             .unwrap_or_else(|e| e.into_inner())

@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 #[path = "searchtags_bound.rs"]
 mod bound;
-pub(crate) use bound::Bound;
+pub(crate) use bound::{dev_is_uniform_enotsup, Bound};
 #[cfg(test)]
 pub(crate) use bound::TAG_CHUNK;
 

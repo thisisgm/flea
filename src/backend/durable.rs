@@ -251,6 +251,9 @@ pub struct Durability {
     wave: Wave,
     touched: HashSet<PathBuf>,
     last: Option<PathBuf>,
+    pub(crate) learned: super::copyfile::Learned,
+    // A file copied by itself, as the look after its close and its naming saw it.
+    pub(crate) landed: Option<super::undo::ItemIdentity>,
 }
 
 impl Durability {
@@ -274,7 +277,7 @@ impl Durability {
             None => false,
         };
         Durability { durable, rclone, file_failed: false, batch_syncfs, rename_fat: false, unsettled: false, closes_failed: false, held: Vec::new(),
-            held_bytes: 0, wave: Wave::default(), touched: HashSet::new(), last: None }
+            held_bytes: 0, wave: Wave::default(), touched: HashSet::new(), last: None, learned: Default::default(), landed: None }
     }
 
     // A landed file stays open until its batch confirms; 64 closes or one slice of still unconfirmed bytes land with one syncfs.

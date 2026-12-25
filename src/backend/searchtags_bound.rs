@@ -54,9 +54,18 @@ const UNIFORM_ENOTSUP_REMOTE: &[&str] = &[
 ];
 
 fn mount_is_uniform_enotsup(path: &Path, body: &str) -> bool {
-    mountinfo::mount_type_in(path, body).as_deref().is_some_and(|fs| {
-        UNIFORM_ENOTSUP_REMOTE.iter().any(|kind| kind.eq_ignore_ascii_case(fs))
-    })
+    mountinfo::mount_type_in(path, body).is_some_and(|fs| fstype_is_uniform_enotsup(&fs))
+}
+
+fn fstype_is_uniform_enotsup(fs: &str) -> bool {
+    UNIFORM_ENOTSUP_REMOTE.iter().any(|kind| kind.eq_ignore_ascii_case(fs))
+}
+
+// The same for the mount a file's device names; a device the mount table does not know settles nothing.
+pub(crate) fn dev_is_uniform_enotsup(dev: u64) -> bool {
+    #[cfg(test)]
+    mountinfo::DEV_LOOKUPS.with(|lookups| lookups.set(lookups.get() + 1));
+    iomount::mount_table().is_ok_and(|table| table.by_dev(dev).is_some_and(|m| fstype_is_uniform_enotsup(m.fstype())))
 }
 
 // Mount-wide disconnects where every further file on this mount will fail the same way.

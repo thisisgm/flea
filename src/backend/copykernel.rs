@@ -55,6 +55,13 @@ pub(super) fn local(magic: Option<i64>) -> bool {
     })
 }
 
+// A server or a daemon such as rclone; a FUSE driver over a disk of its own, as ntfs-3g is, has a device major.
+pub(super) fn server(magic: Option<i64>, dev: u64) -> bool {
+    magic.is_some_and(|m| {
+        extclass::magic_is_network(m) || (m == FUSE_MAGIC && libc::major(dev) == 0)
+    })
+}
+
 fn clone_fatal(error: &io::Error) -> bool {
     matches!(
         error.raw_os_error(),
