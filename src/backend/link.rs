@@ -203,6 +203,8 @@ impl Staging<'_> {
             .map_err(|e| back(Stop::Drive(e)))?;
         #[cfg(test)]
         crate::backend::opsreq::destdir::test_hook::passed(self.dest_file);
+        // sshfs shows the link under another inode once it has its name, and callers judge it by that one.
+        let made = private.renumbered(&made, self.dest_file).unwrap_or(made);
         Ok((made, left))
     }
 }

@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Pasting a picture into an SMB share opened as Anonymous works instead of failing with "Permission denied", and on sshfs a pasted picture or link no longer leaves a hidden `.flea-private-` folder with a second copy behind.
 - Converting photos, PDFs and office files in an sshfs, SMB or SFTP folder is faster, because the work happens on the local disk. While Flea checks or reads the files, a server that goes silent no longer holds the conversion: Cancel answers at once, and without it photos and PDFs end with a message after about 15 seconds. Sending the finished result to the server has no such limit yet.
 - Dragging thousands of files over Flea from a program that sends them both as links and as plain text, as GTK programs do, no longer freezes the window at each folder under the pointer: 10,000 files take about 1 ms instead of 70 or more.
 - Printing or converting many files no longer pauses up to 20 ms after each tool ends, and a printer with a very long option list (over 64 KiB) works instead of failing with "the tool returned too much output".

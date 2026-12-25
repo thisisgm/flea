@@ -1,5 +1,6 @@
 // The pasted image on its way to its name: written in a private folder, and published from there without replacing.
 use super::{io_message, unique};
+use crate::backend::copyfile::landed::close_file;
 use crate::backend::undo::privatedir::PrivateDir;
 use crate::backend::undo::ItemIdentity;
 use std::ffi::OsStr;
@@ -83,8 +84,9 @@ fn publish(
     leaf: &str,
 ) -> Result<Landed, Failed> {
     file.write_all(bytes).map_err(|e| temp_error(&e))?;
-    // A network drive can set the times at close, so the image is read closed and before anyone can see its name.
-    drop(file);
+    // A network drive can set the times at close, so the image is read closed and before anyone can see its name. It can
+    // also say only there that it was full.
+    close_file(file).map_err(|e| temp_error(&e))?;
     let wrote = holds(&private.item(), made)?;
     let mut target = dest.join(leaf);
     #[cfg(test)]
