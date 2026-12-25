@@ -232,3 +232,135 @@ fn command_reader_wakes_the_helper_on_every_command_and_on_eof() {
     assert_eq!(rx.try_recv(), Ok(Command::Quit));
     thread.join().unwrap();
 }
+
+#[test]
+fn picture_off_disables_track_with_audio_and_ignores_stale_vid_zero() {
+    let mut state = State::new(true);
+    state.loaded = true;
+    state.audio_track = 1;
+    assert_eq!(
+        state.video_event(2),
+        Some(Event::Loaded {
+            video: true,
+            duration_ms: 0
+        })
+    );
+    assert_eq!(state.picture_cmd(false, false), Some(("vid", "no".into())));
+    assert!(!state.picture_active());
+    assert_eq!(
+        state.video_event(0),
+        None,
+        "vid=no from Picture(false) never flips video off"
+    );
+    assert_eq!(state.picture_cmd(true, false), Some(("vid", "2".into())));
+    assert!(state.picture_active());
+    assert_eq!(state.picture_cmd(false, false), Some(("vid", "no".into())));
+    assert_eq!(state.picture_cmd(true, false), Some(("vid", "2".into())));
+    assert_eq!(state.video_event(0), None);
+    assert!(state.video);
+}
+
+#[test]
+fn picture_off_holds_silent_video_without_paused_and_user_pause_wins() {
+    let mut state = State::new(true);
+    state.loaded = true;
+    state.video = true;
+    state.transport.loaded();
+    assert_eq!(
+        state.picture_cmd(false, false),
+        Some(("pause", "yes".into()))
+    );
+    assert_eq!(state.pause_event(true), None, "hold emits no Paused");
+    assert_eq!(
+        state.seek_done(true, false, false),
+        Some(Event::Playing),
+        "seek during hold stays Playing"
+    );
+    assert_eq!(state.picture_cmd(true, false), Some(("pause", "no".into())));
+    assert_eq!(
+        state.pause_event(true),
+        None,
+        "stale pause=true during unhold ignored"
+    );
+    assert_eq!(
+        state.pause_event(false),
+        None,
+        "matching unhold emits no duplicate Playing"
+    );
+    assert_eq!(state.picture, PictureState::On);
+
+    assert_eq!(
+        state.picture_cmd(false, false),
+        Some(("pause", "yes".into()))
+    );
+    assert_eq!(state.user_pause(true), Some(Event::Paused));
+    assert_eq!(
+        state.picture_cmd(true, false),
+        None,
+        "user pause wins over picture_on"
+    );
+}
+
+#[test]
+fn short_audio_end_while_hidden_restores_video_and_holds_until_draw() {
+    let mut state = State::new(true);
+    state.loaded = true;
+    state.audio_track = 1;
+    state.duration_ms = 40_000;
+    state.video_event(2);
+    state.transport.loaded();
+    assert_eq!(state.picture_cmd(false, false), Some(("vid", "no".into())));
+    assert_eq!(state.eof_event(true), None);
+    assert_eq!(state.short_end_hold(3_000, true), Some("2".into()));
+    assert_eq!(state.picture, PictureState::Held);
+    assert_eq!(
+        state.eof_event(true),
+        None,
+        "stale eof while held is ignored"
+    );
+    assert_eq!(
+        state.pause_event(true),
+        None,
+        "keep-open pause while held is ignored"
+    );
+    assert_eq!(state.seek_done(true, false, false), Some(Event::Playing));
+    assert_eq!(state.picture_cmd(true, false), Some(("pause", "no".into())));
+    assert_eq!(state.pause_event(false), None);
+    assert_eq!(state.picture, PictureState::On);
+
+    // User pause during that held state wins over picture_on.
+    assert_eq!(state.picture_cmd(false, false), Some(("vid", "no".into())));
+    assert_eq!(state.short_end_hold(10_000, true), Some("2".into()));
+    assert_eq!(state.user_pause(true), Some(Event::Paused));
+    assert_eq!(state.picture_cmd(true, false), None);
+}
+
+#[test]
+fn true_end_or_user_pause_while_hidden_does_not_hold() {
+    let mut state = State::new(true);
+    state.loaded = true;
+    state.audio_track = 1;
+    state.duration_ms = 5_000;
+    state.video_event(1);
+    state.transport.loaded();
+    assert_eq!(state.picture_cmd(false, false), Some(("vid", "no".into())));
+    assert_eq!(state.eof_event(true), None);
+    assert_eq!(state.short_end_hold(4_800, true), None);
+    assert_eq!(state.pause_event(true), Some(Event::Ended));
+
+    // User pause after decoder EOF but before audible end must emit Paused, not hold.
+    let mut paused_state = State::new(true);
+    paused_state.loaded = true;
+    paused_state.audio_track = 1;
+    paused_state.duration_ms = 40_000;
+    paused_state.video_event(1);
+    paused_state.transport.loaded();
+    assert_eq!(
+        paused_state.picture_cmd(false, false),
+        Some(("vid", "no".into()))
+    );
+    assert_eq!(paused_state.eof_event(true), None);
+    assert_eq!(paused_state.user_pause(false), None);
+    assert_eq!(paused_state.short_end_hold(2_800, true), None);
+    assert_eq!(paused_state.pause_event(true), Some(Event::Paused));
+}

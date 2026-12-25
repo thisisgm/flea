@@ -11,12 +11,13 @@ use gpui::{App, Context, RenderImage, Task};
 
 mod atlas;
 mod controls;
+pub(crate) mod hide;
 mod publish;
-use std::path::PathBuf;
-use std::sync::Arc;
 use std::{
     cell::RefCell,
+    path::PathBuf,
     rc::{Rc, Weak},
+    sync::Arc,
 };
 
 /// What the host hands the player for one subject.
@@ -66,6 +67,7 @@ pub struct MediaPlayer {
     scrub: Scrub,
     level: Level,
     feed: Option<Task<()>>,
+    hide: hide::PictureGate,
     /// Path of the MPRIS helper, the environment's unless a test names one.
     pub mpris_program: PathBuf,
 }
@@ -107,6 +109,7 @@ impl MediaPlayer {
             scrub: Scrub::default(),
             level: Level::default(),
             feed: None,
+            hide: hide::PictureGate::default(),
             mpris_program: mpris::program(std::env::var_os(mpris::HELPER_ENV)),
         }
     }
@@ -215,6 +218,7 @@ impl MediaPlayer {
         if self.level.pressing {
             MediaSound::update(cx, |sound| self.level.destroyed(sound));
         }
+        self.hide.reset(&self.painted);
         self.set_awake(false, cx);
     }
 
@@ -276,6 +280,7 @@ impl MediaPlayer {
                     if self.state.media == Media::Loading {
                         self.state.media = Media::Buffered;
                     }
+                    self.note_frame(cx);
                 }
             }
             Incoming::Event(Event::Position(ms)) => {
@@ -353,8 +358,7 @@ impl MediaPlayer {
             }
         }
         self.session.playback_changed(self.state.playback);
-        let awake = self.state.keeps_awake();
-        self.set_awake(awake, cx);
+        self.set_awake(self.state.keeps_awake() && !self.picture_off(), cx);
         self.publish(cx);
     }
 }
