@@ -153,7 +153,8 @@ impl State {
             .search_session
             .as_ref()
             .and_then(|session| session.pending_rest.as_ref())
-            .map_or(0, |rest| rest.len());
+            .map_or(0, |rest| rest.len())
+            .saturating_add(self.search_remap.unsent(self.generation));
         start.min(self.listing.len().saturating_add(held))
     }
 

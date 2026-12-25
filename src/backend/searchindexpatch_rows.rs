@@ -15,6 +15,7 @@ impl Index {
     }
 
     pub(super) fn begin_patch(&mut self) {
+        self.keep_frozen();
         self.moves.clear();
         self.survivors = self.rows.len();
         self.epoch = self.epoch.wrapping_add(1);
@@ -76,6 +77,10 @@ impl Index {
                 self.mark_partial(next.partial.unwrap_or("allocation"));
                 return;
             }
+        }
+        if let Err(reason) = self.carry_frozen(&mut next) {
+            self.mark_partial(reason);
+            return;
         }
         next.picker_filter = self.picker_filter.take();
         next.finish();

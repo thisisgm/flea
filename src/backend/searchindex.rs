@@ -27,6 +27,7 @@ pub(crate) struct Index {
     survivors: usize,
     pub(crate) epoch: u64,
     retired_bytes: usize,
+    frozen: frozen::Frozen,
     #[cfg(test)]
     pub(crate) compactions: usize,
     #[cfg(test)]
@@ -71,6 +72,7 @@ impl Index {
             survivors: 0,
             epoch: 0,
             retired_bytes: 0,
+            frozen: Default::default(),
             #[cfg(test)]
             compactions: 0,
             #[cfg(test)]
@@ -309,6 +311,8 @@ impl Index {
 
 #[path = "searchindex_batch.rs"]
 mod batch;
+#[path = "searchindexfrozen.rs"]
+mod frozen;
 #[path = "searchindexpatch.rs"]
 mod patch;
 #[path = "searchpostings.rs"]
