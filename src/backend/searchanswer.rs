@@ -271,6 +271,7 @@ impl Session {
         let partial = index.partial.or_else(|| self.tags.partial_reason(&terms));
         let walking = self.walking() || indexed < index.len() || unread;
         drop(index);
+        self.sync_root_info();
         self.answer_debt = AnswerDebt::Clean;
         if !walking {
             self.walk_scores = None;

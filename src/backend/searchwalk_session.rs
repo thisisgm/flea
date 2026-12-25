@@ -31,16 +31,8 @@ impl Session {
         let body = crate::backend::mountinfo::read_body();
         let scope_buf = flea::bytename::exact(scope);
         let remote = crate::backend::iomount::is_remote(&scope_buf, &body);
-        // The root's figures go through the bound, so a dead server answers 0 and read-only instead of hanging the loop.
-        let root = scope_buf.clone();
-        let (dev, writable) =
-            crate::backend::iomount::call(&scope_buf, &body, "search", move || {
-                (
-                    crate::backend::fsinfo::dev_of(&root),
-                    crate::backend::ops::dir_writable(&root),
-                )
-            })
-            .unwrap_or((0, false));
+        // Root device and writability load on the walker thread before indexing, so a silent mount never stalls the loop.
+        let (dev, writable) = (0, false);
         let close_trim_requested = Arc::new(AtomicBool::new(false));
         let mut index = Index::new();
         index.picker_filter = filter;
@@ -69,6 +61,26 @@ impl Session {
                 // Drop the walk's data before handing off the trim or publishing completion.
                 let (index, scope, body, probes) =
                     (thread_index, thread_scope, thread_body, thread_probes);
+                if !probes.cancel.load(Ordering::Relaxed) {
+                    #[cfg(test)]
+                    if let Some((parked, release)) = probes.root_hold.lock().unwrap().take() {
+                        let _ = parked.send(());
+                        let _ = release.recv();
+                    }
+                    let root = scope.clone();
+                    let info = crate::backend::iomount::call(&scope, &body, "search", move || {
+                        (
+                            crate::backend::fsinfo::dev_of(&root),
+                            crate::backend::ops::dir_writable(&root),
+                        )
+                    })
+                    .unwrap_or((0, false));
+                    #[cfg(test)]
+                    probes
+                        .root_bound_calls
+                        .store(crate::backend::iomount::test_calls(), Ordering::Relaxed);
+                    let _ = probes.root_info.set(info);
+                }
                 let dirs = fill(&index, &scope, hidden, remote, &body, &probes);
                 progress.stop();
                 dirs
