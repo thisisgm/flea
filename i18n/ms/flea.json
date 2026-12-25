@@ -2761,5 +2761,7 @@
   "settings.choice.bottom_left": "Bawah kiri",
   "settings.choice.top_right": "Atas kanan",
   "settings.choice.top_left": "Atas kiri",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Set semula nama",
+  "settings.group.tag_names": "Nama tag"
 }

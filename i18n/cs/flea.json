@@ -2991,5 +2991,7 @@
   "settings.choice.bottom_left": "Vlevo dole",
   "settings.choice.top_right": "Vpravo nahoře",
   "settings.choice.top_left": "Vlevo nahoře",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Obnovit název",
+  "settings.group.tag_names": "Názvy štítků"
 }

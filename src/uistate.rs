@@ -2,17 +2,21 @@
 use crate::jsondoc::{self, Json};
 use crate::uischema::{
     defaults, Rule, MAX_FOLDER_SORTS, MAX_FOLDER_VIEWS, OPTIONAL_COLUMNS, SCHEMA, SIDEBAR_STOPS,
+    TAG_SLOTS,
 };
 
 #[path = "uistate_rules.rs"]
 mod rules;
 
-use rules::{check, clean_folder_sorts, clean_folder_views, fits};
+use rules::{
+    check, clean_folder_sorts, clean_folder_views, clean_tag_names, fits, sanitize_tag_name,
+    tag_name_collides_canonical,
+};
 #[allow(
     unused_imports,
     reason = "this shared module also builds inside the launcher"
 )]
-pub use rules::{column_order, is_a_place};
+pub use rules::{column_order, is_a_place, sanitize_tag_name as sanitize_tag_label};
 
 // Never fails: a file this cannot read is a file whose every key falls back to the shipped default.
 #[allow(
@@ -70,7 +74,11 @@ pub fn patched(current: &Json, patch: &Json) -> Result<Json, String> {
     check(pairs, SCHEMA, "")?;
     // Onto the full shape, never onto whatever the caller happened to hold: a nested patch merges
     // into the object beside it, and an absent one would take the patch's half as the whole key.
-    Ok(apply(&merge(&defaults(), current, SCHEMA), patch, SCHEMA))
+    let base = merge(&defaults(), current, SCHEMA);
+    if let Some(tag_patch) = patch.get("tagNames") {
+        check_tag_names_collisions(base.get("tagNames"), tag_patch)?;
+    }
+    Ok(apply(&base, patch, SCHEMA))
 }
 
 fn apply(current: &Json, patch: &Json, schema: &[(&str, Rule)]) -> Json {
@@ -91,6 +99,7 @@ fn apply(current: &Json, patch: &Json, schema: &[(&str, Rule)]) -> Json {
             (None, held, Some(Rule::FolderSorts)) => merge_folder_sorts(held, value),
             (None, held, Some(Rule::FolderViews)) => merge_folder_views(held, value),
             (None, held, Some(Rule::ColumnWidths)) => merge_column_widths(held, value),
+            (None, held, Some(Rule::TagNames)) => merge_tag_names(held, value),
             (None, held, Some(Rule::Plugins)) => crate::uiplugins::merged(held, value),
             _ => normalized(rule, value),
         };
@@ -118,6 +127,7 @@ fn merge(default: &Json, found: &Json, schema: &[(&str, Rule)]) -> Json {
                 // A hand-edited map heals one bad entry rather than losing the key.
                 Rule::FolderSorts => normalized(Some(rule), &clean_folder_sorts(value)),
                 Rule::FolderViews => normalized(Some(rule), &clean_folder_views(value)),
+                Rule::TagNames => clean_tag_names(value),
                 Rule::Plugins => crate::uiplugins::clean(value),
                 Rule::ColumnOrder => normalized(Some(rule), value),
                 _ if fits(rule, value) => normalized(Some(rule), value),
@@ -168,6 +178,51 @@ fn merge_folder_views(held: Option<Json>, patch: &Json) -> Json {
         }
     }
     normalized(Some(&Rule::FolderViews), &Json::Obj(pairs))
+}
+
+fn check_tag_names_collisions(held: Option<&Json>, patch: &Json) -> Result<(), String> {
+    let merged = merge_tag_names(held.cloned(), patch);
+    let mut seen: Vec<String> = Vec::new();
+    for (slot, val) in merged.as_object().unwrap_or(&[]) {
+        let Some(name) = val.as_str() else { continue };
+        if tag_name_collides_canonical(slot, name) {
+            return Err(format!("tagNames.{slot} cannot match another tag's colour name"));
+        }
+        let lower = name.to_lowercase();
+        if seen.iter().any(|existing| existing == &lower) {
+            return Err(format!("tagNames.{slot} duplicates another tag name"));
+        }
+        seen.push(lower);
+    }
+    Ok(())
+}
+
+// A tagNames patch updates only the slots it names; empty or null resets a slot to its default name.
+fn merge_tag_names(held: Option<Json>, patch: &Json) -> Json {
+    let mut pairs: Vec<(String, Json)> = held
+        .as_ref()
+        .and_then(Json::as_object)
+        .map(<[(String, Json)]>::to_vec)
+        .unwrap_or_default();
+    if let Some(entries) = patch.as_object() {
+        for (slot, label) in entries {
+            pairs.retain(|(k, _)| k != slot);
+            if let Some(clean) = label
+                .as_str()
+                .map(sanitize_tag_name)
+                .filter(|s| !s.is_empty())
+            {
+                pairs.push((slot.clone(), Json::Str(clean)));
+            }
+        }
+    }
+    let mut ordered = Vec::new();
+    for slot in TAG_SLOTS {
+        if let Some((_, val)) = pairs.iter().rev().find(|(k, _)| k == slot) {
+            ordered.push((slot.to_owned(), val.clone()));
+        }
+    }
+    Json::Obj(ordered)
 }
 
 // A widths patch replaces only the edges it names, leaving every other edge standing.

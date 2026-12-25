@@ -72,6 +72,7 @@ check "a read answers the shipped menu.hidden" "1" "$(echo "$out" | grep -c '"co
 check "a read ships Open folders while dragging off" "1" "$(echo "$out" | grep -c '"openFoldersWhileDragging": false')"
 check "a read ships Drag files normal" "1" "$(echo "$out" | grep -c '"fileDragMode": "normal"')"
 check "a read ships Show only physical devices off" "1" "$(echo "$out" | grep -c '"physicalOnly": false')"
+check "a read ships empty tagNames" "1" "$(echo "$out" | grep -c '"tagNames": {}')"
 check "a read ships Open folders in place on" "1" "$(echo "$out" | grep -c '"outline": true')"
 check "a read ships Extract archives when opened on" "1" "$(echo "$out" | grep -c '"extractOnOpen": true')"
 check "a read ships Quick Look name bar off" "1" "$(echo "$out" | grep -c '"nameBar": false')"
@@ -83,7 +84,7 @@ check "a read ships quickLookExpanded off" "1" "$(echo "$out" | grep -c '"quickL
 check "a read ships emblemCorner bottom-right" "1" "$(echo "$out" | grep -c '"emblemCorner": "bottom-right"')"
 check "a read ships emblemMaxCount 2" "1" "$(echo "$out" | grep -c '"emblemMaxCount": 2')"
 # 651d3f115 adds highlightHover=false and 0402-settings-cursor adds gridWrapRows=false to the complete default document.
-check "a read answers every top-level key" "59" "$(echo "$out" | grep -c '^  "')"
+check "a read answers every top-level key" "60" "$(echo "$out" | grep -c '^  "')"
 check "a fresh read answers empty plugin state" "{}" "$(printf '%s\n' "$out" | plugins_value)"
 check "a read leaves no state file behind" "0" "$([ -e "$UI" ] && echo 1 || echo 0)"
 
@@ -132,7 +133,7 @@ check "a patch writes the file" "1" "$([ -f "$UI" ] && echo 1 || echo 0)"
 # 240 is not a stop, so src/uistate.rs Rule::SidebarWidth snaps it down to 224: this asserted the
 # raw number and had been failing since the snap was written, which is why it pins the snap now.
 check "the stored file carries the patched width, snapped to a stop" "1" "$(grep -c '"sidebarWidth": 224' "$UI")"
-check "the stored file keeps every other key" "59" "$(grep -c '^  "' "$UI")"
+check "the stored file keeps every other key" "60" "$(grep -c '^  "' "$UI")"
 check "a view patch keeps empty plugin state" "{}" "$(plugins_value < "$UI")"
 check "the state file is owner only" "600" "$(stat -c '%a' "$UI")"
 check "the state directory is owner only" "700" "$(stat -c '%a' "$STATE/flea")"
@@ -193,6 +194,8 @@ out=$(flea_ui '{"emblemCorner":"center"}' 2>&1); rc=$?
 check "an unknown emblem corner exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'emblemCorner')"
 out=$(flea_ui '{"emblemMaxCount":3}' 2>&1); rc=$?
 check "an out-of-range emblemMaxCount exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'emblemMaxCount')"
+out=$(flea_ui '{"tagNames":{"magenta":"Nope"}}' 2>&1); rc=$?
+check "an unknown tagNames slot exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'tagNames')"
 out=$(flea_ui '{"outline":"no"}' 2>&1); rc=$?
 check "a non-boolean Open folders in place exits 2 and names itself" "2 1" "$rc $(echo "$out" | grep -c 'outline')"
 out=$(flea_ui '{"extractOnOpen":"yes"}' 2>&1); rc=$?
@@ -473,7 +476,7 @@ out=$(flea_ui '{"hidden":true}' 2>&1); rc=$?
 check "a patch onto that same file exits 0" "0" "$rc"
 check "the operator's bytes are kept as ui.json.broken" "$broken_sha" "$(sha256sum "$STATE/flea/ui.json.broken" | cut -d' ' -f1)"
 check "and does not leave the operator's bytes" "1" "$([ "$(sha256sum "$UI" | cut -d' ' -f1)" != "$broken_sha" ] && echo 1 || echo 0)"
-check "it writes the full default document instead" "59" "$(grep -c '^  "' "$UI")"
+check "it writes the full default document instead" "60" "$(grep -c '^  "' "$UI")"
 check "so the hand-written key is gone" "1" "$(grep -c '"density": "compact"' "$UI")"
 check "and the patch itself landed" "1" "$(grep -c '"hidden": true' "$UI")"
 
@@ -516,7 +519,7 @@ out=$(flea_ui '{"hidden":true}' 2>&1); rc=$?
 check "a patch onto a ui.json that is not text exits 0" "0" "$rc"
 check "and keeps those bytes as ui.json.broken, byte for byte" "$notext_sha" "$(sha256sum "$STATE/flea/ui.json.broken" | cut -d' ' -f1)"
 check "as the same file, linked rather than read and copied" "$notext_ino" "$(stat -c '%i' "$STATE/flea/ui.json.broken")"
-check "it writes the full default document instead" "59" "$(grep -c '^  "' "$UI")"
+check "it writes the full default document instead" "60" "$(grep -c '^  "' "$UI")"
 check "and the patch itself landed" "1" "$(grep -c '"hidden": true' "$UI")"
 check "and view.json is still not read into it" "1" "$(flea_ui 2>&1 | tr -d ' \n' | grep -c '"columns":\["name","size","date"\]')"
 

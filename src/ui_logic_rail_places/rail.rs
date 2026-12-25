@@ -139,6 +139,9 @@ impl RailEntry {
                 format!("{}\n{}", self.section, self.id),
             );
         }
+        if self.kind == Kind::Tag {
+            return Identity::Place(self.group, self.kind, self.tag.unwrap_or("").to_owned());
+        }
         let key = [self.rail_key(), &self.device, &self.uri, &self.path]
             .into_iter()
             .find(|part| !part.is_empty())

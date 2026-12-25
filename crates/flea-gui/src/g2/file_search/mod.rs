@@ -300,6 +300,7 @@ impl Search {
             } else {
                 session.query.clone()
             },
+            tag_chip: None,
             scope: core::scope_label(i18n, root.as_deref(), home, session.scope, session.kind),
             note: core::note(i18n, session.total, session.running, empty, shares_skipped),
             way_out: core::way_out(i18n, session.running, empty),

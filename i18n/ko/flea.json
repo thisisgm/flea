@@ -2761,5 +2761,7 @@
   "settings.choice.bottom_left": "왼쪽 아래",
   "settings.choice.top_right": "오른쪽 위",
   "settings.choice.top_left": "왼쪽 위",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "이름 초기화",
+  "settings.group.tag_names": "태그 이름"
 }

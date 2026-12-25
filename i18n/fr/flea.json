@@ -2991,5 +2991,7 @@
   "settings.choice.bottom_left": "En bas à gauche",
   "settings.choice.top_right": "En haut à droite",
   "settings.choice.top_left": "En haut à gauche",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Rétablir le nom",
+  "settings.group.tag_names": "Noms des étiquettes"
 }

@@ -2876,5 +2876,7 @@
   "settings.choice.bottom_left": "கீழ் இடது",
   "settings.choice.top_right": "மேல் வலது",
   "settings.choice.top_left": "மேல் இடது",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "பெயரை மீட்டமை",
+  "settings.group.tag_names": "குறிச்சொல் பெயர்கள்"
 }

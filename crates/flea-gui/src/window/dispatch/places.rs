@@ -16,8 +16,10 @@ pub(super) fn run(
     let Event::Menu(entry) = &request.event else {
         return false;
     };
-    if !matches!(entry.kind, Kind::Home | Kind::Favourite | Kind::Favorite)
-        && entry.group != Group::Device
+    if !matches!(
+        entry.kind,
+        Kind::Home | Kind::Favourite | Kind::Favorite | Kind::Tag
+    ) && entry.group != Group::Device
         && !crate::g2::plugins::tailnet::owns(entry)
     {
         return false;

@@ -2991,5 +2991,7 @@
   "settings.choice.bottom_left": "Stânga jos",
   "settings.choice.top_right": "Dreapta sus",
   "settings.choice.top_left": "Stânga sus",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Resetează numele",
+  "settings.group.tag_names": "Nume etichete"
 }

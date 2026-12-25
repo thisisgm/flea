@@ -99,6 +99,8 @@ mod sheet_symbol_tests;
 mod sheet_tests;
 mod sheet_view;
 #[cfg(test)]
+mod tag_name_click_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tiny_window_tests;

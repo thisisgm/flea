@@ -51,6 +51,7 @@ impl SettingsView {
         self.editor.retired = false;
         self.choice_menu = Default::default();
         self.panel.icon_packs_requested = false;
+        self.panel.cancel_tag_edit();
         self.panel.choose(self.panel.section);
         self.panel.side = Side::Pane;
     }
@@ -70,7 +71,7 @@ impl SettingsView {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.query_key(event, window, cx) {
+        if self.query_key(event, window, cx) || self.tag_edit_key(event, window, cx) {
             return;
         }
         if super::plugins::key(self, event, window, cx) {
@@ -93,6 +94,7 @@ impl SettingsView {
     pub(super) fn flush(&mut self, cx: &mut Context<Self>) {
         let requests = self.panel.take_requests();
         if requests.contains(&Request::Close) {
+            self.panel.leave_tag_edit();
             self.editor.retire();
         }
         self.sync_editor();
@@ -244,7 +246,7 @@ impl SettingsView {
             ink,
             heights: &heights,
         }
-        .draw(&lines, cx);
+        .draw(&lines, window, cx);
         let scroll = if searching {
             self.panel.results_laid_out(&heights, hit)
         } else {

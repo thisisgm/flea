@@ -2991,5 +2991,7 @@
   "settings.choice.bottom_left": "Dolje lijevo",
   "settings.choice.top_right": "Gore desno",
   "settings.choice.top_left": "Gore lijevo",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Poništi naziv",
+  "settings.group.tag_names": "Nazivi oznaka"
 }

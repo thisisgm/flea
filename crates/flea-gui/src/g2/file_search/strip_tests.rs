@@ -91,6 +91,7 @@ fn frame(cx: &mut TestAppContext, window: WindowHandle<View>, words: Option<Word
 
 fn words(query: &str, scope: &str) -> Words {
     Words {
+        tag_chip: None,
         query: query.into(),
         scope: scope.into(),
         note: "9 found".into(),
@@ -224,4 +225,40 @@ fn search_strip_preserves_opaque_ground_and_lifts_glassy_inks() {
             })
             .unwrap();
     }
+}
+
+#[gpui::test]
+fn long_tag_chip_elides_cleanly_inside_narrow_strip_without_overlapping_note(
+    cx: &mut TestAppContext,
+) {
+    let words = Words {
+        query: "tag:Red".into(),
+        tag_chip: Some(flea::ui_logic_rail_places::tagnames::SearchTagChip {
+            slot: 0,
+            label: "VeryLongCustomTagName".repeat(3),
+            rest: "extra terms".into(),
+        }),
+        scope: "Home".into(),
+        note: "12 items".into(),
+        way_out: "Esc".into(),
+        typing: false,
+    };
+    let (window, state) = open(cx, words, 420.);
+    frame(cx, window, None);
+    let state = state.borrow();
+    let prepared = state.prepared.as_ref().expect("strip prepared");
+    let note_w = f32::from(prepared.note.line().width);
+    assert!(
+        prepared.boxes.note_x + note_w + GAP <= prepared.boxes.way_x + 0.5,
+        "note must not collide with way_out: note_x={} note_w={} way_x={}",
+        prepared.boxes.note_x,
+        note_w,
+        prepared.boxes.way_x,
+    );
+    assert!(
+        prepared.boxes.caret_x < prepared.boxes.note_x,
+        "chip end must stay left of note: caret_x={} note_x={}",
+        prepared.boxes.caret_x,
+        prepared.boxes.note_x,
+    );
 }

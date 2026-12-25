@@ -173,6 +173,7 @@ fn ey379_tags_and_open_with_another_application_retain_the_path_snapshot(cx: &mu
         change(cx, &fixture, |shell, _, _| {
             shell.menu.context.tag_submenu = Some(super::tags::entries(
                 &[flea::ui_logic_rail_places::tags::State::Absent; 7],
+                &Default::default(),
             ));
         });
         choose(cx, &fixture, id, action, leaf);

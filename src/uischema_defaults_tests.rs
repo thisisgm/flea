@@ -59,6 +59,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "trashAutoEmpty",
             "trashSweptOn",
             "places",
+            "tagNames",
             "shelf",
             "preview",
             "previewFacts",
@@ -361,31 +362,23 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             .and_then(Json::as_str),
         Some("system")
     );
-    let display: Vec<&str> = d
-        .get("display")
-        .and_then(Json::as_object)
-        .expect("display")
-        .iter()
-        .map(|(k, _)| k.as_str())
-        .collect();
+    let obj_keys = |key: &str| -> Vec<&str> {
+        d.get(key)
+            .and_then(Json::as_object)
+            .expect(key)
+            .iter()
+            .map(|(k, _)| k.as_str())
+            .collect()
+    };
     assert_eq!(
-        display,
+        obj_keys("display"),
         ["textSize", "hyprlandIcons", "animations", "iconPack", "customIcons"],
         "Display includes the opt-in icon settings"
     );
     let display = d.get("display").unwrap();
-    assert_eq!(
-        display.get("customIcons").and_then(Json::as_bool),
-        Some(false)
-    );
+    assert_eq!(display.get("customIcons").and_then(Json::as_bool), Some(false));
     assert_eq!(display.get("iconPack").and_then(Json::as_str), Some(""));
-    let menu: Vec<&str> = d
-        .get("menu")
-        .and_then(Json::as_object)
-        .expect("menu")
-        .iter()
-        .map(|(k, _)| k.as_str())
-        .collect();
+    let menu = obj_keys("menu");
     assert_eq!(
         menu,
         ["hidden"],

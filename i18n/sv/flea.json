@@ -2876,5 +2876,7 @@
   "settings.choice.bottom_left": "Nere till vänster",
   "settings.choice.top_right": "Uppe till höger",
   "settings.choice.top_left": "Uppe till vänster",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Återställ namn",
+  "settings.group.tag_names": "Taggnamn"
 }

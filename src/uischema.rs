@@ -55,6 +55,7 @@ pub const DEFAULTS: &str = r#"{
     "showDevices": true, "showTrash": true,
     "driveSize": false, "driveUsage": false, "trashCount": false, "showUnmounted": true, "nearbyHosts": true, "physicalOnly": false, "showTags": false, "rail": "shown", "autoHide": false, "sidebarWidth": 192
   },
+  "tagNames": {},
   "shelf": {
     "enabled": false, "bar": true, "rail": "off",
     "screenshots": true, "recordings": true, "recent": 3, "downloads": false
@@ -89,6 +90,9 @@ pub const OPTIONAL_COLUMNS: [&str; 4] = ["mode", "size", "date", "kind"];
 pub const TEXT_SIZE_STOPS: [f64; 7] = [9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 20.0];
 // A rail narrower than a mark plus a label is not a rail, and one wider than this is a second pane.
 pub const SIDEBAR_STOPS: [f64; 4] = [160.0, 192.0, 224.0, 256.0];
+// Fixed tag slot keys (red..gray) and the display-name character cap for ui.json tagNames.
+pub const TAG_SLOTS: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "purple", "gray"];
+pub const MAX_TAG_NAME_CHARS: usize = 64;
 
 // What a value has to be for the key to keep it. A key that fails its rule falls back to its default.
 pub enum Rule {
@@ -121,6 +125,8 @@ pub enum Rule {
     FolderSorts,
     // A folder path to one browser view, at most MAX_FOLDER_VIEWS entries; see folderViews above.
     FolderViews,
+    // Fixed tag slots red..gray mapped to optional sanitized custom display names (#340).
+    TagNames,
     // A plugin id to its switch and raw settings; src/uiplugins.rs keeps the map's shape.
     Plugins,
     Group(&'static [(&'static str, Rule)]),
@@ -306,6 +312,7 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("trashAutoEmpty", Rule::Bool),
     ("trashSweptOn", Rule::Count(0.0, 4000000.0)),
     ("places", Rule::Group(PLACES)),
+    ("tagNames", Rule::TagNames),
     // Settings > Shelf, which the bar plugin reads from this file and never writes; SettingsRest
     // rules 1 to 4 and ledger directive 59.
     ("shelf", Rule::Group(SHELF)),
@@ -403,3 +410,7 @@ fn split_preview_defaults_and_validates_its_shared_width() {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "uischema_tag_names_tests.rs"]
+mod tag_names_tests;

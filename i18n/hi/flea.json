@@ -2876,5 +2876,7 @@
   "settings.choice.bottom_left": "नीचे बाएँ",
   "settings.choice.top_right": "ऊपर दाएँ",
   "settings.choice.top_left": "ऊपर बाएँ",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "नाम रीसेट करें",
+  "settings.group.tag_names": "टैग के नाम"
 }

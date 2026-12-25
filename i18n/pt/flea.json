@@ -2991,5 +2991,7 @@
   "settings.choice.bottom_left": "Inferior esquerdo",
   "settings.choice.top_right": "Superior direito",
   "settings.choice.top_left": "Superior esquerdo",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Repor nome",
+  "settings.group.tag_names": "Nomes das etiquetas"
 }

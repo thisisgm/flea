@@ -1,7 +1,8 @@
 //! Places menus keep their captured path across rail polls and recheck a favorite before editing.
 use super::{join::Captured, menu::Face};
+use crate::window::settings::tag_names::device_place_menu;
 use crate::{state::Shell, window::navigate::Step};
-use flea::ui_logic_device_rail::{menu::RailAction, mounts::rail_key, Kind as DeviceKind};
+use flea::ui_logic_device_rail::{menu::RailAction, mounts::rail_key};
 use flea::ui_logic_rail_places::rail::{Group, Kind, RailEntry};
 use flea::{
     jsondoc::Json,
@@ -30,28 +31,12 @@ impl Shell {
         device: Option<&flea::ui_logic_device_rail::RailEntry>,
     ) -> Option<(String, Vec<Entry>)> {
         if let Some(device) = device {
-            let kind = match device.kind {
-                DeviceKind::Volume => "volume",
-                DeviceKind::Phone => "phone",
-                _ => "disk",
-            };
-            let mount = build::RailEntry {
-                group: "device".into(),
-                kind: kind.into(),
-                mounted: device.mounted,
-                locked: device.locked,
-                removable: device.removable,
-                loop_device: device.origin.is_loop(),
-                read_only: device.read_only,
-                device: device.device.clone(),
-                fixed: false,
-            };
-            return match places::rail_menu_for(kind, &entry.path, None, "", 0, None, &mount) {
-                RailMenu::Mount(rows) => Some((format!("device:{}", rail_key(device)), rows)),
-                _ => None,
-            };
+            return device_place_menu(entry, device);
         }
-        if let Some(menu) = self.tailnet_menu(entry) {
+        if let Some(menu) = self
+            .tag_place_menu(entry)
+            .or_else(|| self.tailnet_menu(entry))
+        {
             return Some(menu);
         }
         match self.rail_favourite_menu(entry) {
@@ -271,8 +256,10 @@ impl Shell {
             PlaceChoice::CopyPath(path) => cx.write_to_clipboard(ClipboardItem::new_string(path)),
             PlaceChoice::AddFavourite { path, .. } => self.add_favourite(&path, window, cx),
             PlaceChoice::RenameFavourite(index) => {
-                self.open_favourite_rename(side, index, &place.entry, window, cx);
+                self.open_favourite_rename(side, index, &place.entry, window, cx)
             }
+            PlaceChoice::RenameTag(tag) => self.open_tag_rename(side, &tag, window, cx),
+            PlaceChoice::ResetTag(tag) => self.rename_tag(side, &tag, "", window, cx),
             choice @ (PlaceChoice::RemoveFavourite { .. } | PlaceChoice::RemoveLegacy { .. }) => {
                 self.remove_place_favourite(side, &choice, window, cx);
             }

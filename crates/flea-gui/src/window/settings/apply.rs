@@ -17,7 +17,7 @@ impl Shell {
         if self.settings.opened {
             let focus = self.settings.panel.as_ref().and_then(|view| {
                 let view = view.read(cx);
-                view.panel.query.as_ref().map(|_| view.focus.clone())
+                (view.panel.query.is_some() || view.panel.editing_tag()).then(|| view.focus.clone())
             });
             if let Some(focus) = focus {
                 window.focus(&focus, cx);
@@ -207,6 +207,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let old = &self.launch.settings.data;
+        let tag_names_changed = old.get("tagNames") != data.get("tagNames");
         let preset_changed = old.get("keys") != data.get("keys");
         let plugins_changed = ["plugins", "shelf"]
             .iter()
@@ -276,6 +277,13 @@ impl Shell {
         }
         if plugins_changed || preset_changed {
             self.user_keys_changed(window, cx);
+        }
+        if tag_names_changed {
+            let names = flea::ui_logic_rail_places::tagnames::custom_names(&data);
+            if let Some(open) = self.properties.as_mut() {
+                open.card.set_tag_names(names);
+            }
+            self.refresh_tag_rows(window, cx);
         }
         self.sync_trash_sheet(cx);
         self.undo_outline_opens(window, cx);

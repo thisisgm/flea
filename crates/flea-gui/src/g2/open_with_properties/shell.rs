@@ -144,8 +144,15 @@ pub enum Fact {
     },
     Tags {
         name: String,
-        tags: Vec<String>,
+        tags: Vec<TagChip>,
     },
+}
+
+/// One Properties tag chip: canonical key for colour-dot lookup and resolved display label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TagChip {
+    pub key: String,
+    pub label: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]

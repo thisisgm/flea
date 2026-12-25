@@ -43,26 +43,41 @@ impl Producer {
         cx.notify();
     }
 
-    /// Network shares and saved favorites use the same inline editor.
+    /// Network shares, saved favorites, and sidebar tag rows use the same inline editor.
     pub fn start_rename(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
         let Some(entry) = self.entry(index) else {
             return false;
         };
         if entry.error.is_some()
             || !(entry.group == Group::Network
-                || entry.group == Group::Favourite && entry.favourite_index.is_some())
+                || entry.group == Group::Favourite && entry.favourite_index.is_some()
+                || entry.group == Group::Tag && entry.tag.is_some())
         {
             return false;
         }
+        let initial = if !entry.label.is_empty() || entry.label_key.is_empty() {
+            entry.label.clone()
+        } else {
+            self.catalog.tr(entry.label_key)
+        };
         let mut model = self.model.borrow_mut();
         model.cursor = Some(index);
         model.reveal_cursor = true;
         model.renaming = Some(index);
-        model.editor.begin(&entry.label);
+        model.editor.begin(&initial);
         self.editor_dragging = false;
         drop(model);
         cx.notify();
         true
+    }
+
+    pub(crate) fn start_captured_tag_rename(&mut self, tag: &str, cx: &mut Context<Self>) -> bool {
+        let row = self
+            .sections
+            .iter()
+            .flat_map(|section| &section.rows)
+            .position(|row| row.group == Group::Tag && row.tag == Some(tag));
+        row.is_some_and(|row| self.start_rename(row, cx))
     }
 
     pub(crate) fn start_captured_favourite_rename(
@@ -116,13 +131,33 @@ impl Producer {
         }
         let text = model.editor.text.as_str();
         let label = text.trim();
-        let edit = self
-            .entry(index)
-            .filter(|entry| !label.is_empty() && entry.label != text && entry.label != label)
-            .map(|entry| Event::Rename {
-                entry,
-                label: label.to_owned(),
-            });
+        let edit = self.entry(index).and_then(|entry| {
+            if entry.group == Group::Tag {
+                let clean = flea::ui_logic_rail_places::tagnames::sanitize_name(text);
+                let default_label = entry
+                    .tag
+                    .map(|tag| {
+                        self.catalog
+                            .tr(flea::ui_logic_rail_places::tags::label_key(tag))
+                    })
+                    .unwrap_or_default();
+                let target = if clean.is_empty() || clean == default_label {
+                    String::new()
+                } else {
+                    clean
+                };
+                return (entry.label != target).then_some(Event::Rename {
+                    entry,
+                    label: target,
+                });
+            }
+            (!label.is_empty() && entry.label != text && entry.label != label).then(|| {
+                Event::Rename {
+                    entry,
+                    label: label.to_owned(),
+                }
+            })
+        });
         drop(model);
         if let Some(edit) = edit {
             self.queue(edit);

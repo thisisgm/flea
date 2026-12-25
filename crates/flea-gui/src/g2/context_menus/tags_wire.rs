@@ -6,7 +6,7 @@ use super::{
 use crate::{backend::Event, state::Shell};
 use flea::{
     jsondoc::{self, Json},
-    ui_logic_rail_places::tags,
+    ui_logic_rail_places::{tagnames, tags},
 };
 use gpui::{Context, Window};
 
@@ -105,10 +105,10 @@ impl Shell {
                 .filter_map(Json::as_str)
                 .collect::<Vec<_>>()
         };
-        self.menu.context.tag_submenu = Some(entries(&tags::states_from(
-            &names("applied"),
-            &names("mixed"),
-        )));
+        self.menu.context.tag_submenu = Some(entries(
+            &tags::states_from(&names("applied"), &names("mixed")),
+            &self.tag_names(),
+        ));
         if self.menu_opened() {
             let rows = self.menu_entries();
             let list = self.panes[side].as_ref().unwrap().list.borrow();
@@ -132,7 +132,7 @@ impl Shell {
         let name = if change.tag.is_empty() {
             String::new()
         } else {
-            self.locale.catalog.tr(tags::label_key(change.tag))
+            tagnames::display_name(&self.locale.catalog, &self.tag_names(), change.tag)
         };
         let skipped = reply
             .get("skipped")

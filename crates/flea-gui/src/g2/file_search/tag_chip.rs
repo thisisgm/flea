@@ -1,0 +1,173 @@
+//! Search strip tag chip: paints a colour dot and resolved tag label when showing a tag query (#340).
+use super::{paint_line, Words, CARET_GAP, CARET_W, ELLIPSIS, GAP, HEIGHT, MARK, PAD_X};
+use crate::list::Typeface;
+use flea::ui_logic_rail_places::{tagnames::SearchTagChip, tags::DOT_SIZE};
+use gpui::{
+    fill, point, px, quad, size, App, BorderStyle, Bounds, ContentMask, Corners, Edges, GlyphRun,
+    Hsla, Pixels, TextRun, Window,
+};
+
+const CHIP_PAD_X: f32 = 7.;
+const CHIP_GAP: f32 = 6.;
+const CHIP_H: f32 = 22.;
+const CHIP_TAIL_GAP: f32 = 7.;
+
+pub(super) struct PreparedChip {
+    pub slot: usize,
+    pub label: GlyphRun,
+    pub rest: Option<GlyphRun>,
+    pub chip_w: f32,
+    pub total_w: f32,
+}
+
+pub(super) fn prepare(
+    words: &Words,
+    scale: f32,
+    (width, note_w, way_w): (f32, Pixels, Pixels),
+    typeface: &Typeface,
+    window: &Window,
+) -> Option<PreparedChip> {
+    if words.typing {
+        return None;
+    }
+    let SearchTagChip { slot, label, rest } = words.tag_chip.as_ref()?;
+    let query_x = (PAD_X + MARK + GAP) * scale;
+    let way_x = width - PAD_X * scale - f32::from(way_w);
+    let max_w =
+        (way_x - query_x - f32::from(note_w) - (CARET_GAP + CARET_W + 3. * GAP) * scale).max(0.);
+    let chrome_w = (2. * CHIP_PAD_X + DOT_SIZE + CHIP_GAP) * scale;
+    let mut label_run = shape(label, typeface.caption, typeface, window);
+    let mut chip_w = chrome_w + f32::from(label_run.line().width);
+    if chip_w > max_w {
+        let ellipsis = f32::from(
+            shape(ELLIPSIS, typeface.caption, typeface, window)
+                .line()
+                .width,
+        );
+        let clipped = right_elide(&label_run, label, (max_w - chrome_w).max(0.), ellipsis);
+        label_run = shape(&clipped, typeface.caption, typeface, window);
+        chip_w = (chrome_w + f32::from(label_run.line().width)).min(max_w);
+    }
+    let tail_gap = CHIP_TAIL_GAP * scale;
+    let rest_run = if rest.is_empty() || max_w <= chip_w + tail_gap {
+        None
+    } else {
+        let full = shape(rest, typeface.body, typeface, window);
+        let room = max_w - chip_w - tail_gap;
+        if f32::from(full.line().width) <= room {
+            Some(full)
+        } else {
+            let ellipsis = f32::from(
+                shape(ELLIPSIS, typeface.body, typeface, window)
+                    .line()
+                    .width,
+            );
+            let clipped = right_elide(&full, rest, room, ellipsis);
+            Some(shape(&clipped, typeface.body, typeface, window))
+        }
+    };
+    let total_w = (chip_w
+        + rest_run
+            .as_ref()
+            .map_or(0., |run| tail_gap + f32::from(run.line().width)))
+    .min(max_w);
+    Some(PreparedChip {
+        slot: *slot,
+        label: label_run,
+        rest: rest_run,
+        chip_w,
+        total_w,
+    })
+}
+
+pub(super) fn paint(
+    chip: &PreparedChip,
+    x: Pixels,
+    top: Pixels,
+    height: f32,
+    foreground: Hsla,
+    window: &mut Window,
+    cx: &App,
+) {
+    let scale = height / HEIGHT;
+    let theme = cx
+        .try_global::<crate::palette::Theme>()
+        .copied()
+        .unwrap_or_default();
+    let chip_h = (CHIP_H * scale).min((height - 4.).max(16.));
+    let chip_y = top + px(((height - chip_h) / 2.).round());
+    let radius = px((chip_h / 2.).min(6. * scale));
+    let clip = Bounds::new(point(x, top), size(px(chip.total_w), px(height)));
+    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
+        let pill = Bounds::new(point(x, chip_y), size(px(chip.chip_w), px(chip_h)));
+        window.paint_quad(quad(
+            pill,
+            Corners::all(radius),
+            foreground.opacity(0.08),
+            Edges::all(px(1.)),
+            foreground.opacity(0.14),
+            BorderStyle::Solid,
+        ));
+        let dot_d = (DOT_SIZE * scale).round();
+        let mut dot_ink = theme.tag_menu_inks[chip.slot.min(6)];
+        dot_ink.a = 1.;
+        let dot = Bounds::new(
+            point(
+                x + px((CHIP_PAD_X * scale).round()),
+                chip_y + px(((chip_h - dot_d) / 2.).round()),
+            ),
+            size(px(dot_d), px(dot_d)),
+        );
+        window.paint_quad(fill(dot, dot_ink).corner_radii(px(dot_d / 2.)));
+        let label_x = x + px((CHIP_PAD_X + DOT_SIZE + CHIP_GAP) * scale);
+        paint_line(&chip.label, label_x, chip_y, foreground, chip_h, window);
+        if let Some(rest) = &chip.rest {
+            let rest_x = x + px(chip.chip_w + CHIP_TAIL_GAP * scale);
+            paint_line(rest, rest_x, top, foreground, height, window);
+        }
+    });
+}
+
+fn right_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
+    if room <= ellipsis {
+        return ELLIPSIS.to_owned();
+    }
+    let line = full.line();
+    let mut keep = 0;
+    for (at, ch) in text.char_indices() {
+        let next = at + ch.len_utf8();
+        if f32::from(line.x_for_index(next)) + ellipsis <= room {
+            keep = next;
+        } else {
+            break;
+        }
+    }
+    format!("{}{ELLIPSIS}", text[..keep].trim_end())
+}
+
+pub(super) fn shape(text: &str, size: Pixels, typeface: &Typeface, window: &Window) -> GlyphRun {
+    let run = TextRun {
+        len: text.len(),
+        font: typeface.font.clone(),
+        ..Default::default()
+    };
+    GlyphRun::new(window.text_system().layout_line(text, size, &[run], None))
+}
+
+pub(super) fn left_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
+    let line = full.line();
+    let total = f32::from(line.width);
+    let cut = text
+        .char_indices()
+        .map(|(at, _)| at)
+        .find(|at| total - f32::from(line.x_for_index(*at)) + ellipsis <= room)
+        .unwrap_or(text.len());
+    format!("{ELLIPSIS}{}", &text[cut..])
+}
+
+#[cfg(test)]
+impl super::Prepared {
+    pub fn has_chip(&self) -> bool {
+        self.chip.is_some()
+    }
+}

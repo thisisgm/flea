@@ -41,6 +41,7 @@ mod service_tests;
 mod sheet;
 mod sheet_keyboard;
 pub(crate) mod store;
+pub(crate) mod tag_names;
 #[cfg(test)]
 mod textsize_tests;
 #[cfg(test)]
@@ -324,6 +325,7 @@ impl Shell {
     }
 
     fn settings_request(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_settings_request(&request, cx);
         self.sync_settings(window, cx);
         match request {
             Request::Close => {

@@ -2876,5 +2876,7 @@
   "settings.choice.bottom_left": "Balra lent",
   "settings.choice.top_right": "Jobbra fent",
   "settings.choice.top_left": "Balra fent",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Név visszaállítása",
+  "settings.group.tag_names": "Címkenevek"
 }

@@ -45,7 +45,7 @@ impl Draw<'_> {
                     for (at, tag) in tagged.iter().enumerate() {
                         // A known tag leads with its solid 14 px round mark in the theme's surface ink; another name is plain text.
                         let gap = if at + 1 < tagged.len() { TAG_GAP } else { 0. };
-                        if let Some(ink) = t.tag_ink(tag) {
+                        if let Some(ink) = t.tag_ink(&tag.key) {
                             value = value.child(
                                 div()
                                     .debug_selector(move || format!("op3-tag-square-{at}"))
@@ -56,7 +56,7 @@ impl Draw<'_> {
                                     .bg(ink),
                             );
                         }
-                        value = value.child(div().mr(self.px(gap)).child(tag.clone()));
+                        value = value.child(div().mr(self.px(gap)).child(tag.label.clone()));
                     }
                     value
                 }

@@ -18,6 +18,7 @@ mod navigation;
 mod scroll;
 mod search_keys;
 mod store;
+pub mod tag_names;
 
 /// What a pointer pressed on a pane row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub enum Press {
     Step,
     Pick(usize),
     Remove,
+    ResetTag(usize),
     /// A favourite's or a column's grip released this many rows from where it was pressed.
     Drag(isize),
 }
@@ -44,6 +46,10 @@ pub struct Panel {
     pub scroll: f32,
     /// None while the search field is closed; Some with the typed text while it is open.
     pub query: Option<String>,
+    /// Active inline tag-name edit in Settings > Places, if any.
+    pub tag_edit: Option<tag_names::TagEdit>,
+    /// Refusal notice left on a tag row after focus leaves a conflicting draft.
+    pub tag_notice: Option<(usize, String)>,
     /// The highlighted result while a query stands, counted across every group's hits.
     pub hit: usize,
     /// The results' scroll while a query stands, and their drawn height that holds it.
@@ -84,6 +90,8 @@ impl Panel {
             cursor: 0,
             scroll: 0.,
             query: None,
+            tag_edit: None,
+            tag_notice: None,
             hit: 0,
             results_scroll: 0.,
             results_height: 0.,
@@ -212,39 +220,12 @@ impl Panel {
     pub fn show_section(&mut self, id: &'static str) {
         // A grip still held from another section or showing never lands on this one's rows.
         self.grip = None;
+        self.leave_tag_edit();
         self.section = id;
         self.rebuild();
         self.cursor = first_row(&self.rows);
         self.scroll = 0.;
         self.reveal();
-    }
-
-    /// Each row's height: shaped hint and colliding label lines once drawn, a monospace estimate before.
-    pub fn heights(&self) -> Vec<f32> {
-        if self.lines.len() == self.rows.len() {
-            return geometry::heights(&self.rows, &self.lines, self.scale);
-        }
-        let lines: Vec<usize> = self
-            .rows
-            .iter()
-            .map(|row| match row.kind {
-                Kind::Hint if !row.elide_right => {
-                    let s = self.scale;
-                    let (size, inset) = if row.footer {
-                        (s.line(12.), 2. * s.of(geometry::PAD_X))
-                    } else {
-                        (s.line(12.), s.label_x() + s.of(geometry::PAD_X))
-                    };
-                    geometry::estimated_lines(
-                        &row.label.resolve(&self.catalog),
-                        size,
-                        self.pane.0 - inset,
-                    )
-                }
-                _ => 1,
-            })
-            .collect();
-        geometry::heights(&self.rows, &lines, self.scale)
     }
 
     /// A new text size re-measures View, which sets the card's height, and keeps the cursor row in view.
@@ -281,6 +262,7 @@ impl Panel {
         if !self.rows.get(index).is_some_and(focusable) {
             return;
         }
+        self.commit_other_tag_edit(index);
         self.side = Side::Pane;
         self.cursor = index;
         match target {
@@ -296,6 +278,7 @@ impl Panel {
                     self.requests.push(Request::RemoveFavourite(at));
                 }
             }
+            Press::ResetTag(slot) => self.reset_tag_name(slot),
             Press::Drag(rows) if pages::column_grip(&self.rows[index]) => {
                 let change = edit::move_column(&self.rows[index], self.store.document(), rows);
                 self.apply(change);
@@ -326,7 +309,7 @@ impl Panel {
         self.show_section(section);
     }
 
-    fn write(&mut self, patch: &Json) {
+    pub(super) fn write(&mut self, patch: &Json) {
         self.save_error = self.store.write(patch).err();
         self.rebuild();
         self.reveal();
@@ -361,6 +344,10 @@ impl Panel {
         let Some(row) = self.rows.get(index) else {
             return;
         };
+        if row.kind == Kind::TagName {
+            self.begin_tag_edit(index);
+            return;
+        }
         let change = edit::activate(
             self.section,
             row,

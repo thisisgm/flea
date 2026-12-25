@@ -2876,5 +2876,7 @@
   "settings.choice.bottom_left": "Nederst til venstre",
   "settings.choice.top_right": "Øverst til høyre",
   "settings.choice.top_left": "Øverst til venstre",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Tilbakestill navn",
+  "settings.group.tag_names": "Etikettnavn"
 }

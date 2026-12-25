@@ -2,6 +2,37 @@
 use super::{geometry, Kind, Panel, Row};
 
 impl Panel {
+    /// Each row's height: shaped hint and colliding label lines once drawn, a monospace estimate before.
+    pub fn heights(&self) -> Vec<f32> {
+        let mut out = if self.lines.len() == self.rows.len() {
+            geometry::heights(&self.rows, &self.lines, self.scale)
+        } else {
+            let lines: Vec<usize> = self
+                .rows
+                .iter()
+                .map(|row| match row.kind {
+                    Kind::Hint if !row.elide_right => {
+                        let s = self.scale;
+                        let inset = if row.footer {
+                            2. * s.of(geometry::PAD_X)
+                        } else {
+                            s.label_x() + s.of(geometry::PAD_X)
+                        };
+                        geometry::estimated_lines(
+                            &row.label.resolve(&self.catalog),
+                            s.line(12.),
+                            self.pane.0 - inset,
+                        )
+                    }
+                    _ => 1,
+                })
+                .collect();
+            geometry::heights(&self.rows, &lines, self.scale)
+        };
+        self.adjust_tag_heights(&mut out);
+        out
+    }
+
     pub(crate) fn fade_height(
         rows: &[Row],
         heights: &[f32],

@@ -2761,5 +2761,7 @@
   "settings.choice.bottom_left": "Dưới trái",
   "settings.choice.top_right": "Trên phải",
   "settings.choice.top_left": "Trên trái",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Đặt lại tên",
+  "settings.group.tag_names": "Tên nhãn"
 }

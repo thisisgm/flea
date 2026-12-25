@@ -2761,5 +2761,7 @@
   "settings.choice.bottom_left": "ซ้ายล่าง",
   "settings.choice.top_right": "ขวาบน",
   "settings.choice.top_left": "ซ้ายบน",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "รีเซ็ตชื่อ",
+  "settings.group.tag_names": "ชื่อแท็ก"
 }

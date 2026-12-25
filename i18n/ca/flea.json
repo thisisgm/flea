@@ -2991,5 +2991,7 @@
   "settings.choice.bottom_left": "A baix a l'esquerra",
   "settings.choice.top_right": "A dalt a la dreta",
   "settings.choice.top_left": "A dalt a l'esquerra",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Restableix el nom",
+  "settings.group.tag_names": "Noms d'etiquetes"
 }

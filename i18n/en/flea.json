@@ -2877,5 +2877,7 @@
   "settings.choice.bottom_left": "Bottom left",
   "settings.choice.top_right": "Top right",
   "settings.choice.top_left": "Top left",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Reset Name",
+  "settings.group.tag_names": "Tag Names"
 }

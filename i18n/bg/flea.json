@@ -2876,5 +2876,7 @@
   "settings.choice.bottom_left": "Долу вляво",
   "settings.choice.top_right": "Горе вдясно",
   "settings.choice.top_left": "Горе вляво",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Нулирай името",
+  "settings.group.tag_names": "Имена на етикетите"
 }

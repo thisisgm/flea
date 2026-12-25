@@ -3106,5 +3106,7 @@
   "settings.choice.bottom_left": "Снизу слева",
   "settings.choice.top_right": "Сверху справа",
   "settings.choice.top_left": "Сверху слева",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Сбросить имя",
+  "settings.group.tag_names": "Названия тегов"
 }

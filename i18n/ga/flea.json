@@ -3221,5 +3221,7 @@
   "settings.choice.bottom_left": "Bun ar chlé",
   "settings.choice.top_right": "Barr ar dheis",
   "settings.choice.top_left": "Barr ar chlé",
-  "settings.choice.n1": "1"
+  "settings.choice.n1": "1",
+  "places.tag.reset_name": "Athshocraigh an t-ainm",
+  "settings.group.tag_names": "Ainmneacha clibeanna"
 }

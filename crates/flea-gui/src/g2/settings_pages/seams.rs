@@ -30,6 +30,7 @@ pub struct Ink {
     pub hover: Hsla,
     pub wash14: Hsla,
     pub scrim: Hsla,
+    pub tags: [Hsla; 7],
 }
 
 impl Ink {
@@ -58,6 +59,7 @@ impl Ink {
             ),
             accent_frame: frame(palette.accent_frame),
             error,
+            tags: theme.tag_menu_inks,
             ..Self::default()
         })
     }

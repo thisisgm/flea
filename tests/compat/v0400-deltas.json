@@ -106,6 +106,11 @@
       "reason": "Settings > View > Layout adds status badge corner placement and per-item count with defaults bottom-right and 2 (#275)."
     },
     {
+      "from": "  \"shelf\": {\n",
+      "to": "  \"tagNames\": {},\n  \"shelf\": {\n",
+      "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
+    },
+    {
       "from": "  \"openFoldersWhileDragging\": false,\n",
       "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
@@ -268,6 +273,11 @@
       "reason": "Settings > View > Layout adds status badge corner placement and per-item count with defaults bottom-right and 2 (#275)."
     },
     {
+      "from": "  \"shelf\": {\n",
+      "to": "  \"tagNames\": {},\n  \"shelf\": {\n",
+      "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
+    },
+    {
       "from": "  \"openFoldersWhileDragging\": false,\n",
       "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
@@ -428,6 +438,11 @@
       "from": "  \"emptyFolderRotate\": false,\n",
       "to": "  \"emptyFolderRotate\": false,\n  \"emblemCorner\": \"bottom-right\",\n  \"emblemMaxCount\": 2,\n",
       "reason": "Settings > View > Layout adds status badge corner placement and per-item count with defaults bottom-right and 2 (#275)."
+    },
+    {
+      "from": "  \"shelf\": {\n",
+      "to": "  \"tagNames\": {},\n  \"shelf\": {\n",
+      "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
     },
     {
       "from": "  \"openFoldersWhileDragging\": false,\n",
