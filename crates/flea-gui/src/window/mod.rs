@@ -176,6 +176,7 @@ pub fn open_following(
             title: Some(title.into()),
             ..Default::default()
         }),
+        sustain_high_rate_presents: false,
         ..Default::default()
     };
     opening(options, cx, move |window, cx| {

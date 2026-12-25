@@ -107,6 +107,7 @@ pub(crate) fn options(display: DisplayId) -> WindowOptions {
             keyboard_interactivity: KeyboardInteractivity::None,
             ..Default::default()
         }),
+        sustain_high_rate_presents: false,
         ..Default::default()
     }
 }

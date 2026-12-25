@@ -16,8 +16,8 @@ rust-version = "1.100.1"
 
 [workspace.dependencies]
 # Keep every fork revision together here; members inherit these declarations.
-gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "5ed88a6d18c9de91847725dda7db8dfae2b52454", default-features = false, features = ["wayland", "x11"] }
-gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "5ed88a6d18c9de91847725dda7db8dfae2b52454", default-features = false, features = ["multithreaded", "x11", "wayland"] }
+gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "2b349037af3ca315120ede312e22fad0fca8183e", default-features = false, features = ["wayland", "x11"] }
+gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "2b349037af3ca315120ede312e22fad0fca8183e", default-features = false, features = ["multithreaded", "x11", "wayland"] }
 
 [lib]
 path = "src/lib.rs"

@@ -6,6 +6,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ## [Unreleased]
 
 - Copying large files from an NFS server now reads up to the mount's block size (up to 4 MiB) instead of 256 KiB at a time, cutting a 64 MiB copy at 40 ms round trip from about 5.9 s to 1.7 s.
+- Moving the pointer quickly across rows, flicking the scroll wheel or typing fast in the filter no longer redraws the still window at full refresh rate for an extra second afterwards.
 - Moving many files to the Trash is about 3x faster, and tags in the right-click menu on many files show 6x to 9x faster: the links of a folder are followed once, not once for every file in it.
 - Copying many freshly written small files (up to 64 KiB) on XFS and Btrfs streams them instead of waiting for per-file clone flushes, while saved and cold files still clone and share space.
 - Copying, moving or merging thousands of files over existing ones with Replace no longer slows with the square of their number.
