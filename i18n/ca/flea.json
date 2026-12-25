@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "A dalt a l'esquerra",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Restableix el nom",
-  "settings.group.tag_names": "Noms d'etiquetes"
+  "settings.group.tag_names": "Noms d'etiquetes",
+  "keys.action.commandPalette": "Paleta d'ordres",
+  "palette.title": "Paleta d'ordres",
+  "palette.placeholder": "Escriu una ordre",
+  "palette.group.actions": "Accions",
+  "palette.group.recent": "Recents",
+  "palette.reason.no_items": "Sense elements",
+  "palette.reason.single_item": "Selecciona un element",
+  "palette.reason.dual_only": "Només al panell doble",
+  "palette.reason.preview_only": "Previsualització tancada",
+  "palette.reason.search_only": "Només als resultats de cerca",
+  "palette.reason.one_tab": "Només una pestanya",
+  "palette.reason.read_only": "La carpeta és de només lectura",
+  "palette.reason.no_history": "Sense historial"
 }

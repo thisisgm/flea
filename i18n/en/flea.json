@@ -2887,5 +2887,18 @@
   "settings.choice.top_left": "Top left",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Reset Name",
-  "settings.group.tag_names": "Tag Names"
+  "settings.group.tag_names": "Tag Names",
+  "palette.title": "Command Palette",
+  "palette.placeholder": "Type a command",
+  "palette.group.actions": "Actions",
+  "palette.group.recent": "Recent",
+  "palette.reason.no_items": "No items",
+  "palette.reason.single_item": "Select one item",
+  "palette.reason.dual_only": "Dual pane only",
+  "palette.reason.preview_only": "Preview not open",
+  "palette.reason.search_only": "Search results only",
+  "palette.reason.one_tab": "Only one tab",
+  "palette.reason.read_only": "Folder is read-only",
+  "palette.reason.no_history": "No history",
+  "keys.action.commandPalette": "Command palette"
 }

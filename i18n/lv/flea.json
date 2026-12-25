@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Augšā pa kreisi",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Atiestatīt nosaukumu",
-  "settings.group.tag_names": "Birku nosaukumi"
+  "settings.group.tag_names": "Birku nosaukumi",
+  "keys.action.commandPalette": "Komandu palete",
+  "palette.title": "Komandu palete",
+  "palette.placeholder": "Ierakstiet komandu",
+  "palette.group.actions": "Darbības",
+  "palette.group.recent": "Nesenie",
+  "palette.reason.no_items": "Nav vienumu",
+  "palette.reason.single_item": "Atlasiet vienu vienumu",
+  "palette.reason.dual_only": "Tikai dubultajā skatā",
+  "palette.reason.preview_only": "Priekšskatījums nav atvērts",
+  "palette.reason.search_only": "Tikai meklēšanas rezultātos",
+  "palette.reason.one_tab": "Tikai viena cilne",
+  "palette.reason.read_only": "Mape ir tikai lasāma",
+  "palette.reason.no_history": "Nav vēstures"
 }

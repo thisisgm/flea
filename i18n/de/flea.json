@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Oben links",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Namen zurücksetzen",
-  "settings.group.tag_names": "Tag-Namen"
+  "settings.group.tag_names": "Tag-Namen",
+  "keys.action.commandPalette": "Befehlspalette",
+  "palette.title": "Befehlspalette",
+  "palette.placeholder": "Befehl eingeben",
+  "palette.group.actions": "Aktionen",
+  "palette.group.recent": "Zuletzt",
+  "palette.reason.no_items": "Keine Einträge",
+  "palette.reason.single_item": "Ein Element wählen",
+  "palette.reason.dual_only": "Nur bei geteilter Ansicht",
+  "palette.reason.preview_only": "Vorschau nicht offen",
+  "palette.reason.search_only": "Nur in Suchergebnissen",
+  "palette.reason.one_tab": "Nur ein Tab",
+  "palette.reason.read_only": "Ordner ist schreibgeschützt",
+  "palette.reason.no_history": "Kein Verlauf"
 }

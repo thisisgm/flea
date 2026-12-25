@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Горе вляво",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Нулирай името",
-  "settings.group.tag_names": "Имена на етикетите"
+  "settings.group.tag_names": "Имена на етикетите",
+  "keys.action.commandPalette": "Командна палитра",
+  "palette.title": "Командна палитра",
+  "palette.placeholder": "Въведете команда",
+  "palette.group.actions": "Действия",
+  "palette.group.recent": "Скорошни",
+  "palette.reason.no_items": "Няма елементи",
+  "palette.reason.single_item": "Изберете един елемент",
+  "palette.reason.dual_only": "Само при двоен панел",
+  "palette.reason.preview_only": "Прегледът не е отворен",
+  "palette.reason.search_only": "Само за резултати от търсене",
+  "palette.reason.one_tab": "Само един раздел",
+  "palette.reason.read_only": "Папката е само за четене",
+  "palette.reason.no_history": "Няма история"
 }

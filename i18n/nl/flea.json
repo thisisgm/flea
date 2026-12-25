@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Linksboven",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Naam herstellen",
-  "settings.group.tag_names": "Tagnamen"
+  "settings.group.tag_names": "Tagnamen",
+  "keys.action.commandPalette": "Opdrachtenpalet",
+  "palette.title": "Opdrachtenpalet",
+  "palette.placeholder": "Typ een opdracht",
+  "palette.group.actions": "Acties",
+  "palette.group.recent": "Recent",
+  "palette.reason.no_items": "Geen items",
+  "palette.reason.single_item": "Selecteer één item",
+  "palette.reason.dual_only": "Alleen bij dubbel paneel",
+  "palette.reason.preview_only": "Voorbeeld niet geopend",
+  "palette.reason.search_only": "Alleen bij zoekresultaten",
+  "palette.reason.one_tab": "Slechts één tabblad",
+  "palette.reason.read_only": "Map is alleen-lezen",
+  "palette.reason.no_history": "Geen geschiedenis"
 }

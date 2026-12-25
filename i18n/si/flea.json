@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "ඉහළ වම",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "නම යළි සකසන්න",
-  "settings.group.tag_names": "ටැග් නාම"
+  "settings.group.tag_names": "ටැග් නාම",
+  "keys.action.commandPalette": "විධාන පුවරුව",
+  "palette.title": "විධාන පුවරුව",
+  "palette.placeholder": "විධානයක් ටයිප් කරන්න",
+  "palette.group.actions": "ක්‍රියා",
+  "palette.group.recent": "මෑත",
+  "palette.reason.no_items": "අයිතම නැත",
+  "palette.reason.single_item": "එක් අයිතමයක් තෝරන්න",
+  "palette.reason.dual_only": "ද්විත්ව පුවරුවේ පමණි",
+  "palette.reason.preview_only": "පෙරදසුන විවෘත නැත",
+  "palette.reason.search_only": "සෙවුම් ප්‍රතිඵලවල පමණි",
+  "palette.reason.one_tab": "එක් ටැබයක් පමණි",
+  "palette.reason.read_only": "ෆෝල්ඩරය කියවීමට පමණි",
+  "palette.reason.no_history": "ඉතිහාසය නැත"
 }

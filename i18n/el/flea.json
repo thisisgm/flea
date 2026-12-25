@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Πάνω αριστερά",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Επαναφορά ονόματος",
-  "settings.group.tag_names": "Ονόματα ετικετών"
+  "settings.group.tag_names": "Ονόματα ετικετών",
+  "keys.action.commandPalette": "Παλέτα εντολών",
+  "palette.title": "Παλέτα εντολών",
+  "palette.placeholder": "Πληκτρολογήστε εντολή",
+  "palette.group.actions": "Ενέργειες",
+  "palette.group.recent": "Πρόσφατα",
+  "palette.reason.no_items": "Κανένα στοιχείο",
+  "palette.reason.single_item": "Επιλέξτε ένα στοιχείο",
+  "palette.reason.dual_only": "Μόνο σε διπλό πίνακα",
+  "palette.reason.preview_only": "Η προεπισκόπηση είναι κλειστή",
+  "palette.reason.search_only": "Μόνο στα αποτελέσματα αναζήτησης",
+  "palette.reason.one_tab": "Μόνο μία καρτέλα",
+  "palette.reason.read_only": "Ο φάκελος είναι μόνο για ανάγνωση",
+  "palette.reason.no_history": "Κανένα ιστορικό"
 }

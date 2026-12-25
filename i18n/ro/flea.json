@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Stânga sus",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Resetează numele",
-  "settings.group.tag_names": "Nume etichete"
+  "settings.group.tag_names": "Nume etichete",
+  "keys.action.commandPalette": "Paletă de comenzi",
+  "palette.title": "Paletă de comenzi",
+  "palette.placeholder": "Tastați o comandă",
+  "palette.group.actions": "Acțiuni",
+  "palette.group.recent": "Recente",
+  "palette.reason.no_items": "Niciun element",
+  "palette.reason.single_item": "Selectați un element",
+  "palette.reason.dual_only": "Doar în panou dublu",
+  "palette.reason.preview_only": "Previzualizarea nu este deschisă",
+  "palette.reason.search_only": "Doar în rezultatele căutării",
+  "palette.reason.one_tab": "O singură filă",
+  "palette.reason.read_only": "Dosarul este doar pentru citire",
+  "palette.reason.no_history": "Fără istoric"
 }

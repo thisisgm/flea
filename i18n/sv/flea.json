@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Uppe till vänster",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Återställ namn",
-  "settings.group.tag_names": "Taggnamn"
+  "settings.group.tag_names": "Taggnamn",
+  "keys.action.commandPalette": "Kommandopalett",
+  "palette.title": "Kommandopalett",
+  "palette.placeholder": "Skriv ett kommando",
+  "palette.group.actions": "Åtgärder",
+  "palette.group.recent": "Senaste",
+  "palette.reason.no_items": "Inga objekt",
+  "palette.reason.single_item": "Välj ett objekt",
+  "palette.reason.dual_only": "Endast i dubbelpanel",
+  "palette.reason.preview_only": "Förhandsvisning är stängd",
+  "palette.reason.search_only": "Endast i sökresultat",
+  "palette.reason.one_tab": "Endast en flik",
+  "palette.reason.read_only": "Mappen är skrivskyddad",
+  "palette.reason.no_history": "Ingen historik"
 }

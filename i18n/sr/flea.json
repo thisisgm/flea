@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Горе лево",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Врати назив",
-  "settings.group.tag_names": "Називи ознака"
+  "settings.group.tag_names": "Називи ознака",
+  "keys.action.commandPalette": "Палета команди",
+  "palette.title": "Палета команди",
+  "palette.placeholder": "Унесите команду",
+  "palette.group.actions": "Радње",
+  "palette.group.recent": "Недавно",
+  "palette.reason.no_items": "Нема ставки",
+  "palette.reason.single_item": "Изаберите једну ставку",
+  "palette.reason.dual_only": "Само у двоструком приказу",
+  "palette.reason.preview_only": "Преглед није отворен",
+  "palette.reason.search_only": "Само у резултатима претраге",
+  "palette.reason.one_tab": "Само једна картица",
+  "palette.reason.read_only": "Фасцикла је само за читање",
+  "palette.reason.no_history": "Нема историје"
 }

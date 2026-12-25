@@ -18,6 +18,9 @@ impl Shell {
         let taken = match event {
             Event::Failed(_) | Event::Drained => {
                 self.clipboard_backend_ended(side);
+                if self.settings.sheet.is_some() {
+                    self.refresh_sheet_sources(cx);
+                }
                 self.carry_source_ended(side, window, cx);
                 false
             }

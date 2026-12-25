@@ -2771,5 +2771,18 @@
   "settings.choice.top_left": "왼쪽 위",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "이름 초기화",
-  "settings.group.tag_names": "태그 이름"
+  "settings.group.tag_names": "태그 이름",
+  "keys.action.commandPalette": "명령 팔레트",
+  "palette.title": "명령 팔레트",
+  "palette.placeholder": "명령 입력",
+  "palette.group.actions": "작업",
+  "palette.group.recent": "최근",
+  "palette.reason.no_items": "항목 없음",
+  "palette.reason.single_item": "항목 하나 선택",
+  "palette.reason.dual_only": "이중 창에서만 사용 가능",
+  "palette.reason.preview_only": "미리 보기가 열려 있지 않음",
+  "palette.reason.search_only": "검색 결과에서만 사용 가능",
+  "palette.reason.one_tab": "탭이 하나뿐임",
+  "palette.reason.read_only": "읽기 전용 폴더",
+  "palette.reason.no_history": "기록 없음"
 }

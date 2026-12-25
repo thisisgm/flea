@@ -38,8 +38,10 @@ pub enum Route {
 }
 
 pub fn route(action: &str) -> Route {
-    if matches!(action, "keymapSheet" | "pathBar" | "undo" | "redo")
-        || action.starts_with("textSize")
+    if matches!(
+        action,
+        "keymapSheet" | "commandPalette" | "pathBar" | "undo" | "redo"
+    ) || action.starts_with("textSize")
     {
         Route::Direct
     } else if action == "settings" || action == "sidebar" || action.starts_with("tab") {

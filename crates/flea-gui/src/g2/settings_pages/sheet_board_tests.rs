@@ -128,6 +128,7 @@ fn the_pa_query_lists_the_dead_key_board_in_its_order() {
         queried("pa"),
         [
             "ctrl-4 / f3|Dual pane",
+            "ctrl-shift-p|Command palette",
             "alt-p|Preview pane",
             "shift-f3|Swap panes",
             "F|Page preview forward",

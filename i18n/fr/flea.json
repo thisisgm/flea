@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "En haut à gauche",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Rétablir le nom",
-  "settings.group.tag_names": "Noms des étiquettes"
+  "settings.group.tag_names": "Noms des étiquettes",
+  "keys.action.commandPalette": "Palette de commandes",
+  "palette.title": "Palette de commandes",
+  "palette.placeholder": "Saisir une commande",
+  "palette.group.actions": "Actions",
+  "palette.group.recent": "Récents",
+  "palette.reason.no_items": "Aucun élément",
+  "palette.reason.single_item": "Sélectionner un élément",
+  "palette.reason.dual_only": "Double panneau uniquement",
+  "palette.reason.preview_only": "Aperçu fermé",
+  "palette.reason.search_only": "Résultats de recherche uniquement",
+  "palette.reason.one_tab": "Un seul onglet",
+  "palette.reason.read_only": "Dossier en lecture seule",
+  "palette.reason.no_history": "Aucun historique"
 }

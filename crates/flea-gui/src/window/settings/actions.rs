@@ -16,6 +16,7 @@ impl Shell {
         match action {
             "settings" => self.open_settings(window, cx),
             "keymapSheet" => self.open_sheet(window, cx),
+            "commandPalette" => self.open_palette(window, cx),
             "toggleHidden" => {
                 // Pane.qml:553: Recent shows every item it lists, so the hidden setting stays put under it.
                 if self.recent_refuses(self.focus_side, "places.recent.hidden_refused", cx) {

@@ -2771,5 +2771,18 @@
   "settings.choice.top_left": "Atas kiri",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Set semula nama",
-  "settings.group.tag_names": "Nama tag"
+  "settings.group.tag_names": "Nama tag",
+  "keys.action.commandPalette": "Palet perintah",
+  "palette.title": "Palet Perintah",
+  "palette.placeholder": "Taip perintah",
+  "palette.group.actions": "Tindakan",
+  "palette.group.recent": "Terkini",
+  "palette.reason.no_items": "Tiada item",
+  "palette.reason.single_item": "Pilih satu item",
+  "palette.reason.dual_only": "Panel berganda sahaja",
+  "palette.reason.preview_only": "Pratonton tidak dibuka",
+  "palette.reason.search_only": "Keputusan carian sahaja",
+  "palette.reason.one_tab": "Hanya satu tab",
+  "palette.reason.read_only": "Folder baca sahaja",
+  "palette.reason.no_history": "Tiada sejarah"
 }

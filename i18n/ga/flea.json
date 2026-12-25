@@ -3231,5 +3231,18 @@
   "settings.choice.top_left": "Barr ar chlé",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Athshocraigh an t-ainm",
-  "settings.group.tag_names": "Ainmneacha clibeanna"
+  "settings.group.tag_names": "Ainmneacha clibeanna",
+  "keys.action.commandPalette": "Pailéad orduithe",
+  "palette.title": "Pailéad Orduithe",
+  "palette.placeholder": "Clóscríobh ordú",
+  "palette.group.actions": "Gníomhartha",
+  "palette.group.recent": "Le déanaí",
+  "palette.reason.no_items": "Gan míreanna",
+  "palette.reason.single_item": "Roghnaigh mír amháin",
+  "palette.reason.dual_only": "Pána dúbailte amháin",
+  "palette.reason.preview_only": "Níl an réamhamharc oscailte",
+  "palette.reason.search_only": "Torthaí cuardaigh amháin",
+  "palette.reason.one_tab": "Cluaisín amháin",
+  "palette.reason.read_only": "Fillteán inléite amháin",
+  "palette.reason.no_history": "Gan stair"
 }

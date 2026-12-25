@@ -780,6 +780,17 @@ context = "listing"
 frontend = "gui"
 sheet = false
 
+# Issue 328: Command Palette in every preset (Ctrl+P prints, : opens pathBar, Ctrl+K connects on Mac).
+[[preset]]
+name = "all"
+mods = "ctrlshift"
+key = "P"
+keys = "ctrl-shift-p"
+action = "commandPalette"
+label = "Command palette"
+context = "listing,rail"
+frontend = "gui"
+
 # #412: > and < act on every marked folder in all four presets; the sheet board draws the Ctrl pair alone.
 [[preset]]
 name = "all"
@@ -817,7 +828,7 @@ move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "page
         "carry"]
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
         "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown",
-        "textSizeReset", "keymapSheet"]
+        "textSizeReset", "keymapSheet", "commandPalette"]
 find = ["filter", "search", "searchContents", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"]
 change = ["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash",
           "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent",
@@ -1091,6 +1102,7 @@ textSizeUp = "Larger text"
 textSizeDown = "Smaller text"
 textSizeReset = "Reset text size"
 keymapSheet = "Keyboard Shortcuts"
+commandPalette = "Command palette"
 filter = "Filter"
 search = "Find"
 searchContents = "Search contents"

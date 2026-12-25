@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Sol üst",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Adı sıfırla",
-  "settings.group.tag_names": "Etiket adları"
+  "settings.group.tag_names": "Etiket adları",
+  "keys.action.commandPalette": "Komut paleti",
+  "palette.title": "Komut Paleti",
+  "palette.placeholder": "Bir komut yazın",
+  "palette.group.actions": "Eylemler",
+  "palette.group.recent": "Son kullanılanlar",
+  "palette.reason.no_items": "Öğe yok",
+  "palette.reason.single_item": "Bir öğe seçin",
+  "palette.reason.dual_only": "Yalnızca çift bölmede",
+  "palette.reason.preview_only": "Önizleme açık değil",
+  "palette.reason.search_only": "Yalnızca arama sonuçlarında",
+  "palette.reason.one_tab": "Yalnızca tek sekme",
+  "palette.reason.read_only": "Klasör salt okunur",
+  "palette.reason.no_history": "Geçmiş yok"
 }

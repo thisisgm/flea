@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Arriba a la izquierda",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Restablecer nombre",
-  "settings.group.tag_names": "Nombres de etiquetas"
+  "settings.group.tag_names": "Nombres de etiquetas",
+  "keys.action.commandPalette": "Paleta de comandos",
+  "palette.title": "Paleta de comandos",
+  "palette.placeholder": "Escribe un comando",
+  "palette.group.actions": "Acciones",
+  "palette.group.recent": "Recientes",
+  "palette.reason.no_items": "Sin elementos",
+  "palette.reason.single_item": "Selecciona un elemento",
+  "palette.reason.dual_only": "Solo en panel doble",
+  "palette.reason.preview_only": "Vista previa cerrada",
+  "palette.reason.search_only": "Solo en resultados de búsqueda",
+  "palette.reason.one_tab": "Solo una pestaña",
+  "palette.reason.read_only": "La carpeta es de solo lectura",
+  "palette.reason.no_history": "Sin historial"
 }

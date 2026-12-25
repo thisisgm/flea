@@ -2771,5 +2771,18 @@
   "settings.choice.top_left": "Trên trái",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Đặt lại tên",
-  "settings.group.tag_names": "Tên nhãn"
+  "settings.group.tag_names": "Tên nhãn",
+  "keys.action.commandPalette": "Bảng lệnh",
+  "palette.title": "Bảng lệnh",
+  "palette.placeholder": "Nhập lệnh",
+  "palette.group.actions": "Thao tác",
+  "palette.group.recent": "Gần đây",
+  "palette.reason.no_items": "Không có mục nào",
+  "palette.reason.single_item": "Chọn một mục",
+  "palette.reason.dual_only": "Chỉ trong chế độ hai khung",
+  "palette.reason.preview_only": "Chưa mở xem trước",
+  "palette.reason.search_only": "Chỉ trong kết quả tìm kiếm",
+  "palette.reason.one_tab": "Chỉ có một thẻ",
+  "palette.reason.read_only": "Thư mục chỉ đọc",
+  "palette.reason.no_history": "Không có lịch sử"
 }

@@ -2771,5 +2771,18 @@
   "settings.choice.top_left": "ซ้ายบน",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "รีเซ็ตชื่อ",
-  "settings.group.tag_names": "ชื่อแท็ก"
+  "settings.group.tag_names": "ชื่อแท็ก",
+  "keys.action.commandPalette": "ชุดคำสั่ง",
+  "palette.title": "ชุดคำสั่ง",
+  "palette.placeholder": "พิมพ์คำสั่ง",
+  "palette.group.actions": "การดำเนินการ",
+  "palette.group.recent": "ล่าสุด",
+  "palette.reason.no_items": "ไม่มีรายการ",
+  "palette.reason.single_item": "เลือกหนึ่งรายการ",
+  "palette.reason.dual_only": "เฉพาะมุมมองสองบานหน้าต่าง",
+  "palette.reason.preview_only": "ไม่ได้เปิดตัวแสดงตัวอย่าง",
+  "palette.reason.search_only": "เฉพาะผลการค้นหา",
+  "palette.reason.one_tab": "มีเพียงแท็บเดียว",
+  "palette.reason.read_only": "โฟลเดอร์อ่านได้อย่างเดียว",
+  "palette.reason.no_history": "ไม่มีประวัติ"
 }

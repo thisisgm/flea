@@ -2772,5 +2772,18 @@
   "settings.choice.top_left": "左上",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "名前をリセット",
-  "settings.group.tag_names": "タグ名"
+  "settings.group.tag_names": "タグ名",
+  "keys.action.commandPalette": "コマンドパレット",
+  "palette.title": "コマンドパレット",
+  "palette.placeholder": "コマンドを入力",
+  "palette.group.actions": "アクション",
+  "palette.group.recent": "最近",
+  "palette.reason.no_items": "項目がありません",
+  "palette.reason.single_item": "1つの項目を選択",
+  "palette.reason.dual_only": "2ペイン表示のみ",
+  "palette.reason.preview_only": "プレビューが開いていません",
+  "palette.reason.search_only": "検索結果のみ",
+  "palette.reason.one_tab": "タブは1つだけです",
+  "palette.reason.read_only": "読み取り専用フォルダー",
+  "palette.reason.no_history": "履歴がありません"
 }

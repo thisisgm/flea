@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Yuqori chap",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Nomni tiklash",
-  "settings.group.tag_names": "Teg nomlari"
+  "settings.group.tag_names": "Teg nomlari",
+  "keys.action.commandPalette": "Buyruqlar palitrasi",
+  "palette.title": "Buyruqlar palitrasi",
+  "palette.placeholder": "Buyruq kiriting",
+  "palette.group.actions": "Amallar",
+  "palette.group.recent": "Yaqinda",
+  "palette.reason.no_items": "Elementlar yo'q",
+  "palette.reason.single_item": "Bitta element tanlang",
+  "palette.reason.dual_only": "Faqat ikki panelli ko'rinishda",
+  "palette.reason.preview_only": "Ko'rib chiqish ochiq emas",
+  "palette.reason.search_only": "Faqat qidiruv natijalarida",
+  "palette.reason.one_tab": "Faqat bitta yorliq",
+  "palette.reason.read_only": "Jild faqat o'qish uchun",
+  "palette.reason.no_history": "Tarix yo'q"
 }

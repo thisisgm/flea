@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "بالا چپ",
   "settings.choice.n1": "۱",
   "places.tag.reset_name": "بازنشانی نام",
-  "settings.group.tag_names": "نام برچسب‌ها"
+  "settings.group.tag_names": "نام برچسب‌ها",
+  "keys.action.commandPalette": "پالت فرمان",
+  "palette.title": "پالت فرمان",
+  "palette.placeholder": "فرمانی بنویسید",
+  "palette.group.actions": "عمل‌ها",
+  "palette.group.recent": "اخیر",
+  "palette.reason.no_items": "موردی نیست",
+  "palette.reason.single_item": "یک مورد انتخاب کنید",
+  "palette.reason.dual_only": "فقط در نمای دوگانه",
+  "palette.reason.preview_only": "پیش‌نمایش باز نیست",
+  "palette.reason.search_only": "فقط در نتایج جستجو",
+  "palette.reason.one_tab": "فقط یک زبانه",
+  "palette.reason.read_only": "پوشه فقط‌خواندنی است",
+  "palette.reason.no_history": "تاریخچه‌ای نیست"
 }

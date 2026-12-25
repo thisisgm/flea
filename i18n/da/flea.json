@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Øverst til venstre",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Nulstil navn",
-  "settings.group.tag_names": "Mærkenavne"
+  "settings.group.tag_names": "Mærkenavne",
+  "keys.action.commandPalette": "Kommandopalet",
+  "palette.title": "Kommandopalet",
+  "palette.placeholder": "Skriv en kommando",
+  "palette.group.actions": "Handlinger",
+  "palette.group.recent": "Seneste",
+  "palette.reason.no_items": "Ingen elementer",
+  "palette.reason.single_item": "Vælg ét element",
+  "palette.reason.dual_only": "Kun i dobbeltpanel",
+  "palette.reason.preview_only": "Forhåndsvisning er lukket",
+  "palette.reason.search_only": "Kun i søgeresultater",
+  "palette.reason.one_tab": "Kun én fane",
+  "palette.reason.read_only": "Mappen er skrivebeskyttet",
+  "palette.reason.no_history": "Ingen historik"
 }

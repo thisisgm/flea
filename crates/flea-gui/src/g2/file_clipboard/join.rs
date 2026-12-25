@@ -164,6 +164,8 @@ impl Shell {
         if wire.0.is_some() {
             board.watch_unknown(backend, &wire);
         }
+        let before_rev = board.revision();
+        let before_failed = board.watch_failed(backend);
         let waited = board.paste_waiting(backend);
         let (result, mut said) = step(
             board,
@@ -175,6 +177,8 @@ impl Shell {
             &mut asks,
             &mut texts,
         );
+        let clip_moved =
+            board.revision() != before_rev || board.watch_failed(backend) != before_failed;
         let pending = board.paths_pending(backend) || self.carry_pending(side, window, cx);
         let released = self.panes[side].as_mut().is_some_and(|host| {
             std::mem::replace(&mut host.nav.gate.clip_pending, pending) && !pending
@@ -196,6 +200,9 @@ impl Shell {
             } else {
                 self.refresh_menu(window, cx);
             }
+        }
+        if clip_moved && self.settings.sheet.is_some() {
+            self.refresh_sheet_sources(cx);
         }
         // A gesture serves the one ask it made; a paste still waiting for its read keeps it.
         let waiting = self.clipboard.board.paste_waiting(backend);

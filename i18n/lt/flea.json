@@ -3001,5 +3001,18 @@
   "settings.choice.top_left": "Viršuje kairėje",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Atkurti pavadinimą",
-  "settings.group.tag_names": "Žymų pavadinimai"
+  "settings.group.tag_names": "Žymų pavadinimai",
+  "keys.action.commandPalette": "Komandų paletė",
+  "palette.title": "Komandų paletė",
+  "palette.placeholder": "Įveskite komandą",
+  "palette.group.actions": "Veiksmai",
+  "palette.group.recent": "Naujausi",
+  "palette.reason.no_items": "Nėra elementų",
+  "palette.reason.single_item": "Pasirinkite vieną elementą",
+  "palette.reason.dual_only": "Tik dviejų skydelių rodinyje",
+  "palette.reason.preview_only": "Peržiūra neatidaryta",
+  "palette.reason.search_only": "Tik paieškos rezultatuose",
+  "palette.reason.one_tab": "Tik viena kortelė",
+  "palette.reason.read_only": "Aplankas tik skaitymui",
+  "palette.reason.no_history": "Nėra istorijos"
 }

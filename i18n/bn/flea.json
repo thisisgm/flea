@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "উপরে বামে",
   "settings.choice.n1": "১",
   "places.tag.reset_name": "নাম রিসেট করুন",
-  "settings.group.tag_names": "ট্যাগের নাম"
+  "settings.group.tag_names": "ট্যাগের নাম",
+  "keys.action.commandPalette": "কমান্ড প্যালেট",
+  "palette.title": "কমান্ড প্যালেট",
+  "palette.placeholder": "একটি কমান্ড লিখুন",
+  "palette.group.actions": "ক্রিয়া",
+  "palette.group.recent": "সাম্প্রতিক",
+  "palette.reason.no_items": "কোনো আইটেম নেই",
+  "palette.reason.single_item": "একটি আইটেম নির্বাচন করুন",
+  "palette.reason.dual_only": "শুধুমাত্র দ্বৈত প্যানে",
+  "palette.reason.preview_only": "প্রিভিউ খোলা নেই",
+  "palette.reason.search_only": "শুধুমাত্র অনুসন্ধান ফলাফলে",
+  "palette.reason.one_tab": "শুধুমাত্র একটি ট্যাব",
+  "palette.reason.read_only": "ফোল্ডারটি শুধু পাঠযোগ্য",
+  "palette.reason.no_history": "কোনো ইতিহাস নেই"
 }

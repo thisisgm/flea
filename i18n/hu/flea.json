@@ -2886,5 +2886,18 @@
   "settings.choice.top_left": "Balra fent",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "Név visszaállítása",
-  "settings.group.tag_names": "Címkenevek"
+  "settings.group.tag_names": "Címkenevek",
+  "keys.action.commandPalette": "Parancspaletta",
+  "palette.title": "Parancspaletta",
+  "palette.placeholder": "Írjon be egy parancsot",
+  "palette.group.actions": "Műveletek",
+  "palette.group.recent": "Legutóbbi",
+  "palette.reason.no_items": "Nincs elem",
+  "palette.reason.single_item": "Válasszon ki egy elemet",
+  "palette.reason.dual_only": "Csak kétpaneles nézetben",
+  "palette.reason.preview_only": "Az előnézet nincs nyitva",
+  "palette.reason.search_only": "Csak keresési találatoknál",
+  "palette.reason.one_tab": "Csak egy lap van nyitva",
+  "palette.reason.read_only": "A mappa csak olvasható",
+  "palette.reason.no_history": "Nincs előzmény"
 }

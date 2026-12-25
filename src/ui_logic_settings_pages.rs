@@ -7,6 +7,7 @@ mod combined;
 pub mod edit;
 pub mod menus;
 pub mod pages;
+pub mod palette;
 pub mod rows;
 pub mod search;
 pub mod sheet;

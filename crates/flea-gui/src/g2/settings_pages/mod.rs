@@ -16,6 +16,18 @@ pub mod claim;
 #[cfg(test)]
 mod column_tests;
 #[cfg(test)]
+mod command_palette_audit_tests;
+#[cfg(test)]
+mod command_palette_paste_and_rail_tests;
+#[cfg(test)]
+mod command_palette_rail_focus_tests;
+#[cfg(test)]
+mod command_palette_regression_tests;
+#[cfg(test)]
+mod command_palette_tests;
+#[cfg(test)]
+mod command_palette_unbound_tests;
+#[cfg(test)]
 mod contrast_tests;
 pub mod cover;
 #[cfg(test)]

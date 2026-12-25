@@ -275,7 +275,10 @@ impl SheetView {
             cx.stop_propagation();
             return;
         }
-        if self.reset_key(event, window, cx) || self.chord_down(event, window, cx) {
+        if self.palette_key(event, window, cx)
+            || self.reset_key(event, window, cx)
+            || self.chord_down(event, window, cx)
+        {
             cx.stop_propagation();
             return;
         }

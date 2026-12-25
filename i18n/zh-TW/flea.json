@@ -2771,5 +2771,18 @@
   "settings.choice.top_left": "左上角",
   "settings.choice.n1": "1",
   "places.tag.reset_name": "重設名稱",
-  "settings.group.tag_names": "標籤名稱"
+  "settings.group.tag_names": "標籤名稱",
+  "keys.action.commandPalette": "命令面板",
+  "palette.title": "命令面板",
+  "palette.placeholder": "輸入命令",
+  "palette.group.actions": "動作",
+  "palette.group.recent": "最近",
+  "palette.reason.no_items": "沒有項目",
+  "palette.reason.single_item": "請選擇一個項目",
+  "palette.reason.dual_only": "僅限雙窗格檢視",
+  "palette.reason.preview_only": "預覽未開啟",
+  "palette.reason.search_only": "僅限搜尋結果",
+  "palette.reason.one_tab": "只有一個分頁",
+  "palette.reason.read_only": "資料夾為唯讀",
+  "palette.reason.no_history": "沒有歷史紀錄"
 }
