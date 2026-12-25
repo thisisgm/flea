@@ -281,3 +281,35 @@ fn a_stamp_ahead_of_the_image_is_found_in_the_head_alone() {
     let long = chunk(b"zTXt", &vec![0; HEAD_BYTES]);
     assert_eq!(head(&[long, image]), Text::Cut);
 }
+
+#[test]
+fn split_keys_across_head_boundary_both_survive_full_read() {
+    let mtime = chunk(b"tEXt", format!("{MTIME_KEY}\07").as_bytes());
+    let table = chunk(b"tEXt", format!("{TABLE_KEY}\0table-a").as_bytes());
+    let pad = chunk(
+        b"tEXt",
+        &[b"Comment\0".to_vec(), vec![b'x'; HEAD_BYTES]].concat(),
+    );
+    let image = chunk(b"IDAT", &[0; 64]);
+    let root = TestDir::new("thumbcache-split-keys");
+    let c = Cache::at(root.path().to_path_buf());
+    let src = Path::new(FIXTURE_SRC);
+    let fail = c.fail_path(&uri_for(src));
+    std::fs::create_dir_all(fail.parent().unwrap()).unwrap();
+
+    for (label, bytes) in [
+        ("mtime-in-head", png(&[mtime.clone(), pad.clone(), table.clone(), image.clone()])),
+        ("table-in-head", png(&[table, pad, mtime, image])),
+    ] {
+        std::fs::write(&fail, &bytes).unwrap();
+        assert_eq!(
+            entry_texts(&fail, [MTIME_KEY, TABLE_KEY]),
+            Some([Some("7".into()), Some("table-a".into())]),
+            "{label}: both keys must survive full-file read"
+        );
+        assert!(
+            matches!(c.lookup(src, 7, "table-a"), Hit::Failed),
+            "{label}: valid split-key failure marker must not be retried"
+        );
+    }
+}
