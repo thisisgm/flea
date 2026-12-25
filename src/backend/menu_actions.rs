@@ -90,10 +90,10 @@ impl MenuActions {
         let mounts = remote::capture_mounts();
         let refusal = match (if op == "applications" { &self.catalogue } else { &self.slot }).send((line, paths, cursor, listed, cancellation.clone(), mounts)) {
             Sent::Queued => return true,
-            Sent::Displaced(older) => {
-                let mut reply = response(&older.0, Err("Menu request cancelled.".into()));
-                reply.insert_str(reply.len() - 1, r#", "cancelled":true"#);
-                let _ = self.replies.send(OpMsg::Meta { line: reply });
+            Sent::Displaced(older, waited) => {
+                for job in std::iter::once(older).chain(waited) {
+                    let _ = self.replies.send(OpMsg::Meta { line: worker::cancelled_reply(&job.0) });
+                }
                 return true;
             }
             Sent::Busy(refused) => (refused.0, "A menu request is still running; try again when it finishes."),

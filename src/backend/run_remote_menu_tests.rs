@@ -14,12 +14,17 @@ fn close(id: usize) -> String {
 
 // Feeds what the workers report until the loop has said `wanted`, and gives back all of it.
 fn until(s: &mut Held, wanted: &str) -> String {
+    until_all(s, &[wanted])
+}
+
+// Workers answer in any order, so a test that needs several answers waits for each of them.
+fn until_all(s: &mut Held, wanted: &[&str]) -> String {
     let mut said = s.h.said();
-    while !said.contains(wanted) {
+    while !wanted.iter().all(|line| said.contains(line)) {
         let msg =
             s.h._ops
                 .recv_timeout(EVENT_DEADLINE)
-                .unwrap_or_else(|_| panic!("no {wanted} in {said}"));
+                .unwrap_or_else(|_| panic!("no {wanted:?} in {said}"));
         s.h.feed(Event::Op(msg));
         said.push_str(&s.h.said());
     }
@@ -47,7 +52,7 @@ fn copy_to_closes_its_menu_and_still_copies_what_it_captured() {
     ));
     s.silent(&close(7));
     assert!(s.land() == Control::Continue);
-    let said = until(&mut s, r#""t":"collisions""#);
+    let said = until_all(&mut s, &[r#""t":"collisions""#, r#""op":"close""#]);
     assert!(
         said.contains(r#""id":3,"total":1"#),
         "the question saw the selection before its menu closed: {said}"
@@ -78,7 +83,7 @@ fn a_tag_change_from_a_menu_lands_though_its_menu_closed_meanwhile() {
     s.silent(&close(7));
     assert!(s.land() == Control::Continue);
     settle(&mut s.h);
-    let said = s.h.said();
+    let said = until(&mut s, r#""op":"close""#);
     assert!(!said.contains("reopen the menu"), "{said}");
     assert_eq!(crate::backend::tags::read(&row).unwrap(), ["Red"]);
     let at = |text: &str| {
@@ -103,8 +108,12 @@ fn a_newer_menu_waits_for_the_older_menus_write_and_then_owns_its_own_requests()
     assert!(early.is_err(), "a request of the newer menu ran first");
     assert!(s.land() == Control::Continue);
     settle(&mut s.h);
+    // Replayed right behind its own menu's snapshot, the request waits for that snapshot and is not refused as busy.
     let said = until(&mut s, r#""op":"validate""#);
-    assert!(!said.contains("reopen the menu"), "{said}");
+    assert!(
+        said.contains("other.txt") && !said.contains(r#""ok":false"#),
+        "{said}"
+    );
     assert_eq!(crate::backend::tags::read(&row).unwrap(), ["Red"]);
     s.silent(validate);
     let said = until(&mut s, r#""op":"validate""#);

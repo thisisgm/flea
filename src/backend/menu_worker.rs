@@ -15,7 +15,7 @@ fn publishes(op: &str) -> bool {
     )
 }
 
-fn cancelled_reply(line: &str) -> String {
+pub(super) fn cancelled_reply(line: &str) -> String {
     let mut reply = response(line, Err("Menu request cancelled.".into()));
     reply.insert_str(reply.len() - 1, r#", "cancelled":true"#);
     reply
