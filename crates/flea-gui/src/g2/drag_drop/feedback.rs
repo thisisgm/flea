@@ -13,6 +13,7 @@ pub(super) struct Target {
     pub(super) folder: String,
     row: Option<usize>,
     slot: Option<crate::columns::geometry::Slot>,
+    floor: bool,
     dest: String,
 }
 
@@ -30,10 +31,37 @@ pub(super) struct Cue {
     facts: Option<Facts>,
 }
 
+#[cfg(test)]
+impl Cue {
+    pub(super) fn set_test_facts(&mut self, facts: Facts) {
+        self.facts = Some(facts);
+    }
+}
+
 #[path = "feedback_keys.rs"]
 mod keys;
 
 impl Shell {
+    fn target_for(
+        &self,
+        side: usize,
+        row: Option<usize>,
+        slot: Option<crate::columns::geometry::Slot>,
+        floor: bool,
+        dest: String,
+    ) -> Option<Target> {
+        let host = self.panes[side].as_ref()?;
+        Some(Target {
+            side,
+            listing: host.pane.held.listing,
+            folder: host.path.clone(),
+            row,
+            slot,
+            floor,
+            dest,
+        })
+    }
+
     fn cue_target(
         &self,
         point: Point<gpui::Pixels>,
@@ -45,36 +73,25 @@ impl Shell {
             return None;
         }
         if let Some((side, _, _, dest)) = self.file_crumb_hit(point, cx) {
-            let host = self.panes[side].as_ref()?;
-            return Some(Target {
-                side,
-                listing: host.pane.held.listing,
-                folder: host.path.clone(),
-                row: None,
-                slot: None,
-                dest,
-            });
+            return self.target_for(side, None, None, false, dest);
         }
-        let (side, dest) = self.spring_target(point, own, window, cx)?;
-        let host = self.panes[side].as_ref()?;
-        let (row, slot) = if host.drawn_view == Some(crate::window::startup::View::Columns) {
-            let hover = crate::window::columns::hover_at(host, point)?;
-            (hover.index, Some(hover.slot))
-        } else {
-            let row = host.input.hit(point)?;
-            if !folder_row(host.pane.held.row(row)?) {
-                return None;
-            }
-            (row, None)
-        };
-        Some(Target {
-            side,
-            listing: host.pane.held.listing,
-            folder: host.path.clone(),
-            row: Some(row),
-            slot,
-            dest,
-        })
+        if let Some((side, dest)) = self.spring_target(point, own, window, cx)
+            && let Some(host) = self.panes[side].as_ref()
+            && let Some((row, slot)) =
+                if host.drawn_view == Some(crate::window::startup::View::Columns) {
+                    crate::window::columns::hover_at(host, point)
+                        .map(|hover| (hover.index, Some(hover.slot)))
+                } else {
+                    host.input
+                        .hit(point)
+                        .filter(|row| host.pane.held.row(*row).is_some_and(folder_row))
+                        .map(|row| (row, None))
+                }
+        {
+            return self.target_for(side, Some(row), slot, false, dest);
+        }
+        let (side, dest) = (!own).then(|| self.incoming_pane_spot(point)).flatten()?;
+        self.target_for(side, None, None, true, dest)
     }
 
     pub(super) fn aim_file_cue(
@@ -108,6 +125,7 @@ impl Shell {
                     paths.clone(),
                     Some((lift.marker.copy, lift.marker.shift)),
                     None,
+                    None,
                     Proposed::default(),
                 ))
             })
@@ -138,10 +156,19 @@ impl Shell {
                     .as_deref()
                     .and_then(core::shelf)
                     .map(|(_, copy)| if copy { Verb::Copy } else { Verb::Move });
-                Some((paths, marker.map(|m| (m.copy, m.shift)), fixed, proposed))
+                let source_keys =
+                    (arrived.ctrl || arrived.shift).then_some((arrived.ctrl, arrived.shift));
+                Some((
+                    paths,
+                    marker.map(|m| (m.copy, m.shift)),
+                    fixed,
+                    source_keys,
+                    proposed,
+                ))
             })
         };
-        let Some((sources, flags, fixed, proposed)) = source.filter(|source| !source.0.is_empty())
+        let Some((sources, flags, fixed, source_keys, proposed)) =
+            source.filter(|source| !source.0.is_empty())
         else {
             self.clear_file_cue(window, cx);
             return;
@@ -158,7 +185,7 @@ impl Shell {
                 count,
                 flags,
                 fixed,
-                source_keys: None,
+                source_keys,
                 own,
                 proposed,
                 facts: None,
@@ -186,7 +213,7 @@ impl Shell {
         .detach();
     }
 
-    fn file_cue<'a>(&self, window: &Window, cx: &'a App) -> Option<&'a Cue> {
+    pub(super) fn file_cue<'a>(&self, window: &Window, cx: &'a App) -> Option<&'a Cue> {
         let (key, cue) = cx.try_global::<Drags>()?.cue.as_ref()?;
         let host = self.panes[cue.target.side].as_ref()?;
         (cx.has_active_drag()
@@ -265,6 +292,10 @@ impl Shell {
         let Some(cue) = self.file_cue(window, cx) else {
             return;
         };
+        if cue.target.floor {
+            cx.notify();
+            return;
+        }
         let name = std::path::Path::new(&cue.target.dest)
             .file_name()
             .and_then(|name| name.to_str())
@@ -279,11 +310,19 @@ impl Shell {
 
     pub(super) fn clear_file_cue(&mut self, window: &Window, cx: &mut Context<Self>) {
         let key = window_key(window);
-        let drags = cx.default_global::<Drags>();
-        if drags.cue.as_ref().is_some_and(|(owner, _)| *owner == key) {
-            drags.cue = None;
-        }
+        let cleared = {
+            let drags = cx.default_global::<Drags>();
+            if drags.cue.as_ref().is_some_and(|(owner, _)| *owner == key) {
+                drags.cue = None;
+                true
+            } else {
+                false
+            }
+        };
         self.settle_file_feedback(window, cx);
+        if cleared {
+            cx.notify();
+        }
     }
 
     pub(super) fn settle_file_feedback(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -296,7 +335,7 @@ impl Shell {
         {
             cx.global_mut::<Drags>().cue = None;
         }
-        if self.file_cue(window, cx).is_none()
+        if self.file_cue(window, cx).is_none_or(|cue| cue.target.floor)
             && cx
                 .default_global::<Drags>()
                 .cue_lines

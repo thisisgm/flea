@@ -24,6 +24,8 @@ mod tab_drop;
 use owned::Owned;
 #[path = "arrival.rs"]
 mod arrival;
+#[path = "badge.rs"]
+mod badge;
 #[path = "feedback.rs"]
 mod feedback;
 #[path = "wide.rs"]

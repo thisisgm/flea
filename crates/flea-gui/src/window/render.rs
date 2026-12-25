@@ -325,7 +325,7 @@ impl Render for Shell {
         self.remember_paint(window, cx);
         if let Some(viewport) = viewport {
             return self.name_tips(
-                Self::file_drag_events(Self::archive_key_events(div(), cx), cx)
+                self.file_drag_events(Self::archive_key_events(div(), cx), window, cx)
                     .size_full()
                     .body_ground(palette.background, window, cx)
                     .track_focus(&self.focus)
@@ -387,7 +387,7 @@ impl Render for Shell {
             cx,
         );
         self.name_tips(
-            Self::file_drag_events(Self::archive_key_events(body, cx), cx)
+            self.file_drag_events(Self::archive_key_events(body, cx), window, cx)
                 .children(self.settings_surface())
                 .children(self.trash_menu_layer(cx))
                 .children(self.network_layers(cx))
