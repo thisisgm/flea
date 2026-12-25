@@ -30,12 +30,12 @@ pub fn header(path: &Path) -> Option<Header> {
     let mut f = open_regular(path)?;
     let mut buf = Vec::with_capacity(PROBE);
     (&mut f).take(PROBE as u64).read_to_end(&mut buf).ok()?;
-    probe_header(&mut f, &buf, &mut false)
+    probe_header(&mut f, &buf, &mut false, false).map(|(h, _)| h)
 }
 
 // The metadata reader's form, which also counts a GIF's frames. That walk reads up to GIF_WALK, so header() never takes it.
 pub fn header_from(f: &mut RegularFile, buf: &[u8], moved: &mut bool) -> Option<(Header, u32)> {
-    let found = probe_header(f, buf, moved)?;
+    let (found, _) = probe_header(f, buf, moved, false)?;
     if !buf.starts_with(GIF_MAGIC) {
         return Some((found, 0));
     }
@@ -43,26 +43,66 @@ pub fn header_from(f: &mut RegularFile, buf: &[u8], moved: &mut bool) -> Option<
     Some((found, gif_walk::gif_frames_from(f)))
 }
 
-fn probe_header(f: &mut RegularFile, buf: &[u8], moved: &mut bool) -> Option<Header> {
+// Frame count for memory estimation: Some(n) when exact, None when animated or uncounted.
+pub fn header_with_frames(
+    f: &mut RegularFile,
+    buf: &[u8],
+    moved: &mut bool,
+) -> Option<(Header, Option<u32>)> {
+    let (found, apng) = probe_header(f, buf, moved, true)?;
+    let frames = if buf.starts_with(GIF_MAGIC) {
+        *moved = true;
+        let gif_frames = gif_walk::gif_frames_from(f);
+        (gif_frames > 0).then_some(gif_frames)
+    } else if apng || webp_animated(buf) {
+        None
+    } else {
+        Some(1)
+    };
+    Some((found, frames))
+}
+
+// WebP VP8X flags sit at byte 20; bit 1 (0x02) marks an animated container.
+fn webp_animated(b: &[u8]) -> bool {
+    b.len() >= 21
+        && b.starts_with(RIFF_MAGIC)
+        && b.get(8..12) == Some(WEBP_MAGIC)
+        && b.get(12..16) == Some(b"VP8X")
+        && b[20] & 0x02 != 0
+}
+
+fn probe_header(
+    f: &mut RegularFile,
+    buf: &[u8],
+    moved: &mut bool,
+    check_apng: bool,
+) -> Option<(Header, bool)> {
     // Issue 90, nixfred: a camera writes an EXIF segment of tens of kilobytes carrying its preview, and the frame header sits behind it, so a JPEG's chain is walked over the file and not the probe.
     if buf.starts_with(&[0xFF, 0xD8]) {
         *moved = true;
         f.seek(SeekFrom::Start(2)).ok()?;
         // Buffered, because the walk resyncs a byte at a time and a raw File makes that a syscall each.
-        return jpeg_header(&mut BufReader::new(f));
+        return jpeg_header(&mut BufReader::new(f)).map(|h| (h, false));
     }
     let (width, height) = from_header(buf)?;
-    let orientation = if buf.starts_with(PNG_MAGIC) {
+    let (orientation, apng) = if !buf.starts_with(PNG_MAGIC) {
+        (NO_TURN, false)
+    } else if check_apng {
         *moved = true;
-        png_orientation(f).unwrap_or(NO_TURN)
+        let (o, anim) = png_scan(f, true);
+        (o.unwrap_or(NO_TURN), anim)
     } else {
-        NO_TURN
+        *moved = true;
+        (png_orientation(f).unwrap_or(NO_TURN), false)
     };
-    Some(Header {
-        width,
-        height,
-        orientation,
-    })
+    Some((
+        Header {
+            width,
+            height,
+            orientation,
+        },
+        apng,
+    ))
 }
 
 #[cfg(test)]
@@ -120,29 +160,58 @@ const PNG_CRC_BYTES: usize = 4;
 
 // Sample input: PNG signature | IHDR | length(4) "eXIf" TIFF payload CRC(4) | IDAT.
 pub fn png_orientation(file: &mut (impl Read + Seek)) -> Option<u8> {
-    file.seek(SeekFrom::Start(PNG_MAGIC.len() as u64)).ok()?;
+    png_scan(file, false).0
+}
+
+fn png_scan(file: &mut (impl Read + Seek), check_apng: bool) -> (Option<u8>, bool) {
+    if file.seek(SeekFrom::Start(PNG_MAGIC.len() as u64)).is_err() {
+        return (None, check_apng);
+    }
     let mut reader = BufReader::new(file);
+    let (mut orientation, mut seen_exif, mut animated) = (None, false, false);
     for _ in 0..PNG_CHUNKS {
         let mut chunk = [0u8; PNG_CHUNK_HEADER_BYTES];
-        reader.read_exact(&mut chunk).ok()?;
-        let len = be32(&chunk, 0)?;
+        if reader.read_exact(&mut chunk).is_err() {
+            return (orientation, animated);
+        }
+        let len = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        let skip = i64::from(len) + PNG_CRC_BYTES as i64;
         match &chunk[4..] {
             b"eXIf" => {
-                reader.seek_relative(i64::from(len)).ok()?;
-                // Read the CRC to require the whole chunk before walking the TIFF data.
-                reader.read_exact(&mut [0; PNG_CRC_BYTES]).ok()?;
-                reader
-                    .seek_relative(-i64::from(len) - PNG_CRC_BYTES as i64)
-                    .ok()?;
-                return read_exif_orientation(&mut reader, u64::from(len));
+                let Ok(start) = reader.stream_position() else {
+                    return (orientation, check_apng || animated);
+                };
+                if reader.seek_relative(i64::from(len)).is_err()
+                    || reader.read_exact(&mut [0; PNG_CRC_BYTES]).is_err()
+                {
+                    return (orientation, animated);
+                }
+                if !seen_exif {
+                    seen_exif = true;
+                    if reader.seek(SeekFrom::Start(start)).is_ok() {
+                        orientation = read_exif_orientation(&mut reader, u64::from(len));
+                    }
+                }
+                if !check_apng || animated {
+                    return (orientation, animated);
+                }
+                let next = start.checked_add(u64::from(len) + PNG_CRC_BYTES as u64);
+                if next.is_none_or(|pos| reader.seek(SeekFrom::Start(pos)).is_err()) {
+                    return (orientation, true);
+                }
             }
-            b"IDAT" | b"IEND" => return None,
-            _ => reader
-                .seek_relative(i64::from(len) + PNG_CRC_BYTES as i64)
-                .ok()?,
+            b"acTL" => {
+                animated = true;
+                if seen_exif || reader.seek_relative(skip).is_err() {
+                    return (orientation, true);
+                }
+            }
+            b"IDAT" | b"IEND" => return (orientation, animated),
+            _ if reader.seek_relative(skip).is_err() => return (orientation, animated),
+            _ => {}
         }
     }
-    None
+    (orientation, check_apng || animated)
 }
 
 // A camera's EXIF preview is tens of kilobytes; corner: a frame header past this megabyte is not found.

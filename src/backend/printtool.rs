@@ -33,6 +33,7 @@ const OUTPUT_CAP: usize = 64 * 1024;
 const STEP: Duration = Duration::from_millis(20);
 const READ_CHUNK_BYTES: usize = 4096;
 const DRAIN_WAIT: Duration = Duration::from_secs(1);
+const CPU_PROBE_MAX: Duration = Duration::from_millis(250);
 
 #[derive(Debug)]
 pub struct Failure { pub message: String, pub lingering: bool }
@@ -71,24 +72,80 @@ fn spawn_message(argv: &[String], error: &std::io::Error) -> String {
     }
 }
 
+fn stat_cpu_ticks(pid: u32) -> u64 {
+    let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return 0;
+    };
+    let Some((_, after)) = text.rsplit_once(')') else {
+        return 0;
+    };
+    let mut fields = after.split_whitespace();
+    let utime = fields.nth(11).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let stime = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let cutime = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let cstime = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    utime.saturating_add(stime).saturating_add(cutime).saturating_add(cstime)
+}
+
+fn tree_cpu_ticks(jailed: &jail::Jailed) -> u64 {
+    let mut total = stat_cpu_ticks(jailed.child.id());
+    if let jail::SandboxPid::Running(pid) = jailed.sandbox_pid.load(Ordering::SeqCst) {
+        let root = pid.get() as u32;
+        total = total.saturating_add(stat_cpu_ticks(root));
+        if let Ok(tasks) = std::fs::read_dir(format!("/proc/{root}/task")) {
+            for entry in tasks.flatten() {
+                let Ok(children) = std::fs::read_to_string(entry.path().join("children")) else {
+                    continue;
+                };
+                for child_pid in children.split_whitespace().filter_map(|s| s.parse::<u32>().ok()) {
+                    total = total.saturating_add(stat_cpu_ticks(child_pid));
+                }
+            }
+        }
+    }
+    total
+}
+
 pub fn run(argv: &[String], cancel: &AtomicBool, wait: Duration) -> Result<String, Failure> {
+    run_with(argv, &|| cancel.load(Ordering::Relaxed), wait, false)
+}
+
+// Boxed tools carry prlimit --cpu=30, so counting silence (no CPU ticks) keeps shared cores from timing out healthy work.
+pub(crate) fn run_with(
+    argv: &[String],
+    stop: &dyn Fn() -> bool,
+    wait: Duration,
+    extend_on_cpu: bool,
+) -> Result<String, Failure> {
     let failure = |message| Failure { message, lingering: false };
-    if cancel.load(Ordering::Relaxed) { return Err(failure("cancelled".into())); }
+    if stop() { return Err(failure("cancelled".into())); }
     let mut jailed = jail::spawn_jailed(argv, |cmd| {
         cmd.env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     }).map_err(|e| failure(spawn_message(argv, &e)))?;
     let stdout = drain(jailed.child.stdout.take().expect("piped stdout"));
     let stderr = drain(jailed.child.stderr.take().expect("piped stderr"));
-    let end = Instant::now() + wait;
+    let probe_step = (wait / 4).clamp(STEP, CPU_PROBE_MAX);
+    let mut end = Instant::now() + wait;
+    let mut next_probe = Instant::now() + probe_step;
+    let mut last_ticks = 0u64;
     let (mut out, mut err, mut exited) = (None, None, false);
     let reason = loop {
         if out.is_none() { out = stdout.try_recv().ok(); }
         if err.is_none() { err = stderr.try_recv().ok(); }
-        if cancel.load(Ordering::Relaxed) { break "cancelled".to_string(); }
-        if Instant::now() >= end { break format!("the tool took longer than {} seconds", wait.as_secs()); }
+        if stop() { break "cancelled".to_string(); }
+        let now = Instant::now();
+        if extend_on_cpu && !exited && now >= next_probe {
+            next_probe = now + probe_step;
+            let ticks = tree_cpu_ticks(&jailed);
+            if ticks > last_ticks {
+                last_ticks = ticks;
+                end = now + wait;
+            }
+        }
+        if now >= end { break format!("the tool took longer than {} seconds", wait.as_secs()); }
         if exited && out.is_some() && err.is_some() { break String::new(); }
         if exited { std::thread::sleep(STEP); continue; }
-        match child::wait_for_exit(&jailed.child, end.min(Instant::now() + STEP)) {
+        match child::wait_for_exit(&jailed.child, end.min(now + STEP)) {
             child::Woke::Exited => exited = true,
             child::Woke::Deadline => {},
             child::Woke::Failed(e) => break crate::error::io_message(&e),
@@ -113,14 +170,35 @@ pub fn run(argv: &[String], cancel: &AtomicBool, wait: Duration) -> Result<Strin
     String::from_utf8(out).map_err(|_| failure("the tool returned invalid text".into()))
 }
 
-pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
+pub(crate) fn boxed_slot(
+    argv: Vec<String>,
+    work_dir: &Path,
+    stop: &dyn Fn() -> bool,
+    single_thread: bool,
+    lingering: &AtomicBool,
+) -> Result<String, String> {
     if !sandbox::available() { return Err(super::archivework::SANDBOX_MISSING.into()); }
-    let mut full = sandbox::wrap_compile(&argv, &[], &work.dir);
+    let mut full = sandbox::wrap_compile(&argv, &[], work_dir);
+    if single_thread {
+        let at = full.len().saturating_sub(argv.len());
+        full.splice(
+            at..at,
+            ["--setenv", "MAGICK_THREAD_LIMIT", "1", "--setenv", "OMP_NUM_THREADS", "1"]
+                .map(String::from),
+        );
+    }
     sandbox::add_status(&mut full, argv.len());
-    run(&full, cancel, TOOL_WAIT).map_err(|failure| {
-        if failure.lingering { work.keep(); }
+    run_with(&full, stop, TOOL_WAIT, true).map_err(|failure| {
+        if failure.lingering { lingering.store(true, Ordering::Relaxed); }
         failure.message
     })
+}
+
+pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
+    let lingering = AtomicBool::new(false);
+    let outcome = boxed_slot(argv, &work.dir, &|| cancel.load(Ordering::Relaxed), false, &lingering);
+    if lingering.load(Ordering::Relaxed) { work.keep(); }
+    outcome
 }
 
 // Copies have fixed, ordinary names: ImageMagick cannot interpret a source's brackets or coder prefix.

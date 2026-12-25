@@ -16,12 +16,13 @@ use std::sync::{
 };
 
 pub const PDF_DPI: u32 = 150;
-const MAX_INPUT_EXTENSION_BYTES: usize = 10;
 const PROGRESS_TOTAL: usize = 100;
 const CONVERSION_PROGRESS: usize = PROGRESS_TOTAL / 2;
 
 #[path = "convertbatch_commands.rs"]
 mod commands;
+#[path = "convertbatch_pool.rs"]
+mod pool;
 use commands::image_outputs;
 pub(crate) use commands::{finished, progress};
 pub use commands::{image_argv, pdf_argv, Ask};
@@ -89,19 +90,7 @@ pub(crate) fn staged_inputs(paths: &[PathBuf], work: &Work) -> Result<Vec<PathBu
     paths
         .iter()
         .enumerate()
-        .map(|(n, path)| {
-            let ext = printconvert::extension(path);
-            let ext = if ext.len() <= MAX_INPUT_EXTENSION_BYTES
-                && ext.bytes().all(|b| b.is_ascii_alphanumeric())
-            {
-                ext.as_str()
-            } else {
-                "image"
-            };
-            let staged = work.dir.join(format!("input-{n}.{ext}"));
-            printtool::stage(path, &staged)?;
-            Ok(staged)
-        })
+        .map(|(n, path)| pool::stage_one(n, path, &work.dir))
         .collect()
 }
 
@@ -174,36 +163,40 @@ fn convert_images(
 ) -> Result<Vec<Staged>, String> {
     let outputs = image_outputs(ask)?;
     let count = outputs.len();
-    let inputs = staged_inputs(&ask.paths, work)?;
-    let mut staged = Vec::new();
-    for (n, dest) in outputs.into_iter().enumerate() {
+    let combined = ask.combine && ask.format == "pdf";
+    let (inputs, workers) = if combined || count <= 1 {
+        (staged_inputs(&ask.paths, work)?, 1)
+    } else {
+        let (inputs, per_item) = pool::stage_many(&ask.paths, &work.dir, cancel)?;
+        (inputs, pool::workers_for(count, per_item))
+    };
+    let single_thread = workers > 1;
+    let strip = ask.strip && ask.format != "pdf";
+    let prog = pool::Progress::new(tx, id, ask.request_id, count);
+    if let Some(first) = outputs.first() {
+        prog.start(first);
+    }
+    let lingering = AtomicBool::new(false);
+    let batches = pool::run_all(count, workers, cancel, |n, stop| {
         let output = work.dir.join(format!("output-{n}.{}", ask.format));
-        let sources = if ask.combine && ask.format == "pdf" {
+        let sources = if combined {
             &inputs[..]
         } else {
             &inputs[n..n + 1]
         };
-        progress(
-            tx,
-            "convert",
-            id,
-            ask.request_id,
-            n * CONVERSION_PROGRESS / count,
-            PROGRESS_TOTAL,
-            &dest,
-        );
-        printtool::boxed(
-            image_argv(sources, &output, ask.strip && ask.format != "pdf"),
-            work,
-            cancel,
-        )?;
-        staged.extend(
-            image_results(&output, &dest, &ask.paths[n])?
-                .into_iter()
-                .map(|(made, dest)| (made, dest, ask.paths[n].clone())),
-        );
+        let args = image_argv(sources, &output, strip);
+        printtool::boxed_slot(args, &work.dir, stop, single_thread, &lingering)?;
+        let made = image_results(&output, &outputs[n], &ask.paths[n])?
+            .into_iter()
+            .map(|(made, dest)| (made, dest, ask.paths[n].clone()))
+            .collect::<Vec<_>>();
+        prog.step(&outputs[n]);
+        Ok(made)
+    });
+    if lingering.load(Ordering::Relaxed) {
+        work.keep();
     }
-    Ok(staged)
+    Ok(batches?.into_iter().flatten().collect())
 }
 
 fn convert_pdf(
@@ -240,34 +233,42 @@ fn convert_pdf(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut staged = Vec::new();
-    for (n, (page, dest)) in pages.iter().zip(outputs).enumerate() {
-        progress(
-            tx,
-            "convert",
-            id,
-            ask.request_id,
-            n * CONVERSION_PROGRESS / pages.len(),
-            PROGRESS_TOTAL,
-            &dest,
-        );
+    let workers = pool::workers_for(pages.len(), pool::PDF_PAGE_BYTES);
+    let single_thread = workers > 1;
+    let prog = pool::Progress::new(tx, id, ask.request_id, pages.len());
+    if let Some(first) = outputs.first() {
+        prog.start(first);
+    }
+    let lingering = AtomicBool::new(false);
+    let rendered = pool::run_all(pages.len(), workers, cancel, |n, stop| {
+        let page = pages[n];
         let prefix = work.dir.join(format!("page-{page}"));
-        printtool::boxed(pdf_argv(&input, &prefix, *page, &ask.format), work, cancel)?;
-        let rendered = prefix.with_extension(match ask.format.as_str() {
+        let args = pdf_argv(&input, &prefix, page, &ask.format);
+        printtool::boxed_slot(args, &work.dir, stop, single_thread, &lingering)?;
+        let made = prefix.with_extension(match ask.format.as_str() {
             "webp" => "png",
             "tiff" => "tif",
             format => format,
         });
         let output = if ask.format == "webp" {
             let webp = prefix.with_extension("webp");
-            printtool::boxed(image_argv(&[rendered], &webp, false), work, cancel)?;
+            let args = image_argv(&[made], &webp, false);
+            printtool::boxed_slot(args, &work.dir, stop, single_thread, &lingering)?;
             webp
         } else {
-            rendered
+            made
         };
-        staged.push((output, dest, ask.paths[0].clone()));
+        prog.step(&outputs[n]);
+        Ok(output)
+    });
+    if lingering.load(Ordering::Relaxed) {
+        work.keep();
     }
-    Ok(staged)
+    Ok(rendered?
+        .into_iter()
+        .zip(outputs)
+        .map(|(output, dest)| (output, dest, ask.paths[0].clone()))
+        .collect())
 }
 
 fn convert_office(ask: &Ask, work: &Work, cancel: Arc<AtomicBool>) -> Result<Vec<Staged>, String> {
