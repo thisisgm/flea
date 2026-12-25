@@ -132,7 +132,25 @@ fn clone_err(e: &FleaError) -> FleaError {
 // How many failures the item error names before it counts the rest.
 const REPORTED_FAILURES: usize = 3;
 
-// Folds one source directory into its destination twin, all the way down.
+struct Fold<'a> {
+    dest: &'a Path,
+    inner: &'a Policy,
+    table: &'a crate::backend::collide::Table,
+    land: LandCtx<'a>,
+    counts: &'a mut Counts,
+    deferred: &'a mut Deferred,
+    batch: crate::backend::movebatch::merge_batch::MergeBatch,
+}
+
+impl Fold<'_> {
+    fn close_batch(&mut self) {
+        if self.land.moving {
+            self.batch.close(self.land.steps, self.land.ctx, self.counts);
+        }
+    }
+}
+
+// Folds one source directory into its destination twin, batching cross-device file moves.
 #[allow(clippy::too_many_arguments)]
 fn merge_into(
     src_dir: &Path,
@@ -150,92 +168,16 @@ fn merge_into(
     counts: &mut Counts,
     deferred: &mut Deferred,
 ) -> Result<(), FleaError> {
-    let dir_rel = dst_dir.strip_prefix(dest).unwrap_or(dst_dir).to_string_lossy().to_string();
-    let dir_remote = table.for_dir(dst_dir);
-    let entries = match std::fs::read_dir(src_dir) {
-        Ok(entries) => entries,
-        Err(e) => {
-            let err = from_io("transfer", &src_dir.to_string_lossy(), &e);
-            counts.failed.push(format!("{dir_rel}: {}", err.msg));
-            return Err(err);
-        }
-    };
-    // The counts run across the whole fold, so this folder is judged by the failures it adds.
     let before = counts.failed.len();
-    for entry in entries {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(FleaError { where_: "copy".into(), path: dst_dir.to_string_lossy().to_string(), msg: "cancelled".into() });
-        }
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(e) => {
-                let err = from_io("transfer", &src_dir.to_string_lossy(), &e);
-                counts.failed.push(format!("{dir_rel}: {}", err.msg));
-                return Err(err);
-            }
-        };
-        let name = entry.file_name();
-        // A name the drive refuses is looked for, and lands, under the name Rename gives it.
-        let landed = crate::backend::fatnames::inside_leaf(&name, ctx.rename_fat);
-        let (src_inner, dst_inner) = (src_dir.join(&name), dst_dir.join(&landed));
-        let rel = dst_inner.strip_prefix(dest).unwrap_or(&dst_inner).to_string_lossy().to_string();
-        let Ok(meta) = src_inner.symlink_metadata() else {
-            counts.failed.push(format!("{rel}: gone before it could be merged"));
-            continue;
-        };
-        if dst_inner.symlink_metadata().is_err() {
-            // Everything missing is copied or moved in.
-            let n = count_tree(&src_inner);
-            let mut land = LandCtx { moving, cancel, sink: &mut *sink, carried: &mut *carried, manifest: &mut *manifest, ctx: &mut *ctx, steps: &mut *steps };
-            match land_one(&src_inner, &dst_inner, &mut land) {
-                Ok(()) => counts.merged += n,
-                Err(e) => counts.failed.push(format!("{rel}: {}", e.msg)),
-            }
-            continue;
-        }
-        if meta.is_dir() && !meta.file_type().is_symlink() && real_dir(&dst_inner) {
-            // A nested fold shares the counts, so a failure naming it fails this folder too.
-            let nested = merge_into(&src_inner, &dst_inner, dest, moving, inner, table, steps, cancel, sink, carried, manifest, ctx, counts, deferred);
-            // A cancel inside the last nested folder leaves no later entry for the loop-top check.
-            if nested.is_err() && cancel.load(Ordering::Relaxed) {
-                return nested;
-            }
-            let _ = nested;
-            if moving {
-                remove_emptied(&src_inner, steps);
-            }
-            continue;
-        }
-        // Files that exist in both take the second card's answer, asked once before anything was written.
-        match inner.place_in(&src_inner, dst_inner.clone(), false, moving, table, dir_remote) {
-            Place::Skip => counts.skipped += 1,
-            Place::Refuse(err) => counts.failed.push(format!("{rel}: {err}")),
-            Place::Land { to, replace } => {
-                let n = count_tree(&src_inner);
-                let kept = to != dst_inner;
-                // Replace trashes then creates exclusively, through the merge's deferred batch.
-                let r = if replace {
-                    replacing_deferred(&dst_inner, steps, deferred, cancel, |steps| {
-                        let mut land = LandCtx { moving, cancel, sink: &mut *sink, carried: &mut *carried, manifest: &mut *manifest, ctx: &mut *ctx, steps: &mut *steps };
-                        land_one(&src_inner, &to, &mut land)
-                    })
-                } else {
-                    let mut land = LandCtx { moving, cancel, sink: &mut *sink, carried: &mut *carried, manifest: &mut *manifest, ctx: &mut *ctx, steps: &mut *steps };
-                    land_one(&src_inner, &to, &mut land)
-                };
-                match r {
-                    Ok(()) => {
-                        counts.merged += n;
-                        if kept {
-                            counts.kept_both += 1;
-                        }
-                    }
-                    Err(e) => counts.failed.push(format!("{rel}: {}", e.msg)),
-                }
-            }
-        }
-    }
-    let own = &counts.failed[before..];
+    let mut fold = Fold {
+        dest, inner, table, counts, deferred,
+        land: LandCtx { moving, cancel, sink, carried, manifest, ctx, steps },
+        batch: crate::backend::movebatch::merge_batch::MergeBatch::new(src_dir),
+    };
+    let walked = merge_dir(&mut fold, src_dir, dst_dir);
+    fold.close_batch();
+    walked?;
+    let own = &fold.counts.failed[before..];
     if own.is_empty() {
         Ok(())
     } else {
@@ -243,6 +185,104 @@ fn merge_into(
         let msg = if own.len() > REPORTED_FAILURES { format!("{shown}; and {} more", own.len() - REPORTED_FAILURES) } else { shown };
         Err(FleaError { where_: "transfer".into(), path: dst_dir.to_string_lossy().to_string(), msg })
     }
+}
+
+fn merge_dir(fold: &mut Fold<'_>, src_dir: &Path, dst_dir: &Path) -> Result<(), FleaError> {
+    let dir_rel = dst_dir.strip_prefix(fold.dest).unwrap_or(dst_dir).to_string_lossy().to_string();
+    let dir_remote = fold.table.for_dir(dst_dir);
+    let entries = match std::fs::read_dir(src_dir) {
+        Ok(entries) => entries,
+        Err(e) => {
+            let err = from_io("transfer", &src_dir.to_string_lossy(), &e);
+            fold.counts.failed.push(format!("{dir_rel}: {}", err.msg));
+            return Err(err);
+        }
+    };
+    for entry in entries {
+        if fold.land.cancel.load(Ordering::Relaxed) {
+            return Err(FleaError { where_: "copy".into(), path: dst_dir.to_string_lossy().to_string(), msg: "cancelled".into() });
+        }
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                let err = from_io("transfer", &src_dir.to_string_lossy(), &e);
+                fold.counts.failed.push(format!("{dir_rel}: {}", err.msg));
+                return Err(err);
+            }
+        };
+        let name = entry.file_name();
+        // A name the drive refuses is looked for, and lands, under the name Rename gives it.
+        let landed = crate::backend::fatnames::inside_leaf(&name, fold.land.ctx.rename_fat);
+        let (src_inner, dst_inner) = (src_dir.join(&name), dst_dir.join(&landed));
+        let rel = dst_inner.strip_prefix(fold.dest).unwrap_or(&dst_inner).to_string_lossy().to_string();
+        let Ok(meta) = src_inner.symlink_metadata() else {
+            fold.counts.failed.push(format!("{rel}: gone before it could be merged"));
+            continue;
+        };
+        if dst_inner.symlink_metadata().is_err() {
+            if fold.land.moving && fold.batch.can_stage(&meta) {
+                fold.batch.land_file(&src_inner, &dst_inner, rel, false, &meta, &mut fold.land, fold.counts)?;
+                continue;
+            }
+            fold.close_batch();
+            let n = count_tree(&src_inner);
+            let r = land_one(&src_inner, &dst_inner, &mut fold.land);
+            match r {
+                Ok(()) => fold.counts.merged += n,
+                Err(e) => fold.counts.failed.push(format!("{rel}: {}", e.msg)),
+            }
+            continue;
+        }
+        if meta.is_dir() && !meta.file_type().is_symlink() && real_dir(&dst_inner) {
+            // A nested fold shares the counts, so a failure naming it fails the top folder too.
+            let nested = merge_dir(fold, &src_inner, &dst_inner);
+            if nested.is_err() && (fold.land.cancel.load(Ordering::Relaxed) || nested.as_ref().is_err_and(|e| crate::backend::collide::cancelled(&e.msg))) {
+                return nested;
+            }
+            let _ = nested;
+            if fold.land.moving {
+                fold.batch.defer_emptied(src_inner, fold.land.steps);
+            }
+            continue;
+        }
+        // Files that exist in both take the second card's answer, asked once before anything was written.
+        match fold.inner.place_in(&src_inner, dst_inner.clone(), false, fold.land.moving, fold.table, dir_remote) {
+            Place::Skip => fold.counts.skipped += 1,
+            Place::Refuse(err) => {
+                fold.close_batch();
+                fold.counts.failed.push(format!("{rel}: {err}"));
+            }
+            Place::Land { to, replace } => {
+                let kept = to != dst_inner;
+                if fold.land.moving && !replace && fold.batch.can_stage(&meta) {
+                    fold.batch.land_file(&src_inner, &to, rel, kept, &meta, &mut fold.land, fold.counts)?;
+                    continue;
+                }
+                fold.close_batch();
+                let n = count_tree(&src_inner);
+                // Replace trashes then creates exclusively, through the merge's deferred batch.
+                let r = if replace {
+                    let l = &mut fold.land;
+                    replacing_deferred(&dst_inner, l.steps, fold.deferred, l.cancel, |steps| {
+                        let mut land = LandCtx { moving: l.moving, cancel: l.cancel, sink: &mut *l.sink, carried: &mut *l.carried, manifest: &mut *l.manifest, ctx: &mut *l.ctx, steps };
+                        land_one(&src_inner, &to, &mut land)
+                    })
+                } else {
+                    land_one(&src_inner, &to, &mut fold.land)
+                };
+                match r {
+                    Ok(()) => {
+                        fold.counts.merged += n;
+                        if kept {
+                            fold.counts.kept_both += 1;
+                        }
+                    }
+                    Err(e) => fold.counts.failed.push(format!("{rel}: {}", e.msg)),
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 // The journal steps a merge move records for the folders it emptied, kept beside the fold.
@@ -258,7 +298,7 @@ pub(crate) fn removed_empty_dir(path: &std::path::Path) -> Result<Step, FleaErro
 }
 
 // Removes a source folder the merge emptied and journals it only when the remove landed.
-fn remove_emptied(path: &Path, steps: &mut Vec<Step>) {
+pub(crate) fn remove_emptied(path: &Path, steps: &mut Vec<Step>) {
     let removed = removed_empty_dir(path).ok();
     if std::fs::remove_dir(path).is_ok() {
         steps.extend(removed);

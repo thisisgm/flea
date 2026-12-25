@@ -67,6 +67,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Converting many pictures or PDF pages works on several at once: 24 photos to WebP take 3 seconds instead of 21 on 8 cores, with the same files and order.
 - Delete permanently and Empty Trash now remove trashed folders that contain read-only folders you own, instead of stopping partway with a permission error (#878, @IHosseini083).
 - Compressing more than about 8,900 selected files works; it failed before the archive tool started.
+- Moving a folder into a folder of the same name on another drive, and undoing a move between drives, is up to 15 times faster with many files.
 - Open the context menu faster over a large selection: Open With no longer starts a `gio` process for every 256 files whose names already settle their type.
 - Browse Places and saved Favorites in the terminal interface (`flea --tui`) with `b`, `Ctrl+B`, or `g p` (in the yazi preset): navigate Home, Downloads, Trash, your shared Favorites from `ui.json`, mounted Network shares, and mounted Devices with `Up`/`Down` or `j`/`k`, open with `Enter`, or press `Esc` to close without moving the cursor (#386, @brianblakely).
 - Moving 100,000 or more files to Trash at once no longer ends with "the backend sent a line this build cannot read", and the move uses far less memory.
