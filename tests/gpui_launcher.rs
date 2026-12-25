@@ -32,6 +32,11 @@ fn write_in_child(path: &Path, contents: &[u8]) {
     );
 }
 
+fn flea_bytes() -> &'static [u8] {
+    static BYTES: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    BYTES.get_or_init(|| fs::read(env!("CARGO_BIN_EXE_flea")).unwrap())
+}
+
 struct Sandbox {
     root: PathBuf,
     temporary: PathBuf,
@@ -58,18 +63,20 @@ impl Sandbox {
         assert_eq!(root.canonicalize().unwrap(), root);
         assert!(root.is_dir());
         fs::write(root.join(".flea-test-sandbox"), "gpui launcher test\n").unwrap();
-        write_in_child(
-            &root.join("flea"),
-            &fs::read(env!("CARGO_BIN_EXE_flea")).unwrap(),
-        );
-        flea::executable_file::write(
-            &root.join("flea"),
-            &std::fs::read(root.join("flea")).unwrap(),
-            0o755,
-        )
-        .unwrap();
+        let target = root.join("flea");
+        if fs::hard_link(env!("CARGO_BIN_EXE_flea"), &target).is_err() {
+            flea::executable_file::write(&target, flea_bytes(), 0o755).unwrap();
+        }
         fs::create_dir(root.join("files")).unwrap();
         Self { root, temporary }
+    }
+
+    fn new_written() -> Self {
+        let sandbox = Self::new();
+        let target = sandbox.root.join("flea");
+        fs::remove_file(&target).unwrap();
+        flea::executable_file::write(&target, flea_bytes(), 0o755).unwrap();
+        sandbox
     }
 
     fn removable(&self) -> bool {
@@ -89,12 +96,11 @@ impl Sandbox {
 
     fn frontend(&self) {
         let path = self.root.join("flea-gui");
-        write_in_child(&path, r#"#!/usr/bin/python3
+        flea::executable_file::write(&path, r#"#!/usr/bin/python3
 import json,os,sys
 keys=('QSG_RHI_BACKEND','FLEA_RENDERER_AUTOMATIC','FLEA_VK_PIN','VK_DRIVER_FILES','VK_ICD_FILENAMES','FLEA_PATH','FLEA_SELECT','FLEA_UNLOCK')
 print(json.dumps({'argv':sys.argv[1:],'env':{key:os.environ.get(key) for key in keys}}))
-"#.as_bytes());
-        flea::executable_file::write(&path, &std::fs::read(&path).unwrap(), 0o755).unwrap();
+"#.as_bytes(), 0o755).unwrap();
     }
 
     fn command(&self) -> Command {
