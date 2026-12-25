@@ -1,4 +1,5 @@
 use super::Result;
+use std::sync::OnceLock;
 
 pub(super) struct Bits<'a> {
     pub(super) bytes: &'a [u8],
@@ -66,18 +67,31 @@ impl Huffman {
     }
 }
 
-pub(super) fn trees(bits: &mut Bits<'_>, fixed: bool) -> Result<(Huffman, Huffman)> {
-    if fixed {
-        let lengths: Vec<usize> = (0..288)
-            .map(|i| match i {
-                0..=143 => 8,
-                144..=255 => 9,
-                256..=279 => 7,
-                _ => 8,
-            })
-            .collect();
-        return Ok((Huffman::new(&lengths)?, Huffman::new(&[5; 32])?));
-    }
+// RFC 1951 section 3.2.6 fixed literal/length and distance trees, built once.
+static FIXED_TREES: OnceLock<(Huffman, Huffman)> = OnceLock::new();
+
+pub(super) fn fixed_trees() -> &'static (Huffman, Huffman) {
+    FIXED_TREES.get_or_init(|| {
+        let mut lit_count = [0; 16];
+        lit_count[7] = 24;
+        lit_count[8] = 152;
+        lit_count[9] = 112;
+        let mut lit_symbols = Vec::with_capacity(288);
+        lit_symbols.extend(256..=279);
+        lit_symbols.extend(0..=143);
+        lit_symbols.extend(280..=287);
+        lit_symbols.extend(144..=255);
+        let mut dist_count = [0; 16];
+        dist_count[5] = 32;
+        let dist_symbols = (0..32).collect();
+        (
+            Huffman { count: lit_count, symbols: lit_symbols },
+            Huffman { count: dist_count, symbols: dist_symbols },
+        )
+    })
+}
+
+pub(super) fn dynamic_trees(bits: &mut Bits<'_>) -> Result<(Huffman, Huffman)> {
     let nl = bits.get(5)? + 257;
     let nd = bits.get(5)? + 1;
     let nc = bits.get(4)? + 4;
@@ -112,4 +126,28 @@ pub(super) fn trees(bits: &mut Bits<'_>, fixed: bool) -> Result<(Huffman, Huffma
         return Err("deflate tree has no end marker".into());
     }
     Ok((Huffman::new(&lengths[..nl])?, Huffman::new(&lengths[nl..])?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fixed_trees_match_rfc1951_canonical_lengths() {
+        let lengths: Vec<usize> = (0..288)
+            .map(|i| match i {
+                0..=143 => 8,
+                144..=255 => 9,
+                256..=279 => 7,
+                _ => 8,
+            })
+            .collect();
+        let expected_lit = Huffman::new(&lengths).unwrap();
+        let expected_dist = Huffman::new(&[5; 32]).unwrap();
+        let (lit, dist) = fixed_trees();
+        assert_eq!(lit.count, expected_lit.count);
+        assert_eq!(lit.symbols, expected_lit.symbols);
+        assert_eq!(dist.count, expected_dist.count);
+        assert_eq!(dist.symbols, expected_dist.symbols);
+    }
 }

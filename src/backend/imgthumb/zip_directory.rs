@@ -107,7 +107,7 @@ fn size_value(value: u32, extra: &mut &[u8]) -> Option<u64> {
 }
 
 impl Directory {
-    pub(super) fn read<R: Read + Seek>(input: &mut Input<R>) -> Option<Self> {
+    pub(in crate::backend) fn read<R: Read + Seek>(input: &mut Input<R>) -> Option<Self> {
         Self::read_bounded(input, u64::MAX)?.ok()
     }
 
@@ -158,11 +158,11 @@ impl Directory {
         rest.is_empty().then_some(Ok(Self { entries, start }))
     }
 
-    pub(super) fn get(&self, name: &[u8]) -> Option<&Entry> {
+    pub(in crate::backend) fn get(&self, name: &[u8]) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.name == name)
     }
 
-    pub(super) fn open<R: Read + Seek>(
+    pub(in crate::backend) fn open<R: Read + Seek>(
         &self,
         input: &mut Input<R>,
         entry: &Entry,
