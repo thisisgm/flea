@@ -77,11 +77,18 @@ impl ItemIdentity {
     }
     // The same against a mount table the caller read once, so a pass over a thousand names does not read it a thousand times.
     pub fn inspect_in(path: &std::path::Path, body: &str) -> Result<Self, FleaError> {
+        Self::inspect_with_links_in(path, body).map(|(id, _)| id)
+    }
+    // Reads item identity and link count in one lstat so batched moves can keep hard-linked files out of a batch.
+    pub(crate) fn inspect_with_links_in(
+        path: &std::path::Path,
+        body: &str,
+    ) -> Result<(Self, u64), FleaError> {
         let owned = path.to_path_buf();
         crate::backend::iomount::call_nofollow(path, body, "journal", move || {
             owned
                 .symlink_metadata()
-                .map(|meta| Self::record(&meta))
+                .map(|meta| (Self::record(&meta), meta.nlink()))
                 .map_err(|e| from_io("journal", &owned.to_string_lossy(), &e))
         })
         .unwrap_or_else(Err)
