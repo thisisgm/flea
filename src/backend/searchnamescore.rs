@@ -1,5 +1,4 @@
 use super::{Index, NameSlot, NO_SCORE, TYPO_LATER};
-use crate::backend::searchbits;
 use crate::backend::searchmatch::ascii::{Bits, Own};
 use crate::backend::searchmatch::{Letter, Matcher, State, WORD};
 #[cfg(test)]
@@ -90,7 +89,9 @@ impl Worker {
         matched_groups: &mut [u64],
     ) -> (usize, usize) {
         self.state.resize(matcher.needle.len());
-        let filter = index.names.filter(matcher.bits, matcher.budget);
+        let filter = index
+            .names
+            .filter_unknown(matcher.bits, matcher.budget, matcher.unknown);
         let first_group = first / GROUP_NAMES;
         let (mut scored, mut real) = (0, 0);
         for (offset, slots) in slots.chunks_mut(GROUP_NAMES).enumerate() {
@@ -129,7 +130,9 @@ impl Worker {
         generation: u32,
         matched_groups: &mut [u64],
     ) {
-        let filter = index.names.filter(matcher.bits, matcher.budget);
+        let filter = index
+            .names
+            .filter_unknown(matcher.bits, matcher.budget, matcher.unknown);
         let first_group = first / GROUP_NAMES;
         for (offset, slots) in slots.chunks_mut(GROUP_NAMES).enumerate() {
             let group = first_group + offset;
@@ -171,7 +174,7 @@ impl Worker {
 
 // The bit and length gates a name passes before its scorer runs.
 pub(super) fn eligible(matcher: &Matcher, index: &Index, id: u32) -> bool {
-    searchbits::possible(matcher.bits, index.names.bits(id as usize), matcher.budget)
+    matcher.possible(index.names.bits(id as usize), matcher.budget)
         && length_eligible(matcher, index, id)
 }
 
@@ -182,3 +185,7 @@ fn length_eligible(matcher: &Matcher, index: &Index, id: u32) -> bool {
 #[cfg(test)]
 #[path = "searchnamebits_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "searchnamebits_unicode_tests.rs"]
+mod unicode_tests;

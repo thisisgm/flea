@@ -34,8 +34,9 @@ impl Tokens {
             .chain(std::iter::once(second))
             .chain(words)
             .map(|word| {
-                bits |= searchbits::mask(word.as_bytes());
-                Token::new(word)
+                let token = Token::new(word);
+                bits |= token.suffix_bits[0];
+                token
             })
             .collect();
         Self { terms, bits }
@@ -198,9 +199,7 @@ impl Token {
             .collect();
         let mut suffix_bits = vec![0; needle.len() + 1];
         for (at, &letter) in needle.iter().enumerate().rev() {
-            let mut bytes = [0; 4];
-            suffix_bits[at] =
-                suffix_bits[at + 1] | searchbits::mask(letter.encode_utf8(&mut bytes).as_bytes());
+            suffix_bits[at] = suffix_bits[at + 1] | searchbits::char_mask(letter);
         }
         Self {
             needle,

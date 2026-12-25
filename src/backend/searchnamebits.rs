@@ -1,4 +1,4 @@
-use super::super::searchbits::{set_bits, CLASS_COUNT, LITERALS, UNKNOWN};
+use super::super::searchbits::{set_bits, Unknown, CLASS_COUNT, LITERALS, UNKNOWN};
 use super::{Refusal, GROUP_NAMES};
 
 // One transposed word per class, packed together for each 64-name group.
@@ -57,20 +57,23 @@ impl NameBits {
         groups * std::mem::size_of::<Group>()
     }
 
-    pub(super) fn filter(&self, query: u64, budget: usize) -> Filter<'_> {
-        let bypass = query & UNKNOWN != 0;
-        let required = if budget == 0 { query } else { query & LITERALS };
-        let editable = query & !required;
+    pub(super) fn filter_unknown(&self, query: u64, budget: usize, unknown: Unknown) -> Filter<'_> {
+        // A name without unknown bytes cannot hold a literal unknown, and pays one edit per unknown letter.
+        let reject_known = unknown.literal > 0 || unknown.editable > budget;
+        let budget = budget.saturating_sub(unknown.editable);
+        let known = query & !UNKNOWN;
+        let required = if budget == 0 { known } else { known & LITERALS };
+        let editable = known & !required;
         let mut classes = [0; CLASS_COUNT];
         let mut count = 0;
-        if !bypass {
+        let mandatory = if reject_known {
+            0
+        } else {
             for class in set_bits(required).chain(set_bits(editable)) {
                 classes[count] = class;
                 count += 1;
             }
-        }
-        let mandatory = required.count_ones() as usize;
-        if !bypass {
+            let mandatory = required.count_ones() as usize;
             let tail = self.groups.last();
             let count_of = |class: usize| {
                 self.counts[class] + tail.map_or(0, |group| group[class].count_ones())
@@ -78,14 +81,15 @@ impl NameBits {
             // Start with the rarest classes to reject entire words early.
             classes[..mandatory].sort_unstable_by_key(|&class| count_of(class));
             classes[mandatory..count].sort_unstable_by_key(|&class| count_of(class));
-        }
+            mandatory
+        };
         Filter {
             groups: &self.groups,
             classes,
             count,
             mandatory,
             budget,
-            bypass,
+            reject_known,
         }
     }
 }
@@ -96,13 +100,13 @@ pub(crate) struct Filter<'a> {
     count: usize,
     mandatory: usize,
     budget: usize,
-    bypass: bool,
+    reject_known: bool,
 }
 
 impl Filter<'_> {
     pub(crate) fn word(&self, group: usize) -> u64 {
-        if self.bypass {
-            return u64::MAX;
+        if self.reject_known {
+            return self.groups[group][CLASS_COUNT];
         }
         let columns = &self.groups[group];
         let unknown = columns[CLASS_COUNT];

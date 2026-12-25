@@ -140,15 +140,12 @@ fn score_rows(
     index: &Index,
     scratch: &mut QueryScratch,
 ) -> Vec<(i32, u32)> {
-    let mut first = [0; 4];
     let aligned = matcher.prefix != 0;
     let mut gates = RowGates {
         parents: &[],
         needle_len: matcher.needle.len(),
         path_edits: if aligned { matcher.budget } else { 0 },
-        first_bits: matcher.needle.first().map_or(0, |c| {
-            searchbits::mask(c.encode_utf8(&mut first).as_bytes())
-        }),
+        first_bits: matcher.needle.first().copied().map_or(0, searchbits::char_mask),
         pending: if aligned {
             PENDING_ALIGNED
         } else {
@@ -288,9 +285,7 @@ fn score_row<P: Parents>(
         + 1
         + index.names.byte_len(entry.name)
         + path_edits;
-    if gates.needle_len > path_limit
-        || !searchbits::possible(matcher.bits, bits | name_bits, path_edits)
-    {
+    if gates.needle_len > path_limit || !matcher.possible(bits | name_bits, path_edits) {
         return score;
     }
     let reach = parents.parent_reach(matcher, index, entry_parent);
