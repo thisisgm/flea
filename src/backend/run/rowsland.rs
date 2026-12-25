@@ -85,18 +85,64 @@ pub(super) fn resume(
     gate.release_late()
         .into_iter()
         .for_each(|late| services.watch.abandon_wd(late)); // judged against the watch that landed
-    if replay_requests(out, st, services, gate, &mut search_jobs) {
+    if replay_requests(out, st, services, gate, &mut search_jobs)
+        || requests::replay_undo_queued(out, st, services, gate, &mut search_jobs)
+    {
         return Control::Quit;
     }
-    // stdin closed while the read was out: it was answered first, so now leave.
-    if gate.closed() && st.contents.away.reading() {
-        st.contents.away.close();
-    } else if gate.closed() && gate.idle() {
-        if let Some(jobs) = search_jobs.filter(|jobs| jobs.busy()) {
-            jobs.close_after_waiting();
-        } else {
-            return Control::Quit;
+    // What stayed held for the rows those requests named goes on now.
+    if !gate.holds() {
+        for held in gate.take_held() {
+            if st.contents.away.reading() && follows(&held) {
+                st.contents.away.hold(held);
+                continue;
+            }
+            requests::replay_event(held, out, st, services, gate, &mut search_jobs);
         }
+    }
+    requests::replay_undo_held_events(out, st, services, gate, &mut search_jobs);
+    // stdin closed while a scan, a read or an undo was out: wait for any active worker, then leave.
+    if (gate.closed() || services.ops.undo.closed()) && gate.idle() {
+        return close_or_quit(st, gate, services, search_jobs);
+    }
+    Control::Continue
+}
+
+// Listing-gate replays enter the same execution gate as requests read by the main loop.
+pub(super) fn replay_requests(
+    out: &mut impl Write,
+    st: &mut State,
+    services: &mut Services<'_>,
+    gate: &mut Gate,
+    jobs: &mut Option<&mut crate::backend::searchjobs::Gate>,
+) -> bool {
+    listwork::replay(gate, |waiting, gate| {
+        // Contents that landed while the listing gate held may be reading rows by now, so the rest waits for those.
+        if st.contents.away.reading() {
+            st.contents.away.defer(waiting.to_owned());
+            return false;
+        }
+        requests::handle_with_jobs(waiting, out, st, services, gate, jobs.as_deref_mut())
+            == Control::Quit
+    })
+}
+
+pub(super) fn close_or_quit(
+    st: &mut State,
+    gate: &mut Gate,
+    services: &mut Services<'_>,
+    search_jobs: Option<&mut crate::backend::searchjobs::Gate>,
+) -> Control {
+    if gate.holds() {
+        gate.close();
+    } else if st.contents.away.reading() {
+        st.contents.away.close();
+    } else if services.ops.undo.running() {
+        services.ops.undo.close();
+    } else if let Some(jobs) = search_jobs.filter(|jobs| jobs.busy()) {
+        jobs.close_after_waiting();
+    } else {
+        return Control::Quit;
     }
     Control::Continue
 }

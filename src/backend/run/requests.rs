@@ -1,5 +1,52 @@
 use super::*;
 
+#[path = "replay.rs"]
+mod replay;
+pub(super) use replay::{replay_event, replay_undo_held_events, replay_undo_queued, replay_waiting};
+
+// Main-loop entry: check undo deferral before search_jobs.route so nonempty searchquery cannot race undo.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn route_main_event(
+    event: Event,
+    st: &mut State,
+    out: &mut impl Write,
+    services: &mut Services<'_>,
+    gate: &mut Gate,
+    search_jobs: &mut crate::backend::searchjobs::Gate,
+    buffered: &mut VecDeque<Event>,
+) -> Option<Event> {
+    let event = if gate.holds() || st.contents.away.reading() || search_jobs.busy() || !services.ops.undo.running() {
+        event
+    } else if let Event::Request(line) = &event {
+        if waits_for_undo(line, st, services, gate) {
+            return None;
+        }
+        event
+    } else {
+        services.ops.undo.hold_event(event, st)?
+    };
+    search_jobs.route(
+        event,
+        st,
+        out,
+        services.tb,
+        services.pool,
+        services.loop_tx,
+        buffered,
+        gate.holds() || st.contents.away.reading(),
+    )
+}
+
+// True when the undo out kept the line. A quit it kept no longer waits in the gate, so the gate is told to time later scans.
+fn waits_for_undo(line: &str, st: &State, services: &mut Services<'_>, gate: &mut Gate) -> bool {
+    let undo = &mut services.ops.undo;
+    let waits = undo.running() && undo.defer_if_needed(&parse_request(line), line, st);
+    if waits && listwork::limit::is_quit(line) {
+        gate.leave();
+    }
+    waits
+}
+
 pub(super) fn handle_with_jobs(
     line: &str,
     out: &mut impl Write,
@@ -8,6 +55,10 @@ pub(super) fn handle_with_jobs(
     gate: &mut Gate,
     search_jobs: Option<&mut crate::backend::searchjobs::Gate>,
 ) -> Control {
+    // Asked before the search gate, which would answer a live query against files the undo is moving.
+    if waits_for_undo(line, st, services, gate) {
+        return Control::Continue;
+    }
     if let Some(jobs) = search_jobs {
         let mut buffered = VecDeque::new();
         if jobs
@@ -19,7 +70,7 @@ pub(super) fn handle_with_jobs(
                 services.pool,
                 services.loop_tx,
                 &mut buffered,
-                gate.holds(),
+                gate.holds() || st.contents.away.reading(),
             )
             .is_none()
         {
@@ -82,6 +133,9 @@ pub(super) fn read(
         return Control::Continue;
     }
     let request = parse_request(line);
+    if services.ops.undo.defer_if_needed(&request, line, st) {
+        return Control::Continue;
+    }
     if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool, services.loop_tx) {
         return Control::Continue;
     }

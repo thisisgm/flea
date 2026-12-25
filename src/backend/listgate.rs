@@ -48,6 +48,8 @@ pub struct Gate {
     tickets: u64,
     // Runs from the first quit that had to wait, across every read that follows it.
     quit: super::limit::QuitGrace,
+    // A quit was accepted, here or behind an undo or a contents read, so a scan that starts later has the grace too.
+    leaving: bool,
     deferred: VecDeque<String>,
     changes: Vec<i32>,
     unmounts: Vec<i32>,
@@ -70,6 +72,7 @@ impl Gate {
             row_limit: RowLimit::default(),
             tickets: 0,
             quit: super::limit::QuitGrace::default(),
+            leaving: false,
             deferred: VecDeque::new(),
             changes: Vec::new(),
             unmounts: Vec::new(),
@@ -92,7 +95,7 @@ impl Gate {
     // Fresh total-time cap for the next remote sort or window; pre-armed if quit already waits.
     pub fn read_cap(&mut self) -> Arc<ReadCap> {
         let cap = Arc::new(ReadCap::default());
-        if self.quit.armed() || self.closed { cap.arm(); }
+        if self.leaving || self.closed { cap.arm(); }
         self.reading_cap = Some(Arc::clone(&cap));
         cap
     }
@@ -191,6 +194,7 @@ impl Gate {
     // because a client counts one answer for every sort and window it sends.
     pub fn let_go_rows(&mut self, requested: &Requested, base: &Path) -> bool {
         if !self.reading()
+            || self.quit.armed()
             || *flea::bytename::text_path(&requested.path) == *base
             || self.deferred.iter().any(|line| crate::backend::rowguard::unnumbered(line))
         {
@@ -214,13 +218,15 @@ impl Gate {
 
     pub fn begin(&mut self, job: Job) {
         self.job = Some(job);
+        if self.leaving { self.arm_quit(); }
     }
 
     // Another folder or an explicit Reload supersedes the read out; ordinary same-folder lists keep their order.
     pub fn let_go(&mut self, requested: &Requested) -> bool {
-        let plain = self.job.as_ref().is_some_and(|job| {
-            job.session.is_none() && (job.path != requested.path || requested.reload)
-        });
+        let plain = !self.quit.armed()
+            && self.job.as_ref().is_some_and(|job| {
+                job.session.is_none() && (job.path != requested.path || requested.reload)
+            });
         if !plain
             || self
                 .fate
@@ -236,13 +242,17 @@ impl Gate {
         true
     }
 
-    // Nothing asked after a waiting quit runs, because quit ends the session where it was asked.
+    // Nothing asked after a waiting quit runs. A quit that waits elsewhere came after this line, so it stops nothing.
     pub fn can_bypass(&self, line: &str) -> bool {
-        !self.quit.armed() && super::limit::independent(line, &self.deferred)
+        !(self.quit.armed() && self.deferred.iter().any(|queued| super::limit::is_quit(queued)))
+            && super::limit::independent(line, &self.deferred)
     }
+
+    pub fn leave(&mut self) { self.leaving = true; }
 
     // Lets quit wait up to QUIT_WAIT for the reads ahead of it before giving them up.
     pub fn arm_quit(&mut self) {
+        self.leaving = true;
         if let Some(cap) = &self.reading_cap { cap.arm(); }
         self.quit.arm(&self.answers);
     }
@@ -260,6 +270,7 @@ impl Gate {
 
     // Gives up the scan, sort or window out after quit waited out its grace.
     pub fn abandon(&mut self) {
+        self.quit = super::limit::QuitGrace::default();
         if self
             .fate
             .compare_exchange(READING, LET_GO, Ordering::SeqCst, Ordering::SeqCst)
@@ -272,6 +283,9 @@ impl Gate {
         self.reading = None;
         self.reading_cap = None;
         self.deferred.clear();
+        self.held.clear();
+        self.changes.clear();
+        self.unmounts.clear();
     }
 
     // Runs the scan on the kept thread; it answers exactly once, a panic included, or the gate would hold for good.
@@ -326,6 +340,10 @@ impl Gate {
 
     pub fn take(&mut self) -> Option<Job> { self.job.take() }
     pub fn defer(&mut self, line: String) { self.deferred.push_back(line); }
+    pub fn prepend(&mut self, mut lines: VecDeque<String>) {
+        lines.append(&mut self.deferred);
+        self.deferred = lines;
+    }
     pub fn next(&mut self) -> Option<String> { self.deferred.pop_front() }
     pub fn note_change(&mut self, wd: i32) { self.changes.push(wd); }
     pub fn take_changes(&mut self) -> Vec<i32> { std::mem::take(&mut self.changes) }
@@ -343,7 +361,9 @@ impl Gate {
     }
 
     pub fn take_held(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.held)
+        let (wait, go) = super::limit::split_held(&self.deferred, std::mem::take(&mut self.held));
+        self.held = wait;
+        go
     }
 
     // A late descriptor comes back at once with the ones that waited, or waits while a scan is out that may have armed the same one.

@@ -122,8 +122,13 @@ impl Gate {
         self.deferred.push_back(line);
     }
 
-    pub(crate) fn pop_deferred(&mut self) -> Option<String> {
-        self.deferred.pop_front()
+    pub(crate) fn prepend(&mut self, mut lines: VecDeque<String>) {
+        lines.append(&mut self.deferred);
+        self.deferred = lines;
+    }
+
+    pub(crate) fn take_deferred(&mut self) -> VecDeque<String> {
+        std::mem::take(&mut self.deferred)
     }
 
     pub(crate) fn hold(&mut self, event: Event) {
@@ -135,8 +140,17 @@ impl Gate {
         self.held.push(event);
     }
 
+    // Matches and walks stay held while a request that waits names rows, since they would give those rows new numbers.
     pub(crate) fn take_held(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.held)
+        let rows_wait = self
+            .deferred
+            .iter()
+            .any(|line| crate::backend::opsdispatch::undowork::names_rows(line));
+        let (wait, go) = std::mem::take(&mut self.held)
+            .into_iter()
+            .partition(|event| rows_wait && crate::backend::listwork::renumbers(event));
+        self.held = wait;
+        go
     }
 
     // Leaving the held contents listing drops the in-flight read and queued scrolls/sorts behind it. Only a waiting

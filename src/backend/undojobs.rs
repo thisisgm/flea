@@ -1,5 +1,6 @@
 // Job Undo tokens and the busy-lock retry queue, beside the journal they guard.
 use super::{Entry, Journal, UndoToken};
+#[cfg(test)]
 use crate::error::FleaError;
 
 impl Journal {
@@ -14,6 +15,7 @@ impl Journal {
         self.recorded.take()
     }
 
+    #[cfg(test)]
     pub(crate) fn undo_for_job(&mut self, token: &UndoToken) -> Result<String, FleaError> {
         self.undo_matching(Some(token))
     }

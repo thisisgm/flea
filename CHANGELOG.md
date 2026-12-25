@@ -70,6 +70,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Renaming many files at once is about 5 times faster: 10,000 files take 0.2 seconds instead of 1.0.
 - Converting many pictures or PDF pages works on several at once: 24 photos to WebP take 3 seconds instead of 21 on 8 cores, with the same files and order.
 - Delete permanently and Empty Trash now remove trashed folders that contain read-only folders you own, instead of stopping partway with a permission error (#878, @IHosseini083).
+- Undoing a large or remote operation now runs off the request loop so browsing other folders stays responsive while the undo finishes.
 - Compressing more than about 8,900 selected files works; it failed before the archive tool started.
 - Moving a folder into a folder of the same name on another drive, and undoing a move between drives, is up to 15 times faster with many files.
 - Open the context menu faster over a large selection: Open With no longer starts a `gio` process for every 256 files whose names already settle their type.

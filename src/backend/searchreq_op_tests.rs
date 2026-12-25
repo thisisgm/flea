@@ -57,6 +57,19 @@ fn landed_writes_map_to_their_touched_paths() {
         vec![PathBuf::from("/scope/back.txt")],
         "a redo patches its snapshot"
     );
+    let undone: OpMsg = OpMsg::UndoDone {
+        id: 2,
+        journal: Box::new(crate::backend::undo::Journal::new()),
+        result: Ok("rename".to_string()),
+        touched: crate::backend::undo::Reached {
+            dirs: vec![PathBuf::from("/scope/old.txt")],
+            tags: vec![PathBuf::from("/scope/tagged.txt")],
+            ..Default::default()
+        },
+        invalidate_jobs: false,
+    };
+    assert_eq!(op_write_paths(&undone), vec![PathBuf::from("/scope/old.txt")]);
+    assert_eq!(op_tag_paths(&undone), vec![PathBuf::from("/scope/tagged.txt")]);
 }
 
 #[test]

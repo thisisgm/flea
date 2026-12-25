@@ -23,8 +23,8 @@ use crate::backend::listing::Listing;
 use crate::backend::listpaths;
 use crate::backend::listwork::{self, Gate};
 use crate::backend::opsdispatch::{
-    cancel_transfer, do_mkdir, do_newfile, do_permissions_batch, do_undo, report_op, resolve_rows,
-    start_duplicate, start_menu_transfer, start_redo, start_trash, Ops,
+    cancel_transfer, do_mkdir, do_newfile, do_permissions_batch, report_op, resolve_rows,
+    start_duplicate, start_menu_transfer, start_redo, start_trash, start_undo, Ops,
 };
 use crate::backend::opsreq::OpMsg;
 use crate::backend::peekwatch::PeekWatch;
@@ -178,11 +178,11 @@ pub fn run() -> i32 {
     };
     loop {
         start_next(&mut st);
-        // A request or any send wakes the loop here, with no hop through another thread; only search still needs idle ticks.
+        // A request or any send wakes the loop here, with no hop through another thread; only search still needs idle ticks, and its walk rests while a waiting request names rows.
         let event = match buffered.pop_front() { Some(ev) => {
             ev
         // A walk adds rows, so it takes no step while a sort or a window out reads them.
-        } _ => if st.search.is_none() || gate.reading() {
+        } _ => if st.search.is_none() || gate.reading() || services.ops.undo.rows_waiting() {
             match inbox.next(&rx) {
                 Some(e) => e,
                 None => break,
@@ -209,15 +209,14 @@ pub fn run() -> i32 {
         ) else {
             continue;
         };
-        let Some(event) = search_jobs.route(
+        let Some(event) = requests::route_main_event(
             event,
             &mut st,
             &mut out,
-            &tb,
-            &pool,
-            &loop_tx,
+            &mut services,
+            &mut gate,
+            &mut search_jobs,
             &mut buffered,
-            gate.holds(),
         ) else {
             continue;
         };

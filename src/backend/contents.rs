@@ -147,6 +147,11 @@ impl Slot {
         self.scope.is_some()
     }
 
+    // The folder tree the newest search reads.
+    pub fn scope_path(&self) -> Option<&str> {
+        self.scope.as_ref().map(|ask| ask.path.as_str())
+    }
+
     pub fn submit(&mut self, ask: Ask, tx: &Sender<Event>) -> Result<(), String> {
         if ask.r#gen <= self.newest {
             return Ok(());

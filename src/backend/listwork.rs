@@ -53,6 +53,7 @@ pub struct Landed {
 mod rowlimit;
 #[path = "listgate.rs"]
 mod gate;
+pub(crate) use limit::renumbers;
 pub use gate::{Gate, Landing, Rows};
 pub use rowlimit::RowPermit;
 #[path = "listlimit.rs"]
