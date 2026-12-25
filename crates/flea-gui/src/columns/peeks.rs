@@ -1,7 +1,10 @@
 //! ColumnsArea's peek bookkeeping: the asks out, the rows each answered key holds, and the order that sorted them.
 use crate::navigation::folder_state::Order;
 use flea::{json::escape, jsondoc::Json};
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, VecDeque},
+    rc::Rc,
+};
 
 #[path = "peek_pending.rs"]
 mod pending;
@@ -252,6 +255,7 @@ pub struct Peeks {
     pub(super) orders: HashMap<String, String>,
     pub(super) denials: HashMap<String, u32>,
     pub(super) facts: HashMap<String, Facts>,
+    pub(super) touch: VecDeque<String>,
     pub pending: Pending,
     /// Bumped on every landing, the trigger a drawn column re-reads on.
     pub version: u64,
@@ -312,9 +316,10 @@ impl Peeks {
         self.orders.insert(key.clone(), reply.order.clone());
         self.facts.insert(reply.path.clone(), reply.facts);
         match reply.denied {
-            Some(mode) => self.denials.insert(key, mode),
+            Some(mode) => self.denials.insert(key.clone(), mode),
             None => self.denials.remove(&key),
         };
+        self.touch_key(key);
         self.version += 1;
         (Landed::Stored, changed)
     }
@@ -329,8 +334,9 @@ impl Peeks {
         facts: Facts,
     ) {
         self.rows.insert(key.clone(), rows);
-        self.orders.insert(key, order);
+        self.orders.insert(key.clone(), order);
         self.facts.insert(path.to_owned(), facts);
+        self.touch_key(key);
     }
 
     /// Copy one held column across a landing when its order still matches.
@@ -343,6 +349,7 @@ impl Peeks {
         }
         into.rows.insert(key.to_owned(), Rc::clone(rows));
         into.orders.insert(key.to_owned(), held.clone());
+        into.touch_key(key.to_owned());
         if let Some(mode) = self.denials.get(key) {
             into.denials.insert(key.to_owned(), *mode);
         }

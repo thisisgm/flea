@@ -91,6 +91,9 @@ impl Shell {
             if !visible {
                 columns.scroll = Default::default();
                 columns.neighbour_tap = None;
+                if was_visible {
+                    columns.area.peeks.retain_paths(&columns.area.drawn);
+                }
                 columns.area.set_visible(false, &pane, ports, now);
                 columns.area.drawn.clear();
                 columns.timer = None;

@@ -1,5 +1,56 @@
-use super::peeks::{Landed, Peeked};
+use super::peeks::{Landed, Peeked, Peeks};
 use super::*;
+
+/// Upper bound on non-drawn peeked directories kept in memory so cursor browsing stays bounded.
+const MAX_HELD_PEEKS: usize = 32;
+
+/// Extract the directory path from a `peek_key` (`"{path}\n{hidden}{hidden_last}"`), preserving newlines inside `path`.
+fn key_path(key: &str) -> &str {
+    key.rsplit_once('\n').map_or(key, |(path, _)| path)
+}
+
+impl Peeks {
+    pub(super) fn touch_key(&mut self, key: String) {
+        self.touch.retain(|held| held != &key);
+        self.touch.push_back(key);
+    }
+
+    /// Evict oldest non-drawn peeked directories past `MAX_HELD_PEEKS`.
+    pub(super) fn trim(&mut self, keep_paths: &[String]) {
+        let mut checked = 0;
+        while self.rows.len() > MAX_HELD_PEEKS && checked < self.touch.len() {
+            let Some(key) = self.touch.pop_front() else {
+                break;
+            };
+            let path = key_path(&key);
+            if keep_paths.iter().any(|drawn| drawn == path) {
+                self.touch.push_back(key);
+                checked += 1;
+                continue;
+            }
+            self.rows.remove(&key);
+            self.orders.remove(&key);
+            self.denials.remove(&key);
+            if !self.rows.keys().any(|k| key_path(k) == path) {
+                self.facts.remove(path);
+            }
+        }
+    }
+
+    /// Drop non-drawn peeked directories when leaving Columns view, keeping active tracks for instant re-entry.
+    pub fn retain_paths(&mut self, keep_paths: &[String]) {
+        let before = self.rows.len();
+        self.rows
+            .retain(|k, _| keep_paths.iter().any(|p| key_path(k) == p.as_str()));
+        self.orders.retain(|k, _| self.rows.contains_key(k));
+        self.denials.retain(|k, _| self.rows.contains_key(k));
+        self.facts.retain(|p, _| keep_paths.iter().any(|k| k == p));
+        self.touch.retain(|k| self.rows.contains_key(k));
+        if self.rows.len() != before {
+            self.version += 1;
+        }
+    }
+}
 
 impl Area {
     /// ask(): again re-asks a held column, rearm asks with the first ask out, because the backend unwatched it.
@@ -37,6 +88,7 @@ impl Area {
         if landed != Landed::Stored {
             return landed;
         }
+        self.peeks.trim(&self.drawn);
         let settles = geometry::should_settle_hero(
             cursor_is_dir,
             &reply.path,
@@ -125,5 +177,52 @@ mod tests {
                 Some(child)
             );
         }
+    }
+
+    #[test]
+    fn peeks_trim_bounds_cache_and_preserves_drawn_paths_including_newlines() {
+        let mut peeks = Peeks::default();
+        let kept = "/files/drawn\nname".to_string();
+        let kept_key = peeks::peek_key(&kept, false, false);
+        peeks.seed(
+            kept_key.clone(),
+            &kept,
+            Rc::from([]),
+            String::new(),
+            peeks::Facts {
+                dev: 1,
+                writable: true,
+            },
+        );
+        for i in 0..(MAX_HELD_PEEKS + 16) {
+            let path = format!("/files/dir-{i}");
+            peeks.seed(
+                peeks::peek_key(&path, false, false),
+                &path,
+                Rc::from([]),
+                String::new(),
+                peeks::Facts {
+                    dev: 1,
+                    writable: true,
+                },
+            );
+        }
+        peeks
+            .pending
+            .track(&kept, &peeks::sent_key(&kept_key, 4, ""));
+        peeks.trim(std::slice::from_ref(&kept));
+        assert_eq!(peeks.rows.len(), MAX_HELD_PEEKS);
+        assert!(peeks.answered(&kept_key, &kept));
+        assert!(peeks.facts.contains_key(&kept));
+        assert!(!peeks.facts.contains_key("/files/dir-0"));
+
+        let version_before = peeks.version;
+        peeks.retain_paths(std::slice::from_ref(&kept));
+        assert_eq!(peeks.rows.len(), 1);
+        assert_eq!(peeks.facts.len(), 1);
+        assert_eq!(peeks.touch.len(), 1);
+        assert!(peeks.answered(&kept_key, &kept));
+        assert_eq!(peeks.pending.len(), 1, "in-flight asks remain tracked");
+        assert_eq!(peeks.version, version_before + 1);
     }
 }
