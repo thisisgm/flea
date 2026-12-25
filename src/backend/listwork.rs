@@ -146,7 +146,7 @@ pub fn start(
         }
         let stamp = folder::Stamp::arm(&job);
         // A local scan runs inline and a panic ends the process, as v0.3.8 did.
-        let fd = watch.raw_fd();
+        let watch_lease = watch.lease();
         let tx = gate.answers();
         let mut known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
             && !crate::json::field_bool(&job.line, "foldersByName")
@@ -172,7 +172,7 @@ pub fn start(
             job.first,
             job.line.clone(),
             mime,
-            fd,
+            watch_lease,
             tx,
             body,
             Arc::clone(&known),
@@ -186,8 +186,8 @@ pub fn start(
             done: Done { result },
         }));
     }
-    // Read here, because the watch lives on the loop and the worker only carries the number.
-    let fd = watch.raw_fd();
+    // Lease the pump into Ask so detached outline workers keep the descriptor open if Watch drops.
+    let watch_lease = watch.lease();
     let (path, line, hidden, first) = (job.path.clone(), job.line.clone(), job.hidden, job.first);
     let mount = match &snap {
         Some(snap) => super::iomount::mount_key_in(&flea::bytename::exact(&path), &snap.table),
@@ -195,7 +195,7 @@ pub fn start(
     };
     gate.begin(job);
     gate.scan(path.clone(), mount.clone(), move |tx| {
-        let result = super::iomount::scan_dir(path, hidden, first, line, mime, fd, tx);
+        let result = super::iomount::scan_dir(path, hidden, first, line, mime, watch_lease, tx);
         super::iomount::clear_stuck(&mount);
         result
     });

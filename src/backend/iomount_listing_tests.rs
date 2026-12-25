@@ -21,7 +21,7 @@ fn ask_mounts_answers_every_path_under_the_folder_as_the_whole_table_does() {
         false,
         r#"{"c":"list","path":"/home/gm"}"#,
         Arc::new(Db::load()),
-        -1,
+        WatchLease::raw(-1),
         tx,
         Default::default(),
         Some(table),
@@ -91,7 +91,7 @@ fn b3_list_open_through_symlink_keeps_remote_guard_and_stops_before_server() {
         false,
         &format!(r#"{{"c":"list","path":"{}","outlinePaths":["{}"]}}"#, nas_link.display(), nas_link.join("sub").display()),
         Arc::clone(&mime),
-        -1,
+        WatchLease::raw(-1),
         tx,
         Default::default(),
         None,
@@ -127,7 +127,7 @@ fn b3_list_open_through_symlink_keeps_remote_guard_and_stops_before_server() {
         false,
         &format!(r#"{{"c":"list","path":"{}","outlinePaths":["{}"]}}"#, m_link.display(), m_link.join("nas").display()),
         Arc::clone(&mime),
-        -1,
+        WatchLease::raw(-1),
         tx,
         Default::default(),
         None,
@@ -150,7 +150,7 @@ fn b3_list_open_through_symlink_keeps_remote_guard_and_stops_before_server() {
         false,
         &format!(r#"{{"c":"list","path":"{}","outlinePaths":["{}"]}}"#, home.display(), child_nas.display()),
         mime,
-        -1,
+        WatchLease::raw(-1),
         tx,
         Default::default(),
         None,
@@ -164,5 +164,74 @@ fn b3_list_open_through_symlink_keeps_remote_guard_and_stops_before_server() {
             .all(|p| !p.starts_with(&remote)),
         "no readlink may land inside remote via child symlink: {:?}",
         crate::backend::mountinfo::test_link_reads()
+    );
+}
+
+// A detached outline worker holding Arc<Ask> keeps the leased inotify fd live past Watch drop, then closes it on drop.
+#[test]
+fn detached_ask_watch_lease_keeps_inotify_open_until_ask_drops() {
+    use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
+    use std::time::{Duration, Instant};
+
+    let dir = TestDir::new("ask-watch-lease");
+    let child = dir.dir("child");
+    let (watch_tx, watch_rx) = crate::backend::events::channel();
+    let watch = crate::backend::watch::Watch::start(watch_tx);
+    let (loop_tx, _loop_rx) = crate::backend::events::channel();
+    let line = format!(
+        r#"{{"c":"list","path":"{}","outlinePaths":["{}"]}}"#,
+        crate::json::escape(&dir.path().to_string_lossy()),
+        crate::json::escape(&child.to_string_lossy()),
+    );
+    let ask = Ask::new(
+        &dir.path().to_string_lossy(),
+        false,
+        &line,
+        Arc::new(Db::load()),
+        watch.lease(),
+        loop_tx,
+        Default::default(),
+        None,
+    );
+    assert!(ask.fd() >= 0, "this box has no inotify to test with");
+
+    // Simulate a detached timeout-bounded outline worker retaining Arc<Ask> after scan_dir and Watch both drop.
+    let detached = Arc::clone(&ask);
+    drop(ask);
+    drop(watch);
+
+    let out = scan_folder(child.to_string_lossy().into_owned(), &child, &detached)
+        .expect("detached scan_folder succeeds after Watch drops");
+    assert!(
+        out.watch_wd >= 0,
+        "detached Ask must keep leased inotify fd open after Watch drops"
+    );
+
+    std::fs::write(child.join("probe.txt"), b"ok").expect("write probe file");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut arrived = false;
+    while Instant::now() < deadline {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match watch_rx.recv_timeout(left.min(Duration::from_millis(200))) {
+            Ok(Event::Changed(wd)) if wd == out.watch_wd => {
+                arrived = true;
+                break;
+            }
+            Ok(_) => continue,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    assert!(
+        arrived,
+        "leased inotify instance stopped delivering events while detached Ask was still alive"
+    );
+
+    // Dropping the last Arc<Ask> drops WatchLease, joining the reader thread and closing the inotify fd synchronously.
+    drop(detached);
+    while watch_rx.try_recv().is_ok() {}
+    assert!(
+        matches!(watch_rx.try_recv(), Err(TryRecvError::Disconnected)),
+        "WatchPump reader thread must exit once the last Ask holding WatchLease drops"
     );
 }

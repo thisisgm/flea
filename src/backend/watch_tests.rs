@@ -1,5 +1,12 @@
 use super::*;
 use crate::backend::inotifyburst::EVENT_HEADER;
+use libc::{inotify_init1, read};
+use std::ffi::c_void;
+use std::thread;
+
+fn test_pump(fd: c_int) -> OnceLock<Arc<watch_loop::WatchPump>> {
+    OnceLock::from(Arc::new(watch_loop::WatchPump::from_raw_fd(fd)))
+}
 
 // Sample input: two events on watch 3, one carrying a 16 byte name and one carrying none.
 fn event(wd: i32, name: &[u8]) -> Vec<u8> {
@@ -86,7 +93,7 @@ fn an_ejected_folder_lands_on_its_nearest_existing_parent() {
 
 #[test]
 fn nothing_is_current_before_a_directory_is_followed() {
-    let w = Watch { outline: Vec::new(), fd: (-1).into(), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let w = Watch { outline: Vec::new(), pump: test_pump(-1), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     assert!(!w.is_current(-1));
     assert!(!w.is_current(1));
 }
@@ -130,7 +137,7 @@ fn an_abandoned_re_list_of_the_same_folder_keeps_its_watch() {
     let sandbox = crate::backend::testdir::TestDir::new("watch-abandon");
     let fd = unsafe { inotify_init1(IN_CLOEXEC | IN_NONBLOCK) };
     assert!(fd >= 0, "this box has no inotify to test with");
-    let mut w = Watch { outline: Vec::new(), fd: fd.into(), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let mut w = Watch { outline: Vec::new(), pump: test_pump(fd), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     w.begin(sandbox.path());
     w.commit(Vec::new());
     let live = w.wd;
@@ -150,7 +157,7 @@ fn a_second_begin_of_one_folder_keeps_the_watch_it_arms() {
     let sandbox = crate::backend::testdir::TestDir::new("watch-rebegin");
     let fd = unsafe { inotify_init1(IN_CLOEXEC | IN_NONBLOCK) };
     assert!(fd >= 0, "this box has no inotify to test with");
-    let mut w = Watch { outline: Vec::new(), fd: fd.into(), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let mut w = Watch { outline: Vec::new(), pump: test_pump(fd), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     w.begin(sandbox.path());
     w.begin(sandbox.path());
     w.commit(Vec::new());
@@ -190,7 +197,7 @@ fn a_late_re_list_of_the_open_folder_keeps_its_watch() {
     let sandbox = crate::backend::testdir::TestDir::new("watch-late");
     let fd = unsafe { inotify_init1(IN_CLOEXEC | IN_NONBLOCK) };
     assert!(fd >= 0, "this box has no inotify to test with");
-    let mut w = Watch { outline: Vec::new(), fd: fd.into(), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let mut w = Watch { outline: Vec::new(), pump: test_pump(fd), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     w.begin(sandbox.path());
     w.commit(Vec::new());
     let live = w.wd;
@@ -209,7 +216,7 @@ fn abandon_wd_removes_only_a_watch_that_is_not_live() {
     let b = crate::backend::testdir::TestDir::new("abandon-b");
     let fd = unsafe { inotify_init1(IN_CLOEXEC | IN_NONBLOCK) };
     assert!(fd >= 0, "this box has no inotify to test with");
-    let mut w = Watch { outline: Vec::new(), fd: fd.into(), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let mut w = Watch { outline: Vec::new(), pump: test_pump(fd), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     w.begin(a.path());
     w.commit(Vec::new());
     let live = w.wd;
@@ -227,7 +234,7 @@ fn abandon_wd_removes_only_a_watch_that_is_not_live() {
 // No descriptor in these two, so they pin the bookkeeping alone; the one above pins the syscall.
 #[test]
 fn an_abandoned_scan_leaves_the_current_watch_alone() {
-    let mut w = Watch { outline: Vec::new(), fd: (-1).into(), events: crate::backend::events::channel().0, wd: 7, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let mut w = Watch { outline: Vec::new(), pump: test_pump(-1), events: crate::backend::events::channel().0, wd: 7, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     w.begin(Path::new("/tmp"));
     w.abandon();
     assert!(w.is_current(7));
@@ -236,7 +243,7 @@ fn an_abandoned_scan_leaves_the_current_watch_alone() {
 // And one that succeeds hands the listing over to the descriptor the scan was armed with.
 #[test]
 fn a_committed_scan_takes_over_from_the_old_watch() {
-    let mut w = Watch { outline: Vec::new(), fd: (-1).into(), events: crate::backend::events::channel().0, wd: 7, incoming: 9, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let mut w = Watch { outline: Vec::new(), pump: test_pump(-1), events: crate::backend::events::channel().0, wd: 7, incoming: 9, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     w.commit(Vec::new());
     assert!(w.is_current(9));
     assert!(!w.is_current(7));
@@ -245,7 +252,7 @@ fn a_committed_scan_takes_over_from_the_old_watch() {
 // Production arms through set_incoming plus commit, with the mount the list worker computed.
 #[test]
 fn set_incoming_captures_the_mount_commit_takes() {
-    let mut w = Watch { outline: Vec::new(), fd: (-1).into(), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let mut w = Watch { outline: Vec::new(), pump: test_pump(-1), events: crate::backend::events::channel().0, wd: -1, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     w.set_incoming(7, Path::new("/media/stick").to_path_buf());
     w.commit(Vec::new());
     assert!(w.is_current(7));
@@ -273,14 +280,14 @@ fn an_unmount_burst_never_answers_changed_for_a_vanished_path() {
 fn an_ejected_mountpoint_lands_outside_the_volume() {
     // Sample input: open "/media/stick/photos" with mount "/media/stick" starts "/media".
     use std::collections::HashSet;
-    let w = Watch { outline: Vec::new(), fd: (-1).into(), events: crate::backend::events::channel().0, wd: 7, incoming: -1, mount: Path::new("/media/stick").to_path_buf(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let w = Watch { outline: Vec::new(), pump: test_pump(-1), events: crate::backend::events::channel().0, wd: 7, incoming: -1, mount: Path::new("/media/stick").to_path_buf(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     assert_eq!(w.unmount_start(Path::new("/media/stick/photos")), Path::new("/media"));
     assert_eq!(w.unmount_start(Path::new("/media/stick")), Path::new("/media"));
     let live: HashSet<&str> = ["/media", "/"].into_iter().collect();
     let start = w.unmount_start(Path::new("/media/stick/photos"));
     let at = nearest_parent(&start, |p| live.contains(p.to_str().unwrap_or("")));
     assert_eq!(at, Path::new("/media"), "a surviving mountpoint is never the parent");
-    let bare = Watch { outline: Vec::new(), fd: (-1).into(), events: crate::backend::events::channel().0, wd: 7, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
+    let bare = Watch { outline: Vec::new(), pump: test_pump(-1), events: crate::backend::events::channel().0, wd: 7, incoming: -1, mount: std::path::PathBuf::new(), incoming_mount: std::path::PathBuf::new(), ancestry: Default::default() };
     assert_eq!(bare.unmount_start(Path::new("/media/stick")), Path::new("/media"));
 }
 
