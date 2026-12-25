@@ -122,9 +122,9 @@ fn path_metadata_time(expected: &Identity) -> std::time::SystemTime {
     std::time::UNIX_EPOCH + std::time::Duration::new(expected.mtime as u64, expected.nanos as u32)
 }
 
-struct Renumber;
+pub(super) struct Renumber;
 impl Renumber {
-    fn start() -> Self {
+    pub(super) fn start() -> Self {
         RENUMBER.with(|enabled| enabled.set(true));
         Self
     }

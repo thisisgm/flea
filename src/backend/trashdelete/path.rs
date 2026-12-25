@@ -150,7 +150,9 @@ impl PathReview {
         } else {
             before_claim();
             locked = super::lend::Locked::item(&parent, name, &self.payload, 0, &quarantine);
-            if let Err(error) = locked.rename(&parent, name, &quarantine, OsStr::new("payload")) {
+            if let Err(error) =
+                locked.claim_rename(&parent, name, &quarantine, OsStr::new("payload"))
+            {
                 match journal.remove_empty(&quarantine_path, &quarantine, &parent) {
                     Ok(()) => settle(journal, op),
                     Err(left) => {

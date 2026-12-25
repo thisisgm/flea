@@ -245,7 +245,7 @@ impl Reviewed {
             Op::Delete => Locked::item(&files, name, &self.payload, 0, &quarantine),
             Op::Restore => Locked::default(),
         };
-        if let Err(error) = locked.rename(&files, name, &quarantine, OsStr::new("payload")) {
+        if let Err(error) = locked.claim_rename(&files, name, &quarantine, OsStr::new("payload")) {
             match journal.remove_empty(&quarantine_path, &quarantine, &files) {
                 Ok(()) => settle(journal, op),
                 Err(left) => {
@@ -258,7 +258,7 @@ impl Reviewed {
             )
             .because(error));
         }
-        let info_claim = rename_claim(&infos, info_name, &quarantine, OsStr::new("metadata"));
+        let info_claim = claim_rename_raw(&infos, info_name, &quarantine, OsStr::new("metadata"));
         let checked = identity(&fd_path(&quarantine, OsStr::new("payload")))
             .ok()
             .as_ref()

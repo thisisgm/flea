@@ -271,7 +271,8 @@ pub(super) fn retains(parent: &Path) -> bool {
     let retain = retain
         || super::claim_tests::simulated_fuse()
         || hold_tests::simulated_fuse()
-        || super::directory_tests::simulated_fuse();
+        || super::directory_tests::simulated_fuse()
+        || super::rename::simulated_fuse();
     retain
 }
 

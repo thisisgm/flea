@@ -7,6 +7,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 - A new folder, rename, tag, small copy, undo or redo after a large move no longer waits for the whole undo history to be parsed and rendered again: with a 27 MiB history a new folder answers in about 30 ms instead of about 500 ms.
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
+- Permanent delete and Trash delete on sshfs and other mounts without `RENAME_NOREPLACE` now claim files into their private quarantine with flagless `renameat` instead of hard-link and unlink, so held handles and FUSE inodes stay intact instead of refusing every file as changed.
 - A saved SMB server that is already mounted opens its shares instead of reporting a failure (#425).
 - Add Settings > Places > "Show only physical devices" (`places.physicalOnly`, off by default) to hide mounted loop and virtual block devices (such as ISO images, NBD, RBD, and zram volumes) from the sidebar and chooser rail while keeping physical drives, mapped physical volumes, and release notifications intact (#531, @muellan).
 - Press `e` in Quick Look to expand any file kind (pictures, video, audio, text, code, Markdown, PDF, archives, office documents, and 3D/DXF models) to fill the whole window and press `e` again to toggle back, or turn on Settings > Preview > Quick Look > Open expanded (`preview.quickLookExpanded`) to open every Quick Look card expanded (#517, @MDrueke).
