@@ -38,6 +38,11 @@ scan, `set_incoming` plus `commit` on success, and on failure the loop drops the
 a worker that outlives its call hands its descriptor back as `Event::AbandonWatch` for the same
 guarded drop, kept when a re-list aliased it onto the live watch.
 
+Contents results read their first rows, windows and sorts through `call_paced_in` instead: each row that
+answers resets the clock (`Pace`), so the limit is silence (5 s for rows, 15 s for a sort) and not total
+time. `contentsaway.rs` holds the requests behind such a read, as the listing gate does for a folder, and
+a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
+
 ---
 
 Navigation: [architecture index](README.md),

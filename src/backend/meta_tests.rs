@@ -225,3 +225,138 @@ fn stat_passes_keep_exact_bytes_and_fall_back_to_paths_when_needed() {
         assert_eq!((stats[0].size, stats[1].size), (3, 9));
     }
 }
+
+#[test]
+fn paced_read_all_stops_early_in_serial_tail_and_parallel_paths() {
+    use crate::backend::iomount::Pace;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    let make_listing = |count: usize| {
+        let mut l = Listing::new();
+        for n in 0..count {
+            l.push(&format!("f{n:03}"), false);
+        }
+        l
+    };
+    let empty = Stat { size: 0, mtime: 0 };
+    let one = Stat { size: 7, mtime: 8 };
+    let workers = stat_workers();
+
+    // Small serial pass: stopping on row 0 skips the remaining rows without reading them.
+    let small = make_listing(16);
+    let pace = Pace::test_stoppable();
+    let visited = AtomicUsize::new(0);
+    let (stats, _) = with_pace(&pace, || {
+        stat_all_with(&small, |i, _, _| {
+            visited.fetch_add(1, Ordering::AcqRel);
+            if i == 0 {
+                pace.stop_for_test();
+            }
+            one
+        })
+    });
+    assert_eq!(
+        visited.load(Ordering::Acquire),
+        1,
+        "serial loop must stop after pace abandons"
+    );
+    assert_eq!(stats[0].size, 7);
+    assert!(stats[1..].iter().all(|s| s.size == 0 && s.mtime == 0));
+
+    // Slow serial row that stops before the threaded tail must not spawn tail workers.
+    let pace = Pace::test_stoppable();
+    let visited = AtomicUsize::new(0);
+    let caller = std::thread::current().id();
+    let other_thread = AtomicBool::new(false);
+    let (stats, _) = with_pace(&pace, || {
+        stat_all_with(&small, |i, _, _| {
+            visited.fetch_add(1, Ordering::AcqRel);
+            if std::thread::current().id() != caller {
+                other_thread.store(true, Ordering::Release);
+            }
+            if i == 0 {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+                pace.stop_for_test();
+            }
+            one
+        })
+    });
+    assert_eq!(
+        visited.load(Ordering::Acquire),
+        1,
+        "abandoned slow serial row must not read tail"
+    );
+    assert!(
+        !other_thread.load(Ordering::Acquire),
+        "abandoned slow serial pass must not spawn tail"
+    );
+    assert!(stats[1..].iter().all(|s| s.size == 0));
+
+    // Slow serial pass that enters the threaded tail stops every tail worker at its next row.
+    let tail_n = (workers * 4 + 4).clamp(16, READ_PARALLEL_ROWS - 1);
+    let tail_listing = make_listing(tail_n);
+    let pace = Pace::test_stoppable();
+    let visited = AtomicUsize::new(0);
+    let (stats, _) = with_pace(&pace, || {
+        stat_all_with(&tail_listing, |i, _, _| {
+            visited.fetch_add(1, Ordering::AcqRel);
+            if i == 0 {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            } else {
+                pace.stop_for_test();
+            }
+            one
+        })
+    });
+    let tail_visited = visited.load(Ordering::Acquire);
+    assert!(
+        tail_visited <= 1 + workers && tail_visited < tail_n,
+        "threaded tail must stop promptly: visited {tail_visited} of {tail_n} (workers={workers})"
+    );
+    assert!(stats.iter().any(|s| s.size == 0));
+
+    // Parallel pass stops each worker at its next row, and skips all work if already stopped.
+    let par_n = (workers * 4 + 4).max(16);
+    let par_listing = make_listing(par_n);
+    let pace = Pace::test_stoppable();
+    let visited = AtomicUsize::new(0);
+    let (stats, _) = with_pace(&pace, || {
+        read_all(
+            &par_listing,
+            empty,
+            |_| empty,
+            |_, _, _| {
+                visited.fetch_add(1, Ordering::AcqRel);
+                pace.stop_for_test();
+                one
+            },
+            true,
+        )
+    });
+    let par_visited = visited.load(Ordering::Acquire);
+    assert!(
+        par_visited <= workers && par_visited < par_n,
+        "parallel pass must stop promptly: visited {par_visited} of {par_n} (workers={workers})"
+    );
+    assert!(stats.iter().any(|s| s.size == 0));
+
+    let visited_pre = AtomicUsize::new(0);
+    let (stats_pre, _) = with_pace(&pace, || {
+        read_all(
+            &par_listing,
+            empty,
+            |_| empty,
+            |_, _, _| {
+                visited_pre.fetch_add(1, Ordering::AcqRel);
+                one
+            },
+            true,
+        )
+    });
+    assert_eq!(
+        visited_pre.load(Ordering::Acquire),
+        0,
+        "already-stopped parallel pass reads no rows"
+    );
+    assert!(stats_pre.iter().all(|s| s.size == 0));
+}

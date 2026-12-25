@@ -1,7 +1,7 @@
 //! A remote folder's sort or window back from its worker, and what waited for it.
 use super::*;
 
-// What can change the rows a sort or a window out was asked over, or speaks of their folder, waits for its answer.
+// What can change the rows a read out was asked over, or speaks of their folder, waits for its answer.
 pub(super) fn follows(event: &Event) -> bool {
     matches!(
         event,
@@ -89,7 +89,9 @@ pub(super) fn resume(
         return Control::Quit;
     }
     // stdin closed while the read was out: it was answered first, so now leave.
-    if gate.closed() && gate.idle() {
+    if gate.closed() && st.contents.away.reading() {
+        st.contents.away.close();
+    } else if gate.closed() && gate.idle() {
         if let Some(jobs) = search_jobs.filter(|jobs| jobs.busy()) {
             jobs.close_after_waiting();
         } else {

@@ -73,3 +73,48 @@ fn window_meta_one(dir: &StatDirectory<'_>, row: &WindowRow, buf: &mut NameBuffe
         None => meta_one(dir, &row.name, buf),
     }
 }
+// Remote window stat: stops early if silence expired, and beats after each finished row.
+pub(crate) fn stat_window_rows_paced(
+    base: &Path,
+    rows: &[WindowRow],
+    threaded: bool,
+    pace: &crate::backend::iomount::Pace,
+) -> (Vec<Meta>, f64) {
+    let mut dir = StatDirectory::new(base);
+    dir.defer_links = rows.first().is_some_and(|row| row.defer_links);
+    stat_pass(0, rows.len(), SLOW_PASS_MS, || threaded, |i, buf| {
+        if pace.stopped() {
+            return zeroes();
+        }
+        let meta = window_meta_one(&dir, &rows[i], buf);
+        pace.beat();
+        meta
+    })
+}
+thread_local! {
+    static STAT_PACE: std::cell::RefCell<Option<std::sync::Arc<crate::backend::iomount::Pace>>> =
+        const { std::cell::RefCell::new(None) };
+}
+struct PaceGuard(Option<std::sync::Arc<crate::backend::iomount::Pace>>);
+impl Drop for PaceGuard {
+    fn drop(&mut self) {
+        STAT_PACE.with(|slot| *slot.borrow_mut() = self.0.take());
+    }
+}
+// Scopes a remote sort worker's silence heartbeat onto read_all without changing local callers.
+pub(crate) fn with_pace<T>(
+    pace: &std::sync::Arc<crate::backend::iomount::Pace>,
+    f: impl FnOnce() -> T,
+) -> T {
+    let prev = STAT_PACE.with(|slot| slot.replace(Some(std::sync::Arc::clone(pace))));
+    let _guard = PaceGuard(prev);
+    f()
+}
+pub(super) fn current_pace() -> Option<std::sync::Arc<crate::backend::iomount::Pace>> {
+    STAT_PACE.with(|slot| slot.borrow().clone())
+}
+// The rows of a window whose stat failed: names stay with the zeroes, clamped to the listing like window_rows.
+pub(crate) fn lost_window(l: &Listing, start: usize, count: usize) -> Vec<Meta> {
+    let end = start.saturating_add(count).min(l.len());
+    (start.min(end)..end).map(|_| zeroes()).collect()
+}

@@ -61,6 +61,8 @@ pub(super) fn dispatch_inner<W: Write>(
 
 #[path = "rowsland.rs"]
 mod rowsland;
+#[path = "contentsland.rs"]
+mod contentsland;
 
 pub(super) fn dispatch_event(
     event: Event,
@@ -74,6 +76,10 @@ pub(super) fn dispatch_event(
         gate.hold(event);
         return Control::Continue;
     }
+    if st.contents.away.reading() && rowsland::follows(&event) {
+        st.contents.away.hold(event);
+        return Control::Continue;
+    }
     match event {
         Event::Contents(done) => crate::backend::contentsreq::done(
             out,
@@ -84,6 +90,9 @@ pub(super) fn dispatch_event(
             done,
             (services.watch, services.poller),
         ),
+        Event::ContentsRows(landing) => {
+            return contentsland::land(*landing, out, st, services, gate, search_jobs);
+        }
         Event::Request(line) => {
             if crate::backend::nearby::is_request(&line) {
                 return requests::read(&line, out, st, services, gate);
@@ -114,6 +123,11 @@ pub(super) fn dispatch_event(
             if gate.holds() {
                 gate.defer(line);
                 return Control::Continue;
+            }
+            if let Some(ctrl) =
+                contentsland::let_go_or_defer(&line, out, st, services, gate, &mut search_jobs)
+            {
+                return ctrl;
             }
             return requests::handle_with_jobs(
                 &line,
@@ -320,6 +334,10 @@ pub(super) fn dispatch_event(
                 gate.close();
                 return Control::Continue;
             }
+            if st.contents.away.reading() {
+                st.contents.away.close();
+                return Control::Continue;
+            }
             return Control::Quit;
         }
         // A scan still out is answered before the process leaves, so no client loses its listing.
@@ -327,6 +345,10 @@ pub(super) fn dispatch_event(
             st.nearby.close();
             if gate.holds() {
                 gate.close();
+                return Control::Continue;
+            }
+            if st.contents.away.reading() {
+                st.contents.away.close();
                 return Control::Continue;
             }
             return Control::Quit;
@@ -344,6 +366,11 @@ fn replay_requests(
     jobs: &mut Option<&mut crate::backend::searchjobs::Gate>,
 ) -> bool {
     listwork::replay(gate, |waiting, gate| {
+        // Contents that landed while the listing gate held may be reading rows by now, so the rest waits for those.
+        if st.contents.away.reading() {
+            st.contents.away.defer(waiting.to_owned());
+            return false;
+        }
         requests::handle_with_jobs(waiting, out, st, services, gate, jobs.as_deref_mut())
             == Control::Quit
     })

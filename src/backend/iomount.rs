@@ -183,43 +183,6 @@ pub(super) fn call_with<T: Send + 'static>(
 ) -> Result<T, FleaError> {
     call_with_flag(path, body, where_, deadline, ttl, |_: T| {}, f)
 }
-// One delivery decided once: the worker claims DELIVERED before its send, the loop claims ABANDONED on its timeout.
-const PENDING: u8 = 0;
-const DELIVERED: u8 = 1;
-const ABANDONED: u8 = 2;
-// The shared state both sides race on, so a value delivered beside a timeout is taken and never dropped.
-struct Delivery {
-    state: std::sync::atomic::AtomicU8,
-}
-impl Delivery {
-    fn new() -> Delivery {
-        Delivery {
-            state: std::sync::atomic::AtomicU8::new(PENDING),
-        }
-    }
-    // Worker side, run before the send: true means send, false means the loop gave up and the value goes back.
-    fn worker_claim(&self) -> bool {
-        self.state
-            .compare_exchange(
-                PENDING,
-                DELIVERED,
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-            )
-            .is_ok()
-    }
-    // Loop side, run on a timeout: true means abandoned, false means the worker delivered and the value is taken.
-    fn loop_abandon(&self) -> bool {
-        self.state
-            .compare_exchange(
-                PENDING,
-                ABANDONED,
-                std::sync::atomic::Ordering::SeqCst,
-                std::sync::atomic::Ordering::SeqCst,
-            )
-            .is_ok()
-    }
-}
 // A late value goes back here instead of the floor; the list worker hands its watch to the loop through it.
 fn call_with_flag<T: Send + 'static>(
     path: &Path,
@@ -256,64 +219,6 @@ pub(super) fn call_with_flag_in<T: Send + 'static>(
 ) -> Result<T, FleaError> {
     let (mount, remote) = table.classify_io(path);
     run_bounded(path, mount, remote, where_, deadline, ttl, late, f)
-}
-#[allow(clippy::too_many_arguments)]
-fn run_bounded<T: Send + 'static>(
-    path: &Path,
-    mount: Cow<'_, Path>,
-    remote: bool,
-    where_: &str,
-    deadline: Duration,
-    ttl: Duration,
-    late: impl FnOnce(T) + Send + 'static,
-    f: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, FleaError> {
-    #[cfg(test)]
-    CALLS.with(|calls| calls.set(calls.get() + 1));
-    if is_stuck(&mount, ttl) {
-        return Err(not_responding(where_, path, &mount));
-    }
-    if !remote {
-        return Ok(f());
-    }
-    let decided = std::sync::Arc::new(Delivery::new());
-    let worker = std::sync::Arc::clone(&decided);
-    let (tx, rx) = std::sync::mpsc::channel();
-    if std::thread::Builder::new()
-        .spawn(move || {
-            let value = f();
-            if worker.worker_claim() {
-                let _ = tx.send(value);
-            } else {
-                late(value);
-            }
-        })
-        .is_err()
-    {
-        return Err(internal_failure(where_, path));
-    }
-    match rx.recv_timeout(deadline) {
-        Ok(value) => {
-            clear_stuck(&mount);
-            Ok(value)
-        }
-        // A panic drops tx, so only a deadline still running marks the mount stuck; a delivery racing it is taken.
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            if decided.loop_abandon() {
-                mark_stuck(&mount);
-                Err(not_responding(where_, path, &mount))
-            } else {
-                match rx.recv() {
-                    Ok(value) => {
-                        clear_stuck(&mount);
-                        Ok(value)
-                    }
-                    _ => Err(internal_failure(where_, path)),
-                }
-            }
-        }
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(internal_failure(where_, path)),
-    }
 }
 // The mount table every write decision reads; tests map a sandbox onto a fake mount through it.
 pub fn mount_body() -> String {
@@ -443,6 +348,12 @@ pub(crate) use listing::{list_dir_known, list_open, scan_dir, Ask};
 pub use listing::{ListErr, ListOut};
 #[path = "iomount_listing.rs"]
 mod listing;
+#[path = "iomount_pace.rs"]
+mod pace;
+use pace::run_bounded;
+#[cfg(test)]
+use pace::Delivery;
+pub(crate) use pace::{call_paced_in, Pace};
 
 #[cfg(test)]
 #[path = "iomount_tests.rs"]

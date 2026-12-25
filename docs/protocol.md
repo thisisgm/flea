@@ -3741,6 +3741,13 @@ The complete result set remains pageable. Match metadata may use several bounded
 envelopes for a window; each envelope's `start` and contiguous `row` values name
 its portion. Consumers assemble metadata and rows before presenting the snapshot.
 
+On a remote mount the first rows, a `window` and a `sort` are read off the loop, and requests sent
+meanwhile are answered after it in order. The read fails with an `error` naming the mount after 5 seconds
+(15 for a sort) in which no row answers; a server that keeps answering has no total limit. A `list`,
+`listpaths`, `search` or `searchopen` drops the read, which then answers nothing, together with every
+`window`, `sort` and `searchquery` waiting behind it. It waits its turn only when an action on rows
+without a `listing` number is waiting.
+
 ```json
 {"c":"searchcontents","path":"/work","query":"needle","hidden":false,"gen":7,"count":40}
 {"t":"contentsmatches","gen":7,"listing":2,"start":0,"matches":[{"row":0,"path":"notes.txt","pathBytes":"6e6f7465732e747874","lineNo":3,"line":"needle first","operable":true}]}

@@ -272,16 +272,12 @@ fn zeroes() -> Meta {
         dev: 0,
     }
 }
-// The rows of a window whose stat failed: names stay with the zeroes, clamped to the listing like window_rows.
-pub(crate) fn lost_window(l: &Listing, start: usize, count: usize) -> Vec<Meta> {
-    let end = start.saturating_add(count).min(l.len());
-    (start.min(end)..end).map(|_| zeroes()).collect()
-}
 
 #[path = "meta_window.rs"]
 mod window;
 #[cfg(test)]
 use window::stat_window_rows_with;
+pub(crate) use window::{lost_window, stat_window_rows_paced, with_pace};
 pub use window::{stat_window_rows, window_rows, CachedRow, WindowRow};
 
 // What a sort by size or date reads for every row: the same lstat stat_range makes, without the
@@ -336,7 +332,10 @@ fn stat_all_at(
         size: g.size,
         mtime: g.mtime,
     };
-    let early = l.gio_meta.is_empty() && l.len() > 1 && l.len() < READ_PARALLEL_ROWS && base.is_some_and(early_threads);
+    let early = l.gio_meta.is_empty()
+        && l.len() > 1
+        && l.len() < READ_PARALLEL_ROWS
+        && base.is_some_and(early_threads);
     read_all(l, Stat { size: 0, mtime: 0 }, cached, stat, early)
 }
 
@@ -356,20 +355,28 @@ fn read_all<T: Clone + Send>(
 ) -> (Vec<T>, f64) {
     let t = Instant::now();
     let n = l.len();
+    let pace = window::current_pace();
+    let stopped = || pace.as_ref().is_some_and(|pace| pace.stopped());
+    let read = |i: usize, name: &str, buf: &mut NameBuffer| {
+        let value = read(i, name, buf);
+        pace.iter().for_each(|pace| pace.beat());
+        value
+    };
     if !l.gio_meta.is_empty() {
         let mut buf = [0; NAME_BUF_BYTES];
         let out: Vec<T> = (0..n)
             .map(|i| match l.gio_for(i) {
                 Some(g) => cached(g),
+                None if stopped() => empty.clone(),
                 None => read(i, l.name(i), &mut buf),
             })
             .collect();
         return (out, t.elapsed().as_secs_f64() * 1000.0);
     }
     if (early && n > 1) || n >= READ_PARALLEL_ROWS {
-        read_parallel(l, empty, read, t)
+        read_parallel(l, empty, read, &stopped, t)
     } else {
-        read_serial(l, empty, read, t)
+        read_serial(l, empty, read, &stopped, t)
     }
 }
 
@@ -377,25 +384,11 @@ fn read_parallel<T: Clone + Send>(
     l: &Listing,
     empty: T,
     read: impl Fn(usize, &str, &mut NameBuffer) -> T + Sync,
+    stopped: &(impl Fn() -> bool + Sync),
     t: Instant,
 ) -> (Vec<T>, f64) {
-    let n = l.len();
-    let mut out = vec![empty; n];
-    let workers = stat_workers();
-    // Ceiling division, so every row lands in exactly one chunk; max(1) keeps chunks_mut off zero.
-    let per_worker = n.div_ceil(workers).max(1);
-    let read_ref = &read;
-    std::thread::scope(|s| {
-        for (k, slots) in out.chunks_mut(per_worker).enumerate() {
-            let first = k * per_worker;
-            s.spawn(move || {
-                let mut buf = [0; NAME_BUF_BYTES];
-                for (j, slot) in slots.iter_mut().enumerate() {
-                    *slot = read_ref(first + j, l.name(first + j), &mut buf);
-                }
-            });
-        }
-    });
+    let mut out = vec![empty; l.len()];
+    read_chunks(l, &mut out, 0, &read, stopped);
     (out, t.elapsed().as_secs_f64() * 1000.0)
 }
 
@@ -404,6 +397,7 @@ fn read_serial<T: Clone + Send>(
     l: &Listing,
     empty: T,
     read: impl Fn(usize, &str, &mut NameBuffer) -> T + Sync,
+    stopped: &(impl Fn() -> bool + Sync),
     t: Instant,
 ) -> (Vec<T>, f64) {
     let n = l.len();
@@ -411,6 +405,9 @@ fn read_serial<T: Clone + Send>(
     let mut parallel_from = n;
     let mut buf = [0; NAME_BUF_BYTES];
     for (i, slot) in out.iter_mut().enumerate() {
+        if stopped() {
+            break;
+        }
         *slot = read(i, l.name(i), &mut buf);
         let check = i < 8 || (i & 63) == 0;
         if check && n - (i + 1) > 1 && t.elapsed().as_secs_f64() * 1000.0 >= SLOW_PASS_MS {
@@ -419,23 +416,38 @@ fn read_serial<T: Clone + Send>(
         }
     }
     if parallel_from < n {
-        let remaining = n - parallel_from;
-        let workers = stat_workers().min(remaining);
-        let per_worker = remaining.div_ceil(workers).max(1);
-        let read_ref = &read;
-        std::thread::scope(|s| {
-            for (k, slots) in out[parallel_from..].chunks_mut(per_worker).enumerate() {
-                let first = parallel_from + k * per_worker;
-                s.spawn(move || {
-                    let mut buf = [0; NAME_BUF_BYTES];
-                    for (j, slot) in slots.iter_mut().enumerate() {
-                        *slot = read_ref(first + j, l.name(first + j), &mut buf);
-                    }
-                });
-            }
-        });
+        read_chunks(l, &mut out[parallel_from..], parallel_from, &read, stopped);
     }
     (out, t.elapsed().as_secs_f64() * 1000.0)
+}
+
+fn read_chunks<T: Send>(
+    l: &Listing,
+    out: &mut [T],
+    start: usize,
+    read: &(impl Fn(usize, &str, &mut NameBuffer) -> T + Sync),
+    stopped: &(impl Fn() -> bool + Sync),
+) {
+    if out.is_empty() || stopped() {
+        return;
+    }
+    let workers = stat_workers().min(out.len());
+    // Ceiling division, so every row lands in exactly one chunk; max(1) keeps chunks_mut off zero.
+    let per_worker = out.len().div_ceil(workers).max(1);
+    std::thread::scope(|s| {
+        for (k, slots) in out.chunks_mut(per_worker).enumerate() {
+            let first = start + k * per_worker;
+            s.spawn(move || {
+                let mut buf = [0; NAME_BUF_BYTES];
+                for (j, slot) in slots.iter_mut().enumerate() {
+                    if stopped() {
+                        break;
+                    }
+                    *slot = read(first + j, l.name(first + j), &mut buf);
+                }
+            });
+        }
+    });
 }
 
 #[path = "meta_groups.rs"]
@@ -455,7 +467,8 @@ fn stat_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Stat {
 // The birth-time pass for btime sorts: never follows links, automounts, or fakes from ctime/mtime.
 pub fn stat_all_btime(base: &Path, l: &Listing) -> (Vec<Option<(i64, u32)>>, f64) {
     let dir = StatDirectory::new(base);
-    let early = l.gio_meta.is_empty() && l.len() > 1 && l.len() < READ_PARALLEL_ROWS && early_threads(base);
+    let early =
+        l.gio_meta.is_empty() && l.len() > 1 && l.len() < READ_PARALLEL_ROWS && early_threads(base);
     // The gio store carries no creation time, so a cached row stays unavailable without a stat.
     read_all(
         l,

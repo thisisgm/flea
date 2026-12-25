@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "contents_remote_tests.rs"]
+mod remote;
+
 const FIRST: usize = 10;
 const NAMES: [&str; 3] = ["b.txt", "a.txt", "c.txt"];
 

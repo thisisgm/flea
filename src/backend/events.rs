@@ -15,6 +15,8 @@ use std::thread;
 // Every source of work reaches the loop as one of these.
 pub enum Event {
     Contents(super::contents::Done),
+    // A remote contents window, sort or first-window read, run off the loop.
+    ContentsRows(Box<super::contentsreq::Landing>),
     Git(String),
     Request(String),
     Nearby { ticket: u64, line: String },
