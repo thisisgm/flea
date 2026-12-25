@@ -1,10 +1,10 @@
 //! AirDrop send jobs stream bounded NDJSON from the bundled CLI.
 #[path = "airdropsession.rs"]
 mod session;
+use crate::backend::jobwork::taildropsend::check;
 use crate::backend::menu_actions::Selected;
 use crate::backend::opsreq::OpMsg;
 use flea::ui_logic_send_share::airdrop;
-use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -14,7 +14,7 @@ pub(crate) struct Send {
     pub peer: String,
     pub paths: Vec<String>,
     pub request: usize,
-    pub items: Vec<Selected>,
+    pub items: Option<Vec<Selected>>,
 }
 
 // Sample output: {"t":"airdropsent","id":4,"ok":false,"code":"declined","reason":""}
@@ -138,23 +138,25 @@ fn job_reason(code: &str, reason: &str) -> String {
 
 pub(crate) fn background(
     id: usize,
-    send: Send,
+    mut send: Send,
     cancel: std::sync::Arc<AtomicBool>,
     tx: Sender<OpMsg>,
 ) {
-    let sources: Vec<PathBuf> = send.paths.iter().map(flea::bytename::exact).collect();
-    let (code, reason) =
-        match crate::backend::menu_actions::validate_sources(Some(&send.items), &sources) {
-            Ok(()) => run(airdrop::discover(), id, &send, &cancel, &tx),
-            Err(error) => ("stale".into(), error),
-        };
+    let mut items = send.items.take();
+    let (code, reason) = match check(id, &send.paths, &mut items, &cancel, &tx) {
+        Ok(()) => run(airdrop::discover(), id, &send, &cancel, &tx),
+        Err(_) if cancel.load(Ordering::Relaxed) => ("cancelled".into(), String::new()),
+        // Only a changed selection asks for a new menu; a silent server says so itself.
+        Err(error) if error.ends_with("reopen the menu.") => ("stale".into(), error),
+        Err(error) => ("failed".into(), error),
+    };
     let ok = code == "delivered";
     let _ = tx.send(OpMsg::JobDone {
         id,
-        failed: if ok {
+        failed: if ok || code == "cancelled" {
             Vec::new()
         } else {
-            super::failures(&send.items)
+            super::failures(items.as_deref().unwrap_or_default())
         },
         error: if ok {
             String::new()
@@ -165,6 +167,9 @@ pub(crate) fn background(
     });
 }
 
+#[cfg(test)]
+#[path = "airdropsend_silent_tests.rs"]
+mod silent_tests;
 #[cfg(test)]
 #[path = "airdropsend_tests.rs"]
 mod tests;

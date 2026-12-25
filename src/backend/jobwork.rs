@@ -133,7 +133,7 @@ impl Work {
         }
         if paths.is_empty() {
             // A send that failed before it knew its files' identities keeps its whole list and reads them afresh.
-            if matches!(self, Self::Send { selection: None, transport: SendTransport::LocalSend | SendTransport::Taildrop, .. }) {
+            if matches!(self, Self::Send { selection: None, .. }) {
                 return Ok(original.len());
             }
             return Err("No unchanged failed items can be retried.".into());
@@ -326,7 +326,7 @@ impl Work {
                         id,
                         airdropsend::Send {
                             peer,
-                            items: selection.unwrap_or_else(|| capture(&paths)),
+                            items: selection,
                             paths,
                             request,
                         },
