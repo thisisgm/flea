@@ -1,6 +1,6 @@
 //! Sizes and dates kept with the listing they sorted, so a new direction or a return to that column reads no file again.
 use super::{
-    stat_all, stat_all_with, stat_one, statx, NameBuffer, Stat, StatDirectory, NAME_BUF_BYTES,
+    stat_all, stat_all_at, stat_one, statx, NameBuffer, Stat, StatDirectory, NAME_BUF_BYTES,
 };
 use crate::backend::listing::Listing;
 use crate::backend::listwork::folder::FolderWatch;
@@ -78,7 +78,7 @@ fn stat_linked(base: &Path, l: &Listing) -> (Vec<Stat>, f64, Option<Vec<u32>>) {
     let room = REREAD_LIMIT.saturating_sub(folders(l));
     let met = AtomicUsize::new(0);
     let linked = Mutex::new(Vec::new());
-    let (stats, ms) = stat_all_with(l, |row, name, buf| {
+    let (stats, ms) = stat_all_at(Some(base), l, |row, name, buf| {
         if l.is_dir(row) {
             return stat_one(&dir, name, buf);
         }
