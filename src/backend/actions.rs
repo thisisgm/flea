@@ -233,7 +233,11 @@ pub(crate) fn request(line: String, mime: Arc<super::mime::Db>, tx: Sender<OpMsg
         let result = matching
             .into_iter()
             .find(|a| a.id == wanted)
-            .ok_or_else(|| "That action no longer matches the selection.".to_string());
+            .ok_or_else(|| "That action no longer matches the selection.".to_string())
+            .and_then(|a| match op == "run" {
+                true => super::actionrun::check_script_argv(&a, &paths).map(|()| a),
+                false => Ok(a),
+            });
         if preview {
             super::actionpreview::answer(&line, result, &paths, ticket.unwrap(), &tx);
         } else if op == "run" {

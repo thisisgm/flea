@@ -12,6 +12,7 @@ pub(crate) mod shelf;
 use localsendtext::{ip, not_discovered, port_held, send_error, transfer};
 use process::Cli;
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -67,6 +68,13 @@ fn sending_to(target: &str) -> Vec<String> {
     vec!["send".into(), "--to".into(), target.into()]
 }
 
+fn check_argv_in(limit: usize, args: &[String], count: usize) -> Result<(), String> {
+    let decoded: Vec<_> = args.iter().map(|a| flea::bytename::text_name(a)).collect();
+    flea::argbudget::fits_raw_in(limit, decoded.iter().map(|s| s.as_bytes()))
+        .then_some(())
+        .ok_or_else(|| format!("LocalSend cannot send {count} files at once because the file list is too long."))
+}
+
 pub(super) fn send_cancelled(
     name: &str,
     address: &str,
@@ -118,6 +126,11 @@ fn drive(
     let mut args = sending_to(&target);
     args.push("--".into());
     args.extend_from_slice(paths);
+    // Reserve room for an alternate --port 65535 retry so a busy default port cannot trip E2BIG.
+    let fixed = flea::argbudget::raw_arg_bytes(flea::bytename::view(program).as_os_str().as_bytes())
+        + flea::argbudget::raw_arg_bytes(b"--port")
+        + flea::argbudget::raw_arg_bytes(b"65535");
+    check_argv_in(flea::argbudget::available_bytes(fixed), &args, paths.len())?;
 
     let deadline = Instant::now() + limit;
     let mut retry_port = None;

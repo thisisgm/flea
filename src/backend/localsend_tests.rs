@@ -372,3 +372,17 @@ fn colon_aliases_keep_known_terminal_events_and_progress() {
         "More than one device is named Twin."
     );
 }
+
+#[test]
+fn oversized_selection_is_refused_with_file_count_before_spawning() {
+    let args: Vec<String> = vec![
+        "send".into(), "--to".into(), "192.0.2.7".into(), "--".into(),
+        "/tmp/a.txt".into(), "/tmp/b.txt".into(),
+    ];
+    let exact: usize = args.iter().map(|a| flea::argbudget::raw_arg_bytes(a.as_bytes())).sum();
+    assert_eq!(check_argv_in(exact, &args, 2), Ok(()));
+    assert_eq!(
+        check_argv_in(exact - 1, &args, 2).unwrap_err(),
+        "LocalSend cannot send 2 files at once because the file list is too long."
+    );
+}

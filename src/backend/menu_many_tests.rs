@@ -89,7 +89,8 @@ fn a_list_entry_launches_once_and_a_file_entry_once_per_file() {
     );
     let desktop = Path::new("/usr/share/applications/viewer.desktop");
     let argv = |exec: &str| {
-        groups(exec, &[a, b, c])
+        groups(exec, desktop, &[a, b, c])
+            .unwrap()
             .iter()
             .map(|group| launch_args(desktop, group))
             .collect::<Vec<_>>()
@@ -342,4 +343,33 @@ fn menu_many_asked_child() {
     snapshot.handle(r#"{"op":"snapshot","id":5}"#, paths);
     let reply = snapshot.handle(r#"{"op":"applications","id":5}"#, vec![]);
     assert!(reply.contains(r#""ok":true"#), "{reply}");
+}
+
+#[test]
+fn list_entries_split_at_the_budget_boundary_in_order_and_keep_small_selections_single() {
+    let desktop = Path::new("/usr/share/applications/viewer.desktop");
+    let items = [
+        Path::new("/p/a 1.txt"),
+        Path::new("/p/b 2.txt"),
+        Path::new("/p/c 3.txt"),
+        Path::new("/p/d 4.txt"),
+    ];
+    let exact_f: usize = items
+        .iter()
+        .map(|p| flea::argbudget::raw_arg_bytes(p.as_os_str().as_bytes()))
+        .sum();
+    let one = groups_in(exact_f, "viewer %F", desktop, &items).unwrap();
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0], items);
+
+    let split_f = groups_in(exact_f - 1, "viewer %F", desktop, &items).unwrap();
+    assert_eq!(split_f.len(), 2);
+    assert_eq!(split_f.concat(), items);
+
+    let split_u = groups_in(exact_f, "viewer %U", desktop, &items).unwrap();
+    assert!(split_u.len() > 1);
+    assert_eq!(split_u.concat(), items);
+
+    let refused = groups_in(1, "viewer %F", desktop, &items).unwrap_err();
+    assert!(refused.contains("too many arguments for the command"), "{refused}");
 }

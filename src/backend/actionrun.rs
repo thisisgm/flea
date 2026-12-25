@@ -4,6 +4,7 @@ use super::actions::Action;
 use super::opsreq::{OpMsg, PROGRESS_EVERY};
 use std::io::Read;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -66,6 +67,19 @@ fn bounded_line(bytes: &[u8]) -> String {
         end -= 1;
     }
     text[..end].to_string()
+}
+
+pub(super) fn check_script_argv(action: &Action, paths: &[String]) -> Result<(), String> {
+    if !action.script { return Ok(()); }
+    let fixed = flea::argbudget::raw_arg_bytes(flea::bytename::text_name(&action.manifest.run[0]).as_bytes());
+    check_script_argv_in(flea::argbudget::available_bytes(fixed), paths)
+}
+
+fn check_script_argv_in(limit: usize, paths: &[String]) -> Result<(), String> {
+    let decoded: Vec<_> = paths.iter().map(|p| flea::bytename::text_name(p)).collect();
+    flea::argbudget::fits_raw_in(limit, decoded.iter().map(|s| s.as_bytes()))
+        .then_some(())
+        .ok_or_else(|| format!("This script cannot run on {} files at once because the file list is too long.", paths.len()))
 }
 
 pub(crate) fn background(
@@ -280,5 +294,16 @@ mod tests {
             assert!(Instant::now() < deadline, "child still alive after success");
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn script_argv_check_accepts_exact_budget_and_refuses_one_byte_over_with_count() {
+        let paths = vec!["/a/one.txt".to_string(), "/a/two.txt".to_string()];
+        let exact: usize = paths.iter().map(|p| flea::argbudget::raw_arg_bytes(p.as_bytes())).sum();
+        assert_eq!(check_script_argv_in(exact, &paths), Ok(()));
+        assert_eq!(
+            check_script_argv_in(exact - 1, &paths).unwrap_err(),
+            "This script cannot run on 2 files at once because the file list is too long."
+        );
     }
 }
