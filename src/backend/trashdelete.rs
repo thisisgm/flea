@@ -10,6 +10,8 @@ mod node;
 mod parents;
 mod path;
 mod recovery;
+mod rename;
+use rename::{claim_rename_raw, rename, rename_claim};
 use cancel::remove_tree_cancellable;
 use flea::bytename::ExactText as _;
 use parents::{optional_dir_at, parent_at};
@@ -37,10 +39,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const O_DIRECTORY: i32 = 0o200000;
 #[cfg(target_arch = "aarch64")]
 const O_DIRECTORY: i32 = 0o40000;
-const RENAME_NOREPLACE: u32 = 1;
-// A kernel without renameat2 flags answers EINVAL, an old FUSE daemon EOPNOTSUPP.
-const EINVAL: i32 = 22;
-const EOPNOTSUPP: i32 = 95;
 const FILE_TYPE: u32 = 0o170000;
 const DIRECTORY_TYPE: u32 = 0o040000;
 static NEXT: AtomicUsize = AtomicUsize::new(1);
@@ -55,15 +53,6 @@ fn match_walks() -> usize {
 #[cfg(test)]
 pub(crate) fn take_record_barriers() -> usize {
     recovery::ITEM_BARRIERS.with(|count| count.replace(0))
-}
-unsafe extern "C" {
-    fn renameat2(
-        oldfd: i32,
-        old: *const std::os::raw::c_char,
-        newfd: i32,
-        new: *const std::os::raw::c_char,
-        flags: u32,
-    ) -> i32;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -195,55 +184,6 @@ fn open_dir(path: &Path) -> Result<File, Refusal> {
 }
 fn fd_path(file: &File, name: &OsStr) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd())).join(name)
-}
-// The error is io_message's plain clause, so each caller can say it under the outcome of its own step.
-fn rename(from: &File, old: &OsStr, to: &File, new: &OsStr) -> Result<(), String> {
-    #[cfg(test)]
-    directory_tests::renamed();
-    rename_claim(from, old, to, new).map_err(|(_, reason)| reason)
-}
-fn rename_claim(
-    from: &File,
-    old: &OsStr,
-    to: &File,
-    new: &OsStr,
-) -> Result<(), (ErrorKind, String)> {
-    let old = CString::new(old.as_bytes())
-        .map_err(|_| (ErrorKind::InvalidInput, "Invalid Trash filename.".into()))?;
-    let new = CString::new(new.as_bytes()).map_err(|_| {
-        (
-            ErrorKind::InvalidInput,
-            "Invalid quarantine filename.".into(),
-        )
-    })?;
-    if unsafe {
-        renameat2(
-            from.as_raw_fd(),
-            old.as_ptr(),
-            to.as_raw_fd(),
-            new.as_ptr(),
-            RENAME_NOREPLACE,
-        )
-    } != 0
-    {
-        let error = std::io::Error::last_os_error();
-        // A kernel without the flag answers EINVAL or EOPNOTSUPP, so the path fallback moves it.
-        return match error.raw_os_error() {
-            Some(EINVAL) | Some(EOPNOTSUPP) => rename_by_path(from, &old, to, &new)
-                .map_err(|e| (e.kind(), crate::error::io_message(&e))),
-            _ => Err((error.kind(), crate::error::io_message(&error))),
-        };
-    }
-    Ok(())
-}
-
-// The fd rename above names no path, so the fallback resolves both ends through this process's own descriptor table.
-fn rename_by_path(from: &File, old: &CString, to: &File, new: &CString) -> std::io::Result<()> {
-    let from_path = PathBuf::from(format!("/proc/self/fd/{}", from.as_raw_fd()))
-        .join(OsStr::from_bytes(old.as_bytes()));
-    let to_path = PathBuf::from(format!("/proc/self/fd/{}", to.as_raw_fd()))
-        .join(OsStr::from_bytes(new.as_bytes()));
-    crate::backend::renamecompat::rename_noreplace(&from_path, &to_path)
 }
 fn identity(path: &Path) -> std::io::Result<Identity> {
     let result = path.symlink_metadata().map(|m| Identity::of(&m));

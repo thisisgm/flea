@@ -138,6 +138,8 @@ impl Drop for Folder {
 }
 
 // The locked folders one rename needs: the one that holds the item, and the item itself, whose ".." the rename rewrites.
+type RenameFn = fn(&File, &OsStr, &File, &OsStr) -> Result<(), (ErrorKind, String)>;
+
 #[derive(Default)]
 pub(super) struct Locked<'a> {
     holder: Option<Holder<'a>>,
@@ -170,9 +172,28 @@ impl<'a> Locked<'a> {
         to: &File,
         new: &OsStr,
     ) -> Result<(), String> {
+        self.rename_with(from, old, to, new, rename_claim)
+    }
+    pub(super) fn claim_rename(
+        &mut self,
+        from: &File,
+        old: &OsStr,
+        to: &File,
+        new: &OsStr,
+    ) -> Result<(), String> {
+        self.rename_with(from, old, to, new, claim_rename_raw)
+    }
+    fn rename_with(
+        &mut self,
+        from: &File,
+        old: &OsStr,
+        to: &File,
+        new: &OsStr,
+        move_fn: RenameFn,
+    ) -> Result<(), String> {
         #[cfg(test)]
         directory_tests::renamed();
-        let refused = match rename_claim(from, old, to, new) {
+        let refused = match move_fn(from, old, to, new) {
             Err((ErrorKind::PermissionDenied, reason)) => reason,
             other => return other.map_err(|(_, reason)| reason),
         };
@@ -186,7 +207,7 @@ impl<'a> Locked<'a> {
         if locked.is_empty() || !locked.iter_mut().all(|folder| folder.lend()) {
             return Err(refused);
         }
-        let moved = rename_claim(from, old, to, new).map_err(|(_, reason)| reason);
+        let moved = move_fn(from, old, to, new).map_err(|(_, reason)| reason);
         #[cfg(test)]
         tests::crash_point();
         if let Some(item) = &mut self.item {

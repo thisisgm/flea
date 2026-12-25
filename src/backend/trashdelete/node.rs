@@ -130,7 +130,7 @@ impl Node {
         let mut locked =
             Locked::item(parent, name, reviewed, record_offset, quarantine).within(holder);
         locked
-            .rename(parent, name, quarantine, claimed)
+            .claim_rename(parent, name, quarantine, claimed)
             .map_err(|reason| {
                 Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed").because(reason)
             })?;
