@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
+        atomic::{AtomicU64, Ordering},
         mpsc::{self, Receiver},
         OnceLock,
     },
@@ -13,9 +14,27 @@ use std::{
 
 use crate::g2::context_menus::foldhash;
 
+static PIN_SEQ: AtomicU64 = AtomicU64::new(0);
+
 pub struct Process {
     child: Child,
     lines: Receiver<String>,
+    pinned: Option<crate::cargo_artifacts::PinnedBinary>,
+}
+
+fn pin_fresh(root: &Path) -> Option<crate::cargo_artifacts::PinnedBinary> {
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let executable = std::env::current_exe().unwrap();
+    let library = foldhash::core_library(&executable);
+    let seq = PIN_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pin_dir = root.join(format!("flea-makeexec-pin-{}-{seq}", std::process::id()));
+    crate::cargo_artifacts::pin_fresh_binary_in(
+        &workspace,
+        "flea",
+        &library,
+        &pin_dir,
+        "flea-backend",
+    )
 }
 
 fn binary(root: &Path) -> &'static Path {
@@ -50,7 +69,12 @@ fn binary(root: &Path) -> &'static Path {
 impl Process {
     pub fn new(root: &Path) -> Self {
         assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
-        let mut child = Command::new(binary(root))
+        let pinned = pin_fresh(root);
+        let program = pinned
+            .as_ref()
+            .map(crate::cargo_artifacts::PinnedBinary::path)
+            .unwrap_or_else(|| binary(root));
+        let mut child = Command::new(program)
             .arg("--backend")
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
@@ -74,7 +98,11 @@ impl Process {
                 }
             }
         });
-        Self { child, lines }
+        Self {
+            child,
+            lines,
+            pinned,
+        }
     }
 
     pub fn request(&mut self, request: &Json, kind: &str) -> String {
@@ -103,5 +131,6 @@ impl Drop for Process {
     fn drop(&mut self) {
         self.child.kill().ok();
         self.child.wait().unwrap();
+        self.pinned.take();
     }
 }
