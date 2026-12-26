@@ -77,6 +77,8 @@ fn two_quick_undos_queue_and_undo_both_steps_in_order() {
         "second undo must wait instead of answering already running: {mid}"
     );
 
+    // The second undo is held too, or it could remove `first` before the look below.
+    let (_entered2, release2) = h.ops.undo.hold_next();
     drop(release1);
     drain_undo(&mut h);
     let first_reply = h.said();
@@ -85,11 +87,9 @@ fn two_quick_undos_queue_and_undo_both_steps_in_order() {
         "{first_reply}"
     );
     assert!(!second.exists() && first.exists());
-    assert!(
-        h.ops.undo.running(),
-        "second undo started right after first"
-    );
+    assert!(h.ops.undo.running(), "second undo started right after first");
 
+    drop(release2);
     drain_undo(&mut h);
     let second_reply = h.said();
     assert!(

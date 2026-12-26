@@ -182,7 +182,8 @@ def rejects_stale_or_foreign(driver):
         check(first.id != second.id and first.descriptor["socket_identity"] != second.descriptor["socket_identity"],
               "two windows share an identity or IPC endpoint")
         first.input("key", key="down")
-        check(first.value("cursor") == "1" and second.value("cursor") == "0", "input leaked into another window")
+        cursors = first.value("cursor"), second.value("cursor")
+        check(cursors == ("1", "0"), f"the key belongs to the first window alone, the cursors are at {cursors!r}")
         refused(lambda: first.call("cursor", window=second.id), TransportError, "foreign read identity accepted")
         refused(lambda: first.input("key", key="down", window=second.id), TransportError, "foreign input identity accepted")
         refused(lambda: host.send(dict(op="key", window="foreign", key="down")), TransportError, "host accepted foreign window")
