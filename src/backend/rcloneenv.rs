@@ -1,6 +1,8 @@
 // Explicit sends own operation and filter options; configuration, credentials and backend options stay inherited.
 use std::ffi::OsStr;
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 // Rclone 1.75's global copy, sync, filter and reporting options are not remote settings.
 const OPERATIONS: &str = "MODIFY_WINDOW CHECKSUM SIZE_ONLY IGNORE_TIMES IGNORE_EXISTING IGNORE_ERRORS
@@ -34,6 +36,28 @@ fn operation(key: &OsStr) -> bool {
 
 pub(super) fn sanitize(command: &mut Command) {
     remove(command, std::env::vars_os().map(|(key, _)| key));
+}
+
+// Switches that came with rclone 1.69 and 1.72. An older rclone has no such setting to turn off, and ends at once on the switch.
+const LATER_SWITCHES: [&str; 2] = ["--local-links=false", "--skip-specials=false"];
+const VERSION_DEADLINE: Duration = Duration::from_secs(5);
+
+// Asked once, before a send writes anything, so every copy is started once and a failed one is never repeated.
+pub(super) fn refused_switches(cancel: &AtomicBool) -> Vec<&'static str> {
+    if !refuses(&LATER_SWITCHES, cancel) {
+        return Vec::new();
+    }
+    LATER_SWITCHES.into_iter().filter(|switch| refuses(&[switch], cancel)).collect()
+}
+
+// No clear answer means no: the switch stays, and an rclone that does not know it ends before it copies.
+fn refuses(switches: &[&str], cancel: &AtomicBool) -> bool {
+    let args: Vec<_> = ["version"].iter().chain(switches).map(|arg| arg.to_string()).collect();
+    let mut unknown = false;
+    let output = super::rcloneproc::run(&args, cancel, Some(VERSION_DEADLINE), false, |text| {
+        unknown |= text.contains("unknown flag: ");
+    });
+    unknown && output.is_ok_and(|output| !output.success)
 }
 
 fn remove(command: &mut Command, keys: impl IntoIterator<Item = std::ffi::OsString>) {

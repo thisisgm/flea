@@ -247,3 +247,52 @@ fn older_entry_is_rebased_across_swapped_redo() {
     assert_eq!((read(&orig), read(&b)), ("aaa".into(), "bbb".into()));
     assert!(!a.exists());
 }
+
+// The rename stopped with four files under temporary names, and somebody took one of the old names.
+#[test]
+fn undo_of_an_interrupted_swap_brings_back_every_file_it_can() {
+    let dir = TestDir::new("undo-bulk-interrupted");
+    let paths = ["a", "b", "c", "d"].map(|name| dir.file(name, name));
+    let (mut steps, result) = bulkrename::bulk_work_for_test(
+        paths.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+        ["b", "a", "d", "c"].map(String::from).to_vec(),
+    );
+    result.unwrap();
+    for step in steps.split_off(4).iter().rev() {
+        let Step::Moved { from, to, .. } = step else {
+            panic!("expected a move");
+        };
+        std::fs::rename(to, from).unwrap();
+    }
+    std::fs::write(&paths[1], "theirs").unwrap();
+    let mut journal = Journal::new();
+    journal.push(Entry { op: "bulkrename".into(), steps });
+
+    assert_eq!(journal.undo().unwrap_err().path, paths[1].to_string_lossy());
+    assert_eq!((read(&paths[2]), read(&paths[3])), ("c".into(), "d".into()));
+    assert_eq!(read(&paths[1]), "theirs");
+}
+
+#[test]
+fn bulk_undo_changes_nothing_when_a_temporary_name_is_taken() {
+    let dir = TestDir::new("undo-bulk-collision");
+    let a = dir.file("a", "aaa");
+    let b = dir.file("b", "bbb");
+    let (steps, result) = bulkrename::bulk_work_for_test(
+        [a.clone(), b.clone()].iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+        vec!["b".into(), "a".into()],
+    );
+    result.unwrap();
+    let Step::Moved { to: temp, .. } = &steps[0] else {
+        panic!("expected the first stage");
+    };
+    let temp = temp.clone();
+    std::fs::write(&temp, "theirs").unwrap();
+    let mut journal = Journal::new();
+    journal.push(Entry { op: "bulkrename".into(), steps });
+
+    let error = journal.undo().unwrap_err();
+    assert_eq!(error.path, temp.to_string_lossy());
+    assert_eq!((read(&a), read(&b), read(&temp)), ("bbb".into(), "aaa".into(), "theirs".into()));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
+}

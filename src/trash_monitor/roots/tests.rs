@@ -18,7 +18,7 @@ pub(super) fn mount(point: &Path, device: &str, root: &str, kind: &str) -> Strin
 
 pub(super) fn host_mount_body(fixture: &TestDir) -> String {
     let mut body = mount(Path::new("/"), "8:1", "/", "ext4");
-    let actual = fs::read_to_string("/proc/self/mountinfo").unwrap();
+    let actual = crate::mount_table::read().unwrap();
     for entry in
         mount_table::entries(&actual).filter(|entry| fixture.path().starts_with(&entry.point))
     {
@@ -291,7 +291,7 @@ fn topdir_trash_checks_sticky_bit_ownership_and_links_and_counts_both_layouts() 
     symlink(&target, &private).unwrap();
 
     let mut body = mount(Path::new("/"), "8:1", "/", "ext4");
-    let actual = fs::read_to_string("/proc/self/mountinfo").unwrap();
+    let actual = crate::mount_table::read().unwrap();
     for entry in
         mount_table::entries(&actual).filter(|entry| fixture.path().starts_with(&entry.point))
     {

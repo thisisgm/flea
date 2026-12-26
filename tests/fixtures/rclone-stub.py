@@ -14,6 +14,11 @@ control = json.loads((root / 'control.json').read_text())
 args = sys.argv[1:]
 with (root / 'argv.jsonl').open('a') as log:
     log.write(json.dumps(args) + '\n')
+# Debian packages rclone 1.60.1, which ends at once on switches that came later.
+for later in ('--local-links', '--skip-specials'):
+    if not control.get('real') and not control.get('current') and any(arg.split('=')[0] == later for arg in args):
+        sys.stderr.write('Fatal error: unknown flag: %s\n' % later)
+        sys.exit(1)
 
 
 def read_list():
@@ -74,6 +79,8 @@ if control.get('real'):
         result = subprocess.run([control['real'], *args], input=stdin_bytes, check=False)
         sys.exit(result.returncode)
     os.execv(control['real'], [control['real'], *args])
+if args[0] == 'version':
+    sys.exit(0)
 failure = control.get({'listremotes': 'list_error', 'backend': 'features_error', 'mkdir': 'mkdir_error'}.get(args[0], ''))
 if failure:
     # rclone 1.75 ends a failed command with this notice row under --use-json-log, and a dated text line otherwise.
@@ -116,6 +123,11 @@ if control.get('hang') == args[0]:
     child = subprocess.Popen(['/bin/sleep', '60'])
     (root / 'pids.json').write_text(json.dumps([os.getpid(), child.pid]))
     time.sleep(60)
+if args[0] in ('copy', 'copyto', 'check') and control.get('current'):
+    # As a missing plugin folder prints its own name, line breaks included.
+    print('Error: unknown flag: --local-links', file=sys.stderr, flush=True)
+if args[0] in ('copy', 'copyto') and control.get('replaced_by_older'):
+    (root / 'control.json').write_text(json.dumps({**control, 'current': False}))
 if args[0] in ('copy', 'copyto'):
     assert '--use-json-log' in args and args[args.index('--stats') + 1] == '150ms'
     if names is not None:

@@ -98,6 +98,38 @@ fn pv3_a_video_starts_with_the_shared_sound_and_holds_the_screen_only_while_play
 }
 
 #[gpui::test]
+fn pv3_video_keeps_its_frame_current_without_paints(cx: &mut TestAppContext) {
+    let script = Rc::new(Script::default());
+    let (player, _) = player(cx, &script, None);
+    player.update(cx, |player, cx| player.open(subject("clip.mp4", true), cx));
+    send(
+        cx,
+        &script,
+        Event::Loaded {
+            video: true,
+            duration_ms: 60_000,
+        },
+    );
+    send(cx, &script, Event::Playing);
+    script.take_commands();
+
+    let sender = script.sender();
+    for value in 0..90 {
+        sender.frame(picture(value));
+        cx.run_until_parked();
+    }
+    let current = picture(90);
+    sender.frame(current.clone());
+    cx.run_until_parked();
+
+    assert!(script.take_commands().is_empty());
+    assert_eq!(
+        player.read_with(cx, |player, _| player.frame.as_ref().map(|frame| frame.id)),
+        Some(current.id)
+    );
+}
+
+#[gpui::test]
 fn pv3_audio_never_holds_the_screen_awake(cx: &mut TestAppContext) {
     let script = Rc::new(Script::default());
     let (player, awake) = player(cx, &script, None);

@@ -4,18 +4,6 @@ use flea::ui_logic_media_preview::{
 };
 use std::time::Instant;
 
-/// Positions nearer than this count as the same place in the clip.
-const SAME_PLACE_MS: i64 = 500;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum PictureState {
-    #[default]
-    On,
-    TrackOff,
-    Held,
-    Unholding,
-}
-
 /// What the loop knows about the open file.
 pub(super) struct State {
     pub(super) transport: Transport,
@@ -41,12 +29,6 @@ pub(super) struct State {
     pub(super) pace_noted: bool,
     /// The level whose floor was logged, so each floor is logged once.
     pub(super) floor_logged: Option<u32>,
-    pub(super) video_track: i64,
-    pub(super) audio_track: i64,
-    pub(super) picture: PictureState,
-    pub(super) vid_offs: u32,
-    /// Where a hidden clip goes on: its place when the picture went off, or the newest seek since.
-    pub(super) wanted_ms: i64,
 }
 
 impl State {
@@ -70,11 +52,6 @@ impl State {
             cpus: std::thread::available_parallelism().map_or(1, |n| n.get() as u32),
             pace_noted: false,
             floor_logged: None,
-            video_track: 0,
-            audio_track: 0,
-            picture: PictureState::On,
-            vid_offs: 0,
-            wanted_ms: 0,
         }
     }
 
@@ -120,119 +97,5 @@ impl State {
             _ => return None,
         }
         (self.loaded && self.facts() != before).then(|| self.facts())
-    }
-
-    pub(super) fn picture_active(&self) -> bool {
-        !matches!(self.picture, PictureState::TrackOff | PictureState::Held)
-    }
-    pub(super) fn picture_cmd(&mut self, on: bool, paused: bool) -> Option<(&'static str, String)> {
-        if on {
-            return match self.picture {
-                PictureState::TrackOff => {
-                    self.picture = PictureState::On;
-                    Some(("vid", self.vid_arg()))
-                }
-                PictureState::Held => {
-                    self.picture = PictureState::Unholding;
-                    Some(("pause", "no".into()))
-                }
-                PictureState::On | PictureState::Unholding => None,
-            };
-        }
-        if !self.video || !self.picture_active() {
-            return None;
-        }
-        self.wanted_ms = self.seeking.unwrap_or(self.position_ms);
-        if self.audio_track > 0 {
-            self.picture = PictureState::TrackOff;
-            self.vid_offs += 1;
-            return Some(("vid", "no".into()));
-        }
-        (!paused || self.picture == PictureState::Unholding).then(|| {
-            self.picture = PictureState::Held;
-            ("pause", "yes".into())
-        })
-    }
-
-    pub(super) fn video_event(&mut self, id: i64) -> Option<Event> {
-        if id > 0 {
-            self.video_track = id;
-            self.vid_offs = 0;
-        } else if self.picture == PictureState::TrackOff || self.vid_offs > 0 {
-            self.vid_offs = self.vid_offs.saturating_sub(1);
-            return None;
-        }
-        self.metadata(VIDEO, id)
-    }
-    pub(super) fn pause_event(&mut self, paused: bool) -> Option<Event> {
-        match self.picture {
-            PictureState::Held => None,
-            PictureState::Unholding => {
-                if !paused {
-                    self.picture = PictureState::On;
-                }
-                None
-            }
-            PictureState::On | PictureState::TrackOff => self.transport.paused(paused),
-        }
-    }
-    pub(super) fn user_pause(&mut self, native_paused: bool) -> Option<Event> {
-        let held = matches!(self.picture, PictureState::Held | PictureState::Unholding);
-        if held {
-            self.picture = PictureState::On;
-        }
-        self.transport.pause();
-        (held && native_paused)
-            .then(|| self.transport.paused(true))
-            .flatten()
-    }
-    pub(super) fn seek_done(&mut self, paused: bool, eof: bool, at_end: bool) -> Option<Event> {
-        let held = self.picture == PictureState::Held;
-        if held && at_end {
-            self.picture = PictureState::On;
-        }
-        let live = !held || at_end;
-        self.transport
-            .seek_completed(paused && live, eof && live, at_end)
-    }
-    fn vid_arg(&self) -> String {
-        if self.video_track > 0 {
-            self.video_track.to_string()
-        } else {
-            "auto".into()
-        }
-    }
-    /// Where a clip with picture left goes on, or None at its end; mpv alone falls back to where the sound ended.
-    pub(super) fn place_left(&self, pos_ms: i64) -> Option<i64> {
-        let place = self.wanted_ms.max(pos_ms);
-        (self.duration_ms > 0 && place + SAME_PLACE_MS < self.duration_ms).then_some(place)
-    }
-    /// A time mpv reports from its fall to the sound's end is no place the clip plays.
-    pub(super) fn behind(&self, pos_ms: i64) -> bool {
-        self.picture != PictureState::On && pos_ms + SAME_PLACE_MS < self.wanted_ms
-    }
-    pub(super) fn short_end_hold(&mut self, pos_ms: i64, both: bool) -> Option<String> {
-        if self.picture != PictureState::TrackOff || !both {
-            return None;
-        }
-        let place = self.place_left(pos_ms)?;
-        let mut probe = self.transport;
-        // A seek past the sound can still be open here, so the probe closes it before it judges the end.
-        if probe.seek_completed(true, true, false) != Some(Event::Ended) {
-            return None;
-        }
-        self.transport.ended(false);
-        self.picture = PictureState::Held;
-        (self.wanted_ms, self.position_ms) = (place, place);
-        Some(self.vid_arg())
-    }
-    pub(super) fn eof_event(&mut self, ended: bool) -> Option<Event> {
-        if self.picture == PictureState::Held {
-            return None;
-        }
-        if ended && self.picture == PictureState::Unholding {
-            self.picture = PictureState::On;
-        }
-        self.transport.ended(ended)
     }
 }

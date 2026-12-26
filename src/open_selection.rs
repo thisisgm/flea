@@ -38,7 +38,7 @@ fn plan(
     let registry = menu_registry::Registry::default();
     let icons = crate::backend::icons::Names::load();
     let cancel = Default::default();
-    let mounts = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mounts = flea::mount_table::read().unwrap_or_default();
     let mut result = Plan {
         groups: Vec::new(),
         identities: Vec::new(),

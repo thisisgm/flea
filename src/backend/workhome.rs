@@ -197,7 +197,7 @@ pub(crate) fn stages_off(dest: &Path) -> bool {
     }) {
         return true;
     }
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     // resolved_in stops at the first prefix inside a FUSE mount, so no syscall lands on the mount here.
     stages_off_in(dest, &body)
         || stages_off_in(&crate::backend::extclass::resolved_in(dest, &body), &body)

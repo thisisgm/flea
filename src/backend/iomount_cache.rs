@@ -3,7 +3,7 @@ use crate::backend::mountinfo::MountTable;
 use std::{
     cell::RefCell,
     fs::File,
-    io::{self, Read},
+    io,
     os::fd::AsRawFd,
     sync::Arc,
     time::{Duration, Instant},
@@ -136,8 +136,7 @@ fn load() -> io::Result<(File, String)> {
     #[cfg(test)]
     crate::backend::mountinfo::count_read();
     let mut source = File::open(MOUNTINFO)?;
-    let mut body = String::new();
-    source.read_to_string(&mut body)?;
+    let body = flea::mount_table::read_from(&mut source)?;
     Ok((source, body))
 }
 

@@ -71,7 +71,7 @@ jobs:
   fast:
     name: Fast checks
     needs: [changes]
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,7 +172,7 @@ jobs:
     name: Clippy
     needs: [changes, fast]
     if: needs.changes.outputs.rust == 'true'
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
       CARGO_INCREMENTAL: "0"
@@ -216,7 +216,7 @@ jobs:
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || matrix.runner }}
+    runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || matrix.runner }}
     timeout-minutes: 55
     env:
       CARGO_INCREMENTAL: "0"
@@ -254,7 +254,7 @@ jobs:
       - name: Install native build and test dependencies
         run: packaging/flea-release-build install-deps
 
-      - name: Enable bubblewrap on snapshot-restored VMs
+      - name: Enable bubblewrap
         if: matrix.arch == 'x86_64'
         run: |
           set -euo pipefail
@@ -264,8 +264,12 @@ jobs:
           # reveals the kernel's own boot_id and restores full bwrap support.
           if grep -q ' /proc/sys/kernel/random/boot_id ' /proc/self/mountinfo; then
             sudo -n umount /proc/sys/kernel/random/boot_id
-            bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
           fi
+          # GitHub's Ubuntu 24.04 machines refuse the sandbox's network namespace, and its tests would skip.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
 
       - name: Workspace tests
         run: |
@@ -328,7 +332,7 @@ jobs:
     name: Distro smoke (${{ matrix.name }})
     needs: [changes, test, distros-plan]
     if: needs.changes.outputs.rust == 'true' && needs.test.result == 'success'
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.X86_64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false

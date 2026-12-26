@@ -367,3 +367,6 @@ mod late;
 
 #[path = "rail_devices_physical_tests.rs"]
 mod physical;
+
+#[path = "rail_devices_plugin_tests.rs"]
+mod plugins;

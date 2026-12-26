@@ -36,7 +36,7 @@ pub fn rebuild(gio: &str, marks: &[Place], mountinfo: &str, fstab: &str) -> Vec<
         let label = lent
             .map(|lent| lent.label.clone())
             .or(row.label)
-            .unwrap_or_else(|| mounts::leaf(&row.path));
+            .unwrap_or_else(|| mounts::leaf(&crate::bytename::display(&row.path)));
         out.push(RailEntry {
             path: row.path,
             uri,
@@ -93,25 +93,5 @@ pub fn release_uri(gio: &str, saved: &str) -> String {
 }
 
 pub(super) fn unescape(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::new();
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'\\'
-            && index + 3 < bytes.len()
-            && bytes[index + 1..index + 4]
-                .iter()
-                .all(|b| (b'0'..=b'7').contains(b))
-        {
-            let n = (bytes[index + 1] - b'0') as u16 * 64
-                + (bytes[index + 2] - b'0') as u16 * 8
-                + (bytes[index + 3] - b'0') as u16;
-            out.push(n as u8);
-            index += 4;
-        } else {
-            out.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    crate::bytename::path_text(&crate::mount_fields::unescape_path(raw)).into_owned()
 }

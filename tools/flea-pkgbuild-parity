@@ -11,6 +11,8 @@ from determinism import BIN_PACKAGE, ROOT_PACKAGE, Input, InputError, line_at, p
 
 RULE = "pkgbuild-parity"
 MAKEFILE = Path("Makefile")
+NIX_PACKAGE = Path("packaging/nix/package.nix")
+LOCK = Path("Cargo.lock")
 OPTIONAL_PACKAGES = (Path("packaging/flea/PKGBUILD"), Path("packaging/flea-git/PKGBUILD"))
 
 
@@ -91,9 +93,26 @@ def compare(section, expected, actual):
     return True
 
 
+def nix_pin_differs():
+    # Sample input: source = "git+https://github.com/thisisgm/gpui-omarchy?rev=2b34...#2b34..."
+    locked = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})"', read(LOCK))
+    if not locked:
+        raise InputError(Input(LOCK), "restore the gpui-omarchy source")
+    text = read(NIX_PACKAGE)
+    # Sample input: # gpui-omarchy 2b34...; a new pin needs a new hash, or Nix cannot build.
+    noted = re.search(r"# gpui-omarchy ([0-9a-f]{40})\b", text)
+    if not noted:
+        raise InputError(Input(NIX_PACKAGE), "name the gpui-omarchy commit beside its hash")
+    if noted[1] == locked[1]:
+        return False
+    print(Input(NIX_PACKAGE, line_at(text, noted.start())).fail(RULE, f"compute the hash of gpui-omarchy {locked[1]} for Nix"))
+    return True
+
+
 def main():
     failed = False
     try:
+        failed |= nix_pin_differs()
         source = read(ROOT_PACKAGE)
         make_recipe = make_install()
         failed |= compare("package() install commands", make_recipe, package_install(ROOT_PACKAGE, source, make_recipe))
