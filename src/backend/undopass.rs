@@ -5,6 +5,7 @@ use super::reversal::{reverse_in, Reversed};
 use super::{err, is_barrier, Entry, ItemIdentity, Journal, Reached, Step, UndoToken};
 use crate::backend::movebatch::undo_batch::UndoBatch;
 use crate::backend::redo::Ran;
+use crate::backend::undorebase::distrust;
 use crate::error::FleaError;
 
 #[path = "undo_staged.rs"]
@@ -63,6 +64,7 @@ struct PassOut {
     folders: Vec<Result<ItemIdentity, FleaError>>,
     skipped: Vec<String>,
     restored: Vec<Step>,
+    unsure: staged::Unsure,
     result: Result<(), FleaError>,
 }
 
@@ -78,6 +80,7 @@ fn run_undo_pass(
         folders: Vec::new(),
         skipped: Vec::new(),
         restored: Vec::new(),
+        unsure: staged::Unsure::default(),
         result: Ok(()),
     };
     // Declared before the syncs, so a folder it holds is still open when they run.
@@ -93,7 +96,7 @@ fn run_undo_pass(
             return done;
         }
         if staged::handles(entry) {
-            return staged::run(entry, mounts, &mut on_moved);
+            return staged::run(entry, mounts, &mut on_moved, &mut out.unsure);
         }
         for step in entry.steps.iter().rev() {
             if skip_mode_tags && matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
@@ -113,10 +116,27 @@ fn run_undo_pass(
     })();
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
+    journal.distrust(&out.unsure);
     out
 }
 
 impl Journal {
+    // Older moves to these names refuse from now on, in this window and in every other one.
+    fn distrust(&mut self, unsure: &staged::Unsure) {
+        if unsure.names.is_empty() && !unsure.redo {
+            return;
+        }
+        for entry in &mut self.entries {
+            distrust(&mut entry.steps, &unsure.names);
+        }
+        if unsure.redo {
+            self.redo.clear();
+        }
+        if let Some(shared) = &self.shared {
+            let _ = crate::backend::undoshare::distrust(shared, &unsure.names, unsure.redo);
+        }
+    }
+
     // A failing step stops the rest, mode and tag steps skip changed paths with a note, and shared entries reattach this backend's manifests.
     #[cfg(test)]
     pub fn undo(&mut self) -> Result<String, FleaError> {

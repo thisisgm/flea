@@ -4,6 +4,9 @@ use crate::backend::renamecompat::{batch::fake, test_before_fallback_link, test_
 use crate::backend::testdir::TestDir;
 use std::path::PathBuf;
 
+#[path = "undo_staged_unsure_tests.rs"]
+mod unsure;
+
 type Act = Box<dyn FnOnce()>;
 
 thread_local! {
@@ -70,7 +73,7 @@ fn undo_with(entry: &Entry, at: usize, act: impl FnOnce()) -> (usize, FleaError)
         {
             act();
         }
-    })
+    }, &mut Unsure::default())
     .unwrap_err();
     (count, error)
 }
@@ -150,7 +153,7 @@ fn an_item_that_landed_as_another_one_goes_back() {
     let item = Parked { home: &shown, old: Some(&old), seen: Some(look(&place, "").unwrap()) };
     let parked = BTreeMap::from([(place.as_path(), item)]);
     let mut twins = Vec::new();
-    let left = show_all(&RenameBatch::keeping_old_names(), parked, "", &mut twins, &mut |_, _| {});
+    let left = show_all(&RenameBatch::keeping_old_names(), parked, &mut HashSet::new(), "", &mut twins, &mut |_, _| {});
     assert!(left.is_empty() && twins.is_empty() && !place.exists() && !old.exists());
     assert_eq!(text(&shown), "theirs");
 }
@@ -267,7 +270,7 @@ fn a_folder_with_a_new_number_for_each_name_is_still_the_same_folder() {
                 assert!(!error.msg.contains("was replaced"), "{names:?} {}", error.msg);
             } else {
                 let mut told = Vec::new();
-                run(&entry, "", &mut |_, now| told.push(now)).unwrap();
+                run(&entry, "", &mut |_, now| told.push(now), &mut Unsure::default()).unwrap();
                 assert_eq!(first.each_ref().map(|path| text(&path.join("in"))), ["a", "b", "c"]);
                 // Older steps in the Undo history learn the number of a folder that never had a hidden name.
                 if let Some(name) = straight {
@@ -359,7 +362,7 @@ fn the_way_back_leaves_the_hidden_name_as_a_second_one() {
     let places = staged(&entry);
     std::fs::write(&places[0], "in the way").unwrap();
     let mut told = Vec::new();
-    let error = run(&entry, "", &mut |_, now| told.push(now)).unwrap_err();
+    let error = run(&entry, "", &mut |_, now| told.push(now), &mut Unsure::default()).unwrap_err();
     // Older steps in the Undo history learn how the file looks with its second name.
     assert!(told.last().unwrap().unchanged_for_move(&look(&a, "").unwrap()));
     assert!(error.msg.contains(&places[0].display().to_string()), "{}", error.msg);
@@ -370,7 +373,7 @@ fn the_way_back_leaves_the_hidden_name_as_a_second_one() {
 
     // The names that are left are in nobody's way: the next swap and its Undo work.
     let next = bulk([&a, &b].map(|path| path.display().to_string()).to_vec(), &["b", "a"]);
-    run(&next, "", &mut |_, _| {}).unwrap();
+    run(&next, "", &mut |_, _| {}, &mut Unsure::default()).unwrap();
     drop(server);
     assert_eq!([&a, &b, &places[0], &places[1]].map(|path| text(path)), ["b", "a", "in the way", "b"]);
     assert_eq!(hidden(&dir), 2);

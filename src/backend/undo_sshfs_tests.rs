@@ -15,6 +15,8 @@ const OTHERS: [&str; 4] = ["ext4", "nfs4", "fuse.rclone", "fuse.gvfsd-fuse"];
 
 #[path = "undo_sshfs_safety_tests.rs"]
 mod safety;
+#[path = "undo_sshfs_swap_tests.rs"]
+mod swap;
 
 fn mounted(at: &Path, fstype: &str) -> iomount::BodyGuard {
     iomount::test_hold_body(format!(

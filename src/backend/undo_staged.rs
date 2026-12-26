@@ -5,7 +5,16 @@ use crate::backend::renamecompat::{self, batch::RenameBatch, RenameFail};
 use crate::backend::{iomount, mountinfo::ByParent};
 use crate::error::{from_io, FleaError};
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+// What a failed Undo on sshfs leaves unsure: equal files look the same there, and one can have a name that history has for another.
+#[derive(Default)]
+pub(super) struct Unsure {
+    // Names that an older Undo must not take an item from.
+    pub(super) names: HashSet<PathBuf>,
+    // Something moved, so a Redo of a later step can meet another item too.
+    pub(super) redo: bool,
+}
 
 fn temporary(path: &Path) -> bool {
     path.file_name()
@@ -141,17 +150,20 @@ fn show(
 
 // Gives hidden items a visible name again and never moves an item that has one. Returns the hidden names that stay in use.
 // The name an item just had comes first, then its old one.
-fn show_all(
+fn show_all<'a>(
     batch: &RenameBatch,
-    mut parked: BTreeMap<&Path, Parked>,
+    mut parked: BTreeMap<&Path, Parked<'a>>,
+    home: &mut HashSet<&'a Path>,
     mounts: &str,
     twins: &mut Vec<String>,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> Vec<String> {
     parked.retain(|place, item| {
-        !std::iter::once(item.home)
+        let shown = std::iter::once(item.home)
             .chain(item.old)
-            .any(|to| show(batch, place, to, &item.seen, mounts, twins, moved))
+            .find(|to| show(batch, place, to, &item.seen, mounts, twins, moved));
+        home.extend(shown.filter(|to| item.old == Some(*to)));
+        shown.is_none()
     });
     parked.keys().map(|place| place.display().to_string()).collect()
 }
@@ -170,6 +182,26 @@ pub(super) fn run(
     entry: &Entry,
     mounts: &str,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
+    unsure: &mut Unsure,
+) -> Result<(), FleaError> {
+    let (mut home, mut started) = (HashSet::new(), false);
+    let result = put_back(entry, mounts, moved, &mut home, &mut started);
+    if result.is_err() {
+        for (now, old, ..) in moves(entry).filter(|(_, _, after, _)| after.on_sshfs(mounts)) {
+            unsure.redo = started;
+            unsure.names.extend([now, old].into_iter().filter(|name| !home.contains(name)).map(Path::to_path_buf));
+        }
+    }
+    result
+}
+
+// `home` gets every old name that has its own item again, and `started` says that the first look found nothing wrong.
+fn put_back<'a>(
+    entry: &'a Entry,
+    mounts: &str,
+    moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
+    home: &mut HashSet<&'a Path>,
+    started: &mut bool,
 ) -> Result<(), FleaError> {
     let mut dests = HashSet::new();
     // For a hidden name: the old name its item goes to from there.
@@ -181,6 +213,7 @@ pub(super) fn run(
         dests.insert(dest);
     }
     check_all(entry, &onward, mounts)?;
+    *started = true;
 
     let batch = RenameBatch::keeping_old_names();
     let mut twins = Vec::new();
@@ -223,6 +256,9 @@ pub(super) fn run(
         };
         // An item that has its old name again is done. A different one there is a newer file of somebody else, and it stays.
         let Some(old) = onward.get(dest) else {
+            if wrong.is_none() {
+                home.insert(dest);
+            }
             continue;
         };
         let old = wrong.is_none().then_some(*old);
@@ -238,7 +274,7 @@ pub(super) fn run(
     if temporary(Path::new(&error.path)) {
         error.msg = format!("{} ({})", error.msg, error.path);
     }
-    let left = show_all(&batch, parked, mounts, &mut twins, moved);
+    let left = show_all(&batch, parked, home, mounts, &mut twins, moved);
     if !left.is_empty() {
         error.msg.push_str(&format!("; staged files remain under {}", left.join(", ")));
     }
