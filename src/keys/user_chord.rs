@@ -167,7 +167,12 @@ impl UserKeys {
         };
         let table = match read {
             [Some(first), second] => {
-                lookup_either(preset, Context::Listing, Frontend::Gui, first, second)
+                let found = lookup_either(preset, Context::Listing, Frontend::Gui, first, second);
+                if read == inputs {
+                    found
+                } else {
+                    crate::keys::mirrored_pane(found)
+                }
             }
             _ => Match::Unbound,
         };

@@ -110,6 +110,12 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("commander", "none", "F6", "f6", "moveToOther", "listing", "gui", 0, 1, "keys.action.moveToOther", true),
     Binding::new("commander", "none", "F7", "f7", "newFolder", "listing", "all", 0, 1, "keys.action.newFolder", true),
     Binding::new("commander", "none", "F8", "f8", "trash", "listing", "all", 0, 1, "keys.action.trash", true),
+    Binding::new("commander", "alt", "Left", "alt-left", "focusLeftPane", "listing", "gui", 4, 1, "keys.action.focusLeftPane", true),
+    Binding::new("commander", "alt", "Right", "alt-right", "focusRightPane", "listing", "gui", 4, 1, "keys.action.focusRightPane", true),
+    Binding::new("commander", "ctrl", "Right", "ctrl-right", "openInOtherPane", "listing", "gui", 1, 1, "keys.action.openInOtherPane", true),
+    Binding::new("commander", "ctrl", "Left", "ctrl-left", "openInOtherPane", "listing", "gui", 1, 1, "keys.action.openInOtherPane", true),
+    Binding::new("commander", "text", ">", ">", "openInPlace", "listing", "gui", 0, 1, "keys.action.openInPlace", true),
+    Binding::new("commander", "text", "<", "<", "closeInPlace", "listing", "gui", 0, 1, "keys.action.closeInPlace", true),
     Binding::new("all", "shift", "F10", "shift-f10", "menu", "listing,rail", "all", 2, 3, "keys.action.menu", true),
     Binding::new("all", "none", "Down", "down", "cursorDown", "rail,menu,panel,preview,pdf,media", "all", 0, 126, "keys.label.104788780cb6", true),
     Binding::new("all", "none", "Up", "up", "cursorUp", "rail,menu,panel,preview,pdf,media", "all", 0, 126, "keys.label.949098c84f5d", true),
@@ -341,7 +347,7 @@ pub static BASE_SHEET: &[SheetBinding] = &[
 
 #[rustfmt::skip]
 pub static SHEET_GROUPS: &[SheetGroup] = &[
-    SheetGroup { id: "move", label_key: "keys.group.move", actions: &["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open", "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes", "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape", "carry"] },
+    SheetGroup { id: "move", label_key: "keys.group.move", actions: &["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open", "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes", "focusLeftPane", "focusRightPane", "openInOtherPane", "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape", "carry"] },
     SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet", "commandPalette"] },
     SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
     SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },

@@ -2,7 +2,7 @@
 use super::*;
 use gpui::KeyDownEvent;
 
-fn window_action(action: &str) -> bool {
+pub(crate) fn window_action(action: &str) -> bool {
     matches!(
         action,
         "focusNext"
@@ -77,6 +77,12 @@ impl Shell {
         let name = flea::keys::preset(self.key_preset());
         let held = window.modifiers();
         let action = self.keyboard.lookup(name, context, event, held, mirrored);
+        if !rail_owns(action.action())
+            && let Some(pane) = self.pane_focus_key(event, window)
+        {
+            self.focus_drawn_pane(pane, window, cx);
+            return Some(true);
+        }
         // The sidebar can take a listing chord while the rail keeps its navigation keys.
         let custom = match action {
             Match::Action(shared @ ("sidebar" | "addNetwork")) => {

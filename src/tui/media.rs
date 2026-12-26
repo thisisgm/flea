@@ -331,9 +331,7 @@ impl Player {
 }
 impl Drop for Player {
     fn drop(&mut self) {
-        if let Some(delete) = self.quit() {
-            answer(delete);
-        }
+        drop(self.leave());
     }
 }
 // mpv's kitty frames carry no id, so only a delete of every placement reaches them; lowercase keeps the TUI's stored pictures.
@@ -343,12 +341,15 @@ impl Player {
     pub(super) fn leftover_delete(&self) -> Option<&'static [u8]> {
         (self.protocol == Protocol::Kitty && !self.at_rest() && !self.handing_off()).then_some(MPV_FRAMES_DELETE)
     }
-    // The kill beats mpv's own delete-all on quit, so the delete for its last frame is answered only once mpv is gone.
-    fn quit(&mut self) -> Option<&'static [u8]> {
+    // The kill beats mpv's own delete-all on quit, so the delete for its last frame is answered only once its relay has ended.
+    // Dropping the process it returns waits for mpv.
+    pub fn leave(&mut self) -> Option<Process> {
         let _ = self.command(vec![word("quit")]);
         let leftover = self.leftover_delete();
-        drop(self.process.take());
-        leftover
+        let mut process = self.process.take();
+        process.iter_mut().for_each(Process::silence);
+        leftover.into_iter().for_each(answer);
+        process
     }
 }
 #[cfg(not(test))]

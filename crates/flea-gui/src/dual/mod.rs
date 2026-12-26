@@ -38,6 +38,9 @@ mod activation;
 #[cfg(test)]
 mod activation_tests;
 
+mod panes;
+pub(crate) use panes::focuses_pane;
+
 mod retire;
 #[cfg(test)]
 mod retire_keep_tests;

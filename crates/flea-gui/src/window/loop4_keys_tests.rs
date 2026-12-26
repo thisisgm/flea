@@ -348,3 +348,6 @@ fn command_palette_executes_key_only_and_non_default_actions(cx: &mut TestAppCon
         "Command Palette must execute actions absent from the default preset"
     );
 }
+
+#[path = "loop4_focus_tests.rs"]
+mod focus;

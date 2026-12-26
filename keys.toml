@@ -824,6 +824,7 @@ sheet = false
 [sheetgroups]
 move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open",
         "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes",
+        "focusLeftPane", "focusRightPane", "openInOtherPane",
         "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape",
         "carry"]
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
@@ -1071,6 +1072,9 @@ focusNext = "Next area"
 focusPrevious = "Previous area"
 focusPreview = "Focus the preview"
 swapPanes = "Swap panes"
+focusLeftPane = "Focus left pane"
+focusRightPane = "Focus right pane"
+openInOtherPane = "Open in other pane"
 tabNew = "New tab"
 openTab = "Open in new tab"
 tabClose = "Close tab"
@@ -2370,6 +2374,68 @@ keys = "f8"
 action = "trash"
 label = "move to Trash"
 frontend = "all"
+context = "listing"
+
+# Issue 1044: arrows name a pane by where it is drawn. Outside Dual, Ctrl+Left and Ctrl+Right still close and open in place.
+[[preset]]
+name = "commander"
+mods = "alt"
+key = "Left"
+keys = "alt-left"
+action = "focusLeftPane"
+label = "Focus left pane"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "alt"
+key = "Right"
+keys = "alt-right"
+action = "focusRightPane"
+label = "Focus right pane"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "ctrl"
+key = "Right"
+keys = "ctrl-right"
+action = "openInOtherPane"
+label = "Open in other pane"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "ctrl"
+key = "Left"
+keys = "ctrl-left"
+action = "openInOtherPane"
+label = "Open in other pane"
+frontend = "gui"
+context = "listing"
+
+# The sheet names the keys that open and close in place in every view of this preset.
+[[preset]]
+name = "commander"
+mods = "text"
+key = ">"
+keys = ">"
+action = "openInPlace"
+label = "Open in place"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "text"
+key = "<"
+keys = "<"
+action = "closeInPlace"
+label = "Close in place"
+frontend = "gui"
 context = "listing"
 
 [[preset]]

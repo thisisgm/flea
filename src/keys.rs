@@ -83,7 +83,7 @@ impl Frontend {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Input<'a> {
     pub key: &'a str,
     pub text: &'a str,
@@ -300,6 +300,15 @@ pub fn lookup_either(
     match (lookup(name, context, frontend, first), second) {
         (Match::Unbound, Some(second)) => lookup(name, context, frontend, second),
         (found, _) => found,
+    }
+}
+
+/// A pane is named by where it is drawn, so a chord read through a mirrored window names the other one.
+pub fn mirrored_pane(found: Match) -> Match {
+    match found {
+        Match::Action("focusLeftPane") => Match::Action("focusRightPane"),
+        Match::Action("focusRightPane") => Match::Action("focusLeftPane"),
+        found => found,
     }
 }
 

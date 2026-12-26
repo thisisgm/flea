@@ -1,7 +1,7 @@
 //! A resolved key action from the dispatch point on, the path a key press and an outside action id share.
 use super::ActionEvent;
 use crate::{pane::requests, state::Shell, window::dispatch::Order};
-use gpui::{Context, Window};
+use gpui::{Context, KeyDownEvent, Window};
 
 /// How a resolved key action ended: Kept leaves the key to propagate, Busy met a listing in flight, Unclaimed found no owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +82,12 @@ pub(crate) fn held_blocked(action: &str) -> bool {
                 | "undo"
                 | "redo"
                 | "escape"
+                | "preview"
+                | "viewDual"
+                | "togglePreview"
+                | "toggleHidden"
+                | "swapPanes"
+                | "openInOtherPane"
                 | "openTrash"
                 | "addFavourite"
                 | "toggleLangMarks"
@@ -101,6 +107,21 @@ pub(crate) fn held_blocked(action: &str) -> bool {
 }
 
 impl Shell {
+    pub(crate) fn window_shortcut(&self, event: &KeyDownEvent, window: &Window) -> &'static str {
+        let held = window.modifiers();
+        let preset = self.key_preset();
+        let context = flea::keys::Context::Listing;
+        let action = self
+            .keyboard
+            .lookup(preset, context, event, held, window.layout_mirrored())
+            .action();
+        match self.user_override(preset, event, held, action) {
+            Some(Some(crate::window::user_keys::Bound::Builtin(action))) => action,
+            Some(_) => "",
+            None => action,
+        }
+    }
+
     /// A resolved key action from the point a key and an outside `flea --action` share; Unclaimed is the status line's refusal.
     pub(crate) fn run_key_action(
         &mut self,
@@ -196,6 +217,10 @@ impl Shell {
             if !self.dual_focus.rail.contains_focused(window, cx) {
                 self.keep_rail_keyboard();
             }
+            return KeyRun::Ran;
+        }
+        if crate::dual::focuses_pane(action) {
+            self.focus_drawn_pane(action, window, cx);
             return KeyRun::Ran;
         }
         if listing && self.hold_cursor_key(action) {

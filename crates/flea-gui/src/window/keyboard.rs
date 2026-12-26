@@ -176,10 +176,11 @@ fn event_lookup(
     held: Modifiers,
     mirrored: bool,
 ) -> Match {
-    let [first, second] = read_inputs(event, held, mirrored && reads_mirrored(context));
-    match first {
-        Some(first) => keys::lookup_either(name, context, Frontend::Gui, first, second),
-        None => Match::Unbound,
+    let mirrored = mirrored && reads_mirrored(context);
+    let [first, second] = read_inputs(event, held, mirrored);
+    match first.map(|first| keys::lookup_either(name, context, Frontend::Gui, first, second)) {
+        Some(found) if mirrored => keys::mirrored_pane(found),
+        found => found.unwrap_or(Match::Unbound),
     }
 }
 

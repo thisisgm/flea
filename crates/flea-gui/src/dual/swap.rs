@@ -52,12 +52,12 @@ pub struct Swap {
     lost: bool,
 }
 
-fn same(one: &str, other: &str) -> bool {
+pub(super) fn same(one: &str, other: &str) -> bool {
     trim_slash(one) == trim_slash(other)
 }
 
 /// Recent, Search or a tag place, which list over the folder below them.
-fn over(host: &PaneHost) -> bool {
+pub(super) fn over(host: &PaneHost) -> bool {
     host.recent.on || searching(host)
 }
 
@@ -74,7 +74,7 @@ fn searching(host: &PaneHost) -> bool {
 }
 
 /// The folder a pane rests on: a listing still out counts, while Recent and Search rest on the folder they opened over.
-fn resting(host: &PaneHost) -> &str {
+pub(super) fn resting(host: &PaneHost) -> &str {
     let from = &host.search.owner.session.from;
     if host.recent.on && !host.recent.from.is_empty() {
         &host.recent.from
@@ -85,7 +85,7 @@ fn resting(host: &PaneHost) -> &str {
     }
 }
 
-fn failed(host: &PaneHost) -> bool {
+pub(super) fn failed(host: &PaneHost) -> bool {
     !host.pane.busy() && matches!(host.pane.state.kind, Kind::Error | Kind::Locked)
 }
 
