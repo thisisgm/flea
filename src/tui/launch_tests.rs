@@ -317,7 +317,7 @@ fn scope_probe_child() {
             if route == "open" {
                 assert!(model.error.is_empty(), "{}", model.error);
             } else {
-                assert_eq!(model.error, "no application on this system opened that file");
+                assert_eq!(model.error, "No application on this system opened that file.");
             }
         }
         _ => unreachable!(),

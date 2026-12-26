@@ -85,7 +85,14 @@ pub(super) fn open(model: &mut Model, path: PathBuf) -> io::Result<()> {
         match crate::open::open(&path.exact_text()) {
             Ok(crate::open::IS_DIRECTORY) => Err(super::words::error("feedback.os.is_a_folder")),
             Ok(_) => Ok(None),
-            Err(refusal) => Err(io::Error::other(refusal.message)),
+            Err(refusal) if refusal.key == crate::open::PROGRAM_REFUSAL_KEY => {
+                let name = path.file_name().unwrap_or(path.as_os_str()).exact_text();
+                Err(io::Error::other(super::words::args(
+                    refusal.key,
+                    vec![flea::bytename::display(&name).into_owned().into()],
+                )))
+            }
+            Err(refusal) => Err(super::words::error(refusal.key)),
         }
     })
 }

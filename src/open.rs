@@ -18,7 +18,8 @@ pub const IS_DIRECTORY: i32 = 3;
 #[derive(Debug)]
 pub struct Refusal {
     pub code: i32,
-    pub message: &'static str,
+    message: &'static str,
+    pub key: &'static str,
 }
 
 impl Refusal {
@@ -33,8 +34,14 @@ type Outcome = Result<i32, Refusal>;
 const MISSING: Refusal = Refusal {
     code: FAILED,
     message: "that file could not be opened, check that it still exists",
+    key: "feedback.os.stale",
 };
-const PROGRAM: &str = "that file is a program, so it was not opened";
+pub const PROGRAM_REFUSAL_KEY: &str = "dialogs.file.run.title";
+const PROGRAM: Refusal = Refusal {
+    code: FAILED,
+    message: "that file is a program, so it was not opened",
+    key: PROGRAM_REFUSAL_KEY,
+};
 
 // xdg-open's generic mode runs the handler in the foreground, so a still-running child is a handoff.
 const XDG_HANDOFF_BOUND: Duration = Duration::from_secs(2);
@@ -106,7 +113,7 @@ fn open_snapshot(
     match runfile::decide_opened(opened, target, mounts) {
         runfile::Decision::Ask(kind) => {
             if !ask {
-                return Err(Refusal { code: FAILED, message: PROGRAM });
+                return Err(PROGRAM);
             }
             let handler = if matches!(kind, runfile::Kind::AppImage) {
                 crate::desktopid::handler(target)
@@ -123,13 +130,14 @@ fn open_snapshot(
         runfile::Decision::MakeExecutable(runfile::Kind::Script) => {}
         // A binary missing its bit is refused for every caller, since an AppImage launcher would run it; its own status names that cause, not a missing application.
         runfile::Decision::MakeExecutable(_) => {
-            return Err(Refusal { code: runfile::NOT_EXECUTABLE, message: PROGRAM });
+            return Err(Refusal { code: runfile::NOT_EXECUTABLE, ..PROGRAM });
         }
         // A program on a noexec volume answers the run card's own status, so the window names the volume and not a missing application.
         runfile::Decision::RefuseNoExec => {
             return Err(Refusal {
                 code: runfile::RUN_NOEXEC,
                 message: "that program is on a volume that does not allow running files",
+                key: "dialogs.file.run.noexec",
             });
         }
         runfile::Decision::OpenNormally => {}
@@ -161,9 +169,17 @@ fn open_normally(target: &Path, ask: bool, images: &[String]) -> Outcome {
                 println!(r#"{{"ask":"openWith"}}"#);
                 return Ok(runfile::ASK_OPEN_WITH);
             }
-            Err(Refusal { code: FAILED, message: "no application on this system opened that file" })
+            Err(Refusal {
+                code: FAILED,
+                message: "no application on this system opened that file",
+                key: "dialogs.file.open.failed",
+            })
         }
-        Err(_) => Err(Refusal { code: FAILED, message: "nothing on this system could be asked to open that file" }),
+        Err(_) => Err(Refusal {
+            code: FAILED,
+            message: "nothing on this system could be asked to open that file",
+            key: "dialogs.file.run.spawn_handler",
+        }),
     }
 }
 
