@@ -39,7 +39,7 @@ fn allocation(bytes: usize) -> usize {
 }
 
 pub(super) struct Budget {
-    remaining: usize,
+    pub remaining: usize,
     retained: usize,
     exhausted: bool,
     limited: bool,
