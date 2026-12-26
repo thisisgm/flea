@@ -259,6 +259,30 @@ fn a_second_name_that_cannot_be_removed_is_named() {
     assert!(refused.msg.contains(second.as_str()), "{}", refused.msg);
 }
 
+// On a server that follows links the second name is a file, and only a stat can find it here.
+#[test]
+fn a_second_name_in_a_folder_that_cannot_be_listed_is_removed_or_named() {
+    for quirks in [&[Quirk::Follows][..], &[Quirk::Follows, Quirk::Keeps], &[Quirk::Fails]] {
+        let d = TestDir::new("fresh-look-unlisted");
+        let (from, folder) = (d.join("from"), d.dir("folder"));
+        symlink(d.file("real.txt", "mine"), &from).unwrap();
+        let _mount = mounted(d.path(), "fuse.sshfs");
+        let mut journal = copied(&from, &folder.join("link"), false);
+        let _server: Vec<_> = quirks.iter().map(|quirk| serve(&folder, *quirk)).collect();
+        let mode = |mode| std::fs::set_permissions(&folder, std::os::unix::fs::PermissionsExt::from_mode(mode)).unwrap();
+        mode(0o300);
+        let undone = journal.undo();
+        mode(0o700);
+        let now = names(&folder);
+        let left: Vec<_> = now.iter().filter(|name| name.starts_with(".flea-asked-")).collect();
+        assert_eq!(left.len(), usize::from(quirks.contains(&Quirk::Keeps)), "{quirks:?}: {now:?}");
+        assert_eq!(undone.is_ok(), quirks == [Quirk::Follows], "{quirks:?}: {undone:?}");
+        assert_eq!(now.is_empty(), undone.is_ok(), "{quirks:?}: {now:?}");
+        let said = undone.map_or_else(|refused| refused.msg, |_| ".flea-asked-".into());
+        assert!(said.contains(left.first().map_or(".flea-asked-", |name| name.as_str())), "{quirks:?}: {said}");
+    }
+}
+
 // Each look would leave one more, so there is one at most, and the reply names it.
 #[test]
 fn undo_of_a_copied_folder_stops_at_the_first_second_name_that_stays() {

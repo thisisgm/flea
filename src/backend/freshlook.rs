@@ -77,7 +77,7 @@ fn ask_sshfs(at: &Path) -> io::Result<(Metadata, u64)> {
         Err(e) if link && (e.kind() == io::ErrorKind::Unsupported || matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied) && missing()) => read_again(at, first, ino),
         // A refusal comes for each file of another owner, so it costs one stat and no listing.
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied && missing() => Err(e),
-        Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::AlreadyExists) || !listed(&second)? => Err(e),
+        Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::AlreadyExists) || !made(&second)? => Err(e),
         // The name was made and still an error came: it is of another kind than the first one, or a broken link that sshfs
         // hides with -o follow_symlinks. A macOS or FreeBSD server gives it to what a symlink leads to. sshfs forgets what it
         // knew of the first name once the second one is made, so the link is read from the server.
@@ -104,7 +104,15 @@ fn take_away(second: PathBuf) -> io::Result<()> {
     remove_file(&second).map_err(|_| io::Error::other(Left(second)))
 }
 
-// Whether its folder shows this name, also when a stat of it answers "not found".
+// Whether the second name is there. A stat finds it in a folder that cannot be listed, and the list finds one that a stat
+// answers "not found" for. When neither can tell, the reply names it.
+fn made(second: &Path) -> io::Result<bool> {
+    if symlink_metadata(second).is_ok() {
+        return Ok(true);
+    }
+    listed(second).map_err(|_| io::Error::other(Left(second.to_path_buf())))
+}
+
 fn listed(at: &Path) -> io::Result<bool> {
     for entry in std::fs::read_dir(at.parent().unwrap_or(Path::new("/")))? {
         if Some(&*entry?.file_name()) == at.file_name() {
@@ -114,13 +122,13 @@ fn listed(at: &Path) -> io::Result<bool> {
     Ok(false)
 }
 
-// The second name that a look could not take away again.
+// The second name that a look could not take away again, or could not find out about.
 #[derive(Debug)]
 struct Left(PathBuf);
 impl fmt::Display for Left {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = self.0.file_name().unwrap_or_default();
-        write!(f, "a second name of this file was left beside it: {}", name.display())
+        write!(f, "a second name of this file may be left beside it: {}", name.display())
     }
 }
 impl std::error::Error for Left {}

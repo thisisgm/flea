@@ -326,7 +326,7 @@ fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome 
 }
 
 // The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
-const LEFT: &str = "undo stopped, because this second name of a copied file could not be removed";
+const LEFT: &str = "undo stopped, because this second name of a copied file may still be there";
 
 fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Report) {
     let Some(abs) = contained(&handle.root, &record.rel) else {
