@@ -236,7 +236,7 @@ class Pick:
             except GLib.Error as error:
                 say(f"could not close SaveFiles pipe ({error})")
         if self.child is not None:
-            # A running lookup blocks SIGTERM: it ends at the closed pipe, after it removed the names it reserved.
+            # A running lookup blocks SIGTERM: it ends at the closed pipe, after it removed its own folder.
             self.child.send_signal(signal.SIGTERM if self.lookup else signal.SIGKILL)
             if self.lookup:
                 self.service.track_stopped_lookup(self.child)

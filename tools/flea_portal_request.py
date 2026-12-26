@@ -1,16 +1,14 @@
 """Decode FileChooser requests and replies, and resolve SaveFiles destinations."""
-from contextlib import suppress
+from contextlib import closing, suppress
 from itertools import chain
 import json
 import os
 import re
-import resource
 import signal
 import sys
 from urllib.parse import quote_from_bytes, unquote_to_bytes, urlsplit
 
 NAME_MAX = 255
-RESERVE = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC | os.O_NOFOLLOW
 
 
 def text_option(options, key):
@@ -158,47 +156,51 @@ def copy_name(name, number):
     return stem + suffix + ext if stem else cut_stem(name, room) + suffix
 
 
-def reserve_names(folder, directory, names, reserved):
-    # Every chosen name exists until all are chosen, so the folder's file system says which names are one file.
+def free_names(directory, own, names, made):
+    # `own` lies in the same file system and keeps every chosen name, so that file system says which names are one file.
     seen = set(names)
     for name in names:
         copies = (copy_name(name, number) for number in range(1, 1000))
         for candidate in chain([name], (copy for copy in copies if copy not in seen)):
             seen.add(candidate)
+            with suppress(FileNotFoundError):
+                os.lstat(candidate, dir_fd=directory)
+                continue
             try:
-                created = os.open(candidate, RESERVE, 0o600, dir_fd=directory)
+                os.close(os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600, dir_fd=own))
             except FileExistsError:
                 continue
-            reserved.append((candidate, created))
-            # O_PATH keeps the inode number from being reused, and holds no open file on a server.
-            reserved[-1] = candidate, os.open(f"/proc/self/fd/{created}", os.O_PATH)
-            os.close(created)
-            yield "file://" + quote_from_bytes(os.path.join(folder, candidate))
+            made.append(candidate)
+            yield candidate
             break
         else:
             raise ValueError("every copy name for a requested file is taken")
 
 
-def remove_reserved(directory, reserved):
-    fault = None
-    for name, pin in reserved:
+def save_file_uris(folder, names):
+    directory = os.open(folder, os.O_PATH | os.O_DIRECTORY)
+    # Nothing under a name that others can use is ever made or removed: the worker's files stay in a folder of its own.
+    own_name = b".flea-save-" + os.urandom(8).hex().encode()
+    os.mkdir(own_name, 0o700, dir_fd=directory)
+    made = []
+    try:
+        own = os.open(own_name, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
         try:
-            try:
-                found = os.lstat(name, dir_fd=directory)
-                if found.st_size or not os.path.samestat(os.fstat(pin), found):
-                    raise FileExistsError("another program used a reserved name")
-            finally:
-                os.close(pin)
-            os.unlink(name, dir_fd=directory)
-        except FileNotFoundError:
-            pass
+            for name in free_names(directory, own, names, made):
+                yield "file://" + quote_from_bytes(os.path.join(folder, name))
+        finally:
+            for name in made:
+                with suppress(OSError):
+                    os.unlink(name, dir_fd=own)
+                # An empty line restarts the portal's timeout. The portal may have closed the pipe.
+                with suppress(OSError):
+                    os.write(1, b"\n")
+            os.close(own)
+    finally:
+        try:
+            os.rmdir(own_name, dir_fd=directory)
         except OSError as error:
-            fault = error
-        # An empty line restarts the portal's timeout. The portal may have closed the pipe.
-        with suppress(OSError):
-            os.write(1, b"\n")
-    if fault:
-        raise fault
+            say(f"could not remove {os.fsdecode(own_name)} ({error})")
 
 
 def valid_uri(uri):
@@ -251,20 +253,14 @@ def say(message):
 
 
 def save_lookup_main():
-    # Only a closed pipe ends a running lookup, so a SIGTERM cannot leave a reserved name behind.
+    # Only a closed pipe ends a running lookup, so a SIGTERM cannot leave the worker's folder behind.
     signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
-    limit = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
-    resource.setrlimit(resource.RLIMIT_NOFILE, (limit, limit))
-    reserved = []
     try:
         with sys.stdin.buffer as source:
             folder, *names = source.read().split(b"\0")
-        directory = os.open(folder, os.O_PATH | os.O_DIRECTORY)
-        try:
-            for uri in reserve_names(folder, directory, names, reserved):
+        with closing(save_file_uris(folder, names)) as uris:
+            for uri in uris:
                 os.write(1, uri.encode("ascii") + b"\n")
-        finally:
-            remove_reserved(directory, reserved)
     except (OSError, ValueError) as error:
         say(f"could not choose SaveFiles destinations ({error})")
         return 1

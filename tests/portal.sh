@@ -173,13 +173,15 @@ for token in savebadslash savebadabsolute savebadempty savebaddot savebaddotdot 
     check "$token refuses before opening the picker" "$token 2 True True True" "$(line "$token")"
 done
 for name in $mounts; do
-    check "every app write survives on $name, and no reserved name is left" "mount$name True" "$(line "mount$name")"
+    check "every app write survives on $name, and nothing else is left" "mount$name True" "$(line "mount$name")"
 done
 check "a name that cannot be made fails the request and leaves no file" "savefault 2 True True True" "$(line savefault)"
 check "SaveFiles times out, and the worker leaves no file" "savestall 2 True True True" "$(line savestall)"
-check "each reserved and removed name restarts the timeout" "saveprogress 0 True" "$(line saveprogress)"
-check "a foreign file under a reserved name stays" "saveforeign 2 True True True" "$(line saveforeign)"
-check "Close ends a live lookup, and the worker leaves no file" "closeworker 2 True True True" "$(line closeworker)"
+check "each chosen and removed name restarts the timeout" "saveprogress 0 True" "$(line saveprogress)"
+check "files that others save under chosen names survive a success" "saveforeign 0 True True True" "$(line saveforeign)"
+check "Close ends a live lookup, files of others survive, and the worker leaves no file" "closeworker 2 True True True" "$(line closeworker)"
+check "four stopped workers refuse SaveFiles before the picker, and only SaveFiles" "limit 2 2 2 2 2 {} 0 4" "$(line limit)"
+check "SaveFiles works again once they have ended, and nothing is left" "limitends True True" "$(line limitends)"
 check "Close retires the request" "closeagain True" "$(line closeagain)"
 check "SIGTERM ends an active lookup, and the worker leaves no file" "termworker unanswered True True True" "$(line termworker)"
 check "SIGTERM releases the bus" "termname False" "$(line termname)"

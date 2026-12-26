@@ -124,20 +124,25 @@ with `FileView` and only kills its own process on `saved()`: the backend reads t
 child exits, and a write still in flight would be a lost answer read as a fault.
 
 For SaveFiles, the picker replies with the chosen folder and a worker process chooses the names. It
-creates an empty file for each requested name, in request order, with `O_CREAT | O_EXCL`. A name that
-already exists there, for whatever reason, gets Flea's Keep Both spelling, and so the folder's own file
-system decides which names are one file: case, normalization, DOS short names. A name it refuses fails
-the request. Once every name is chosen, or on any failure, the worker removes the files again, and the
-portal answers a success only after the worker has ended. A file goes only while it is still empty and
-still the one the worker made; anything else under that name stays and fails the request. The worker
-keeps an `O_PATH` descriptor for each file, because FAT forgets an inode number once nothing uses it and
-ext4 gives it to the next file. Programs that watch the folder can see the empty files for a moment.
+makes one hidden folder of its own in the chosen folder, `.flea-save-` and 16 random digits, and an
+empty file in there for each name it chooses. A name is free when the chosen folder has nothing under
+it and the worker's folder accepts it with `O_CREAT | O_EXCL`. Both lie on one file system, so that
+file system decides which requested names are one file: case, normalization, DOS short names. A taken
+name gets Flea's Keep Both spelling, and a name that cannot be stored fails the request. Then the
+worker removes its files and its folder, and the portal answers a success only after the worker has
+ended. The worker never makes or removes anything under a name that others can use, because on a share
+a look at such a name can be seconds old and would not show what somebody has just saved there.
+
+What this leaves open: FAT numbers its short names per folder, so a requested name that is spelled like
+a short name can still meet a long name of the same request if the chosen folder has similar names
+already or the app writes in another order. A folder that lets nobody delete keeps one empty hidden
+folder for each request.
 
 Ten seconds without progress return a fault. On timeout, Close or SIGTERM the portal closes its end of
-the pipe, and the worker ends at its next write and removes its files. It blocks SIGTERM, so stopping
-the whole service lets it finish too; only SIGKILL leaves the empty files. A worker that waits for a
-share stays until the share answers or is unmounted. The portal refuses new SaveFiles requests while
-four stopped workers are still alive.
+the pipe, and the worker ends at its next write and cleans up. It blocks SIGTERM, so stopping the whole
+service lets it finish too. SIGKILL or a share that never comes back leaves one hidden folder with empty
+files. A worker that waits for a share stays until the share answers or is unmounted. The portal refuses
+new SaveFiles requests while four stopped workers are still alive.
 
 ---
 

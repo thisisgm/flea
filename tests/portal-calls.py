@@ -277,58 +277,89 @@ finally:
     os.rename(guard(os.path.join(fixture, "run-away")), guard(os.path.join(fixture, "run")))
 
 
-# Hold the worker at its last name, with the earlier ones reserved, until the request has ended or `during` has run.
+# Hold the worker at its last name, with the earlier ones in its own folder, until the request has ended or `during` ran.
 stalled = Path(guard(os.path.join(fixture, "stalled")))
-gate = Path(guard(os.path.join(fixture, "gate")))
+entered = Path(guard(os.path.join(fixture, "gate", "entered")))
+to_stalled = {"response": 0, "uris": [stalled.as_uri()]}
 
 
-def held_save(token, during=lambda: None, release=False, left=()):
-    entered = Path(guard(str(gate / "entered")))
+def listing():
+    return {path.name: path.read_text() if path.is_file() else sorted(os.listdir(path)) for path in stalled.iterdir()}
+
+
+def until(good, seconds):
+    deadline = time.monotonic() + seconds
+    while not good() and time.monotonic() < deadline:
+        time.sleep(.01)
+    return good()
+
+
+def hold_worker(pool, token):
     entered.unlink(missing_ok=True)
-    with open(guard(str(gate / "lock")), "w") as lock, ThreadPoolExecutor() as pool:
+    pending = pool.submit(ask, "SaveFiles", {"files": names(b"first", b"second", b"blocked")}, token, to_stalled, timeout=1700)
+    until(lambda: entered.exists() or pending.done(), 1.2)
+    return pending
+
+
+def held_save(token, during=lambda: None, release=False, left={}):
+    with open(guard(os.path.join(fixture, "gate", "lock")), "w") as lock, ThreadPoolExecutor() as pool:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        pending = pool.submit(ask, "SaveFiles", {"files": names(b"first", b"second", b"blocked")}, token,
-                              {"response": 0, "uris": [stalled.as_uri()]}, timeout=1700)
-        deadline = time.monotonic() + 1.2
-        while not entered.exists() and not pending.done() and time.monotonic() < deadline:
-            time.sleep(.01)
-        reserved = sorted(os.listdir(stalled)) == ["first", "second"]
+        pending = hold_worker(pool, token)
+        (own, held), = listing().items()
+        hidden = own.startswith(".flea-save-") and held == ["first", "second"]
         during()
         if release:
             fcntl.flock(lock, fcntl.LOCK_UN)
         code, _ = pending.result()
-        ended = not last_results and not os.listdir(guard(os.path.join(fixture, "run")))
-    deadline = time.monotonic() + 2
-    while sorted(os.listdir(stalled)) != sorted(left) and time.monotonic() < deadline:
-        time.sleep(.01)
-    print(token, code, reserved, ended, sorted(os.listdir(stalled)) == sorted(left))
+        ended = bool(last_results) == release and not os.listdir(guard(os.path.join(fixture, "run")))
+    until(lambda: sorted(os.listdir(stalled)) == sorted(left), 2)
+    print(token, code, hidden, ended, listing() == left)
 
 
-def use_reserved_names():
-    first = Path(guard(str(stalled / "first")))
-    first.unlink()
-    first.touch()
-    Path(guard(str(stalled / "second"))).write_text("foreign")
+# Another program finishes files under two names that the worker already chose.
+others = {"first": "a colleague's file", "second": ""}
 
 
-def close_request():
-    path = f"{OBJECT_PATH}/request/fleaportaltest/closeworker"
-    for _ in range(2):
-        bus.call_sync(BACKEND, path, "org.freedesktop.impl.portal.Request", "Close",
-                      None, None, Gio.DBusCallFlags.NONE, 1200, None)
+def save_others():
+    for name, text in others.items():
+        Path(guard(str(stalled / name))).write_text(text)
+
+
+def close_request(token):
+    bus.call_sync(BACKEND, f"{OBJECT_PATH}/request/fleaportaltest/{token}", "org.freedesktop.impl.portal.Request",
+                  "Close", None, None, Gio.DBusCallFlags.NONE, 1200, None)
 
 
 def close_twice():
+    save_others()
+    close_request("closeworker")
     try:
-        close_request()
+        close_request("closeworker")
     except GLib.Error as error:
         print("closeagain", "org.freedesktop.DBus.Error.UnknownMethod" in error.message)
 
 
-held_save("saveforeign", use_reserved_names, release=True, left=("first", "second"))
-for name in ("first", "second"):
+held_save("saveforeign", save_others, release=True, left=others)
+for name in others:
+    Path(guard(str(stalled / name))).unlink()
+held_save("closeworker", close_twice, left=others)
+for name in others:
     Path(guard(str(stalled / name))).unlink()
 held_save("savestall")
-held_save("closeworker", close_twice)
+
+# Four workers that outlive their requests stop new SaveFiles calls, and only those, until they have ended.
+with open(guard(os.path.join(fixture, "gate", "lock")), "w") as lock, ThreadPoolExecutor() as pool:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    codes = []
+    for index in range(4):
+        pending = hold_worker(pool, f"limit{index}")
+        close_request(f"limit{index}")
+        codes.append(pending.result()[0])
+    refused, opened = ask("SaveFiles", {"files": names(b"one")}, "limitrefused", folder_answer)
+    other, _ = ask("OpenFile", {}, "limitopen", folder_answer)
+    waiting = len(os.listdir(stalled))
+print("limit", *codes, refused, opened, other, waiting)
+print("limitends", until(lambda: ask("SaveFiles", {"files": names(b"one")}, "limitends", folder_answer)[0] == "0", 2),
+      until(lambda: not os.listdir(stalled), 2))
 held_save("termworker", lambda: os.kill(int(os.environ["FLEA_PORTAL_PID"]), signal.SIGTERM))
 print("termname", owns_the_name())
