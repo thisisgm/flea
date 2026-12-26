@@ -21,9 +21,8 @@ pub fn paste(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
         m.fail_key("paste.waiting");
         return Ok(());
     }
-    m.prompts.id = m.prompts.id.wrapping_add(1).max(1);
     let paste = Paste {
-        id: m.prompts.id,
+        id: m.prompts.next_id(),
         op: match action {
             "pasteLink" => "relative",
             "pasteAbsoluteLink" => "absolute",

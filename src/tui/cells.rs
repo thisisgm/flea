@@ -275,7 +275,7 @@ pub fn row(
     let lifted = style.cursor || style.marked;
     let fill = if style.cursor {
         if style.focused {
-            &theme.cursor
+            if style.dimmed { &theme.cursor_dimmed } else { &theme.cursor }
         } else {
             &theme.selected
         }

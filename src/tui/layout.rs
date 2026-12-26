@@ -176,7 +176,8 @@ pub fn footer(m: &Model, theme: &Theme, columns: usize, _elapsed: Duration) -> S
     let base = theme.base();
     let help = if m.hints.keys.is_empty() { String::new() } else { m.i18n.tr_args("tui.frame.keys", &[&m.hints.keys]) };
     let disk = if (m.disk_path == m.path || super::trashview::opened_from(m) == Some(&m.disk_path)) && !m.disk_fs.is_empty() { m.i18n.tr_args("status.host.free", &[&m.disk_fs, &m.i18n.locale().format_size(m.disk_free as u64)]) } else { String::new() };
-    let count = if !m.selected.is_empty() {
+    let count = if !super::trashview::settled(m) { String::new() }
+    else if !m.selected.is_empty() {
         format!("{}{}", m.i18n.trn_args("status.host.selected", m.selected.len() as i64, &[&m.i18n.locale().format_count(m.total as i64)]),
             selection_bytes(m).map(|bytes| format!(" · {}", m.i18n.locale().format_size(bytes as u64))).unwrap_or_default())
     } else { super::words::items(&m.i18n, m.total) };

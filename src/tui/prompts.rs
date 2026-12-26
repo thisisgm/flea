@@ -36,6 +36,10 @@ impl Prompts {
             trash: None,
         }
     }
+    pub(super) fn next_id(&mut self) -> usize {
+        self.id = self.id.wrapping_add(1).max(1);
+        self.id
+    }
 }
 pub struct Paste {
     id: usize,
@@ -190,8 +194,7 @@ pub fn trash_arm_text(m: &Model, arm: &str) -> super::words::Text {
 // Sends a trash of the selection or the cursor row under a request id, so its answer is recorded once and names what moved.
 pub fn trash(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     if m.total == 0 { return Ok(()); }
-    m.prompts.id = m.prompts.id.wrapping_add(1).max(1);
-    let request = m.prompts.id;
+    let request = m.prompts.next_id();
     m.prompts.trashing.insert(request);
     w.send(vec![("c", word("trash")), ("id", number(request)), ("rows", m.indices())])
 }

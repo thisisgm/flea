@@ -78,7 +78,7 @@ fn trash_refuses_changing_keys_and_escape_returns_to_the_folder() {
     assert_eq!(requests(&sent, "list").iter().map(|v| text(v, "path")).collect::<Vec<_>>(), ["/fx/v/work"]);
     finish(w, reader);
 }
-// A stale Trash answer and the folder's own rows never land in Trash; a failed list says the backend's sentence.
+// A stale Trash answer and the folder's own rows never land in Trash.
 #[test]
 fn trash_drops_stale_answers_and_folder_rows() {
     let (mut w, reader) = echo_wire();
@@ -87,8 +87,45 @@ fn trash_drops_stale_answers_and_folder_rows() {
     assert_eq!((m.total, m.rows.len()), (0, 0), "an answer to another request is dropped");
     m.receive(parse(r#"{"t":"rows","start":0,"rows":[{"n":"notes.txt","p":33188}]}"#).unwrap(), &mut w).unwrap();
     assert!(m.rows.is_empty(), "the folder's rows stay out of Trash");
-    m.receive(parse(r#"{"t":"trashbrowse","id":1,"op":"list","ok":false,"error":"Trash could not be read."}"#).unwrap(), &mut w).unwrap();
-    assert_eq!(m.error, "Trash could not be read.");
+    finish(w, reader);
+}
+
+#[test]
+fn failed_trash_lists_show_the_body_error_until_leaving_or_retrying() {
+    let (mut w, reader) = echo_wire();
+    let mut m = opened(&mut w);
+    let map = Map::load();
+    let theme = Theme::from_text("");
+    let screen = |m: &Model| frame_tests::grid(&render::frame(m, &theme, &map, 130, 31, Duration::ZERO), 130, 31);
+    let error = "The Trash could not be read.";
+    let failed = |id| parse(&format!(r#"{{"t":"trashbrowse","id":{id},"op":"list","ok":false,"error":"{error}"}}"#)).unwrap();
+    let check_unlisted = |m: &Model| {
+        let rows = screen(m);
+        assert!(!rows.iter().any(|line| line.contains("NOTHING HERE YET") || line.contains("0 items")));
+        rows
+    };
+    m.receive(failed(1), &mut w).unwrap();
+    let rows = check_unlisted(&m);
+    assert!(rows[2..29].iter().any(|line| line.contains(error)));
+    assert!(!rows[30].contains(error));
+    press(&mut m, &mut w, Key::named("Escape", ""));
+    assert!(!hides(&m));
+    assert!(!screen(&m).iter().any(|line| line.contains(error)));
+    m.receive(parse(r#"{"t":"listed","n":0}"#).unwrap(), &mut w).unwrap();
+
+    open(&mut m, &mut w).unwrap();
+    let reopened = m.prompts.trash.as_ref().unwrap().id;
+    m.receive(failed(1), &mut w).unwrap();
+    assert_eq!(listing_error(&m), None, "an earlier visit's failure cannot replace this listing");
+    m.receive(failed(reopened), &mut w).unwrap();
+    press(&mut m, &mut w, Key::named("F5", ""));
+    assert_eq!(listing_error(&m), None);
+    check_unlisted(&m);
+    let retry = m.prompts.trash.as_ref().unwrap().id;
+    m.receive(parse(&page(retry, "list", 0, 0, 0, "")).unwrap(), &mut w).unwrap();
+    let rows = screen(&m);
+    assert!(rows[2..29].iter().any(|line| line.contains("NOTHING HERE YET")));
+    assert!(rows[30].contains("0 items"));
     finish(w, reader);
 }
 // j moves the Trash cursor to the next row, which needs a second row to move to.

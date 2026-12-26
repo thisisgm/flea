@@ -312,6 +312,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
         }
         let clean = model.quit && !terminal.stopped();
+        drop(model.player.take());
         model.model3d.stop(&mut wire)?;
         drop(graphics);
         drop(terminal);

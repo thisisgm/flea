@@ -42,7 +42,7 @@ fn t3_every_cursor_focus_mark_dim_combination_uses_one_rung_and_one_mark_gap() {
                     assert!(text.ends_with("99 B  "));
                     let fill = if cursor {
                         if focused {
-                            &theme.cursor
+                            if dimmed { &theme.cursor_dimmed } else { &theme.cursor }
                         } else {
                             &theme.selected
                         }
