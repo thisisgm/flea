@@ -19,13 +19,17 @@ impl Index {
     }
 
     // A moved or replaced directory must discard its old descendants even when its name and kind agree.
+    #[cfg(test)]
     pub(crate) fn reset_tree(
-        &mut self,
-        root: &Path,
-        rel: &Path,
-        hidden: bool,
-        body: &str,
+        &mut self, root: &Path, rel: &Path, hidden: bool, body: &str, watch: Option<&super::super::searchwatch::Core>,
+    ) -> bool {
+        self.reset_tree_impact(root, rel, hidden, body, watch, None)
+    }
+
+    pub(crate) fn reset_tree_impact(
+        &mut self, root: &Path, rel: &Path, hidden: bool, body: &str,
         watch: Option<&super::super::searchwatch::Core>,
+        mut impact: Option<&mut super::super::searchdelta::PatchImpact>,
     ) -> bool {
         let parent = match self.parent(rel.as_os_str().as_bytes()) {
             Ok(parent) => parent,
@@ -37,7 +41,16 @@ impl Index {
         if !hidden && !self.has_directory(parent) {
             return false;
         }
+        let partial_before = self.partial;
         self.begin_patch();
+        if let Some(impact) = impact.as_deref_mut() {
+            if rel.as_os_str().is_empty() {
+                impact.mark_broad();
+            } else {
+                impact.push_bytes(rel.as_os_str().as_bytes());
+                self.record_block_impact(parent, impact);
+            }
+        }
         if let Err(reason) = self.drop_block(parent) {
             let _ = self.abort_patch(reason);
             return true;
@@ -53,15 +66,18 @@ impl Index {
             }
         });
         match directory {
-            Ok(Ok(true)) => self.fill_subtrees(
-                root,
-                &[rel.as_os_str().as_bytes().to_vec()],
-                hidden,
-                body,
-                watch,
-            ),
+            Ok(Ok(true)) => {
+                let before = self.rows.len();
+                self.fill_subtrees(root, &[rel.as_os_str().as_bytes().to_vec()], hidden, body, watch);
+                if let Some(impact) = impact {
+                    self.record_added_impact(before, self.partial != partial_before, impact);
+                }
+            }
             Ok(Ok(false)) => {}
-            _ => self.mark_partial("unreadable"),
+            _ => {
+                self.mark_partial("unreadable");
+                if let Some(impact) = impact { impact.mark_broad(); }
+            }
         }
         self.reclaim();
         true
@@ -164,6 +180,10 @@ impl Index {
         let partial_before = self.partial;
         self.begin_patch();
         let Some(listing) = listing else {
+            if let Some(impact) = impact.as_deref_mut() {
+                impact.push_bytes(rel.as_os_str().as_bytes());
+                self.record_block_impact(parent, impact);
+            }
             if let Err(reason) = self.drop_block(parent) {
                 return self.abort_patch(reason);
             }
@@ -190,9 +210,6 @@ impl Index {
                 return Patch::Unchanged;
             }
             self.reclaim();
-            if let Some(impact) = impact.as_deref_mut() {
-                impact.mark_broad();
-            }
             return Patch::Changed;
         };
         let mut wanted = HashMap::new();
@@ -225,11 +242,6 @@ impl Index {
             }
         }
         let mut mutated = !removed_trees.is_empty();
-        if !removed_trees.is_empty()
-            && let Some(impact) = impact.as_deref_mut()
-        {
-            impact.mark_broad();
-        }
         for name in removed_trees {
             if let Some(watch) = watch {
                 watch.forget(&rel.join(OsStr::from_bytes(self.names.get(name))));
@@ -238,6 +250,9 @@ impl Index {
                 Ok(dir) => dir,
                 Err(reason) => return self.abort_patch(reason),
             };
+            if let Some(impact) = impact.as_deref_mut() {
+                self.record_block_impact(dir, impact);
+            }
             if let Err(reason) = self.drop_block(dir) {
                 return self.abort_patch(reason);
             }
@@ -316,15 +331,7 @@ impl Index {
         let before_subtrees = self.rows.len();
         self.fill_subtrees(root, &added_dirs, hidden, body, watch);
         if let Some(impact) = impact {
-            if !added_dirs.is_empty() && self.partial != partial_before {
-                impact.mark_broad();
-            }
-            for row in before_subtrees..self.rows.len() {
-                if impact.broad {
-                    break;
-                }
-                impact.push(self.raw(row));
-            }
+            self.record_added_impact(before_subtrees, !added_dirs.is_empty() && self.partial != partial_before, impact);
         }
         self.reclaim();
         Patch::Changed

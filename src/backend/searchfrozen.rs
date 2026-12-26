@@ -41,10 +41,7 @@ impl Session {
         let scratch = &mut self.score_scratch;
         // A panic inside an earlier read poisons the lock, so its rows are never read again.
         let rows = self.index.lock().ok().and_then(|mut index| {
-            index.with_frozen(|index| {
-                held.promote(take, index, scratch);
-                held.take_ranked(take, index).0
-            })
+            index.with_frozen(|index| held.take_next(take, index, scratch).0)
         });
         if rows.is_none() || held.len() == 0 {
             *rest = None;

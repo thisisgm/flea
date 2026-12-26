@@ -134,6 +134,7 @@ impl Session {
             pending_patches: Default::default(),
             answer_debt: crate::backend::searchsession::AnswerDebt::Clean,
             patch_impact: Default::default(),
+            pending_delta: None,
             folder_n: 0,
             folder_listing: None,
             last_answered_gen: 0,

@@ -101,12 +101,13 @@ impl Session {
         // A parent may have rediscovered a new tree; reset after it so replacement never duplicates descendants.
         for rel in reset {
             let mut index = self.index.lock().unwrap();
-            if index.reset_tree(&self.scope, &rel, self.hidden, &self.body, Some(&core)) {
+            let mut impact = PatchImpact::default();
+            if index.reset_tree_impact(&self.scope, &rel, self.hidden, &self.body, Some(&core), Some(&mut impact)) {
                 let added = self.tags.carry(&index);
                 index.release_patch();
                 drop(index);
                 self.tags.read_added(added, &self.index);
-                self.patch_impact.mark_broad();
+                self.patch_impact.merge(impact);
                 changed = true;
             }
         }
@@ -314,3 +315,7 @@ mod r3_tests;
 #[cfg(test)]
 #[path = "searchdelta_noop_tests.rs"]
 mod noop_tests;
+
+#[cfg(test)]
+#[path = "searchdelta_noop_r2_tests.rs"]
+mod noop_r2_tests;

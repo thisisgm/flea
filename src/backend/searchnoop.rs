@@ -15,8 +15,6 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 const MAX_TRACKED_PATHS: usize = 64;
-// Maximum adopted tail rows past the first window to verify and skip in pending_rest on a no-op delta.
-const MAX_ALIGN_REST: usize = 4096;
 
 #[derive(Default)]
 pub(crate) struct PatchImpact {
@@ -39,6 +37,23 @@ impl PatchImpact {
         } else {
             self.paths.push(path);
         }
+    }
+
+    pub(crate) fn push_bytes(&mut self, bytes: &[u8]) {
+        if self.broad || bytes.is_empty() {
+            return;
+        }
+        if self.paths.len() >= MAX_TRACKED_PATHS {
+            self.mark_broad();
+            return;
+        }
+        let mut path = Vec::new();
+        if path.try_reserve_exact(bytes.len()).is_err() {
+            self.mark_broad();
+            return;
+        }
+        path.extend_from_slice(bytes);
+        self.push(path);
     }
 
     pub(crate) fn push_child(&mut self, rel: &Path, name: &[u8]) {
@@ -148,22 +163,17 @@ pub(crate) fn publish_delta_answer(
     answer: &Answer,
     delta: &StructuralDelta,
 ) {
-    let mut extra_adopted = None;
-    if try_suppress_delta(st, answer, delta, &mut extra_adopted) {
+    if try_suppress_delta(st, answer, delta) {
         searchremap::finish_suppressed(st);
         return;
     }
     searchreq::emit_session_answer(out, st, tb, pool, answer);
-    if let Some((rows, gio_rows)) = extra_adopted {
-        st.listing.push_search_rows(&rows, &gio_rows);
-    }
 }
 
 fn try_suppress_delta(
     st: &mut State,
     answer: &Answer,
     delta: &StructuralDelta,
-    extra_adopted: &mut Option<(Vec<SearchRow>, Vec<GioRow>)>,
 ) -> bool {
     if delta.force_emit
         || st.held != Held::Walk
@@ -190,41 +200,22 @@ fn try_suppress_delta(
         return false;
     };
     if query.is_empty()
-        || session.tags.rewrite_due(query)
+        || session.tags.rewrite_pending(query)
         || delta.impact.hits_query(query)
     {
         return false;
     }
     let adopted = st.listing.len();
     let head = answer.rows.len();
-    if adopted < head || adopted > answer.total {
-        return false;
-    }
-    if !listing_matches_slice(&st.listing, 0, &answer.rows, &answer.gio_rows) {
-        return false;
-    }
-    if adopted == head {
-        return adopted + session.pending_rest_count() == answer.total;
-    }
-    if adopted == answer.total {
-        session.pending_rest = None;
-        return true;
-    }
-    let need = adopted - head;
-    if need > MAX_ALIGN_REST {
-        return false;
-    }
-    let Some((rows, gio_rows)) = session.take_exact_rest(need) else {
-        return false;
-    };
-    if rows.len() == need
-        && adopted + session.pending_rest_count() == answer.total
-        && listing_matches_slice(&st.listing, head, &rows, &gio_rows)
+    if adopted < head
+        || adopted > answer.total
+        || head + session.pending_rest_count() != answer.total
+        || !listing_matches_slice(&st.listing, 0, &answer.rows, &answer.gio_rows)
     {
-        return true;
+        return false;
     }
-    *extra_adopted = Some((rows, gio_rows));
-    false
+    // Impact proved the match set and order unchanged; defer skipping any adopted tail rows until scrolled past.
+    session.skip_rest_prefix(adopted - head)
 }
 
 fn listing_matches_slice(

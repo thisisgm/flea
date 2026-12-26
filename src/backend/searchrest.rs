@@ -17,6 +17,8 @@ pub(crate) struct Rest {
     ready: Vec<(i32, u32)>,
     // Pass-1 or exact scores; every row here ranks below every row in `ranked`.
     below: Vec<(i32, u32)>,
+    // Leading rows already materialized in `st.listing`, discarded lazily only if a scroll crosses them.
+    skip: usize,
     query: String,
     priors: Option<&'static Priors>,
     scope: PathBuf,
@@ -49,6 +51,7 @@ impl Rest {
             ranked,
             ready: Vec::new(),
             below,
+            skip: 0,
             query: query.to_string(),
             priors,
             scope: scope.to_path_buf(),
@@ -58,7 +61,40 @@ impl Rest {
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.ready.len() + self.ranked.len() + self.below.len()
+        (self.ready.len() + self.ranked.len() + self.below.len()).saturating_sub(self.skip)
+    }
+
+    fn discard_skipped(&mut self, index: &Index) {
+        let mut drop_n = std::mem::take(&mut self.skip);
+        if drop_n == 0 {
+            return;
+        }
+        let from_ready = drop_n.min(self.ready.len());
+        self.ready.truncate(self.ready.len() - from_ready);
+        drop_n -= from_ready;
+        if drop_n == 0 {
+            return;
+        }
+        if drop_n >= self.ranked.len() {
+            self.ranked.clear();
+            return;
+        }
+        let order = RankOrder::new(index, &self.ranked, self.query.contains('/'));
+        let cut = self.ranked.len() - drop_n;
+        self.ranked
+            .select_nth_unstable_by(cut, |a, b| order.cmp(index, b, a));
+        self.ranked.truncate(cut);
+    }
+
+    pub(super) fn take_next(
+        &mut self,
+        take: usize,
+        index: &Index,
+        scratch: &mut QueryScratch,
+    ) -> (Vec<SearchRow>, Vec<crate::backend::searchindex::GioRow>) {
+        self.promote(self.skip.saturating_add(take), index, scratch);
+        self.discard_skipped(index);
+        self.take_ranked(take, index)
     }
 
     fn take_hits(&mut self, take: usize, index: &Index) -> Vec<(i32, u32)> {
@@ -180,8 +216,7 @@ impl super::Session {
         let (rows, gio, spent) = {
             let rest = self.pending_rest.as_mut()?;
             let index = self.index.lock().unwrap();
-            rest.promote(take, &index, &mut self.score_scratch);
-            let (rows, gio) = rest.take_ranked(take, &index);
+            let (rows, gio) = rest.take_next(take, &index, &mut self.score_scratch);
             (rows, gio, rest.len() == 0)
         };
         if spent {
@@ -190,26 +225,24 @@ impl super::Session {
         Some((rows, gio))
     }
 
-    // Materializes exactly `take` rows from pending_rest in rank order to align a scrolled listing.
-    pub(crate) fn take_exact_rest(
-        &mut self,
-        take: usize,
-    ) -> Option<(Vec<SearchRow>, Vec<crate::backend::searchindex::GioRow>)> {
-        let held = self.pending_rest.as_ref()?.len();
-        if take == 0 || held < take {
-            return None;
+    // Lazily skips leading matches already materialized in st.listing without sorting or allocating paths.
+    pub(crate) fn skip_rest_prefix(&mut self, skip: usize) -> bool {
+        if skip == 0 {
+            return true;
         }
-        let (rows, gio, spent) = {
-            let rest = self.pending_rest.as_mut()?;
-            let index = self.index.lock().unwrap();
-            rest.promote(take, &index, &mut self.score_scratch);
-            let (rows, gio) = rest.take_ranked(take, &index);
-            (rows, gio, rest.len() == 0)
+        let Some(rest) = self.pending_rest.as_mut() else {
+            return false;
         };
-        if spent {
-            self.pending_rest = None;
+        let held = rest.len();
+        if skip > held {
+            return false;
         }
-        Some((rows, gio))
+        if skip == held {
+            self.pending_rest = None;
+        } else {
+            rest.skip += skip;
+        }
+        true
     }
 }
 

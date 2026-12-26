@@ -783,10 +783,16 @@ use bounded enumeration and own-write/manual reconciliation, as remote roots do.
 Queued changes are replayed before the completed walk is announced.
 External root and deep create, rename,
 delete, replacement and subtree moves reconcile affected directory blocks without
-another query. The standing nonempty query is then pushed again as `listed`, `rows`,
-`searched`, with the same query `gen` and a new listing generation. Clients replace
-the old rows even when the query generation is unchanged, and discard row indices
-from the old listing generation. Applying an index delta always precedes this push.
+another query. When a reconciled delta changes the standing nonempty query's matches,
+order, displayed row metadata or folder sizes, or `partial`/walking status, the
+standing query is pushed again as `listed`, `rows`, `searched`, with the same query
+`gen` and a new listing generation. Clients replace the old rows even when the query
+generation is unchanged, and discard row indices from the old listing generation.
+When a settled watch delta leaves the standing query's results, displayed rows, and
+status unchanged, the index and any pageable remainder still advance to the new epoch
+while no replacement `listed`/`rows`/`searched` triplet is emitted, preserving the
+current listing generation and selection. Applying an index delta always precedes any
+push.
 The first idle event has no timer delay; subsequent events already queued share a
 reconciliation. There is no per-query mtime sweep or whole-index repack per event.
 Retained name storage is reclaimed only after retired bytes exceed both 1 MiB and

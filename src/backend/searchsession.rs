@@ -80,6 +80,7 @@ pub(crate) struct Session {
     // Set when a patch mutates the index before a standing query answer reflects it.
     pub(crate) answer_debt: AnswerDebt,
     pub(crate) patch_impact: super::searchdelta::PatchImpact,
+    pub(crate) pending_delta: Option<super::searchdelta::StructuralDelta>,
     pub(crate) folder_n: usize,
     pub(super) folder_listing: Option<super::listwork::folder::Folder>,
     pub last_answered_gen: usize,

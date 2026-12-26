@@ -34,7 +34,6 @@ struct Done {
     cancelled: Option<Cancelled>,
     empty: Option<(usize, usize, usize, f64)>,
     meta: Option<super::searchwatch::Delta>,
-    delta: Option<super::searchdelta::StructuralDelta>,
     failed: Option<FleaError>,
 }
 
@@ -63,7 +62,6 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
     let mut cancelled = None;
     let mut empty = None;
     let mut meta = None;
-    let mut delta = None;
     let ran = catch_unwind(AssertUnwindSafe(|| match work {
         Work::Query(query, r#gen, count, sizes) => {
             session.wish_sizes(sizes);
@@ -85,9 +83,10 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
         // A recursive watch delta is reconciled before its standing query is re-run, as on the loop before.
         Work::Delta(token) => match session.apply_watch_token_outcome(token) {
             super::searchdelta::DeltaOutcome::Structural(structural) => {
-                delta = Some(structural);
                 let answer = session.re_answer_now();
-                if answer.is_none() {
+                if answer.is_some() {
+                    session.pending_delta = Some(structural);
+                } else {
                     empty = session.landing_empty();
                 }
                 answer
@@ -128,11 +127,10 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
             cancelled = None;
             empty = None;
             meta = None;
-            delta = None;
             (None, Some(error))
         }
     };
-    Done { session, answer, cancelled, empty, meta, delta, failed }
+    Done { session, answer, cancelled, empty, meta, failed }
 }
 
 struct Previous {
@@ -285,6 +283,7 @@ impl Gate {
             done.session.standing_while_walking = previous.walking;
             done.session.last_answered_gen = previous.r#gen;
             done.session.clear_matches();
+            done.session.pending_delta = None;
             // Only a landing not yet announced owes the standing generation an answer after replay.
             done.session.announced = previous.announced;
         } else if done.answer.is_none() && done.cancelled.is_none() {
@@ -296,7 +295,7 @@ impl Gate {
                 super::searchremap::unfreeze_if_current(st);
             }
             if let Some(answer) = done.answer {
-                if let Some(delta) = done.delta {
+                if let Some(delta) = st.search_session.as_mut().and_then(|s| s.pending_delta.take()) {
                     super::searchdelta::publish_delta_answer(out, st, tb, pool, &answer, &delta);
                 } else {
                     super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
