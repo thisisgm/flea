@@ -4,10 +4,28 @@ use crate::path::{
     entry::Entry,
     field::{ime_bounds, ime_box, ime_index},
 };
-use gpui::{Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, Window};
+use gpui::{
+    App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, Pixels, Point,
+    UTF16Selection, Window,
+};
 use std::ops::Range;
 
 impl Shell {
+    pub(in crate::window) fn paint_pending_rename_input(
+        entity: &Entity<Self>,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        let shell = entity.read(cx);
+        if shell.rename.opening.is_some() {
+            window.handle_input(
+                &shell.focus,
+                ElementInputHandler::new(Bounds::default(), entity.clone()),
+                cx,
+            );
+        }
+    }
+
     fn ime_entry(&self, window: &Window) -> Option<&Entry> {
         if self.dialog_showing() {
             return (self.dialog_active(window)
@@ -20,6 +38,9 @@ impl Shell {
                     .accepts(&self.rename.ime.entry))
             .then_some(&self.rename.ime.entry);
         }
+        if let Some(open) = &self.rename.opening {
+            return self.focus.is_focused(window).then_some(&open.draft);
+        }
         let edit = self.rename.edit.as_ref()?;
         (edit.pending.is_none()
             && self.focus.is_focused(window)
@@ -29,6 +50,8 @@ impl Shell {
     fn ime_entry_mut(&mut self) -> &mut Entry {
         if self.dialog_showing() {
             &mut self.rename.ime.entry
+        } else if let Some(open) = &mut self.rename.opening {
+            &mut open.draft
         } else {
             &mut self.rename.edit.as_mut().expect("active inline name").entry
         }

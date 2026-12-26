@@ -14,6 +14,7 @@ pub struct Presentation {
     pub at: Option<(f32, f32)>,
     pub(super) target: Option<Rect>,
     pub loading: bool,
+    pub(super) navigation: Vec<isize>,
     pub(super) pointer_menu: bool,
     pub mark: Rc<Crawl>,
     since: Option<Instant>,
@@ -57,6 +58,7 @@ impl Presentation {
 
     fn finish_wait(&mut self) {
         self.at = None;
+        self.navigation.clear();
         self.target = None;
         self.loading = false;
         self.since = None;
@@ -195,6 +197,9 @@ impl Shell {
         );
         if let Some(target) = self.menu.presentation.target {
             self.menu.menu.borrow_mut().avoid_target(target, env.inset);
+        }
+        for step in self.menu.presentation.navigation.drain(..) {
+            self.menu.menu.borrow_mut().step(false, step);
         }
         drop(list);
         self.menu.presentation.finish_wait();

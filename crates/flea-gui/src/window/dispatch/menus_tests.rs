@@ -321,3 +321,26 @@ mod extracted;
 
 #[path = "menus_refuse_tests.rs"]
 mod refuse;
+
+#[gpui::test]
+fn pending_menu_replays_navigation_without_activating(cx: &mut gpui::TestAppContext) {
+    let (shell, cx) = open(cx, "default");
+    land(&shell, cx, "/files", home(), 1);
+    let cursor = |cx: &mut VisualTestContext| read(&shell, cx, "contextMenuCursor", &[]);
+
+    cx.simulate_keystrokes("m down down up enter");
+    assert!(shell.read_with(cx, |shell, _| shell.menu.presentation.at.is_some()));
+    answer(&shell, cx, &[DIR]);
+    let queued = cursor(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.menu_opened()
+        && shell.menu.pending.is_none()));
+
+    cx.simulate_keystrokes("escape m down up down escape m");
+    answer(&shell, cx, &[DIR]);
+    let initial = cursor(cx);
+    cx.simulate_keystrokes("down");
+    assert_eq!(queued, cursor(cx));
+    assert_ne!(queued, initial);
+    cx.simulate_keystrokes("up");
+    assert_eq!(initial, cursor(cx));
+}
