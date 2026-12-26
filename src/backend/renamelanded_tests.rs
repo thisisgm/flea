@@ -5,10 +5,10 @@ use crate::backend::undo::{Entry, Journal};
 use crate::backend::{ops, renamecompat};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
-// The sandbox as a share of its own, under the device its files really have.
+// The sandbox as a share of its own, under the device its files really have. No disk is 0:0, so the root never answers for it.
 fn share(dir: &TestDir, fstype: &str) -> BodyGuard {
     let device = crate::backend::mountinfo::dev_majmin(dir.path().metadata().unwrap().dev());
-    test_hold_body(format!("1 0 8:1 / / rw - ext4 /dev/a rw\n30 1 {device} / {} rw - {fstype} remote: rw\n", dir.path().display()))
+    test_hold_body(format!("1 0 0:0 / / rw - ext4 /dev/a rw\n30 1 {device} / {} rw - {fstype} remote: rw\n", dir.path().display()))
 }
 
 // A rename that landed while the server was silent, with other clients' work done before its step is read.
