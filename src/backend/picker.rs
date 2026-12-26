@@ -22,6 +22,7 @@ pub(crate) use filter::FileFilter;
 
 #[path = "picker_looks.rs"]
 mod looks;
+pub(crate) use looks::folder_first;
 use looks::{each, guarded, Row};
 
 const O_PATH: i32 = 0o10000000;

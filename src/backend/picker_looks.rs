@@ -140,6 +140,16 @@ fn within(folder: &File) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", folder.as_raw_fd()))
 }
 
+// sshfs keeps what a folder read brings, and says nothing until it has all of it; asked name by name it answers one at a time.
+pub(crate) fn folder_first(mount: &Path, folder: &Path, size: Option<u64>, looks: usize, pace: &Arc<iomount::Pace>) {
+    let worth = looks as u64 * SSHFS_BYTES_PER_LOOK;
+    if pace.is_sshfs() && looks >= FOLDER_READ_FROM && size.is_some_and(|size| size <= worth) {
+        let beside = folder.parent().filter(|up| up.starts_with(mount)).map(Path::to_path_buf);
+        let _reading = probe_while_reading(folder, beside, pace, silence() / 5);
+        meta::drain_dir(folder, Some(pace));
+    }
+}
+
 fn side_by_side<I: Item, T: Send>(
     mount: &Path,
     folder: &Path,
@@ -163,16 +173,9 @@ fn side_by_side<I: Item, T: Send>(
     };
     let started = Instant::now();
     let mut seen = vec![one(&items[0])];
-    let worth = items.len() as u64 * SSHFS_BYTES_PER_LOOK;
-    if pace.is_sshfs()
-        && items.len() >= FOLDER_READ_FROM
-        && started.elapsed() >= ASKED_THE_SERVER
-        && held.as_ref().and_then(|held| held.metadata().ok()).is_some_and(|folder| folder.len() <= worth)
-    {
-        // sshfs keeps what a folder read brings, and says nothing until it has all of it.
-        let beside = folder.parent().filter(|up| up.starts_with(mount)).map(Path::to_path_buf);
-        let _reading = probe_while_reading(folder, beside, pace, silence() / 5);
-        meta::drain_dir(folder, Some(pace));
+    if started.elapsed() >= ASKED_THE_SERVER {
+        let bytes = held.as_ref().and_then(|held| held.metadata().ok()).map(|folder| folder.len());
+        folder_first(mount, folder, bytes, items.len(), pace);
     }
     seen.resize_with(items.len(), || None);
     let share = items.len().div_ceil(LOOKS_AT_ONCE);

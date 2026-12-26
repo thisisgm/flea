@@ -178,6 +178,7 @@ impl Walk {
             if cancelled(p) {
                 return Err(cancel_err(&self.dst));
             }
+            self.read_ahead(p)?;
             let next = self.top.entries.next();
             let Some(next) = next else {
                 if self.levels.is_empty() {
@@ -231,6 +232,21 @@ impl Walk {
                 Ok(()) => {}
             }
         }
+    }
+
+    // The files that come next, up to the first name that is something else. A server lists a folder whole, so its names are kept.
+    fn read_ahead(&mut self, p: &Progress) -> Result<(), FleaError> {
+        let Some(ahead) = self.learned.ahead(p.for_move) else {
+            return Ok(());
+        };
+        self.top.entries.list();
+        let Entries::Listed(rest) = &self.top.entries else {
+            return Ok(());
+        };
+        let known = rest.as_slice().iter().map_while(|entry| entry.as_ref().ok());
+        let files = known.take_while(|(_, is_file)| *is_file).map(|(name, _)| self.src.join(name));
+        let read = ahead.read(&self.dst, Some(self.from.top()), p.cancel, files);
+        read.map_err(|e| if cancelled(p) { cancel_err(&self.dst) } else { e })
     }
 
     fn copy_file(&mut self, src: At, dst: At, p: &mut Progress) -> Result<(), FleaError> {

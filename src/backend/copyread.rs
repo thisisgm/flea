@@ -109,6 +109,8 @@ fn spawn_reader(work: impl FnOnce() + Send + 'static) -> io::Result<std::thread:
 enum Source {
     File(File),
     Pending(PendingRead),
+    // Read ahead of the loop, and looked at again after its last byte; see copyahead.rs.
+    Held(io::Cursor<Vec<u8>>),
 }
 
 pub(super) struct Reader {
@@ -117,6 +119,11 @@ pub(super) struct Reader {
 }
 
 impl Reader {
+    pub(super) fn held(bytes: Vec<u8>) -> Reader {
+        let chunk = bytes.len().max(SMALL_CHUNK);
+        Reader { source: Source::Held(io::Cursor::new(bytes)), chunk }
+    }
+
     pub(super) fn new(file: super::regfile::RegularFile, size: u64, blksize: u64, magic: Option<i64>) -> Reader {
         let file = file.into_inner();
         let isolated = magic == Some(FUSE_MAGIC);
@@ -143,7 +150,7 @@ impl Reader {
     pub(super) fn file(&self) -> Option<&File> {
         match &self.source {
             Source::File(file) => Some(file),
-            Source::Pending(_) => None,
+            Source::Pending(_) | Source::Held(_) => None,
         }
     }
 
@@ -167,6 +174,7 @@ impl Reader {
             buffer.resize(self.chunk, 0);
         }
         match &mut self.source {
+            Source::Held(bytes) => bytes.read(&mut buffer[..self.chunk]),
             Source::File(file) => {
                 let len = usize::try_from(most).map_or(self.chunk, |most| most.min(self.chunk));
                 file.read(&mut buffer[..len])
@@ -225,6 +233,7 @@ impl Reader {
     pub(super) fn changed(&self, before: &std::fs::Metadata, path: &std::path::Path) -> bool {
         use std::os::unix::fs::MetadataExt;
         let now = match &self.source {
+            Source::Held(_) => return false,
             Source::File(file) => file.metadata(),
             Source::Pending(_) => path.symlink_metadata(),
         };

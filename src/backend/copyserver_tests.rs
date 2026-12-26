@@ -51,22 +51,8 @@ fn copy(srcs: &[PathBuf], to: &Path) -> (Vec<Step>, usize, usize) {
 }
 
 fn transfer(moving: bool, srcs: &[PathBuf], to: &Path) -> (Vec<Step>, usize, usize) {
-    let (tx, rx) = channel();
-    let named: Vec<&Path> = srcs.iter().map(PathBuf::as_path).collect();
-    run_transfer_checked(
-        1,
-        moving,
-        owned(&named),
-        to.to_path_buf(),
-        Arc::new(AtomicBool::new(false)),
-        tx,
-        TransferChecks {
-            selection: None,
-            destination: None,
-            collision: Policy::default(),
-        },
-    );
-    rx.iter()
+    answers(moving, srcs, to, Arc::default())
+        .into_iter()
         .find_map(|m| match m {
             OpMsg::TransferDone {
                 entry, ok, failed, ..
@@ -74,6 +60,30 @@ fn transfer(moving: bool, srcs: &[PathBuf], to: &Path) -> (Vec<Step>, usize, usi
             _ => None,
         })
         .expect("the copy answers")
+}
+
+fn answers(
+    moving: bool,
+    srcs: &[PathBuf],
+    to: &Path,
+    cancel: Arc<AtomicBool>,
+) -> Vec<OpMsg> {
+    let (tx, rx) = channel();
+    let named: Vec<&Path> = srcs.iter().map(PathBuf::as_path).collect();
+    run_transfer_checked(
+        1,
+        moving,
+        owned(&named),
+        to.to_path_buf(),
+        cancel,
+        tx,
+        TransferChecks {
+            selection: None,
+            destination: None,
+            collision: Policy::default(),
+        },
+    );
+    rx.iter().collect()
 }
 
 fn looks_at_the_file_system(count: usize, durable: bool) -> usize {
@@ -221,7 +231,10 @@ fn the_look_that_proves_a_file_whole_is_the_one_undo_keeps() {
     let (steps, ok, _) = copy(&srcs, &to);
     assert_eq!((ok, watch.counts().0), (3, 0));
     for (n, step) in steps.iter().enumerate() {
-        let Step::Copied { to: at, created, .. } = step else {
+        let Step::Copied {
+            to: at, created, ..
+        } = step
+        else {
             panic!("a copied step")
         };
         assert_eq!(*at, to.join(format!("f{n}.txt")));
@@ -242,3 +255,6 @@ fn a_file_that_became_a_link_after_that_look_is_refused() {
     copy_seen(&link, &dst, &mut quiet(&flag, &mut sink), Some(4)).expect_err("a link");
     assert!(dst.symlink_metadata().is_err());
 }
+
+#[path = "copyahead_tests.rs"]
+mod ahead_tests;

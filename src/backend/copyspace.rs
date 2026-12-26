@@ -1,4 +1,4 @@
-use super::{kernel, At};
+use super::{ahead::Ahead, kernel, At};
 use crate::backend::archivefree::format_size;
 use crate::backend::fsinfo::{self, Info};
 use std::collections::HashMap;
@@ -88,6 +88,15 @@ pub(crate) struct Learned {
     pub(super) no_tags: HashMap<u64, bool>,
     // The server that refused a file's time.
     pub(super) no_times: Option<u64>,
+    pub(super) ahead: Ahead,
+}
+
+impl Learned {
+    // A move copies file by file, and only a server has a round trip to share.
+    pub(crate) fn ahead(&mut self, moving: bool) -> Option<&mut Ahead> {
+        let server = |fs: SourceFs| kernel::server(fs.magic, fs.dev);
+        (!moving && self.source.is_none_or(server)).then_some(&mut self.ahead)
+    }
 }
 
 // A walk shares one space reading across directories on the same device.
@@ -161,8 +170,8 @@ impl Space {
 
 #[derive(Clone, Copy)]
 pub(super) struct SourceFs {
-    dev: u64,
-    magic: Option<i64>,
+    pub(super) dev: u64,
+    pub(super) magic: Option<i64>,
 }
 
 impl SourceFs {

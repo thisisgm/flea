@@ -357,6 +357,8 @@ fn cancel_err(path: &Path) -> FleaError {
     }
 }
 
+#[path = "copyahead.rs"]
+pub(crate) mod ahead;
 #[path = "copykernel.rs"]
 mod kernel;
 #[path = "copymove.rs"]

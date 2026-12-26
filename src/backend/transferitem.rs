@@ -1,12 +1,42 @@
 // One top-level item of a transfer, copied or moved, with its journal step.
 use super::{OpMsg, Pace};
 use crate::backend::collide::{identity_in, Table};
-use crate::backend::copyfile::{copy_seen, move_any, Progress};
+use crate::backend::copyfile::{ahead::{Ahead, WINDOW}, copy_seen, move_any, Progress};
+use crate::backend::menu_actions::Selected;
+use crate::backend::opsdispatch::SELECTION_CHANGED;
 use crate::backend::undo::{self, Step};
-use crate::error::FleaError;
+use crate::error::{io_message, FleaError};
+use flea::bytename::exact;
+use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::mpsc::Sender;
+
+// The request's own look at a source. The small files of a server are read ahead before it, so a silent one is met where Cancel is answered.
+pub(super) fn look(
+    (paths, dest): (&[String], &Path),
+    selected: Option<Option<&Selected>>,
+    ahead: Option<&mut Ahead>,
+    cancel: &AtomicBool,
+) -> Result<Metadata, String> {
+    let src = exact(&paths[0]);
+    let mut seen = None;
+    if let Some(ahead) = ahead {
+        // A name that is taken there may never be copied, so its file is not read ahead.
+        let taken = |file: &PathBuf| file.file_name().is_none_or(|name| dest.join(name).symlink_metadata().is_ok());
+        let beside = paths.iter().take(WINDOW).map(exact).take_while(|file| file.parent() == src.parent());
+        let silent = ahead.silent;
+        let files = beside.filter(|file| silent || !taken(file));
+        ahead.read(dest, None, cancel, files).map_err(|e| e.msg)?;
+        seen = ahead.seen(&src);
+    }
+    if let Some(item) = selected {
+        let now = item.filter(|item| item.path == src).ok_or(SELECTION_CHANGED)?.current()?;
+        return Ok(seen.unwrap_or(now));
+    }
+    seen.map_or_else(|| src.symlink_metadata().map_err(|error| io_message(&error)), Ok)
+}
 
 // A directory reports its tree's bytes so far and no total, and its partial journals in `steps` either way.
 pub(super) fn one_item(

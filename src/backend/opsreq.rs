@@ -4,7 +4,7 @@ use crate::backend::collide::{
 };
 use crate::backend::ops;
 use crate::backend::undo::{Entry, ItemIdentity, Step};
-use crate::error::{io_message, FleaError};
+use crate::error::FleaError;
 use crate::json::escape;
 use flea::bytename::ExactText as _;
 use std::collections::HashMap;
@@ -379,15 +379,13 @@ fn run_transfer_into(
             let _ = tx.send(OpMsg::Item { id, index, name, ok: false, err: "a source must be an absolute path".into() });
             continue;
         }
-        let checked = if let Some(items) = &selection {
-            items.get(index).filter(|item| item.path == src)
-                .ok_or_else(|| super::opsdispatch::SELECTION_CHANGED.to_string())
-                .and_then(|item| item.current())
-        } else {
-            src.symlink_metadata().map_err(|error| io_message(&error))
-        };
-        let metadata = match checked {
+        let metadata = match transferitem::look((&paths[index..], &dest), selection.as_ref().map(|items| items.get(index)), durability.learned.ahead(moving), &cancel) {
             Ok(metadata) => metadata,
+            Err(err) if cancelled(&err) => {
+                was_cancelled = true;
+                skipped += 1;
+                continue;
+            }
             Err(err) => {
                 failed += 1;
                 if let Some(identity) = selection

@@ -62,7 +62,7 @@ impl Drop for AskWatch {
     }
 }
 
-pub(super) fn sshfs_table(remote_root: &Path) -> String {
+pub(crate) fn sshfs_table(remote_root: &Path) -> String {
     format!(
         "1 0 8:1 / / rw - ext4 /dev/a rw\n30 1 0:45 / {} rw - fuse.sshfs user@srv:/share rw\n",
         remote_root.display()

@@ -63,8 +63,12 @@ pub(super) fn copy_file_with(
     tree: TreeFile<'_>,
 ) -> Result<(), FleaError> {
     // A symlink or non-regular file swapped in after the initial stat is refused here.
-    let (r, src_meta) = regfile::open_if_regular_with_meta(src.at, O_NOFOLLOW)
-        .map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?;
+    let (opened, src_meta) = match tree.learned.ahead.take(src.named) {
+        Some((meta, fs, bytes)) => (Err((fs, bytes)), meta),
+        None => regfile::open_if_regular_with_meta(src.at, O_NOFOLLOW)
+            .map(|(r, meta)| (Ok(r), meta))
+            .map_err(|e| from_io("copy", &src.named.to_string_lossy(), &e))?,
+    };
     stamps::note(src.named, &src_meta);
     // A file too large for this filesystem is refused before the destination is opened (EFBIG).
     let durable = p.durability.as_ref().is_some_and(|c| c.durable);
@@ -87,11 +91,12 @@ pub(super) fn copy_file_with(
         }
     };
     let gvfs_route = super::gvfs::route_for(src.named, dst.named, src_meta.len());
-    if let Some(result) = mtp::try_copy(src, &r, &src_meta, dst, p) {
+    let native = opened.as_ref().ok();
+    if let Some(result) = native.and_then(|r| mtp::try_copy(src, r, &src_meta, dst, p)) {
         learned.space.charge(src_meta.len());
         return result;
     }
-    if let Some(route) = gvfs_route {
+    if let (Some(route), Some(r)) = (gvfs_route, native) {
         // GVFS sources are always FUSE_MAGIC, so native downloads skip remote statfs on the source fd.
         let source_magic = if route == mtp::GvfsRoute::Download {
             Some(FUSE_MAGIC)
@@ -103,7 +108,7 @@ pub(super) fn copy_file_with(
             super::gvfs::Request {
                 route,
                 src,
-                source: &r,
+                source: r,
                 src_meta: &src_meta,
                 dst,
                 total,
@@ -119,11 +124,17 @@ pub(super) fn copy_file_with(
         }
     }
     // Issue 109: start with the source mode so umask can narrow it without exposing private bytes.
-    let source_fs = space::SourceFs::read(r.as_file(), src_meta.dev(), source);
+    let (source_fs, mut r) = match opened {
+        Ok(r) => {
+            let fs = space::SourceFs::read(r.as_file(), src_meta.dev(), source);
+            let r = Reader::new(r, src_meta.len(), src_meta.blksize(), fs.magic());
+            (fs, r)
+        }
+        Err((fs, bytes)) => (fs, Reader::held(bytes)),
+    };
     learned.source = Some(source_fs);
     let source_magic = source_fs.magic();
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
-    let mut r = Reader::new(r, src_meta.len(), src_meta.blksize(), source_magic);
     // The bytes go to a hidden sibling, which takes the name only once they are whole; see copystage.rs.
     let (stage, mut w) = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Stage::create(dst.at, dest_magic, mode, inside))
