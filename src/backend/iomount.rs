@@ -19,7 +19,6 @@ fn stuck_table() -> &'static Mutex<HashMap<PathBuf, Instant>> {
         LazyLock::new(|| Mutex::new(HashMap::new()));
     &STUCK
 }
-pub(crate) fn any_stuck() -> bool { STUCK_COUNT.load(Ordering::Acquire) != 0 }
 // A mount marked stuck inside its TTL answers at once without a worker.
 pub(crate) fn is_stuck(mount: &Path, ttl: Duration) -> bool {
     #[cfg(test)]

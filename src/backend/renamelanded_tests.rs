@@ -1,21 +1,9 @@
 use super::*;
-use crate::backend::iomount::{clear_stuck, is_stuck, mark_stuck, test_hold_body, BodyGuard};
+use crate::backend::iomount::{clear_stuck, is_stuck, mark_stuck, test_hold_body, BodyGuard, STUCK_TTL};
 use crate::backend::testdir::TestDir;
 use crate::backend::undo::{Entry, Journal};
 use crate::backend::{ops, renamecompat};
-use std::cell::RefCell;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-
-type Hook = Box<dyn FnOnce(&Path)>;
-thread_local! {
-    static BEFORE_LAST_LOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
-}
-
-pub(super) fn before_last_look(to: &Path) {
-    if let Some(hook) = BEFORE_LAST_LOOK.take() {
-        hook(to);
-    }
-}
 
 // The sandbox as a share of its own, under the device its files really have.
 fn share(dir: &TestDir, fstype: &str) -> BodyGuard {
@@ -23,16 +11,14 @@ fn share(dir: &TestDir, fstype: &str) -> BodyGuard {
     test_hold_body(format!("1 0 8:1 / / rw - ext4 /dev/a rw\n30 1 {device} / {} rw - {fstype} remote: rw\n", dir.path().display()))
 }
 
-// A rename that landed after a pause, with other clients' work done before its step is read.
-fn landed(dir: &TestDir, stuck: bool, asked: Instant, meanwhile: impl FnOnce(&Path)) -> Result<Step, FleaError> {
+// A rename that landed while the server was silent, with other clients' work done before its step is read.
+fn landed(dir: &TestDir, meanwhile: impl FnOnce(&Path)) -> Result<Step, FleaError> {
     let (from, to) = (dir.file("before", "payload"), dir.join("after"));
     let before = ItemIdentity::inspect(&from).unwrap();
     std::fs::rename(&from, &to).unwrap();
     meanwhile(&to);
-    if stuck {
-        mark_stuck(dir.path());
-    }
-    let step = step(&from, &to, before, asked);
+    mark_stuck(dir.path());
+    let step = step(&from, &to, before);
     clear_stuck(dir.path());
     step
 }
@@ -42,13 +28,9 @@ fn replace(to: &Path) {
     std::fs::write(to, "somebody else's file").unwrap();
 }
 
-fn long_ago() -> Instant {
-    Instant::now().checked_sub(PAUSE).unwrap()
-}
-
 #[test]
-fn a_rename_that_lands_after_a_pause_can_be_undone() {
-    let dir = TestDir::new("rename-after-pause");
+fn a_rename_that_lands_after_a_silence_can_be_undone() {
+    let dir = TestDir::new("rename-after-silence");
     let (from, to) = (dir.file("before", "payload"), dir.join("after"));
     let _body = share(&dir, "fuse.sshfs");
     let (mount, other) = (dir.path().to_path_buf(), dir.join("other"));
@@ -73,7 +55,7 @@ fn a_rename_that_lands_after_a_pause_can_be_undone() {
 }
 
 #[test]
-fn a_source_replaced_during_the_pause_is_never_journaled() {
+fn a_source_replaced_during_the_silence_is_never_journaled() {
     let dir = TestDir::new("source-replaced");
     let (from, to) = (dir.file("before", "payload"), dir.join("after"));
     let _body = share(&dir, "fuse.sshfs");
@@ -91,37 +73,19 @@ fn a_source_replaced_during_the_pause_is_never_journaled() {
 
 #[test]
 fn a_target_replaced_after_the_rename_is_never_journaled() {
-    for (tag, stuck, asked) in [("target-stuck", true, Instant::now()), ("target-slow", false, long_ago())] {
-        let dir = TestDir::new(tag);
-        let _body = share(&dir, "fuse.sshfs");
-        assert_eq!(landed(&dir, stuck, asked, replace).unwrap_err().msg, NOT_UNDOABLE, "{tag}");
-        assert_eq!(landed(&dir, stuck, asked, |to| std::fs::remove_file(to).unwrap()).unwrap_err().msg, NOT_UNDOABLE, "{tag}, gone");
-    }
+    let dir = TestDir::new("target-replaced");
+    let _body = share(&dir, "fuse.sshfs");
+    assert_eq!(landed(&dir, replace).unwrap_err().msg, NOT_UNDOABLE);
+    assert_eq!(landed(&dir, |to| std::fs::remove_file(to).unwrap()).unwrap_err().msg, NOT_UNDOABLE, "gone");
 }
 
 #[test]
-fn a_pause_in_the_last_look_is_a_pause_too() {
-    for (tag, swap, kept) in [("late-target", true, false), ("late-none", false, true)] {
-        let dir = TestDir::new(tag);
-        let _body = share(&dir, "fuse.sshfs");
-        let asked = Instant::now().checked_sub(PAUSE - Duration::from_millis(400)).unwrap();
-        BEFORE_LAST_LOOK.set(Some(Box::new(move |to| {
-            std::thread::sleep(Duration::from_millis(450));
-            if swap {
-                replace(to);
-            }
-        })));
-        assert_eq!(landed(&dir, false, asked, |_| {}).is_ok(), kept, "{tag}");
-    }
-}
-
-#[test]
-fn the_read_after_a_pause_goes_past_the_kernels_memory() {
+fn the_read_after_a_silence_goes_past_the_kernels_memory() {
     const FORCE_SYNC: i32 = 0x2000;
     let dir = TestDir::new("rename-forced");
     let _body = share(&dir, "fuse.sshfs");
     let watch = crate::backend::statx::calls::watch(dir.path());
-    assert!(landed(&dir, true, Instant::now(), |_| {}).is_ok());
+    assert!(landed(&dir, |_| {}).is_ok());
     let asked = watch.flags_for("after");
     assert!(asked.iter().any(|flags| flags & FORCE_SYNC != 0), "{asked:?}");
 }
@@ -137,12 +101,12 @@ fn an_equal_item_under_another_number_counts_only_on_sshfs() {
     for (fstype, kept) in [("fuse.sshfs", true), ("nfs4", false)] {
         let dir = TestDir::new("renumbered");
         let _body = share(&dir, fstype);
-        assert_eq!(landed(&dir, true, Instant::now(), renumber).is_ok(), kept, "{fstype}");
+        assert_eq!(landed(&dir, renumber).is_ok(), kept, "{fstype}");
     }
 }
 
 #[test]
-fn after_a_pause_every_kind_is_refused_only_for_a_visible_difference() {
+fn after_a_silence_only_a_kind_the_server_can_show_again_is_journaled() {
     let folder: fn(&Path) = |at| std::fs::create_dir(at).unwrap();
     let link: fn(&Path) = |at| std::os::unix::fs::symlink("elsewhere", at).unwrap();
     let unreadable: fn(&Path) = |at| {
@@ -152,7 +116,7 @@ fn after_a_pause_every_kind_is_refused_only_for_a_visible_difference() {
     for fstype in ["fuse.sshfs", "nfs4"] {
         for (kind, make) in [("folder", folder), ("link", link), ("unreadable", unreadable)] {
             for swap in [false, true] {
-                let dir = TestDir::new("paused-kind");
+                let dir = TestDir::new("silent-kind");
                 let (from, to) = (dir.join("before"), dir.join("after"));
                 make(&from);
                 let _body = share(&dir, fstype);
@@ -161,18 +125,40 @@ fn after_a_pause_every_kind_is_refused_only_for_a_visible_difference() {
                 if swap {
                     replace(&to);
                 }
-                assert_eq!(step(&from, &to, before, long_ago()).is_ok(), !swap, "{kind} on {fstype}, replaced: {swap}");
+                mark_stuck(dir.path());
+                let step = step(&from, &to, before);
+                clear_stuck(dir.path());
+                let shown = (kind, fstype) != ("link", "fuse.sshfs");
+                assert_eq!(step.is_ok(), shown && !swap, "{kind} on {fstype}, replaced: {swap}");
             }
         }
     }
 }
 
 #[test]
-fn a_quick_rename_and_a_long_copy_are_recorded_as_they_land() {
-    // A mount that renames by copying takes its time and gives the item another number.
-    for (fstype, asked) in [("fuse.rclone", long_ago()), ("fuse.mergerfs", long_ago()), ("fuse.sshfs", Instant::now()), ("ext4", long_ago())] {
-        let dir = TestDir::new("plain-rename");
+fn a_slow_server_keeps_undo_for_an_item_that_was_just_edited() {
+    // The look before the rename knows nothing of the edit, as when sshfs answers it from memory.
+    let edited = |fstype: &str, folder: bool| {
+        let dir = TestDir::new("slow-edit");
         let _body = share(&dir, fstype);
-        assert!(landed(&dir, false, asked, replace).is_ok(), "{fstype}");
-    }
+        let (from, to) = (dir.join("before"), dir.join("after"));
+        if folder { std::fs::create_dir(&from).unwrap() } else { std::fs::write(&from, "payload").unwrap() }
+        let source = from.clone();
+        renamecompat::test_force_fallback(true);
+        renamecompat::test_before_fallback_link(Some(Box::new(move || {
+            std::fs::write(if folder { source.join("new") } else { source }, "payload and more").unwrap();
+            // The server is slow and answers every look.
+            std::thread::sleep(std::time::Duration::from_millis(1100));
+        })));
+        let (_, steps) = ops::rename(&from, "after").expect("nobody else put an item there");
+        let mut journal = Journal::new();
+        journal.push(Entry { op: "rename".into(), steps });
+        assert_eq!(journal.undo().unwrap(), "rename");
+        assert!(from.exists() && !to.exists(), "{fstype}, folder: {folder}");
+    };
+    std::thread::scope(|scope| {
+        for (fstype, folder) in [("fuse.sshfs", false), ("fuse.sshfs", true), ("nfs4", false), ("nfs4", true)] {
+            scope.spawn(move || edited(fstype, folder));
+        }
+    });
 }
