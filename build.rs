@@ -8,6 +8,7 @@ use std::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("build output directory"));
     startup_order(&output)?;
+    packed_relocations(&output)?;
     Ok(())
 }
 
@@ -35,16 +36,40 @@ fn startup_order(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
     fs::write(&path, script)
         .map_err(|error| format!("startup order script {}: {error}", path.display()))?;
     let target = env::var("TARGET")?;
-    if links_with(&path, output, &target) {
-        println!("cargo:rustc-link-arg-bin=flea=-Wl,-T,{}", path.display());
+    let argument = format!("-Wl,-T,{}", path.display());
+    if links_with(&argument, &output.join("startup-order-probe"), &target) {
+        println!("cargo:rustc-link-arg-bin=flea={argument}");
     } else {
         println!("cargo:warning=flea: this linker refused the startup order script, so the code keeps its default layout");
     }
     Ok(())
 }
 
-// mold and other linkers without SECTIONS support would fail the real link, so a one-line program is linked first.
-fn links_with(script: &Path, output: &Path, target: &str) -> bool {
+fn packed_relocations(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    const PACK: &str = "-z,pack-relative-relocs";
+    let target = env::var("TARGET")?;
+    if target != "x86_64-unknown-linux-gnu"
+        || env::var("HOST").as_deref() != Ok(target.as_str())
+        || env::var("PROFILE").as_deref() != Ok("release")
+    {
+        return Ok(());
+    }
+    let probe = output.join("relr-probe");
+    // Older linkers may warn and ignore the flag, and older loaders may refuse the resulting ELF.
+    if links_with(&format!("-Wl,--fatal-warnings,{PACK}"), &probe, &target)
+        && Command::new(&probe)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    {
+        println!("cargo:rustc-link-arg-bin=flea=-Wl,{PACK}");
+    }
+    Ok(())
+}
+
+// Link a one-line program before passing an optional argument to the real link.
+fn links_with(argument: &str, probe: &Path, target: &str) -> bool {
     let mut command = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
     command
         .args([
@@ -56,9 +81,9 @@ fn links_with(script: &Path, output: &Path, target: &str) -> bool {
             "2024",
             "-o",
         ])
-        .arg(output.join("startup-order-probe"))
+        .arg(probe)
         .arg(format!("--target={target}"))
-        .arg(format!("-Clink-arg=-Wl,-T,{}", script.display()));
+        .arg(format!("-Clink-arg={argument}"));
     if let Ok(linker) = env::var("RUSTC_LINKER") {
         command.arg(format!("-Clinker={linker}"));
     }

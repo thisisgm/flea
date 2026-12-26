@@ -18,7 +18,7 @@ pub fn handle_flasheject(out: &mut dyn std::io::Write, dev: &str, seq: u64) {
     let (exe, ui) = roots_for_production();
     let loop_root = crate::backend::flasheligible::seam_root();
     let roots = Roots { sys: Path::new("/sys"), dev: Path::new("/dev"), exe: &exe, ui: &ui, loop_root: loop_root.as_deref() };
-    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mountinfo = flea::mount_table::read().unwrap_or_default();
     let swaps = std::fs::read_to_string("/proc/swaps").unwrap_or_default();
     eject_with(out, dev, seq, &roots, (&mountinfo, &swaps), &mut crate::backend::flashhelper::eject);
 }

@@ -116,6 +116,11 @@
       "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
     },
     {
+      "from": "    \"recent\": 3\n  },",
+      "to": "    \"recent\": 3,\n    \"downloads\": false\n  },",
+      "reason": "4f0330c5a3 adds Shelf Downloads capture with the default off (#909)."
+    },
+    {
       "from": "  \"openFoldersWhileDragging\": false,\n",
       "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
@@ -288,6 +293,11 @@
       "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
     },
     {
+      "from": "    \"recent\": 3\n  },",
+      "to": "    \"recent\": 3,\n    \"downloads\": false\n  },",
+      "reason": "4f0330c5a3 adds Shelf Downloads capture with the default off (#909)."
+    },
+    {
       "from": "  \"openFoldersWhileDragging\": false,\n",
       "to": "  \"openFoldersWhileDragging\": false,\n  \"scrollKeepsCursor\": false,\n",
       "reason": "8cfdaeeb9 adds scrollKeepsCursor with its fresh-install default off (#579)."
@@ -458,6 +468,11 @@
       "from": "  \"shelf\": {\n",
       "to": "  \"tagNames\": {},\n  \"shelf\": {\n",
       "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
+    },
+    {
+      "from": "    \"recent\": 3\n  },",
+      "to": "    \"recent\": 3,\n    \"downloads\": false\n  },",
+      "reason": "4f0330c5a3 adds Shelf Downloads capture with the default off (#909)."
     },
     {
       "from": "  \"openFoldersWhileDragging\": false,\n",

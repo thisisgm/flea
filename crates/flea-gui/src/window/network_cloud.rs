@@ -46,7 +46,7 @@ pub(crate) fn fstab_path() -> PathBuf {
 /// Off the UI thread and bounded; a link is followed (NixOS links /etc/fstab into its store), and a missing, oversized or special file reads as no entries.
 pub(crate) fn read_fstab(path: &Path) -> String {
     flea::backend::regfile::read_bytes(path, 65_536, 0)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map(flea::mount_table::decode)
         .unwrap_or_default()
 }
 
@@ -70,9 +70,7 @@ impl Sources {
             // Keep readiness real while unit fixtures supply their own network mounts.
             return "1 0 8:1 / / rw - ext4 /dev/root rw\n".into();
         }
-        std::fs::read(&self.mountinfo)
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default()
+        flea::mount_table::read_path(&self.mountinfo).unwrap_or_default()
     }
 
     pub fn load_rows(&self, gio: &str, marks: &str, info: &str) -> Vec<RailEntry> {

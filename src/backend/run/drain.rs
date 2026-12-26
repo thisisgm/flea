@@ -125,7 +125,7 @@ fn search_root_held(
     base: &Path,
     held: impl Send + 'static,
 ) -> Result<(u64, bool), FleaError> {
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     let owned = base.to_path_buf();
     let key = owned.clone();
     crate::backend::iomount::call(&key, &body, "search", move || {

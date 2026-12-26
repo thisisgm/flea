@@ -157,9 +157,6 @@ pub fn look_view(
 
 impl QuickLook<'_> {
     pub fn build(self, cx: &mut App) -> impl IntoElement + use<> {
-        if self.player.read(cx).picture_off() {
-            self.player.update(cx, |p, cx| p.show_picture(cx));
-        }
         let state = self.player.read(cx);
         let (mut picture, view) = look_view(state, self.known, self.catalog, cx);
         if state.frame.is_none()

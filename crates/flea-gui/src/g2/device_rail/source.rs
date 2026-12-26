@@ -5,7 +5,7 @@ use super::phones::Phones;
 use super::process::{Runner, Slot};
 use crate::pane::swap::Clock;
 use flea::jsondoc::Json;
-use flea::ui_logic_device_rail::{mounts::rail_groups_ready, scope::DeviceScope, Kind, RailEntry};
+use flea::ui_logic_device_rail::{scope::DeviceScope, Kind, RailEntry};
 use flea::ui_logic_rail_places::{
     order::{Heading, RailSection},
     rail as places,
@@ -17,6 +17,9 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 mod jobs;
 #[path = "source_late.rs"]
 mod late;
+#[path = "source_publish.rs"]
+mod publish;
+pub(crate) use publish::NetworkDiscovery;
 #[path = "source_release.rs"]
 mod release;
 #[path = "source_seed.rs"]
@@ -71,9 +74,11 @@ pub struct Source {
     pub devices: Devices,
     pub phones: Phones,
     pub sections: Vec<RailSection>,
+    pub(crate) plugins_ready: bool,
     listing: Listing,
     listing_generation: u64,
     network: NetworkSnapshot,
+    network_discovery: NetworkDiscovery,
     scope: DeviceScope,
     show_devices: bool,
     show_network: bool,
@@ -108,13 +113,15 @@ impl Source {
             devices: Devices::new(&hostname_of(hostname.as_deref().unwrap_or(""))),
             phones: Phones::default(),
             sections: Vec::new(),
+            plugins_ready: false,
             listing: Listing::new(),
             listing_generation: 0,
-            // No NETWORK producer is joined yet, so its empty section has already finished discovery.
+            // A standalone device source has no NETWORK discovery to wait for.
             network: NetworkSnapshot {
                 answered: true,
                 ..NetworkSnapshot::default()
             },
+            network_discovery: NetworkDiscovery::Listed,
             scope: DeviceScope::All,
             show_devices: true,
             show_network: true,
@@ -215,12 +222,6 @@ impl Source {
         self.arm(cx);
     }
 
-    /// NETWORK stays ahead of DEVICES, including when its source finishes after the devices did.
-    pub fn set_network(&mut self, snapshot: NetworkSnapshot, cx: &mut Context<Self>) {
-        self.network = snapshot;
-        self.publish(cx);
-    }
-
     pub fn drain_events(&self) -> Vec<Request> {
         std::mem::take(&mut *self.events.borrow_mut())
     }
@@ -289,39 +290,6 @@ impl Source {
         Activation::Handled
     }
 
-    fn publish(&mut self, cx: &mut Context<Self>) {
-        let (network, devices) = rail_groups_ready(
-            self.network.answered,
-            // Phones join the end of DEVICES when gio answers; the drives never wait on its slower listing.
-            self.devices.first_answered && self.hostname_ready,
-            self.now(cx),
-            SETTLE_MS,
-        );
-        let mut sections = Vec::new();
-        if network && self.show_network && !self.network.rows.is_empty() {
-            sections.push(RailSection {
-                heading: Heading::Key("settings.places.network"),
-                rows: self.network.rows.clone(),
-            });
-        }
-        if devices && self.show_devices {
-            let rows = self
-                .drawn()
-                .map(|entry| usage::rail_row(entry, self.usage.for_entry(entry)))
-                .collect::<Vec<_>>();
-            if !rows.is_empty() {
-                sections.push(RailSection {
-                    heading: Heading::Key("settings.places.devices"),
-                    rows,
-                });
-            }
-        }
-        if sections != self.sections {
-            self.sections = sections;
-            cx.notify();
-        }
-    }
-
     fn advance(&mut self, cx: &mut Context<Self>) {
         let now = self.now(cx);
         let effects = self.devices.tick(now);
@@ -335,7 +303,7 @@ impl Source {
 
     fn arm(&mut self, cx: &mut Context<Self>) {
         let now = self.now(cx);
-        let gate = (now < SETTLE_MS).then_some(SETTLE_MS);
+        let gate = (!self.plugins_ready).then_some(SETTLE_MS);
         let due = self
             .devices
             .deadline()

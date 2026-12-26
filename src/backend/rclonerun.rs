@@ -77,7 +77,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
             failed.extend(super::jobwork::failures(&items));
             errors.push(error);
         }
-        Ok(features) => {
+        Ok((features, refused)) => {
             let destination = format!("{}:{}", send.remote, send.folder);
             progress.total_bytes = items
                 .iter()
@@ -92,7 +92,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                 }
                 let (path, selected) = match unit {
                     batch::Unit::Batch { dir, items } => {
-                        let mut ctx = batch::Context { send: &send, destination: &destination, cancel: &cancel, progress: &mut progress, failed: &mut failed, errors: &mut errors };
+                        let mut ctx = batch::Context { send: &send, destination: &destination, refused: &refused, cancel: &cancel, progress: &mut progress, failed: &mut failed, errors: &mut errors };
                         if let Some(done) = batch::copy(&mut ctx, dir, items) {
                             copied.push(done);
                         }
@@ -125,6 +125,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                                 &path,
                                 &target,
                                 false,
+                                &refused,
                             );
                             if send.selection.is_some() {
                                 args.insert(1, "--ignore-times".into());
@@ -176,7 +177,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                     }
                     let (path, selected) = match unit {
                         batch::Unit::Batch { dir, items } => {
-                            let mut ctx = batch::Context { send: &send, destination: &destination, cancel: &cancel, progress: &mut progress, failed: &mut failed, errors: &mut errors };
+                            let mut ctx = batch::Context { send: &send, destination: &destination, refused: &refused, cancel: &cancel, progress: &mut progress, failed: &mut failed, errors: &mut errors };
                             batch::check(&mut ctx, &dir, items, hashes, &mut check);
                             continue;
                         }
@@ -207,7 +208,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                         } else {
                             destination.clone()
                         };
-                        let args = arguments("check", &path, &target, !hashes);
+                        let args = arguments("check", &path, &target, !hashes, &refused);
                         super::rcloneproc::run(&args, &cancel, None, false, |line| {
                             log.line(line);
                             if log.no_hash {
@@ -286,7 +287,7 @@ fn prepare(
     send: &Send,
     items: &[Selected],
     cancel: &AtomicBool,
-) -> Result<super::rclonefolders::Features, String> {
+) -> Result<(super::rclonefolders::Features, Vec<&'static str>), String> {
     let mut names = std::collections::HashSet::new();
     for path in &send.paths {
         let selected = items
@@ -311,7 +312,8 @@ fn prepare(
             send.remote
         ));
     }
-    super::rclonefolders::Features::read(&send.remote, cancel)
+    let features = super::rclonefolders::Features::read(&send.remote, cancel)?;
+    Ok((features, super::rcloneenv::refused_switches(cancel)))
 }
 
 fn child_target(destination: &str, name: &str) -> String {
@@ -331,7 +333,7 @@ fn child_target(destination: &str, name: &str) -> String {
     )
 }
 
-fn arguments(op: &str, source: &str, target: &str, sizes: bool) -> Vec<String> {
+fn arguments(op: &str, source: &str, target: &str, sizes: bool, refused: &[&str]) -> Vec<String> {
     let mut args = vec![
         op.into(),
         "--use-json-log".into(),
@@ -348,6 +350,7 @@ fn arguments(op: &str, source: &str, target: &str, sizes: bool) -> Vec<String> {
         "--skip-specials=false".into(),
         "--one-file-system=false".into(),
     ];
+    args.retain(|arg: &String| !refused.contains(&arg.as_str()));
     if op == "copy" {
         args.push("--create-empty-src-dirs".into());
     }

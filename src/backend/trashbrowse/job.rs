@@ -42,7 +42,7 @@ pub(crate) fn request(out: &mut impl Write, ops: &mut Ops, line: String) {
         None
     };
     let pending = ops.pending.iter().map(|held| held.mount.clone()).collect();
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     let browser = ops
         .trashbrowser
         .get_or_insert_with(|| TrashBrowser::new(replies));

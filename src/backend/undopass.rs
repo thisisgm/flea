@@ -7,6 +7,9 @@ use crate::backend::movebatch::undo_batch::UndoBatch;
 use crate::backend::redo::Ran;
 use crate::error::FleaError;
 
+#[path = "undo_staged.rs"]
+mod staged;
+
 pub(crate) struct ClaimedUndo {
     pub(crate) entry: Entry,
     shared: Option<(crate::backend::undoshare::Shared, u64)>,
@@ -85,7 +88,11 @@ fn run_undo_pass(
         journal.rebase(&old, &new);
         out.changes.push((old, new));
     };
+    let mut done = 0;
+    let looked = staged::look_first(entry, mounts);
+    let ready = looked.is_ok();
     out.result = (|| -> Result<(), FleaError> {
+        looked?;
         if let Some(done) = crate::backend::topdirtrash::try_restore_remote_batch(&entry.steps) {
             return done;
         }
@@ -97,14 +104,18 @@ fn run_undo_pass(
                 } else {
                     out.restored.push(step.clone());
                 }
+                done += 1;
                 continue;
             }
             if let Some(folder) = reverse_one(step, &entry.op, mounts, &mut freed, &mut batch, &mut on_moved)? {
                 out.folders.push(folder);
             }
+            done += 1;
         }
         batch.flush(mounts, &mut on_moved)
-    })();
+    })()
+    // Nothing moved when the look failed, so nothing can be hidden.
+    .map_err(|error| if ready { staged::name_hidden(entry, done, error) } else { error });
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out

@@ -6,7 +6,7 @@ use std::{
 };
 
 fn mount_table() -> io::Result<String> {
-    std::fs::read_to_string("/proc/self/mountinfo")
+    flea::mount_table::read()
 }
 
 // None is unknown and keeps polling. Only confirmed local Some("") can park.

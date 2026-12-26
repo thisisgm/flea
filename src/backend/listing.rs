@@ -354,7 +354,7 @@ impl Listing {
             let dev = std::fs::metadata(base)
                 .map(|m| std::os::unix::fs::MetadataExt::dev(&m))
                 .unwrap_or(0);
-            let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+            let body = flea::mount_table::read().unwrap_or_default();
             decide(dev, &body)
         })
     }
