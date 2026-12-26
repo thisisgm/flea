@@ -24,11 +24,12 @@ fn text(path: &Path) -> String {
 // Files named a, b, c, ... that hold their own first name, renamed in one go.
 fn renamed(dir: &TestDir, names: &[&str]) -> Entry {
     let first = ["a", "b", "c", "d"];
-    let paths = first[..names.len()].iter().map(|n| dir.file(n, n).display().to_string());
-    let (steps, result) = bulkrename::bulk_work_for_test(
-        paths.collect(),
-        names.iter().map(|n| n.to_string()).collect(),
-    );
+    bulk(first[..names.len()].iter().map(|n| dir.file(n, n).display().to_string()).collect(), names)
+}
+
+fn bulk(paths: Vec<String>, names: &[&str]) -> Entry {
+    let names = names.iter().map(|n| n.to_string()).collect();
+    let (steps, result) = bulkrename::bulk_work_for_test(paths, names);
     result.unwrap();
     Entry { op: "bulkrename".into(), steps }
 }
@@ -180,20 +181,27 @@ fn after_a_failure_no_name_is_taken_that_could_be_somebody_elses() {
     }
 }
 
+// A folder may replace an empty folder, and this mount cannot refuse that. So after a failure both folders wait, and the message names them.
 #[test]
-fn a_folder_only_goes_to_a_name_that_is_free() {
+fn a_folder_stays_hidden_where_the_mount_cannot_refuse_a_taken_name() {
     let dir = TestDir::new("undo-staged-folder");
-    let (from, to) = (dir.dir("from"), dir.dir("to"));
-    dir.file("from/in", "text");
-    let item = look(&from, "").unwrap();
+    let [a, b] = ["a", "b"].map(|name| dir.dir(name));
+    dir.file("a/in", "a");
+    dir.file("b/in", "b");
+    let entry = bulk([&a, &b].map(|path| path.display().to_string()).to_vec(), &["b", "a"]);
     let _server = fake::serve(Some(libc::EOPNOTSUPP), 0, false);
-    let batch = RenameBatch::default();
-    let theirs = look(&to, "").unwrap();
-    assert!(!rename_to_free(&batch, &from, &to, &item).unwrap());
-    assert!(theirs.same_item(&look(&to, "").unwrap()) && from.join("in").exists());
-    std::fs::remove_dir(&to).unwrap();
-    assert!(rename_to_free(&batch, &from, &to, &item).unwrap());
-    assert!(!from.exists() && text(&to.join("in")) == "text");
+    let mut theirs = None;
+    let (_, error) = undo_with(&entry, 2, || {
+        std::fs::create_dir(&b).unwrap();
+        theirs = Some(look(&b, "").unwrap());
+    });
+    assert_eq!(error.path, b.display().to_string());
+    assert!(theirs.unwrap().same_item(&look(&b, "").unwrap()) && !a.exists());
+    let places = staged(&entry);
+    assert_eq!((text(&places[0].join("in")), text(&places[1].join("in"))), ("a".into(), "b".into()));
+    for place in places {
+        assert!(error.msg.contains(&place.display().to_string()), "{}", error.msg);
+    }
 }
 
 // a, b, c became b, a, x. The first move gives c its old name, and somebody saves a newer c. Then the Undo fails, and nobody's visible file moves.

@@ -87,34 +87,14 @@ fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
     }
 }
 
-// Only by steps that never replace what somebody else put there. false: the name is taken, or this mount has no such step.
-fn rename_to_free(
-    batch: &RenameBatch,
-    from: &Path,
-    to: &Path,
-    item: &ItemIdentity,
-) -> Result<bool, FleaError> {
-    if batch.atomic(from, to, item.can_link(), false)? {
-        return Ok(true);
-    }
-    // A folder may replace an empty folder, so an empty one made here holds the name for it.
-    if !item.is_dir() || std::fs::create_dir(to).is_err() {
-        return Ok(false);
-    }
-    let moved = std::fs::rename(from, to);
-    if moved.is_err() && from.symlink_metadata().is_ok() {
-        let _ = std::fs::remove_dir(to);
-    }
-    Ok(moved.is_ok())
-}
-
 // An item under a hidden name: the visible name it had before, and what the server showed after the move.
 struct Parked<'a> {
     home: &'a Path,
     seen: Option<ItemIdentity>,
 }
 
-// Moves only what this Undo itself hid, only onto a free name, and only after the server answered a look.
+// Moves only what this Undo itself hid, only after the server answered a look, and only by a step that refuses a taken name.
+// Many shares have no such step for a folder, so a folder stays hidden there.
 fn show(
     batch: &RenameBatch,
     place: &Path,
@@ -126,7 +106,7 @@ fn show(
     let (Some(seen), Ok(now)) = (seen, look(place, mounts)) else {
         return false;
     };
-    if !same(seen, &now, mounts) || !rename_to_free(batch, place, to, &now).unwrap_or(false) {
+    if !same(seen, &now, mounts) || !batch.atomic(place, to, now.can_link(), false).unwrap_or(false) {
         return false;
     }
     if seen.unchanged_for_move(&now)
@@ -196,7 +176,7 @@ pub(super) fn run(
             let renamed = match failed {
                 None => rename(source, dest)?,
                 // After a failure somebody else is at work here, so the rest only takes names that are free for certain.
-                Some(_) if rename_to_free(&batch, source, dest, &current)? => true,
+                Some(_) if batch.atomic(source, dest, current.can_link(), false)? => true,
                 Some(_) => return Err(replaced(source)),
             };
             Ok((renamed, current))
