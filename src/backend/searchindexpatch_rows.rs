@@ -119,4 +119,54 @@ impl Index {
             entry.name == name && entry.flags().is_dir()
         })
     }
+
+    // Fallibly records every row under `parent` into `impact`, degrading to `broad` past the cap or on OOM.
+    pub(super) fn record_block_impact(
+        &self,
+        parent: u32,
+        impact: &mut crate::backend::searchdelta::PatchImpact,
+    ) {
+        if impact.broad {
+            return;
+        }
+        let mut dirs = Vec::new();
+        if dirs.try_reserve(1).is_err() {
+            impact.mark_broad();
+            return;
+        }
+        dirs.push(parent);
+        let mut i = 0;
+        while i < dirs.len() {
+            let dir = dirs[i];
+            i += 1;
+            if self.blocks.try_extend_children(dir, &mut dirs).is_err() {
+                impact.mark_broad();
+                return;
+            }
+            for row in self.blocks.dir_rows(dir) {
+                impact.push(self.raw(row as usize));
+                if impact.broad {
+                    return;
+                }
+            }
+        }
+    }
+
+    pub(super) fn record_added_impact(
+        &self,
+        before: usize,
+        partial_changed: bool,
+        impact: &mut crate::backend::searchdelta::PatchImpact,
+    ) {
+        if partial_changed {
+            impact.mark_broad();
+            return;
+        }
+        for row in before..self.rows.len() {
+            if impact.broad {
+                break;
+            }
+            impact.push(self.raw(row));
+        }
+    }
 }

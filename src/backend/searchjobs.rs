@@ -82,9 +82,11 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
         Work::Refresh => session.re_answer_now(),
         // A recursive watch delta is reconciled before its standing query is re-run, as on the loop before.
         Work::Delta(token) => match session.apply_watch_token_outcome(token) {
-            super::searchdelta::DeltaOutcome::Structural => {
+            super::searchdelta::DeltaOutcome::Structural(structural) => {
                 let answer = session.re_answer_now();
-                if answer.is_none() {
+                if answer.is_some() {
+                    session.pending_delta = Some(structural);
+                } else {
                     empty = session.landing_empty();
                 }
                 answer
@@ -281,6 +283,7 @@ impl Gate {
             done.session.standing_while_walking = previous.walking;
             done.session.last_answered_gen = previous.r#gen;
             done.session.clear_matches();
+            done.session.pending_delta = None;
             // Only a landing not yet announced owes the standing generation an answer after replay.
             done.session.announced = previous.announced;
         } else if done.answer.is_none() && done.cancelled.is_none() {
@@ -292,7 +295,11 @@ impl Gate {
                 super::searchremap::unfreeze_if_current(st);
             }
             if let Some(answer) = done.answer {
-                super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+                if let Some(delta) = st.search_session.as_mut().and_then(|s| s.pending_delta.take()) {
+                    super::searchdelta::publish_delta_answer(out, st, tb, pool, &answer, &delta);
+                } else {
+                    super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+                }
             } else if let Some(delta) = done.meta {
                 super::searchdelta::apply_meta_delta(out, st, tb, pool, delta);
             }

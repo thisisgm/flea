@@ -241,8 +241,19 @@ impl Tags {
         landed && !Tags::terms(standing).tags.is_empty()
     }
 
+    // Non-consuming peek of rewrite_due, leaving the flag intact for the landing re-run.
+    pub(crate) fn rewrite_pending(&self, standing: &str) -> bool {
+        let landed = self.pass.as_ref().is_some_and(|pass| pass.rewritten.load(Ordering::Relaxed));
+        landed && !Tags::terms(standing).tags.is_empty()
+    }
+
     #[cfg(test)]
     fn install_pass_for_test(&mut self, pass: Arc<Pass>) { self.pass = Some(pass); }
+
+    #[cfg(test)]
+    pub(crate) fn mark_rewritten_for_test(&self) {
+        if let Some(pass) = &self.pass { pass.rewritten.store(true, Ordering::Relaxed); }
+    }
 
     // Existing partial reason when an unreadable mount left rows unread on a tagged query.
     pub(crate) fn partial_reason(&self, terms: &Terms) -> Option<&'static str> {

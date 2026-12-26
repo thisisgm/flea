@@ -19,13 +19,17 @@ impl Index {
     }
 
     // A moved or replaced directory must discard its old descendants even when its name and kind agree.
+    #[cfg(test)]
     pub(crate) fn reset_tree(
-        &mut self,
-        root: &Path,
-        rel: &Path,
-        hidden: bool,
-        body: &str,
+        &mut self, root: &Path, rel: &Path, hidden: bool, body: &str, watch: Option<&super::super::searchwatch::Core>,
+    ) -> bool {
+        self.reset_tree_impact(root, rel, hidden, body, watch, None)
+    }
+
+    pub(crate) fn reset_tree_impact(
+        &mut self, root: &Path, rel: &Path, hidden: bool, body: &str,
         watch: Option<&super::super::searchwatch::Core>,
+        mut impact: Option<&mut super::super::searchdelta::PatchImpact>,
     ) -> bool {
         let parent = match self.parent(rel.as_os_str().as_bytes()) {
             Ok(parent) => parent,
@@ -37,7 +41,16 @@ impl Index {
         if !hidden && !self.has_directory(parent) {
             return false;
         }
+        let partial_before = self.partial;
         self.begin_patch();
+        if let Some(impact) = impact.as_deref_mut() {
+            if rel.as_os_str().is_empty() {
+                impact.mark_broad();
+            } else {
+                impact.push_bytes(rel.as_os_str().as_bytes());
+                self.record_block_impact(parent, impact);
+            }
+        }
         if let Err(reason) = self.drop_block(parent) {
             let _ = self.abort_patch(reason);
             return true;
@@ -53,15 +66,18 @@ impl Index {
             }
         });
         match directory {
-            Ok(Ok(true)) => self.fill_subtrees(
-                root,
-                &[rel.as_os_str().as_bytes().to_vec()],
-                hidden,
-                body,
-                watch,
-            ),
+            Ok(Ok(true)) => {
+                let before = self.rows.len();
+                self.fill_subtrees(root, &[rel.as_os_str().as_bytes().to_vec()], hidden, body, watch);
+                if let Some(impact) = impact {
+                    self.record_added_impact(before, self.partial != partial_before, impact);
+                }
+            }
             Ok(Ok(false)) => {}
-            _ => self.mark_partial("unreadable"),
+            _ => {
+                self.mark_partial("unreadable");
+                if let Some(impact) = impact { impact.mark_broad(); }
+            }
         }
         self.reclaim();
         true
@@ -84,6 +100,7 @@ impl Index {
         self.patch_watched_outcome(root, rel, hidden, body, watch) != Patch::Skipped
     }
 
+    #[cfg(test)]
     pub(crate) fn patch_watched_outcome(
         &mut self,
         root: &Path,
@@ -91,6 +108,30 @@ impl Index {
         hidden: bool,
         body: &str,
         watch: Option<&super::super::searchwatch::Core>,
+    ) -> Patch {
+        self.patch_watched_inner(root, rel, hidden, body, watch, None)
+    }
+
+    pub(crate) fn patch_watched_impact(
+        &mut self,
+        root: &Path,
+        rel: &Path,
+        hidden: bool,
+        body: &str,
+        watch: Option<&super::super::searchwatch::Core>,
+        impact: &mut super::super::searchdelta::PatchImpact,
+    ) -> Patch {
+        self.patch_watched_inner(root, rel, hidden, body, watch, Some(impact))
+    }
+
+    fn patch_watched_inner(
+        &mut self,
+        root: &Path,
+        rel: &Path,
+        hidden: bool,
+        body: &str,
+        watch: Option<&super::super::searchwatch::Core>,
+        impact: Option<&mut super::super::searchdelta::PatchImpact>,
     ) -> Patch {
         let parent = match self.parent(rel.as_os_str().as_bytes()) {
             Ok(parent) => parent,
@@ -113,13 +154,23 @@ impl Index {
             self.mark_partial("unreadable");
             return Patch::Skipped;
         };
-        self.apply_directory_patch(parent, root, rel, hidden, body, watch, listing)
+        self.apply_directory_patch_impact(parent, root, rel, hidden, body, watch, listing, impact)
     }
 
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn apply_directory_patch(
         &mut self, parent: u32, root: &Path, rel: &Path, hidden: bool, body: &str,
         watch: Option<&super::super::searchwatch::Core>, listing: Option<super::super::searchread::Directory>,
+    ) -> Patch {
+        self.apply_directory_patch_impact(parent, root, rel, hidden, body, watch, listing, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_directory_patch_impact(
+        &mut self, parent: u32, root: &Path, rel: &Path, hidden: bool, body: &str,
+        watch: Option<&super::super::searchwatch::Core>, listing: Option<super::super::searchread::Directory>,
+        mut impact: Option<&mut super::super::searchdelta::PatchImpact>,
     ) -> Patch {
         if let Some(reason) = listing.as_ref().and_then(|listing| listing.partial) {
             self.mark_partial(reason);
@@ -129,6 +180,10 @@ impl Index {
         let partial_before = self.partial;
         self.begin_patch();
         let Some(listing) = listing else {
+            if let Some(impact) = impact.as_deref_mut() {
+                impact.push_bytes(rel.as_os_str().as_bytes());
+                self.record_block_impact(parent, impact);
+            }
             if let Err(reason) = self.drop_block(parent) {
                 return self.abort_patch(reason);
             }
@@ -195,6 +250,9 @@ impl Index {
                 Ok(dir) => dir,
                 Err(reason) => return self.abort_patch(reason),
             };
+            if let Some(impact) = impact.as_deref_mut() {
+                self.record_block_impact(dir, impact);
+            }
             if let Err(reason) = self.drop_block(dir) {
                 return self.abort_patch(reason);
             }
@@ -217,13 +275,24 @@ impl Index {
                 {
                     if entry.flags().0 != flags.0 {
                         self.set_flags(row as usize, flags);
+                        if let Some(impact) = impact.as_deref_mut() {
+                            impact.push_child(rel, self.names.get(name));
+                        }
                         mutated = true;
                     }
-                    if let Some((stat, target)) = wanted_gio.remove(&name) {
-                        mutated |= self.gio.insert(parent, name, stat, &target);
+                    if let Some((stat, target)) = wanted_gio.remove(&name)
+                        && self.gio.insert(parent, name, stat, &target)
+                    {
+                        if let Some(impact) = impact.as_deref_mut() {
+                            impact.push_child(rel, self.names.get(name));
+                        }
+                        mutated = true;
                     }
                     wanted.remove(&name);
                 } else {
+                    if let Some(impact) = impact.as_deref_mut() {
+                        impact.push_child(rel, self.names.get(name));
+                    }
                     if let Err(reason) = self.remove_row(row as usize) {
                         return self.abort_patch(reason);
                     }
@@ -239,6 +308,9 @@ impl Index {
             if let Err(reason) = self.push_name(parent, &bytes, flags) {
                 self.mark_partial(reason);
                 break;
+            }
+            if let Some(impact) = impact.as_deref_mut() {
+                impact.push_child(rel, &bytes);
             }
             if let Some((stat, target)) = wanted_gio.remove(&name) {
                 self.gio.insert(parent, name, stat, &target);
@@ -256,7 +328,11 @@ impl Index {
             self.epoch = epoch_before;
             return Patch::Unchanged;
         }
+        let before_subtrees = self.rows.len();
         self.fill_subtrees(root, &added_dirs, hidden, body, watch);
+        if let Some(impact) = impact {
+            self.record_added_impact(before_subtrees, !added_dirs.is_empty() && self.partial != partial_before, impact);
+        }
         self.reclaim();
         Patch::Changed
     }

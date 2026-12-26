@@ -1,0 +1,249 @@
+// Round-2 no-op delta regressions: tag rewrite peek, deep-scroll lazy rest skip, and temp directory churn.
+use super::*;
+use crate::backend::events::Event;
+use crate::backend::searchjobs::Gate;
+use crate::backend::state::{State, Tables};
+use crate::backend::testdir::TestDir;
+use crate::backend::thumbs::Pool;
+use std::collections::VecDeque;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+struct R2NoopHarness {
+    st: State,
+    tb: Tables,
+    pool: Pool,
+    gate: Gate,
+    events: crate::backend::events::Sender<Event>,
+    rx: Receiver<Event>,
+    buffered: VecDeque<Event>,
+    out: Vec<u8>,
+}
+
+impl R2NoopHarness {
+    fn open(root: &TestDir, query: &str, count: usize, hidden: bool) -> Self {
+        let (events, rx) = crate::backend::events::channel();
+        let scope = root.path().to_str().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut session = loop {
+            let mut s = Session::open_async(scope, scope, hidden, events.clone());
+            s.join_walk();
+            if s.partial_reason() != Some("watch_failed") || Instant::now() >= deadline {
+                break s;
+            }
+            s.close();
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(session.partial_reason(), None, "watch must arm cleanly");
+        let tb = Tables::load();
+        let (results, _done) = channel();
+        let pool = Pool::new(
+            1,
+            results,
+            root.dir(".thumbs-tmp"),
+            Arc::clone(&tb.aliases),
+            Arc::clone(&tb.thumbs),
+        );
+        let mut st = State::new(super::super::dirsizeworker::Worker::new(events.clone()));
+        let answer = session.query(1, query, count).unwrap();
+        st.search_session = Some(session);
+        let mut out = Vec::new();
+        super::super::searchreq::emit_session_answer(&mut out, &mut st, &tb, &pool, &answer);
+        out.clear();
+        while rx.try_recv().is_ok() {}
+        Self {
+            st,
+            tb,
+            pool,
+            gate: Gate::default(),
+            events,
+            rx,
+            buffered: VecDeque::new(),
+            out,
+        }
+    }
+
+    fn token(&self) -> usize {
+        self.st.search_session.as_ref().unwrap().watch_token()
+    }
+
+    fn watch_core(&self) -> &crate::backend::searchwatch::Core {
+        &self.st.search_session.as_ref().unwrap().watch.as_ref().unwrap().core
+    }
+
+    fn drain_worker_delta(&mut self) -> String {
+        self.out.clear();
+        let token = self.token();
+        let _ = self.gate.route(
+            Event::SearchDelta(token),
+            &mut self.st,
+            &mut self.out,
+            &self.tb,
+            &self.pool,
+            &self.events,
+            &mut self.buffered,
+            false,
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.gate.busy() || !self.buffered.is_empty() {
+            let next = if let Some(ev) = self.buffered.pop_front() {
+                ev
+            } else {
+                let rem = deadline.saturating_duration_since(Instant::now());
+                self.rx.recv_timeout(rem).expect("SearchReady must arrive")
+            };
+            let _ = self.gate.route(
+                next,
+                &mut self.st,
+                &mut self.out,
+                &self.tb,
+                &self.pool,
+                &self.events,
+                &mut self.buffered,
+                false,
+            );
+        }
+        String::from_utf8(std::mem::take(&mut self.out)).unwrap()
+    }
+
+    fn close(mut self) {
+        let _ = self.gate.route(
+            Event::Request(r#"{"c":"searchclose"}"#.into()),
+            &mut self.st,
+            &mut self.out,
+            &self.tb,
+            &self.pool,
+            &self.events,
+            &mut self.buffered,
+            false,
+        );
+        if let Some(s) = self.st.search_session.take() {
+            s.close();
+        }
+    }
+}
+
+#[test]
+fn deep_scroll_past_5000_suppresses_unrelated_deltas_and_preserves_order_and_remap() {
+    let dir = TestDir::new("noop-r2-deep-scroll");
+    dir.dir("cache");
+    for i in 0..10_000 {
+        dir.file(&format!("needle_{i:05}.txt"), "v");
+    }
+    let mut h = R2NoopHarness::open(&dir, "needle_", 40, false);
+    let g1 = h.st.generation;
+    assert_eq!(h.st.listing.len(), 40);
+
+    // Scroll past row 5,000 (crossing the old 4,096 cap) and verify unrelated creates stay silent.
+    assert!(super::super::run::extend_search_listing(&mut h.st, 5_040));
+    let adopted = h.st.listing.len();
+    assert!((5_040..10_000).contains(&adopted), "adopted={adopted}");
+
+    std::fs::write(dir.join("cache/5000.tmp"), "a").unwrap();
+    h.watch_core().wait_structural();
+    assert!(h.drain_worker_delta().is_empty(), "unrelated create at deep scroll must suppress");
+    assert_eq!(h.st.generation, g1);
+    assert_eq!(h.st.window_start(usize::MAX), 10_000);
+
+    std::fs::write(dir.join("cache/5001.tmp"), "b").unwrap();
+    h.watch_core().wait_structural();
+    assert!(h.drain_worker_delta().is_empty(), "second unrelated create at deep scroll must suppress");
+    assert_eq!(h.st.generation, g1);
+
+    // Delete a matching row while rest carries a lazy skip, then remap a row past `adopted` (e.g. row 8,000).
+    let row_8000_before = "needle_08000.txt";
+    std::fs::remove_file(dir.join("needle_00000.txt")).unwrap();
+    h.watch_core().wait_structural();
+    let del_out = h.drain_worker_delta();
+    assert!(del_out.contains(r#""n":9999"#), "{del_out}");
+    assert!(h.st.generation > g1);
+
+    let remap = super::super::searchremap::answer(&mut h.st, 1, g1 as usize, &[10, 8_000], 8_000);
+    assert!(crate::json::field_bool(&remap, "ok"), "{remap}");
+    assert_eq!(crate::json::field_usize_array(&remap, "rows"), vec![9, 7_999]);
+    assert_eq!(crate::json::field_usize(&remap, "cursor"), Some(7_999));
+    assert!(super::super::run::extend_search_listing(&mut h.st, usize::MAX));
+    assert_eq!(h.st.listing.len(), 9_999);
+    assert_eq!(h.st.listing.name(7_999), row_8000_before);
+    h.close();
+}
+
+#[test]
+fn unrelated_temp_directory_create_and_delete_suppress_while_matching_dir_delete_emits() {
+    let dir = TestDir::new("noop-r2-temp-dirs");
+    dir.dir(".cache");
+    for i in 0..40 {
+        dir.file(&format!("needle_{i:02}.txt"), "v");
+    }
+    dir.dir("match_dir");
+    dir.file("match_dir/needle_inside.txt", "v");
+
+    let mut h = R2NoopHarness::open(&dir, "needle_", 20, true);
+    let g1 = h.st.generation;
+
+    // 1. Create a temp directory with unrelated files under .cache -> suppressed.
+    let tmp_dir = dir.join(".cache/bg_dir_1");
+    std::fs::create_dir(&tmp_dir).unwrap();
+    std::fs::write(tmp_dir.join("scratch_a.bin"), "1").unwrap();
+    std::fs::write(tmp_dir.join("scratch_b.bin"), "2").unwrap();
+    h.watch_core().wait_structural();
+    assert!(h.drain_worker_delta().is_empty(), "unrelated temp dir create must suppress");
+    assert_eq!(h.st.generation, g1);
+
+    // 2. Delete that temp directory and its unrelated children -> suppressed.
+    std::fs::remove_dir_all(&tmp_dir).unwrap();
+    h.watch_core().wait_structural();
+    assert!(h.drain_worker_delta().is_empty(), "unrelated temp dir delete must suppress");
+    assert_eq!(h.st.generation, g1);
+
+    // 3. Delete a directory containing a matching file -> MUST emit.
+    std::fs::remove_dir_all(dir.join("match_dir")).unwrap();
+    h.watch_core().wait_structural();
+    let out = h.drain_worker_delta();
+    assert!(out.contains(r#""n":40"#), "deleting dir with matching child must emit: {out}");
+    assert!(h.st.generation > g1);
+    h.close();
+}
+
+#[test]
+fn tag_rewrite_pending_is_not_consumed_by_suppression_check() {
+    let dir = TestDir::new("noop-r2-tag-peek");
+    dir.dir("cache");
+    dir.file("needle_a.txt", "v");
+    let mut h = R2NoopHarness::open(&dir, "tag:work needle", 20, false);
+
+    // Wait for initial tag pass to finish and settle the standing tagged query.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(answer) = h.st.search_session.as_mut().unwrap().re_answer_standing() {
+            let mut tmp = Vec::new();
+            super::super::searchreq::emit_session_answer(&mut tmp, &mut h.st, &h.tb, &h.pool, &answer);
+            if !answer.walking {
+                break;
+            }
+        }
+        assert!(Instant::now() < deadline, "tag pass must settle");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    // Simulate a tag rewrite landing between re_answer_now() and publish_delta_answer().
+    let answer = h.st.search_session.as_mut().unwrap().re_answer_now().unwrap();
+    h.st.search_session.as_ref().unwrap().tags.mark_rewritten_for_test();
+    let delta = StructuralDelta {
+        touched: Default::default(),
+        touched_all: false,
+        impact: PatchImpact::default(),
+        force_emit: false,
+    };
+    let mut out = Vec::new();
+    publish_delta_answer(&mut out, &mut h.st, &h.tb, &h.pool, &answer, &delta);
+    assert!(!out.is_empty(), "pending tag rewrite must not suppress");
+
+    // The queued SearchWalked -> re_answer_standing() MUST still see rewrite_due() == true!
+    assert!(
+        h.st.search_session.as_mut().unwrap().re_answer_standing().is_some(),
+        "suppression check must peek rewrite_pending without consuming rewrite_due"
+    );
+    h.close();
+}

@@ -79,6 +79,8 @@ pub(crate) struct Session {
     pub(crate) pending_patches: std::collections::BTreeSet<PathBuf>,
     // Set when a patch mutates the index before a standing query answer reflects it.
     pub(crate) answer_debt: AnswerDebt,
+    pub(crate) patch_impact: super::searchdelta::PatchImpact,
+    pub(crate) pending_delta: Option<super::searchdelta::StructuralDelta>,
     pub(crate) folder_n: usize,
     pub(super) folder_listing: Option<super::listwork::folder::Folder>,
     pub last_answered_gen: usize,
@@ -236,6 +238,7 @@ impl Session {
         self.standing = Some((r#gen, query.to_string(), count));
         self.standing_while_walking = answer.walking;
         self.last_batch = Instant::now();
+        self.patch_impact.clear();
         answer
     }
 
@@ -274,6 +277,7 @@ impl Session {
         self.last_matches = std::mem::take(&mut answer.all);
         self.last_typos = answer.typos;
         self.last_batch = Instant::now();
+        self.patch_impact.clear();
         Some(answer)
     }
 
@@ -289,6 +293,7 @@ impl Session {
         self.last_matches = std::mem::take(&mut answer.all);
         self.last_typos = answer.typos;
         self.last_batch = Instant::now();
+        self.patch_impact.clear();
         Some(answer)
     }
 
@@ -307,6 +312,7 @@ impl Session {
         // A folder listing replaces the result rows, so no held rest survives it.
         self.pending_rest = None;
         self.answer_debt = AnswerDebt::Clean;
+        self.patch_impact.clear();
         true
     }
 

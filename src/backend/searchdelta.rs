@@ -6,16 +6,20 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[path = "searchnoop.rs"]
+mod noop;
+pub(crate) use noop::{publish_delta_answer, PatchImpact, StructuralDelta};
+
 pub(crate) enum DeltaOutcome {
     None,
     Meta(Delta),
-    Structural,
+    Structural(StructuralDelta),
 }
 
 impl Session {
     #[cfg(test)]
     pub(crate) fn apply_watch_token(&mut self, token: usize) -> bool {
-        matches!(self.apply_watch_token_outcome(token), DeltaOutcome::Structural)
+        matches!(self.apply_watch_token_outcome(token), DeltaOutcome::Structural(_))
     }
 
     pub(crate) fn apply_watch_token_outcome(&mut self, token: usize) -> DeltaOutcome {
@@ -27,7 +31,7 @@ impl Session {
 
     pub(crate) fn apply_watch_deltas(&mut self) -> bool {
         match self.apply_watch_delta_outcome() {
-            DeltaOutcome::Structural => true,
+            DeltaOutcome::Structural(_) => true,
             DeltaOutcome::Meta(delta) => {
                 if delta.touched_all {
                     self.sizes.forget();
@@ -62,7 +66,7 @@ impl Session {
             self.sizes.forget();
             self.clear_matches();
             self.pending_rest = None;
-            return DeltaOutcome::Structural;
+            return DeltaOutcome::Structural(StructuralDelta::forced());
         }
         if self.walking() {
             return DeltaOutcome::None;
@@ -97,21 +101,29 @@ impl Session {
         // A parent may have rediscovered a new tree; reset after it so replacement never duplicates descendants.
         for rel in reset {
             let mut index = self.index.lock().unwrap();
-            if index.reset_tree(&self.scope, &rel, self.hidden, &self.body, Some(&core)) {
+            let mut impact = PatchImpact::default();
+            if index.reset_tree_impact(&self.scope, &rel, self.hidden, &self.body, Some(&core), Some(&mut impact)) {
                 let added = self.tags.carry(&index);
                 index.release_patch();
                 drop(index);
                 self.tags.read_added(added, &self.index);
+                self.patch_impact.merge(impact);
                 changed = true;
             }
         }
-        changed |= self.index.lock().unwrap().partial != before;
+        let partial_changed = self.index.lock().unwrap().partial != before;
+        changed |= partial_changed;
         if changed {
             self.answer_debt = super::searchsession::AnswerDebt::Clean;
             self.sizes.forget();
             self.clear_matches();
             self.pending_rest = None;
-            return DeltaOutcome::Structural;
+            return DeltaOutcome::Structural(StructuralDelta {
+                touched: delta.touched,
+                touched_all: delta.touched_all,
+                impact: std::mem::take(&mut self.patch_impact),
+                force_emit: delta.failed || delta.overflow || partial_changed,
+            });
         }
         if delta.touched_all || !delta.touched.is_empty() {
             return DeltaOutcome::Meta(Delta {
@@ -130,7 +142,7 @@ impl Session {
     }
 }
 
-fn displayed_row_touched(
+pub(super) fn displayed_row_touched(
     st: &super::state::State,
     count: usize,
     touched: &BTreeSet<PathBuf>,
@@ -239,9 +251,11 @@ pub(crate) fn on_delta(
     super::searchremap::freeze(st);
     let mut empty = None;
     let mut meta = None;
+    let mut structural = None;
     let answer = st.search_session.as_mut().and_then(|session| {
         match session.apply_watch_token_outcome(token) {
-            DeltaOutcome::Structural => {
+            DeltaOutcome::Structural(delta) => {
+                structural = Some(delta);
                 let answer = session.re_answer_now();
                 if answer.is_none() {
                     empty = session.landing_empty().map(|(r#gen, n, scanned, ms)| {
@@ -258,7 +272,11 @@ pub(crate) fn on_delta(
         }
     });
     if let Some(answer) = answer {
-        super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+        if let Some(delta) = structural {
+            publish_delta_answer(out, st, tb, pool, &answer, &delta);
+        } else {
+            super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+        }
     } else {
         if before_epoch.is_some() && super::searchremap::session_epoch(st) == before_epoch {
             super::searchremap::unfreeze_if_current(st);
@@ -293,3 +311,11 @@ mod r2_tests;
 #[cfg(test)]
 #[path = "searchdelta_r3_tests.rs"]
 mod r3_tests;
+
+#[cfg(test)]
+#[path = "searchdelta_noop_tests.rs"]
+mod noop_tests;
+
+#[cfg(test)]
+#[path = "searchdelta_noop_r2_tests.rs"]
+mod noop_r2_tests;

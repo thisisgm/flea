@@ -330,7 +330,6 @@ impl Matcher {
             .is_some()
     }
 
-    #[cfg(test)]
     pub(crate) fn full(&self, path: &[u8]) -> Option<i32> {
         let mut letters = Vec::new();
         fold(path, &mut letters);
