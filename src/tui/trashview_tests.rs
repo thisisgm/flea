@@ -141,6 +141,25 @@ fn trash_j_moves_the_cursor_down_to_a_second_row() {
     assert_eq!(m.cursor, 1, "j moves to the second row");
     finish(w, reader);
 }
+// Keys pressed while F5 lists again still move, and the rows they lead to are asked for once the list is here.
+#[test]
+fn trash_keys_move_while_it_lists_again() {
+    let (mut w, reader) = echo_wire();
+    let mut m = opened(&mut w);
+    m.receive(parse(&page(1, "list", 100, 0, 27, "a")).unwrap(), &mut w).unwrap();
+    press(&mut m, &mut w, Key::named("F5", ""));
+    let id = m.prompts.trash.as_ref().unwrap().id;
+    drain(&mut w);
+    for _ in 0..40 { press(&mut m, &mut w, Key::character('j', "")); }
+    assert_eq!((m.cursor, m.prompts.trash.as_ref().unwrap().id), (40, id));
+    assert!(requests(&drain(&mut w), "trashbrowse").is_empty(), "the list is still on its way");
+    m.receive(parse(&page(id, "list", 100, 0, 27, "b")).unwrap(), &mut w).unwrap();
+    assert_eq!((m.cursor, requests(&drain(&mut w), "trashbrowse").len()), (40, 1));
+    let id = m.prompts.trash.as_ref().unwrap().id;
+    m.receive(parse(&page(id, "window", 100, m.top, 27, "b")).unwrap(), &mut w).unwrap();
+    assert_eq!(m.rows[&40].name, "b40.txt");
+    finish(w, reader);
+}
 // A reload of an open Trash drops the rows it held, so a row past the first window is asked for again.
 #[test]
 fn trash_reload_asks_again_for_rows_past_the_first_window() {

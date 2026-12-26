@@ -53,7 +53,6 @@ pub fn open(m: &mut Model, w: &mut Wire) -> io::Result<()> {
             view.kind_keys.clear();
             view.listing = Listing::Loading;
         }
-        m.total = 0;
     }
     request(m, "list", 0, w)
 }
@@ -66,13 +65,13 @@ fn request(m: &mut Model, op: &str, start: usize, w: &mut Wire) -> io::Result<()
 }
 // The same scroll rule as a folder's window, fetching only rows Trash has not sent yet.
 pub fn window(m: &mut Model, w: &mut Wire) -> io::Result<()> {
-    if !settled(m) { return Ok(()); }
     let old_top = m.top;
     let capacity = m.file_capacity();
     if m.cursor < m.top { m.top = m.cursor; }
     if m.cursor >= m.top + capacity { m.top = m.cursor + 1 - capacity; }
     if m.top != old_top { m.scrolled_at = Some(std::time::Instant::now()); }
-    if (m.top..(m.top + capacity).min(m.total)).all(|index| m.rows.contains_key(&index)) { return Ok(()); }
+    // Until the list answers, the keys move over the rows it had; asking for a window now would drop that answer.
+    if !settled(m) || (m.top..(m.top + capacity).min(m.total)).all(|index| m.rows.contains_key(&index)) { return Ok(()); }
     let top = m.top;
     request(m, "window", top, w)
 }
@@ -83,6 +82,7 @@ pub fn receive(m: &mut Model, value: &Json) {
         let error = text(value, "error").to_owned();
         if matches!(view.listing, Listing::Loading) {
             view.listing = Listing::Failed(error);
+            m.total = 0;
         } else {
             m.fail(error);
         }

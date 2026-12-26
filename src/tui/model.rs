@@ -1230,7 +1230,11 @@ impl Model {
                     super::render::cards::properties_reply(self, &value);
                 }
             }
-            "trashbrowse" => super::trashview::receive(self, &value),
+            "trashbrowse" => {
+                super::trashview::receive(self, &value);
+                // The list brings the first rows, and the cursor may stand further down.
+                if text(&value, "op") == "list" && self.prompts.trash.is_some() { super::trashview::window(self, wire)?; }
+            }
             "collisions" | "fatnames" => super::prompts::collided(self, &value, wire)?,
             "error" => {
                 let held = self.editor.as_mut().filter(|editor| editor.kind == text(&value, "where")).map(|editor| { editor.pending = false; editor.fail_said(text(&value, "msg"), &self.i18n); }).is_some();
