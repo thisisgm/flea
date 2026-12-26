@@ -90,7 +90,8 @@ fn ask_sshfs(at: &Path) -> io::Result<(Metadata, u64)> {
 
 // A readlink fails once the server has a file there, so only another link passes, as it does without this look. Its length
 // tells nothing: -o transform_symlinks answers another target than the server has. Where no second name was made, sshfs
-// answers from its cache for 20 seconds after another program here has read the link.
+// answers from its cache for 20 seconds after somebody here has read the link. The copy of a move has just done that, so a
+// move sees nothing newer there, as without this look. It serves Undo.
 fn read_again(at: &Path, first: Metadata, ino: u64) -> io::Result<(Metadata, u64)> {
     match std::fs::read_link(at) {
         Ok(_) => Ok((first, ino)),

@@ -79,7 +79,8 @@ fn links_come_off_a_server_that_follows_them() {
 }
 
 // This computer and the server each refuse a second name of a link that somebody else owns, and a server that follows links refuses
-// it for a link to a folder. Such a link is only read.
+// it for a link to a folder. Such a link is only read. The server answers that here, as with -o dir_cache=no. By default
+// sshfs remembers the link for 20 seconds after the copy has read it, and a move deletes what is there by then.
 #[test]
 fn a_link_that_the_server_makes_no_second_name_of_goes_and_a_newer_file_stays() {
     for (n, manifest) in [Some(true), Some(false), None].into_iter().cycle().take(12).enumerate() {
