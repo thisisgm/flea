@@ -261,10 +261,11 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_eli
             ..RowFacts::default()
         },
     ]);
+    let track_width = 520.;
     let views: Rc<[TrackView]> = vec![TrackView {
         slot: Slot::Active,
         x: 0.,
-        width: 360.,
+        width: track_width,
         path: "/docs".into(),
         rows: TrackRows::Listing,
         dim: false,
@@ -285,7 +286,7 @@ fn columns_size_mode_keeps_byte_sizes_whole_at_text_size_20_while_items_mode_eli
         Some(Size::bytes(123_400_000, true)),
         Some(Size::bytes(123_400_000_000, false)),
     ]));
-    let window = cx.open_window(size(px(360.), px(260.)), |_, _| Track {
+    let window = cx.open_window(size(px(track_width), px(260.)), |_, _| Track {
         views: views.clone(),
         held: rows.clone(),
         focus: Rc::default(),

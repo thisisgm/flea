@@ -127,6 +127,7 @@ pub struct TrackPaint {
     pub typeface: Typeface,
     pub cache: TrackCache,
     advance: Option<Pixels>,
+    name_floor: Option<f32>,
     items_size: Option<(Rc<crate::row::format::Words>, f32)>,
     pub(super) visible: Vec<(usize, Option<Rc<Prepared>>, Clip)>,
     // Both `pictures` and `plugin_icons` (when active) are indexed in the exact order of `visible`.
@@ -159,6 +160,7 @@ impl TrackPaint {
             typeface,
             cache: TrackCache::default(),
             advance: None,
+            name_floor: None,
             items_size: None,
             visible: Vec::new(),
             pictures: Vec::new(),
@@ -230,6 +232,23 @@ impl TrackPaint {
         advance
     }
 
+    pub fn size_cell(
+        &mut self,
+        width: f32,
+        lane: f32,
+        mode: flea::ui_logic_settings_pages::FolderSize,
+        words: &Rc<crate::row::format::Words>,
+        window: &Window,
+    ) -> (bool, f32) {
+        let size_w = self.size_width(mode, words, window);
+        let name_floor = *self.name_floor.get_or_insert_with(|| {
+            let small = digit_advance(&self.typeface.font, self.typeface.body_small, window);
+            crate::list::columns::name_floor(small.into())
+        });
+        let cells = super::geometry::cells_in(width, lane, true, true, size_w);
+        (cells.name_right - cells.name_x >= name_floor, size_w)
+    }
+
     /// Reserved size-cell width on the active track: SIZE_W in byte mode, localized 5-digit item width in item mode.
     pub fn size_width(
         &mut self,
@@ -291,6 +310,7 @@ pub struct Drawn {
     pub lane: f32,
     /// The reserved size-cell width on this track (SIZE_W in byte mode, widened in item-count mode).
     pub size_w: f32,
+    pub shows_size: bool,
 }
 
 impl Drawn {

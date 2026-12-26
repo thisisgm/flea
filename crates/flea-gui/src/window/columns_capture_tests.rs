@@ -145,3 +145,45 @@ fn columns_capture_labels_follow_the_painted_chevrons_and_only_the_active_track_
         }
     });
 }
+
+#[test]
+fn narrow_columns_give_the_name_and_rename_editor_the_size_cell() {
+    use crate::columns::geometry::cells_in;
+    use crate::window::startup::Settings;
+    use gpui::px;
+
+    for (width, size_visible) in [(560., false), (640., false), (1280., true)] {
+        for mode in ["size", "items"] {
+            let mut cx = host::context();
+            let (handle, _requests) = host::open_at(&mut cx, "/srv/a/b/c", width, 3);
+            host::change(&mut cx, handle, |shell, window, cx| {
+                shell.launch.settings = Settings::from_json(Json::Obj(vec![
+                    ("view".into(), Json::Str("columns".into())),
+                    ("folderSize".into(), Json::Str(mode.into())),
+                ]));
+                host::settle(shell, window, cx);
+            });
+            host::frame(&mut cx, handle);
+            host::change(&mut cx, handle, |shell, window, cx| {
+                assert!(shell.rename_open(0, 0, window, cx));
+            });
+            host::frame(&mut cx, handle);
+            host::change(&mut cx, handle, |shell, _, _| {
+                let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+                let paint = columns.painters.get(Slot::Active).unwrap().borrow();
+                let drawn = paint.drawn.as_ref().unwrap();
+                let row = paint.prepared(0).unwrap();
+                assert_eq!(row.size.is_some(), size_visible, "{width}px {mode}");
+                let cells = cells_in(
+                    drawn.bounds.size.width.into(),
+                    drawn.lane,
+                    size_visible,
+                    true,
+                    drawn.size_w,
+                );
+                let field = shell.rename.edit.as_ref().unwrap().line.frame.unwrap();
+                assert_eq!(field.size.width, px(cells.name_right - cells.name_x));
+            });
+        }
+    }
+}

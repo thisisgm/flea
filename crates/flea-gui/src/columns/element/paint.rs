@@ -155,7 +155,7 @@ impl TrackElement {
                                 inks.chevron = palette.selection.icon;
                                 inks.clip = palette.selection.icon;
                             }
-                            let geometry = cells_in(width, lane, active, chevron, size_w);
+                            let geometry = cells_in(width, lane, drawn.shows_size, chevron, size_w);
                             let (mark_x, mark_y, mark) = mark_box(self.band);
                             let slot = Bounds::new(
                                 point(left + px(mark_x), top + px(mark_y)),

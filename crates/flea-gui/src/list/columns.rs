@@ -129,6 +129,10 @@ pub(crate) const SIZE_CHARS: f32 = 9.;
 pub(crate) const SIZE_ITEMS_MAX_CHARS: f32 = 20.;
 const DATE_CHARS: f32 = 16.;
 const NAME_MIN_CHARS: f32 = 20.;
+
+pub(crate) fn name_floor(small_advance: f32) -> f32 {
+    (NAME_MIN_CHARS * small_advance).round()
+}
 // Kind text varies too much for a character count: 120 px at the OEM's base small size of 12.
 const KIND_BASE: f32 = 120.;
 const KIND_BASE_SIZE: f32 = 12.;
@@ -141,7 +145,7 @@ impl Tokens {
             pad,
             icon,
             gap,
-            name_min: chars(NAME_MIN_CHARS),
+            name_min: name_floor(advance),
             measured: [
                 chars(MODE_CHARS),
                 chars(SIZE_CHARS),

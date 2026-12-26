@@ -127,7 +127,7 @@ fn columns_place(
     let name = cells_in(
         f32::from(drawn.bounds.size.width),
         drawn.lane,
-        slot == Slot::Active,
+        drawn.shows_size,
         chevron,
         drawn.size_w,
     );
