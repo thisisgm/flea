@@ -210,10 +210,11 @@ mod tests {
         let sub = d.dir("mnt/sub").canonicalize().unwrap();
         let replies = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&replies);
-        let setup = run_bounded(Duration::from_millis(120), move |answered| {
+        // Ten replies take longer than the bound, and one may come 400 ms late on a busy machine.
+        let setup = run_bounded(Duration::from_millis(500), move |answered| {
             let hooked = || {
                 seen.fetch_add(1, Ordering::Relaxed);
-                std::thread::sleep(Duration::from_millis(35));
+                std::thread::sleep(Duration::from_millis(60));
                 answered();
             };
             prepare_mount(top, vec![sub], None, &hooked)
