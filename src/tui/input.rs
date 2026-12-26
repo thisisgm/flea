@@ -213,7 +213,8 @@ impl Decoder {
                 continue;
             }
             let first = self.pending[0];
-            let named = match first { 9 => Some("Tab"), 10 | 13 => Some("Return"), 127 | 8 => Some("Backspace"), _ => None };
+            // The PTY is raw: Return arrives as CR, and legacy Ctrl+J as LF.
+            let named = match first { 9 => Some("Tab"), 10 => Some("LineFeed"), 13 => Some("Return"), 127 | 8 => Some("Backspace"), _ => None };
             if let Some(name) = named {
                 self.pending.remove(0);
                 out.push(Key::named(name, ""));

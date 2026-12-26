@@ -14,6 +14,9 @@ mod pointer;
 use pointer::pointer_key;
 
 pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Result<()> {
+    let line_feed = key.name == "LineFeed";
+    let legacy_return = line_feed.then(|| Key::named("Return", ""));
+    let key = legacy_return.as_ref().unwrap_or(key);
     let armed = std::mem::take(&mut model.key_arm);
     super::editor_input::enter_once::cancel(model, key);
     if model.choose_pending {
@@ -169,6 +172,8 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
         }
         return Ok(());
     }
+    let legacy_jump = (line_feed && !model.choosing).then(|| Key::named("J", "ctrl"));
+    let key = legacy_jump.as_ref().unwrap_or(key);
     if key.name == "Paste" {
         return Ok(());
     }
