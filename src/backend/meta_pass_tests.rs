@@ -349,16 +349,19 @@ fn early_threads_skips_empty_and_cached_and_reuses_mount_table_cache() {
     )
     .unwrap();
     let path = d.path().to_path_buf();
-    let (skip_reads, batch_reads, group_reads) = std::thread::spawn(move || {
+    let (skip_reads, single_reads, batch_reads, group_reads) = std::thread::spawn(move || {
         crate::backend::mountinfo::test_reset();
         let _ = stat_all(&path, &empty);
-        let _ = stat_all(&path, &one);
         let _ = stat_all(&path, &gio);
         let _ = stat_all_btime(&path, &empty);
-        let _ = stat_all_btime(&path, &one);
         let _ = stat_all_btime(&path, &gio);
         let _ = stat_groups(&[(path.as_path(), &empty), (path.as_path(), &gio)]);
         let skip = crate::backend::mountinfo::test_reads();
+
+        // Even a single regular entry can be a file bind mount.
+        let _ = stat_all(&path, &one);
+        let _ = stat_all_btime(&path, &one);
+        let single = crate::backend::mountinfo::test_reads();
 
         for _ in 0..20 {
             let _ = stat_all(&path, &two);
@@ -370,11 +373,12 @@ fn early_threads_skips_empty_and_cached_and_reuses_mount_table_cache() {
             let _ = stat_groups(&[(path.as_path(), &two), (path.as_path(), &two)]);
         }
         let grouped = crate::backend::mountinfo::test_reads();
-        (skip, batch, grouped)
+        (skip, single, batch, grouped)
     })
     .join()
     .unwrap();
-    assert_eq!(skip_reads, 0, "empty, single-row, and gio-cached listings must not read mountinfo");
+    assert_eq!(skip_reads, 0, "empty and gio-cached listings must not read mountinfo");
+    assert_eq!(single_reads, 1, "a single file needs one cached lookup for a bind mount");
     assert_eq!(batch_reads, 1, "sorting many small local folders must reuse the cached mount table");
     assert_eq!(group_reads, 1, "group passes must reuse the same cached mount table");
 }

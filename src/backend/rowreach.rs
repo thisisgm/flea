@@ -13,7 +13,9 @@ use std::time::Instant;
 
 #[path = "rowreach_read.rs"]
 mod reader;
-pub(in crate::backend) use reader::{read, tell, FIRST_WAIT};
+pub(in crate::backend) use reader::{read, tell};
+#[cfg(test)]
+use reader::FIRST_WAIT;
 
 // Only a scanned folder can be refreshed by a late read.
 pub(in crate::backend) fn again<'a>(base: &'a Path, l: &Listing) -> Option<&'a Path> {
@@ -88,7 +90,7 @@ impl<'a> Reach<'a> {
         l: &Listing,
         rows: Range<usize>,
     ) -> Option<Reach<'a>> {
-        if rows.is_empty() {
+        if rows.is_empty() || !l.gio_meta.is_empty() && rows.clone().all(|i| l.gio_for(i).is_some()) {
             return None;
         }
         let table = mounts()?;
