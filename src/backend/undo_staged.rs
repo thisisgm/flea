@@ -14,6 +14,7 @@ fn temporary(path: &Path) -> bool {
 
 // Only a rename that finished. An interrupted one starts with hidden files, and the step by step Undo brings back every one it can.
 // Not on sshfs either: equal files look the same there, so after a refused Undo an older one could take a file from another one's name.
+// Not where a move changes the inode number (folders on mergerfs): there a number belongs to a name, and an older Undo could take the wrong folder.
 pub(super) fn handles(entry: &Entry, mounts: &str) -> bool {
     if entry.op != "bulkrename" || !moves(entry).any(|(source, ..)| temporary(source)) {
         return false;
@@ -28,9 +29,9 @@ pub(super) fn handles(entry: &Entry, mounts: &str) -> bool {
     }
     let mut asked = None;
     !places.into_iter().any(temporary)
-        && !moves(entry).any(|(_, _, after, _)| {
+        && moves(entry).all(|(_, _, after, before)| {
             let drive = Some(after.parts().0);
-            std::mem::replace(&mut asked, drive) != drive && after.on_sshfs(mounts)
+            before.same_item(after) && (std::mem::replace(&mut asked, drive) == drive || !after.on_sshfs(mounts))
         })
 }
 
@@ -70,8 +71,6 @@ fn checked(
     } else {
         ItemIdentity::inspect_in(path, mounts)?
     };
-    #[cfg(test)]
-    let current = tests::numbered(path, current);
     if expected.same_item(&current) {
         return Ok(current);
     }
@@ -81,10 +80,7 @@ fn checked(
 fn look(path: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
     #[cfg(test)]
     tests::before_look(path);
-    let item = ItemIdentity::inspect_in(path, mounts);
-    #[cfg(test)]
-    let item = item.map(|item| tests::numbered(path, item));
-    item
+    ItemIdentity::inspect_in(path, mounts)
 }
 
 fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
@@ -187,7 +183,7 @@ pub(super) fn run(
     let mut twins = Vec::new();
     let mut parked = BTreeMap::new();
     let mut failed = None;
-    for (source, dest, after, before) in moves(entry) {
+    for (source, dest, after, _) in moves(entry) {
         let step = checked(source, after, mounts, false).and_then(|current| {
             let renamed = match failed {
                 None => rename(source, dest)?,
@@ -210,10 +206,7 @@ pub(super) fn run(
         };
         parked.remove(source);
         let (seen, wrong) = match look(dest, mounts) {
-            // mergerfs gives a folder a new inode number for each name, so what was recorded under this name counts too.
-            Ok(now) if renamed && !current.same_item(&now) && !before.same_item(&now) => {
-                (Some(now), Some(replaced(source)))
-            }
+            Ok(now) if renamed && !current.same_item(&now) => (Some(now), Some(replaced(source))),
             Ok(now) => {
                 if after.unchanged_for_move(&current) {
                     moved(current, now.clone());

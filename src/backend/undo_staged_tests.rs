@@ -8,7 +8,6 @@ type Act = Box<dyn FnOnce()>;
 
 thread_local! {
     static AT_LOOK: std::cell::RefCell<Option<(PathBuf, Act)>> = const { std::cell::RefCell::new(None) };
-    static NUMBERS_BY_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // Somebody else's step between a move and the look at the name it went to.
@@ -16,16 +15,6 @@ pub(super) fn before_look(path: &Path) {
     if let Some((_, act)) = AT_LOOK.with_borrow_mut(|slot| slot.take_if(|(at, _)| at == path)) {
         act();
     }
-}
-
-// mergerfs makes the inode number of a folder from its path.
-pub(super) fn numbered(path: &Path, item: ItemIdentity) -> ItemIdentity {
-    if !NUMBERS_BY_PATH.get() || !item.is_dir() {
-        return item;
-    }
-    let (dev, _, kind, len, mtime, changed, born) = item.to_parts();
-    let number = path.as_os_str().as_encoded_bytes().iter().fold(7, |sum: u64, byte| sum.wrapping_mul(31) + u64::from(*byte));
-    ItemIdentity::from_parts(dev, number, kind, len, mtime, changed, born)
 }
 
 fn text(path: &Path) -> String {
@@ -246,43 +235,19 @@ fn a_newer_file_under_an_old_name_stays() {
     }
 }
 
-// A swap, a chain and a swap beside a plain rename of folders on mergerfs, undone, and stopped after the move with this number.
+// mergerfs makes the inode number of a folder from its path, so one such folder is enough for the step by step Undo.
 #[test]
-fn a_folder_with_a_new_number_for_each_name_is_still_the_same_folder() {
-    for (names, at, straight) in [(["b", "a", "c"], 2, None), (["b", "c", "x"], 2, Some("a")), (["b", "a", "x"], 3, Some("c"))] {
-        for stopped in [false, true] {
-            let dir = TestDir::new("undo-staged-numbers");
-            let first = ["a", "b", "c"].map(|name| {
-                let folder = dir.dir(name);
-                std::fs::write(folder.join("in"), name).unwrap();
-                folder
-            });
-            let mut entry = bulk(first.iter().map(|path| path.display().to_string()).collect(), &names);
-            NUMBERS_BY_PATH.set(true);
-            for step in &mut entry.steps {
-                if let Step::Moved { from, to, before, after, .. } = step {
-                    *before = numbered(from, before.clone());
-                    *after = numbered(to, after.clone());
-                }
-            }
-            if stopped {
-                let last = staged(&entry)[0].clone();
-                let away = dir.path().join("away");
-                let (_, error) = undo_with(&entry, at, || std::fs::rename(&last, &away).unwrap());
-                assert!(!error.msg.contains("was replaced"), "{names:?} {}", error.msg);
-            } else {
-                let mut told = Vec::new();
-                run(&entry, "", &mut |_, now| told.push(now)).unwrap();
-                assert_eq!(first.each_ref().map(|path| text(&path.join("in"))), ["a", "b", "c"]);
-                // Older steps in the Undo history learn the number of a folder that never had a hidden name.
-                if let Some(name) = straight {
-                    let now = look(&dir.path().join(name), "").unwrap();
-                    assert!(told.iter().any(|told| told.same_item(&now)), "{names:?} {name}");
-                }
-            }
-            NUMBERS_BY_PATH.set(false);
-            assert_eq!(hidden(&dir), 0, "{names:?} {stopped}");
-        }
+fn a_folder_with_a_new_number_for_each_name_keeps_the_step_by_step_undo() {
+    let dir = TestDir::new("undo-staged-numbers");
+    let first = ["a", "b"].map(|name| dir.dir(name).display().to_string());
+    let entry = bulk(first.to_vec(), &["b", "a"]);
+    assert!(handles(&entry, ""));
+    for changed in 0..entry.steps.len() {
+        let mut entry = Entry { op: entry.op.clone(), steps: entry.steps.clone() };
+        let Step::Moved { after, .. } = &mut entry.steps[changed] else { panic!("only moves") };
+        let (dev, ino, kind, len, mtime, ctime, born) = after.to_parts();
+        *after = ItemIdentity::from_parts(dev, ino + 1, kind, len, mtime, ctime, born);
+        assert!(!handles(&entry, ""), "step {changed}");
     }
 }
 
