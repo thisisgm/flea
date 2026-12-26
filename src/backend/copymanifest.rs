@@ -2,7 +2,7 @@
 use crate::backend::statx::fresh::{left_by, Share};
 use crate::backend::trashmanifest::{Manifest, Records};
 use crate::backend::undo::ItemIdentity;
-use crate::error::FleaError;
+use crate::error::{path_in_message, FleaError};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -379,9 +379,9 @@ pub fn summarize(report: &Report) -> String {
         };
     };
     for kept in &report.kept {
-        eprintln!("flea: undo kept {}: {}", kept.path.display(), kept.reason);
+        eprintln!("flea: undo kept {}: {}", path_in_message(&kept.path), kept.reason);
     }
-    let (path, reason) = (first.path.display(), first.reason);
+    let (path, reason) = (path_in_message(&first.path), first.reason);
     match (total == 1, report.kept.len()) {
         (true, 1) => format!("Undo removed {removed} of 1 copied item. {path} was kept: {reason}."),
         (false, 1) => format!("Undo removed {removed} of {total} copied items. {path} was kept: {reason}."),

@@ -305,6 +305,24 @@ fn undo_of_a_copied_folder_stops_at_the_first_second_name_that_stays() {
     }
 }
 
+#[test]
+fn a_probe_name_in_a_copied_folder_cannot_add_an_undo_error_row() {
+    let d = TestDir::new("undo-fresh-probe-row");
+    let (from, to) = (d.dir("from"), d.join("to"));
+    let sub = "a\nundo: done\r\u{2028}\u{2029}";
+    d.dir(&format!("from/{sub}"));
+    d.file(&format!("from/{sub}/a.txt"), "mine");
+    let _mount = mounted(d.path(), "fuse.sshfs");
+    let mut journal = copied(&from, &to, true);
+    let folder = to.join(sub);
+    let _server = serve(&folder, Quirk::Keeps);
+
+    let refused = journal.undo().unwrap_err();
+    let second = names(&folder).into_iter().find(|name| name.starts_with(".flea-asked-")).unwrap();
+    assert!(!refused.msg.contains(['\n', '\r', '\u{2028}', '\u{2029}']), "{:?}", refused.msg);
+    assert!(refused.msg.contains(&format!("a\\nundo: done\\r\\u{{2028}}\\u{{2029}}/{second}")), "{}", refused.msg);
+}
+
 // In one of the two rounds the edited file comes before the look that leaves a name.
 #[test]
 fn a_second_name_that_stays_is_named_before_anything_else_undo_kept() {

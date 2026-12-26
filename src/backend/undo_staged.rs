@@ -5,7 +5,7 @@ use crate::backend::renamecompat::batch::{first_alone, side_by_side, workers_for
 use crate::backend::iomount;
 use crate::backend::mountinfo::{ByParent, MountTable};
 use crate::backend::statx::fresh::Share;
-use crate::error::{from_io, io_message, FleaError};
+use crate::error::{from_io, io_message, path_in_message, FleaError};
 use flea::bytename::path_text;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -152,13 +152,6 @@ fn said_no(msg: &str) -> bool {
     [17, 13, 30, 28, 122].iter().any(|code| io_message(&std::io::Error::from_raw_os_error(*code)) == msg)
 }
 
-// A name can hold a line break, and must not start a row that reads like Flea's own text. Sample input: "/a<line feed>b" gives "/a\nb".
-fn one_row(path: &Path) -> String {
-    let breaks = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
-    let shown = |c: char| if breaks(c) { c.escape_default().to_string() } else { c.to_string() };
-    path.display().to_string().chars().map(shown).collect()
-}
-
 // A failure after `done` steps can leave files under temporary names. The steps tell the names, because the drive may be gone by now.
 pub(super) fn name_hidden(entry: &Entry, done: usize, mut error: FleaError) -> FleaError {
     if entry.op != "bulkrename" {
@@ -190,8 +183,8 @@ pub(super) fn name_hidden(entry: &Entry, done: usize, mut error: FleaError) -> F
     };
     // The window shows the lines after the first one in full, for "undo" only. A bulk rename stays in one folder.
     let line = match places.len() {
-        1 => one_row(place),
-        count => format!("{}* ({count} items)", one_row(&place.with_file_name(TEMP_PREFIX))),
+        1 => path_in_message(place),
+        count => format!("{}* ({count} items)", path_in_message(&place.with_file_name(TEMP_PREFIX))),
     };
     error.where_ = "undo".into();
     error.msg.push_str(&format!("\nfiles may remain under hidden names:\n{line}"));

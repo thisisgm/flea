@@ -6,6 +6,20 @@ pub struct FleaError {
     pub msg: String,
 }
 
+// Keep a file name on one message row while preserving the displayed spelling.
+pub(crate) fn path_in_message(path: &std::path::Path) -> String {
+    let display = path.to_string_lossy();
+    let mut escaped = String::with_capacity(display.len());
+    for c in display.chars() {
+        if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+            escaped.extend(c.escape_default());
+        } else {
+            escaped.push(c);
+        }
+    }
+    escaped
+}
+
 pub fn from_io(where_: &str, path: &str, e: &std::io::Error) -> FleaError {
     FleaError {
         where_: where_.to_string(),
