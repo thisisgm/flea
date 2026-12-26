@@ -110,7 +110,12 @@ fn split(path: &Path) -> Option<(PathBuf, PathBuf)> {
 
 // Whether a path reaches its item through a held folder, which no child process and no later reader can follow.
 pub(crate) fn is_held(path: &Path) -> bool {
-    split(path).is_some()
+    below_held(path).is_some()
+}
+
+// Sample input: "/proc/self/fd/9/a/b" gives "a/b" while 9 is a held folder.
+pub(crate) fn below_held(path: &Path) -> Option<PathBuf> {
+    split(path).map(|(_, rest)| rest)
 }
 
 // The name a held path was shown under, for a rule that reads mounts or records by name; any other path is itself.
@@ -297,7 +302,9 @@ fn respell(path: &mut PathBuf) {
     }
 }
 
-// gio resolves a name in its own process, so an item below a held folder reaches the Trash through this one alone.
+const HELD_MOUNT_TRASH_MIN_BYTES: u64 = 16 * 1024 * 1024;
+
+// gio cannot resolve a path below a descriptor held by the transfer.
 pub(crate) fn trash_held(
     item: &Path,
     cancel: &AtomicBool,
@@ -305,13 +312,17 @@ pub(crate) fn trash_held(
     durable: &mut Option<bool>,
     mounts: &mut Option<topdirtrash::Batch>,
 ) -> Result<trash::Entry, String> {
-    if item.symlink_metadata().is_err() {
+    let Ok(metadata) = item.symlink_metadata() else {
         return Err(TRASH_REFUSED.to_string());
-    }
+    };
     hometrash::rename_to_home(item, unsynced, durable)
         .or_else(|| {
             let mounts = mounts.get_or_insert_with(topdirtrash::Batch::read);
-            topdirtrash::rename_to_replace_topdir(mounts, item, unsynced)
+            if metadata.is_file() && metadata.len() >= HELD_MOUNT_TRASH_MIN_BYTES {
+                topdirtrash::rename_for_replace(mounts, item, unsynced, cancel)
+            } else {
+                topdirtrash::rename_to_replace_topdir(mounts, item, unsynced)
+            }
         })
         .unwrap_or_else(|| hometrash::trash_to_home(item, cancel))
 }

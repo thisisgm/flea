@@ -4,11 +4,19 @@ use crate::backend::copyfile::stamps::{self, Stamps};
 use crate::backend::copyfile::sync::sync_tree;
 use crate::backend::opsreq::destdir::spelled;
 use crate::backend::trash::Entry;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
+#[cfg(test)]
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+#[path = "hometrash_record.rs"]
+mod record;
+pub(crate) use record::{info_name, random_number, reserve};
+#[cfg(test)]
+pub(crate) use record::{test_fail_record_sync, test_take_record_syncs};
 
 // GVFS backends do not implement trash for shares mounted through the FUSE bridge.
 pub fn trashable(path: &Path) -> bool {
@@ -109,19 +117,6 @@ fn free_bytes(dir: &Path) -> u64 {
     crate::backend::fsinfo::read(dir).map(|info| info.free).unwrap_or(u64::MAX)
 }
 
-// So many names are tried; past them every Trash name counts as taken, so the reserve gives up instead of looping for good.
-const SUFFIX_LIMIT: usize = 999;
-// Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
-const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
-// Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed.
-fn candidate_name(file_name: &OsStr, n: usize, max: usize) -> Option<OsString> {
-    if n == 1 && file_name.len() <= max {
-        return Some(file_name.to_os_string());
-    }
-    let suffix = if n == 1 { String::new() } else { format!(".{n}") };
-    crate::backend::ops::bounded_name(file_name, &suffix, max)
-}
-
 // Makes the home Trash's two folders owner-only, the way gio does on first use.
 pub(crate) fn trash_dirs(root: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
     let (files, info) = (root.join("files"), root.join("info"));
@@ -129,75 +124,6 @@ pub(crate) fn trash_dirs(root: &Path) -> std::io::Result<(PathBuf, PathBuf)> {
         std::fs::DirBuilder::new().mode(0o700).recursive(true).create(dir)?;
     }
     Ok((files, info))
-}
-
-// Reserves the first free Trash name, counted from the suffix `first` (1 is the plain name): its info file created exclusively and written, synced when asked, and no files entry of that name.
-pub(crate) fn reserve(
-    files: &Path,
-    info: &Path,
-    original: &Path,
-    name: &OsStr,
-    first: usize,
-    sync: bool,
-) -> std::io::Result<(OsString, PathBuf)> {
-    // An eCryptfs home takes only 143 bytes, but that short a cut makes names alike, and only a random number keeps those apart.
-    let max = if first == 1 { TRASH_NAME_MAX } else { TRASH_NAME_MAX - (255 - 143) };
-    for candidate in (first..first + SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n, max)) {
-        let info_path = info.join(info_name(&candidate));
-        let mut info_file = match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&info_path) {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e),
-        };
-        // A files entry this call did not create is another item's, so its name is taken too.
-        if files.join(&candidate).symlink_metadata().is_ok() {
-            let _ = std::fs::remove_file(&info_path);
-            continue;
-        }
-        let body = format!("[Trash Info]\nPath={}\nDeletionDate={}\n", percent_encode(spelled(original).as_os_str().as_bytes()), deletion_date_local());
-        if let Err(e) = std::io::Write::write_all(&mut info_file, body.as_bytes()).and_then(|()| if sync { sync_record(&info_file) } else { Ok(()) }) {
-            let _ = std::fs::remove_file(&info_path);
-            return Err(e);
-        }
-        return Ok((candidate, info_path));
-    }
-    Err(std::io::Error::other("every Trash name is taken"))
-}
-
-#[cfg(test)]
-thread_local! {
-    static RECORD_SYNCS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    static FAIL_RECORD_SYNC: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
-}
-
-// Test seam: the next record sync on this thread answers this errno, as a full server does.
-#[cfg(test)]
-pub(crate) fn test_fail_record_sync(code: i32) {
-    FAIL_RECORD_SYNC.with(|v| v.set(Some(code)));
-}
-
-// Test seam: how many info files were synced one by one since the last read.
-#[cfg(test)]
-pub(crate) fn test_take_record_syncs() -> usize {
-    RECORD_SYNCS.with(|v| v.replace(0))
-}
-
-// Confirms one info file's bytes on the drive before its item moves.
-fn sync_record(file: &std::fs::File) -> std::io::Result<()> {
-    #[cfg(test)]
-    RECORD_SYNCS.with(|v| v.set(v.get() + 1));
-    #[cfg(test)]
-    if let Some(code) = FAIL_RECORD_SYNC.with(|v| v.take()) {
-        return Err(std::io::Error::from_raw_os_error(code));
-    }
-    file.sync_all()
-}
-
-// A Trash file name's record name, raw bytes kept.
-pub(crate) fn info_name(name: &OsStr) -> OsString {
-    let mut out = name.to_os_string();
-    out.push(".trashinfo");
-    out
 }
 
 // The entry a home Trash move answers, under the file name it took.
@@ -214,9 +140,10 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let Some(root) = home_trash_root() else { return Err(HOME_TRASH_FAILED.to_string()) };
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
-    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random, and never 1, the plain name.
-    let first = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as u32 as usize + 2;
-    let (candidate, info_path) = reserve(&files, &info, original, name, first, true).map_err(|e| sentence_for_io(&e).to_string())?;
+    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random.
+    let random = random_number() as u32 as usize + 2;
+    let (candidate, info_path) = reserve(Some(&files), &info, original, name, random, true, &|| {})
+        .map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
     stamps::begin();
     let placed = place_copy(original, &files_path, &files, cancel);
@@ -307,7 +234,7 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
     let (files, info) = trash_dirs(&root).ok()?;
     // A drive Flea confirms syncs each record before its item moves; a fixed disk writes it as gio does, unsynced.
     let confirm = *durable.get_or_insert_with(|| original.parent().is_some_and(crate::backend::durable::dest_is_durable));
-    let (candidate, info_path) = reserve(&files, &info, original, name, 1, confirm).ok()?;
+    let (candidate, info_path) = reserve(Some(&files), &info, original, name, 1, confirm, &|| {}).ok()?;
     if let Err(e) = crate::backend::renamecompat::rename_noreplace(original, &files.join(&candidate)) {
         let _ = std::fs::remove_file(&info_path);
         // An item gone before its move is the Issue 88 refusal; any other failure (EXDEV, EBUSY, a taken name) keeps gio.

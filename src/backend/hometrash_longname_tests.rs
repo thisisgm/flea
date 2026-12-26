@@ -242,6 +242,7 @@ fn colliding_245_and_255_byte_names_get_unique_bounded_names_and_restore_cleanly
         (e1.len(), f1, e2.len(), f2, *spawns.borrow()),
         (1, 0, 1, 0, 0)
     );
+    assert_eq!(e2[0].uri, format!("trash:///{}.2.txt", "q".repeat(239)));
     assert!(trash_root.join("files").join(&name245).is_file());
     assert!(trash_root
         .join("info")
@@ -361,7 +362,7 @@ fn an_ordinary_delete_keeps_the_end_of_a_long_name_that_is_taken() {
 fn a_counted_name_stops_below_a_thousand() {
     let d = TestDir::new("counted-end");
     let (files, info) = trash_dirs(&d.dir("Trash")).unwrap();
-    let take = || reserve(&files, &info, Path::new("/a.txt"), OsStr::new("a.txt"), 1, false);
+    let take = || reserve(Some(&files), &info, Path::new("/a.txt"), OsStr::new("a.txt"), 1, false, &|| {});
     let names: Vec<_> = std::iter::from_fn(|| take().ok()).map(|(name, _)| name).collect();
     assert_eq!((names.len(), names.last().unwrap().to_str()), (999, Some("a.999.txt")));
 }
