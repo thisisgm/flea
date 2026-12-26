@@ -13,9 +13,14 @@ impl Shell {
             if footer.external_line.as_ref().map(|line| line.entity_id())
                 != external_line.as_ref().map(|line| line.entity_id())
             {
+                let previous = footer.message_line();
+                previous.update(cx, |line, cx| line.follow_jobs(None, cx));
                 footer.external_line = external_line;
                 cx.notify();
             }
+            footer.message_line().update(cx, |line, cx| {
+                line.follow_jobs(self.overlay.as_ref(), cx);
+            });
         });
     }
 }

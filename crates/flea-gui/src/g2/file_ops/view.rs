@@ -1,5 +1,5 @@
 //! The dialog shell, its scrim and every operations card, drawn from the model with theme roles only.
-pub use super::activity::{block, jobs_card, strip};
+pub use super::activity::{block, jobs_card};
 pub(super) use super::activity::{jobs_snapshot, small};
 pub(crate) use super::confirmation::{delete_body, delete_title};
 use super::geometry::Metrics;

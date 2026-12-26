@@ -14,6 +14,8 @@ use std::{rc::Rc, sync::Arc, time::Instant};
 mod busy;
 #[path = "line_detail.rs"]
 mod detail;
+#[path = "line_jobs.rs"]
+mod jobs;
 pub use detail::{Detail, DETAIL_LINE, DETAIL_PAD_X, DETAIL_PAD_Y};
 
 /// The bar ended an arm on its own clock or by a move, so its owner must zero that stamp.
@@ -85,6 +87,7 @@ pub struct MessageLine {
     base: Instant,
     timer: Option<(u64, Task<()>)>,
     undo: Option<Undo>,
+    jobs: jobs::JobsStrip,
     pub counters: Rc<Counters>,
     pub painted: super::observe::Paint,
 }
@@ -112,6 +115,7 @@ impl MessageLine {
             base: cx.background_executor().now(),
             timer: None,
             undo: None,
+            jobs: Default::default(),
             counters: Rc::default(),
             painted: Default::default(),
         }
@@ -149,6 +153,7 @@ impl MessageLine {
     /// A new language re-joins the hint words; standing sentences keep the words they were said in.
     pub fn translated(&mut self, catalog: Arc<I18n>, cx: &mut Context<Self>) {
         self.catalog = catalog;
+        self.refresh_jobs(cx);
         self.refresh(cx);
     }
 
@@ -289,6 +294,8 @@ impl Render for MessageLine {
             .ceil()
         };
         let undo = self.undo.clone();
+        let beside = !drawn.primary.is_empty() || !drawn.extra.is_empty();
+        let jobs = self.jobs_control(&palette, ink, text);
         let spoken = if drawn.announce {
             crate::accessibility::join_parts([
                 drawn.primary.as_ref(),
@@ -373,5 +380,10 @@ impl Render for MessageLine {
                         }),
                     )
             })
+            // Last, so a hint or Undo never moves the count from under the pointer.
+            .when(jobs.is_some() && beside, |row| {
+                row.child(text("jobs-dot", SEP.into(), ink.muted).flex_none())
+            })
+            .children(jobs)
     }
 }

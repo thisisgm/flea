@@ -117,6 +117,16 @@ impl Overlay {
         &self.progress.jobs
     }
 
+    /// The jobs past their own wait, folded or not, so the footer counts what the card draws.
+    pub(crate) fn ready_jobs(&self, cx: &App) -> Jobs {
+        let now = self.now(cx);
+        Jobs {
+            rows: self.progress.ready(now).cloned().collect(),
+            folded: self.model.jobs.folded,
+            ..Default::default()
+        }
+    }
+
     // A frame that brings nothing new stops before any publication; a running spiral's own frames land here.
     pub(super) fn publication_if_pending(
         &mut self,
@@ -217,6 +227,12 @@ impl Presentation {
             .chain(self.transfer.due(now))
             .chain(self.rates.due(now))
             .min()
+    }
+
+    fn ready(&self, now: u64) -> impl Iterator<Item = &JobRow> {
+        self.rows
+            .iter()
+            .filter_map(move |(_, row)| row.value(now).as_ref())
     }
 
     fn holding(&self, now: u64) -> bool {
