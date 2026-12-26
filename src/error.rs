@@ -7,7 +7,7 @@ pub struct FleaError {
 }
 
 // Keep a file name on one message row while preserving the displayed spelling.
-pub(crate) fn path_in_message(path: &std::path::Path) -> String {
+pub fn path_in_message(path: &std::path::Path) -> String {
     let display = path.to_string_lossy();
     let mut escaped = String::with_capacity(display.len());
     for c in display.chars() {
