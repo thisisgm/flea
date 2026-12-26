@@ -30,15 +30,13 @@ fn renamed(dir: &TestDir, names: &[&str]) -> Entry {
 }
 
 fn staged(entry: &Entry) -> Vec<PathBuf> {
-    let to = |step: &Step| match step {
-        Step::Moved { to, .. } => to.clone(),
-        _ => panic!("only moves"),
-    };
-    entry.steps.iter().map(to).filter(|path| temporary(path)).collect()
+    let mut names: Vec<_> = hidden_names(entry).into_iter().map(Path::to_path_buf).collect();
+    names.sort_by_key(|name| numbers(name));
+    names
 }
 
 fn hidden(dir: &TestDir) -> usize {
-    std::fs::read_dir(dir.path()).unwrap().filter(|item| temporary(&item.as_ref().unwrap().path())).count()
+    std::fs::read_dir(dir.path()).unwrap().filter(|item| numbers(&item.as_ref().unwrap().path()).is_some()).count()
 }
 
 // The Undo that people run, and how many moves it made before it stopped.

@@ -14,14 +14,20 @@ use std::sync::Arc;
 
 const REPLACED: &str = "the moved item was replaced, so undo left it in place";
 
-// The three numbers of bulkrename.rs too, because a person may give a file a name that starts the same way.
-// Sample input: ".flea-bulk-4711-0-1" is one, ".flea-bulk-notes" is not.
-fn temporary(path: &Path) -> bool {
-    let numbers = path.file_name().and_then(|name| name.to_str()).and_then(|name| name.strip_prefix(TEMP_PREFIX));
-    numbers.is_some_and(|numbers| {
-        let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-        numbers.split('-').count() == 3 && numbers.split('-').all(number)
-    })
+// The names that bulkrename.rs moved an item to for a while. It does that before anything else, with one process number and a
+// count of the steps in the name, so a file that a person called ".flea-bulk-4711-0-1" is none of them.
+fn hidden_names(entry: &Entry) -> HashSet<&Path> {
+    let places = entry.steps.iter().filter_map(|step| if let Step::Moved { to, .. } = step { Some(to.as_path()) } else { None });
+    let mut process = None;
+    let mut ours = |at, to| numbers(to).is_some_and(|(id, count)| count == at && *process.get_or_insert(id) == id);
+    places.enumerate().take_while(|(at, to)| ours(*at, to)).map(|(_, to)| to).collect()
+}
+
+// Sample input: ".flea-bulk-4711-0-1" gives 4711 and 0, ".flea-bulk-notes" gives nothing.
+fn numbers(path: &Path) -> Option<(usize, usize)> {
+    let rest = path.file_name()?.to_str()?.strip_prefix(TEMP_PREFIX)?;
+    let parts: Vec<usize> = rest.split('-').map(|part| part.parse().ok()).collect::<Option<_>>()?;
+    if let [process, count, _] = parts[..] { Some((process, count)) } else { None }
 }
 
 // Nothing moves when this fails, so its error needs no word about hidden names.
@@ -32,7 +38,8 @@ pub(super) fn look_first(entry: &Entry, mounts: &str) -> Result<(), FleaError> {
 // Only a rename that finished. An interrupted one starts with hidden files, and the step by step Undo brings back every one it can.
 // Not where inode numbers can change with the name, on FUSE drives and on shares of one: after a refused Undo an older one could take the wrong item.
 fn handles(entry: &Entry, mounts: &str) -> bool {
-    if entry.op != "bulkrename" || !moves(entry).any(|(source, ..)| temporary(source)) {
+    let hidden = hidden_names(entry);
+    if entry.op != "bulkrename" || hidden.is_empty() {
         return false;
     }
     let mut places = HashSet::new();
@@ -44,12 +51,12 @@ fn handles(entry: &Entry, mounts: &str) -> bool {
         places.insert(to.as_path());
     }
     let mut asked = None;
-    !places.into_iter().any(temporary)
+    places.is_disjoint(&hidden)
         && !moves(entry).any(|(_, dest, after, before)| {
             // Of `before`, because a later move to another drive rewrites `after` in the last step of an item.
             let drive = Some(before.parts().0);
             // So an item that went through a hidden name is judged by its first step, and one that did not by its birth time as well.
-            let renumbered = !temporary(dest) && before.parts() != after.parts() && before.born() == after.born();
+            let renumbered = !hidden.contains(dest) && before.parts() != after.parts() && before.born() == after.born();
             (renumbered && before.on_share(mounts)) || (std::mem::replace(&mut asked, drive) != drive && before.on_fuse(mounts))
         })
 }
@@ -152,14 +159,19 @@ pub(super) fn name_hidden(entry: &Entry, done: usize, mut error: FleaError) -> F
             places.insert(to);
         }
     }
-    // An error about the name the failed step went to: the item may have moved before the answer was lost, unless the drive said no.
-    if let Some(Step::Moved { from, .. }) = steps.last()
-        && error.path == from.to_string_lossy()
-        && !said_no(&error.msg)
-    {
-        places.insert(from);
+    if let Some(Step::Moved { from, to, .. }) = steps.last() {
+        // An error about the name the failed step went to: the item may have moved before the answer was lost, unless the drive
+        // said no to the rename. A "journal" error comes from the look at the item after its rename.
+        if error.path == from.to_string_lossy() && (error.where_ == "journal" || !said_no(&error.msg)) {
+            places.insert(from);
+        }
+        // Somebody else's file is there now, and where ours went nobody knows.
+        if error.path == to.to_string_lossy() && error.msg == REPLACED {
+            places.remove(to);
+        }
     }
-    places.retain(|place| temporary(place));
+    let hidden = hidden_names(entry);
+    places.retain(|place| hidden.contains(place.as_path()));
     let Some(place) = places.first() else {
         return error;
     };

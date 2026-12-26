@@ -27,18 +27,20 @@ fn a_hard_link_at_a_needed_name_stops_the_undo_before_anything_moves() {
 
 #[test]
 fn a_name_that_a_person_gave_is_not_a_hidden_one() {
-    let ours = |name: &str| temporary(&Path::new("/d").join(name));
-    assert!(ours(".flea-bulk-4711-0-1"));
+    let at = |name: &str| numbers(&Path::new("/d").join(name));
+    assert_eq!(at(".flea-bulk-4711-3-1"), Some((4711, 3)));
     for name in [".flea-bulk-notes", ".flea-bulk-", ".flea-bulk-1-2", ".flea-bulk-1--2", ".flea-bulk-1-2-3-4", ".flea-bulk-1-2-x", "4711-0-1"] {
-        assert!(!ours(name), "{name}");
+        assert_eq!(at(name), None, "{name}");
     }
-    // A swap that also gave such a name is looked at first, like every other.
-    let dir = TestDir::new("undo-staged-notes");
-    let entry = renamed(&dir, &["b", "a", ".flea-bulk-notes"]);
-    std::fs::rename(dir.path().join("b"), dir.path().join("away")).unwrap();
-    let before = listing(&dir);
-    assert!(undo(&entry).1.is_err());
-    assert_eq!(listing(&dir), before);
+    // A swap that also gave such a name is looked at first, like every other, even when the name has the form of ours.
+    for (names, gone) in [(["b", "a", ".flea-bulk-notes"], "b"), (["b", "a", ".flea-bulk-4567-0-1"], "b"), ([".flea-bulk-4567-2-1", "c", "b"], "c")] {
+        let dir = TestDir::new("undo-staged-notes");
+        let entry = renamed(&dir, &names);
+        std::fs::rename(dir.path().join(gone), dir.path().join("away")).unwrap();
+        let before = listing(&dir);
+        assert!(undo(&entry).1.is_err());
+        assert_eq!(listing(&dir), before, "{names:?}");
+    }
     // A plain rename to such a name, and then somebody else's file under it: nothing of ours is hidden there.
     let dir = TestDir::new("undo-staged-keep");
     let entry = renamed(&dir, &[".flea-bulk-keep"]);
@@ -66,4 +68,25 @@ fn a_silent_drive_on_one_name_does_not_hold_the_undo() {
         assert_eq!(error.msg, format!("{} is not responding.", place.display()));
         assert_eq!(listing(&dir), before);
     }
+}
+
+// A rename that stopped halfway, and then somebody put another file under the hidden name. Ours is not there, so the message does not send anyone to it.
+#[test]
+fn a_file_of_somebody_else_under_a_hidden_name_is_not_named() {
+    let dir = TestDir::new("undo-staged-foreign");
+    let mut entry = renamed(&dir, &["b", "a"]);
+    undo(&entry).1.unwrap();
+    let places = staged(&entry);
+    entry.steps.truncate(2);
+    for (step, name) in entry.steps.iter_mut().zip(["a", "b"]) {
+        let Step::Moved { from, to, after, .. } = step else { panic!("only moves") };
+        assert_eq!(*from, dir.path().join(name));
+        std::fs::rename(&*from, &*to).unwrap();
+        *after = seen_at(to);
+    }
+    std::fs::rename(&places[1], dir.path().join("saved")).unwrap();
+    std::fs::write(&places[1], "theirs").unwrap();
+    let error = undo(&entry).1.unwrap_err();
+    assert_eq!(error.msg, format!("{REPLACED}\nfiles may remain under hidden names:\n{}", places[0].display()));
+    assert_eq!((text(&places[0]), text(&places[1])), ("a".into(), "theirs".into()));
 }

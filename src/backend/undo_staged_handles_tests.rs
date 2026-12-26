@@ -22,7 +22,7 @@ fn aged(mut entry: Entry) -> Entry {
     for step in &mut entry.steps {
         let Step::Moved { to, before, after, .. } = step else { panic!("only moves") };
         older(before);
-        if temporary(to) {
+        if numbers(to).is_some() {
             older(after);
         }
     }
@@ -118,7 +118,7 @@ fn a_failed_step_by_step_undo_names_what_it_left_hidden() {
 fn the_steps_tell_the_hidden_names() {
     let dir = TestDir::new("undo-staged-gone");
     let mut entry = renamed(&dir, &["b", "a", "d", "c"]);
-    let failed = |path: &Path, msg: &str| FleaError { where_: "journal".into(), path: path.display().to_string(), msg: msg.into() };
+    let failed = |path: &Path, msg: &str| FleaError { where_: "rename".into(), path: path.display().to_string(), msg: msg.into() };
     let places = staged(&entry);
     let many = |count| format!("{}* ({count} items)", dir.path().join(TEMP_PREFIX).display());
     for (done, left) in [(3, many(3)), (4, many(4)), (6, many(2)), (7, places[0].display().to_string())] {
@@ -132,6 +132,9 @@ fn the_steps_tell_the_hidden_names() {
     assert!(name_hidden(&entry, 0, failed(&places[3], "gone")).msg.ends_with(&places[3].display().to_string()));
     for (msg, no) in [("already exists", true), ("permission denied", true), ("the drive is read-only", true), ("the drive is full", true), ("storage quota exceeded", true), ("the drive could not read or write the data", false), ("not connected", false)] {
         assert_eq!(name_hidden(&entry, 0, failed(&places[3], msg)).msg == msg, no, "{msg}");
+        // The look at the item after its rename failed, so the item is there.
+        let looked = FleaError { where_: "journal".into(), ..failed(&places[3], msg) };
+        assert!(name_hidden(&entry, 0, looked).msg.ends_with(&places[3].display().to_string()), "{msg}");
     }
     entry.op = "move".into();
     assert_eq!(name_hidden(&entry, 3, failed(Path::new("x"), "gone")).msg, "gone");
