@@ -147,7 +147,7 @@ fn step(location: &locations::Location, original: &Path) -> ItemOutcome {
         original,
         (&Default::default(), &AtomicBool::default()),
         &AtomicBool::default(),
-        &|payload, recorded| ready(location, payload, recorded, &|| {}),
+        Some(&|payload, recorded| ready(location, payload, recorded, &|| {})),
         &|| {},
     )
 }
@@ -225,7 +225,7 @@ fn r6_a_refused_move_removes_only_its_own_record() {
     });
     locations::test_fail_at(&original, Some(libc::EPERM));
     let refused = (&Default::default(), &AtomicBool::default());
-    let outcome = move_one_reporting(&loc, &original, &original, refused, &AtomicBool::default(), &|_, _| true, &|| {});
+    let outcome = move_one_reporting(&loc, &original, &original, refused, &AtomicBool::default(), None, &|| {});
     locations::test_fail_at(&original, None);
     assert!(matches!(outcome, ItemOutcome::Fallback));
     assert_eq!(count(&info), 1);
@@ -323,4 +323,25 @@ fn r6_replace_takes_the_last_look() {
     assert!(d.join("aside").exists(), "the step ran as far as the last look");
     assert_eq!(std::fs::read_to_string(&original).unwrap(), "old item");
     assert_eq!((count(&info), count(&info.with_file_name("files"))), (0, 0));
+}
+
+// The rename says that the item is not there, and it is not. For Replace the server may have moved it, so its record stays; Delete goes on as before.
+#[test]
+fn r6_an_item_gone_during_the_move_keeps_its_record() {
+    let d = TestDir::new("replace-item-gone");
+    let top = d.dir("mnt");
+    let loc = locations::at(&top, true).into_iter().next().unwrap();
+    for (replace, records) in [(false, 0), (true, 1)] {
+        let original = d.file("mnt/item", "old item");
+        let (from, aside) = (original.clone(), d.join("aside"));
+        super::super::sshfs::test_before_rename(&original, move || std::fs::rename(from, aside).unwrap());
+        let outcome = if replace {
+            step(&loc, &original)
+        } else {
+            super::super::sshfs::move_one(&loc, &original, &Default::default(), &AtomicBool::default(), &AtomicBool::default())
+        };
+        assert_eq!(matches!(outcome, ItemOutcome::Transport(_)), replace);
+        assert_eq!(matches!(outcome, ItemOutcome::Missing), !replace);
+        assert_eq!(count(&loc.root.join("info")), records);
+    }
 }

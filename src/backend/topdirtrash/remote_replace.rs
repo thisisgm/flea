@@ -119,7 +119,7 @@ pub(super) fn rename(
             &shown,
             (&Default::default(), &AtomicBool::new(false)),
             stop,
-            &|payload, recorded| ready(&location, payload, recorded, answered),
+            Some(&|payload, recorded| ready(&location, payload, recorded, answered)),
             answered,
         )
     });

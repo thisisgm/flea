@@ -5,7 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
-- On NFS and sshfs, Replace uses the share's Trash in another folder and for files of at least 16 MiB in the open folder. Delete and Replace give Trash entries unique names.
+- On NFS and sshfs, Replace is faster in a folder that is not open, and for files of at least 16 MiB in the open folder: the old file goes to the Trash of the share, so its bytes stay on the server. Delete and Replace give Trash entries there unique names.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.

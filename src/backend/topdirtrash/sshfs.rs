@@ -154,16 +154,17 @@ pub(super) fn move_one(
     stop: &AtomicBool,
 ) -> ItemOutcome {
     let refused = (refused_parents, mount_refused);
-    move_one_reporting(location, original, &destdir::spelled(original), refused, stop, &|_, _| true, &|| {})
+    move_one_reporting(location, original, &destdir::spelled(original), refused, stop, None, &|| {})
 }
 
+type LastLook<'a> = &'a dyn Fn(&Path, &(dyn Fn() -> bool + Sync)) -> bool;
 pub(super) fn move_one_reporting(
     location: &locations::Location,
     original: &Path,
     shown: &Path,
     (refused_parents, mount_refused): (&Mutex<HashSet<PathBuf>>, &AtomicBool),
     stop: &AtomicBool,
-    ready: &dyn Fn(&Path, &(dyn Fn() -> bool + Sync)) -> bool,
+    last_look: Option<LastLook>,
     answered: &(dyn Fn() + Sync),
 ) -> ItemOutcome {
     if stop.load(Ordering::Acquire) {
@@ -231,7 +232,7 @@ pub(super) fn move_one_reporting(
             let _ = std::fs::remove_file(&info_path);
         }
     };
-    let ready = ready(&payload, &ours);
+    let ready = last_look.is_none_or(|look| look(&payload, &ours));
     let stopped = stop.load(Ordering::Acquire);
     if stopped || !ready {
         clean();
@@ -262,8 +263,13 @@ pub(super) fn move_one_reporting(
             Ok(error) if !is_transport_error(&error) => error,
             Ok(error) | Err(error) => return ItemOutcome::Transport(error),
         };
+        let gone = error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err();
+        // NFSv4 can answer the look above from the last look's "not there", although a repeated move had already landed.
+        if gone && last_look.is_some() {
+            return ItemOutcome::Transport(error);
+        }
         clean();
-        if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err() {
+        if gone {
             return ItemOutcome::Missing;
         }
         if error.raw_os_error() == Some(libc::EROFS) {
@@ -368,7 +374,9 @@ pub(crate) fn trash_sshfs_with_late(
 
 // Runs once between the record and the last look; shared, since that step runs on worker threads, and keyed by each test's own item.
 #[cfg(test)]
-static BEFORE_RENAME: Mutex<Vec<(PathBuf, Box<dyn FnOnce() + Send>)>> = Mutex::new(Vec::new());
+type BeforeRename = (PathBuf, Box<dyn FnOnce() + Send>);
+#[cfg(test)]
+static BEFORE_RENAME: Mutex<Vec<BeforeRename>> = Mutex::new(Vec::new());
 #[cfg(test)]
 pub(super) fn test_before_rename(item: &Path, hook: impl FnOnce() + Send + 'static) {
     BEFORE_RENAME.lock().unwrap_or_else(|e| e.into_inner()).push((item.to_path_buf(), Box::new(hook)));
@@ -376,11 +384,10 @@ pub(super) fn test_before_rename(item: &Path, hook: impl FnOnce() + Send + 'stat
 #[cfg(test)]
 fn run_before_rename(item: &Path) {
     let mut hooks = BEFORE_RENAME.lock().unwrap_or_else(|e| e.into_inner());
-    let hook = hooks.iter().position(|(at, _)| at == item).map(|n| hooks.remove(n).1);
+    let Some(at) = hooks.iter().position(|(at, _)| at == item) else { return };
+    let (_, hook) = hooks.remove(at);
     drop(hooks);
-    if let Some(hook) = hook {
-        hook();
-    }
+    hook();
 }
 
 #[cfg(test)]
