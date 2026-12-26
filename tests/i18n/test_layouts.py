@@ -277,7 +277,9 @@ class LayoutTests(unittest.TestCase):
                           for r in in_place], [("preset", "all", "Right", "ctrl", "openInPlace", ["listing"], "gui"),
                                                ("preset", "all", "Left", "ctrl", "closeInPlace", ["listing"], "gui"),
                                                ("preset", "all", ">", "text", "openInPlace", ["listing"], "gui"),
-                                               ("preset", "all", "<", "text", "closeInPlace", ["listing"], "gui")])
+                                               ("preset", "all", "<", "text", "closeInPlace", ["listing"], "gui"),
+                                               ("preset", "commander", ">", "text", "openInPlace", ["listing"], "gui"),
+                                               ("preset", "commander", "<", "text", "closeInPlace", ["listing"], "gui")])
         # Copy as gains Relative path on r inside the menu (PR #296).
         relative = [r for r in common if r["action"] == "copyRelative"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
@@ -297,15 +299,21 @@ class LayoutTests(unittest.TestCase):
         swap = [r for r in common if r["action"] == "swapPanes"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
                           for r in swap], [("preset", "all", "F3", "shift", "swapPanes", ["listing"], "gui")])
-        # Commander preset: Default plus F5/F6 copy/move to other pane, F7 new folder, F8 trash.
+        # Commander preset: Default plus F5/F6 copy/move to other pane, F7 new folder, F8 trash and the pane arrows.
         commander = [r for r in common if r["layer"] == "commander"]
-        self.assertEqual(len(commander), 12)
+        self.assertEqual(len(commander), 18)
         self.assertEqual([(r["key"], r["mods"], r["action"], r["frontend"])
                           for r in commander if r["key"].startswith("F")],
                          [("F5", "none", "copyToOther", "gui"),
                           ("F6", "none", "moveToOther", "gui"),
                           ("F7", "none", "newFolder", "all"),
                           ("F8", "none", "trash", "all")])
+        self.assertEqual([(r["key"], r["mods"], r["action"], r["frontend"])
+                          for r in commander if r["key"] in ("Left", "Right")],
+                         [("Left", "alt", "focusLeftPane", "gui"),
+                          ("Right", "alt", "focusRightPane", "gui"),
+                          ("Right", "ctrl", "openInOtherPane", "gui"),
+                          ("Left", "ctrl", "openInOtherPane", "gui")])
         # Ctrl+Shift+P opens the Command Palette in the GUI listing of every preset.
         palette = [r for r in common if r["action"] == "commandPalette"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])

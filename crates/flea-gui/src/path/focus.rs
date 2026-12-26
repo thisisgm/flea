@@ -92,6 +92,10 @@ impl Shell {
         if matches!(key, "tab" | "backtab") && !blocked {
             return false;
         }
+        if let Some(pane) = self.pane_focus_key(event, window) {
+            self.focus_drawn_pane(pane, window, cx);
+            return true;
+        }
         if stop == "chrome"
             && let action = self.window_shortcut(event, window)
             && crate::window::rail::window_action(action)

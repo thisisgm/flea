@@ -367,6 +367,7 @@ impl Shell {
                 }
             }
         };
+        let action = self.single_pane_action(action, event, window);
         self.operations
             .fileops
             .end_for_listing_key(listing, &Dispatch::Action(action));

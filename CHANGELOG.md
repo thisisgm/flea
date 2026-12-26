@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- In the Commander key preset, Alt+Left and Alt+Right focus the left and the right list of the Dual pane from the lists, the sidebar, the path bar, the tab strip and Trash, and Ctrl+Left or Ctrl+Right opens this pane's folder in the other pane. Outside the Dual pane Ctrl+Left and Ctrl+Right still close and open folders in place. The three actions can be bound in every preset, and your own bindings of these keys stay (#1044, @Woogy7).
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.

@@ -87,6 +87,7 @@ pub(crate) fn held_blocked(action: &str) -> bool {
                 | "togglePreview"
                 | "toggleHidden"
                 | "swapPanes"
+                | "openInOtherPane"
                 | "openTrash"
                 | "addFavourite"
                 | "toggleLangMarks"
@@ -216,6 +217,10 @@ impl Shell {
             if !self.dual_focus.rail.contains_focused(window, cx) {
                 self.keep_rail_keyboard();
             }
+            return KeyRun::Ran;
+        }
+        if crate::dual::focuses_pane(action) {
+            self.focus_drawn_pane(action, window, cx);
             return KeyRun::Ran;
         }
         if listing && self.hold_cursor_key(action) {
