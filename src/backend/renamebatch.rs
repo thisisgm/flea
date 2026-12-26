@@ -30,7 +30,7 @@ impl RenameBatch {
     }
 
     // The steps that refuse a taken name by themselves, so any number may run at once. false: only checked() can move this item. alone: nothing else of the batch runs, so a refusal may end hard links for the rest.
-    fn atomic(&self, from: &Path, to: &Path, can_link: bool, alone: bool) -> Result<bool, FleaError> {
+    pub(crate) fn atomic(&self, from: &Path, to: &Path, can_link: bool, alone: bool) -> Result<bool, FleaError> {
         if !self.no_flag.load(Ordering::Relaxed) {
             match rename_exclusive(from, to) {
                 Ok(()) => return Ok(true),

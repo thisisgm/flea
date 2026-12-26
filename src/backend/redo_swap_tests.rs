@@ -248,30 +248,29 @@ fn older_entry_is_rebased_across_swapped_redo() {
     assert!(!a.exists());
 }
 
+// The rename stopped with four files under temporary names, and somebody took one of the old names.
 #[test]
-fn bulk_undo_refuses_missing_or_replaced_source_before_moving_anything() {
-    for replace in [false, true] {
-        let dir = TestDir::new("undo-bulk-changed");
-        let a = dir.file("a", "aaa");
-        let b = dir.file("b", "bbb");
-        let mut journal = Journal::new();
-        bulk(&mut journal, &[a.clone(), b.clone()], &["b", "a"]);
-        if replace {
-            std::fs::rename(dir.file("foreign", "theirs"), &b).unwrap();
-        } else {
-            std::fs::remove_file(&b).unwrap();
-        }
-
-        let error = journal.undo().unwrap_err();
-        assert_eq!(error.path, b.to_string_lossy());
-        assert_eq!(read(&a), "bbb");
-        if replace {
-            assert_eq!(read(&b), "theirs");
-        } else {
-            assert!(!b.exists());
-        }
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), if replace { 3 } else { 2 });
+fn undo_of_an_interrupted_swap_brings_back_every_file_it_can() {
+    let dir = TestDir::new("undo-bulk-interrupted");
+    let paths = ["a", "b", "c", "d"].map(|name| dir.file(name, name));
+    let (mut steps, result) = bulkrename::bulk_work_for_test(
+        paths.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+        ["b", "a", "d", "c"].map(String::from).to_vec(),
+    );
+    result.unwrap();
+    for step in steps.split_off(4).iter().rev() {
+        let Step::Moved { from, to, .. } = step else {
+            panic!("expected a move");
+        };
+        std::fs::rename(to, from).unwrap();
     }
+    std::fs::write(&paths[1], "theirs").unwrap();
+    let mut journal = Journal::new();
+    journal.push(Entry { op: "bulkrename".into(), steps });
+
+    assert_eq!(journal.undo().unwrap_err().path, paths[1].to_string_lossy());
+    assert_eq!((read(&paths[2]), read(&paths[3])), ("c".into(), "d".into()));
+    assert_eq!(read(&paths[1]), "theirs");
 }
 
 #[test]
