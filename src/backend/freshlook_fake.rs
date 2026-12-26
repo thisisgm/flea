@@ -37,8 +37,8 @@ const ASKED: &[u8] = b".flea-asked-";
 pub(crate) const FAR: &str = "/only-on-the-server";
 
 static QUIRKS: Mutex<Vec<(PathBuf, Quirk)>> = Mutex::new(Vec::new());
-// The files that got a second name through a link that leads to them, each as it was before its first one.
-static LED_TO: Mutex<Vec<Metadata>> = Mutex::new(Vec::new());
+// The files that got a second name through a link that leads to them, each as it was before its first one, until their server goes.
+static LED_TO: Mutex<Vec<(PathBuf, Metadata)>> = Mutex::new(Vec::new());
 static REMEMBERED: Mutex<Vec<(PathBuf, Metadata)>> = Mutex::new(Vec::new());
 
 // Holds for every thread below this folder until it drops.
@@ -47,6 +47,7 @@ pub(crate) struct Served(PathBuf);
 impl Drop for Served {
     fn drop(&mut self) {
         QUIRKS.lock().unwrap().retain(|(mount, _)| *mount != self.0);
+        LED_TO.lock().unwrap().retain(|(at, _)| !at.starts_with(&self.0));
     }
 }
 
@@ -108,7 +109,7 @@ pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
     if name.file_name().unwrap().as_encoded_bytes().starts_with(ASKED) {
         Ok(FIRST.with_borrow(Clone::clone).filter(|first| same(first, &meta)).unwrap_or(meta))
     } else {
-        Ok(before(meta))
+        Ok(before(&name, meta))
     }
 }
 
@@ -116,8 +117,9 @@ fn same(first: &Metadata, meta: &Metadata) -> bool {
     (first.ino(), first.len(), first.mtime_nsec()) == (meta.ino(), meta.len(), meta.mtime_nsec())
 }
 
-fn before(meta: Metadata) -> Metadata {
-    LED_TO.lock().unwrap().iter().find(|first| same(first, &meta)).cloned().unwrap_or(meta)
+fn before(name: &Path, meta: Metadata) -> Metadata {
+    let all = LED_TO.lock().unwrap();
+    all.iter().find(|(at, first)| at == name && same(first, &meta)).map_or(meta, |(_, first)| first.clone())
 }
 
 thread_local! {
@@ -150,9 +152,9 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
     if has(to, Quirk::Follows) && from.is_dir() {
         return Err(io::Error::from_raw_os_error(libc::EACCES));
     }
-    let first = fs::symlink_metadata(&from).ok().map(before);
+    let first = fs::symlink_metadata(&from).ok().map(|meta| before(&named(&from), meta));
     if link && first.as_ref().is_some_and(Metadata::is_file) {
-        LED_TO.lock().unwrap().extend(first.clone());
+        LED_TO.lock().unwrap().extend(first.clone().map(|first| (named(&from), first)));
     }
     FIRST.set(first);
     fs::hard_link(&from, to)?;
