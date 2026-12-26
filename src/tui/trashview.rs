@@ -70,7 +70,7 @@ pub fn window(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     if m.cursor < m.top { m.top = m.cursor; }
     if m.cursor >= m.top + capacity { m.top = m.cursor + 1 - capacity; }
     if m.top != old_top { m.scrolled_at = Some(std::time::Instant::now()); }
-    // Until the list answers, the keys move over the rows it had; asking for a window now would drop that answer.
+    // Until the list answers, the keys still move the cursor; asking for a window now would drop that answer.
     if !settled(m) || (m.top..(m.top + capacity).min(m.total)).all(|index| m.rows.contains_key(&index)) { return Ok(()); }
     let top = m.top;
     request(m, "window", top, w)

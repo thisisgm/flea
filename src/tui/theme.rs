@@ -19,11 +19,14 @@ const BACKGROUND_FALLBACK: &str = "#101315";
 const GROUND: &str = "\x1b[49m";
 // ui/Theme.qml's textContrast, frameContrast and hueFloor, and the Qt.darker step its metadata ink takes.
 const TEXT_CONTRAST: f64 = 4.5;
+// Still 4.5:1 once each channel is rounded.
+const CURSOR_CONTRAST: f64 = 4.6;
 const FRAME_CONTRAST: f64 = 3.0;
 const HUE_FLOOR: f64 = 0.2;
 const DARKER_STEP: f64 = 1.4;
-// Row washes start at these opacities and can ease down to keep the text readable.
+// Foreground washes over the background, first the marked row's alpha search from max to min by step, then the fixed washes.
 const MARK_ALPHA_MAX: f64 = 0.35;
+const MARK_ALPHA_MIN: f64 = 0.12;
 const MARK_ALPHA_STEP: f64 = 0.01;
 const SELECTED_ALPHA: f64 = 0.18;
 const CURSOR_ALPHA: f64 = 0.18;
@@ -52,7 +55,9 @@ pub struct Theme {
     pub executable: String,
     pub selected: String,
     pub cursor: String,
-    pub cursor_dimmed: String,
+    // The focused row's text, lifted off its own fill where the plain inks fall short of 4.5:1 there.
+    pub cursor_ink: String,
+    pub cursor_muted: String,
     pub marked: String,
     pub tab: String,
     pub match_fill: String,
@@ -114,16 +119,9 @@ impl Theme {
         let muted = contrast(&contrast(&pick(&["muted"], &darker), &background), &surface);
         let muted_frame = ensure(&pick(&["muted"], &darker), &background, FRAME_CONTRAST);
         let meta = contrast(&contrast(&darker, &background), &surface);
-        let row_fill = |wash: &str, ink: &str, mut alpha: f64| {
-            let ink = rgb(ink);
-            loop {
-                let fill = blend(wash, &background, alpha);
-                if alpha == 0.0 || ratio(ink, rgb(&fill)) >= TEXT_CONTRAST {
-                    return fill;
-                }
-                alpha = (alpha - MARK_ALPHA_STEP).max(0.0);
-            }
-        };
+        let mut mark_alpha = MARK_ALPHA_MAX;
+        while mark_alpha > MARK_ALPHA_MIN && ratio(rgb(&foreground), rgb(&blend(&foreground, &background, mark_alpha))) < TEXT_CONTRAST { mark_alpha -= MARK_ALPHA_STEP; }
+        let cursor = blend(&accent, &background, CURSOR_ALPHA);
         let field = blend(&foreground, &background, FIELD_ALPHA);
         let mut stem_alpha = STEM_ALPHA_MAX;
         while stem_alpha > STEM_ALPHA_MIN && ratio(rgb(&foreground), rgb(&blend(&accent, &field, stem_alpha))) < TEXT_CONTRAST { stem_alpha = ((stem_alpha - MARK_ALPHA_STEP) * 100.0).round() / 100.0; }
@@ -149,9 +147,10 @@ impl Theme {
             symlink: encode(&contrast(&pick(&["cyan", "color6"], "#94e2d5"), &background), false),
             executable: encode(&contrast(&pick(&["green", "color2"], "#a6e3a1"), &background), false),
             selected: encode(&blend(&foreground, &background, SELECTED_ALPHA), true),
-            cursor: encode(&row_fill(&accent, &foreground, CURSOR_ALPHA), true),
-            cursor_dimmed: encode(&row_fill(&accent, &muted, CURSOR_ALPHA), true),
-            marked: encode(&row_fill(&foreground, &foreground, MARK_ALPHA_MAX), true),
+            cursor_ink: encode(&ensure(&foreground, &cursor, CURSOR_CONTRAST), false),
+            cursor_muted: encode(&ensure(&muted, &cursor, CURSOR_CONTRAST), false),
+            cursor: encode(&cursor, true),
+            marked: encode(&blend(&foreground, &background, mark_alpha), true),
             tab: encode(&blend(&foreground, &background, TAB_ALPHA), true),
             match_fill: encode(&blend(&foreground, &background, MATCH_ALPHA), true),
             border: encode(&blend(&foreground, &background, BORDER_ALPHA), false),

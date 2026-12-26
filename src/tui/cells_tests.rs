@@ -42,7 +42,7 @@ fn t3_every_cursor_focus_mark_dim_combination_uses_one_rung_and_one_mark_gap() {
                     assert!(text.ends_with("99 B  "));
                     let fill = if cursor {
                         if focused {
-                            if dimmed { &theme.cursor_dimmed } else { &theme.cursor }
+                            &theme.cursor
                         } else {
                             &theme.selected
                         }
@@ -54,7 +54,7 @@ fn t3_every_cursor_focus_mark_dim_combination_uses_one_rung_and_one_mark_gap() {
                     assert!(output.starts_with(&format!("\x1b[0m{fill}")));
                     assert_eq!(text.starts_with('▎'), cursor && focused);
                     if dimmed {
-                        assert!(output.starts_with(&format!("\x1b[0m{fill}{}", theme.muted)));
+                        assert!(output.starts_with(&format!("\x1b[0m{fill}{}", if cursor && focused { &theme.cursor_muted } else { &theme.muted })));
                     }
                     assert!(!output.contains("\x1b[1m"));
                 }

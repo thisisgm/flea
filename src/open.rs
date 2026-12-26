@@ -31,10 +31,11 @@ impl Refusal {
 
 type Outcome = Result<i32, Refusal>;
 
-const MISSING: Refusal = Refusal {
+// Missing, unreadable and swapped files all end here, so the sentence names no cause.
+const UNOPENED: Refusal = Refusal {
     code: FAILED,
     message: "that file could not be opened, check that it still exists",
-    key: "feedback.os.stale",
+    key: "tui.model.could_not_open_selected_file",
 };
 pub const PROGRAM_REFUSAL_KEY: &str = "dialogs.file.run.title";
 const PROGRAM: Refusal = Refusal {
@@ -86,7 +87,7 @@ pub fn open_many(paths: &[String]) -> i32 {
 
 // gio open is the OEM route: it asks the desktop database, so Terminal=true is honoured; see AGENTS.md "Opening a file".
 fn open_inner(path: &str, ask: bool, images: &[String]) -> Outcome {
-    let target = resolved(path).ok_or(MISSING)?;
+    let target = resolved(path).ok_or(UNOPENED)?;
     if target.is_dir() {
         return Ok(IS_DIRECTORY);
     }
@@ -95,7 +96,7 @@ fn open_inner(path: &str, ask: bool, images: &[String]) -> Outcome {
         return open_normally(&target, ask, &[]);
     }
     // One open for the kind and the identity together, so a swap between them cannot pair two files.
-    let opened = crate::runid::snapshot(&target).ok_or(MISSING)?;
+    let opened = crate::runid::snapshot(&target).ok_or(UNOPENED)?;
     // A program asks once on the run card instead of reaching a handler, and a file no application claims asks Open with.
     let body = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
     let mounts = String::from_utf8_lossy(&body).into_owned();
