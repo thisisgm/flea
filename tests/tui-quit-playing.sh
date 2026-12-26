@@ -17,6 +17,13 @@ printf 'not a movie\n' > "$scratch/fixture/clip.mp4"
 cat > "$scratch/bin/mpv" <<'SH'
 #!/bin/sh
 frame=$(printf '\033[3;81f\033_Ga=T,f=24,s=1,v=1,C=1,q=2,m=0;AAAA\033\\')
+if [ "$FLEA_PLAYING_CASE" != backpressure ]; then
+    sleep 12 &
+    printf '%s\n' "$!" > "$HOME/pipe-holder"
+    printf '%s%s%s%s' "$frame" "$frame" "$frame" "$frame"
+    wait
+    exit
+fi
 while :; do printf '%s' "$frame"; done
 SH
 chmod +x "$scratch/bin/mpv"
@@ -32,11 +39,13 @@ check() {
 }
 
 # Sample output: "mpv_seen=1 late=0 exit=0"; mpv_seen=0 is a run that never reached the player.
+for mode in backpressure inherited-signal inherited-q; do
 result=$(env -i PATH="$scratch/bin:/usr/bin:/bin" HOME="$scratch/home" XDG_STATE_HOME="$scratch/state" XDG_CONFIG_HOME="$scratch/config" \
-  XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/runtime" TERM=xterm-256color \
+  XDG_CACHE_HOME="$scratch/cache" XDG_RUNTIME_DIR="$scratch/runtime" TERM=xterm-256color FLEA_PLAYING_CASE="$mode" \
   /usr/bin/python3 - "$bin" "$scratch/fixture" <<'PY'
 import os, pty, re, select, signal, struct, sys, time, fcntl, termios
 binary, fixture = sys.argv[1], sys.argv[2]
+mode = os.environ["FLEA_PLAYING_CASE"]
 # The stand-in's kitty payload, which no part of the TUI draws, marks one relayed mpv frame.
 FRAME, LEAVE = b"a=T,f=24,s=1,v=1,C=1,q=2,m=0;AAAA", b"\x1b[?1049l"
 pid, fd = pty.fork()
@@ -69,9 +78,13 @@ deadline = time.monotonic() + 8
 while time.monotonic() < deadline and seen.count(FRAME) < 3:
     pump(0.1)
 mpv_seen = seen.count(FRAME)
-# Unread, the pty fills, the relay blocks in its write and mpv's pipe fills behind it.
-time.sleep(1.0)
-os.kill(pid, signal.SIGTERM)
+if mode == "backpressure":
+    # Unread, the pty fills, the relay blocks in its write and mpv's pipe fills behind it.
+    time.sleep(1.0)
+if mode == "inherited-q":
+    os.write(fd, b"q")
+else:
+    os.kill(pid, signal.SIGTERM)
 # A clean exit closes the pty well inside this bound; past it the TUI counts as hung and the kill below ends it.
 drain_end = time.monotonic() + 5
 while time.monotonic() < drain_end and pump(0.5):
@@ -86,16 +99,27 @@ while time.monotonic() < deadline:
 else:
     os.kill(pid, signal.SIGKILL)
     os.waitpid(pid, 0)
+if mode != "backpressure":
+    from pathlib import Path
+    marker = Path(os.environ["HOME"]) / "pipe-holder"
+    if marker.is_file():
+        holder = int(marker.read_text())
+        try:
+            if os.getpgid(holder) == pid:
+                os.kill(holder, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 left = seen.rfind(LEAVE)
 late = seen[left + len(LEAVE):].count(FRAME) if left >= 0 else -1
 print("probe_id=%s mpv_seen=%d late=%d exit=%s" % (probe_id, mpv_seen, late, code))
 PY
 )
-echo "$result"
+echo "$mode $result"
 field() { printf '%s\n' "$result" | sed -n "s/.*$1=\([-a-z0-9]*\).*/\1/p"; }
 check "the TUI reached its player and relayed mpv's frames" yes "$([ "$(field mpv_seen)" -ge 3 ] 2>/dev/null && echo yes || echo no)"
 check "the TUI restored the terminal and left a screen mpv never drew on" 0 "$(field late)"
-check "the TUI left on SIGTERM with status 0" 0 "$(field exit)"
+check "the TUI left with status 0" 0 "$(field exit)"
+done
 
 [ "$fail" = 0 ] && echo "tui-quit-playing: all passed" || echo "tui-quit-playing: failures above"
 exit "$fail"
