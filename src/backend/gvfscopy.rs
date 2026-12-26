@@ -57,8 +57,11 @@ pub(super) fn route_for(src: &Path, dst: &Path, len: u64) -> Option<GvfsRoute> {
 }
 
 // A small SFTP download streams, and still gets its mode as from gio, whatever a default ACL of the folder withholds.
-pub(super) fn streams_with_mode(src: &Path, dst: &Path, len: u64) -> bool {
-    len >= min_bytes(MIN_BYTES) && gvfs_route(src, dst) == Some(GvfsRoute::Download)
+// gio never writes into a FUSE folder, so there the folder or its server keeps deciding the mode.
+pub(super) fn streams_with_mode(src: &Path, dst: &Path, len: u64, dest_magic: Option<i64>) -> bool {
+    len >= min_bytes(MIN_BYTES)
+        && copystage::stages(dest_magic)
+        && gvfs_route(src, dst) == Some(GvfsRoute::Download)
 }
 
 pub(super) struct Request<'a> {

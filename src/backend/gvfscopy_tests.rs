@@ -229,6 +229,22 @@ fn sftp_downloads_use_a_higher_gio_threshold() {
 }
 
 #[test]
+fn a_streamed_download_sets_its_mode_only_where_gio_would_write() {
+    use super::streams_with_mode;
+    use crate::backend::copyread::FUSE_MAGIC;
+
+    const EXT4: Option<i64> = Some(0xEF53);
+    let uid = crate::backend::manifestdir::current_uid();
+    let source = PathBuf::from(format!("/run/user/{uid}/gvfs/sftp:host=server/file"));
+    let local = Path::new("/tmp/local.bin");
+    assert!(streams_with_mode(&source, local, MIN_BYTES, EXT4));
+    assert!(!streams_with_mode(&source, local, MIN_BYTES - 1, EXT4));
+    // mergerfs and sshfs keep the mode that the folder's list or the server's umask gave.
+    assert!(!streams_with_mode(&source, local, MIN_BYTES, Some(FUSE_MAGIC)));
+    assert!(!streams_with_mode(&source, local, MIN_BYTES, None));
+}
+
+#[test]
 fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
     run_in_child(
         "small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways",

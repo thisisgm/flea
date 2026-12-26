@@ -161,7 +161,7 @@ pub(super) fn copy_file_with(
     if r.changed(&src_meta, src.at) {
         return Err(torn(p, dst, &stage, w));
     }
-    if super::gvfs::streams_with_mode(src.named, dst.named, src_meta.len()) {
+    if super::gvfs::streams_with_mode(src.named, dst.named, src_meta.len(), dest_magic) {
         let _ = w.set_permissions(std::fs::Permissions::from_mode(mode));
     }
     // The copy carries the source mtime, best effort, so a copied tree still sorts by its own history.
