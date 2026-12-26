@@ -10,7 +10,7 @@ use std::{fs, io};
 pub(crate) enum Quirk {
     // Refuses every hard link.
     NoLinks,
-    // Refuses every hard link as a server does for a file of another user, so not one of a link that a look made.
+    // Refuses every hard link as a server does for a file of another user.
     Denies,
     // Answers an error to every hard link.
     Fails,
@@ -18,8 +18,6 @@ pub(crate) enum Quirk {
     NoLinkOfLinks,
     // Links what a symlink leads to, as macOS and FreeBSD do, and refuses that for a folder.
     Follows,
-    // Takes no new symlink.
-    NoSymlinks,
     // Somebody else has the first second name that is tried.
     Taken,
     // Makes the second name and still answers "not found", or "permission denied" with Denies.
@@ -112,8 +110,7 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         return fs::hard_link(from, to);
     }
     for (quirk, code) in [(Quirk::Denies, libc::EACCES), (Quirk::Fails, libc::EIO)] {
-        let own = quirk == Quirk::Denies && from.file_name().unwrap().as_encoded_bytes().starts_with(ASKED);
-        if has(to, quirk) && !has(to, Quirk::Broken) && !own {
+        if has(to, quirk) && !has(to, Quirk::Broken) {
             return Err(io::Error::from_raw_os_error(code));
         }
     }
@@ -148,13 +145,6 @@ fn led_to(from: &Path) -> io::Result<PathBuf> {
         Some(inside) => fs::canonicalize(from.with_file_name(inside)),
         None => fs::canonicalize(from),
     }
-}
-
-pub(super) fn symlink(target: &str, at: &Path) -> io::Result<()> {
-    if has(at, Quirk::NoSymlinks) {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
-    std::os::unix::fs::symlink(target, at)
 }
 
 pub(super) fn remove_file(at: &Path) -> io::Result<()> {

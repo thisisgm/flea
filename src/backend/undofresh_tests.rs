@@ -98,25 +98,22 @@ fn undo_of_a_copied_link_keeps_what_another_computer_saved_there() {
 // A look on sshfs answers the remembered inode number, so only the length and the date tell one link from another.
 #[test]
 fn undo_of_a_copied_folder_keeps_a_link_that_another_computer_made_in_it() {
-    for protected in [false, true] {
-        for manifest in [true, false] {
-            let d = TestDir::new("undo-fresh-newer-link");
-            let (from, to) = (d.dir("from"), d.join("to"));
-            symlink("old", from.join("link")).unwrap();
-            let _mount = mounted(d.path(), "fuse.sshfs");
-            let mut journal = copied(&from, &to, manifest);
-            let _server = protected.then(|| serve(d.path(), Quirk::NoLinkOfLinks));
-            let link = to.join("link");
-            after_check(&link.with_extension("asked"), 1, {
-                let link = link.clone();
-                move || {
-                    std::fs::remove_file(&link).unwrap();
-                    symlink("a newer target", &link).unwrap();
-                }
-            });
-            let _ = journal.undo();
-            assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("a newer target"), "{protected} {manifest}");
-        }
+    for manifest in [true, false] {
+        let d = TestDir::new("undo-fresh-newer-link");
+        let (from, to) = (d.dir("from"), d.join("to"));
+        symlink("old", from.join("link")).unwrap();
+        let _mount = mounted(d.path(), "fuse.sshfs");
+        let mut journal = copied(&from, &to, manifest);
+        let link = to.join("link");
+        after_check(&link.with_extension("asked"), 1, {
+            let link = link.clone();
+            move || {
+                std::fs::remove_file(&link).unwrap();
+                symlink("a newer target", &link).unwrap();
+            }
+        });
+        let _ = journal.undo();
+        assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("a newer target"), "{manifest}");
     }
 }
 

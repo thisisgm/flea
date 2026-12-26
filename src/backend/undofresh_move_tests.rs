@@ -78,53 +78,39 @@ fn links_come_off_a_server_that_follows_them() {
     assert_eq!(text(&theirs), THEIRS);
 }
 
-// Such a server refuses the second name as one that follows links does for a link to a folder, but not one of a link made here.
+// This computer and the server each refuse a second name of a link that somebody else owns, and a server that follows links refuses
+// it for a link to a folder. Such a link is only read.
 #[test]
-fn a_newer_link_of_another_user_stays() {
-    for manifest in [Some(true), Some(false), None] {
+fn a_link_that_the_server_makes_no_second_name_of_goes_and_a_newer_file_stays() {
+    for (n, manifest) in [Some(true), Some(false), None].into_iter().cycle().take(12).enumerate() {
+        let (newer, quirk) = (n % 2 == 0, if n < 6 { Quirk::Denies } else { Quirk::NoLinkOfLinks });
         let d = TestDir::new("move-fresh-other-owner");
         let _mount = mounted(d.path(), "fuse.sshfs");
         let from = d.dir("from");
-        symlink("old1", from.join("latest")).unwrap();
+        symlink("old", from.join("latest")).unwrap();
         let copy = d.join("copy");
         let journal = manifest.map(|manifest| copied(&from, &copy, manifest));
         let there = if manifest.is_some() { &copy } else { &from };
         let latest = there.join("latest");
-        let _server = serve(there, Quirk::Denies);
+        let _server = serve(there, quirk);
         after_check(&latest.with_extension("asked"), 1, {
             let latest = latest.clone();
             move || {
-                std::fs::remove_file(&latest).unwrap();
-                symlink("new1", &latest).unwrap();
+                if newer {
+                    std::fs::remove_file(&latest).unwrap();
+                    std::fs::write(&latest, THEIRS).unwrap();
+                }
             }
         });
-        match journal {
-            Some(mut journal) => assert!(journal.undo().is_err(), "{manifest:?}"),
-            None => assert!(move_off(0x65735546, &from, &d.join("to")).is_err()),
-        }
-        assert_eq!(std::fs::read_link(&latest).unwrap(), Path::new("new1"), "{manifest:?}");
-        assert_eq!(names(there), ["latest"], "{manifest:?}");
-    }
-}
-
-// Without that answer nobody knows whose link is there, so it stays.
-#[test]
-fn a_link_stays_when_the_server_cannot_be_asked_about_one_made_here() {
-    for (quirk, left) in [(Quirk::NoSymlinks, 0), (Quirk::Keeps, 1)] {
-        for undo in [true, false] {
-            let d = TestDir::new("move-fresh-no-answer");
-            let _mount = mounted(d.path(), "fuse.sshfs");
-            let from = d.dir("from");
-            symlink(".", from.join("folder")).unwrap();
-            let copy = d.join("copy");
-            let mut journal = copied(&from, &copy, true);
-            let there = if undo { &copy } else { &from };
-            let _servers = [Quirk::Follows, quirk].map(|quirk| serve(there, quirk));
-            let kept = if undo { journal.undo().map(drop) } else { move_off(0x65735546, &from, &d.join("to")) }.unwrap_err();
-            assert!(there.join("folder").is_symlink(), "{quirk:?} {undo}");
-            let asked: Vec<_> = names(there).into_iter().filter(|name| name != "folder").collect();
-            assert_eq!(asked.len(), left, "{quirk:?} {undo}");
-            assert!(asked.iter().all(|name| kept.msg.contains(name)), "{quirk:?} {undo}: {}", kept.msg);
+        let done = match journal {
+            Some(mut journal) => journal.undo().map(drop),
+            None => move_off(0x65735546, &from, &d.join("to")),
+        };
+        assert_eq!(done.is_err(), newer, "{quirk:?} {manifest:?}: {done:?}");
+        assert_eq!(there.exists(), newer, "{manifest:?}");
+        if newer {
+            assert_eq!(text(&latest), THEIRS, "{manifest:?}");
+            assert_eq!(names(there), ["latest"], "{manifest:?}");
         }
     }
 }
