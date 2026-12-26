@@ -66,8 +66,13 @@ impl Shell {
         if self.menu.providers.sides[side].row_on(Role::AirDrop) {
             self.airdrop_status(false, window, cx);
             let menus = self.menu.providers.airdrop.menus;
+            let once = self.menu.from_sheet;
             self.airdrop_look(window, cx, move |shell, seen, window, cx| {
-                let acts = (shell.menu.providers.airdrop).menu_looked(now_ms(), seen, menus);
+                let air = &mut shell.menu.providers.airdrop;
+                let acts = air.menu_looked(now_ms(), seen, menus);
+                if once && air.menus == menus {
+                    air.listen_once();
+                }
                 shell.airdrop_acts(side, acts, window, cx);
             });
         }

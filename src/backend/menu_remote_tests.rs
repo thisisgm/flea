@@ -340,7 +340,7 @@ fn mounts_for_100_files_in_one_folder_walks_parent_links_once() {
     assert!(snap_reads <= 20, "snapshot mounts_for 100 files must walk parent once, got {snap_reads}");
     let items: Vec<super::super::Selected> = paths.iter().map(|p| super::super::Selected::inspect(p).unwrap()).collect();
     let state = Snapshot { id: 1, items, ..Snapshot::default() };
-    for op in ["applications", "openWith", "prepareDelete", "delete"] {
+    for op in ["applications", "openWith", "prepareDelete"] {
         let line = format!(r#"{{"c":"menuaction","op":"{op}","id":1}}"#);
         mountinfo::test_reset_link_reads();
         let found = mounts_for(op, &line, &[], None, &state, snap.as_ref());

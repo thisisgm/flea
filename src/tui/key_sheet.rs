@@ -299,3 +299,6 @@ mod tests;
 #[cfg(test)]
 #[path = "key_sheet_vim_tests.rs"]
 mod vim_tests;
+#[cfg(test)]
+#[path = "key_sheet_jump_tests.rs"]
+mod jump_tests;

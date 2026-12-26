@@ -116,10 +116,10 @@ fn recent_candidates_abbreviate_home_and_keep_a_root_whole() {
 #[test]
 fn dispatch_fixture_rows_run_as_their_surface_would() {
     let menus = menu_candidates(&fixture_entries(), hint);
-    assert_eq!(dispatch(find(&menus, "Move to Trash")), Decision::Menu { menu_action: "trash".into() });
+    assert_eq!(dispatch(find(&menus, "Move to Trash")), Decision::Menu { menu_action: "trash".into(), leaf: String::new() });
     assert_eq!(
         dispatch(find(&menus, "Delete permanently")),
-        Decision::Confirm { menu_action: "deletePermanently".into() }
+        Decision::Confirm { menu_action: "deletePermanently".into(), leaf: String::new() }
     );
     assert_eq!(dispatch(find(&menus, "Paste")), Decision::Disabled);
     let places = place_candidates(&rail());

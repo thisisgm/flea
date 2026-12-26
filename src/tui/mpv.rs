@@ -2,9 +2,12 @@ use super::graphics::Protocol;
 use crate::{backend::regfile, oflags::O_NOFOLLOW};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+use std::os::{
+    fd::AsRawFd,
+    unix::{fs::MetadataExt, net::UnixStream},
+};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -17,7 +20,32 @@ pub struct Process {
     _input: File,
     // True while the TUI's poster still stands in for mpv's first frame.
     pub poster: Arc<AtomicBool>,
-    forwarder: Option<std::thread::JoinHandle<()>>,
+    forwarder: Option<Forwarder>,
+}
+
+struct Forwarder {
+    cancel: UnixStream,
+    thread: std::thread::JoinHandle<()>,
+}
+
+struct RelayInput {
+    output: ChildStdout,
+    cancel: UnixStream,
+}
+
+impl Read for RelayInput {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let mut ready = [self.cancel.as_raw_fd(), self.output.as_raw_fd()]
+            .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+        // SAFETY: ready holds two initialized pollfd records and outlives the call; self keeps both descriptors open.
+        if unsafe { libc::poll(ready.as_mut_ptr(), ready.len() as libc::nfds_t, -1) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if ready[0].revents != 0 {
+            return Ok(0);
+        }
+        self.output.read(buffer)
+    }
 }
 impl Process {
     pub fn spawn(
@@ -71,12 +99,15 @@ fn spawn_relayed(
     mut command: Command,
     poster: Arc<AtomicBool>,
     sink: impl FnMut(&[u8]) -> bool + Send + 'static,
-) -> io::Result<(Child, Option<std::thread::JoinHandle<()>>)> {
+) -> io::Result<(Child, Option<Forwarder>)> {
+    let (cancel, watch) = UnixStream::pair()?;
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = command.spawn()?;
-    let forwarder = child.stdout.take().map(|output| {
-        let handoff = Arc::clone(&poster);
-        std::thread::spawn(move || relay(output, &handoff, Path::new(SHM_ROOT), sink))
+    let forwarder = child.stdout.take().map(|output| Forwarder {
+        cancel,
+        thread: std::thread::spawn(move || {
+            relay(RelayInput { output, cancel: watch }, &poster, Path::new(SHM_ROOT), sink);
+        }),
     });
     Ok((child, forwarder))
 }
@@ -95,18 +126,34 @@ impl Process {
         let input = File::open("/dev/null").expect("/dev/null opens");
         Self { child, directory: PathBuf::from("/nonexistent"), _input: input, poster: Arc::new(AtomicBool::new(false)), forwarder: None }
     }
+    // A stand-in that draws without an end, for a test that watches its relay.
+    pub fn drawing(sink: impl FnMut(&[u8]) -> bool + Send + 'static) -> Self {
+        let mut command = Command::new("sh");
+        command.args(["-c", "while :; do printf x; done"]);
+        let poster = Arc::new(AtomicBool::new(false));
+        let (child, forwarder) = spawn_relayed(command, Arc::clone(&poster), sink).expect("sh starts");
+        let input = File::open("/dev/null").expect("/dev/null opens");
+        Self { child, directory: PathBuf::from("/nonexistent"), _input: input, poster, forwarder }
+    }
     pub fn id(&self) -> u32 {
         self.child.id()
     }
 }
+impl Process {
+    // Ends the picture without waiting for mpv: one that reads from a silent mount dies only when the mount answers.
+    pub fn silence(&mut self) {
+        let _ = self.child.kill();
+        if let Some(Forwarder { cancel, thread }) = self.forwarder.take() {
+            // A wrapper's child may keep stdout open after mpv dies.
+            drop(cancel);
+            let _ = thread.join();
+        }
+    }
+}
 impl Drop for Process {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        self.silence();
         let _ = self.child.wait();
-        // mpv's last bytes reach the terminal before the TUI draws past this player.
-        if let Some(forwarder) = self.forwarder.take() {
-            let _ = forwarder.join();
-        }
         cleanup(&self.directory);
     }
 }

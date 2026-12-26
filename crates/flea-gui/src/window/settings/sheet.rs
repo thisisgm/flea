@@ -81,7 +81,15 @@ impl Shell {
             }
             Vec::new()
         } else {
-            let menus = self.sheet_menu_snapshot(&mut elig);
+            let menus = if self.palette_captured() {
+                self.sheet_menu_snapshot(side, &self.menu.context, &self.menu_entries(), &mut elig)
+            } else if let Some((side, background, context)) = self.sheet_menu_context() {
+                // No capture stands while the listing loads; a choice then opens its own menu below.
+                let rows = self.listing_menu_entries(side, background, context.clone(), Vec::new());
+                self.sheet_menu_snapshot(side, &context, &rows, &mut elig)
+            } else {
+                Vec::new()
+            };
             if let Some(host) = &self.panes[side] {
                 elig.set(Eligibility::HAS_ROWS, host.pane.held.total > 0);
                 elig.set(Eligibility::MULTI_SELECT, host.selected.len() > 1);
@@ -181,7 +189,11 @@ impl Shell {
         self.settings.opened = false;
         self.settings.opened_from = self.keyboard.context;
         self.keyboard.disarm();
-        self.check_menu_zip(self.focus_side);
+        if mode == flea::ui_logic_settings_pages::palette::SheetMode::Shortcuts {
+            self.check_menu_zip(self.focus_side);
+        } else if !self.wheel_blocked(cx) {
+            self.begin_palette_menu(window, cx);
+        }
         let preset = flea::ui_logic_settings_pages::pages::word(
             &self.launch.settings.data,
             &["keys"],
@@ -251,6 +263,14 @@ impl Shell {
         cx.notify();
     }
 
+    pub(super) fn closing_sheet_decision(&self, cx: &gpui::App) -> Option<(Decision, bool)> {
+        let sheet = &self.settings.sheet.as_ref()?.read(cx).sheet;
+        let decision = sheet.decided.clone()?;
+        let toggle_dual = sheet.is_palette()
+            && matches!(&decision, Decision::Action { action } if action == "viewDual");
+        Some((decision, toggle_dual))
+    }
+
     pub(crate) fn settings_sheet_decision(
         &mut self,
         decision: Decision,
@@ -281,7 +301,7 @@ impl Shell {
                     self.settings_host_action(&action, window, cx);
                 }
             }
-            Decision::Menu { menu_action } | Decision::Confirm { menu_action } => {
+            Decision::Menu { menu_action, leaf } | Decision::Confirm { menu_action, leaf } => {
                 let side = self.focus_side;
                 if self.panes[side]
                     .as_ref()
@@ -289,12 +309,18 @@ impl Shell {
                 {
                     let note = self.locale.catalog.tr("settings.sheet.loading");
                     self.status_note(&note, cx);
+                    if self.menu.from_sheet {
+                        self.retire_menu(window, cx);
+                    }
                     return;
                 }
                 let empty = self.panes[side]
                     .as_ref()
                     .is_some_and(|host| host.pane.held.total == 0);
-                if empty {
+                if self.palette_captured() {
+                    self.keyboard.context = flea::keys::Context::Listing;
+                    window.focus(&self.focus, cx);
+                } else if empty {
                     if !self.wheel_blocked(cx) {
                         let pane = self.geometry(window).rows(
                             side,
@@ -311,8 +337,7 @@ impl Shell {
                     self.menu.from_sheet = true;
                     self.menu.presentation.cancel();
                     self.menu.menu.borrow_mut().close();
-                    let (action, leaf) = menu_action.split_once(':').unwrap_or((&menu_action, ""));
-                    self.menu.pending = Some((action.into(), leaf.into()));
+                    self.menu.pending = Some((menu_action, leaf));
                     self.activate_menu(window, cx);
                 }
             }

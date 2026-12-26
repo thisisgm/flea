@@ -247,3 +247,33 @@ fn f3_in_the_filter_line_types_nothing_and_keeps_the_view(cx: &mut TestAppContex
         assert!(!shell.dual_pending);
     });
 }
+
+#[gpui::test]
+fn command_palette_dual_toggles_back_to_the_previous_view(cx: &mut TestAppContext) {
+    let handle = single(cx, "default", View::Columns);
+    key(cx, handle, "f3");
+    assert_eq!(view(cx, handle), View::Dual);
+    key(cx, handle, "ctrl-shift-p d u a l enter");
+    assert_eq!(view(cx, handle), View::Columns);
+}
+
+#[gpui::test]
+fn held_f3_does_not_toggle_dual_again(cx: &mut TestAppContext) {
+    let handle = single(cx, "default", View::List);
+    key(cx, handle, "f3");
+    assert_eq!(view(cx, handle), View::Dual);
+    for _ in 0..3 {
+        edit(cx, handle, |shell, window, cx| {
+            let event = gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse("f3").unwrap(),
+                is_held: true,
+                prefer_character_input: false,
+            };
+            shell.key(&event, window, cx);
+        });
+        frame(cx, handle);
+        assert_eq!(view(cx, handle), View::Dual);
+    }
+    key(cx, handle, "f3");
+    assert_eq!(view(cx, handle), View::List);
+}

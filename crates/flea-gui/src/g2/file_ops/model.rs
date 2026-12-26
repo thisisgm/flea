@@ -413,6 +413,13 @@ impl Operations {
         .any(Confirm::trash_out)
     }
 
+    /// A menu delete's review is drawn or being taken again, and its Delete has not gone out.
+    pub(crate) fn menu_review_out(&self) -> bool {
+        self.confirm
+            .as_ref()
+            .is_some_and(|c| !c.is_trash() && c.deleting().is_none())
+    }
+
     // The Trash delete whose request id this is, held on the card or moved aside under another card.
     fn trash_delete(&self, request_id: u64) -> Option<&Confirm> {
         [

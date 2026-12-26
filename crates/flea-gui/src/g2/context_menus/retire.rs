@@ -3,6 +3,8 @@ use gpui::{Context, Window};
 
 impl Shell {
     pub(crate) fn retire_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The palette's undrawn menu never took the keyboard, so it gives none back.
+        let kept = self.palette_menu_held(cx).then_some(self.keyboard.context);
         self.strip.menu = None;
         self.menu.text = None;
         self.cancel_plugin_input(cx);
@@ -49,6 +51,8 @@ impl Shell {
         } else if place || rail {
             window.focus(&self.dual_focus.rail, cx);
             self.keyboard.context = flea::keys::Context::Rail;
+        } else if let Some(context) = kept {
+            self.keyboard.context = context;
         }
         cx.notify();
     }

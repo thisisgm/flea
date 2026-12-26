@@ -76,6 +76,36 @@ fn t3_selection_plate_keeps_text_contrast_and_grey_error_roles_fall_back() {
         Theme::from_text("").foreground
     );
 }
+
+// A soft theme's own text can miss 4.5:1 on its ground, so the fills stay as strong as elsewhere and the text gives way.
+#[test]
+fn soft_themes_keep_their_row_fills_and_a_readable_focused_name() {
+    use crate::tui::{cells::{self, RowStyle}, render::frame_tests::entry};
+
+    let entry = entry("alpha.txt", false, 0);
+    for (ground, text, accent) in [
+        ("#101315", "#888888", "#eeeeee"),
+        ("#fdf6e3", "#657b83", "#268bd2"),
+        ("#002b36", "#839496", "#268bd2"),
+    ] {
+        let theme = Theme::from_text(&format!("background='{ground}'\nforeground='{text}'\naccent='{accent}'"));
+        assert_eq!(theme.cursor, ansi(&blend(accent, ground, 0.18), true));
+        assert_ne!(theme.marked, ansi(ground, true), "{ground}");
+        for dimmed in [false, true] {
+            let style = RowStyle { cursor: true, focused: true, dimmed, ..Default::default() };
+            let output = cells::row(&entry, 51, None, false, style, &theme, "");
+            let colors = output.strip_prefix("\x1b[0m\x1b[48;2;").unwrap();
+            let (fill, rest) = colors.split_once("m\x1b[38;2;").unwrap();
+            let (ink, _) = rest.split_once('m').unwrap();
+            let channels = |s: &str| {
+                let values: Vec<_> = s.split(';').map(|c| c.parse::<f64>().unwrap() / 255.0).collect();
+                <[f64; 3]>::try_from(values).unwrap()
+            };
+            let actual = ratio(channels(ink), channels(fill));
+            assert!(actual >= TEXT_CONTRAST, "{actual:.2}:1 on {ground} (dimmed={dimmed})");
+        }
+    }
+}
 #[test]
 fn t3_live_theme_reads_only_bounded_regular_files_and_follows_changes() {
     let root = crate::backend::testdir::TestDir::new("tui-t3-theme");
@@ -247,4 +277,10 @@ fn the_scrim_mixes_every_ink_halfway_to_the_ground() {
         Theme::with_depth(BENCH, Depth::Indexed).dim.unwrap().depth,
         Depth::Indexed
     );
+}
+
+#[test]
+fn a_marked_row_keeps_its_least_wash_where_no_wash_leaves_the_text_readable() {
+    let theme = Theme::from_text("background='#101010'\nforeground='#747474'");
+    assert_eq!(theme.marked, ansi(&blend("#747474", "#101010", 0.12), true));
 }

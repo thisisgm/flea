@@ -284,10 +284,12 @@ pub fn row(
     } else {
         &theme.background
     };
+    let on_cursor = style.cursor && style.focused;
+    let (lifted_ink, dimmed_ink) = if on_cursor { (&theme.cursor_ink, &theme.cursor_muted) } else { (&theme.foreground, &theme.muted) };
     let ink = if style.dimmed {
-        &theme.muted
+        dimmed_ink
     } else if lifted {
-        &theme.foreground
+        lifted_ink
     } else if style.parent {
         &theme.muted
     } else if style.quiet {
@@ -300,9 +302,9 @@ pub fn row(
         &theme.foreground
     };
     let meta = if style.dimmed {
-        &theme.muted
+        dimmed_ink
     } else if lifted {
-        &theme.foreground
+        lifted_ink
     } else {
         &theme.meta
     };

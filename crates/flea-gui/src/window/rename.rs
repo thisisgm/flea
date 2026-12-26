@@ -113,10 +113,14 @@ impl Shell {
             if quit_chord {
                 return false;
             }
-            if event.keystroke.key == "escape" {
+            let stroke = &event.keystroke;
+            if stroke.key == "escape" && !event.is_held {
                 self.rename_abandon(cx);
                 self.rename_sync_gate(window, cx);
+            } else if stroke.key_char.is_some() || stroke.is_ime_in_progress() {
+                return true;
             }
+            cx.stop_propagation();
             return true;
         }
         if self.menu.text.is_some() {
@@ -144,6 +148,10 @@ impl Shell {
             return false;
         }
         let stroke = &event.keystroke;
+        if event.is_held && stroke.key == "escape" {
+            cx.stop_propagation();
+            return true;
+        }
         let held = stroke.modifiers;
         let command = held.control || held.platform;
         let entry = &mut edit.entry;
@@ -190,7 +198,9 @@ impl Shell {
                 return true;
             }
             "enter" if entry.marked.is_none() => {
-                self.rename_commit(cx);
+                if !event.is_held && (edit.menu == 0 || edit.line.line.accepts(entry)) {
+                    self.rename_commit(cx);
+                }
                 cx.stop_propagation();
                 return true;
             }

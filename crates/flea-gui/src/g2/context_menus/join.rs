@@ -80,6 +80,8 @@ pub struct Joined {
     /// The paste a chosen row made, held while the backend validates that choice.
     pub(crate) paste: Option<crate::window::paste_offer::Armed>,
     pub(crate) from_sheet: bool,
+    /// The listing the open palette last captured, so a refused capture is not asked for on every reply.
+    pub(crate) palette_tried: String,
     /// An outside `flea --action` waiting on this capture's row; retiring the menu unanswered refuses it.
     pub(crate) external: Option<crate::window::external_action::Waiting>,
     pub activating: bool,
@@ -219,8 +221,32 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.retire_menu(window, cx);
-        self.observe_menu(window, cx);
+        self.begin_listing_menu(
+            side,
+            row,
+            Some(at),
+            (header, target, keep, pointer),
+            window,
+            cx,
+        );
+    }
+
+    /// With no point the menu is captured for the command palette: nothing draws and nothing is said.
+    pub(super) fn begin_listing_menu(
+        &mut self,
+        side: usize,
+        row: Option<usize>,
+        at: Option<(f32, f32)>,
+        (header, target, keep, pointer): (bool, Option<super::target::PathMenu>, bool, bool),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if at.is_some() || self.menu.captured.is_some() {
+            self.retire_menu(window, cx);
+        }
+        if at.is_some() {
+            self.observe_menu(window, cx);
+        }
         self.menu.header = header;
         self.menu.presentation.pointer_menu = pointer;
         // A locked pane draws the hero, never rows, so its menu is the folder's whatever rows it still holds.
@@ -238,8 +264,10 @@ impl Shell {
             let takes_selection =
                 (!keep && !host.selected.is_empty()) || host.menu_row_selected(row);
             if host.row_targets_pending() && (host.input.has_queued() || takes_selection) {
-                let text = self.locale.catalog.tr("pane.busy");
-                self.fileops_say(side, &text, false, cx);
+                if at.is_some() {
+                    let text = self.locale.catalog.tr("pane.busy");
+                    self.fileops_say(side, &text, false, cx);
+                }
                 return;
             }
             if !keep {
@@ -249,6 +277,7 @@ impl Shell {
         let background = row.is_none();
         // ContextMenu.qml openLocked: with every locked row hidden no frame opens, and the status line names the switch.
         if background
+            && at.is_some()
             && target.is_none()
             && let Some((_, mode)) = self.locked_folder(side)
         {
@@ -306,12 +335,43 @@ impl Shell {
         self.menu.context = self.captured_menu_context(&capture);
         self.cancel_pending_input();
         self.menu.captured = Some(capture.clone());
+        self.menu.from_sheet = at.is_none();
         if !header {
             self.prepare_plugin_menu(window, cx);
         }
         self.ask_tag_states(false, cx);
         self.check_menu_shebang(window, cx);
         self.archive_menu_context(side);
+        if let Some(at) = at {
+            self.present_listing_menu(at, window, cx);
+        }
+        if self.menu.captured.is_some()
+            && let Some(host) = &mut self.panes[side]
+        {
+            host.nav.gate.menu_open = true;
+        }
+        if !background && self.menu.captured.is_some() {
+            self.menu_send(side, capture.snapshot_request(), cx);
+            if self.menu.captured.is_some() {
+                self.providers_menu_opened(side, capture.id, window, cx);
+            }
+        }
+        if at.is_some() && self.menu.captured.is_some() {
+            if background || (pointer && !self.menu.zip_waiting) {
+                self.refresh_menu(window, cx);
+            } else {
+                self.arm_menu_loading(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn present_listing_menu(
+        &mut self,
+        at: (f32, f32),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.menu.presentation.at = Some(at);
         self.menu.pointer = Some((
             window.mouse_position().x.into(),
@@ -322,25 +382,6 @@ impl Shell {
         self.keyboard.context = flea::keys::Context::Menu;
         self.keyboard.disarm();
         window.focus(&self.focus, cx);
-        if let Some(host) = &mut self.panes[side] {
-            host.nav.gate.menu_open = true;
-        }
-        if !background {
-            self.menu_send(side, capture.snapshot_request(), cx);
-            if self.menu.captured.is_some() {
-                self.providers_menu_opened(side, capture.id, window, cx);
-            }
-            if self.menu.captured.is_some() {
-                if pointer && !self.menu.zip_waiting {
-                    self.refresh_menu(window, cx);
-                } else {
-                    self.arm_menu_loading(cx);
-                }
-            }
-        } else {
-            self.refresh_menu(window, cx);
-        }
-        cx.notify();
     }
 
     pub(crate) fn menu_env<'a>(&'a self, typeface: &'a crate::list::Typeface) -> Env<'a> {

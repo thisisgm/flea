@@ -8,7 +8,7 @@ use super::{
 use crate::g2::settings_pages::sheet::Hover;
 use crate::window::input::modifiers as mask;
 use flea::keys::{CONTROL, SHIFT};
-use gpui::{div, prelude::*, px, Context, Div, KeyDownEvent, SharedString, Stateful, Window};
+use gpui::{div, prelude::*, px, Context, Div, KeyDownEvent, Role, SharedString, Stateful, Window};
 
 const PAGE_STEP: i64 = 8;
 
@@ -270,7 +270,7 @@ impl SheetView {
                 );
                 continue;
             }
-            let lifted = index == self.sheet.cursor;
+            let lifted = index == self.sheet.cursor && self.sheet.browsed;
             let over = self.sheet.hover == Some(Hover::Result(index));
             let base_ink = if lifted {
                 &selected
@@ -307,6 +307,9 @@ impl SheetView {
             }
             let line = div()
                 .id(("palette-result", index))
+                .role(Role::ListItem)
+                .aria_label(label)
+                .aria_selected(lifted)
                 .debug_selector({
                     let action = if !row.action.is_empty() {
                         row.action.clone()
@@ -336,10 +339,16 @@ impl SheetView {
                         }
                         cx.notify();
                     }))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.sheet.click(index);
-                        view.flush(cx);
-                    }))
+                    .when(row.disabled, |line| {
+                        line.aria_description(reason.clone())
+                            .a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
+                    })
+                    .when(!row.disabled, |line| {
+                        line.on_click(cx.listener(move |view, _, _, cx| {
+                            view.sheet.click(index);
+                            view.flush(cx);
+                        }))
+                    })
                     .child(wording)
                     .when(row.disabled && !reason.is_empty(), |line| {
                         line.child(
@@ -371,6 +380,7 @@ impl SheetView {
             })
             .mx(px(-PAD))
             .id("palette-results")
+            .role(Role::List)
             .when(!self.sheet.ranked.is_empty(), |body| {
                 body.track_focus(&self.results_focus)
             })

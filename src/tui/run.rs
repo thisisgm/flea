@@ -78,245 +78,258 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
         let timeout = input_override.unwrap_or(wait::INPUT_TIMEOUT);
         preview::refresh_locale(&mut model);
         render::cards::refresh_locale(&mut model);
-        while !model.quit && !terminal.stopped() {
-            locale.prepare(&mut model, &mut wire)?;
-            keycaps.apply(&mut model, &map);
-            hold.sync(&model, std::time::Instant::now());
-            drain_wire_events(&mut model, &mut wire)?;
-            model.relist_due(&mut wire)?;
-            model.poll_launches();
-            if let Some(path) = model.edit_file.take() {
-                graphics.clear();
-                model.player = None;
-                model.pdf = None;
-                match external_editor::run(&mut terminal, &path) {
-                    Ok(()) => {}
-                    Err(error) => {
-                        if !terminal.ready() {
-                            return Err(error);
-                        }
-                        model.fail_io(&error);
-                    }
-                }
-                hover.reset();
-                model.refresh(&mut wire)?;
-                window.changed();
-                frame.clear();
-                shown.forget();
-                model.capabilities = terminal.decoder.negotiation.detected;
-                graphics.protocol = model.capabilities.graphics;
-            }
-            if model.menu_action == "bulkEditor" {
-                graphics.clear();
-                model.player = None;
-                model.pdf = None;
-                let mut batch = model.bulk.take().unwrap();
-                match batch.edit(&mut terminal) {
-                    Ok(()) => {
-                        model.bulk = Some(batch);
-                        model.next_rename(&mut wire)?;
-                    }
-                    Err(error) => {
-                        if !terminal.ready() {
-                            if terminal.stopped() {
-                                break;
+        // Its own closure, so an error in the loop leaves through the same cleanup as a quit.
+        let looped = (|| -> io::Result<()> {
+            while !model.quit && !terminal.stopped() {
+                locale.prepare(&mut model, &mut wire)?;
+                keycaps.apply(&mut model, &map);
+                hold.sync(&model, std::time::Instant::now());
+                drain_wire_events(&mut model, &mut wire)?;
+                model.relist_due(&mut wire)?;
+                model.poll_launches();
+                if let Some(path) = model.edit_file.take() {
+                    graphics.clear();
+                    model.player = None;
+                    model.pdf = None;
+                    match external_editor::run(&mut terminal, &path) {
+                        Ok(()) => {}
+                        Err(error) => {
+                            if !terminal.ready() {
+                                return Err(error);
                             }
-                            return Err(error);
+                            model.fail_io(&error);
                         }
-                        model.fail_io(&error);
-                        model.menu_action.clear();
-                        wire.send(vec![
-                            ("c", wire::word("menuaction")),
-                            ("op", wire::word("close")),
-                            ("id", wire::number(model.action_id)),
-                        ])?;
+                    }
+                    hover.reset();
+                    model.refresh(&mut wire)?;
+                    window.changed();
+                    frame.clear();
+                    shown.forget();
+                    model.capabilities = terminal.decoder.negotiation.detected;
+                    graphics.protocol = model.capabilities.graphics;
+                }
+                if model.menu_action == "bulkEditor" {
+                    graphics.clear();
+                    model.player = None;
+                    model.pdf = None;
+                    let mut batch = model.bulk.take().unwrap();
+                    match batch.edit(&mut terminal) {
+                        Ok(()) => {
+                            model.bulk = Some(batch);
+                            model.next_rename(&mut wire)?;
+                        }
+                        Err(error) => {
+                            if !terminal.ready() {
+                                if terminal.stopped() {
+                                    break;
+                                }
+                                return Err(error);
+                            }
+                            model.fail_io(&error);
+                            model.menu_action.clear();
+                            wire.send(vec![
+                                ("c", wire::word("menuaction")),
+                                ("op", wire::word("close")),
+                                ("id", wire::number(model.action_id)),
+                            ])?;
+                        }
+                    }
+                    hover.reset();
+                    window.changed();
+                    frame.clear();
+                    shown.forget();
+                    model.capabilities = terminal.decoder.negotiation.detected;
+                    graphics.protocol = model.capabilities.graphics;
+                }
+                if model.menu_action == "openWaiting" && model.pending.is_none() {
+                    model.menu_action = "open".into();
+                    wire.send(vec![
+                        ("c", wire::word("menuaction")),
+                        ("op", wire::word("validate")),
+                        ("id", wire::number(model.action_id)),
+                        ("action", wire::word("open")),
+                    ])?;
+                }
+                model.resize_body(render::body_height(size.1));
+                let prepared = std::time::Instant::now();
+                style.prepare(&mut model, &mut wire, prepared)?;
+                model.model3d_palette = graphics::palette(&style.theme);
+                detail::prepare(&mut model, &mut wire)?;
+                convert::poll(&mut model);
+                combine::poll(&mut model);
+                model.taildrop.poll();
+                model.advance_taildrop(&mut wire)?;
+                if let Some(result) = model.taildrop.take_sent() {
+                    match result {
+                        Ok(message) => model.say_text(message),
+                        Err(error) => model.fail_text(error),
                     }
                 }
-                hover.reset();
-                window.changed();
-                frame.clear();
-                shown.forget();
-                model.capabilities = terminal.decoder.negotiation.detected;
-                graphics.protocol = model.capabilities.graphics;
-            }
-            if model.menu_action == "openWaiting" && model.pending.is_none() {
-                model.menu_action = "open".into();
-                wire.send(vec![
-                    ("c", wire::word("menuaction")),
-                    ("op", wire::word("validate")),
-                    ("id", wire::number(model.action_id)),
-                    ("action", wire::word("open")),
-                ])?;
-            }
-            model.resize_body(render::body_height(size.1));
-            let prepared = std::time::Instant::now();
-            style.prepare(&mut model, &mut wire, prepared)?;
-            model.model3d_palette = graphics::palette(&style.theme);
-            detail::prepare(&mut model, &mut wire)?;
-            convert::poll(&mut model);
-            combine::poll(&mut model);
-            model.taildrop.poll();
-            model.advance_taildrop(&mut wire)?;
-            if let Some(result) = model.taildrop.take_sent() {
-                match result {
-                    Ok(message) => model.say_text(message),
-                    Err(error) => model.fail_text(error),
-                }
-            }
-            completion::land(&mut model);
-            jump::poll(&mut model, &mut wire)?;
-            places::poll(&mut model);
-            model.expire_message(std::time::Instant::now());
-            let overlay = model.menu
-                || model.properties.is_some()
-                || model.sheet
-                || model.places.is_open()
-                || model.editor.is_some()
-                || model.deletion.is_some()
-                || model.prompts.question.is_some()
-                || (model.printing.card.is_some()
-                    || model.converting.card.is_some()
-                    || model.combining.card.is_some())
-                // The rows of a long error cross the preview, and a picture there would cover a part of a file's path.
-                || !model.error_rows(size.0.saturating_sub(2), model.height).is_empty();
-            if let Some(motion) = hover.follow(&model) {
-                print!("{motion}");
-                std::io::Write::flush(&mut std::io::stdout())?;
-            }
-            window.refresh();
-            let cell_pixels = window.cell_pixels;
-            model.preview_state.cell = cell_pixels;
-            if sixel_playing && model.player.as_ref().is_none_or(media::Player::at_rest) {
-                frame.invalidate();
-            }
-            let place = stage::step(
-                &mut model,
-                &mut graphics,
-                &mut shown,
-                &mut wire,
-                size,
-                overlay,
-                &mut frame,
-            )?;
-            sixel_playing = graphics.protocol == graphics::Protocol::Sixel
-                && model
-                    .player
-                    .as_ref()
-                    .is_some_and(|player| !player.at_rest());
-            // Keep the previous frame until rows, peek and the first screen's preview body land, at most the slow-source cap.
-            let frame_at = std::time::Instant::now();
-            let held = hold.hold(&model, frame_at, started);
-            model.held = held;
-            if !held {
-                let writing = !overlay || model.combining.card.is_some();
-                let (image, thumbnail) = frame_image(model.pdf.as_ref(), &graphics.bytes, writing);
-                let next_sixel = (graphics.protocol == graphics::Protocol::Sixel
-                    && writing
-                    && !image.is_empty())
-                .then_some((place.0, place.1, thumbnail));
-                graphics.invalidate_sixel(sixel_place, next_sixel, &mut frame);
-                let changed = render::draw(
-                    &model,
-                    &style.theme,
-                    &map,
-                    render::TerminalSize {
-                        columns: size.0,
-                        lines: size.1,
-                    },
-                    frame_at.duration_since(started),
-                    frame_at,
-                    &mut frame,
-                )?;
-                if changed {
-                    sixel_place = next_sixel;
-                }
-                let (image, take) = frame_image(model.pdf.as_ref(), &graphics.bytes, writing);
-                let transmit = if changed && take {
-                    std::mem::take(&mut graphics.transmit)
-                } else {
-                    Vec::new()
-                };
-                // Lowercase d=i drops the placements and keeps kitty's stored copy, so a redraw never re-sends the picture.
-                if changed && graphics.protocol == graphics::Protocol::Kitty {
-                    tmux::write_graphics(
-                        &mut std::io::stdout().lock(),
-                        b"\x1b_Ga=d,d=i,i=42,q=2\x1b\\",
-                    )?;
+                completion::land(&mut model);
+                jump::poll(&mut model, &mut wire)?;
+                places::poll(&mut model);
+                model.expire_message(std::time::Instant::now());
+                let overlay = model.menu
+                    || model.properties.is_some()
+                    || model.sheet
+                    || model.places.is_open()
+                    || model.editor.is_some()
+                    || model.deletion.is_some()
+                    || model.prompts.question.is_some()
+                    || (model.printing.card.is_some()
+                        || model.converting.card.is_some()
+                        || model.combining.card.is_some())
+                    // The rows of a long error cross the preview, and a picture there would cover a part of a file's path.
+                    || !model.error_rows(size.0.saturating_sub(2), model.height).is_empty();
+                if let Some(motion) = hover.follow(&model) {
+                    print!("{motion}");
                     std::io::Write::flush(&mut std::io::stdout())?;
                 }
-                if changed && writing && !image.is_empty() {
-                    tmux::place_graphics(&mut std::io::stdout().lock(), place, transmit, image)?;
-                }
-                hold.mark_painted();
-            }
-            let now = std::time::Instant::now();
-            let input_wait = wait::poll_wait_ms(
-                terminal.decoder.waiting(),
-                now.duration_since(last_input),
-                input_override,
-            );
-            let mut budget =
-                wait::Wait::new(terminal.decoder.negotiation.wait_ms(now, input_wait), now);
-            budget.at(locale.deadline());
-            if held {
-                budget.at(hold.deadline(started));
-            }
-            budget.model(&model, &graphics, size, prepared, frame_at);
-            if shown.poster_pending {
-                budget.poll_worker();
-            }
-            if std::mem::take(&mut model.parity17.suspend) {
-                terminal.request_suspend();
-            }
-            let bytes = terminal.read_with_config(wire.wake_fd(), locale.fd(), budget.ms)?;
-            if terminal.take_resumed() {
-                hover.reset();
-                window.changed();
-                frame.clear();
-                keycaps.resume();
-            }
-            wire.drain_wake();
-            if !bytes.is_empty() {
-                last_input = std::time::Instant::now();
-            }
-            for key in terminal.decode(
-                &bytes,
-                wait::escape_due(bytes.is_empty(), last_input.elapsed(), timeout),
-            )? {
-                let key = if model.editor.is_some() {
-                    std::borrow::Cow::Borrowed(&key)
-                } else {
-                    key.for_action()
-                };
-                if let Err(e) = actions::key(&mut model, &key, &map, &mut wire) {
-                    model.fail_io(&e);
-                }
-            }
-            model.capabilities = terminal.decoder.negotiation.detected;
-            let protocol = model.capabilities.graphics;
-            if protocol != graphics.protocol {
-                if graphics.protocol == graphics::Protocol::Sixel {
+                window.refresh();
+                let cell_pixels = window.cell_pixels;
+                model.preview_state.cell = cell_pixels;
+                if sixel_playing && model.player.as_ref().is_none_or(media::Player::at_rest) {
                     frame.invalidate();
                 }
-                graphics.clear();
-                model.player = None;
-                model.pdf = None;
-                graphics.protocol = protocol;
-                shown.forget();
+                let place = stage::step(
+                    &mut model,
+                    &mut graphics,
+                    &mut shown,
+                    &mut wire,
+                    size,
+                    overlay,
+                    &mut frame,
+                )?;
+                sixel_playing = graphics.protocol == graphics::Protocol::Sixel
+                    && model
+                        .player
+                        .as_ref()
+                        .is_some_and(|player| !player.at_rest());
+                // Keep the previous frame until rows, peek and the first screen's preview body land, at most the slow-source cap.
+                let frame_at = std::time::Instant::now();
+                let held = hold.hold(&model, frame_at, started);
+                model.held = held;
+                if !held {
+                    let writing = !overlay || model.combining.card.is_some();
+                    let (image, thumbnail) =
+                        frame_image(model.pdf.as_ref(), &graphics.bytes, writing);
+                    let next_sixel = (graphics.protocol == graphics::Protocol::Sixel
+                        && writing
+                        && !image.is_empty())
+                    .then_some((place.0, place.1, thumbnail));
+                    graphics.invalidate_sixel(sixel_place, next_sixel, &mut frame);
+                    let changed = render::draw(
+                        &model,
+                        &style.theme,
+                        &map,
+                        render::TerminalSize {
+                            columns: size.0,
+                            lines: size.1,
+                        },
+                        frame_at.duration_since(started),
+                        frame_at,
+                        &mut frame,
+                    )?;
+                    if changed {
+                        sixel_place = next_sixel;
+                    }
+                    let (image, take) = frame_image(model.pdf.as_ref(), &graphics.bytes, writing);
+                    let transmit = if changed && take {
+                        std::mem::take(&mut graphics.transmit)
+                    } else {
+                        Vec::new()
+                    };
+                    // Lowercase d=i drops the placements and keeps kitty's stored copy, so a redraw never re-sends the picture.
+                    if changed && graphics.protocol == graphics::Protocol::Kitty {
+                        tmux::write_graphics(
+                            &mut std::io::stdout().lock(),
+                            b"\x1b_Ga=d,d=i,i=42,q=2\x1b\\",
+                        )?;
+                        std::io::Write::flush(&mut std::io::stdout())?;
+                    }
+                    if changed && writing && !image.is_empty() {
+                        tmux::place_graphics(
+                            &mut std::io::stdout().lock(),
+                            place,
+                            transmit,
+                            image,
+                        )?;
+                    }
+                    hold.mark_painted();
+                }
+                let now = std::time::Instant::now();
+                let input_wait = wait::poll_wait_ms(
+                    terminal.decoder.waiting(),
+                    now.duration_since(last_input),
+                    input_override,
+                );
+                let mut budget =
+                    wait::Wait::new(terminal.decoder.negotiation.wait_ms(now, input_wait), now);
+                budget.at(locale.deadline());
+                if held {
+                    budget.at(hold.deadline(started));
+                }
+                budget.model(&model, &graphics, size, prepared, frame_at);
+                if shown.poster_pending {
+                    budget.poll_worker();
+                }
+                if std::mem::take(&mut model.parity17.suspend) {
+                    terminal.request_suspend();
+                }
+                let bytes = terminal.read_with_config(wire.wake_fd(), locale.fd(), budget.ms)?;
+                if terminal.take_resumed() {
+                    hover.reset();
+                    window.changed();
+                    frame.clear();
+                    keycaps.resume();
+                }
+                wire.drain_wake();
+                if !bytes.is_empty() {
+                    last_input = std::time::Instant::now();
+                }
+                for key in terminal.decode(
+                    &bytes,
+                    wait::escape_due(bytes.is_empty(), last_input.elapsed(), timeout),
+                )? {
+                    let key = if model.editor.is_some() {
+                        std::borrow::Cow::Borrowed(&key)
+                    } else {
+                        key.for_action()
+                    };
+                    if let Err(e) = actions::key(&mut model, &key, &map, &mut wire) {
+                        model.fail_io(&e);
+                    }
+                }
+                model.capabilities = terminal.decoder.negotiation.detected;
+                let protocol = model.capabilities.graphics;
+                if protocol != graphics.protocol {
+                    if graphics.protocol == graphics::Protocol::Sixel {
+                        frame.invalidate();
+                    }
+                    graphics.clear();
+                    model.player = None;
+                    model.pdf = None;
+                    graphics.protocol = protocol;
+                    shown.forget();
+                }
+                window.refresh();
+                let next = window.cells;
+                if next != size {
+                    size = next;
+                    model.resize_body(render::body_height(size.1));
+                    model.columns = size.0;
+                    model.window(&mut wire)?;
+                }
             }
-            window.refresh();
-            let next = window.cells;
-            if next != size {
-                size = next;
-                model.resize_body(render::body_height(size.1));
-                model.columns = size.0;
-                model.window(&mut wire)?;
-            }
-        }
+            Ok(())
+        })();
         let clean = model.quit && !terminal.stopped();
-        model.model3d.stop(&mut wire)?;
+        let looped = looped.and_then(|()| model.model3d.stop(&mut wire));
+        // Dropping the process waits for mpv, so that comes after the terminal is back.
+        let _process = model.player.as_mut().and_then(super::media::Player::leave);
         drop(graphics);
         drop(terminal);
+        looped?;
         taildrop::finish_quit(model, options, clean, &mut std::io::stderr())
     })();
     match result {

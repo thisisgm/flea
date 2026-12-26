@@ -79,10 +79,8 @@ pub fn preview_row(m: &Model, y: usize, columns: usize, height: usize, theme: &T
         1 => {
             let modified = i18n.locale().format_date(row.modified).filter(|_| row.modified != 0).unwrap_or_default();
             let kind = if row.folder() { i18n.tr("preview.points.folder") } else { row.kind.clone() };
-            let (bytes, partial) = m.folder_sizes.get(&m.cursor).copied().unwrap_or((row.size, row.directory));
-            let size = format!("{}{}", if partial { ">" } else { "" }, i18n.locale().format_size(bytes as u64));
             // A link to a folder is never walked (request_sizes reads d), so it says link as the window's size column does.
-            let size = if row.folder() && !row.directory { i18n.tr("list.size_link") } else { size };
+            let size = if row.folder() && !row.directory { i18n.tr("list.size_link") } else { m.row_size(m.cursor, row) };
             let facts = header(&kind, &size, &modified, width, i18n);
             format!("{}{facts}", theme.meta)
         }
