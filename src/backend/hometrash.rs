@@ -140,7 +140,10 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let Some(root) = home_trash_root() else { return Err(HOME_TRASH_FAILED.to_string()) };
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
-    let (candidate, info_path) = reserve(&files, &info, original, name, true, &|| {}).map_err(|e| sentence_for_io(&e).to_string())?;
+    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random.
+    let random = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as u32 as usize;
+    let (candidate, info_path) = reserve(&files, &info, original, name, random, true, &|| {})
+        .map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
     stamps::begin();
     let placed = place_copy(original, &files_path, &files, cancel);
@@ -231,7 +234,7 @@ pub(crate) fn rename_to_home(original: &Path, unsynced: &mut std::collections::B
     let (files, info) = trash_dirs(&root).ok()?;
     // A drive Flea confirms syncs each record before its item moves; a fixed disk writes it as gio does, unsynced.
     let confirm = *durable.get_or_insert_with(|| original.parent().is_some_and(crate::backend::durable::dest_is_durable));
-    let (candidate, info_path) = reserve(&files, &info, original, name, confirm, &|| {}).ok()?;
+    let (candidate, info_path) = reserve(&files, &info, original, name, 1, confirm, &|| {}).ok()?;
     if let Err(e) = crate::backend::renamecompat::rename_noreplace(original, &files.join(&candidate)) {
         let _ = std::fs::remove_file(&info_path);
         // An item gone before its move is the Issue 88 refusal; any other failure (EXDEV, EBUSY, a taken name) keeps gio.

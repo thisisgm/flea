@@ -1,3 +1,4 @@
+use super::mesh_rows::{self, Lists};
 use super::{amf, xml, Model, Point, Result, Transform, Triangle};
 use std::collections::BTreeMap;
 
@@ -96,6 +97,38 @@ fn release(n: &mut xml::Node) {
     n.text = String::new();
 }
 
+// A triangle's material counts into own until every resource is read: its pid, p1, p2 and p3.
+struct Rows {
+    points: Lists<Point>,
+    faces: Lists<Triangle>,
+    own: Vec<[Option<u32>; 4]>,
+}
+
+// Sample input: <vertex x="0" y="0" z="0"/>.
+fn vertex(doc: &xml::Document, i: usize, unit: f64) -> Result<Point> {
+    let n = &doc.nodes[i];
+    let point = [n.number("x")?, n.number("y")?, n.number("z")?];
+    Ok(point.map(|v| (v * unit) as f32))
+}
+
+// Sample input: <triangle v1="0" v2="1" v3="2" pid="5" p1="1"/>.
+fn triangle(n: &xml::Node, own: &mut Vec<[Option<u32>; 4]>) -> Result<Triangle> {
+    let vertices = [n.index("v1")?, n.index("v2")?, n.index("v3")?];
+    let mut row = [None; 4];
+    for (value, key) in row.iter_mut().zip(["pid", "p1", "p2", "p3"]) {
+        *value = optional_index(n, key)?;
+    }
+    let material = (row != [None; 4]).then_some(own.len() as u32);
+    if material.is_some() {
+        own.push(row)
+    }
+    Ok(Triangle {
+        vertices,
+        colors: [None; 3],
+        material,
+    })
+}
+
 // Sample input: <build><item objectid="2"/></build>, or <components><component objectid="1"/></components>.
 fn components(
     doc: &mut xml::Document,
@@ -119,6 +152,7 @@ fn components(
 // Sample input: <object id="1" name="Cube" pid="5" pindex="0"><mesh><vertices><vertex x="0" y="0" z="0"/></vertices><triangles><triangle v1="0" v2="1" v3="2" p1="1"/></triangles></mesh></object>.
 fn object(
     doc: &mut xml::Document,
+    rows: &mut Rows,
     i: usize,
     id: u32,
     unit: f64,
@@ -139,55 +173,31 @@ fn object(
         let troot = doc
             .child(mesh, "triangles")
             .ok_or("3MF triangles are missing")?;
-        let mut vertices = Vec::with_capacity(doc.children(vroot, "vertex").count());
-        for offset in 0..doc.nodes[vroot].children.len() {
-            let index = doc.nodes[vroot].children[offset];
-            let v = &doc.nodes[index];
-            if v.name != "vertex" {
-                continue;
-            }
-            vertices.push(
-                [
-                    v.number("x")? * unit,
-                    v.number("y")? * unit,
-                    v.number("z")? * unit,
-                ]
-                .map(|v| v as f32),
-            );
-            release(&mut doc.nodes[index]);
+        let mut vertices = Vec::new();
+        if let Some(list) = rows.points.remove(&vroot) {
+            list.complete()?;
+            vertices = list.items;
+            vertices.shrink_to_fit();
         }
-        let mut faces = Vec::with_capacity(doc.children(troot, "triangle").count());
-        for offset in 0..doc.nodes[troot].children.len() {
-            let index = doc.nodes[troot].children[offset];
-            let t = &doc.nodes[index];
-            if t.name != "triangle" {
-                continue;
-            }
-            let mut face = [0; 3];
-            for (j, key) in ["v1", "v2", "v3"].iter().enumerate() {
-                face[j] = t.index(key)?;
-                if face[j] as usize >= vertices.len() {
+        let mut faces = Vec::new();
+        if let Some(mut list) = rows.faces.remove(&troot) {
+            for t in &mut list.items {
+                if t.vertices.iter().any(|&v| v as usize >= vertices.len()) {
                     return Err("3MF triangle index is out of range".into());
                 }
+                let [pid, p1, p2, p3] = t.material.map_or([None; 4], |i| rows.own[i as usize]);
+                let pid = pid.or(object_pid);
+                let p1 = p1.unwrap_or(object_p);
+                let indices = [p1, p2.unwrap_or(p1), p3.unwrap_or(p1)];
+                for j in 0..3 {
+                    t.colors[j] = property(properties, pid, indices[j])?
+                        .and_then(|i| model.materials[i as usize].color)
+                }
+                t.material = property(properties, pid, p1)?;
             }
-            let pid = optional_index(t, "pid")?.or(object_pid);
-            let p1 = optional_index(t, "p1")?.unwrap_or(object_p);
-            let indices = [
-                p1,
-                optional_index(t, "p2")?.unwrap_or(p1),
-                optional_index(t, "p3")?.unwrap_or(p1),
-            ];
-            let mut colors = [None; 3];
-            for j in 0..3 {
-                colors[j] = property(properties, pid, indices[j])?
-                    .and_then(|i| model.materials[i as usize].color)
-            }
-            faces.push(Triangle {
-                vertices: face,
-                colors,
-                material: property(properties, pid, p1)?,
-            });
-            release(&mut doc.nodes[index]);
+            list.complete()?;
+            faces = list.items;
+            faces.shrink_to_fit();
         }
         Shape::Mesh { vertices, faces }
     } else if let Some(root) = doc.child(i, "components") {
@@ -206,7 +216,12 @@ pub(super) fn load(
     main: bool,
 ) -> Result<Part> {
     budget.begin_document();
-    let mut doc = xml::parse_bounded(super::text(bytes)?, budget)?;
+    let mut own = Vec::new();
+    let (mut doc, points, faces) =
+        mesh_rows::read(bytes, budget, "triangles", vertex, |doc, i| {
+            triangle(&doc.nodes[i], &mut own)
+        })?;
+    let mut rows = Rows { points, faces, own };
     if doc.nodes[doc.root].name != "model" {
         return Err("invalid 3MF model root".into());
     }
@@ -232,7 +247,7 @@ pub(super) fn load(
         }
         if n.name == "object" {
             if let Some(triangles) = doc.child(i, "mesh").and_then(|m| doc.child(m, "triangles")) {
-                model.charge_source_triangles(doc.children(triangles, "triangle").count())?;
+                model.charge_source_triangles(rows.faces.get(&triangles).map_or(0, |l| l.count))?;
             }
             objects.insert(id, i);
             continue;
@@ -271,7 +286,10 @@ pub(super) fn load(
     // Invalid unused mesh resources were not interpreted by the original reader.
     let objects = objects
         .into_iter()
-        .map(|(id, i)| (id, object(&mut doc, i, id, unit, &properties, model)))
+        .map(|(id, i)| {
+            let object = object(&mut doc, &mut rows, i, id, unit, &properties, model);
+            (id, object)
+        })
         .collect();
     drop(doc);
     Ok(Part { objects, build })

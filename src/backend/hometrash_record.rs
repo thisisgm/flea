@@ -12,12 +12,12 @@ fn candidate_name(file_name: &OsStr, n: usize) -> Option<OsString> {
     if n == 1 && file_name.len() <= TRASH_NAME_MAX {
         return Some(file_name.to_os_string());
     }
-    let suffix = if n == 1 {
-        String::new()
+    let (suffix, max) = if n == 1 {
+        (String::new(), TRASH_NAME_MAX)
     } else {
-        format!(".{n}")
+        (format!(".{n}"), 143 - ".trashinfo".len())
     };
-    crate::backend::ops::bounded_name(file_name, &suffix, TRASH_NAME_MAX)
+    crate::backend::ops::bounded_name(file_name, &suffix, max)
 }
 
 // Reserves the first free Trash name: its info file created exclusively and written, synced when asked, and no files entry of that name.
@@ -26,10 +26,11 @@ pub(crate) fn reserve(
     info: &Path,
     original: &Path,
     name: &OsStr,
+    first: usize,
     sync: bool,
     answered: &dyn Fn(),
 ) -> std::io::Result<(OsString, PathBuf)> {
-    for candidate in (1..SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n)) {
+    for candidate in (first..first + SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n)) {
         let info_path = info.join(info_name(&candidate));
         let opened = std::fs::OpenOptions::new()
             .write(true)

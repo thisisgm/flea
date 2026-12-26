@@ -288,3 +288,46 @@ fn replace_copy_to_home_trash_handles_255_byte_name() {
         .expect("undo restores replaced 255-byte file");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "replaced");
 }
+
+// gio does not find a name in the Trash again once it has restored it, so the next item with that name needs another one.
+#[test]
+fn a_file_replaced_again_gets_a_new_name_in_the_home_trash() {
+    let d = TestDir::new("again-replace");
+    let trash_root = d.dir("xdg").join("Trash");
+    let (_g, _) = setup_no_gio(&trash_root);
+    let path = d.dir("src").join("a.txt");
+    let mut names = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        std::fs::write(&path, "replaced").unwrap();
+        let entry = trash_to_home(&path, &AtomicBool::new(false)).expect("trash_to_home succeeds");
+        assert_ne!(entry.uri, "trash:///a.txt");
+        assert!(entry.uri.ends_with(".txt") && names.insert(entry.uri.clone()), "{}", entry.uri);
+        let mut journal = Journal::new();
+        journal.push(UndoEntry { op: "replace".into(), steps: vec![Step::Trashed(entry)] });
+        journal.undo().expect("undo restores the file");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "replaced");
+    }
+}
+
+// Both names are cut to the same bytes, and nothing changes between the two.
+#[test]
+fn two_long_names_that_are_cut_alike_get_different_names_in_the_home_trash() {
+    let d = TestDir::new("alike-replace");
+    let trash_root = d.dir("xdg").join("Trash");
+    let (_g, _) = setup_no_gio(&trash_root);
+    let src = d.dir("src");
+    let [first, second] = ["A", "B"].map(|end| {
+        let path = src.join(format!("{}{end}.txt", "x".repeat(227)));
+        std::fs::write(&path, end).unwrap();
+        let entry = trash_to_home(&path, &AtomicBool::new(false)).expect("trash_to_home succeeds");
+        let uri = entry.uri.clone();
+        let mut journal = Journal::new();
+        journal.push(UndoEntry { op: "replace".into(), steps: vec![Step::Trashed(entry)] });
+        journal.undo().expect("undo restores the file");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), end);
+        uri
+    });
+    assert_ne!(first, second);
+    // The record beside the item needs ".trashinfo" more, and eCryptfs takes no name over 143 bytes.
+    assert!(first.len() - "trash:///".len() + ".trashinfo".len() <= 143, "{first}");
+}

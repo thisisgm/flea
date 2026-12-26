@@ -208,7 +208,7 @@ pub(super) fn move_one_reporting(
     let files = locations::fd_path(&location.files);
     let info = locations::fd_path(&location.info);
     // Synced, since a full or over-quota server refuses the bytes only when they are flushed, and the item must not move without its record.
-    let reserved = reserve(&files, &info, relative, name, true, answered);
+    let reserved = reserve(&files, &info, relative, name, 1, true, answered);
     answered();
     let (candidate, info_path) = match reserved {
         Ok(pair) => pair,
