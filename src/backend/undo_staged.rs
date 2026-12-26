@@ -28,12 +28,12 @@ pub(super) fn handles(entry: &Entry, mounts: &str) -> bool {
     }
     let mut asked = None;
     !places.into_iter().any(temporary)
-        && !moves(entry).any(|(_, _, after, before)| {
-            // Of `before`, because a later move to another drive rewrites `after`.
+        && !moves(entry).any(|(_, dest, after, before)| {
+            // Of `before`, because a later move to another drive rewrites `after` in the last step of an item.
             let drive = Some(before.parts().0);
-            // A file that was on another disk since has another number too, but also another birth time.
-            let renumbered = before.parts() != after.parts() && before.born() == after.born();
-            renumbered || (std::mem::replace(&mut asked, drive) != drive && before.on_fuse(mounts))
+            // So an item that went through a hidden name is judged by its first step, and one that did not by its birth time as well.
+            let renumbered = !temporary(dest) && before.parts() != after.parts() && before.born() == after.born();
+            (renumbered && before.on_share(mounts)) || (std::mem::replace(&mut asked, drive) != drive && before.on_fuse(mounts))
         })
 }
 
