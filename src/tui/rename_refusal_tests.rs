@@ -11,13 +11,15 @@ use crate::tui::{
     wire::{self, text, Wire},
 };
 
+use std::path::Path;
+
 const LOOK: &str = "the server could not confirm this rename, so look at both names";
 
 fn press(m: &mut Model, w: &mut Wire, name: &str) {
     actions::key(m, &Key::named(name, ""), &Map::load(), w).unwrap();
 }
-fn refuse(m: &mut Model, w: &mut Wire, kind: &str) {
-    let line = format!(r#"{{"t":"error","where":"{kind}","path":"/listing/file","msg":"{LOOK}"}}"#);
+fn refuse(m: &mut Model, w: &mut Wire, kind: &str, path: &Path) {
+    let line = format!(r#"{{"t":"error","where":"{kind}","path":"{}","msg":"{LOOK}"}}"#, path.display());
     m.receive(jsondoc::parse(&line).unwrap(), w).unwrap();
 }
 fn sent(w: &mut Wire, command: &str) -> usize {
@@ -44,12 +46,15 @@ fn a_rename_that_leaves_both_names_closes_the_editor() {
         let (mut w, reader) = wire::echo_wire();
         let mut m = listing(&mut w, "default");
         let dir = TestDir::new("tui-rename-refused");
-        let mut editor = Editor::rename("file".into(), dir.file("file", "one"), false).unwrap();
+        let file = dir.file("file", "one");
+        // The backend names the old path or the new one.
+        let named = if kind == "rename-kept" { file.clone() } else { dir.join("new") };
+        let mut editor = Editor::rename("file".into(), file, false).unwrap();
         editor.replace("new".into());
         m.editor = Some(editor);
         press(&mut m, &mut w, "Return");
         assert_eq!(sent(&mut w, "rename"), 1);
-        refuse(&mut m, &mut w, kind);
+        refuse(&mut m, &mut w, kind, &named);
         assert!(m.editor.is_none(), "{kind}");
         over(&mut m, &mut w);
         wire::finish(w, reader);
@@ -67,9 +72,47 @@ fn a_bulk_rename_that_leaves_both_names_sends_no_more() {
         m.bulk = Some(batch);
         m.next_rename(&mut w).unwrap();
         assert_eq!(sent(&mut w, "rename"), 1);
-        refuse(&mut m, &mut w, kind);
+        refuse(&mut m, &mut w, kind, &dir.join(if kind == "rename-kept" { "a" } else { "c" }));
         assert!(m.bulk.is_none() && m.menu_action.is_empty(), "{kind}");
         over(&mut m, &mut w);
+        wire::finish(w, reader);
+    }
+}
+
+// Undo answers the same kinds late, while the next rename is typed, sent or runs in bulk.
+#[test]
+fn a_refused_undo_leaves_another_rename_alone() {
+    for kind in ["rename-stranded", "rename-kept"] {
+        for (sent_too, own) in [(false, false), (false, true), (true, false)] {
+            let (mut w, reader) = wire::echo_wire();
+            let mut m = listing(&mut w, "default");
+            let dir = TestDir::new("tui-undo-refused");
+            let (undone, next) = (dir.file("undone", "one"), dir.file("next", "two"));
+            actions::act(&mut m, "undo", &mut w).unwrap();
+            m.editor = Some(Editor::rename("next".into(), next.clone(), false).unwrap());
+            actions::key(&mut m, &Key::character('x', ""), &Map::load(), &mut w).unwrap();
+            if sent_too {
+                press(&mut m, &mut w, "Return");
+            }
+            assert_eq!(sent(&mut w, "rename"), usize::from(sent_too));
+            refuse(&mut m, &mut w, kind, if own { &next } else { &undone });
+            let editor = m.editor.as_ref().expect("the typed name stays");
+            assert_eq!((editor.value.as_str(), editor.pending), ("x", sent_too), "{kind}");
+            assert_eq!(m.error, format!("rename: {LOOK}"));
+            assert_eq!(sent(&mut w, "list"), 1);
+            wire::finish(w, reader);
+        }
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = listing(&mut w, "default");
+        let dir = TestDir::new("tui-undo-refused-bulk");
+        let mut batch = Batch::new(vec![dir.file("a", "one"), dir.file("b", "two")]).unwrap();
+        batch.validate("c\nd\n").unwrap();
+        m.bulk = Some(batch);
+        m.next_rename(&mut w).unwrap();
+        refuse(&mut m, &mut w, kind, &dir.join("undone"));
+        let line = format!(r#"{{"t":"renamed","ok":true,"path":"{}"}}"#, dir.join("c").display());
+        m.receive(jsondoc::parse(&line).unwrap(), &mut w).unwrap();
+        assert_eq!(sent(&mut w, "rename"), 2, "{kind}");
         wire::finish(w, reader);
     }
 }

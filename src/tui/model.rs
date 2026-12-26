@@ -1231,7 +1231,7 @@ impl Model {
                     } else if text(&value, "where") == "scan" { self.fail(text(&value, "msg").into()); }
                     else { self.fail_text(super::words::Text::Joined(vec![format!("{}: ", if super::batch::both_names(text(&value, "where")) { "rename" } else { text(&value, "where") }).into(), super::words::Text::Cause(text(&value, "msg").into())])); }
                 }
-                super::batch::refused(self, text(&value, "where"), wire)?;
+                super::batch::refused(self, text(&value, "where"), text(&value, "path"), wire)?;
                 if text(&value, "where") == "scan"
                     && self
                         .pending
