@@ -199,14 +199,18 @@ fn clear(
         let entry = entry?;
         let name = entry.file_name();
         match entry.file_type() {
-            // A folder made since the copy is not this removal's either, even an empty one.
-            Ok(kind) if kind.is_dir() => {
-                known(&at.join(&name), &named.join(&name), true, seen)?;
-                folders.push(name);
-            }
-            Ok(_) => {
-                let named = named.join(&name);
-                let was = known(&at.join(&name), &named, false, seen)?;
+            Ok(kind) => {
+                let (named, folder) = (named.join(&name), kind.is_dir());
+                // A folder made since the copy is not this removal's either, even an empty one.
+                let was = match known(&at.join(&name), &named, folder, seen) {
+                    // Listed and yet not found: gone since, or a broken link that sshfs hides. Nothing is removed by that.
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    was => was?,
+                };
+                if folder {
+                    folders.push(name);
+                    continue;
+                }
                 retry_fixed(dir, fix, || std::fs::remove_file(at.join(&name)))?;
                 *gone += 1;
                 if let Some((seen, was)) = seen.zip(was) {
@@ -235,7 +239,6 @@ fn known(
     match looked {
         Ok(meta) if !seen.holds(named, &meta) => Err(changed_since()),
         Ok(meta) => Ok(Some(meta)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
 }

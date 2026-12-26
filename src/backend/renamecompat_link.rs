@@ -139,35 +139,19 @@ fn share_of(dev: u64) -> Share {
     mountinfo().map_or(Share::Other, |mounts| Share::on(dev, &mounts))
 }
 
-// NFS links by a handle, which can be of a file that another computer moved aside. The old name goes only while the server
-// has the linked file there; if not, the new name goes back and the file that is there now, if any, is linked.
-fn take_old_name(from: &Path, to: &Path) -> io::Result<()> {
-    for _ in 0..PROBE_TRIES {
-        let linked = to.symlink_metadata()?;
-        if share_of(linked.dev()) != Share::Nfs {
-            return std::fs::remove_file(from);
-        }
-        match ask_nfs(from) {
-            Ok((_, ino)) if ino == linked.ino() => return std::fs::remove_file(from),
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => std::fs::remove_file(to)?,
-        }
-        hard_link(from, to)?;
-    }
-    std::fs::remove_file(to).and(Err(io::ErrorKind::StaleNetworkFileHandle.into()))
-}
+const UNCLEAR: &str = "the server could not confirm this rename, so look at both names";
 
-// sshfs -o follow_symlinks calls a name free that holds a dangling link, and a plain rename would replace that link. mkdir(2)
-// is answered for the name itself, and rmdir(2) takes nothing but that empty folder.
-fn free_on_sshfs(to: &Path, dev: u64) -> Result<(), RenameFail> {
-    if share_of(dev) != Share::Sshfs {
-        return Ok(());
+// NFS links by a handle, which can be of a file that another computer moved aside, and the new name can be taken over at once.
+// The old name goes only while the server has the linked file there and that file has another name too. Otherwise both stay.
+fn take_old_name(from: &Path, to: &Path) -> io::Result<()> {
+    let linked = to.symlink_metadata()?;
+    if share_of(linked.dev()) != Share::Nfs {
+        return std::fs::remove_file(from);
     }
-    let asked = std::fs::create_dir(to).and_then(|()| std::fs::remove_dir(to));
-    asked.map_err(|e| match e.raw_os_error() {
-        Some(EPERM) => RenameFail::Hard(io::Error::from_raw_os_error(EEXIST)),
-        _ => RenameFail::Hard(e),
-    })
+    match ask_nfs(from) {
+        Ok((old, ino)) if ino == linked.ino() && old.nlink() > 1 => std::fs::remove_file(from),
+        _ => Err(io::Error::other(UNCLEAR)),
+    }
 }
 
 // Link, then unlink. A link that works is noted before the unlink, so a failed unlink does not lose it.
@@ -241,13 +225,13 @@ pub(super) fn noreplace_fallback(from: &Path, to: &Path, links: bool) -> Result<
     if let Some(hook) = BEFORE_FALLBACK_LINK.with(|slot| slot.borrow_mut().take()) {
         hook();
     }
-    if let Ok(meta) = from.symlink_metadata()
-        && (meta.is_file() || meta.is_symlink())
+    if links
+        && from
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() || m.file_type().is_symlink())
+        && matches!(link_step(from, to, None)?, Linked::Landed)
     {
-        if links && matches!(link_step(from, to, None)?, Linked::Landed) {
-            return Ok(());
-        }
-        free_on_sshfs(to, meta.dev())?;
+        return Ok(());
     }
     plain_rename(from, to).map_err(|error| {
         if error.raw_os_error() == Some(EXDEV) || needs_copy_fallback(from, &error) {

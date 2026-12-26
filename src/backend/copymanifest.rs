@@ -1,6 +1,7 @@
 // Tree-copy creation manifest on the runtime filesystem, never on the destination, never in the journal entry.
-use crate::backend::statx::fresh::Share;
+use crate::backend::statx::fresh::{left_by, Share};
 use crate::backend::trashmanifest::{Manifest, Records};
+use crate::backend::undo::ItemIdentity;
 use crate::error::FleaError;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -334,16 +335,15 @@ fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Repo
         Ok(looked) => looked,
         // Gone already is the state undo wanted; it is neither removed nor kept.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(_) => {
-            report.kept.push(Kept { path: abs, reason: "it could not be removed" });
-            return;
-        }
+        Err(e) => return report.kept.push(Kept { path: left_by(&e).unwrap_or(abs), reason: "it could not be removed" }),
     };
-    if meta.dev() != record.dev || ino != record.ino || meta.mode() & 0o170000 != record.kind {
+    let was = ItemIdentity::from_parts(record.dev, record.ino, record.kind, record.len, record.mtime, (0, 0), None);
+    let now = ItemIdentity::looked(&meta, ino);
+    if !was.same_item(&now) {
         report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
         return;
     }
-    if meta.is_file() && (meta.len() != record.len || (meta.mtime(), meta.mtime_nsec()) != record.mtime) {
+    if !meta.is_dir() && !was.unedited(&now) {
         report.kept.push(Kept { path: abs, reason: "it was modified after the copy" });
         return;
     }

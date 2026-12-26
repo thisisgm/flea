@@ -38,6 +38,10 @@ impl ItemIdentity {
             born: crate::backend::permissions::born_of(meta),
         }
     }
+    // The same by the number the asker knows the item under.
+    pub(crate) fn looked(meta: &std::fs::Metadata, ino: u64) -> Self {
+        Self { ino, ..Self::record(meta) }
+    }
     // The shared journal's wire form, field for field; the kind set it accepts is checked on read.
     pub(crate) fn to_parts(&self) -> IdentityParts {
         (
@@ -140,7 +144,7 @@ impl ItemIdentity {
         crate::backend::iomount::call_nofollow(path, mounts, "journal", move || {
             share
                 .look(&owned, folder)
-                .map(|(meta, ino)| Self { ino, ..Self::record(&meta) })
+                .map(|(meta, ino)| Self::looked(&meta, ino))
                 .map_err(|e| from_io("journal", &owned.display().to_string(), &e))
         })
         .unwrap_or_else(Err)

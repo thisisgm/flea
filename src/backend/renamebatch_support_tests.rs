@@ -110,22 +110,3 @@ fn a_server_that_denies_links_to_hidden_names_leaves_the_next_file_its_own_link(
         assert_eq!(batch.links.support(), LinkSupport::Unknown);
     }
 }
-
-// sshfs -o follow_symlinks answers a stat of a dangling link with "not found", and there are no hard links to tell better.
-#[test]
-fn a_dangling_link_of_another_client_keeps_its_name_where_sshfs_has_no_links() {
-    use std::os::unix::fs::MetadataExt as _;
-    let d = TestDir::new("rename-dangling");
-    let info = format!("1 0 {} / / rw - fuse.sshfs nas:/ rw\n", crate::backend::mountinfo::dev_majmin(d.path().metadata().unwrap().dev()));
-    let _mount = crate::backend::iomount::test_hold_body(info);
-    let _held = serve(Some(libc::EOPNOTSUPP), 0, false);
-    let batch = RenameBatch::default();
-    batch.rename(&d.file("a0", "0"), &d.join("b0"), true).unwrap();
-    let (from, to) = (d.file("a1", "1"), d.join("b1"));
-    std::os::unix::fs::symlink("nowhere", &to).unwrap();
-    crate::backend::renamecompat::test_fail_target_stat(libc::ENOENT);
-    let refused = batch.rename(&from, &to, true).unwrap_err();
-    assert!(refused.msg.contains("already exists"), "{}", refused.msg);
-    assert!(to.is_symlink() && from.exists());
-    assert_eq!(std::fs::read_to_string(d.join("b0")).unwrap(), "0");
-}

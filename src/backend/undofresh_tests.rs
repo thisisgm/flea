@@ -3,7 +3,8 @@ use crate::backend::copyfile::{copy_any, test_force_exdev, Progress};
 use crate::backend::copymanifest;
 use crate::backend::iomount::{self, BodyGuard};
 use crate::backend::opsreq::destdir::test_hook::after_check;
-use crate::backend::statx::fresh::{test_no_links, Share};
+use crate::backend::statx::fresh::fake::{serve, Quirk};
+use crate::backend::statx::fresh::Share;
 use crate::backend::testdir::TestDir;
 use crate::backend::undo::{copied_partial, Entry, ItemIdentity, Journal, Step};
 use std::os::unix::fs::{symlink, MetadataExt};
@@ -21,7 +22,7 @@ fn mounted(at: &Path, fstype: &str) -> BodyGuard {
     ))
 }
 
-// Runs once the server was asked about this name, which is after every cached look.
+// Runs as the server is asked about this name. A plain stat goes on answering the old file until that question is out.
 fn saved_when_asked(at: &Path) {
     let to = at.to_path_buf();
     after_check(&at.with_extension("asked"), 1, move || {
@@ -87,6 +88,31 @@ fn undo_of_a_copied_link_keeps_what_another_computer_saved_there() {
         saved_when_asked(&to);
         assert!(journal.undo().is_err(), "{fstype}");
         assert_eq!(text(&to), THEIRS, "{fstype}");
+    }
+}
+
+// A look on sshfs answers the remembered inode number, so only the length and the date tell one link from another.
+#[test]
+fn undo_of_a_copied_folder_keeps_a_link_that_another_computer_made_in_it() {
+    for protected in [false, true] {
+        for manifest in [true, false] {
+            let d = TestDir::new("undo-fresh-newer-link");
+            let (from, to) = (d.dir("from"), d.join("to"));
+            symlink("old", from.join("link")).unwrap();
+            let _mount = mounted(d.path(), "fuse.sshfs");
+            let mut journal = copied(&from, &to, manifest);
+            let _server = protected.then(|| serve(d.path(), Quirk::NoLinkOfLinks));
+            let link = to.join("link");
+            after_check(&link.with_extension("asked"), 1, {
+                let link = link.clone();
+                move || {
+                    std::fs::remove_file(&link).unwrap();
+                    symlink("a newer target", &link).unwrap();
+                }
+            });
+            let _ = journal.undo();
+            assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("a newer target"), "{protected} {manifest}");
+        }
     }
 }
 
@@ -204,6 +230,30 @@ fn a_look_on_sshfs_answers_the_item_and_leaves_no_second_name() {
     assert_eq!(names(d.path()), before);
 }
 
+// fs.protected_hardlinks lets no user link a symlink of another owner, and sshfs shows the owner on the server.
+#[test]
+fn a_copied_link_that_takes_no_second_name_is_undone_and_a_newer_file_stays() {
+    for theirs in [false, true] {
+        for manifest in [None, Some(true), Some(false)] {
+            let d = TestDir::new("undo-fresh-protected");
+            let _mount = mounted(d.path(), "fuse.sshfs");
+            let from = if manifest.is_some() { d.dir("from") } else { d.join("from") };
+            let link = |at: &Path| if manifest.is_some() { at.join("link") } else { at.to_path_buf() };
+            symlink("nowhere", link(&from)).unwrap();
+            let to = d.join("to");
+            let mut journal = copied(&from, &to, manifest == Some(true));
+            let _server = serve(d.path(), Quirk::NoLinkOfLinks);
+            if theirs {
+                saved_when_asked(&link(&to));
+            }
+            let undone = journal.undo();
+            assert_eq!(undone.is_err(), theirs, "{manifest:?}: {undone:?}");
+            assert_eq!(to.symlink_metadata().is_ok(), theirs, "{manifest:?}");
+            assert!(!theirs || text(&link(&to)) == THEIRS, "{manifest:?}");
+        }
+    }
+}
+
 // The folder of the copy takes no second name, as on a server without hard links.
 #[test]
 fn an_sshfs_mount_without_hard_links_refuses_undo_and_still_moves() {
@@ -215,14 +265,62 @@ fn an_sshfs_mount_without_hard_links_refuses_undo_and_still_moves() {
         std::fs::write(file(&from), "mine").unwrap();
         let to = d.join("to");
         let mut journal = copied(&from, &to, manifest == Some(true));
-        test_no_links(Some(d.path()));
+        let no_links = serve(d.path(), Quirk::NoLinks);
         let undone = journal.undo();
         assert!(undone.is_err() && text(&file(&to)) == "mine", "{manifest:?}: {undone:?}");
         let there = d.join("moved");
         let moved = move_off(0x65735546, &from, &there);
-        test_no_links(None);
+        drop(no_links);
         moved.unwrap();
         assert!(!from.exists() && text(&file(&there)) == "mine", "{manifest:?}");
+    }
+}
+
+#[test]
+fn a_look_on_sshfs_never_removes_a_second_name_that_somebody_else_has() {
+    let d = TestDir::new("fresh-look-taken");
+    let file = d.file("a.txt", "mine");
+    let _server = serve(d.path(), Quirk::Taken);
+    Share::Sshfs.look(&file, false).unwrap_err();
+    let left: Vec<_> = names(d.path()).into_iter().filter(|name| name.starts_with(".flea-asked-")).collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(text(&d.join(&left[0])), "somebody else's");
+}
+
+#[test]
+fn a_second_name_that_cannot_be_removed_is_named() {
+    let d = TestDir::new("fresh-look-keeps");
+    let _mount = mounted(d.path(), "fuse.sshfs");
+    let path = d.file("new.txt", "");
+    let identity = ItemIdentity::inspect(&path).unwrap();
+    let _server = serve(d.path(), Quirk::Keeps);
+    let refused = journal("mkfile", Step::MadeFile { path, identity }).undo().unwrap_err();
+    let now = names(d.path());
+    let second = now.iter().find(|name| name.starts_with(".flea-asked-")).unwrap();
+    assert!(refused.msg.contains(second.as_str()), "{}", refused.msg);
+}
+
+// sshfs -o follow_symlinks answers "not found" in both of these ways once another computer puts a broken link at a name.
+#[test]
+fn undo_of_a_copied_folder_keeps_a_name_that_the_server_cannot_explain() {
+    for quirks in [&[Quirk::Hides][..], &[Quirk::Broken], &[Quirk::Broken, Quirk::Keeps]] {
+        for manifest in [true, false] {
+            let d = TestDir::new("undo-fresh-unclear");
+            let (from, to) = (d.dir("from"), d.join("to"));
+            d.file("from/a.txt", "mine");
+            let _mount = mounted(d.path(), "fuse.sshfs");
+            let mut journal = copied(&from, &to, manifest);
+            let there = to.join("a.txt");
+            let at = if quirks == [Quirk::Hides] { &there } else { &to };
+            let server: Vec<_> = quirks.iter().map(|quirk| serve(at, *quirk)).collect();
+            let undone = journal.undo();
+            drop(server);
+            assert_eq!(text(&there), "mine", "{quirks:?} {manifest}: {undone:?}");
+            let left = names(&to).into_iter().find(|name| name.starts_with(".flea-asked-"));
+            assert_eq!(left.is_some(), quirks.contains(&Quirk::Keeps), "{quirks:?} {manifest}");
+            let said = format!("{undone:?}");
+            assert!(left.is_none_or(|left| said.contains(&left)), "{manifest}: {said}");
+        }
     }
 }
 

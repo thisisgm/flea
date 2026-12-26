@@ -1,11 +1,14 @@
 // The look a delete goes by, answered by the server: a client's cache can show an item another computer replaced since.
-use std::fs::{hard_link, remove_file, Metadata};
+use crate::backend::archivework::unguessable;
+#[cfg(not(test))]
+use std::fs::{hard_link, remove_file, symlink_metadata};
 use std::os::unix::fs::MetadataExt;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::{io, path::Path};
+use std::path::{Path, PathBuf};
+use std::{fmt, fs::Metadata, io};
+#[cfg(test)]
+use fake::{hard_link, remove_file, symlink_metadata};
 
-// Two moves off one folder ask at the same time, and a cut can leave a name behind.
-static ASKED: AtomicU64 = AtomicU64::new(0);
+const TAKEN: &str = "another item took its name";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum Share {
@@ -24,7 +27,7 @@ impl Share {
         }
     }
 
-    // The item and its inode number. On an error it stays. rmdir takes only an empty folder, so no question is spent on one.
+    // The item and its inode number. On any error it stays, "not found" too. rmdir takes only an empty folder, so no question is spent on one.
     pub(crate) fn look(self, at: &Path, folder: bool) -> io::Result<(Metadata, u64)> {
         if folder || self == Share::Other {
             return plain(at);
@@ -38,15 +41,7 @@ impl Share {
 }
 
 fn plain(at: &Path) -> io::Result<(Metadata, u64)> {
-    at.symlink_metadata().map(|meta| (meta.clone(), meta.ino()))
-}
-
-// The hook of a test knows an item by its plain name, also where a walk holds its folder by descriptor.
-#[cfg(test)]
-fn asked(at: &Path) {
-    let folder = at.parent().unwrap().canonicalize().unwrap();
-    let name = folder.join(at.file_name().unwrap()).with_extension("asked");
-    crate::backend::opsreq::destdir::test_hook::passed(&name);
+    symlink_metadata(at).map(|meta| (meta.clone(), meta.ino()))
 }
 
 // A forced stat follows the old file's handle and misses one moved aside. link(2) asks for the name, and "/" never gets another one.
@@ -54,7 +49,7 @@ fn asked(at: &Path) {
 // one takes the name for a delegated one, asks nobody and sets the mark.
 pub(crate) fn ask_nfs(at: &Path) -> io::Result<(Metadata, u64)> {
     #[cfg(test)]
-    asked(at);
+    fake::asked(at);
     match hard_link("/", at) {
         Err(e) if !matches!(e.raw_os_error(), Some(libc::EEXIST | libc::EXDEV | libc::EPERM)) => Err(e),
         _ => plain(at),
@@ -66,34 +61,58 @@ pub(crate) fn ask_nfs(at: &Path) -> io::Result<(Metadata, u64)> {
 // inode number is made up here for each name, so it stays the one of the first.
 fn ask_sshfs(at: &Path) -> io::Result<(Metadata, u64)> {
     #[cfg(test)]
-    asked(at);
+    fake::asked(at);
     let (first, ino) = plain(at)?;
-    let (pid, seq) = (std::process::id(), ASKED.fetch_add(1, Ordering::Relaxed));
-    let second = at.with_file_name(format!(".flea-asked-{pid}-{seq}"));
-    let there = link(at, &second).map_err(no_links).and_then(|()| second.symlink_metadata());
-    // sshfs can make the name and still answer an error, so it is taken away in either case.
-    let gone = remove_file(&second);
-    // In a test a local folder stands for the share, and there a second name moves the ctime, which sshfs never shows.
-    let there = if cfg!(test) { there.and(Ok(first)) } else { there };
-    there.and_then(|meta| gone.map(|()| (meta, ino)))
-}
-
-#[cfg(not(test))]
-use std::fs::hard_link as link;
-#[cfg(test)]
-fn link(at: &Path, second: &Path) -> io::Result<()> {
-    let folder = at.parent().unwrap().canonicalize().unwrap();
-    match NO_LINKS.lock().unwrap().as_ref().is_some_and(|mount| folder.starts_with(mount)) {
-        true => Err(io::Error::from_raw_os_error(libc::EPERM)),
-        false => hard_link(at, second),
+    let second = at.with_file_name(format!(".flea-asked-{:x}", unguessable()));
+    match hard_link(at, &second).map_err(no_links) {
+        Ok(()) => {
+            let there = symlink_metadata(&second);
+            take_away(second)?;
+            there.map(|meta| (meta, ino))
+        }
+        // Linux itself refuses a second name of another owner's symlink. A readlink fails once the server has a file there, but
+        // for 20 seconds after another program here has read the link, sshfs answers it from its cache.
+        Err(e) if e.kind() == io::ErrorKind::Unsupported && first.is_symlink() => match std::fs::read_link(at) {
+            Ok(target) if target.as_os_str().len() as u64 == first.len() => Ok((first, ino)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(e),
+            _ => Err(io::Error::other(TAKEN)),
+        },
+        Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::AlreadyExists) || !listed(&second)? => Err(e),
+        // The name was made and still an error came: the server has an item of another kind there, or a broken link that
+        // sshfs hides with -o follow_symlinks.
+        Err(_) => take_away(second).and(Err(io::Error::other(TAKEN))),
     }
 }
-#[cfg(test)]
-static NO_LINKS: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
-// Below this folder no second name can be made, on any thread.
-#[cfg(test)]
-pub(crate) fn test_no_links(mount: Option<&Path>) {
-    *NO_LINKS.lock().unwrap() = mount.map(Path::to_path_buf);
+
+// Only for a name that ask_sshfs made itself.
+fn take_away(second: PathBuf) -> io::Result<()> {
+    remove_file(&second).map_err(|_| io::Error::other(Left(second)))
+}
+
+// Whether its folder shows this name, also when a stat of it answers "not found".
+fn listed(at: &Path) -> io::Result<bool> {
+    for entry in std::fs::read_dir(at.parent().unwrap_or(Path::new("/")))? {
+        if Some(&*entry?.file_name()) == at.file_name() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+// The second name that a look could not take away again.
+#[derive(Debug)]
+struct Left(PathBuf);
+impl fmt::Display for Left {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = self.0.file_name().unwrap_or_default();
+        write!(f, "a second name of this file was left beside it: {}", name.display())
+    }
+}
+impl std::error::Error for Left {}
+
+// The path to show for a look that failed: the name it left behind, if any.
+pub(crate) fn left_by(e: &io::Error) -> Option<PathBuf> {
+    e.get_ref()?.downcast_ref::<Left>().map(|left| left.0.clone())
 }
 
 // A mount that makes no hard links cannot answer: Undo keeps the item there, and a move looks as before.
@@ -106,3 +125,7 @@ fn no_links(e: io::Error) -> io::Error {
         _ => e,
     }
 }
+
+#[cfg(test)]
+#[path = "freshlook_fake.rs"]
+pub(crate) mod fake;

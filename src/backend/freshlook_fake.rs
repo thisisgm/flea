@@ -1,0 +1,123 @@
+// A share over a local folder: a plain stat answers what this computer remembers, and only a question to the server ends that.
+use crate::backend::opsreq::destdir::test_hook;
+use std::fs::Metadata;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::{fs, io};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Quirk {
+    // Refuses every hard link.
+    NoLinks,
+    // Refuses one of a symlink, as fs.protected_hardlinks does for one of another owner.
+    NoLinkOfLinks,
+    // Somebody else has the first second name that is tried.
+    Taken,
+    // Makes the second name and still answers "not found".
+    Broken,
+    // Removes no second name.
+    Keeps,
+    // Answers "not found" for a stat of a name that its folder shows.
+    Hides,
+}
+
+static QUIRKS: Mutex<Vec<(PathBuf, Quirk)>> = Mutex::new(Vec::new());
+static REMEMBERED: Mutex<Vec<(PathBuf, Metadata)>> = Mutex::new(Vec::new());
+
+// Holds for every thread below this folder until it drops.
+pub(crate) struct Served(PathBuf);
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        QUIRKS.lock().unwrap().retain(|(mount, _)| *mount != self.0);
+    }
+}
+
+pub(crate) fn serve(mount: &Path, quirk: Quirk) -> Served {
+    let mount = mount.canonicalize().unwrap();
+    QUIRKS.lock().unwrap().push((mount.clone(), quirk));
+    Served(mount)
+}
+
+fn has(at: &Path, quirk: Quirk) -> bool {
+    let at = named(at);
+    QUIRKS.lock().unwrap().iter().any(|(mount, has)| *has == quirk && at.starts_with(mount))
+}
+
+// A test knows an item by its plain name, also where a walk holds its folder by descriptor.
+fn named(at: &Path) -> PathBuf {
+    let folder = at.parent().unwrap();
+    folder.canonicalize().unwrap_or(folder.to_path_buf()).join(at.file_name().unwrap())
+}
+
+// Another computer takes its step here, and this one goes on remembering what was there before.
+pub(super) fn asked(at: &Path) {
+    let (name, stamp) = (named(at), |meta: &Metadata| (meta.ino(), meta.ctime(), meta.ctime_nsec()));
+    let was = fs::symlink_metadata(at);
+    test_hook::passed(&name.with_extension("asked"));
+    let now = fs::symlink_metadata(at);
+    if let Ok(was) = was
+        && now.map_or(true, |now| stamp(&now) != stamp(&was))
+    {
+        REMEMBERED.lock().unwrap().push((name, was));
+    }
+}
+
+fn remembered(name: &Path) -> Option<Metadata> {
+    let all = REMEMBERED.lock().unwrap();
+    all.iter().find(|(at, _)| at == name).map(|(_, meta)| meta.clone())
+}
+
+pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
+    let name = named(at);
+    if let Some(meta) = remembered(&name) {
+        return Ok(meta);
+    }
+    let meta = fs::symlink_metadata(at)?;
+    if has(at, Quirk::Hides) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    if !name.file_name().unwrap().as_encoded_bytes().starts_with(b".flea-asked-") {
+        return Ok(meta);
+    }
+    // A second name moves the ctime here, which sshfs never shows. The only other name of an untouched file still has the old one.
+    let first = FIRST.with_borrow(Clone::clone);
+    let same = |first: &Metadata| (first.ino(), first.len(), first.mtime_nsec()) == (meta.ino(), meta.len(), meta.mtime_nsec());
+    Ok(first.filter(same).unwrap_or(meta))
+}
+
+thread_local! {
+    // What the first name was just before its second one was made.
+    static FIRST: std::cell::RefCell<Option<Metadata>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
+    let from = from.as_ref();
+    if from == Path::new("/") {
+        let name = named(to);
+        REMEMBERED.lock().unwrap().retain(|(at, _)| *at != name);
+        return fs::hard_link(from, to);
+    }
+    if has(to, Quirk::NoLinks) || has(to, Quirk::NoLinkOfLinks) && symlink_metadata(from)?.is_symlink() {
+        return Err(io::Error::from_raw_os_error(libc::EPERM));
+    }
+    if has(to, Quirk::Taken) {
+        let mount = named(to);
+        QUIRKS.lock().unwrap().retain(|(at, quirk)| *quirk != Quirk::Taken || !mount.starts_with(at));
+        fs::write(to, "somebody else's").unwrap();
+    }
+    FIRST.set(fs::symlink_metadata(from).ok());
+    fs::hard_link(from, to)?;
+    if has(to, Quirk::Broken) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    Ok(())
+}
+
+pub(super) fn remove_file(at: &Path) -> io::Result<()> {
+    if has(at, Quirk::Keeps) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    fs::remove_file(at)
+}
