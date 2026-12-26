@@ -113,12 +113,12 @@ fn free_bytes(dir: &Path) -> u64 {
 const SUFFIX_LIMIT: usize = 1000;
 // Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
 const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
-// Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed. A numbered name also fits eCryptfs, which takes 143 bytes.
-fn candidate_name(file_name: &OsStr, n: usize) -> Option<OsString> {
-    if n == 1 && file_name.len() <= TRASH_NAME_MAX {
+// Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed.
+fn candidate_name(file_name: &OsStr, n: usize, max: usize) -> Option<OsString> {
+    if n == 1 && file_name.len() <= max {
         return Some(file_name.to_os_string());
     }
-    let (suffix, max) = if n == 1 { (String::new(), TRASH_NAME_MAX) } else { (format!(".{n}"), TRASH_NAME_MAX - (255 - 143)) };
+    let suffix = if n == 1 { String::new() } else { format!(".{n}") };
     crate::backend::ops::bounded_name(file_name, &suffix, max)
 }
 
@@ -140,7 +140,9 @@ pub(crate) fn reserve(
     first: usize,
     sync: bool,
 ) -> std::io::Result<(OsString, PathBuf)> {
-    for candidate in (first..first + SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n)) {
+    // An eCryptfs home takes only 143 bytes, but that short a cut makes names alike, and only a random number keeps those apart.
+    let max = if first == 1 { TRASH_NAME_MAX } else { TRASH_NAME_MAX - (255 - 143) };
+    for candidate in (first..first + SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n, max)) {
         let info_path = info.join(info_name(&candidate));
         let mut info_file = match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&info_path) {
             Ok(file) => file,
@@ -213,9 +215,8 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
     // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random.
-    let random = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as u32 as usize;
-    let (candidate, info_path) = reserve(&files, &info, original, name, random, true)
-        .map_err(|e| sentence_for_io(&e).to_string())?;
+    let first = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as u32 as usize;
+    let (candidate, info_path) = reserve(&files, &info, original, name, first, true).map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
     stamps::begin();
     let placed = place_copy(original, &files_path, &files, cancel);
