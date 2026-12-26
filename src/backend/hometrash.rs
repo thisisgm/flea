@@ -109,8 +109,8 @@ fn free_bytes(dir: &Path) -> u64 {
     crate::backend::fsinfo::read(dir).map(|info| info.free).unwrap_or(u64::MAX)
 }
 
-// So many suffixes are tried; past them every Trash name counts as taken, so the reserve gives up instead of looping for good.
-const SUFFIX_LIMIT: usize = 1000;
+// So many names are tried; past them every Trash name counts as taken, so the reserve gives up instead of looping for good.
+const SUFFIX_LIMIT: usize = 999;
 // Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
 const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
 // Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed.
@@ -214,8 +214,8 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let Some(root) = home_trash_root() else { return Err(HOME_TRASH_FAILED.to_string()) };
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
-    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random.
-    let first = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as u32 as usize;
+    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random, and never 1, the plain name.
+    let first = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as u32 as usize + 2;
     let (candidate, info_path) = reserve(&files, &info, original, name, first, true).map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
     stamps::begin();
