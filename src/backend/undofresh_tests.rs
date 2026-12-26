@@ -14,6 +14,8 @@ use std::sync::atomic::AtomicBool;
 #[path = "undofresh_move_tests.rs"]
 mod moves;
 use moves::move_off;
+#[path = "undofresh_second_tests.rs"]
+mod second;
 
 const SHARES: [&str; 3] = ["nfs", "nfs4", "fuse.sshfs"];
 const THEIRS: &str = "a newer file from another computer";

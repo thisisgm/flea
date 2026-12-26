@@ -1,6 +1,6 @@
 // What a journal step remembers of an item, so a reversal touches only the item it made or moved.
 use crate::backend::mountinfo::fstype_for_dev;
-use crate::backend::statx::fresh::Share;
+use crate::backend::statx::fresh::{self, Share};
 use crate::error::{from_io, FleaError};
 use std::os::unix::fs::MetadataExt;
 
@@ -141,13 +141,18 @@ impl ItemIdentity {
     // What has this item's name now, answered by the server of a share.
     pub(crate) fn asked_in(&self, path: &std::path::Path, mounts: &str) -> Result<Self, FleaError> {
         let (owned, share, folder) = (path.to_path_buf(), self.share(mounts), self.is_dir());
+        let asked = std::sync::Arc::new(std::sync::OnceLock::new());
+        let second = std::sync::Arc::clone(&asked);
         crate::backend::iomount::call_nofollow(path, mounts, "journal", move || {
             share
-                .look(&owned, folder)
+                .look_by(&owned, folder, || second.get_or_init(|| fresh::second_name(&owned)).clone())
                 .map(|(meta, ino)| Self::looked(&meta, ino))
                 .map_err(|e| from_io("journal", &owned.display().to_string(), &e))
         })
-        .unwrap_or_else(Err)
+        .unwrap_or_else(|stopped| Err(match asked.get() {
+            Some(second) => fresh::unheard(second, stopped),
+            None => stopped,
+        }))
     }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {

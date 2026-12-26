@@ -20,10 +20,14 @@ pub(crate) enum Quirk {
     Follows,
     // Somebody else has the first second name that is tried.
     Taken,
-    // Makes the second name and still answers "not found", or "permission denied" with Denies.
+    // Makes the second name and still answers "not found", "permission denied" with Denies, or a general failure with NoLinks.
     Broken,
+    // Makes the second name and is gone. The list of a folder is then an old one, here that of "/".
+    Cut,
     // Removes no second name.
     Keeps,
+    // Refuses to remove one, but only once this quirk is gone.
+    Stalls,
     // Answers "not found" for a stat of a name that its folder shows.
     Hides,
 }
@@ -79,7 +83,17 @@ fn remembered(name: &Path) -> Option<Metadata> {
     all.iter().find(|(at, _)| at == name).map(|(_, meta)| meta.clone())
 }
 
+fn gone(at: &Path) -> io::Result<()> {
+    let second = at.file_name().unwrap().as_encoded_bytes().starts_with(ASKED);
+    if second && has(at, Quirk::Cut) { Err(io::Error::from_raw_os_error(libc::ENOTCONN)) } else { Ok(()) }
+}
+
+pub(super) fn read_dir(at: &Path) -> io::Result<fs::ReadDir> {
+    fs::read_dir(if has(&at.join("any"), Quirk::Cut) { Path::new("/") } else { at })
+}
+
 pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
+    gone(at)?;
     let name = named(at);
     if let Some(meta) = remembered(&name) {
         return Ok(meta);
@@ -114,7 +128,7 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
             return Err(io::Error::from_raw_os_error(code));
         }
     }
-    if has(to, Quirk::NoLinks) || has(to, Quirk::NoLinkOfLinks) && symlink_metadata(from)?.is_symlink() {
+    if has(to, Quirk::NoLinks) && !has(to, Quirk::Broken) || has(to, Quirk::NoLinkOfLinks) && symlink_metadata(from)?.is_symlink() {
         return Err(io::Error::from_raw_os_error(libc::EPERM));
     }
     if has(to, Quirk::Taken) {
@@ -134,9 +148,10 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         return Err(io::Error::from_raw_os_error(libc::EIO));
     }
     if has(to, Quirk::Broken) {
-        let denied = has(to, Quirk::Denies);
-        return Err(if denied { io::ErrorKind::PermissionDenied } else { io::ErrorKind::NotFound }.into());
+        let code = if has(to, Quirk::Denies) { libc::EACCES } else if has(to, Quirk::NoLinks) { libc::EPERM } else { libc::ENOENT };
+        return Err(io::Error::from_raw_os_error(code));
     }
+    gone(to)?;
     Ok(())
 }
 
@@ -148,7 +163,12 @@ fn led_to(from: &Path) -> io::Result<PathBuf> {
 }
 
 pub(super) fn remove_file(at: &Path) -> io::Result<()> {
-    if has(at, Quirk::Keeps) {
+    gone(at)?;
+    let stalls = has(at, Quirk::Stalls);
+    while has(at, Quirk::Stalls) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    if stalls || has(at, Quirk::Keeps) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     fs::remove_file(at)
