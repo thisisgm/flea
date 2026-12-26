@@ -251,6 +251,14 @@ impl Shell {
         cx.notify();
     }
 
+    pub(super) fn closing_sheet_decision(&self, cx: &gpui::App) -> Option<(Decision, bool)> {
+        let sheet = &self.settings.sheet.as_ref()?.read(cx).sheet;
+        let decision = sheet.decided.clone()?;
+        let toggle_dual = sheet.is_palette()
+            && matches!(&decision, Decision::Action { action } if action == "viewDual");
+        Some((decision, toggle_dual))
+    }
+
     pub(crate) fn settings_sheet_decision(
         &mut self,
         decision: Decision,

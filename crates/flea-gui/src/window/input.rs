@@ -4,8 +4,8 @@ use gpui::{Context, KeyDownEvent, Window};
 #[path = "keyboard.rs"]
 mod keyboard;
 #[path = "input_run.rs"]
-mod run;
-pub(crate) use run::is_tag_slot;
+pub(super) mod run;
+pub(crate) use run::{held_blocked, is_tag_slot};
 #[path = "input_wheel.rs"]
 mod wheel;
 pub use keyboard::*;
@@ -62,6 +62,9 @@ impl Shell {
     ) {
         // A later key takes the keyboard back from a cursor action still waiting on its rows.
         self.retire_cursor_waits(cx);
+        if !event.is_held {
+            self.retire_copy_other(cx);
+        }
         for host in self.panes.iter_mut().flatten() {
             host.filter.enter_after = None;
             host.search.enter_after = None;
@@ -173,6 +176,17 @@ impl Shell {
         }
         // An open Quick Look card takes every key through the dispatch point.
         if self.quick_look_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if event.keystroke.modifiers.control
+            && !self.wheel_blocked(cx)
+            && self.panes[self.focus_side]
+                .as_ref()
+                .is_some_and(|host| host.filter.owner.typing() || host.jump.owner.typing())
+            && let action @ ("settings" | "commandPalette") = self.window_shortcut(event, window)
+        {
+            self.settings_action(action, window, cx);
             cx.stop_propagation();
             return;
         }

@@ -53,14 +53,22 @@ pub(crate) fn bold_runs(label: &str, spans: &[(usize, usize)], font: &Font) -> V
     runs
 }
 
-/// Keeps normal labels unchanged and right-elides oversized item-count labels inside `size_fit_limit`.
-fn fit_size(label: &str, shaping: &Shaping, window: &Window) -> (String, GlyphRun) {
+/// Keeps a label that fits `size_fit_limit`; a wider count draws its number alone, and only what is still too wide is right-elided.
+fn fit_size(
+    label: &str,
+    number: Option<&str>,
+    shaping: &Shaping,
+    window: &Window,
+) -> (String, GlyphRun) {
     let line = layout_line(label, &shaping.font, shaping.caption, window);
     let Some(max_width) = shaping.size_fit_limit.filter(|width| *width > 0.) else {
         return (label.to_owned(), GlyphRun::new(line));
     };
     if f32::from(line.width) <= max_width + row::FIT_SLACK {
         return (label.to_owned(), GlyphRun::new(line));
+    }
+    if let Some(number) = number {
+        return fit_size(number, None, shaping, window);
     }
     let caption_advance = f32::from(super::super::paint::digit_advance(
         &shaping.font,
@@ -217,7 +225,8 @@ pub(super) fn prepare(
     let (size_label, size) = match row {
         Row::Listing(facts) if shaping.size => {
             let text = super::size_text(facts, walk, &shaping.words);
-            let (drawn, run) = fit_size(&text, shaping, window);
+            let number = row::format::count_text(facts, walk, &shaping.words);
+            let (drawn, run) = fit_size(&text, number.as_deref(), shaping, window);
             (drawn, Some(run))
         }
         _ => (String::new(), None),

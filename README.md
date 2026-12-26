@@ -251,7 +251,7 @@ Default preset keys in the GUI window. Press `?` for the full keymap, or `,` to 
 
 Other built-in presets differ from the table above:
 
-- **Vim:** doubles `yy`/`dd`/`pp` for copy, cut, and paste; `D` trashes, `u` undoes, and redo is unbound.
+- **Vim:** doubles `yy`/`dd`/`pp` for copy, cut, and paste; `D` trashes, `u` undoes, and `Ctrl+Shift+Z` redoes.
 - **Mac:** `Ctrl+T` opens a new tab, `Enter` renames (`Ctrl+Down` or `Right` opens), `Super+C`/`Super+V`/`Super+Z`/`Super+Shift+Z` copy, paste, undo, and redo, and `Ctrl+X` is unbound (`x` cuts).
 - **Windows:** `Ctrl+T` opens a new tab, `Ctrl+Shift+1/2/3/4` switch views, `Ctrl+D` trashes, and `Ctrl+Y` redoes.
 - **Commander:** Default keys plus `F5` (copy to other pane), `F6` (move to other pane), `F7` (new folder), and `F8` (trash); `Ctrl+R` reloads.

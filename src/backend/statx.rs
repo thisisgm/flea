@@ -154,6 +154,10 @@ pub(super) fn answers(path: &Path) -> bool {
     facts(path, AT_STATX_FORCE_SYNC).is_some()
 }
 
+pub(super) fn cached(path: &Path) -> Option<Facts> {
+    facts(path, AT_STATX_DONT_SYNC)
+}
+
 // Flags 0 is AT_STATX_SYNC_AS_STAT, the sync std passes, so a network share answers as fresh as before.
 fn facts(path: &Path, flags: i32) -> Option<Facts> {
     let path = CString::new(path.as_os_str().as_bytes()).ok()?;

@@ -347,7 +347,7 @@ fn ra9_an_executable_is_refused_for_in_process_callers() {
     let dir = crate::backend::testdir::TestDir::new("runfile-in-process");
     let tool = write(&dir, "tool.sh", b"#!/bin/sh\ntrue\n", 0o755);
     assert_eq!(
-        crate::open::open(tool.to_str().unwrap()),
+        crate::open::open(tool.to_str().unwrap()).unwrap_err().code,
         crate::open::FAILED
     );
 }

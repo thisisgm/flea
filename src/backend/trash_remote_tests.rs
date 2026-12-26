@@ -203,11 +203,17 @@ fn a_writable_sshfs_mount_trashes_and_restores_without_gio_while_passive_list_sk
         ".Trash-{}",
         crate::backend::manifestdir::current_uid()
     ));
-    let info = std::fs::read_to_string(trash_dir.join("info/f0.txt.trashinfo")).unwrap();
+    let stored = |original: &Path| {
+        let entry = ok.iter().find(|entry| entry.original == original).unwrap();
+        topdirtrash::resolve(&entry.uri).unwrap().path
+    };
+    let key = stored(&items[0]);
+    let record = crate::backend::hometrash::info_name(key.file_name().unwrap());
+    let info = std::fs::read_to_string(trash_dir.join("info").join(record)).unwrap();
     assert!(info.starts_with("[Trash Info]\nPath=sub/f0.txt\nDeletionDate="));
-    assert!(trash_dir.join("files/same.txt").is_file());
-    assert!(trash_dir.join("files/same.2.txt").is_file());
-    assert!(trash_dir.join("files/tree/inner.txt").is_file());
+    assert_eq!(std::fs::read_to_string(stored(&dup_a)).unwrap(), "first");
+    assert_eq!(std::fs::read_to_string(stored(&dup_b)).unwrap(), "second");
+    assert!(stored(&tree).join("inner.txt").is_file());
 
     // Undo restores every file, folder tree, and colliding name directly via its topdir URI.
     for entry in &ok {
@@ -233,14 +239,14 @@ fn sshfs_topdir_respects_sticky_trash_refuses_symlinks_and_skips_read_only_mount
     let (ok, failed, _) = trash_checked(std::slice::from_ref(&f1), None).unwrap();
     assert_eq!((ok.len(), failed), (1, 0));
     let uid = crate::backend::manifestdir::current_uid();
-    assert!(mnt.join(format!(".Trash/{uid}/files/a.txt")).is_file());
+    assert_eq!(topdirtrash::resolve(&ok[0].uri).unwrap().path.parent().unwrap(), mnt.join(format!(".Trash/{uid}/files")));
 
     // Non-sticky .Trash falls back to .Trash-UID.
     std::fs::set_permissions(&admin, std::fs::Permissions::from_mode(0o755)).unwrap();
     let f2 = d.file("mnt/b.txt", "two");
     let (ok, failed, _) = trash_checked(std::slice::from_ref(&f2), None).unwrap();
     assert_eq!((ok.len(), failed), (1, 0));
-    assert!(mnt.join(format!(".Trash-{uid}/files/b.txt")).is_file());
+    assert_eq!(topdirtrash::resolve(&ok[0].uri).unwrap().path.parent().unwrap(), mnt.join(format!(".Trash-{uid}/files")));
 
     // Symlink .Trash-UID is never followed; falls back to gio.
     let mnt2 = d.dir("mnt2");

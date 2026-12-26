@@ -169,6 +169,15 @@ fn delete_titles_and_bodies_count_one_item_and_many() {
 }
 
 #[test]
+fn the_delete_warning_wraps_between_words_at_forty_columns() {
+    let mut m = deleting(1, 1);
+    m.columns = 40;
+    let (_, rows, _) = delete_text(&m);
+    assert_eq!(rows.join(" "), "This item is deleted from disk. This cannot be undone.");
+    assert!(rows.len() > 1);
+}
+
+#[test]
 fn delete_buttons_stay_on_screen_and_hit_testable_at_small_sizes() {
     let theme = Theme::from_text(PALETTE);
     for columns in [12, 28, 80] {

@@ -1,6 +1,43 @@
 use super::*;
 
 #[test]
+fn legacy_alt_return_matches_properties_and_a_lone_escape_stays_separate() {
+    let mut decoder = Decoder::default();
+    let map = crate::tui::keymap::Map::load();
+    assert!(decoder.feed(b"\x1b", false).is_empty());
+    let keys = decoder.feed(b"\r", false);
+    assert_eq!(keys, [Key::named("Return", "alt")]);
+    assert_eq!(map.action(&keys[0], "windows"), "properties");
+
+    assert!(decoder.feed(b"\x1b", false).is_empty());
+    assert_eq!(decoder.feed(b"", true), [Key::named("Escape", "")]);
+    assert_eq!(decoder.feed(b"\r", false), [Key::named("Return", "")]);
+}
+
+#[test]
+fn legacy_ctrl_h_respects_terminal_erase_and_still_deletes_in_editors() {
+    use crate::tui::{actions, editor::Editor, keymap::Map, render::frame_tests, wire};
+    let map = Map::load();
+    let (mut wire, reader) = wire::echo_wire();
+    for (erase, ctrl_h) in [(Some(127), true), (Some(8), false), (None, false)] {
+        let mut decoder = Decoder { erase, ..Decoder::default() };
+        let keys = decoder.feed(b"ab\x08\x7f", false);
+        let backspace = Key::named("Backspace", "");
+        let expected = if ctrl_h { Key::named("LegacyCtrlH", "") } else { backspace.clone() };
+        assert_eq!(keys[2], expected);
+        assert_eq!(keys[3], backspace);
+        let mut model = frame_tests::model();
+        model.preset = "windows".into();
+        model.editor = Some(Editor::new("newfile", String::new(), "/".into()));
+        for key in &keys[..3] { actions::key(&mut model, key, &map, &mut wire).unwrap(); }
+        assert_eq!(model.editor.as_ref().unwrap().value, "a");
+        actions::key(&mut model, &keys[3], &map, &mut wire).unwrap();
+        assert!(model.editor.as_ref().unwrap().value.is_empty());
+    }
+    wire::finish(wire, reader);
+}
+
+#[test]
 fn adv_d_r1_keypad_keys_keep_legacy_actions_and_filter_text() {
     let map = crate::tui::keymap::Map::load();
     let mut editor = crate::tui::editor::Editor::new("filter", String::new(), "/".into());
@@ -283,7 +320,7 @@ fn oversized_da1_is_rejected_whole_at_every_split_and_after_idle() {
     use crate::tui::{capabilities::{Negotiation, Protocol}, tmux::Transport};
     let encoded = format!("\x1b[?62;4;{}0cj", "0;".repeat(80));
     for split in 0..=encoded.len() {
-        let mut decoder = Decoder::new(Negotiation::begin(Transport::Direct, (31, 32), true, std::time::Instant::now()));
+        let mut decoder = Decoder::new(Negotiation::begin(Transport::Direct, (31, 32), true, std::time::Instant::now()), None);
         let mut keys = decoder.feed(&encoded.as_bytes()[..split], false);
         keys.extend(decoder.feed(&encoded.as_bytes()[split..], false));
         assert_eq!(keys, [Key::character('j', "")], "split {split}");

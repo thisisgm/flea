@@ -1,7 +1,7 @@
 use super::{close, editing, ready, receive, sent, set_cursor};
 use crate::backend::Event;
 use crate::window::u07_tests::read;
-use gpui::TestAppContext;
+use gpui::{EntityInputHandler as _, TestAppContext};
 
 #[path = "rename_wording_tests.rs"]
 mod wording;
@@ -87,11 +87,12 @@ fn a_row_without_identity_waits_for_the_snapshot_before_its_editor_opens(cx: &mu
 
 #[gpui::test]
 fn a_cancelled_identity_snapshot_cannot_open_a_late_editor(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, cx, mut lines) = super::ready_root(cx, "default");
     shell.update(cx, |shell, _| row_identity(shell, None));
     cx.simulate_keystrokes("f2");
     let requests = sent(&mut lines);
     let id = flea::json::field_usize(&requests[0], "id").unwrap();
+    cx.simulate_keystrokes("d r");
     cx.simulate_keystrokes("escape");
     receive(
         &shell,
@@ -132,8 +133,9 @@ fn closed(lines: &mut super::Lines, id: usize) -> bool {
 
 #[gpui::test]
 fn a_refused_identity_snapshot_says_why_and_opens_no_editor(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, cx, mut lines) = super::ready_root(cx, "default");
     let id = snapshot_pending(&shell, cx, &mut lines);
+    cx.simulate_keystrokes("d r");
     receive(
         &shell,
         cx,
@@ -152,8 +154,9 @@ fn a_refused_identity_snapshot_says_why_and_opens_no_editor(cx: &mut TestAppCont
 
 #[gpui::test]
 fn a_snapshot_answered_after_the_cursor_moved_opens_no_editor(cx: &mut TestAppContext) {
-    let (shell, cx, mut lines) = ready(cx, "default");
+    let (shell, cx, mut lines) = super::ready_root(cx, "default");
     let id = snapshot_pending(&shell, cx, &mut lines);
+    cx.simulate_keystrokes("d r");
     set_cursor(&shell, cx, 1);
     receive(
         &shell,
@@ -188,4 +191,96 @@ fn a_drained_backend_cancels_the_identity_snapshot(cx: &mut TestAppContext) {
     );
     assert!(editing(&shell, cx).is_none());
     close(&shell, cx);
+}
+
+#[gpui::test]
+fn typing_while_identity_is_pending_replaces_the_stem(cx: &mut TestAppContext) {
+    let (shell, cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, cx, &mut lines);
+    cx.simulate_keystrokes("d r enter");
+    assert!(editing(&shell, cx).is_none());
+    assert!(sent(&mut lines).is_empty(), "waiting Enter never submits");
+
+    receive(
+        &shell,
+        cx,
+        Event::Operations(format!(
+            r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
+        )),
+    );
+    super::draw(cx);
+    assert_eq!(editing(&shell, cx).unwrap().1, "dr.txt");
+    assert!(sent(&mut lines).is_empty(), "waiting Enter is not replayed");
+    cx.simulate_keystrokes("a f t enter");
+    assert_eq!(editing(&shell, cx).unwrap().1, "draft.txt");
+    let requests = sent(&mut lines);
+    assert_eq!(flea::json::field_usize(&requests[0], "menuId"), Some(id));
+    close(&shell, cx);
+}
+
+// The snapshot answers while an input method composes after "d"; `end` finishes that composition, before or after a frame.
+fn composed_across_the_snapshot(
+    cx: &mut TestAppContext,
+    drawn: bool,
+    end: impl FnOnce(
+        &mut crate::state::Shell,
+        &mut gpui::Window,
+        &mut gpui::Context<crate::state::Shell>,
+    ),
+) -> String {
+    let (shell, cx, mut lines) = super::ready_root(cx, "default");
+    let id = snapshot_pending(&shell, cx, &mut lines);
+    cx.simulate_keystrokes("d");
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.replace_and_mark_text_in_range(None, "にほ", Some(1..1), window, cx);
+        });
+    });
+    receive(
+        &shell,
+        cx,
+        Event::Operations(format!(
+            r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true}}"#
+        )),
+    );
+    if drawn {
+        super::draw(cx);
+    }
+    shell.read_with(cx, |shell, _| {
+        let entry = &shell.rename.edit.as_ref().unwrap().entry;
+        assert_eq!(entry.text, "dにほ.txt");
+        assert_eq!(
+            (entry.marked.clone(), entry.selected.clone()),
+            (Some(1..7), 4..4)
+        );
+    });
+    cx.update(|window, cx| shell.update(cx, |shell, cx| end(shell, window, cx)));
+    super::draw(cx);
+    let text = shell.read_with(cx, |shell, _| {
+        let entry = &shell.rename.edit.as_ref().unwrap().entry;
+        assert_eq!(entry.marked, None);
+        entry.text.clone()
+    });
+    close(&shell, cx);
+    text
+}
+
+#[gpui::test]
+fn a_composition_that_ends_unmarked_after_the_snapshot_keeps_its_text(cx: &mut TestAppContext) {
+    for drawn in [false, true] {
+        let text = composed_across_the_snapshot(cx, drawn, |shell, window, cx| {
+            shell.unmark_text(window, cx);
+        });
+        assert_eq!(text, "dにほ.txt", "drawn {drawn}");
+    }
+}
+
+#[gpui::test]
+fn a_commit_after_the_snapshot_replaces_the_composition(cx: &mut TestAppContext) {
+    for drawn in [false, true] {
+        let text = composed_across_the_snapshot(cx, drawn, |shell, window, cx| {
+            shell.replace_text_in_range(None, "日本", window, cx);
+        });
+        assert_eq!(text, "d日本.txt", "drawn {drawn}");
+    }
 }
