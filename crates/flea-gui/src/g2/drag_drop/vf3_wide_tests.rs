@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 const WIDE: usize = 2400;
 
-fn dual(
+pub(super) fn dual(
     cx: &mut gpui::TestAppContext,
     source: &Root,
     target: &Root,
@@ -71,7 +71,7 @@ fn dual(
     (handle, source_lines, target_lines)
 }
 
-fn point_on(
+pub(super) fn point_on(
     cx: &mut gpui::TestAppContext,
     handle: gpui::WindowHandle<crate::state::Shell>,
     side: usize,

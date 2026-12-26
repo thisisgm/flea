@@ -4,6 +4,7 @@ use flea::ui_logic_drag_drop::{self as core, PLAIN, ROWS_MIME, URILIST};
 use gpui::{NativeDragAction, NativeDragActions};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// A native drop this window's client accepted, owned so it can wait for the disk facts.
 #[derive(Clone, Debug)]
@@ -19,8 +20,17 @@ pub struct Arrived {
     pub shift: bool,
 }
 
-/// A window's current lift as its file client knows it: the marker's tag and the lift serial.
-pub(super) type Held = Rc<RefCell<Option<(String, u64)>>>;
+/// A window's current lift as its file client knows it.
+#[derive(Debug)]
+pub(super) struct Holding {
+    /// The marker's first line.
+    pub(super) tag: String,
+    pub(super) serial: u64,
+    /// The platform got this lift only once its paths came, and neither a drop nor a new press has been seen since.
+    pub(super) handed: bool,
+}
+
+pub(super) type Held = Rc<RefCell<Option<Holding>>>;
 
 /// What another window's drag offered when it entered this window, so a folder row under it can say what a release does.
 pub(super) type Hover = Rc<RefCell<Option<Arrived>>>;
@@ -65,51 +75,75 @@ impl Client for Files {
         if native.window != self.window || !carries_files(native.types) {
             return None;
         }
-        let text = |mime: &str| {
-            native
-                .get(mime)
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        let text = |bytes: Option<Arc<[u8]>>| {
+            bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         };
+        let marker = native.get(ROWS_MIME);
+        let own = self.held.borrow().as_ref().is_some_and(|held| {
+            let rest = marker
+                .as_ref()
+                .and_then(|marker| marker.strip_prefix(held.tag.as_bytes()));
+            rest.is_some_and(|rest| rest.starts_with(b"\n"))
+        });
         let arrived = || Arrived {
             position: native.position,
-            marker: text(ROWS_MIME),
+            marker: text(marker.clone()),
             urls: native
                 .get(URILIST)
                 .map_or(Vec::new(), |bytes| core::uri_lines(&bytes)),
-            plain: text(PLAIN).or_else(|| text(core::PLAIN_UTF8)),
-            shelf: text(core::SHELF_MIME),
+            plain: text(native.get(PLAIN)).or_else(|| text(native.get(core::PLAIN_UTF8))),
+            shelf: text(native.get(core::SHELF_MIME)),
             action: native.action,
             ctrl: native.ctrl,
             shift: native.shift,
         };
         if !native.dropped {
-            *self.hover.borrow_mut() = Some(arrived());
+            let mut hover = self.hover.borrow_mut();
+            // This window's cues read its own lift, never a copy of it.
+            if own {
+                *hover = None;
+                return Some(true);
+            }
+            // Every move lands here and a wide lift's list is megabytes, so one lift's list is read once.
+            let same = hover.as_mut().filter(|held| {
+                let held = held.marker.as_ref().map(String::as_bytes);
+                held.is_some() && held == marker.as_deref()
+            });
+            match same {
+                Some(held) => {
+                    held.position = native.position;
+                    held.action = native.action;
+                    (held.ctrl, held.shift) = (native.ctrl, native.shift);
+                }
+                None => *hover = Some(arrived()),
+            }
             return Some(true);
         }
         *self.hover.borrow_mut() = None;
         // This window's current lift came back in: GPUI restores it and its pane on_drop lands it, so the native copy is not landed twice; any other lift's marker lands natively.
-        let current = self.held.borrow().as_ref().map(|(tag, _)| tag.clone());
-        let own = text(ROWS_MIME)
-            .and_then(|marker| flea::ui_logic_drag_drop::Marker::parse(&marker))
-            .is_some_and(|marker| current.as_deref() == Some(marker.instance.as_str()));
         if own && native.get(URILIST).is_some() {
             return Some(true);
         }
         Some(self.send.try_send(arrived()).is_ok())
     }
 
-    // The lift's native session ended elsewhere, so this window no longer holds it.
+    // A dropped lift can no longer be taken back, and one whose native session ended is no longer this window's.
     fn source(&self, event: &gpui::NativeDragEvent) {
         let ended = matches!(
             event.phase,
             gpui::NativeDragPhase::Finished | gpui::NativeDragPhase::Cancelled
         );
+        if ended {
+            *self.hover.borrow_mut() = None;
+        }
         let mut held = self.held.borrow_mut();
-        if ended
-            && held
-                .as_ref()
-                .is_some_and(|(_, serial)| *serial == event.source_id)
-        {
+        let Some(lift) = held.as_mut().filter(|held| held.serial == event.source_id) else {
+            return;
+        };
+        if event.phase == gpui::NativeDragPhase::Dropped {
+            lift.handed = false;
+        }
+        if ended {
             *held = None;
             if let Some(ended) = &self.ended {
                 let _ = ended.try_send(());

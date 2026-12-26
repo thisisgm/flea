@@ -127,18 +127,17 @@ impl XwinRig {
             })
             .unwrap();
             cx.update_window(dest.into(), |_, w, cx| {
-                if mouse_exit {
-                    assert!(router::shared(cx).land(&Native::new(
-                        w.window_handle().window_id().as_u64(),
-                        (f32::from(pos.x), f32::from(pos.y)),
-                        false,
-                        &types,
-                        &get,
-                        Some(gpui::NativeDragAction::Copy),
-                        false,
-                        false,
-                    )));
-                }
+                // The platform reads the offer at every entry.
+                assert!(router::shared(cx).land(&Native::new(
+                    w.window_handle().window_id().as_u64(),
+                    (f32::from(pos.x), f32::from(pos.y)),
+                    false,
+                    &types,
+                    &get,
+                    Some(gpui::NativeDragAction::Copy),
+                    false,
+                    false,
+                )));
                 enter_drop(w, pos, &paths, cx);
             })
             .unwrap();

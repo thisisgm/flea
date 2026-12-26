@@ -26,7 +26,15 @@ While the pointer is over Flea the drag stays live in its window, so drops on ro
 sidebar, tabs and crumbs, spring-loaded folders, Escape and the keys held for the drop action behave
 as before; the compositor draws the drag picture and the pointer. If the compositor refuses the drag
 at the threshold, it stays inside Flea and becomes a Wayland drag when it leaves the window, as before
-0.4.1. The drop action another application sees is the one chosen when the drag starts. Tab drags
+0.4.1. A selection that reaches past the rows the window holds is named by the backend, and a Wayland
+drag cannot add a type after it starts, so that drag stays inside Flea until the answer lands and
+becomes a Wayland drag then (`offered` and `offer_now` in
+`crates/flea-gui/src/g2/drag_drop/native.rs`). A workspace switch during that short wait still ends
+it. If the compositor refuses this later start, the drag stays inside Flea and is offered once more
+when it leaves the window. A button released just before the handover makes the compositor ignore the
+drag, and the release then lands it inside Flea (`take_back`), unless the drop was already reported or
+the button was pressed again. The drop action another application sees is the one chosen when the drag
+starts. Tab drags
 still become Wayland drags only when they leave the window.
 
 Two things a reproduction meets: ghostty's paste protection raises "Potentially Unsafe Paste" when the

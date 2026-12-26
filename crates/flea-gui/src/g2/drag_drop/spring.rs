@@ -22,6 +22,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Div {
         div.children(self.drag_verb_badge(window, cx))
+            .child(native::gestures(cx.weak_entity()))
             .on_drag_move::<Seed>(cx.listener(
                 |shell, event: &gpui::DragMoveEvent<Seed>, window, cx| {
                     shell.file_drag_moved(event.event.position, true, window, cx);
@@ -98,6 +99,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let key = window_key(window);
+        if cx.default_global::<Drags>().handing_over {
+            return;
+        }
         if own {
             let drags = cx.default_global::<Drags>();
             if !drags.lifts.contains_key(&key) {
@@ -232,7 +236,10 @@ impl Shell {
         self.clear_file_rest(window, cx);
         self.clear_file_cue(window, cx);
         self.show_crumb_drop(None, cx);
-        if cx.default_global::<Drags>().mark_away(window_key(window)) {
+        let key = window_key(window);
+        let drags = cx.default_global::<Drags>();
+        drags.forget_hover(key);
+        if drags.mark_away(key) {
             cx.notify();
         }
     }

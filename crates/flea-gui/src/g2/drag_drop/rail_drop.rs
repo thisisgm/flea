@@ -198,7 +198,11 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let key = window_key(window);
-        if let Some(lift) = cx.default_global::<Drags>().lifts.get_mut(&key) {
+        let drags = cx.default_global::<Drags>();
+        if drags.handing_over {
+            return;
+        }
+        if let Some(lift) = drags.lifts.get_mut(&key) {
             lift.left = lift.travelled(at(point));
         }
         let target = cx

@@ -3,7 +3,7 @@ use super::*;
 
 // One paths ask a window's lift owes on its source side, matched to the lift by serial.
 pub(super) struct Ask {
-    serial: u64,
+    pub(super) serial: u64,
     listing: usize,
 }
 
@@ -178,7 +178,7 @@ impl Shell {
         true
     }
 
-    /// A refused paths ask ends the lift's wait with its line.
+    /// A paths ask that was refused, or whose backend ended, ends the lift's wait with its line.
     pub(crate) fn drag_paths_failed(
         &mut self,
         side: usize,
@@ -210,9 +210,13 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<Ask> {
         let key = (window_key(window), side);
-        let drags = cx.try_global::<Drags>()?;
-        drags.asks.get(&key)?;
-        let ask = cx.global_mut::<Drags>().asks.remove(&key)?;
+        let drags = cx.default_global::<Drags>();
+        let ask = drags.asks.remove(&key)?;
+        // An answer to an earlier lift, on the other side of a Dual window, says nothing about this one.
+        let live = drags.lifts.get(&key.0);
+        if live.is_some_and(|lift| lift.side == side && lift.serial == ask.serial) {
+            native::offer_now(cx.weak_entity(), Seed { side }, ask.serial, window, cx);
+        }
         let pending =
             self.clipboard.board.paths_pending(side as u64) || self.carry_pending(side, window, cx);
         if let Some(host) = self.panes[side].as_mut() {

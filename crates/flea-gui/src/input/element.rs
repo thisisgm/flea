@@ -1,6 +1,6 @@
 //! One viewport overlay paints the scroller and band and installs native hit-tested input.
 use super::{scroll::Bar, Frame};
-use crate::state::Shell;
+use crate::{g2::drag_drop::join::Drags, state::Shell};
 use gpui::{
     canvas, fill, point, prelude::*, px, size, Bounds, DispatchPhase, Entity, HitboxBehavior,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,
@@ -219,6 +219,10 @@ fn viewport(
             });
             let (moved, hit) = (paint.clone(), hitbox.clone());
             window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                // The move that hands a drag to the platform is no travel of the press.
+                if Drags::hands_over(cx) {
+                    return;
+                }
                 if phase == DispatchPhase::Bubble {
                     let _ = moved.update(cx, |shell, cx| {
                         if event.pressed_button.is_none() {

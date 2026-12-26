@@ -54,6 +54,17 @@ impl Shell {
             cx.default_global::<Drags>().take(key);
         }
     }
+
+    /// A release ends the drag: a lift that no target took and the platform does not hold goes with its line.
+    pub(super) fn settle_release(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let key = window_key(window);
+        if !cx.has_active_drag()
+            && !cx.default_global::<Drags>().handed(key)
+            && cx.default_global::<Drags>().take(key).is_some()
+        {
+            self.settle_row_drag(window, cx);
+        }
+    }
 }
 
 #[cfg(test)]
