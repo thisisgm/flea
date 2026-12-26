@@ -233,17 +233,33 @@ pub(super) fn run(
         error.msg = format!("{} ({})", error.msg, error.path);
     }
     let left = show_all(&batch, parked, mounts, &mut twins, moved);
-    if !left.is_empty() {
-        error.msg.push_str(&format!("; staged files remain under {}", left.join(", ")));
-    }
+    say_left(&mut error, &left);
     if !twins.is_empty() {
         error.msg.push_str(&format!("; hidden second names of files that are back also remain, not copies: {}", twins.join(", ")));
     }
     // The window shows the message of this one in full, and a fixed sentence for the others.
-    if !left.is_empty() || !twins.is_empty() {
+    if !twins.is_empty() {
         error.where_ = "undo".into();
     }
     Err(error)
+}
+
+fn say_left(error: &mut FleaError, left: &[String]) {
+    if !left.is_empty() {
+        error.msg.push_str(&format!("; staged files remain under {}", left.join(", ")));
+        error.where_ = "undo".into();
+    }
+}
+
+// For a bulk rename that keeps the step by step Undo: a failure there can leave files hidden, so the message says where they are.
+pub(super) fn name_hidden(entry: &Entry, mounts: &str, mut error: FleaError) -> FleaError {
+    let mut left: Vec<String> = Vec::new();
+    if entry.op == "bulkrename" {
+        let used = moves(entry).map(|(source, ..)| source).filter(|path| temporary(path) && look(path, mounts).is_ok());
+        left.extend(used.map(|path| path.display().to_string()));
+    }
+    say_left(&mut error, &left);
+    error
 }
 
 #[cfg(test)]

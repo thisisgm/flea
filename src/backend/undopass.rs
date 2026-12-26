@@ -88,11 +88,12 @@ fn run_undo_pass(
         journal.rebase(&old, &new);
         out.changes.push((old, new));
     };
+    let careful = staged::handles(entry, mounts);
     out.result = (|| -> Result<(), FleaError> {
         if let Some(done) = crate::backend::topdirtrash::try_restore_remote_batch(&entry.steps) {
             return done;
         }
-        if staged::handles(entry, mounts) {
+        if careful {
             return staged::run(entry, mounts, &mut on_moved);
         }
         for step in entry.steps.iter().rev() {
@@ -110,7 +111,8 @@ fn run_undo_pass(
             }
         }
         batch.flush(mounts, &mut on_moved)
-    })();
+    })()
+    .map_err(|error| if careful { error } else { staged::name_hidden(entry, mounts, error) });
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out

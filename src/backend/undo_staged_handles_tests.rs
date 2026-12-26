@@ -13,10 +13,26 @@ fn unborn(id: &ItemIdentity) -> ItemIdentity {
     ItemIdentity::from_parts(dev, ino, kind, len, mtime, ctime, None)
 }
 
+// Every record but the last of each item is made older: before Linux 6.13 a whole test can fit in one tick of the file clock.
+fn aged(mut entry: Entry) -> Entry {
+    let older = |id: &mut ItemIdentity| {
+        let (dev, ino, kind, len, mtime, ctime, born) = id.to_parts();
+        *id = ItemIdentity::from_parts(dev, ino, kind, len, mtime, (ctime.0 - 1, ctime.1), born);
+    };
+    for step in &mut entry.steps {
+        let Step::Moved { to, before, after, .. } = step else { panic!("only moves") };
+        older(before);
+        if temporary(to) {
+            older(after);
+        }
+    }
+    entry
+}
+
 #[test]
 fn an_interrupted_rename_keeps_the_step_by_step_undo() {
     let dir = TestDir::new("undo-staged-partial");
-    let mut entry = renamed(&dir, &["b", "a", "d", "c"]);
+    let mut entry = aged(renamed(&dir, &["b", "a", "d", "c"]));
     assert!(handles(&entry, ""));
     for (fstype, ours) in [("nfs4", true), ("fuseblk", true), ("fuse.sshfs", false), ("fuse.mergerfs", false), ("fuse.rclone", false)] {
         assert_eq!(handles(&entry, &mounted(&dir, fstype)), ours, "{fstype}");
@@ -44,6 +60,14 @@ fn a_new_number_with_the_new_name_keeps_the_step_by_step_undo() {
         for (fstype, ours) in [("nfs", false), ("nfs4", false), ("cifs", false), ("virtiofs", false), ("fuseblk", true), ("xfs", true)] {
             assert_eq!(handles(&entry, &mounted(&dir, fstype)), ours, "{name} {fstype}");
         }
+        // With another birth time too it is a new file: this one was moved to another disk and back since.
+        let step = entry.steps.iter_mut().find(|step| matches!(step, Step::Moved { from, .. } if from.ends_with(name)));
+        let Some(Step::Moved { after, .. }) = step else { panic!("only moves") };
+        let (dev, ino, kind, len, mtime, ctime, born) = after.to_parts();
+        if let Some((secs, nanos)) = born {
+            *after = ItemIdentity::from_parts(dev, ino, kind, len, mtime, ctime, Some((secs + 1, nanos)));
+            assert!(handles(&entry, &mounted(&dir, "nfs4")), "{name}");
+        }
         std::fs::remove_file(dir.path().join("x")).unwrap();
     }
 }
@@ -53,7 +77,7 @@ fn a_new_number_with_the_new_name_keeps_the_step_by_step_undo() {
 fn a_file_that_was_on_another_drive_since_leaves_nothing_hidden() {
     for (gone, born) in [(false, true), (true, true), (false, false), (true, false)] {
         let dir = TestDir::new("undo-staged-returned");
-        let mut entry = renamed(&dir, &["b", "a"]);
+        let mut entry = aged(renamed(&dir, &["b", "a"]));
         let seen = |id: ItemIdentity| if born { id } else { unborn(&id) };
         for step in &mut entry.steps {
             let Step::Moved { before, after, .. } = step else { panic!("only moves") };
@@ -72,4 +96,21 @@ fn a_file_that_was_on_another_drive_since_leaves_nothing_hidden() {
         let want = if gone { [Some("b"), None, Some("a")] } else { [Some("a"), Some("b"), None] };
         assert_eq!(kept.each_ref().map(Option::as_deref), want);
     }
+}
+
+// The step by step Undo leaves files hidden when one is missing, but never without saying where.
+#[test]
+fn a_failed_step_by_step_undo_names_what_it_left_hidden() {
+    let dir = TestDir::new("undo-staged-named");
+    let mut entry = renamed(&dir, &["b", "a"]);
+    std::fs::rename(dir.path().join("b"), dir.path().join("away")).unwrap();
+    // A step that is not a move keeps the staged Undo away. It would come last.
+    entry.steps.insert(0, Step::Created { path: dir.path().join("other") });
+    assert!(!handles(&entry, ""));
+    let mut journal = crate::backend::undo::Journal::new();
+    let error = super::super::super::run_undo_pass(&mut journal, &entry, "", false).result.unwrap_err();
+    entry.steps.remove(0);
+    let left: Vec<_> = staged(&entry).into_iter().filter(|path| path.exists()).collect();
+    assert_eq!((left.len(), error.where_.as_str()), (1, "undo"));
+    assert!(error.msg.ends_with(&format!("; staged files remain under {}", left[0].display())), "{}", error.msg);
 }
