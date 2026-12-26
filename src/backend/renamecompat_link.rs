@@ -1,6 +1,7 @@
 // No-clobber rename where renameat2 refuses the flag: a hard link first, a plain rename only on a mount without links.
 use super::*;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::sync::atomic::AtomicU8;
 
 const PROBE_TRIES: usize = 8;
 static PROBE_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -19,8 +20,12 @@ fn target_absent_or_err(to: &Path) -> Result<(), RenameFail> {
     }
 }
 
-// Probe whether the destination mount supports hard links when link(2) answers EPERM with the target absent.
-fn probe_link_support(from: &Path, to: &Path) -> LinkProbe {
+// Probe the original item after the target appeared absent.
+fn check_eperm_collision(from: &Path, to: &Path) -> LinkProbe {
+    #[cfg(test)]
+    if let Some(server) = batch::fake::current() {
+        server.others_step(to);
+    }
     let Some(parent) = to.parent() else {
         return LinkProbe::Inconclusive;
     };
@@ -45,8 +50,137 @@ fn probe_link_support(from: &Path, to: &Path) -> LinkProbe {
     LinkProbe::Inconclusive
 }
 
-// Files and symlinks link first; on EPERM with the target absent, a sibling probe separates linkless FUSE mounts from sshfs collisions.
-pub(super) fn noreplace_fallback(from: &Path, to: &Path) -> Result<(), RenameFail> {
+// What the hard link step answers when it did not fail.
+pub(super) enum Linked {
+    Landed,
+    // A mount without hard links answers this too, so a fresh file may tell which it was.
+    Refused,
+    // This one item cannot be linked; another may.
+    NotThis,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LinkSupport {
+    Unknown,
+    Supported,
+    Unsupported,
+}
+
+#[derive(Default)]
+pub(super) struct BatchLinks {
+    support: AtomicU8,
+    attempted: AtomicBool,
+}
+
+impl BatchLinks {
+    pub(super) fn support(&self) -> LinkSupport {
+        match self.support.load(Ordering::Acquire) {
+            x if x == LinkSupport::Supported as u8 => LinkSupport::Supported,
+            x if x == LinkSupport::Unsupported as u8 => LinkSupport::Unsupported,
+            _ => LinkSupport::Unknown,
+        }
+    }
+
+    // The first answer stays for the whole batch.
+    pub(super) fn learn(&self, seen: LinkSupport) {
+        let unknown = LinkSupport::Unknown as u8;
+        let _ = self.support.compare_exchange(unknown, seen as u8, Ordering::Release, Ordering::Relaxed);
+    }
+
+    // After a refusal, at most once a batch. Only while no other link of the batch is under way: one that then works would prove this answer wrong too late.
+    pub(super) fn ask_alone(&self, to: &Path) {
+        if self.support() == LinkSupport::Unknown && !self.attempted.swap(true, Ordering::Relaxed) {
+            self.learn(probe_fresh_link(to));
+        }
+    }
+}
+
+// A new regular file rules out link limits and type restrictions on the refused item. EPERM proves nothing about the mount: the local kernel refuses a link to a file that shows another owner (fs.protected_hardlinks), and a server may deny hidden names.
+fn probe_fresh_link(to: &Path) -> LinkSupport {
+    let Some(parent) = to.parent() else {
+        return LinkSupport::Unknown;
+    };
+    let pid = std::process::id();
+    let seq = PROBE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let src = parent.join(format!(".flea-link-probe-{pid}-{seq}-src"));
+    let dst = parent.join(format!(".flea-link-probe-{pid}-{seq}-dst"));
+    if create_probe(&src).is_err() {
+        return LinkSupport::Unknown;
+    }
+    let support = match probe_hard_link(&src, &dst) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&dst);
+            LinkSupport::Supported
+        }
+        Err(e) if matches!(e.raw_os_error(), Some(EOPNOTSUPP | ENOSYS)) => LinkSupport::Unsupported,
+        Err(_) => LinkSupport::Unknown,
+    };
+    let _ = std::fs::remove_file(&src);
+    support
+}
+
+fn create_probe(path: &Path) -> io::Result<std::fs::File> {
+    #[cfg(test)]
+    batch::fake::probe_create(path)?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+}
+
+// Link, then unlink. A link that works is noted before the unlink, so a failed unlink does not lose it.
+pub(super) fn link_step(from: &Path, to: &Path, batch: Option<&BatchLinks>) -> Result<Linked, RenameFail> {
+    #[cfg(test)]
+    let from = batch::fake::source(from);
+    #[cfg(test)]
+    let from = from.as_ref();
+    let link = match hard_link(from, to) {
+        Ok(()) => {
+            if let Some(batch) = batch {
+                batch.learn(LinkSupport::Supported);
+            }
+            return std::fs::remove_file(from)
+                .map(|()| Linked::Landed)
+                .map_err(RenameFail::Hard);
+        }
+        Err(link) => link,
+    };
+    match link.raw_os_error() {
+        Some(EOPNOTSUPP | ENOSYS) => Ok(Linked::Refused),
+        Some(EMLINK | EXDEV | EINVAL) => Ok(Linked::NotThis),
+        Some(EPERM) => {
+            target_absent_or_err(to)?;
+            match check_eperm_collision(from, to) {
+                LinkProbe::Unsupported => {
+                    target_absent_or_err(to)?;
+                    Ok(Linked::Refused)
+                }
+                LinkProbe::Supported => Err(RenameFail::Hard(io::Error::from_raw_os_error(EEXIST))),
+                LinkProbe::Inconclusive => Err(RenameFail::Hard(link)),
+            }
+        }
+        _ => Err(RenameFail::Hard(link)),
+    }
+}
+
+// rename_path for a mount that has refused the flag already, so it is not asked again. Both names are in one folder.
+pub(super) fn rename_unflagged(from: &Path, to: &Path) -> Result<(), FleaError> {
+    if is_same_item_for_move(from, to) {
+        return case_twin_move(from, to);
+    }
+    match noreplace_fallback(from, to, false) {
+        Ok(()) => Ok(()),
+        Err(RenameFail::CopyEligible(_)) => {
+            copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item)
+        }
+        Err(RenameFail::Hard(error)) => Err(from_io("rename", &to.exact_text(), &error)),
+    }
+}
+
+// Files and symlinks link first, unless the caller knows that the mount has no links; the rest looks, then renames.
+pub(super) fn noreplace_fallback(from: &Path, to: &Path, links: bool) -> Result<(), RenameFail> {
     let metadata = to.symlink_metadata();
     #[cfg(test)]
     let metadata = match FAIL_TARGET_STAT.with(|fail| fail.replace(None)) {
@@ -62,27 +196,13 @@ pub(super) fn noreplace_fallback(from: &Path, to: &Path) -> Result<(), RenameFai
     if let Some(hook) = BEFORE_FALLBACK_LINK.with(|slot| slot.borrow_mut().take()) {
         hook();
     }
-    if from
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_file() || m.file_type().is_symlink())
+    if links
+        && from
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() || m.file_type().is_symlink())
+        && matches!(link_step(from, to, None)?, Linked::Landed)
     {
-        match hard_link(from, to) {
-            Ok(()) => return std::fs::remove_file(from).map_err(RenameFail::Hard),
-            Err(link) => match link.raw_os_error() {
-                Some(EOPNOTSUPP | ENOSYS | EMLINK | EXDEV | EINVAL) => {}
-                Some(EPERM) => {
-                    target_absent_or_err(to)?;
-                    match probe_link_support(from, to) {
-                        LinkProbe::Unsupported => target_absent_or_err(to)?,
-                        LinkProbe::Supported => {
-                            return Err(RenameFail::Hard(io::Error::from_raw_os_error(EEXIST)));
-                        }
-                        LinkProbe::Inconclusive => return Err(RenameFail::Hard(link)),
-                    }
-                }
-                _ => return Err(RenameFail::Hard(link)),
-            },
-        }
+        return Ok(());
     }
     plain_rename(from, to).map_err(|error| {
         if error.raw_os_error() == Some(EXDEV) || needs_copy_fallback(from, &error) {

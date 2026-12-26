@@ -1,7 +1,7 @@
 // Bulk rename: one validated batch, swaps through temp names, one undo entry.
 use crate::backend::ops::valid_name;
 use crate::backend::opsdispatch::undowork::Scope;
-use crate::backend::renamecompat;
+use crate::backend::renamecompat::batch::{first_alone, names_apart, side_by_side, workers_for, RenameBatch};
 use crate::backend::undo::{ItemIdentity, Step};
 use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
@@ -54,10 +54,13 @@ fn plan(paths: &[String], names: &[String]) -> Result<(Vec<Item>, usize), FleaEr
         }
     }
     // One identity per source, so a replaced file cannot be renamed as the old one.
-    let mut before: Vec<ItemIdentity> = Vec::with_capacity(sources.len());
-    for source in &sources {
-        let meta = source.symlink_metadata().map_err(|_| changed(source))?;
-        before.push(ItemIdentity::record(&meta));
+    let workers = workers_for(&parent, sources.len());
+    let (before, gone) = first_alone(workers, &sources, |source| {
+        let meta = source_metadata(source).map_err(|_| changed(source))?;
+        Ok(ItemIdentity::record(&meta))
+    });
+    if let Some(error) = gone {
+        return Err(error);
     }
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut items: Vec<Item> = Vec::with_capacity(sources.len());
@@ -77,15 +80,13 @@ fn plan(paths: &[String], names: &[String]) -> Result<(Vec<Item>, usize), FleaEr
         items.push(Item { source, dest, before: identity });
     }
     let sources_now: BTreeSet<PathBuf> = paths.iter().map(flea::bytename::exact).collect();
-    for item in &items {
-        match item.dest.symlink_metadata() {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Ok(_) if sources_now.contains(&item.dest) => {}
-            Ok(_) => return Err(refused("Bulk rename refused: a destination already exists.")),
-            Err(e) => return Err(from_io("bulkrename", &item.dest.to_string_lossy(), &e)),
-        }
-    }
-    Ok((items, unchanged))
+    let (_, taken) = side_by_side(workers, &items, |item| match item.dest.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Ok(_) if sources_now.contains(&item.dest) => Ok(()),
+        Ok(_) => Err(refused("Bulk rename refused: a destination already exists.")),
+        Err(e) => Err(from_io("bulkrename", &item.dest.exact_text(), &e)),
+    });
+    taken.map_or(Ok((items, unchanged)), Err)
 }
 
 fn confirm_parent(confirm: &mut crate::backend::durable::Durability, parent: &Path) {
@@ -129,19 +130,23 @@ fn inspect_after(path: &Path) -> Result<ItemIdentity, FleaError> {
         .map_err(|e| from_io("bulkrename", &path.exact_text(), &e))
 }
 
-fn move_one(from: &Path, to: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
-    move_one_with(from, to, before, inspect_after)
+fn move_one(batch: &RenameBatch, from: &Path, to: &Path, before: ItemIdentity) -> Result<Step, FleaError> {
+    move_one_with(batch, from, to, before, inspect_after)
 }
 
-fn move_one_with(from: &Path, to: &Path, before: ItemIdentity, inspect: impl Fn(&Path) -> Result<ItemIdentity, FleaError>) -> Result<Step, FleaError> {
-    renamecompat::rename_path(from, to).map_err(|error| FleaError {
-        where_: "bulkrename".to_string(),
-        path: error.path,
-        msg: error.msg,
-    })?;
-    // The rename has landed, so an unreadable identity keeps the step with the one it moved with.
+fn move_one_with(batch: &RenameBatch, from: &Path, to: &Path, before: ItemIdentity, inspect: impl Fn(&Path) -> Result<ItemIdentity, FleaError>) -> Result<Step, FleaError> {
+    batch.rename(from, to, before.can_link()).map_err(of_bulk)?;
+    Ok(landed(from, to, before, inspect))
+}
+
+fn of_bulk(error: FleaError) -> FleaError {
+    FleaError { where_: "bulkrename".to_string(), ..error }
+}
+
+// The rename has landed, so an unreadable identity keeps the step with the one it moved with.
+fn landed(from: &Path, to: &Path, before: ItemIdentity, inspect: impl Fn(&Path) -> Result<ItemIdentity, FleaError>) -> Step {
     let after = inspect(to).unwrap_or_else(|_| before.clone());
-    Ok(Step::Moved { from: from.to_path_buf(), to: to.to_path_buf(), before, after, rename_fat: false })
+    Step::Moved { from: from.to_path_buf(), to: to.to_path_buf(), before, after, rename_fat: false }
 }
 
 // Swaps and cycles ride through temp names in the same folder, so a to b and b to a works.
@@ -163,11 +168,13 @@ fn execute_with(
         Err(error) => return (Vec::new(), Err(error)),
     };
     // Each source is read again before the first move, so one replaced since the plan refuses the whole batch.
-    for item in &items {
-        match item.source.symlink_metadata() {
-            Ok(meta) if item.before.same_item(&ItemIdentity::record(&meta)) => {}
-            _ => return (Vec::new(), Err(changed(&item.source))),
-        }
+    let workers = workers_for(&parent, items.len());
+    let (_, replaced) = side_by_side(workers, &items, |item| match source_metadata(&item.source) {
+        Ok(meta) if item.before.same_item(&ItemIdentity::record(&meta)) => Ok(()),
+        _ => Err(changed(&item.source)),
+    });
+    if let Some(error) = replaced {
+        return (Vec::new(), Err(error));
     }
     let mut confirm = crate::backend::durable::Durability::begin(&parent);
     if confirm.durable {
@@ -177,6 +184,7 @@ fn execute_with(
     let dests: BTreeSet<PathBuf> = items.iter().map(|item| item.dest.clone()).collect();
     // A source another item lands on is the occupant, so it is the one that moves aside.
     let staged: BTreeSet<PathBuf> = sources.intersection(&dests).cloned().collect();
+    let batch = RenameBatch::default();
     let mut steps: Vec<Step> = Vec::new();
     let mut live: BTreeMap<PathBuf, (PathBuf, ItemIdentity)> = BTreeMap::new();
     // Occupants move aside first, each temp exclusive so it cannot take an existing name.
@@ -198,7 +206,7 @@ fn execute_with(
                 _ => continue,
             }
         };
-        match move_one(&item.source, &temp, item.before.clone()) {
+        match move_one(&batch, &item.source, &temp, item.before.clone()) {
             Ok(step) => {
                 let after = match &step {
                     Step::Moved { after, .. } => after.clone(),
@@ -225,9 +233,23 @@ fn execute_with(
     if !same {
         return (steps, Err(stranded_error(changed(&parent), &live)));
     }
+    // Names that no server takes for one another need no order, so a server can take them together; what landed before an error stays for Undo.
+    if workers > 1 && staged.is_empty() && names_apart(&sources, &dests, items.len()) && distinct_sources(&items) {
+        let (moved, error) = batch.rename_together(
+            workers,
+            &items,
+            |item| (&item.source, &item.dest, item.before.can_link()),
+            |item| landed(&item.source, &item.dest, item.before.clone(), inspect_after),
+        );
+        if !moved.is_empty() {
+            confirm_parent(&mut confirm, &parent);
+        }
+        let ok = moved.len();
+        return (moved, error.map_or(Ok(ok), |error| Err(of_bulk(error))));
+    }
     for item in &items {
         let (from, before) = live.get(&item.source).cloned().unwrap_or((item.source.clone(), item.before.clone()));
-        match move_one(&from, &item.dest, before.clone()) {
+        match move_one(&batch, &from, &item.dest, before.clone()) {
             Ok(step) => {
                 live.insert(item.source.clone(), (item.dest.clone(), before));
                 steps.push(step);
@@ -246,6 +268,20 @@ fn execute_with(
     drop(held_folder);
     let ok = steps.len();
     (steps, Ok(ok))
+}
+
+fn distinct_sources(items: &[Item]) -> bool {
+    let mut seen = BTreeSet::new();
+    items.iter().all(|item| {
+        let (dev, ino, _) = item.before.parts();
+        seen.insert((dev, ino))
+    })
+}
+
+fn source_metadata(path: &Path) -> std::io::Result<std::fs::Metadata> {
+    #[cfg(test)]
+    let path = crate::backend::renamecompat::batch::fake::source(path);
+    path.symlink_metadata()
 }
 
 // A failed second loop strands what is still staged, so the error names the temp leaves and the undo that restores them.
