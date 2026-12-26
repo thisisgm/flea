@@ -26,6 +26,21 @@ const TEXT_SIZES: [u32; 3] = [14, 18, 20];
 /// The shortest name budget beside a size cell that still tells numbered files apart.
 const READABLE: usize = 8;
 
+/// The widths need the measures of the face that ships, so they do not rest on the fonts of the machine.
+fn context() -> gpui::TestAppContext {
+    let cx = host::context();
+    let face = include_bytes!("../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice();
+    cx.update(|cx| cx.text_system().add_fonts(vec![face.into()]).unwrap());
+    cx
+}
+
+fn typeface() -> Typeface {
+    Typeface {
+        font: gpui::font("JetBrains Mono"),
+        ..Typeface::omarchy_default()
+    }
+}
+
 fn settings(mode: &str) -> Settings {
     Settings::from_json(Json::Obj(vec![
         ("view".into(), Json::Str("columns".into())),
@@ -44,7 +59,7 @@ fn active_track(width: f32, settings: &Settings) -> f32 {
 
 #[test]
 fn a_shown_size_cell_never_hides_at_a_larger_window_width() {
-    let mut cx = host::context();
+    let mut cx = context();
     let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
     for language in LANGUAGES {
         let words = Rc::new(Words::from_catalog(&catalog(language)));
@@ -52,7 +67,7 @@ fn a_shown_size_cell_never_hides_at_a_larger_window_width() {
             for (mode, stored) in [(FolderSize::Size, "size"), (FolderSize::Items, "items")] {
                 let settings = settings(stored);
                 host::change(&mut cx, handle, |_, window, _| {
-                    let face = Typeface::omarchy_default().at_base(base);
+                    let face = typeface().at_base(base);
                     let lane = lane(&face);
                     let mut paint = TrackPaint::new(face);
                     let advance = f32::from(paint.body_advance(window));
@@ -95,7 +110,7 @@ fn the_drawn_rows_keep_their_sizes_where_the_third_column_appears() {
         let whole = [1080., 1091., 1092., 1100., 1140., 1280.].map(|width| (width, 1.));
         let scaled = [16. / 15., 1.125, 1.175, 1.875].map(|scale| (1092., scale));
         for (width, scale) in whole.into_iter().chain(scaled) {
-            let mut cx = host::context();
+            let mut cx = context();
             let (handle, _requests) = host::open_at(&mut cx, "/srv/a/b/c", width, 3);
             host::change(&mut cx, handle, |shell, window, cx| {
                 shell.launch.settings = settings(mode);
@@ -107,7 +122,7 @@ fn the_drawn_rows_keep_their_sizes_where_the_third_column_appears() {
                 host.changed(&shell.locale);
                 host.list
                     .borrow_mut()
-                    .set_typeface(Typeface::omarchy_default().at_base(base));
+                    .set_typeface(typeface().at_base(base));
                 host::settle(shell, window, cx);
             });
             gpui::VisualTestContext::from_window(handle.into(), &cx)
@@ -134,7 +149,7 @@ fn the_drawn_rows_keep_their_sizes_where_the_third_column_appears() {
 
 #[test]
 fn a_drawn_count_keeps_every_digit_in_every_shipped_language() {
-    let mut cx = host::context();
+    let mut cx = context();
     let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
     let items = settings("items");
     let tracks: Vec<f32> = std::iter::once(300.)
@@ -158,7 +173,7 @@ fn a_drawn_count_keeps_every_digit_in_every_shipped_language() {
         let words = Rc::new(Words::from_catalog(&catalog(language)));
         for base in [14, 16, 18, 20] {
             host::change(&mut cx, handle, |_, window, _| {
-                let face = Typeface::omarchy_default().at_base(base);
+                let face = typeface().at_base(base);
                 let lane = lane(&face);
                 let mut paint = TrackPaint::new(face.clone());
                 let advance = f32::from(paint.body_advance(window));
