@@ -53,11 +53,11 @@ jobs:
           api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
           # True only when a pull request run passed every job on this exact tree. Any doubt means a full run.
           passed_in_pull_request() {
-            local last changed status=0 tree run
+            local last changed status=0 tree runs run
             # Only main saves the shared caches, so what fills them must not have changed since main last passed.
             last=$(api 'actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1' '.workflow_runs[0].head_sha // empty') || return 1
             [ -n "$last" ] || return 1
-            changed=$(api "compare/$last...$GITHUB_SHA" '.files[].filename') || return 1
+            changed=$(api "compare/$last...$GITHUB_SHA" '.files[] | .filename, (.previous_filename // empty)') || return 1
             # The API lists at most 300 files, so a full page may be cut short.
             [ -n "$changed" ] && [ "$(wc -l <<< "$changed")" -lt 300 ] || return 1
             grep -Eq '(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml|JetBrainsMono-Regular\.ttf)$|^\.github/|^packaging/flea-(ci-tools|release-build)$' <<< "$changed" || status=$?
@@ -65,9 +65,16 @@ jobs:
             tree=$(api "git/commits/$GITHUB_SHA" .tree.sha) || return 1
             [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || return 1
             # ci-ok leaves this artifact. A fork can make one too, so only this repository's own count.
-            run=$(api "actions/artifacts?name=tested-$tree&per_page=100" '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][0] // empty') || return 1
-            [ -n "$run" ] || return 1
-            echo "tree $tree already passed in run $run"
+            runs=$(api "actions/artifacts?name=tested-$tree&per_page=100" '[.artifacts[] | select(.expired == false and .workflow_run.repository_id != null and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][:5][]') || return 1
+            for run in $runs; do
+              # A later attempt that failed leaves the artifact in place, so the run itself must be green.
+              run=$(api "actions/runs/$run" 'select(.path == ".github/workflows/ci.yml" and .event == "pull_request" and .conclusion == "success") | .id') || return 1
+              if [ -n "$run" ]; then
+                echo "tree $tree already passed in run $run"
+                return 0
+              fi
+            done
+            return 1
           }
           if passed_in_pull_request; then tested=true; else tested=false; fi
           echo "tested=$tested" | tee -a "$GITHUB_OUTPUT"
@@ -470,13 +477,14 @@ jobs:
               exit 1
             fi
           done
-          touch passed
+          touch passed || true
           case " $RESULTS " in *' skipped '*) all=false ;; *) all=true ;; esac
           echo "all=$all" >> "$GITHUB_OUTPUT"
 
       # Names the tree that passed every job, so that main need not test it again.
-      - if: github.event_name == 'pull_request' && steps.gate.outputs.all == 'true'
+      - if: github.event_name == 'pull_request' && steps.gate.outputs.all == 'true' && needs.changes.outputs.tree != ''
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: tested-${{ needs.changes.outputs.tree }}
