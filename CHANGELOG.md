@@ -68,6 +68,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Replacing files on a second disk with a Linux filesystem such as ext4, XFS or Btrfs moves the old ones into the Trash of that disk. They were copied into the home Trash, which could fill the home disk, or moved one by one.
 - Restoring up to 15 files from the Trash on Btrfs, and any number on ext4, no longer waits for another program that writes to the same disk.
 - Fix a backend crash when sorting by extension with folders first off in a mixed folder; folders now sort before files ascending and after files descending.
+- Flea can be built with Nix again.
 - Name search in SMB, WebDAV and SFTP folders the desktop mounted reads several folders at once and shows results without asking the server for each one again.
 - Add the Commander keybinding preset beside Default, Vim, Mac, and Windows in Settings > Keys (Default plus `F5` Copy to other pane, `F6` Move to other pane, `F7` New folder, and `F8` Move to Trash, while keeping `F3` Dual pane, `F4` Autofit columns, `Space` Quick Look, and `Ctrl+R` Reload), along with bindable `copyToOther` and `moveToOther` actions that open the Copy To / Move To card pre-filled with the opposite pane's path in Dual Pane or the current folder otherwise (#532, @Woogy7).
 - Sending many files to a cloud or SFTP remote through rclone is much faster: 50 small files to a server at 40 ms take 11 seconds instead of 93. Progress, retry and error lines still name each file.

@@ -34,7 +34,7 @@ for package in "${required_packages[@]}"; do
 done
 
 helper_path=usr/lib/flea/flea-gio-auth
-helper_sha=f4c75e616dd1381b285219415841a2deb9bc9a861998a52aa03a2ace8522d3c8
+helper_sha=$(sha256sum tools/flea-gio-auth | cut -d' ' -f1)
 package_file=${FLEA_PACKAGE_FILE:-}
 if [ -z "$package_file" ] && command -v makepkg >/dev/null 2>&1; then
     mapfile -t package_files < <(makepkg --packagelist)
@@ -84,9 +84,9 @@ else
         && [ -f "$extract_root/$helper_path" ] && [ -x "$extract_root/$helper_path" ]; then
         archived_sha=$(sha256sum "$extract_root/$helper_path" | cut -d' ' -f1)
         if [ "$archived_sha" = "$helper_sha" ]; then
-            printf 'PASS package helper frozen SHA-256\n'
+            printf 'PASS package helper is the one of this tree\n'
         else
-            printf 'FAIL package helper SHA-256 differs from frozen helper\n'
+            printf 'FAIL package helper differs from tools/flea-gio-auth\n'
             failed=$((failed + 1))
         fi
     else

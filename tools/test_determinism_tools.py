@@ -17,6 +17,8 @@ from tools.gpui_lint.cargo import source_checks
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/ci.yml"
 PACKAGES = "packaging/flea-bin/PKGBUILD"
+NIX_PACKAGE = "packaging/nix/package.nix"
+PARITY_INPUTS = ("PKGBUILD", "Makefile", PACKAGES, NIX_PACKAGE, "Cargo.lock")
 
 
 def run_tool(name, root, *args, env=None):
@@ -254,7 +256,7 @@ class DeterminismTools(unittest.TestCase):
                 self.assert_result("flea-dtneeded-check", self.root, 0)
 
     def test_pkgbuild_parity_rejects_dependency_and_install_drift(self):
-        for path in ("PKGBUILD", "Makefile", PACKAGES):
+        for path in PARITY_INPUTS:
             self.write(path, (ROOT / path).read_text())
         self.assert_result("flea-pkgbuild-parity", self.root, 0)
         self.write(PACKAGES, (ROOT / PACKAGES).read_text().replace("'glib2' ", ""))
@@ -275,8 +277,19 @@ class DeterminismTools(unittest.TestCase):
         self.write("Makefile", makefile.replace(original, "install -Dm644 $(BINARY_DIR)/flea-gui"))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "-install -Dm644 flea-gui")
 
+    def test_pkgbuild_parity_rejects_a_nix_hash_of_another_gpui(self):
+        for path in PARITY_INPUTS:
+            self.write(path, (ROOT / path).read_text())
+        # Sample input: git+https://github.com/thisisgm/gpui-omarchy?rev=2b34...#2b34...
+        pin = re.search(r'gpui-omarchy[^"#]*#([0-9a-f]{40})', (ROOT / "Cargo.lock").read_text())[1]
+        nix = (ROOT / NIX_PACKAGE).read_text()
+        self.write("Cargo.lock", (ROOT / "Cargo.lock").read_text().replace(pin, "0" * 40))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, f"compute the hash of gpui-omarchy {'0' * 40}")
+        self.write(NIX_PACKAGE, nix.replace(pin, ""))
+        self.assert_result("flea-pkgbuild-parity", self.root, 1, "name the gpui-omarchy commit beside its hash")
+
     def test_pkgbuild_parity_requires_the_makefile_catalog_guard(self):
-        for path in ("PKGBUILD", "Makefile", PACKAGES):
+        for path in PARITY_INPUTS:
             self.write(path, (ROOT / path).read_text())
         makefile = (ROOT / "Makefile").read_text()
         self.write("Makefile", makefile.replace(" || exit 1; done", "; done"))
@@ -290,6 +303,8 @@ class DeterminismTools(unittest.TestCase):
         inline_source = source.replace('  make DESTDIR="$pkgdir" VERSION="$pkgver-$pkgrel" install', inline_recipe)
         self.write("PKGBUILD", inline_source)
         self.write(PACKAGES, prebuilt)
+        for path in (NIX_PACKAGE, "Cargo.lock"):
+            self.write(path, (ROOT / path).read_text())
         makefile = (ROOT / "Makefile").read_text()
         self.write("Makefile", makefile)
         self.assert_result("flea-pkgbuild-parity", self.root, 0)
