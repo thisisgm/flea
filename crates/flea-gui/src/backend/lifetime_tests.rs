@@ -74,3 +74,62 @@ fn fx456_shutdown_cannot_discard_a_worker_failure() {
     let message = panic.downcast_ref::<String>().unwrap();
     assert!(message.contains("window.backend_eof"), "{message}");
 }
+
+#[test]
+fn fx456_teardown_allows_worker_failure_after_replies_close() {
+    let (tx, rx) = async_channel::bounded(1);
+    rx.close();
+    let closing = Mutex::new(Closing::Quit(Instant::now()));
+    start::failed(&tx, &closing, failure("window.backend_start", "missing"));
+
+    for _ in 0..8 {
+        let command = Command::new("/nonexistent/flea-backend-missing-binary");
+        let backend = Backend::start_with(command, r#"{"c":"noop"}"#.into()).unwrap();
+        let completion = backend.test_completion().unwrap();
+        drop(completion);
+    }
+}
+
+#[test]
+fn fx456_requests_refused_immediately_after_failed_event() {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "read -r first; read -r second"]);
+    let backend = Backend::start_with(command, r#"{"c":"noop"}"#.into()).unwrap();
+    let completion = backend.test_completion().unwrap();
+    // Hold transfers so the worker blocks at stop() right after emitting Event::Failed.
+    let hold = backend.transfers.lock().unwrap();
+    // path_line goes straight to place() without locking transfers.
+    backend.path_line(r#"{"c":"noop"}"#.into()).unwrap();
+    let event = backend.replies.recv_blocking().unwrap();
+    assert!(
+        matches!(event, Event::Failed(_)),
+        "expected Failed, got {event:?}"
+    );
+    let err = backend
+        .path_line(r#"{"c":"noop"}"#.into())
+        .expect_err("dead backend must refuse requests once Failed is emitted");
+    assert_eq!(err.key, "window.backend_stopped");
+    drop(hold);
+    let err = backend
+        .line(r#"{"c":"noop"}"#.into())
+        .expect_err("dead backend must continue refusing line() requests");
+    assert_eq!(err.key, "window.backend_stopped");
+    drop(completion);
+}
+
+#[test]
+fn fx456_teardown_timeout_still_panics_when_closing_quit() {
+    let (tx, rx) = async_channel::bounded(1);
+    rx.close();
+    let closing = Mutex::new(Closing::Quit(Instant::now()));
+    // Benign teardown failures remain non-panicking under Closing::Quit.
+    start::failed(&tx, &closing, failure("window.backend_start", "missing"));
+    start::failed(&tx, &closing, failure("window.backend_eof", ""));
+
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        start::failed(&tx, &closing, failure("window.backend_timeout", ""));
+    }))
+    .expect_err("window.backend_timeout must still panic during Closing::Quit");
+    let message = panic.downcast_ref::<String>().unwrap();
+    assert!(message.contains("window.backend_timeout"), "{message}");
+}

@@ -1,4 +1,5 @@
 //! Retired frames and cancellation live with the retained selection owner.
+use super::docs::Doc;
 use super::*;
 use gpui::{ImageAssetLoader, Window};
 
@@ -48,9 +49,14 @@ impl SelectionPreview {
         }
         player.update(cx, |player, cx| player.close(cx));
     }
-    pub(crate) fn dispose(
+    pub(crate) fn dispose(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        self.dispose_with(frame, true, window, cx);
+    }
+
+    pub(crate) fn dispose_with(
         &mut self,
         mut frame: Frame,
+        release_code: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -63,7 +69,7 @@ impl SelectionPreview {
                     player.update(cx, |player, cx| player.close(cx));
                 }
             }
-            Mounted::Doc(doc) => doc.close(window, cx),
+            Mounted::Doc(doc) => close_doc(doc, release_code, window, cx),
             Mounted::Basic => {}
         }
         if let Some(source) = frame.source.take() {
@@ -96,7 +102,7 @@ impl SelectionPreview {
                 r#"{{"c":"code","slot":"column","token":{},"text":"","count":1}}"#,
                 token()
             ));
-            self.dispose(frame, window, cx);
+            self.dispose_with(frame, false, window, cx);
         }
     }
     pub(crate) fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -149,4 +155,31 @@ impl SelectionPreview {
             }),
         ));
     }
+}
+
+pub(super) fn frame_uses_code(frame: &Frame) -> bool {
+    matches!(
+        &frame.mounted,
+        Mounted::Doc(
+            Doc::Code(_) | Doc::Markdown(_) | Doc::Html(_) | Doc::Table(_) | Doc::Office(_)
+        )
+    )
+}
+
+fn close_doc(doc: &Doc, release_code: bool, window: &mut Window, cx: &mut gpui::App) {
+    if !release_code {
+        match doc {
+            Doc::Code(view) => {
+                view.update(cx, |view, cx| view.close_replaced(cx));
+                return;
+            }
+            Doc::Html(view) => {
+                if let Some(code) = view.read(cx).source.clone() {
+                    code.update(cx, |code, cx| code.close_replaced(cx));
+                }
+            }
+            _ => {}
+        }
+    }
+    doc.close(window, cx);
 }

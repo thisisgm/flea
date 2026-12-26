@@ -1,0 +1,269 @@
+// Local-only path walk and directory resolution for opscope; never touches behind a remote mount.
+use crate::backend::mountinfo::MountTable;
+use std::ffi::OsStr;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Component, Path, PathBuf};
+
+pub(super) type FileId = (u64, u64);
+// The kernel's own limit on links in one path.
+const MAX_LINKS: usize = 40;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct RemoteKey {
+    pub(super) mount: PathBuf,
+    export: Option<(String, String)>,
+}
+
+impl RemoteKey {
+    pub(super) fn of(path: &Path, table: &MountTable) -> Self {
+        let mount = table.mount_key_raw(path).into_owned();
+        let export = table
+            .enclosing_lexical(path)
+            .filter(|e| e.can_wedge())
+            .and_then(|e| {
+                let src = e.source();
+                let generic = src.is_empty()
+                    || e.fstype() == "autofs"
+                    || matches!(src, "none" | "gvfsd-fuse" | "portal" | "fuse" | "fusectl");
+                (!generic).then(|| (e.fstype().to_string(), src.to_string()))
+            });
+        Self { mount, export }
+    }
+
+    pub(super) fn overlaps(&self, other: &Self) -> bool {
+        self.mount == other.mount
+            || self.mount.starts_with(&other.mount)
+            || other.mount.starts_with(&self.mount)
+            || (self.export.is_some() && self.export == other.export)
+    }
+}
+
+pub(super) enum Place {
+    Local(FileId, PathBuf, Vec<FileId>),
+    Remote(RemoteKey, Vec<FileId>),
+}
+
+pub(super) enum Walk {
+    Local {
+        chain: Vec<FileId>,
+        hops: Vec<PathBuf>,
+    },
+    Remote {
+        mount: RemoteKey,
+        chain: Vec<FileId>,
+        hops: Vec<PathBuf>,
+    },
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static RESOLVE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static FORBID_PROBE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn set_forbid_probe(prefix: Option<PathBuf>) {
+    FORBID_PROBE.with(|slot| *slot.borrow_mut() = prefix);
+}
+
+#[cfg(test)]
+fn check_probe(path: &Path) {
+    FORBID_PROBE.with(|slot| {
+        if let Some(prefix) = slot.borrow().as_ref() {
+            assert!(!path.starts_with(prefix), "probed beneath forbidden prefix {}: {}", prefix.display(), path.display());
+        }
+    });
+}
+
+pub(super) fn resolve_dir(raw: &Path, table: &MountTable) -> Result<Place, ()> {
+    #[cfg(test)]
+    RESOLVE_CALLS.with(|c| c.set(c.get() + 1));
+    let walk_chain = match walk_path(raw, table)? {
+        Walk::Remote { mount, chain, .. } => return Ok(Place::Remote(mount, chain)),
+        Walk::Local { chain, .. } => chain,
+    };
+    #[cfg(test)]
+    check_probe(raw);
+    let canon = raw.canonicalize().map_err(|_| ())?;
+    if table.is_autofs(&canon) {
+        return Err(());
+    }
+    if table.is_remote_raw(&canon) {
+        return Ok(Place::Remote(RemoteKey::of(&canon, table), walk_chain));
+    }
+    (!is_bind(&canon, table)).then_some(()).ok_or(())?;
+    let mut chain = Vec::new();
+    for anc in canon.ancestors().chain(raw.ancestors()) {
+        if table.is_autofs(anc) {
+            return Err(());
+        }
+        let aid = lstat_id(anc, anc == canon)?.ok_or(())?;
+        if !chain.contains(&aid) {
+            chain.push(aid);
+        }
+    }
+    for id in walk_chain {
+        if !chain.contains(&id) {
+            chain.push(id);
+        }
+    }
+    Ok(Place::Local(*chain.first().ok_or(())?, canon, chain))
+}
+
+// Follows links from the root down, collecting every local component and link visited without ever reading behind a remote mount.
+pub(super) fn walk_path(raw: &Path, table: &MountTable) -> Result<Walk, ()> {
+    raw.is_absolute().then_some(()).ok_or(())?;
+    let (mut at, mut rest, mut links) = (PathBuf::from("/"), raw.to_path_buf(), 0);
+    let (mut chain, mut hops) = (Vec::new(), Vec::new());
+    let push_id = |p: &Path, ids: &mut Vec<FileId>| -> Result<(), ()> {
+        if let Some(id) = lstat_id(p, false)?
+            && !ids.contains(&id)
+        {
+            ids.push(id);
+        }
+        Ok(())
+    };
+    loop {
+        let mut parts = rest.components();
+        let Some(part) = parts.next() else {
+            if at != Path::new("/") && !hops.contains(&at) {
+                hops.push(at);
+            }
+            return Ok(Walk::Local { chain, hops });
+        };
+        let after = parts.as_path().to_path_buf();
+        let check_link = match part {
+            Component::RootDir => {
+                at = PathBuf::from("/");
+                false
+            }
+            Component::CurDir => {
+                rest = after;
+                continue;
+            }
+            Component::ParentDir => {
+                at.pop();
+                rest = after;
+                continue;
+            }
+            Component::Normal(name) => {
+                at.push(name);
+                true
+            }
+            Component::Prefix(_) => {
+                at.push(part.as_os_str());
+                false
+            }
+        };
+        if table.is_autofs(&at) {
+            return Err(());
+        }
+        if table.is_remote_raw(&at) {
+            if after.components().any(|c| c == Component::ParentDir) {
+                return Err(());
+            }
+            let full = at.join(after);
+            if table.is_autofs(&full) {
+                return Err(());
+            }
+            let mount = RemoteKey::of(&full, table);
+            if !hops.contains(&full) {
+                hops.push(full);
+            }
+            return Ok(Walk::Remote { mount, chain, hops });
+        }
+        push_id(&at, &mut chain)?;
+        rest = if check_link {
+            #[cfg(test)]
+            check_probe(&at);
+            match std::fs::read_link(&at) {
+                Ok(target) => {
+                    if links >= MAX_LINKS {
+                        return Err(());
+                    }
+                    links += 1;
+                    if !hops.contains(&at) {
+                        hops.push(at.clone());
+                    }
+                    at.pop();
+                    target.join(after)
+                }
+                Err(_) => after,
+            }
+        } else {
+            after
+        };
+    }
+}
+
+// Whether a selected item, spelled through its resolved folder, is a link; an item on a server is never read.
+pub(super) fn is_local_link(item: &Path, table: &MountTable) -> Result<bool, ()> {
+    if table.is_autofs(item) {
+        return Err(());
+    }
+    if table.is_remote_raw(item) {
+        return Ok(false);
+    }
+    #[cfg(test)]
+    check_probe(item);
+    match item.symlink_metadata() {
+        Ok(m) => Ok(m.is_symlink()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err(()),
+    }
+}
+
+pub(super) fn is_remote_or_present(path: &Path, table: &MountTable) -> bool {
+    if table.is_autofs(path) {
+        return true;
+    }
+    match walk_path(path, table) {
+        Ok(Walk::Local { .. }) => {
+            #[cfg(test)]
+            check_probe(path);
+            path.symlink_metadata().is_ok()
+        }
+        Ok(Walk::Remote { .. }) | Err(()) => true,
+    }
+}
+
+#[cfg(test)]
+pub(super) fn remote_of(raw: &Path, table: &MountTable) -> Option<PathBuf> {
+    match walk_path(raw, table) {
+        Ok(Walk::Remote { mount, .. }) => Some(mount.mount),
+        _ => None,
+    }
+}
+
+pub(super) fn is_bind(path: &Path, table: &MountTable) -> bool {
+    table.enclosing_raw(path).is_none_or(|e| {
+        if e.fstype() == "btrfs" {
+            table.has_btrfs_alias(e)
+        } else {
+            e.root() != Path::new("/")
+        }
+    })
+}
+
+pub(super) fn lstat_id(path: &Path, single: bool) -> Result<Option<FileId>, ()> {
+    #[cfg(test)]
+    check_probe(path);
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if single && !m.is_dir() && m.nlink() > 1 => Err(()),
+        Ok(m) => Ok(Some((m.dev(), m.ino()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(()),
+    }
+}
+
+pub(super) fn norm_name(s: &OsStr) -> Option<String> {
+    Some(s.to_str()?.trim_end_matches(['.', ' ']).to_lowercase())
+}
+
+pub(super) fn normal_leaf(name: &str) -> Option<&OsStr> {
+    let mut c = (!name.contains('\0')).then(|| Path::new(name).components())?;
+    match (c.next(), c.next()) {
+        (Some(Component::Normal(l)), None) => Some(l),
+        _ => None,
+    }
+}

@@ -93,7 +93,7 @@ impl Rows<'_> {
         self.row_control(line.index, &line.row.id, "drag", grip)
     }
 
-    fn plate(
+    pub(super) fn plate(
         &self,
         id: &'static str,
         index: Option<usize>,
@@ -116,7 +116,7 @@ impl Rows<'_> {
     }
 
     /// A grip or remove control reports its centre to the settings reader only while its row shows it.
-    fn row_control(
+    pub(super) fn row_control(
         &self,
         index: Option<usize>,
         row: &str,

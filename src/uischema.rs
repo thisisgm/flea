@@ -8,6 +8,7 @@ pub const DEFAULTS: &str = r#"{
   "pickerModifiedTime": false,
   "density": "compact",
   "columns": ["name", "size", "date"],
+  "folderSize": "size",
   "columnOrder": ["mode", "size", "date", "created", "kind"],
   "columnsLimit": 3,
   "columnWidths": {},
@@ -29,6 +30,8 @@ pub const DEFAULTS: &str = r#"{
   "tabsAsIcons": false,
   "emptyFolderOmi": false,
   "emptyFolderRotate": false,
+  "emblemCorner": "bottom-right",
+  "emblemMaxCount": 2,
   "wrapAtEnds": false,
   "gridWrapRows": false,
   "escapeUp": false,
@@ -51,18 +54,18 @@ pub const DEFAULTS: &str = r#"{
     "favourites": [],
     "showHome": true, "showRecent": false, "showNetwork": true,
     "showDevices": true, "showTrash": true,
-    "driveSize": false, "trashCount": false, "showUnmounted": true, "nearbyHosts": false, "showTags": false, "rail": "shown", "autoHide": false, "sidebarWidth": 192
+    "driveSize": false, "driveUsage": false, "trashCount": false, "showUnmounted": true, "nearbyHosts": true, "physicalOnly": false, "showTags": false, "rail": "shown", "autoHide": false, "sidebarWidth": 192
   },
+  "tagNames": {},
   "shelf": {
     "enabled": false, "bar": true, "rail": "off",
-    "screenshots": true, "recordings": true, "recent": 3
+    "screenshots": true, "recordings": true, "recent": 3, "downloads": false
   },
   "preview": {
-    "column": true, "list": false, "grid": false, "loadOn": "automatic",
-    "listWidth": 0,
+    "column": true, "list": false, "grid": false, "loadOn": "automatic", "listWidth": 0,
     "thumbnails": "media", "thumbSize": "medium",
     "thumbNetwork": false, "thumbPhone": false, "thumbUsb": true,
-    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false
+    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false, "quickLookExpanded": false, "nameBar": false
   },
   "previewFacts": "compact",
   "keys": "default",
@@ -73,6 +76,7 @@ pub const DEFAULTS: &str = r#"{
             "toggleHidden", "toggleLangMarks"] },
   "updates": { "autoCheck": true, "channel": "stable", "channelSetByUser": false },
   "plugins": {},
+  "nearbyVersion": 1,
   "emptyVersion": 1,
   "menuVersion": 2,
   "stateVersion": 4
@@ -87,6 +91,9 @@ pub const OPTIONAL_COLUMNS: [&str; 4] = ["mode", "size", "date", "kind"];
 pub const TEXT_SIZE_STOPS: [f64; 7] = [9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 20.0];
 // A rail narrower than a mark plus a label is not a rail, and one wider than this is a second pane.
 pub const SIDEBAR_STOPS: [f64; 4] = [160.0, 192.0, 224.0, 256.0];
+// Fixed tag slot keys (red..gray) and the display-name character cap for ui.json tagNames.
+pub const TAG_SLOTS: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "purple", "gray"];
+pub const MAX_TAG_NAME_CHARS: usize = 64;
 
 // What a value has to be for the key to keep it. A key that fails its rule falls back to its default.
 pub enum Rule {
@@ -119,6 +126,8 @@ pub enum Rule {
     FolderSorts,
     // A folder path to one browser view, at most MAX_FOLDER_VIEWS entries; see folderViews above.
     FolderViews,
+    // Fixed tag slots red..gray mapped to optional sanitized custom display names (#340).
+    TagNames,
     // A plugin id to its switch and raw settings; src/uiplugins.rs keeps the map's shape.
     Plugins,
     Group(&'static [(&'static str, Rule)]),
@@ -128,6 +137,7 @@ pub enum Rule {
 pub const STATE_VERSION: &str = "stateVersion";
 pub const MENU_VERSION: &str = "menuVersion";
 pub const EMPTY_VERSION: &str = "emptyVersion";
+pub const NEARBY_VERSION: &str = "nearbyVersion";
 
 pub const COLUMN_KEYS: &[&str] = &["name", "mode", "size", "date", "created", "kind"];
 // Left to right as shipped; the name leads every order, so no order names it.
@@ -162,17 +172,19 @@ pub const PLACES: &[(&str, Rule)] = &[
     ("showDevices", Rule::Bool),
     ("showTrash", Rule::Bool),
     ("driveSize", Rule::Bool),
+    ("driveUsage", Rule::Bool),
     ("trashCount", Rule::Bool),
     ("showUnmounted", Rule::Bool),
     // 0.4.1: off, so the NETWORK plus opens Add a Network Share as 0.4.0 does.
     ("nearbyHosts", Rule::Bool),
+    ("physicalOnly", Rule::Bool),
     ("showTags", Rule::Bool),
     ("rail", Rule::Word(&["shown", "hidden"])),
     ("autoHide", Rule::Bool),
     ("sidebarWidth", Rule::SidebarWidth),
 ];
 
-// The shelf's own six. SettingsRest rule 3: the panel offers 1, 2, 3 or 5 and both kinds off is what
+// The shelf's own seven. SettingsRest rule 3: the panel offers 1, 2, 3 or 5 and both kinds off is what
 // removes the group, so the range here is only what a hand-edited file may leave behind.
 pub const SHELF: &[(&str, Rule)] = &[
     ("enabled", Rule::Bool),
@@ -181,6 +193,7 @@ pub const SHELF: &[(&str, Rule)] = &[
     ("screenshots", Rule::Bool),
     ("recordings", Rule::Bool),
     ("recent", Rule::Count(0.0, 6.0)),
+    ("downloads", Rule::Bool),
 ];
 
 pub const PREVIEW: &[(&str, Rule)] = &[
@@ -203,8 +216,10 @@ pub const PREVIEW: &[(&str, Rule)] = &[
     ("width", Rule::Count(0.0, 100.0)),
     // Columns: each column's share of the room left of the preview, left to right, [] for equal columns.
     ("tracks", Rule::Tracks),
-    // Quick Look's w: wraps long lines in a code or text file; off until pressed.
+    // Quick Look: w wraps code/text; nameBar shows the header bar over pictures, video and audio.
     ("wrap", Rule::Bool),
+    ("quickLookExpanded", Rule::Bool),
+    ("nameBar", Rule::Bool),
 ];
 
 // mode is "system" or one stop, so there is nowhere to put a free number; see the handoff's Display row.
@@ -242,6 +257,7 @@ pub const SCHEMA: &[(&str, Rule)] = &[
         Rule::Word(&["tight", "compact", "normal", "comfortable"]),
     ),
     ("columns", Rule::Columns),
+    ("folderSize", Rule::Word(&["size", "items"])),
     ("columnOrder", Rule::ColumnOrder),
     // ColumnsWidth board: 2 to 5 columns from the window width, capped here, shipping at 3.
     ("columnsLimit", Rule::Count(2.0, 5.0)),
@@ -265,6 +281,8 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("tabsAsIcons", Rule::Bool),
     ("emptyFolderOmi", Rule::Bool),
     ("emptyFolderRotate", Rule::Bool),
+    ("emblemCorner", Rule::Word(&["bottom-right", "bottom-left", "top-right", "top-left"])),
+    ("emblemMaxCount", Rule::Count(1.0, 2.0)),
     ("wrapAtEnds", Rule::Bool),
     ("gridWrapRows", Rule::Bool),
     // ClickAndRefresh: Escape climbs when on, the pointer's open mode, and the
@@ -296,19 +314,22 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("trashAutoEmpty", Rule::Bool),
     ("trashSweptOn", Rule::Count(0.0, 4000000.0)),
     ("places", Rule::Group(PLACES)),
+    ("tagNames", Rule::TagNames),
     // Settings > Shelf, which the bar plugin reads from this file and never writes; SettingsRest
     // rules 1 to 4 and ledger directive 59.
     ("shelf", Rule::Group(SHELF)),
     ("preview", Rule::Group(PREVIEW)),
     // TallPreviews: the tall kinds' one compact facts line, or the full table `i` opens; ui/ViewState.qml reads it.
     ("previewFacts", Rule::Word(&["compact", "full"])),
-    // SettingsKeys.html's four-value chooser over ui/js/Keymap.js's shared tables. A stored name
+    // Settings > Keys five-value chooser over ui/js/Keymap.js's shared tables. A stored name
     // this build cannot honour falls back to default, which is also what a fresh ui.json holds.
-    ("keys", Rule::Word(&["default", "vim", "mac", "windows"])),
+    ("keys", Rule::Word(&["default", "vim", "mac", "windows", "commander"])),
     ("display", Rule::Group(DISPLAY)),
     ("menu", Rule::Group(MENU)),
     ("updates", Rule::Group(UPDATES)),
     ("plugins", Rule::Plugins),
+    // Not a setting: 0.6.2's nearby hosts stamp, apart from stateVersion for the same reason.
+    (NEARBY_VERSION, Rule::Version),
     // Not a setting: 0.6.0's empty folder stamp, apart from stateVersion for the reason MENU_VERSION is.
     (EMPTY_VERSION, Rule::Version),
     // Not a setting: 0.4.1's menu stamp, apart from stateVersion because 0.4.0 refuses a stateVersion above 4.
@@ -367,9 +388,7 @@ fn split_preview_defaults_and_validates_its_shared_width() {
     let preview = defaults.get("preview").unwrap();
     assert_eq!(preview.get("list").and_then(Json::as_bool), Some(false));
     assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(0.));
-
     assert_eq!(preview.get("grid").and_then(Json::as_bool), Some(false));
-
     let patch =
         crate::jsondoc::parse(r#"{"preview":{"grid":true,"listWidth":100,"width":42}}"#).unwrap();
     let updated = crate::uistate::patched(&defaults, &patch).unwrap();
@@ -393,3 +412,7 @@ fn split_preview_defaults_and_validates_its_shared_width() {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "uischema_tag_names_tests.rs"]
+mod tag_names_tests;

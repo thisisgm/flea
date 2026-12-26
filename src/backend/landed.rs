@@ -1,6 +1,7 @@
 // A written file counts only once its close answers and a fresh look by name shows all of it (S8-12).
 use crate::error::FleaError;
 use std::ffi::c_int;
+use std::fs::Metadata;
 use std::os::unix::io::IntoRawFd;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,13 +72,13 @@ fn close_with(file: std::fs::File, fault: Option<i32>) -> std::io::Result<()> {
 }
 
 // A regular file of `len` bytes at `at`, looked up by name each time; a FUSE upload still running is waited for.
-pub(crate) fn await_landed(at: &Path, len: u64, cancel: &AtomicBool) -> Result<(), Unlanded> {
+pub(crate) fn await_landed(at: &Path, len: u64, cancel: &AtomicBool) -> Result<Metadata, Unlanded> {
     let deadline = landing_deadline(len);
     loop {
         match fresh_len(at) {
-            Ok(Some(have)) if have == len => return Ok(()),
-            Ok(None) => return Err(Unlanded::Short),
-            Ok(Some(_)) => {}
+            Ok((meta, Some(have))) if have == len => return Ok(meta),
+            Ok((_, None)) => return Err(Unlanded::Short),
+            Ok(_) => {}
             Err(e) => return Err(Unlanded::Failed(e)),
         }
         if cancel.load(Ordering::Relaxed) {
@@ -97,24 +98,26 @@ pub(crate) fn same_as_source(src: &Path, dst: &Path) -> Result<(), Unlanded> {
     if source.file_type() != landed.file_type() {
         return Err(Unlanded::Short);
     }
-    if source.is_file() && fresh_len(dst).map_err(Unlanded::Failed)? != Some(source.len()) {
+    if source.is_file() && fresh_len(dst).map_err(Unlanded::Failed)?.1 != Some(source.len()) {
         return Err(Unlanded::Short);
     }
     Ok(())
 }
 
-// None for anything but a regular file.
-fn fresh_len(at: &Path) -> std::io::Result<Option<u64>> {
+// The look and the length it showed, None for anything but a regular file.
+fn fresh_len(at: &Path) -> std::io::Result<(Metadata, Option<u64>)> {
     let meta = at.symlink_metadata()?;
     if !meta.is_file() {
-        return Ok(None);
+        return Ok((meta, None));
     }
     #[cfg(test)]
     if let Some(short) = SHORT_LOOKS.with(|v| v.get()).filter(|left| *left > 0) {
         SHORT_LOOKS.with(|v| v.set(Some(short - 1)));
-        return Ok(Some(meta.len().saturating_sub(1)));
+        let short = meta.len().saturating_sub(1);
+        return Ok((meta, Some(short)));
     }
-    Ok(Some(meta.len()))
+    let len = meta.len();
+    Ok((meta, Some(len)))
 }
 
 #[cfg(test)]

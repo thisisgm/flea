@@ -16,6 +16,7 @@ impl Shell {
         match action {
             "settings" => self.open_settings(window, cx),
             "keymapSheet" => self.open_sheet(window, cx),
+            "commandPalette" => self.open_palette(window, cx),
             "toggleHidden" => {
                 // Pane.qml:553: Recent shows every item it lists, so the hidden setting stays put under it.
                 if self.recent_refuses(self.focus_side, "places.recent.hidden_refused", cx) {
@@ -126,6 +127,8 @@ impl Shell {
             self.launch_settings_program("xdg-open", vec![id.into()], window, cx);
         } else if id == "makeDefault" {
             self.toggle_settings_claim(window, cx);
+        } else if id == "unlockEncryptedDrives" {
+            self.toggle_settings_udiskie(window, cx);
         } else if id == "addFavourite" {
             // Recent and other virtual views name no folder to pin.
             let Some(host) = self.panes[self.focus_side]

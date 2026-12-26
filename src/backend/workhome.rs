@@ -7,7 +7,42 @@ use crate::backend::opsreq::op_err;
 use crate::error::FleaError;
 use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
+
+pub(crate) type WorkSlot = Arc<Mutex<Option<PathBuf>>>;
+
+thread_local! {
+    static ACTIVE_SLOT: std::cell::RefCell<Option<WorkSlot>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) struct SlotGuard(Option<WorkSlot>);
+
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        ACTIVE_SLOT.with(|s| *s.borrow_mut() = self.0.take());
+    }
+}
+
+pub(crate) fn track_slot(slot: WorkSlot) -> SlotGuard {
+    set_slot(&Some(Arc::clone(&slot)), None);
+    let prev = ACTIVE_SLOT.with(|s| s.borrow_mut().replace(slot));
+    SlotGuard(prev)
+}
+
+pub(crate) fn current_slot() -> Option<WorkSlot> {
+    ACTIVE_SLOT.with(|s| s.borrow().clone())
+}
+
+pub(crate) fn set_slot(slot: &Option<WorkSlot>, dir: Option<PathBuf>) {
+    if let Some(slot) = slot {
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = dir;
+    }
+}
+
+pub(crate) fn read_slot(slot: &WorkSlot) -> Option<PathBuf> {
+    slot.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 // The FUSE types renamecompat::needs_fuse_fallback_in copies onto; a test checks the two agree on every type it names.
 const COPY_FALLBACK_MOUNTS: [&str; 2] = ["fuse.rclone", "fuse.megafs"];
@@ -15,6 +50,7 @@ const COPY_FALLBACK_MOUNTS: [&str; 2] = ["fuse.rclone", "fuse.megafs"];
 #[cfg(test)]
 thread_local! {
     static FORCE_OFF: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    static FORCE_NETWORK: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
     static ROOTS: std::cell::RefCell<Option<Vec<PathBuf>>> = const { std::cell::RefCell::new(None) };
     static LAST: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
@@ -31,6 +67,12 @@ pub(crate) fn test_force_off_mount(mount: Option<&Path>) {
     FORCE_OFF.with(|m| *m.borrow_mut() = mount.map(Path::to_path_buf));
 }
 
+// A test treats everything under this folder as a network mount that prefers local staging.
+#[cfg(test)]
+pub(crate) fn test_force_network_mount(mount: Option<&Path>) {
+    FORCE_NETWORK.with(|m| *m.borrow_mut() = mount.map(Path::to_path_buf));
+}
+
 // A test names the local roots in order, so nothing is written to the real cache.
 #[cfg(test)]
 pub(crate) fn test_local_roots(roots: Option<Vec<PathBuf>>) {
@@ -45,12 +87,46 @@ pub(crate) fn work_for(
     leaf: &str,
     need: impl FnOnce() -> u64,
 ) -> Result<Work, FleaError> {
-    let work = choose(dest_parent, tag, what, leaf, need);
+    record_work(choose(dest_parent, tag, what, leaf, need))
+}
+
+// Prefer a local stage on network mounts to keep large intermediates off the wire; fall back beside the sources if local space is short.
+pub(crate) fn work_local_if_remote(
+    dest_parent: &Path,
+    tag: &str,
+    what: &str,
+    leaf: &str,
+    need: impl FnOnce() -> u64,
+) -> Result<Work, FleaError> {
+    if stages_off(dest_parent) {
+        return work_for(dest_parent, tag, what, leaf, need);
+    }
+    if is_network_mount(dest_parent)
+        && let Ok(work) = choose_local(tag, what, leaf, need(), true)
+    {
+        return record_work(Ok(work));
+    }
+    record_work(Work::new(dest_parent, tag))
+}
+
+fn record_work(work: Result<Work, FleaError>) -> Result<Work, FleaError> {
     #[cfg(test)]
     if let Ok(work) = &work {
         LAST.with(|l| *l.borrow_mut() = work.dir.parent().map(Path::to_path_buf));
     }
     work
+}
+
+fn is_network_mount(dest: &Path) -> bool {
+    #[cfg(test)]
+    if FORCE_NETWORK.with(|m| {
+        m.borrow()
+            .as_ref()
+            .is_some_and(|mount| dest.starts_with(mount))
+    }) {
+        return true;
+    }
+    crate::backend::extclass::refuses_folder_sizes(crate::backend::extclass::classify(dest))
 }
 
 fn choose(
@@ -63,12 +139,24 @@ fn choose(
     if !stages_off(dest_parent) {
         return Work::new(dest_parent, tag);
     }
-    let need = need();
+    choose_local(tag, what, leaf, need(), false)
+}
+
+fn choose_local(
+    tag: &str,
+    what: &str,
+    leaf: &str,
+    need: u64,
+    skip_network: bool,
+) -> Result<Work, FleaError> {
     let mut most = 0;
     let mut unusable = None;
     for root in local_roots() {
         // A home folder that is itself on such a mount is no better than the destination.
-        if stages_off(&root) || make_private(&root).is_err() {
+        if stages_off(&root)
+            || (skip_network && is_network_mount(&root))
+            || make_private(&root).is_err()
+        {
             continue;
         }
         let Some(info) = fsinfo::read(&root) else {

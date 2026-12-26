@@ -2,7 +2,7 @@
 mod accessibility;
 mod clipboard;
 mod drop;
-pub use drop::DropKind;
+pub use drop::{DropKind, Overlay};
 #[cfg(test)]
 mod ink_tests;
 mod paint;
@@ -106,17 +106,6 @@ pub trait Decor {
 pub struct Plain;
 impl Decor for Plain {}
 
-/// Per-frame facts other owners set: the query whose run the captions mark, the drop target and the row being renamed.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Overlay {
-    pub query: SharedString,
-    pub drop: Option<(usize, DropKind)>,
-    pub renaming: Option<usize>,
-    /// Rows named by path (the chooser's Recent) caption with their last segment only.
-    pub leaf: bool,
-    pub focus_blocked: bool,
-}
-
 /// The roles a tile draws with, derived from the inherited text style until the theme tokens land, as the list does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ink {
@@ -152,15 +141,16 @@ pub struct Drawn {
     pub editing: bool,
     pub drop: Option<DropKind>,
     pub lines: usize,
-    /// The step between its caption lines, the board's own unless a tall script needs more.
     pub pitch: f32,
     pub washes: Option<Rc<[Rect]>>,
     tile: Option<Rc<Tile>>,
     image: Option<Arc<RenderImage>>,
     pub(crate) plugin_icon: Option<SharedString>,
+    pub(crate) emblems: flea::ui_logic_plugin_settings::emblems::EmblemPair,
     clip: Option<Clip>,
     language: Option<(SharedString, &'static [u8])>,
-    bold: bool,
+    pub(crate) bold: bool,
+    pub(crate) jump_hit: bool,
     pub(crate) painted_mark: std::cell::Cell<Option<crate::row::language_capture::Placement>>,
 }
 

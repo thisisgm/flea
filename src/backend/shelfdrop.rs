@@ -2,7 +2,7 @@
 // the transfer engine the rest of the app uses runs it; rule 3: the pile changes only on completion.
 use crate::backend::collide::{Ask, Policy};
 use crate::backend::opsdispatch::Ops;
-use crate::backend::opsreq::{op_err, run_transfer_checked, transferstarted_line, usable_dest, OpMsg};
+use crate::backend::opsreq::{op_err, run_transfer_listed, transferstarted_line, usable_dest, OpMsg};
 use crate::backend::proto::error_line;
 use crate::backend::undo::Entry;
 use crate::shelf::{now_ms, Shelf};
@@ -52,6 +52,9 @@ fn start_from(
     let policy = collide.policy(ops.question.take(), &landing);
     let dest = landing;
     let (id, cancel) = ops.claim_transfer();
+    let sources = redeemed.paths.iter().map(flea::bytename::exact).collect();
+    ops.live_scope = crate::backend::opsdispatch::opscope::transfer_scope(sources, dest.clone(), policy.can_replace())
+        .map(|sc| (id, sc));
     writeln!(out, "{}", transferstarted_line(id, redeemed.paths.len(), redeemed.moving)).ok();
     // The client sent only the token, so the shelf's own entries are named for its eject check.
     let mut roots = redeemed.paths.clone();
@@ -111,7 +114,7 @@ fn run_and_settle(
     });
     // The guard owns the join, because a JoinHandle dropped any other way only detaches its thread.
     let _terminal = Terminal { tx: done_tx, held: Arc::clone(&held), forward: Some(forward), id, total, moving };
-    run_transfer_checked(id, moving, paths, dest, cancel, mine, crate::backend::opsreq::TransferChecks { selection: None, destination: None, collision: policy });
+    run_transfer_listed(id, moving, paths, dest, cancel, mine, crate::backend::opsreq::TransferChecks { selection: None, destination: None, collision: policy }, crate::backend::undo::list::session());
 }
 
 // A guard, because the engine runs on this thread and a panic there unwinds past any send after it.

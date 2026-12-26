@@ -4,26 +4,31 @@ use std::{
     collections::HashMap,
     io,
     path::PathBuf,
-    sync::{mpsc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Mutex,
+    },
     time::Duration,
 };
 
 #[path = "metareq_worker_probe.rs"]
 mod probe;
 pub(in crate::backend) use probe::{bounded, ProbeKey};
+use probe::{bounded_with, Cancel};
 
 #[path = "metareq_worker_resolve.rs"]
 mod resolve;
 pub(in crate::backend) use resolve::resolve_key;
 
 const QUEUE: usize = 8;
-type Probe = (Job, ProbeKey);
+type Probe = (Job, ProbeKey, Option<Cancel>);
 type LocalProbe = (Submission, ProbeKey, Arc<str>);
 
 #[cfg_attr(not(test), derive(Default))]
 pub(in crate::backend) struct Workers {
     routing: Option<Worker<Submission>>,
     next_order: u64,
+    slot_epochs: HashMap<&'static str, Arc<AtomicU64>>,
     #[cfg(test)]
     fixtures: Option<Fixtures>,
 }
@@ -31,11 +36,7 @@ pub(in crate::backend) struct Workers {
 #[cfg(test)]
 impl Default for Workers {
     fn default() -> Self {
-        Self {
-            routing: None,
-            next_order: 0,
-            fixtures: Some(Fixtures::snapshot()),
-        }
+        Self::with_fixtures(Fixtures::snapshot())
     }
 }
 
@@ -89,6 +90,7 @@ struct Submission {
     slot: Option<&'static str>,
     job: Job,
     order: u64,
+    cancel: Option<Cancel>,
 }
 
 #[derive(Default)]
@@ -136,13 +138,13 @@ impl Workers {
                 {
                     Some(key @ ProbeKey::Mount(_)) => submit_remote(&local_remote, submission, key),
                     Some(key @ (ProbeKey::Local(_) | ProbeKey::Isolated(_))) => {
-                        let job = submission.job;
+                        let probe = (submission.job, key, submission.cancel);
                         #[cfg(test)]
                         if let Some(read) = &local_read {
-                            read((job, key));
+                            read(probe);
                             return;
                         }
-                        read_metadata((job, key));
+                        read_metadata(probe);
                     }
                     None => submission.job.unavailable(),
                 }
@@ -161,10 +163,35 @@ impl Workers {
         });
         let order = self.next_order;
         self.next_order += 1;
-        if let Ok(Some(previous)) | Err(previous) =
-            routing.submit(slot, Submission { slot, job, order })
-        {
+        let cancel = slot.map(|slot| {
+            let latest = Arc::clone(
+                self.slot_epochs
+                    .entry(slot)
+                    .or_insert_with(|| Arc::new(AtomicU64::new(0))),
+            );
+            latest.store(order, Ordering::Release);
+            Cancel::new(latest, order)
+        });
+        if let Ok(Some(previous)) | Err(previous) = routing.submit(
+            slot,
+            Submission {
+                slot,
+                job,
+                order,
+                cancel,
+            },
+        ) {
             previous.job.unavailable();
+        }
+    }
+
+    #[cfg(test)]
+    fn with_fixtures(fixtures: Fixtures) -> Self {
+        Self {
+            routing: None,
+            next_order: 0,
+            slot_epochs: HashMap::new(),
+            fixtures: Some(fixtures),
         }
     }
 
@@ -209,7 +236,12 @@ fn route(
 
 fn submit_remote(
     remote: &Mutex<RemoteLane>,
-    Submission { slot, job, order }: Submission,
+    Submission {
+        slot,
+        job,
+        order,
+        cancel,
+    }: Submission,
     key: ProbeKey,
 ) {
     let Ok(mut remote) = remote.lock() else {
@@ -228,13 +260,19 @@ fn submit_remote(
     let worker = remote
         .worker
         .get_or_insert_with(|| Worker::start(QUEUE, read_metadata));
-    if let Ok(Some((job, _))) | Err((job, _)) = worker.submit(slot, (job, key)) {
+    if let Ok(Some((job, _, _))) | Err((job, _, _)) = worker.submit(slot, (job, key, cancel)) {
         job.unavailable();
     }
 }
 
-fn read_metadata((job, key): Probe) {
-    job.run_with(key, iomount::CALL_DEADLINE, read);
+fn read_metadata((job, key, cancel): Probe) {
+    job.run_with_progress(
+        key,
+        iomount::CALL_DEADLINE,
+        iomount::BULK_DEADLINE,
+        cancel,
+        read_with_progress,
+    );
 }
 
 pub(in crate::backend) struct Job {
@@ -281,18 +319,44 @@ impl Job {
         }
     }
 
+    #[cfg(test)]
     fn run_with(
         self,
         key: ProbeKey,
         deadline: Duration,
         read: impl FnOnce(&Path, bool, bool, Option<&Formats>) -> Meta + Send + 'static,
     ) {
+        self.run_with_progress(
+            key,
+            deadline,
+            deadline,
+            None,
+            move |path, text, media, archive, _| read(path, text, media, archive),
+        );
+    }
+
+    fn run_with_progress(
+        self,
+        key: ProbeKey,
+        silence: Duration,
+        total: Duration,
+        cancel: Option<Cancel>,
+        read: impl FnOnce(&Path, bool, bool, Option<&Formats>, &mut dyn FnMut() -> bool) -> Meta
+            + Send
+            + 'static,
+    ) {
         let path = self.path.clone();
         let archive = self.archive.clone();
         let (text, media) = (self.text, self.media);
-        let meta = bounded(key.clone(), deadline, move |active| {
+        let meta = bounded_with(key.clone(), silence, total, cancel, move |active| {
             active.check_deadline()?;
-            Ok(Some(read(&path, text, media, archive.as_deref())))
+            let meta = read(&path, text, media, archive.as_deref(), &mut || {
+                active.beat()
+            });
+            if active.was_aborted() {
+                return Ok(None);
+            }
+            Ok(Some(meta))
         });
         if let Some(meta) = meta {
             if let ProbeKey::Mount(mount) = &key {

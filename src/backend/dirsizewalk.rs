@@ -11,6 +11,7 @@ use std::time::Instant;
 
 #[path = "dirsizeentries.rs"]
 mod entries;
+pub(in crate::backend) use entries::{for_each_entry, for_each_held};
 #[path = "dirsizeparallel.rs"]
 mod parallel;
 
@@ -20,6 +21,7 @@ pub(super) const LINKED_CAP: usize = if cfg!(test) { 4 } else { 65_536 };
 struct Folder {
     name: Range<usize>,
     identity: Identity,
+    size: u64,
 }
 
 #[derive(Default)]
@@ -29,12 +31,13 @@ struct Folders {
 }
 
 impl Folders {
-    fn push(&mut self, name: &CStr, identity: Identity) {
+    fn push(&mut self, name: &CStr, identity: Identity, size: u64) {
         let start = self.names.len();
         self.names.extend_from_slice(name.to_bytes_with_nul());
         self.entries.push(Folder {
             name: start..self.names.len(),
             identity,
+            size,
         });
     }
 }
@@ -130,6 +133,19 @@ pub(crate) fn walk_core<'a>(
     )
 }
 
+pub(in crate::backend) trait Pin: Sync {
+    fn recording(&self) -> bool;
+    fn enter(&self, dir: &File, identity: Identity);
+    fn leave(
+        &self,
+        identity: Identity,
+        self_bytes: u64,
+        files_bytes: u64,
+        children: &[(&CStr, u64)],
+    );
+    fn saw_link(&self);
+}
+
 pub(super) struct Options<'a> {
     pub stop: Stop<'a>,
     pub dev_of: DevLookup<'a>,
@@ -179,8 +195,9 @@ pub(super) fn walk_from(path: &Path, options: Options<'_>, start: Option<Entry>)
         reported: Instant::now(),
         links: &links,
     };
+    let root_bytes = start.as_ref().map_or(0, |meta| meta.size);
     if let Some((dir, identity)) = expected.and_then(|id| Some((open_same(path, id)?, id))) {
-        if walk_into(dir, identity, path, &mut walk, true).is_none() {
+        if walk_into(dir, identity, root_bytes, path, &mut walk, true).is_none() {
             walk.tally.partial = true;
         }
     } else {
@@ -207,6 +224,7 @@ pub(super) fn same_device(start: Option<u64>, child: u64) -> bool {
 fn walk_into(
     mut dir: File,
     mut identity: Identity,
+    mut self_bytes: u64,
     path: &Path,
     walk: &mut Walk<'_, '_>,
     parallel: bool,
@@ -222,7 +240,7 @@ fn walk_into(
     loop {
         let mut folders = Folders::default();
         let path = path_buf.as_deref().unwrap_or(path);
-        entries::list_into(&dir, identity, path, walk, &mut folders, &mut buf);
+        entries::list_into(&dir, identity, self_bytes, path, walk, &mut folders, &mut buf);
         if parallel && parallel::walk_folders(&dir, &folders, walk) {
             folders.entries.clear();
         }
@@ -249,6 +267,7 @@ fn walk_into(
                 };
                 dir = child;
                 identity = folder.identity;
+                self_bytes = folder.size;
                 if let Some(path) = &mut path_buf {
                     path.push(OsStr::from_bytes(name.to_bytes()));
                 }

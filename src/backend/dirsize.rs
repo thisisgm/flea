@@ -1,11 +1,9 @@
 use crate::backend::extclass::refuses_folder_sizes;
 use crate::backend::listing::Listing;
 use crate::backend::meta::Stat;
-use std::collections::HashMap;
-use std::fs::File;
 #[cfg(test)]
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -43,7 +41,8 @@ impl CachedSize {
     }
 }
 
-pub type Known = HashMap<PathBuf, CachedSize>;
+pub use pass::Known;
+
 pub type SortSizes = Vec<Option<SortSize>>;
 
 #[derive(Clone, Copy, Debug)]
@@ -74,8 +73,10 @@ pub fn walked_bytes(walked: &[Option<SortSize>], row: usize) -> u64 {
 fn walk_all_known(base: &Path, l: &Listing, deadline: Instant, known: &Known) -> SortSizes {
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
     let mounts = super::iomount::mount_body();
-    walk_unknown(base, l, known, workers, |path| {
-        walk_display(path, &|| Instant::now() >= deadline, &mounts)
+    let stop = || Instant::now() >= deadline;
+    walk_unknown(base, l, known, workers, |path| match &known.pass {
+        Some(pass) => pass.walk(path, &stop, &mounts),
+        None => walk_display(path, &stop, &mounts),
     })
 }
 
@@ -224,23 +225,21 @@ pub(super) fn walk_display_armed(
     walk_display_with(path, Stop::Local(stop), mounts, arm, None)
 }
 
-pub(super) fn walk_display_with(
-    path: &Path,
-    stop: Stop<'_>,
-    mounts: &str,
-    arm: Arm<'_>,
-    pin: PinFolder<'_>,
-) -> (DirSize, bool) {
+pub(crate) enum RowAccess {
+    Refuse { size: u64 },
+    Local { entry: Option<stat::Entry>, blind: bool },
+}
+
+pub(crate) fn probe_row_access(path: &Path, mounts: &str) -> RowAccess {
     let by_path = super::mountinfo::mount_type_in(path, mounts);
-    // NO_AUTOMOUNT protects only the basename, so refuse a known autofs ancestor before probing below it.
-    if by_path.as_deref() == Some("autofs") {
-        return (
-            DirSize {
-                bytes: 0,
-                partial: true,
-            },
-            false,
-        );
+    // Refuse autofs, GVFS shares/phones and lexical network mounts before stat::at hits them.
+    if by_path.as_deref() == Some("autofs")
+        || super::extclass::gvfs_class(path).is_some_and(refuses_folder_sizes)
+        || by_path
+            .as_deref()
+            .is_some_and(super::netfs::is_network_fstype)
+    {
+        return RowAccess::Refuse { size: 0 };
     }
     let entry = stat::at(path);
     // A symlinked pane can spell another path, so its row's device is checked beside its lexical mount.
@@ -252,29 +251,41 @@ pub(super) fn walk_display_with(
     ];
     let automount = entry.as_ref().is_some_and(|meta| meta.automount)
         || kinds.iter().flatten().any(|kind| kind == "autofs");
-    let remote = super::extclass::gvfs_class(path).is_some_and(refuses_folder_sizes)
-        || automount
+    let remote = automount
         || kinds
             .iter()
             .flatten()
             .any(|kind| super::netfs::is_network_fstype(kind));
     if remote {
-        return (
-            DirSize {
-                bytes: if automount {
-                    0
-                } else {
-                    entry.map(|meta| meta.size).unwrap_or(0)
-                },
-                partial: true,
-            },
-            false,
-        );
+        let size = if automount { 0 } else { entry.map(|meta| meta.size).unwrap_or(0) };
+        return RowAccess::Refuse { size };
     }
     let blind = kinds
         .iter()
         .flatten()
         .any(|kind| super::netfs::inotify_blind(kind));
+    RowAccess::Local { entry, blind }
+}
+
+pub(super) fn walk_display_with(
+    path: &Path,
+    stop: Stop<'_>,
+    mounts: &str,
+    arm: Arm<'_>,
+    pin: PinFolder<'_>,
+) -> (DirSize, bool) {
+    let (entry, blind) = match probe_row_access(path, mounts) {
+        RowAccess::Refuse { size } => {
+            return (
+                DirSize {
+                    bytes: size,
+                    partial: true,
+                },
+                false,
+            );
+        }
+        RowAccess::Local { entry, blind } => (entry, blind),
+    };
     let options = traversal::Options {
         stop,
         dev_of: None,
@@ -342,7 +353,7 @@ pub fn walk_counted<'a>(
 pub(super) type DevLookup<'a> = Option<&'a dyn Fn(&Path) -> Option<u64>>;
 pub(super) type Arm<'a> = Option<&'a dyn Fn(&Path, &Path)>;
 
-type PinFolder<'a> = Option<&'a (dyn Fn(&File, stat::Identity) + Sync)>;
+pub(super) type PinFolder<'a> = Option<&'a dyn Pin>;
 
 #[derive(Clone, Copy)]
 pub(super) enum Stop<'a> {
@@ -351,7 +362,7 @@ pub(super) enum Stop<'a> {
 }
 
 impl Stop<'_> {
-    fn requested(self) -> bool {
+    pub(in crate::backend) fn requested(self) -> bool {
         match self {
             Self::Local(stop) => stop(),
             Self::Shared(stop) => stop(),
@@ -359,13 +370,17 @@ impl Stop<'_> {
     }
 }
 
+#[path = "dirsizepass.rs"]
+pub mod pass;
+
 #[path = "dirsizestat.rs"]
-pub(super) mod stat;
+pub(crate) mod stat;
 
 #[path = "dirsizewalk.rs"]
 mod traversal;
 #[cfg(test)]
 use traversal::same_device;
+pub(in crate::backend) use traversal::{for_each_entry, for_each_held, Pin};
 pub(super) use traversal::walk_core;
 
 #[cfg(test)]

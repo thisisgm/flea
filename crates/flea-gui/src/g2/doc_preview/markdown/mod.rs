@@ -187,6 +187,12 @@ impl MarkdownView {
         let subscription = cx.subscribe(&figures, |view, _, done: &FigureDone, cx| {
             view.figure_done(done, cx)
         });
+        cx.on_release(|view, cx| {
+            for image in view.doc.drain_images() {
+                cx.drop_image(image, None);
+            }
+        })
+        .detach();
         let measure = TextMeasure::new(cx.text_system().clone(), faces.clone());
         MarkdownView {
             selection: Default::default(),

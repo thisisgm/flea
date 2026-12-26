@@ -41,6 +41,7 @@ impl Shell {
             let render = self.launch.settings.render();
             list.view.switched = render.columns.for_dual(list.view.dual);
             list.view.stored = render.widths;
+            list.view.folder_size = render.folder_size;
             list.view.order = host.nav.drawn_order();
             list.view.set_searching(host.pane.state.search);
             // A listing out keeps the handles, as Header.qml gates only on view, Dual and search.

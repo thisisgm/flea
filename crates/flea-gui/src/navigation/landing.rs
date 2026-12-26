@@ -16,6 +16,7 @@ impl Navigator {
         let commits = pane.swap.counters.commits;
         if commits != self.seen {
             self.seen = commits;
+            self.watch.landed(pane.now());
             if let Some((path, select)) = self.refresh_owed.take() {
                 // An owed watch refresh can supply fresh rows; a matching name alone cannot.
                 let names = pane.held.rows.iter().map(|row| row.name.as_str());
@@ -24,13 +25,14 @@ impl Navigator {
                     .is_some_and(|target| select_match(names, target, &path).is_some());
                 if path == pane.path() && held && self.watch.stale {
                     self.pending_select = select;
+                    self.watch.owe(pane.now());
                 } else if path == pane.path() {
                     let _ = self.refresh(pane, select);
                     return;
                 }
             }
             if pane.path() != before {
-                self.watch.clear();
+                self.watch.left();
                 self.deletion_anchor = None;
                 self.grid_landing = None;
             }
@@ -264,6 +266,7 @@ impl Navigator {
         let ended = !pane.busy() && matches!(pane.state.kind, Kind::Error | Kind::Locked);
         self.menus.failed(operation, ended);
         if ended {
+            self.watch.landed(pane.now());
             self.refresh_owed = None;
             self.select_locate = None;
             self.orders.requests.clear();

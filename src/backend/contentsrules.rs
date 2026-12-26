@@ -1,8 +1,10 @@
-use crate::backend::{iomount, scan::dot_hidden};
+use crate::backend::{iomount, mountinfo::MountTable, scan::dot_hidden};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 
 // Bound cached .hidden sets and map/set metadata overhead per contents search.
 const CACHE_BYTES_LIMIT: usize = 8 * 1024 * 1024;
@@ -15,7 +17,7 @@ struct RuleEntry {
 
 pub(super) struct Directories<'a> {
     root: &'a Path,
-    mounts: String,
+    mounts: Arc<MountTable>,
     rules: HashMap<Rc<Path>, RuleEntry>,
     order: VecDeque<Rc<Path>>,
     cached_bytes: usize,
@@ -23,14 +25,22 @@ pub(super) struct Directories<'a> {
 }
 
 impl<'a> Directories<'a> {
-    pub(super) fn new(root: &'a Path) -> Self {
-        Self::with_limit(root, CACHE_BYTES_LIMIT)
+    pub(super) fn with_mounts(root: &'a Path, mounts: Arc<MountTable>) -> Self {
+        Self {
+            root,
+            mounts,
+            rules: HashMap::new(),
+            order: VecDeque::new(),
+            cached_bytes: 0,
+            limit: CACHE_BYTES_LIMIT,
+        }
     }
 
+    #[cfg(test)]
     fn with_limit(root: &'a Path, limit: usize) -> Self {
         Self {
             root,
-            mounts: std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default(),
+            mounts: iomount::mount_table().unwrap_or_else(|_| MountTable::empty()),
             rules: HashMap::new(),
             order: VecDeque::new(),
             cached_bytes: 0,
@@ -53,7 +63,7 @@ impl<'a> Directories<'a> {
 
         let folder = self.root.join(parent);
         let owned = folder.clone();
-        let names = iomount::call(&folder, &self.mounts, "searchcontents", move || {
+        let names = iomount::call_in(&folder, &self.mounts, "searchcontents", move || {
             dot_hidden::read(&owned)
         })
         .ok()
@@ -83,6 +93,25 @@ impl<'a> Directories<'a> {
         self.rules.insert(parent, RuleEntry { names, bytes });
         self.cached_bytes += bytes;
     }
+}
+
+// The device of the folder searched, or why it cannot be one.
+pub(crate) fn root_dev(root: &Path, mounts: &MountTable) -> Result<u64, String> {
+    let owned = root.to_path_buf();
+    let meta = iomount::call_in(root, mounts, "searchcontents", move || owned.metadata())
+        .map_err(|error| error.msg)?
+        .map_err(|error| error.to_string())?;
+    meta.is_dir()
+        .then(|| meta.dev())
+        .ok_or_else(|| "not a directory".into())
+}
+
+pub(crate) fn root_writable(root: &Path, mounts: &MountTable) -> Result<bool, String> {
+    let owned = root.to_path_buf();
+    iomount::call_in(root, mounts, "searchcontents", move || {
+        crate::backend::ops::dir_writable(&owned)
+    })
+    .map_err(|error| error.msg)
 }
 
 #[cfg(test)]

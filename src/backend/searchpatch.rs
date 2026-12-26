@@ -26,17 +26,25 @@ impl Session {
             self.pending_patches.insert(rel.to_path_buf());
             return false;
         }
-        self.patch_now(rel)
+        self.patch_now(rel) != crate::backend::searchindex::Patch::Skipped
+    }
+
+    // Watch-triggered patch: returns true only when directory membership or row flags actually changed.
+    pub(crate) fn patch_watch(&mut self, rel: &Path) -> bool {
+        if self.unmounted || self.walking() { return false; }
+        self.patch_now(rel) == crate::backend::searchindex::Patch::Changed
     }
 
     // A patch taken after a cancel locks the index, and a walker takes that lock to push, so the walker sees the cancel first and pushes nothing.
-    fn patch_now(&mut self, rel: &Path) -> bool {
-        if self.unmounted { return false; }
+    fn patch_now(&mut self, rel: &Path) -> crate::backend::searchindex::Patch {
+        use crate::backend::searchindex::Patch;
+        if self.unmounted { return Patch::Skipped; }
         self.sync_refreshed_body();
         let mut index = self.index.lock().unwrap();
         let watch = self.watch.as_ref().map(|watch| watch.core.as_ref());
-        if !index.patch_watched(&self.scope, rel, self.hidden, &self.body, watch) {
-            return false;
+        let outcome = index.patch_watched_outcome(&self.scope, rel, self.hidden, &self.body, watch);
+        if outcome != Patch::Changed {
+            return outcome;
         }
         // A finished tag pass follows its rows to their new ids and queues the added ones; an unfinished one starts over.
         let added = self.tags.carry(&index);
@@ -45,14 +53,15 @@ impl Session {
         self.clear_matches();
         self.pending_rest = None;
         self.tags.read_added(added, &self.index);
-        true
+        self.answer_debt = crate::backend::searchsession::AnswerDebt::Owed;
+        Patch::Changed
     }
 
     // The patches that waited for the walk, applied once its index is whole or its cancel is seen by every walker; true when the index took one.
     pub(crate) fn flush_patches(&mut self) -> bool {
         let mut taken = false;
         for rel in std::mem::take(&mut self.pending_patches) {
-            taken |= self.patch_now(&rel);
+            taken |= self.patch_now(&rel) != crate::backend::searchindex::Patch::Skipped;
         }
         taken
     }

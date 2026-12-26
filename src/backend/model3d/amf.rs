@@ -1,5 +1,6 @@
+use super::mesh_rows;
 use super::ModelExt;
-use super::{xml, Result, Transform, IDENTITY};
+use super::{xml, Result, Transform, Triangle, Vertex, IDENTITY};
 use std::collections::BTreeMap;
 
 pub(super) fn scale(unit: &str) -> Result<f64> {
@@ -84,6 +85,35 @@ fn instance_transform(doc: &xml::Document, i: usize, unit: f64) -> Result<Transf
     Ok(transform)
 }
 
+// Sample input: <vertex><coordinates><x>0</x><y>0</y><z>0</z></coordinates></vertex>.
+fn vertex(doc: &xml::Document, i: usize, unit: f64) -> Result<Vertex> {
+    let p = doc
+        .child(i, "coordinates")
+        .ok_or("AMF vertex has no coordinates")?;
+    let position = [doc.value(p, "x")?, doc.value(p, "y")?, doc.value(p, "z")?];
+    Ok(Vertex {
+        position: position.map(|v| (v * unit) as f32),
+        color: color(doc, i)?,
+    })
+}
+
+// Sample input: <triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle>.
+fn triangle(doc: &xml::Document, i: usize) -> Result<Triangle> {
+    let mut vertices = [0; 3];
+    for (vertex, key) in vertices.iter_mut().zip(["v1", "v2", "v3"]) {
+        let n = doc.value(i, key)?;
+        if n < 0. || n.fract() != 0. {
+            return Err("invalid AMF triangle index".into());
+        }
+        *vertex = n as u32;
+    }
+    Ok(Triangle {
+        vertices,
+        colors: [color(doc, i)?; 3],
+        material: None,
+    })
+}
+
 // Sample input: <amf unit="millimeter"><object id="1"><mesh><vertices/><volume/></mesh></object></amf>.
 pub(super) fn parse(bytes: &[u8], model: &mut super::Builder) -> Result<()> {
     let archive;
@@ -97,7 +127,8 @@ pub(super) fn parse(bytes: &[u8], model: &mut super::Builder) -> Result<()> {
     } else {
         bytes
     };
-    let doc = xml::parse(super::text(bytes)?)?;
+    let budget = &mut xml::Budget::unlimited();
+    let (doc, points, faces) = mesh_rows::read(bytes, budget, "volume", vertex, triangle)?;
     if doc.nodes[doc.root].name != "amf" {
         return Err("AMF root is missing".into());
     }
@@ -150,17 +181,11 @@ pub(super) fn parse(bytes: &[u8], model: &mut super::Builder) -> Result<()> {
             .child(mesh, "vertices")
             .ok_or("AMF vertices are missing")?;
         let mut indices = Vec::new();
-        for v in doc.children(vertices, "vertex") {
-            let p = doc
-                .child(v, "coordinates")
-                .ok_or("AMF vertex has no coordinates")?;
-            let position = [
-                doc.value(p, "x")? * unit,
-                doc.value(p, "y")? * unit,
-                doc.value(p, "z")? * unit,
-            ]
-            .map(|v| v as f32);
-            indices.push(model.vertex(transformed(position, transform), color(&doc, v)?)?);
+        if let Some(list) = points.get(&vertices) {
+            for v in &list.items {
+                indices.push(model.vertex(transformed(v.position, transform), v.color)?);
+            }
+            list.complete()?;
         }
         let first = model.triangles.len();
         for volume in doc.children(mesh, "volume") {
@@ -173,25 +198,24 @@ pub(super) fn parse(bytes: &[u8], model: &mut super::Builder) -> Result<()> {
             let volume_color = color(&doc, volume)?
                 .or(object_color)
                 .or_else(|| material.and_then(|m| model.materials[m as usize].color));
-            for t in doc.children(volume, "triangle") {
+            let Some(list) = faces.get(&volume) else {
+                continue;
+            };
+            for t in &list.items {
                 let mut face = [0; 3];
-                for (axis, key) in ["v1", "v2", "v3"].iter().enumerate() {
-                    let n = doc.value(t, key)?;
-                    if n < 0. || n.fract() != 0. {
-                        return Err("invalid AMF triangle index".into());
-                    }
-                    face[axis] = *indices
+                for (index, n) in face.iter_mut().zip(t.vertices) {
+                    *index = *indices
                         .get(n as usize)
                         .ok_or("AMF triangle index is out of range")?;
                 }
-                let triangle_color = color(&doc, t)?;
                 let colors = face.map(|v| {
-                    triangle_color
+                    t.colors[0]
                         .or(model.vertices[v as usize].color)
                         .or(volume_color)
                 });
                 model.triangle(face, colors, material)?;
             }
+            list.complete()?;
         }
         let name = doc
             .children(i, "metadata")

@@ -1,4 +1,5 @@
 // What a journal step remembers of an item, so a reversal touches only the item it made or moved.
+use crate::backend::mountinfo::fstype_for_dev;
 use crate::error::{from_io, FleaError};
 use std::os::unix::fs::MetadataExt;
 
@@ -77,11 +78,18 @@ impl ItemIdentity {
     }
     // The same against a mount table the caller read once, so a pass over a thousand names does not read it a thousand times.
     pub fn inspect_in(path: &std::path::Path, body: &str) -> Result<Self, FleaError> {
+        Self::inspect_with_links_in(path, body).map(|(id, _)| id)
+    }
+    // Reads item identity and link count in one lstat so batched moves can keep hard-linked files out of a batch.
+    pub(crate) fn inspect_with_links_in(
+        path: &std::path::Path,
+        body: &str,
+    ) -> Result<(Self, u64), FleaError> {
         let owned = path.to_path_buf();
-        crate::backend::iomount::call(path, body, "journal", move || {
+        crate::backend::iomount::call_nofollow(path, body, "journal", move || {
             owned
                 .symlink_metadata()
-                .map(|meta| Self::record(&meta))
+                .map(|meta| (Self::record(&meta), meta.nlink()))
                 .map_err(|e| from_io("journal", &owned.to_string_lossy(), &e))
         })
         .unwrap_or_else(Err)
@@ -110,16 +118,44 @@ impl ItemIdentity {
     pub(crate) fn unedited(&self, current: &Self) -> bool {
         self.same_item(current) && self.len == current.len && self.mtime == current.mtime
     }
+    // sshfs numbers a hard-linked name anew, so an item read again under its new name is judged without its inode.
+    pub(crate) fn same_content(&self, landed: &Self) -> bool {
+        self.kind == landed.kind && self.len == landed.len && self.mtime == landed.mtime
+    }
+    // sshfs makes inode numbers up. A match here may rename an item or remove an empty folder, never delete a file: an equal replacement looks the same.
+    pub(crate) fn renumbered(&self, now: &Self, mounts: &str) -> bool {
+        self.dev == now.dev && self.same_content(now) && self.on_sshfs(mounts)
+    }
+    // Asked of the device, since a path inside sshfs may go through a link to a local folder.
+    pub(crate) fn on_sshfs(&self, mounts: &str) -> bool {
+        fstype_for_dev(self.dev, mounts).as_deref() == Some("fuse.sshfs")
+    }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {
         self.kind == S_IFDIR
+    }
+    pub(crate) fn is_file(&self) -> bool {
+        self.kind == libc::S_IFREG
+    }
+    // What link(2) takes on every server: a file or a symlink, never a folder or a device.
+    pub(crate) fn can_link(&self) -> bool {
+        matches!(self.kind, S_IFREG | S_IFLNK)
+    }
+    pub(crate) fn len(&self) -> u64 {
+        self.len
     }
 }
 
 // The directory bit of the file-type field ItemIdentity::record keeps.
 const S_IFDIR: u32 = 0o040000;
+const S_IFREG: u32 = 0o100000;
+const S_IFLNK: u32 = 0o120000;
 
 // A recreated file can reuse a freed inode, so unequal birth times split two items; a side with none cannot.
 pub(crate) fn born_differs(was: Option<(u64, u32)>, now: Option<(u64, u32)>) -> bool {
     matches!((was, now), (Some(was), Some(now)) if was != now)
 }
+
+#[cfg(test)]
+#[path = "undo_sshfs_tests.rs"]
+mod sshfs_tests;

@@ -99,6 +99,7 @@ impl Index {
                 .as_ref()
                 .map_or(0, |postings| postings.bytes(allocated))
             + self.blocks.bytes(allocated)
+            + self.frozen_bytes(allocated)
             + count(self.rows.len(), self.rows.capacity()) * std::mem::size_of::<Row>()
             + count(self.moves.len(), self.moves.capacity()) * std::mem::size_of::<(usize, usize)>()
     }

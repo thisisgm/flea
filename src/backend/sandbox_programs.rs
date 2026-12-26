@@ -16,6 +16,7 @@ fn first(
 pub(crate) const BAT_NAMES: &[&str] = &["bat", "batcat"];
 const BSDTAR_NAMES: &[&str] = &["bsdtar"];
 const SEVEN_ZIP_NAMES: &[&str] = &["7z", "7zz"];
+const XZ_NAMES: &[&str] = &["xz"];
 
 pub(crate) fn bat(path: &OsStr) -> Option<PathBuf> {
     first(path, BAT_NAMES, visible)
@@ -31,7 +32,7 @@ pub(crate) fn visible(path: PathBuf) -> Option<PathBuf> {
     visible_under(path, PROGRAM_ROOTS.iter().map(Path::new))
 }
 
-fn visible_under<'a>(path: PathBuf, roots: impl IntoIterator<Item = &'a Path>) -> Option<PathBuf> {
+pub(crate) fn visible_under<'a>(path: PathBuf, roots: impl IntoIterator<Item = &'a Path>) -> Option<PathBuf> {
     if !super::super::jail::executable_file(&path) {
         return None;
     }
@@ -106,6 +107,17 @@ pub(crate) fn seven_zip_for(
     check: impl Fn(PathBuf) -> Option<PathBuf>,
 ) -> Option<PathBuf> {
     first(path, SEVEN_ZIP_NAMES, check)
+}
+
+pub(crate) fn xz() -> Option<PathBuf> {
+    xz_for(&std::env::var_os("PATH").unwrap_or_default(), visible)
+}
+
+pub(crate) fn xz_for(
+    path: &OsStr,
+    check: impl Fn(PathBuf) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    first(path, XZ_NAMES, check)
 }
 
 #[cfg(test)]

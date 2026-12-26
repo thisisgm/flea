@@ -277,7 +277,9 @@ impl Shell {
         }
         let path_changed = host.pane.path() != before;
         // A re-read the filter barrier held lands with its answer, so the strip and count follow it.
-        if changed && host.filter.owner.up() {
+        if changed && host.jump.owner.up() {
+            self.jump_refresh(side, cx);
+        } else if changed && host.filter.owner.up() {
             self.filter_refresh(side, cx);
         }
         self.ipc_listing_answered(side, window, cx);

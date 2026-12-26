@@ -1,4 +1,4 @@
-// The session walk: bounded parallel threads over a shared queue locally, one bounded worker per directory remotely.
+// The session walk: bounded parallel threads locally, bounded gio workers on GVFS, one worker on other remotes.
 use super::searchindex::{Index, WALK_THREADS};
 #[cfg(test)]
 use super::searchsession::Session;
@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 #[cfg(test)]
 use std::time::Instant;
+
+const GVFS_WALK_THREADS: usize = 4;
 
 #[path = "searchwalk_probes.rs"]
 mod probes;
@@ -93,6 +95,8 @@ pub(crate) fn fill(
     let dirs = roots_opened
         + if pending.is_empty() {
             0
+        } else if remote && reader.is_gvfs(root) {
+            walk_gvfs(pending, out, root, hidden, &reader, probes)
         } else if remote {
             walk_remote(out, root, hidden, &reader, probes, pending)
         } else {
@@ -142,6 +146,53 @@ fn walk_remote(
     dirs
 }
 
+// A GVFS scope walks a few gio listings at a time to overlap round trips without flooding the daemon.
+fn walk_gvfs(
+    mut pending: Vec<Queued>,
+    out: &Mutex<Index>,
+    root: &Path,
+    hidden: bool,
+    reader: &super::searchwalkread::Reader<'_>,
+    probes: &WalkProbes,
+) -> usize {
+    let open = |dir: &Path, parent: Option<&Class>| {
+        open_directory(out, root, dir, parent, hidden, false, reader, probes, || {})
+    };
+    let (mut dirs, mut initial) = (0, Vec::new());
+    while let Some((dir, parent)) = pending.pop() {
+        if probes.cancel.load(Ordering::Relaxed) {
+            return dirs;
+        }
+        if let Some(subdirs) = open(&dir, parent.as_ref()) {
+            initial.extend(subdirs);
+            dirs += 1;
+        }
+    }
+    if initial.is_empty() || probes.cancel.load(Ordering::Relaxed) {
+        return dirs;
+    }
+    let queue = queue::Queue::new(initial);
+    let opened = AtomicUsize::new(dirs);
+    std::thread::scope(|scope| {
+        for _ in 0..GVFS_WALK_THREADS {
+            scope.spawn(|| {
+                let (mut batch, mut next) = (Vec::with_capacity(1), Vec::new());
+                while queue.take(&mut batch, 1, &probes.cancel) {
+                    for (dir, parent) in batch.drain(..) {
+                        if probes.cancel.load(Ordering::Relaxed) { break; }
+                        if let Some(subdirs) = open(&dir, parent.as_ref()) {
+                            next.extend(subdirs);
+                            opened.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    queue.complete(&mut next);
+                }
+            });
+        }
+    });
+    opened.into_inner()
+}
+
 // The path relative to the scope; the empty path is the scope itself.
 fn rel_of(root: &Path, dir: &Path) -> PathBuf {
     dir.strip_prefix(root)
@@ -168,3 +219,7 @@ mod mount_probe;
 #[cfg(test)]
 #[path = "search510_walk_tests.rs"]
 mod walk_regressions;
+
+#[cfg(test)]
+#[path = "searchwalk_gvfs_tests.rs"]
+mod gvfs_tests;

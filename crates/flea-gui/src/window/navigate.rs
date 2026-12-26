@@ -162,8 +162,8 @@ impl Shell {
             return;
         };
         // The filter went with the folder it narrowed, so its strip goes too.
-        if !host.filter.owner.up() && self.slots.strips[side].is_some() {
-            self.filter_refresh(side, cx);
+        if !host.filter.owner.up() && !host.jump.owner.up() && self.slots.strips[side].is_some() {
+            self.jump_refresh(side, cx);
         }
         let Some(host) = self.panes[side].as_mut() else {
             return;
@@ -229,6 +229,7 @@ impl Shell {
         self.settle_settings(window, cx);
         self.settle_swap(window, cx);
         self.settle_outline_mode(side, window, cx);
+        self.flush_pending_ipc(false, window, cx);
     }
 
     // PaneSwap.qml: a completed user sort becomes the window's fallback while folder memory is off.
@@ -362,13 +363,25 @@ impl Shell {
             return;
         };
         host.watch_task = None;
+        if !window.is_visible() && !self.agent.has_pending_waits() && host.nav.watch.rest_unseen() {
+            return;
+        }
         host.prepare_grid_anchor();
         let now = host.pane.now();
         if host.nav.fire_watch(&mut host.pane, &host.selected, now) {
             self.run_navigation(side, window, cx);
-            cx.notify();
         }
         self.arm_watch(side, window, cx);
+    }
+
+    /// The window is seen again, or something outside reads it unseen: a re-read left resting goes out.
+    pub(crate) fn watch_seen(&mut self, wanted: bool, window: &Window, cx: &mut Context<Self>) {
+        for side in 0..self.panes.len() {
+            if let Some(host) = self.panes[side].as_mut() {
+                host.nav.watch.seen(host.pane.now(), wanted);
+            }
+            self.arm_watch(side, window, cx);
+        }
     }
 }
 

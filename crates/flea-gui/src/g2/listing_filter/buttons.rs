@@ -1,7 +1,7 @@
 //! The strip's buttons: the pin keeps the filter standing through the list's Escape, and the x beside it clears the filter (issue 452).
 use super::{
     filter::{Filter, PaneSeam},
-    present::Pin,
+    present::StripText,
     strip::{StripState, GAP, HEIGHT, MARK, PAD_X},
     StripView,
 };
@@ -57,11 +57,15 @@ impl ButtonSizes {
     }
 }
 
-/// What a press does to its pane's filter.
-type Press = fn(&mut Filter, &mut dyn PaneSeam);
+/// What a press does to its pane's strip.
+#[derive(Clone, Copy)]
+enum Press {
+    Filter(fn(&mut Filter, &mut dyn PaneSeam)),
+    JumpClear,
+}
 
 /// Which of the strip's words name a button.
-type Words = fn(&Pin) -> &SharedString;
+type Words = fn(&StripText) -> Option<SharedString>;
 
 /// The space between the strip's edge and a button's tooltip.
 const TIP_GAP: f32 = 2.;
@@ -100,35 +104,50 @@ impl StripView {
         &self,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Option<[gpui::Stateful<gpui::Div>; 2]> {
-        let pin = self.state.borrow().text.pin.clone()?;
-        let pin_spec = Spec {
-            id: "filter-pin",
-            place: 1.,
-            glyph: if pin.pinned { HELD } else { OPEN },
-            words: |pin| &pin.label,
-            held: pin.pinned,
-            enabled: pin.enabled,
-            press: |filter, pane| filter.toggle_pin(pane),
-        };
-        let clear_spec = Spec {
-            id: "filter-clear",
-            place: 0.,
-            glyph: CLEAR,
-            words: |pin| &pin.clear,
-            held: false,
-            enabled: true,
-            press: |filter, pane| filter.close(pane),
-        };
-        Some([
-            self.button(&pin, pin_spec, window, cx)?,
-            self.button(&pin, clear_spec, window, cx)?,
-        ])
+    ) -> Option<Vec<gpui::Stateful<gpui::Div>>> {
+        let text = self.state.borrow().text.clone();
+        if let Some(pin) = text.pin.as_ref() {
+            let pin_spec = Spec {
+                id: "filter-pin",
+                place: 1.,
+                glyph: if pin.pinned { HELD } else { OPEN },
+                words: |t| t.pin.as_ref().map(|pin| pin.label.clone()),
+                held: pin.pinned,
+                enabled: pin.enabled,
+                press: Press::Filter(|filter, pane| filter.toggle_pin(pane)),
+            };
+            let clear_spec = Spec {
+                id: "filter-clear",
+                place: 0.,
+                glyph: CLEAR,
+                words: |t| t.pin.as_ref().map(|pin| pin.clear.clone()),
+                held: false,
+                enabled: true,
+                press: Press::Filter(|filter, pane| filter.close(pane)),
+            };
+            return Some(vec![
+                self.button(&text, pin_spec, window, cx)?,
+                self.button(&text, clear_spec, window, cx)?,
+            ]);
+        }
+        if text.jump_clear.is_some() {
+            let clear_spec = Spec {
+                id: "jump-clear",
+                place: 0.,
+                glyph: CLEAR,
+                words: |t| t.jump_clear.clone(),
+                held: false,
+                enabled: true,
+                press: Press::JumpClear,
+            };
+            return Some(vec![self.button(&text, clear_spec, window, cx)?]);
+        }
+        None
     }
 
     fn button(
         &self,
-        pin: &Pin,
+        text: &StripText,
         spec: Spec,
         window: &Window,
         cx: &mut Context<Self>,
@@ -158,7 +177,7 @@ impl StripView {
         let id = spec.id;
         let button = accessibility::button(
             div().id(id).debug_selector(move || id.into()),
-            (spec.words)(pin).clone(),
+            (spec.words)(text)?,
             None,
             spec.enabled,
         )
@@ -231,7 +250,7 @@ struct StripTip {
 impl Render for StripTip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let strip = self.strip.borrow();
-        let label = strip.text.pin.as_ref().map(|pin| (self.words)(pin).clone());
+        let label = (self.words)(&strip.text);
         div().pt(self.drop).children(label.map(|label| {
             let named = label.clone();
             tip_plate(label, window, cx).debug_selector(move || format!("filter-tip {named}"))
@@ -248,22 +267,27 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.input_blocked(cx) {
-            return;
+        match press {
+            Press::JumpClear => self.jump_clear_pressed(side, window, cx),
+            Press::Filter(press) => {
+                if self.input_blocked(cx) {
+                    return;
+                }
+                let Some(host) = self.panes[side].as_mut() else {
+                    return;
+                };
+                host.filter.enter_after = None;
+                self.filter_update(
+                    side,
+                    |filter, pane| {
+                        press(filter, pane);
+                        None
+                    },
+                    cx,
+                );
+                self.focus_pane(side, cx);
+                window.focus(&self.focus, cx);
+            }
         }
-        let Some(host) = self.panes[side].as_mut() else {
-            return;
-        };
-        host.filter.enter_after = None;
-        self.filter_update(
-            side,
-            |filter, pane| {
-                press(filter, pane);
-                None
-            },
-            cx,
-        );
-        self.focus_pane(side, cx);
-        window.focus(&self.focus, cx);
     }
 }

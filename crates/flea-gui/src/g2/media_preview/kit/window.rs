@@ -283,6 +283,7 @@ pub fn run(words: &[String]) -> Result<(), String> {
                 size(px(CARD.0), px(CARD.1)),
                 cx,
             ))),
+            sustain_high_rate_presents: false,
             ..Default::default()
         };
         let backend: Rc<dyn crate::g2::media_preview::engine::Backend> = match Sandbox::current() {

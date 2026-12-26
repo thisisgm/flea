@@ -23,7 +23,7 @@ pub const BASE: &str = "/";
 pub fn listing_of(paths: &[String]) -> (Listing, f64) {
     let t = Instant::now();
     let mut l = Listing::new();
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = super::iomount::mountinfo().unwrap_or_default();
     for path in paths {
         // A trust boundary: this list comes from a file every application on the desktop writes.
         let Some(name) = path.strip_prefix('/') else {
@@ -36,7 +36,7 @@ pub fn listing_of(paths: &[String]) -> (Listing, f64) {
         // listed as a file, and a symlink to nothing is still an entry the user put here.
         let exact = flea::bytename::exact(path);
         let owned = exact.clone();
-        let meta = match super::iomount::call(&exact, &body, "listpaths", move || {
+        let meta = match super::iomount::call_nofollow(&exact, &body, "listpaths", move || {
             super::statx::entry(&owned)
         }) {
             Ok(Some(meta)) => meta,

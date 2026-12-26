@@ -149,15 +149,33 @@ impl Favourites {
         !self.busy
     }
 
-    // Start one write; the caller runs `flea --favourites <wire>` off the UI thread.
-    pub fn apply(&mut self, operation: &Operation) -> Result<String, Failure> {
+    // Start one write without rendering JSON text; used when writing through Store directly.
+    pub fn apply_json(&mut self, operation: &Operation) -> Result<Json, Failure> {
         if self.busy {
             return Err(Failure::Busy);
         }
         self.before = self.records.clone();
         self.expected = operation.after(&self.records);
         self.busy = true;
-        Ok(operation.wire(&self.records))
+        Ok(operation.to_json(&self.records))
+    }
+
+    // Start one write; the caller runs `flea --favourites -` off the UI thread.
+    pub fn apply(&mut self, operation: &Operation) -> Result<String, Failure> {
+        self.apply_json(operation).map(|op| stringify(&op))
+    }
+
+    // Finish an in-process Store::transform write using the same adoption and error rules as the CLI path.
+    pub fn finish_in_process(
+        &mut self,
+        result: Result<Option<Vec<Json>>, String>,
+        refreshed: Option<Vec<Json>>,
+    ) -> Finished {
+        self.busy = false;
+        match result {
+            Ok(records) => self.finish_saved(records),
+            Err(error) => self.finish_failed(&error, refreshed),
+        }
     }
 
     // Exit zero adopts the state the CLI printed (committed even if unreadable); a refused write adopts refreshed, the re-read state.
@@ -170,21 +188,7 @@ impl Favourites {
     ) -> Finished {
         self.busy = false;
         if code != Some(0) {
-            if let Some(records) = refreshed {
-                self.adopt(records);
-            }
-            let line = super::js_trim(stderr).split('\n').next().unwrap_or("");
-            let line = line.strip_prefix("flea: ").unwrap_or(line);
-            let failure = if line.is_empty() {
-                Failure::NotSaved
-            } else {
-                Failure::NotSavedBecause(line.to_owned())
-            };
-            return Finished {
-                failure: Some(failure),
-                committed: false,
-                external_change: self.records != self.before,
-            };
+            return self.finish_failed(stderr, refreshed);
         }
         let printed = jsondoc::parse(stdout).ok().and_then(|state| {
             state
@@ -193,6 +197,28 @@ impl Favourites {
                 .and_then(Json::as_array)
                 .map(<[Json]>::to_vec)
         });
+        self.finish_saved(printed)
+    }
+
+    fn finish_failed(&mut self, stderr: &str, refreshed: Option<Vec<Json>>) -> Finished {
+        if let Some(records) = refreshed {
+            self.adopt(records);
+        }
+        let line = super::js_trim(stderr).split('\n').next().unwrap_or("");
+        let line = line.strip_prefix("flea: ").unwrap_or(line);
+        let failure = if line.is_empty() {
+            Failure::NotSaved
+        } else {
+            Failure::NotSavedBecause(line.to_owned())
+        };
+        Finished {
+            failure: Some(failure),
+            committed: false,
+            external_change: self.records != self.before,
+        }
+    }
+
+    fn finish_saved(&mut self, printed: Option<Vec<Json>>) -> Finished {
         match printed {
             Some(records) => {
                 self.adopt(records);

@@ -41,7 +41,7 @@ fn a_gio_that_exits_1_falls_back() {
     let d = TestDir::new("gvfs-exit1");
     let fake = fake_gio(&d, "gio", "#!/bin/sh\nexit 1\n");
     let e = list_via_gio(SHARE, false, &fake, Duration::from_secs(5)).unwrap_err();
-    assert!(e.contains("exited"), "expected an exit failure, got {}", e);
+    assert!(matches!(e, GioListError::Exited { .. }), "expected an exit failure, got {}", e);
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn a_gio_that_hangs_past_the_deadline_falls_back() {
         crate::backend::child::POLL_WAITS.with(|v| v.set(0));
         let t = Instant::now();
         let e = list_via_gio(SHARE, false, &fake, Duration::from_millis(200)).unwrap_err();
-        assert!(e.contains("timed out"), "expected a timeout, got {}", e);
+        assert!(matches!(e, GioListError::TimedOut), "expected a timeout, got {}", e);
         assert!(
             t.elapsed() < Duration::from_secs(10),
             "the deadline must fire, not the sleep"
@@ -125,7 +125,7 @@ fn a_gio_that_prints_garbage_falls_back() {
     let d = TestDir::new("gvfs-garbage");
     let fake = fake_gio(&d, "gio", "#!/bin/sh\necho 'this is not a gio line'\n");
     let e = list_via_gio(SHARE, false, &fake, Duration::from_secs(5)).unwrap_err();
-    assert!(!e.is_empty(), "garbage must be a parse error");
+    assert!(matches!(e, GioListError::Unreadable(_)), "garbage must be a parse error, got {}", e);
 }
 
 #[test]

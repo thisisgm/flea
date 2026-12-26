@@ -4,7 +4,7 @@ use crate::backend::thumbcache::{Cache, Hit};
 use crate::backend::thumbs::{run_one, Job, Outcome, Tables};
 use crate::backend::thumbspec::Thumbnailers;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 // Main rule 4: the shelf draws a thumbnail in the mark slot, and it has no listing to address rows
@@ -21,7 +21,7 @@ pub fn command(rest: &[String]) -> i32 {
     let root = crate::backend::thumbcache::default_root();
     let cache = Cache::at(root.clone());
     for path in rest {
-        let file = PathBuf::from(path);
+        let file = flea::bytename::exact(path);
         let answer = thumb_of(&file, &mime, &aliases, &specs, &cache, &root);
         println!("{}", line(answer.as_deref(), path));
     }

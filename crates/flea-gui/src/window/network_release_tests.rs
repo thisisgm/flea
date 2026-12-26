@@ -164,3 +164,134 @@ fn fx_eject2_a_transfer_on_the_share_refuses_its_unmount(cx: &mut TestAppContext
         "the copy has ended"
     );
 }
+
+#[gpui::test]
+fn off_thread_volume_lookup_resolves_symlink_share_and_rechecks_navigation(
+    cx: &mut TestAppContext,
+) {
+    use std::os::unix::fs::symlink;
+    let unique = format!("flea-gui-link-release-{}", std::process::id());
+    let base = std::env::temp_dir().join(unique);
+    let _ = std::fs::remove_dir_all(&base);
+    let share_dir = base.join("share");
+    let link_dir = base.join("nas-link");
+    std::fs::create_dir_all(&share_dir).unwrap();
+    symlink(&share_dir, &link_dir).unwrap();
+    let share_path = share_dir.to_string_lossy().into_owned();
+    let link_path = link_dir.to_string_lossy().into_owned();
+
+    let share_row = RailEntry {
+        path: share_path.clone(),
+        uri: share_path.clone(),
+        fstype: "fuse.rclone".into(),
+        mounted: true,
+        ..fuse()
+    };
+
+    let recorder = Rc::new(Recorder::default());
+    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    at(&shell, &link_path, vec![share_row.clone()], cx);
+
+    // Trigger Ctrl+E via symlinked path: resolves on background worker, not synchronously on the GUI thread.
+    cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.release_device(false, cx);
+        });
+    });
+    assert!(
+        releases(&recorder).is_empty(),
+        "symlink resolution must run on the background worker, not synchronously on the GUI callback"
+    );
+    // Navigate away before the background lookup completes: recheck must cancel the stale release.
+    at(&shell, "/fixture/home", vec![share_row.clone()], cx);
+    cx.run_until_parked();
+    assert!(
+        releases(&recorder).is_empty(),
+        "recheck after background lookup must drop a release when the pane left the folder: {:?}",
+        releases(&recorder)
+    );
+
+    // Stay in the symlinked folder and trigger Ctrl+E: background lookup finishes and unmounts the share.
+    at(&shell, &link_path, vec![share_row], cx);
+    cx.simulate_keystrokes("ctrl-e");
+    cx.run_until_parked();
+    assert_eq!(
+        releases(&recorder),
+        [vec!["fusermount3", "-u", "--", &share_path]],
+        "background VolumeLookup resolves the symlinked folder to its share and unmounts it"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[gpui::test]
+fn off_thread_network_unmount_refuses_symlinked_transfer_and_rechecks_completion(
+    cx: &mut TestAppContext,
+) {
+    use std::os::unix::fs::symlink;
+    let unique = format!("flea-gui-unmount-link-{}", std::process::id());
+    let base = std::env::temp_dir().join(unique);
+    let _ = std::fs::remove_dir_all(&base);
+    let share_dir = base.join("share");
+    let link_dir = base.join("nas-link");
+    std::fs::create_dir_all(&share_dir).unwrap();
+    symlink(&share_dir, &link_dir).unwrap();
+    let share_path = share_dir.to_string_lossy().into_owned();
+    let link_dest = link_dir.join("docs").to_string_lossy().into_owned();
+
+    let share_row = RailEntry {
+        path: share_path.clone(),
+        uri: share_path.clone(),
+        fstype: "fuse.rclone".into(),
+        mounted: true,
+        ..fuse()
+    };
+
+    let recorder = Rc::new(Recorder::default());
+    let (shell, cx, _lines) = open(recorder.clone(), cx);
+    let answer = |shell: &Entity<Shell>, line: &str, cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| {
+            let backend = shell.panes[1].as_ref().unwrap().backend.as_ref().unwrap();
+            if line.starts_with(r#"{"c""#) {
+                backend.line(line.into()).unwrap();
+            } else {
+                backend.test_answered(line);
+            }
+        })
+    };
+    let moving = format!(
+        r#"{{"c":"transfer","op":"move","paths":["/fixture/home/big"],"dest":"{}"}}"#,
+        link_dest
+    );
+    answer(&shell, &moving, cx);
+    answer(
+        &shell,
+        r#"{"t":"transferstarted","id":12,"n":1,"moving":true}"#,
+        cx,
+    );
+    at(&shell, &share_path, vec![share_row], cx);
+    cx.simulate_keystrokes("ctrl-e");
+    cx.run_until_parked();
+    assert!(
+        releases(&recorder).is_empty(),
+        "symlinked transfer into share must refuse unmount: {:?}",
+        releases(&recorder)
+    );
+    assert_eq!(
+        status(&shell, cx),
+        "A move on NAS is still running. Try again when it finishes."
+    );
+    answer(
+        &shell,
+        r#"{"t":"transferdone","id":12,"ok":1,"failed":0}"#,
+        cx,
+    );
+    cx.simulate_keystrokes("ctrl-e");
+    cx.run_until_parked();
+    assert_eq!(
+        releases(&recorder),
+        [vec!["fusermount3", "-u", "--", &share_path]],
+        "after symlinked transfer finishes, unmount proceeds"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}

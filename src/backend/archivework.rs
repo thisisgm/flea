@@ -2,17 +2,11 @@
 // two reads an extract is verified against. The jobs themselves are archiveops.rs.
 use crate::backend::sandbox;
 #[cfg(test)]
-use crate::backend::archive::Formats;
-#[cfg(test)]
-use crate::backend::archivespec::ListSpec;
-#[cfg(test)]
-use crate::backend::archivelist::parse_reader;
+use crate::backend::{archive::Formats, archivelist::parse_reader, archivespec::ListSpec};
 use crate::backend::opsreq::op_err;
 use crate::error::{from_io, FleaError};
 #[cfg(test)]
-use std::io::Read;
-#[cfg(test)]
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
@@ -77,6 +71,7 @@ pub(crate) fn drain_secs() -> u64 {
 pub struct Work {
     pub dir: PathBuf,
     kept: bool,
+    slot: Option<workhome::WorkSlot>,
 }
 
 // Concurrent jobs share a destination, so each folder ends in a number of its own, drawn from the kernel's randomness because /var/tmp is shared too.
@@ -94,18 +89,19 @@ impl Work {
 
     // One create, owner-only from its first instant: a taken name is a collision and must never merge with a live directory.
     fn numbered(beside: &Path, tag: &str, number: fn() -> u64) -> Result<Work, FleaError> {
+        let slot = workhome::current_slot();
         let mut last = String::new();
         for _ in 0..WORK_ATTEMPTS {
             let dir = beside.join(format!("{}{}-{}-{}", WORK_PREFIX, tag, std::process::id(), number()));
+            workhome::set_slot(&slot, Some(dir.clone()));
             match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
-                Ok(()) => return Ok(Work { dir, kept: false }),
+                Ok(()) => return Ok(Work { dir, kept: false, slot }),
                 // A taken name may be a live sibling's, so the only safe answer is a different name.
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    last = dir.to_string_lossy().to_string();
-                }
-                Err(e) => return Err(from_io("archive", &dir.to_string_lossy(), &e)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = dir.to_string_lossy().to_string(),
+                Err(e) => { workhome::set_slot(&slot, None); return Err(from_io("archive", &dir.to_string_lossy(), &e)); }
             }
         }
+        workhome::set_slot(&slot, None);
         Err(op_err("archive", &last, "a temporary folder could not be made beside the destination"))
     }
 
@@ -117,12 +113,10 @@ impl Work {
 
 impl Drop for Work {
     fn drop(&mut self) {
-        if self.kept {
-            return;
-        }        // Only ever a directory this process made, under a name only this module writes.
-        if self.dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with(WORK_PREFIX)) {
+        if !self.kept && self.dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with(WORK_PREFIX)) {
             let _ = std::fs::remove_dir_all(&self.dir);
         }
+        workhome::set_slot(&self.slot, None);
     }
 }
 
@@ -175,16 +169,22 @@ pub(crate) fn cancel_failure(what: &str, jailed: &mut crate::backend::jail::Jail
     op_err(what, "", &format!("cancelled; the {what} tool did not exit, so its work folder {name} was left in place"))
 }
 
-// The cancellable runner, watched for a cancel: kill and reap here, so nothing is renamed and stderr is drained.
+#[cfg(test)]
 pub fn run_boxed_cancellable(what: &str, inner: Vec<String>, read_only: &Path, work: &mut Work,
                              cancel: &AtomicBool) -> Result<(), FleaError> {
-    run_boxed_cancellable_inner(what, inner, read_only, work, cancel, None, Limits::Capped { cpu: None, address_space: sandbox::ADDRESS_SPACE_BYTES })
+    run_boxed_cancellable_extra(what, inner, &[], read_only, work, cancel)
+}
+
+// Archive compress splices its read-only member list and optional --chdir right before inner.
+pub(crate) fn run_boxed_cancellable_extra(what: &str, inner: Vec<String>, extra: &[String], read_only: &Path, work: &mut Work,
+                                          cancel: &AtomicBool) -> Result<(), FleaError> {
+    run_boxed_cancellable_inner(what, (inner, extra), read_only, work, cancel, None, Limits::Capped { cpu: None, address_space: sandbox::ADDRESS_SPACE_BYTES })
 }
 
 // Convert keeps its CPU cap on the cancellable runner; archive jobs run uncapped.
 pub fn run_boxed_cancellable_capped(what: &str, inner: Vec<String>, read_only: &Path, work: &mut Work,
                                     cancel: &AtomicBool) -> Result<(), FleaError> {
-    run_boxed_cancellable_inner(what, inner, read_only, work, cancel, None, Limits::Capped { cpu: Some(sandbox::CPU_SECONDS), address_space: sandbox::ADDRESS_SPACE_BYTES })
+    run_boxed_cancellable_inner(what, (inner, &[]), read_only, work, cancel, None, Limits::Capped { cpu: Some(sandbox::CPU_SECONDS), address_space: sandbox::ADDRESS_SPACE_BYTES })
 }
 
 // Office retains the same cancellation path in its own jail, sandbox::wrap_office.
@@ -194,14 +194,14 @@ pub(crate) fn run_boxed_office(
     work: &mut Work,
     cancel: &AtomicBool,
 ) -> Result<(), FleaError> {
-    run_boxed_cancellable_inner("office", inner, read_only, work, cancel, None, Limits::Office)
+    run_boxed_cancellable_inner("office", (inner, &[]), read_only, work, cancel, None, Limits::Office)
 }
 
 // Test seam: the convert runner with a lower cap, so the pin burns seconds, not 30 s.
 #[cfg(test)]
 fn run_boxed_cancellable_capped_with_cpu(what: &str, inner: Vec<String>, read_only: &Path, work: &mut Work,
                                          cancel: &AtomicBool, cpu_seconds: u32) -> Result<(), FleaError> {
-    run_boxed_cancellable_inner(what, inner, read_only, work, cancel, None, Limits::Capped { cpu: Some(cpu_seconds), address_space: sandbox::ADDRESS_SPACE_BYTES })
+    run_boxed_cancellable_inner(what, (inner, &[]), read_only, work, cancel, None, Limits::Capped { cpu: Some(cpu_seconds), address_space: sandbox::ADDRESS_SPACE_BYTES })
 }
 
 enum Limits {
@@ -211,13 +211,17 @@ enum Limits {
 }
 
 // limits picks the jail: the CPU cap (none for an archive job) and address-space cap, or the office jail with its own failure reading.
-fn run_boxed_cancellable_inner(what: &str, inner: Vec<String>, read_only: &Path, work: &mut Work,
+fn run_boxed_cancellable_inner(what: &str, (inner, extra): (Vec<String>, &[String]), read_only: &Path, work: &mut Work,
                                cancel: &AtomicBool, started: Option<&AtomicU32>, limits: Limits) -> Result<(), FleaError> {
     let office = matches!(limits, Limits::Office);
     let mut full = match limits {
         Limits::Capped { cpu, address_space } => sandbox::wrap_with(&inner, read_only, &work.dir, cpu, address_space),
         Limits::Office => sandbox::wrap_office(&inner, read_only, &work.dir),
     };
+    if !extra.is_empty() {
+        let at = full.len().saturating_sub(inner.len().min(full.len()));
+        full.splice(at..at, extra.iter().cloned());
+    }
     sandbox::add_status(&mut full, inner.len());
     #[cfg(test)]
     LAST_JAIL.with(|j| *j.borrow_mut() = Some(full.clone()));
@@ -262,7 +266,7 @@ fn run_boxed_cancellable_inner(what: &str, inner: Vec<String>, read_only: &Path,
 #[cfg(test)]
 fn run_boxed_cancellable_observed(what: &str, inner: Vec<String>, read_only: &Path, work: &mut Work,
                                   cancel: &AtomicBool, started: &AtomicU32) -> Result<(), FleaError> {
-    run_boxed_cancellable_inner(what, inner, read_only, work, cancel, Some(started), Limits::Capped { cpu: None, address_space: sandbox::ADDRESS_SPACE_BYTES })
+    run_boxed_cancellable_inner(what, (inner, &[]), read_only, work, cancel, Some(started), Limits::Capped { cpu: None, address_space: sandbox::ADDRESS_SPACE_BYTES })
 }
 
 // The convert runner with its own CPU cap and a spawn witness, so a timeout test cancels a live child.
@@ -270,7 +274,7 @@ fn run_boxed_cancellable_observed(what: &str, inner: Vec<String>, read_only: &Pa
 pub(crate) fn run_boxed_cancellable_capped_observed(what: &str, inner: Vec<String>, read_only: &Path,
                                                    work: &mut Work, cancel: &AtomicBool,
                                                    started: &AtomicU32) -> Result<(), FleaError> {
-    run_boxed_cancellable_inner(what, inner, read_only, work, cancel, Some(started), Limits::Capped { cpu: Some(sandbox::CPU_SECONDS), address_space: sandbox::ADDRESS_SPACE_BYTES })
+    run_boxed_cancellable_inner(what, (inner, &[]), read_only, work, cancel, Some(started), Limits::Capped { cpu: Some(sandbox::CPU_SECONDS), address_space: sandbox::ADDRESS_SPACE_BYTES })
 }
 
 pub fn is_empty_dir(dir: &Path) -> bool {

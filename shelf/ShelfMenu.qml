@@ -21,6 +21,7 @@ Item {
 
   signal chosen(int index)
   signal dismissed()
+  signal helpRequested()
 
   // Summon rule 4's keyboard route: the number beside a row takes that pile back.
   function key(event) {
@@ -50,6 +51,19 @@ Item {
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
         textFormat: Text.PlainText
+      }
+
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        anchors.rightMargin: root.pad + Style.space(28)
+        text: "?"
+        color: root.muted
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        textFormat: Text.PlainText
+
+        TapHandler { onSingleTapped: root.helpRequested() }
       }
 
       Text {

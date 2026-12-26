@@ -240,6 +240,7 @@ pub(super) fn paint_icon(
     shown: &Shown,
     layout: (&ListView, Metrics),
     ink: Hsla,
+    row_ground: Hsla,
     cut_ground: Option<Hsla>,
     cut_picture: Option<&mut gpui::AnyElement>,
     origin: (Pixels, Pixels, Option<&flea::protocol::RowFacts>),
@@ -257,7 +258,7 @@ pub(super) fn paint_icon(
         top + px((metrics.row - metrics.mark) / 2.),
     );
     let slot = Bounds::new(at, size(px(metrics.mark), px(metrics.mark)));
-    if let Some(icon) = &shown.plugin_icon
+    let (result, badge_slot) = if let Some(icon) = &shown.plugin_icon
         && crate::g2::plugins::file_icons::paint_icon(
             icon,
             metrics.mark,
@@ -265,30 +266,40 @@ pub(super) fn paint_icon(
             cut_ground,
             window,
             cx,
-        )
-    {
-        return (1, 0);
-    }
-    if let Some(picture) = &shown.picture {
+        ) {
+        ((1, 0), slot)
+    } else if let Some(picture) = &shown.picture {
+        let pic_slot = picture_slot(view, metrics, origin);
         if let Some(element) = cut_picture {
             element.paint(window, cx);
         } else {
-            paint_in_slot(picture, picture_slot(view, metrics, origin), window);
+            paint_in_slot(picture, pic_slot, window);
         }
-        return (1, 1);
-    }
-    let mark = row
-        .and_then(|row| super::outline::mark(view, row))
-        .or_else(|| shown.prepared.as_ref().map(|prepared| prepared.mark))
-        .unwrap_or(Mark::File);
-    let (key, data) = mark.svg();
-    if paint_mark(key, data, at, metrics.mark, ink, window, cx) && row.is_some() {
-        shown.painted_mark.set(Some((
-            mark,
-            crate::row::language_capture::Placement { ink, slot, label_x },
-        )));
-    }
-    (1, 0)
+        ((1, 1), pic_slot)
+    } else {
+        let mark = row
+            .and_then(|row| super::outline::mark(view, row))
+            .or_else(|| shown.prepared.as_ref().map(|prepared| prepared.mark))
+            .unwrap_or(Mark::File);
+        let (key, data) = mark.svg();
+        if paint_mark(key, data, at, metrics.mark, ink, window, cx) && row.is_some() {
+            shown.painted_mark.set(Some((
+                mark,
+                crate::row::language_capture::Placement { ink, slot, label_x },
+            )));
+        }
+        ((1, 0), slot)
+    };
+    crate::row::emblems::paint(
+        shown.emblems,
+        badge_slot,
+        row_ground,
+        cut_ground.is_some(),
+        crate::row::emblems::Style::COMPACT,
+        window,
+        cx,
+    );
+    result
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 //! Overflowing Settings choices use the same checked menu as other choice controls.
+use super::input::Host;
 use super::{
     panel::{Press, Side},
     view::SettingsView,
@@ -135,7 +136,9 @@ impl SettingsView {
             menu.land(at);
         }
         drop(menu);
-        self.choice_menu.origin = Some((generation, index, hit));
+        self.panel.leave_tag_edit();
+        self.sync_editor();
+        self.choice_menu.origin = Some((self.panel.generation, index, hit));
         self.choice_menu.viewport = Some(size);
         if let Some(hit) = hit {
             self.panel.hit = hit;

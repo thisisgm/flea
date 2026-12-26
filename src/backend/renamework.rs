@@ -1,5 +1,6 @@
 // Rename work and ordered journal publication never wait on the request dispatcher.
 use flea::bytename::ExactText as _;
+use super::opsdispatch::undowork::Scope;
 use super::opsdispatch::{forget_pending, Ops, SlowClaim};
 use super::opsreq::{renamed_line, OpMsg};
 use super::proto::error_line;
@@ -26,10 +27,57 @@ pub(crate) fn start(
     deadline: Duration,
     work: impl FnOnce() -> Outcome + Send + 'static,
 ) {
+    let body = super::iomount::mount_body();
+    let mount = super::iomount::mount_key_nofollow(&flea::bytename::view(&path), &body);
+    let failure_path = flea::bytename::exact(&path);
+    let write = RemoteWrite {
+        op: "rename",
+        path,
+        mount,
+        sentence: super::iomount::SLOW_RENAME,
+        deadline,
+        touches: None,
+    };
+    let lost = move || Err(super::iomount::internal_failure("rename", &failure_path));
+    spawn_remote_write(ops, write, work, lost, |id, result| OpMsg::RenameDone {
+        id,
+        result,
+    });
+}
+
+// One write on a server: how its slow answer names it, and what waits for it.
+pub(crate) struct RemoteWrite {
+    pub op: &'static str,
+    pub path: String,
+    pub mount: PathBuf,
+    pub sentence: &'static str,
+    pub deadline: Duration,
+    // None for a rename, which refuses later writes on its mount instead of holding them.
+    pub touches: Option<Scope>,
+}
+
+// A remote write leaves the loop at once, answers slow after its deadline, and lands through ops.tx.
+// Its journal entry keeps the place it was asked in, so undo order never depends on which server answers first.
+pub(crate) fn spawn_remote_write<T: Send + 'static>(
+    ops: &mut Ops,
+    write: RemoteWrite,
+    work: impl FnOnce() -> T + Send + 'static,
+    on_panic: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(usize, T) -> OpMsg + Send + 'static,
+) {
+    let RemoteWrite {
+        op,
+        path,
+        mount,
+        sentence,
+        deadline,
+        touches,
+    } = write;
     let id = ops.claim_id();
     ops.journal.reserve(id);
-    let body = super::iomount::mount_body();
-    let mount = super::iomount::mount_key(&flea::bytename::view(&path), &body);
+    if let Some(touches) = touches {
+        ops.undo.begin_remote(id, touches);
+    }
     ops.pending.push(SlowClaim {
         id,
         path: path.clone(),
@@ -38,23 +86,33 @@ pub(crate) fn start(
     let tx = ops.tx.clone();
     let timer = tx.clone();
     let (finished, wait) = std::sync::mpsc::channel();
-    let failure_path = flea::bytename::exact(&path);
     std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
-            .unwrap_or_else(|_| Err(super::iomount::internal_failure("rename", &failure_path)));
+            .unwrap_or_else(|_| on_panic());
         let _ = finished.send(());
-        let _ = tx.send(OpMsg::RenameDone { id, result });
+        let _ = tx.send(done(id, result));
     });
     std::thread::spawn(move || {
         if wait.recv_timeout(deadline) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
-            let line = super::proto::slow_line(
-                "rename",
-                &path,
-                &super::iomount::slow_sentence(&mount, super::iomount::SLOW_RENAME),
-            );
+            let sentence = super::iomount::slow_sentence(&mount, sentence);
+            let line = super::proto::slow_line(op, &path, &sentence);
             let _ = timer.send(OpMsg::RenameSlow { id, line });
         }
     });
+}
+
+impl Ops {
+    // Journals a write that landed: into the place its worker reserved, or on top for one that ran inline as claim 0.
+    pub(crate) fn record(&mut self, claim: usize, op: &str, steps: Vec<Step>) {
+        let entry = Entry {
+            op: op.to_string(),
+            steps,
+        };
+        match claim {
+            0 => self.journal.push(entry),
+            _ => self.journal.fill(claim, entry),
+        }
+    }
 }
 
 pub(crate) fn publish(ops: &mut Ops, command: Publication) {

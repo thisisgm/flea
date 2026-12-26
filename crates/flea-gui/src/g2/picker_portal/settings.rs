@@ -95,6 +95,13 @@ impl Picker {
             .and_then(Json::as_str)
             .unwrap_or("default")
             .to_owned();
+        if let Some(filename) = &self.browse.filename {
+            let vim = self.chrome.preset == "vim";
+            filename.update(cx, |field, cx| {
+                field.vim.follow(vim);
+                cx.notify();
+            });
+        }
         self.preferences.followed.single_click =
             data.get("openMode").and_then(Json::as_str) == Some("single");
         let preview = data.get("preview");
@@ -160,6 +167,10 @@ impl Picker {
     }
 
     pub(super) fn follow_settings(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        if cx.has_global::<crate::state::constructor_fixture::NoSettingsWorker>() {
+            return;
+        }
         if let Ok(worker) = Worker::start() {
             self.watch_settings(worker, cx);
         }

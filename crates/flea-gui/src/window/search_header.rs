@@ -46,6 +46,20 @@ impl Shell {
             .words(&self.locale.catalog, &host.path, &home, false);
         words.typing &=
             self.focus_side == side && self.focus.is_focused(window) && !self.input_blocked(cx);
+        if !words.typing
+            && host.search.owner.session.kind == flea::ui_logic_file_search::Kind::Names
+            && words
+                .query
+                .trim_start()
+                .get(..4)
+                .is_some_and(|head| head.eq_ignore_ascii_case("tag:"))
+        {
+            words.tag_chip = flea::ui_logic_rail_places::tagnames::search_tag_chip(
+                &words.query,
+                &self.tag_names(),
+                &self.locale.catalog,
+            );
+        }
         let words = Rc::new(words);
         let list = host.list.borrow();
         let mut strip = host.search.strip.borrow_mut();

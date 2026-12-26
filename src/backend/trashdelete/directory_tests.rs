@@ -15,6 +15,8 @@ thread_local! {
     static DIRECTORY_CHANGED: Cell<bool> = const { Cell::new(false) };
     static DIRECTORY_SWAP: RefCell<Option<(PathBuf, PathBuf, PathBuf)>> = const { RefCell::new(None) };
     static STAGED_DIRECTORY: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    static LOCK: RefCell<Option<File>> = const { RefCell::new(None) };
+    static ARRIVAL: Cell<Option<&'static str>> = const { Cell::new(None) };
 }
 
 pub(super) fn alias_inode(mut value: Identity) -> Identity {
@@ -25,6 +27,37 @@ pub(super) fn alias_inode(mut value: Identity) -> Identity {
         value.ino = 1;
     }
     value
+}
+
+pub(super) fn interrupt_at(name: &'static str) {
+    INTERRUPT.with(|value| value.set(Some(name)));
+}
+// Changes the held folder's mode once `leaf` is claimed, after every review check before the removal.
+pub(super) fn lock_after_leaf(folder: File) {
+    LOCK.with(|value| *value.borrow_mut() = Some(folder));
+}
+fn lock_now() {
+    if let Some(folder) = LOCK.with(|value| value.borrow_mut().take()) {
+        set_mode(&folder, 0o500);
+    }
+}
+// Recovery has matched the folder a child goes back to, and has not used it yet.
+pub(super) fn parent_reviewed() {
+    lock_now();
+}
+fn set_mode(folder: &File, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    folder
+        .set_permissions(std::fs::Permissions::from_mode(mode))
+        .unwrap();
+}
+// Puts an unreviewed file into the folder `name` once it is claimed, so its removal fails.
+pub(super) fn arrive_in(name: &'static str) {
+    ARRIVAL.with(|value| value.set(Some(name)));
+}
+pub(super) fn change_inode_after_leaf(ino: u64) {
+    DIRECTORY_INODE.with(|value| value.set(ino));
+    CHANGE_DIRECTORY.with(|value| value.set(true));
 }
 
 pub(super) fn before_node_claim(parent: &File, name: &OsStr) {
@@ -58,6 +91,16 @@ pub(super) fn after_node_claim(name: &OsStr, path: &Path) {
             std::fs::rename(&source, kept).unwrap();
             std::fs::rename(replacement, source).unwrap();
         }
+    if name == "leaf" {
+        lock_now();
+    }
+    if ARRIVAL.with(Cell::get).is_some_and(|target| name == target) {
+        ARRIVAL.with(|value| value.set(None));
+        let folder = open_dir(path).unwrap();
+        set_mode(&folder, 0o755);
+        std::fs::write(path.join("arrival"), "keep").unwrap();
+        set_mode(&folder, 0o555);
+    }
     if name == "leaf" && CHANGE_DIRECTORY.with(Cell::get) {
         DIRECTORY_CHANGED.with(|value| value.set(true));
     }
@@ -91,9 +134,9 @@ pub(super) fn renumber_staged(
     })
 }
 
-struct Mode;
+pub(super) struct Mode;
 impl Mode {
-    fn start(fuse: bool, renumber: bool) -> Self {
+    pub(super) fn start(fuse: bool, renumber: bool) -> Self {
         FUSE.with(|value| value.set(fuse));
         RENUMBER.with(|value| value.set(renumber));
         RENAMES.with(|value| value.set(0));
@@ -290,8 +333,7 @@ fn permanent_delete_directory_keeps_kernel_identity_when_its_inode_changes_after
     let root = d.dir("chosen");
     d.file("chosen/leaf", "selected payload");
     let _mode = Mode::start(true, false);
-    DIRECTORY_INODE.with(|value| value.set(root.symlink_metadata().unwrap().ino()));
-    CHANGE_DIRECTORY.with(|value| value.set(true));
+    change_inode_after_leaf(root.symlink_metadata().unwrap().ino());
     let reviewed = review(&d);
     reviewed.delete(&d.dir("recovery")).unwrap();
     assert!(!root.exists());

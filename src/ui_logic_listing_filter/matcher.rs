@@ -250,6 +250,54 @@ impl Matcher {
             .map(|close| (close.edits, close.score))
     }
 
+    /// Subsequence alignment score without falling through to typo edit-distance DP.
+    pub fn subsequence_score(&mut self, name: &str, fit: Fit) -> Option<i32> {
+        if !matches!(fit, Fit::Subsequence | Fit::Folded) {
+            return None;
+        }
+        let name = Name::of(name);
+        let ascii = self.load(name);
+        if !ascii && fit == Fit::Folded {
+            pass();
+            if !self.can_fit(
+                self.hay.len(),
+                self.hay.iter().map(|c| c.lower).filter(char::is_ascii).map(|c| c as u8),
+            ) {
+                return None;
+            }
+        }
+        self.best().map(|(score, _, _)| score)
+    }
+
+    /// Typo edit-distance rank for a row already proven not to align as a subsequence.
+    pub fn typo_rank_fitting(&mut self, name: &str, fit: Fit) -> Option<(u8, i32)> {
+        let name = Name::of(name);
+        match fit {
+            Fit::No | Fit::Subsequence => None,
+            Fit::Typo | Fit::Crowded => self.weigh(name, fit, false).map(|close| (close.edits, close.score)),
+            Fit::Folded => {
+                if self.budget == 0 {
+                    return None;
+                }
+                let ascii = self.load(name);
+                if !ascii {
+                    pass();
+                    if !self.can_fit(
+                        self.hay.len(),
+                        self.hay.iter().map(|c| c.lower).filter(char::is_ascii).map(|c| c as u8),
+                    ) {
+                        return None;
+                    }
+                }
+                pass();
+                if !self.bound.admits(self.hay.iter().map(|c| c.lower), u32::from(self.budget)) {
+                    return None;
+                }
+                self.typo().map(|(edits, _)| (edits, 0))
+            }
+        }
+    }
+
     // A name with other chars is counted once it is folded; `runs` false leaves the runs empty and allocates nothing.
     fn weigh(&mut self, name: Name, fit: Fit, runs: bool) -> Option<Close> {
         match fit {

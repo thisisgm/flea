@@ -4,7 +4,7 @@ use super::lsblk::{
     bytes, children, device_path, has, is_true, mount_of, mountpoints, parse_hex, parse_nodes,
     raw_name, text,
 };
-use super::{Group, Kind, RailEntry};
+use super::{DeviceOrigin, Group, Kind, RailEntry};
 use crate::jsondoc::Json;
 
 /// The lsblk call whose columns every reader here expects.
@@ -37,16 +37,52 @@ pub fn parse_devices(body: &str, unmounted: bool) -> Vec<RailEntry> {
         if !has(node, "name") || is_pseudo(node) {
             continue;
         }
-        let walk = Walk { unmounted, removable_disk: unpluggable(node), holder: "", under_loop: false };
+        let walk = Walk { unmounted, removable_disk: unpluggable(node), holder: "", origin: DeviceOrigin::Physical };
         collect_volumes(std::slice::from_ref(node), "", false, &mut out, &walk);
     }
     dedupe(out)
 }
 
-/// zram stays out; a loop device counts only while it or a child is mounted.
+const VIRTUAL_BLOCK_PREFIXES: &[&str] = &["nbd", "rbd", "zram", "ram", "ublkb", "aoe", "drbd"];
+
+fn numbered(name: &str, prefix: &str) -> bool {
+    name.strip_prefix(prefix)
+        .and_then(|rest| rest.as_bytes().first())
+        .is_some_and(u8::is_ascii_digit)
+}
+
+fn is_virtual_block(name: &str, path: &str) -> bool {
+    let dev_name = path.strip_prefix("/dev/").unwrap_or("");
+    let has_prefix = |s: &str| VIRTUAL_BLOCK_PREFIXES.iter().any(|prefix| numbered(s, prefix));
+    has_prefix(name)
+        || has_prefix(dev_name)
+        || name.starts_with("etherd/")
+        || name.starts_with("etherd!")
+        || path.starts_with("/dev/etherd/")
+}
+
+fn node_origin(n: &Json, parent: DeviceOrigin) -> DeviceOrigin {
+    if !parent.is_physical() {
+        return parent;
+    }
+    let path = device_path(n);
+    if path.starts_with("/dev/mapper/") || matches!(text(n, "type").as_str(), "crypt" | "lvm" | "dm") {
+        return DeviceOrigin::Physical;
+    }
+    let name = text(n, "name");
+    if numbered(&name, "loop") {
+        return DeviceOrigin::Loop;
+    }
+    if is_virtual_block(&name, &path) {
+        return DeviceOrigin::Virtual;
+    }
+    DeviceOrigin::Physical
+}
+
+/// zram and loop devices count only while the node or a child is mounted.
 pub fn is_pseudo(node: &Json) -> bool {
     let name = text(node, "name");
-    name.starts_with("zram") || (name.starts_with("loop") && !holds_mount(node))
+    (numbered(&name, "zram") || numbered(&name, "loop")) && !holds_mount(node)
 }
 
 fn holds_mount(node: &Json) -> bool {
@@ -62,7 +98,7 @@ struct Walk<'a> {
     unmounted: bool,
     removable_disk: bool,
     holder: &'a str,
-    under_loop: bool,
+    origin: DeviceOrigin,
 }
 
 fn collect_volumes(nodes: &[Json], model: &str, unplugs: bool, out: &mut Vec<RailEntry>, walk: &Walk) {
@@ -70,19 +106,19 @@ fn collect_volumes(nodes: &[Json], model: &str, unplugs: bool, out: &mut Vec<Rai
         let kids = children(n);
         let own = if has(n, "model") { text(n, "model") } else { model.to_string() };
         let pulls = unpluggable(n) || (unplugs && text(n, "type") == "part");
-        let loop_here = walk.under_loop || text(n, "name").starts_with("loop");
+        let origin = node_origin(n, walk.origin);
         let mounted = !mount_of(n).is_empty();
         let windows_data = text(n, "fstype").to_lowercase() == "ntfs";
-        let wanted = pulls || mounted || ((walk.unmounted || windows_data) && browsable(n) && !loop_here) || is_locked_node(n);
+        let wanted = pulls || mounted || ((walk.unmounted || windows_data) && browsable(n) && !origin.is_loop()) || is_locked_node(n);
         if has(n, "name") && (kids.is_empty() || mounted) && !hidden(n) && !holds_root(n) && wanted {
-            out.push(volume_row(n, &own, pulls, walk.removable_disk, walk.holder, loop_here));
+            out.push(volume_row(n, &own, pulls, walk.removable_disk, walk.holder, origin));
         }
         let holder = container_name(n);
         let next = Walk {
             unmounted: walk.unmounted,
             removable_disk: walk.removable_disk || unpluggable(n),
             holder: &holder,
-            under_loop: loop_here,
+            origin,
         };
         collect_volumes(kids, &own, pulls, out, &next);
     }
@@ -254,7 +290,7 @@ pub fn container_name(n: &Json) -> String {
     String::new()
 }
 
-fn volume_row(n: &Json, model: &str, unplugs: bool, removable_disk: bool, holder: &str, loop_device: bool) -> RailEntry {
+fn volume_row(n: &Json, model: &str, unplugs: bool, removable_disk: bool, holder: &str, origin: DeviceOrigin) -> RailEntry {
     let path = mount_of(n);
     let crypt = text(n, "type") == "crypt";
     let label = if crypt && !holder.is_empty() {
@@ -283,7 +319,7 @@ fn volume_row(n: &Json, model: &str, unplugs: bool, removable_disk: bool, holder
         fsver: text(n, "fsver"),
         fstype,
         uuid,
-        loop_device,
+        origin,
         glyph: if is_locked_node(n) { "lock" } else { "drive" }.into(),
         ..RailEntry::default()
     }

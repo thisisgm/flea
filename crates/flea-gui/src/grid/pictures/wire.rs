@@ -236,6 +236,7 @@ impl Shell {
             }
             _ => return false,
         };
+        crate::g2::plugins::emblems::record_folder_class(path, class, cx);
         if let Some(pictures) = self.grid_pictures(side) {
             pictures.class(path, class);
         }

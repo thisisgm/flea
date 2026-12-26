@@ -3,7 +3,17 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use super::watch::{IN_CLOEXEC, IN_DONT_FOLLOW, IN_IGNORED, IN_NONBLOCK};
+use super::watch::{
+    IN_CLOEXEC, IN_DELETE_SELF, IN_DONT_FOLLOW, IN_IGNORED, IN_MOVE_SELF, IN_NONBLOCK,
+    IN_Q_OVERFLOW, IN_UNMOUNT,
+};
+const SELF_OR_LOST: u32 = IN_IGNORED | IN_Q_OVERFLOW | IN_UNMOUNT | IN_MOVE_SELF | IN_DELETE_SELF;
+
+pub(super) enum Change {
+    Clean,
+    Dirty(Vec<PathBuf>),
+    Lost,
+}
 use super::searchrowcache::{word, DRAIN_READ_LIMIT, LEN_AT, MASK_AT, PATH_OVERHEAD_BYTES, READ_BUFFER_BYTES, WD_AT};
 
 // The inode watch names the link itself, so it is the row mask plus IN_DONT_FOLLOW.
@@ -70,72 +80,91 @@ impl Inodes {
         }
     }
 
-    // Sample input: IN_IGNORED on wd 5 after this set removed wd 5, then IN_MODIFY on wd 3.
-    // Own removals are bookkeeping; every other event invalidates all inode facts and removes their coverage.
-    fn burst(&mut self, bytes: &[u8]) -> bool {
+    // Own removals are bookkeeping; content/attribute writes on a known wd dirty only its path(s); lost/foreign events fail closed.
+    fn burst_change(&mut self, bytes: &[u8]) -> Change {
         let mut at = 0;
-        let mut clean = true;
+        let mut dirty = Vec::new();
         while at + super::inotifyburst::EVENT_HEADER <= bytes.len() {
             let wd = i32::from_ne_bytes(word(bytes, at, WD_AT));
             let mask = u32::from_ne_bytes(word(bytes, at, MASK_AT));
             let len = u32::from_ne_bytes(word(bytes, at, LEN_AT)) as usize;
-            if len > bytes.len() - at - super::inotifyburst::EVENT_HEADER { self.clear(); return false; }
-            if !(mask == IN_IGNORED && self.retired.remove(&wd)) {
-                self.clear();
-                clean = false;
-            }
+            if len > bytes.len() - at - super::inotifyburst::EVENT_HEADER { self.clear(); return Change::Lost; }
             at += super::inotifyburst::EVENT_HEADER + len;
+            if mask == IN_IGNORED && self.retired.remove(&wd) { continue; }
+            if mask & SELF_OR_LOST != 0 || !self.refs.contains_key(&wd) {
+                self.clear();
+                return Change::Lost;
+            }
+            for (path, &watch) in &self.paths {
+                if watch == wd { dirty.push(path.clone()); }
+            }
         }
-        if at != bytes.len() { self.clear(); return false; }
-        clean
+        if at != bytes.len() { self.clear(); return Change::Lost; }
+        if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) }
     }
 
-    fn unchanged(&mut self) -> bool {
-        let Some(fd) = self.fd.as_ref().map(AsRawFd::as_raw_fd) else { return false };
+    #[cfg(test)]
+    fn burst(&mut self, bytes: &[u8]) -> bool {
+        matches!(self.burst_change(bytes), Change::Clean)
+    }
+
+    fn unchanged_change(&mut self) -> Change {
+        let Some(fd) = self.fd.as_ref().map(AsRawFd::as_raw_fd) else { return Change::Lost };
         let mut buffer = [0u8; READ_BUFFER_BYTES];
-        let mut clean = true;
+        let mut dirty = Vec::new();
         for _ in 0..DRAIN_READ_LIMIT {
             let count = unsafe { read(fd, buffer.as_mut_ptr().cast(), buffer.len()) };
             if count < 0 {
                 match std::io::Error::last_os_error().kind() {
-                    std::io::ErrorKind::WouldBlock => return clean,
+                    std::io::ErrorKind::WouldBlock => {
+                        return if dirty.is_empty() { Change::Clean } else { Change::Dirty(dirty) };
+                    }
                     std::io::ErrorKind::Interrupted => continue,
                     _ => {
                         self.clear();
                         close_later(self.fd.take(), #[cfg(test)] &self.counts);
                         self.retired.clear();
-                        return false;
+                        return Change::Lost;
                     }
                 }
             }
             if count == 0 { break; }
-            clean &= self.burst(&buffer[..count as usize]);
+            match self.burst_change(&buffer[..count as usize]) {
+                Change::Clean => {}
+                Change::Dirty(paths) => dirty.extend(paths),
+                Change::Lost => return Change::Lost,
+            }
         }
         self.clear();
-        false
+        Change::Lost
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cover(&mut self, paths: &HashSet<PathBuf>) -> bool {
+        matches!(self.cover_change(paths), Change::Clean)
     }
 
     // Add before removing, then drain the handoff before the caller reads any row.
-    pub(crate) fn cover(&mut self, paths: &HashSet<PathBuf>) -> bool {
-        let clean = self.unchanged();
-        if self.paths.len() == paths.len() && self.paths.keys().all(|path| paths.contains(path)) { return clean; }
-        if paths.len() > super::searchrowcache::ROW_CAP { self.clear(); return false; }
-        if paths.is_empty() { self.clear(); return clean; }
+    pub(super) fn cover_change(&mut self, paths: &HashSet<PathBuf>) -> Change {
+        let first = self.unchanged_change();
+        if self.paths.len() == paths.len() && self.paths.keys().all(|path| paths.contains(path)) { return first; }
+        if paths.len() > super::searchrowcache::ROW_CAP { self.clear(); return Change::Lost; }
+        if paths.is_empty() { self.clear(); return first; }
         if self.fd.is_none() {
             #[cfg(test)]
             self.counts.opens.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let raw = unsafe { inotify_init1(IN_CLOEXEC | IN_NONBLOCK) };
-            if raw < 0 { return false; }
+            if raw < 0 { return Change::Lost; }
             self.fd = Some(unsafe { OwnedFd::from_raw_fd(raw) });
         }
         let fd = self.fd.as_ref().unwrap().as_raw_fd();
         for path in paths {
             if self.paths.contains_key(path) { continue; }
-            let Ok(path_c) = CString::new(path.as_os_str().as_encoded_bytes()) else { self.clear(); return false };
+            let Ok(path_c) = CString::new(path.as_os_str().as_encoded_bytes()) else { self.clear(); return Change::Lost };
             #[cfg(test)]
             self.counts.adds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let wd = unsafe { inotify_add_watch(fd, path_c.as_ptr(), MASK) };
-            if wd < 0 { self.clear(); return false; }
+            if wd < 0 { self.clear(); return Change::Lost; }
             *self.refs.entry(wd).or_default() += 1;
             self.paths.insert(path.clone(), wd);
         }
@@ -144,8 +173,12 @@ impl Inodes {
             remove_watch(fd, wd, &mut self.refs, &mut self.retired, #[cfg(test)] &self.counts);
             false
         });
-        let bridged = self.unchanged();
-        clean && bridged
+        let second = self.unchanged_change();
+        match (first, second) {
+            (Change::Lost, _) | (_, Change::Lost) => Change::Lost,
+            (Change::Clean, other) | (other, Change::Clean) => other,
+            (Change::Dirty(mut a), Change::Dirty(b)) => { a.extend(b); Change::Dirty(a) }
+        }
     }
 
     pub(crate) fn covered(&self, path: &Path) -> bool {

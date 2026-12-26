@@ -1,10 +1,7 @@
 // gio trash is the freedesktop trash this box already shares with every GTK app; nothing about the spec is written here, only an argv and a result.
 use super::undo::ItemIdentity;
-use flea::bytename::ExactText as _;
 use std::os::unix::process::ExitStatusExt;
-#[cfg(test)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 // gio trash --list prints one entry per line as "<uri>\t<original path>".
 const LIST_SEP: char = '\t';
@@ -183,8 +180,15 @@ pub(crate) fn trash_announcing(
     selection: Option<&[super::menu_actions::Selected]>,
     announce: &mut dyn FnMut(&[PathBuf], usize, &str),
 ) -> Result<(Vec<Entry>, usize, String), String> {
-    // A leading empty path is a drag that left this window. The receiver may already have moved
-    // the file and still accepted a move; a path that is gone is then nothing left to delete.
+    trash_announcing_with_late(paths, selection, announce, None)
+}
+
+pub(crate) fn trash_announcing_with_late(
+    paths: &[PathBuf],
+    selection: Option<&[super::menu_actions::Selected]>,
+    announce: &mut dyn FnMut(&[PathBuf], usize, &str),
+    on_late: Option<super::topdirtrash::LatePublish>,
+) -> Result<(Vec<Entry>, usize, String), String> {
     let (quiet_gone, paths) = match paths.first() {
         Some(path) if path.as_os_str().is_empty() => (true, &paths[1..]),
         _ => (false, paths),
@@ -193,142 +197,164 @@ pub(crate) fn trash_announcing(
     if paths.is_empty() {
         return Ok((Vec::new(), 0, String::new()));
     }
-    // Issue 88, nixfred: a path already gone before the call read as trashed afterwards and was
-    // journaled as a step with no trash entry, which is where undo stopped, so it is a failure here.
-    let (present, missing): (Vec<&PathBuf>, Vec<&PathBuf>) =
-        paths.iter().partition(|p| p.symlink_metadata().is_ok());
+    let mut topdir = super::topdirtrash::Batch::read();
+    let table = super::iomount::mount_table()
+        .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+    let mut mounts = super::mountinfo::ByParent::new(table);
+    let remote: Vec<Option<PathBuf>> = paths.iter().map(|p| topdir.remote_trash_mount(p)).collect();
+    // An item on the home Trash's own mount renames into it, so that mount never gets a second Trash.
+    let home = if remote.iter().any(Option::is_some) { super::hometrash::home_trash_root() } else { None };
+    let home = home.map(|root| mounts.classify(&root).0);
+    let (sshfs_idx, other_idx): (Vec<usize>, Vec<usize>) = (0..paths.len())
+        .partition(|&i| remote[i].is_some() && remote[i] != home);
+    if sshfs_idx.is_empty() {
+        return trash_other(paths, quiet_gone, selection, &mut topdir, &mut mounts, announce);
+    }
+    trash_with_sshfs(paths, quiet_gone, selection, &mut topdir, &mut mounts, &sshfs_idx, &other_idx, announce, on_late)
+}
+
+fn can_direct_trash(
+    topdir: &mut super::topdirtrash::Batch,
+    path: &Path,
+    (mount, remote): (&Path, bool),
+    home: (bool, Option<&Path>),
+) -> bool {
+    let skip_home = remote && (!home.0 || home.1 != Some(mount));
+    (!skip_home && super::hometrash::renames_to_home(path))
+        || (!remote && super::topdirtrash::renames_to_topdir(topdir, path))
+}
+
+fn trash_other(
+    paths: &[PathBuf],
+    quiet_gone: bool,
+    selection: Option<&[super::menu_actions::Selected]>,
+    topdir: &mut super::topdirtrash::Batch,
+    mounts: &mut super::mountinfo::ByParent,
+    announce: &mut dyn FnMut(&[PathBuf], usize, &str),
+) -> Result<(Vec<Entry>, usize, String), String> {
+    let classes: Vec<(PathBuf, bool)> = paths.iter().map(|p| mounts.classify_nofollow(p)).collect();
+    let any_remote = classes.iter().any(|(_, remote)| *remote);
+    let looks = gio_batch::look_all(paths, any_remote);
+    if any_remote && looks.iter().all(|s| *s == gio_batch::Look::Unknown) {
+        let reason = "The Trash took too long to answer".to_string();
+        announce(&[], paths.len(), &reason);
+        return Ok((Vec::new(), paths.len(), reason));
+    }
+    // Issue 88, nixfred: a path already gone before the call must fail rather than journal an empty step.
+    let (mut present, mut present_class) = (Vec::new(), Vec::new());
+    let (mut missing, mut unknown) = (0usize, 0usize);
+    for ((p, look), class) in paths.iter().zip(looks).zip(classes) {
+        match look {
+            gio_batch::Look::Present(id) => {
+                // Plain items keep the parent classification; symlinks follow the leaf as before.
+                let class = if id.parts().2 == 0o120000 { mounts.classify(p) } else { class };
+                present.push(p);
+                present_class.push(class);
+            }
+            gio_batch::Look::Gone => missing += 1,
+            gio_batch::Look::Unknown => unknown += 1,
+        }
+    }
     if present.is_empty() {
-        let reason = if quiet_gone || missing.is_empty() {
+        let failed = if quiet_gone { unknown } else { missing + unknown };
+        let reason = if unknown > 0 {
+            "The Trash took too long to answer".to_string()
+        } else if quiet_gone || missing == 0 {
             String::new()
         } else {
             "those items are already gone".to_string()
         };
-        return Ok((
-            Vec::new(),
-            if quiet_gone { 0 } else { missing.len() },
-            reason,
-        ));
+        return Ok((Vec::new(), failed, reason));
     }
-    // Home renames win; subvolume and bind mounts gio refuses use their own topdir Trash.
-    let mut topdir = super::topdirtrash::Batch::read();
+    let home = super::hometrash::home_trash_root().map(|r| mounts.classify(&r));
+    let home_ref = (home.as_ref().is_some_and(|(_, r)| *r), home.as_ref().map(|(m, _)| m.as_path()));
     let (direct, mut rest): (Vec<usize>, Vec<usize>) = (0..present.len()).partition(|&i| {
-        super::hometrash::renames_to_home(present[i])
-            || super::topdirtrash::renames_to_topdir(&mut topdir, present[i])
+        can_direct_trash(topdir, present[i], (&present_class[i].0, present_class[i].1), home_ref)
     });
     let mut before = if rest.is_empty() { None } else { Some(list()) };
     super::menu_actions::validate_sources(selection, paths)?;
     let mut entries: Vec<Option<Entry>> = vec![None; present.len()];
-    let mut failed = if quiet_gone { 0 } else { missing.len() };
+    let mut failed = if quiet_gone { unknown } else { missing + unknown };
     let (mut unsynced, mut durable) = (std::collections::BTreeSet::new(), None);
     for i in direct {
-        // Equal st_dev does not make a rename cross a bind mount, so EXDEV from home still tries topdir.
         let moved = super::hometrash::rename_to_home(present[i], &mut unsynced, &mut durable)
-            .or_else(|| {
-                super::topdirtrash::rename_to_topdir(&mut topdir, present[i], &mut unsynced)
-            });
+            .or_else(|| super::topdirtrash::rename_to_topdir(topdir, present[i], &mut unsynced));
         match moved {
             Some(Ok(entry)) => entries[i] = Some(entry),
-            // Gone before its move, the Issue 88 refusal; the rename left no info file behind.
             Some(Err(_)) => failed += 1,
-            // EXDEV, EBUSY or a taken name: nothing moved, so gio gets this one as it would have.
             None => rest.push(i),
         }
     }
-    // A batch renamed whole already shows its outcome on disk, so its line goes before the folder syncs, as gio's goes before its settle list.
-    if rest.is_empty() {
-        let moved: Vec<PathBuf> = present
-            .iter()
-            .zip(&entries)
-            .filter(|(_, entry)| entry.is_some())
-            .map(|(path, _)| path.to_path_buf())
-            .collect();
-        announce(
-            &moved,
-            failed,
-            &trash_reason(failed, false, 0, &None, !moved.is_empty()),
-        );
-    }
-    super::hometrash::sync_folders(&mut unsynced);
-    let mut output: Option<std::process::Output> = None;
-    let mut still_here = 0;
-    let gio_ran = !rest.is_empty();
-    if gio_ran {
-        rest.sort_unstable();
-        let before = before.get_or_insert_with(list);
-        // The exit status covers one chunk, so which paths actually went is read off the filesystem instead.
-        // The local time each chunk's trash began, so a path no list attributes still names when its chunk went.
-        let mut stamps: Vec<String> = Vec::new();
-        for chunk in rest.chunks(TRASH_CHUNK) {
-            let mut argv: Vec<String> = vec!["trash".to_string(), "--".to_string()];
-            for &i in chunk {
-                argv.push(present[i].exact_text().to_string());
-            }
-            let refs: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
-            stamps.push(super::hometrash::deletion_date_local());
-            let out = gio(&refs);
-            let stop = !matches!(&out, Some(o) if o.status.success());
-            output = out;
-            if stop {
-                break;
+    let stop_reason = (unknown > 0).then(|| "The Trash took too long to answer".to_string());
+    gio_batch::finish(&present, entries, rest, failed, stop_reason, before.take(), &mut unsynced, announce)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn trash_with_sshfs(
+    paths: &[PathBuf],
+    quiet_gone: bool,
+    selection: Option<&[super::menu_actions::Selected]>,
+    topdir: &mut super::topdirtrash::Batch,
+    mounts: &mut super::mountinfo::ByParent,
+    sshfs_idx: &[usize],
+    other_idx: &[usize],
+    announce: &mut dyn FnMut(&[PathBuf], usize, &str),
+    on_late: Option<super::topdirtrash::LatePublish>,
+) -> Result<(Vec<Entry>, usize, String), String> {
+    let home = super::hometrash::home_trash_root().map(|r| mounts.classify(&r));
+    let home_ref = (home.as_ref().is_some_and(|(_, r)| *r), home.as_ref().map(|(m, _)| m.as_path()));
+    let present: Vec<&PathBuf> = paths.iter().collect();
+    let mut entries: Vec<Option<Entry>> = vec![None; paths.len()];
+    let mut failed = 0usize;
+    let mut rest: Vec<usize> = Vec::new();
+    let (mut unsynced, mut durable) = (std::collections::BTreeSet::new(), None);
+    let mut other_direct = Vec::new();
+    for &i in other_idx {
+        let (mut mount, mut remote) = mounts.classify_nofollow(&paths[i]);
+        match &gio_batch::look_all(std::slice::from_ref(&paths[i]), remote)[0] {
+            gio_batch::Look::Gone => { if !quiet_gone { failed += 1; } continue; }
+            gio_batch::Look::Unknown => { failed += 1; continue; }
+            gio_batch::Look::Present(id) => {
+                if id.parts().2 == 0o120000 { (mount, remote) = mounts.classify(&paths[i]); }
             }
         }
-        // The disk answers whether each path went, so the outcome is known before the settle list is read.
-        let gone: Vec<bool> = rest
-            .iter()
-            .map(|&i| present[i].symlink_metadata().is_err())
-            .collect();
-        still_here = gone.iter().filter(|g| !**g).count();
-        failed += still_here;
-        let gio_failed = !matches!(&output, Some(o) if o.status.success());
-        let moved: Vec<PathBuf> = entries
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| entry.is_some())
-            .map(|(i, _)| present[i].to_path_buf())
-            .chain(
-                rest.iter()
-                    .zip(&gone)
-                    .filter(|(_, gone)| **gone)
-                    .map(|(&i, _)| present[i].to_path_buf()),
-            )
-            .collect();
-        let reason = trash_reason(failed, gio_failed, still_here, &output, !moved.is_empty());
-        announce(&moved, failed, &reason);
-        let after = list();
-        let listed = before
-            .as_ref()
-            .zip(after.as_ref())
-            .map(|(b, a)| NewEntries::between(b, a));
-        for (pos, i) in rest.into_iter().enumerate() {
-            if !gone[pos] {
-                continue;
-            }
-            let p = present[i];
-            entries[i] = Some(
-                match listed.as_ref().and_then(|new| new.first(p)).cloned() {
-                    Some(e) => e,
-                    // A list that failed, or listed nothing new, still leaves the path, what the Trash held before and the time, so undo resolves the entry from a fresh list.
-                    None => {
-                        let at = stamps.get(pos / TRASH_CHUNK).cloned().unwrap_or_default();
-                        Entry::unresolved(
-                            p.clone(),
-                            uris_at(before.as_deref().unwrap_or_default(), p),
-                            at,
-                        )
-                    }
-                },
-            );
+        if can_direct_trash(topdir, &paths[i], (&mount, remote), home_ref) {
+            other_direct.push(i);
+        } else {
+            rest.push(i);
         }
     }
-    let ok: Vec<Entry> = entries.into_iter().flatten().collect();
-    // A batch renamed whole ran no gio, so its silence is not a gio failure.
-    let gio_failed = gio_ran && !matches!(&output, Some(o) if o.status.success());
-    let moved = !ok.is_empty();
-    Ok((
-        ok,
-        failed,
-        trash_reason(failed, gio_failed, still_here, &output, moved),
-    ))
+    let mut before = if rest.is_empty() { None } else { Some(list()) };
+    super::menu_actions::validate_sources(selection, paths)?;
+    for i in other_direct {
+        let moved = super::hometrash::rename_to_home(&paths[i], &mut unsynced, &mut durable)
+            .or_else(|| super::topdirtrash::rename_to_topdir(topdir, &paths[i], &mut unsynced));
+        match moved {
+            Some(Ok(entry)) => entries[i] = Some(entry),
+            Some(Err(_)) => failed += 1,
+            None => rest.push(i),
+        }
+    }
+    let sshfs = super::topdirtrash::trash_sshfs_with_late(topdir, paths, sshfs_idx, on_late);
+    for (i, entry) in sshfs.entries { entries[i] = Some(entry); }
+    if !quiet_gone { failed += sshfs.missing; }
+    failed += sshfs.stopped_failed;
+    let mut stop_reason = sshfs.stop_reason;
+    if !sshfs.fallback.is_empty() {
+        let fb_paths: Vec<PathBuf> = sshfs.fallback.iter().map(|&i| paths[i].clone()).collect();
+        for (&i, state) in sshfs.fallback.iter().zip(gio_batch::probe_states(&fb_paths, true)) {
+            match state {
+                gio_batch::PathState::Present => rest.push(i),
+                gio_batch::PathState::Gone if !quiet_gone => failed += 1,
+                gio_batch::PathState::Gone => {}
+                gio_batch::PathState::Unknown => {
+                    failed += 1;
+                    stop_reason.get_or_insert_with(|| "The Trash took too long to answer".to_string());
+                }
+            }
+        }
+    }
+    gio_batch::finish(&present, entries, rest, failed, stop_reason, before.take(), &mut unsynced, announce)
 }
 
 // The one sentence a batch's failures share, so the early announce and the final result never word it differently.
@@ -350,6 +376,8 @@ fn trash_reason(
     }
 }
 
+#[path = "trash_gio.rs"]
+pub(crate) mod gio_batch;
 #[path = "trashentries.rs"]
 mod entries;
 #[cfg(test)]
@@ -376,3 +404,11 @@ mod undo_tests;
 #[cfg(test)]
 #[path = "trashwording_tests.rs"]
 mod wording;
+
+#[cfg(test)]
+#[path = "trash_remote_tests.rs"]
+mod remote_tests;
+
+#[cfg(test)]
+#[path = "trash_links_tests.rs"]
+mod links_tests;

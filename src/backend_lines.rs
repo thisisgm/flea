@@ -3,11 +3,17 @@ const RETAINED_LINE_BYTES: usize = 64 * 1024;
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 // One path-list reply can carry the selection from a million-row listing.
 const MAX_BULK_LINE_BYTES: usize = 256 * 1024 * 1024;
-const BULK_PREFIXES: [&[u8]; 4] = [
+const BULK_PREFIXES: [&[u8]; 10] = [
     br#"{"t":"paths","#,
     br#"{"t":"roots","#,
     br#"{"t":"transferdone","#,
     br#"{"t":"menuaction","#,
+    br#"{"t":"trashed","#,
+    br#"{"t":"filtered","#,
+    br#"{"t":"fatnames","#,
+    br#"{"t":"trashbrowse","#,
+    br#"{"t":"picker","#,
+    br#"{"t":"devs","#,
 ];
 
 /// Frames backend stdout and reports each oversized reply once.
@@ -121,6 +127,47 @@ mod tests {
     #[test]
     fn atomicity_bulk_transferdone_releases_the_buffer() {
         assert_large_reply(r#"{"t":"transferdone","id":1,"ok":0,"failed":1,"retryPaths":["#);
+    }
+
+    #[test]
+    fn atomicity_bulk_trashed_exceeds_the_ordinary_limit_and_releases_the_buffer() {
+        assert_large_reply(r#"{"t":"trashed","id":1,"ok":100000,"failed":0,"moved":["#);
+    }
+
+    #[test]
+    fn atomicity_bulk_filtered_exceeds_the_ordinary_limit_and_releases_the_buffer() {
+        let mut lines = Lines::default();
+        let mut reply = String::from(r#"{"t":"filtered","id":1,"query":"f","n":2300000,"rows":["#);
+        let mut index = 0usize;
+        while reply.len() <= MAX_LINE_BYTES {
+            if index > 0 {
+                reply.push(',');
+            }
+            reply.push_str(&index.to_string());
+            index += 1;
+        }
+        reply.push_str(r#"],"ms":1.000}"#);
+        assert!(reply.len() > MAX_LINE_BYTES);
+        for chunk in reply.as_bytes().chunks(8192) {
+            lines.push(chunk, false, |_| panic!("rejected the filtered bulk reply"));
+        }
+        assert!(lines.bytes.capacity() > MAX_LINE_BYTES);
+        lines.push(b"\n", false, |line| {
+            assert_eq!(line, Some(reply.as_bytes()));
+        });
+        assert_eq!(lines.bytes.capacity(), 0);
+    }
+
+    #[test]
+    fn atomicity_bulk_other_file_scaling_replies_release_the_buffer() {
+        for prefix in [
+            r#"{"t":"fatnames","id":1,"fstype":"exfat","volume":"USB","renames":["#,
+            r#"{"t":"trashbrowse","id":1,"op":"delete","ok":true,"failures":["#,
+            r#"{"t":"picker","id":1,"op":"select","ok":true,"marks":["#,
+            r#"{"t":"devs","devs":{"#,
+        ] {
+            assert_large_reply(prefix);
+        }
     }
 
     #[test]

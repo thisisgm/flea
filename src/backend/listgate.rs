@@ -1,11 +1,13 @@
 //! The remote scan gate, on the stage's extracted owner.
+use super::rowlimit::{RowLimit, RowPermit};
 use super::scanner::{Scanner, Work};
 use super::{Done, Job, Requested};
 use crate::backend::events::Event;
-use crate::backend::iomount::{internal_failure, ListErr, ListOut};
+use crate::backend::iomount::{internal_failure, not_responding, ListErr, ListOut, ReadCap};
+use crate::backend::proto::{parse_request, Request};
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
@@ -13,6 +15,22 @@ use std::sync::Arc;
 const READING: u8 = 0;
 const ANSWERED: u8 = 1;
 const LET_GO: u8 = 2;
+
+// What a sort or a window of a remote folder read off the loop.
+pub enum Rows {
+    Sort(Box<crate::backend::run::sort_request::Remote>),
+    Window(crate::backend::windowreq::away::Remote),
+    // A reader thread panicked or could not start, so the gate still clears and answers once.
+    Failed {
+        error: crate::error::FleaError,
+        picker: Option<usize>,
+    },
+}
+
+pub struct Landing {
+    ticket: u64,
+    rows: Rows,
+}
 
 // What waits for a scan: the job, the requests behind it, and the watch bursts and unmounts seen before the new descriptor is known.
 pub struct Gate {
@@ -23,6 +41,15 @@ pub struct Gate {
     // The newest scan's fate, shared with its worker.
     fate: Arc<AtomicU8>,
     job: Option<Job>,
+    // The sort or window out, by ticket, so the late answer of one let go names nothing.
+    reading: Option<u64>,
+    reading_cap: Option<Arc<ReadCap>>,
+    row_limit: RowLimit,
+    tickets: u64,
+    // Runs from the first quit that had to wait, across every read that follows it.
+    quit: super::limit::QuitGrace,
+    // A quit was accepted, here or behind an undo or a contents read, so a scan that starts later has the grace too.
+    leaving: bool,
     deferred: VecDeque<String>,
     changes: Vec<i32>,
     unmounts: Vec<i32>,
@@ -40,6 +67,12 @@ impl Gate {
             scanner: None,
             fate: Arc::new(AtomicU8::new(ANSWERED)),
             job: None,
+            reading: None,
+            reading_cap: None,
+            row_limit: RowLimit::default(),
+            tickets: 0,
+            quit: super::limit::QuitGrace::default(),
+            leaving: false,
             deferred: VecDeque::new(),
             changes: Vec::new(),
             unmounts: Vec::new(),
@@ -49,9 +82,133 @@ impl Gate {
         }
     }
 
-    // True while a scan is out, which is when a request cannot be answered against the listing it will replace.
+    // True while a scan, a sort or a window is out, which is when a request cannot be answered against the rows it may replace.
     pub fn holds(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() || self.reading()
+    }
+
+    // True while a sort or a window is out over the listing still current.
+    pub fn reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
+    // Fresh total-time cap for the next remote sort or window; pre-armed if quit already waits.
+    pub fn read_cap(&mut self) -> Arc<ReadCap> {
+        let cap = Arc::new(ReadCap::default());
+        if self.leaving || self.closed { cap.arm(); }
+        self.reading_cap = Some(Arc::clone(&cap));
+        cap
+    }
+
+    // Reads a remote folder's rows on their own thread under a per-mount cap; answers once on failure too.
+    pub fn read(
+        &mut self,
+        where_: &'static str,
+        path: PathBuf,
+        mount: PathBuf,
+        picker: Option<usize>,
+        work: impl FnOnce(RowPermit) -> Rows + Send + 'static,
+    ) {
+        self.read_lazy(where_, path, mount, picker, move || work);
+    }
+
+    // Skips building work (such as cloning a listing) when the mount is already at its reader limit.
+    pub fn read_lazy<W>(
+        &mut self,
+        where_: &'static str,
+        path: PathBuf,
+        mount: PathBuf,
+        picker: Option<usize>,
+        build: impl FnOnce() -> W,
+    ) where
+        W: FnOnce(RowPermit) -> Rows + Send + 'static,
+    {
+        self.read_with(where_, path, mount, picker, build, |run| {
+            std::thread::Builder::new().spawn(run).map(|_| ())
+        });
+    }
+
+    fn read_with<W>(
+        &mut self,
+        where_: &'static str,
+        path: PathBuf,
+        mount: PathBuf,
+        picker: Option<usize>,
+        build: impl FnOnce() -> W,
+        spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
+    ) where
+        W: FnOnce(RowPermit) -> Rows + Send + 'static,
+    {
+        self.tickets += 1;
+        let ticket = self.tickets;
+        let Some(permit) = self.row_limit.try_acquire(mount.clone()) else {
+            return self.queue_failed(ticket, not_responding(where_, &path, &mount), picker);
+        };
+        let (answers, failed_path, work) = (self.answers.clone(), path.clone(), build());
+        let run: Box<dyn FnOnce() + Send> = Box::new(move || {
+            let rows = catch_unwind(AssertUnwindSafe(move || work(permit))).unwrap_or_else(|_| {
+                Rows::Failed {
+                    error: internal_failure(where_, &path),
+                    picker,
+                }
+            });
+            let _ = answers.send(Event::Rows(Box::new(Landing { ticket, rows })));
+        });
+        match spawn(run) {
+            Ok(()) => self.reading = Some(ticket),
+            Err(_) => self.queue_failed(ticket, internal_failure(where_, &failed_path), picker),
+        }
+    }
+
+    fn queue_failed(&mut self, ticket: u64, error: crate::error::FleaError, picker: Option<usize>) {
+        let rows = Rows::Failed { error, picker };
+        if self
+            .answers
+            .send(Event::Rows(Box::new(Landing { ticket, rows })))
+            .is_ok()
+        {
+            self.reading = Some(ticket);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn row_active(&self, mount: &Path) -> usize {
+        self.row_limit.active(mount)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn acquire_row_permit(&self, mount: PathBuf) -> Option<RowPermit> {
+        self.row_limit.try_acquire(mount)
+    }
+
+    // The rows the gate still waits for; None for a read already let go.
+    pub fn landed(&mut self, landing: Landing) -> Option<Rows> {
+        (self.reading == Some(landing.ticket)).then(|| {
+            self.reading = None;
+            self.reading_cap = None;
+            landing.rows
+        })
+    }
+
+    // Another folder's list ends the sort or window out and the ones behind it. Within the folder each keeps its turn,
+    // because a client counts one answer for every sort and window it sends.
+    pub fn let_go_rows(&mut self, requested: &Requested, base: &Path) -> bool {
+        if !self.reading()
+            || self.quit.armed()
+            || *flea::bytename::text_path(&requested.path) == *base
+            || self.deferred.iter().any(|line| crate::backend::rowguard::unnumbered(line))
+        {
+            return false;
+        }
+        self.reading = None;
+        self.reading_cap = None;
+        self.deferred.retain(|line| {
+            !matches!(
+                parse_request(line),
+                Request::Sort { .. } | Request::Window { .. } | Request::SearchQuery { .. }
+            )
+        });
+        true
     }
 
     // The loop's channel, so an inline scan names the same answer path its worker would.
@@ -61,13 +218,15 @@ impl Gate {
 
     pub fn begin(&mut self, job: Job) {
         self.job = Some(job);
+        if self.leaving { self.arm_quit(); }
     }
 
     // Another folder or an explicit Reload supersedes the read out; ordinary same-folder lists keep their order.
     pub fn let_go(&mut self, requested: &Requested) -> bool {
-        let plain = self.job.as_ref().is_some_and(|job| {
-            job.session.is_none() && (job.path != requested.path || requested.reload)
-        });
+        let plain = !self.quit.armed()
+            && self.job.as_ref().is_some_and(|job| {
+                job.session.is_none() && (job.path != requested.path || requested.reload)
+            });
         if !plain
             || self
                 .fate
@@ -81,6 +240,52 @@ impl Gate {
             scanner.abandon();
         }
         true
+    }
+
+    // Nothing asked after a waiting quit runs. A quit that waits elsewhere came after this line, so it stops nothing.
+    pub fn can_bypass(&self, line: &str) -> bool {
+        !(self.quit.armed() && self.deferred.iter().any(|queued| super::limit::is_quit(queued)))
+            && super::limit::independent(line, &self.deferred)
+    }
+
+    pub fn leave(&mut self) { self.leaving = true; }
+
+    // Lets quit wait up to QUIT_WAIT for the reads ahead of it before giving them up.
+    pub fn arm_quit(&mut self) {
+        self.leaving = true;
+        if let Some(cap) = &self.reading_cap { cap.arm(); }
+        self.quit.arm(&self.answers);
+    }
+
+    // True while a write asked before quit waits for a sort or a window, whose own limit ends the read. The grace starts
+    // again, so a folder scan that follows, which has no such limit, still ends within one.
+    pub fn quit_lets_write_land(&mut self) -> bool {
+        let lands = self.reading() && super::limit::write_waits(&self.deferred);
+        if lands {
+            self.quit = super::limit::QuitGrace::default();
+            self.arm_quit();
+        }
+        lands
+    }
+
+    // Gives up the scan, sort or window out after quit waited out its grace.
+    pub fn abandon(&mut self) {
+        self.quit = super::limit::QuitGrace::default();
+        if self
+            .fate
+            .compare_exchange(READING, LET_GO, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+            && let Some(scanner) = &self.scanner
+        {
+            scanner.abandon();
+        }
+        self.job = None;
+        self.reading = None;
+        self.reading_cap = None;
+        self.deferred.clear();
+        self.held.clear();
+        self.changes.clear();
+        self.unmounts.clear();
     }
 
     // Runs the scan on the kept thread; it answers exactly once, a panic included, or the gate would hold for good.
@@ -133,41 +338,32 @@ impl Gate {
             .send(mount, run);
     }
 
-    pub fn take(&mut self) -> Option<Job> {
-        self.job.take()
+    pub fn take(&mut self) -> Option<Job> { self.job.take() }
+    pub fn defer(&mut self, line: String) { self.deferred.push_back(line); }
+    pub fn prepend(&mut self, mut lines: VecDeque<String>) {
+        lines.append(&mut self.deferred);
+        self.deferred = lines;
     }
-
-    pub fn defer(&mut self, line: String) {
-        self.deferred.push_back(line);
-    }
-
-    pub fn next(&mut self) -> Option<String> {
-        self.deferred.pop_front()
-    }
-
-    pub fn note_change(&mut self, wd: i32) {
-        self.changes.push(wd);
-    }
-
-    pub fn take_changes(&mut self) -> Vec<i32> {
-        std::mem::take(&mut self.changes)
-    }
-
+    pub fn next(&mut self) -> Option<String> { self.deferred.pop_front() }
+    pub fn note_change(&mut self, wd: i32) { self.changes.push(wd); }
+    pub fn take_changes(&mut self) -> Vec<i32> { std::mem::take(&mut self.changes) }
     // An unmount waits like a change does, but is replayed one by one, in the order it arrived.
-    pub fn note_unmount(&mut self, wd: i32) {
-        self.unmounts.push(wd);
-    }
-
-    pub fn take_unmounts(&mut self) -> Vec<i32> {
-        std::mem::take(&mut self.unmounts)
-    }
+    pub fn note_unmount(&mut self, wd: i32) { self.unmounts.push(wd); }
+    pub fn take_unmounts(&mut self) -> Vec<i32> { std::mem::take(&mut self.unmounts) }
 
     pub fn hold(&mut self, event: Event) {
+        // A walk reports many times and one landing reads them all.
+        let walked = |event: &Event| matches!(event, Event::SearchWalked);
+        if walked(&event) && self.held.iter().any(walked) {
+            return;
+        }
         self.held.push(event);
     }
 
     pub fn take_held(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.held)
+        let (wait, go) = super::limit::split_held(&self.deferred, std::mem::take(&mut self.held));
+        self.held = wait;
+        go
     }
 
     // A late descriptor comes back at once with the ones that waited, or waits while a scan is out that may have armed the same one.
@@ -187,14 +383,13 @@ impl Gate {
 
     pub fn close(&mut self) {
         self.closed = true;
+        if let Some(cap) = &self.reading_cap { cap.arm(); }
     }
-
-    pub fn closed(&self) -> bool {
-        self.closed
-    }
-
+    pub fn closed(&self) -> bool { self.closed }
     // Nothing outstanding and nothing queued: the point at which a closed stdin can leave.
-    pub fn idle(&self) -> bool {
-        self.job.is_none() && self.deferred.is_empty()
-    }
+    pub fn idle(&self) -> bool { !self.holds() && self.deferred.is_empty() }
 }
+
+#[cfg(test)]
+#[path = "listgate_tests.rs"]
+mod tests;

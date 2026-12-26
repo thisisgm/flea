@@ -1,6 +1,9 @@
 //! Text-input ownership at the window root: the field the platform's text input reaches holds the keyboard while it composes, and lets go of its composition when focus leaves it.
 use crate::{
-    g2::{file_search::input::FindRoute, listing_filter::input::FilterRoute},
+    g2::{
+        file_search::input::FindRoute, listing_filter::input::FilterRoute,
+        listing_jump::input::JumpRoute,
+    },
     state::Shell,
     strips::query_input::Route,
 };
@@ -12,6 +15,7 @@ pub enum Owner {
     /// The shell's adapter: the inline name and every dialog field its shared editor serves.
     Name,
     Filter(usize),
+    Jump(usize),
     Find(usize),
 }
 
@@ -43,6 +47,12 @@ impl Shell {
                 .marked
                 .is_some()
                 .then_some(Owner::Find(side));
+        }
+        if host.jump.owner.typing()
+            && !host.search.owner.active()
+            && host.jump.owner.entry.borrow().marked.is_some()
+        {
+            return Some(Owner::Jump(side));
         }
         (host.filter.owner.typing()
             && !host.search.owner.active()
@@ -78,12 +88,17 @@ impl Shell {
                 }
             }
             Owner::Filter(side) => {
-                if let Some(generation) = self.query_unmark(side, false) {
+                if let Some(generation) = self.query_unmark(side, Owner::Filter(side)) {
                     FilterRoute::commit(self, side, generation, window, cx);
                 }
             }
+            Owner::Jump(side) => {
+                if let Some(generation) = self.query_unmark(side, Owner::Jump(side)) {
+                    JumpRoute::commit(self, side, generation, window, cx);
+                }
+            }
             Owner::Find(side) => {
-                if let Some(generation) = self.query_unmark(side, true) {
+                if let Some(generation) = self.query_unmark(side, Owner::Find(side)) {
                     FindRoute::commit(self, side, generation, window, cx);
                 }
             }
@@ -91,12 +106,12 @@ impl Shell {
     }
 
     // The strip's entry loses its mark; the generation it was typed in is the commit's.
-    fn query_unmark(&mut self, side: usize, find: bool) -> Option<u64> {
+    fn query_unmark(&mut self, side: usize, owner: Owner) -> Option<u64> {
         let host = self.panes[side].as_ref()?;
-        let entry = if find {
-            &host.search.owner.entry
-        } else {
-            &host.filter.owner.entry
+        let entry = match owner {
+            Owner::Find(_) => &host.search.owner.entry,
+            Owner::Jump(_) => &host.jump.owner.entry,
+            Owner::Filter(_) | Owner::Name => &host.filter.owner.entry,
         };
         let mut entry = entry.borrow_mut();
         entry.ime_unmark().then_some(entry.generation)

@@ -10,6 +10,7 @@ pub mod chrome;
 mod chrome_view;
 mod drawn;
 pub mod filename;
+mod filename_vim;
 mod filters;
 mod find;
 mod find_input;
@@ -47,6 +48,7 @@ pub mod selection;
 mod settings;
 mod size;
 mod text;
+mod toplevel;
 mod view;
 
 pub use picker::{Children, ListingFacts, Message, Picker};
@@ -119,13 +121,19 @@ mod rail2_tests;
 #[cfg(test)]
 mod rail_press_tests;
 #[cfg(test)]
+mod rail_scroll_tests;
+#[cfg(test)]
 mod rail_tests;
 #[cfg(test)]
 mod save_click_space_tests;
 #[cfg(test)]
+mod save_edit_keys_tests;
+#[cfg(test)]
 mod save_enabled_tests;
 #[cfg(test)]
 mod save_field_pointer_tests;
+#[cfg(test)]
+mod save_vim_tests;
 #[cfg(test)]
 mod side_button_owner_tests;
 #[cfg(test)]

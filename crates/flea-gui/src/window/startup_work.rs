@@ -63,6 +63,7 @@ impl StartupWork {
                 folders_first: folders.folders_first,
                 group_by_kind: folders.group_by_kind,
                 hidden_last: folders.hidden_last,
+                folder_size: folders.folder_size,
                 select: launch.select[side].clone(),
                 request: None,
             })

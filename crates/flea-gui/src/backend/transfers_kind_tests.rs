@@ -33,6 +33,10 @@ fn each_command_holds_under_its_own_kind() {
             Kind::Send,
         ),
         (
+            r#"{"c":"taildrop","op":"send","peer":"nas.ts.net","name":"nas","paths":["/media/s/a"],"id":5}"#,
+            Kind::Send,
+        ),
+        (
             r#"{"c":"airdrop","op":"send","id":4,"peer":"3a9f","name":"P","paths":["/media/s/a"]}"#,
             Kind::Send,
         ),

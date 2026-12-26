@@ -119,11 +119,14 @@ pub struct Tokens {
     pub measured: [f32; 5],
     /// Row.qml in Dual: Size sits flush against Modified, with no gap between them.
     pub flush_size: bool,
+    /// Item-count mode default wanted width for Size; measured[Size] stays at SIZE_CHARS so shrink/drop thresholds hold.
+    pub items_size: Option<f32>,
 }
 
 // Theme.qml's character counts: "rwxr-xr-x", "1000.0 kB", "2026-09-12 15:29", and the name floor of twenty.
 const MODE_CHARS: f32 = 9.;
-const SIZE_CHARS: f32 = 9.;
+pub(crate) const SIZE_CHARS: f32 = 9.;
+pub(crate) const SIZE_ITEMS_MAX_CHARS: f32 = 20.;
 const DATE_CHARS: f32 = 16.;
 const NAME_MIN_CHARS: f32 = 20.;
 // Kind text varies too much for a character count: 120 px at the OEM's base small size of 12.
@@ -147,6 +150,7 @@ impl Tokens {
                 (KIND_BASE * body_small / KIND_BASE_SIZE).round(),
             ],
             flush_size: false,
+            items_size: None,
         }
     }
 
@@ -159,11 +163,24 @@ impl Tokens {
         self
     }
 
-    /// The width a column wants: the stored one, else the measured one.
+    /// Widens only Size's default wanted width in item-count mode without moving its shrink floor.
+    pub fn with_items_size(mut self, width: Option<f32>) -> Self {
+        self.items_size = width.map(|w| w.max(self.measured[Column::Size.slot()]));
+        self
+    }
+
+    /// The width a column wants: the stored one, else the item-count default for Size, else the measured one.
     pub fn wanted(&self, column: Column, stored: StoredWidths) -> f32 {
-        stored
-            .get(column)
-            .map_or(self.measured[column.slot()], |width| width as f32)
+        stored.get(column).map_or_else(
+            || {
+                if column == Column::Size {
+                    self.items_size.unwrap_or(self.measured[column.slot()])
+                } else {
+                    self.measured[column.slot()]
+                }
+            },
+            |width| width as f32,
+        )
     }
 
     /// The room before a column, given the drawn column to its left. Mode's text starts at its left edge, so after a
@@ -365,3 +382,6 @@ mod column_order_tests;
 #[cfg(test)]
 #[path = "geometry_proptests.rs"]
 mod geometry_proptests;
+#[cfg(test)]
+#[path = "items_width_tests.rs"]
+mod items_width_tests;

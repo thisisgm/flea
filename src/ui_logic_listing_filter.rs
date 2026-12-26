@@ -1,5 +1,6 @@
 //! Filter040, the name filter: its matcher and the listing-row and view-position spaces it joins (only `at` and `view_of` convert), shared by the window, the picker and the TUI.
 mod counted;
+pub mod jump;
 pub mod matcher;
 pub mod narrow;
 #[cfg(test)]
@@ -13,6 +14,8 @@ mod tests_cursor;
 #[cfg(test)]
 mod tests_fixture;
 #[cfg(test)]
+mod tests_jump;
+#[cfg(test)]
 mod tests_matcher;
 #[cfg(test)]
 mod tests_same;
@@ -20,6 +23,7 @@ mod tests_same;
 use counted::{pass, recorded, steps, Name};
 #[cfg(test)]
 use counted::{PASSES, RECORDED, STEPS};
+pub use jump::{fuzzy_jump, next_match, position_of, prev_match, JumpMatches};
 pub use matcher::{Close, Matcher, Run};
 pub use narrow::{fuzzy_score, longest_run, narrow, runs_of, Narrowed};
 

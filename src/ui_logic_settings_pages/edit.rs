@@ -73,7 +73,7 @@ fn text_size(stored: Stored) -> Json {
 fn choice_patch(id: &str, value: &str) -> Edit {
     Edit::Patch(combined::patch(id, value).unwrap_or_else(|| {
         let value = match id {
-            "columnsLimit" | "places.sidebarWidth" => Json::Num(value.into()),
+            "columnsLimit" | "emblemMaxCount" | "places.sidebarWidth" => Json::Num(value.into()),
             _ => Json::Str(value.into()),
         };
         setting(id, value)
@@ -114,8 +114,13 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
     match row.id.as_str() {
         "columns" => return Edit::Open("columns"),
         "openLanguage" => return Edit::Open("language"),
-        "startFolder" | "keyboardSheet" | "updateFlea" | "makeDefault" | "language"
-        | "openIconsFolder" => return Edit::Host(row.id.clone()),
+        "startFolder"
+        | "keyboardSheet"
+        | "updateFlea"
+        | "makeDefault"
+        | "language"
+        | "openIconsFolder"
+        | "unlockEncryptedDrives" => return Edit::Host(row.id.clone()),
         _ => {}
     }
     if !row.url.is_empty() {

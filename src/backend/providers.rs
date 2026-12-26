@@ -58,7 +58,7 @@ fn capability_json((installed, command, reason): &(bool, String, String)) -> Str
 fn taildrop_sender(paths: &[PathBuf], stock: &(bool, String, String)) -> (bool, String, String) {
     let omarchy = command(taildrop_send::OMARCHY, paths);
     if omarchy.1.is_empty() && !stock.1.is_empty() {
-        // The GUI resolves this marker to a runtime alias when it starts a send.
+        // The GUI only reads this as a sender being there; the taildrop job finds the program itself.
         return (true, taildrop_send::GUI_SENDER.into(), String::new());
     }
     omarchy
@@ -76,7 +76,7 @@ fn command_json_any(names: &[&str], paths: &[PathBuf]) -> String {
     format!(r#"{{"installed":{},"command":"{}","reason":"{}"}}"#, answer.0, escape(&answer.1), escape(&answer.2))
 }
 
-pub(super) fn localsend_command() -> Result<String, String> {
+pub(crate) fn localsend_command() -> Result<String, String> {
     let paths: Vec<_> = std::env::var_os("PATH")
         .map(|value| std::env::split_paths(&value).collect())
         .unwrap_or_default();

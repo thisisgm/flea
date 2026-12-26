@@ -168,14 +168,36 @@ impl Policy {
         self.choice == Some(Collide::Merge)
     }
 
+    // True when this transfer or link policy can trash replaced destination items.
+    pub(crate) fn can_replace(&self) -> bool {
+        self.choice == Some(Collide::Replace)
+            || (self.choice == Some(Collide::Merge) && self.inner == Some(Collide::Replace))
+    }
+
     // The second card's answer as its own policy over the same question, so inner names keep the race story.
     pub(crate) fn inner(&self) -> Policy {
         Policy { choice: self.inner, inner: None, fat: self.fat, on_fat: self.on_fat, seen: Arc::clone(&self.seen), twins: Arc::clone(&self.twins), batch: self.batch.clone(), held: OnceCell::new() }
     }
 
     // The question listed this source and its name still holds the item it saw there, or it is a twin that Skip leaves, as the sweep counted, or whose earlier twin landed.
+    #[cfg(test)]
     pub(crate) fn covers(&self, src: &Path, dst: &Path) -> bool {
-        covers(&self.seen, src, dst) || (self.twins.contains(src) && (self.choice == Some(Collide::Skip) || dst.symlink_metadata().is_ok()))
+        self.covers_with(src, dst, None)
+    }
+
+    pub(crate) fn covers_in(&self, src: &Path, dst: &Path, table: &Table) -> bool {
+        self.covers_with(src, dst, Some((table, table.remote(dst))))
+    }
+
+    fn covers_with(&self, src: &Path, dst: &Path, mount: Option<(&Table, bool)>) -> bool {
+        let hit = self.seen.get(src).is_some_and(|seen| {
+            let cur = match mount {
+                Some((table, dir_remote)) => identity_under(dst, table, dir_remote),
+                None => ItemIdentity::inspect(dst),
+            };
+            cur.is_ok_and(|current| seen.same_item(&current))
+        });
+        hit || (self.twins.contains(src) && (self.choice == Some(Collide::Skip) || dst.symlink_metadata().is_ok()))
     }
 
     // Skip's test for the sweep beside the copy, which leaves out of the batch's total what place will leave in place.
@@ -185,6 +207,14 @@ impl Policy {
 
     // here says the item already lives in dest; a name the question did not see is left to the exclusive create, which refuses it.
     pub fn place(&self, src: &Path, dst: PathBuf, here: bool, moving: bool) -> Place {
+        self.place_with(src, dst, here, moving, None)
+    }
+
+    pub(crate) fn place_in(&self, src: &Path, dst: PathBuf, here: bool, moving: bool, table: &Table, dir_remote: bool) -> Place {
+        self.place_with(src, dst, here, moving, Some((table, dir_remote)))
+    }
+
+    fn place_with(&self, src: &Path, dst: PathBuf, here: bool, moving: bool, mount: Option<(&Table, bool)>) -> Place {
         // A FAT answer remaps the leaf before any collision rule sees it; a skip never lands at all.
         let Some((dst, here)) = super::fatnames::apply_dst(self.fat, self.on_fat, dst, here) else {
             return Place::Skip;
@@ -196,7 +226,7 @@ impl Policy {
             // A move onto itself changes nothing, and a copy into its own folder is a Duplicate.
             return if moving { Place::Skip } else { keep_both(dst) };
         }
-        if !self.covers(src, &dst) {
+        if !self.covers_with(src, &dst, mount) {
             return Place::Land { to: dst, replace: false };
         }
         match choice {
@@ -269,6 +299,7 @@ fn resolved_parent(path: &Path) -> Option<PathBuf> {
 }
 
 // The item already lives in dest: its name there is the item itself, through a symlinked folder too.
+#[cfg(test)]
 pub fn already_there(src: &Path, name: &str, dst: &Path, dest_real: &Path) -> bool {
     already_there_in(src, name, dst, dest_real, &mut Parents::default())
 }
@@ -317,6 +348,7 @@ pub(crate) fn ask_beside(ops: &mut Ops, id: usize, menu_id: usize, named: Vec<St
         (None, _) => Vec::new(),
     };
     ops.asked += 1;
+    let snap = crate::backend::iomount::mount_snapshot().ok();
     let (turn, tx, dest, mime, icons) = (ops.asked, ops.tx.clone(), dest.to_string(), Arc::clone(mime), Arc::clone(icons));
     #[cfg(test)]
     let hold = HOLD.with(|slot| slot.borrow_mut().take());
@@ -328,8 +360,7 @@ pub(crate) fn ask_beside(ops: &mut Ops, id: usize, menu_id: usize, named: Vec<St
             let _ = tx.send(OpMsg::Meta { line });
             return;
         }
-        let (mut question, shown) = ask(id, &paths, &dest, fat);
-        let mergeable = super::merge::mergeable(&paths, &dest);
+        let (mut question, shown, mergeable) = ask_with_mergeable(id, &paths, &dest, fat, snap);
         question.menu = menu;
         let line = collisions_line(id, question.seen.len() + question.twins.len(), &shown, mergeable, &mime, &icons);
         let _ = tx.send(OpMsg::Asked { turn, question, line });
@@ -347,12 +378,14 @@ pub(crate) fn landed(ops: &mut Ops, turn: usize, question: Question) -> bool {
 
 #[path = "collide_ask.rs"]
 mod ask;
-use ask::{ask, collisions_line};
-
+#[cfg(test)]
+use ask::ask;
+use ask::{ask_with_mergeable, collisions_line};
+#[path = "collide_names.rs"]
+pub(crate) mod names;
 #[path = "collide_table.rs"]
 mod table;
-pub(crate) use table::{identity_in, Parents, Table};
-
+pub(crate) use table::{already_there_guarded, identity_in, identity_under, Parents, Table};
 #[cfg(test)]
 #[path = "collide_tests.rs"]
 pub(crate) mod tests;
@@ -362,3 +395,6 @@ mod replace_tests;
 #[cfg(test)]
 #[path = "replacebatch_tests.rs"]
 mod replacebatch_tests;
+#[cfg(test)]
+#[path = "collide_remote_tests.rs"]
+pub(crate) mod remote_tests;

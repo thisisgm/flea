@@ -77,19 +77,32 @@
 - `backend/sort.rs` parses the sort key, holds the name order, and holds the one sentence a key it does not know answers with.
 - `backend/sortkeys.rs` packs each row's order into a fixed-width key for large listings and merges sorted
   chunks in parallel; rows the key cannot tell apart fall back to the exact comparison.
+- `backend/roworder.rs` orders by kind, extension or group: it ranks the distinct kinds and extensions once, packs
+  each row's fields and name into one key, and hands the keys to `sortkeys.rs`.
 - `backend/sortstats.rs` keeps the metadata pass of a size or date sort with its unchanged listing, reading child
   folders and hard-linked files again on every sort.
 - `backend/folderwatch.rs` is the private inotify watch that says whether one local folder changed since it was armed.
 - `backend/run/sort_request.rs` answers the `sort` request, off the loop only for a mount that can hang.
+- `backend/windowaway.rs` answers a `window`, or a sort's first rows, the same way.
+- `backend/run/rowsland.rs` lands either one on the loop and lets go of what waited behind it.
+- `backend/listlimit.rs` names the requests that need no listing, which pass a remote read still out, and times how
+  long `quit` waits for one.
 - `backend/run/retire.rs` tears down the listing a navigation left, once its reply is written, and trims the heap
   once a run of large listings or filters goes quiet, all on one short-lived thread.
 - `backend/listingdiff.rs` counts the rows a re-list added and removed.
 - `backend/meta.rs` phase 2: stat a row range for a `window`, or every row for a size or date sort.
 - `backend/metasort.rs` the size and date orders: sorts an index over the metadata pass, then
   gathers the spans behind it, see "Two-phase listing".
+- `backend/picker_looks.rs` looks at the file chooser's items, those on a server by folder on a paced worker.
+- `backend/iomount_pace.rs` runs one remote call and fails it after silence; each answered row resets the clock.
+- `backend/contentsaway.rs` reads the rows of remote contents results off the loop and holds what waits behind them.
+- `backend/run/contentsland.rs` lands that read on the loop and lets go of what waited.
 - `backend/owner.rs` resolves a uid to its login name from `/etc/passwd` alone, for the meta reply.
 - `backend/mime.rs` resolves a file name to a MIME type from the shared globs2 database.
 - `backend/mimelookups.rs` gives the same answers over a whole listing, resolving each extension once.
+- `backend/menu_types.rs` types a selection for Open With from the `mime.cache` tables `gio` itself reads (including
+  regular files on name-typed GVFS backends: SMB, SFTP, FTP, NFS, and MTP), and leaves to `gio info` every link,
+  special file, provider-typed GVFS backend (WebDAV, OneDrive, gphoto2, Google Drive), and name that no glob or more than one type claims.
 - `backend/icons.rs` resolves a MIME type to a freedesktop icon name from generic-icons.
 - `backend/md5.rs` computes the thumbnail cache's filename digest, see "Thumbnail cache".
 - `backend/thumbspec.rs` parses the `.thumbnailer` files on the search path into a table of
@@ -123,6 +136,10 @@
   them onto the loop's one channel. It came out of `run.rs` at 398 of the 400 hard cap, and it is one
   job: how work reaches the loop, as against what the loop does with it.
 - `backend/dirsizesettled.rs` keeps the folder sizes already walked for the listings still open.
+- `backend/dirsizepass.rs` keeps every size a size-ordered re-list walks, so the next walks only what changed.
+- `backend/dirsizetree.rs`, `backend/dirsizetree_build.rs`, `backend/dirsizetree_scan.rs`, and
+  `backend/dirsizewatch_pins.rs` hold per-folder watched sizes so a changed tree re-scans only
+  its dirty folders instead of walking the whole tree again.
 - `backend/gitworker.rs` is the thread that owns the Git session and answers its requests one at a time.
 - `backend/pluginpool.rs` keeps a few idle plugin threads for the next request.
 - `backend/watch.rs` the one inotify watch on the directory the current listing came from, its
@@ -133,6 +150,7 @@
 - `backend/privatedir.rs` the owner-only folder a new link or pasted image is made in before it takes its name, and an item is
   checked in before undo or a rollback removes it. A drive that cannot keep one refuses, and neither move ever replaces a name.
   The emptied folder is removed only where its parent is this user's and closed to other writers; in a shared parent it stays.
+  A desktop mount that makes its modes up (SMB, WebDAV) gets no folder: the item waits there under a hidden name of its own.
 - `backend/privateplace.rs` where that folder stands when the one it serves is shared: on the same mount, in `flea-stage` under
   `$XDG_RUNTIME_DIR`, in `flea/stage` under the cache home, or in the nearest folder above that is this user's and closed to
   other writers. Only a mount with none of these keeps it inside the shared folder, as does a drive that refuses the move.
@@ -155,6 +173,8 @@
 - `backend/undopass.rs` is one undo or redo of the newest entry, sharing one mount table read across its steps;
   `backend/undoreverse.rs` puts one step back, `backend/undopair.rs` returns the item a link replaced to the held folder the link was taken from, `backend/undoidentity.rs` is what a step remembers of its item, and
   `backend/undofiling.rs` joins an entry to the journal.
+- `backend/undolist.rs` a many-file copy's undo records in one file beside the history: its folder, locks and sweep;
+  `backend/undolistrecord.rs` writes and reads the records, `backend/undolistrun.rs` gathers them while the copy runs.
 - `backend/trashentries.rs` tells the entry a trash call added from the ones already there, `backend/trashstep.rs` is
   its journal record and `backend/trashrestore.rs` puts one entry back.
 - `heap.rs` pins glibc's mmap threshold for the backend, keeps the TUI to one arena and gives the TUI's freed heap pages

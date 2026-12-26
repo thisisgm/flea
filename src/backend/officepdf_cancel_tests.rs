@@ -43,3 +43,18 @@ fn adv_e_r1_cancelling_queued_office_answers_before_the_running_job_finishes() {
     assert_eq!(r.jobs(), 1, "a cancelled queued request never starts a converter");
     assert_eq!(r.fail_markers(), 0);
 }
+
+#[test]
+fn a_fetch_from_a_silent_server_ends_before_a_converter_starts() {
+    use crate::backend::iomount;
+    let d = TestDir::new("officepdf-silent-server");
+    let r = rig(&d, GATED, CONVERT_TIMEOUT);
+    let share = d.dir("share");
+    let source = d.file("share/report.docx", "office");
+    let row = format!("2 1 0:2 / {} rw - fuse.sshfs u@h:/ rw", share.display());
+    let _held = iomount::test_hold_body(format!("1 0 8:1 / / rw - ext4 /dev/a rw\n{row}\n"));
+    let _stuck = iomount::test_hold_stuck(share);
+    let refused = r.svc.fetch(&source, Arc::new(AtomicBool::new(false))).unwrap_err();
+    assert!(refused.ends_with("is not responding."), "{refused}");
+    assert_eq!(r.jobs(), 0);
+}

@@ -4,6 +4,7 @@ use crate::g2::context_menus::keycaps;
 use flea::i18n::I18n;
 use flea::keys::{display::KeycapSnapshot, presentation, Frontend, SHEET_GROUPS};
 use flea::ui_logic_settings_pages::{
+    palette::{self, Eligibility, SheetMode},
     sheet::{self, Candidate, Decision, MenuEntry, RailEntry},
     sheet_keyboard::SheetKeyboard,
     sheetkeys::{sheet_key, step_cursor, SheetKey},
@@ -15,6 +16,8 @@ use std::sync::Arc;
 mod bindings;
 #[path = "sheet_lookup.rs"]
 mod lookup;
+#[path = "sheet_palette.rs"]
+mod palette_ops;
 pub use bindings::{Bindings, Filter};
 pub use lookup::Hover;
 use lookup::{balance, Grouped};
@@ -28,7 +31,13 @@ pub struct Sources {
     pub home: String,
 }
 
+/// Character-index `(start, length)` span for palette match highlighting.
+pub type HighlightRun = (usize, usize);
+pub(super) type RowRuns = (Vec<HighlightRun>, Vec<HighlightRun>);
+
 pub struct Sheet {
+    pub mode: SheetMode,
+    pub eligibility: Eligibility,
     pub bindings: Bindings,
     pub preset: String,
     pub query: String,
@@ -50,6 +59,8 @@ pub struct Sheet {
     caps: HashMap<String, String>,
     // Each ranked result's keys as drawn, isolated in a right-to-left catalog.
     drawn: Vec<String>,
+    // Precomputed palette highlight runs `(label_runs, key_runs)` resolved in relabel, never in paint.
+    pub(super) palette_runs: Vec<RowRuns>,
     /// The drawn keyboard, when the platform sampled the active group; none keeps the sheet as it always drew.
     pub keyboard: Option<SheetKeyboard>,
     /// The modifiers held while the sheet is open, as key-table bits.
@@ -85,8 +96,16 @@ fn named(key: &str) -> &str {
 
 impl Sheet {
     pub fn new(preset: &str, catalog: Arc<I18n>, sources: Sources) -> Self {
+        let mut sheet = Self::new_unranked(preset, catalog, sources);
+        sheet.relabel();
+        sheet
+    }
+
+    pub(super) fn new_unranked(preset: &str, catalog: Arc<I18n>, sources: Sources) -> Self {
         let rows = presentation::sheet(preset, Frontend::Gui, &catalog);
-        let mut sheet = Self {
+        Self {
+            mode: SheetMode::Shortcuts,
+            eligibility: Eligibility::all_available(),
             bindings: Bindings::default(),
             preset: preset.into(),
             query: String::new(),
@@ -102,6 +121,7 @@ impl Sheet {
             keycaps: None,
             caps: HashMap::new(),
             drawn: Vec::new(),
+            palette_runs: Vec::new(),
             keyboard: None,
             held: 0,
             chord: None,
@@ -109,9 +129,7 @@ impl Sheet {
             typing: false,
             browsed: false,
             hover: None,
-        };
-        sheet.relabel();
-        sheet
+        }
     }
 
     /// A keyboard group switch relabels the keys and ranks the query again, keeping the rows and the highlighted result.
@@ -135,8 +153,8 @@ impl Sheet {
     fn relabel(&mut self) {
         let rtl = self.catalog.locale().right_to_left;
         // Over a keyboard every list spells its keys as the caps read: `ctrl-c` is CTRL + C.
-        let keyboard = self.keyboard.is_some();
-        let chord = |keys: &str, keycaps| lookup::spelled(keys, keycaps, rtl, keyboard);
+        let spelled_caps = self.keyboard.is_some() || self.is_palette();
+        let chord = |keys: &str, keycaps| lookup::spelled(keys, keycaps, rtl, spelled_caps);
         let rows = self
             .rows
             .iter()
@@ -147,6 +165,7 @@ impl Sheet {
             .iter()
             .map(|row| chord(&self.row_keys(row, &self.query), None))
             .collect();
+        self.relabel_palette_runs();
     }
 
     pub fn set_catalog(&mut self, catalog: Arc<I18n>) {
@@ -165,12 +184,14 @@ impl Sheet {
         let kept = selected.and_then(|selected| {
             self.ranked.iter().position(|row| {
                 row.section == selected.section
-                    && row.action == selected.action
-                    && row.menu_action == selected.menu_action
-                    && row.parent_action == selected.parent_action
-                    && row.path == selected.path
-                    && row.place == selected.place
-                    && row.rail_index == selected.rail_index
+                    && ((!selected.action.is_empty() && row.action == selected.action)
+                        || (selected.action.is_empty()
+                            && row.action.is_empty()
+                            && row.menu_action == selected.menu_action
+                            && row.parent_action == selected.parent_action
+                            && row.path == selected.path
+                            && row.place == selected.place
+                            && row.rail_index == selected.rail_index))
             })
         });
         self.browsed = browsed && kept.is_some();
@@ -191,8 +212,9 @@ impl Sheet {
     pub fn set_sources(&mut self, sources: Sources) {
         if self.sources != sources {
             self.sources = sources;
-            // A keyboard's sheet ranks key bindings only, so new places and recents leave its results as they are.
-            if self.keyboard.is_none() {
+            if self.is_palette() {
+                self.rerank();
+            } else if self.keyboard.is_none() {
                 self.requery();
             }
         }
@@ -224,6 +246,9 @@ impl Sheet {
     }
 
     pub(super) fn all_candidates(&self) -> Vec<Candidate> {
+        if self.is_palette() {
+            return self.palette_candidates();
+        }
         let mut all = sheet::action_candidates(&self.rows);
         // Where the platform reports a keyboard the sheet finds key bindings only, at every window size; where it
         // reports none the sheet stays the command palette it always was.
@@ -231,11 +256,7 @@ impl Sheet {
             all.extend(sheet::menu_candidates(&self.sources.menus, |action| {
                 presentation::hint_for(&self.preset, action).to_owned()
             }));
-            all.extend(sheet::place_candidates(&self.sources.rail));
-            all.extend(sheet::recent_candidates(
-                &self.sources.recent,
-                &self.sources.home,
-            ));
+            self.extend_places_and_recents(&mut all);
         }
         // The query matches the keys as the active group draws them, so a typed keycap finds its row.
         for candidate in &mut all {
@@ -244,6 +265,7 @@ impl Sheet {
         self.strip_taken(&mut all);
         self.live(&mut all);
         self.append_custom(&mut all);
+        self.append_unbound(&mut all);
         all
     }
 
@@ -260,6 +282,14 @@ impl Sheet {
 
     pub(super) fn requery(&mut self) {
         self.hover = None;
+        if self.is_palette() {
+            self.ranked = palette::rank(&self.candidates(), &self.query, &self.catalog);
+            self.relabel();
+            self.browsed = true;
+            self.cursor = self.ranked.iter().position(|r| !r.disabled).unwrap_or(0);
+            self.scroll = 0.;
+            return;
+        }
         self.ranked = if self.query.is_empty() {
             // The keyboard's search lists every binding until a word narrows it.
             if self.typing || self.keyboard.is_some() {
@@ -299,13 +329,19 @@ impl Sheet {
         if index < self.ranked.len() {
             self.cursor = index;
             self.browsed = true;
-            if self.keyboard.is_none() {
+            if self.is_palette() {
+                self.activate_palette();
+            } else if self.keyboard.is_none() {
                 self.key("enter", "");
             }
         }
     }
 
     pub fn key(&mut self, key: &str, text: &str) {
+        if self.is_palette() {
+            self.palette_key_action(named(key), text);
+            return;
+        }
         let count = self.ranked.len() as i64;
         // The keyboard's open search lists every row before a word is typed, so its list keys work on an empty query too.
         let query = if self.typing && self.query.is_empty() {

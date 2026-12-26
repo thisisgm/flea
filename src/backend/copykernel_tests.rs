@@ -14,19 +14,34 @@ enum Route {
     FallbackAfter(usize),
 }
 
+#[derive(Clone, Copy)]
+enum CacheStat {
+    Real,
+    Counts(u64, u64),
+    Err(i32),
+}
+
 thread_local! {
     static ROUTE: Cell<Route> = const { Cell::new(Route::Real) };
     static SLICES: Cell<usize> = const { Cell::new(0) };
     static CLONES: Cell<usize> = const { Cell::new(0) };
+    static CACHESTAT: Cell<CacheStat> = const { Cell::new(CacheStat::Real) };
+    static CACHESTAT_CALLS: Cell<usize> = const { Cell::new(0) };
 }
 
 struct Override;
 
 impl Override {
     fn set(route: Route) -> Self {
+        Self::with_cachestat(route, CacheStat::Counts(0, 0))
+    }
+
+    fn with_cachestat(route: Route, state: CacheStat) -> Self {
         ROUTE.set(route);
         SLICES.set(0);
         CLONES.set(0);
+        CACHESTAT.set(state);
+        CACHESTAT_CALLS.set(0);
         Self
     }
 }
@@ -34,6 +49,21 @@ impl Override {
 impl Drop for Override {
     fn drop(&mut self) {
         ROUTE.set(Route::Real);
+        CACHESTAT.set(CacheStat::Real);
+    }
+}
+
+pub(super) fn cachestat_override(_source: &File, _length: u64) -> Option<io::Result<CacheCounts>> {
+    match CACHESTAT.get() {
+        CacheStat::Real => None,
+        CacheStat::Counts(dirty, writeback) => {
+            CACHESTAT_CALLS.set(CACHESTAT_CALLS.get() + 1);
+            Some(Ok([dirty + writeback, dirty, writeback, 0, 0]))
+        }
+        CacheStat::Err(errno) => {
+            CACHESTAT_CALLS.set(CACHESTAT_CALLS.get() + 1);
+            Some(Err(io::Error::from_raw_os_error(errno)))
+        }
     }
 }
 
@@ -227,4 +257,41 @@ fn clone_and_range_classify_raw_errnos() {
             Some(errno)
         );
     }
+}
+
+#[test]
+fn cachestat_streams_dirty_small_files_and_clones_clean_failed_or_larger_files() {
+    let dir = TestDir::new("copy-cachestat-clone");
+    let small = vec![b's'; DIRTY_STREAM_MAX as usize];
+    let large = vec![b'l'; DIRTY_STREAM_MAX as usize + 1];
+    let (small_src, large_src) = (dir.file("small", ""), dir.file("large", ""));
+    std::fs::write(&small_src, &small).unwrap();
+    std::fs::write(&large_src, &large).unwrap();
+    for (tag, route, state) in [
+        ("dirty-clone", Route::Clone, CacheStat::Counts(1, 0)),
+        ("dirty-range", Route::Range, CacheStat::Counts(1, 0)),
+        ("wb-clone", Route::Clone, CacheStat::Counts(0, 1)),
+    ] {
+        let dst = dir.path().join(tag);
+        let _ov = Override::with_cachestat(route, state);
+        run(&small_src, &dst, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+        assert_eq!((CLONES.get(), SLICES.get(), CACHESTAT_CALLS.get()), (0, 0, 1), "{tag}");
+        assert_eq!(std::fs::read(&dst).unwrap(), small);
+    }
+    for (tag, state) in [
+        ("clean", CacheStat::Counts(0, 0)),
+        ("enosys", CacheStat::Err(libc::ENOSYS)),
+        ("eperm", CacheStat::Err(libc::EPERM)),
+    ] {
+        let dst = dir.path().join(tag);
+        let _ov = Override::with_cachestat(Route::Clone, state);
+        run(&small_src, &dst, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+        assert_eq!((CLONES.get(), CACHESTAT_CALLS.get()), (1, 1), "{tag}");
+        assert_eq!(std::fs::read(&dst).unwrap(), small);
+    }
+    let dst = dir.path().join("dirty-large");
+    let _ov = Override::with_cachestat(Route::Clone, CacheStat::Counts(16, 0));
+    run(&large_src, &dst, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+    assert_eq!((CLONES.get(), CACHESTAT_CALLS.get()), (1, 0));
+    assert_eq!(std::fs::read(&dst).unwrap(), large);
 }

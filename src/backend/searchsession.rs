@@ -18,6 +18,7 @@ pub(crate) const BATCH_MS: u64 = 100;
 #[derive(Default)]
 pub(crate) struct Counters {
     pub walks_started: usize,
+    pub rankings: usize,
     pub rows_scored: usize,
     pub rank_compares: usize,
     pub phases: timing::Phases,
@@ -36,6 +37,14 @@ mod close_trim;
 pub(super) use close_trim::CloseTrim;
 
 // The wire lines live in searchreq.rs and the walk thread that fills the index in searchwalk.rs.
+
+// Tracks an index mutation taken without publishing a search answer yet (e.g. open-folder watch).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum AnswerDebt {
+    #[default]
+    Clean,
+    Owed,
+}
 
 pub(crate) struct Session {
     pub scope: PathBuf,
@@ -68,6 +77,8 @@ pub(crate) struct Session {
     pub(crate) pending_rest: Option<Rest>,
     // Directories patched while the walk ran, applied at its landing; see src/backend/searchpatch.rs.
     pub(crate) pending_patches: std::collections::BTreeSet<PathBuf>,
+    // Set when a patch mutates the index before a standing query answer reflects it.
+    pub(crate) answer_debt: AnswerDebt,
     pub(crate) folder_n: usize,
     pub(super) folder_listing: Option<super::listwork::folder::Folder>,
     pub last_answered_gen: usize,
@@ -137,7 +148,15 @@ impl Session {
         !self.walk_done.load(Ordering::Relaxed) && !self.probes.cancel.load(Ordering::Relaxed)
     }
 
+    pub(crate) fn sync_root_info(&mut self) {
+        if let Some(&(dev, writable)) = self.probes.root_info.get() {
+            self.dev = dev;
+            self.writable = writable;
+        }
+    }
+
     pub(crate) fn sync_refreshed_body(&mut self) {
+        self.sync_root_info();
         if let Some(body) = self.probes.refreshed_body.lock().unwrap().take() {
             if crate::backend::iomount::is_remote(&self.scope, &body) {
                 self.sizes.disable_walks();
@@ -168,6 +187,10 @@ impl Session {
 
     pub(crate) fn partial_reason(&self) -> Option<&'static str> {
         self.index.lock().unwrap().partial
+    }
+
+    pub(crate) fn pending_rest_count(&self) -> usize {
+        self.pending_rest.as_ref().map_or(0, Rest::len)
     }
 
     // Bytes the arena holds now; zero once close frees it, counted not sampled.
@@ -283,6 +306,7 @@ impl Session {
         self.held = None;
         // A folder listing replaces the result rows, so no held rest survives it.
         self.pending_rest = None;
+        self.answer_debt = AnswerDebt::Clean;
         true
     }
 
@@ -349,6 +373,9 @@ mod cache_tests;
 
 #[path = "searchanswer.rs"]
 mod answer;
+
+#[path = "searchfrozen.rs"]
+mod frozen;
 
 #[path = "searchrest.rs"]
 mod rest;

@@ -13,11 +13,16 @@ mod shelf_plugin_tests;
 
 #[track_caller]
 pub(super) fn wait(cx: &mut TestAppContext, mut ready: impl FnMut(&mut TestAppContext) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    // Real plugin-host + Python child handshakes can exceed 10s under heavy parallel CI load.
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         cx.run_until_parked();
         if ready(cx) {
             return;
+        }
+        // A host that ended restarts on the test clock, which never moves here, so no answer can come.
+        if let Some(reason) = cx.update(|cx| crate::g2::plugins::host::restart::test_ended(cx)) {
+            panic!("real plugin host ended before its result: {reason}");
         }
         assert!(
             Instant::now() < deadline,

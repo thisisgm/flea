@@ -19,6 +19,10 @@ impl Session {
     }
 
     fn answer_query(&mut self, query: &str, count: usize, walked: bool) -> Answer {
+        #[cfg(test)]
+        {
+            self.counters.rankings += 1;
+        }
         let started = Instant::now();
         let terms = crate::backend::searchtags::Tags::terms(query);
         let reuse_walk = walked && self.last_query == query;
@@ -257,15 +261,18 @@ impl Session {
             .iter()
             .map(|&(_, row)| index.result(row as usize))
             .collect();
+        let gio_rows = index.gio_rows(&hits[..window]);
         #[cfg(test)]
         {
             self.counters.phases.rows = phase_started.elapsed();
         }
         let total = shown;
         self.matched_index_len = indexed;
-        let partial = index.partial;
+        let partial = index.partial.or_else(|| self.tags.partial_reason(&terms));
         let walking = self.walking() || indexed < index.len() || unread;
         drop(index);
+        self.sync_root_info();
+        self.answer_debt = AnswerDebt::Clean;
         if !walking {
             self.walk_scores = None;
             self.scored_len = 0;
@@ -275,6 +282,7 @@ impl Session {
             all,
             typos,
             rows,
+            gio_rows,
             total,
             indexed,
             walking,

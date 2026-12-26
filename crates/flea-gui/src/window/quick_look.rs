@@ -43,6 +43,13 @@ fn token() -> u64 {
 }
 
 const S_IFMT: u32 = 0o170000;
+
+pub(super) fn open_expanded(data: &flea::jsondoc::Json) -> bool {
+    data.get("preview")
+        .and_then(|preview| preview.get("quickLookExpanded"))
+        .and_then(flea::jsondoc::Json::as_bool)
+        == Some(true)
+}
 const S_IFREG: u32 = 0o100000;
 
 /// What the open card still waits for from the backend.
@@ -292,6 +299,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let start_expanded = open_expanded(&self.launch.settings.data);
         let Some(host) = self.quick_look.as_mut() else {
             return;
         };
@@ -306,8 +314,12 @@ impl Shell {
         }
         let context = keys::context(&subject);
         let side = host.side;
-        host.view
-            .update(cx, |view, cx| view.open(subject, revealed, cx));
+        host.view.update(cx, |view, cx| {
+            if opening {
+                view.expanded = start_expanded;
+            }
+            view.open(subject, revealed, cx);
+        });
         self.keyboard.context = context;
         self.keyboard.disarm();
         window.focus(&self.focus, cx);
@@ -344,6 +356,7 @@ impl Shell {
     }
 
     fn quick_look_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quick_look_drain();
         self.quick_look_release();
         let Some(host) = self.quick_look.as_mut() else {
             return;

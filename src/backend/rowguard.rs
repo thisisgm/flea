@@ -46,6 +46,24 @@ pub fn refusal(line: &str, generation: u64) -> Option<String> {
     Some(error_line(&FleaError { where_: where_.into(), path: command, msg: STALE.into() }))
 }
 
+// Sample input: {"c":"trash","rows":[0],"menuId":0}
+// True for a request that acts on rows it read from no named numbering, so it may only meet the one it queued behind.
+pub fn unnumbered(line: &str) -> bool {
+    if field_usize(line, "listing").is_some() {
+        return false;
+    }
+    let Some(command) = field_str(line, "c") else {
+        return false;
+    };
+    if !GUARDED.contains(&command.as_str()) {
+        return false;
+    }
+    !crate::json::field_usize_array(line, "rows").is_empty()
+        || (command == "outline" && field_usize(line, "row").is_some())
+        || (command == "menuaction" && field_usize(line, "cursor").is_some())
+        || (command == "paths" && field_usize(line, "images").is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,5 +112,20 @@ mod tests {
         assert!(refusal(r#"{"c":"trash","rows":[0]}"#, 2).is_none());
         assert!(refusal(r#"{"c":"window","start":0,"count":9,"listing":1}"#, 2).is_none());
         assert!(refusal(r#"{"c":"thumb","rows":[0],"listing":1}"#, 2).is_none());
+    }
+
+    #[test]
+    fn unnumbered_recognizes_rows_outline_row_menu_cursor_and_image_start() {
+        assert!(unnumbered(r#"{"c":"trash","rows":[0],"menuId":0}"#));
+        assert!(unnumbered(r#"{"c":"outline","row":0,"open":true}"#));
+        assert!(unnumbered(r#"{"c":"menuaction","op":"snapshot","rows":[],"cursor":0}"#));
+        assert!(unnumbered(r#"{"c":"paths","images":0}"#));
+        assert!(!unnumbered(r#"{"c":"outline","row":0,"open":true,"listing":3}"#));
+        assert!(!unnumbered(r#"{"c":"menuaction","op":"snapshot","rows":[],"cursor":0,"listing":3}"#));
+        assert!(!unnumbered(r#"{"c":"paths","images":0,"listing":3}"#));
+        assert!(!unnumbered(r#"{"c":"outline","undo":true}"#));
+        assert!(!unnumbered(r#"{"c":"menuaction","op":"close","id":1}"#));
+        assert!(!unnumbered(r#"{"c":"meta","row":0,"token":1}"#));
+        assert!(!unnumbered(r#"{"c":"window","start":0,"count":10}"#));
     }
 }

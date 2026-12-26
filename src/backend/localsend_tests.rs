@@ -141,43 +141,7 @@ exit 7
     );
 }
 
-#[test]
-fn cancellation_interrupts_the_cli_and_reaps_it() {
-    let dir = TestDir::new("localsend-cancel");
-    let cli = dir.script(
-        "localsend-cli",
-        r#"#!/bin/sh
-trap ': > "$0.interrupted"; exit 130' INT
-sleep 30 &
-echo "$$" > "$0.pid"
-wait
-"#,
-    );
-    // The script forks before the marker and then only waits, so the interrupt reaches its trap at once.
-    let cancel = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        let send = scope.spawn(|| {
-            drive(
-                cli.to_str().unwrap(),
-                "Peer",
-                "",
-                &["file".into()],
-                Duration::from_secs(5),
-                &cancel,
-            )
-        });
-        let marker = dir.join("localsend-cli.pid");
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while !marker.exists() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        cancel.store(true, Ordering::Relaxed);
-        assert_eq!(send.join().unwrap().unwrap_err(), CANCELLED);
-        let pid = std::fs::read_to_string(marker).unwrap();
-        assert!(dir.join("localsend-cli.interrupted").exists());
-        assert!(!std::path::Path::new(&format!("/proc/{}", pid.trim())).exists());
-    });
-}
+include!("localsend_cancel_test.rs");
 
 #[test]
 fn a_folder_is_refused_before_a_cli_starts() {
@@ -370,5 +334,19 @@ fn colon_aliases_keep_known_terminal_events_and_progress() {
             None
         ),
         "More than one device is named Twin."
+    );
+}
+
+#[test]
+fn oversized_selection_is_refused_with_file_count_before_spawning() {
+    let args: Vec<String> = vec![
+        "send".into(), "--to".into(), "192.0.2.7".into(), "--".into(),
+        "/tmp/a.txt".into(), "/tmp/b.txt".into(),
+    ];
+    let exact: usize = args.iter().map(|a| flea::argbudget::raw_arg_bytes(a.as_bytes())).sum();
+    assert_eq!(check_argv_in(exact, &args, 2), Ok(()));
+    assert_eq!(
+        check_argv_in(exact - 1, &args, 2).unwrap_err(),
+        "LocalSend cannot send 2 files at once because the file list is too long."
     );
 }

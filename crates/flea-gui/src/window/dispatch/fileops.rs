@@ -12,6 +12,8 @@ use gpui::{Context, Window};
 // The status line's arm owner for the listing's dd pair; the Trash view's own pair is owner 1.
 const ARM_OWNER: u64 = 2;
 
+#[path = "fileops_copy_other.rs"]
+mod copy_other;
 #[path = "fileops_route.rs"]
 mod route;
 
@@ -22,6 +24,7 @@ pub(crate) struct Held {
     arm: trash::Arm,
     seat: Option<Seat>,
     pub(crate) deleting: [Option<u64>; 2],
+    pub(crate) copying_other: [Option<copy_other::PendingCopyOther>; 2],
     /// The folder New Folder made on each side, renamed once its row lands.
     pub(super) arrival: [Option<String>; 2],
     pub(super) trash_anchors:
@@ -69,7 +72,12 @@ pub(super) fn run(
             let side = shell.focus_side;
             if matches!(
                 event.action,
-                "duplicate" | "trash" | "trashArm" | "deletePermanently"
+                "duplicate"
+                    | "trash"
+                    | "trashArm"
+                    | "deletePermanently"
+                    | "copyToOther"
+                    | "moveToOther"
             ) && shell.panes[side]
                 .as_ref()
                 .is_some_and(|host| host.row_targets_pending())
@@ -85,6 +93,8 @@ pub(super) fn run(
                 "deletePermanently" => shell.fileops_delete(side, None, cx),
                 "newFolder" => shell.fileops_new_folder(side, None, cx),
                 "newFile" => shell.fileops_new_file(side, None, window, cx),
+                "copyToOther" => shell.fileops_copy_other(side, copy_other::CopyOtherOp::Copy, cx),
+                "moveToOther" => shell.fileops_copy_other(side, copy_other::CopyOtherOp::Move, cx),
                 _ => return false,
             }
             true
@@ -301,7 +311,7 @@ impl Shell {
     }
 
     // The rows an action takes, or the sentence that says why it takes none.
-    fn fileops_targets(&self, side: usize) -> Result<(usize, Vec<usize>), String> {
+    pub(super) fn fileops_targets(&self, side: usize) -> Result<(usize, Vec<usize>), String> {
         let catalog = &self.locale.catalog;
         let Some(host) = self.panes[side].as_ref() else {
             return Err(catalog.tr("filter.nothing_to_act_on"));
@@ -335,6 +345,7 @@ impl Shell {
         if let Err(error) = result {
             self.operations.fileops.creations.clear(side);
             self.operations.fileops.deleting[side] = None;
+            self.operations.fileops.copying_other[side] = None;
             host.record_error(error, &self.locale);
             cx.notify();
         }
@@ -344,6 +355,7 @@ impl Shell {
     pub(crate) fn fileops_reset(&mut self, side: usize) {
         self.operations.fileops.creations.clear(side);
         self.operations.fileops.deleting[side] = None;
+        self.operations.fileops.copying_other[side] = None;
         self.operations.fileops.arrival[side] = None;
     }
 
@@ -385,7 +397,7 @@ pub(super) fn join(base: &str, name: &str) -> String {
     format!("{}/{name}", base.trim_end_matches('/'))
 }
 
-fn numbers(rows: &[usize]) -> String {
+pub(super) fn numbers(rows: &[usize]) -> String {
     rows.iter()
         .map(usize::to_string)
         .collect::<Vec<_>>()

@@ -127,29 +127,42 @@ fn r1_2_a_missing_send_script_leaves_no_peers() {
     );
     assert_eq!(send.taildrop_code(), "");
 }
-// r1-3: only the cursor row's file is sent; a pick of two files refuses as stale and never spawns.
+// Multi-file Taildrop selections batch into one backend job request and say the grouped count.
 #[test]
-fn r1_3_two_picks_never_spawn() {
+fn multi_file_taildrop_batches_into_one_backend_request() {
     let mut send = ProviderSend::default();
     let wire = Fake::default();
     let i18n = english();
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
     send.taildrop_done(FIRST_RUN, 0, &ready_status(), "", &i18n);
+    wire.lines.borrow_mut().clear();
     let paths = vec!["/home/gm/a.txt".to_string(), "/home/gm/b.txt".to_string()];
-    let actions = send.send_taildrop("nodekey:owned", &paths, &i18n);
-    assert!(
-        !actions
-            .iter()
-            .any(|action| matches!(action, Action::Spawn(..))),
-        "a two-file pick spawned {actions:?}"
-    );
+    let actions = send.send_taildrop(&wire, "nodekey:owned", &paths, &i18n);
     assert_eq!(
         actions,
-        vec![Action::Say(
-            "That menu is out of date. Reopen it.".into(),
-            true
-        )]
+        vec![Action::Say("Sending 2 items to laptop.".into(), false)]
     );
+    let lines = wire.lines.borrow();
+    assert_eq!(
+        lines.len(),
+        1,
+        "expected 1 batched taildrop request: {lines:?}"
+    );
+    assert_eq!(
+        lines[0],
+        r#"{"c":"taildrop","op":"send","peer":"laptop.ts.net","name":"laptop","paths":["/home/gm/a.txt","/home/gm/b.txt"],"id":2}"#
+    );
+    assert_eq!(send.live_sends(), 1);
+    let done = send.line(
+        r#"{"t":"taildropsent","id":2,"ok":true,"cancelled":false,"reason":""}"#,
+        &i18n,
+        10,
+    );
+    assert_eq!(
+        done,
+        vec![Action::Say("Sent 2 items to laptop.".into(), false)]
+    );
+    assert_eq!(send.live_sends(), 0);
 }
 
 // r1-3: an empty ShareLink pick is the stale-menu sentence, not the no-file one.
@@ -177,24 +190,29 @@ fn a_taildrop_send_carries_its_failure_sentence_and_a_stale_peer_refuses() {
         .is_empty());
     assert!(!send.taildrop_refreshing());
     assert_eq!(send.taildrop_code(), "");
+    wire.lines.borrow_mut().clear();
     let paths = vec!["/home/gm/a.txt".to_string()];
-    let actions = send.send_taildrop("nodekey:owned", &paths, &i18n);
+    let actions = send.send_taildrop(&wire, "nodekey:owned", &paths, &i18n);
     assert_eq!(
-        actions[0],
-        Action::Spawn(
-            vec![
-                "/usr/bin/omarchy-tailscale-send".into(),
-                "laptop.ts.net".into(),
-                "/home/gm/a.txt".into()
-            ],
-            "Taildrop could not send a.txt to laptop.".into()
-        )
+        wire.lines.borrow().as_slice(),
+        [
+            r#"{"c":"taildrop","op":"send","peer":"laptop.ts.net","name":"laptop","paths":["/home/gm/a.txt"],"id":2}"#
+        ]
     );
     assert_eq!(
-        actions[1],
-        Action::Say("Sending a.txt to laptop.".into(), false)
+        actions,
+        vec![Action::Say("Sending a.txt to laptop.".into(), false)]
     );
-    let refused = send.send_taildrop("nodekey:gone", &paths, &i18n);
+    let cancelled = send.line(
+        r#"{"t":"taildropsent","id":2,"ok":false,"cancelled":true,"reason":"Send cancelled."}"#,
+        &i18n,
+        5,
+    );
+    assert_eq!(
+        cancelled,
+        vec![Action::Say("Taildrop \u{b7} Send cancelled.".into(), false)]
+    );
+    let refused = send.send_taildrop(&wire, "nodekey:gone", &paths, &i18n);
     assert_eq!(
         refused,
         vec![Action::Say(
@@ -202,7 +220,7 @@ fn a_taildrop_send_carries_its_failure_sentence_and_a_stale_peer_refuses() {
             true
         )]
     );
-    let stale = send.send_taildrop("nodekey:owned", &["relative.txt".to_string()], &i18n);
+    let stale = send.send_taildrop(&wire, "nodekey:owned", &["relative.txt".to_string()], &i18n);
     assert_eq!(
         stale,
         vec![Action::Say(
@@ -221,7 +239,12 @@ fn r1_10b_a_pick_while_the_status_runs_says_checking() {
     send.taildrop_done(FIRST_RUN, 0, &ready_status(), "", &i18n);
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 10_000);
     assert!(send.taildrop_refreshing());
-    let actions = send.send_taildrop("nodekey:owned", &["/home/gm/a.txt".to_string()], &i18n);
+    let actions = send.send_taildrop(
+        &wire,
+        "nodekey:owned",
+        &["/home/gm/a.txt".to_string()],
+        &i18n,
+    );
     assert_eq!(
         actions,
         vec![Action::Say("Taildrop \u{b7} checking".into(), true)]
@@ -237,7 +260,12 @@ fn r1_10_an_empty_status_failure_names_the_check() {
     send.menu_opened(&wire, &facts(), Some(&states()), &[], 0);
     send.taildrop_done(FIRST_RUN, 1, "", "", &i18n);
     assert_eq!(send.taildrop_code(), "statusFailed");
-    let actions = send.send_taildrop("nodekey:owned", &["/home/gm/a.txt".to_string()], &i18n);
+    let actions = send.send_taildrop(
+        &wire,
+        "nodekey:owned",
+        &["/home/gm/a.txt".to_string()],
+        &i18n,
+    );
     assert_eq!(
         actions,
         vec![Action::Say(
@@ -272,7 +300,12 @@ fn a_timed_out_status_run_reads_as_a_failure_with_its_code() {
     assert!(send.taildrop_done(FIRST_RUN, 137, "", "", &i18n).is_empty());
     assert_eq!(send.taildrop_code(), "statusFailed");
     assert_eq!(
-        send.send_taildrop("nodekey:owned", &["/home/gm/a.txt".to_string()], &i18n),
+        send.send_taildrop(
+            &wire,
+            "nodekey:owned",
+            &["/home/gm/a.txt".to_string()],
+            &i18n
+        ),
         vec![Action::Say(
             "Taildrop \u{b7} Tailscale did not answer in time".into(),
             true
@@ -344,8 +377,14 @@ fn a_missing_send_script_never_reads_as_checking() {
         "a missing send script leaves no run in flight"
     );
     let i18n = english();
+    let wire = Fake::default();
     assert_eq!(
-        send.send_taildrop("nodekey:owned", &["/home/gm/a.txt".to_string()], &i18n),
+        send.send_taildrop(
+            &wire,
+            "nodekey:owned",
+            &["/home/gm/a.txt".to_string()],
+            &i18n
+        ),
         vec![Action::Say(
             "That Taildrop peer is no longer available.".into(),
             true

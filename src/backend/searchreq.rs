@@ -41,6 +41,10 @@ pub fn finish_search(out: &mut impl Write, st: &mut State, cancelled: bool) -> b
     };
     let reordered = s.rank(&mut st.listing);
     let ms = since(s.started);
+    if !cancelled {
+        st.listing.read_ms = Some(ms);
+        st.listing.read_rows = s.scanned;
+    }
     writeln!(
         out,
         "{}",
@@ -105,6 +109,7 @@ pub(crate) struct Answer {
     // True when all holds every typo match too; a strict answer leaves out the typo rows it could not show.
     pub typos: bool,
     pub rows: Vec<SearchRow>,
+    pub gio_rows: Vec<super::searchindex::GioRow>,
     pub total: usize,
     pub indexed: usize,
     pub walking: bool,
@@ -212,11 +217,16 @@ pub fn emit_session_answer_cancelled(
     let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
     let mut listing = super::listing::Listing::with_reserve(names, answer.rows.len());
     listing.search_links = true;
+    let gvfs_scope = super::gvfslist::is_gvfs(&answer.scope)
+        || st.search_session.as_ref().is_some_and(|session| {
+            super::searchread::gvfs::gvfs_class_in(&answer.scope, &session.body).is_some()
+        });
+    if !answer.gio_rows.is_empty() && gvfs_scope {
+        listing.base_dev = answer.dev;
+    }
     super::listwork::folder::replace(st, listing);
     st.base = answer.scope.clone();
-    for (path, is_dir, rule_hidden) in &answer.rows {
-        st.listing.push_search_entry(path, *is_dir, *rule_hidden);
-    }
+    st.listing.push_search_rows(&answer.rows, &answer.gio_rows);
     // A session answer is a result list and not a directory, the walk's own Held.
     st.held = Held::Walk;
     super::run::forget_rows(st, pool);
@@ -264,6 +274,55 @@ pub fn emit_session_answer_cancelled(
     out.flush().ok();
 }
 
+// Re-emits the current search window after a metadata-only write without re-scoring or re-ranking.
+pub(crate) fn emit_session_refresh(
+    out: &mut impl Write,
+    st: &mut State,
+    tb: &crate::backend::state::Tables,
+    pool: &crate::backend::thumbs::Pool,
+    r#gen: usize,
+    count: usize,
+    touched: Option<&std::collections::BTreeSet<PathBuf>>,
+) {
+    let Some(session) = st.search_session.as_ref() else {
+        return;
+    };
+    let scope = session.scope.clone();
+    let (dev, writable) = (session.dev, session.writable);
+    let total = st.listing.len().saturating_add(session.pending_rest_count()).saturating_add(st.search_remap.unsent(st.generation));
+    let indexed = session.index.lock().unwrap_or_else(std::sync::PoisonError::into_inner).len();
+    let walking = session.walking();
+    let partial = session.partial_reason();
+    super::searchremap::landing(st, r#gen, &scope);
+    super::run::forget_rows(st, pool);
+    super::answersizes::fill(st, 0, count);
+    writeln!(
+        out,
+        "{}",
+        super::rowguard::stamped(
+            super::proto::listed_gen_line(
+                total,
+                0.0,
+                0.0,
+                dev,
+                &scope.exact_text(),
+                writable,
+                r#gen,
+            ),
+            st.generation,
+        )
+    )
+    .ok();
+    super::windowreq::write_window_gen_touched(out, st, 0, count, tb, Some(r#gen), touched);
+    writeln!(
+        out,
+        "{}",
+        searched_status_line(total, indexed, 0.0, r#gen, walking, partial)
+    )
+    .ok();
+    out.flush().ok();
+}
+
 // The terminal line of a stopped walk: the gen it keeps, walking false, cancelled true.
 pub fn searched_cancelled_line(n: usize, scanned: usize, ms: f64, r#gen: usize) -> String {
     format!(
@@ -297,7 +356,13 @@ pub fn op_write_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
                 paths.extend(Journal::touched_paths(steps));
             }
         }
-        OpMsg::RedoDone { touched, .. } => paths.extend(touched.dirs.clone()),
+        OpMsg::NewFileDone {
+            result: Ok((path, _)),
+            ..
+        } => paths.push(path.clone()),
+        OpMsg::RedoDone { touched, .. } | OpMsg::UndoDone { touched, .. } => {
+            paths.extend(touched.dirs.clone())
+        }
         _ => {}
     }
     paths
@@ -308,10 +373,13 @@ pub fn op_tag_paths(msg: &crate::backend::opsreq::OpMsg) -> Vec<PathBuf> {
     use crate::backend::opsreq::OpMsg;
     match msg {
         OpMsg::SetTagsDone {
-            result: Ok((_, steps, _, _)),
+            result: Ok(
+                crate::backend::tagsreq::TagOutcome::Done { steps, .. }
+                | crate::backend::tagsreq::TagOutcome::Partial { applied: steps, .. },
+            ),
             ..
         } => crate::backend::undo::Reached::of(steps).tags,
-        OpMsg::RedoDone { touched, .. } => touched.tags.clone(),
+        OpMsg::RedoDone { touched, .. } | OpMsg::UndoDone { touched, .. } => touched.tags.clone(),
         _ => Vec::new(),
     }
 }

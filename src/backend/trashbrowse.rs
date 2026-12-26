@@ -17,6 +17,8 @@ mod sweep;
 mod topdir;
 #[cfg(test)]
 mod queue_tests;
+#[cfg(test)]
+mod together_tests;
 pub(crate) use job::request;
 #[cfg(test)]
 use job::delete_confirmed;
@@ -581,9 +583,9 @@ impl Session {
         self.selection = None;
         self.items = list()?;
         let mut records = Manifest::new(&self.scratch)?;
-        for item in &self.items {
+        for current in details::each(&self.items) {
             self.cancellation.check()?;
-            let current = detail(item)?;
+            let current = current?;
             if current.identity.is_empty() || current.backing.is_none() {
                 return Err(indistinct(true).into());
             }
@@ -591,10 +593,14 @@ impl Session {
         }
         if !same_items(&list()?, &self.items) { return Err("Trash changed while selecting its contents; select again.".into()); }
         let mut offset = 0;
-        while let Some(bytes) = records.records().next(&mut offset)? {
-            self.cancellation.check()?;
-            let text = record_text(bytes)?;
-            require_selected_identity(&detail(&record_item(&text)?)?, &field_str(&text, "identity").unwrap_or_default())?;
+        loop {
+            let batch = details::records(&records, &mut offset)?;
+            if batch.is_empty() { break; }
+            let names = batch.iter().map(|text| record_item(text)).collect::<Result<Vec<_>, _>>()?;
+            for (text, current) in batch.iter().zip(details::each(&names)) {
+                self.cancellation.check()?;
+                require_selected_identity(&current?, &field_str(text, "identity").unwrap_or_default())?;
+            }
         }
         self.next_token += 1;
         self.selection = Some(Selection { token: self.next_token, items: records });
@@ -604,24 +610,34 @@ impl Session {
         let deadline = Instant::now() + Duration::from_millis(SUMMARY_BUDGET_MS);
         let mut bytes = 0u64;
         let mut partial = false;
-        for item in &self.items {
+        // Chunks double, so a slow Trash is never asked for much more than it answered inside the budget.
+        let (mut rest, mut width) = (&self.items[..], 1);
+        'chunks: while !rest.is_empty() {
             self.cancellation.check()?;
             if Instant::now() >= deadline {
                 partial = true;
                 break;
             }
-            let detail = detail(item)?;
-            match detail.backing {
-                Some(backing) => {
-                    let size = backing.bytes(deadline);
-                    bytes += size.bytes;
-                    partial |= size.partial;
-                }
-                None => {
-                    bytes += detail.size;
-                    partial |= detail.directory;
+            let (chunk, later) = rest.split_at(width.min(rest.len()));
+            for detail in details::each_until(chunk, deadline) {
+                self.cancellation.check()?;
+                let Some(detail) = detail? else {
+                    partial = true;
+                    break 'chunks;
+                };
+                match detail.backing {
+                    Some(backing) => {
+                        let size = backing.bytes(deadline);
+                        bytes += size.bytes;
+                        partial |= size.partial;
+                    }
+                    None => {
+                        bytes += detail.size;
+                        partial |= detail.directory;
+                    }
                 }
             }
+            (rest, width) = (later, (width * 2).min(details::TOGETHER));
         }
         Ok(format!(r#""bytes":{},"partial":{}"#, bytes, partial))
     }

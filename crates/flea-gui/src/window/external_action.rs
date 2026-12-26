@@ -161,7 +161,7 @@ impl Shell {
     }
 
     /// A row already captured or delivering belongs to its own caller, so a second one is refused, never swapped in.
-    fn menu_taken(&self, window: &Window, cx: &gpui::App) -> bool {
+    pub(crate) fn menu_taken(&self, window: &Window, cx: &gpui::App) -> bool {
         self.keyboard_taken(window, cx)
             || self.menu.captured.is_some()
             || self.menu.activating

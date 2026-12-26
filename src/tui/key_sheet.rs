@@ -33,10 +33,14 @@ const ROWS: &[Row] = &[
     ("find", &["filter"], "keys.filter", &["/"]),
     ("find", &["search"], "keys.search", &["f", "ctrl-f"]),
     ("find", &["searchContents"], "keys.searchContents", &["ctrl-g"]),
+    ("find", &["jumpTo"], "keys.action.jumpTo", &[";", "ctrl-j"]),
+    ("find", &["nextJumpMatch"], "keys.action.nextJumpMatch", &["n"]),
+    ("find", &["prevJumpMatch"], "keys.action.prevJumpMatch", &["N"]),
     ("find", &["reveal"], "keys.reveal", &["o"]),
     ("find", &["sortNext", "sortName"], "keys.sortNext", &["s"]),
     ("find", &["sortReverse"], "keys.sortReverse", &["S"]),
     ("find", &["pathBar"], "keys.pathBar", &[":", "ctrl-l"]),
+    ("find", &["sidebar"], "places.heading.places", &["b", "ctrl-b", "g p"]),
     ("change", &["copy"], "keys.copy", &["y", "ctrl-c"]),
     ("change", &["cut"], "keys.cut", &["dd", "x", "ctrl-x"]),
     ("change", &["paste"], "keys.paste", &["p", "ctrl-v"]),
@@ -79,7 +83,8 @@ const ROWS: &[Row] = &[
 
 ];
 fn context(actions: &[&str]) -> &'static str {
-    if actions.iter().any(|a| a.starts_with("word") || a.starts_with("kill")) { "editor" } else { "listing" }
+    if actions.iter().any(|a| a.starts_with("word") || a.starts_with("kill")) { "editor" }
+        else if actions.iter().any(|a| a.ends_with("JumpMatch")) { "jump" } else { "listing" }
 }
 const GROUPS: [&str; 4] = ["move", "look", "find", "change"];
 // At most three columns, four cells apart.
@@ -177,12 +182,12 @@ pub fn resolve(m: &Model, map: &Map, snapshot: &flea::keys::display::KeycapSnaps
     }
     Ok(labels)
 }
-// New editor chords compose existing immutable keycap atoms; an ambiguous atom keeps its canonical legend, an unavailable one still fails the epoch.
+// New editor and jump chords compose existing immutable keycap atoms; an ambiguous atom keeps its canonical legend, an unavailable one still fails the epoch.
 fn label(canonical: &str, snapshot: &flea::keys::display::KeycapSnapshot) -> Result<String, flea::keys::display::KeycapError> {
     canonical.split(" / ").map(|alternative| alternative.split(' ').map(|part| {
         match snapshot.legend(part) {
             Ok(label) => Ok(label.to_owned()),
-            Err(flea::keys::display::KeycapError::UnknownChord(_)) if matches!(part, "alt-b" | "alt-f" | "alt-d" | "ctrl-left" | "ctrl-right" | "ctrl-backspace") => {
+            Err(flea::keys::display::KeycapError::UnknownChord(_)) if matches!(part, "alt-b" | "alt-f" | "alt-d" | "ctrl-left" | "ctrl-right" | "ctrl-backspace" | "ctrl-j") => {
                 let (modifier, key) = part.split_once('-').unwrap();
                 snapshot.legend(key).map(|key| format!("{modifier}-{key}"))
             }
@@ -214,8 +219,9 @@ fn total(columns: &[Vec<Line>]) -> usize {
 // The columns and the rows the card shows; the last row inside the frame stays blank whenever two rows fit.
 struct Sheet { columns: Vec<Vec<Line>>, rows: usize, height: usize }
 // The most columns, up to three, that fit the screen with the fewest rows; a screen too narrow for one column of keys beside their words wraps each on lines of its own.
-fn sheet(m: &Model, map: &Map) -> Sheet {
-    let groups = groups(m, map);
+fn sheet(m: &Model, map: &Map) -> Sheet { arrange(m, &groups(m, map)) }
+// The groups never depend on the screen size, so one resolved set serves every size.
+fn arrange(m: &Model, groups: &[Vec<Line>]) -> Sheet {
     let height = m.height.saturating_sub(2).max(1);
     // A card with room only for its title and rule shows no rows, never one drawn over its bottom border.
     let rows = if height > 4 {
@@ -226,8 +232,8 @@ fn sheet(m: &Model, map: &Map) -> Sheet {
     let room = cards::room(m.columns);
     for count in (1..=COLUMNS).rev() {
         let mut capacity = rows;
-        while pack(&groups, capacity).len() > count { capacity += 1; }
-        let columns = pack(&groups, capacity);
+        while pack(groups, capacity).len() > count { capacity += 1; }
+        let columns = pack(groups, capacity);
         if total(&columns) <= room { return Sheet { columns, rows, height }; }
     }
     let wrap = |text: &str| Wrapped::new(text, room).map(str::to_owned).collect::<Vec<_>>();
@@ -238,22 +244,22 @@ fn sheet(m: &Model, map: &Map) -> Sheet {
     }).collect();
     Sheet { columns: vec![stacked], rows, height }
 }
-pub fn card(m: &Model, map: &Map) -> Card {
-    let sheet = sheet(m, map);
+pub fn card(m: &Model, map: &Map) -> Card { frame(m, &sheet(m, map)) }
+fn frame(m: &Model, sheet: &Sheet) -> Card {
     let need = total(&sheet.columns).max(text_width(&m.i18n.tr("keys.title")) + 2 + text_width(&m.i18n.tr("card.esc")));
     let air = cards::air(m.columns);
     let width = need.min(cards::room(m.columns)) + 2 * air;
     Card { x: m.columns.saturating_sub(width + 2) / 2, y: crate::tui::layout::BODY_ROW - 1, width, height: sheet.height,
-        air, top: m.sheet_top.min(limit(m, map)), shown: sheet.rows, buttons: Vec::new() }
+        air, top: m.sheet_top.min(overflow(sheet)), shown: sheet.rows, buttons: Vec::new() }
 }
 // How far the sheet scrolls when its columns are taller than the card.
-pub fn limit(m: &Model, map: &Map) -> usize {
-    let sheet = sheet(m, map);
+pub fn limit(m: &Model, map: &Map) -> usize { overflow(&sheet(m, map)) }
+fn overflow(sheet: &Sheet) -> usize {
     sheet.columns.iter().map(Vec::len).max().unwrap_or(0).saturating_sub(sheet.rows)
 }
 pub fn draw(out: &mut String, m: &Model, theme: &Theme, map: &Map) {
     let sheet = sheet(m, map);
-    let card = card(m, map);
+    let card = frame(m, &sheet);
     cards::frame(out, m, theme, &card, &m.i18n.tr("keys.title"));
     let base = theme.base();
     let (mut logical_x, end) = (card.left(), card.left() + card.content());

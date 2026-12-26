@@ -40,6 +40,7 @@ pub enum Step {
         kind: super::link::LinkKind,
     },
     // manifest_nonce keys the recording backend's in-memory manifest; a merge top refuses the whole-tree fallback instead; rename_fat says redo writes the names below the top as the card's Rename gave them.
+    // A merge from a regular file is a many-file copy, and that file lists it, see undolist.rs.
     Copied {
         from: PathBuf,
         to: PathBuf,
@@ -142,6 +143,8 @@ pub(crate) struct Reached {
     pub tags: Vec<std::path::PathBuf>,
     // What a finished redo could not clean up, said beside its success; empty when there is nothing to say.
     pub left: String,
+    // The lists a finished redo made, which its history entry names by now.
+    pub(super) lists: Vec<u64>,
 }
 
 impl Reached {
@@ -160,6 +163,7 @@ impl Reached {
             dirs: Journal::touched_paths(steps),
             tags,
             left: String::new(),
+            lists: list::nonces(steps),
         }
     }
 }
@@ -188,6 +192,9 @@ pub struct Journal {
     next_nonce: u32,
     // Random per journal, so two journals in one process never mint the same nonce.
     nonce_high: u32,
+    // Where this history's lists are, and whether an undo or redo may have left one unnamed; see undolist.rs.
+    lists: Option<PathBuf>,
+    stale_lists: bool,
 }
 
 impl Journal {
@@ -200,6 +207,8 @@ impl Journal {
                     out.push(from.clone());
                     out.push(to.clone());
                 }
+                // Every file of a list is in one folder, so one name in it stands for them all.
+                Step::Copied { from, to, .. } if list::is_list(step) => out.push(to.join(from.file_name().unwrap_or_default())),
                 Step::Copied { to, .. } => out.push(to.clone()),
                 Step::MadeDir { path, .. }
                 | Step::MadeFile { path, .. }
@@ -231,6 +240,8 @@ impl Journal {
             manifests: std::collections::HashMap::new(),
             next_nonce: 0,
             nonce_high: nonce_high_once(),
+            lists: None,
+            stale_lists: false,
         }
     }
 
@@ -238,13 +249,15 @@ impl Journal {
     pub(crate) fn attach_shared(&mut self) {
         if self.shared.is_none() {
             self.shared = super::undoshare::Shared::from_env();
+            self.attach_lists(list::session());
         }
         self.drain_local();
     }
 
     #[cfg(test)]
     pub(crate) fn attach_test_shared(&mut self, dir: std::path::PathBuf) {
-        self.shared = super::undoshare::Shared::at(dir);
+        self.shared = super::undoshare::Shared::at(dir.clone());
+        self.attach_lists(Some(dir));
         self.drain_local();
     }
 
@@ -371,6 +384,9 @@ fn err(msg: &str) -> FleaError {
 mod filing;
 #[path = "undopass.rs"]
 mod pass;
+pub(crate) use pass::ClaimedUndo;
+#[path = "undolist.rs"]
+pub(crate) mod list;
 #[path = "leafclaim.rs"]
 pub(crate) mod leafclaim;
 #[path = "privatedir.rs"]

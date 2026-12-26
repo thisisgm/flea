@@ -15,6 +15,8 @@ use std::thread;
 // Every source of work reaches the loop as one of these.
 pub enum Event {
     Contents(super::contents::Done),
+    // A remote contents window, sort or first-window read, run off the loop.
+    ContentsRows(Box<super::contentsreq::Landing>),
     Git(String),
     Request(String),
     Nearby { ticket: u64, line: String },
@@ -26,6 +28,10 @@ pub enum Event {
     Op(OpMsg),
     // Issue 144: a list's scan, so a slow mount's read_dir never holds the loop; see src/backend/listwork.rs.
     List(crate::backend::listwork::Done),
+    // A remote folder's sort or window, read off the loop as its scan is.
+    Rows(Box<crate::backend::listwork::Landing>),
+    // Quit waited out its grace behind a pending remote read and now gives it up.
+    QuitScan,
     // A flash worker's own thread reports here, on the same single receiver as every other event.
     Flash(super::flashslot::FlashMsg),
     // The descriptor serves as a guard against a notice from the previous directory.
@@ -73,10 +79,14 @@ pub(crate) fn read_line(line: String, live: &Live) -> Event {
         live.cancel(crate::json::field_usize(&line, "id").unwrap_or(0));
     }
     // A quit cancels here too, as Cancel does, so a listing still out cannot hold a copy past it.
-    if line.contains("quit") && crate::json::field_str(&line, "c").as_deref() == Some("quit") {
+    if asks_quit(&line) {
         cancel_running(live);
     }
     Event::Request(line)
+}
+
+fn asks_quit(line: &str) -> bool {
+    line.contains("quit") && crate::json::field_str(line, "c").as_deref() == Some("quit")
 }
 
 // The slot operation and every detached job (a copy is one), as the drain does once the loop gets there.
@@ -102,7 +112,10 @@ pub(crate) fn feed(
         if tail.last() == Some(&b'\r') {
             tail.pop();
         }
-        if !send_line(std::mem::take(tail), tx, live) {
+        let line = std::mem::take(tail);
+        // Quit is the last request, so nothing sent after it is ever read, whatever quit still waits for.
+        let last = std::str::from_utf8(&line).is_ok_and(asks_quit);
+        if !send_line(line, tx, live) || last {
             return false;
         }
     }

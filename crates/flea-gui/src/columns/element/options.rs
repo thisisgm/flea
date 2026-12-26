@@ -37,9 +37,20 @@ impl TrackElement {
         self
     }
 
+    pub fn with_jump_matches(mut self, rows: Option<Rc<[usize]>>) -> Self {
+        self.jump_matches = rows;
+        self
+    }
+
     /// The folder walks the active track's size cells read; a peek track never shows a size.
     pub fn with_sizes(mut self, sizes: Rc<dyn FolderSizes>) -> Self {
         self.sizes = Some(sizes);
+        self
+    }
+
+    /// Reserves item-count slot width on the active track when folderSize is items.
+    pub fn with_folder_size(mut self, mode: flea::ui_logic_settings_pages::FolderSize) -> Self {
+        self.folder_size = mode;
         self
     }
 

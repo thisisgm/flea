@@ -51,6 +51,7 @@ fn open(view: View) -> (TestAppContext, Handle, impl FnMut() -> Option<String>) 
                     hidden: folders.hidden,
                     hidden_last: folders.hidden_last,
                     order: folders.peek_order(path),
+                    folder_size: folders.folder_size,
                     keep: &columns.area.drawn,
                 }
                 .line(false);

@@ -51,21 +51,18 @@ pub fn transfer(moving: bool, rest: &[String]) -> i32 {
         }
     };
     let landing = dest.clone();
-    let cancel = Arc::new(AtomicBool::new(false));
-    let marker = match cancel_file() {
-        Ok(marker) => marker,
+    let run = match Cancellable::begin() {
+        Ok(run) => run,
         Err(e) => {
             eprintln!("flea: {}", e);
             return 2;
         }
     };
-    let _ = std::fs::remove_file(&marker);
-    watch_cancel(&marker, &cancel);
     println!("{}", transferstarted_line(0, paths.len(), moving));
     let (tx, rx) = channel::<OpMsg>();
     let watched = paths.clone();
     let engine = {
-        let cancel = Arc::clone(&cancel);
+        let cancel = Arc::clone(&run.flag);
         thread::spawn(move || {
             run_transfer_checked(
                 0,
@@ -89,8 +86,7 @@ pub fn transfer(moving: bool, rest: &[String]) -> i32 {
         eprintln!("flea: the transfer stopped before it finished");
         failed += 1;
     }
-    cancel.store(true, Ordering::Relaxed);
-    let _ = std::fs::remove_file(&marker);
+    drop(run);
     // Main rule 10: a pinned row survives its own move, so its entry follows the file to the new
     // path while every other moved reference leaves the pile.
     let pinned = shelf.pinned_among(&moved);
@@ -123,12 +119,12 @@ pub fn transfer(moving: bool, rest: &[String]) -> i32 {
 // Where a moved file landed, and None when nothing of that name is there: the engine renames on a
 // collision and says so to nobody, so a pin follows only a path this can see for itself.
 fn landed(dest: &Path, from: &str) -> Option<String> {
-    let name = Path::new(from).file_name()?;
-    let to = dest.join(name);
+    let from = flea::bytename::view(from);
+    let to = dest.join(from.file_name()?);
     if to.symlink_metadata().is_err() {
         return None;
     }
-    Some(to.to_string_lossy().to_string())
+    Some(flea::bytename::path_text(&to).into_owned())
 }
 
 // A move that changed nothing records nothing, the same rule the pane's journal keeps.
@@ -348,6 +344,33 @@ pub fn cancel() -> i32 {
             eprintln!("flea: the cancel could not be written: {}", io_message(&e));
             2
         }
+    }
+}
+
+// One run `flea shelf cancel` can stop. A marker an earlier run left is not this run's cancel, and
+// dropping the run ends the watch and takes its marker away.
+pub(crate) struct Cancellable {
+    pub(crate) flag: Arc<AtomicBool>,
+    marker: PathBuf,
+}
+
+impl Cancellable {
+    pub(crate) fn begin() -> Result<Cancellable, String> {
+        Ok(Cancellable::at(cancel_file()?))
+    }
+
+    pub(crate) fn at(marker: PathBuf) -> Cancellable {
+        let _ = std::fs::remove_file(&marker);
+        let flag = Arc::new(AtomicBool::new(false));
+        watch_cancel(&marker, &flag);
+        Cancellable { flag, marker }
+    }
+}
+
+impl Drop for Cancellable {
+    fn drop(&mut self) {
+        self.flag.store(true, Ordering::Relaxed);
+        let _ = std::fs::remove_file(&self.marker);
     }
 }
 

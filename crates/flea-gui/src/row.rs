@@ -25,6 +25,7 @@ pub fn left_elide(text: &str, max_cells: usize) -> Cow<'_, str> {
     format!("\u{2026}{}", &text[start..]).into()
 }
 
+pub mod emblems;
 pub(crate) mod language_capture;
 #[cfg(test)]
 mod language_tests;

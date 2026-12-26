@@ -22,7 +22,7 @@ fn executables_written_beside_forking_siblings_exec() {
         })
         .collect();
     for _ in 0..50 {
-        let sandbox = Sandbox::new();
+        let sandbox = Sandbox::new_written();
         let status = Command::new(sandbox.root.join("flea"))
             .arg("--version")
             .stdout(Stdio::null())

@@ -1,5 +1,5 @@
 //! Connection completion, cancellation and the deadline each consume the flight once.
-use super::mount::{Effect, Mounts, Request};
+use super::mount::{Effect, Mounts, Phase, Request};
 use flea::ui_logic_device_rail::Note;
 
 impl Mounts {
@@ -56,6 +56,15 @@ impl Mounts {
             return Vec::new();
         }
         let mut effects = vec![Effect::Kill(self.generation)];
+        // A keyring that never answered, locked or slow, hands over to the card as a refused one does.
+        let asks = self.flight.as_ref().and_then(|f| match f.phase {
+            Phase::Keyring => Some("network.password_needed"),
+            _ => f.unproven,
+        });
+        if let Some(key) = asks {
+            effects.extend(self.fail(key));
+            return effects;
+        }
         let f = self.flight.take().unwrap();
         effects.extend(completion(&f.request, Some("network.no_answer")));
         effects.push(Effect::Say {

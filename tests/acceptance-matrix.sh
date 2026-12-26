@@ -25,7 +25,7 @@ import collections, pathlib, sys
 rows = [line.split('|') for line in pathlib.Path(sys.argv[1]).read_text().splitlines()]
 assert rows and all(len(row) == 7 for row in rows)
 assert len(rows) == len({row[0] for row in rows})
-assert {row[1] for row in rows} == {'default', 'vim', 'mac', 'windows'}
+assert {row[1] for row in rows} == {'default', 'vim', 'mac', 'windows', 'commander'}
 assert {row[2] for row in rows} == {'gui', 'tui'}
 assert {row[3] for row in rows} == {'listing', 'rail', 'menu', 'panel', 'preview', 'pdf', 'media', 'editor'}
 def action(preset, frontend, context, modifier, key):
@@ -46,7 +46,7 @@ assert action('default', 'gui', 'listing', 'ctrl', 'N') == 'windowNew'
 assert action('default', 'tui', 'listing', 'ctrl', 'N') == ''
 assert action('default', 'gui', 'pdf', 'shift', 'Tab') == 'focusPrevious'
 assert action('default', 'gui', 'pdf', 'shift', 'Backtab') == 'focusPrevious'
-for preset in ('default', 'vim', 'mac', 'windows'):
+for preset in ('default', 'vim', 'mac', 'windows', 'commander'):
     for frontend in ('gui', 'tui'):
         for context in ('menu', 'panel', 'preview', 'pdf', 'media', 'editor'):
             assert action(preset, frontend, context, 'ctrl', 'X') == ''

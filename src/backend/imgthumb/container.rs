@@ -7,14 +7,14 @@ use std::os::fd::FromRawFd;
 
 pub(super) const MAX_ART: usize = 16 * 1024 * 1024;
 
-pub(super) struct Input<R> {
+pub(crate) struct Input<R> {
     reader: R,
     pub(super) len: u64,
     failed: bool,
 }
 
 impl<R: Read + Seek> Input<R> {
-    pub(super) fn new(mut reader: R) -> io::Result<Self> {
+    pub(crate) fn new(mut reader: R) -> io::Result<Self> {
         let len = reader.seek(SeekFrom::End(0))?;
         Ok(Self { reader, len, failed: false })
     }
@@ -45,6 +45,29 @@ impl<R: Read + Seek> Input<R> {
         let mut buf = vec![0; size];
         self.read_at(offset, &mut buf)?;
         Some(buf)
+    }
+
+    pub(super) fn seek_start(&mut self, offset: u64) -> Option<()> {
+        if offset > self.len {
+            return None;
+        }
+        match self.reader.seek(SeekFrom::Start(offset)) {
+            Ok(_) => Some(()),
+            Err(err) => {
+                self.failed |= err.kind() != io::ErrorKind::UnexpectedEof;
+                None
+            }
+        }
+    }
+
+    pub(super) fn read_chunk(&mut self, buf: &mut [u8]) -> Option<usize> {
+        match self.reader.read(buf) {
+            Ok(n) => Some(n),
+            Err(err) => {
+                self.failed |= err.kind() != io::ErrorKind::UnexpectedEof;
+                None
+            }
+        }
     }
 }
 

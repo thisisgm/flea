@@ -57,7 +57,7 @@ fn live_box_rows_match_the_listing() {
     assert!(d[1].mounted, "a volume with a mountpoint reads as mounted");
     assert!(d[1].removable, "a removable volume is marked removable, which is what offers it Eject");
     assert_eq!(field_list(&d, |e| e.label.as_str()), "nvme0n1,128GB", "a loop device is not a device row");
-    assert!(!d[1].loop_device, "a real removable volume is not marked loop");
+    assert!(!d[1].origin.is_loop(), "a real removable volume is not marked loop");
 }
 
 #[test]

@@ -4,8 +4,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 
 // The attribute Dolphin reads and writes; a comma separated list of names.
-pub(super) const ATTR_NAME: &str = "user.xdg.tags";
-const ATTR: &CStr = c"user.xdg.tags";
+pub(super) const ATTR: &CStr = c"user.xdg.tags";
 // ENOTSUP on Linux; EOPNOTSUPP shares this value, so one constant refuses either spelling.
 pub(super) const ENOTSUP: i32 = 95;
 // ENODATA: the filesystem answers tags, this file just has none.
@@ -99,7 +98,7 @@ fn io_err(where_: &str, path: &Path, code: i32) -> FleaError {
 thread_local! { pub(crate) static SEARCH_TAG_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
 // Why a stored value could not be read: a name no syscall takes, a value past MAX_VALUE, or the kernel's own code.
-enum Unread {
+pub(super) enum Unread {
     Name,
     TooLarge,
     Code(i32),
@@ -126,7 +125,7 @@ fn with_value<T>(path: &Path, read: impl FnOnce(&[u8]) -> T) -> Result<Option<T>
 }
 
 // `get` stores the value and answers its size, or answers the size alone for an empty buffer.
-fn read_value<T>(
+pub(super) fn read_value<T>(
     mut get: impl FnMut(&mut [u8]) -> Result<usize, i32>,
     read: impl FnOnce(&[u8]) -> T,
 ) -> Result<Option<T>, Unread> {
@@ -200,6 +199,20 @@ pub(super) fn known_names(path: &Path) -> Result<Vec<&'static str>, i32> {
     }
 }
 
+// Every stored tag name, or the kernel errno when lgetxattr refused (ENOTSUP is per-file on layered/local mounts).
+pub(super) fn read_names(path: &Path) -> Result<Vec<String>, i32> {
+    #[cfg(test)]
+    super::tagreadprobe::observe(path);
+    if forced_unsupported() {
+        return Err(ENOTSUP);
+    }
+    match with_value(path, parse) {
+        Ok(names) => Ok(names.unwrap_or_default()),
+        Err(Unread::Code(code)) => Err(code),
+        Err(Unread::Name | Unread::TooLarge) => Ok(Vec::new()),
+    }
+}
+
 pub fn read(path: &Path) -> Result<Vec<String>, FleaError> {
     #[cfg(test)]
     super::tagreadprobe::observe(path);
@@ -214,6 +227,8 @@ thread_local! {
     pub static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     // Counts copy_tags calls on this thread, so a test pins the copy_node branch.
     pub static COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    // The next file copied answers ENOTSUP and the ones after it do not, as on a pooled mount.
+    pub static REFUSE_ONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -350,12 +365,19 @@ pub fn copy_tags(src: &Path, dst: &Path) {
     }
 }
 
-// The same through the destination's descriptor, which reaches an O_TMPFILE inode that has no name yet.
-pub fn copy_tags_onto(src: &Path, dst: &std::fs::File) {
+// The same through the destination's descriptor, which reaches an O_TMPFILE inode that has no name yet; false when the source's file system keeps no tags.
+pub fn copy_tags_onto(src: &Path, dst: &std::fs::File) -> bool {
     use std::os::unix::io::AsRawFd;
     #[cfg(test)]
     COPIES.with(|calls| calls.set(calls.get() + 1));
-    if let Ok(Some(bytes)) = read_raw(src) {
+    let stored = if forced_unsupported() {
+        Err(Unread::Code(ENOTSUP))
+    } else {
+        with_value(src, <[u8]>::to_vec)
+    };
+    #[cfg(test)]
+    let stored = if REFUSE_ONE.take() { Err(Unread::Code(ENOTSUP)) } else { stored };
+    if let Ok(Some(bytes)) = &stored {
         // SAFETY: dst holds the descriptor open, the name is NUL-terminated and bytes is readable for its length.
         unsafe {
             fsetxattr(
@@ -367,6 +389,7 @@ pub fn copy_tags_onto(src: &Path, dst: &std::fs::File) {
             )
         };
     }
+    !matches!(stored, Err(Unread::Code(ENOTSUP)))
 }
 
 // Test seam: the copy_tags calls this thread made since the last read.

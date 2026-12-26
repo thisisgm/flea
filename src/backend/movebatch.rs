@@ -1,10 +1,9 @@
 // Cross-device file moves in batches: per-file fsyncs as today, one folder confirm per batch.
-use crate::backend::copyfile::{copy_any, finish_move, stamps, sync, Progress};
 use crate::backend::durable::{Durability, DIR_UNCONFIRMED};
 use crate::backend::opsreq::{OpMsg, PROGRESS_EVERY};
-use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
 use crate::backend::undo::{self, ItemIdentity, Step};
-use crate::error::{from_io, FleaError};
+use crate::error::FleaError;
+use stage::{confirm_batch, finish_staged, rename_or_copy, stage_copy_file, StagedFile, StagedFinish};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
@@ -12,6 +11,8 @@ use std::time::Instant;
 
 // 64 items keep one folder fsync per batch while bounding one unconfirmed batch.
 pub(crate) const BATCH_ITEMS: usize = 64;
+// Merge and undo confirm small fixed-disk batches per file so syncfs never stalls behind a busy writer.
+pub(crate) const SYNCFS_MIN: usize = 32;
 
 // Test builds only: force the copy path on one filesystem, so tests drive the batch without two mounts.
 #[cfg(test)]
@@ -19,7 +20,7 @@ thread_local! {
     static FORCE_COPY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 #[cfg(test)]
-fn force_copy() -> bool {
+pub(crate) fn force_copy() -> bool {
     FORCE_COPY.with(|v| v.get())
 }
 #[cfg(test)]
@@ -43,7 +44,7 @@ impl Drop for ForceCopyGuard {
     }
 }
 #[cfg(not(test))]
-fn force_copy() -> bool {
+pub(crate) fn force_copy() -> bool {
     false
 }
 
@@ -84,7 +85,7 @@ pub(crate) const ESTALE: i32 = 116;
 const EIO_ERRNO: i32 = 5;
 
 // A transient lstat error answers EIO-shaped, the shape a sick NFS or SMB mount gives back.
-fn inspect_source(path: &Path) -> Result<ItemIdentity, std::io::Error> {
+pub(super) fn inspect_source(path: &Path) -> Result<ItemIdentity, std::io::Error> {
     #[cfg(test)]
     {
         let injected = INSPECT_FAIL.with(|v| v.get());
@@ -96,7 +97,7 @@ fn inspect_source(path: &Path) -> Result<ItemIdentity, std::io::Error> {
 }
 
 // ENOENT or ESTALE means the bytes at the source name are already gone.
-fn source_gone(e: &std::io::Error) -> bool {
+pub(super) fn source_gone(e: &std::io::Error) -> bool {
     e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(ESTALE)
 }
 
@@ -104,11 +105,7 @@ fn source_gone(e: &std::io::Error) -> bool {
 pub(crate) struct PendingMove {
     index: usize,
     name: String,
-    src: PathBuf,
-    dst: PathBuf,
-    source: ItemIdentity,
-    // What the copy read, so a folder's source goes only while it still holds exactly that.
-    seen: Option<stamps::Stamps>,
+    staged: StagedFile,
     manifest: Option<crate::backend::copymanifest::Writer>,
 }
 
@@ -130,6 +127,13 @@ pub(crate) struct CloseCounts {
     pub cancelled: bool,
     pub kept_ok: usize,
 }
+
+#[path = "movebatch_stage.rs"]
+mod stage;
+#[path = "movebatch_merge.rs"]
+pub(crate) mod merge_batch;
+#[path = "movebatch_undo.rs"]
+pub(crate) mod undo_batch;
 
 #[cfg(test)]
 #[path = "movebatch_tests.rs"]
@@ -175,22 +179,15 @@ fn journal_partial(
     manifest: Option<crate::backend::copymanifest::Writer>,
     steps: &mut Vec<Step>,
     err: &mut FleaError,
-) -> Result<(), FleaError> {
+) {
     let (manifest, loud) = crate::backend::copymanifest::finish_loud(manifest);
     if let Some(e) = loud {
         err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
     }
-    steps.push(undo::copied_partial(src, dst, source.clone(), manifest)?);
-    Ok(())
-}
-
-// The folders a batch filled, confirmed once; held files settle first so sources go after the bytes.
-fn confirm_batch(durability: &mut Durability, dsts: &[PathBuf]) -> Result<(), FleaError> {
-    if sync::settle(Some(durability), dsts).is_err() {
-        let first = dsts.first().map(|dst| dst.to_string_lossy().to_string()).unwrap_or_default();
-        return Err(FleaError { where_: "move".to_string(), path: first, msg: DIR_UNCONFIRMED.to_string() });
+    match undo::copied_partial(src, dst, source.clone(), manifest) {
+        Ok(step) => steps.push(step),
+        Err(record) => err.msg = crate::backend::ops::unjournaled_partial(&err.msg, dst, &record.msg),
     }
-    Ok(())
 }
 
 // A same-filesystem rename answers at once; a cross-device copy stages into the batch.
@@ -204,18 +201,10 @@ pub(crate) fn land_move(
     batch: &mut MoveBatch,
 ) -> MoveOutcome {
     let (src, dst) = (item.src, item.dst);
-    if force_copy() {
-        return stage_copy(item, cancel, tx, settled, steps, durability, batch);
-    }
-    match try_rename_noreplace(src, dst) {
-        Ok(()) => {
-            // One rename rewrote two directory entries, so both folders are confirmed.
-            if let Some(parent) = dst.parent() {
-                durability.touch(parent);
-            }
-            if let Some(parent) = src.parent() {
-                durability.touch(parent);
-            }
+    match rename_or_copy(src, dst, force_copy()) {
+        Ok(true) => {
+            if let Some(parent) = dst.parent() { durability.touch(parent); }
+            if let Some(parent) = src.parent() { durability.touch(parent); }
             match undo::moved(src, dst, item.source) {
                 Ok(step) => {
                     steps.push(step);
@@ -224,12 +213,8 @@ pub(crate) fn land_move(
                 Err(e) => MoveOutcome::Done(Err(e)),
             }
         }
-        Err(RenameFail::CopyEligible(_)) => {
-            stage_copy(item, cancel, tx, settled, steps, durability, batch)
-        }
-        Err(RenameFail::Hard(e)) => {
-            MoveOutcome::Done(Err(from_io("rename", &dst.to_string_lossy(), &e)))
-        }
+        Ok(false) => stage_copy(item, cancel, tx, settled, steps, durability, batch),
+        Err(e) => MoveOutcome::Done(Err(e)),
     }
 }
 
@@ -259,38 +244,17 @@ pub(crate) fn stage_copy(
             scanned: settled.load(Ordering::Relaxed),
         });
     };
-    let mut p = Progress {
-        cancel,
-        on_bytes: &mut sink,
-        partial: None,
-        tree: None,
-        manifest: crate::backend::copymanifest::writer_for_move(src, dst),
-        durability: Some(durability),
-        for_move: true,
-    };
-    let outcome = copy_any(src, dst, &mut p);
-    let (partial, seen) = (p.partial.take(), stamps::take());
-    let manifest = p.manifest.take();
-    drop(p);
-    match outcome {
-        Ok(()) => {
-            batch.push(PendingMove {
-                index,
-                name: name.to_string(),
-                src: src.to_path_buf(),
-                dst: dst.to_path_buf(),
-                source,
-                seen,
-                manifest,
-            });
+    let manifest = crate::backend::copymanifest::writer_for_move(src, dst);
+    match stage_copy_file(src, dst, source.clone(), cancel, &mut sink, None, manifest, durability) {
+        Ok((staged, manifest)) => {
+            batch.push(PendingMove { index, name: name.to_string(), staged, manifest });
             MoveOutcome::Deferred
         }
-        Err(mut err) => {
-            if let Some(path) = partial
-                && let Err(record) = journal_partial(src, &path, &source, manifest, steps, &mut err) {
-                    return MoveOutcome::Done(Err(record));
-                }
-            MoveOutcome::Done(Err(err))
+        Err(mut fail) => {
+            if let Some(path) = fail.partial {
+                journal_partial(src, &path, &source, fail.manifest, steps, &mut fail.error);
+            }
+            MoveOutcome::Done(Err(fail.error))
         }
     }
 }
@@ -310,15 +274,12 @@ fn journal_unconfirmed(
     for item in batch.pending.drain(..) {
         let mut err = FleaError {
             where_: "move".to_string(),
-            path: item.dst.to_string_lossy().to_string(),
+            path: item.staged.dst.to_string_lossy().to_string(),
             msg: DIR_UNCONFIRMED.to_string(),
         };
-        let err = match journal_partial(&item.src, &item.dst, &item.source, item.manifest, steps, &mut err) {
-            Ok(()) => err,
-            Err(record) => record,
-        };
+        journal_partial(&item.staged.src, &item.staged.dst, &item.staged.source, item.manifest, steps, &mut err);
         counts.failed += 1;
-        retry.push((item.src.clone(), item.source.clone()));
+        retry.push((item.staged.src.clone(), item.staged.source.clone()));
         send_item(tx, id, item.index, &item.name, false, &err.msg);
     }
     (counts, retry)
@@ -334,14 +295,23 @@ fn finish_item(
     counts: &mut CloseCounts,
     retry: &mut Vec<(PathBuf, ItemIdentity)>,
 ) {
-    // An unverifiable source keeps both names; a gone one journals nothing, so undo keeps the only bytes left.
-    match inspect_source(&item.src) {
-        // The source still holds the bytes its copy took, so the move can finish.
-        Ok(current) if item.source.unchanged_for_move(&current) => {}
-        // A source that changed under its copy keeps both names; undo then only ever removes the copy.
-        Ok(_) => {
-            let reason = BOTH_KEPT.to_string();
-            match undo::copied(&item.src, &item.dst, item.source.clone()) {
+    let s = &item.staged;
+    match finish_staged(s, &item.name, durability) {
+        StagedFinish::Moved => match undo::moved(&s.src, &s.dst, s.source.clone()) {
+            Ok(step) => {
+                steps.push(step);
+                counts.ok += 1;
+                counts.kept_ok += usize::from(super::merge::kept_name(&s.dst, &item.name));
+                send_item(tx, id, item.index, &item.name, true, "");
+            }
+            Err(e) => {
+                counts.failed += 1;
+                retry.push((s.src.clone(), s.source.clone()));
+                send_item(tx, id, item.index, &item.name, false, &e.msg);
+            }
+        },
+        StagedFinish::Changed(reason) | StagedFinish::Unverified(reason) => {
+            match undo::copied(&s.src, &s.dst, s.source.clone()) {
                 Ok(step) => {
                     steps.push(step);
                     send_item(tx, id, item.index, &item.name, false, &reason);
@@ -349,104 +319,38 @@ fn finish_item(
                 Err(e) => send_item(tx, id, item.index, &item.name, false, &e.msg),
             }
             counts.failed += 1;
-            retry.push((item.src.clone(), item.source.clone()));
-            return;
+            retry.push((s.src.clone(), s.source.clone()));
         }
-        // A source already gone leaves its staged copy in place with no journal step behind it.
-        Err(e) if source_gone(&e) => {
-            let reason = format!("{} was gone before the move finished; the copy stays", item.name);
+        StagedFinish::Gone(reason) => {
             send_item(tx, id, item.index, &item.name, false, &reason);
             counts.failed += 1;
-            retry.push((item.src.clone(), item.source.clone()));
-            return;
+            retry.push((s.src.clone(), s.source.clone()));
         }
-        // A source that cannot be re-checked keeps both names the same way, with the error as its reason.
-        Err(e) => {
-            let reason = format!("could not verify {}: {}; both kept", item.name, crate::error::io_message(&e));
-            match undo::copied(&item.src, &item.dst, item.source.clone()) {
-                Ok(step) => {
-                    steps.push(step);
-                    send_item(tx, id, item.index, &item.name, false, &reason);
-                }
-                Err(e) => send_item(tx, id, item.index, &item.name, false, &e.msg),
-            }
+        StagedFinish::Failed { error, copy_to_undo } => {
+            if copy_to_undo { steps.extend(undo::copied(&s.src, &s.dst, s.source.clone())); }
             counts.failed += 1;
-            retry.push((item.src.clone(), item.source.clone()));
-            return;
-        }
-    };
-    match finish_move(&item.src, &item.dst, item.seen.as_ref(), Some(&mut *durability)) {
-        Ok(()) => {
-            // Logged in test builds, so a batch pins its first removal after its folder fsync.
-            #[cfg(test)]
-            crate::backend::durable::test_log("remove");
-            if let Some(parent) = item.src.parent() {
-                durability.touch(parent);
-            }
-            match undo::moved(&item.src, &item.dst, item.source.clone()) {
-                Ok(step) => {
-                    steps.push(step);
-                    counts.ok += 1;
-                    // A deferred merge item counts only where it landed, so its kept name rides its own ok.
-                    counts.kept_ok += usize::from(super::merge::kept_name(&item.dst, &item.name));
-                    send_item(tx, id, item.index, &item.name, true, "");
-                }
-                Err(e) => {
-                    counts.failed += 1;
-                    retry.push((item.src.clone(), item.source.clone()));
-                    send_item(tx, id, item.index, &item.name, false, &e.msg);
-                }
-            }
-        }
-        Err(e) => {
-            // A whole source whose copy would not go back journals that copy, so undo can take it.
-            if e.copy_to_undo { steps.extend(undo::copied(&item.src, &item.dst, item.source.clone())); }
-            counts.failed += 1;
-            retry.push((item.src.clone(), item.source.clone()));
-            send_item(tx, id, item.index, &item.name, false, &e.error.msg);
+            retry.push((s.src.clone(), s.source.clone()));
+            send_item(tx, id, item.index, &item.name, false, &error.msg);
         }
     }
 }
 
-// A full batch, a failure or the end: one folder confirm, then each source goes with a re-check.
-pub(crate) fn close_normal(
+fn close_batch(
     batch: &mut MoveBatch,
     id: usize,
     tx: &Sender<OpMsg>,
     steps: &mut Vec<Step>,
     durability: &mut Durability,
+    cancelled: bool,
 ) -> (CloseCounts, Vec<(PathBuf, ItemIdentity)>) {
-    if batch.pending.is_empty() {
-        return (CloseCounts::default(), Vec::new());
-    }
-    let dsts: Vec<PathBuf> = batch.pending.iter().map(|item| item.dst.clone()).collect();
-    if confirm_batch(durability, &dsts).is_err() {
-        return journal_unconfirmed(batch, id, tx, steps);
-    }
-    let mut counts = CloseCounts::default();
-    let mut retry = Vec::new();
-    for item in batch.pending.drain(..) {
-        finish_item(&item, id, tx, steps, durability, &mut counts, &mut retry);
-    }
-    (counts, retry)
-}
-
-// A cancel completes what already copied: one confirm, then each source goes with a re-check.
-pub(crate) fn close_cancelled(
-    batch: &mut MoveBatch,
-    id: usize,
-    tx: &Sender<OpMsg>,
-    steps: &mut Vec<Step>,
-    durability: &mut Durability,
-) -> (CloseCounts, Vec<(PathBuf, ItemIdentity)>) {
-    let mut counts = CloseCounts { cancelled: true, ..CloseCounts::default() };
+    let mut counts = CloseCounts { cancelled, ..CloseCounts::default() };
     if batch.pending.is_empty() {
         return (counts, Vec::new());
     }
-    let dsts: Vec<PathBuf> = batch.pending.iter().map(|item| item.dst.clone()).collect();
+    let dsts: Vec<PathBuf> = batch.pending.iter().map(|item| item.staged.dst.clone()).collect();
     if confirm_batch(durability, &dsts).is_err() {
         let (mut counts, retry) = journal_unconfirmed(batch, id, tx, steps);
-        counts.cancelled = true;
+        counts.cancelled = cancelled;
         return (counts, retry);
     }
     let mut retry = Vec::new();
@@ -454,4 +358,24 @@ pub(crate) fn close_cancelled(
         finish_item(&item, id, tx, steps, durability, &mut counts, &mut retry);
     }
     (counts, retry)
+}
+
+pub(crate) fn close_normal(
+    batch: &mut MoveBatch,
+    id: usize,
+    tx: &Sender<OpMsg>,
+    steps: &mut Vec<Step>,
+    durability: &mut Durability,
+) -> (CloseCounts, Vec<(PathBuf, ItemIdentity)>) {
+    close_batch(batch, id, tx, steps, durability, false)
+}
+
+pub(crate) fn close_cancelled(
+    batch: &mut MoveBatch,
+    id: usize,
+    tx: &Sender<OpMsg>,
+    steps: &mut Vec<Step>,
+    durability: &mut Durability,
+) -> (CloseCounts, Vec<(PathBuf, ItemIdentity)>) {
+    close_batch(batch, id, tx, steps, durability, true)
 }

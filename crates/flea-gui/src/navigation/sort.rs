@@ -4,7 +4,7 @@ use flea::ui_logic_picker_listing::sort::default_desc;
 
 #[path = "sort_sizes.rs"]
 mod sizes;
-pub use sizes::{wants_sizes, DirSizes, Size};
+pub use sizes::{wants_sizes, DirSizes, Measure, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
@@ -197,13 +197,14 @@ impl super::Navigator {
         }
         self.clear_size_sort();
         self.reread_after_paths = None;
-        let (folders_first, group_by_kind, hidden_last) = self.sort_flags();
+        let (folders_first, group_by_kind, hidden_last, folder_size) = self.sort_flags();
         self.start_sort(pane, order, chosen);
         self.emit(super::Command::Sort {
             order,
             folders_first,
             group_by_kind,
             hidden_last,
+            folder_size,
             first: None,
         });
         self.order = order;

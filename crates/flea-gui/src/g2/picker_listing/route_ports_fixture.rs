@@ -28,6 +28,7 @@ pub(super) fn landed_two() -> Listing {
                 kind: String::new(),
                 inline: None,
                 tags: None,
+                emblems: [None, None],
             },
             RowFacts {
                 rule_hidden: false,
@@ -48,6 +49,7 @@ pub(super) fn landed_two() -> Listing {
                 kind: String::new(),
                 inline: None,
                 tags: None,
+                emblems: [None, None],
             },
         ]
     ));

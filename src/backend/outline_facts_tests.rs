@@ -210,3 +210,108 @@ fn outline_facts_stop_a_queued_paste_whose_folder_is_replaced_before_it_runs() {
     assert!(empty(&other));
     assert_eq!(std::fs::read_to_string(source).unwrap(), "keep");
 }
+
+#[test]
+fn outline_ordered_preserves_gio_metadata_and_symlink_targets() {
+    use crate::backend::listing::{GioMeta, GioTarget, Listing};
+    const S_IFDIR: u32 = 0o040_000;
+    const S_IFREG: u32 = 0o100_000;
+    const S_IFLNK: u32 = 0o120_000;
+
+    let mut listing = Listing::new();
+    let mut add = |name: &str, is_dir: bool, is_link: bool, mode: u32, size: u64, target: &str| {
+        let row = listing.push_entry(name, is_dir, is_link).unwrap();
+        let off = listing.spans[row].off;
+        listing.gio_meta.push(GioMeta {
+            name_off: off,
+            mode,
+            size,
+            mtime: size as i64,
+        });
+        if !target.is_empty() {
+            listing.gio_targets.push(GioTarget {
+                name_off: off,
+                target: target.to_owned(),
+            });
+        }
+    };
+    add("sub", true, false, S_IFDIR, 0, "");
+    add("sub/small.txt", false, false, S_IFREG, 10, "");
+    add("sub/big.txt", false, false, S_IFREG, 900, "");
+    add("sub/link", false, true, S_IFLNK, 40, "/remote/a");
+    add("root_link", false, true, S_IFLNK, 200, "/remote/b");
+    add("root_small.txt", false, false, S_IFREG, 5, "");
+    listing.outline_open.insert(
+        "sub".into(),
+        super::Opened {
+            writable: true,
+            identity: None,
+        },
+    );
+
+    let mime = Db::from_str("");
+    let sort = r#"{"c":"sort","by":"size","desc":true,"foldersFirst":true}"#;
+    super::ordered(&mut listing, Path::new("/gvfs"), &mime, sort, &Default::default()).unwrap();
+
+    let rows: Vec<(&str, u64, &str)> = (0..listing.len())
+        .map(|i| {
+            (
+                listing.name(i),
+                listing.gio_for(i).expect("gio meta").size,
+                listing.gio_target(listing.spans[i].off),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("sub", 0, ""),
+            ("sub/big.txt", 900, ""),
+            ("sub/link", 40, "/remote/a"),
+            ("sub/small.txt", 10, ""),
+            ("root_link", 200, "/remote/b"),
+            ("root_small.txt", 5, ""),
+        ]
+    );
+}
+
+#[test]
+fn issue_533_outline_sort_updates_and_clears_folder_size_across_transitions() {
+    use crate::backend::dirsizeworker::Worker;
+    use crate::backend::events::channel;
+    use crate::backend::outline;
+    use crate::backend::state::State;
+
+    let (tx, _rx) = channel();
+    let mut st = State::new(Worker::new(tx));
+    let root = TestDir::new("outline-folder-size");
+    root.dir("sub");
+    st.base = root.path().to_path_buf();
+    st.listing.push("sub", true);
+
+    // Start in total size mode sorted by name (no folderSize field).
+    st.outline.list(
+        r#"{"c":"list","path":"/tmp/x","first":50,"by":"name","desc":false,"foldersFirst":true}"#,
+    );
+    // Transition size -> items on sort: folderSize:"items" must be propagated to outline::request.
+    st.outline.sort(
+        r#"{"c":"sort","by":"size","desc":true,"foldersFirst":true,"folderSize":"items"}"#,
+    );
+    let expanded = outline::request(&mut st, &[0], Some(0), true, None, 50).unwrap();
+    assert_eq!(
+        crate::json::field_str(&expanded, "folderSize").as_deref(),
+        Some("items"),
+        "outline expand must preserve folderSize:items after sort: {expanded}"
+    );
+    assert_eq!(crate::json::field_str(&expanded, "by").as_deref(), Some("size"));
+
+    // Transition items -> size on sort (order_fields omits folderSize): stale folderSize must be cleared.
+    st.outline
+        .sort(r#"{"c":"sort","by":"size","desc":true,"foldersFirst":true}"#);
+    let collapsed = outline::request(&mut st, &[0], Some(0), false, None, 50).unwrap();
+    assert_eq!(
+        crate::json::field_str(&collapsed, "folderSize"),
+        None,
+        "outline request must drop stale folderSize when returning to total size mode: {collapsed}"
+    );
+}

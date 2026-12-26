@@ -131,8 +131,8 @@ pub fn user_dirs_entry(text: &str, key: &str, home: &str) -> Option<String> {
     None
 }
 
-// flea shelf captures [count] [both|screenshots|recordings]: one line per capture, newest first,
-// the mtime then the path.
+// flea shelf captures [count] [both|screenshots|recordings] [--identity]: one line per capture, newest
+// first, the mtime, which file it is when asked, then the path.
 pub fn command(rest: &[String]) -> i32 {
     let count = match rest.first() {
         None => DEFAULT_CAPTURES,
@@ -153,8 +153,9 @@ pub fn command(rest: &[String]) -> i32 {
     }
     let screenshots = kinds == "both" || kinds == "screenshots";
     let recordings = kinds == "both" || kinds == "recordings";
+    let asked = crate::shelfidentity::asked(rest);
     for capture in newest(count, screenshots, recordings) {
-        println!("{} {}", capture.mtime_ms, capture.path);
+        println!("{}", crate::shelfidentity::line(capture.mtime_ms, &capture.path, asked));
     }
     0
 }

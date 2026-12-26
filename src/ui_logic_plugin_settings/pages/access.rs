@@ -32,6 +32,7 @@ pub fn access_lines(access: &[String], i18n: &I18n) -> Vec<String> {
             "shelf:pile" => "plugins.access.shelf_pile",
             "shelf:bar" => "plugins.access.shelf_bar",
             "shelf:captures" => "plugins.access.shelf_captures",
+            "shelf:downloads" => "plugins.access.shelf_downloads",
             "airdrop:send" => "plugins.access.airdrop_send",
             "airdrop:wifi" => "plugins.access.airdrop_wifi",
             "airdrop:receive" => "plugins.access.airdrop_receive",

@@ -15,37 +15,45 @@ pub(super) struct Rest {
 }
 
 impl Shell {
-    pub(crate) fn file_drag_events(div: Div, cx: &mut Context<Self>) -> Div {
-        div.on_drag_move::<Seed>(cx.listener(
-            |shell, event: &gpui::DragMoveEvent<Seed>, window, cx| {
-                shell.file_drag_moved(event.event.position, true, window, cx);
-            },
-        ))
-        .on_drag_move::<ExternalPaths>(cx.listener(
-            |shell, event: &gpui::DragMoveEvent<ExternalPaths>, window, cx| {
-                shell.file_drag_moved(event.event.position, false, window, cx);
-            },
-        ))
-        .capture_any_mouse_up(cx.listener(|shell, _, window, cx| {
-            shell.clear_file_rest(window, cx);
-            shell.clear_file_cue(window, cx);
-            shell.show_crumb_drop(None, cx);
-        }))
-        .on_mouse_exit(cx.listener(|shell, _, window, cx| {
-            shell.clear_file_rest(window, cx);
-            shell.clear_file_cue(window, cx);
-            shell.show_crumb_drop(None, cx);
-        }))
-        .on_drop::<Seed>(cx.listener(|shell, _: &Seed, window, cx| {
-            if let Some((side, _)) = shell.file_crumb_destination(window.mouse_position(), cx) {
-                shell.land_own_drag(side, window, cx);
-            }
-        }))
-        .on_modifiers_changed(cx.listener(
-            |shell, _: &gpui::ModifiersChangedEvent, window, cx| {
-                shell.refresh_file_cue(window, cx);
-            },
-        ))
+    pub(crate) fn file_drag_events(
+        &self,
+        div: Div,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div.children(self.drag_verb_badge(window, cx))
+            .child(native::gestures(cx.weak_entity()))
+            .on_drag_move::<Seed>(cx.listener(
+                |shell, event: &gpui::DragMoveEvent<Seed>, window, cx| {
+                    shell.file_drag_moved(event.event.position, true, window, cx);
+                },
+            ))
+            .on_drag_move::<ExternalPaths>(cx.listener(
+                |shell, event: &gpui::DragMoveEvent<ExternalPaths>, window, cx| {
+                    shell.file_drag_moved(event.event.position, false, window, cx);
+                },
+            ))
+            .capture_any_mouse_up(cx.listener(|shell, _, window, cx| {
+                shell.clear_file_rest(window, cx);
+                shell.clear_file_cue(window, cx);
+                shell.show_crumb_drop(None, cx);
+            }))
+            .on_mouse_exit(cx.listener(|shell, _, window, cx| {
+                shell.leave_file_drag(window, cx);
+            }))
+            .on_file_drop_exit(cx.listener(|shell, _, window, cx| {
+                shell.leave_file_drag(window, cx);
+            }))
+            .on_drop::<Seed>(cx.listener(|shell, _: &Seed, window, cx| {
+                if let Some((side, _)) = shell.file_crumb_destination(window.mouse_position(), cx) {
+                    shell.land_own_drag(side, window, cx);
+                }
+            }))
+            .on_modifiers_changed(cx.listener(
+                |shell, _: &gpui::ModifiersChangedEvent, window, cx| {
+                    shell.refresh_drag_feedback(window, cx);
+                },
+            ))
     }
 
     pub(super) fn spring_target(
@@ -91,12 +99,35 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let key = window_key(window);
-        if own && !cx.default_global::<Drags>().lifts.contains_key(&key) {
-            self.clear_file_rest(window, cx);
-            self.clear_file_cue(window, cx);
+        if cx.default_global::<Drags>().handing_over {
             return;
         }
+        if own {
+            let drags = cx.default_global::<Drags>();
+            if !drags.lifts.contains_key(&key) {
+                self.clear_file_rest(window, cx);
+                self.clear_file_cue(window, cx);
+                return;
+            }
+            drags.clear_away(key);
+            if drags.cue.as_ref().is_some_and(|(owner, _)| *owner != key) {
+                drags.cue = None;
+                cx.refresh_windows();
+            }
+        } else {
+            let drags = cx.default_global::<Drags>();
+            let stale_cue = drags.cue.as_ref().is_some_and(|(owner, _)| *owner != key);
+            if stale_cue {
+                drags.cue = None;
+            }
+            if drags.mark_other_lifts_away(key) || stale_cue {
+                cx.refresh_windows();
+            }
+        }
         self.aim_file_cue(point, own, window, cx);
+        if self.file_drag_verb(window, cx).is_some() {
+            cx.notify();
+        }
         self.show_crumb_drop(
             self.file_crumb_hit(point, cx)
                 .map(|(_, slot, index, _)| (slot, index)),
@@ -198,6 +229,18 @@ impl Shell {
             });
         if let Some(own) = stale {
             self.aim_file_cue(window.mouse_position(), own, window, cx);
+        }
+    }
+
+    fn leave_file_drag(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.clear_file_rest(window, cx);
+        self.clear_file_cue(window, cx);
+        self.show_crumb_drop(None, cx);
+        let key = window_key(window);
+        let drags = cx.default_global::<Drags>();
+        drags.forget_hover(key);
+        if drags.mark_away(key) {
+            cx.notify();
         }
     }
 

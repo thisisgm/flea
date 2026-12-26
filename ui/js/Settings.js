@@ -64,8 +64,8 @@ var LABELS = {
 }
 
 // The four values of the Keys row, in SettingsKeys.html's own chooser order. The first is what a missing or unrecognised stored name resolves to, which that board says is Default.
-var PRESETS = ["default", "vim", "mac", "windows"]
-var PRESET_LABELS = { "default": "Default", vim: "Vim", mac: "Mac", windows: "Windows" }
+var PRESETS = ["default", "vim", "mac", "windows", "commander"]
+var PRESET_LABELS = { "default": "Default", vim: "Vim", mac: "Mac", windows: "Windows", commander: "Commander" }
 
 // Every board row carries a left mark, and a switch wears the mark of the row it governs: these are ui/js/Menu.js's own glyphs by action id, which tests/js/settings.js asserts the two agree on.
 var GLYPHS = {
@@ -267,10 +267,10 @@ function keyPreview(preset) {
         { keys: "enter", label: enter, glyph: "" },
         { keys: "space", label: "quick look", glyph: "" }
     ]
-    var actions = ["copy", "paste", "trash"]
+    var actions = preset === "commander" ? ["copyToOther", "moveToOther", "trash"] : ["copy", "paste", "trash"]
     for (var i = 0; i < actions.length; i++) {
         var action = actions[i]
-        var mods = preset === "mac" ? "super" : preset === "windows" ? "ctrl" : "text"
+        var mods = preset === "commander" ? "none" : preset === "mac" ? "super" : preset === "windows" ? "ctrl" : "text"
         if (action === "trash" && (preset === "mac" || preset === "windows")) mods = "none"
         for (var j = 0; j < bindings.length; j++) {
             var binding = bindings[j]

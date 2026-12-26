@@ -75,9 +75,10 @@ impl QuickLook {
             return Some(view);
         }
         let s = self.scale;
+        let border = if self.expanded { 0. } else { 1. };
         let inner = Bounds::new(
-            card.origin + gpui::point(px(1.), px(1.)),
-            card.size - gpui::size(px(2.), px(2.)),
+            card.origin + gpui::point(px(border), px(border)),
+            card.size - gpui::size(px(2. * border), px(2. * border)),
         );
         let rect = |top: f32, side: f32, bottom: f32| {
             Bounds::new(
@@ -98,7 +99,7 @@ impl QuickLook {
             }),
             Body::Diff { rows, .. } => {
                 let mut view = View {
-                    bounds: rect(look::bar_height(s) - 1., 0., 0.),
+                    bounds: rect(look::bar_height(s) - border, 0., 0.),
                     content_w: 0.,
                     content_h: 2. * f64::from(s.of(look::DIFF_MARGIN))
                         + rows.len() as f64 * f64::from(s.of(look::DIFF_LINE)),

@@ -61,6 +61,30 @@ fn frames(
     }
 }
 
+// Tag marks are round on every surface; only an unframed swatch in an exact tag ink is excused from square.
+fn settings_tag_mark(name: &str, quad: &Quad, scale: f32, theme: &crate::palette::Theme) -> bool {
+    let side = flea::ui_logic_rail_places::tags::SWATCH_SIZE * scale;
+    let (radii, widths) = (quad.corner_radii, quad.border_widths);
+    name == "settings-places"
+        && quad.bounds.size.width.0 == side
+        && quad.bounds.size.height.0 == side
+        && [
+            radii.top_left,
+            radii.top_right,
+            radii.bottom_left,
+            radii.bottom_right,
+        ]
+        .iter()
+        .all(|radius| radius.0 == side / 2.)
+        && [widths.top, widths.right, widths.bottom, widths.left]
+            .iter()
+            .all(|width| width.0 == 0.)
+        && quad
+            .background
+            .as_solid()
+            .is_some_and(|fill| theme.tag_menu_inks.iter().any(|ink| ink.alpha(1.) == fill))
+}
+
 fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[f32]) {
     let (scale, quads) = painted(cx);
     assert!(!quads.is_empty(), "{name} must paint");
@@ -84,7 +108,7 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
             quad.corner_radii.bottom_left,
             quad.corner_radii.bottom_right,
         ];
-        if corner == 0. {
+        if corner == 0. && !settings_tag_mark(name, quad, scale, &theme) {
             assert!(
                 radii.iter().all(|radius| radius.0 == 0.),
                 "{name} must paint square: {quad:?}"

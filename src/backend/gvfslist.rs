@@ -12,7 +12,9 @@ mod rows;
 pub(crate) use rows::build_listing;
 #[cfg(test)]
 use rows::mode_for;
-pub(crate) use rows::{build_listing_before, parse_line};
+pub(crate) use rows::{
+    build_listing_before, parse_line, parse_raw_line, read_rules_with_body, RowKind,
+};
 
 // Sample input: gio list -u -a standard::type,standard::size,time::modified,standard::symlink-target,unix::mode --nofollow-symlinks -h <path>
 const GIO_ATTRS: &str =
@@ -31,25 +33,68 @@ fn alternate_bridge_listings_use_gio() {
     super::gvfsroot::with_test_bridge("/home/u/bridge", || assert!(is_gvfs(path)));
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_GIO_BIN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_gio_bin(bin: Option<String>) {
+    TEST_GIO_BIN.with(|slot| *slot.borrow_mut() = bin);
+}
+
+// Structured failure from listing through gio so callers separate spawn/parse fallbacks from timeouts and server refusals.
+#[derive(Debug)]
+pub(crate) enum GioListError {
+    NotStarted(String),
+    TimedOut,
+    Cancelled,
+    Exited { status: String, stderr: String },
+    WaitFailed(String),
+    Unreadable(String),
+}
+
+impl std::fmt::Display for GioListError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotStarted(e) => write!(f, "gio did not start: {e}"),
+            Self::TimedOut => write!(f, "gio list timed out"),
+            Self::Cancelled => write!(f, "gio list cancelled"),
+            Self::Exited { status, stderr } if stderr.is_empty() => {
+                write!(f, "gio list exited {status}")
+            }
+            Self::Exited { status, stderr } => write!(f, "gio list exited {status}: {stderr}"),
+            Self::WaitFailed(e) => write!(f, "gio wait failed: {e}"),
+            Self::Unreadable(e) => write!(f, "{e}"),
+        }
+    }
+}
+
 // The test seam for the gio binary: FLEA_GIO_BIN names a fake in tests, "gio" otherwise.
 pub fn gio_bin() -> String {
+    #[cfg(test)]
+    if let Some(bin) = TEST_GIO_BIN.with(|slot| slot.borrow().clone()) {
+        return bin;
+    }
     std::env::var("FLEA_GIO_BIN")
         .ok()
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| "gio".to_string())
 }
 
-// One gio child per listing; any failure falls back to readdir and says nothing to the user.
-pub fn list_via_gio(
+// One gio child per listing; phones, spawn failures, and unreadable output fall back to readdir, while network share errors and timeouts return to the caller.
+pub(crate) fn list_via_gio(
     path: &str,
     hidden: bool,
     gio: &str,
     timeout: Duration,
-) -> Result<(Listing, f64), String> {
+) -> Result<(Listing, f64), GioListError> {
     let start = Instant::now();
-    let (bytes, deadline) = raw_output_before(path, gio, timeout)?;
-    let text = String::from_utf8(bytes).map_err(|_| "gio output is not UTF-8".to_string())?;
-    let listing = build_listing_before(&text, hidden, path, deadline)?;
+    let (bytes, deadline) = raw_output_before(path, gio, timeout, None)?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| GioListError::Unreadable("gio output is not UTF-8".to_string()))?;
+    let listing =
+        build_listing_before(&text, hidden, path, deadline).map_err(GioListError::Unreadable)?;
     Ok((listing, start.elapsed().as_secs_f64() * 1000.0))
 }
 
@@ -70,31 +115,82 @@ fn count_recv() {}
 // The child half the prefetch subcommand shares: the same argv, the same idle deadline, raw bytes out.
 // Sample input: path "/run/user/1000/gvfs/smb-share:server=x,share=y/dir".
 pub(crate) fn raw_output(path: &str, gio: &str, timeout: Duration) -> Result<Vec<u8>, String> {
-    raw_output_before(path, gio, timeout).map(|(bytes, _)| bytes)
+    raw_output_before(path, gio, timeout, None)
+        .map(|(bytes, _)| bytes)
+        .map_err(|e| e.to_string())
 }
 
-fn raw_output_before(
+// Handed the output so far, answers whether to stop.
+pub(crate) type Cancel<'a> = &'a dyn Fn(&[u8]) -> bool;
+// How soon a caller that can cancel is asked again while gio is quiet.
+const CANCEL_POLL: Duration = Duration::from_millis(50);
+
+pub(crate) fn raw_output_before(
     path: &str,
     gio: &str,
     timeout: Duration,
-) -> Result<(Vec<u8>, Instant), String> {
+    cancel: Option<Cancel<'_>>,
+) -> Result<(Vec<u8>, Instant), GioListError> {
+    raw_output_with(path, gio, GIO_ATTRS, timeout, cancel)
+}
+
+pub(crate) fn raw_output_with(
+    path: &str,
+    gio: &str,
+    attrs: &str,
+    timeout: Duration,
+    cancel: Option<Cancel<'_>>,
+) -> Result<(Vec<u8>, Instant), GioListError> {
+    let cancelled = |so_far: &[u8]| cancel.is_some_and(|asked| asked(so_far));
+    let step = if cancel.is_some() { CANCEL_POLL.min(timeout) } else { timeout };
+    if cancelled(&[]) {
+        return Err(GioListError::Cancelled);
+    }
     // Ask for every row so Flea applies its own visibility rules.
     let argv = [
         "list",
         "-u",
         "-a",
-        GIO_ATTRS,
+        attrs,
         "--nofollow-symlinks",
         "-h",
         path,
     ];
-    let mut child = crate::backend::locale::command(gio)
+    let mut command = crate::backend::locale::command(gio);
+    command
+        .env("LANGUAGE", "en")
         .args(flea::bytename::args(&argv))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped());
+    // A backend that closes over a silent server leaves no gio behind.
+    crate::backend::copyfile::die_with_parent(&mut command);
+    let mut child = command
         .spawn()
-        .map_err(|e| format!("gio did not start: {}", e))?;
+        .map_err(|e| GioListError::NotStarted(e.to_string()))?;
+    // Drain stderr bounded to 4 KiB so a chatty error never blocks exit and can name the failure.
+    let stderr = child.stderr.take();
+    let err_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut err) = stderr {
+            use std::io::Read;
+            let mut chunk = [0u8; 1024];
+            loop {
+                match err.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let room = 4096usize.saturating_sub(buf.len());
+                        if room > 0 {
+                            buf.extend_from_slice(&chunk[..n.min(room)]);
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+        }
+        String::from_utf8_lossy(&buf).trim().to_string()
+    });
     // The reader sends one message per chunk and closes at EOF, so the wait below is exact.
     let stdout = child.stdout.take();
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
@@ -117,41 +213,60 @@ fn raw_output_before(
             }
         }
     });
-    // Each recv rearms the idle deadline, so a large listing never trips it, only a quiet one.
-    let mut bytes = Vec::new();
+    // Each chunk rearms the idle deadline, so a large listing never trips it, only a quiet one.
+    let (mut bytes, mut last) = (Vec::new(), Instant::now());
+    // A hung daemon must not strand the caller: kill and reap, then refuse.
+    let stop = |child: &mut std::process::Child, why| {
+        let _ = child.kill();
+        let _ = child.wait();
+        Err(why)
+    };
     loop {
+        if cancelled(&bytes) {
+            return stop(&mut child, GioListError::Cancelled);
+        }
         count_recv();
-        match rx.recv_timeout(timeout) {
-            Ok(chunk) => bytes.extend_from_slice(&chunk),
+        match rx.recv_timeout(step.min(timeout.saturating_sub(last.elapsed()))) {
+            Ok(chunk) => {
+                bytes.extend_from_slice(&chunk);
+                last = Instant::now();
+            }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            // A hung daemon must not strand the listing: kill and reap, then refuse.
+            Err(mpsc::RecvTimeoutError::Timeout) if last.elapsed() < timeout => {}
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("gio list timed out".to_string());
+                return stop(&mut child, GioListError::TimedOut);
             }
         }
     }
     // EOF comes with gio's exit; one that closed its output and lingers is killed at the same deadline.
     let deadline = Instant::now() + timeout;
-    let woke = wait_for_exit(&child, deadline);
-    if !matches!(woke, Woke::Exited) {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(if let Woke::Failed(e) = woke {
-            format!("gio wait failed: {}", e)
-        } else {
-            "gio list timed out".to_string()
-        });
+    loop {
+        match wait_for_exit(&child, deadline.min(Instant::now() + step)) {
+            Woke::Exited => break,
+            Woke::Failed(e) => return stop(&mut child, GioListError::WaitFailed(e.to_string())),
+            Woke::Deadline if Instant::now() >= deadline => {
+                return stop(&mut child, GioListError::TimedOut);
+            }
+            Woke::Deadline if cancelled(&bytes) => {
+                return stop(&mut child, GioListError::Cancelled);
+            }
+            Woke::Deadline => {}
+        }
     }
     // The pidfd says only that gio exited, so the status itself still comes from wait.
     let status = child
         .wait()
-        .map_err(|e| format!("gio wait failed: {}", e))?;
+        .map_err(|e| GioListError::WaitFailed(e.to_string()))?;
     // The sender is dropped, so a join that fails means the reader itself panicked.
-    reader.join().map_err(|_| "gio reader failed".to_string())?;
+    reader
+        .join()
+        .map_err(|_| GioListError::WaitFailed("gio reader failed".to_string()))?;
+    let err_text = err_reader.join().unwrap_or_default();
     if !status.success() {
-        return Err(format!("gio list exited {}", status));
+        return Err(GioListError::Exited {
+            status: status.to_string(),
+            stderr: err_text,
+        });
     }
     Ok((bytes, deadline))
 }

@@ -24,6 +24,7 @@ pub fn activate(entry: &RailEntry, origin: u64) -> Open {
         mounted: entry.mounted,
         authenticated: false,
         password: crate::g2::device_rail::secret::Secret::new(),
+        remember: false,
     })
 }
 

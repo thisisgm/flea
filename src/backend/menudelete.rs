@@ -49,18 +49,18 @@ impl Review {
         let mut bytes = 0u64;
         for item in &selected {
             check_cancel(cancel)?;
-            let metadata = item.current()?;
+            let metadata = item.current()?; cancel.note_progress();
             if covered.as_ref().is_some_and(|parent| item.path.starts_with(parent)) {
                 roots.last_mut().unwrap().selected += 1;
                 continue;
             }
             covered = metadata.is_dir().then(|| item.path.clone());
             let (review, size) = PathReview::prepare(item.path.clone(), &mut manifest, scratch, cancel)?;
-            item.current()?;
+            item.current()?; cancel.note_progress();
             bytes = bytes.checked_add(size).ok_or("The selected byte total exceeds the supported range.")?;
             roots.push(Root { review, path: item.path.clone(), selected: 1 });
         }
-        for item in &selected { check_cancel(cancel)?; item.current()?; }
+        for item in &selected { check_cancel(cancel)?; item.current()?; cancel.note_progress(); }
         let selection = selected.into_iter().cloned().collect::<Vec<_>>();
         let review = Self { token: NEXT_TOKEN.fetch_add(1, Ordering::Relaxed), count: selection.len(), bytes, roots, selection };
         review.validate(cancel)?;
@@ -82,11 +82,11 @@ impl Review {
         let mut deleted = 0;
         let mut failed = 0;
         let mut first_error = String::new();
-        let mut cancelled = false;
-        for root in &self.roots {
-            if cancel.check().is_err() { cancelled = true; break; }
-            // A claimed root completes or restores its survivors before cancellation stops the next root.
-            match root.review.delete(recovery) {
+        let reviews: Vec<_> = self.roots.iter().map(|root| &root.review).collect();
+        let (results, cancelled) =
+            super::trashdelete::delete_paths_many(&reviews, recovery, cancel);
+        for (root, result) in self.roots.iter().zip(results) {
+            match result {
                 Ok(()) => deleted += root.selected,
                 Err(error) => {
                     failed += root.selected;
@@ -182,5 +182,21 @@ mod tests {
         d.file("first", "replacement");
         assert_eq!(review.remaining(), format!(r#""{}""#, escape(kept.to_str().unwrap())));
         assert_eq!(std::fs::read_to_string(&first).unwrap(), "replacement");
+    }
+
+    #[test]
+    fn permanent_delete_128_files_batches_recovery_barriers() {
+        let d = TestDir::new("menu-delete-batch-128");
+        let files: Vec<_> = (0..128).map(|i| d.file(&format!("item_{i:03}.txt"), "payload")).collect();
+        let items: Vec<_> = files.iter().map(|p| selected(p)).collect();
+        let review = Review::prepare(&items, d.path(), &Cancellation::default()).unwrap();
+        let recovery = d.join("recovery");
+        let refs: Vec<_> = files.iter().map(PathBuf::as_path).chain(std::iter::once(recovery.as_path())).collect();
+        deletion_sandbox(&d, &refs);
+        let _ = super::super::trashdelete::take_record_barriers();
+        let result = review.delete(&recovery, &Cancellation::default()).unwrap();
+        assert!(result.contains(r#""deleted":128,"failed":0,"cancelled":false"#), "{result}");
+        assert_eq!(super::super::trashdelete::take_record_barriers(), 0, "128 files must use batch barriers, not per-file fsync");
+        assert!(files.iter().all(|p| !p.exists()));
     }
 }

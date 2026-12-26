@@ -1,5 +1,8 @@
 .pragma library
 
+.import "Exact.js" as Exact
+.import "Listed.js" as Listed
+
 // The pile as the bar reads it. Every function here is pure: the Service owns the file and this
 // owns what its bytes mean, so a shape nobody has drawn yet can be tested without a shell at all.
 
@@ -51,7 +54,7 @@ function parse(text) {
 
 // The row's own name, which is the path's last segment; a trailing slash names the folder before it.
 function leaf(path) {
-  var text = String(path)
+  var text = Exact.shown(path)
   if (text.length > 1 && text.charAt(text.length - 1) === "/") {
     text = text.substring(0, text.length - 1)
   }
@@ -99,9 +102,7 @@ function tooltip(state) {
 }
 
 // ---- what the card draws, Main board rules 4, 5 and 7 ----
-
 // The two marks a row can take, on the Omarchy cut, the same paths ui/js/Icons.js draws them from.
-// Flea's own mark, which is what an empty shelf draws rather than a stand-in for one.
 var SHELF_GLYPH = "M20 20H4V4h16v12H8V8h8v4h-4"
 // The strip's ink, at the names Flea's own menu rows use, copied here because a plugin cannot import
 // the app's Icons.js. Send has no path: it carries Tailscale's own mark, which ShelfActionButton draws.
@@ -110,17 +111,20 @@ var ACTION_GLYPHS = {
   copy: "M9 8h12v13H9z M4 16V3h13",
   zip: "M2 3h20v5H2z M4 8v13h16V8 M10 12h4",
   send: "",
+  localsend: "",
   clipboard: "M9 2h6v4H9z M6 4H3v18h18V4h-3 M8 12h8 M8 16h5",
   pin: "M9 3h6v6l3 3v2H6v-2l3-3z M12 14v7",
-  remove: "M6 6l12 12 M18 6 6 18"
+  remove: "M6 6l12 12 M18 6 6 18",
+  open: "M2 20V3h6l2 3h12v3 M22 11l-2.5 9H2l2.5-9z",
+  reveal: "M12 5 22 12 12 19 2 12z M10 10h4v4h-4z",
+  trash: "M3 6h18 M8 6V3h8v3 M6 6l1.2 15h9.6L18 6 M10 10v7 M14 10v7"
 }
 var FOLDER_GLYPH = "M2 20V3h6l2 3h12v14H2z"
 // A recording is drawn by its mark and never decoded: the Omarchy cut's play square.
 var RECORDING_GLYPH = "M4 3h16v18H4z M10 9l6 3l-6 3z"
 var FILE_GLYPH = "M4 22V2h10l6 6v14H4z M14 2v6h6"
 
-// Rule 4: a folder shows bytes, never an item count, because that is what the backend answers. A
-// size nobody has answered yet is one dot, and a walk that was cut short keeps its own > prefix.
+// Rule 4: a folder shows bytes, never an item count. A size nobody has answered yet is one dot.
 function sizeText(item) {
   if (!item || item.bytes === undefined || item.bytes === null || item.bytes < 0) {
     return "\u00b7"
@@ -151,8 +155,6 @@ function size(bytes) {
 }
 
 // Rule 4's budget: the next path the card is drawing that nobody has answered for, one at a time.
-// A path already answered is never asked again, so nothing here polls, and a path the card is not
-// drawing is never in this list at all.
 function nextSize(list, sizes) {
   for (var i = 0; i < list.length; i++) {
     var item = list[i]
@@ -163,8 +165,7 @@ function nextSize(list, sizes) {
   return ""
 }
 
-// A size the card is no longer drawing is not kept: the map holds answers for the pile in front of
-// the pointer and nothing else, so a path that leaves and comes back is measured again.
+// A size the card is no longer drawing is not kept, so a path that leaves and comes back is measured again.
 function keep(sizes, list) {
   var kept = {}
   for (var i = 0; i < list.length; i++) {
@@ -176,11 +177,9 @@ function keep(sizes, list) {
   return kept
 }
 
-
 // ---- the recent captures tray, ShelfEmpty rules 2, 4, 5 and 7 ----
-
-// Sample input, one line per capture, newest first, the mtime in milliseconds then the path:
-// 1757890932000 /home/gm/Pictures/screenshot-2026-09-14_19-02-11.png
+// Sample input, one line per capture, newest first, the mtime in milliseconds, the identity, then the path:
+// 1757890932000 66306:131:32768:1757890932:12 /home/gm/Pictures/screenshot-2026-09-14_19-02-11.png
 function parseCaptures(text) {
   var lines = String(text || "").split("\n")
   var out = []
@@ -191,34 +190,27 @@ function parseCaptures(text) {
       continue
     }
     var at = Number(line.substring(0, cut))
-    var path = line.substring(cut + 1)
-    if (!isFinite(at) || path.length === 0) {
+    var file = Listed.split(line.substring(cut + 1))
+    if (!isFinite(at) || file.path.length === 0) {
       continue
     }
-    out.push({ path: path, at: at, recording: isRecording(path) })
+    out.push({ path: file.path, at: at, recording: isRecording(file.path), identity: file.identity })
   }
   return out
 }
 
 function isRecording(path) {
-  return String(path).slice(-4).toLowerCase() === ".mp4"
+  return Exact.shown(path).slice(-4).toLowerCase() === ".mp4"
 }
-
 
 function pad2(n) {
   return n < 10 ? "0" + n : String(n)
 }
 
-
 // A path becomes a file:// URI segment by segment: encodeURI leaves # and ? alone, and a name that
 // carries one then arrives at the drop target cut off at that character.
 function uriPath(path) {
-  var parts = String(path).split("/")
-  var out = []
-  for (var i = 0; i < parts.length; i++) {
-    out.push(encodeURIComponent(parts[i]))
-  }
-  return out.join("/")
+  return Exact.uriPath(path)
 }
 
 // ---- EdgeRail: what a drag dropped on the wall is offering ----
@@ -352,15 +344,14 @@ function stamp(at) {
 
 // ---- Flea's own settings, which this plugin reads and never writes ----
 
-// Sample input, the part of ~/.local/state/flea/ui.json this reads:
-// {"keyHints":false,"shelf":{"screenshots":true,"recordings":true,"recent":3}}
+// Sample input, the part of ~/.local/state/flea/ui.json this reads: {"keyHints":false,"shelf":{...}}
 function keyHintsOf(text) {
   var doc = parsedOr(text)
   return doc.keyHints === true
 }
 
 function shelfDefaults() {
-  return { enabled: false, bar: true, rail: "off", screenshots: true, recordings: true, recent: 3 }
+  return { enabled: false, bar: true, rail: "off", screenshots: true, recordings: true, downloads: false, recent: 3 }
 }
 
 var EDGES = ["off", "left", "right", "bottom"]
@@ -379,6 +370,7 @@ function shelfOf(text) {
     rail: EDGES.indexOf(String(shelf.rail)) >= 0 ? String(shelf.rail) : "off",
     screenshots: shelf.screenshots !== false,
     recordings: shelf.recordings !== false,
+    downloads: shelf.downloads === true,
     recent: isFinite(recent) && recent >= 0 && recent <= MOST_CAPTURES ? recent : 3
   }
 }
@@ -405,16 +397,21 @@ function wantsCaptures(settings) {
   return settings.recent > 0 && (settings.screenshots || settings.recordings)
 }
 
+function wantsDownloads(settings) {
+  return settings.downloads === true && settings.recent > 0
+}
+
 // ---- Main rules 9 and 10: the card is one list of three sections ----
 
 var PILE = "pile"
 var PINNED = "pinned"
 var CAPTURE = "capture"
+var DOWNLOAD = "download"
 var CAPTURES_CAPTION = "Screenshots & recordings"
 
-// Every row the card draws, in drawn order, each carrying the section it belongs to: the pile, the
-// pins that are always there, and the newest captures. A caption is drawn where the section changes.
-function rows(pile, captures, sizes) {
+// Every row the card draws: the pile, the pins that are always there, the newest captures and the
+// optional recent downloads. A caption is drawn where the section changes.
+function rows(pile, captures, sizes, downloads) {
   var out = []
   var items = (pile && pile.items) || []
   for (var i = 0; i < items.length; i++) {
@@ -431,7 +428,13 @@ function rows(pile, captures, sizes) {
     var capture = captures[k]
     out.push(sectioned({ path: capture.path, name: leaf(capture.path), bytes: -1, folder: false,
                          partial: false, pinned: false, recording: capture.recording === true,
-                         at: capture.at }, CAPTURE))
+                         at: capture.at, identity: capture.identity }, CAPTURE))
+  }
+  for (var d = 0; d < (downloads || []).length; d++) {
+    var download = downloads[d]
+    out.push(sectioned({ path: download.path, name: leaf(download.path), bytes: -1, folder: false,
+                         partial: false, pinned: false, recording: download.recording === true,
+                         at: download.at, identity: download.identity }, DOWNLOAD))
   }
   return sizes === undefined ? out : sizedRows(out, sizes)
 }
@@ -439,7 +442,7 @@ function rows(pile, captures, sizes) {
 function sectioned(item, section) {
   return { path: item.path, name: item.name, bytes: item.bytes, folder: item.folder,
            partial: item.partial, pinned: item.pinned, recording: item.recording === true,
-           at: item.at, section: section }
+           at: item.at, section: section, identity: item.identity || "" }
 }
 
 // The same answers the pile's rows take, applied to every drawn row: a capture has no size of its
@@ -470,6 +473,9 @@ function captionFor(list, index, kinds) {
   if (index > 0 && list[index - 1].section === row.section) {
     return ""
   }
+  if (row.section === DOWNLOAD) {
+    return "Downloads"
+  }
   return row.section === PINNED ? "Pinned" : capturesCaption(kinds)
 }
 
@@ -487,7 +493,6 @@ function thumbWanted(list, thumbs) {
 }
 
 // Sample input, one line per path asked for, the cache file or `none`, a tab, then the path:
-// /home/gm/.cache/thumbnails/large/714c8a7d754b5cbc79c30b7ad0646785.png\t/home/gm/Pictures/shot.png
 function thumbsFrom(text, current) {
   var next = {}
   for (var path in current) {
@@ -505,8 +510,7 @@ function thumbsFrom(text, current) {
   return next
 }
 
-// Every path of a batch the run did not name, answered as no thumbnail: a run that failed outright
-// would otherwise leave them all wanted and the caller would ask again at once.
+// Every path of a batch the run did not name, answered as no thumbnail.
 function thumbsNone(asked, thumbs) {
   var next = {}
   for (var path in thumbs) {
@@ -520,8 +524,7 @@ function thumbsNone(asked, thumbs) {
   return next
 }
 
-// A path that answered with nothing is asked once more on the next open: the cache records its own
-// failures, so a second ask is a lookup, and a thumbnail produced meanwhile is then drawn.
+// A path that answered with nothing is asked once more on the next open.
 function thumbsFound(thumbs) {
   var kept = {}
   for (var path in thumbs) {
@@ -532,8 +535,7 @@ function thumbsFound(thumbs) {
   return kept
 }
 
-// A thumbnail path is not a thumbnail: the cache file can be evicted between the answer and the
-// decode, and Row.qml marks such a row by its kind instead. This says which file to try.
+// A thumbnail path is not a thumbnail: the cache file can be evicted before the decode.
 function thumbFor(thumbs, item) {
   var file = item && thumbs ? thumbs[item.path] : ""
   return file === undefined || file === null ? "" : file
@@ -550,7 +552,7 @@ function capturesCaption(kinds) {
 // ---- Keys: the subset gesture, which every file action reads ----
 
 // Chosen by path rather than by row, so a pile that changes underneath cannot leave a row chosen by
-// position alone. The map is rebuilt on every change, so a binding that reads it re-evaluates.
+// position alone.
 function toggleChosen(chosen, path) {
   var next = {}
   for (var held in chosen) {
@@ -603,38 +605,33 @@ function chosenCount(chosen, items) {
   return n
 }
 
-// Every file action is chosen-or-whole, with no exceptions: the chosen rows, or the whole pile when
-// nothing is chosen. Order is the pile's own, never the order they were chosen in. Rule 9: a capture
-// row is reached by choosing it, and is never part of "the whole pile", which is what Keys says the
-// five actions take when nothing is chosen.
+// Every file action is chosen-or-whole: the chosen rows, or the whole pile when nothing is chosen.
+// Rule 9: a capture or download row is reached by choosing it, never part of "the whole pile".
 function actionPaths(chosen, items) {
-  var picked = []
+  var picked = chosenPaths(chosen, items)
+  return picked.length > 0 ? picked : distinct(items.filter(function (item) {
+    return item.section !== CAPTURE && item.section !== DOWNLOAD
+  }))
+}
+
+function chosenPaths(chosen, items) {
+  return distinct(items.filter(function (item) { return chosen[item.path] }))
+}
+
+// A download that is also on the shelf is drawn twice and is still one file.
+function distinct(items) {
+  var out = []
   for (var i = 0; i < items.length; i++) {
-    if (chosen[items[i].path]) {
-      picked.push(items[i].path)
+    if (out.indexOf(items[i].path) < 0) {
+      out.push(items[i].path)
     }
   }
-  if (picked.length > 0) {
-    return picked
-  }
-  var all = []
-  for (var j = 0; j < items.length; j++) {
-    if (items[j].section !== CAPTURE) {
-      all.push(items[j].path)
-    }
-  }
-  return all
+  return out
 }
 
 // Rule 11: a drag carries the chosen rows, or the one row it was started from when none are chosen.
-// A keyboard action still takes the whole pile, because an action names no row and a grab does.
 function carryPaths(chosen, items, index) {
-  var picked = []
-  for (var i = 0; i < items.length; i++) {
-    if (chosen[items[i].path]) {
-      picked.push(items[i].path)
-    }
-  }
+  var picked = chosenPaths(chosen, items)
   if (picked.length > 0) {
     return picked
   }
@@ -655,11 +652,11 @@ function allPinned(paths, items) {
   return seen > 0
 }
 
-// How many rows "none chosen" would take, which is the pile and its pinned rows and no capture.
+// How many rows "none chosen" would take: the pile and its pinned rows, no capture or download row.
 function wholeCount(items) {
   var n = 0
   for (var i = 0; i < items.length; i++) {
-    if (items[i].section !== CAPTURE) {
+    if (items[i].section !== CAPTURE && items[i].section !== DOWNLOAD) {
       n += 1
     }
   }
@@ -668,11 +665,10 @@ function wholeCount(items) {
 
 // Rule 8: an action's tooltip is its name, and its key rides along only while Flea's hints are on.
 function actionTip(label, key, hints) {
-  return hints ? label + "  " + key : label
+  return hints && key ? label + "  " + key : label
 }
 
-// Rules 9 and 10: a capture row and a pinned row leave as a copy, so a drag carrying either one is
-// a copy however it was started, and only a set of plain pile rows can be a move.
+// Rules 9 and 10: a capture, download or pinned row leaves as a copy, never a move.
 function dragMoves(paths, items, wantsMove) {
   if (!wantsMove) {
     return false
@@ -685,11 +681,7 @@ function dragMoves(paths, items, wantsMove) {
   return true
 }
 
-
-
-
-// Main rule 12: the header counts the pile alone, because pinned rows and captures are not items
-// anybody sent to the shelf.
+// Main rule 12: the header counts the pile alone, because pinned, capture and download rows are not.
 function loose(items) {
   var out = []
   for (var i = 0; i < (items || []).length; i++) {

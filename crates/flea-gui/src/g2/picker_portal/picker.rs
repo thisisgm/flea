@@ -89,6 +89,8 @@ pub struct Picker {
     exit: Rc<dyn Fn(&mut App)>,
     _watchers: [Task<()>; 2],
     _kept: Vec<Task<()>>,
+    // The caller's window this picker belongs to, released with the picker.
+    pub(super) parent: Option<super::toplevel::ForeignParent>,
     // Producer slots: the listing body and the filter belong to the listing owner.
     pub body: Option<AnyView>,
     pub filter: Option<AnyView>,
@@ -163,6 +165,7 @@ impl Picker {
             exit: Rc::new(|cx: &mut App| cx.quit()),
             _watchers: watchers,
             _kept: Vec::new(),
+            parent: None,
             body: None,
             filter: None,
             selection_notice: None,

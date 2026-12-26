@@ -245,6 +245,22 @@ impl Doc {
         }
     }
 
+    /// Keeps a PDF or Office document's viewer flag aligned with the card's expanded state.
+    pub fn sync_expanded(&self, expanded: bool, cx: &mut App) {
+        let pdf = match &self.view {
+            View::Pdf(pdf) => Some(pdf.clone()),
+            View::Office(office) => Some(office.read(cx).pdf.clone()),
+            _ => None,
+        };
+        if let Some(pdf) = pdf {
+            pdf.update(cx, |pdf, _| {
+                if let Some(viewer) = pdf.viewer.as_mut() {
+                    viewer.expanded = expanded;
+                }
+            });
+        }
+    }
+
     /// The PDF opens at the column's page once its pages are known; true when that turn ran.
     pub fn settle(&mut self, cx: &mut App) -> bool {
         let Some(pdf) = self.pages(cx).filter(|_| self.page > 0) else {
@@ -259,12 +275,35 @@ impl Doc {
         true
     }
 
+    /// Whether this view talks to the backend `code` route on the card's slot.
+    pub fn uses_code(&self) -> bool {
+        matches!(
+            self.view,
+            View::Code(_) | View::Markdown(_) | View::Html(_) | View::Table(_) | View::Office(_)
+        )
+    }
+
     /// The card closed or moved on: media stops, every view stops asking.
     pub fn close(&self, cx: &mut App) {
+        self.close_with(true, cx);
+    }
+
+    pub(super) fn close_with(&self, release_code: bool, cx: &mut App) {
         match &self.view {
-            View::Code(v) => v.update(cx, |v, cx| v.set_active(false, cx)),
+            View::Code(v) => v.update(cx, |v, cx| {
+                if release_code {
+                    v.set_active(false, cx);
+                } else {
+                    v.close_replaced(cx);
+                }
+            }),
             View::Markdown(v) => v.update(cx, |v, cx| v.set_active(false, cx)),
-            View::Html(v) => v.update(cx, |v, cx| v.set_active(false, cx)),
+            View::Html(v) => {
+                if !release_code && let Some(code) = v.read(cx).source.clone() {
+                    code.update(cx, |code, cx| code.close_replaced(cx));
+                }
+                v.update(cx, |v, cx| v.set_active(false, cx));
+            }
             View::Archive(v) => v.update(cx, |v, cx| v.set_active(false, cx)),
             View::Font(v) => v.update(cx, |v, cx| v.set_active(false, cx)),
             View::Pdf(v) => v.update(cx, |v, cx| v.close(cx)),

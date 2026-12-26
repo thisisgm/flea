@@ -3,8 +3,9 @@ use crate::backend::fsinfo::dev_of;
 use crate::backend::icons::Names;
 use crate::backend::mime::Db;
 use crate::backend::ops::dir_writable;
-use crate::backend::scan::{mode_of, scan};
+use crate::backend::scan::{mode_after, scan};
 use crate::backend::sort::sort_by_name;
+use crate::error::FleaError;
 use crate::json::escape;
 
 #[path = "peek_worker.rs"]
@@ -17,28 +18,54 @@ use super::peekdetail::Fields;
 pub struct Order {
     pub hidden_last: bool,
     pub by: Option<(crate::backend::sort::SortBy, bool)>,
+    pub folder_size: crate::backend::proto::dircount::DirSizeMode,
 }
 
 impl Order {
     // The wire's by and desc: absent is name order, and a key the wire never defined is refused, as a sort refuses it.
+    #[cfg(test)]
     pub fn wire(hidden_last: bool, by: Option<&str>, desc: bool) -> Result<Order, &'static str> {
+        Self::wire_with_mode(
+            hidden_last,
+            by,
+            desc,
+            crate::backend::proto::dircount::DirSizeMode::Size,
+        )
+    }
+
+    pub fn wire_with_mode(
+        hidden_last: bool,
+        by: Option<&str>,
+        desc: bool,
+        folder_size: crate::backend::proto::dircount::DirSizeMode,
+    ) -> Result<Order, &'static str> {
         Ok(Order {
             hidden_last,
             by: by
                 .map(crate::backend::sort::parse_sort_by)
                 .transpose()?
                 .map(|b| (b, desc)),
+            folder_size,
         })
     }
 
     // The request's by and desc, echoed only when it carried them, so a reader that never sent them reads the line it always did.
     fn echo(&self) -> String {
         match self.by {
-            Some((by, desc)) => format!(
-                r#","by":"{}","desc":{}"#,
-                crate::backend::sort::sort_by_key(by),
-                desc
-            ),
+            Some((by, desc)) => {
+                let mode = if matches!(by, crate::backend::sort::SortBy::Size)
+                    && self.folder_size.is_items()
+                {
+                    r#","folderSize":"items""#
+                } else {
+                    ""
+                };
+                format!(
+                    r#","by":"{}","desc":{}{mode}"#,
+                    crate::backend::sort::sort_by_key(by),
+                    desc
+                )
+            }
             None => String::new(),
         }
     }
@@ -82,18 +109,19 @@ fn peek_line_details(
     let (mut listing, _read_ms) = match scan(path, hidden) {
         Ok(v) => v,
         // The child needs to distinguish a refusal from an empty directory.
-        Err(_) => return failed_peek(path, first, hidden, order),
+        Err(e) => return failed_peek(path, &e, first, hidden, order),
     };
     // A row is stat'd only for a remembered size or date order, so a name-order peek stays cheap enough to run per ancestor per move.
     match order.by {
         Some((by, desc)) => {
-            crate::backend::sort::sort_listing(
+            crate::backend::sort::sort_listing_mode(
                 &mut listing,
                 &flea::bytename::view(path),
                 by,
                 desc,
                 hidden_last,
                 &Default::default(),
+                order.folder_size,
             );
         }
         None => {
@@ -148,8 +176,8 @@ fn peek_line_details(
 }
 
 // Include the directory mode on a failed scan when its stat succeeds.
-fn failed_peek(path: &str, first: usize, hidden: bool, order: Order) -> String {
-    let mode = mode_of(path);
+fn failed_peek(path: &str, error: &FleaError, first: usize, hidden: bool, order: Order) -> String {
+    let mode = mode_after(path, error);
     let mode_field = if mode == 0 {
         String::new()
     } else {
@@ -173,3 +201,7 @@ mod tests;
 #[cfg(test)]
 #[path = "peek_wire_tests.rs"]
 mod wire_tests;
+
+#[cfg(test)]
+#[path = "peek_folder_size_tests.rs"]
+mod folder_size_tests;

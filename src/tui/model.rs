@@ -210,6 +210,8 @@ pub struct Model {
     pub completion: String,
     pub completer: super::completion::Completion,
     pub jump: super::jump::Jump,
+    pub fuzzy_jump: super::fuzzy_jump::FuzzyJump,
+    pub places: super::places::State,
     pub preview_failed: Option<PathBuf>,
     pub playback: Option<(PathBuf, f64, bool)>,
     pub taildrop: super::taildrop::Taildrop,
@@ -233,6 +235,7 @@ pub struct Model {
     pub restore_id: usize,
     pub delete_marks: BTreeMap<PathBuf, Row>,
     pub prompts: super::prompts::Prompts,
+    pub relist: super::relist::Relist,
 }
 // "Renamed 1 item · Undo reverts one", the bulk completion line next_rename reports.
 #[cfg(test)]
@@ -367,6 +370,7 @@ impl Model {
                 "vim" => "vim",
                 "mac" => "mac",
                 "windows" => "windows",
+                "commander" => "commander",
                 _ => "default",
             }
             .into(),
@@ -401,6 +405,8 @@ impl Model {
             completion: String::new(),
             completer: super::completion::Completion::new(settings),
             jump: super::jump::Jump::default(),
+            fuzzy_jump: Default::default(),
+            places: super::places::State::new(settings),
             preview_failed: None,
             playback: None,
             taildrop: super::taildrop::Taildrop::new(),
@@ -424,13 +430,18 @@ impl Model {
             restore_id: 0,
             delete_marks: BTreeMap::new(),
             prompts: super::prompts::Prompts::new(i18n),
+            relist: Default::default(),
         };
         model.taildrop.refresh_locale(&model.i18n);
         model
     }
     pub fn open(&mut self, path: PathBuf, wire: &mut Wire) -> io::Result<()> {
         if self.pending.is_some() {
+            if path == self.path { self.relist.again(); }
             return Ok(());
+        }
+        if path == self.path {
+            self.relist.sent();
         }
         // Cleared on send: a late re-sort reply belongs to the old listing, and a re-sort sent after this names its own anchor.
         super::contents::navigate(self, wire)?;
@@ -479,6 +490,7 @@ impl Model {
     }
     pub(super) fn resize_body(&mut self, cells: usize) {
         self.height = cells.max(1);
+        super::places::resize(self);
     }
     pub(super) fn file_capacity(&self) -> usize {
         (self.height / super::contents::row_height(self)).max(1)
@@ -747,7 +759,8 @@ impl Model {
         let replied = self.receive_reply(value, wire);
         // Any reply that empties the listing (a re-list, a search with no results) stops drawing the preview as focused.
         super::layout::release_preview_focus(self);
-        replied.and_then(|()| super::editor_input::enter_once::landed(self, wire))
+        replied.and_then(|()| super::fuzzy_jump::settle(self, wire))?;
+        super::editor_input::enter_once::landed(self, wire)
     }
     fn receive_reply(&mut self, value: Json, wire: &mut Wire) -> io::Result<()> {
         if super::claims::receive(self, &value, wire)? { return Ok(()); }
@@ -758,11 +771,17 @@ impl Model {
             "officepdf" => super::office::receive(self, &value, wire)?,
             "filtered" => super::filter::receive(self, &value, wire)?,
             "jumped" => super::jump::receive(self, &value, wire)?,
+            "fuzzyjumped" => super::fuzzy_jump::receive(self, &value, wire)?,
             "listed" => {
                 wire.listing = value.get("listing").map(|_| count(&value, "listing"));
+                let mut same_folder = true;
                 if let Some(path) = self.pending.take() {
                     self.empty_at = std::time::Instant::now();
-                    let same = self.prompts.trash.take().is_none() & (std::mem::replace(&mut self.path, path) == self.path);
+                    let same_path = path == self.path;
+                    self.path = path;
+                    self.relist.landed(same_path);
+                    let same = self.prompts.trash.take().is_none() && same_path;
+                    same_folder = same;
                     self.last_directory = Some(self.path.clone());
                     self.cursor = self.restore_cursor.take().unwrap_or(0);
                     self.top = if same { self.top } else { self.cursor };
@@ -817,6 +836,7 @@ impl Model {
                     ])?;
                 }
                 if !self.searching { self.locate_survivors(wire)?; }
+                super::fuzzy_jump::listed(self, same_folder, wire)?;
             }
             "located" if value.get("matches").is_some() => {
                 if self.restore_survivors(&value) {
@@ -954,15 +974,7 @@ impl Model {
                 if self.deletion.is_some() && self.menu_action == "deleteConfirm" {
                     self.refresh_deletion(wire)?;
                 }
-                if self.pending.is_none()
-                    && !self.choose_pending
-                    && self.search.is_empty() && self.prompts.trash.is_none()
-                    && text(&value, "path") == self.path.exact_text()
-                {
-                    self.restore_cursor = Some(self.cursor);
-                    if self.menu_action != "deleteRestore" { self.restore_path = self.current_path(); }
-                    self.open(self.path.clone(), wire)?;
-                }
+                if text(&value, "path") == self.path.exact_text() { self.folder_changed(wire)?; }
             }
             "paths" => {
                 let choosing = self.choose_pending;
@@ -1230,6 +1242,7 @@ impl Model {
                         .is_some_and(|p| p.exact_text() == text(&value, "path"))
                 {
                     self.pending = None;
+                    self.relist.landed(true);
                     self.restore_navigation();
                     if self.find.active.is_some() { self.refresh(wire)?; }
                 }

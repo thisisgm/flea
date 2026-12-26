@@ -56,7 +56,7 @@ impl Shell {
             }
             "flashimage" => {
                 // The menu's zip probe answers on any side, before the Flash card's own match.
-                self.note_menu_zip(side, &reply);
+                self.note_menu_zip(side, &reply, window, cx);
                 if !flash_side {
                     return true;
                 }
@@ -236,6 +236,7 @@ impl Shell {
 
     /// A backend that stopped ends the cards it owned with their sentence and forgets what it reported.
     pub(crate) fn archive_failed(&mut self, side: usize, cx: &mut Context<Self>) {
+        self.menu.zip[side].clear_pending();
         let archive = &mut self.operations.archive;
         archive.formats[side] = Formats::default();
         archive.extracts.retain(|(s, _, _)| *s != side);

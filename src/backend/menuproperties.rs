@@ -26,7 +26,7 @@ const KIND_NAMES: [(Kind, &str, &str); 8] = [
     (Kind::Special, "special file", "special files"),
 ];
 
-pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String> {
+pub(super) fn single(item: &Selected, meta: &Metadata, cancel: &Cancellation) -> Result<String, String> {
     let kind = if meta.file_type().is_symlink() {
         "Symbolic link"
     } else if meta.is_dir() {
@@ -37,13 +37,21 @@ pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String>
         "Special file"
     };
     let target = if meta.file_type().is_symlink() {
-        std::fs::read_link(&item.path)
+        let link = std::fs::read_link(&item.path)
             .map_err(|e| format!("Could not read the link: {}.", crate::error::io_message(&e)))?
             .to_string_lossy()
-            .to_string()
+            .to_string();
+        cancel.note_progress();
+        link
     } else {
         String::new()
     };
+    let birth = super::birthtime::json(&item.path);
+    cancel.note_progress();
+    let tags = super::tags::names_json(&item.path);
+    cancel.note_progress();
+    let photo = super::metareq::photo_json(&super::metareq::photo(&item.path, true));
+    cancel.note_progress();
     Ok(format!(
         r#""path":"{}","kind":"{}","directory":{},"symlink":{},"target":"{}","bytes":{},"modified":{},"birth":{},"mode":"{:04o}","owner":"{}","uid":{},"group":"{}","gid":{},"tags":{},"photo":{}"#,
         escape(&item.path.exact_text()),
@@ -53,14 +61,14 @@ pub(super) fn single(item: &Selected, meta: &Metadata) -> Result<String, String>
         escape(&target),
         meta.len(),
         meta.mtime(),
-        super::birthtime::json(&item.path),
+        birth,
         meta.mode() & 0o7777,
         escape(&super::owner::name(meta.uid())),
         meta.uid(),
         escape(&super::owner::group(meta.gid())),
         meta.gid(),
-        super::tags::names_json(&item.path),
-        super::metareq::photo_json(&super::metareq::photo(&item.path, true))
+        tags,
+        photo
     ))
 }
 
@@ -138,9 +146,12 @@ pub(super) fn serve(line: &str, id: usize, items: &[Selected], replies: &Sender<
     if id == 0 || field_usize(line, "id") != Some(id) || items.len() < 2 {
         return replies.send(OpMsg::Meta { line: response(line, Err(SELECTION_CHANGED.into())) }).is_ok();
     }
-    let body = super::iomount::mount_body();
-    if items.iter().any(|item| !super::walkmounts::remote_mounts_under(&item.path, &body).is_empty()) {
-        remote::serve(line, items, replies, cancel, &body)
+    let snap = super::iomount::mount_snapshot().ok();
+    let table = snap.as_ref().map(|s| std::sync::Arc::clone(&s.table)).unwrap_or_else(super::mountinfo::MountTable::empty);
+    let mounts = super::walkmounts::remote_mounts_for_selected(items, table);
+    if !mounts.is_empty() {
+        let body = snap.as_ref().map(|s| &*s.body).unwrap_or("");
+        remote::serve(line, items, replies, cancel, body, &mounts)
     } else { serve_local(line, items, replies, cancel, None) }
 }
 
@@ -154,7 +165,7 @@ fn serve_local(line: &str, items: &[Selected], replies: &Sender<OpMsg>, cancel: 
     };
     if let Some(work) = work { work.metadata(&summary); }
     if !folders.is_empty() && !send(Ok(summary.fields(false, false))) { return false; }
-    for folder in folders {
+    for &folder in &folders {
         if cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
         let (base, partial) = (summary.bytes, summary.partial);
         let mut failure = None;
@@ -188,10 +199,12 @@ fn serve_local(line: &str, items: &[Selected], replies: &Sender<OpMsg>, cancel: 
         if cancelled || cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
     }
     // A replacement or disappearance while a folder was walked cannot publish an exact total for the old selection.
-    for item in items {
-        if cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
-        if let Some(work) = work { work.before(&item.path); }
-        if let Err(error) = item.current() { return send(Err(error)); }
+    if !folders.is_empty() {
+        for item in items {
+            if cancel.check().is_err() { return send(Ok(summary.fields(false, true))); }
+            if let Some(work) = work { work.before(&item.path); }
+            if let Err(error) = item.current() { return send(Err(error)); }
+        }
     }
     send(Ok(summary.fields(true, cancel.check().is_err())))
 }

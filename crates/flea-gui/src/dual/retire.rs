@@ -80,6 +80,7 @@ fn finding(host: &PaneHost) -> bool {
         || host.pane.state.search
         || host.search.owner.active()
         || !host.filter.owner.query().is_empty()
+        || !host.jump.owner.query().is_empty()
 }
 
 fn rest(host: &mut PaneHost) -> (String, Rest) {

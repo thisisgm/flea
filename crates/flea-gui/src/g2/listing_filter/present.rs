@@ -6,15 +6,51 @@ use gpui::SharedString;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+/// Which listing strip grammar is active: the narrowing filter or the non-filtering fuzzy jump.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StripKind {
+    #[default]
+    Filter,
+    Jump,
+}
+
+/// Visual tone for the strip summary counter: neutral metadata or semantic warning on zero matches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SummaryTone {
+    #[default]
+    Neutral,
+    Warning,
+}
+
+impl SummaryTone {
+    pub(crate) fn ink(self, palette: &crate::list::Palette, focused: bool) -> gpui::Hsla {
+        match self {
+            Self::Neutral => palette.metadata,
+            Self::Warning => {
+                let ground = if focused {
+                    palette.controls.field_focus
+                } else {
+                    palette.controls.field
+                };
+                crate::palette::small_label(ground, palette.error)
+            }
+        }
+    }
+}
+
 /// The strip's words, as FilterStrip.qml and the filter boards set them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StripText {
+    pub kind: StripKind,
     pub query: SharedString,
     pub caret: bool,
     pub summary: SharedString,
+    pub summary_tone: SummaryTone,
     pub way_out: SharedString,
     /// The main window's pin and clear buttons; the chooser's strip draws neither, for its own Escape cancels the dialog.
     pub pin: Option<Pin>,
+    /// The fuzzy jump strip's trailing clear button tooltip and accessible label.
+    pub jump_clear: Option<SharedString>,
 }
 
 /// The strip's buttons: what pressing each does, in the tooltip and to a screen reader.
@@ -82,6 +118,7 @@ pub fn nothing_matches(i18n: &I18n, query: &str) -> String {
 
 pub fn strip(filter: &Filter, listing: usize, folder: &str, i18n: &I18n) -> StripText {
     StripText {
+        kind: StripKind::Filter,
         query: filter.query().to_owned().into(),
         caret: filter.typing(),
         summary: filter
@@ -89,6 +126,7 @@ pub fn strip(filter: &Filter, listing: usize, folder: &str, i18n: &I18n) -> Stri
             .map(|counts| summary(&counts, folder, i18n))
             .unwrap_or_default()
             .into(),
+        summary_tone: SummaryTone::Neutral,
         way_out: i18n
             .tr(if filter.pinned() {
                 "filter.pinned"
@@ -97,6 +135,7 @@ pub fn strip(filter: &Filter, listing: usize, folder: &str, i18n: &I18n) -> Stri
             })
             .into(),
         pin: None,
+        jump_clear: None,
     }
 }
 

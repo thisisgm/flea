@@ -150,7 +150,7 @@ impl Shell {
     }
 
     /// The rail as the unlock host reads it: places and network counts ahead of the source's device rows.
-    fn unlock_rail(&self, cx: &App) -> Option<RailView> {
+    pub(super) fn unlock_rail(&self, cx: &App) -> Option<RailView> {
         let join = self.rail.as_ref()?;
         let producer = join.places.read(cx);
         let entries = producer.entries();
@@ -165,7 +165,7 @@ impl Shell {
         Some(RailView {
             places,
             network,
-            devices: join.devices.read(cx).devices.entries.clone(),
+            devices: join.devices.read(cx).drawn_devices().cloned().collect(),
             cursor: producer.cursor(),
         })
     }

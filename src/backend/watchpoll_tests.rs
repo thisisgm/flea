@@ -310,3 +310,25 @@ fn a_blocked_classify_times_out_without_parking_later_folders() {
     assert_eq!(state.lock().unwrap().1, 33, "and baselines");
     drop(release);
 }
+
+// Closing a watch waits on the kernel, so letting folders go parks their watches for the poll thread.
+#[test]
+fn letting_go_of_open_folders_closes_no_watch_on_the_callers_thread() {
+    let mut state = Watched::default();
+    let paths = ["/kept", "/gone"].map(PathBuf::from);
+    assert!(state.set_children(paths.iter().cloned().collect()));
+    let watches: Vec<_> = (paths.iter())
+        .map(|path| {
+            let watch = Arc::new(PathWatch::open().expect("this box has no inotify to test with"));
+            let weak = Arc::downgrade(&watch);
+            state.children[path].locality.lock().unwrap().watch = Some(watch);
+            weak
+        })
+        .collect();
+    let alive = || watches.iter().filter(|watch| watch.strong_count() > 0).count();
+    assert!(state.set_children(HashSet::from([paths[0].clone()])));
+    assert_eq!((state.children.len(), alive()), (1, 2));
+    assert!(state.children[&paths[0]].locality.lock().unwrap().watch.is_none());
+    drop(std::mem::take(&mut state.retired));
+    assert_eq!(alive(), 0);
+}

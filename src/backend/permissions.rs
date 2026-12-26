@@ -1,6 +1,8 @@
 // One reviewed object stays open until its dialog closes; mode writes never walk a directory.
 use crate::backend::undo::Step;
-use crate::json::{escape, field_str, field_usize};
+use crate::json::escape;
+#[cfg(test)]
+use crate::json::{field_str, field_usize};
 use crate::oflags::O_NOFOLLOW;
 use flea::bytename::ExactText as _;
 use std::fs::{File, Metadata, OpenOptions};
@@ -9,7 +11,11 @@ use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 
 mod target;
-use target::{mode, Target};
+#[cfg(test)]
+use target::mode;
+use target::Target;
+#[path = "permissions_work.rs"]
+pub(crate) mod work;
 
 const O_PATH: i32 = 0o10000000;
 const AT_EMPTY_PATH: i32 = 0x1000;
@@ -23,11 +29,15 @@ unsafe extern "C" {
 
 #[derive(Default)]
 pub struct Permissions {
-    held: Option<Reviewed>,
+    pub(super) held: Option<Reviewed>,
+    pub(super) token: u64,
+    pub(super) active_id: usize,
+    pub(super) inflight_path: Option<PathBuf>,
+    pub(crate) inspections: work::Inspections,
 }
-struct Reviewed {
-    id: usize,
-    path: PathBuf,
+pub(crate) struct Reviewed {
+    pub(crate) id: usize,
+    pub(crate) path: PathBuf,
     file: File,
     dev: u64,
     ino: u64,
@@ -258,6 +268,7 @@ fn fchmod_fd(file: &File, target: u32) -> Result<(), String> {
 
 impl Permissions {
     // Sample input: {"c":"permissions","op":"inspect","id":1,"path":"/tmp/item"}. An applied mode journals the Mode step a batch does.
+    #[cfg(test)]
     pub fn handle(&mut self, line: &str, journal: &mut crate::backend::undo::Journal) -> String {
         let id = field_usize(line, "id").unwrap_or(0);
         let op = field_str(line, "op").unwrap_or_default();
@@ -288,88 +299,72 @@ impl Permissions {
         })
     }
 
-    fn inspect(&mut self, id: usize, path: &Path) -> Result<String, String> {
+    pub(crate) fn begin_inspect(&mut self, id: usize) -> u64 {
         self.held = None;
-        if id == 0 || !path.is_absolute() {
-            return Err("Permissions requires an absolute path and request identity.".into());
-        }
-        let before = path
-            .symlink_metadata()
-            .map_err(|e| format!("Could not inspect permissions: {}.", crate::error::io_message(&e)))?;
-        if !(before.is_file() || before.is_dir()) {
-            return Err("Permissions takes one item, not a link.".into());
-        }
-        let file = OpenOptions::new()
-            .read(true)
-            .custom_flags(O_NOFOLLOW | O_PATH)
-            .open(path)
-            .map_err(|e| format!("Could not open selected item for permissions: {}.", crate::error::io_message(&e)))?;
-        let meta = file.metadata().map_err(|e| crate::error::io_message(&e))?;
-        if meta.dev() != before.dev() || meta.ino() != before.ino() {
-            return Err("Selected item changed; reopen Permissions.".into());
-        }
-        let why = reason(&meta, unsafe { geteuid() });
-        let response = format!(
-            r#"{{"t":"permissions","id":{},"op":"inspect","ok":true,"path":"{}","directory":{},"mode":"{:04o}","uid":{},"gid":{},"owner":"{}","group":"{}","reason":"{}"}}"#,
-            id,
-            escape(&path.exact_text()),
-            meta.is_dir(),
-            meta.mode() & 0o7777,
-            meta.uid(),
-            meta.gid(),
-            escape(&super::owner::name(meta.uid())),
-            escape(&crate::backend::owner::group(meta.gid())),
-            escape(&why)
-        );
-        self.held = Some(Reviewed {
-            id,
-            path: path.into(),
-            dev: meta.dev(),
-            ino: meta.ino(),
-            file,
-        });
+        self.inflight_path = None;
+        self.token = self.token.wrapping_add(1);
+        self.active_id = id;
+        self.token
+    }
+    #[cfg(test)]
+    fn inspect(&mut self, id: usize, path: &Path) -> Result<String, String> {
+        let token = self.begin_inspect(id);
+        let (response, reviewed) = inspect_standalone(id, path)?;
+        self.install(token, reviewed);
         Ok(response)
     }
-
+    #[cfg(test)]
     fn apply(&mut self, id: usize, text: &str) -> Result<(String, Step), String> {
         let requested = mode(text)?;
-        let held = self
-            .held
-            .as_ref()
-            .filter(|h| h.id == id)
-            .ok_or("Selected item changed; reopen Permissions.")?;
-        let meta = held.file.metadata().map_err(|e| crate::error::io_message(&e))?;
-        let current = held
-            .path
-            .symlink_metadata()
-            .map_err(|_| "Selected item moved or disappeared; reopen Permissions.")?;
-        if current.dev() != held.dev
-            || current.ino() != held.ino
-            || current.file_type().is_symlink()
-        {
-            return Err("Selected item changed; reopen Permissions.".into());
-        }
-        if meta.dev() != held.dev || meta.ino() != held.ino {
-            return Err("Selected item changed; reopen Permissions.".into());
-        }
-        let why = reason(&meta, unsafe { geteuid() });
-        if !why.is_empty() {
-            return Err(why);
-        }
-        if meta.mode() & SPECIAL_BITS != 0 {
-            return Err("Special permissions cannot be edited.".into());
-        }
-        // O_PATH can review mode 0000; empty-path fchmodat2 changes that held object without reopening a pathname.
-        fchmod_fd(&held.file, requested)
-            .map_err(|e| format!("Could not change mode: {e}. No change was applied."))?;
-        // The syscall answers success on a fixed-mask filesystem too, so a mismatch refuses here.
-        if let Err(refusal) = verify_applied_fd(&held.file, &held.path, requested) {
-            return Err(format!("Could not change mode: {refusal} No change was applied."));
-        }
-        let step = crate::backend::undo::Step::Mode { path: held.path.clone(), before: meta.mode() & 0o777, after: requested, dev: held.dev, ino: held.ino,
-            born: born_of(&meta), generation: super::filegen::of_fd(&held.file) };
-        Ok((format!(r#"{{"t":"permissions","id":{},"op":"apply","ok":true,"mode":"{:04o}"}}"#, id, requested), step))
+        let held = self.held.as_ref().filter(|h| h.id == id).ok_or("Selected item changed; reopen Permissions.")?;
+        apply_reviewed(held, id, requested)
     }
+}
+
+pub(crate) fn inspect_standalone(id: usize, path: &Path) -> Result<(String, Reviewed), String> {
+    if id == 0 || !path.is_absolute() {
+        return Err("Permissions requires an absolute path and request identity.".into());
+    }
+    let before = path.symlink_metadata().map_err(|e| format!("Could not inspect permissions: {}.", crate::error::io_message(&e)))?;
+    if !(before.is_file() || before.is_dir()) {
+        return Err("Permissions takes one item, not a link.".into());
+    }
+    let file = OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_PATH).open(path)
+        .map_err(|e| format!("Could not open selected item for permissions: {}.", crate::error::io_message(&e)))?;
+    let meta = file.metadata().map_err(|e| crate::error::io_message(&e))?;
+    if meta.dev() != before.dev() || meta.ino() != before.ino() {
+        return Err("Selected item changed; reopen Permissions.".into());
+    }
+    let why = reason(&meta, unsafe { geteuid() });
+    let response = format!(
+        r#"{{"t":"permissions","id":{},"op":"inspect","ok":true,"path":"{}","directory":{},"mode":"{:04o}","uid":{},"gid":{},"owner":"{}","group":"{}","reason":"{}"}}"#,
+        id, escape(&path.exact_text()), meta.is_dir(), meta.mode() & 0o7777, meta.uid(), meta.gid(),
+        escape(&super::owner::name(meta.uid())), escape(&crate::backend::owner::group(meta.gid())), escape(&why)
+    );
+    Ok((response, Reviewed { id, path: path.into(), dev: meta.dev(), ino: meta.ino(), file }))
+}
+
+pub(crate) fn apply_reviewed(held: &Reviewed, id: usize, requested: u32) -> Result<(String, Step), String> {
+    let meta = held.file.metadata().map_err(|e| crate::error::io_message(&e))?;
+    let current = held.path.symlink_metadata().map_err(|_| "Selected item moved or disappeared; reopen Permissions.")?;
+    if current.dev() != held.dev || current.ino() != held.ino || current.file_type().is_symlink() {
+        return Err("Selected item changed; reopen Permissions.".into());
+    }
+    if meta.dev() != held.dev || meta.ino() != held.ino {
+        return Err("Selected item changed; reopen Permissions.".into());
+    }
+    let why = reason(&meta, unsafe { geteuid() });
+    if !why.is_empty() { return Err(why); }
+    if meta.mode() & SPECIAL_BITS != 0 { return Err("Special permissions cannot be edited.".into()); }
+    // O_PATH can review mode 0000; empty-path fchmodat2 changes that held object without reopening a pathname.
+    fchmod_fd(&held.file, requested).map_err(|e| format!("Could not change mode: {e}. No change was applied."))?;
+    // The syscall answers success on a fixed-mask filesystem too, so a mismatch refuses here.
+    if let Err(refusal) = verify_applied_fd(&held.file, &held.path, requested) {
+        return Err(format!("Could not change mode: {refusal} No change was applied."));
+    }
+    let step = crate::backend::undo::Step::Mode { path: held.path.clone(), before: meta.mode() & 0o777, after: requested, dev: held.dev, ino: held.ino,
+        born: born_of(&meta), generation: super::filegen::of_fd(&held.file) };
+    Ok((format!(r#"{{"t":"permissions","id":{},"op":"apply","ok":true,"mode":"{:04o}"}}"#, id, requested), step))
 }
 
 #[cfg(test)]

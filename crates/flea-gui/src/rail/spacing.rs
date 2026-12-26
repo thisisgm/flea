@@ -9,7 +9,13 @@ fn devices(section: &DrawnSection) -> bool {
         .is_some_and(|row| row.group == Group::Device)
 }
 
-pub(super) fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection], height: f32) {
+pub(super) fn fit_headings(
+    metrics: &mut RailMetrics,
+    sections: &[DrawnSection],
+    height: f32,
+    extra_height: f32,
+    first_device_extra: f32,
+) {
     let Some(heading) = metrics.heading else {
         return;
     };
@@ -19,7 +25,7 @@ pub(super) fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection],
     }
     let rows = sections.iter().map(|s| s.rows.len()).sum::<usize>();
     let gaps = 2. * metrics.top + sections.len().saturating_sub(1) as f32 * metrics.panel_gap;
-    let available = height - rows as f32 * metrics.row;
+    let available = height - rows as f32 * metrics.row - extra_height;
     let minimum = (metrics.row * 2. / 3.)
         .ceil()
         .max(metrics.slot + metrics.gap);
@@ -44,7 +50,10 @@ pub(super) fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection],
             .iter()
             .filter(|s| !s.heading.is_empty())
             .count();
-        let room = height - (before + 1) as f32 * metrics.row - headings as f32 * pitch;
+        let room = height
+            - (before + 1) as f32 * metrics.row
+            - first_device_extra
+            - headings as f32 * pitch;
         if room < 0. {
             return;
         }
@@ -55,10 +64,15 @@ pub(super) fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection],
 }
 
 // Use the unscrolled origin so a drive heading can scroll with its first row.
-pub(super) fn group_gap(metrics: &RailMetrics, section: &DrawnSection, remaining: f32) -> f32 {
+pub(super) fn group_gap(
+    metrics: &RailMetrics,
+    section: &DrawnSection,
+    remaining: f32,
+    first_device_extra: f32,
+) -> f32 {
     if let Some(heading) = metrics.heading
         && devices(section)
-        && remaining < metrics.panel_gap + heading + metrics.row
+        && remaining < metrics.panel_gap + heading + metrics.row + first_device_extra
     {
         return metrics.panel_gap.max(remaining);
     }

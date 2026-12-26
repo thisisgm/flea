@@ -7,11 +7,13 @@
   "maxRows": 10000,
   "maxDiscoveryRows": 256,
   "maxFileIcons": 1024,
+  "maxEmblemPaths": 256,
   "maxSelection": 512,
   "maxProgress": 8192,
   "maxProgressBytes": 33554432,
   "readyTimeoutSeconds": 5,
   "requestTimeoutSeconds": 30,
+  "emblemTimeoutSeconds": 3,
   "transferTimeoutSeconds": 3600,
   "transferOperations": ["copy", "move", "delete", "send", "run"],
   "idleTimeoutSeconds": 30,
@@ -46,6 +48,7 @@
     {"op": "preview", "kind": "previewer", "response": "preview"},
     {"op": "shelf", "kind": "shelf", "response": "done"},
     {"op": "file-icons", "kind": "file-icons", "response": "file-icons"},
+    {"op": "emblems", "kind": "emblems", "response": "emblems"},
     {"op": "settings", "kind": "", "response": "done"}
   ]
 }

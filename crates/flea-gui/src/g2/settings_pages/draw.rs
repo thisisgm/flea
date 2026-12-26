@@ -18,6 +18,7 @@ mod controls;
 mod favourite;
 mod hint;
 mod ruler;
+mod tag_name;
 pub(super) mod user_keys;
 
 /// The key column of the Settings > Keys board's preview.
@@ -170,7 +171,12 @@ impl Rows<'_> {
             .child(StyledText::new(text).with_highlights(runs))
     }
 
-    pub fn draw(&self, lines: &[Line<'_>], cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
+    pub fn draw(
+        &self,
+        lines: &[Line<'_>],
+        window: &gpui::Window,
+        cx: &mut Context<SettingsView>,
+    ) -> Vec<AnyElement> {
         let ink = self.ink.focused_row();
         let focused = Rows { ink: &ink, ..*self };
         lines
@@ -178,22 +184,22 @@ impl Rows<'_> {
             .enumerate()
             .map(|(at, line)| {
                 let rows = if line.lifted { &focused } else { self };
-                rows.line(line, at, cx)
+                rows.line(line, at, window, cx)
             })
             .collect()
     }
 
-    fn line(&self, line: &Line<'_>, at: usize, cx: &mut Context<SettingsView>) -> AnyElement {
+    fn line(
+        &self,
+        line: &Line<'_>,
+        at: usize,
+        window: &gpui::Window,
+        cx: &mut Context<SettingsView>,
+    ) -> AnyElement {
         let row = line.row;
         let height = self.heights.get(at).copied().unwrap_or(self.s().row);
         let greyed = !row.available || (row.kind == Kind::Check && row.inert);
-        let muted = self.ink.controls.disabled_ink;
-        let disabled = super::seams::Ink {
-            foreground: muted,
-            muted,
-            muted_frame: muted,
-            ..*self.ink
-        };
+        let disabled = self.ink.greyed();
         let rows = Rows {
             ink: if greyed { &disabled } else { self.ink },
             ..*self
@@ -217,6 +223,7 @@ impl Rows<'_> {
             Kind::KeyPreview => self.key_preview(base, row, line.keys_w, line.key_columns),
             Kind::Hero => self.hero(base, row),
             Kind::Favourite => self.favourite(base, line, cx),
+            Kind::TagName => self.tag_name(base, line, window, cx),
             _ => rows.control(base, line, height > self.s().control_row(row.kind), cx),
         }
         .into_any_element()

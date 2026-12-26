@@ -19,14 +19,17 @@ const STATX_MTIME: u32 = 0x40;
 const STATX_SIZE: u32 = 0x200;
 pub(super) const STATX_SORT: u32 = STATX_SIZE | STATX_MTIME;
 pub(super) const STATX_SORT_LINKS: u32 = STATX_SORT | STATX_NLINK;
+const STATX_ATTR_AUTOMOUNT: u64 = 0x1000;
 const S_IFMT: u32 = 0o170000;
 const S_IFDIR: u32 = 0o040000;
 const S_IFLNK: u32 = 0o120000;
 // Byte offsets into struct statx from include/uapi/linux/stat.h, identical on x86_64 and arm64.
+const STX_ATTRIBUTES: usize = 8;
 const STX_NLINK: usize = 16;
 const STX_MODE: usize = 28;
 const STX_INO: usize = 32;
 const STX_SIZE: usize = 40;
+const STX_ATTRIBUTES_MASK: usize = 56;
 const STX_CTIME: usize = 96;
 const STX_MTIME: usize = 112;
 const STX_DEV_MAJOR: usize = 136;
@@ -66,6 +69,10 @@ pub(super) fn statx_at(dirfd: RawFd, name: &CStr, mask: u32) -> Option<Statx> {
     call(dirfd, name, AT_SYMLINK_NOFOLLOW, mask)
 }
 
+pub(super) fn statx_at_dont_sync(dirfd: RawFd, name: &CStr, mask: u32) -> Option<Statx> {
+    call(dirfd, name, AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC, mask)
+}
+
 pub(super) fn target_is_dir_at(dirfd: RawFd, name: &CStr) -> bool {
     call(dirfd, name, 0, STATX_TYPE).is_some_and(|out| mode(&out.0) & S_IFMT == S_IFDIR)
 }
@@ -81,6 +88,13 @@ impl Statx {
 
     pub(super) fn links(&self) -> u32 {
         u32_at(&self.0, STX_NLINK)
+    }
+
+    pub(super) fn is_automount(&self) -> bool {
+        u64_at(&self.0, STX_ATTRIBUTES)
+            & u64_at(&self.0, STX_ATTRIBUTES_MASK)
+            & STATX_ATTR_AUTOMOUNT
+            != 0
     }
 }
 

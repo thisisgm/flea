@@ -1,4 +1,5 @@
 // Shared claims preserve the same checks for single operations and bounded restore batches.
+use super::lend::Locked;
 use super::*;
 use crate::backend::opsreq::destdir::{is_held, spelled};
 use crate::backend::undo::privatedir::hold_folder;
@@ -35,6 +36,7 @@ impl Reviewed {
         prepared: Prepared,
         before_claim: impl FnOnce(),
     ) -> Result<(), Refusal> {
+        let ticket = prepared.journal.batch_ticket();
         self.claimed_prepared(Op::Restore, prepared, before_claim, |quarantine| {
             let metadata = crate::backend::regfile::open_if_regular(
                 &fd_path(quarantine, OsStr::new("metadata")),
@@ -88,9 +90,31 @@ impl Reviewed {
                 hold_folder(original.parent().changed("Original parent is missing.")?)
                     .map_err(unopened)?
             } else {
-                let destination_parent = std::fs::create_dir_all(parent)
-                    .and_then(|()| parent.canonicalize())
-                    .map_err(unopened)?;
+                // Every folder made here is recorded before the move, so a refused item still leaves it for the batch to sync.
+                let created = match &ticket {
+                    Some(t) if t.tracks_dirs() && !parent.exists() => {
+                        many::missing_ancestors(parent)
+                    }
+                    _ => Vec::new(),
+                };
+                let touch = |dir: &PathBuf| -> Result<(), Refusal> {
+                    let path = dir.canonicalize().map_err(unopened)?;
+                    let dir = open_dir(&path).map_err(|refusal| refusal.wrap(Outcome::Blocked))?;
+                    if let Some(ticket) = &ticket {
+                        ticket.touch_dir_owned(dir);
+                    }
+                    Ok(())
+                };
+                // The folder that was already there opens first: one that cannot be synced gets nothing new.
+                created.last().map_or(Ok(()), touch)?;
+                let made = std::fs::create_dir_all(parent).and_then(|()| parent.canonicalize());
+                let touched: Vec<_> = created
+                    .iter()
+                    .filter(|dir| dir.exists())
+                    .map(touch)
+                    .collect();
+                let destination_parent = made.map_err(unopened)?;
+                touched.into_iter().collect::<Result<(), _>>()?;
                 open_dir(&destination_parent).map_err(|refusal| refusal.wrap(Outcome::Blocked))?
             };
             rename(
@@ -111,7 +135,11 @@ impl Reviewed {
                     ),
                 )
                 .because(reason)
-            })
+            })?;
+            if let Some(ticket) = &ticket {
+                ticket.touch_dir_owned(destination_directory);
+            }
+            Ok(())
         })
     }
     pub(super) fn with_claimed(
@@ -239,7 +267,12 @@ impl Reviewed {
             recovery.file_name().changed("Invalid quarantine name.")?,
         );
         before_claim();
-        if let Err(error) = rename(&files, name, &quarantine, OsStr::new("payload")) {
+        // The item is the first record of its reviewed tree.
+        let mut locked = match op {
+            Op::Delete => Locked::item(&files, name, &self.payload, 0, &quarantine),
+            Op::Restore => Locked::default(),
+        };
+        if let Err(error) = locked.claim_rename(&files, name, &quarantine, OsStr::new("payload")) {
             match journal.remove_empty(&quarantine_path, &quarantine, &files) {
                 Ok(()) => settle(journal, op),
                 Err(left) => {
@@ -252,7 +285,7 @@ impl Reviewed {
             )
             .because(error));
         }
-        let info_claim = rename_claim(&infos, info_name, &quarantine, OsStr::new("metadata"));
+        let info_claim = claim_rename_raw(&infos, info_name, &quarantine, OsStr::new("metadata"));
         let checked = identity(&fd_path(&quarantine, OsStr::new("payload")))
             .ok()
             .as_ref()
@@ -274,7 +307,7 @@ impl Reviewed {
                 )
                 .because(reason.clone()),
             };
-            let payload_back = rename(&quarantine, OsStr::new("payload"), &files, name);
+            let payload_back = locked.rename(&quarantine, OsStr::new("payload"), &files, name);
             let info_back = if info_claim.is_ok() {
                 rename(&quarantine, OsStr::new("metadata"), &infos, info_name)
             } else {
@@ -282,6 +315,9 @@ impl Reviewed {
             };
             if payload_back.is_err() || info_back.is_err() {
                 return Err(refused.wrap(Outcome::Kept(recovery.clone())));
+            }
+            if info_claim.is_ok() {
+                journal.touch_dir_owned(infos);
             }
             match journal.remove_empty(&quarantine_path, &quarantine, &files) {
                 Ok(()) => settle(journal, op),
@@ -293,11 +329,12 @@ impl Reviewed {
         }
         let removal = perform(&quarantine);
         if let Err(error) = removal {
-            let payload_back = rename(&quarantine, OsStr::new("payload"), &files, name);
+            let payload_back = locked.rename(&quarantine, OsStr::new("payload"), &files, name);
             let info_back = rename(&quarantine, OsStr::new("metadata"), &infos, info_name);
             if payload_back.is_err() || info_back.is_err() {
                 return Err(error.wrap(Outcome::Stuck(op, recovery)));
             }
+            journal.touch_dir_owned(infos);
             if journal
                 .remove_empty(&quarantine_path, &quarantine, &files)
                 .is_err()
@@ -322,6 +359,7 @@ impl Reviewed {
                 error.wrap(Outcome::Partial(op))
             });
         }
+        journal.touch_dir_owned(infos);
         journal.remove_metadata(&quarantine).map_err(|e| {
             Refusal::os(
                 Outcome::InfoLeft(op, recovery.clone()),
@@ -339,3 +377,7 @@ impl Reviewed {
 #[cfg(test)]
 #[path = "restore_batch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "restore_small_batch_tests.rs"]
+mod small_batch_tests;

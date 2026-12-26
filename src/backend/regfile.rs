@@ -20,6 +20,10 @@ impl RegularFile {
         &self.0
     }
 
+    pub fn as_file_mut(&mut self) -> &mut File {
+        &mut self.0
+    }
+
     pub fn set_times(&self, times: FileTimes) -> io::Result<()> {
         self.0.set_times(times)
     }
@@ -61,7 +65,22 @@ impl AsRawFd for RegularFile {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static REGULAR_OPENS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn count_opens<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    REGULAR_OPENS.with(|c| c.set(0));
+    let out = f();
+    let count = REGULAR_OPENS.with(|c| c.get());
+    (out, count)
+}
+
 pub fn open_regular(path: &Path) -> Option<RegularFile> {
+    #[cfg(test)]
+    REGULAR_OPENS.with(|c| c.set(c.get() + 1));
     // Refused before any open, so the only fifo whose blocked writer this wakes is one swapped in after this stat.
     if !std::fs::metadata(path).map(|m| m.is_file()).unwrap_or(false) {
         return None;
@@ -194,4 +213,11 @@ mod tests {
         assert_eq!(kind(read_text(&d.join("bin"), 64)), Err(ErrorKind::InvalidData));
         assert_eq!(kind(read_text(&d.file("fits.txt", &"x".repeat(64)), 64)), Ok("x".repeat(64)));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn count_opens_records_open_regular_calls() {
+    let (_, n) = count_opens(|| open_regular(Path::new("/nonexistent-flea-regfile-check")));
+    assert_eq!(n, 1);
 }

@@ -2,13 +2,41 @@ use super::{model, record_failure_for, Job, Outcome, Tables, JOB_TIMEOUT, THUMB_
 use crate::backend::child::{run_with_timeout, Ran};
 use crate::backend::imgthumb::handoff::{self, image_route, Dispatch, Request};
 use crate::backend::thumbargv::argv;
-use crate::backend::thumbcache::uri_for;
-use crate::backend::thumbreq::identity;
+use crate::backend::mountinfo::MountTable;
+use crate::backend::thumbcache::{uri_for, Hit};
+use crate::backend::thumbreq::identity::{self, TargetStat};
 use crate::backend::thumbwrite::{exclusive_temp, memory::Memory, stamp, write_stamped_png};
 use crate::backend::workerlink::worker_shape;
-use crate::backend::{appicon, rawpreview, sandbox, thumbbind};
+use crate::backend::{appicon, iomount, rawpreview, sandbox, thumbbind};
 use flea::rawthumb::MAX_PNG_BYTES;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+
+// Resolves a deferred remote link target on the pool thread before checking cache or decoding.
+pub(crate) fn run_job(tables: &Tables, job: &mut Job) -> Outcome {
+    let target = job.replies.as_ref().map_or(TargetStat::Known, identity::target_stat);
+    if target == TargetStat::Known {
+        return run_one(tables, job);
+    }
+    let owned = job.path.clone();
+    let table = iomount::mount_table().unwrap_or_else(|_| MountTable::empty());
+    let stat = iomount::call_in(&job.path, &table, "thumb", move || std::fs::metadata(&owned).ok());
+    let target_mtime = match stat {
+        Ok(Some(meta)) if meta.is_file() => meta.mtime(),
+        _ => return Outcome::Failed,
+    };
+    match tables.cache.lookup(&job.path, target_mtime, tables.specs.fingerprint()) {
+        Hit::Ready(file) if target != TargetStat::Refresh => return Outcome::Ready(file),
+        Hit::Failed => return Outcome::Failed,
+        _ if target == TargetStat::CacheOnly => return Outcome::Failed,
+        _ => {}
+    }
+    // The reply is matched by the mtime the row was queued with.
+    let queued = std::mem::replace(&mut job.mtime, target_mtime);
+    let outcome = run_one(tables, job);
+    job.mtime = queued;
+    outcome
+}
 
 // pub(crate) so the shelf can run one job in its own thread: a bar widget has no listing and no pool.
 pub(crate) fn run_one(tables: &Tables, job: &mut Job) -> Outcome {
@@ -56,7 +84,7 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         None => return Outcome::Failed,
     };
     // corner: an input that will not canonicalise is not recorded in fail/, because a vanished file is not a broken one; see AGENTS.md "Thumbnail pool".
-    let (abs, inner) = match argv(spec, &input, &temp, THUMB_SIZE) {
+    let (abs, inner) = match argv(spec, input.path(), &temp, THUMB_SIZE) {
         Some(a) => a,
         None => return discard(&temp),
     };
@@ -198,13 +226,13 @@ fn publish_written(
 }
 
 // What the thumbnailer is handed: a camera RAW's embedded JPEG, copied out once per file version, or the file itself unless it is a TIFF over budget.
-pub(crate) fn input_for(tables: &Tables, job: &Job, raw_dir: &Path) -> Option<PathBuf> {
+pub(crate) fn input_for(tables: &Tables, job: &Job, raw_dir: &Path) -> Option<rawpreview::ThumbInput> {
     match tables.specs.raw_route(&job.mime, &tables.aliases) {
         Some(_) if tables.aliases.canonical(&job.mime) == super::super::thumbspec::IIQ_MIME => {
-            super::super::tiffbudget::admit(tables, job).then(|| job.path.clone())
+            super::super::tiffbudget::admit(tables, job).then(|| rawpreview::ThumbInput::borrowed(job.path.clone()))
         }
-        Some(_) => rawpreview::ensure_in(raw_dir, &job.path).map(|copy| copy.file),
-        None => super::super::tiffbudget::admit(tables, job).then(|| job.path.clone()),
+        Some(_) => rawpreview::ensure_for_thumb_in(raw_dir, &job.path, THUMB_SIZE),
+        None => super::super::tiffbudget::admit(tables, job).then(|| rawpreview::ThumbInput::borrowed(job.path.clone())),
     }
 }
 

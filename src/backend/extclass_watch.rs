@@ -46,8 +46,8 @@ pub(in crate::backend) fn class_with_paths(
                 // Successful inotify registration on a shared parent can miss host changes.
                 let reliable = component
                     .parent()
-                    .and_then(|parent| mountinfo::mount_type_in(parent, body))
-                    .is_some_and(|kind| !netfs::inotify_blind(&kind));
+                    .and_then(|parent| mountinfo::mount_entry_raw(parent, body))
+                    .is_some_and(|entry| !netfs::inotify_blind(&entry.fstype));
                 !reliable || watch.arm_component(component).is_err()
             }) {
                 *watch = None;
@@ -76,7 +76,7 @@ fn classify_with_probes(
     if let Some(class) = gvfs_class(&path) {
         return Some(class);
     }
-    let kind = mountinfo::mount_type_in(&path, &body)?;
+    let kind = mountinfo::mount_entry_raw(&path, &body)?.fstype;
     if netfs::inotify_blind(&kind) || magic_is_network(magic_of(&path)?) {
         return Some("network");
     }

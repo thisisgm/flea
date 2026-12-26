@@ -161,6 +161,7 @@ impl Shell {
         }
         if self.rename.ime.entry.control_move(key, held)
             || self.rename.ime.entry.control_erase(key, held)
+            || self.rename.ime.entry.undo_key(key, held)
         {
             cx.stop_propagation();
             self.dialog_edited(cx);

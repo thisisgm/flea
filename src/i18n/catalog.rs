@@ -97,17 +97,21 @@ fn present(value: &Json) -> Option<&str> {
     value.as_str().filter(|s| !s.trim().is_empty())
 }
 
-fn pick<'a>(value: &'a Json, code: &str, count: Option<i64>) -> Option<&'a str> {
+pub(super) fn pick_form<'a>(value: &'a Json, form: &str) -> Option<&'a str> {
     if let Some(text) = present(value) {
         return Some(text);
     }
-    let form = count
-        .map(|n| super::plural::category(code, n))
-        .unwrap_or("other");
     value
         .get(form)
         .and_then(present)
         .or_else(|| value.get("other").and_then(present))
+}
+
+fn pick<'a>(value: &'a Json, code: &str, count: Option<i64>) -> Option<&'a str> {
+    let form = count
+        .map(|n| super::plural::category(code, n))
+        .unwrap_or("other");
+    pick_form(value, form)
 }
 
 // The English entry defines both key ownership and whether the value has plural forms.

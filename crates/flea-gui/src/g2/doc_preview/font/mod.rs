@@ -68,7 +68,18 @@ pub struct FontView {
 }
 
 impl FontView {
-    pub fn new(theme: Theme, metrics: Metrics, mark: Mark) -> Self {
+    pub fn new(theme: Theme, metrics: Metrics, mark: Mark, cx: &mut Context<Self>) -> Self {
+        cx.on_release(|view, cx| {
+            if let Some(shown) = view.shown.take() {
+                for (image, _) in shown.images {
+                    cx.drop_image(image, None);
+                }
+            }
+            for image in view.released.drain(..) {
+                cx.drop_image(image, None);
+            }
+        })
+        .detach();
         FontView {
             selection: SelectableText::default(),
             page: Page::default(),

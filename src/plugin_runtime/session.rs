@@ -1,4 +1,4 @@
-use super::stop::Stop;
+use super::stop::{Stop, WakeBell};
 use crate::jsondoc::Json;
 use crate::ui_logic_plugin_settings::manifest::{self, Manifest};
 use std::fs::File;
@@ -12,6 +12,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 pub type StartupLock = Arc<dyn Fn() -> Result<File, String> + Send + Sync>;
+pub type EventSink = Arc<dyn Fn(Json) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Config {
@@ -19,6 +20,7 @@ pub struct Config {
     pub identity: String,
     pub revision: String,
     pub startup_lock: Option<StartupLock>,
+    pub on_event: Option<EventSink>,
     pub manifest: Manifest,
     pub hello: Json,
     pub ready_timeout: Duration,
@@ -83,6 +85,7 @@ struct Inner {
     identity: String,
     revision: String,
     requests: mpsc::SyncSender<Message>,
+    wake: Arc<WakeBell>,
     stop: Arc<Stop>,
     busy: AtomicBool,
     failure: Arc<Mutex<Option<String>>>,
@@ -98,23 +101,28 @@ pub struct Runtime(Arc<Inner>);
 impl Runtime {
     pub fn new(config: Config) -> Self {
         let (requests, receive) = mpsc::sync_channel(1);
+        let wake = Arc::new(WakeBell::new());
         let stop = Arc::new(Stop::new());
         let failure = Arc::new(Mutex::new(None));
         let stopped = stop.clone();
         let failed = failure.clone();
         let timeout = config.ready_timeout + config.request_timeout + Duration::from_secs(1);
         let exits = requests.clone();
+        let exit_wake = wake.clone();
         let pending_settings = Arc::new(Mutex::new(None));
         let pending = pending_settings.clone();
         let folder = config.folder.clone();
         let identity = config.identity.clone();
         let revision = config.revision.clone();
-        let worker = thread::spawn(move || work(config, receive, exits, stopped, failed, pending));
+        let worker = thread::spawn(move || {
+            work(config, receive, exits, exit_wake, stopped, failed, pending)
+        });
         Self(Arc::new(Inner {
             folder,
             identity,
             revision,
             requests,
+            wake,
             stop,
             failure,
             pending_settings,
@@ -126,7 +134,8 @@ impl Runtime {
     }
 
     pub fn ensure_ready(&self) -> Result<(), String> {
-        self.call(None, || Ok(Greeting::Keep), &mut |_| {}).map(|_| ())
+        self.call(None, || Ok(Greeting::Keep), &mut |_| {})
+            .map(|_| ())
     }
 
     pub fn request(&self, message: Json) -> Result<Reply, String> {
@@ -151,10 +160,12 @@ impl Runtime {
     ) -> Result<Reply, String> {
         self.call(
             message,
-            || Ok(Greeting::Sync {
-                settings: load_settings()?,
-                refresh_only: false,
-            }),
+            || {
+                Ok(Greeting::Sync {
+                    settings: load_settings()?,
+                    refresh_only: false,
+                })
+            },
             progress,
         )
     }
@@ -166,10 +177,12 @@ impl Runtime {
     ) -> Result<(), String> {
         self.call(
             None,
-            || Ok(Greeting::Sync {
-                settings: load_settings()?,
-                refresh_only: true,
-            }),
+            || {
+                Ok(Greeting::Sync {
+                    settings: load_settings()?,
+                    refresh_only: true,
+                })
+            },
             &mut |_| {},
         )
         .map(|_| ())
@@ -293,6 +306,7 @@ impl Runtime {
                 generation,
                 answer,
             }))
+            .inspect(|_| self.0.wake.ring())
             .map_err(|_| "plugin stopped".to_string())
             .and_then(|_| {
                 let mut deadline = Instant::now() + timeout;
@@ -335,6 +349,7 @@ impl Runtime {
 impl Inner {
     fn wake(&self) {
         let _ = self.requests.try_send(Message::Wake);
+        self.wake.ring();
     }
 
     fn join(&self) {

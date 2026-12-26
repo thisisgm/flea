@@ -1,3 +1,4 @@
+use crate::backend::thumbwrite::memory::Memory;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::time::{Duration, Instant};
 
@@ -117,23 +118,39 @@ pub fn run_with_timeout(full: &[String], limit: Duration) -> Ran {
     run(full, limit, None)
 }
 
-// An internal worker reserves one exit code for a content refusal. Wrapper errors and signals are machine failures.
+// An internal worker reserves one exit code for a content refusal, and running out of its address space is one too.
+// Wrapper errors and every other signal are machine failures.
 pub(crate) fn run_with_refusal_code(full: &[String], limit: Duration, refusal: i32) -> Ran {
     run(full, limit, Some(refusal))
 }
 
+// bwrap reports a program that SIGABRT ended as 128 + 6.
+const ABORTED: i32 = 134;
+
+// Rust's own words for a refused request, as in "memory allocation of 64 bytes failed"; any other abort is a fault.
+pub(crate) fn out_of_memory(status: std::process::ExitStatus, last_line: &str) -> bool {
+    status.code() == Some(ABORTED)
+        && last_line
+            .strip_prefix("memory allocation of ")
+            .and_then(|rest| rest.strip_suffix(" bytes failed"))
+            .is_some_and(|size| size.parse::<usize>().is_ok())
+}
+
 fn run(full: &[String], limit: Duration, refusal: Option<i32>) -> Ran {
+    // Its last words go to memory and not to a pipe, so nothing left behind with the same stderr holds this up.
+    let words = refusal.and_then(|_| Memory::new());
+    let stderr = words.as_ref().and_then(|words| words.file().try_clone().ok());
     let mut jailed = match crate::backend::jail::spawn_jailed(full, |cmd| {
         cmd.stdin(std::process::Stdio::null());
         cmd.stdout(std::process::Stdio::null());
-        cmd.stderr(std::process::Stdio::null());
+        cmd.stderr(stderr.map_or_else(std::process::Stdio::null, Into::into));
     }) {
         Ok(j) => j,
         Err(_) => return Ran::NotStarted,
     };
     match wait_for_exit(&jailed.child, Instant::now() + limit) {
         // poll says only that the child exited, so the status itself still comes from wait.
-        Woke::Exited => verdict(&mut jailed.child, refusal),
+        Woke::Exited => verdict(&mut jailed.child, refusal, words),
         // A decoder still running at the deadline reports Timeout, so a slow share never records a permanent marker.
         Woke::Deadline => {
             kill_and_reap(&mut jailed);
@@ -148,11 +165,12 @@ fn run(full: &[String], limit: Duration, refusal: Option<i32>) -> Ran {
 }
 
 // Reading the status is its own function so a test can reap the child first and drive the wait that fails.
-fn verdict(child: &mut std::process::Child, refusal: Option<i32>) -> Ran {
+fn verdict(child: &mut std::process::Child, refusal: Option<i32>, words: Option<Memory>) -> Ran {
     match child.wait() {
         Ok(status) if status.success() => Ran::Succeeded,
         // A child that exited non-zero ran on the file, which is the decoder's own verdict on it.
         Ok(status) if refusal.is_none() || status.code() == refusal => Ran::Failed,
+        Ok(status) if words.is_some_and(|words| out_of_memory(status, &words.last_line())) => Ran::Failed,
         Ok(_) => Ran::NotStarted,
         // corner: a wait this process could not complete is the machine's fault and never the file's, so no marker is recorded, see AGENTS.md "Thumbnail pool".
         Err(_) => Ran::NotStarted,
@@ -192,6 +210,50 @@ mod tests {
     }
 
     #[test]
+    fn only_a_refused_allocation_is_an_abort_that_judges_the_file() {
+        let ran = |line: &str, code: i32| {
+            // Much output first, and a program that keeps the same stderr open.
+            let script = format!("sleep 9 & head -c 99999 /dev/zero >&2; printf '\n{line}\n' >&2; exit {code}");
+            let full = ["/usr/bin/sh", "-c", &script].map(String::from);
+            run_with_refusal_code(&full, A_LONG_LIMIT, 42)
+        };
+        let started = Instant::now();
+        let refused = "memory allocation of 299727330 bytes failed";
+        assert!(matches!(ran(refused, ABORTED), Ran::Failed));
+        // The same words before another end, a damaged heap and a bug stay machine failures.
+        assert!(matches!(ran(refused, 1), Ran::NotStarted));
+        for fault in ["malloc(): corrupted top size", "memory allocation of x bytes failed", ""] {
+            assert!(matches!(ran(fault, ABORTED), Ran::NotStarted), "{fault}");
+        }
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    // The toolchain owns these words and the program around the reader the exit code, so a real refusal has to end so.
+    #[test]
+    fn a_reader_past_its_address_space_is_a_refusal() {
+        const CHILD: &str = "FLEA_REFUSED_ALLOCATION_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            flea::forkjail::forbid_dumping();
+            return drop(std::hint::black_box(Vec::<u8>::with_capacity(2 << 30)));
+        }
+        let exe = std::env::current_exe().unwrap();
+        let this = "backend::child::tests::a_reader_past_its_address_space_is_a_refusal";
+        let program = [exe.to_str().unwrap(), "--exact", this, "--nocapture"];
+        let refused = |around: &[&str]| {
+            let mark = format!("{CHILD}=1");
+            let limit = ["prlimit", "--as=2147483648", "env", "-u", "RUST_BACKTRACE", &mark];
+            let full = [&limit, around, &program].concat().into_iter().map(String::from);
+            run_with_refusal_code(&full.collect::<Vec<_>>(), A_LONG_LIMIT, 42)
+        };
+        // A shell ends as bwrap does and needs no namespace; its own report of the abort goes nowhere.
+        let shell = r#"exec 3>&2 2>/dev/null; ("$@" 2>&3); exit $?"#;
+        assert!(matches!(refused(&["/bin/sh", "-c", shell, "sh"]), Ran::Failed));
+        if !crate::backend::sandboxprobe::skipped() {
+            assert!(matches!(refused(&["bwrap", "--dev-bind", "/", "/"]), Ran::Failed));
+        }
+    }
+
+    #[test]
     fn a_child_that_never_started_is_told_apart_from_one_that_ran_and_failed() {
         // A missing program never touched the file; /usr/bin/false ran and exited non-zero, which is what a marker is for.
         let one = |p: &str| run_with_timeout(&[p.to_string()], A_LONG_LIMIT);
@@ -212,7 +274,7 @@ mod tests {
         let mut status: i32 = 0;
         // Reaping the child here is what leaves the verdict's own wait nothing to reap, which is the ECHILD it cannot otherwise be shown.
         assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
-        assert!(matches!(verdict(&mut child, None), Ran::NotStarted));
+        assert!(matches!(verdict(&mut child, None, None), Ran::NotStarted));
     }
 
     #[test]

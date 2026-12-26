@@ -3,6 +3,8 @@ use crate::g2::rail_places::content::{DrawnSection, RowMark};
 use crate::rail::geometry::Rect;
 #[path = "glyph.rs"]
 pub(crate) mod glyph;
+#[path = "usage.rs"]
+pub mod usage;
 use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
@@ -10,6 +12,7 @@ use gpui::{
 };
 use std::cell::RefCell;
 use std::rc::Rc;
+pub use usage::{DriveUsageMode, LaidUsage, UsageTone};
 
 // ui/Theme.qml: the rail row is 29 px at body 14, its mark 15 px, the labels start at 14 + 15 + 9.
 pub const PAD_X: f32 = 14.;
@@ -146,6 +149,7 @@ pub struct LaidRow {
     pub error: bool,
     pub mounted: Option<bool>,
     pub editor: Option<Rect>,
+    pub usage: Option<LaidUsage>,
 }
 
 impl LaidRow {
@@ -174,6 +178,7 @@ pub struct Laid {
     pub height: f32,
     pub content_height: f32,
     pub cursor_y: Option<f32>,
+    pub cursor_height: f32,
     pub row_gap: f32,
     pub headers: Vec<LaidHeader>,
     pub rows: Vec<LaidRow>,
@@ -205,6 +210,7 @@ pub struct RowsModel {
     pub trash_count_shown: bool,
     /// places.driveSize: each DEVICES row prints its size before the trailing slot.
     pub drive_size_shown: bool,
+    pub drive_usage: DriveUsageMode,
     pub scroll: f32,
     cache: text::Cache,
     pub hovered: Option<usize>,
@@ -257,30 +263,6 @@ pub struct RailElement {
     producer: gpui::Entity<crate::g2::rail_places::producer::Producer>,
 }
 
-impl RailElement {
-    pub fn new(
-        model: Rc<RefCell<RowsModel>>,
-        laid: Rc<RefCell<Laid>>,
-        typeface: Typeface,
-        producer: gpui::Entity<crate::g2::rail_places::producer::Producer>,
-    ) -> Self {
-        let detail_face = Typeface {
-            font: gpui::Font {
-                features: gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])),
-                ..typeface.font.clone()
-            },
-            ..typeface.clone()
-        };
-        Self {
-            model,
-            laid,
-            typeface,
-            detail_face,
-            producer,
-        }
-    }
-}
-
 impl RowsModel {
     pub fn new(sections: Rc<Vec<DrawnSection>>) -> Self {
         Self {
@@ -311,6 +293,11 @@ impl RowsModel {
         };
         self.trash_count_shown = flag("trashCount");
         self.drive_size_shown = flag("driveSize");
+        self.drive_usage = if flag("driveUsage") {
+            DriveUsageMode::Shown
+        } else {
+            DriveUsageMode::Hidden
+        };
     }
 
     pub fn shape_misses(&self) -> u64 {
@@ -356,6 +343,7 @@ pub struct Ready {
     headers: Vec<Rc<text::Prepared>>,
     labels: Vec<Rc<text::Prepared>>,
     details: Vec<Rc<text::Prepared>>,
+    usage_labels: Vec<Option<Rc<text::Prepared>>>,
     digits: Vec<Option<Rc<text::Prepared>>>,
 }
 

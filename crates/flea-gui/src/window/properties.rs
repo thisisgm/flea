@@ -105,6 +105,7 @@ impl Shell {
             &captured.rows,
             captured.cursor,
         );
+        card.set_tag_names(self.tag_names());
         if captured.target.is_some() {
             effects = vec![Effect::Send(captured.snapshot_request())];
         }

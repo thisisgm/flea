@@ -10,9 +10,12 @@ pub(super) const VIEW: &[&str] = &[
     "Remember per folder",
     "Row density",
     "Columns",
+    "Folder size",
     "Address bar",
     "Show Omi in empty folders",
     "Rotate empty folder messages",
+    "Status badge corner",
+    "Max badges per item",
     "Hidden files",
     "Navigation",
     "Wrap cursor",
@@ -46,6 +49,7 @@ pub(super) const PLACES: &[&str] = &[
     "Sidebar",
     "Show sizes and counts",
     "Show unmounted drives",
+    "Show only physical devices",
     "Show tags",
     "Sidebar width",
 ];
@@ -71,6 +75,9 @@ pub(super) const PREVIEW: &[&str] = &[
     "External thumbnails",
     "Local + USB",
     "All",
+    "Quick Look",
+    "Open expanded",
+    "Show file name over pictures, video, and audio",
 ];
 
 pub(super) const KEYS: &[&str] = &[

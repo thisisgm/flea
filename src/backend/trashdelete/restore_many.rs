@@ -37,7 +37,12 @@ pub fn restore_many(
     }
     let mut results = Vec::with_capacity(items.len());
     for chunk in items.chunks(RESTORE_BATCH_ITEMS) {
-        let mut batch = recovery::batch::Batch::default();
+        let use_syncfs = recovery::batch::restore_uses_syncfs(
+            chunk.len(),
+            recovery_root,
+            chunk.iter().map(|(item, _)| item.path.parent()),
+        );
+        let mut batch = recovery::batch::Batch::for_restore(use_syncfs);
         let prepared: Vec<_> = chunk
             .iter()
             .enumerate()
@@ -82,4 +87,17 @@ pub fn restore_many(
         results.extend(current);
     }
     results
+}
+
+pub(super) fn missing_ancestors(parent: &Path) -> Vec<PathBuf> {
+    let mut created = vec![parent.to_path_buf()];
+    let mut cursor = parent;
+    while let Some(up) = cursor.parent() {
+        created.push(up.to_path_buf());
+        if up.exists() {
+            break;
+        }
+        cursor = up;
+    }
+    created
 }

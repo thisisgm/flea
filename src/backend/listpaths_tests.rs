@@ -18,6 +18,7 @@ fn worker_listing(path: &str, listing: Listing) -> super::super::iomount::ListOu
         read_ms: 0.0,
         sort_ms: 0.0,
         sized: Vec::new(),
+        known: None,
         dev: dev_of(base),
         writable: super::super::ops::dir_writable(base),
         first_metas,

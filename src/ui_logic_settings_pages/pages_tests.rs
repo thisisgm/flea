@@ -188,7 +188,10 @@ fn keys_pane_leads_with_the_preset_choice() {
     });
     assert_eq!(keys[1].kind, Kind::Choice);
     assert_eq!(say(&keys[1].value), "Mac");
-    assert_eq!(labels(&keys[1]), ["Default", "Vim", "Mac", "Windows"]);
+    assert_eq!(
+        labels(&keys[1]),
+        ["Default", "Vim", "Mac", "Windows", "Commander"]
+    );
     assert_eq!(
         format!("{:?}|{}", keys[2].kind, say(&keys[2].label)),
         "Hint|Keys change, actions do not."
@@ -217,12 +220,13 @@ fn keys_pane_leads_with_the_preset_choice() {
 
 #[test]
 fn every_preset_previews_six_bound_examples() {
-    assert_eq!(PRESETS, ["default", "vim", "mac", "windows"]);
+    assert_eq!(PRESETS, ["default", "vim", "mac", "windows", "commander"]);
     let primary = [
         ("default", "y,p,dd"),
         ("vim", "yy,pp,D"),
         ("mac", "super-c,super-v,delete"),
         ("windows", "ctrl-c,ctrl-v,delete"),
+        ("commander", "f5,f6,f8"),
     ];
     let data = json("{}");
     let mut total = 0;
@@ -259,10 +263,19 @@ fn every_preset_previews_six_bound_examples() {
             .label_key;
         assert_eq!(preview.items[1].label.key(), Some(label), "{preset}");
         let marks: Vec<_> = preview.items.iter().map(|item| item.glyph).collect();
-        let enter = if enter == "rename" { "rename" } else { "folder-open" };
+        let enter = if enter == "rename" {
+            "rename"
+        } else {
+            "folder-open"
+        };
+        let fifth = if preset == "commander" {
+            "folder-plus"
+        } else {
+            "clipboard"
+        };
         assert_eq!(
             marks,
-            ["move-horizontal", enter, "preview", "copy", "clipboard", "trash"],
+            ["move-horizontal", enter, "preview", "copy", fifth, "trash"],
             "{preset}"
         );
         for item in &preview.items[3..] {

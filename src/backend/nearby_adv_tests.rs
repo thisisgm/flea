@@ -17,7 +17,7 @@ fn adv_e_f1_group_signal_precedes_reaping_and_kills_a_grandchild() {
 ) &
 while [ ! -f "$root/grandchild" ]; do /usr/bin/sleep 0.01; done
 exit 0"#);
-    let mut tool = Tool::spawn(fixture.root.join("avahi-browse").to_str().unwrap(), &[], Some("_smb._tcp"), None).unwrap();
+    let mut tool = Tool::spawn(fixture.root.join("avahi-browse").to_str().unwrap(), &[], Source::Mdns("_smb._tcp"), None).unwrap();
     wait_file(&fixture.root.join("grandchild"));
     SIGNALLED_UNREAPED.with(|seen| seen.set(Some(false)));
     let deadline = Instant::now() + LIMIT;
@@ -41,7 +41,7 @@ exit 0"#);
 fn adv_e_f3_timeout_sentence_uses_the_shared_limit() {
     let fixture = Fixture::new();
     fixture.script("avahi-browse", "exec /usr/bin/sleep 30");
-    let mut tool = Tool::spawn(fixture.root.join("avahi-browse").to_str().unwrap(), &[], Some("_smb._tcp"), None).unwrap();
+    let mut tool = Tool::spawn(fixture.root.join("avahi-browse").to_str().unwrap(), &[], Source::Mdns("_smb._tcp"), None).unwrap();
     fixture.wait_calls(1);
     let (_, problem) = tool.finish(true);
     fixture.wait_gone();
@@ -50,7 +50,7 @@ fn adv_e_f3_timeout_sentence_uses_the_shared_limit() {
 
 #[test]
 fn adv_e_f4_avahi_fields_cannot_change_the_address_structure() {
-    for host in ["user@nas.local", "nas.local/path", "nas.local:445", "2001:db8::1", "bad_host.local", "host..local", "-host", "host-"] {
+    for host in ["user@nas.local", "nas.local/path", "nas.local:445", "2001:db8::1", "bad host.local", "host..local", "-host", "host-"] {
         let line = format!("=;eth0;IPv4;NAS;_smb._tcp;local;{host};192.0.2.1;445;\n");
         assert!(nearbyrows::avahi(&line, "_smb._tcp").is_empty(), "invalid host accepted: {host}");
     }
@@ -58,7 +58,7 @@ fn adv_e_f4_avahi_fields_cannot_change_the_address_structure() {
         let line = format!("=;eth0;IPv4;NAS;_smb._tcp;local;nas.local;192.0.2.1;{port};\n");
         assert!(nearbyrows::avahi(&line, "_smb._tcp").is_empty(), "invalid port accepted: {port}");
     }
-    for host in ["NAS-1.local.", "192.0.2.1", "[2001:db8::1]"] {
+    for host in ["NAS-1.local.", "my_nas.local", "192.0.2.1", "[2001:db8::1]"] {
         let line = format!("=;eth0;IPv4;NAS;_smb._tcp;local;{host};192.0.2.1;00445;\n");
         let rows = nearbyrows::avahi(&line, "_smb._tcp");
         assert_eq!(rows.len(), 1, "{host}");
@@ -71,7 +71,7 @@ fn adv_e_f4_avahi_fields_cannot_change_the_address_structure() {
 
 #[test]
 fn adv_e_f4_tailnet_dns_cannot_inject_uri_fields() {
-    for host in ["user@nas.ts.net", "nas.ts.net/path", "nas.ts.net:22", "bad_host.ts.net"] {
+    for host in ["user@nas.ts.net", "nas.ts.net/path", "nas.ts.net:22", "bad host.ts.net"] {
         let input = format!(r#"{{"BackendState":"Running","Peer":{{"one":{{"Online":true,"DNSName":"{host}"}}}}}}"#);
         assert!(nearbyrows::tailscale(&input).unwrap().is_empty(), "invalid DNS name accepted: {host}");
     }
@@ -99,7 +99,7 @@ printf '=;eth0;IPv4;Late NAS;_smb._tcp;local;late.local;192.0.2.1;445;\n'
 printf 'late diagnostic\n' >&2
 : > "$root/ready"
 exec /usr/bin/sleep 30"#);
-    let mut tool = Tool::spawn(fixture.root.join("avahi-browse").to_str().unwrap(), &[], Some("_smb._tcp"), None).unwrap();
+    let mut tool = Tool::spawn(fixture.root.join("avahi-browse").to_str().unwrap(), &[], Source::Mdns("_smb._tcp"), None).unwrap();
     fixture.wait_calls(1);
     tool.poll();
     let release = fixture.root.join("write");

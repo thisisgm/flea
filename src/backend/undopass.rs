@@ -1,21 +1,136 @@
 // One undo or redo of the newest entry, over the session's own journal or the shared one.
+use super::list::ListHold;
 use super::pair::Freed;
 use super::reversal::{reverse_in, Reversed};
-use super::{err, is_barrier, Entry, Journal, Reached, Step, UndoToken};
+use super::{err, is_barrier, Entry, ItemIdentity, Journal, Reached, Step, UndoToken};
+use crate::backend::movebatch::undo_batch::UndoBatch;
 use crate::backend::redo::Ran;
 use crate::error::FleaError;
 
+pub(crate) struct ClaimedUndo {
+    pub(crate) entry: Entry,
+    shared: Option<(crate::backend::undoshare::Shared, u64)>,
+    // Held from claim to reversal finish so sweep_lists never deletes a list in transit.
+    _lists: Option<ListHold>,
+}
+
+// Reverses one undo step, routing consecutive cross-device regular-file moves through UndoBatch.
+fn reverse_one(
+    step: &Step,
+    op: &str,
+    mounts: &str,
+    freed: &mut Freed,
+    batch: &mut UndoBatch,
+    on_moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
+) -> Result<Option<Result<ItemIdentity, FleaError>>, FleaError> {
+    match step {
+        Step::Moved { from, to, after, .. } => {
+            freed.name.take();
+            batch.move_step(from, to, after, mounts, on_moved)?;
+            Ok(None)
+        }
+        Step::RemovedEmptyDir { path, mode } => {
+            freed.name.take();
+            if path.symlink_metadata().is_ok() {
+                batch.flush(mounts, on_moved)?;
+            }
+            if let Err(e) = crate::backend::mergeapply::recreate_emptied(path, *mode) {
+                let _ = batch.flush(mounts, on_moved);
+                return Err(e);
+            }
+            batch.touch_dir(path.parent());
+            Ok(None)
+        }
+        _ => {
+            batch.flush(mounts, on_moved)?;
+            match reverse_in(step, op, mounts, freed)? {
+                Reversed::Moved(old, new) => {
+                    on_moved(old, new);
+                    Ok(None)
+                }
+                Reversed::Unlinked(folder) => Ok(Some(folder)),
+                Reversed::Done => Ok(None),
+            }
+        }
+    }
+}
+
+struct PassOut {
+    changes: Vec<(ItemIdentity, ItemIdentity)>,
+    folders: Vec<Result<ItemIdentity, FleaError>>,
+    skipped: Vec<String>,
+    restored: Vec<Step>,
+    result: Result<(), FleaError>,
+}
+
+// Reverses every step in reverse order, always flushing the batch, closing home syncs, and updating undo lists.
+fn run_undo_pass(
+    journal: &mut Journal,
+    entry: &Entry,
+    mounts: &str,
+    skip_mode_tags: bool,
+) -> PassOut {
+    let mut out = PassOut {
+        changes: Vec::new(),
+        folders: Vec::new(),
+        skipped: Vec::new(),
+        restored: Vec::new(),
+        result: Ok(()),
+    };
+    // Declared before the syncs, so a folder it holds is still open when they run.
+    let mut freed = Freed::default();
+    let mut batch = UndoBatch::new();
+    let syncs = crate::backend::homerestore::SyncBatch::open();
+    let mut on_moved = |old: ItemIdentity, new: ItemIdentity| {
+        journal.rebase(&old, &new);
+        out.changes.push((old, new));
+    };
+    out.result = (|| -> Result<(), FleaError> {
+        if let Some(done) = crate::backend::topdirtrash::try_restore_remote_batch(&entry.steps) {
+            return done;
+        }
+        for step in entry.steps.iter().rev() {
+            if skip_mode_tags && matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
+                batch.flush(mounts, &mut on_moved)?;
+                if let Err(e) = reverse_in(step, &entry.op, mounts, &mut freed) {
+                    out.skipped.push(format!("{}: {}", e.path, e.msg));
+                } else {
+                    out.restored.push(step.clone());
+                }
+                continue;
+            }
+            if let Some(folder) = reverse_one(step, &entry.op, mounts, &mut freed, &mut batch, &mut on_moved)? {
+                out.folders.push(folder);
+            }
+        }
+        batch.flush(mounts, &mut on_moved)
+    })();
+    syncs.close();
+    super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
+    out
+}
+
 impl Journal {
     // A failing step stops the rest, mode and tag steps skip changed paths with a note, and shared entries reattach this backend's manifests.
+    #[cfg(test)]
     pub fn undo(&mut self) -> Result<String, FleaError> {
         self.undo_matching(None)
     }
 
+    #[cfg(test)]
     pub(super) fn undo_matching(&mut self, token: Option<&UndoToken>) -> Result<String, FleaError> {
-        // One mount table serves the whole pass, so a thousand steps never read it a thousand times.
-        let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
+        let claimed = self.claim_undo_entry(token)?;
+        self.reverse_claimed(claimed)
+    }
+
+    // Claims the exact entry undo will reverse so the worker's scope guard matches it before spawning.
+    pub(crate) fn claim_undo_entry(
+        &mut self,
+        token: Option<&UndoToken>,
+    ) -> Result<ClaimedUndo, FleaError> {
         self.last_touched = Reached::default();
         self.retry_pending();
+        let lists = self.hold_lists();
         if self.has_pending() {
             return Err(err("the undo history is busy; try again"));
         }
@@ -69,36 +184,11 @@ impl Journal {
                     *manifest = Some(handle);
                 }
             }
-            let op = entry.op.clone();
-            self.last_touched = Reached::of(&entry.steps);
-            let (mut changes, mut folders) = (Vec::new(), Vec::new());
-            // Declared before the syncs, so a folder it holds is still open when they run.
-            let mut freed = Freed::default();
-            // Every home restore below syncs its folders once at close, before the journal records the undo.
-            let syncs = crate::backend::homerestore::SyncBatch::open();
-            for step in entry.steps.iter().rev() {
-                match reverse_in(step, &entry.op, &mounts, &mut freed) {
-                    Ok(Reversed::Moved(old, new)) => {
-                        self.rebase(&old, &new);
-                        changes.push((old, new));
-                    }
-                    Ok(Reversed::Unlinked(folder)) => folders.push(folder),
-                    Ok(Reversed::Done) => {}
-                    Err(error) => {
-                        syncs.close();
-                        let _ = crate::backend::undoshare::finish_undone(
-                            &shared, None, &changes, r#gen,
-                        );
-                        self.prune();
-                        return Err(error);
-                    }
-                }
-            }
-            syncs.close();
-            let undone = Some((entry, folders));
-            let _ = crate::backend::undoshare::finish_undone(&shared, undone, &changes, r#gen);
-            self.prune();
-            return Ok(op);
+            return Ok(ClaimedUndo {
+                entry,
+                shared: Some((shared, r#gen)),
+                _lists: lists,
+            });
         }
         if token.is_some_and(|key| self.entries.last() != Some(&key.entry)) {
             return Err(err("That job can no longer be undone."));
@@ -108,28 +198,40 @@ impl Journal {
             None => return Err(err("there is nothing to undo")),
         };
         self.revision = self.revision.wrapping_add(1);
+        Ok(ClaimedUndo {
+            entry,
+            shared: None,
+            _lists: lists,
+        })
+    }
+
+    pub(crate) fn reverse_claimed(&mut self, claimed: ClaimedUndo) -> Result<String, FleaError> {
+        // One mount table serves the whole pass, so a thousand steps never read it a thousand times.
+        let mounts = crate::backend::iomount::mountinfo().unwrap_or_default();
+        let ClaimedUndo {
+            entry,
+            shared,
+            _lists,
+        } = claimed;
         self.last_touched = Reached::of(&entry.steps);
-        let mut skipped: Vec<String> = Vec::new();
-        let mut restored: Vec<Step> = Vec::new();
-        let mut folders = Vec::new();
-        let mut freed = Freed::default();
-        let syncs = crate::backend::homerestore::SyncBatch::open();
-        for step in entry.steps.iter().rev() {
-            if matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
-                if let Err(e) = reverse_in(step, &entry.op, &mounts, &mut freed) {
-                    skipped.push(format!("{}: {}", e.path, e.msg));
-                } else {
-                    restored.push(step.clone());
-                }
-                continue;
+        if let Some((shared, r#gen)) = shared {
+            let op = entry.op.clone();
+            let pass = run_undo_pass(self, &entry, &mounts, false);
+            if let Err(error) = pass.result {
+                let _ = crate::backend::undoshare::finish_undone(
+                    &shared, None, &pass.changes, r#gen,
+                );
+                self.prune();
+                return Err(error);
             }
-            match reverse_in(step, &entry.op, &mounts, &mut freed)? {
-                Reversed::Moved(old, new) => self.rebase(&old, &new),
-                Reversed::Unlinked(folder) => folders.push(folder),
-                Reversed::Done => {}
-            }
+            let undone = Some((entry, pass.folders));
+            let _ = crate::backend::undoshare::finish_undone(&shared, undone, &pass.changes, r#gen);
+            self.prune();
+            return Ok(op);
         }
-        syncs.close();
+        let PassOut { folders, skipped, mut restored, result, .. } =
+            run_undo_pass(self, &entry, &mounts, true);
+        result?;
         if !skipped.is_empty() {
             // The undone half stays redoable, so redo replays it before anything older.
             if !restored.is_empty() {
@@ -201,11 +303,15 @@ impl Journal {
         self.revision = self.revision.wrapping_add(1);
         self.recorded = None;
         self.last_touched = Reached::default();
+        let lists = self.hold_lists();
         if self.shared.is_some() {
             let (result, touched) =
                 crate::backend::undoshare::redo_newest(&mut self.shared, id, cancel, tx);
             self.last_touched = touched;
+            super::list::unpark(&self.last_touched.lists);
             self.prune();
+            drop(lists);
+            self.sweep_lists();
             return result;
         }
         let replay = self.redo.pop().ok_or_else(|| FleaError {

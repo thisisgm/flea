@@ -64,6 +64,8 @@ pub struct Shell {
     pub(crate) seam: Seam,
     pub(crate) ipc_events: Option<async_channel::Receiver<Event>>,
     pub(crate) _ipc_reader: Option<Task<()>>,
+    pub(crate) pending_ipc: Vec<Event>,
+    pub(crate) ipc_watch_timer: Option<Task<()>>,
     /// Set once Frame 1 is on screen, or the fallback gave up waiting for it; a pane opened later starts settled.
     pub(crate) first_frame: FirstFrame,
     /// True until the first listing answers; calls meanwhile are refused at once, never queued.
@@ -93,6 +95,7 @@ pub struct Shell {
     pub(crate) open_with: Option<crate::window::open_with::Open>,
     /// Each side's menu id of a flyout application launch whose answer is still out.
     pub(crate) open_with_launch: [Option<u64>; 2],
+    pub(crate) device_release: crate::window::devices::Pending,
 }
 
 pub(crate) use crate::window::locale::labels;
@@ -180,6 +183,8 @@ impl Shell {
             lifecycle: Lifecycle::default(),
             ipc_events: Some(events),
             _ipc_reader: None,
+            pending_ipc: Vec::new(),
+            ipc_watch_timer: None,
             ipc_cold: true,
             first_frame: FirstFrame::Waiting,
             _locale_reader: None,
@@ -194,6 +199,7 @@ impl Shell {
             run_card: None,
             open_with: None,
             open_with_launch: [None; 2],
+            device_release: Default::default(),
             dual_focus,
             dual_pending: false,
             dual_written: None,

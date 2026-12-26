@@ -1,5 +1,7 @@
 //! Action ids outside code may run: built-ins from the key table, and `plugin:action` for plugin menu actions.
-use super::{Binding, Context, Frontend, DIGITS, PRESET_KEYS, SEQUENCES, SHARED_KEYS};
+use super::{
+    Binding, Context, Frontend, DIGITS, PRESET_KEYS, SEQUENCES, SHARED_KEYS, UNBOUND_ACTIONS,
+};
 
 /// Outcome statuses PLUGINS.md documents for `flea --action`; the window answers RAN, UNKNOWN or UNAVAILABLE itself.
 pub const RAN: i32 = 0;
@@ -24,14 +26,11 @@ fn arm(action: &str) -> bool {
     SEQUENCES.iter().any(|row| row.arm == action)
 }
 
-// Listing commands that can be assigned a shortcut but have no preset chord.
-const UNBOUND_LISTING: &[(&str, &str)] = &[("newFile", "menu.row.new_file")];
-
 pub(super) fn unbound_label(id: &str) -> Option<&'static str> {
-    UNBOUND_LISTING
+    UNBOUND_ACTIONS
         .iter()
-        .find(|(action, _)| *action == id)
-        .map(|(_, label)| *label)
+        .find(|row| row.action == id)
+        .map(|row| row.label_key)
 }
 
 /// Every built-in id a key can run in the window, sorted and without repeats.
@@ -42,7 +41,7 @@ pub fn builtin_ids() -> Vec<&'static str> {
         .filter(|row| gui(row))
         .map(|row| row.action)
         .chain(DIGITS.iter().map(|digit| digit.action))
-        .chain(UNBOUND_LISTING.iter().map(|(action, _)| *action))
+        .chain(UNBOUND_ACTIONS.iter().map(|row| row.action))
         .chain(SEQUENCES.iter().map(|row| row.action))
         .filter(|action| !action.is_empty() && !arm(action))
         .collect();

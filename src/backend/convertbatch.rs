@@ -16,12 +16,15 @@ use std::sync::{
 };
 
 pub const PDF_DPI: u32 = 150;
-const MAX_INPUT_EXTENSION_BYTES: usize = 10;
 const PROGRESS_TOTAL: usize = 100;
 const CONVERSION_PROGRESS: usize = PROGRESS_TOTAL / 2;
 
 #[path = "convertbatch_commands.rs"]
 mod commands;
+#[path = "convertbatch_joined.rs"]
+mod joined;
+#[path = "convertbatch_pool.rs"]
+mod pool;
 use commands::image_outputs;
 pub(crate) use commands::{finished, progress};
 pub use commands::{image_argv, pdf_argv, Ask};
@@ -30,8 +33,8 @@ pub use commands::{image_argv, pdf_argv, Ask};
 type Staged = (PathBuf, PathBuf, PathBuf);
 
 // A taken name is stepped past at publish, so only a name that cannot be read refuses before a tool runs.
-fn taken(path: &Path) -> Result<bool, String> {
-    match path.symlink_metadata() {
+fn taken(path: &Path, cancel: &AtomicBool) -> Result<bool, String> {
+    match printtool::asked(path, cancel, |path| path.symlink_metadata())? {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(crate::error::io_message(&e)),
         Ok(_) => Ok(true),
@@ -39,8 +42,8 @@ fn taken(path: &Path) -> Result<bool, String> {
 }
 
 // Combine names its own output, so a taken name refuses there.
-pub(crate) fn vacant(path: &Path) -> Result<(), String> {
-    match taken(path)? {
+pub(crate) fn vacant(path: &Path, cancel: &AtomicBool) -> Result<(), String> {
+    match taken(path, cancel)? {
         true => Err(format!(
             "{} already exists",
             path.file_name().unwrap_or_default().to_string_lossy()
@@ -49,13 +52,13 @@ pub(crate) fn vacant(path: &Path) -> Result<(), String> {
     }
 }
 
-fn destination(source: &Path, name: String, collision_suffix: bool) -> Result<PathBuf, String> {
+fn destination(source: &Path, name: String, collision_suffix: bool, cancel: &AtomicBool) -> Result<PathBuf, String> {
     let parent = source.parent().ok_or("the source has no parent folder")?;
     let mut output = parent.join(name);
-    if collision_suffix && taken(&output)? {
+    if collision_suffix && taken(&output, cancel)? {
         output = parent.join(printconvert::page_fallback(&output));
     }
-    taken(&output)?;
+    taken(&output, cancel)?;
     Ok(output)
 }
 
@@ -64,7 +67,7 @@ fn land(made: &Path, dest: &Path, cancel: &AtomicBool) -> Result<PathBuf, String
     for n in 0..=printconvert::COPY_TRIES {
         let target = printconvert::copy_path(dest, n)
             .ok_or("that name is taken and no copy name can be made from it")?;
-        if taken(&target)? {
+        if taken(&target, cancel)? {
             continue;
         }
         match printtool::publish(made, &target, cancel) {
@@ -85,23 +88,11 @@ fn step(from: &Path, to: &Path) -> Option<Step> {
     Some(super::undo::copied_as(from, to, source, created))
 }
 
-pub(crate) fn staged_inputs(paths: &[PathBuf], work: &Work) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn staged_inputs(paths: &[PathBuf], work: &Work, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
     paths
         .iter()
         .enumerate()
-        .map(|(n, path)| {
-            let ext = printconvert::extension(path);
-            let ext = if ext.len() <= MAX_INPUT_EXTENSION_BYTES
-                && ext.bytes().all(|b| b.is_ascii_alphanumeric())
-            {
-                ext.as_str()
-            } else {
-                "image"
-            };
-            let staged = work.dir.join(format!("input-{n}.{ext}"));
-            printtool::stage(path, &staged)?;
-            Ok(staged)
-        })
+        .map(|(n, path)| pool::stage_one(n, path, &work.dir, &|| cancel.load(Ordering::Relaxed)))
         .collect()
 }
 
@@ -109,6 +100,7 @@ pub(crate) fn image_results(
     output: &Path,
     dest: &Path,
     source: &Path,
+    cancel: &AtomicBool,
 ) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let parent = output
         .parent()
@@ -160,50 +152,63 @@ pub(crate) fn image_results(
         .enumerate()
         .map(|(n, (_, staged))| {
             let name = printconvert::page_name(dest, (n + 1) as u32, &format);
-            Ok((staged, destination(source, name, false)?))
+            Ok((staged, destination(source, name, false, cancel)?))
         })
         .collect()
 }
 
 fn convert_images(
     ask: &Ask,
+    join_tools: Option<joined::Tools>,
     work: &mut Work,
     cancel: &AtomicBool,
     id: usize,
     tx: &Sender<OpMsg>,
 ) -> Result<Vec<Staged>, String> {
-    let outputs = image_outputs(ask)?;
+    let outputs = image_outputs(ask, cancel)?;
     let count = outputs.len();
-    let inputs = staged_inputs(&ask.paths, work)?;
-    let mut staged = Vec::new();
-    for (n, dest) in outputs.into_iter().enumerate() {
+    let combined = ask.combine && ask.format == "pdf";
+    if let Some(tools) = join_tools {
+        return joined::convert(ask, &outputs[0], &tools, work, cancel, id, tx);
+    }
+    let (inputs, per_item) = if combined || count <= 1 {
+        (staged_inputs(&ask.paths, work, cancel)?, 0)
+    } else {
+        pool::stage_many(&ask.paths, &work.dir, cancel)?
+    };
+    let (workers, threads) = pool::image_slots(&ask.format, count, per_item);
+    let strip = ask.strip && ask.format != "pdf";
+    let prog = pool::Progress::new(tx, id, ask.request_id, count);
+    if let Some(first) = outputs.first() {
+        prog.start(first);
+    }
+    let lingering = AtomicBool::new(false);
+    let batches = pool::run_all(count, workers, cancel, |n, stop| {
         let output = work.dir.join(format!("output-{n}.{}", ask.format));
-        let sources = if ask.combine && ask.format == "pdf" {
+        let sources = if combined {
             &inputs[..]
         } else {
             &inputs[n..n + 1]
         };
-        progress(
-            tx,
-            "convert",
-            id,
-            ask.request_id,
-            n * CONVERSION_PROGRESS / count,
-            PROGRESS_TOTAL,
-            &dest,
-        );
-        printtool::boxed(
-            image_argv(sources, &output, ask.strip && ask.format != "pdf"),
-            work,
-            cancel,
-        )?;
-        staged.extend(
-            image_results(&output, &dest, &ask.paths[n])?
-                .into_iter()
-                .map(|(made, dest)| (made, dest, ask.paths[n].clone())),
-        );
+        let args = image_argv(sources, &output, strip);
+        printtool::boxed_slot(args, &work.dir, stop, threads, &lingering)?;
+        let made = image_results(&output, &outputs[n], &ask.paths[n], cancel)?
+            .into_iter()
+            .map(|(made, dest)| (made, dest, ask.paths[n].clone()))
+            .collect::<Vec<_>>();
+        prog.step(&outputs[n]);
+        Ok(made)
+    });
+    if lingering.load(Ordering::Relaxed) {
+        work.keep();
     }
-    Ok(staged)
+    Ok(batches?.into_iter().flatten().collect())
+}
+
+// pdfinfo sample: Pages:           3
+fn pdf_pages(info: &str) -> Option<u32> {
+    info.lines()
+        .find_map(|line| line.strip_prefix("Pages:").and_then(|s| s.trim().parse().ok()))
 }
 
 fn convert_pdf(
@@ -214,7 +219,7 @@ fn convert_pdf(
     tx: &Sender<OpMsg>,
 ) -> Result<Vec<Staged>, String> {
     let input = work.dir.join("input.pdf");
-    printtool::stage(&ask.paths[0], &input)?;
+    printtool::stage(&ask.paths[0], &input, &|| cancel.load(Ordering::Relaxed))?;
     let info = printtool::boxed(
         vec![
             "pdfinfo".into(),
@@ -224,11 +229,7 @@ fn convert_pdf(
         work,
         cancel,
     )?;
-    // pdfinfo sample: Pages:           3
-    let count = info
-        .lines()
-        .find_map(|l| l.strip_prefix("Pages:").and_then(|s| s.trim().parse().ok()))
-        .ok_or("the PDF page count could not be read")?;
+    let count = pdf_pages(&info).ok_or("the PDF page count could not be read")?;
     let pages = Pages::parse(&ask.pages)?.selected(count)?;
     let outputs = pages
         .iter()
@@ -237,37 +238,46 @@ fn convert_pdf(
                 &ask.paths[0],
                 printconvert::page_name(&ask.paths[0], *page, &ask.format),
                 true,
+                cancel,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut staged = Vec::new();
-    for (n, (page, dest)) in pages.iter().zip(outputs).enumerate() {
-        progress(
-            tx,
-            "convert",
-            id,
-            ask.request_id,
-            n * CONVERSION_PROGRESS / pages.len(),
-            PROGRESS_TOTAL,
-            &dest,
-        );
+    let workers = pool::workers_for(pages.len(), pool::PDF_PAGE_BYTES);
+    let threads = printtool::Threads::beside(workers);
+    let prog = pool::Progress::new(tx, id, ask.request_id, pages.len());
+    if let Some(first) = outputs.first() {
+        prog.start(first);
+    }
+    let lingering = AtomicBool::new(false);
+    let rendered = pool::run_all(pages.len(), workers, cancel, |n, stop| {
+        let page = pages[n];
         let prefix = work.dir.join(format!("page-{page}"));
-        printtool::boxed(pdf_argv(&input, &prefix, *page, &ask.format), work, cancel)?;
-        let rendered = prefix.with_extension(match ask.format.as_str() {
+        let args = pdf_argv(&input, &prefix, page, &ask.format);
+        printtool::boxed_slot(args, &work.dir, stop, threads, &lingering)?;
+        let made = prefix.with_extension(match ask.format.as_str() {
             "webp" => "png",
             "tiff" => "tif",
             format => format,
         });
         let output = if ask.format == "webp" {
             let webp = prefix.with_extension("webp");
-            printtool::boxed(image_argv(&[rendered], &webp, false), work, cancel)?;
+            let args = image_argv(&[made], &webp, false);
+            printtool::boxed_slot(args, &work.dir, stop, threads, &lingering)?;
             webp
         } else {
-            rendered
+            made
         };
-        staged.push((output, dest, ask.paths[0].clone()));
+        prog.step(&outputs[n]);
+        Ok(output)
+    });
+    if lingering.load(Ordering::Relaxed) {
+        work.keep();
     }
-    Ok(staged)
+    Ok(rendered?
+        .into_iter()
+        .zip(outputs)
+        .map(|(output, dest)| (output, dest, ask.paths[0].clone()))
+        .collect())
 }
 
 fn convert_office(ask: &Ask, work: &Work, cancel: Arc<AtomicBool>) -> Result<Vec<Staged>, String> {
@@ -275,10 +285,11 @@ fn convert_office(ask: &Ask, work: &Work, cancel: Arc<AtomicBool>) -> Result<Vec
         &ask.paths[0],
         printconvert::converted_name(&ask.paths[0], "pdf"),
         false,
+        &cancel,
     )?;
-    let cached = super::officepdf::cached_pdf(&ask.paths[0], cancel)?;
+    let cached = super::officepdf::cached_pdf(&ask.paths[0], Arc::clone(&cancel))?;
     let output = work.dir.join("output.pdf");
-    printtool::stage(&cached, &output)?;
+    printtool::stage(&cached, &output, &|| cancel.load(Ordering::Relaxed))?;
     Ok(vec![(output, dest, ask.paths[0].clone())])
 }
 
@@ -292,7 +303,7 @@ pub fn run(
     let mut published = Vec::new();
     let mut journalled = Vec::new();
     let outcome = (|| {
-        let kinds = sources.kinds(&ask.paths)?;
+        let kinds = sources.kinds(&ask.paths, &cancel)?;
         if !printconvert::can_convert(&kinds) {
             return Err("Select images, one PDF or one office document to convert.".into());
         }
@@ -311,14 +322,17 @@ pub fn run(
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        // The inputs are copied into the stage beside the outputs, so it holds them twice over.
+        let join_tools = (kinds[0] == Kind::Image && ask.combine && ask.format == "pdf" && ask.paths.len() > 1)
+            .then(joined::resolve)
+            .flatten();
+        // Joined PDF holds inputs, page PDFs and output together (3x); other jobs hold inputs and outputs (2x).
         let mut work =
-            super::archivework::workhome::work_for(parent, "convert", "convert", &leaf, || {
-                super::archivework::workhome::files_bytes(&ask.paths).saturating_mul(2)
+            super::archivework::workhome::work_local_if_remote(parent, "convert", "convert", &leaf, || {
+                joined::stage_bytes(&ask.paths, join_tools.is_some(), &cancel)
             })
             .map_err(|e| e.msg)?;
         let staged = match kinds[0] {
-            Kind::Image => convert_images(&ask, &mut work, &cancel, id, tx)?,
+            Kind::Image => convert_images(&ask, join_tools, &mut work, &cancel, id, tx)?,
             Kind::Pdf => convert_pdf(&ask, &mut work, &cancel, id, tx)?,
             Kind::Office => convert_office(&ask, &work, Arc::clone(&cancel))?,
             _ => unreachable!(),

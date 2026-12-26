@@ -1,6 +1,5 @@
 //! Session expansions compose ordinary directory listings into one row numbering.
 use super::{
-    dirsize::{Known, SortSizes},
     listing::Listing,
     state::State,
 };
@@ -8,8 +7,7 @@ use crate::jsondoc::Json;
 use flea::bytename::ExactText as _;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::{Path, PathBuf},
-    sync::Arc,
+    path::PathBuf,
 };
 
 #[path = "outline_facts.rs"]
@@ -19,9 +17,17 @@ pub use facts::{watched, with_open, Opened};
 #[path = "outline_facts_tests.rs"]
 mod facts_tests;
 
+#[path = "outline_expand.rs"]
+mod expand;
+pub(super) use expand::{expand, OpenPaths};
+
 #[path = "outline_undo.rs"]
 mod undo;
 pub use undo::UNDONE;
+
+#[path = "outline_order.rs"]
+mod order;
+pub use order::ordered;
 
 #[derive(Default)]
 pub struct Session {
@@ -70,14 +76,12 @@ impl Session {
         encode(fields)
     }
 
-    // Sample input: {"c":"sort","by":"size","desc":true,"foldersFirst":true,"anchor":"/home/gm/A"}
+    // Sample input: {"c":"sort","by":"size","desc":true,"foldersFirst":true,"folderSize":"items"}
     pub fn sort(&mut self, line: &str) {
         let mut fields = object(&self.last);
+        fields.retain(|(name, _)| name != "folderSize");
         for (key, value) in object(line) {
-            if matches!(
-                key.as_str(),
-                "by" | "desc" | "foldersFirst" | "groupByKind" | "hiddenLast"
-            ) {
+            if matches!(key.as_str(), "by" | "desc" | "foldersFirst" | "groupByKind" | "hiddenLast" | "folderSize") {
                 set(&mut fields, &key, value);
             }
         }
@@ -166,9 +170,27 @@ pub fn numbered(mut relist: String, line: &str) -> String {
     relist
 }
 
+#[cfg(test)]
+thread_local! {
+    static APPENDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+// How many rows this thread has written into a composed listing.
+#[cfg(test)]
+fn appended() -> usize {
+    APPENDED.with(|rows| rows.get())
+}
+
 fn append(out: &mut Listing, from: &Listing, index: usize, prefix: &str) -> Option<usize> {
-    let name = format!("{prefix}{}", from.name(index));
-    let row = out.push_entry(&name, from.is_dir(index), from.spans[index].is_symlink())?;
+    #[cfg(test)]
+    APPENDED.with(|rows| rows.set(rows.get() + 1));
+    let owned;
+    let name = if prefix.is_empty() {
+        from.name(index)
+    } else {
+        owned = format!("{prefix}{}", from.name(index));
+        &owned
+    };
+    let row = out.push_entry(name, from.is_dir(index), from.spans[index].is_symlink())?;
     if from.spans[index].rule_hidden() {
         out.spans[row].mark_hidden();
     }
@@ -197,95 +219,6 @@ pub(super) fn open_paths(line: &str) -> BTreeSet<PathBuf> {
         .collect()
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn expand(
-    listing: &mut Listing,
-    base: &Path,
-    hidden: bool,
-    line: &str,
-    mime: std::sync::Arc<super::mime::Db>,
-    fd: i32,
-    tx: super::events::Sender<super::events::Event>,
-    known: &Arc<Known>,
-    sized: &mut SortSizes,
-) -> (f64, f64) {
-    let paths = open_paths(line);
-    // The session remembers folders open elsewhere, and a listing holding none of them is left as it was read.
-    if !paths.iter().any(|path| path.parent() == Some(base)) {
-        return (0., 0.);
-    }
-    let mut out = Listing::new();
-    let mut expanded_sizes = Vec::new();
-    let carry_sizes = !sized.is_empty();
-    let (mut read_ms, mut sort_ms) = (0., 0.);
-    out.base_dev = listing.base_dev;
-    out.base_ino = listing.base_ino;
-    for index in 0..listing.len() {
-        if append(&mut out, listing, index, "").is_none() {
-            continue;
-        }
-        if carry_sizes {
-            expanded_sizes.push(sized.get(index).copied().flatten());
-        }
-        let path = listing.path(base, index);
-        if !listing.is_dir(index) || !paths.contains(&path) {
-            continue;
-        }
-        match super::iomount::list_dir_known(
-            path.exact_text().into_owned(),
-            hidden,
-            0,
-            line.to_owned(),
-            mime.clone(),
-            fd,
-            tx.clone(),
-            &super::iomount::mount_body(),
-            Arc::clone(known),
-        ) {
-            Ok(child) => {
-                read_ms += child.read_ms;
-                sort_ms += child.sort_ms;
-                if watch_refused(fd, child.watch_wd) {
-                    eprintln!(
-                        "flea: {} will not follow outside changes, inotify refused a watch on it",
-                        path.display()
-                    );
-                }
-                out.outline_open.insert(
-                    listing.name(index).to_owned(),
-                    Opened {
-                        writable: child.writable,
-                        identity: child
-                            .listing
-                            .base_ino
-                            .map(|ino| (child.listing.base_dev, ino)),
-                    },
-                );
-                out.outline_watches.push(child.watch_wd);
-                out.outline_watches
-                    .extend(child.listing.outline_watches.iter().copied());
-                let prefix = format!("{}/", listing.name(index));
-                for i in 0..child.listing.len() {
-                    if append(&mut out, &child.listing, i, &prefix).is_some() && carry_sizes {
-                        expanded_sizes.push(child.sized.get(i).copied().flatten());
-                    }
-                }
-                for (name, opened) in child.listing.outline_open {
-                    out.outline_open.insert(format!("{prefix}{name}"), opened);
-                }
-            }
-            // A folder that cannot be read stays closed; the listed folder and its other open folders still land.
-            Err(error) => {
-                let _ = tx.send(super::events::Event::AbandonWatch(error.watch_wd));
-                eprintln!("flea: {} stays closed: {}", path.display(), error.error.msg);
-            }
-        }
-    }
-    *listing = out;
-    *sized = expanded_sizes;
-    (read_ms, sort_ms)
-}
-
 // The same refusal the listed folder reports: inotify works, yet this open folder got no watch.
 pub fn watch_refused(fd: i32, wd: i32) -> bool {
     fd >= 0 && wd < 0
@@ -301,99 +234,4 @@ pub fn row_fields(listing: &Listing, index: usize) -> String {
         name.bytes().filter(|&c| c == b'/').count(),
         listing.outline_open.contains_key(name)
     )
-}
-
-pub fn ordered(
-    listing: &mut Listing,
-    base: &Path,
-    mime: &super::mime::Db,
-    line: &str,
-    known: &Known,
-) -> Result<(f64, f64, SortSizes), &'static str> {
-    let mut groups = std::collections::BTreeMap::<String, Listing>::new();
-    for i in 0..listing.len() {
-        let name = listing.name(i);
-        // Sample input: "A", "A/b.txt" and "A/B/c.txt", grouped under "", "A" and "A/B".
-        let (parent, leaf) = name.rsplit_once('/').unwrap_or(("", name));
-        let group = groups.entry(parent.to_owned()).or_insert_with(Listing::new);
-        let before = group.names.len();
-        let Some(row) = append(group, listing, i, "") else {
-            continue;
-        };
-        let span = &mut group.spans[row];
-        span.off += (name.len() - leaf.len()) as u32;
-        span.len = leaf.len() as u16;
-        // Offsets remain stable for cached GIO metadata while the span names only its leaf.
-        for meta in &mut group.gio_meta {
-            if meta.name_off == before as u32 {
-                meta.name_off = span.off;
-            }
-        }
-        for target in &mut group.gio_targets {
-            if target.name_off == before as u32 {
-                target.name_off = span.off;
-            }
-        }
-    }
-    let mut pass = 0.;
-    let mut sort = 0.;
-    let mut seeds = std::collections::BTreeMap::<String, SortSizes>::new();
-    for (parent, group) in &mut groups {
-        let (p, s, seed) = super::ordering::request_known(
-            group,
-            &base.join(flea::bytename::view(parent)),
-            mime,
-            line,
-            known,
-        )?;
-        pass += p;
-        sort += s;
-        seeds.insert(parent.clone(), seed);
-    }
-    // Each group's walked sizes follow its rows into the one numbering, so the sizes answered after the sort need no walk of their own.
-    fn flatten(
-        parent: &str,
-        groups: &std::collections::BTreeMap<String, Listing>,
-        seeds: &std::collections::BTreeMap<String, SortSizes>,
-        out: &mut Listing,
-        sized: &mut SortSizes,
-    ) {
-        let Some(group) = groups.get(parent) else {
-            return;
-        };
-        let prefix = if parent.is_empty() {
-            String::new()
-        } else {
-            format!("{parent}/")
-        };
-        for i in 0..group.len() {
-            if append(out, group, i, &prefix).is_none() {
-                continue;
-            }
-            sized.push(
-                seeds
-                    .get(parent)
-                    .and_then(|seed| seed.get(i).copied().flatten()),
-            );
-            flatten(
-                &format!("{prefix}{}", group.name(i)),
-                groups,
-                seeds,
-                out,
-                sized,
-            );
-        }
-    }
-    let mut out = Listing::new();
-    let mut sized = Vec::new();
-    out.base_dev = listing.base_dev;
-    out.base_ino = listing.base_ino;
-    out.outline_open = listing.outline_open.clone();
-    out.outline_watches = listing.outline_watches.clone();
-    flatten("", &groups, &seeds, &mut out, &mut sized);
-    *listing = out;
-    if sized.iter().all(Option::is_none) {
-        sized.clear();
-    }
-    Ok((pass, sort, sized))
 }

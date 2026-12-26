@@ -355,3 +355,15 @@ mod field_focus_tests;
 #[cfg(test)]
 #[path = "segments_tests.rs"]
 mod segments_tests;
+
+/// High-contrast opaque black or white ink over `ground`, picked by WCAG luminance contrast.
+pub(crate) fn contrast_ink(ground: Hsla) -> Hsla {
+    let dark = Hsla::black();
+    let light = Hsla::white();
+    let bg = color(ground).quantized();
+    if ratio(color(light).quantized(), bg) >= ratio(color(dark).quantized(), bg) {
+        light
+    } else {
+        dark
+    }
+}

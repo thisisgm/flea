@@ -19,7 +19,7 @@ fn picker_open_applies_settings_during_window_build(cx: &mut TestAppContext) {
     )
     .expect("valid picker launch");
     let (service, locale) =
-        Service::launch_with(crate::test_catalogs::english_paths(), || {}).expect("test locale");
+        Service::static_for_test(std::sync::Arc::new(crate::test_catalogs::english()));
     let settings = flea::uistate::from_file(r#"{"pickerView":"grid"}"#);
     let children = Children {
         checks: Box::new(Fake::new()),
@@ -35,6 +35,7 @@ fn picker_open_applies_settings_during_window_build(cx: &mut TestAppContext) {
     let handle = Rc::new(RefCell::new(None));
     let captured = Rc::clone(&handle);
     cx.update(|cx| {
+        cx.set_global(crate::state::constructor_fixture::NoSettingsWorker);
         open_picker(
             PickerSetup {
                 launch,

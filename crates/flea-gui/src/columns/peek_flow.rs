@@ -1,5 +1,61 @@
-use super::peeks::{Landed, Peeked};
+use super::peeks::{Landed, Peeked, Peeks};
 use super::*;
+
+/// Upper bound on non-drawn peeked directories kept in memory so cursor browsing stays bounded.
+const MAX_HELD_PEEKS: usize = 32;
+
+/// Extract the directory path from a `peek_key` (`"{path}\n{hidden}{hidden_last}"`), preserving newlines inside `path`.
+fn key_path(key: &str) -> &str {
+    key.rsplit_once('\n').map_or(key, |(path, _)| path)
+}
+
+impl Peeks {
+    pub(super) fn touch_key(&mut self, key: String) {
+        self.touch.retain(|held| held != &key);
+        self.touch.push_back(key);
+    }
+
+    /// Evict oldest non-drawn peeked directories past `MAX_HELD_PEEKS`, protecting drawn tracks and `here`.
+    pub(super) fn trim(&mut self, keep_paths: &[String], here: &str) {
+        let protected = |path: &str| {
+            (!here.is_empty() && path == here) || keep_paths.iter().any(|drawn| drawn == path)
+        };
+        let mut checked = 0;
+        while self.rows.len() > MAX_HELD_PEEKS && checked < self.touch.len() {
+            let Some(key) = self.touch.pop_front() else {
+                break;
+            };
+            let path = key_path(&key);
+            if protected(path) {
+                self.touch.push_back(key);
+                checked += 1;
+                continue;
+            }
+            self.rows.remove(&key);
+            self.orders.remove(&key);
+            self.denials.remove(&key);
+            if !self.rows.keys().any(|k| key_path(k) == path) {
+                self.facts.remove(path);
+            }
+        }
+    }
+
+    /// Drop non-drawn peeked directories when leaving Columns view, keeping active tracks and `here`.
+    pub fn retain_paths(&mut self, keep_paths: &[String], here: &str) {
+        let protected = |path: &str| {
+            (!here.is_empty() && path == here) || keep_paths.iter().any(|drawn| drawn == path)
+        };
+        let before = self.rows.len();
+        self.rows.retain(|k, _| protected(key_path(k)));
+        self.orders.retain(|k, _| self.rows.contains_key(k));
+        self.denials.retain(|k, _| self.rows.contains_key(k));
+        self.facts.retain(|p, _| protected(p));
+        self.touch.retain(|k| self.rows.contains_key(k));
+        if self.rows.len() != before {
+            self.version += 1;
+        }
+    }
+}
 
 impl Area {
     /// ask(): again re-asks a held column, rearm asks with the first ask out, because the backend unwatched it.
@@ -37,6 +93,7 @@ impl Area {
         if landed != Landed::Stored {
             return landed;
         }
+        self.peeks.trim(&self.drawn, pane.lens.here);
         let settles = geometry::should_settle_hero(
             cursor_is_dir,
             &reply.path,
@@ -101,6 +158,7 @@ mod tests {
             hidden: false,
             hidden_last: false,
             first: 4,
+            folder_size: flea::ui_logic_settings_pages::FolderSize::Size,
             orders: &|_| None,
         };
         area.ask(&lens, "/files", false, false);
@@ -125,5 +183,117 @@ mod tests {
                 Some(child)
             );
         }
+    }
+
+    #[test]
+    fn peeks_trim_bounds_cache_and_preserves_drawn_paths_including_newlines() {
+        let mut peeks = Peeks::default();
+        let here = "/files/open";
+        let here_key = peeks::peek_key(here, false, false);
+        peeks.seed(
+            here_key.clone(),
+            here,
+            Rc::from([]),
+            String::new(),
+            peeks::Facts {
+                dev: 77,
+                writable: false,
+            },
+        );
+        let kept = "/files/drawn\nname".to_string();
+        let kept_key = peeks::peek_key(&kept, false, false);
+        peeks.seed(
+            kept_key.clone(),
+            &kept,
+            Rc::from([]),
+            String::new(),
+            peeks::Facts {
+                dev: 1,
+                writable: true,
+            },
+        );
+        for i in 0..(MAX_HELD_PEEKS + 16) {
+            let path = format!("/files/dir-{i}");
+            peeks.seed(
+                peeks::peek_key(&path, false, false),
+                &path,
+                Rc::from([]),
+                String::new(),
+                peeks::Facts {
+                    dev: 1,
+                    writable: true,
+                },
+            );
+        }
+        peeks
+            .pending
+            .track(&kept, &peeks::sent_key(&kept_key, 4, ""));
+        peeks.trim(std::slice::from_ref(&kept), here);
+        assert_eq!(peeks.rows.len(), MAX_HELD_PEEKS);
+        assert!(peeks.answered(&here_key, here));
+        assert_eq!(
+            peeks.source(here),
+            Some(peeks::Source {
+                dir: here.into(),
+                dev: 77,
+                writable: false,
+            })
+        );
+        assert!(peeks.answered(&kept_key, &kept));
+        assert!(peeks.facts.contains_key(&kept));
+        assert!(!peeks.facts.contains_key("/files/dir-0"));
+
+        let version_before = peeks.version;
+        peeks.retain_paths(std::slice::from_ref(&kept), here);
+        assert_eq!(peeks.rows.len(), 2);
+        assert_eq!(peeks.facts.len(), 2);
+        assert_eq!(peeks.touch.len(), 2);
+        assert!(peeks.answered(&here_key, here));
+        assert_eq!(
+            peeks.source(here),
+            Some(peeks::Source {
+                dir: here.into(),
+                dev: 77,
+                writable: false,
+            })
+        );
+        assert!(peeks.answered(&kept_key, &kept));
+        assert_eq!(peeks.pending.len(), 1, "in-flight asks remain tracked");
+        assert_eq!(peeks.version, version_before + 1);
+    }
+}
+
+#[cfg(test)]
+mod folder_size_peek_tests {
+    use super::*;
+    use crate::navigation::folder_state::Order;
+    use flea::ui_logic_settings_pages::FolderSize;
+
+    #[test]
+    fn size_ordered_peek_carries_folder_size_items_on_the_wire() {
+        let mut area = Area::new(1100., 700., None, 0.33, PreviewSettings::default());
+        let order = Order {
+            key: "size",
+            desc: true,
+        };
+        let lens = Lens {
+            here: "/files/open",
+            hidden: false,
+            hidden_last: false,
+            first: 20,
+            folder_size: FolderSize::Items,
+            orders: &|_| Some(order),
+        };
+        area.ask(&lens, "/files", false, false);
+        assert_eq!(area.outbox.len(), 1);
+        let doc = flea::jsondoc::parse(&area.outbox[0]).unwrap();
+        assert_eq!(
+            doc.get("folderSize").and_then(flea::jsondoc::Json::as_str),
+            Some("items")
+        );
+        assert_eq!(
+            doc.get("by").and_then(flea::jsondoc::Json::as_str),
+            Some("size")
+        );
     }
 }

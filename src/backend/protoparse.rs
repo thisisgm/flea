@@ -88,6 +88,12 @@ pub fn parse_request(line: &str) -> Request {
             paths: field_str_array(line, "paths"),
             id: field_usize(line, "id").unwrap_or(0),
         },
+        Some("taildrop") => Request::Taildrop {
+            peer: field_str(line, "peer").unwrap_or_default(),
+            name: field_str(line, "name").unwrap_or_default(),
+            paths: field_str_array(line, "paths"),
+            id: field_usize(line, "id").unwrap_or(0),
+        },
         Some("list") => Request::List {
             path: field_str(line, "path").unwrap_or_default(),
             first: field_usize(line, "first").unwrap_or(0),
@@ -107,6 +113,10 @@ pub fn parse_request(line: &str) -> Request {
             count: field_usize(line, "count").unwrap_or(0),
         },
         Some("filter") => Request::Filter {
+            query: field_str(line, "query").unwrap_or_default(),
+            id: field_usize(line, "id").unwrap_or(0),
+        },
+        Some("fuzzyjump") => Request::FuzzyJump {
             query: field_str(line, "query").unwrap_or_default(),
             id: field_usize(line, "id").unwrap_or(0),
         },
@@ -165,6 +175,7 @@ pub fn parse_request(line: &str) -> Request {
         },
         Some("dirsize") => Request::DirSize {
             rows: field_usize_array(line, "rows"),
+            mode: super::dircount::DirSizeMode::from_line(line),
         },
         Some("dirsizecancel") => Request::DirSizeCancel {
             rows: field_usize_array(line, "rows"),
@@ -305,6 +316,7 @@ pub fn parse_request(line: &str) -> Request {
             // Absent is name order, so an older client's peek reads as it did.
             by: field_str(line, "by"),
             desc: field_bool(line, "desc"),
+            folder_size: super::dircount::DirSizeMode::from_folder_size(line),
         },
         Some("owner") => Request::Owner {
             row: field_usize(line, "row").unwrap_or(0),
@@ -322,6 +334,7 @@ pub fn parse_request(line: &str) -> Request {
             id: field_usize(line, "id").unwrap_or(0),
         },
         Some("code") => Request::Code(crate::backend::codereq::Ask::parse(line)),
+        Some("codeclose") => Request::CodeClose { slot: field_str(line, "slot").unwrap_or_default() },
         Some("html") => Request::Html(crate::backend::htmlreq::Ask::parse(line)),
         Some("model3d") => Request::Model3d(crate::backend::model3dreq::Ask::parse(line)),
         Some("compare") => Request::Compare(crate::backend::compare::Ask::parse(line)),

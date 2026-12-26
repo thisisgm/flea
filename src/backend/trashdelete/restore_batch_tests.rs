@@ -1,6 +1,6 @@
 use super::*;
 use crate::backend::testdir::TestDir;
-use recovery::batch::{Batch, FAIL, PROBE};
+use recovery::batch::{Batch, FAIL, PROBE, TEST_FS_MAGIC};
 
 fn fixture(d: &TestDir, count: usize) -> Vec<(Reviewed, PathBuf)> {
     d.dir("files");
@@ -48,6 +48,25 @@ impl Drop for Fault {
     }
 }
 
+const EXT4_MAGIC: i64 = 0xEF53;
+const XFS_MAGIC: i64 = 0x58465342;
+const FAULT_MAGICS: [i64; 2] = [EXT4_MAGIC, XFS_MAGIC];
+// The fsync faults fail inside the sync itself, which only the ext4 policy reaches.
+const FSYNC_FAULTS: [(i64, &str); 3] = [(EXT4_MAGIC, ""), (EXT4_MAGIC, "fsync "), (XFS_MAGIC, "")];
+
+struct FsMagic;
+impl FsMagic {
+    fn set(magic: i64) -> Self {
+        TEST_FS_MAGIC.with(|slot| slot.set(Some(magic)));
+        Self
+    }
+}
+impl Drop for FsMagic {
+    fn drop(&mut self) {
+        TEST_FS_MAGIC.with(|slot| slot.set(None));
+    }
+}
+
 fn recovered(d: &TestDir, count: usize) {
     let report = recover(&d.join("recovery")).unwrap();
     assert_eq!(report.recovered, count);
@@ -89,84 +108,96 @@ fn restore_batch_confirms_four_phases_for_many_items() {
 
 #[test]
 fn restore_batch_refuses_every_claim_when_preparation_is_unconfirmed() {
-    for phase in ["include", "preparation"] {
-        let d = TestDir::new("restore-batch-prepare-fail");
-        let items = fixture(&d, 3);
-        let fault = Fault::at(phase);
-        for result in restore(&d, &items) {
+    for magic in FAULT_MAGICS {
+        let _fs = FsMagic::set(magic);
+        for phase in ["include", "preparation", "fsync preparation"] {
+            if phase.starts_with("fsync") && magic != EXT4_MAGIC {
+                continue;
+            }
+            let d = TestDir::new("restore-batch-prepare-fail");
+            let items = fixture(&d, 3);
+            let fault = Fault::at(phase);
+            for result in restore(&d, &items) {
+                assert_eq!(
+                    result.unwrap_err().outcome(),
+                    &Outcome::NoRecord(Op::Restore)
+                );
+            }
+            drop(fault);
+            for (item, original) in &items {
+                assert!(item.path.exists() && item.info.exists() && !original.exists());
+            }
             assert_eq!(
-                result.unwrap_err().outcome(),
-                &Outcome::NoRecord(Op::Restore)
+                std::fs::read_dir(d.join("files")).unwrap().count(),
+                items.len(),
+                "an unconfirmed preparation leaves no quarantine behind"
             );
+            assert_eq!(std::fs::read_dir(d.join("recovery")).unwrap().count(), 0);
         }
-        drop(fault);
-        for (item, original) in &items {
-            assert!(item.path.exists() && item.info.exists() && !original.exists());
-        }
-        assert_eq!(
-            std::fs::read_dir(d.join("files")).unwrap().count(),
-            items.len(),
-            "an unconfirmed preparation leaves no quarantine behind"
-        );
-        assert_eq!(std::fs::read_dir(d.join("recovery")).unwrap().count(), 0);
     }
 }
 
 #[test]
 fn restore_batch_restores_included_claims_when_a_later_include_fails() {
-    let d = TestDir::new("restore-batch-later-include");
-    let items = fixture(&d, 3);
-    let fault = Fault::at("later include");
-    let results = restore(&d, &items);
-    drop(fault);
-    assert!(results[0].is_ok());
-    for result in &results[1..] {
-        assert_eq!(
-            result.as_ref().unwrap_err().outcome(),
-            &Outcome::NoRecord(Op::Restore)
-        );
+    for magic in FAULT_MAGICS {
+        let _fs = FsMagic::set(magic);
+        let d = TestDir::new("restore-batch-later-include");
+        let items = fixture(&d, 3);
+        let fault = Fault::at("later include");
+        let results = restore(&d, &items);
+        drop(fault);
+        assert!(results[0].is_ok());
+        for result in &results[1..] {
+            assert_eq!(
+                result.as_ref().unwrap_err().outcome(),
+                &Outcome::NoRecord(Op::Restore)
+            );
+        }
+        assert_eq!(std::fs::read_to_string(&items[0].1).unwrap(), "payload0");
+        for (item, original) in &items[1..] {
+            assert!(item.path.exists() && item.info.exists() && !original.exists());
+        }
+        assert_eq!(std::fs::read_dir(d.join("files")).unwrap().count(), 2);
+        assert_eq!(std::fs::read_dir(d.join("recovery")).unwrap().count(), 0);
     }
-    assert_eq!(std::fs::read_to_string(&items[0].1).unwrap(), "payload0");
-    for (item, original) in &items[1..] {
-        assert!(item.path.exists() && item.info.exists() && !original.exists());
-    }
-    assert_eq!(std::fs::read_dir(d.join("files")).unwrap().count(), 2);
-    assert_eq!(std::fs::read_dir(d.join("recovery")).unwrap().count(), 0);
 }
 
 #[test]
 fn restore_batch_preserves_recovery_at_all_completion_barrier_failures() {
-    for phase in ["completed moves", "empty quarantines", "completion markers"] {
-        let d = TestDir::new("restore-batch-finish-fail");
-        let items = fixture(&d, 3);
-        let fault = Fault::at(phase);
-        for result in restore(&d, &items) {
-            assert_eq!(
-                result.unwrap_err().outcome(),
-                &Outcome::RecordLeft(Some(Op::Restore))
-            );
-        }
-        drop(fault);
-        if phase == "completed moves" {
-            for entry in std::fs::read_dir(d.join("files")).unwrap() {
-                assert!(
-                    entry.unwrap().path().join("metadata").is_file(),
-                    "paired metadata must survive an unconfirmed payload move"
+    for (magic, fault_kind) in FSYNC_FAULTS {
+        let _fs = FsMagic::set(magic);
+        for phase in ["completed moves", "empty quarantines", "completion markers"] {
+            let d = TestDir::new("restore-batch-finish-fail");
+            let items = fixture(&d, 3);
+            let fault = Fault::at(&format!("{fault_kind}{phase}"));
+            for result in restore(&d, &items) {
+                assert_eq!(
+                    result.unwrap_err().outcome(),
+                    &Outcome::RecordLeft(Some(Op::Restore))
                 );
             }
-        }
-        assert_eq!(
-            std::fs::read_dir(d.join("recovery")).unwrap().count(),
-            items.len()
-        );
-        for (index, (item, original)) in items.iter().enumerate() {
-            assert!(!item.path.exists());
+            drop(fault);
+            if phase == "completed moves" {
+                for entry in std::fs::read_dir(d.join("files")).unwrap() {
+                    assert!(
+                        entry.unwrap().path().join("metadata").is_file(),
+                        "paired metadata must survive an unconfirmed payload move"
+                    );
+                }
+            }
             assert_eq!(
-                std::fs::read_to_string(original).unwrap(),
-                format!("payload{index}")
+                std::fs::read_dir(d.join("recovery")).unwrap().count(),
+                items.len()
             );
+            for (index, (item, original)) in items.iter().enumerate() {
+                assert!(!item.path.exists());
+                assert_eq!(
+                    std::fs::read_to_string(original).unwrap(),
+                    format!("payload{index}")
+                );
+            }
+            recovered(&d, items.len());
         }
-        recovered(&d, items.len());
     }
 }
 

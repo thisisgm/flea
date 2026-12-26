@@ -31,8 +31,6 @@ pub enum RunKind {
 pub enum Action {
     // Run captured; the host reports back through the matching done() call.
     Run(RunKind, Vec<String>),
-    // Run on its own thread; a start failure or non-zero exit says the sentence it carries.
-    Spawn(Vec<String>, String),
     // Say on the status bar, error-styled when true.
     Say(String, bool),
 }

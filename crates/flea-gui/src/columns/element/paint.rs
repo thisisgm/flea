@@ -18,7 +18,9 @@ impl TrackElement {
         let mut icons = crate::palette::RowIcons::new(plane, theme.surface);
         let paint = self.paint.borrow();
         paint.language_paint.borrow_mut().clear();
-        let focus = &paint.drawn.as_ref().expect("prepainted track").focus;
+        let drawn = paint.drawn.as_ref().expect("prepainted track");
+        let focus = &drawn.focus;
+        let size_w = drawn.size_w;
         let view = &self.tracks[self.at];
         let held = self.held.as_deref();
         let active = view.slot == Slot::Active;
@@ -56,7 +58,9 @@ impl TrackElement {
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
                 let selected = focus.marked(view.slot, *index);
-                if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
+                let jump = self.jump_matches.as_deref();
+                if let Some(plate) = focus.plate_or_jump(&palette, view.slot, *index, lifted, jump)
+                {
                     let ground = row_box(top, width, at);
                     if focus.dropping(view.slot, *index) {
                         let stroke = (row_box(top, EDGE, at), palette.accent_frame);
@@ -82,7 +86,7 @@ impl TrackElement {
                     let chevron = prepared.dir && (cursor || lifted);
                     for &(from, to) in prepared.washes(chevron, cursor) {
                         let line = prepared.name(chevron).line();
-                        let x = left + px(cells_in(width, lane, active, chevron).name_x);
+                        let x = left + px(cells_in(width, lane, active, chevron, size_w).name_x);
                         let y = top + (px(self.band) - line.ascent - line.descent) / 2.;
                         window.paint_quad(fill(
                             Bounds::new(
@@ -139,20 +143,26 @@ impl TrackElement {
                                 inks.clip = marks.muted_frame;
                             }
                             let selected = focus.marked(view.slot, *index);
-                            let wash = focus.plate(&palette, view.slot, *index, lifted);
+                            let wash = focus.plate_or_jump(
+                                &palette,
+                                view.slot,
+                                *index,
+                                lifted,
+                                self.jump_matches.as_deref(),
+                            );
                             if selected {
                                 inks.mark = palette.selection.file_icon(*clip == Clip::Cut);
                                 inks.chevron = palette.selection.icon;
                                 inks.clip = palette.selection.icon;
                             }
-                            let geometry = cells_in(width, lane, active, chevron);
+                            let geometry = cells_in(width, lane, active, chevron, size_w);
                             let (mark_x, mark_y, mark) = mark_box(self.band);
                             let slot = Bounds::new(
                                 point(left + px(mark_x), top + px(mark_y)),
                                 size(px(mark), px(mark)),
                             );
-                            let cut_ground = (*clip == Clip::Cut)
-                                .then(|| wash.map_or(plane, |wash| plane.blend(wash)));
+                            let row_ground = wash.map_or(plane, |wash| plane.blend(wash));
+                            let cut_ground = (*clip == Clip::Cut).then_some(row_ground);
                             let painted_plugin = paint
                                 .plugin_icons
                                 .get(at)
@@ -163,15 +173,17 @@ impl TrackElement {
                                     )
                                 });
                             // ColumnRow.qml: a thumbnail fills the whole mark slot, fitted whole, in place of the glyph.
-                            if painted_plugin {
+                            let badge_slot = if painted_plugin {
+                                slot
                             } else if let Some(picture) = picture {
                                 let (slot_x, slot_y, side) = picture_box(self.band);
-                                let slot = Bounds::new(
+                                let pic_slot = Bounds::new(
                                     point(left + px(slot_x), top + px(slot_y)),
                                     size(px(side), px(side)),
                                 );
-                                paint_in_slot(picture, slot, window);
+                                paint_in_slot(picture, pic_slot, window);
                                 pictures_painted += 1;
+                                pic_slot
                             } else {
                                 let (key, data) = prepared.mark.svg();
                                 if !selected {
@@ -206,6 +218,18 @@ impl TrackElement {
                                         },
                                     );
                                 }
+                                slot
+                            };
+                            if let Some(&pair) = paint.emblems.get(at) {
+                                crate::row::emblems::paint(
+                                    pair,
+                                    badge_slot,
+                                    row_ground,
+                                    *clip == Clip::Cut,
+                                    crate::row::emblems::Style::COMPACT,
+                                    window,
+                                    cx,
+                                );
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);

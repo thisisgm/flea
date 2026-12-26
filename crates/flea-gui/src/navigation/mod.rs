@@ -37,6 +37,7 @@ pub struct Listing {
     pub folders_first: bool,
     pub group_by_kind: bool,
     pub hidden_last: bool,
+    pub folder_size: flea::ui_logic_settings_pages::FolderSize,
     pub select: Option<String>,
     /// Recent lists over "/" too, so a list there carries the pane's request number and a late answer names its own.
     pub request: Option<usize>,
@@ -55,6 +56,7 @@ pub enum Command {
         folders_first: bool,
         group_by_kind: bool,
         hidden_last: bool,
+        folder_size: flea::ui_logic_settings_pages::FolderSize,
         first: Option<sort::AnchoredWindow>,
     },
     Locate {
@@ -277,6 +279,7 @@ impl Navigator {
             folders_first: folders.folders_first,
             group_by_kind: folders.group_by_kind,
             hidden_last: folders.hidden_last,
+            folder_size: folders.folder_size,
             select: self
                 .pending_select
                 .clone()

@@ -17,6 +17,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "pickerModifiedTime",
             "density",
             "columns",
+            "folderSize",
             "columnOrder",
             "columnsLimit",
             "columnWidths",
@@ -38,6 +39,8 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "tabsAsIcons",
             "emptyFolderOmi",
             "emptyFolderRotate",
+            "emblemCorner",
+            "emblemMaxCount",
             "wrapAtEnds",
             "gridWrapRows",
             "escapeUp",
@@ -57,6 +60,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "trashAutoEmpty",
             "trashSweptOn",
             "places",
+            "tagNames",
             "shelf",
             "preview",
             "previewFacts",
@@ -65,6 +69,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "menu",
             "updates",
             "plugins",
+            "nearbyVersion",
             "emptyVersion",
             "menuVersion",
             "stateVersion"
@@ -81,6 +86,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         "and carries the menu stamp beside it"
     );
     assert_eq!(d.get(EMPTY_VERSION).and_then(Json::as_f64), Some(1.0));
+    assert_eq!(d.get(NEARBY_VERSION).and_then(Json::as_f64), Some(1.0));
     assert_eq!(d.get("view").and_then(Json::as_str), Some("list"));
     assert_eq!(d.get("pickerView").and_then(Json::as_str), Some("list"));
     assert_eq!(
@@ -115,6 +121,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
     assert_eq!(d.get("escapeUp").and_then(Json::as_bool), Some(false));
     assert_eq!(d.get("openMode").and_then(Json::as_str), Some("double"));
     assert_eq!(d.get("clickRename").and_then(Json::as_bool), Some(true));
+    assert_eq!(d.get("folderSize").and_then(Json::as_str), Some("size"));
     assert_eq!(d.get("fileDragMode").and_then(Json::as_str), Some("normal"));
     assert_eq!(d.get("keyHints").and_then(Json::as_bool), Some(false));
     assert_eq!(d.get("startIn").and_then(Json::as_str), Some("home"));
@@ -241,6 +248,12 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         Some(true)
     );
     assert_eq!(
+        d.get("shelf")
+            .and_then(|s| s.get("downloads"))
+            .and_then(Json::as_bool),
+        Some(false)
+    );
+    assert_eq!(
         d.get("places")
             .and_then(|p| p.get("sidebarWidth"))
             .and_then(Json::as_f64),
@@ -285,6 +298,12 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             .and_then(Json::as_bool),
         Some(true)
     );
+    // Decided in 0.6.2: Network's plus lists nearby hosts unless the operator switches it off.
+    let nearby = d.get("places").and_then(|p| p.get("nearbyHosts")).and_then(Json::as_bool);
+    assert_eq!(nearby, Some(true));
+    // Mounted disk images stay on the rail unless the operator asks for physical devices only (#531).
+    let physical = d.get("places").and_then(|p| p.get("physicalOnly")).and_then(Json::as_bool);
+    assert_eq!(physical, Some(false));
     assert_eq!(
         d.get("preview")
             .and_then(|p| p.get("loadOn"))
@@ -334,12 +353,10 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         d.get("previewFacts").and_then(Json::as_str),
         Some("compact")
     );
-    assert_eq!(
-        d.get("preview")
-            .and_then(|p| p.get("wrap"))
-            .and_then(Json::as_bool),
-        Some(false)
-    );
+    let preview = d.get("preview").unwrap();
+    assert_eq!(preview.get("wrap").and_then(Json::as_bool), Some(false));
+    assert_eq!(preview.get("quickLookExpanded").and_then(Json::as_bool), Some(false));
+    assert_eq!(preview.get("nameBar").and_then(Json::as_bool), Some(false));
     assert_eq!(
         d.get("display")
             .and_then(|p| p.get("textSize"))
@@ -347,37 +364,23 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             .and_then(Json::as_str),
         Some("system")
     );
-    let display: Vec<&str> = d
-        .get("display")
-        .and_then(Json::as_object)
-        .expect("display")
-        .iter()
-        .map(|(k, _)| k.as_str())
-        .collect();
+    let obj_keys = |key: &str| -> Vec<&str> {
+        d.get(key)
+            .and_then(Json::as_object)
+            .expect(key)
+            .iter()
+            .map(|(k, _)| k.as_str())
+            .collect()
+    };
     assert_eq!(
-        display,
-        [
-            "textSize",
-            "hyprlandIcons",
-            "animations",
-            "iconPack",
-            "customIcons"
-        ],
+        obj_keys("display"),
+        ["textSize", "hyprlandIcons", "animations", "iconPack", "customIcons"],
         "Display includes the opt-in icon settings"
     );
     let display = d.get("display").unwrap();
-    assert_eq!(
-        display.get("customIcons").and_then(Json::as_bool),
-        Some(false)
-    );
+    assert_eq!(display.get("customIcons").and_then(Json::as_bool), Some(false));
     assert_eq!(display.get("iconPack").and_then(Json::as_str), Some(""));
-    let menu: Vec<&str> = d
-        .get("menu")
-        .and_then(Json::as_object)
-        .expect("menu")
-        .iter()
-        .map(|(k, _)| k.as_str())
-        .collect();
+    let menu = obj_keys("menu");
     assert_eq!(
         menu,
         ["hidden"],

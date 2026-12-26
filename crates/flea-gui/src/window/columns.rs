@@ -100,6 +100,7 @@ struct Seen {
     width: f32,
     height: f32,
     revision: u64,
+    folder_size: flea::ui_logic_settings_pages::FolderSize,
     orders: [Option<crate::navigation::folder_state::Order>; 5],
     // The filter's drawn rows by identity, so a new answer under an unmoved cursor re-lays the columns.
     filter: Option<*const usize>,
@@ -203,6 +204,7 @@ fn with_pane<R>(
             hidden: folders.hidden,
             hidden_last: folders.hidden_last,
             first: pane.first_count(),
+            folder_size: folders.folder_size,
             orders: &orders,
         },
         base: pane.path(),

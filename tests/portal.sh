@@ -59,11 +59,16 @@ cat > "$dir/flea" <<'STUB'
 #!/bin/sh
 printf '%s' "$FLEA_PICKER" > "$FLEA_PORTAL_CAPTURE"
 cat "$FLEA_PORTAL_ANSWER" > "$2"
+# A window still open after its reply is written: the backend answers its caller only once it is gone.
+if [ -s "$FLEA_PORTAL_LINGER" ]; then
+    sleep "$(cat "$FLEA_PORTAL_LINGER")"
+    printf gone > "$FLEA_PORTAL_LINGER"
+fi
 STUB
 chmod +x "$dir/flea"
 
 # XDG_RUNTIME_DIR is where the backend's own mkdtemp goes, so it is pointed inside the sandbox.
-env FLEA_BIN="$dir/flea" FLEA_PORTAL_CAPTURE="$capture" FLEA_PORTAL_ANSWER="$dir/answer.json" XDG_RUNTIME_DIR="$dir/run" \
+env FLEA_BIN="$dir/flea" FLEA_PORTAL_CAPTURE="$capture" FLEA_PORTAL_ANSWER="$dir/answer.json" FLEA_PORTAL_LINGER="$dir/linger" XDG_RUNTIME_DIR="$dir/run" \
     python3 "$backend" > "$dir/portal.log" 2>&1 &
 portal=$!
 
@@ -130,7 +135,7 @@ while not owns_the_name():
 
 # One request: the capture is emptied first, so what is read back is this call's own and never the
 # one before it. Returns the response code, or "unanswered" for the reply that never arrived.
-def ask(method, options, token, answer=None):
+def ask(method, options, token, answer=None, parent=""):
     global last_results
     guard(os.path.join(fixture, "run"))
     with open(guard(os.path.join(fixture, "answer.json")), "w") as output:
@@ -140,7 +145,7 @@ def ask(method, options, token, answer=None):
     handle = "%s/request/fleaportaltest/%s" % (OBJECT_PATH, token)
     try:
         reply = bus.call_sync(BACKEND, OBJECT_PATH, CHOOSER, method,
-                              GLib.Variant("(osssa{sv})", (handle, "portal.sh", "", "portal.sh", options)),
+                              GLib.Variant("(osssa{sv})", (handle, "portal.sh", parent, "portal.sh", options)),
                               None, Gio.DBusCallFlags.NONE, CALL_TIMEOUT_MS, None)
     except GLib.Error:
         return "unanswered", {}
@@ -170,6 +175,25 @@ for method in ("OpenFile", "SaveFile", "SaveFiles"):
                           ("string", GLib.Variant("s", "true")), ("number", GLib.Variant("i", 1))):
         code, req = ask(method, {} if option is None else {"show_hidden": option}, method + token)
         print("hidden%s%s %s %s" % (method, token, code, json.dumps(req.get("hidden", "absent"))))
+
+# Chromium's File System Access request names its window and modal, and no filters (issue #445).
+handle = "wayland:0f1c6c0a-6a0e-4b57-9d0e-3f5b8c1d2e4f"
+for method in ("OpenFile", "SaveFile", "SaveFiles"):
+    for token, parent, options in (("wayland", handle, {"modal": GLib.Variant("b", True)}),
+                                   ("modeless", handle, {"modal": GLib.Variant("b", False)}),
+                                   ("x11", "x11:2a00007", {}), ("control", "wayland:a\tb", {}), ("none", "", {})):
+        code, req = ask(method, options, "parent" + method + token, None, parent)
+        print("parent%s%s %s %s %s" % (method, token, code, said(req.get("parent_window")), req.get("modal")))
+
+uri = "file://" + folder + "/subt%C3%ADtulo%20uno.ooona"
+linger = guard(os.path.join(fixture, "linger"))
+with open(linger, "w") as output:
+    output.write("0.3")
+code, req = ask("OpenFile", {"current_folder": bytestring(folder), "modal": GLib.Variant("b", True)}, "access",
+                {"response": 0, "uris": [uri], "filter": -1}, handle)
+with open(linger) as output:
+    print("access %s %s %s" % (code, output.read(), last_results == {"uris": [uri]}))
+os.remove(linger)
 
 code, req = ask("SaveFile", {"current_folder": bytestring(folder),
                              "current_file": bytestring(folder + "/notes.md")}, "save")
@@ -235,6 +259,15 @@ for method in OpenFile SaveFile SaveFiles; do
         check "$method preserves optional show_hidden $option" "$token 1 $value" "$(line "$token")"
     done
 done
+for method in OpenFile SaveFile SaveFiles; do
+    handle=wayland:0f1c6c0a-6a0e-4b57-9d0e-3f5b8c1d2e4f
+    check "$method forwards its caller's Wayland window as a modal parent" "parent${method}wayland 1 $handle True" "$(line "parent${method}wayland")"
+    check "$method keeps a parent the caller does not want modal" "parent${method}modeless 1 $handle False" "$(line "parent${method}modeless")"
+    for option in x11 control none; do
+        check "$method opens unparented for a $option parent" "parent$method$option 1 (none) True" "$(line "parent$method$option")"
+    done
+done
+check "the answer follows the window's end and carries only its URI" "access 0 gone True" "$(line access)"
 check "SaveFile decodes current_folder and current_file" "save 1 $dir/folder $dir/folder/notes.md" "$(line save)"
 check "SaveFiles answers its caller and decodes files" "savefiles 1 one.txt,two.txt" "$(line savefiles)"
 check "a current_folder that is not a bytestring is refused" "refused 1 (none)" "$(line refused)"

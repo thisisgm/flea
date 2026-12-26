@@ -415,17 +415,17 @@ fn a_locate_after_a_partial_extension_finds_a_row_in_the_held_remainder() {
         let (results, _done) = channel();
         let pool = Pool::new(1, results, d.join("cache"), Arc::clone(&tb.aliases), Arc::clone(&tb.thumbs));
         let cache = Cache::new();
-        let (tx, _rx) = channel();
+        let (tx, op_rx) = channel();
         let mut ops = Ops::new(tx);
         let (mut watch, mut peeks) = (Watch::start(events.clone()), PeekWatch::start(events.clone()));
-        let mut fsinfo = FsInfo::new(events.clone());
-        let poller = super::super::watchpoll::Poller::new(events.clone());
-        let mut out = Vec::new();
+        let (mut fsinfo, poller, mut out) = (FsInfo::new(events.clone()), super::super::watchpoll::Poller::new(events.clone()), Vec::new());
         let mut ask = |line: &str, st: &mut State, ops: &mut Ops| -> Vec<String> {
-            assert!(
-                handle_line(line, &mut out, st, RequestContext { tb: &tb, pool: &pool, cache: &cache, ops, flash: &mut flashslot::Ctx::new(channel().0), watch: &mut watch, peeks: &mut peeks, fsinfo: &mut fsinfo, poller: &poller, loop_tx: &events, gate: &mut Gate::new(events.clone()) })
-                    == Control::Continue
-            );
+            let (mut flash, mut gate) = (flashslot::Ctx::new(channel().0), Gate::new(events.clone()));
+            assert!(dispatch(Event::Request(line.into()), &mut out, st, &tb, &pool, &cache, ops, &mut flash, &mut watch, &mut peeks, &mut fsinfo, &poller, &events, &mut gate) == Control::Continue);
+            while ops.undo.running() {
+                let msg = op_rx.recv_timeout(WIRE_DEADLINE).expect("undo reports");
+                dispatch(Event::Op(msg), &mut out, st, &tb, &pool, &cache, ops, &mut flash, &mut watch, &mut peeks, &mut fsinfo, &poller, &events, &mut gate);
+            }
             String::from_utf8(std::mem::take(&mut out)).expect("utf-8").lines().map(str::to_string).collect()
         };
         let moved = |old: &str, new: &str| {

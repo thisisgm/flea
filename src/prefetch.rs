@@ -19,6 +19,8 @@ const MAX_RANGES: usize = 4096;
 const MAX_RANGE_BYTES: u64 = 256 * 1024 * 1024;
 // posix_fadvise(2) POSIX_FADV_WILLNEED: queue the reads and return.
 const POSIX_FADV_WILLNEED: i32 = 3;
+// posix_fadvise(2) POSIX_FADV_DONTNEED: let go of the clean cached pages.
+const POSIX_FADV_DONTNEED: i32 = 4;
 // open(2) O_NONBLOCK, the same on every Linux target: a FIFO swapped in after the check does not block.
 const O_NONBLOCK: i32 = 0o4000;
 // sysconf(3) _SC_PAGESIZE, the same number on every Linux target the PKGBUILD names.
@@ -70,16 +72,26 @@ use list::{recorded_by, recorded_window, window_identity, write_list};
 // Linux caps one WILLNEED call at the device's readahead size, 128 KiB by default, so a longer range is asked in parts.
 const ADVISE_CHUNK: u64 = 128 * 1024;
 
-fn advise_range(file: &fs::File, mut offset: u64, mut length: u64) {
+fn advise_range(file: &fs::File, offset: u64, length: u64) {
+    advise(file, offset, length, ADVISE_CHUNK, POSIX_FADV_WILLNEED);
+}
+
+// A server folder's names are cached pages too, and only a read that finds none of them asks the server again.
+pub fn drop_cached(file: &fs::File) {
+    let whole = i64::MAX as u64;
+    advise(file, 0, whole, whole, POSIX_FADV_DONTNEED);
+}
+
+fn advise(file: &fs::File, mut offset: u64, mut length: u64, chunk: u64, advice: i32) {
     while length > 0 {
-        let part = length.min(ADVISE_CHUNK);
-        // SAFETY: fd is live for the duration of the call and WILLNEED is advisory only.
+        let part = length.min(chunk);
+        // SAFETY: fd is live for the duration of the call, which takes no pointer and is advisory only.
         unsafe {
             posix_fadvise(
                 file.as_raw_fd(),
                 offset as i64,
                 part as i64,
-                POSIX_FADV_WILLNEED,
+                advice,
             );
         }
         offset = offset.saturating_add(part);

@@ -2,7 +2,84 @@ use super::*;
 
 impl Core {
     // Landing synchronously drains the kernel queue, including a burst the pump has already read.
+    #[cfg(test)]
     pub(crate) fn flush(&self) {
+        let _ = self.read_inner(true);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_touched(&self, rel: &Path) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let _ = self.read_inner(true);
+            let seen = {
+                let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                state.delta.touched_all
+                    || state.delta.touched.contains(rel)
+                    || state.delta.failed
+                    || state.delta.overflow
+            };
+            if seen {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "search watch did not observe metadata touch for {}",
+                rel.display()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_structural(&self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let _ = self.read_inner(true);
+            let seen = {
+                let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                state.delta.has_structural()
+            };
+            if seen {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "search watch did not observe structural delta"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    // Pump-side drain: ingests kernel events into the pending delta without signalling the loop yet.
+    pub(crate) fn read_burst(&self) -> Burst {
+        self.read_inner(false)
+    }
+
+    pub(crate) fn signal_pending(&self) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.delta.is_empty() && !self.unmounted() {
+            return false;
+        }
+        self.signal(&mut state);
+        true
+    }
+
+    // Drains immediately when only metadata touches (or nothing) are queued; leaves structural/unmount deltas intact.
+    pub(crate) fn drain_if_meta_only(&self) -> Option<Delta> {
+        let _ = self.read_inner(false);
+        if self.unmounted() {
+            return None;
+        }
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.delta.has_structural() {
+            return None;
+        }
+        state.signalled = false;
+        Some(std::mem::take(&mut state.delta))
+    }
+
+    fn read_inner(&self, signal_now: bool) -> Burst {
         let _reader = self.reader.lock().unwrap();
         let Some(fd) = self
             .state
@@ -12,25 +89,33 @@ impl Core {
             .as_ref()
             .map(AsRawFd::as_raw_fd)
         else {
-            return;
+            return Burst::default();
         };
+        let mut out = Burst::default();
         let mut bytes = [0u8; 65536];
         for _ in 0..16 {
             let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
             if count > 0 {
-                self.ingest(&bytes[..count as usize]);
+                let got = self.ingest_inner(&bytes[..count as usize], signal_now);
+                out.any |= got.any;
+                out.structural |= got.structural;
+                out.urgent |= got.urgent;
                 continue;
             }
             if count < 0 {
                 match std::io::Error::last_os_error().kind() {
                     std::io::ErrorKind::Interrupted => continue,
-                    std::io::ErrorKind::WouldBlock => return,
+                    std::io::ErrorKind::WouldBlock => return out,
                     _ => {}
                 }
             }
             self.failed();
-            return;
+            out.any = true;
+            out.structural = true;
+            out.urgent = true;
+            return out;
         }
+        out
     }
 
     pub(crate) fn drain(&self) -> Delta {
@@ -40,15 +125,23 @@ impl Core {
         if delta.overflow {
             delta.dirs.extend(state.paths.keys().cloned());
             delta.dirs.insert(PathBuf::new());
+            delta.touched.clear();
+            delta.touched_all = true;
         }
         delta
     }
 
     // A burst pairs move cookies and records raw relative paths before any subscriber is woken.
+    #[cfg(test)]
     pub(crate) fn ingest(&self, bytes: &[u8]) {
+        let _ = self.ingest_inner(bytes, true);
+    }
+
+    fn ingest_inner(&self, bytes: &[u8], signal_now: bool) -> Burst {
         let mut state = self.state.lock().unwrap();
         let mut offset = 0;
         let mut moves = HashMap::new();
+        let mut out = Burst::default();
         while offset + 16 <= bytes.len() {
             let wd = i32::from_ne_bytes(bytes[offset..offset + 4].try_into().unwrap());
             let mask = u32::from_ne_bytes(bytes[offset + 4..offset + 8].try_into().unwrap());
@@ -61,6 +154,11 @@ impl Core {
                 .filter(|&end| end <= bytes.len())
             else {
                 state.delta.overflow = true;
+                out = Burst {
+                    any: true,
+                    structural: true,
+                    urgent: true,
+                };
                 break;
             };
             let name = &bytes[offset + 16..end];
@@ -71,6 +169,11 @@ impl Core {
             offset = end;
             if mask & OVERFLOW != 0 {
                 state.delta.overflow = true;
+                out = Burst {
+                    any: true,
+                    structural: true,
+                    urgent: true,
+                };
                 continue;
             }
             if mask & IGNORED != 0 && state.retired.remove(&wd) {
@@ -84,12 +187,14 @@ impl Core {
             };
             if mask & UNMOUNT != 0 {
                 self.unmounted.store(true, Ordering::Release);
+                out.urgent = true;
             }
             if mask & (IGNORED | UNMOUNT) != 0 {
                 state.dirs.remove(&wd);
                 state.paths.remove(&rel);
                 if rel.as_os_str().is_empty() || mask & UNMOUNT != 0 {
                     state.delta.failed = true;
+                    out.urgent = true;
                 }
             }
             if mask & (DELETE_SELF | MOVE_SELF | IGNORED | UNMOUNT) != 0 {
@@ -100,39 +205,74 @@ impl Core {
                     .insert(rel.parent().unwrap_or(Path::new("")).to_path_buf());
                 if rel.as_os_str().is_empty() {
                     state.delta.failed = true;
+                    out.urgent = true;
                 }
+                out.any = true;
+                out.structural = true;
                 continue;
             }
+            let is_dot_hidden = name == crate::backend::scan::dot_hidden::NAME.as_bytes();
             if !self.hidden && name.first() == Some(&b'.') {
                 // .hidden changes sibling visibility, so its directory must be re-read.
-                if name == crate::backend::scan::dot_hidden::NAME.as_bytes() {
-                    state.delta.dirs.insert(rel);
+                if is_dot_hidden {
+                    state.delta.dirs.insert(rel.clone());
+                    state.delta.record_touched(rel);
+                    out.any = true;
+                    out.structural = true;
                 }
                 continue;
             }
-            state.delta.dirs.insert(rel.clone());
-            if mask & ISDIR != 0 && mask & (0x100 | 0x200 | MOVED_FROM | MOVED_TO) != 0 {
-                state
-                    .delta
-                    .resets
-                    .insert(rel.join(std::ffi::OsStr::from_bytes(name)));
-            }
-            if mask & (MOVED_FROM | MOVED_TO) != 0 {
-                if cookie != 0 && mask & MOVED_FROM != 0 {
-                    moves.insert(cookie, rel);
+            if mask & STRUCTURAL != 0 || is_dot_hidden {
+                state.delta.dirs.insert(rel.clone());
+                // Any entry change moves the folder's own date, even when no name is left changed.
+                state.delta.record_touched(rel.clone());
+                out.any = true;
+                out.structural = true;
+                // Atomic rename over an existing file leaves names unchanged, so track the target for row refresh.
+                if mask & (MOVED_TO | CREATE) != 0 && !name.is_empty() {
+                    state
+                        .delta
+                        .record_touched(rel.join(std::ffi::OsStr::from_bytes(name)));
                 }
-                if cookie != 0 && mask & MOVED_TO != 0
-                    && let Some(from) = moves.remove(&cookie) {
+                if mask & ISDIR != 0 && mask & STRUCTURAL != 0 {
+                    state
+                        .delta
+                        .resets
+                        .insert(rel.join(std::ffi::OsStr::from_bytes(name)));
+                }
+                if mask & (MOVED_FROM | MOVED_TO) != 0 {
+                    if cookie != 0 && mask & MOVED_FROM != 0 {
+                        moves.insert(cookie, rel);
+                    }
+                    if cookie != 0
+                        && mask & MOVED_TO != 0
+                        && let Some(from) = moves.remove(&cookie)
+                    {
                         state.delta.dirs.insert(from);
                     }
+                }
+            } else if mask & (ATTRIB | CLOSE_WRITE) != 0 {
+                let target = if name.is_empty() {
+                    rel
+                } else {
+                    rel.join(std::ffi::OsStr::from_bytes(name))
+                };
+                state.delta.record_touched(target);
+                out.any = true;
             }
         }
         if offset != bytes.len() {
             state.delta.overflow = true;
+            out = Burst {
+                any: true,
+                structural: true,
+                urgent: true,
+            };
         }
-        if !state.delta.dirs.is_empty() || state.delta.failed || state.delta.overflow {
+        if signal_now && (!state.delta.is_empty() || self.unmounted()) {
             self.signal(&mut state);
         }
+        out
     }
 
     pub(crate) fn failed(&self) {

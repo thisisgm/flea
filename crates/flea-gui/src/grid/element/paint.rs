@@ -61,6 +61,8 @@ impl GridElement {
         let line = layout.metrics.caption_line;
         let query = &self.overlay.query;
         let mut row_icons = custom_icons::Frame::new(self.icon_path.as_deref(), cx);
+        let mut row_emblems =
+            crate::g2::plugins::emblems::Frame::new(self.icon_path.as_deref(), cx);
         for at in range {
             let Some(listing) = shown.at(at) else {
                 continue;
@@ -99,7 +101,10 @@ impl GridElement {
                     .filter(|thumb| thumb.identity.is(row))
             });
             let decoded = thumbnail.as_ref().map(|thumb| thumb.decoded());
-            let marked = !query.is_empty() && !editing && tile.is_some();
+            let jumps = self.overlay.jump_matches.as_deref();
+            let jump_hit = jumps.is_some_and(|rows| rows.binary_search(&listing).is_ok());
+            let marked =
+                !query.is_empty() && !editing && tile.is_some() && (jumps.is_none() || jump_hit);
             let washes = if marked && !cursor {
                 tiles.washes(listing, query, (caption.width, line), |cached| {
                     tile::washes(
@@ -174,10 +179,14 @@ impl GridElement {
                     .filter(|_| thumbnail.is_none())
                     .and_then(|row| self.decor.language(row)),
                 plugin_icon: row_icons.row(row, thumbnail.is_some(), cx),
+                emblems: row.map_or([None, None], |facts| {
+                    row_emblems.row(&facts.name, facts.emblems, cx)
+                }),
                 image: thumbnail.map(|thumb| thumb.image.clone()),
                 tile,
                 clip,
                 bold: marked && cursor,
+                jump_hit,
             });
         }
         if !drawn.iter().any(|drawn| drawn.bold) {
@@ -187,6 +196,7 @@ impl GridElement {
             .first()
             .map_or(1., |first| layout.mark(first.slot).width);
         row_icons.queue(logical, window, cx);
+        row_emblems.finish(window, cx);
         self.prepare_hover(state, layout, scroll, bounds);
         let shown_tip = state.drawn.iter().find(|drawn| {
             drawn.hovered && !drawn.editing && drawn.drop.is_none() && drawn.elided()

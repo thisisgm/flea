@@ -61,6 +61,48 @@ fn a_slow_pass_goes_to_threads_while_a_fast_one_stays_serial() {
 }
 
 #[test]
+fn a_fast_metadata_pass_starts_no_threads_while_a_slow_one_threads() {
+    use std::collections::HashSet;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+    let mut l = Listing::new();
+    for n in 0..25 {
+        l.push(&format!("f{:02}", n), false);
+    }
+    let caller = std::thread::current().id();
+    let seen_fast: Arc<Mutex<HashSet<std::thread::ThreadId>>> =
+        Arc::new(Mutex::new(HashSet::new()));
+    let seen = Arc::clone(&seen_fast);
+    let (stats, _) = stat_all_with(&l, move |_: usize, _: &str, _: &mut NameBuffer| {
+        seen.lock().unwrap().insert(std::thread::current().id());
+        Stat { size: 1, mtime: 2 }
+    });
+    assert_eq!(stats.len(), 25);
+    let fast = seen_fast.lock().unwrap();
+    assert_eq!(fast.len(), 1, "a fast metadata pass must not start threads");
+    assert!(
+        fast.contains(&caller),
+        "a fast metadata pass stays on the calling thread"
+    );
+    let seen_slow: Arc<Mutex<HashSet<std::thread::ThreadId>>> =
+        Arc::new(Mutex::new(HashSet::new()));
+    let seen = Arc::clone(&seen_slow);
+    let calls = AtomicUsize::new(0);
+    let (stats, _) = stat_all_with(&l, move |_: usize, _: &str, _: &mut NameBuffer| {
+        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        seen.lock().unwrap().insert(std::thread::current().id());
+        Stat { size: 1, mtime: 2 }
+    });
+    assert_eq!(stats.len(), 25);
+    assert!(
+        seen_slow.lock().unwrap().len() > 1,
+        "a slow metadata pass shares its remainder across threads"
+    );
+}
+
+#[test]
 fn a_slow_vfat_pass_stays_serial_while_a_slow_local_pass_threads() {
     use std::collections::HashSet;
     use std::sync::{Arc, Mutex};
@@ -287,4 +329,52 @@ fn window_rows_answer_a_cached_row_from_its_snapshot() {
         (metas[0].size, metas[0].mtime, metas[0].mode),
         (10, 300, 33188)
     );
+}
+
+#[test]
+fn early_threads_skips_empty_and_cached_and_reuses_mount_table_cache() {
+    let d = TestDir::new("meta-mount-cache");
+    d.file("a.txt", "a");
+    d.file("b.txt", "bb");
+    let empty = Listing::new();
+    let mut one = Listing::new();
+    one.push("a.txt", false);
+    let mut two = Listing::new();
+    two.push("a.txt", false);
+    two.push("b.txt", false);
+    let gio = crate::backend::gvfslist::build_listing(
+        "smb://h/share/a.txt\t1\t(regular)\ttime::modified=1\nsmb://h/share/b.txt\t2\t(regular)\ttime::modified=2\n",
+        false,
+        d.path().to_str().unwrap(),
+    )
+    .unwrap();
+    let path = d.path().to_path_buf();
+    let (skip_reads, batch_reads, group_reads) = std::thread::spawn(move || {
+        crate::backend::mountinfo::test_reset();
+        let _ = stat_all(&path, &empty);
+        let _ = stat_all(&path, &one);
+        let _ = stat_all(&path, &gio);
+        let _ = stat_all_btime(&path, &empty);
+        let _ = stat_all_btime(&path, &one);
+        let _ = stat_all_btime(&path, &gio);
+        let _ = stat_groups(&[(path.as_path(), &empty), (path.as_path(), &gio)]);
+        let skip = crate::backend::mountinfo::test_reads();
+
+        for _ in 0..20 {
+            let _ = stat_all(&path, &two);
+            let _ = stat_all_btime(&path, &two);
+        }
+        let batch = crate::backend::mountinfo::test_reads();
+
+        for _ in 0..10 {
+            let _ = stat_groups(&[(path.as_path(), &two), (path.as_path(), &two)]);
+        }
+        let grouped = crate::backend::mountinfo::test_reads();
+        (skip, batch, grouped)
+    })
+    .join()
+    .unwrap();
+    assert_eq!(skip_reads, 0, "empty, single-row, and gio-cached listings must not read mountinfo");
+    assert_eq!(batch_reads, 1, "sorting many small local folders must reuse the cached mount table");
+    assert_eq!(group_reads, 1, "group passes must reuse the same cached mount table");
 }

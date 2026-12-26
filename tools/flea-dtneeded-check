@@ -22,7 +22,8 @@ MAP = Path("tools/dtneeded-map.json")
 def source_libraries():
     for path in rust_files("src", "crates"):
         text = read(path)
-        if "link" not in text:
+        # A link attribute needs the whole word; "linked" and "symlink" fill many files that hold none.
+        if not re.search(r"\blink\b", text):
             continue
         try:
             stream = tokens(text)

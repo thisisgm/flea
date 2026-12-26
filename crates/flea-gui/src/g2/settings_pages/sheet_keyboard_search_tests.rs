@@ -5,13 +5,13 @@ use flea::ui_logic_settings_pages::{sheet::MenuEntry, Text};
 
 #[test]
 fn the_sheet_finds_key_bindings_only_wherever_a_keyboard_is_known() {
-    // "permis" finds the Permissions menu row in the command palette and no key binding.
+    // "zyxmenu" finds a synthetic menu row in the command palette and no bindable command.
     let found = |width: f32, height: f32, keyboard: bool| {
         let mut sheet = opened(width, height);
         sheet.view.update(&mut sheet.cx, |view, _| {
             view.sheet.sources.menus = vec![MenuEntry {
-                label: Text::data("Permissions\u{2026}"),
-                action: "permissions".into(),
+                label: Text::data("Zyxmenu Item"),
+                action: "zyxmenu".into(),
                 ..Default::default()
             }];
         });
@@ -23,7 +23,7 @@ fn the_sheet_finds_key_bindings_only_wherever_a_keyboard_is_known() {
         } else if width > 1000. {
             sheet.cx.simulate_keystrokes("ctrl-f");
         }
-        sheet.cx.simulate_keystrokes("p e r m i s");
+        sheet.cx.simulate_keystrokes("z y x m e n u");
         draw(&mut sheet.cx);
         sheet
             .view

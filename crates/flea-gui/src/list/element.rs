@@ -25,6 +25,7 @@ pub struct ListElement {
     state: Rc<RefCell<ListState>>,
     search_feedback: Option<crate::window::search::Draw>,
     shown: Option<Rc<[usize]>>,
+    jump_matches: Option<Rc<[usize]>>,
     owner: Option<crate::accessibility::PaneOwner>,
     a11y_click: Option<crate::accessibility::listing::ClickRow>,
     accessible_path: Option<String>,
@@ -57,6 +58,7 @@ impl ListElement {
             state,
             search_feedback: None,
             shown: None,
+            jump_matches: None,
             owner: None,
             a11y_click: None,
             accessible_path: None,
@@ -98,6 +100,11 @@ impl ListElement {
     /// A filter's drawn rows, None for every row; a view position then draws the listing row at that place.
     pub(crate) fn with_filter(mut self, shown: Option<Rc<[usize]>>) -> Self {
         self.shown = shown;
+        self
+    }
+
+    pub(crate) fn with_jump_matches(mut self, matches: Option<Rc<[usize]>>) -> Self {
+        self.jump_matches = matches;
         self
     }
 

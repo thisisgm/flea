@@ -32,6 +32,8 @@ Item {
     spacing: Style.space(5)
 
     Text {
+      width: parent.width
+      elide: Text.ElideMiddle
       text: Run.runText(root.run)
       color: root.foreground
       font.family: root.fontFamily
@@ -40,6 +42,7 @@ Item {
     }
 
     Text {
+      visible: !Run.sending(root.run)
       text: root.run.name
       color: root.muted
       font.family: root.fontFamily
@@ -51,6 +54,7 @@ Item {
 
     // The bar is the only place the accent is a fill here, and it is the figure itself.
     Rectangle {
+      visible: !Run.sending(root.run)
       width: parent.width
       height: root.barHeight
       color: Qt.rgba(root.muted.r, root.muted.g, root.muted.b, 0.35)

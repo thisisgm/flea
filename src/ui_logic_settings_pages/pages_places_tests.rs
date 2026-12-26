@@ -61,13 +61,28 @@ fn sidebar_and_sizes_choices_read_legacy_leaves() {
     let rows = places("{}", "");
     assert_eq!(find(&rows, "places.sidebar").selected, "shown");
     assert_eq!(find(&rows, "places.sizesAndCounts").selected, "0");
+    assert!(!find(&rows, "places.driveUsage").on);
+    assert_eq!(say(&find(&rows, "places.driveUsage").label), "Show drive usage");
+    let sizes_idx = rows.iter().position(|r| r.id == "places.sizesAndCounts").unwrap();
+    assert_eq!(rows[sizes_idx + 1].id, "places.driveUsage");
     assert!(find(&rows, "places.showUnmounted").on);
+    assert!(find(&places(r#"{"places":{"driveUsage":true}}"#, ""), "places.driveUsage").on);
     let rows = places(r#"{"places":{"rail":"hidden","autoHide":true,"trashCount":true}}"#, "");
     assert_eq!(find(&rows, "places.sidebar").selected, "auto");
     assert_eq!(find(&rows, "places.sizesAndCounts").selected, "2");
     let rows = places(r#"{"places":{"rail":"hidden","showRecent":true}}"#, "");
     assert_eq!(find(&rows, "places.sidebar").selected, "hidden");
     assert!(find(&rows, "places.showRecent").on);
+}
+
+#[test]
+fn physical_devices_only_follows_unmounted_drives_and_ships_off() {
+    let rows = places("{}", "");
+    let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
+    assert_eq!(at("places.showUnmounted") + 1, at("places.physicalOnly"));
+    let row = find(&rows, "places.physicalOnly");
+    assert_eq!((row.kind, say(&row.label).as_str(), row.on), (Kind::Check, "Show only physical devices", false));
+    assert!(find(&places(r#"{"places":{"physicalOnly":true}}"#, ""), "places.physicalOnly").on);
 }
 
 #[test]

@@ -3,6 +3,7 @@ use super::Done;
 use crate::backend::dirsize;
 use crate::backend::dirsizewatch::Pins;
 use crate::backend::events::{self, Event};
+use crate::backend::proto::dircount::{self, CachedCount, DirSizeMode};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -15,14 +16,18 @@ use std::time::{Duration, Instant};
 pub(super) struct Job {
     pub id: u64,
     pub row: usize,
+    pub mode: DirSizeMode,
     pub path: PathBuf,
     pub mount: PathBuf,
     pub limit: usize,
     pub stopped: Arc<AtomicBool>,
+    pub seed: Option<Pins>,
+    pub cached_count: Option<CachedCount>,
 }
 
-pub(super) type Walk =
-    dyn Fn(&Path, &(dyn Fn() -> bool + Sync)) -> (dirsize::DirSize, Pins) + Send + Sync;
+pub(super) type Walk = dyn Fn(&Path, Option<Pins>, &(dyn Fn() -> bool + Sync)) -> (dirsize::DirSize, Pins)
+    + Send
+    + Sync;
 
 #[derive(Default)]
 struct WatchState {
@@ -194,16 +199,33 @@ fn run(
         .unwrap_or_else(|p| p.into_inner())
         .insert(job.id, start);
     notify_watch(watch);
-    let (result, pins) = if stopped() {
+    let (result, pins, count_stamp) = if stopped() {
         (
             dirsize::DirSize {
                 bytes: 0,
                 partial: true,
             },
             Pins::default(),
+            None,
         )
     } else {
-        walk(&job.path, &stopped)
+        match job.mode {
+            DirSizeMode::Size => {
+                let (result, pins) = walk(&job.path, job.seed, &stopped);
+                (result, pins, None)
+            }
+            DirSizeMode::Items { hidden } => {
+                let deadline = start + Duration::from_millis(dirsize::DEADLINE_MS);
+                let (count, stamp) = dircount::count_or_verify_cached(
+                    &job.path,
+                    hidden,
+                    job.cached_count,
+                    deadline,
+                    &stopped,
+                );
+                (count.into_dirsize(), Pins::default(), stamp)
+            }
+        }
     };
     started
         .lock()
@@ -213,9 +235,11 @@ fn run(
     Done {
         id: job.id,
         row: job.row,
+        mode: job.mode,
         result,
         ms: start.elapsed().as_secs_f64() * 1000.0,
         pins,
+        count_stamp,
     }
 }
 

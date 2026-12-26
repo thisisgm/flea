@@ -9,6 +9,8 @@ BorderSurface {
   id: root
 
   property string path: ""
+  property string brand: "tailscale"
+  property string text: ""
   property bool roundedCut: false
   property string tooltipText: ""
   property color foreground: Commons.Color.popups.text
@@ -28,22 +30,47 @@ BorderSurface {
 
   Behavior on color { ColorAnimation { duration: 60 } }
 
-  ShelfGlyph {
+  readonly property color ink: root.enabled ? root.foreground : Qt.darker(root.foreground, 2.0)
+
+  // Only the ink this button draws is built. With no path and no text that is the brand's own mark:
+  // Taildrop's or LocalSend's.
+  Loader {
     anchors.centerIn: parent
-    visible: root.path !== ""
-    width: root.iconSize
-    height: root.iconSize
-    path: root.path
-    roundedCut: root.roundedCut
-    color: root.enabled ? root.foreground : Qt.darker(root.foreground, 2.0)
+    sourceComponent: root.text !== "" ? word : root.path !== "" ? glyph
+                   : root.brand === "localsend" ? localSendMark : tailscaleMark
   }
 
-  // A button with no path draws a brand's own mark instead: Send is Taildrop.
-  ShelfTailscaleMark {
-    anchors.centerIn: parent
-    visible: root.path === ""
-    iconSize: root.iconSize
-    color: root.enabled ? root.foreground : Qt.darker(root.foreground, 2.0)
+  Component {
+    id: word
+    Text {
+      text: root.text
+      color: root.ink
+      font.family: Style.font.family
+      font.pixelSize: Style.font.bodySmall
+      font.bold: true
+      textFormat: Text.PlainText
+    }
+  }
+
+  Component {
+    id: glyph
+    ShelfGlyph {
+      width: root.iconSize
+      height: root.iconSize
+      path: root.path
+      roundedCut: root.roundedCut
+      color: root.ink
+    }
+  }
+
+  Component {
+    id: tailscaleMark
+    ShelfTailscaleMark { iconSize: root.iconSize; color: root.ink }
+  }
+
+  Component {
+    id: localSendMark
+    ShelfLocalSendMark { iconSize: root.iconSize; color: root.ink }
   }
 
   MouseArea {

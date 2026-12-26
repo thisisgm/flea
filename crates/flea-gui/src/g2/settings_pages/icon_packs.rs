@@ -50,6 +50,8 @@ impl Shell {
                 let _ = shell.update(cx, |shell, cx| match result {
                     Ok(path) => {
                         custom_icons::catalog(cx, true);
+                        shell.settle_settings_close(cx);
+                        shell.sync_settings(window, cx);
                         shell.settings.opened = false;
                         window.focus(&shell.overlay_return_focus(cx), cx);
                         let _ = shell.step(

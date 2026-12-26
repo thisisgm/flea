@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 POLICY = ROOT / "i18n/keyboard-policy.json"
 FIXTURES = ROOT / "tests/i18n/fixtures/xkb"
 LINTER = ROOT / "tools/flea-keymap-lint"
-CONTEXTS = ["listing", "rail", "menu", "panel", "preview", "pdf", "media", "editor"]
+CONTEXTS = ["listing", "rail", "menu", "panel", "preview", "pdf", "media", "editor", "jump"]
 MODS = {"shift": 1, "ctrl": 2, "alt": 4, "super": 8, "altgr": 16}
 MOD_NAMES = {"shift": "Shift", "ctrl": "Control", "alt": "Mod1", "super": "Mod4", "altgr": "Mod5"}
 ALIASES = {"Comma": ",", "Period": ".", "Equal": "=", "Plus": "+", "Minus": "-",
@@ -442,7 +442,7 @@ def resolver_priority(row, preset, frontend):
 def effective_scopes(rows, us_events):
     """Apply canonical resolver precedence before a layout can change a chord's spelling."""
     canonical = [set(paths(r["strokes"][0], us_events, us_events, "latin")[0]) for r in rows]
-    presets = sorted({"default", "vim", "mac", "windows", "yazi"} |
+    presets = sorted({"default", "vim", "mac", "windows", "commander", "yazi"} |
                      {r["layer"] for r in rows} - {"shared", "all", "digits"})
     scopes = []
     for frontend, preset, context in itertools.product(("gui", "tui"), presets, CONTEXTS):

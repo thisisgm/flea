@@ -2,6 +2,7 @@
 extern crate self as flea;
 
 pub mod app_scope;
+pub mod argbudget;
 pub mod backend_lines;
 pub mod build_info;
 pub mod bytename;
@@ -14,10 +15,13 @@ mod desktop_ini;
 mod desktop_kde;
 pub mod desktop_palette;
 pub mod desktop_theme;
+pub mod drive_usage;
 pub mod dxf;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
+#[path = "backend/fsinfo.rs"]
+pub mod fsinfo;
 #[cfg(test)]
 mod fuzzy_test_scores;
 pub mod gvfs_paths;
@@ -65,6 +69,7 @@ pub mod protocol;
 pub mod qscrash;
 pub mod rawname;
 pub mod rawthumb;
+pub mod relistpace;
 pub mod runharden;
 pub mod runtime_program;
 pub mod sandbox_layout;
@@ -76,6 +81,7 @@ pub mod textdecode;
 pub mod theme;
 pub mod tiffbudget;
 pub mod trash_monitor;
+pub mod udiskierule;
 pub mod ui_logic_archive_flash;
 pub mod ui_logic_context_menus;
 pub mod ui_logic_custom_actions;

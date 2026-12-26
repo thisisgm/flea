@@ -30,6 +30,7 @@ pub struct Progress<T> {
     since: Option<u64>,
     mark_since: Option<u64>,
     replacing: bool,
+    hold_ms: u64,
 }
 
 impl<T: Default> Default for Progress<T> {
@@ -41,6 +42,7 @@ impl<T: Default> Default for Progress<T> {
             since: None,
             mark_since: None,
             replacing: false,
+            hold_ms: HOLD_MS,
         }
     }
 }
@@ -82,6 +84,18 @@ impl<T: Clone + PartialEq + Default> Progress<T> {
         &self.shown
     }
 
+    pub fn set_hold(&mut self, hold_ms: u64) {
+        self.hold_ms = hold_ms;
+    }
+
+    pub fn hold_ms(&self) -> u64 {
+        self.hold_ms
+    }
+
+    pub fn since(&self) -> Option<u64> {
+        self.since
+    }
+
     pub fn holding(&self, now: u64) -> bool {
         (!self.active || self.replacing) && show_left(self.mark_since, now) > 0
     }
@@ -92,7 +106,7 @@ impl<T: Clone + PartialEq + Default> Progress<T> {
                 && (self.mark_since.is_none() || self.replacing)
                 && self
                     .since
-                    .is_some_and(|since| now < since.saturating_add(HOLD_MS)))
+                    .is_some_and(|since| now < since.saturating_add(self.hold_ms)))
         {
             &self.shown
         } else {
@@ -109,7 +123,7 @@ impl<T: Clone + PartialEq + Default> Progress<T> {
             if (self.mark_since.is_none() || self.replacing)
                 && self
                     .since
-                    .is_some_and(|since| now < since.saturating_add(HOLD_MS))
+                    .is_some_and(|since| now < since.saturating_add(self.hold_ms))
             {
                 return &self.shown;
             }
@@ -150,7 +164,7 @@ impl<T: Clone + PartialEq + Default> Progress<T> {
         if self.active && (self.mark_since.is_none() || self.replacing) {
             return self
                 .since
-                .map(|since| since.saturating_add(HOLD_MS))
+                .map(|since| since.saturating_add(self.hold_ms))
                 .filter(|due| *due > now);
         }
         None

@@ -318,3 +318,76 @@ fn flxf2_a_real_zip_listing_is_whole() {
         assert_eq!(zip_member(&contents), "fw/disk.img");
     }
 }
+
+// Multi-file, non-image, and over-cap zips are refused from their central directory without spawning bsdtar.
+#[test]
+fn central_directory_refuses_multi_file_and_non_image_zips_without_spawning() {
+    if !bsdtar_or_skip() { return; }
+    let d = TestDir::new("flashimage-fast-refuse");
+    std::fs::write(d.join("a.img"), [1u8; 256]).unwrap();
+    std::fs::write(d.join("b.txt"), b"notes").unwrap();
+    let two = d.join("two.zip");
+    assert!(std::process::Command::new("bsdtar").arg("--format").arg("zip")
+        .arg("-cf").arg(&two).arg("-C").arg(d.join(".")).arg("a.img").arg("b.txt").status().unwrap().success());
+    let non_img = d.join("text.zip");
+    assert!(std::process::Command::new("bsdtar").arg("--format").arg("zip")
+        .arg("-cf").arg(&non_img).arg("-C").arg(d.join(".")).arg("b.txt").status().unwrap().success());
+    let one = d.join("one.zip");
+    assert!(std::process::Command::new("bsdtar").arg("--format").arg("zip")
+        .arg("-cf").arg(&one).arg("-C").arg(d.join(".")).arg("a.img").status().unwrap().success());
+    let before = SANDBOX_SPAWNS.with(|c| c.get());
+    let p_two = probe(&two);
+    let p_txt = probe(&non_img);
+    let after_refused = SANDBOX_SPAWNS.with(|c| c.get());
+    assert_eq!(p_two.kind, "", "two-file zip is refused");
+    assert_eq!(p_txt.kind, "", "non-image zip is refused");
+    assert_eq!(p_two.bytes, two.metadata().unwrap().len());
+    assert_eq!(after_refused, before, "refused zips must not spawn bsdtar");
+    assert!(zip_fast_refuse(&mut std::fs::File::open(&two).unwrap()), "two-file zip fast-refused");
+    assert!(zip_fast_refuse(&mut std::fs::File::open(&non_img).unwrap()), "non-image zip fast-refused");
+    assert!(!zip_fast_refuse(&mut std::fs::File::open(&one).unwrap()), "single-image zip falls through");
+    if crate::backend::sandbox::available() {
+        let p_one = probe(&one);
+        let after_one = SANDBOX_SPAWNS.with(|c| c.get());
+        assert_eq!(after_one, after_refused + 1, "thread-local counter records the spawn");
+        if jail_runs(&d) {
+            assert_eq!(p_one.kind, "zip", "single-image zip falls through to bsdtar");
+        }
+    }
+}
+
+fn spawn_sh(script: &str) -> crate::backend::jail::Jailed {
+    let argv = vec!["sh".to_string(), "-c".to_string(), script.to_string()];
+    crate::backend::jail::spawn_jailed(&argv, |cmd| {
+        cmd.stdin(std::process::Stdio::null());
+        cmd.stdout(std::process::Stdio::piped());
+        cmd.stderr(std::process::Stdio::null());
+    }).unwrap()
+}
+
+// collect_with_silence counts silence within total_limit so a slow healthy stream succeeds and a silent child times out.
+#[test]
+fn collect_counts_silence_not_total_time() {
+    let silence = Duration::from_millis(450);
+    let jailed = spawn_sh("for i in 1 2 3 4 5; do printf 'chunk%s\\n' \"$i\"; if [ \"$i\" -lt 5 ]; then sleep 0.15; fi; done");
+    let started = std::time::Instant::now();
+    let got = collect_with_silence(jailed, 1024, false, silence, Duration::from_secs(3)).unwrap().unwrap();
+    let elapsed = started.elapsed();
+    let text = String::from_utf8(got).unwrap();
+    assert!(text.contains("chunk1") && text.contains("chunk5"), "{text}");
+    assert!(elapsed >= silence, "stream ran longer than one silence window: {elapsed:?}");
+
+    let silent = spawn_sh("sleep 10");
+    assert!(collect_with_silence(silent, 1024, false, Duration::from_millis(120), Duration::from_secs(2)).is_err(), "silent child times out");
+}
+
+// A steady slow-drip child writing inside every silence window is still killed once total_limit elapses.
+#[test]
+fn collect_kills_slow_drip_at_total_limit() {
+    let drip = spawn_sh("i=0; while [ \"$i\" -lt 50 ]; do printf 'x'; sleep 0.05; i=$((i+1)); done");
+    let started = std::time::Instant::now();
+    let got = collect_with_silence(drip, 1024, false, Duration::from_millis(400), Duration::from_millis(550));
+    let elapsed = started.elapsed();
+    assert!(got.is_err(), "slow-drip child must be killed at total_limit, got {got:?}");
+    assert!(elapsed < Duration::from_millis(2000), "slow-drip child outlived total_limit: {elapsed:?}");
+}

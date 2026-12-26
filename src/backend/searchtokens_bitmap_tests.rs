@@ -18,6 +18,10 @@ fn tokens_match_exhaustive_path_scoring_after_live_patch() {
         ("editor/late", true),
         ("editor_render.rs", false),
         ("\u{212a}elvin/editor.rs", false),
+        ("\u{130}tem/stra\u{df}e.rs", false),
+        ("item/strasse.rs", false),
+        ("caf\u{e9}/\u{65e5}\u{672c}.txt", false),
+        ("re\u{301}sume/\u{434}\u{430}\u{442}\u{44b}.csv", false),
     ] {
         assert!(index.push(path, dir));
     }
@@ -35,6 +39,10 @@ fn tokens_match_exhaustive_path_scoring_after_live_patch() {
         "editor late/render",
         "editor kel",
         "\u{212a}el editor",
+        "\u{130}tem strasse",
+        "item stra\u{df}e",
+        "caf\u{e9} \u{65e5}\u{672c}",
+        "re\u{301}sume \u{434}\u{430}\u{442}\u{44b}",
     ] {
         let matcher = Matcher::new(query);
         let tokens = &matcher.tokens;

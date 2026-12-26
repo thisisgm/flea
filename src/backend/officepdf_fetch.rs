@@ -17,9 +17,12 @@ impl Service {
     pub(super) fn fetch(self: &Arc<Self>, path: &Path, cancel: Arc<AtomicBool>) -> Result<PathBuf, String> {
         if cancel.load(Ordering::Relaxed) { return Err("cancelled".into()); }
         let program = (self.resolve)().ok_or("LibreOffice is not installed on this box.")?;
-        let input = std::fs::canonicalize(path).map_err(|e| crate::error::io_message(&e))?;
-        let (_, meta) = super::super::regfile::open_if_regular_with_meta(&input, 0).map_err(|e| crate::error::io_message(&e))?;
-        let mtime = meta.modified().map_err(|e| crate::error::io_message(&e))?;
+        // One bounded question, so a silent server ends here and not in front of the cancel loop below.
+        let (input, mtime) = crate::backend::printtool::asked(path, &cancel, |path| {
+            let input = std::fs::canonicalize(path)?;
+            let (_, meta) = crate::backend::regfile::open_if_regular_with_meta(&input, 0)?;
+            meta.modified().map(|mtime| (input, mtime))
+        })?.map_err(|e| crate::error::io_message(&e))?;
         let key = Store::key(path);
         match self.store.lookup(&key, mtime) {
             Hit::Ready(pdf) => return Ok(pdf),

@@ -136,6 +136,8 @@ impl Shell {
         for effect in pending.effects {
             match effect {
                 Effect::Send(line) => {
+                    let line =
+                        tag::resolve_line(line, &self.launch.settings.data, &self.locale.catalog);
                     if let Some(backend) = &host.backend
                         && let Err(error) = backend.line(line)
                     {
@@ -266,6 +268,9 @@ impl Shell {
             // Every view keeps itself: Columns per HIG cols4-hero-search, Grid's tiles per v0.3.12 GridArea.
             host.search
                 .left_from(self.view, &host.path, host.pane.scroll_y);
+        }
+        if opens {
+            self.close_jump_if_up(side, cx);
         }
         self.as_user_input(cx, |shell, cx| {
             let act = |search: &mut Search, host: &mut dyn Host| {

@@ -22,6 +22,7 @@ fn request(uri: &str) -> Request {
         mounted: false,
         authenticated: false,
         password: Secret::new(),
+        remember: false,
     }
 }
 
@@ -227,6 +228,16 @@ fn pl2_auth_secret_stays_off_argv_and_errors_use_status() {
             },
             2,
         );
+        // Exit 1 is also what an SMB share the keyring opened looks like, so gio info has the last word.
+        let e = if code == 1 {
+            let missing = Outcome {
+                code: 2,
+                ..Outcome::default()
+            };
+            m.exited(m.generation, Phase::Info, &missing, 3)
+        } else {
+            e
+        };
         assert!(matches!(&e[0], mount::Effect::Completed { error: Some(k), .. } if *k == key));
     }
 }

@@ -28,6 +28,8 @@ pub struct Job {
     pub want_changed: bool,
     // Set when the scan answers a search session's empty query rather than replacing the listing.
     pub session: Option<ForSession>,
+    // State::own_writes when the scan started.
+    pub own_writes: u64,
 }
 
 // The session gen an empty query claimed, and whether its walk was running at the claim.
@@ -49,9 +51,15 @@ pub struct Landed {
     pub done: Done,
 }
 
+#[path = "rowlimit.rs"]
+mod rowlimit;
 #[path = "listgate.rs"]
 mod gate;
-pub use gate::Gate;
+pub(crate) use limit::renumbers;
+pub use gate::{Gate, Landing, Rows};
+pub use rowlimit::RowPermit;
+#[path = "listlimit.rs"]
+pub(crate) mod limit;
 #[path = "requestgen.rs"]
 pub(crate) mod requestgen;
 
@@ -93,11 +101,22 @@ pub enum Started {
 // Sample input: {"c":"list","path":"/home/gm","outlinePaths":["/home/gm/NAS/share"]}
 // An open child mount can block even when its outline root is local.
 pub(crate) fn threaded(path: &Path, line: &str, body: &str) -> bool {
+    if let Some(table) = super::iomount::cached_table_for(body) {
+        return threaded_in(path, line, &table);
+    }
     super::iomount::is_remote(path, body)
         || crate::json::field_str_array(line, "outlinePaths")
             .iter()
             .map(Path::new)
             .any(|child| child.starts_with(path) && super::iomount::is_remote(child, body))
+}
+
+fn threaded_in(path: &Path, line: &str, table: &super::mountinfo::MountTable) -> bool {
+    super::iomount::is_remote_in(path, table)
+        || crate::json::field_str_array(line, "outlinePaths")
+            .iter()
+            .map(Path::new)
+            .any(|child| child.starts_with(path) && super::iomount::is_remote_in(child, table))
 }
 
 // Classifies once, so the local path costs no more than v0.3.8's inline call.
@@ -114,9 +133,14 @@ pub fn start(
     if finish_search(out, st, true) {
         forget_rows(st, pool);
     }
-    // Listing reads its own fresh snapshot; cached window and peek reads also check mount changes.
-    let body = super::iomount::mount_body();
-    if !threaded(&flea::bytename::view(&job.path), &job.line, &body) {
+    // Cached snapshot checks POLLPRI on every read, so any mount change is seen immediately.
+    let snap = super::iomount::mount_snapshot().ok();
+    let body = snap.as_ref().map_or("", |snap| &*snap.body);
+    let is_threaded = match &snap {
+        Some(snap) => threaded_in(&flea::bytename::view(&job.path), &job.line, &snap.table),
+        None => threaded(&flea::bytename::view(&job.path), &job.line, ""),
+    };
+    if !is_threaded {
         if let Some(listed) = folder::restore(st, &job) {
             return Started::Inline(Box::new(Landed {
                 job,
@@ -125,10 +149,11 @@ pub fn start(
         }
         let stamp = folder::Stamp::arm(&job);
         // A local scan runs inline and a panic ends the process, as v0.3.8 did.
-        let fd = watch.raw_fd();
+        let watch_lease = watch.lease();
         let tx = gate.answers();
-        let known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
+        let mut known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
             && !crate::json::field_bool(&job.line, "foldersByName")
+            && crate::json::field_str(&job.line, "folderSize").as_deref() != Some("items")
         {
             let open = super::outline::open_paths(&job.line);
             st.settled.snapshot(
@@ -139,32 +164,42 @@ pub fn start(
         } else {
             Default::default()
         };
+        // Only a folder read again earns watches, so passing through one costs none.
+        let again = st.held == Held::List && st.base == *flea::bytename::view(&job.path);
+        if again && crate::json::field_str(&job.line, "by").as_deref() == Some("size") {
+            known.pass = Some(st.size_arming.begin(&st.dirsize_worker.watch));
+        }
+        let known = Arc::new(known);
         let mut result = super::iomount::list_dir_known(
             job.path.clone(),
             job.hidden,
             job.first,
             job.line.clone(),
             mime,
-            fd,
+            watch_lease,
             tx,
-            &body,
-            Arc::new(known),
+            body,
+            Arc::clone(&known),
         );
         if let Ok(listed) = &mut result {
             folder::Stamp::attach(stamp, listed);
+            listed.known = Some(known);
         }
         return Started::Inline(Box::new(Landed {
             job,
             done: Done { result },
         }));
     }
-    // Read here, because the watch lives on the loop and the worker only carries the number.
-    let fd = watch.raw_fd();
+    // Lease the pump into Ask so detached outline workers keep the descriptor open if Watch drops.
+    let watch_lease = watch.lease();
     let (path, line, hidden, first) = (job.path.clone(), job.line.clone(), job.hidden, job.first);
-    let mount = super::iomount::mount_key(&flea::bytename::exact(&path), &body);
+    let mount = match &snap {
+        Some(snap) => super::iomount::mount_key_in(&flea::bytename::exact(&path), &snap.table),
+        None => super::iomount::mount_key(&flea::bytename::exact(&path), ""),
+    };
     gate.begin(job);
     gate.scan(path.clone(), mount.clone(), move |tx| {
-        let result = super::iomount::scan_dir(path, hidden, first, line, mime, fd, tx);
+        let result = super::iomount::scan_dir(path, hidden, first, line, mime, watch_lease, tx);
         super::iomount::clear_stuck(&mount);
         result
     });

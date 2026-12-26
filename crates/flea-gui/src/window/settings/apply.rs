@@ -2,7 +2,10 @@ use super::{store, SessionStore};
 use crate::{
     navigation::folder_state::Folders, state::Shell, visual::view_name, window::startup::View,
 };
-use flea::{jsondoc::Json, ui_logic_settings_pages::pages};
+use flea::{
+    jsondoc::Json,
+    ui_logic_settings_pages::{pages, FolderSize},
+};
 use gpui::{Context, Window};
 
 #[cfg(test)]
@@ -17,7 +20,7 @@ impl Shell {
         if self.settings.opened {
             let focus = self.settings.panel.as_ref().and_then(|view| {
                 let view = view.read(cx);
-                view.panel.query.as_ref().map(|_| view.focus.clone())
+                (view.panel.query.is_some() || view.panel.editing_tag()).then(|| view.focus.clone())
             });
             if let Some(focus) = focus {
                 window.focus(&focus, cx);
@@ -207,6 +210,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let old = &self.launch.settings.data;
+        let tag_names_changed = old.get("tagNames") != data.get("tagNames");
         let preset_changed = old.get("keys") != data.get("keys");
         let plugins_changed = ["plugins", "shelf"]
             .iter()
@@ -223,6 +227,8 @@ impl Shell {
         .iter()
         .any(|key| old.get(key) != data.get(key));
         let hidden_changed = old.get("hidden") != data.get("hidden");
+        let folder_size = FolderSize::from_settings(&data);
+        let folder_size_changed = FolderSize::from_settings(old) != folder_size;
         crate::motion::follow_settings(&data, cx);
         let newest = self.launch.settings.newest.clone();
         let automatic = self.updates_automatic();
@@ -236,6 +242,7 @@ impl Shell {
         }
         crate::g2::status_feedback::hero::EmptyLook::apply(&data, cx);
         crate::list::hover_wash::HoverWash::apply(&data, cx);
+        crate::g2::plugins::emblems::apply_settings(&data, cx);
         crate::g2::media_preview::sound::MediaSound::follow(&data, cx);
         crate::glyph_cut::follow_settings(&data);
         if let Some(host) = self.panes.iter().flatten().next() {
@@ -276,8 +283,18 @@ impl Shell {
         if plugins_changed || preset_changed {
             self.user_keys_changed(window, cx);
         }
+        if tag_names_changed {
+            let names = flea::ui_logic_rail_places::tagnames::custom_names(&data);
+            if let Some(open) = self.properties.as_mut() {
+                open.card.set_tag_names(names);
+            }
+            self.refresh_tag_rows(window, cx);
+        }
         self.sync_trash_sheet(cx);
         self.undo_outline_opens(window, cx);
+        if folder_size_changed {
+            self.switch_folder_size(folder_size);
+        }
         if relist {
             self.settings.relist = [true, true];
             if hidden_changed {

@@ -337,6 +337,14 @@ class ExtractTests(unittest.TestCase):
         self.run_tool("delta", "--delta", self.delta([entry]), ok=False,
                       error="unresolved-key-expression at src/dynamic.rs:1")
 
+    def test_a_comment_before_the_bracket_keeps_a_call_live(self):
+        self.write("src/dynamic.rs", 'fn draw(i: &I18n, key: &str) { i.tr /* chosen above */ (key); }')
+        index = self.freeze()
+        entry = self.entry("unused.label", None, kind="remove", placeholders=[], call_sites=[],
+                           previous_source_hash=index["keys"]["unused.label"]["source_hash"])
+        self.run_tool("delta", "--delta", self.delta([entry]), ok=False,
+                      error="unresolved-key-expression at src/dynamic.rs:1")
+
     def test_i50_delta_requires_all_live_callers(self):
         self.freeze()
         self.write("src/new.rs", 'fn draw(i: &I18n) { i.tr("file.new"); }')

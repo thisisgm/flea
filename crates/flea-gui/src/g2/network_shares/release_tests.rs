@@ -116,6 +116,7 @@ fn waiting_on_bridge() -> Mounts {
             mounted: true,
             authenticated: false,
             password: Secret::default(),
+            remember: false,
         },
         0,
     );

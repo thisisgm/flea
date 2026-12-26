@@ -3,12 +3,16 @@
 `~/.local/state/flea/ui.json`, or `$XDG_STATE_HOME/flea/ui.json` when that is set and not empty, is
 the one file Flea writes for itself. `src/uischema.rs` holds the shipped shape and every default,
 copied from the 0.1.4 build handoff; `src/uistate.rs` holds the merges; `src/uistore.rs` holds the
-paths, the lock and the write. Two defaults have moved since that handoff. Row density is `compact` from
+paths, the lock and the write. Three defaults have moved since that handoff. Row density is `compact` from
 0.3.2, a deliberate change. Every write stores the whole document, so a state file any earlier Flea wrote keeps
 the `normal` it recorded, and only state that never stored a density takes the new default.
 `tests/ui.sh` case `icons` launches with no `ui.json` at all and pins those rows below the board's.
 Settings > Places > "Show unmounted drives", `places.showUnmounted`, is on from 0.3.3, also deliberate,
 and that one reaches the files earlier Flea wrote as well, once, through the `stateVersion` migration below.
+`places.nearbyHosts`, which lists nearby hosts behind Network's plus, is on from 0.6.2, and it reaches
+the files earlier Flea wrote too, once, through the `nearbyVersion` stamp below.
+Settings > Places > "Show only physical devices", `places.physicalOnly`, is off by default (#531),
+so mounted loop images and virtual block devices stay on the sidebar unless the operator switches it on.
 
 **One lock, and every write goes through it.** `flea --ui-state` prints
 the merged document and writes nothing. `flea --ui-state '<json object>'` merges that patch through
@@ -183,6 +187,16 @@ key off a cursor step past an end clamps, and with it on a step taken from an en
 key exists because issue 27 asked for the wrap, and it ships off because a second user reported
 that same jump past the top as a bug.
 
+**`folderSize` chooses what the Size column shows for directories.** It is `"size"` or `"items"`,
+default `"size"`, and `FolderSize` in `src/ui_logic_settings_pages/folder_size.rs` is its one
+reader. Under `"size"` Flea runs the existing viewport-scoped recursive folder size walk. Under
+`"items"` Flea skips recursive directory size walks completely (including during Size sorts and
+Columns peeks; during a Size sort files still order by byte size while folders fall back to name
+tie-break order) and counts 1st-level children only for visible viewport directory rows via a
+non-recursive off-thread `getdents64` read, skipping hidden dotfiles when `hidden` is off,
+refusing automounts and remote mounts without opening them, and formatting with `items.count`
+pluralization (issue 533).
+
 **`fileDragMode` decides whether a file or folder drag may start.** It is `"normal"`, `"modifier"` or
 `"disabled"`, default `"normal"`, and `FileDragMode` in `src/ui_logic_drag_drop/mode.rs` is its one reader. List,
 Columns, Grid and both Dual panes ask it once, when a press on a row travels far enough to lift: `modifier` takes
@@ -192,6 +206,8 @@ whose drag it refuses is still a click or double click when it is released on it
 path for this (`window/columns_press.rs`), because GPUI drops a click as soon as a drag starts, at 2 px. There the
 first tap moves the columns, so the second opens the item the first selected, whatever row is under it by then. Tab
 drags, the marquee, column edges, dividers, scrollbars and drops from another application do not read it (issue 534).
+
+**`preview.quickLookExpanded` decides whether Quick Look opens expanded to the whole window.** Default `false`; when on, each fresh Quick Look open starts expanded, and pressing `e` toggles expansion for that open card without changing the stored setting (issue 517).
 
 **`pickerView` is the file chooser's own last-used view and nothing else.** It is `"list"` or
 `"grid"`, default `"list"`, deliberately separate from the main window's `view`, so a grid
@@ -306,6 +322,10 @@ that row is back only through its Settings > Menus switch.
 0.6.0's still empty folder has a third stamp for the same reason: `emptyVersion` 1 turns
 `emptyFolderOmi` and `emptyFolderRotate` off once in a file without the stamp, whatever it held, and a
 switch turned on afterwards stays on.
+`emblemCorner` (`bottom-right`, `bottom-left`, `top-right`, `top-left`; default `bottom-right`) and `emblemMaxCount` (`1` or `2`; default `2`) store the Settings > View > Layout placement and per-item count for status emblem badges (#275).
+0.6.2's nearby hosts default has a fourth: `nearbyVersion` 1 turns `places.nearbyHosts` on once in a file
+without the stamp, because 0.4.1 to 0.6.1 stored their off default in every file they wrote and no
+setting shows the switch. A `false` written afterwards stays off.
 `src/uimigrate.rs`'s own tests drive a 0.3.2 file through a read, a write and two settles, a
 stamped file switched off, a fresh install switched off, unknown keys, a patch onto an old file, and
 six threads writing one old file under the lock; `tests/uistate.sh` drives the same through the binary,

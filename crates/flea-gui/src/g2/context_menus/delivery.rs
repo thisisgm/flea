@@ -31,6 +31,7 @@ impl Shell {
             return;
         }
         if capture.identity != self.menu_identity()
+            || (self.menu.from_sheet && !self.menu_opened() && self.focus_side != capture.side)
             || self.panes[capture.side]
                 .as_ref()
                 .is_none_or(|host| host.pane.busy() || host.stopped)
@@ -38,7 +39,28 @@ impl Shell {
             self.menu_outcome(Outcome::Refused("menu.refusal.moved"), window, cx);
             return;
         }
-        if !capture.background && capture.ready && self.provider_before_activation(window, cx) {
+        if !capture.background && !capture.ready {
+            return;
+        }
+        if !capture.background && self.provider_before_activation(window, cx) {
+            return;
+        }
+        let needs_formats = action == "compress"
+            || (action == "extract"
+                && (self.menu.context.row_is_archive
+                    || !self.menu.context.archive_names.is_empty()));
+        if !capture.background
+            && needs_formats
+            && self.output.archive[capture.side].is_none()
+            && self.menu.providers.asked[capture.side] != 0
+        {
+            return;
+        }
+        if action == "makeExecutable" && self.menu.shebang.waiting(capture.side, capture.id) {
+            return;
+        }
+        // The zip look and the snapshot race; zip.rs calls back here once the look is over.
+        if action == "flashDrive" && self.menu.zip_waiting {
             return;
         }
         if refresh::validate_choice(
@@ -135,7 +157,9 @@ impl Shell {
         ) {
             return false;
         }
-        if capture.identity != self.menu_identity() {
+        if capture.identity != self.menu_identity()
+            || (self.menu.from_sheet && !self.menu_opened() && self.focus_side != capture.side)
+        {
             self.menu_outcome(Outcome::Refused("menu.refusal.moved"), window, cx);
             return true;
         }

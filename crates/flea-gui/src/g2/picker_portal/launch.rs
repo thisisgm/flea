@@ -6,17 +6,11 @@ use super::process::PickerProcess;
 use crate::ipc::server::{Event, Server};
 use crate::window::locale::{Service, Snapshot};
 use flea::ui_logic_picker_portal::{self as logic, Request};
-use gpui::{
-    px, size, App, AppContext, Context, Task, TitlebarOptions, Window, WindowBounds, WindowHandle,
-    WindowOptions,
-};
+use gpui::{App, AppContext, Context, Task, Window, WindowHandle};
 use std::path::PathBuf;
 
 // The app id one Hyprland rule floats, the one flea --picker writes.
 pub const APP_ID: &str = "com.thisisgm.flea.picker";
-// Theme.space(640) times the dialog width ratio 9/8, and Theme.space(440), at the base text size.
-const WIDTH: f32 = 720.;
-const HEIGHT: f32 = 440.;
 
 fn finish_opening<T>(
     opened: Result<T, String>,
@@ -86,19 +80,7 @@ fn open_with(
     cx: &mut App,
 ) -> Task<Result<WindowHandle<Picker>, String>> {
     let title = super::labels::Labels::new(&locale.catalog, &launch.req).title;
-    let options = WindowOptions {
-        app_id: Some(APP_ID.into()),
-        window_bounds: Some(WindowBounds::centered(
-            None,
-            size(px(WIDTH), px(HEIGHT)),
-            cx,
-        )),
-        titlebar: Some(TitlebarOptions {
-            title: Some(title.clone()),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
+    let options = super::toplevel::options(&launch.req, title.clone(), cx);
     crate::window::opening(options, cx, move |window, cx| {
         // Set again on the live window, so every platform's toplevel carries the caller's title.
         window.set_window_title(&title);
@@ -109,6 +91,8 @@ fn open_with(
         let picker = cx.new(|cx| {
             let mut picker =
                 Picker::new(launch.req, launch.reply, &launch.home, locale, children, cx);
+            // Before the first frame maps the window, so the compositor places it over its caller at once.
+            picker.parent = super::toplevel::ForeignParent::attach(&picker.req, window);
             prepare(&mut picker, window, cx);
             picker
         });

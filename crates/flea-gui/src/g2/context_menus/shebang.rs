@@ -46,6 +46,10 @@ fn text(value: &Option<String>) -> String {
 }
 
 impl Shebang {
+    pub(super) fn waiting(&self, side: usize, id: u64) -> bool {
+        self.ask == Some((side, id)) && self.reply.is_none()
+    }
+
     /// The `pane` and `shebang*` members of `menuState`, without the braces.
     pub fn members(&self) -> String {
         let reply = |reply: &Option<ShebangReply>| {
@@ -166,15 +170,11 @@ impl Shell {
         self.menu.shebang.has = receipt.has_shebang;
         self.menu.context.has_shebang = receipt.has_shebang;
         self.menu.shebang.reply = Some(receipt);
-        if self.menu_opened() {
+        if self.menu.pending.is_some() {
+            self.activate_menu(window, cx);
+        } else if self.menu_opened() {
             let entries = self.menu_entries();
-            let list = self.panes[side]
-                .as_ref()
-                .expect("the menu's pane")
-                .list
-                .borrow();
-            let env = self.menu_env(&list.typeface);
-            self.menu.menu.borrow_mut().refresh(entries, &env, window);
+            self.refresh_open_menu(side, entries, window, cx);
         } else {
             self.refresh_menu(window, cx);
         }

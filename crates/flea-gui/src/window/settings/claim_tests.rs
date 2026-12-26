@@ -178,9 +178,9 @@ fn isolated_completed() {
     assert_eq!(
         fs::read_to_string(root.join("flea.args")).unwrap(),
         if case == "release" {
-            "--default\noff\n"
+            "--default\noff\n--no-udiskie\n"
         } else {
-            "--default\n"
+            "--default\n--no-udiskie\n"
         }
     );
     assert_eq!(

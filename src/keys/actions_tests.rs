@@ -74,3 +74,48 @@ fn availability_follows_the_key_context() {
     assert!(available_in("newFolder", Context::Listing));
     assert!(!available_in("noSuchAction", Context::Listing));
 }
+
+#[test]
+fn every_unbound_action_is_bindable_categorized_and_labeled() {
+    use crate::keys::{user, PRESETS, SHEET_GROUPS, UNBOUND_ACTIONS};
+    use crate::ui_logic_settings_pages::sheet_keyboard::group_of;
+
+    assert!(UNBOUND_ACTIONS.len() >= 50);
+    let ids = builtin_ids();
+    let en = crate::jsondoc::parse(include_str!("../../i18n/en/flea.json")).expect("en catalog");
+    for row in UNBOUND_ACTIONS {
+        assert!(
+            ids.contains(&row.action),
+            "missing builtin id {}",
+            row.action
+        );
+        assert_eq!(parse(row.action), Some(Id::Builtin(row.action)));
+        assert!(
+            available_in(row.action, Context::Listing),
+            "{} must be available in listing",
+            row.action
+        );
+        assert_eq!(
+            user::builtin_label(row.action),
+            Some(row.label_key),
+            "label key for {}",
+            row.action
+        );
+        assert!(
+            en.get(row.label_key).is_some(),
+            "missing English catalog key {} for {}",
+            row.label_key,
+            row.action
+        );
+        let group = group_of(row.action).expect("categorized in SHEET_GROUPS");
+        assert_eq!(SHEET_GROUPS[group].id, row.group, "{}", row.action);
+        for preset in PRESETS {
+            assert!(
+                !crate::keys::binding_rows(preset, Frontend::Gui)
+                    .any(|bound| bound.action == row.action),
+                "{} must stay unbound in preset {preset}",
+                row.action
+            );
+        }
+    }
+}

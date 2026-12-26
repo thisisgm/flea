@@ -11,6 +11,8 @@ pub const MAX_LIST_MESSAGE: usize = 4 * 1024 * 1024;
 pub const MAX_LIST_NODES: usize = 131_072;
 pub const MAX_ROWS: usize = 10_000;
 pub const MAX_DISCOVERY_ROWS: usize = 256;
+pub const MAX_EMBLEM_PATHS: usize = crate::ui_logic_plugin_settings::emblems::MAX_PATHS;
+pub const EMBLEM_TIMEOUT_SECONDS: u64 = crate::ui_logic_plugin_settings::emblems::TIMEOUT_SECONDS;
 pub const TRANSFER_OPERATIONS: [&str; 5] = ["copy", "move", "delete", "send", "run"];
 pub const TRANSFER_TIMEOUT_SECONDS: u64 = 3600;
 pub const MAX_PROGRESS: usize = 8192;
@@ -35,7 +37,7 @@ pub fn place_path(uri: &str) -> Option<(&str, &str)> {
     Some((id, &uri["plugin://".len() + id.len()..]))
 }
 
-pub const OPERATIONS: [(&str, &str, &str); 13] = [
+pub const OPERATIONS: [(&str, &str, &str); 14] = [
     ("targets", "send-target", "targets"),
     ("send", "send-target", "done"),
     ("run", "menu-action", "done"),
@@ -48,6 +50,7 @@ pub const OPERATIONS: [(&str, &str, &str); 13] = [
     ("preview", "previewer", "preview"),
     ("shelf", "shelf", "done"),
     ("file-icons", "file-icons", "file-icons"),
+    ("emblems", "emblems", "emblems"),
     ("settings", "", "done"),
 ];
 
@@ -96,6 +99,10 @@ pub fn operation(manifest: &Manifest, request: &Json) -> Result<&'static str, St
     if matches!(op, "targets" | "section" | "file-icons") && request.get("paths").is_some() {
         return Err("plugin discovery receives no selection paths".into());
     }
+    if op == "emblems" {
+        crate::ui_logic_plugin_settings::emblems::validate_request(request)?;
+        return Ok(response);
+    }
     if op == "run" {
         let action = text(request, "action")?;
         let actions = manifest
@@ -142,6 +149,10 @@ pub fn operation(manifest: &Manifest, request: &Json) -> Result<&'static str, St
     Ok(response)
 }
 
+pub fn invalidation(value: &Json) -> Result<Option<Vec<String>>, String> {
+    crate::ui_logic_plugin_settings::emblems::validate_invalidation(value)
+}
+
 pub fn ready(value: &Json) -> Result<(), String> {
     if text(value, "op")? != "ready" {
         return Err("plugin did not answer ready".into());
@@ -184,6 +195,7 @@ pub fn response(value: &Json, expected: &str) -> Result<bool, String> {
                 "file-icons" => {
                     crate::ui_logic_plugin_settings::file_icons::validate_response(value)
                 }
+                "emblems" => crate::ui_logic_plugin_settings::emblems::validate_response(value),
                 "preview" => {
                     if value.get("text").is_some() {
                         value

@@ -1,10 +1,10 @@
 // A tree copied from a stack on the heap, so neither stack nor descriptors grow with its depth; see deeptree.rs.
 use super::deep::{self, Chain};
 use super::regular::TreeFile;
-use super::space::{SourceFs, Space};
+use super::space::{Learned, SourceFs};
 use super::{
-    cancel_err, cancelled, copy_file_with, drop_folder, held_path, keep_mtime, mode_for_source,
-    mtp, open_dir, remove_tree, stamps, touch, At, Progress,
+    cancel_err, cancelled, copy_file_with, drop_folder, held_path, keep_learned, keep_mtime, mode_for_source,
+    mtp, open_dir, remove_tree, stamps, take_learned, touch, At, Progress,
 };
 use crate::backend::copystage::Folder;
 use crate::backend::unheld::{self, Kind};
@@ -69,7 +69,7 @@ struct Walk {
     top: Level,
     levels: Vec<Level>,
     buffer: Vec<u8>,
-    space: Space,
+    learned: Learned,
 }
 
 pub(super) fn copy_dir_at(
@@ -88,7 +88,7 @@ pub(super) fn copy_dir_at(
     let (keep, source_fs) = folder_mode(&from, None);
     // A native MTP upload addresses the final folder by URI, so its folder must exist under that name.
     let native_mtp = mtp::uses_gio(src.named, dst.named);
-    let in_place = inside || native_mtp;
+    let in_place = inside || native_mtp || mtp::gvfs_route(src.named, dst.named) == Some(mtp::GvfsRoute::Upload);
     let folder = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, in_place))
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;
@@ -125,9 +125,10 @@ pub(super) fn copy_dir_at(
                 },
                 levels: Vec::new(),
                 buffer: Vec::new(),
-                space: Space::default(),
+                learned: take_learned(p),
             };
             let r = walk.run(p);
+            keep_learned(p, walk.learned);
             (walk.from.into_base(), walk.into.into_base(), r)
         }
         Err(e) => (from, into, Err(e)),
@@ -239,12 +240,12 @@ impl Walk {
             0,
             p,
             true,
-            Some(TreeFile {
+            TreeFile {
                 buffer: &mut self.buffer,
-                space: &mut self.space,
+                learned: &mut self.learned,
                 source: self.top.source_fs,
                 dest_dev: self.top.dest_dev,
-            }),
+            },
         )
     }
 

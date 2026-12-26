@@ -151,7 +151,35 @@ impl ProviderSend {
                 // A finished send keeps no paths, as a 1,204-file transfer must not stay held.
                 self.sends.retain(Send::running);
                 if let Some(said) = said {
-                    out.push(Action::Say(said, !ok));
+                    out.push(Action::Say(said, !ok && reason != "Send cancelled."));
+                }
+            }
+            Some(wire::Event::TaildropSent {
+                id,
+                ok,
+                cancelled,
+                reason,
+            }) => {
+                let mut said = None;
+                if let Some(send) = self
+                    .td_sends
+                    .iter_mut()
+                    .find(|send| send.request == id && send.running())
+                    && send.apply(&wire::Event::TaildropSent {
+                        id,
+                        ok,
+                        cancelled,
+                        reason: reason.clone(),
+                    })
+                {
+                    let subject = share::taildrop_subject(i18n, &send.paths);
+                    said = Some(share::taildrop_verdict(
+                        i18n, ok, cancelled, &send.peer, &subject, &reason,
+                    ));
+                }
+                self.td_sends.retain(Send::running);
+                if let Some((text, error)) = said {
+                    out.push(Action::Say(text, error));
                 }
             }
             None => {}
@@ -240,41 +268,6 @@ impl ProviderSend {
         vec![Action::Say(localsend::sending(i18n, name, paths), false)]
     }
 
-    // The menu chose a Taildrop peer: only the cursor file is sent, and a stale pick refuses.
-    pub fn send_taildrop(&self, peer_id: &str, paths: &[String], i18n: &I18n) -> Vec<Action> {
-        // A disabled, failed, hidden or uninstalled Tailscale row spawns nothing.
-        if !self.row_on(Role::Tailscale) {
-            return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
-        }
-        if paths.len() != 1 || !paths[0].starts_with('/') {
-            return vec![Action::Say(i18n.tr("send.providers.menu_stale"), true)];
-        }
-        let Some(peer) = self.td_peers.iter().find(|peer| peer.id == peer_id) else {
-            return vec![Action::Say(
-                share::taildrop_refusal(i18n, &self.td_code, &self.td_reason),
-                true,
-            )];
-        };
-        if self.send_command.is_empty() || self.td_checking {
-            return vec![Action::Say(
-                share::taildrop_refusal(i18n, &self.td_code, &self.td_reason),
-                true,
-            )];
-        }
-        let Some(address) = self.td_addresses.get(peer_id).cloned() else {
-            return vec![Action::Say(
-                share::taildrop_refusal(i18n, &self.td_code, &self.td_reason),
-                true,
-            )];
-        };
-        let argv = vec![self.send_command.clone(), address, paths[0].clone()];
-        let failed = share::taildrop_failed(i18n, &peer.label, &paths[0]);
-        vec![
-            Action::Spawn(argv, failed),
-            Action::Say(share::taildrop_sending(i18n, &peer.label, &paths[0]), false),
-        ]
-    }
-
     // Move to Dropbox routes through the ordinary transfer, refusing a stale membership first.
     pub fn dropbox_member(&self, root: &str, path: &str) -> bool {
         dropbox::contains(root, path)
@@ -343,5 +336,9 @@ impl ProviderSend {
             send.backend_dead();
         }
         self.sends.retain(Send::running);
+        for send in &mut self.td_sends {
+            send.backend_dead();
+        }
+        self.td_sends.retain(Send::running);
     }
 }

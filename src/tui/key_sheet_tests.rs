@@ -2,25 +2,25 @@ use super::*;
 use crate::tui::render::{cards::tests::{at, role, screen, PALETTE}, frame_tests::{caps_language, model}};
 
 const PRESETS: [&str; 5] = ["default", "vim", "mac", "windows", "yazi"];
-// The board's sheet from column 9 of rows 5 to 26, trailing blanks trimmed.
+// The board's sheet from column 8 of rows 5 to 26, trailing blanks trimmed.
 const BOARD: [&str; 22] = [
-    "MOVE                                 LOOK                              CHANGE",
-    "      j / down  Cursor down                   ?  Keyboard Shortcuts               y / ctrl-c  Copy",
-    "        k / up  Cursor up                 space  Quick Look                       x / ctrl-x  Cut",
-    "      g / home  First item                    .  Hidden files                     p / ctrl-v  Paste",
-    "       G / end  Last item                     I  Detail column                        r / f2  Rename",
-    "        ctrl-d  Page down            FIND                                        dd / delete  Move to Trash",
-    "        ctrl-u  Page up                       /  Filter                         shift-delete  Delete permanently",
-    "         enter  Open                 f / ctrl-f  Find                             z / ctrl-z  Undo",
-    "      h / left  Parent folder            ctrl-g  Search contents       ctrl-shift-z / ctrl-y  Redo",
-    "             H  Back                          o  Reveal                     ctrl-shift-n / N  New folder",
-    "             L  Forward                       s  Sort                                      v  Select",
-    "tab / ctrl-tab  Focus the preview             S  Reverse sort                       m / menu  Menu",
-    "             t  New tab              : / ctrl-l  Go to folder                         ctrl-t  Open terminal",
-    "ctrl-enter / O  Open in new tab                                                            A  Open agent here",
-    "    w / ctrl-w  Close tab                                                             ctrl-p  Print",
-    " ctrl-pagedown  Next tab",
-    "   ctrl-pageup  Previous tab",
+    "MOVE                                 LOOK                               CHANGE",
+    "      j / down  Cursor down                   ?  Keyboard Shortcuts                y / ctrl-c  Copy",
+    "        k / up  Cursor up                 space  Quick Look                        x / ctrl-x  Cut",
+    "      g / home  First item                    .  Hidden files                      p / ctrl-v  Paste",
+    "       G / end  Last item                     I  Detail column                         r / f2  Rename",
+    "        ctrl-d  Page down            FIND                                         dd / delete  Move to Trash",
+    "        ctrl-u  Page up                       /  Filter                          shift-delete  Delete permanently",
+    "         enter  Open                 f / ctrl-f  Find                              z / ctrl-z  Undo",
+    "      h / left  Parent folder            ctrl-g  Search contents        ctrl-shift-z / ctrl-y  Redo",
+    "             H  Back                 ; / ctrl-j  Jump to                     ctrl-shift-n / N  New folder",
+    "             L  Forward                       n  Next jump match                            v  Select",
+    "tab / ctrl-tab  Focus the preview             N  Previous jump match                 m / menu  Menu",
+    "             t  New tab                       o  Reveal                                ctrl-t  Open terminal",
+    "ctrl-enter / O  Open in new tab               s  Sort                                       A  Open agent here",
+    "    w / ctrl-w  Close tab                     S  Reverse sort                          ctrl-p  Print",
+    " ctrl-pagedown  Next tab             : / ctrl-l  Go to folder",
+    "   ctrl-pageup  Previous tab         b / ctrl-b  Places",
     "             {  Move tab left",
     "             }  Move tab right",
     "        escape  Close or go back",
@@ -35,17 +35,17 @@ fn keys_sheet_matches_its_board_cells_and_inks() {
     let mut m = model();
     m.sheet = true;
     let (rows, ink, _) = screen(&m, &theme);
-    assert_eq!((at(&rows, 2, 6, 1), at(&rows, 2, 123, 1), at(&rows, 28, 6, 1), at(&rows, 28, 123, 1)), ("┌".into(), "┐".into(), "└".into(), "┘".into()));
-    assert_eq!((at(&rows, 3, 9, 18), at(&rows, 3, 118, 3)), ("Keyboard Shortcuts".into(), "esc".into()));
-    assert!(ink[3][9].2, "the title is bold");
-    assert_eq!(at(&rows, 4, 9, 112), "─".repeat(112));
+    assert_eq!((at(&rows, 2, 5, 1), at(&rows, 2, 123, 1), at(&rows, 28, 5, 1), at(&rows, 28, 123, 1)), ("┌".into(), "┐".into(), "└".into(), "┘".into()));
+    assert_eq!((at(&rows, 3, 8, 18), at(&rows, 3, 118, 3)), ("Keyboard Shortcuts".into(), "esc".into()));
+    assert!(ink[3][8].2, "the title is bold");
+    assert_eq!(at(&rows, 4, 8, 113), "─".repeat(113));
     for (i, line) in BOARD.iter().enumerate() {
-        assert_eq!(at(&rows, 5 + i, 9, 113).trim_end(), *line, "row {}", 5 + i);
+        assert_eq!(at(&rows, 5 + i, 8, 114).trim_end(), *line, "row {}", 5 + i);
     }
-    assert_eq!(at(&rows, 27, 7, 116).trim(), "", "the last row inside the frame stays blank");
-    assert_eq!((ink[5][9].0.clone(), ink[10][46].0.clone()), (role(&theme.meta), role(&theme.meta)), "headings in meta");
-    assert_eq!((ink[6][22].0.clone(), ink[6][25].0.clone()), (role(&theme.meta), role(&theme.foreground)), "keys in meta, words in foreground");
-    assert_eq!(ink[2][6].0, role(&theme.frame));
+    assert_eq!(at(&rows, 27, 6, 117).trim(), "", "the last row inside the frame stays blank");
+    assert_eq!((ink[5][8].0.clone(), ink[10][45].0.clone()), (role(&theme.meta), role(&theme.meta)), "headings in meta");
+    assert_eq!((ink[6][21].0.clone(), ink[6][24].0.clone()), (role(&theme.meta), role(&theme.foreground)), "keys in meta, words in foreground");
+    assert_eq!(ink[2][5].0, role(&theme.frame));
 }
 
 #[test]
@@ -165,12 +165,13 @@ fn tui_words_review_binding_columns_are_never_clipped_to_key_width() {
     let map = Map::load();
     let mut m = model();
     for preset in PRESETS {
+        m.preset = preset.into();
+        let groups = groups(&m, &map);
         for columns in 12..=300 {
             for height in [1, 12, 27] {
-                m.preset = preset.into();
                 (m.columns, m.height) = (columns, height);
-                let sheet = sheet(&m, &map);
-                let card = card(&m, &map);
+                let sheet = arrange(&m, &groups);
+                let card = frame(&m, &sheet);
                 let mut offset = 0;
                 for column in &sheet.columns {
                     let (key, label) = widths(column);

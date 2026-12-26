@@ -150,6 +150,7 @@ fn session_at(
                     checkout::settings(&startup_env, &startup_copy)?;
                     Ok(checkout)
                 })),
+                on_event: replies::event_sink_for(manifest),
                 manifest: manifest.clone(),
                 hello: plugins::greeting(manifest, None),
                 ready_timeout: env.ready_deadline,
@@ -309,15 +310,19 @@ fn request_with_progress(
     protocol::operation(&found.plugin.manifest, message).map_err(|e| Invalid::new("request", e))?;
     let result = if message.get("op").and_then(Json::as_str) == Some("preview") {
         super::pluginpreview::preview(env, &found, message)
-    } else {
+    } else if let Some(outbound) = replies::filter_emblem_request(message) {
         // The worker uses this snapshot for both its greeting and the run envelope.
         session(env, &found, &mut observed)?
-            .call_with_settings(
-                Some(message.clone()),
-                || saved_settings(env, &found),
-                progress,
-            )
+            .call_with_settings(Some(outbound), || saved_settings(env, &found), progress)
             .map_err(|e| start_failure(&found.plugin.manifest, e))
+    } else {
+        Ok(Reply {
+            message: Json::Obj(vec![
+                ("op".into(), Json::Str("emblems".into())),
+                ("emblems".into(), Json::Obj(Vec::new())),
+            ]),
+            progress: Vec::new(),
+        })
     };
     if let Err(error) = &result {
         let key = key(env, id);
@@ -381,7 +386,7 @@ mod tailscale_section;
 
 #[path = "pluginruntime_wire.rs"]
 mod replies;
-pub(super) use replies::{refusal, reply_stream};
+pub(super) use replies::{refusal, reply_stream, set_event_sink};
 
 #[cfg(test)]
 #[path = "pluginruntime_shutdown_tests.rs"]

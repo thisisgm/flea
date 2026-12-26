@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 #[derive(Default)]
 pub struct Settled {
     pub(super) sizes: HashMap<PathBuf, (u64, Pins)>,
+    // Whole watched trees that saw a change and can refresh only their dirty folders.
+    dirty: HashMap<PathBuf, Pins>,
     keep: Vec<PathBuf>,
 }
 
@@ -31,10 +33,16 @@ impl Settled {
         matches: impl FnOnce((u64, u64)) -> bool,
     ) -> Option<u64> {
         let (bytes, pins) = self.sizes.get(path)?;
-        if pins.fresh() && pins.root.is_some_and(matches) {
+        let fresh = pins.fresh();
+        if fresh && pins.root.is_some_and(matches) {
             return Some(*bytes);
         }
-        self.sizes.remove(path);
+        if let Some((_, pins)) = self.sizes.remove(path)
+            && !fresh
+            && pins.can_refresh()
+        {
+            self.dirty.insert(path.to_path_buf(), pins);
+        }
         None
     }
 
@@ -46,6 +54,7 @@ impl Settled {
     ) -> Known {
         #[cfg(test)]
         super::SNAPSHOT_CALLS.set(super::SNAPSHOT_CALLS.get() + 1);
+        let mut stale = Vec::new();
         self.sizes.retain(|path, (bytes, pins)| {
             if !known.contains_key(path)
                 && !path.parent().is_some_and(|parent| {
@@ -54,24 +63,41 @@ impl Settled {
             {
                 return true;
             }
-            let fresh = pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root));
+            let pins_fresh = pins.fresh();
+            let fresh = pins_fresh && pins.root.is_some_and(|root| identity(path) == Some(root));
             if fresh {
                 known.insert(path.clone(), CachedSize::Watched(*bytes));
             } else {
                 known.remove(path);
+                if !pins_fresh && pins.can_refresh() {
+                    stale.push(path.clone());
+                }
             }
-            fresh
+            fresh || stale.last() == Some(path)
         });
+        for path in stale {
+            if let Some((_, pins)) = self.sizes.remove(&path) {
+                self.dirty.insert(path, pins);
+            }
+        }
         known
+    }
+
+    pub fn take_dirty(&mut self, path: &Path) -> Option<Pins> {
+        self.dirty.remove(path)
     }
 
     // Only a whole walk with every folder watched is kept; anything else gives its watches back here.
     pub fn settle(&mut self, path: PathBuf, bytes: u64, pins: Pins) -> bool {
-        if !pins.fresh() {
-            return false;
+        self.dirty.remove(&path);
+        if pins.fresh() {
+            self.sizes.insert(path, (bytes, pins));
+            return true;
         }
-        self.sizes.insert(path, (bytes, pins));
-        true
+        if pins.refreshable() {
+            self.dirty.insert(path, pins);
+        }
+        false
     }
 
     // The folders the client's other tabs show, named by its list request.
@@ -83,16 +109,30 @@ impl Settled {
     #[must_use = "dropping these pins removes their watches"]
     pub fn listed(&mut self, base: &Path, outline_open: impl Fn(&Path) -> bool) -> Vec<Pins> {
         let keep = &self.keep;
-        self.sizes
-            .extract_if(|path, (_, pins)| {
-                !path.parent().is_some_and(|parent| {
-                    parent == base
-                        || (parent.starts_with(base) && outline_open(parent))
-                        || keep.iter().any(|tab| tab == parent)
-                }) || !pins.fresh()
+        let stays = |path: &Path| {
+            path.parent().is_some_and(|parent| {
+                parent == base
+                    || (parent.starts_with(base) && outline_open(parent))
+                    || keep.iter().any(|tab| tab == parent)
             })
-            .map(|(_, (_, pins))| pins)
-            .collect()
+        };
+        let mut out = Vec::new();
+        for (path, (_, pins)) in self
+            .sizes
+            .extract_if(|path, (_, pins)| !stays(path) || !pins.fresh())
+        {
+            if stays(&path) && pins.can_refresh() {
+                self.dirty.insert(path, pins);
+            } else {
+                out.push(pins);
+            }
+        }
+        out.extend(
+            self.dirty
+                .extract_if(|path, pins| !stays(path) || !pins.can_refresh())
+                .map(|(_, pins)| pins),
+        );
+        out
     }
 
     #[cfg(test)]

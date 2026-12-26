@@ -42,17 +42,17 @@ impl Shell {
             "flux" => {
                 self.menu.providers.sides[side].send_flux(&chosen.leaf, &chosen.paths, &catalog)
             }
-            "taildrop" => chosen
-                .paths
-                .iter()
-                .flat_map(|path| {
-                    self.menu.providers.sides[side].send_taildrop(
-                        &chosen.leaf,
-                        std::slice::from_ref(path),
-                        &catalog,
-                    )
-                })
-                .collect(),
+            "taildrop" => {
+                let backend = self.panes[side]
+                    .as_ref()
+                    .and_then(|host| host.backend.as_ref());
+                self.menu.providers.sides[side].send_taildrop(
+                    &Pipe(backend),
+                    &chosen.leaf,
+                    &chosen.paths,
+                    &catalog,
+                )
+            }
             "sharelink" => {
                 let path = if chosen.paths.len() == 1 {
                     chosen.paths[0].as_str()

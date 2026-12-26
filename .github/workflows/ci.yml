@@ -17,8 +17,9 @@ permissions:
 env:
   RUST_VERSION: "1.100.1"
 
+# Main pushes share a group: one runs to the end and only the newest waits.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -38,6 +39,7 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - id: tested
         if: github.event_name == 'push'
@@ -208,7 +210,7 @@ jobs:
 
   clippy:
     name: Clippy
-    needs: [changes]
+    needs: [changes, fast]
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
     timeout-minutes: 25
@@ -232,21 +234,22 @@ jobs:
           version: "2.2.0"
           cache-generation: clippy-v5
           cache-key-suffix: clippy
+          incremental: "false"
           raise-dirty-page-limits: "false"
           save-on-pull-request: "false"
 
       - name: Install native build dependencies
-        run: packaging/flea-release-build install-deps
+        run: packaging/flea-release-build install-compile-deps
 
       - name: Clippy baseline and strict GUI check
         run: tools/flea-clippy tools/clippy-baseline.txt /tmp/ci-clippy
 
   test:
     name: Build and test (${{ matrix.arch }})
-    needs: [changes]
+    needs: [changes, fast]
     if: needs.changes.outputs.rust == 'true'
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         include:
           - arch: x86_64
@@ -275,8 +278,18 @@ jobs:
           version: "2.2.0"
           cache-generation: build-v5
           cache-key-suffix: build-${{ matrix.arch }}
+          incremental: "false"
           raise-dirty-page-limits: "false"
           save-on-pull-request: "false"
+
+      - name: Prepare the ImageMagick prefix
+        run: sudo install -d -o "$(id -u)" -g "$(id -g)" /usr/local/lib/flea-ci-imagemagick
+
+      - name: Cache the ImageMagick build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /usr/local/lib/flea-ci-imagemagick
+          key: imagemagick-v1-${{ matrix.arch }}-${{ hashFiles('packaging/flea-ci-tools', 'packaging/flea-release-build', 'crates/flea-gui/tests/fonts/JetBrainsMono-Regular.ttf') }}
 
       - name: Install native build and test dependencies
         run: packaging/flea-release-build install-deps

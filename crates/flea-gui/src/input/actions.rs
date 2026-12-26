@@ -171,6 +171,10 @@ impl Shell {
                 host.input.shown.as_deref(),
                 true,
             ),
+            "clearSelection" => {
+                host.nav.clear_locating_size_marks();
+                host.input.selection.clear(&mut host.selected);
+            }
             // Focus.js:187-193 unwinds filter, search, Recent, status and escape-up before escapePressed clears marks last; the climb is the listing family's (window/dispatch/listing.rs).
             "escape" if cleared_pending || (!host.selected.is_empty() && !climbs) => {
                 host.input.selection.clear(&mut host.selected)
@@ -224,6 +228,7 @@ impl Shell {
             host.queue_input(action);
             return true;
         }
+        host.jump.owner.cancel_pending_moves();
         let from = host.pane.cursor;
         let before_scroll = host.pane.scroll_y;
         let wrap = flea::ui_logic_settings_pages::pages::is_true(

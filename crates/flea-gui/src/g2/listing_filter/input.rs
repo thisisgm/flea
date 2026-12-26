@@ -44,6 +44,65 @@ impl query_input::Route for FilterRoute {
     }
 }
 
+enum EntryOutcome {
+    Ignored,
+    Consumed,
+    Redraw,
+    Commit(u64),
+}
+
+fn edit_query_entry(
+    entry: &mut Entry,
+    event: &gpui::KeyDownEvent,
+    cx: &mut Context<Shell>,
+) -> EntryOutcome {
+    let key = event.keystroke.key.as_str();
+    if entry.marked.is_some() {
+        return if CANDIDATE_KEYS.contains(&key) {
+            EntryOutcome::Consumed
+        } else {
+            EntryOutcome::Ignored
+        };
+    }
+    let held = event.keystroke.modifiers;
+    if entry.control_move(key, held) {
+        return EntryOutcome::Redraw;
+    }
+    if entry.control_erase(key, held) {
+        return EntryOutcome::Commit(entry.generation);
+    }
+    let command = held.control || held.platform;
+    if command && !held.alt && !held.shift && matches!(key, "c" | "x") {
+        if let Some(text) = entry.copyable().map(str::to_owned) {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+            if key == "x" {
+                entry.replace(None, "");
+                return EntryOutcome::Commit(entry.generation);
+            }
+            return EntryOutcome::Consumed;
+        }
+        return if event.is_held {
+            EntryOutcome::Consumed
+        } else {
+            EntryOutcome::Ignored
+        };
+    }
+    if held.control || held.alt || held.platform {
+        return EntryOutcome::Ignored;
+    }
+    match key {
+        "left" | "right" => {
+            move_caret(entry, key, held.shift);
+            EntryOutcome::Redraw
+        }
+        "delete" => {
+            entry.erase(true);
+            EntryOutcome::Commit(entry.generation)
+        }
+        _ => EntryOutcome::Ignored,
+    }
+}
+
 impl Shell {
     /// Candidate arrows stay with the IME; ordinary horizontal movement edits this entry.
     pub(crate) fn filter_entry_key(
@@ -51,71 +110,53 @@ impl Shell {
         event: &gpui::KeyDownEvent,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.query_entry_key(false, event, cx)
+    }
+
+    pub(crate) fn jump_entry_key(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.query_entry_key(true, event, cx)
+    }
+
+    fn query_entry_key(
+        &mut self,
+        jump: bool,
+        event: &gpui::KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let side = self.focus_side;
-        let Some(host) = self.panes[side].as_ref() else {
+        let Some(entry) = self.panes[side].as_ref().map(|host| {
+            Rc::clone(if jump {
+                &host.jump.owner.entry
+            } else {
+                &host.filter.owner.entry
+            })
+        }) else {
             return false;
         };
-        let mut entry = host.filter.owner.entry.borrow_mut();
-        let key = event.keystroke.key.as_str();
-        if entry.marked.is_some() {
-            return CANDIDATE_KEYS.contains(&key);
-        }
-        let held = event.keystroke.modifiers;
-        if entry.control_move(key, held) {
-            drop(entry);
-            self.filter_update(side, |_, _| None, cx);
-            return true;
-        }
-        if entry.control_erase(key, held) {
-            let generation = entry.generation;
-            drop(entry);
-            self.filter_update(
-                side,
-                |filter, pane| filter.commit_query(generation, pane),
-                cx,
-            );
-            return true;
-        }
-        let command = held.control || held.platform;
-        if command && !held.alt && !held.shift && matches!(key, "c" | "x") {
-            if let Some(text) = entry.copyable().map(str::to_owned) {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                if key == "x" {
-                    entry.replace(None, "");
-                    let generation = entry.generation;
-                    drop(entry);
-                    self.filter_update(
-                        side,
-                        |filter, pane| filter.commit_query(generation, pane),
-                        cx,
-                    );
+        let outcome = edit_query_entry(&mut entry.borrow_mut(), event, cx);
+        match outcome {
+            EntryOutcome::Ignored => false,
+            EntryOutcome::Consumed => true,
+            EntryOutcome::Redraw => {
+                if jump {
+                    self.jump_update(side, |_, _| None, cx);
+                } else {
+                    self.filter_update(side, |_, _| None, cx);
                 }
-                return true;
+                true
             }
-            // Keep OS auto-repeat inside the filter editor after cutting/copying selected text.
-            return event.is_held;
-        }
-        if held.control || held.alt || held.platform {
-            return false;
-        }
-        match key {
-            "left" | "right" => {
-                move_caret(&mut entry, key, held.shift);
-                drop(entry);
-                self.filter_update(side, |_, _| None, cx);
+            EntryOutcome::Commit(gen_id) => {
+                if jump {
+                    self.jump_update(side, |j, pane| j.commit_query(gen_id, pane), cx);
+                } else {
+                    self.filter_update(side, |f, pane| f.commit_query(gen_id, pane), cx);
+                }
+                true
             }
-            "delete" => {
-                entry.erase(true);
-                let generation = entry.generation;
-                drop(entry);
-                self.filter_update(
-                    side,
-                    |filter, pane| filter.commit_query(generation, pane),
-                    cx,
-                );
-            }
-            _ => return false,
         }
-        true
     }
 }

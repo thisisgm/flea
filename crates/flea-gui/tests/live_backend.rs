@@ -18,7 +18,7 @@ use flea_gui::backend::{list_line, Backend, Event};
 use flea_gui::list::pane::Pane;
 use flea_gui::navigation::folder_state::{Folders, Writer};
 use flea_gui::navigation::{Listing, Navigator};
-use process::{binary, fixture, marked_root, sandboxed, DEADLINE, SETTLE};
+use process::{binary, fixture, marked_root, pin_fresh, sandboxed, DEADLINE, SETTLE};
 use startup::startup;
 use std::cell::RefCell;
 use std::fs::{self, File};
@@ -101,15 +101,20 @@ fn listing_startup_work_is_viewport_bounded() {
 }
 
 // A shell records every line the backend is sent, then hands stdin on unchanged.
-fn recorded_command(root: &Path, log: &Path) -> Command {
+fn recorded_command(root: &Path, log: &Path) -> (Command, Option<cargo_artifacts::PinnedBinary>) {
+    let pinned = pin_fresh(root);
+    let program = match pinned.as_ref() {
+        Some(pin) => pin.path(),
+        None => binary(),
+    };
     let mut command = Command::new("sh");
     command
         .arg("-c")
         .arg("tee -a \"$0\" | \"$1\" --backend")
         .arg(log)
-        .arg(binary());
+        .arg(program);
     sandboxed(&mut command, root);
-    command
+    (command, pinned)
 }
 
 fn wait_for(label: &str, deadline: Instant, mut done: impl FnMut() -> bool) {
@@ -137,7 +142,8 @@ fn listing_first_rows_need_no_second_request() {
     );
     let log = root.join("requests.log");
     File::create(&log).unwrap();
-    let backend = Backend::start_with(recorded_command(&root, &log), list_line(&listing)).unwrap();
+    let (command, pinned) = recorded_command(&root, &log);
+    let backend = Backend::start_with(command, list_line(&listing)).unwrap();
     let deadline = Instant::now() + DEADLINE;
     let mut first_at = None;
     let mut seen = Vec::new();
@@ -236,4 +242,5 @@ fn listing_first_rows_need_no_second_request() {
         drained.try_recv().is_ok()
     });
     drop(backend);
+    drop(pinned);
 }

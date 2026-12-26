@@ -78,6 +78,29 @@ fn ime_batch_preview_acts_on_committed_text_only(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_card_field_undoes_and_redoes_what_the_card_reads(cx: &mut TestAppContext) {
+    let (shell, cx, _) = ready(cx);
+    bulk(&shell, cx);
+    input(cx, &shell, |s, w, cx| {
+        s.replace_text_in_range(None, "alpha beta", w, cx)
+    });
+    for (keys, find) in [
+        ("ctrl-backspace", "alpha "),
+        ("ctrl-z", "alpha beta"),
+        ("ctrl-z", ""),
+        ("ctrl-shift-z", "alpha beta"),
+        ("ctrl-y", "alpha "),
+    ] {
+        cx.simulate_keystrokes(keys);
+        let read = shell.read_with(cx, |s, _| {
+            let card = &s.rename.bulk.as_ref().unwrap().card;
+            (card.find.clone(), s.rename.ime.entry.text.clone())
+        });
+        assert_eq!(read, (find.to_owned(), find.to_owned()), "{keys}");
+    }
+}
+
+#[gpui::test]
 fn ime_shell_turns_the_input_method_back_on_after_a_password_card(cx: &mut TestAppContext) {
     let (shell, cx, _) = ready(cx);
     let accepts =

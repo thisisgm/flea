@@ -29,7 +29,8 @@ fn a_cancel_inside_the_last_nested_folder_reports_cancelled() {
     let mut counts = Counts::default();
     let mut deferred = Deferred::begin();
     let mut steps = Vec::new();
-    let r = merge_into(&src_trip, &dest.join("trip"), &dest, false, &inner, &mut steps, &cancel,
+    let table = crate::backend::collide::Table::read(&dest.join("trip"));
+    let r = merge_into(&src_trip, &dest.join("trip"), &dest, false, &inner, &table, &mut steps, &cancel,
         &mut sink, &mut carried, &mut manifest, &mut ctx, &mut counts, &mut deferred);
     let err = r.expect_err("a cancel inside the last nested folder reports cancelled, not done");
     assert!(err.msg.contains("cancelled"), "the error names the cancel: {}", err.msg);

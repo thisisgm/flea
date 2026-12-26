@@ -77,7 +77,7 @@ impl Probe {
         let worker = std::thread::spawn(move || {
             let mut command = Command::new("fc-list");
             command.args(["--quiet", ":charset=ea83"]);
-            let marks = output(&mut command, &stopped).is_some() || builtin();
+            let marks = builtin() || output(&mut command, &stopped).is_some();
             let depth = super::theme::Depth::detect(&stopped);
             if tx.send((marks, depth)).is_ok() { super::wake::ring(); }
         });

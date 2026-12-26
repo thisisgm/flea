@@ -1,4 +1,4 @@
-use super::{key, matches, saved_settings, Env, Installed, Registry, RUNNING};
+use super::{key, matches, replies, saved_settings, Env, Installed, Json, Registry, RUNNING};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -12,7 +12,7 @@ pub(super) fn reconcile_at(registry: &Mutex<Registry>, env: &Env, generation: u6
         .filter(|p| p.plugin.enabled && p.plugin.failure.is_none())
         .map(|p| (key(env, &p.plugin.manifest.id), p))
         .collect();
-    let (removed, refresh) = {
+    let (removed, refresh, reloaded) = {
         let mut held = registry.lock().unwrap_or_else(|p| p.into_inner());
         if held.closed {
             return;
@@ -25,6 +25,12 @@ pub(super) fn reconcile_at(registry: &Mutex<Registry>, env: &Env, generation: u6
                     && !enabled.get(*key).is_some_and(|found| matches(runtime, found))
             })
             .map(|(key, _)| key.clone())
+            .collect();
+        let reloaded: Vec<String> = stale
+            .iter()
+            .filter_map(|key| enabled.get(key))
+            .filter(|found| found.plugin.manifest.block("emblems").is_some())
+            .map(|found| found.plugin.manifest.id.clone())
             .collect();
         let refresh = enabled
             .into_iter()
@@ -40,10 +46,16 @@ pub(super) fn reconcile_at(registry: &Mutex<Registry>, env: &Env, generation: u6
             }
         }
         let removed = stale.into_iter().filter_map(|key| held.stop(&key)).collect::<Vec<_>>();
-        (removed, refresh)
+        (removed, refresh, reloaded)
     };
     for runtime in removed {
         runtime.shutdown();
+    }
+    for plugin_id in reloaded {
+        replies::emit_event(
+            &plugin_id,
+            Json::Obj(vec![("op".into(), Json::Str("reloaded".into()))]),
+        );
     }
     for (runtime, found) in refresh {
         let _ = runtime.refresh_settings(|| saved_settings(env, found));

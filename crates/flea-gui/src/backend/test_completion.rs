@@ -30,13 +30,17 @@ pub(crate) struct Completion {
 
 impl Drop for Completion {
     fn drop(&mut self) {
-        // Closing on the fixture thread wakes its receive tasks before any final worker sends.
-        self.replies.close();
-        let mut closing = self.closing.lock().unwrap();
+        // Mark closing before closing replies so worker failures during teardown are recognized.
+        let mut closing = self
+            .closing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if *closing == Closing::Open {
             *closing = Closing::Quit(Instant::now() + FIXTURE_QUIT_GRACE);
         }
         drop(closing);
+        // Closing on the fixture thread wakes its receive tasks before any final worker sends.
+        self.replies.close();
         let _ = (&self.wake).write(&[1]);
         let joined = self.worker.take().unwrap().join();
         // A second panic while a failed test unwinds would abort the whole test binary.

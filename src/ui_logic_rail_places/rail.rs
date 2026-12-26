@@ -97,6 +97,8 @@ pub struct RailEntry {
     pub cannot_unlock: bool,
     // A device's byte size from lsblk, which SidebarRow.qml prints when places.driveSize is on.
     pub size: Option<u64>,
+    // A mounted drive's storage usage share when places.driveUsage is on.
+    pub usage: Option<crate::ui_logic_device_rail::usage::DriveUsage>,
     // The plugin section a row belongs to and the row's own id there, empty for built-in rows.
     pub section: String,
     pub id: String,
@@ -136,6 +138,9 @@ impl RailEntry {
                 self.kind,
                 format!("{}\n{}", self.section, self.id),
             );
+        }
+        if self.kind == Kind::Tag {
+            return Identity::Place(self.group, self.kind, self.tag.unwrap_or("").to_owned());
         }
         let key = [self.rail_key(), &self.device, &self.uri, &self.path]
             .into_iter()

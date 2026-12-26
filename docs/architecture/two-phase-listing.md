@@ -9,12 +9,20 @@ Phase 2 (`meta.rs`) calls
 `stat_all()`. Sorting by name and directory-first works entirely on phase-1 data;
 sorting by size or modification time runs `stat_all()`, one `lstat` per row split across
 `available_parallelism()` scoped threads, and `metasort.rs` then orders an index against
-the result and gathers the spans behind it. Those stats are kept per listing for up to 30
-seconds by `sortstats.rs` on local inotify-capable mounts (skipping `netfs::inotify_blind`
-mounts and folders with more than 4,096 subdirectories) so flipping or switching between
-size and modification time skips re-statting unchanged regular files; directories and
-`nlink > 1` hard-linked files are re-statted on hit, any watched directory change drops the
-cache, leaving the folder frees it, and `btime` (`created`) always reads fresh birth times.
+the result and gathers the spans behind it. On NFS mounts without `nordirplus`, `meta_netfs.rs`
+evicts cached plain-READDIR pages and interleaves a `getdents64` pass with `AT_STATX_DONT_SYNC`
+so the kernel keeps `READDIRPLUS` active and the sort pass reads fresh attributes without
+per-file `LOOKUP` or `GETATTR` round trips (bailing back to parallel synced `statx` if three
+consecutive probes are slow, or if more than half of 64 rows had to be asked of a nearer server
+one by one). Those stats are kept per listing by `sortstats.rs` for up to 30 seconds behind a
+folder watch on local inotify-capable mounts (skipping folders with more than 4,096
+subdirectories; directories and `nlink > 1` hard-linked files are re-statted on hit, and any
+watched change drops the cache), and for up to 5 seconds after the pass ends without a watch on
+`netfs::inotify_blind` mounts so flipping or switching between size and modification time
+reuses the figures just read while any write of Flea's own (a finished job, archive, combine,
+convert or permanent delete counts as one), a change the poll sees, a refresh or leaving the
+folder frees them (a sort or a list that was out over such a write lands without them); `btime`
+(`created`) always reads fresh birth times.
 A listing in name order carries nothing extra and `Span` stays 8 bytes. `kind` orders by MIME group after phase 1, `date` is an alias for `mtime`, and any
 other key, `mode` included, reaches neither phase: `ordering.rs` refuses it with the one
 sentence that names the four it accepts. A size sort on a listing

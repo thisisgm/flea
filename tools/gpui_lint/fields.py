@@ -22,10 +22,9 @@ def struct_fields(units):
     structs, by_name = {}, {}
     for unit in units:
         ts = unit["tokens"]
-        matched = pairs(ts)
-        for i, token in enumerate(ts[:-2]):
-            if token.value != "struct" or ts[i + 1].kind != "ident":
-                continue
+        named = [i for i, token in enumerate(ts[:-2]) if token[0] == "struct" and ts[i + 1].kind == "ident"]
+        matched = pairs(ts) if named else {}
+        for i in named:
             opening = i + 2
             while opening < len(ts) and ts[opening].value not in ("{", ";", "("):
                 opening += 1

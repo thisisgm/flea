@@ -170,7 +170,9 @@ impl Shell {
             return true;
         }
         if edit.pending.is_none()
-            && (entry.control_move(&stroke.key, held) || entry.control_erase(&stroke.key, held))
+            && (entry.control_move(&stroke.key, held)
+                || entry.control_erase(&stroke.key, held)
+                || entry.undo_key(&stroke.key, held))
         {
             cx.notify();
             cx.stop_propagation();
@@ -210,7 +212,6 @@ impl Shell {
                 }
             }
             "a" if command && !held.alt => entry.select_all(),
-            "z" if command && !held.alt && !held.shift => entry.undo(),
             "c" | "x" if command && !held.alt && !entry.selected.is_empty() => {
                 cx.write_to_clipboard(ClipboardItem::new_string(
                     entry.text[entry.selected.clone()].to_owned(),

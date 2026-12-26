@@ -93,14 +93,14 @@ fn available_on(path: &str) -> bool {
     has(BWRAP) && has(PRLIMIT)
 }
 
-// The decoder's wrapper; the CPU cap is its runaway bound (see AGENTS.md "Thumbnail sandbox").
+// The decoder's wrapper; the CPU cap is its runaway bound (see AGENTS.md "Thumbnail sandbox"), and the font cache keeps SVG and PDF decoders from scanning every font.
 pub fn wrap(inner: &[String], input: &Path, out: &Path) -> Vec<String> {
     let (address_space, file_size) = match inner.first().and_then(|p| Path::new(p).file_name()) {
         Some(name) if name == "f3d" => (F3D_ADDRESS_SPACE_BYTES, FRAME_FILE_BYTES),
         Some(name) if name == "ffmpegthumbnailer" => (ADDRESS_SPACE_BYTES, THUMB_FILE_BYTES),
         _ => (ADDRESS_SPACE_BYTES, FRAME_FILE_BYTES),
     };
-    limit_files(wrap_with(inner, input, out, Some(CPU_SECONDS), address_space), file_size)
+    limit_files(bind_font_cache(wrap_with(inner, input, out, Some(CPU_SECONDS), address_space), inner.len()), file_size)
 }
 
 // The largest file anything in the jail may write, given to the prlimit every wrapper leads with.
@@ -148,12 +148,15 @@ pub(crate) fn wrap_with(
 
 // The office jail: no CPU cap (LibreOffice's threads outspend 30 CPU seconds inside the 60 s wall clock) and the system font cache read-only, so no conversion rescans the fonts.
 pub(crate) fn wrap_office(inner: &[String], input: &Path, out: &Path) -> Vec<String> {
-    let mut a = wrap_with(inner, input, out, None, OFFICE_ADDRESS_SPACE_BYTES);
-    let at = a.len() - inner.len();
+    bind_font_cache(wrap_with(inner, input, out, None, OFFICE_ADDRESS_SPACE_BYTES), inner.len())
+}
+const FONT_CACHE: &str = "/var/cache/fontconfig";
+
+fn bind_font_cache(mut a: Vec<String>, inner_len: usize) -> Vec<String> {
+    let at = a.len() - inner_len;
     a.splice(at..at, ["--ro-bind-try", FONT_CACHE, FONT_CACHE].map(String::from));
     a
 }
-const FONT_CACHE: &str = "/var/cache/fontconfig";
 
 // The pool's namespace flags around the long-lived thumbnail worker, which gets each job's files as descriptors and binds only its own executable; no prlimit, because the limits are per job and a CPU cap would also accumulate the worker's own time across the session.
 pub fn wrap_worker(inner: &[String], exe: &Path) -> Vec<String> {
@@ -175,28 +178,47 @@ pub fn wrap_readonly(inner: &[String], input: &Path) -> Vec<String> {
     wrap_readonly_extra(inner, &[input])
 }
 pub use super::flashpipe::wrap_stream; // the flasher's stream jail; assembled beside its caller.
+// libx265 queries libnuma for /sys/devices/system/node and falls back to one thread when hidden.
+pub(crate) const NUMA_NODE: &str = "/sys/devices/system/node";
+// A thread's default stack is this limit, and transparency starts two threads per core: 8 MiB each would fill the 2 GiB cap at 64 cores.
+const CONVERT_STACK_BYTES: u64 = 1024 * 1024;
+const CONVERT_MIN_CPU_SECONDS: u32 = 120;
+const CONVERT_MAX_CORES: usize = 16;
+pub(crate) fn convert_cpu_seconds(cores: usize) -> u32 {
+    CPU_SECONDS.saturating_mul(cores.clamp(1, CONVERT_MAX_CORES) as u32).max(CONVERT_MIN_CPU_SECONDS)
+}
+
 // The same boundary with caller-chosen read-only binds and nothing writable, including a figure vendor tree or engine outside /usr.
 pub fn wrap_readonly_extra(inner: &[String], ro_binds: &[&Path]) -> Vec<String> {
-    wrap_extra(inner, ro_binds, None)
+    wrap_extra(inner, ro_binds, None, None)
 }
 
 // The figure compile jail: the readonly boundary plus one writable directory, the cache's own scratch for this build.
 pub fn wrap_compile(inner: &[String], ro_binds: &[&Path], writable: &Path) -> Vec<String> {
-    wrap_extra(inner, ro_binds, Some(writable))
+    wrap_extra(inner, ro_binds, Some(writable), None)
 }
 
+// The jail of a multithreaded HEIC encode only: a readable processor list, small thread stacks, and a CPU limit that grows with the cores.
+pub fn wrap_convert(inner: &[String], ro_binds: &[&Path], writable: &Path) -> Vec<String> {
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    wrap_convert_for_cores(inner, ro_binds, writable, cores)
+}
+
+pub(crate) fn wrap_convert_for_cores(inner: &[String], ro_binds: &[&Path], writable: &Path, cores: usize) -> Vec<String> {
+    wrap_extra(inner, ro_binds, Some(writable), Some(cores))
+}
 pub use super::htmlsandbox::{assets::of as page_assets, lend_assets, wrap_html};
 
-fn wrap_extra(inner: &[String], ro_binds: &[&Path], writable: Option<&Path>) -> Vec<String> {
-    let head_and_binds = READONLY_PREFIX_ARGS + ro_binds.len() * READONLY_BIND_ARGS + usize::from(writable.is_some()) * READONLY_BIND_ARGS;
-    let mut a: Vec<String> = Vec::with_capacity(inner.len() + BWRAP_FLAGS.len() + head_and_binds);
+fn wrap_extra(inner: &[String], ro_binds: &[&Path], writable: Option<&Path>, encoder_cores: Option<usize>) -> Vec<String> {
+    let binds = ro_binds.len() + usize::from(writable.is_some()) + usize::from(encoder_cores.is_some());
+    let mut a: Vec<String> = Vec::with_capacity(inner.len() + BWRAP_FLAGS.len() + READONLY_PREFIX_ARGS + binds * READONLY_BIND_ARGS);
     a.push(PRLIMIT.to_string());
-    a.push(format!("--cpu={}", CPU_SECONDS));
-    a.push(format!("--as={}", ADDRESS_SPACE_BYTES));
+    a.push(format!("--cpu={}", encoder_cores.map_or(CPU_SECONDS, convert_cpu_seconds)));
+    a.push(format!("--as={ADDRESS_SPACE_BYTES}"));
+    if encoder_cores.is_some() { a.push(format!("--stack={CONVERT_STACK_BYTES}")); }
     a.push(BWRAP.to_string());
-    for flag in bwrap_flags() {
-        a.push(flag.to_string());
-    }
+    for flag in bwrap_flags() { a.push(flag.to_string()); }
+    if encoder_cores.is_some() { a.extend(["--ro-bind-try", NUMA_NODE, NUMA_NODE].map(String::from)); }
     for bind in ro_binds {
         a.push("--ro-bind".to_string());
         a.push(bind.exact_text().to_string());
@@ -371,27 +393,5 @@ mod memory_tests;
 mod f3d_tests;
 
 #[cfg(test)]
-#[test]
-fn every_backend_jail_has_the_optional_nix_system_binds() {
-    let inner = ["tool".into()];
-    let input = Path::new("/input");
-    let output = Path::new("/output");
-    for argv in [
-        wrap(&inner, input, output),
-        wrap_worker(&inner, input),
-        wrap_readonly(&inner, input),
-        wrap_compile(&inner, &[input], output),
-        wrap_stream(&inner, Some(input)),
-        wrap_html(&inner, input, output, &[]),
-    ] {
-        for path in ["/nix/store", "/run/current-system"] {
-            assert_eq!(
-                argv.windows(3)
-                    .filter(|args| *args == ["--ro-bind-try", path, path])
-                    .count(),
-                1,
-                "{argv:?}",
-            );
-        }
-    }
-}
+#[path = "sandbox_convert_tests.rs"]
+mod convert_tests;

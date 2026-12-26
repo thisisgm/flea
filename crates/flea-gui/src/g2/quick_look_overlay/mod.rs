@@ -10,6 +10,7 @@ mod cache;
 pub mod card;
 mod catalog;
 pub mod chrome;
+mod close_chip;
 pub mod column;
 pub mod decode;
 pub mod doc;
@@ -34,6 +35,7 @@ mod photo_source_tests;
 #[cfg(test)]
 mod photo_tests;
 mod picture;
+mod picture_fit;
 mod pinch;
 mod pointer;
 mod prefetch;
@@ -78,6 +80,7 @@ use std::{
 };
 
 pub use act::{Event, Hit};
+pub(crate) use body::MediaNameBar;
 pub use body::{Body, Control, Subject};
 pub use doc_keys::Outcome;
 pub use look::Look;
@@ -120,6 +123,8 @@ pub struct QuickLook {
     pinch: Option<f64>,
     /// preview.ctrlZoom: ctrl and the wheel zoom a picture, as they zoom the grid.
     ctrl_zoom: bool,
+    /// preview.nameBar: show the header bar over plain pictures, video and audio.
+    pub(crate) name_bar: MediaNameBar,
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
@@ -184,6 +189,7 @@ impl QuickLook {
             zoom: 1.,
             pinch: None,
             ctrl_zoom: true,
+            name_bar: MediaNameBar::Hidden,
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,
@@ -285,6 +291,19 @@ impl QuickLook {
         self.expanded
     }
 
+    pub fn set_expanded(&mut self, expanded: bool, cx: &mut Context<Self>) {
+        self.expanded = expanded;
+        self.clear_hidden_close_focus(cx);
+        self.sync_expanded(cx);
+        cx.notify();
+    }
+
+    pub(super) fn sync_expanded(&self, cx: &mut Context<Self>) {
+        if let Some(doc) = self.subject.as_ref().and_then(|s| s.body.doc()).cloned() {
+            doc.sync_expanded(self.expanded, cx);
+        }
+    }
+
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.backdrop.cancel_pill();
@@ -308,17 +327,19 @@ impl QuickLook {
         let now = self.observation_time(cx);
         self.observations.borrow_mut().opened(now, revealed);
         // A held subject is gone from here; its view closes when the hold lets go.
+        let next_uses_code = subject.body.doc().is_some_and(doc::Doc::uses_code);
         let moved = self
             .subject
             .as_ref()
             .and_then(|s| s.body.doc())
             .filter(|old| subject.body.doc().is_none_or(|new| new.id() != old.id()));
         if let Some(old) = moved.cloned() {
-            old.close(cx);
+            old.close_with(!next_uses_code, cx);
         }
         self.doc_watch = subject.body.doc().map(|doc| doc.observe(cx));
         self.trace = crate::preview_trace::Trace::begin("look", &subject.name);
         self.subject = Some(subject);
+        self.sync_expanded(cx);
         // Let go only after the new subject is in place, so a held view it reuses stays open.
         if !moving || revealed || same_view {
             self.release_held(cx);

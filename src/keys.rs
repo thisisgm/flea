@@ -20,7 +20,7 @@ mod document_tests;
 #[path = "keys_mac_info_tests.rs"]
 mod mac_info_tests;
 
-pub const PRESETS: [&str; 4] = ["default", "vim", "mac", "windows"];
+pub const PRESETS: [&str; 5] = ["default", "vim", "mac", "windows", "commander"];
 pub const CONTROL: u8 = 1;
 pub const SHIFT: u8 = 2;
 pub const ALT: u8 = 4;
@@ -192,6 +192,23 @@ pub struct SheetGroup {
     pub id: &'static str,
     pub label_key: &'static str,
     pub actions: &'static [&'static str],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct UnboundAction {
+    pub action: &'static str,
+    pub label_key: &'static str,
+    pub group: &'static str,
+}
+
+impl UnboundAction {
+    const fn new(action: &'static str, label_key: &'static str, group: &'static str) -> Self {
+        Self {
+            action,
+            label_key,
+            group,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -64,41 +64,54 @@ fn fixmenus_ey488_a_zip_whose_one_member_is_an_iso_offers_flash_to_drive(cx: &mu
         ]
     };
     land(&shell, cx, "/files", rows(1024), 1);
+    settle(cx);
+    assert!(
+        zip_asks().is_empty(),
+        "landing on a zip asks nothing until the menu opens"
+    );
+    cx.simulate_keystrokes("m");
     assert_eq!(
         zip_asks(),
         ask("archive-iso.zip"),
-        "the cursor zip is asked about once"
+        "opening the menu asks once"
     );
-    settle(cx);
-    assert!(zip_asks().is_empty(), "a redraw never asks again");
     deliver(&shell, cx, ISO_ANSWER);
+    answer(&shell, cx, &[FILE]);
+    assert!(actions(&shell, cx).iter().any(|row| row == "flashDrive"));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
     assert!(offers_flash(&shell, cx));
+    assert!(
+        zip_asks().is_empty(),
+        "reopening an unchanged zip asks nothing"
+    );
+    cx.simulate_keystrokes("down");
     cx.simulate_keystrokes("down");
     settle(cx);
-    assert!(zip_asks().is_empty(), "a plain file asks nothing");
-    cx.simulate_keystrokes("down");
-    settle(cx);
+    assert!(
+        zip_asks().is_empty(),
+        "moving onto another zip asks nothing until open"
+    );
+    cx.simulate_keystrokes("m");
     assert_eq!(zip_asks(), ask("other.zip"));
     // The first zip's answer arrives late, after the target moved on.
     deliver(&shell, cx, ISO_ANSWER);
+    answer(&shell, cx, &[FILE]);
     assert!(
-        !offers_flash(&shell, cx),
+        !actions(&shell, cx).iter().any(|row| row == "flashDrive"),
         "a new target forgets the last member, and a late answer for another path never lands"
     );
+    cx.simulate_keystrokes("escape");
+    settle(cx);
     cx.simulate_keystrokes("up");
     cx.simulate_keystrokes("up");
     settle(cx);
-    assert_eq!(zip_asks(), ask("archive-iso.zip"));
-    land(&shell, cx, "/files", rows(1024), 2);
-    assert!(
-        zip_asks().is_empty(),
-        "the same zip relisted unchanged asks nothing"
-    );
-    land(&shell, cx, "/files", rows(2048), 3);
+    land(&shell, cx, "/files", rows(2048), 2);
+    cx.simulate_keystrokes("m");
     assert_eq!(
         zip_asks(),
         ask("archive-iso.zip"),
-        "a zip rewritten in place is asked about again"
+        "a zip rewritten in place is asked about again when its menu opens"
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
@@ -342,3 +355,6 @@ fn fixmenus_ey488_an_answer_after_the_menu_draws_leaves_its_rows(cx: &mut TestAp
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[path = "fixmenus_zip_tests.rs"]
+mod fixmenus_zip_tests;

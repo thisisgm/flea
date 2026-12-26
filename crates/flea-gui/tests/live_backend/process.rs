@@ -7,6 +7,7 @@ use std::os::fd::FromRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -133,7 +134,23 @@ pub(crate) fn rustc(args: &[&std::ffi::OsStr]) {
     );
 }
 
-// The real backend, built from this tree's src/lib.rs and src/main.rs with no features, so no stale cargo artefact can stand in for it.
+static PIN_SEQ: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn pin_fresh(root: &Path) -> Option<crate::cargo_artifacts::PinnedBinary> {
+    let executable = std::env::current_exe().unwrap();
+    let linked = foldhash::core_library(&executable);
+    let seq = PIN_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pin_dir = root.join(format!("flea-live-pin-{}-{seq}", std::process::id()));
+    crate::cargo_artifacts::pin_fresh_binary_in(
+        &workspace(),
+        "flea",
+        &linked,
+        &pin_dir,
+        "flea-backend",
+    )
+}
+
+// Fallback build when Cargo's flea binary is missing or stale: compiled once into the reused scratch build dir.
 pub(crate) fn binary() -> &'static Path {
     static BINARY: OnceLock<PathBuf> = OnceLock::new();
     BINARY.get_or_init(|| {
@@ -281,6 +298,7 @@ pub(crate) fn cpu_ticks(pid: u32) -> u64 {
 pub(crate) struct Process {
     pub(crate) child: Child,
     lines: mpsc::Receiver<String>,
+    pinned: Option<crate::cargo_artifacts::PinnedBinary>,
 }
 
 impl Process {
@@ -297,7 +315,12 @@ impl Process {
         fs::write(log.with_extension("paths"), b"").unwrap();
         fs::write(log.with_extension("spawns"), b"").unwrap();
         fs::write(log.with_extension("events"), b"").unwrap();
-        let mut command = Command::new(binary());
+        let pinned = pin_fresh(root);
+        let program = match pinned.as_ref() {
+            Some(pin) => pin.path(),
+            None => binary(),
+        };
+        let mut command = Command::new(program);
         command.arg("--backend");
         sandboxed(&mut command, root);
         command
@@ -323,7 +346,11 @@ impl Process {
                 }
             }
         });
-        Self { child, lines }
+        Self {
+            child,
+            lines,
+            pinned,
+        }
     }
 
     pub(crate) fn send(&mut self, line: &str) {
@@ -361,5 +388,6 @@ impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        self.pinned.take();
     }
 }

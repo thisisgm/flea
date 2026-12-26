@@ -184,11 +184,11 @@ impl QueryLine {
         &self,
         laid: Laid,
         palette: &Palette,
-        input: Option<&gpui::Entity<crate::g2::listing_filter::input::FilterInput>>,
+        input: Option<&crate::g2::listing_filter::strip::StripInput>,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let active = input.is_none_or(|input| input.read(cx).focused(window, cx));
+        let active = input.is_none_or(|input| input.focused(window, cx));
         let line = self.line.borrow();
         let clip = self.clip.unwrap_or(laid.query);
         let [start, end] = self.cuts;
@@ -240,28 +240,18 @@ impl QueryLine {
         });
         drop(line);
         if let Some(input) = input {
-            let adapter = input.read(cx);
-            self.line.borrow_mut().registered = if active {
-                adapter.entry.borrow().session()
-            } else {
-                None
-            };
+            let entry = input.entry(cx);
+            let session = entry.borrow().session();
+            self.line.borrow_mut().registered = if active { session } else { None };
             if active {
-                let (owner, side, session) = (
-                    adapter.owner.clone(),
-                    adapter.side,
-                    adapter.entry.borrow().session(),
-                );
+                let (owner, side) = input.owner_side(cx);
                 if let (Some(shell), Some(room)) = (owner.upgrade(), self.room()) {
-                    window.handle_input(
+                    input.register(
                         &shell.read(cx).focus.clone(),
-                        gpui::ElementInputHandler::new(room, input.clone()),
-                        cx,
-                    );
-                    crate::strips::query_input::on_press(
-                        input.clone(),
+                        room,
                         laid.query.intersect(&room),
                         window,
+                        cx,
                     );
                 }
                 // The same room Shell::text_line_at reads, so the pane menu and this press never both claim it.

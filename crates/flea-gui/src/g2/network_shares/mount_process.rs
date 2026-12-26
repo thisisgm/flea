@@ -11,8 +11,12 @@ fn auth_program_for(exe: Option<&Path>, manual: &OsStr) -> PathBuf {
 // The helper's own hard limit in seconds, above the thirty its prompts wait; the flight's deadline is the same.
 const HELPER_LIMIT: u64 = 35;
 
-fn auth_job(program: PathBuf, uri: String) -> Job {
-    tailnet_job(program, &[], uri)
+fn auth_job(program: PathBuf, uri: String, remember: bool) -> Job {
+    let mut job = tailnet_job(program, &[], uri);
+    if remember {
+        job.native_args.insert(1, "--store-password".into());
+    }
+    job
 }
 
 // The helper answers ssh's first-time host key question for these identities alone, see tools/flea-gio-auth.
@@ -58,10 +62,13 @@ impl Mounts {
                 &f.identities,
                 uri,
             ),
-            Phase::Mount => Job::c_locale(vec!["gio".into(), "mount".into(), "--".into(), uri]),
+            Phase::Mount | Phase::Keyring => {
+                Job::c_locale(vec!["gio".into(), "mount".into(), "--".into(), uri])
+            }
             Phase::Auth => auth_job(
                 auth_program_for(std::env::current_exe().ok().as_deref(), &self.auth_binary),
                 uri,
+                f.request.remember && super::keyring::smb(&f.request.uri),
             ),
             Phase::Info => Job::c_locale(vec!["gio".into(), "info".into(), "--".into(), uri]),
             Phase::Shares => Job::c_locale(vec!["gio".into(), "list".into(), "--".into(), uri]),
@@ -101,7 +108,7 @@ mod tests {
         assert_eq!(resolve("/fixture/auth"), Path::new("/fixture/auth"));
         let helper = resolve("");
         assert_eq!(helper, bundled);
-        let job = auth_job(helper, "smb://host/".into());
+        let job = auth_job(helper, "smb://host/".into(), false);
         assert_eq!(job.command_line().nth(3), Some(bundled.as_os_str()));
         let outcome = capture(job);
         assert_eq!(outcome.code, 0);

@@ -36,6 +36,14 @@ waits for both workers only after the reply file has been saved. `tests/picker-s
 blocked FIFO reads, latest-navigation recovery, incomplete stale output, early cancellation,
 failed spawn and process reaping under offscreen Quickshell; it needs no production mount.
 
+**Chosen items are looked at once.** `picker_looks.rs` opens a new item and looks at it once per check; a mark
+chosen earlier is looked at once more. Items on a server go by folder to one paced worker, which holds the folder
+(the names of a path expire after a second on a desktop mount) and asks up to 8 items at a time. Over sshfs a slow
+first look reads the folder first, because the kernel lets only one new name of a folder through at a time. On a
+desktop SMB share 8 or more new items come from one `gio list`, and their marks hold the server's file number instead of
+a handle; SFTP sends no such number, so its marks keep handles. A server silent for 5 s (15 s for `gio list`) fails that
+check with "is not responding", leaves the marks as they were and frees the next one.
+
 **Recent, and why it is read-only.** `SendPicker.html` draws a Recent row above Home in the rail,
 says the location's own name where the path would be, and draws Parent disabled with the words
 "unavailable in Recent". The history it lists is the desktop's own,
@@ -97,6 +105,18 @@ a request the caller withdrew, a window that died and a chooser that could not o
 never mixed at the boundary that can tell them apart. A response that never arrives is the real
 defect, because the client waits 600 s for it, so `flea --pick` refuses loudly before opening
 anything and every path out of `Pick.answer` answers exactly once.
+
+**The caller's window is the picker's parent.** A caller names its window in `parent_window`, and
+`tools/flea_portal_request.py` forwards it with `modal` (on when absent, as the portal defines it).
+Only `wayland:` and a printable ASCII handle of up to 256 bytes pass; `x11:` and malformed values
+open the plain window. `crates/flea-gui/src/g2/picker_portal/toplevel.rs` imports the handle through
+`zxdg_importer_v2` on gpui's own Wayland connection, before the first frame maps the window. Without
+that protocol nothing is imported. The import is destroyed with the picker, and one last round trip
+has the compositor unmap the picker before the process exits, which is when the portal answers.
+The order matters to a web page: with no parent, Chromium handed `showOpenFilePicker` its file while
+the page still reported `document.hasFocus()` false; with one, the page has focus before the file
+arrives. The caller's `current_folder` also loses its trailing slash (Chromium sends one), because a
+pick is joined onto it and would otherwise answer `file:///dir//name`.
 
 **The reply is a file, not the child's stdout.** `qs` writes its own logs to stdout, so the answer
 travels in a JSON file inside a `mkdtemp` the backend owns and removes. `ui/PickerWindow.qml` writes it

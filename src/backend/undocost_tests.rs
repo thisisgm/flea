@@ -32,6 +32,7 @@ const BORN_BEFORE_BASE: u64 = 5;
 const UNDONE_MOVE_SALT: u64 = 40;
 const RENAME_BEFORE_SALT: u64 = 77;
 const RENAME_AFTER_SALT: u64 = 78;
+const NEW_FOLDER_SALT: u64 = 79;
 
 // One identity per (salt, n), so two salts never collide and one pair always matches itself.
 pub(super) fn identity(salt: u64, n: u64) -> ItemIdentity {
@@ -48,8 +49,8 @@ fn after_of(salt: u64, n: u64) -> ItemIdentity {
 // A bulk move of `steps` files into one folder, as the perf harness's 1,000-file move records it.
 fn move_entry(salt: u64, steps: usize) -> Entry {
     let steps = (0..steps as u64).map(|n| Step::Moved {
-        from: PathBuf::from(format!("/home/gm/Work/project-{}/assets/images/file-{:05}.png", salt, n)),
-        to: PathBuf::from(format!("/home/gm/Work/archive-{}/assets/images/file-{:05}.png", salt, n)),
+        from: PathBuf::from(format!("/journal/project-{}/assets/images/file-{:05}.png", salt, n)),
+        to: PathBuf::from(format!("/journal/archive-{}/assets/images/file-{:05}.png", salt, n)),
         before: identity(salt, n),
         after: after_of(salt, n),
         rename_fat: false,
@@ -87,8 +88,8 @@ fn move_again(steps: usize) -> Entry {
         let salt = n / FIXTURE_STEPS as u64 + 1;
         let at = n % FIXTURE_STEPS as u64;
         Step::Moved {
-            from: PathBuf::from(format!("/home/gm/Work/archive-{}/assets/images/file-{:05}.png", salt, at)),
-            to: PathBuf::from(format!("/home/gm/Work/second-{}/file-{:05}.png", salt, at)),
+            from: PathBuf::from(format!("/journal/archive-{}/assets/images/file-{:05}.png", salt, at)),
+            to: PathBuf::from(format!("/journal/second-{}/file-{:05}.png", salt, at)),
             before: after_of(salt, at),
             after: identity(salt + MOVE_AGAIN_SALT_OFFSET, at),
             rename_fat: false,
@@ -99,7 +100,7 @@ fn move_again(steps: usize) -> Entry {
 
 fn rename_entry() -> Entry {
     Entry { op: "rename".to_string(), steps: vec![Step::Moved {
-        from: PathBuf::from("/home/gm/Work/a.txt"), to: PathBuf::from("/home/gm/Work/b.txt"),
+        from: PathBuf::from("/journal/a.txt"), to: PathBuf::from("/journal/b.txt"),
         before: identity(RENAME_BEFORE_SALT, 1), after: identity(RENAME_AFTER_SALT, 1),
         rename_fat: false,
     }] }
@@ -195,4 +196,36 @@ fn a_read_only_question_decodes_once_and_never_renders() {
     let (claimed, counts) = measured(|| claim_redo(&shared));
     assert!(matches!(claimed, Ok(Some(StoredRedo::Err(_)))));
     assert_eq!((counts.decodes, counts.renders, counts.bytes_read), (1, 1, size));
+}
+
+// A small action reads no stored step into a value and renders its own record alone, however long the history is.
+#[test]
+fn a_small_action_parses_and_renders_only_its_own_record() {
+    let made = Entry { op: "mkdir".to_string(), steps: vec![Step::MadeDir { path: PathBuf::from("/journal/new"), identity: identity(NEW_FOLDER_SALT, 1) }] };
+    let tagged = Entry { op: "settags".to_string(), steps: vec![Step::Tags { path: PathBuf::from("/journal/a.txt"), before: None,
+        after: Some(b"Red".to_vec()), dev: DEVICE, ino: 1, born: None, generation: None }] };
+    for (name, entry) in [("mkdir", made), ("rename", rename_entry()), ("settags", tagged)] {
+        let (_sandbox, shared, size) = fixture(&format!("ucost-small-{name}"));
+        let own = render(&super::undocodec::entry(&entry)).len() as u64;
+        let (result, counts) = measured(|| push_entry(&shared, &entry));
+        assert!(matches!(result, Ok(PushResult::Stored)));
+        assert_eq!(counts.parsed, 0, "{name} read stored steps of a {size} byte history into values");
+        // Indented two levels deeper inside the document than alone, a record stays under twice its own size.
+        assert!(counts.rendered > 0 && counts.rendered < 2 * own, "{name} rendered {} bytes for a record of {own}", counts.rendered);
+        let (claimed, counts) = measured(|| claim_undo(&shared));
+        let (undone, r#gen) = claimed.unwrap().unwrap();
+        assert_eq!((undone == entry, counts.parsed, counts.rendered), (true, 1, 0), "undoing {name} reads its own step alone");
+        let (done, counts) = measured(|| finish_undone(&shared, None, &[], r#gen));
+        assert!(done.is_ok());
+        assert_eq!((counts.parsed, counts.rendered), (0, 0), "a finish that adds nothing renders nothing");
+    }
+}
+
+// Renaming one item an old batch moved rewrites that one step of the batch.
+#[test]
+fn a_rename_of_an_item_an_older_entry_names_parses_that_step_alone() {
+    let (_sandbox, shared, _) = fixture("ucost-rename-hit");
+    let (result, counts) = measured(|| push_entry(&shared, &move_again(1)));
+    assert!(matches!(result, Ok(PushResult::Stored)));
+    assert_eq!(counts.parsed, 1, "one stored step names the renamed item");
 }

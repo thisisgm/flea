@@ -120,7 +120,11 @@ impl KeyboardState<'_> {
         if self.shell.focus.is_focused(self.window)
             && self.shell.panes[self.shell.focus_side]
                 .as_ref()
-                .is_some_and(|host| host.search.owner.typing() || host.filter.owner.typing())
+                .is_some_and(|host| {
+                    host.search.owner.typing()
+                        || host.filter.owner.typing()
+                        || host.jump.owner.typing()
+                })
         {
             return "QQuickTextInput";
         }
@@ -183,6 +187,7 @@ impl KeyboardState<'_> {
             && stop == "list"
             && !host.search.owner.typing()
             && !host.filter.owner.typing()
+            && !host.jump.owner.typing()
             && !preview_focus
             && !self.rename_focused();
         Some(Json::Obj(vec![

@@ -7,6 +7,7 @@ pub(super) fn names(hidden_last: bool) -> Order {
     Order {
         hidden_last,
         by: None,
+        folder_size: crate::backend::proto::dircount::DirSizeMode::Size,
     }
 }
 

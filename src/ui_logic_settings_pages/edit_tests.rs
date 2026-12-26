@@ -127,15 +127,24 @@ fn an_unknown_stored_value_walks_from_before_the_first() {
 }
 
 #[test]
-fn the_preset_walks_the_four_presets() {
+fn the_preset_walks_the_five_presets() {
     let (data, keys) = rows("keys", r#"{"keys":"windows"}"#);
+    assert_eq!(
+        patch(step(find(&keys, "preset"), &data, 14, 1)),
+        r#"{"keys":"commander"}"#
+    );
+    assert_eq!(
+        patch(step(find(&keys, "preset"), &data, 14, -1)),
+        r#"{"keys":"mac"}"#
+    );
+    let (data, keys) = rows("keys", r#"{"keys":"commander"}"#);
     assert_eq!(
         patch(step(find(&keys, "preset"), &data, 14, 1)),
         r#"{"keys":"default"}"#
     );
     assert_eq!(
         patch(step(find(&keys, "preset"), &data, 14, -1)),
-        r#"{"keys":"mac"}"#
+        r#"{"keys":"windows"}"#
     );
 }
 

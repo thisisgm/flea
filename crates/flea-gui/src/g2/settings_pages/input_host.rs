@@ -45,7 +45,19 @@ impl Host for SettingsView {
         &mut self.editor
     }
     fn draft(&self) -> Option<&str> {
-        self.panel.query.as_deref()
+        self.panel
+            .query
+            .as_deref()
+            .or_else(|| self.panel.tag_draft())
+    }
+    fn draft_id(&self) -> usize {
+        if self.panel.query.is_some() {
+            1
+        } else if let Some(edit) = &self.panel.tag_edit {
+            2 + edit.index
+        } else {
+            0
+        }
     }
     fn input_focus(&self, _: &Window) -> &FocusHandle {
         &self.focus
@@ -58,7 +70,11 @@ impl Host for SettingsView {
     }
     fn edited(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = self.editor.publish() {
-            self.panel.query_changed(text);
+            if self.panel.query.is_some() {
+                self.panel.query_changed(text);
+            } else if self.panel.editing_tag() {
+                self.panel.tag_draft_changed(text);
+            }
         }
         cx.notify();
     }
@@ -66,19 +82,23 @@ impl Host for SettingsView {
 input_handler!(SettingsView);
 
 impl SettingsView {
+    pub(crate) fn close_session(&mut self) {
+        self.panel.leave_tag_edit();
+        self.editor.retire();
+        self.sync_editor();
+    }
+
     pub(crate) fn takes_text(&self, window: &Window) -> bool {
         self.live_input(window)
     }
 
-    pub(super) fn query_key(
+    fn drive_editor_key(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
+        on_command: impl FnOnce(&mut Self, &KeyDownEvent),
     ) -> bool {
-        if self.panel.query.is_none() {
-            return false;
-        }
         if !self.editor.retired && !self.focus.is_focused(window) {
             window.focus(&self.focus, cx);
         }
@@ -91,13 +111,52 @@ impl SettingsView {
             KeyUse::Text => {}
             KeyUse::Handled => self.edited(cx),
             KeyUse::Command => {
-                self.panel
-                    .key(&event.keystroke.key, "", event.keystroke.modifiers.shift);
+                on_command(self, event);
                 self.flush(cx);
             }
         }
         cx.stop_propagation();
         true
+    }
+
+    pub(super) fn query_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.panel.query.is_none() {
+            return false;
+        }
+        self.drive_editor_key(event, window, cx, |view, event| {
+            view.panel
+                .key(&event.keystroke.key, "", event.keystroke.modifiers.shift);
+        })
+    }
+
+    pub(super) fn tag_edit_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.panel.editing_tag() {
+            return false;
+        }
+        self.drive_editor_key(event, window, cx, |view, event| {
+            let key = event.keystroke.key.as_str();
+            match key {
+                "escape" => view.panel.cancel_tag_edit(),
+                "enter" | "return" | "kp_enter" => {
+                    view.panel.commit_tag_edit();
+                }
+                "tab" | "backtab" | "up" | "down" => {
+                    view.panel.leave_tag_edit();
+                    view.panel.key(key, "", event.keystroke.modifiers.shift);
+                }
+                _ => {}
+            }
+        })
     }
 }
 
@@ -216,7 +275,10 @@ impl SheetView {
             cx.stop_propagation();
             return;
         }
-        if self.reset_key(event, window, cx) || self.chord_down(event, window, cx) {
+        if self.palette_key(event, window, cx)
+            || self.reset_key(event, window, cx)
+            || self.chord_down(event, window, cx)
+        {
             cx.stop_propagation();
             return;
         }

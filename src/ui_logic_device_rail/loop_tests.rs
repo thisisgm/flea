@@ -1,7 +1,7 @@
 //! Ported from tests/js/loopdevices.js: a loop-mounted .iso rail row and the eject command that releases it.
 use super::devices::parse_devices;
 use super::power::{eject_command, DETACH_FAILED_EXIT};
-use super::RailEntry;
+use super::{DeviceOrigin, RailEntry};
 
 // A .iso opened from the file list, captured live from lsblk with the mount path made generic.
 const MOUNTED_ISO: &str = concat!(
@@ -46,7 +46,7 @@ fn mounted_loop_partition_is_a_device_row_marked_loop() {
     assert!(!(iso.iter().any(|e| e.device == "/dev/loop0p2")), "the loop device's unmounted second partition is not a row");
     assert!(!iso[1].removable, "a mounted loop partition is not marked removable, since rm never goes true for one");
     // Eject routes a loop row to gio mount -u, because -e hangs on a loop volume.
-    assert!(iso[1].loop_device, "the mounted loop partition is marked loop for eject to route around");
+    assert!(iso[1].origin.is_loop(), "the mounted loop partition is marked loop for eject to route around");
 }
 
 #[test]
@@ -62,9 +62,9 @@ fn loop_eject_runs_a_shell_with_argument_only_paths() {
 
 #[test]
 fn stick_and_unnumbered_loop_ejects_take_their_own_route() {
-    let stick = RailEntry { device: "/dev/sda1".into(), path: "/run/media/user/128GB".into(), loop_device: false, ..RailEntry::default() };
+    let stick = RailEntry { device: "/dev/sda1".into(), path: "/run/media/user/128GB".into(), origin: DeviceOrigin::Physical, ..RailEntry::default() };
     assert_eq!(eject_command(&stick).join(" "), "gio mount -e /run/media/user/128GB", "a stick's eject stays gio mount -e on its mountpoint");
-    let unnumbered = RailEntry { device: "/dev/mapper/x".into(), path: "/m".into(), loop_device: true, ..RailEntry::default() };
+    let unnumbered = RailEntry { device: "/dev/mapper/x".into(), path: "/m".into(), origin: DeviceOrigin::Loop, ..RailEntry::default() };
     assert_eq!(eject_command(&unnumbered).join(" "), "gio mount -u /m", "a loop row whose device is no loop node falls back to -u alone");
 }
 
@@ -73,7 +73,7 @@ fn eject_keeps_the_exact_loop_number_for_every_partition_suffix() {
     for number in [0, 9, 10, 12, 1234] {
         for suffix in ["", "p1", "p12"] {
             let device = format!("/dev/loop{number}");
-            let entry = RailEntry { device: format!("{device}{suffix}"), path: "/m".into(), loop_device: true, ..RailEntry::default() };
+            let entry = RailEntry { device: format!("{device}{suffix}"), path: "/m".into(), origin: DeviceOrigin::Loop, ..RailEntry::default() };
             assert_eq!(
                 eject_command(&entry)[5..].join("|"),
                 format!("{device}|/sys/block/loop{number}/loop/backing_file|/sys/block/loop{number}/loop/autoclear"),

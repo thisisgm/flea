@@ -63,6 +63,7 @@ fn linux_io_message(error: &std::io::Error) -> &'static str {
         ErrorKind::FileTooLarge => "file is too large",
         ErrorKind::StorageFull => "the drive is full",
         ErrorKind::ReadOnlyFilesystem => "the drive is read-only",
+        ErrorKind::ArgumentListTooLong => "too many arguments for the command",
         ErrorKind::InvalidFilename => "that name is too long",
         ErrorKind::DirectoryNotEmpty => "folder is not empty",
         ErrorKind::StaleNetworkFileHandle => "file is no longer available",

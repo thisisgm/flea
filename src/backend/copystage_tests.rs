@@ -282,5 +282,7 @@ fn a_name_taken_mid_copy_is_kept_and_the_copy_refuses() {
 
 #[path = "copyfolder_tests.rs"]
 mod folder;
+#[path = "copyserver_tests.rs"]
+mod server_tests;
 #[path = "copypublish_tests.rs"]
 mod publish;

@@ -137,7 +137,7 @@ fn walk_folder(parent: &File, folder: &Folder, name: &CStr, child: &mut Walk<'_,
     let Some(dir) = stat::open_same_at(parent.as_raw_fd(), name, folder.identity) else {
         return false;
     };
-    walk_into(dir, folder.identity, Path::new(""), child, false).is_some()
+    walk_into(dir, folder.identity, folder.size, Path::new(""), child, false).is_some()
         && stat::child(parent, name, false)
             .as_ref()
             .map(stat::Entry::identity)

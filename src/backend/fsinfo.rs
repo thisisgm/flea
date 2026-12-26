@@ -77,26 +77,46 @@ pub fn read(path: &Path) -> Option<Info> {
     read_with_magic(path).0
 }
 
-// Sample input: a temp dir answers (Some, Some(local magic)); a missing path answers (None, None).
-pub fn read_with_magic(path: &Path) -> (Option<Info>, Option<i64>) {
-    let c = match CString::new(path.as_os_str().as_encoded_bytes()) {
-        Ok(c) => c,
-        Err(_) => return (None, None),
-    };
+fn statfs_raw(path: &Path) -> Option<StatFs> {
+    let c = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
     // Every field is written by the call, so the zeroed value is never read as a result.
     let mut buf: StatFs = unsafe { std::mem::zeroed() };
     #[cfg(test)]
     STATFS_CALLS.with(|n| n.set(n.get() + 1));
     if unsafe { statfs(c.as_ptr(), &mut buf) } != 0 {
-        return (None, None);
+        return None;
     }
+    #[cfg(test)]
+    if let Some(magic) = FAKE_MAGIC.get() {
+        buf.f_type = magic;
+    }
+    Some(buf)
+}
+
+// Sample input: a temp dir answers (Some, Some(local magic)); a missing path answers (None, None).
+pub fn read_with_magic(path: &Path) -> (Option<Info>, Option<i64>) {
+    let Some(buf) = statfs_raw(path) else { return (None, None) };
     let info = Info { name: name_for(buf.f_type), free: buf.f_bavail.saturating_mul(buf.f_bsize.max(0) as u64), blocks: buf.f_blocks };
     (Some(info), Some(buf.f_type))
+}
+
+// Available and total blocks for a mounted drive usage bar; zero total blocks reads as unknown.
+#[allow(dead_code)]
+pub fn read_usage_blocks(path: &Path) -> Option<(u64, u64)> {
+    let buf = statfs_raw(path)?;
+    (buf.f_blocks > 0).then_some((buf.f_bavail, buf.f_blocks))
 }
 
 #[cfg(test)]
 thread_local! {
     static STATFS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static FAKE_MAGIC: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+// Sample input: test_magic(Some(0x6969)) makes every folder on this thread answer as an NFS mount.
+#[cfg(test)]
+pub fn test_magic(magic: Option<i64>) {
+    FAKE_MAGIC.set(magic);
 }
 
 // A test counts statfs calls on its own thread; production never reads this.
@@ -237,5 +257,13 @@ mod tests {
         test_reset_statfs();
         assert_eq!(read_with_magic(&d.join("never-existed")), (None, None));
         assert_eq!(statfs_calls(), 1, "even a failure is one call");
+    }
+
+    #[test]
+    fn usage_blocks_reads_available_and_total_for_a_real_mount() {
+        let d = TestDir::new("fsinfousage");
+        let (avail, blocks) = read_usage_blocks(d.path()).expect("temp dir has nonzero blocks");
+        assert!(blocks > 0 && avail <= blocks);
+        assert_eq!(read_usage_blocks(&d.join("missing")), None);
     }
 }

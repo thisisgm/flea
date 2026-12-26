@@ -19,8 +19,11 @@
   the walk counted has all its names inside the walked tree. A hard link made after that walk,
   from a name outside the tree to a file inside it, raises no inotify event on the counted folders
   (`link(2)` reports only to the new name's folder), so a later write through the new name leaves
-  the size stale until something inside the folder changes or its parent leaves every tab. Closing
-  it would take a time limit on settled sizes or a watch per file; neither is taken.
+  the size stale until a full walk runs or its parent leaves every tab. Incremental dirty-folder
+  refreshes (`src/backend/dirsizetree.rs`) fall back to a full walk once the tree is 60 s past its
+  last full walk (`MAX_REFRESH_AGE`) or whenever the mount points under the root change, bounding
+  how long an outside hard link can survive across refreshes without adding idle timers or per-file
+  watches.
 
 ### Size formatting matches real GLib, not Finder, and not the design spec's assumed rounding
 
@@ -1349,6 +1352,34 @@ The helper log contains only those nonsecret facts. Stubbing
 `NETWORK_KEYLESS FAIL retry=sftp://key@slot.test/home reason=Enter the password to mount this
 location. password= phase=1`.
 
+### Remember password writes the keyring item itself, because `gio mount` cannot
+
+GVfs offers to save an SMB password by asking its caller how long to keep it. `gio mount` has no such
+prompt: it never calls `g_mount_operation_set_password_save`, in 2.84.4, in 2.90.2 or on GLib `main`, so
+every mount it makes is answered "never". `flea-gio-auth --store-password` answers `permanent` if a prompt
+that offers saving ever appears, for `smb://` alone, but on its own it leaves the keyring empty.
+
+So when Remember password is ticked and the server has accepted the password, `keyring.rs` runs libsecret's
+`secret-tool store` with the attributes GVfs looks up: schema `org.gnome.keyring.NetworkPassword`,
+`protocol smb`, `server`, `user`, and `domain` or `port` only when the address names them. The password goes
+to stdin, never argv. The store runs beside the open and never holds it up. If it fails, for example with no
+Secret Service running or `secret-tool` not installed, the share still opens and Flea says the password was
+not saved. Unticking the box does not delete an item saved earlier; the system's keyring app does that.
+`secret-tool` runs under `LC_ALL=C.UTF-8`, not the plain C of the other jobs: GLib decodes `--label=` by the
+locale and refuses a username that is not ASCII. One save runs at a time. A second one ends a save still
+waiting on a locked keyring, and the first pane hears that its password was not saved.
+
+**A saved SMB login tries the keyring before it asks.** An `smb://user@` address with no password typed runs
+a plain `gio mount` first, with nothing on stdin, for at most 15 seconds. Only if nothing is mounted after
+that does the password card open.
+
+**A failed SMB mount asks `gio info` before it reports a failure.** Two exit codes do not mean what they
+say. `gio mount` exits 2 when the location is already mounted, and `flea-gio-auth` exits 1 when the mount
+succeeded with no prompt, which is what happens when the keyring answers first. The typed password is
+dropped before that check runs. No server checked it, so it is never saved. If the box was ticked and the
+location turns out to be mounted already (exit 2), it opens and Flea says the password was not saved. Exit 1
+says nothing, because the keyring already holds a password that works.
+
 ### Issue #36: no network decision reads a translated sentence
 
 `@janoguerra` reported that network shares never open on a non-English box. There were three
@@ -2002,11 +2033,28 @@ lays `fsinfo.list_arrived` and `poller.set` beside a landed listing, and
 **Request order is what `Gate` keeps.** A scan takes an unbounded time on a wedged mount, and the
 protocol is a sequential command stream: `protocol.sh` sends `list A`, `list B`, `paths [0]` with
 listing 1 and requires the refusal that only exists if B replaced A before `paths` ran. So while a
-scan is out, every request that arrives waits in `Gate` and replays in the order it arrived once the
-scan lands. The loop is still free for events (progress, thumbnails, sizes, figures, the watch),
+scan is out, every request that needs a listing waits in `Gate` and replays in the order it arrived
+once the scan lands. `listlimit.rs` names the ones that need none (explicit paths and global reads):
+they answer at once, except that a write never passes a write already waiting. The loop is still free for events (progress, thumbnails, sizes, figures, the watch),
 which is the half the issue asked for; only requests queue, and during a list the client sends none
-while its own `listInFlight` holds. A `quit` or a closed stdin while a scan is out is kept too, so a listing a
-script asked for is still answered before the process leaves, exactly as the inline scan did.
+while its own `listInFlight` holds. A closed stdin while a scan is out is kept too, so a listing a
+script asked for is still answered before the process leaves, exactly as the inline scan did. A `quit`
+is kept for `QUIT_WAIT`, 1 s from the quit however many reads follow it; then `Gate::abandon` gives up
+the scan, sort or window out with every request still waiting, and nothing asked after the quit runs.
+A write waiting ahead of the `quit` behind a sort or a window keeps that read until it lands or reaches its
+own limit, so an accepted Trash runs or answers instead of vanishing. A folder scan has no such limit and
+still ends at the grace.
+
+**A remote folder's sort and window wait in the same gate.** `Gate::read` runs the bounded stats on
+their own thread and `Event::Rows` lands them, so a server that drops for up to 15 s (sort) or 5 s
+(window) holds only the requests about its folder and not the loop. Every request that needs a listing
+waits, not only the ones that name rows, because clients count replies in the order they asked. Events that can change
+those rows or speak of the folder wait too (`rowsland::follows`), and a subtree walk takes no step.
+A `list` for another folder lets the read go (`Gate::let_go_rows`): its late answer carries an old
+ticket and is dropped. A later sort, window or `list` of the same folder keeps its turn, because the
+GUI pops one entry for each `sort` and `window` it sent and a missing reply would shift the rest. A
+waiting action on rows without a `listing` number keeps the list waiting as well, so it never runs
+against another order. A local folder's sort and window stay inline and never touch the gate.
 
 **A search session's empty query takes the same route.** When a session's query is emptied, the
 folder answers itself with one readdir in its own sort, and that readdir is a `listwork::Job` whose
@@ -2043,7 +2091,7 @@ at once it met the old descriptor and was dropped for the new folder or applied 
 A network poll's `PollChanged` and a probe's `FsInfo` wait the same way (`Gate::hold`) and run through `dispatch` after `land`, or once a let-go list has replayed the requests that waited, so each is judged against the folder that is current by then.
 
 **What is still synchronous, honestly.** `peek` scans a preview directory inline, `listpaths`
-`lstat`s each named path, and `window`'s `stat_range` and a size/mtime `sort`'s `stat_all` run on the
+`lstat`s each named path, and a local folder's `window` and `sort` stats run on the
 loop. None of these is on the path the report measured (open
 a phone folder, or a re-read of it), and a gvfs listing answers `stat_range`/`stat_all` from its gio
 store with no lstat, so a phone folder's default name order pays none of them. They are named here

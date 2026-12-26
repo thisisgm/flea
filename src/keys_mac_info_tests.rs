@@ -15,7 +15,7 @@ fn mac_get_info_is_ctrl_i_in_the_window_only() {
     assert_eq!(gui("mac", chord("I", CONTROL)), Match::Action("properties"));
     assert_eq!(gui("mac", chord("i", CONTROL)), Match::Action("properties"));
     assert_eq!(gui("mac", chord("I", SUPER)), Match::Unbound);
-    for preset in ["default", "vim", "windows"] {
+    for preset in ["default", "vim", "windows", "commander"] {
         assert_eq!(gui(preset, chord("I", CONTROL)), Match::Unbound, "{preset}");
     }
     // A terminal sends Ctrl+I as Tab, so the TUI keeps i and binds neither chord.

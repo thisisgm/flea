@@ -47,20 +47,36 @@ pub(super) struct Aim {
     spot: Spot,
     side: usize,
     name: String,
-    place: Place,
-    facts: Option<Facts>,
+    pub(super) place: Place,
+    pub(super) facts: Option<Facts>,
     serial: u64,
     // The caption a folder row draws while the drag rests on it, once the verb is known.
     label: Option<gpui::SharedString>,
 }
 
+pub(super) fn words_verb(
+    aim: &Aim,
+    lift: &Lift,
+    modifiers: gpui::Modifiers,
+) -> Option<flea::ui_logic_drag_drop::Verb> {
+    words::verb(aim, lift, modifiers)
+}
+
+pub(super) fn held_verb(ctrl: bool, shift: bool) -> flea::ui_logic_drag_drop::Verb {
+    match (ctrl, shift) {
+        (true, true) => flea::ui_logic_drag_drop::Verb::Link,
+        (true, false) => flea::ui_logic_drag_drop::Verb::Copy,
+        _ => flea::ui_logic_drag_drop::Verb::Move,
+    }
+}
+
 // Drag.js feedbackLine with no name: the lift's own device stands in for the folder's, so a plain drag reads move.
 fn held_line(catalog: &flea::i18n::I18n, count: usize, ctrl: bool, shift: bool) -> String {
     let items = catalog.trn("items.count", count as i64);
-    let key = match (ctrl, shift) {
-        (true, true) => core::LINK_TO_FOLDER,
-        (true, false) => core::COPY_TO_FOLDER,
-        _ => core::MOVE_TO_FOLDER,
+    let key = match held_verb(ctrl, shift) {
+        flea::ui_logic_drag_drop::Verb::Link => core::LINK_TO_FOLDER,
+        flea::ui_logic_drag_drop::Verb::Copy => core::COPY_TO_FOLDER,
+        flea::ui_logic_drag_drop::Verb::Move => core::MOVE_TO_FOLDER,
     };
     catalog.tr_args(key, &[&items])
 }
@@ -182,7 +198,11 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let key = window_key(window);
-        if let Some(lift) = cx.default_global::<Drags>().lifts.get_mut(&key) {
+        let drags = cx.default_global::<Drags>();
+        if drags.handing_over {
+            return;
+        }
+        if let Some(lift) = drags.lifts.get_mut(&key) {
             lift.left = lift.travelled(at(point));
         }
         let target = cx
@@ -257,7 +277,7 @@ impl Shell {
         }
     }
 
-    fn say_rail_aim(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn say_rail_aim(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = window_key(window);
         if self.jobs_card_at(window.mouse_position(), cx) {
             return self.clear_rail_aim(window, cx);

@@ -46,11 +46,13 @@ impl Jobs {
                 .map(|name| name.to_string_lossy().into())
                 .unwrap_or_default(),
         };
+        let provider = work.provider();
         self.next_order += 1;
         self.rows.push(Job {
             id,
             order: self.next_order,
             kind: kind.into(),
+            provider,
             label: label.into(),
             phase: String::new(),
             check: String::new(),
@@ -72,6 +74,7 @@ impl Jobs {
             cancelled: false,
             failed: Vec::new(),
             work: Some(work),
+            work_dir: Default::default(),
             cancel,
             drive: None,
             prepared: target.is_none(),
@@ -82,18 +85,36 @@ impl Jobs {
         });
         self.snapshot(out);
         if let Some(target) = target {
-            check_target(id, target, tx);
+            let validate = match self.rows.last().and_then(|j| j.work.as_ref()) {
+                Some(Work::Transfer { destination, .. }) => Some(destination.clone()),
+                _ => None,
+            };
+            check_target_with(id, target, validate, tx);
         }
         self.advance(out, flags, tx);
     }
 }
 
-// The target's drive is read off the loop, so a stalled mount delays only its own job.
-pub(crate) fn check_target(id: usize, target: PathBuf, tx: &Sender<OpMsg>) {
+// The target's directory check and drive read run off the loop, so a stalled mount delays only its own job.
+pub(crate) fn check_target_with(
+    id: usize,
+    target: PathBuf,
+    validate: Option<Option<super::menu_actions::Selected>>,
+    tx: &Sender<OpMsg>,
+) {
+    use flea::bytename::ExactText as _;
     let tx = tx.clone();
     let body = super::iomount::mount_body();
     std::thread::spawn(move || {
-        let result = super::jobdrive::drive_of(&target, &body);
+        let result = (|| {
+            if let Some(held) = validate
+                && super::iomount::is_remote(&target, &body)
+            {
+                let text = target.exact_text();
+                super::opsreq::destdir::checked_dest_in(&text, &body, false, held)?;
+            }
+            super::jobdrive::drive_of(&target, &body)
+        })();
         let _ = tx.send(OpMsg::JobReady { id, result });
     });
 }

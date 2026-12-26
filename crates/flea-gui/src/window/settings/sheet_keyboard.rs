@@ -220,10 +220,16 @@ impl Shell {
         // The window mirrors for a right-to-left language, so a language switch can turn the arrows' meaning around.
         let mirrored =
             crate::locale_geometry::Direction::from_locale(self.locale.catalog.locale()).is_rtl();
-        let (preset, old) = view.read_with(cx, |view, _| {
-            (view.sheet.preset.clone(), view.sheet.keyboard.clone())
+        let (preset, old, is_palette) = view.read_with(cx, |view, _| {
+            (
+                view.sheet.preset.clone(),
+                view.sheet.keyboard.clone(),
+                view.sheet.is_palette(),
+            )
         });
-        let keyboard = self.sheet_keyboard(&preset, mirrored, cx);
+        let keyboard = (!is_palette)
+            .then(|| self.sheet_keyboard(&preset, mirrored, cx))
+            .flatten();
         let caps = keycaps::watch(cx);
         if keyboard == old
             && view.read(cx).sheet.keycaps == caps
@@ -233,10 +239,14 @@ impl Shell {
             return;
         }
         view.update(cx, |view, cx| {
-            view.sheet.set_keycaps(caps);
+            view.sheet.keycaps = caps;
             view.sheet.bindings.seen = self.user_keys.seen.clone();
             view.sheet.bindings.facts = self.user_keys.facts.clone();
-            view.sheet.set_keyboard(keyboard);
+            if is_palette {
+                view.sheet.rerank();
+            } else {
+                view.sheet.set_keyboard(keyboard);
+            }
             cx.notify();
         });
     }

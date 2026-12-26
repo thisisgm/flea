@@ -361,3 +361,6 @@ fn ey238_preview_figures_reads_the_open_markdown_figures(cx: &mut TestAppContext
 
 #[path = "quick_look_state_quality_tests.rs"]
 mod quality;
+
+#[path = "quick_look_expand_tests.rs"]
+mod expand_tests;

@@ -3,12 +3,13 @@ use crate::list::Typeface;
 use crate::window::glass::producers::{self, Producer};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, GlyphRun,
-    Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Style, TextRun, TransformationMatrix,
-    Window,
+    Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Style, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 #[path = "query_paint.rs"]
 mod query_paint;
+#[path = "tag_chip.rs"]
+mod tag_chip;
 pub use query_paint::QueryPaint;
 
 // Search shares the column titles' band and its translucent Shell backdrop.
@@ -33,6 +34,7 @@ const SEARCH_MARK: &[u8] = concat!(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Words {
     pub query: String,
+    pub tag_chip: Option<flea::ui_logic_rail_places::tagnames::SearchTagChip>,
     pub scope: String,
     pub note: String,
     pub way_out: String,
@@ -84,6 +86,7 @@ pub fn layout(width: f32, query_w: f32, scope_w: f32, note_w: f32, way_w: f32) -
 pub struct Prepared {
     key: (Words, u32, u32, Typeface),
     pub query: Rc<GlyphRun>,
+    chip: Option<tag_chip::PreparedChip>,
     pub scope: GlyphRun,
     pub note: GlyphRun,
     pub way_out: GlyphRun,
@@ -155,29 +158,7 @@ impl StripElement {
     }
 }
 
-fn shape(text: &str, size: Pixels, typeface: &Typeface, window: &Window) -> GlyphRun {
-    let run = TextRun {
-        len: text.len(),
-        font: typeface.font.clone(),
-        color: Hsla::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    GlyphRun::new(window.text_system().layout_line(text, size, &[run], None))
-}
-
-// The scope's tail that fits `room` behind an ellipsis, cut on a character boundary.
-fn left_elide(full: &GlyphRun, text: &str, room: f32, ellipsis: f32) -> String {
-    let line = full.line();
-    let total = f32::from(line.width);
-    let cut = text
-        .char_indices()
-        .map(|(at, _)| at)
-        .find(|at| total - f32::from(line.x_for_index(*at)) + ellipsis <= room)
-        .unwrap_or(text.len());
-    format!("{ELLIPSIS}{}", &text[cut..])
-}
+use tag_chip::{left_elide, shape};
 
 fn prepare(words: &Words, width: f32, typeface: &Typeface, window: &Window) -> Prepared {
     let body = typeface.body;
@@ -188,9 +169,14 @@ fn prepare(words: &Words, width: f32, typeface: &Typeface, window: &Window) -> P
     let full = shape(&words.scope, caption, typeface, window);
     let natural = f32::from(full.line().width);
     let scale = crate::list::Metrics::for_typeface(typeface).header / HEIGHT;
+    let dims = (width, note.line().width, way_out.line().width);
+    let chip = tag_chip::prepare(words, scale, dims, typeface, window);
+    let query_w = chip
+        .as_ref()
+        .map_or(f32::from(query.line().width), |c| c.total_w);
     let mut boxes = layout(
         width / scale,
-        f32::from(query.line().width) / scale,
+        query_w / scale,
         natural / scale,
         f32::from(note.line().width) / scale,
         f32::from(way_out.line().width) / scale,
@@ -217,6 +203,7 @@ fn prepare(words: &Words, width: f32, typeface: &Typeface, window: &Window) -> P
             typeface.clone(),
         ),
         query: Rc::new(query),
+        chip,
         scope,
         note,
         way_out,
@@ -347,6 +334,18 @@ impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
             ),
         ));
         window.with_unmirrored(query, |window| {
+            if let Some(chip) = &prepared.chip {
+                tag_chip::paint(
+                    chip,
+                    left + px(boxes.query_x),
+                    top,
+                    height,
+                    foreground,
+                    window,
+                    cx,
+                );
+                return;
+            }
             if self.paint_query(foreground, &colors, window, cx) {
                 return;
             }

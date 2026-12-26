@@ -137,6 +137,15 @@ mod tests {
     }
 
     #[test]
+    fn code_csv_invalid_utf8_and_a_bare_cr_leave_record_edges_alone() {
+        let data = b"id,note\r\n1,bad\xffbyte\r\n2,cr\rmid\n3,\"q\xff\rx\r\nend\"\r\n";
+        let request = Ask::parse(r#"{"text":"","raw":true,"csv":",","first":5,"count":1}"#);
+        assert_eq!(window(&parse(&plain(&request, data)).unwrap()), (4, 2));
+        let range = align(data, 2, 2, b',', None);
+        assert_eq!((range.first, range.count, range.total, range.records), (2, 2, 5, 4));
+    }
+
+    #[test]
     fn code_csv_a_quote_inside_an_unquoted_field_is_literal() {
         let data = "id,note\n1,5\" disk\n2,last\n";
         assert_eq!(window(&reply(data, 2, 1, ",")), (2, 1));

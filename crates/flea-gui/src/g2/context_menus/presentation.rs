@@ -114,22 +114,23 @@ impl Shell {
             self.retire_menu(window, cx);
             return;
         }
-        if !self.menu.presentation.pointer_menu
-            && ((!capture.background && !capture.ready)
-                || self.menu.reading
-                || !self.menu.context.open_with_loaded
-                || self.menu.tags_reading)
+        if self.menu.zip_waiting
+            || (!self.menu.presentation.pointer_menu
+                && ((!capture.background && !capture.ready)
+                    || self.menu.reading
+                    || !self.menu.context.open_with_loaded
+                    || self.menu.tags_reading))
         {
             return;
         }
+        let side = capture.side;
         let entries = self.menu_entries();
+        if !self.menu.presentation.pointer_menu && self.flyout_waiting(side, &entries) {
+            return;
+        }
         if self.menu.presentation.pointer_menu && self.menu.presentation.at.is_none() {
-            if let Some(host) = &self.panes[capture.side] {
-                let list = host.list.borrow();
-                let env = self.menu_env(&list.typeface);
-                if self.menu.menu.borrow_mut().refresh(entries, &env, window) {
-                    cx.notify();
-                }
+            if self.refresh_open_menu(side, entries, window, cx) {
+                cx.notify();
             }
             return;
         }

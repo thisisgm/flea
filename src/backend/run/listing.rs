@@ -10,15 +10,20 @@ pub(crate) fn extend_search_listing(st: &mut State, end: usize) -> bool {
     if adopted >= end {
         return false;
     }
-    match st
-        .search_session
-        .as_mut()
-        .and_then(|session| session.take_rest_chunk(end, adopted))
-    {
-        Some(rows) if !rows.is_empty() => {
-            for (path, is_dir, rule_hidden) in &rows {
-                st.listing.push_search_entry(path, *is_dir, *rule_hidden);
-            }
+    let Some(session) = st.search_session.as_mut() else {
+        return false;
+    };
+    // A listing still shown after its freeze draws on the snapshot, which keeps the same rows for a remap.
+    let chunk = if st.search_remap.unsent(st.generation) > 0 {
+        st.search_remap
+            .extend(session, end)
+            .map(|rows| (rows, Vec::new()))
+    } else {
+        session.take_rest_chunk_with_gio(end, adopted)
+    };
+    match chunk {
+        Some((rows, gio_rows)) if !rows.is_empty() => {
+            st.listing.push_search_rows(&rows, &gio_rows);
             true
         }
         _ => false,
@@ -39,6 +44,8 @@ pub(in crate::backend::run) fn on_search_walked(
     tb: &Tables,
     pool: &Pool,
 ) {
+    let before_epoch = crate::backend::searchremap::session_epoch(st);
+    let before_gen = st.generation;
     crate::backend::searchremap::freeze(st);
     if let Some(session) = st.search_session.as_mut()
         && session.poll_walked()
@@ -65,6 +72,12 @@ pub(in crate::backend::run) fn on_search_walked(
             out.flush().ok();
         }
     }
+    if st.generation == before_gen
+        && before_epoch.is_some()
+        && crate::backend::searchremap::session_epoch(st) == before_epoch
+    {
+        crate::backend::searchremap::unfreeze_if_current(st);
+    }
 }
 
 // A new row order invalidates every outstanding index, so the queue goes and no result can be reported against the new listing.
@@ -79,7 +92,9 @@ pub fn forget_rows(st: &mut State, pool: &Pool) {
     st.window_meta.clear();
     // A list or a sort changes which row an index names, the same reason thumbnails clear their map.
     st.dirsizes.clear();
+    st.dircounts.clear();
     st.dirsize_queue.clear();
+    st.dircount_queue.clear();
     st.dirsize_worker.cancel();
 }
 
@@ -231,6 +246,9 @@ fn adopt_listed_as(
     writeln!(out, "{}", line).ok();
     // The client has its rows before one retired watch is removed.
     out.flush().ok();
+    if let Some(known) = &done.known {
+        st.size_arming.land(known, &mut st.settled);
+    }
     retired.tear_down();
 }
 

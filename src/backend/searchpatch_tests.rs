@@ -69,14 +69,71 @@ fn a_paste_of_many_items_into_one_folder_patches_that_folder_once() {
 }
 
 #[test]
-fn a_session_asks_the_bound_for_its_roots_figures_rather_than_statting_on_the_loop() {
+fn a_session_asks_the_bound_for_its_roots_figures_on_the_walker_thread() {
     crate::backend::iomount::test_reset();
     let d = TestDir::new("openbound");
     d.file("a.txt", "");
     let scope = scope_of(&d);
-    let s = Session::open_sync(&scope, &scope, false);
-    assert_eq!(crate::backend::iomount::test_calls(), 1, "a dead server must cost the bound's deadline, not the loop");
+    let (tx, _rx) = crate::backend::events::channel();
+    let probes = Arc::new(WalkProbes::new());
+    let mut s = Session::open_async_with_probes(&scope, &scope, false, tx, Arc::clone(&probes));
+    assert_eq!(crate::backend::iomount::test_calls(), 0, "open must not call iomount on the request loop");
+    s.join_walk();
+    assert_eq!(
+        probes.root_bound_calls.load(Ordering::Relaxed),
+        1,
+        "the walker thread must ask the bound for the root figures"
+    );
     assert!(s.dev != 0 && s.writable, "a live root still answers its own figures");
+}
+
+#[test]
+fn opening_a_remote_search_makes_no_mount_call_on_the_request_loop_and_holds_safe_defaults() {
+    use std::os::unix::fs::PermissionsExt;
+    crate::backend::iomount::test_reset();
+    let d = TestDir::new("openremoteloop");
+    d.file("a.txt", "");
+    let scope = scope_of(&d);
+    let (tx, _rx) = crate::backend::events::channel();
+    let probes = Arc::new(WalkProbes::new());
+    *probes.body.lock().unwrap() = Some(format!(
+        "20 1 0:99 / {scope} rw - nfs4 127.0.0.1:/export rw\n"
+    ));
+    let (parked_tx, parked_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    *probes.root_hold.lock().unwrap() = Some((parked_tx, release_rx));
+    let mut s = Session::open_async_with_probes(&scope, &scope, false, tx, Arc::clone(&probes));
+    assert_eq!(
+        crate::backend::iomount::test_calls(),
+        0,
+        "opening a remote search must not call iomount on the request loop"
+    );
+    parked_rx.recv_timeout(Duration::from_secs(30)).expect("walker parks before root probe");
+    let before = s.query(1, "a", 10).expect("query while root probe waits answers safely");
+    assert_eq!((before.total, before.dev, before.writable), (0, 0, false));
+    release_tx.send(()).unwrap();
+    s.join_walk();
+    assert_eq!(probes.root_bound_calls.load(Ordering::Relaxed), 1);
+    let after = s.query(2, "a", 10).expect("query after walk carries resolved figures");
+    assert_eq!(after.total, 1);
+    assert!(after.dev != 0 && after.writable);
+
+    let ro = TestDir::new("openremotero");
+    ro.file("secret.txt", "");
+    std::fs::set_permissions(ro.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let ro_scope = scope_of(&ro);
+    let (tx2, _rx2) = crate::backend::events::channel();
+    let probes2 = Arc::new(WalkProbes::new());
+    *probes2.body.lock().unwrap() = Some(format!(
+        "21 1 0:98 / {ro_scope} rw - fuse.sshfs host:/export rw\n"
+    ));
+    let mut s2 = Session::open_async_with_probes(&ro_scope, &ro_scope, false, tx2, Arc::clone(&probes2));
+    assert_eq!(crate::backend::iomount::test_calls(), 0);
+    s2.join_walk();
+    let ans_ro = s2.query(1, "secret", 10).expect("read-only scope answers");
+    let _ = std::fs::set_permissions(ro.path(), std::fs::Permissions::from_mode(0o755));
+    assert_eq!(ans_ro.total, 1);
+    assert!(ans_ro.dev != 0 && !ans_ro.writable, "read-only root must report writable=false");
 }
 
 // A walk parked in sub, with done already indexed and its old.txt renamed to new.txt on disk and in the patch queue.

@@ -444,7 +444,10 @@ aliases. The orders are:
   or mtime. Like yazi's optional-time comparison, unavailable sorts before known
   times ascending and after them descending; equal times use the name tie-break.
 - `"extension"` reads only existing filename extension bytes, without MIME lookups
-  or a metadata pass. Directories retain name order.
+  or a metadata pass. Folders sort before files in ascending order (and after files
+  when `desc` is true with `foldersFirst:false`), keeping name order among
+  themselves; files sort by extension, none first with the Finder comparison, then
+  by name.
 - `"random"` materializes one random rank per entry before comparing and installs
   the resulting permutation for that listing generation. Window reads do not
   reshuffle it and require no per-entry metadata. Both name-only orders report
@@ -520,9 +523,14 @@ above that while the pass ran. Measured on that fixture, warm, on 2026-09-02, fr
 125 to 135 ms pinned to one with `taskset -c 0`, and the sort behind it 6 to 7 ms against
 5 ms for name; on a three-row directory the whole request stayed under half a millisecond.
 Cold is IO-bound, and an earlier measurement in the maintainer's notes, not in this repository,
-put the same pass at about 1 s serial and 0.3 s on twelve threads. The pass runs inside the
-loop, so a size or date sort of a very large directory on a slow mount stalls other backend
-requests for its duration. An initial `list` explicitly requesting one of those orders pays
+put the same pass at about 1 s serial and 0.3 s on twelve threads. A local folder's pass runs
+inside the loop. A folder on a mount that can hang (network, FUSE or gvfs) is sorted on that mount's
+worker, and its `window` rows are read there too: requests that arrive meanwhile wait and are
+answered after it, in the order they came, so the replies and their order are the same. Only a
+`list` for another folder does not wait. It ends that sort or window and every `sort`, `window` and
+`searchquery` behind it without an answer, answers the other waiting requests against the listing
+still current, then lists. If one of those acts on `rows` and names no `listing`, the `list` waits its
+turn instead. An initial `list` explicitly requesting one of those orders pays
 that same metadata pass.
 
 **An unsupported, empty, missing, or non-string `by` answers an `error` line**,
@@ -888,7 +896,8 @@ per visible row and no read, so a NAS folder costs a metadata round trip instead
 about 48 MB. A row already in the shared cache answers with that entry's path, whether
 or not the source can still be opened, and thumbnails another application already made
 still show. Absent `cacheOnly` is today's full path, so a local folder and an older
-client are unchanged.
+client are unchanged. For a link to a file on a server that one stat runs on a worker, so
+its `thumbed` line arrives later, also for a cache-only miss.
 
 Optional `"refresh":true` (default `false`) bypasses an existing cached thumbnail
 (`Hit::Ready`) so a client whose decode of a cached PNG failed can ask the backend to
@@ -908,6 +917,11 @@ condition the `t` flag in a `rows` object reports, so a client that honors `t` n
 A row already in the shared cache at the file's current mtime answers immediately with that
 entry's path, and a row recorded as failed at that mtime answers immediately with an empty
 `file`. Only a genuine cache miss is queued, and its `thumbed` line arrives later.
+
+A link to a file on a server is the exception. The target's mtime is not known without asking
+that server, so once its type passes, every answer comes later from a worker: a cached entry,
+a recorded failure, a cache-only miss and a target that is not a regular file. A server that is
+already known to be silent is answered with an empty `file` at once.
 
 The queue is bounded, and a request larger than it is still answered in full. When the queue
 is full the oldest job in it is dropped to make room, and the row that job belonged to is
@@ -1033,10 +1047,21 @@ folder before reading it, and any write, truncate, create, delete or rename in a
 the folder itself moving or going, retires the size, so the next `dirsize` walks again. So does
 the path coming to name another folder, as when a folder above it is renamed, which no watch
 below sees. A directory's mtime alone would miss a write several levels down, which is why every
-level is watched. A walk that would take the backend past 8192 watched folders, counting every
-kept size's, a FUSE or network tree, or a machine with no inotify is answered as before and never
+level is watched. For a watched tree without hard-linked files, each folder keeps its own direct
+byte contribution, so a change inside one or a few subfolders re-scans only those dirty folders
+and updates the total without re-walking the clean rest of the tree; mass changes, hard-linked
+files, sub-mount changes, trees older than 60 s, or a replaced root fall back to a full walk. A
+walk that would take the backend past its watch cap, counting every kept size's (an eighth of
+`max_user_watches`, no less than 8192 and no more than 65536), a FUSE or network tree, or a machine
+with no inotify is answered as before and never
 kept. Which settled sizes survive a new listing is the `list`
 request's `keep` field.
+
+A `list` by `"size"` that reads the folder already listed again settles every size it walks the same
+way, drawn or not. So while another program keeps changing that folder, each re-list walks only the
+trees that changed since the last one. A tree that changes again soon after, or cannot be watched, is
+still walked by every re-list; only arming its watches waits, for 50 times the walk's time and 60 s
+at most.
 
 **What the shipped client sends.** The GUI client (List, Dual, and Columns views) sends `dirsize`
 only when the list settles, using the same 70 ms first-settle and 120 ms subsequent-settle timing
@@ -1044,7 +1069,7 @@ as `thumb`, so a fling issues nothing at all. One request names only the directo
 visible and not already known.
 
 A size the backend could not keep is owed again after every re-list, and a folder another program
-keeps writing to is re-listed up to every 400 ms. So the GUI rests a costly row between the re-lists
+keeps writing to is re-listed up to every 400 ms while it is cheap to list. So the GUI rests a costly row between the re-lists
 its watch asks for, by two rules:
 
 - **An answered walk** rests its row for 50 times the `ms` of its `dirsized`, 60 s at most, and the
@@ -1088,7 +1113,8 @@ Example: `{"c":"transfer","op":"copy","paths":["/home/user/a.txt","/home/user/ph
 Copies or moves each top-level path into `dest`. `op` of `"move"` moves; **anything else, including a
 missing `op`, copies**, so a malformed request can never remove a source. `paths` are absolute; `dest`
 is an absolute directory that must already exist, because Flea does not create a destination as a side
-effect of a transfer. A `dest` that is missing, relative, not a directory, or cannot be written answers a single `error`
+effect of a transfer. A `dest` on a network or FUSE mount is checked by the job itself, so one that fails there ends that job as failed.
+A `dest` that is missing, relative, not a directory, or cannot be written otherwise answers a single `error`
 line with `where` of `transfer` and nothing is started.
 
 Unlike `thumb` and `dirsize`, this names paths rather than row indices: a transfer outlives the listing
@@ -1107,9 +1133,11 @@ Writes to different drives run together; another running job never causes a busy
 requests. An extraction writes to the filesystem holding its destination, just as compression does.
 Ordinary `trash`, `duplicate`, `link` and menu deletion share one non-job operation slot.
 Reviewed Trash deletion also claims that slot and refuses while its previous Trash journal is settling;
-destination-queued transfers do not hold it. Ordinary non-job mutations, including `rename`, `mkdir`
-and `permissionsBatch`, refuse while the slot or an unfinished job is active. `rename` and `mkdir`
-do not claim the slot themselves, and `convert` remains independent.
+destination-queued transfers do not hold it. Single-item `rename`, `mkdir` and menu `newFile` refuse
+only when the item, its parent, or a folder above or below it overlaps an active operation or
+unfinished job, or when the conflict cannot be ruled out; they do not claim the slot themselves. Other non-job mutations, including `permissionsBatch`,
+`undo`, `redo`, `trash`, `duplicate`, `link`, and menu deletion, refuse while the slot or an unfinished
+job is active, and `convert` remains independent.
 
 The answer is a `transferstarted` line for a file transfer, then per top-level item a bounded stream of
 `transferprogress` lines and exactly one `transferitem`, then one `transferdone`. An archive `extract`
@@ -1841,6 +1869,12 @@ end through the last record as above. This lets a table jump directly by delegat
 without fetching a prefix or receiving a file-wide index. `record` is ignored without a
 valid raw `csv` delimiter; zero is clamped to 1. A record beyond EOF returns no lines.
 
+### codeclose
+
+`{"c":"codeclose","slot":"<string>"}`
+
+Cancels any in-flight `code` job on `slot` and drops the cached highlighted prefix immediately without sending a reply.
+
 ### html
 
 `{"c":"html","token":<uint>,"slot":"<string>","path":"<absolute path>","width":<uint>,"height":<uint>,"cancel":<bool>}`
@@ -1948,9 +1982,11 @@ and the one-at-a-time queue are those of `officepdf` above, with `"t":"officeshe
 requests share that queue, and a workbook's PDF and its sheets are separate cache entries.
 A file that is not a spreadsheet answers
 `{"t":"officesheets","id":5,"state":"failed","err":"that file is not a spreadsheet","unavailable":true}`.
-The converter runs once over the whole workbook, then once per sheet to fix the order, skipping
-the last sheet, which is the one left; a workbook with more than 24 sheets lists its first 24, one
-order run each.
+The converter runs once over the whole workbook; for `.xlsx` and `.ods` workbooks, sheet order is
+read from the workbook XML (`xl/workbook.xml` or `content.xml`) when its names match the converted
+sheets one to one. Legacy `.xls` workbooks and any mismatch fall back to one converter run per
+sheet to fix the order, skipping the last sheet, which is the one left; a workbook with more than
+24 sheets lists its first 24.
 
 ### settags
 
@@ -2370,6 +2406,9 @@ Stops the read loop, then answers the thumbnail work already asked for: every qu
 running job is drained and reported before the process exits, because a worker inside a
 child owns a temp file in the shared cache that only its own return publishes or removes.
 Draining is bounded; see `thumbed` below. Apart from those `thumbed` lines, no response.
+A remote folder's list, sort or window still being read gets 1 second from the `quit` to answer. After that it
+is given up without a reply, as is every request still waiting behind it. A sort or window with a write waiting
+behind it, sent before the `quit`, is read to its own limit instead, so that write runs or answers first.
 Once it is done the backend points its stdin and stdout at `/dev/null` and then exits, so a client
 reads the end of output even while the kernel still holds a thread of it in a dead mount's call.
 
@@ -2715,6 +2754,13 @@ every row still unanswered is answered with an empty `file` before the process e
 `{"t":"dirsized","row":<uint>,"bytes":<uint>,"partial":<bool>,"ms":<float>,"listing":<uint>}`
 
 Example: `{"t":"dirsized","row":4,"bytes":1048576,"partial":false,"ms":12.500,"listing":7}`
+
+When the client requests `{"c":"dirsize","mode":"items","hidden":false,"rows":[...]}`, the worker
+runs a non-recursive `getdents64` count of 1st-level children (no per-child `stat`, no recursion,
+skipping dotfiles unless `"hidden":true`, and refusing automounts and remote mounts without opening
+them) and answers with `"items"` instead of `"bytes"`:
+`{"t":"dirsized","row":4,"items":12,"partial":false,"ms":0.050,"listing":7}`.
+Passing `"folderSize":"items"` on `list`, `sort`, or `peek` also skips recursive folder walks when sorting by size.
 
 Answers one row of one `dirsize` request. `row` is the index that was asked for, `bytes` is the
 recursive apparent size (every entry's own `st_size`, symlinks not followed and counted at their
@@ -3115,7 +3161,7 @@ The helper's eject verdict: `busy` keeps the rail's shipped "still mounted" sent
 
 Example: `{"t":"trashed","id":3,"ok":1,"failed":0,"moved":["/home/user/old.txt"]}`
 
-`id` echoes the request. `moved` names the original paths that went, so a client records an undo step for only those. Counts, plus the batch's own reason when anything failed: `{"t":"trashed","id":3,"ok":0,"failed":1,"err":"<string>","moved":[]}`.
+`id` echoes the request. `moved` names the first original path that went in each parent folder, keeping the reply small for large batches while giving a client an undo cursor anchor per folder. Counts, plus the batch's own reason when anything failed: `{"t":"trashed","id":3,"ok":0,"failed":1,"err":"<string>","moved":[]}`.
 Unlike `transferitem` there is no per-path error text, because trash is one `gio` call for
 the batch and its exit status cannot attribute a failure to a single path; a path that is still on disk
 afterwards is counted in `failed`. `err` rides only on a failure, so a successful line has no `err` key.
@@ -3136,17 +3182,19 @@ The line is sent once per batch.
 
 Example: `{"t":"slow","op":"rename","path":"/hung/a.txt","msg":"/hung is slow. The rename will finish on its own."}`
 
-A remote `rename`, `mkdir`, `bulkrename` or `settags` past the single-call deadline answers this line and moves
-on: the write stays running on its own worker, so the loop keeps answering every other request,
+A remote `rename`, `mkdir`, `newfile`, `bulkrename`, `settags`, `permissions` apply or `permissionsBatch` past the single-call deadline answers this line and moves
+on: the write runs on its own worker from dispatch, so the loop keeps answering every other request immediately,
 and the mount is never marked stuck for a write still running. `op` names the request (`rename`,
-`mkdir`, `bulkrename` or `settags`), `path` the path it is writing (the rename source, the mkdir parent, the
-bulk batch's folder or the folder of the first remote row a settags names), and `msg` the sentence the client shows as information, never as an error. The
+`mkdir`, `newfile`, `bulkrename`, `settags` or `permissions`), `path` the path it is writing (the rename source, the parent folder or item path), and `msg` the sentence the client shows as information, never as an error. The
 `slow` line releases the one-at-a-time slot at once, so writes on other mounts and on local paths
-still run; the write stays pending under its mount root instead. A write touching a mount with a
-pending slow write answers `an operation is already running` and journals nothing, and `undo` and
-`redo` answer the same while any slow write is pending, naming its path. The late reply clears
+still run; the write stays pending under its mount root instead. Before `slow` is sent, a write touching that mount, an `undo` or `redo`, and a list or search of the
+folder being written wait in order and run when the write lands. Local folders and other mounts do not
+wait, except a write that names a file a waiting write also names, and a menu's `snapshot` or `close` while a
+write sent from a menu waits. Once `slow` is sent,
+waiting and later writes touching that mount answer `an operation is already running` and journal
+nothing, and `undo` and `redo` answer the same while any slow write is pending, naming its path. The late reply clears
 only its own pending entry. There is still no cancel id and no progress for the running write.
-The write's own reply follows whenever it lands: the same `renamed`, `made`, `bulkrenamed` or `settagged` line the
+The write's own reply follows whenever it lands: the same `renamed`, `made`, `menuaction`, `bulkrenamed`, `settagged` or `permissions` line the
 in-time path writes, or the same `error` line if the write failed, journaled exactly once either
 way, so one `undo` reverses it.
 
@@ -3585,17 +3633,17 @@ Requests:
 {"c":"jobs","op":"undo","id":12}
 ```
 
-`list` returns a `jobs` snapshot. A snapshot also accompanies membership and scheduling changes. `jobs` contains the ordered list, newest first, `unfinished` counts only running and waiting jobs, and `newest` identifies the newest unfinished job or is null. `head` is that job's head, or an empty string. This supplies the TUI status row's newest operation and its `· 3 jobs` suffix. A `job` update replaces the matching id without moving its row. Progress updates are limited to one per job per 150 ms; scheduling, completion, cancellation, and Undo availability changes are immediate.
+`list` returns a `jobs` snapshot. A snapshot also accompanies membership and scheduling changes. `jobs` contains the ordered list, newest first, `unfinished` counts only running and waiting jobs, and `newest` identifies the newest unfinished job or is null. `head` is that job's head, or an empty string. This supplies the TUI status row's newest operation and its `· 3 jobs` suffix. A `job` update replaces the matching id without moving its row. Progress updates are limited to one per job per 150 ms; scheduling, completion, cancellation, a send's first known `totalBytes`, and Undo availability changes are immediate.
 
 ```json
 {"t":"jobs","jobs":[],"unfinished":0,"newest":null,"head":""}
-{"t":"job","job":{"id":12,"kind":"copy","head":"Copying 10 of 18 to NAS","file":"DSC_4944.jpg","done":9,"total":18,"bytes":5300000,"totalBytes":9700000,"itemBytes":458300,"rate":1100000,"left":4,"state":"running","reason":"","output":[],"undo":false,"cancelled":false},"unfinished":3}
+{"t":"job","job":{"id":12,"kind":"copy","head":"Copying 10 of 18 to NAS","file":"DSC_4944.jpg","done":9,"total":18,"bytes":5300000,"totalBytes":9700000,"itemBytes":458300,"rate":1100000,"left":4,"state":"running","reason":"","output":[],"undo":false,"cancelled":false,"provider":""},"unfinished":3}
 {"t":"joberror","id":12,"error":"Only a failed job can be retried."}
 ```
 
-A queued job (`copy`, `move`, `compress`, `extract`, `send` or `action`) sends a `roots` line before its first job line, and a `retry` sends another before the job line that requeues it: `{"t":"roots","id":12,"job":true,"kind":"copy","paths":["/home/user/Photos/a.jpg","/run/media/user/STICK"]}`. `kind` is the job's own kind, so a retry names its job's. `paths` are the sources, the destination folder, an archive, and the destination row a menu transfer resolved by identity, each absolute and sorted, from the backend's own resolution of the request, so a menu or search-result selection names each row where it lives. A LocalSend, AirDrop or rclone send's first `roots` line also names the request that started it as `requestId` (`{"t":"roots","id":21,"job":true,"kind":"send","requestId":3,"paths":["/run/media/user/STICK/a.jpg"]}`); its retries do not. A later `roots` line for the same id replaces the earlier set. Empty Trash adopts its job and sends none. A shelf drop sends the same line after its `transferstarted`, with `job` false and `kind` `copy` or `move`, naming the shelf entries and the destination. A client holds a request's own paths from the time it sends it until the backend ends or refuses the request, or a `roots` line takes them over: a transfer's at its `transferdone` or a refusing `error`, an archive's at its `archivedone` or a refusing `error`, an action run's at its job's `roots` line or at an `actionstarted` that names no job (a terminal handoff or a refusal), and a send's at the `roots` line naming its `requestId` or an `rclonestarted` that refuses it. A LocalSend or AirDrop send always queues a job, so its `roots` line always comes. The client holds a job's paths from its `roots` line until a job line reports it `failed` or `done`, or a snapshot no longer lists it, and holds a drop's until its `transferdone`; it checks them before it unmounts or ejects a volume, and names the holding transfer's kind when it refuses. Older clients ignore the type and the new fields.
+A queued job (`copy`, `move`, `compress`, `extract`, `send` or `action`) sends a `roots` line before its first job line, and a `retry` sends another before the job line that requeues it: `{"t":"roots","id":12,"job":true,"kind":"copy","paths":["/home/user/Photos/a.jpg","/run/media/user/STICK"]}`. `kind` is the job's own kind, so a retry names its job's. `paths` are the sources, the destination folder, an archive, and the destination row a menu transfer resolved by identity, each absolute and sorted, from the backend's own resolution of the request, so a menu or search-result selection names each row where it lives. A LocalSend, Taildrop, AirDrop or rclone send's first `roots` line also names the request that started it as `requestId` (`{"t":"roots","id":21,"job":true,"kind":"send","requestId":3,"paths":["/run/media/user/STICK/a.jpg"]}`); its retries do not. A later `roots` line for the same id replaces the earlier set. Empty Trash adopts its job and sends none. A shelf drop sends the same line after its `transferstarted`, with `job` false and `kind` `copy` or `move`, naming the shelf entries and the destination. A client holds a request's own paths from the time it sends it until the backend ends or refuses the request, or a `roots` line takes them over: a transfer's at its `transferdone` or a refusing `error`, an archive's at its `archivedone` or a refusing `error`, an action run's at its job's `roots` line or at an `actionstarted` that names no job (a terminal handoff or a refusal), and a send's at the `roots` line naming its `requestId` or an `rclonestarted` that refuses it. A LocalSend, Taildrop or AirDrop send always queues a job, so its `roots` line always comes. The client holds a job's paths from its `roots` line until a job line reports it `failed` or `done`, or a snapshot no longer lists it, and holds a drop's until its `transferdone`; it checks them before it unmounts or ejects a volume, and names the holding transfer's kind when it refuses. Older clients ignore the type and the new fields.
 
-Kinds are `copy`, `move`, `compress`, `extract`, `send`, `action`, and the adoption kind `emptyTrash`. States are `waiting`, `running`, `failed`, and `done`. `done` counts completed top-level items; `total` counts this attempt's items. Extraction starts with zero unknown entry counts until its producer supplies archive entry counts and reports unpacked bytes through `OpMsg::JobEntries`, without changing the wire. `file` is the current item's name; `itemBytes` is its known size. `bytes` is cumulative progress and `totalBytes` is the settled byte total, with zero meaning unknown. `rate` is bytes per second and `left` is estimated seconds or null when no estimate is available. A background action has null byte fields and a file-count bar. Empty Trash has null byte fields and counts successfully deleted filesystem nodes, including descendants, against the reviewed recursive total. Its initial total is zero until the worker reads the confirmation. It retains the current top-level item's reviewed size in `itemBytes`; `left` uses deleted nodes and elapsed time. Its terminal legacy replies still count top-level Trash entries, cancellation keeps completed deletions, and retry requires a fresh Trash confirmation.
+Kinds are `copy`, `move`, `compress`, `extract`, `send`, `action`, and the adoption kind `emptyTrash`. `provider` names a send's service, `localsend`, `taildrop`, `airdrop` or `rclone`, and is empty for every other kind. The window shows the card of a `localsend` or `taildrop` job at once when `totalBytes` is 10 MiB or more, else once the job has run for 500 ms; every other job's card waits 150 ms. States are `waiting`, `running`, `failed`, and `done`. `done` counts completed top-level items; `total` counts this attempt's items. Extraction starts with zero unknown entry counts until its producer supplies archive entry counts and reports unpacked bytes through `OpMsg::JobEntries`, without changing the wire. `file` is the current item's name; `itemBytes` is its known size. `bytes` is cumulative progress and `totalBytes` is the settled byte total, with zero meaning unknown. `rate` is bytes per second and `left` is estimated seconds or null when no estimate is available. A background action has null byte fields and a file-count bar. Empty Trash has null byte fields and counts successfully deleted filesystem nodes, including descendants, against the reviewed recursive total. Its initial total is zero until the worker reads the confirmation. It retains the current top-level item's reviewed size in `itemBytes`; `left` uses deleted nodes and elapsed time. Its terminal legacy replies still count top-level Trash entries, cancellation keeps completed deletions, and retry requires a fresh Trash confirmation.
 
 Copies, moves, compressions, and extractions are queued in arrival order per destination filesystem. The device is resolved off the request loop, following a symlinked target. Btrfs subvolumes share the mount's source key because their anonymous `st_dev` values can differ. Separate destination filesystems run concurrently. A waiting copy uses `Copy 8 items to NAS` and names its predecessor in `reason`, for example `waiting for the copy to NAS`. Cancellation addresses only the named job, including a queued job. `transfercancel` also reaches jobs with that id, including compression. A clean shutdown cancels queued and running jobs through the existing drain.
 
@@ -3634,6 +3682,13 @@ MIME patterns match the entire MIME string and accept literal characters, `*`, a
 `{path}`, `{dir}`, `{name}`, `{stem}`, and `{ext}` expand separately within each argv element, once per selected file. Replacements are not expanded again. The program is literal and cannot contain placeholders. Paths remain absolute; a placeholder-led argument whose result begins with `-` is prefixed with `./`, so a filename cannot become an option. Invocation uses argv without a shell unless the manifest explicitly names one. A background job retains only its last two merged stdout and stderr lines, each bounded to 4,096 decoded UTF-8 bytes with lossy decoding. `output` replaces the file line once nonempty. The invocation owns its entire process group: cancellation and leader exit, successful or unsuccessful, kill remaining descendants with SIGKILL before reaping the leader, including children that ignore SIGTERM.
 
 Executable regular files directly under `$XDG_CONFIG_HOME/flea/scripts` remain Actions entries, with ids `script:<filename>` and labels omitting the final extension. They retain the existing Run script contract: one invocation receives all selected absolute paths. The Actions switch retains the `runScript` id in `menu.hidden` and remains hidden by default. No `src/uischema.rs` defaults change.
+
+## Taildrop sends
+
+`{"c":"taildrop","op":"send","id":1,"peer":"nas.tail.ts.net","name":"NAS","paths":["/home/u/a.png","/home/u/b.png"]}`
+starts a single batched `Work::Send` job with `"provider":"taildrop"`. The display name labels the job card, and the peer address selects the Taildrop target. The backend sums the selected regular file sizes off the event loop and reports `totalBytes` on the job update; it then runs `omarchy-tailscale-send` when present or `tailscale file cp -- <paths> <peer>:` in a private process group with bounded stderr capture, cooperative cancellation, and a bounded send timeout.
+
+The job answers `{"t":"taildropsent","id":1,"ok":true,"cancelled":false,"reason":""}` on success, `{"t":"taildropsent","id":1,"ok":false,"cancelled":true,"reason":"Send cancelled."}` on cancellation, or `{"t":"taildropsent","id":1,"ok":false,"cancelled":false,"reason":"..."}` on failure.
 
 ## AirDrop sends
 
@@ -3705,6 +3760,13 @@ The complete result set remains pageable. Match metadata may use several bounded
 envelopes for a window; each envelope's `start` and contiguous `row` values name
 its portion. Consumers assemble metadata and rows before presenting the snapshot.
 
+On a remote mount the first rows, a `window` and a `sort` are read off the loop, and requests sent
+meanwhile are answered after it in order. The read fails with an `error` naming the mount after 5 seconds
+(15 for a sort) in which no row answers; a server that keeps answering has no total limit. A `list`,
+`listpaths`, `search` or `searchopen` drops the read, which then answers nothing, together with every
+`window`, `sort` and `searchquery` waiting behind it. It waits its turn only when an action on rows
+without a `listing` number is waiting.
+
 ```json
 {"c":"searchcontents","path":"/work","query":"needle","hidden":false,"gen":7,"count":40}
 {"t":"contentsmatches","gen":7,"listing":2,"start":0,"matches":[{"row":0,"path":"notes.txt","pathBytes":"6e6f7465732e747874","lineNo":3,"line":"needle first","operable":true}]}
@@ -3744,7 +3806,11 @@ error's sentence in the footer.
 Retained match data and a single pending rg JSON record each have an independent
 64 MiB bound. Both stores may coexist, in addition to transient parser and wire
 allocations. Exceeding either bound fails the request rather than returning an
-apparently complete cap. Full matching lines within these bounds are retained.
+apparently complete cap. A matching line of at most 4096 bytes is sent whole. A
+longer one is sent as at most 4096 bytes, cut between characters, from up to 32
+bytes before its first match. In a record over 64 KiB, a line over 32 KiB is cut down as it arrives to
+the text around that match. One that is not UTF-8 keeps its first 24 KiB
+instead, and shows the match alone when the match lies further in.
 The worker reads at most 8 KiB per pipe iteration. A finished search ignores
 `searchcancel`; `searchclose` acknowledges its scope once. Closing retains the
 displayed snapshot and its identity guard until navigation or replacement, so

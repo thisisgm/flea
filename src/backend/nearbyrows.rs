@@ -1,9 +1,13 @@
 use super::networkaddress::{self, Address};
 use crate::json::escape;
 use std::collections::BTreeMap;
+use std::net::IpAddr;
 
 #[path = "nearbystatus.rs"]
 pub(super) mod status;
+
+#[path = "nearbygio.rs"]
+pub mod gio;
 
 pub const MAX_ROWS: usize = 256;
 const MAX_LINE: usize = 8192;
@@ -15,6 +19,8 @@ pub struct Row {
     pub name: String,
     pub source: &'static str,
     pub address: Address,
+    /// Where avahi resolved the host; never sent, only compared with a server GVFS names by its IP address.
+    pub resolved: Vec<IpAddr>,
 }
 
 impl Row {
@@ -77,10 +83,10 @@ fn txt_path(input: &str) -> Option<String> {
     Some("/".into())
 }
 
-// Discovery rejects underscores only to preserve its existing behavior; typed addresses keep legacy underscore support.
-// Sample input: nas-1.local
+// A NAS named with an underscore answers to it, so a found host follows the typed address's own rule.
+// Sample input: my_nas.local
 pub(super) fn valid_discovery_host(host: &str) -> bool {
-    !host.contains('_') && networkaddress::valid_host(host)
+    networkaddress::valid_host(host)
 }
 
 // Sample input: =;eth0;IPv4;NAS;_smb._tcp;local;nas.local;192.0.2.1;445;"path=/docs"
@@ -97,7 +103,8 @@ pub fn avahi(text: &str, service: &str) -> Vec<Row> {
         let Some(path) = txt_path(fields[9]) else { continue; };
         let uri = format!("{scheme}://{host}:{port}{}", networkaddress::encode(&path, true));
         let Ok(address) = networkaddress::parse(&uri) else { continue; };
-        rows.push(Row { name, source: "mdns", address });
+        let resolved = fields[7].parse::<IpAddr>().into_iter().collect();
+        rows.push(Row { name, source: "mdns", address, resolved });
         if rows.len() == MAX_ROWS { break; }
     }
     rows
@@ -116,14 +123,25 @@ pub fn tailscale_checked(input: &str, keep_going: &mut dyn FnMut() -> bool) -> R
 
 // An endpoint appears once across interfaces and address families; distinct paths and protocols stay distinct.
 pub fn deduplicate(rows: Vec<Row>) -> Vec<Row> {
+    let (mut extra, rows): (Vec<Row>, Vec<Row>) = rows.into_iter().partition(|row| row.source == gio::SOURCE);
+    // A short name matches any domain, so it is judged last and never stands for two servers.
+    extra.sort_by_key(|row| !gio::qualified(&row.address.host));
     let mut found = BTreeMap::new();
     for row in rows {
         let key = row.address.uri.clone();
         if found.contains_key(&key) || found.len() < MAX_ROWS {
             found.entry(key).and_modify(|old: &mut Row| {
+                let mut resolved = std::mem::take(&mut old.resolved);
+                resolved.extend(&row.resolved);
                 if (row.source, &row.name) < (old.source, &old.name) { *old = row.clone(); }
+                old.resolved = resolved;
             }).or_insert(row);
         }
+    }
+    // GVFS adds only servers nothing else named; a tailnet peer's own address stays beside its address here.
+    for row in extra {
+        let named = found.values().any(|old: &Row| old.source != "tailscale" && gio::same_server(&row, old));
+        if !named && found.len() < MAX_ROWS { found.entry(row.address.uri.clone()).or_insert(row); }
     }
     let mut rows: Vec<Row> = found.into_values().collect();
     rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.address.uri.cmp(&b.address.uri)));

@@ -4,6 +4,7 @@
 use crate::error::io_message;
 use crate::jsondoc::{self, Json};
 use crate::uistore;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -67,12 +68,30 @@ impl Shelf {
         if moved.is_empty() {
             return Ok(());
         }
+        let gone: HashSet<&str> = moved.iter().map(String::as_str).collect();
         self.write_pile(|items| {
             items
                 .into_iter()
                 .filter(|item| match item.get("path").and_then(Json::as_str) {
-                    Some(path) => !moved.iter().any(|gone| gone == path) || is_pinned(item),
+                    Some(path) => !gone.contains(path) || is_pinned(item),
                     None => false,
+                })
+                .collect()
+        })
+    }
+
+    // Trash takes a reference out of the pile whether or not it is pinned: a trashed pinned row has no file left to keep.
+    pub fn remove(&self, gone: &[String]) -> Result<(), String> {
+        if gone.is_empty() {
+            return Ok(());
+        }
+        let gone: HashSet<&str> = gone.iter().map(String::as_str).collect();
+        self.write_pile(|items| {
+            items
+                .into_iter()
+                .filter(|item| match item.get("path").and_then(Json::as_str) {
+                    Some(path) => !gone.contains(path),
+                    None => true,
                 })
                 .collect()
         })
@@ -80,13 +99,18 @@ impl Shelf {
 
     // Which of the paths the shelf holds are pinned, which is what a move has to re-point.
     pub fn pinned_among(&self, paths: &[String]) -> Vec<String> {
+        if paths.is_empty() {
+            return Vec::new();
+        }
         let doc = crate::persistdoc::read_pile(&self.pile).unwrap_or_else(|_| crate::persistdoc::empty());
-        let items: Vec<Json> = doc.get("items").and_then(Json::as_array).map(<[Json]>::to_vec).unwrap_or_default();
-        items
+        let asked: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        doc.get("items")
+            .and_then(Json::as_array)
+            .unwrap_or(&[])
             .iter()
             .filter(|item| is_pinned(item))
             .filter_map(|item| item.get("path").and_then(Json::as_str))
-            .filter(|path| paths.iter().any(|asked| asked == path))
+            .filter(|path| asked.contains(path))
             .map(String::from)
             .collect()
     }
@@ -96,7 +120,7 @@ impl Shelf {
     // An unpin never stats the file: a pinned row whose file was deleted outside Flea is exactly the
     // row that has to be unpinnable, and settle will not drop it while the flag is on.
     pub fn pin(&self, paths: &[String], pinned: bool) -> Result<(), String> {
-        let mut entries = Vec::new();
+        let mut entries = Vec::with_capacity(paths.len());
         for path in paths {
             match item_of(path) {
                 Ok(entry) => entries.push(entry),
@@ -108,17 +132,33 @@ impl Shelf {
             }
         }
         self.write_pile(move |mut items| {
-            for entry in entries {
-                let path = entry.get("path").and_then(Json::as_str).map(String::from);
-                let mut held = false;
-                for item in items.iter_mut() {
-                    if item.get("path").and_then(Json::as_str).map(String::from) != path {
-                        continue;
+            // None marks a path already updated or appended in this batch; dups covers hand-edited duplicate rows.
+            let mut by_path: HashMap<String, Option<usize>> = HashMap::with_capacity(items.len());
+            let mut dups: HashMap<String, Vec<usize>> = HashMap::new();
+            for (idx, item) in items.iter().enumerate() {
+                if let Some(path) = item.get("path").and_then(Json::as_str) {
+                    if by_path.contains_key(path) {
+                        dups.entry(path.to_string()).or_default().push(idx);
+                    } else {
+                        by_path.insert(path.to_string(), Some(idx));
                     }
-                    held = true;
-                    *item = with_pinned(item, pinned);
                 }
-                if !held && pinned {
+            }
+            for entry in entries {
+                let Some(path) = entry.get("path").and_then(Json::as_str) else {
+                    continue;
+                };
+                if let Some(slot) = by_path.get_mut(path) {
+                    if let Some(first) = slot.take() {
+                        items[first] = with_pinned(&items[first], pinned);
+                        if let Some(more) = dups.remove(path) {
+                            for idx in more {
+                                items[idx] = with_pinned(&items[idx], pinned);
+                            }
+                        }
+                    }
+                } else if pinned {
+                    by_path.insert(path.to_string(), None);
                     items.push(with_pinned(&entry, true));
                 }
             }
@@ -153,13 +193,18 @@ impl Shelf {
         if moved.is_empty() {
             return Ok(());
         }
+        // Keep the first mapping for any repeated source path, matching linear find().
+        let mut targets: HashMap<&str, &str> = HashMap::with_capacity(moved.len());
+        for (from, to) in moved {
+            targets.entry(from.as_str()).or_insert(to.as_str());
+        }
         self.write_pile(|items| {
             items
                 .into_iter()
                 .map(|item| {
-                    let path = item.get("path").and_then(Json::as_str).unwrap_or_default().to_string();
-                    match moved.iter().find(|(from, _)| *from == path) {
-                        Some((_, to)) => with_path(&item, to),
+                    let path = item.get("path").and_then(Json::as_str).unwrap_or_default();
+                    match targets.get(path) {
+                        Some(to) => with_path(&item, to),
                         None => item,
                     }
                 })
@@ -170,17 +215,21 @@ impl Shelf {
     // Actions rule 6: Add to shelf is the same call a drop makes, and a path the shelf already holds
     // is not added twice, because what the shelf holds is a reference and not a copy.
     pub fn add(&self, paths: &[String]) -> Result<(), String> {
-        let mut entries = Vec::new();
+        let mut entries = Vec::with_capacity(paths.len());
         for path in paths {
             entries.push(item_of(path)?);
         }
         self.write_pile(move |mut items| {
+            let mut held: HashSet<String> = items
+                .iter()
+                .filter_map(|item| item.get("path").and_then(Json::as_str).map(String::from))
+                .collect();
             for entry in entries {
-                let path = entry.get("path").and_then(Json::as_str).map(String::from);
-                let held = items
-                    .iter()
-                    .any(|item| item.get("path").and_then(Json::as_str).map(String::from) == path);
-                if !held {
+                let keep = match entry.get("path").and_then(Json::as_str) {
+                    Some(path) => held.insert(path.to_string()),
+                    None => true,
+                };
+                if keep {
                     items.push(entry);
                 }
             }
@@ -260,7 +309,7 @@ pub(crate) fn absolute(path: &str) -> std::io::Result<PathBuf> {
     if path.is_empty() {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "an empty path has no absolute form"));
     }
-    std::path::absolute(path)
+    std::path::absolute(flea::bytename::view(path))
 }
 
 // A pile entry: the path the shelf holds and whether the card draws it as a folder. The size is not
@@ -269,14 +318,14 @@ fn item_of(path: &str) -> Result<Json, String> {
     let full = absolute(path).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     let meta = fs::symlink_metadata(&full).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     Ok(Json::Obj(vec![
-        ("path".to_string(), Json::Str(full.to_string_lossy().to_string())),
+        ("path".to_string(), Json::Str(flea::bytename::path_text(&full).into_owned())),
         ("folder".to_string(), Json::Bool(meta.is_dir())),
     ]))
 }
 
 // The path as the pile spells it, and the caller's own spelling when it cannot be resolved at all.
 fn absolute_or(path: &str) -> String {
-    absolute(path).map(|p| p.to_string_lossy().to_string()).unwrap_or_else(|_| path.to_string())
+    absolute(path).map(|p| flea::bytename::path_text(&p).into_owned()).unwrap_or_else(|_| path.to_string())
 }
 
 pub fn now_ms() -> u64 {
@@ -287,9 +336,10 @@ pub fn now_ms() -> u64 {
 // directory takes the listing's own bounded walk, which is why a floor comes back marked partial and
 // the card draws it with the same > prefix a list row does.
 pub fn size_of(path: &str) -> Result<(u64, bool), String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
+    let exact = flea::bytename::view(path);
+    let meta = fs::symlink_metadata(&exact).map_err(|e| format!("{} could not be read: {}", path, io_message(&e)))?;
     if meta.is_dir() {
-        let walked = crate::backend::dirsize::walk(Path::new(path));
+        let walked = crate::backend::dirsize::walk(&exact);
         return Ok((walked.bytes, walked.partial));
     }
     Ok((meta.len(), false))

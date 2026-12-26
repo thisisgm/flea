@@ -112,14 +112,32 @@ pub fn trash_entry() -> RailEntry {
 
 // The TAGS rows list only tags in use, in menu order.
 pub fn tag_entries(in_use: &[bool; 7]) -> Vec<RailEntry> {
+    tag_entries_named(in_use, &super::tagnames::CustomNames::default())
+}
+
+// The TAGS rows with optional custom display names from ui.json tagNames (#340).
+pub fn tag_entries_named(
+    in_use: &[bool; 7],
+    custom: &super::tagnames::CustomNames,
+) -> Vec<RailEntry> {
     tags::rail_tags(in_use)
-        .map(|name| RailEntry {
-            group: Group::Tag,
-            kind: Kind::Tag,
-            label_key: tags::label_key(name),
-            tag: Some(name),
-            glyph: "tag",
-            ..RailEntry::default()
+        .map(|name| {
+            let custom_label = tags::index_of(name)
+                .and_then(|at| custom[at].as_deref())
+                .filter(|s| !s.is_empty());
+            RailEntry {
+                group: Group::Tag,
+                kind: Kind::Tag,
+                label: custom_label.unwrap_or("").to_owned(),
+                label_key: if custom_label.is_some() {
+                    ""
+                } else {
+                    tags::label_key(name)
+                },
+                tag: Some(name),
+                glyph: "tag",
+                ..RailEntry::default()
+            }
         })
         .collect()
 }

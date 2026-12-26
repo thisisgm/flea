@@ -138,6 +138,8 @@ fn run_with(
 }
 
 pub(crate) fn worker(args: &[String]) -> i32 {
+    // A file that is too large ends this process by abort, which is no crash to keep a core of.
+    flea::forkjail::forbid_dumping();
     worker_result(args, render).err().unwrap_or(0)
 }
 

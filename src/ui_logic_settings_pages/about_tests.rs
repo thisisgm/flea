@@ -39,6 +39,7 @@ fn kind_word(kind: Kind) -> &'static str {
         Kind::Ruler => "ruler",
         Kind::KeyPreview => "keypreview",
         Kind::Hero => "hero",
+        Kind::TagName => "tagName",
     }
 }
 

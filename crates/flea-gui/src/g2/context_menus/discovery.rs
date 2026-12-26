@@ -23,7 +23,7 @@ impl Shell {
         if capture.background
             || capture.rows.is_empty()
             || capture.rows.len() > MAX_SELECTION
-            || is_hidden(&self.menu_hidden(), ACTIONS)
+            || (is_hidden(&self.menu_hidden(), ACTIONS) && self.flyout_keep() != "runScript")
         {
             self.discover_menu_apps(window, cx);
         } else {

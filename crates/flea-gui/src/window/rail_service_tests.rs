@@ -3,6 +3,8 @@ use super::*;
 
 #[path = "rail_favourite_rename_tests.rs"]
 mod favourite_rename;
+#[path = "rail_tag_rename_tests.rs"]
+mod tag_rename;
 
 #[gpui::test]
 fn u08_rename_commits_the_captured_share_and_rebuild_cancels_a_stale_editor(

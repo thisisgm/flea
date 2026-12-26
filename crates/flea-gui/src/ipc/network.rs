@@ -110,6 +110,7 @@ impl NetworkAdapter<'_> {
             Focus::Domain => "Domain",
             Focus::User => "Username",
             Focus::Password => "Password",
+            Focus::Remember => "Remember",
             Focus::Tls => "TLS",
             Focus::Discover => card.words.discover.as_str(),
             Focus::Cancel => card.words.cancel.as_str(),
@@ -128,6 +129,9 @@ impl NetworkAdapter<'_> {
         }
         if protocol.credentials() {
             out.extend(["Username", "Password"]);
+        }
+        if card.model.offers_remember() {
+            out.push("Remember");
         }
         if protocol.tls_control() {
             out.push("TLS");
@@ -203,7 +207,7 @@ impl NetworkAdapter<'_> {
             }
             "networkPasswordHint" => {
                 if protocol.credentials() {
-                    words.password_hint.clone()
+                    card.password_note().to_owned()
                 } else {
                     String::new()
                 }

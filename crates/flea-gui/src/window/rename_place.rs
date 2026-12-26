@@ -129,6 +129,7 @@ fn columns_place(
         drawn.lane,
         slot == Slot::Active,
         chevron,
+        drawn.size_w,
     );
     let frame = Bounds::new(
         point(
@@ -218,6 +219,7 @@ mod vf4_tests {
                 name_min: 100.,
                 measured: [70., 70., 125., 125., 120.],
                 flush_size: false,
+                items_size: None,
             }
             .for_dual(true),
             Switched::default().for_dual(true),

@@ -125,7 +125,7 @@ impl Filesystem {
         self.answered = true;
     }
 
-    /// Lands an fsinfo answer on the shown folder; an empty path is the backend's unmoved base.
+    /// Lands an fsinfo answer on the shown folder, true when it says something new; an empty path is the backend's unmoved base.
     pub(crate) fn answer(
         &mut self,
         shown: &str,
@@ -137,10 +137,10 @@ impl Filesystem {
         }
         facts.path = shown.to_owned();
         self.enter(shown);
-        self.system = system;
-        self.answered = true;
-        self.facts = Some(facts);
-        true
+        let said = (true, system, Some(facts));
+        let changed = said != (self.answered, self.system, self.facts.take());
+        (self.answered, self.system, self.facts) = said;
+        changed
     }
 }
 

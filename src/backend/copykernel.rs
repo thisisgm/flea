@@ -4,10 +4,61 @@ use std::io;
 use std::os::fd::AsRawFd;
 
 pub(super) const SLICE_BYTES: usize = 8 * 1024 * 1024;
+// Dirty local files up to 64 KiB stream instead of cloning, avoiding synchronous source writeback.
+pub(super) const DIRTY_STREAM_MAX: u64 = 64 * 1024;
+// cachestat(2), Linux 6.5, has one number on every architecture.
+const SYS_CACHESTAT: libc::c_long = 451;
+
+#[repr(C)]
+struct CacheRange {
+    offset: u64,
+    length: u64,
+}
+
+// struct cachestat: cached, dirty, writeback, evicted and recently evicted pages.
+type CacheCounts = [u64; 5];
+
+fn dirty_from_counts(result: io::Result<CacheCounts>) -> bool {
+    result.is_ok_and(|counts| counts[1] > 0 || counts[2] > 0)
+}
+
+pub(super) fn should_stream_dirty(source: &File, length: u64) -> bool {
+    if length == 0 || length > DIRTY_STREAM_MAX {
+        return false;
+    }
+    #[cfg(test)]
+    if let Some(result) = tests::cachestat_override(source, length) {
+        return dirty_from_counts(result);
+    }
+    let range = CacheRange { offset: 0, length };
+    let mut counts: CacheCounts = [0; 5];
+    // SAFETY: `source` is an open file descriptor for the call, and both structs match Linux cachestat(2).
+    let rc = unsafe {
+        libc::syscall(
+            SYS_CACHESTAT,
+            source.as_raw_fd(),
+            &raw const range,
+            &raw mut counts,
+            0,
+        )
+    };
+    dirty_from_counts(if rc == 0 {
+        Ok(counts)
+    } else {
+        Err(io::Error::last_os_error())
+    })
+}
 
 pub(super) fn local(magic: Option<i64>) -> bool {
     magic.is_some_and(|m| {
         m != FUSE_MAGIC && !extclass::magic_is_network(m) && !durable::fat_magic_is_durable(m)
+    })
+}
+
+// A server or a daemon such as rclone; a FUSE driver over a disk of its own, as ntfs-3g is, has a device major.
+pub(super) fn server(magic: Option<i64>, dev: u64) -> bool {
+    magic.is_some_and(|m| {
+        extclass::magic_is_network(m) || (m == FUSE_MAGIC && libc::major(dev) == 0)
     })
 }
 

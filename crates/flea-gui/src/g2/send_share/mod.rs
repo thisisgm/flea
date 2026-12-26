@@ -22,11 +22,7 @@ mod localsend;
 mod picker;
 pub(crate) mod reader;
 pub mod seams;
-mod sends;
-#[cfg(test)]
-pub(crate) use sends::Sends;
 mod taildrop_drop;
-pub(crate) use taildrop_drop::TaildropSender;
 #[cfg(test)]
 mod tests;
 pub mod view;
@@ -76,6 +72,8 @@ pub struct ProviderSend {
     send_command: String,
     // One LocalSend send per request id, newest last; each ends exactly once on its verdict.
     sends: Vec<Send>,
+    // One Taildrop send per request id, newest last; each ends exactly once on its verdict.
+    td_sends: Vec<Send>,
     // The ShareBrowser overlay state shared with its Element and its IPC read-back.
     browser: Rc<RefCell<share::ShareBrowser>>,
     rows: Rc<RefCell<view::ShapedShares>>,
@@ -122,6 +120,10 @@ impl ProviderSend {
         .collect();
     }
 
+    pub(crate) fn set_hidden(&mut self, hidden: &[String]) {
+        self.hidden = hidden.to_vec();
+    }
+
     pub fn row_on(&self, role: Role) -> bool {
         if self.gated {
             self.provider(role).row_on(&self.hidden, role.menu_id())
@@ -165,13 +167,17 @@ impl ProviderSend {
         self.td_checking
     }
 
+    pub(crate) fn flux_checking(&self) -> bool {
+        self.flux.checking()
+    }
+
     pub fn taildrop_code(&self) -> &str {
         &self.td_code
     }
 
     // Live sends only: a terminal verdict is pruned in `line`, and backend death in `backend_dead`.
     pub fn live_sends(&self) -> usize {
-        self.sends.len()
+        self.sends.len() + self.td_sends.len()
     }
 
     // The ShareBrowser overlay over the listing slot; the shares list arrives from pl2 at join.

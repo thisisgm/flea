@@ -194,3 +194,9 @@ Sets are found in `$XDG_DATA_HOME/icons`, `~/.icons` and `icons` under each `$XD
 (`/usr/local/share/icons` and `/usr/share/icons` by default); Automatic reads `~/.icons` first, as Flea's own
 lookup does. The plugin follows each theme's `index.theme` `Inherits=` list and reads only its `MimeTypes` folders and
 the folder icons in its `Places` folders. A changed setting redraws icons in open windows.
+
+## emblems
+
+Returns semantic status badges (`synced`, `syncing`, `partial`, `conflict`, `excluded`, `shared`, `error`, `locked`)
+for visible viewport paths on each `emblems` batch request, overriding `user.sync.status` xattrs for returned paths
+while leaving omitted paths to fall back to xattrs.

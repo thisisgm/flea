@@ -1,8 +1,7 @@
 //! The paths a backend's transfers read and write, kept from the send until the backend refuses or ends them, so an eject can see them.
 use super::Backend;
 use flea::json::{field_bool, field_str, field_str_array, field_usize};
-use flea::ui_logic_device_rail::mounts::inside;
-use std::sync::PoisonError;
+mod handle;
 mod merges;
 mod routed;
 
@@ -288,14 +287,14 @@ impl Transfers {
     }
 
     fn touch(&self, volume: &str) -> bool {
-        !volume.is_empty() && self.touch_where(&|path| inside(path, volume)).is_some()
+        let lookup = flea::mount_table::VolumeLookup::new();
+        !volume.is_empty() && self.touch_where(&|p| lookup.contains(p, volume)).is_some()
     }
 
     fn working(&self) -> bool {
         !self.sent.is_empty() || self.held.iter().any(|held| held.live) || self.writes.any()
     }
 
-    /// The kind of the oldest transfer that names a path `on` accepts.
     fn touch_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
         let sent = self
             .sent
@@ -313,72 +312,17 @@ impl Transfers {
     }
 }
 
-/// The command a kept line starts: a transfer, an archive, an action run or a LocalSend, AirDrop or rclone send.
+/// The command a kept line starts: a transfer, an archive, an action run or a LocalSend, Taildrop, AirDrop or rclone send.
 fn kept(line: &str) -> Option<&'static str> {
     let op = field_str(line, "op");
     match field_str(line, "c").as_deref() {
         Some("transfer") => Some("transfer"),
         Some("archive") => Some("archive"),
         Some("actions") if op.as_deref() == Some("run") => Some("actions"),
-        Some("localsend" | "airdrop" | "rclone") if op.as_deref() == Some("send") => Some("send"),
+        Some("localsend" | "airdrop" | "taildrop" | "rclone") if op.as_deref() == Some("send") => {
+            Some("send")
+        }
         _ => None,
-    }
-}
-
-impl super::Writable {
-    fn newest(&self) -> Option<&str> {
-        self.0.last().map(|(path, _)| path.as_str())
-    }
-}
-
-impl Backend {
-    /// Menu producer requests share the ordered backend pipe; a transfer is recorded before it can be answered.
-    pub fn line(&self, line: String) -> Result<(), super::Failure> {
-        if field_str(&line, "c").as_deref() == Some("formats") {
-            self.formats_requests
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-        let folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
-        let seq = self.lock().sent(&line, folders.newest());
-        drop(folders);
-        let write = self.lock().writes.sent(&line);
-        let placed = self.place(super::Control::Line(line));
-        if let Some(seq) = seq {
-            let routed = placed.as_ref().map(|routed| *routed).map_err(drop);
-            self.lock().placed(seq, routed);
-        }
-        // A plugin place or a stopped backend leaves the child nothing to answer.
-        if let Some(command) = write.filter(|_| !matches!(placed, Ok(false))) {
-            self.lock().writes.withdraw(command);
-        }
-        placed.map(drop)
-    }
-
-    /// Whether a transfer sent here and not yet refused or ended reads or writes under `volume`.
-    pub fn transfers_on(&self, volume: &str) -> bool {
-        self.lock().touch(volume)
-    }
-
-    /// The kind of a transfer sent here and not yet refused or ended that names a path `on` accepts.
-    pub(crate) fn transfers_where(&self, on: &dyn Fn(&str) -> bool) -> Option<Kind> {
-        self.lock().touch_where(on)
-    }
-
-    /// Whether anything sent here still transfers, archives, sends or writes.
-    pub(crate) fn working(&self) -> bool {
-        self.lock().working()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Transfers> {
-        self.transfers
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// A fixture backend has no worker, so a test hands it each reply the worker would read.
-    #[cfg(test)]
-    pub fn test_answered(&self, line: &str) {
-        self.lock().answered(line);
     }
 }
 

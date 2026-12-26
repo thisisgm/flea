@@ -49,6 +49,9 @@ fn stale(boot_of: &str, pid: i32, unchanged: Option<Duration>, shared: bool) -> 
 
 // Only this user's files and folders whose whole name parses as a sibling are touched, so no name a person chose matches.
 pub(crate) fn sweep(dir: &Path, cancel: &AtomicBool) -> usize {
+    if super::gvfsroot::gvfs_class(dir).is_some() {
+        return 0;
+    }
     let magic = crate::backend::fsinfo::magic_of(dir);
     if !super::copystage::stages(magic) {
         return 0;

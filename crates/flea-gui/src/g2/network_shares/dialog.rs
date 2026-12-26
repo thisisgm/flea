@@ -14,6 +14,7 @@ pub enum Focus {
     User,
     Password,
     Eye,
+    Remember,
     Tls,
     Discover,
     Cancel,
@@ -28,6 +29,7 @@ pub enum Effect {
         label: String,
         origin: u64,
         password: Secret,
+        remember: bool,
     },
     Cancel(u64),
     Save {
@@ -47,6 +49,8 @@ pub struct Dialog {
     pub form: Form,
     pub password: Secret,
     pub reveal: bool,
+    /// Off for every card that opens: the keyring is written only when asked each time.
+    pub remember: bool,
     pub focus: Focus,
     pub connecting: bool,
     pub saving: bool,
@@ -73,6 +77,7 @@ impl Dialog {
         self.form = Form::default();
         self.password.clear();
         self.reveal = false;
+        self.remember = false;
         self.focus = Focus::Host;
         self.status = None;
         self.detail.clear();
@@ -124,6 +129,10 @@ impl Dialog {
         }
         self.form.suggest(address);
         self.focus = Focus::Connect;
+    }
+    /// SMB with a login: a guest has no password to keep, and no other protocol stores one.
+    pub fn offers_remember(&self) -> bool {
+        self.form.protocol == Protocol::Smb && !self.form.user.trim().is_empty()
     }
     pub fn busy(&self) -> bool {
         self.connecting || self.saving
@@ -194,6 +203,7 @@ impl Dialog {
                 self.password.clear();
                 Secret::new()
             },
+            remember: self.remember && self.offers_remember(),
         }]
     }
     pub fn mount_finished(
@@ -285,6 +295,9 @@ impl Dialog {
         }
         if self.form.protocol.credentials() {
             ring.extend([Focus::User, Focus::Password, Focus::Eye]);
+        }
+        if self.offers_remember() {
+            ring.push(Focus::Remember);
         }
         if self.form.protocol.tls_control() {
             ring.push(Focus::Tls);

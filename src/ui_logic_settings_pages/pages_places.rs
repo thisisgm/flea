@@ -97,12 +97,32 @@ pub fn places_rows(state: &State<'_>) -> Vec<Row> {
     out.extend(builtins.into_iter().map(switch));
     out.push(Row::group("settings.group.sidebar"));
     out.push(combined::row(data, "places.sizesAndCounts", "settings.places.sizes_and_counts", "drive"));
+    out.push(switch(("driveUsage", "settings.places.drive_usage", "drive", false)));
     out.push(switch(("showUnmounted", "settings.places.show_unmounted", "drive", true)));
+    out.push(switch(("physicalOnly", "settings.places.physical_only", "drive", false)));
     out.push(switch(("showTags", "settings.places.show_tags", "tag", false)));
     out.push(combined::row(data, "places.sidebar", "settings.group.sidebar", "columns"));
     let width = sidebar_width(at(data, &places("sidebarWidth"))).to_string();
     out.push(choice("places.sidebarWidth", "settings.places.sidebar_width", "maximize", &["160", "192", "224", "256"],
         &["settings.choice.w160", "settings.choice.w192", "settings.choice.w224", "settings.choice.w256"], &width));
+    out.push(Row::group("settings.group.tag_names"));
+    let custom_tags = crate::ui_logic_rail_places::tagnames::custom_names(data);
+    for (slot_index, (slot, name)) in crate::ui_logic_rail_places::tagnames::SLOTS
+        .iter()
+        .zip(crate::ui_logic_rail_places::tags::NAMES)
+        .enumerate()
+    {
+        let custom = custom_tags[slot_index].clone().unwrap_or_default();
+        out.push(Row {
+            id: format!("tagNames.{slot}"),
+            index: slot_index,
+            value: Text::Data(custom),
+            ..Row::new(
+                Kind::TagName,
+                Text::Key(crate::ui_logic_rail_places::tags::label_key(name)),
+            )
+        });
+    }
     // Permanent deletion is outside the undo journal, so the sweep is off until switched on.
     out.push(Row::group("settings.group.trash"));
     out.push(Row { caption: Text::Key("settings.caption.permanently"), ..Row::check("trashAutoEmpty", "settings.places.auto_empty", "history", is_true(data, &["trashAutoEmpty"])) });

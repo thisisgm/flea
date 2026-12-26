@@ -3,16 +3,21 @@ use crate::backend::events::Event;
 use crate::backend::search::{names_carry, split_query};
 use crate::backend::searchindex::{is_hidden, Index};
 use crate::backend::searchsession::Session;
-use std::collections::{BTreeMap, HashSet};
-use std::ffi::{OsStr, OsString};
+use std::collections::HashSet;
+#[cfg(test)]
+use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use crate::backend::events::Sender;
 use std::sync::{Arc, Mutex};
 
-// One bounded call reads the tags of this many entries, so a slow share costs its deadline per chunk and never per directory.
-pub(crate) const TAG_CHUNK: usize = 128;
+#[path = "searchtags_bound.rs"]
+mod bound;
+pub(crate) use bound::{dev_is_uniform_enotsup, Bound};
+#[cfg(test)]
+pub(crate) use bound::TAG_CHUNK;
 
 // One lock and one batch of attribute reads per this many rows, so an answer never waits long on the cache.
 const CHUNK: usize = 512;
@@ -21,78 +26,6 @@ const CHUNK: usize = 512;
 pub(crate) struct Terms {
     pub tags: Vec<String>,
     pub text: String,
-}
-
-// Where the tags of a scope's rows are read: a row under a remote mount, even one nested in a local scope, reads under the mount bound.
-pub(crate) struct Bound {
-    scope: PathBuf,
-    body: String,
-    scope_remote: bool,
-    // The remote mounts below a local scope, found once, so a row under none of them pays no mount-table parse.
-    nested: Vec<PathBuf>,
-}
-
-impl Bound {
-    pub(crate) fn new(scope: &Path, body: &str) -> Bound {
-        let scope_remote = super::iomount::is_remote(scope, body);
-        let nested: Vec<PathBuf> = if scope_remote {
-            Vec::new()
-        } else {
-            let below = |mount: &PathBuf| mount.starts_with(scope) && super::iomount::is_remote(mount, body);
-            super::mountinfo::mounts_in(body).into_iter().map(|(mount, _)| mount).filter(below).collect()
-        };
-        Bound { scope: scope.to_path_buf(), body: body.to_string(), scope_remote, nested }
-    }
-
-    // The tags of each scope-relative row, parallel to `rels`: a local row reads direct, a remote mount's rows read in bounded chunks, and a chunk the mount does not answer ends that mount's reads with its rest left unread (None) for a later retry.
-    pub(crate) fn read(&self, rels: &[Vec<u8>], stop: &Arc<AtomicBool>) -> Vec<Option<Vec<String>>> {
-        let mut out: Vec<Option<Vec<String>>> = vec![None; rels.len()];
-        let mut remote: BTreeMap<&Path, Vec<usize>> = BTreeMap::new();
-        for (at, rel) in rels.iter().enumerate() {
-            if stop.load(Ordering::Relaxed) { return out; }
-            let path = self.scope.join(OsStr::from_bytes(rel));
-            match self.mount_of(&path) {
-                Some(mount) => remote.entry(mount).or_default().push(at),
-                None => {
-                    let have = super::tags::read(&path).unwrap_or_default();
-                    if stop.load(Ordering::Relaxed) { return out; }
-                    out[at] = Some(have);
-                }
-            }
-        }
-        for (mount, rows) in remote {
-            for chunk in rows.chunks(TAG_CHUNK) {
-                if stop.load(Ordering::Relaxed) { return out; }
-                let paths: Vec<PathBuf> = chunk.iter().map(|&at| self.scope.join(OsStr::from_bytes(&rels[at]))).collect();
-                let worker_stop = Arc::clone(stop);
-                let read = move || {
-                    let mut have = Vec::new();
-                    for path in paths {
-                        if worker_stop.load(Ordering::Relaxed) { break; }
-                        let tags = super::tags::read(&path).unwrap_or_default();
-                        if worker_stop.load(Ordering::Relaxed) { break; }
-                        have.push(tags);
-                    }
-                    have
-                };
-                if stop.load(Ordering::Relaxed) { return out; }
-                let Ok(have) = super::iomount::call(mount, &self.body, "search", read) else { break };
-                if stop.load(Ordering::Relaxed) { return out; }
-                for (&at, tags) in chunk.iter().zip(have) {
-                    out[at] = Some(tags);
-                }
-            }
-        }
-        out
-    }
-
-    // The remote mount a path reads under, None for a local path.
-    fn mount_of(&self, path: &Path) -> Option<&Path> {
-        if self.scope_remote {
-            return Some(&self.scope);
-        }
-        self.nested.iter().find(|mount| path.starts_with(mount)).map(PathBuf::as_path)
-    }
 }
 
 // Files whose tags Flea itself changed and one worker to re-read them: busy from the first read until the queue runs dry.
@@ -308,6 +241,20 @@ impl Tags {
         landed && !Tags::terms(standing).tags.is_empty()
     }
 
+    #[cfg(test)]
+    fn install_pass_for_test(&mut self, pass: Arc<Pass>) { self.pass = Some(pass); }
+
+    // Existing partial reason when an unreadable mount left rows unread on a tagged query.
+    pub(crate) fn partial_reason(&self, terms: &Terms) -> Option<&'static str> {
+        if terms.tags.is_empty() {
+            return None;
+        }
+        self.pass
+            .as_ref()
+            .filter(|pass| pass.unread_failed.load(Ordering::Relaxed))
+            .map(|_| "unreadable")
+    }
+
     // True once after the worker finished, so the loop re-runs the standing query exactly once.
     pub(crate) fn poll_read(&self) -> bool {
         if self.stopped { return false; }
@@ -443,15 +390,45 @@ fn reread(pass: &Pass, index: &Mutex<Index>, rels: Vec<Vec<u8>>) {
 }
 
 // The tags of one directory's entries, one bounded call per chunk, parallel to `entries`.
+#[cfg(test)]
 pub(crate) fn read_tags(dir: &Path, body: &str, entries: &[(OsString, bool)], hidden: bool) -> Vec<Vec<String>> {
-    tags_in_chunks(entries, hidden, |names| {
-        let paths: Vec<PathBuf> = names.iter().map(|name| dir.join(name)).collect();
-        let read = move || paths.iter().map(|path| super::tags::read(path).unwrap_or_default()).collect();
-        super::iomount::call(dir, body, "search", read).ok()
-    })
+    let bound = Bound::new(dir, body);
+    read_dir_tags(&bound, Path::new(""), entries, hidden)
+}
+
+pub(crate) fn read_dir_tags(bound: &Bound, rel_dir: &Path, entries: &[(OsString, bool)], hidden: bool) -> Vec<Vec<String>> {
+    let mut out = vec![Vec::new(); entries.len()];
+    let wanted: Vec<usize> = (0..entries.len()).filter(|&i| hidden || !is_hidden(&entries[i].0)).collect();
+    if wanted.is_empty() {
+        return out;
+    }
+    let rels: Vec<Vec<u8>> = wanted
+        .iter()
+        .map(|&i| {
+            if rel_dir.as_os_str().is_empty() {
+                entries[i].0.as_bytes().to_vec()
+            } else {
+                rel_dir.join(&entries[i].0).into_os_string().into_encoded_bytes()
+            }
+        })
+        .collect();
+    #[cfg(test)]
+    if bound.is_pure_local() {
+        for _ in wanted.chunks(TAG_CHUNK) {
+            super::iomount::note_call();
+        }
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    for (i, tags) in wanted.into_iter().zip(bound.read(&rels, &stop)) {
+        if let Some(tags) = tags {
+            out[i] = tags;
+        }
+    }
+    out
 }
 
 // Chunks the names the walk can match through `read`; a chunk that answers None ends the reads and leaves the rest untagged.
+#[cfg(test)]
 pub(crate) fn tags_in_chunks(entries: &[(OsString, bool)], hidden: bool, mut read: impl FnMut(&[&OsStr]) -> Option<Vec<Vec<String>>>) -> Vec<Vec<String>> {
     let mut out = vec![Vec::new(); entries.len()];
     // A dot name the hidden rule drops is never read, so it costs no call.
@@ -476,3 +453,6 @@ mod write_tests;
 #[cfg(test)]
 #[path = "searchtagcancel_tests.rs"]
 mod cancel_tests;
+#[cfg(test)]
+#[path = "searchtags_remote_tests.rs"]
+mod remote_tests;

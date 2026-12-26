@@ -63,7 +63,7 @@ pub(super) fn render_rows(
     // A card or the keys sheet is the one lit surface: everything behind it draws in the scrim's inks.
     let quicklook = include_quicklook && m.quicklook;
     let lit = if quicklook { theme.dim.as_deref().unwrap_or(theme) } else { theme };
-    let base_theme = if quicklook || m.sheet || m.deletion.is_some() || m.printing.card.is_some() || m.converting.card.is_some() || m.combining.card.is_some() {
+    let base_theme = if quicklook || m.sheet || m.places.is_open() || m.deletion.is_some() || m.printing.card.is_some() || m.converting.card.is_some() || m.combining.card.is_some() {
         theme.dim.as_deref().unwrap_or(theme)
     } else {
         theme
@@ -106,11 +106,12 @@ pub(super) fn render_rows(
         }
         let _ = write!(line, "\x1b[{term_row};{left_sep_col}H{}\u{2502}{base}\x1b[{term_row};{middle_col}H", base_theme.border);
         if let Some((index, entry)) = visible.get(y / row_height).filter(|_| y / row_height < body / row_height).and_then(|index| m.rows.get(index).map(|entry| (*index, entry))) {
-            let style = RowStyle { cursor: index == m.cursor, focused, marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl, ..Default::default() };
+            let fuzzy = m.fuzzy_jump.matches(index);
+            let style = RowStyle { cursor: index == m.cursor, focused, marked: m.selected.contains(&index), dimmed: entry.mode == 0, rtl, fuzzy, ..Default::default() };
             if row_height == 2 && y % 2 == 1 {
                 line.push_str(&contents_line(m, index, middle, style, base_theme));
             } else {
-                let query = if !m.filter.is_empty() { &m.filter } else if row_height == 1 { &m.search_query } else { "" };
+                let query = if !m.filter.is_empty() { &m.filter } else if fuzzy { m.fuzzy_jump.query() } else if row_height == 1 { &m.search_query } else { "" };
                 if row_height == 2 {
                     line.push_str(&contents_row(m, entry, middle, &super::trashview::detail(m, index, entry), style, base_theme));
                 } else {
@@ -146,6 +147,7 @@ pub(super) fn render_rows(
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");
     if m.properties.is_some() { cards::draw_properties(overlay, m, lit); }
     else if m.sheet { key_sheet::draw(overlay, m, lit, map); }
+    else if m.places.is_open() { super::places::draw(overlay, m, lit); }
     if m.menu { menu_layout::draw(overlay, m, lit, map); }
     if m.combining.card.is_some() { super::combine::draw(overlay, m, lit); }
     if m.converting.card.is_some() { super::convert::draw(overlay, m, lit); }
@@ -173,7 +175,7 @@ fn contents_line(m: &Model, index: usize, columns: usize, style: RowStyle, theme
     if let Some(start) = matched {
         let end = start + query.len();
         out.push_str(&line[..start]);
-        out.push_str(if style.cursor || style.marked { "\x1b[1m" } else if theme.depth.reverses() { "\x1b[1;4m" } else { &theme.match_fill });
+        out.push_str(theme.match_ink(style.cursor || style.marked));
         out.push_str(&line[start..end]);
         out.push_str(&reset);
         out.push_str(&line[end..]);

@@ -35,6 +35,9 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         if kind == "filter" {
             m.apply_filter(String::new(), w)?;
         }
+        if kind == "jump" {
+            super::fuzzy_jump::close(m);
+        }
         if kind == "search"
             && let Some(active) = &m.find.active {
                 m.find.mode = active.contents;
@@ -134,6 +137,11 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         m.jump.step(suggestion_step(key).unwrap_or(0));
         m.editor = Some(editor);
         return Ok(());
+    } else if kind == "jump"
+        && let Some(delta) = suggestion_step(key)
+    {
+        m.editor = Some(editor);
+        return super::fuzzy_jump::step(m, delta > 0, w);
     } else if key.name == "G" && key.mods == "ctrl" && kind == "search" {
         m.find.mode = !m.find.mode;
     } else if key.name == "Tab" && kind == "search" {
@@ -150,6 +158,8 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         m.apply_filter(editor.value.clone(), w)?;
     } else if kind == "findPrevious" {
         super::finder::query(m, editor.value.clone(), true, w)?;
+    } else if kind == "jump" && !unchanged {
+        super::fuzzy_jump::change(m, editor.value.clone(), w)?;
     }
     // A caret move leaves the line as it was, so its completion, its rows and the highlighted one all stand.
     if kind == "path" && !unchanged {

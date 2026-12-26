@@ -11,6 +11,7 @@ impl Hover {
     // The bytes that bring the terminal to what the model needs, or None while it already is.
     pub fn follow(&mut self, m: &Model) -> Option<&'static str> {
         let wanted = m.menu
+            || m.places.is_open()
             || m.deletion.is_some()
             || m.printing.card.is_some()
             || m.converting.card.is_some()

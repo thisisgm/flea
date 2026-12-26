@@ -62,7 +62,7 @@ impl RailElement {
             }
             let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
             for (at, row) in laid.rows.iter().enumerate() {
-                if row.rect.y + metrics.row <= f32::from(bounds.top())
+                if row.rect.y + row.rect.height <= f32::from(bounds.top())
                     || row.rect.y >= f32::from(bounds.bottom())
                 {
                     continue;
@@ -182,13 +182,23 @@ impl RailElement {
                 } else {
                     paint_label(window);
                 }
+                let detail_ink = super::paint::detail_ink(&model, row.index, &palette);
                 ready.details[at].paint(
                     row.detail_rect.x,
                     row.detail_rect.y,
                     row.detail_rect.height,
-                    super::paint::detail_ink(&model, row.index, &palette),
+                    detail_ink,
                     window,
                 );
+                if let Some(usage) = &row.usage {
+                    super::usage::paint_usage(
+                        usage,
+                        ready.usage_labels[at].as_deref(),
+                        &palette,
+                        detail_ink,
+                        window,
+                    );
+                }
                 let slot = !model.cover.hides(box_of(row.indicator_rect));
                 if row.eject && slot {
                     super::paint::paint_eject(row, &model, &palette, window, cx);

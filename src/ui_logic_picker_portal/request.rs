@@ -1,5 +1,9 @@
 // The portal request as tools/flea-portal hands it in FLEA_PICKER, read the way ui/js/Picker.js reads it.
 use crate::jsondoc::{self, Json};
+use std::path::{Path, PathBuf};
+
+// Compositors send a 36-byte UUID; the bound only keeps a malformed caller out of the Wayland message.
+const HANDLE_MAX: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -21,6 +25,9 @@ pub struct Request {
     pub mode: Mode,
     pub title: String,
     pub app: String,
+    // The caller window's xdg-foreign handle, absent when the caller named none this session can import.
+    pub parent: Option<String>,
+    pub modal: bool,
     pub accept: String,
     pub multiple: bool,
     pub directory: bool,
@@ -67,11 +74,15 @@ pub fn request(text: &str) -> Request {
         mode,
         title: field("title"),
         app: field("app"),
+        parent: get("parent_window")
+            .and_then(Json::as_str)
+            .and_then(foreign_handle),
+        modal: flag("modal"),
         accept: field("accept"),
         multiple: flag("multiple"),
         directory: flag("directory"),
         hidden: get("hidden").and_then(Json::as_bool),
-        folder: field("folder"),
+        folder: plain_folder(&field("folder")),
         file: field("file"),
         name: field("name"),
         files: match get("files") {
@@ -85,6 +96,19 @@ pub fn request(text: &str) -> Request {
             .filter(|index| index.fract() == 0. && index.abs() < 1e15)
             .map_or(-1, |index| index as i64),
     }
+}
+
+// Sample input: "/home/u/Downloads/". Chromium's showOpenFilePicker ends its folder in a slash, and every answer is joined onto this text.
+fn plain_folder(folder: &str) -> String {
+    let plain: PathBuf = Path::new(folder).components().collect();
+    plain.to_string_lossy().into_owned()
+}
+
+// Sample input: "wayland:0f1c6c0a-6a0e-4b57-9d0e-3f5b8c1d2e4f". It becomes a Wayland string argument, so only bounded printable ASCII passes.
+fn foreign_handle(parent: &str) -> Option<String> {
+    let handle = parent.strip_prefix("wayland:")?;
+    let printable = handle.bytes().all(|byte| byte.is_ascii_graphic());
+    ((1..=HANDLE_MAX).contains(&handle.len()) && printable).then(|| handle.to_owned())
 }
 
 // JSON.parse keeps the last of duplicate members, so lookups read from the end.

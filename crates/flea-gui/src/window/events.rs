@@ -32,6 +32,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.receive_one(side, event, window, cx);
+        if self.settings.sheet.is_some() && side == self.focus_side {
+            self.refresh_sheet_sources(cx);
+        }
         self.cancel_covered_input(cx);
         cx.notify();
     }
@@ -93,9 +96,8 @@ impl Shell {
             self.retire_menu(window, cx);
         }
         if let BackendEvent::Producer(line) = &event
-            && self.filter_line(side, line, cx)
+            && self.listing_query_line(side, line, window, cx)
         {
-            self.filter_answered(side, window, cx);
             return true;
         }
         if self.route_surface_event(side, &event, window, cx) {
@@ -218,7 +220,7 @@ impl Shell {
                 if supported != self.can_tag(side) {
                     self.refresh_tag_capability(side, window, cx);
                 }
-                return true;
+                return false;
             }
             BackendEvent::Drained => self.backend_drained(side, window, cx),
             BackendEvent::Failed(error) => {
@@ -242,7 +244,8 @@ impl Shell {
                 let now = host.pane.now();
                 host.nav.changed(&host.pane, &path, now);
                 self.arm_watch(side, window, cx);
-                return true;
+                // The re-read this owes paints when it lands; until then nothing on screen differs.
+                return false;
             }
             BackendEvent::Located(located) => {
                 if self.retry_located(side, &located, window, cx) {
@@ -324,6 +327,9 @@ impl Shell {
                     } => Some((operation.clone(), message.clone(), *mode)),
                     _ => None,
                 };
+                // The rows of a re-read the watch asked for paint it; its count line alone changes nothing drawn.
+                let silent = matches!(reply, flea::protocol::Reply::Listed { .. })
+                    && host.pane.swap.watched();
                 if matches!(reply, flea::protocol::Reply::Rows { .. }) {
                     host.nav.refresh_size_anchor(&host.pane, &host.selected);
                 }
@@ -360,7 +366,7 @@ impl Shell {
                     Ok(false) => {
                         self.after_navigation(side, &before, window, cx);
                         self.arm_transition(side, window, cx);
-                        return true;
+                        return !silent;
                     }
                     Err(message) => {
                         said = Some(("protocol".into(), String::new()));

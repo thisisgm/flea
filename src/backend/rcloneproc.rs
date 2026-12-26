@@ -1,5 +1,5 @@
 // Rclone children own a process group and bounded nonblocking output, including during discovery.
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
@@ -14,6 +14,8 @@ const READ_CHUNK: usize = 8192;
 const READS_PER_WAIT: usize = 8;
 // How long one exit check waits before both streams are drained again.
 const EXIT_POLL: Duration = Duration::from_millis(10);
+// Shorter poll while stdin still has pending bytes, so large file lists do not stall behind output.
+const FEED_POLL: Duration = Duration::from_millis(1);
 // Reads per stream after the child is reaped, bounding the final drain.
 const DRAIN_READS: usize = 128;
 const SIGKILL: i32 = 9;
@@ -91,8 +93,63 @@ impl Stream {
     }
 }
 
+// Nonblocking child stdin fed alongside output draining, so large file lists cannot deadlock.
+struct Input<'a> {
+    writer: UnixStream,
+    bytes: &'a [u8],
+    offset: usize,
+}
+
+impl<'a> Input<'a> {
+    fn open(bytes: &'a [u8]) -> Result<(Self, OwnedFd), String> {
+        let (writer, reader) = UnixStream::pair().map_err(|e| e.to_string())?;
+        writer.set_nonblocking(true).map_err(|e| e.to_string())?;
+        Ok((
+            Self {
+                writer,
+                bytes,
+                offset: 0,
+            },
+            reader.into(),
+        ))
+    }
+
+    // Returns true once all bytes are sent or the child closed stdin.
+    fn feed(&mut self) -> bool {
+        for _ in 0..READS_PER_WAIT {
+            if self.offset >= self.bytes.len() {
+                return true;
+            }
+            match self.writer.write(&self.bytes[self.offset..]) {
+                Ok(0) => return true,
+                Ok(n) => {
+                    self.offset += n;
+                    if self.offset >= self.bytes.len() {
+                        return true;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return false,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return true,
+            }
+        }
+        self.offset >= self.bytes.len()
+    }
+}
+
 pub(super) fn run(
     args: &[String],
+    cancel: &AtomicBool,
+    limit: Option<Duration>,
+    capture: bool,
+    line: impl FnMut(&str),
+) -> Result<Output, String> {
+    run_with_input(args, None, cancel, limit, capture, line)
+}
+
+pub(super) fn run_with_input(
+    args: &[String],
+    input: Option<&[u8]>,
     cancel: &AtomicBool,
     limit: Option<Duration>,
     capture: bool,
@@ -104,12 +161,13 @@ pub(super) fn run(
     let mut command = Command::new("rclone");
     super::rcloneenv::sanitize(&mut command);
     command.args(flea::bytename::args(args));
-    drive(command, cancel, limit, capture, line)
+    drive(command, input, cancel, limit, capture, line)
 }
 
 // Every line of either stream reaches `line`, and only stdout is captured, so a stderr notice never joins parsed output.
 fn drive(
     mut command: Command,
+    input: Option<&[u8]>,
     cancel: &AtomicBool,
     limit: Option<Duration>,
     capture: bool,
@@ -117,8 +175,18 @@ fn drive(
 ) -> Result<Output, String> {
     let (mut out, stdout) = Stream::open()?;
     let (mut err, stderr) = Stream::open()?;
+    let mut stdin = match input {
+        Some(bytes) => {
+            let (writer, reader) = Input::open(bytes)?;
+            command.stdin(Stdio::from(reader));
+            Some(writer)
+        }
+        None => {
+            command.stdin(Stdio::null());
+            None
+        }
+    };
     command
-        .stdin(Stdio::null())
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
         .process_group(0);
@@ -144,16 +212,23 @@ fn drive(
     let mut buffer = [0u8; READ_CHUNK];
     let mut grace: Option<Instant> = None;
     loop {
+        if let Some(writer) = stdin.as_mut()
+            && writer.feed()
+        {
+            stdin = None;
+        }
         let stdout_error = out.drain(&mut buffer, READS_PER_WAIT, &mut |v| keep(v, true));
         let stderr_error = err.drain(&mut buffer, READS_PER_WAIT, &mut |v| keep(v, false));
         if grace.is_none() && cancel.load(Ordering::Relaxed) {
+            stdin = None;
             let _ = crate::procsignal::signal_group(child.id() as i32, SIGTERM);
             grace = Some(Instant::now() + CANCEL_GRACE);
         }
         let cancelled = grace.is_some();
         let expired = limit.is_some_and(|limit| started.elapsed() >= limit);
         let mut failure = stdout_error.or(stderr_error);
-        let exited = match super::child::wait_for_exit(&child, Instant::now() + EXIT_POLL) {
+        let poll = if stdin.is_some() { FEED_POLL } else { EXIT_POLL };
+        let exited = match super::child::wait_for_exit(&child, Instant::now() + poll) {
             super::child::Woke::Exited => true,
             super::child::Woke::Deadline => false,
             super::child::Woke::Failed(error) => {
@@ -163,6 +238,7 @@ fn drive(
         };
         let ended = grace.map_or(expired, |until| Instant::now() >= until);
         if ended || exited || failure.is_some() {
+            drop(stdin);
             // Kill before reaping so the group id cannot have been reused by another child.
             let _ = crate::procsignal::signal_group(child.id() as i32, SIGKILL);
             let status = child.wait().map_err(|e| e.to_string())?;
@@ -218,7 +294,14 @@ mod tests {
         command.args(["-c", &script.replace("FLOOD", &flood)]);
         let mut lines = 0;
         let cancel = AtomicBool::new(false);
-        let result = drive(command, &cancel, Some(FLOOD_LIMIT), capture, |_| lines += 1);
+        let result = drive(
+            command,
+            None,
+            &cancel,
+            Some(FLOOD_LIMIT),
+            capture,
+            |_| lines += 1,
+        );
         (result, lines)
     }
 
@@ -236,13 +319,36 @@ mod tests {
         assert_eq!(result.err().unwrap(), "rclone returned too much output.");
     }
 
+    #[test]
+    fn rclone_feeds_large_stdin_while_draining_output_without_deadlock() {
+        let mut payload = Vec::new();
+        for i in 0..9000 {
+            payload.extend_from_slice(format!("item_{i:05}_with_longer_name.txt\n").as_bytes());
+        }
+        assert!(payload.len() > 256 * 1024);
+        let command = Command::new("/bin/cat");
+        let mut count = 0usize;
+        let cancel = AtomicBool::new(false);
+        let out = drive(
+            command,
+            Some(&payload),
+            &cancel,
+            Some(FLOOD_LIMIT),
+            false,
+            |_| count += 1,
+        )
+        .unwrap();
+        assert!(out.success);
+        assert_eq!(count, 9000);
+    }
+
     // Cancels once the script has said it is ready, and returns the answer with how long the cancel took.
     fn cancel_when_ready(script: &str) -> (Result<Output, String>, Duration) {
         let mut command = Command::new("sh");
         command.args(["-c", script]);
         let cancel = AtomicBool::new(false);
         let mut asked = None;
-        let result = drive(command, &cancel, Some(FLOOD_LIMIT), false, |line| {
+        let result = drive(command, None, &cancel, Some(FLOOD_LIMIT), false, |line| {
             if line == "ready" {
                 asked = Some(Instant::now());
                 cancel.store(true, Ordering::Relaxed);

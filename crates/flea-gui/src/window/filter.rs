@@ -4,7 +4,7 @@ use crate::{
         filter::{Asked, Drawn, Filter, LineKey, PaneSeam},
         keys::{self, Classified},
         present,
-        strip::StripState,
+        strip::{StripInput, StripState},
         wire::{self, Line},
         StripView,
     },
@@ -213,6 +213,9 @@ impl Shell {
         host.filter.owner.sync_entry();
         host.filter.sync(listing);
         host.input.set_shown(host.filter.shown.clone());
+        if host.jump.owner.up() {
+            return;
+        }
         let owner = &host.filter.owner;
         if !owner.up() {
             self.slots.strips[side] = None;
@@ -246,7 +249,7 @@ impl Shell {
                     strip.query.line.clone(),
                     strip.query.bounds.clone(),
                 );
-                strip.input = Some(cx.new(|_| input));
+                strip.input = Some(StripInput::Filter(cx.new(|_| input)));
                 host.filter.input_generation = Some(generation);
             }
         } else {
@@ -304,7 +307,7 @@ impl Shell {
         }
         let drawn = host.filter.owner.drawn(host.pane.held.listing).is_some();
         match action {
-            "search" => host.filter.owner.up(),
+            "search" | "toggleFilterPin" => host.filter.owner.up(),
             "filter" => true,
             "selectAll" => drawn,
             _ => keys::MOVES.contains(&action) && drawn,
@@ -342,6 +345,7 @@ impl Shell {
                 if host.pane.busy() || host.stopped {
                     return true;
                 }
+                host.jump.close();
                 host.cancel_pending_input();
                 // A folder still being checked would open over the line and drop it.
                 self.user_keys.goto.cancel();
@@ -367,7 +371,19 @@ impl Shell {
                 );
                 true
             }
+            "toggleFilterPin" => {
+                self.filter_update(
+                    side,
+                    |filter, pane| {
+                        filter.toggle_pin(pane);
+                        None
+                    },
+                    cx,
+                );
+                true
+            }
             _ => {
+                host.jump.owner.cancel_pending_moves();
                 self.filter_step(side, action, cx);
                 true
             }

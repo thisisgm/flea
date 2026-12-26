@@ -1,10 +1,13 @@
+#[path = "dircount.rs"]
+pub mod dircount;
 #[path = "protoparse.rs"]
 mod parse;
 pub use parse::parse_request;
 #[path = "protoreply.rs"]
 mod reply;
 pub use reply::{
-    dirsized_line, error_line, error_line_with_code, error_line_with_mode, linked_line,
+    dircounted_line, dirsized_line, error_line, error_line_with_code, error_line_with_mode,
+    linked_line,
     linktarget_line, listed_gen_line, listed_line, located_line, located_many_line, paths_line,
     permissions_batch_line, searched_line, searching_line, slow_line, thumbed_line,
 };
@@ -43,6 +46,8 @@ pub enum Request {
     Window { start: usize, count: usize },
     // A name-only subsequence of the whole listing, carrying original row indices.
     Filter { query: String, id: usize },
+    // A non-filtering fuzzy jump query over the whole listing, carrying matching row indices.
+    FuzzyJump { query: String, id: usize },
     // ordering::request reads desc from the raw line, so this parsed copy is read by tests alone; anchor is the cursor's row.
     Sort { by: String, #[cfg_attr(not(test), allow(dead_code))] desc: bool, anchor: Option<String> },
     Search { path: String, query: String, hidden: bool },
@@ -61,7 +66,7 @@ pub enum Request {
     ThumbCancel { rows: Vec<usize> },
     TrashThumb { line: String },
     TrashThumbCancel { ids: Vec<usize> },
-    DirSize { rows: Vec<usize> },
+    DirSize { rows: Vec<usize>, mode: dircount::DirSizeMode },
     // Empty rows cancel all unfinished walks; named rows cancel only those viewport exits.
     DirSizeCancel {
         rows: Vec<usize>,
@@ -96,6 +101,7 @@ pub enum Request {
     Shebang { path: String, id: usize },
     // The code preview's coloured lines for a file or a text the client holds; the wire lives in codereq.rs.
     Code(super::codereq::Ask),
+    CodeClose { slot: String },
     Html(super::htmlreq::Ask),
     Model3d(super::model3dreq::Ask),
     // Two regular files answered with their unified diff, or the reason there is none; the wire lives in compare.rs.
@@ -107,7 +113,7 @@ pub enum Request {
     // The status bar's filesystem line for the directory the pane is on.
     FsInfo,
     // A read-only look at a directory that is not the current listing; the columns view's ancestors.
-    Peek { path: String, first: usize, details: bool, hidden: bool, hidden_last: bool, focus: String, watch: bool, keep: Vec<String>, by: Option<String>, desc: bool },
+    Peek { path: String, first: usize, details: bool, hidden: bool, hidden_last: bool, focus: String, watch: bool, keep: Vec<String>, by: Option<String>, desc: bool, folder_size: dircount::DirSizeMode },
     // A PDF fetched into a session-private copy under a deadline, so a hung mount never freezes the window.
     PdfCopy { id: usize, slot: String, path: String },
     // An office document converted once to a cached PDF by LibreOffice, or with sheets a spreadsheet to one CSV per sheet.
@@ -142,6 +148,8 @@ pub enum Request {
     },
     // One AirDrop send to the device named, by its handle, headed by its name; see docs/protocol.md "airdrop".
     AirDrop { peer: String, name: String, paths: Vec<String>, id: usize },
+    // One Taildrop send to the peer named, headed by its display name; see docs/protocol.md "taildrop".
+    Taildrop { peer: String, name: String, paths: Vec<String>, id: usize },
     Nearby { op: String, id: usize },
     Plugins { line: String },
     NetworkAddress { address: String, id: usize },

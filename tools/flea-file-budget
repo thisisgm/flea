@@ -117,7 +117,7 @@ src/backend/metareq.rs 542
 src/backend/movebatch.rs 478
 src/backend/movebatch_tests.rs 789
 src/backend/opsdispatch.rs 2414
-src/backend/opsreq.rs 605
+src/backend/opsreq.rs 617
 src/backend/opsreq/tests.rs 502
 src/backend/permissions.rs 703
 src/backend/run.rs 1289
@@ -195,7 +195,7 @@ ui/js/ColumnsCarry.js 103
 ui/js/Devices.js 440
 ui/js/Filter.js 284
 ui/js/Focus.js 493
-ui/js/Keymap.js 420
+ui/js/Keymap.js 437
 ui/js/Nav.js 328
 ui/js/Markdown.js 135
 ui/js/MdBlocks.js 437
@@ -292,34 +292,56 @@ if [ -n "$duplicated" ]; then
   status=1
 fi
 
-budget_for() {
-  case "$1" in
-    *.rs)  echo "$soft_rust $hard_rust" ;;
-    *.qml) echo "$soft_qml $hard_qml" ;;
-    *.js|*.mjs)  echo "$soft_js $hard_js" ;;
-    *)     echo "" ;;
-  esac
-}
+# Sample input: known_over_cap lines such as "ui/Preview.qml 724": a path and its exact ceiling.
+declare -A ceiling=()
+while read -r path lines _; do
+  [ -n "$path" ] && [ -z "${ceiling[$path]:-}" ] && ceiling[$path]=$lines
+done <<< "$known_over_cap"
 
+files=()
 while IFS= read -r -d '' file; do
   # Pinned vendor bundles are excluded as generated output; the generated Keymap.js keeps its recorded ceiling.
   case "$file" in
     ui/vendor/*) continue ;;
   esac
-  budgets=$(budget_for "$file")
-  [ -z "$budgets" ] && continue
-  soft=${budgets% *}
-  hard=${budgets#* }
   if [ ! -r "$file" ]; then
     echo "UNREADABLE $file: cannot read it, so it has no line count"
     status=1
     continue
   fi
-  lines=$(wc -l < "$file")
+  files+=("$file")
+done < <(
+  find src ui shelf tests -type f \( -name '*.rs' -o -name '*.qml' -o -name '*.js' -o -name '*.mjs' \) -print0 2>/dev/null
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git ls-files --cached --deduplicate -z -- 'crates/*.rs' 2>/dev/null
+  else
+    find crates -type f -name '*.rs' -print0 2>/dev/null
+  fi
+)
+
+# One wc counts every file: a process per file took most of this gate's time. Output follows argument order, so names are not parsed.
+counts=()
+if (( ${#files[@]} )); then
+  mapfile -t counts < <(printf '%s\0' "${files[@]}" | wc -l --files0-from=- | awk '{ print $1 }')
+fi
+# Two or more files add a total line; any other shortfall means wc could not read a file.
+if (( ${#counts[@]} != ${#files[@]} + (${#files[@]} > 1) )); then
+  echo "flea-file-budget: ERROR wc did not count all ${#files[@]} files" >&2
+  exit 2
+fi
+
+for index in "${!files[@]}"; do
+  file=${files[index]}
+  lines=${counts[index]}
+  case "$file" in
+    *.rs)       soft=$soft_rust hard=$hard_rust ;;
+    *.qml)      soft=$soft_qml hard=$hard_qml ;;
+    *.js|*.mjs) soft=$soft_js hard=$hard_js ;;
+    *)          continue ;;
+  esac
   recorded=""
   if [[ "$file" = crates/* ]] || [ "$lines" -gt "$hard" ]; then
-    # Sample input: known_over_cap lines such as "ui/Preview.qml 724": a path and its exact ceiling.
-    recorded=$(printf '%s\n' "$known_over_cap" | awk -v f="$file" '$1 == f { print $2; exit }')
+    recorded=${ceiling[$file]:-}
   fi
   # Existing native soft overruns ratchet at their measured record too.
   if [[ "$file" = crates/* && -n "$recorded" && "$lines" -gt "$recorded" ]]; then
@@ -340,13 +362,6 @@ while IFS= read -r -d '' file; do
   elif [ "$lines" -gt "$soft" ]; then
     echo "over soft $file: $lines lines, budget $soft, split it"
   fi
-done < <(
-  find src ui shelf tests -type f \( -name '*.rs' -o -name '*.qml' -o -name '*.js' -o -name '*.mjs' \) -print0 2>/dev/null
-  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git ls-files --cached --deduplicate -z -- 'crates/*.rs' 2>/dev/null
-  else
-    find crates -type f -name '*.rs' -print0 2>/dev/null
-  fi
-)
+done
 
 exit $status

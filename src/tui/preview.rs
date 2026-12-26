@@ -17,7 +17,8 @@ type RunningRead = (usize, Arc<AtomicBool>, Receiver<Result<String, &'static str
 #[derive(Default)]
 pub struct Reader {
     pending: Option<(PathBuf, usize)>,
-    running: Option<RunningRead>,
+    pub(super) running: Option<RunningRead>,
+    pub held: Option<(usize, std::time::Instant)>, // The generation that waits for the cursor to rest, and until when.
 }
 impl Reader {
     fn request(&mut self, path: PathBuf, generation: usize) {
@@ -34,9 +35,9 @@ impl Reader {
         self.pending = None;
         if let Some((_, cancel, _)) = &self.running { cancel.store(true, Ordering::Relaxed); }
     }
-    fn start(&mut self) {
+    pub fn start(&mut self) {
         if self.running.is_some() { return; }
-        let Some((path, generation)) = self.pending.take() else { return };
+        let Some((path, generation)) = self.pending.take_if(|(_, queued)| self.held.is_none_or(|(held, _)| held != *queued)) else { return };
         let cancel = Arc::new(AtomicBool::new(false));
         let stopped = cancel.clone();
         let (tx, receiver) = mpsc::channel();
@@ -45,13 +46,12 @@ impl Reader {
         self.running = Some((generation, cancel, receiver));
     }
     fn poll(&mut self) -> Option<(usize, Result<String, &'static str>)> {
-        let (generation, cancel, receiver) = self.running.as_ref()?;
+        let &(generation, ref cancel, ref receiver) = self.running.as_ref()?;
         let result = match receiver.try_recv() {
             Ok(result) => result,
             Err(mpsc::TryRecvError::Empty) => return None,
             Err(mpsc::TryRecvError::Disconnected) => Err("tui.preview.text_reader_stopped"),
         };
-        let generation = *generation;
         let accepted = !cancel.load(Ordering::Relaxed);
         self.running = None;
         self.start();

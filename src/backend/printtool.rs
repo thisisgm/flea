@@ -7,6 +7,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
+#[path = "printtool_server.rs"]
+mod server;
+pub use server::stage;
+pub(crate) use server::{asked, size, unchanged};
+
 pub struct Sources<'a> {
     pub selection: Result<Option<Vec<super::menu_actions::Selected>>, String>,
     pub mime: &'a super::mime::Db,
@@ -14,10 +19,10 @@ pub struct Sources<'a> {
 }
 
 impl Sources<'_> {
-    pub fn kinds(self, paths: &[PathBuf]) -> Result<Vec<super::printconvert::Kind>, String> {
+    pub fn kinds(self, paths: &[PathBuf], cancel: &AtomicBool) -> Result<Vec<super::printconvert::Kind>, String> {
         let selected = self.selection?;
-        super::menu_actions::validate_sources(selected.as_deref(), paths)?;
-        inputs(paths)?;
+        unchanged(selected.as_deref(), paths, cancel)?;
+        inputs(paths, cancel)?;
         Ok(paths
             .iter()
             .map(|path| {
@@ -30,14 +35,17 @@ impl Sources<'_> {
 pub const TOOL_WAIT: Duration = Duration::from_secs(60);
 pub const QUERY_WAIT: Duration = Duration::from_secs(10);
 const OUTPUT_CAP: usize = 64 * 1024;
+// A large office printer lists more than 64 KiB of options.
+pub const OPTIONS_CAP: usize = 1024 * 1024;
 const STEP: Duration = Duration::from_millis(20);
 const READ_CHUNK_BYTES: usize = 4096;
 const DRAIN_WAIT: Duration = Duration::from_secs(1);
+const CPU_PROBE_MAX: Duration = Duration::from_millis(250);
 
 #[derive(Debug)]
 pub struct Failure { pub message: String, pub lingering: bool }
 
-fn drain(pipe: impl Read + Send + 'static) -> Receiver<Result<Vec<u8>, String>> {
+fn drain(pipe: impl Read + Send + 'static, cap: usize) -> Receiver<Result<Vec<u8>, String>> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         let mut pipe = pipe;
@@ -47,7 +55,7 @@ fn drain(pipe: impl Read + Send + 'static) -> Receiver<Result<Vec<u8>, String>> 
             match pipe.read(&mut buf) {
                 Ok(0) => break Ok(held),
                 Ok(n) => {
-                    let left = (OUTPUT_CAP + 1).saturating_sub(held.len());
+                    let left = (cap + 1).saturating_sub(held.len());
                     held.extend_from_slice(&buf[..n.min(left)]);
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -71,24 +79,96 @@ fn spawn_message(argv: &[String], error: &std::io::Error) -> String {
     }
 }
 
+fn stat_cpu_ticks(pid: u32) -> u64 {
+    let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return 0;
+    };
+    let Some((_, after)) = text.rsplit_once(')') else {
+        return 0;
+    };
+    let mut fields = after.split_whitespace();
+    let utime = fields.nth(11).and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let stime = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let cutime = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let cstime = fields.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    utime.saturating_add(stime).saturating_add(cutime).saturating_add(cstime)
+}
+
+fn tree_cpu_ticks(jailed: &jail::Jailed) -> u64 {
+    let mut total = stat_cpu_ticks(jailed.child.id());
+    if let jail::SandboxPid::Running(pid) = jailed.sandbox_pid.load(Ordering::SeqCst) {
+        let root = pid.get() as u32;
+        total = total.saturating_add(stat_cpu_ticks(root));
+        if let Ok(tasks) = std::fs::read_dir(format!("/proc/{root}/task")) {
+            for entry in tasks.flatten() {
+                let Ok(children) = std::fs::read_to_string(entry.path().join("children")) else {
+                    continue;
+                };
+                for child_pid in children.split_whitespace().filter_map(|s| s.parse::<u32>().ok()) {
+                    total = total.saturating_add(stat_cpu_ticks(child_pid));
+                }
+            }
+        }
+    }
+    total
+}
+
 pub fn run(argv: &[String], cancel: &AtomicBool, wait: Duration) -> Result<String, Failure> {
+    run_capped(argv, &|| cancel.load(Ordering::Relaxed), wait, false, OUTPUT_CAP)
+}
+
+// Boxed tools carry a finite prlimit CPU cap, so counting silence (no CPU ticks) keeps slow or shared cores from timing out healthy work.
+pub(crate) fn run_with(
+    argv: &[String],
+    stop: &dyn Fn() -> bool,
+    wait: Duration,
+    extend_on_cpu: bool,
+) -> Result<String, Failure> {
+    run_capped(argv, stop, wait, extend_on_cpu, OUTPUT_CAP)
+}
+
+// cap bounds the tool's output; its messages keep OUTPUT_CAP.
+pub(crate) fn run_capped(
+    argv: &[String],
+    stop: &dyn Fn() -> bool,
+    wait: Duration,
+    extend_on_cpu: bool,
+    cap: usize,
+) -> Result<String, Failure> {
     let failure = |message| Failure { message, lingering: false };
-    if cancel.load(Ordering::Relaxed) { return Err(failure("cancelled".into())); }
+    if stop() { return Err(failure("cancelled".into())); }
     let mut jailed = jail::spawn_jailed(argv, |cmd| {
         cmd.env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     }).map_err(|e| failure(spawn_message(argv, &e)))?;
-    let stdout = drain(jailed.child.stdout.take().expect("piped stdout"));
-    let stderr = drain(jailed.child.stderr.take().expect("piped stderr"));
-    let end = Instant::now() + wait;
+    let stdout = drain(jailed.child.stdout.take().expect("piped stdout"), cap);
+    let stderr = drain(jailed.child.stderr.take().expect("piped stderr"), OUTPUT_CAP);
+    let probe_step = (wait / 4).clamp(STEP, CPU_PROBE_MAX);
+    let mut end = Instant::now() + wait;
+    let mut next_probe = Instant::now() + probe_step;
+    let mut last_ticks = 0u64;
     let (mut out, mut err, mut exited) = (None, None, false);
     let reason = loop {
         if out.is_none() { out = stdout.try_recv().ok(); }
         if err.is_none() { err = stderr.try_recv().ok(); }
-        if cancel.load(Ordering::Relaxed) { break "cancelled".to_string(); }
-        if Instant::now() >= end { break format!("the tool took longer than {} seconds", wait.as_secs()); }
+        if stop() { break "cancelled".to_string(); }
+        let now = Instant::now();
+        if extend_on_cpu && !exited && now >= next_probe {
+            next_probe = now + probe_step;
+            let ticks = tree_cpu_ticks(&jailed);
+            if ticks > last_ticks {
+                last_ticks = ticks;
+                end = now + wait;
+            }
+        }
+        if now >= end { break format!("the tool took longer than {} seconds", wait.as_secs()); }
         if exited && out.is_some() && err.is_some() { break String::new(); }
-        if exited { std::thread::sleep(STEP); continue; }
-        match child::wait_for_exit(&jailed.child, end.min(Instant::now() + STEP)) {
+        if exited {
+            // Both pipes close right after the exit, so wait on them and not on the clock.
+            let (pipe, held) = if out.is_none() { (&stdout, &mut out) } else { (&stderr, &mut err) };
+            *held = pipe.recv_timeout(end.min(now + STEP).saturating_duration_since(now)).ok();
+            continue;
+        }
+        match child::wait_for_exit(&jailed.child, end.min(now + STEP)) {
             child::Woke::Exited => exited = true,
             child::Woke::Deadline => {},
             child::Woke::Failed(e) => break crate::error::io_message(&e),
@@ -109,38 +189,69 @@ pub fn run(argv: &[String], cancel: &AtomicBool, wait: Duration) -> Result<Strin
         let diagnostic = said.lines().find(|line| line.contains("no encode delegate for this image format")).unwrap_or(&said);
         return Err(failure(super::archivework::failure_message("conversion or print", &status, diagnostic)));
     }
-    if out.len() > OUTPUT_CAP || err.len() > OUTPUT_CAP { return Err(failure("the tool returned too much output".into())); }
+    if out.len() > cap || err.len() > OUTPUT_CAP { return Err(failure("the tool returned too much output".into())); }
     String::from_utf8(out).map_err(|_| failure("the tool returned invalid text".into()))
 }
 
-pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
+// How many threads a boxed tool may start; only the HEIC encoder leaves the 30 s jail, and magick around it stays on one thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Threads { ToolDefault, One, HeicEncoder }
+
+impl Threads {
+    // Tools that run side by side get one thread each.
+    pub(crate) fn beside(workers: usize) -> Self {
+        if workers > 1 { Self::One } else { Self::ToolDefault }
+    }
+}
+
+pub(crate) fn boxed_slot(
+    argv: Vec<String>,
+    work_dir: &Path,
+    stop: &dyn Fn() -> bool,
+    threads: Threads,
+    lingering: &AtomicBool,
+) -> Result<String, String> {
     if !sandbox::available() { return Err(super::archivework::SANDBOX_MISSING.into()); }
-    let mut full = sandbox::wrap_compile(&argv, &[], &work.dir);
+    let mut full = match threads {
+        Threads::HeicEncoder => sandbox::wrap_convert(&argv, &[], work_dir),
+        Threads::ToolDefault | Threads::One => sandbox::wrap_compile(&argv, &[], work_dir),
+    };
+    if threads != Threads::ToolDefault {
+        let at = full.len().saturating_sub(argv.len());
+        full.splice(
+            at..at,
+            ["--setenv", "MAGICK_THREAD_LIMIT", "1", "--setenv", "OMP_NUM_THREADS", "1"]
+                .map(String::from),
+        );
+    }
     sandbox::add_status(&mut full, argv.len());
-    run(&full, cancel, TOOL_WAIT).map_err(|failure| {
-        if failure.lingering { work.keep(); }
+    run_with(&full, stop, TOOL_WAIT, true).map_err(|failure| {
+        if failure.lingering { lingering.store(true, Ordering::Relaxed); }
         failure.message
     })
 }
 
-// Copies have fixed, ordinary names: ImageMagick cannot interpret a source's brackets or coder prefix.
-pub fn stage(source: &Path, dest: &Path) -> Result<(), String> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut input = super::regfile::open_if_regular(source, 0).map_err(|e| crate::error::io_message(&e))?;
-    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(dest)
-        .map_err(|e| crate::error::io_message(&e))?;
-    std::io::copy(&mut input, &mut output).map_err(|e| crate::error::io_message(&e))?;
-    Ok(())
+pub fn boxed(argv: Vec<String>, work: &mut Work, cancel: &AtomicBool) -> Result<String, String> {
+    let lingering = AtomicBool::new(false);
+    let outcome = boxed_slot(argv, &work.dir, &|| cancel.load(Ordering::Relaxed), Threads::ToolDefault, &lingering);
+    if lingering.load(Ordering::Relaxed) { work.keep(); }
+    outcome
 }
 
 pub fn publish(staged: &Path, dest: &Path, cancel: &AtomicBool) -> Result<(), String> {
     let meta = staged.symlink_metadata().map_err(|_| "the converter wrote nothing".to_string())?;
     if !meta.is_file() || meta.len() == 0 { return Err("the converter wrote no regular output file".into()); }
+    if let Some(parent) = dest.parent()
+        && !staged.starts_with(parent)
+        && super::iomount::is_sshfs_in(dest, &server::mounts())
+    {
+        return server::upload(staged, parent, dest, cancel);
+    }
     // Issue 370: a stage workhome kept off a copy-fallback mount lands by the exclusive copy, which the job's cancel stops.
     super::renamecompat::rename_cancellable(staged, dest, cancel).map_err(|e| e.msg)
 }
 
-pub fn inputs(paths: &[PathBuf]) -> Result<(), String> {
+pub fn inputs(paths: &[PathBuf], cancel: &AtomicBool) -> Result<(), String> {
     use super::printconvert::{MIN_ITEMS, MAX_ITEMS};
     if !(MIN_ITEMS..=MAX_ITEMS).contains(&paths.len()) { return Err(format!("Select between {MIN_ITEMS} and {MAX_ITEMS} items.")); }
     let mut seen = std::collections::HashSet::new();
@@ -149,7 +260,7 @@ pub fn inputs(paths: &[PathBuf]) -> Result<(), String> {
             return Err("Absolute file paths are required.".into());
         }
         if !seen.insert(path) { return Err("An item was selected more than once.".into()); }
-        super::regfile::open_if_regular(path, 0).map_err(|e| format!("{}: {}", path.display(), crate::error::io_message(&e)))?;
+        asked(path, cancel, |path| super::regfile::open_if_regular(path, 0).map(|_| ()))?.map_err(|e| format!("{}: {}", path.display(), crate::error::io_message(&e)))?;
     }
     Ok(())
 }

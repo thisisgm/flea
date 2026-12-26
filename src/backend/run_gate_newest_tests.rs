@@ -97,3 +97,9 @@ fn a_list_behind_a_search_sessions_scan_waits_for_its_answer() {
 
 #[path = "run_gate_outline_tests.rs"]
 mod outline;
+
+#[path = "run_gate_limit_tests.rs"]
+mod limit_tests;
+
+#[path = "run_gate_pace_quit_tests.rs"]
+mod pace_quit_tests;

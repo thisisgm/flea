@@ -45,11 +45,13 @@ pub struct TrackElement {
     pictures: Option<Rc<Pictures>>,
     paint: Rc<RefCell<TrackPaint>>,
     words: Rc<crate::row::format::Words>,
+    folder_size: flea::ui_logic_settings_pages::FolderSize,
     languages: bool,
     shown: Option<Rc<[usize]>>,
     tag_slot: bool,
     names: Names,
     query: Rc<str>,
+    jump_matches: Option<Rc<[usize]>>,
     row_height: f32,
     band: f32,
 }
@@ -80,11 +82,13 @@ impl TrackElement {
             pictures: None,
             paint,
             words,
+            folder_size: flea::ui_logic_settings_pages::FolderSize::Size,
             languages: true,
             shown: None,
             tag_slot: false,
             names: Names::Plain,
             query: "".into(),
+            jump_matches: None,
             row_height: ROW_HEIGHT,
             band: ROW_HEIGHT,
         }
@@ -178,6 +182,12 @@ impl Element for TrackElement {
         let advance = f32::from(paint.body_advance(window));
         let lane = super::geometry::lane(&paint.typeface);
         let view = &self.tracks[self.at];
+        let shows_size = view.slot == Slot::Active;
+        let size_w = if shows_size {
+            paint.size_width(self.folder_size, &self.words, window)
+        } else {
+            super::geometry::SIZE_W
+        };
         // A refusal grows only the track hosting its editor.
         let grow = self.focus.grow_for(view.slot);
         paint.drawn = Some(super::paint::Drawn {
@@ -192,22 +202,26 @@ impl Element for TrackElement {
             row_height: self.row_height,
             band: self.band,
             lane,
+            size_w,
         });
         let width = f32::from(bounds.size.width);
-        let shows_size = view.slot == Slot::Active;
         let shaping = Shaping {
             font: paint.typeface.font.clone(),
             body: paint.typeface.body,
             caption: paint.typeface.caption,
-            plain_cells: name_budget_in(width, lane, shows_size, false, advance),
-            chevron_cells: name_budget_in(width, lane, shows_size, true, advance),
+            plain_cells: name_budget_in(width, lane, shows_size, false, size_w, advance),
+            chevron_cells: name_budget_in(width, lane, shows_size, true, size_w, advance),
             clip_cells: ((GAP + CLIP) / advance.max(1.)).ceil() as usize,
             size: shows_size,
+            size_fit_limit: (shows_size
+                && self.folder_size == flea::ui_logic_settings_pages::FolderSize::Items)
+                .then_some(size_w),
             languages: self.languages,
             scale: window.scale_factor(),
             words: Rc::clone(&self.words),
             locating: matches!(self.names, Names::Location),
             query: Rc::clone(&self.query),
+            jump_matches: self.jump_matches.clone(),
         };
         // ColumnRow.qml reserves the tag slot only on a row that shows tags, so an untagged name keeps the whole budget.
         let reserve = tags::reserved_cells(self.tag_slot, advance);
@@ -242,6 +256,7 @@ impl Element for TrackElement {
             visible,
             pictures,
             plugin_icons,
+            emblems,
             first: start,
             ..
         } = &mut *paint;
@@ -249,8 +264,13 @@ impl Element for TrackElement {
         visible.clear();
         pictures.clear();
         plugin_icons.clear();
+        emblems.clear();
         let visible_track = bounds.intersect(&window.content_mask().bounds).size.width > px(0.);
         let mut row_icons = crate::g2::plugins::custom_icons::Frame::new(
+            visible_track.then_some(view.path.as_str()),
+            cx,
+        );
+        let mut row_emblems = crate::g2::plugins::emblems::Frame::new(
             visible_track.then_some(view.path.as_str()),
             cx,
         );
@@ -329,10 +349,20 @@ impl Element for TrackElement {
                 plugin_icons.resize_with(visible.len(), || None);
                 plugin_icons.push(icon);
             }
+            let row_badge = match row {
+                Some(Row::Listing(facts)) => row_emblems.row(&facts.name, facts.emblems, cx),
+                Some(Row::Peek(peek)) => row_emblems.row(&peek.name, [None, None], cx),
+                None => [None, None],
+            };
+            if row_badge[0].is_some() {
+                emblems.resize_with(visible.len(), || [None, None]);
+                emblems.push(row_badge);
+            }
             pictures.push(picture);
             visible.push((index, prepared, mark));
         }
         row_icons.queue(mark_box(self.band).2, window, cx);
+        row_emblems.finish(window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);
         if view.slot == Slot::Active && !self.focus.selected.is_empty() {
             let base = crate::list::Palette::inherited(&window.text_style(), theme);

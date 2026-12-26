@@ -7,8 +7,9 @@ mod contents_tests;
 #[cfg(test)]
 #[path = "trashthumb_protocol_tests.rs"]
 mod trashthumb_protocol_tests;
-use super::windowreq::window_line;
-pub(crate) use super::windowreq::window_metas;
+use super::windowreq;
+#[cfg(test)]
+use super::windowreq::window_metas;
 pub use super::windowreq::{write_window, write_window_gen};
 use crate::backend::archivereq::{formats_line, start_archive, start_convert};
 use crate::backend::convert;
@@ -22,8 +23,8 @@ use crate::backend::listing::Listing;
 use crate::backend::listpaths;
 use crate::backend::listwork::{self, Gate};
 use crate::backend::opsdispatch::{
-    cancel_transfer, do_mkdir, do_newfile, do_permissions_batch, do_undo, report_op, resolve_rows,
-    start_duplicate, start_menu_transfer, start_redo, start_trash, Ops,
+    cancel_transfer, do_mkdir, do_newfile, do_permissions_batch, report_op, resolve_rows,
+    start_duplicate, start_menu_transfer, start_redo, start_trash, start_undo, Ops,
 };
 use crate::backend::opsreq::OpMsg;
 use crate::backend::peekwatch::PeekWatch;
@@ -94,6 +95,17 @@ pub(crate) fn catch_file_size_signal() {
     unsafe { signal(SIGXFSZ, on_file_size as extern "C" fn(i32) as usize) };
 }
 
+// Grow the descriptor table past 64 while single-threaded so multi-threaded batch deletes avoid RCU stalls.
+fn grow_fd_table() {
+    unsafe extern "C" {
+        fn close(fd: i32) -> i32;
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    // SAFETY: F_DUPFD_CLOEXEC duplicates fd 0 to a fresh cloexec fd >= 256; close releases that owned fd.
+    let fd = unsafe { fcntl(0, flea::forkjail::F_DUPFD_CLOEXEC, 256) };
+    if fd >= 0 { unsafe { close(fd) }; }
+}
+
 // Errors are responses, so the loop never exits on a bad request.
 pub fn run() -> i32 {
     catch_file_size_signal();
@@ -104,6 +116,7 @@ pub fn run() -> i32 {
     const BACKEND_MAX_ARENAS: i32 = 2;
     heap::cap_arenas(BACKEND_MAX_ARENAS);
     heap::pin_mmap_threshold();
+    grow_fd_table();
     // After the worker entries return, so only a window's backend sweeps; the sweep runs on its own thread, so the first listing never waits.
     super::archivework::workhome::sweep_at_start();
     let mut out = BufWriter::new(io::stdout());
@@ -165,10 +178,11 @@ pub fn run() -> i32 {
     };
     loop {
         start_next(&mut st);
-        // A request or any send wakes the loop here, with no hop through another thread; only search still needs idle ticks.
+        // A request or any send wakes the loop here, with no hop through another thread; only search still needs idle ticks, and its walk rests while a waiting request names rows.
         let event = match buffered.pop_front() { Some(ev) => {
             ev
-        } _ => if st.search.is_none() {
+        // A walk adds rows, so it takes no step while a sort or a window out reads them.
+        } _ => if st.search.is_none() || gate.reading() || services.ops.undo.rows_waiting() {
             match inbox.next(&rx) {
                 Some(e) => e,
                 None => break,
@@ -195,15 +209,14 @@ pub fn run() -> i32 {
         ) else {
             continue;
         };
-        let Some(event) = search_jobs.route(
+        let Some(event) = requests::route_main_event(
             event,
             &mut st,
             &mut out,
-            &tb,
-            &pool,
-            &loop_tx,
+            &mut services,
+            &mut gate,
+            &mut search_jobs,
             &mut buffered,
-            gate.holds(),
         ) else {
             continue;
         };
@@ -275,7 +288,12 @@ use drain::drain_buffered;
 pub use drain::let_go_of_client;
 pub(crate) use drain::search_root_info;
 pub(crate) use landing::say;
-use landing::{land, say_changed};
+use landing::land;
+#[cfg(test)]
+pub(crate) use landing::say_changed;
+#[cfg(not(test))]
+use landing::say_changed;
+pub(in crate::backend) use listing_requests::sort_request;
 
 pub use listing::forget_rows;
 pub(crate) use listing::{
@@ -284,7 +302,11 @@ pub(crate) use listing::{
 use listing::{on_search_walked, tick_walkers};
 #[cfg(test)]
 use requests::handle_line;
-use writes::{note_tag_writes, patch_session_paths};
+#[cfg(test)]
+pub(crate) use writes::patch_session_paths;
+#[cfg(not(test))]
+use writes::patch_session_paths;
+use writes::{note_own_write, note_tag_writes, wrote_unnamed};
 
 #[path = "run_rows.rs"]
 mod row_needs;
@@ -379,3 +401,5 @@ fn finish_request(out: &mut impl Write, ops: &mut Ops) -> Control {
 
 #[cfg(test)]
 mod preview_tests;
+#[cfg(test)]
+mod flashprobe_tests;

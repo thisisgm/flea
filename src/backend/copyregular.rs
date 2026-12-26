@@ -11,11 +11,11 @@ use crate::backend::{
 };
 use crate::error::{from_io, FleaError};
 use crate::oflags::O_NOFOLLOW;
-use std::fs::File;
+use std::fs::{File, Metadata};
 
 pub(super) struct TreeFile<'a> {
     pub buffer: &'a mut Vec<u8>,
-    pub space: &'a mut space::Space,
+    pub learned: &'a mut space::Learned,
     pub source: Option<space::SourceFs>,
     pub dest_dev: Option<u64>,
 }
@@ -33,11 +33,12 @@ impl Target<'_> {
         named: At,
         e: std::io::Error,
     ) -> FleaError {
+        let seen = seen_open(p, w);
         left_half_written(
             p,
             self.dst,
             self.stage,
-            w,
+            seen,
             from_io("copy", &named.named.to_string_lossy(), &e),
         )
     }
@@ -59,7 +60,7 @@ pub(super) fn copy_file_with(
     total: u64,
     p: &mut Progress,
     inside: bool,
-    mut tree: Option<TreeFile<'_>>,
+    tree: TreeFile<'_>,
 ) -> Result<(), FleaError> {
     // A symlink or non-regular file swapped in after the initial stat is refused here.
     let (r, src_meta) = regfile::open_if_regular_with_meta(src.at, O_NOFOLLOW)
@@ -67,10 +68,13 @@ pub(super) fn copy_file_with(
     stamps::note(src.named, &src_meta);
     // A file too large for this filesystem is refused before the destination is opened (EFBIG).
     let durable = p.durability.as_ref().is_some_and(|c| c.durable);
-    let cache = tree
-        .as_mut()
-        .filter(|_| !durable)
-        .and_then(|t| t.dest_dev.map(|dev| (&mut *t.space, dev)));
+    let TreeFile {
+        buffer,
+        learned,
+        source,
+        dest_dev,
+    } = tree;
+    let cache = dest_dev.map(|dev| (&mut learned.space, dev, durable));
     let dest_magic = match space::precheck(dst, src_meta.len(), cache) {
         Ok(magic) => magic,
         // The size limit belongs to this one file, the free room to the whole drive.
@@ -82,18 +86,44 @@ pub(super) fn copy_file_with(
             })
         }
     };
+    let gvfs_route = super::gvfs::route_for(src.named, dst.named, src_meta.len());
     if let Some(result) = mtp::try_copy(src, &r, &src_meta, dst, p) {
+        learned.space.charge(src_meta.len());
         return result;
     }
+    if let Some(route) = gvfs_route {
+        // GVFS sources are always FUSE_MAGIC, so native downloads skip remote statfs on the source fd.
+        let source_magic = if route == mtp::GvfsRoute::Download {
+            Some(FUSE_MAGIC)
+        } else {
+            space::SourceFs::read(r.as_file(), src_meta.dev(), source).magic()
+        };
+        let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
+        if let Some(result) = super::gvfs::try_copy(
+            super::gvfs::Request {
+                route,
+                src,
+                source: &r,
+                src_meta: &src_meta,
+                dst,
+                total,
+                dest_magic,
+                source_magic,
+                mode,
+                durable,
+            },
+            p,
+        ) {
+            learned.space.charge(src_meta.len());
+            return result;
+        }
+    }
     // Issue 109: start with the source mode so umask can narrow it without exposing private bytes.
-    let source_magic = space::SourceFs::read(
-        r.as_file(),
-        src_meta.dev(),
-        tree.as_ref().and_then(|t| t.source),
-    )
-    .magic();
+    let source_fs = space::SourceFs::read(r.as_file(), src_meta.dev(), source);
+    learned.source = Some(source_fs);
+    let source_magic = source_fs.magic();
     let mode = mode_for_source(source_magic, src_meta.permissions().mode(), false);
-    let mut r = Reader::new(r, src_meta.len(), source_magic);
+    let mut r = Reader::new(r, src_meta.len(), src_meta.blksize(), source_magic);
     // The bytes go to a hidden sibling, which takes the name only once they are whole; see copystage.rs.
     let (stage, mut w) = unheld::fault(dst.named, Kind::Entry)
         .and_then(|()| Stage::create(dst.at, dest_magic, mode, inside))
@@ -106,8 +136,6 @@ pub(super) fn copy_file_with(
         && kernel::local(source_magic)
         && kernel::local(dest_magic)
         && !stream::test_uses_stream();
-    let mut scratch = Vec::new();
-    let buffer = tree.as_mut().map_or(&mut scratch, |t| &mut *t.buffer);
     let target = Target { dst, stage: &stage };
     let transfer = stream::Transfer {
         target: &target,
@@ -119,10 +147,9 @@ pub(super) fn copy_file_with(
         holes_kept: dest_magic.is_some_and(|magic| magic != FUSE_MAGIC),
     };
     let result = transfer.run(&mut r, &mut w, buffer, p);
-    if let Some(tree) = tree {
-        tree.space
-            .charge(result.as_ref().map_or(src_meta.len(), |&(done, _)| done));
-    }
+    learned
+        .space
+        .charge(result.as_ref().map_or(src_meta.len(), |&(done, _)| done));
     let (done, inflight) = result?;
     if cancelled(p) {
         drop(w);
@@ -135,47 +162,121 @@ pub(super) fn copy_file_with(
         return Err(torn(p, dst, &stage, w));
     }
     // The copy carries the source mtime, best effort, so a copied tree still sorts by its own history.
-    keep_mtime(&w, &src_meta);
-    crate::backend::tags::copy_tags_onto(src.at, &w);
+    let refuses_times = dest_dev.is_some() && learned.no_times == dest_dev;
+    if !refuses_times
+        && !keep_mtime(&w, &src_meta)
+        && dest_dev.is_some_and(|dev| kernel::server(dest_magic, dev))
+    {
+        learned.no_times = dest_dev;
+    }
+    // A local, pooled or mixed mount can keep tags for one file and not the next, so a refusal holds for the rest only where the mount type has no tags at all.
+    let source_dev = src_meta.dev();
+    if learned.no_tags.get(&source_dev) != Some(&true)
+        && !crate::backend::tags::copy_tags_onto(src.at, &w)
+        && kernel::server(source_magic, source_dev)
+    {
+        learned
+            .no_tags
+            .entry(source_dev)
+            .or_insert_with(|| crate::backend::searchtags::dev_is_uniform_enotsup(source_dev));
+    }
+    commit_staged(
+        Commit {
+            src,
+            dst,
+            stage: &stage,
+            done,
+            len: src_meta.len(),
+            total,
+            durable,
+            inflight,
+            send_final_bytes: false,
+        },
+        w,
+        p,
+    )
+}
+
+pub(super) struct Commit<'a> {
+    pub src: At<'a>,
+    pub dst: At<'a>,
+    pub stage: &'a Stage,
+    pub done: u64,
+    pub len: u64,
+    pub total: u64,
+    pub durable: bool,
+    pub inflight: bool,
+    pub send_final_bytes: bool,
+}
+
+pub(super) fn commit_staged(commit: Commit<'_>, w: File, p: &mut Progress) -> Result<(), FleaError> {
+    let target = Target {
+        dst: commit.dst,
+        stage: commit.stage,
+    };
     // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
-    let batch = durable && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
-    if durable && (!batch || inflight) {
+    let batch = commit.durable && p.durability.as_ref().is_some_and(|d| d.batch_syncfs);
+    if commit.durable && (!batch || commit.inflight) {
         crate::backend::durable::fsync_file(&w).map_err(|e| target.sync_failure(p, &w, e))?;
     }
-    publish(p, src, dst, &stage)?;
+    let seen = seen_open(p, &w);
+    // NFS keeps an open file whose part name goes as .nfs until it closes, so a named part closes before it takes the name.
+    let w = if !batch && commit.stage.sibling_leaf().is_some() {
+        if let Err(e) = landed::close_file(w) {
+            let e = from_io("copy", &commit.dst.named.to_string_lossy(), &e);
+            return Err(left_half_written(p, commit.dst, commit.stage, seen, e));
+        }
+        None
+    } else {
+        Some(w)
+    };
+    publish(p, commit.src, commit.dst, commit.stage)?;
     if batch {
         // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
-        if let Err(e) = landed::await_landed(dst.at, src_meta.len(), p.cancel) {
+        if let Err(e) = landed::await_landed(commit.dst.at, commit.len, p.cancel) {
             if let Some(durability) = p.durability.as_mut() {
                 durability.note_file_failed();
             }
-            record_open(p, dst.named, &w);
-            return Err(left_partial(p, dst.named, e.error("copy", dst.named)));
+            record_open(p, commit.dst.named, seen);
+            return Err(left_partial(
+                p,
+                commit.dst.named,
+                e.error("copy", commit.dst.named),
+            ));
         }
     }
-    if durable {
-        report_landed(p, dst, done, total);
+    if commit.durable {
+        report_landed(p, commit.dst, commit.done, commit.total);
+    } else if commit.send_final_bytes {
+        stream::report_bytes(p, commit.done, commit.total);
     }
-    record_open(p, dst.named, &w);
-    if batch {
-        if let Some(durability) = p.durability.as_mut() {
-            durability.hold(w, if inflight { 0 } else { done });
+    record_open(p, commit.dst.named, seen);
+    match (w, p.durability.as_mut()) {
+        (Some(w), Some(durability)) if batch => {
+            durability.hold(w, if commit.inflight { 0 } else { commit.done });
         }
-    } else {
-        land(p, src_meta.len(), dst, w)?;
+        (w, _) => land(p, commit.len, commit.dst, w)?,
     }
     if let Some(carried) = p.tree.as_mut() {
-        *carried += done;
+        *carried += commit.done;
     }
     Ok(())
 }
 
 // gvfs answers fsync and close before a WebDAV upload ends, so the file counts once close succeeds and a fresh stat shows all of it.
-fn land(p: &mut Progress, len: u64, dst: At, w: std::fs::File) -> Result<(), FleaError> {
-    let landed = landed::close_file(w)
+fn land(p: &mut Progress, len: u64, dst: At, w: Option<File>) -> Result<(), FleaError> {
+    let landed = w
+        .map_or(Ok(()), landed::close_file)
         .map_err(landed::Unlanded::Failed)
         .and_then(|()| landed::await_landed(dst.at, len, p.cancel));
-    landed.map_err(|e| left_partial(p, dst.named, e.error("copy", dst.named)))
+    let meta = landed.map_err(|e| left_partial(p, dst.named, e.error("copy", dst.named)))?;
+    // Inside a tree the journal names the folder, so only a file copied by itself is remembered.
+    if p.tree.is_none()
+        && let Some(durability) = p.durability.as_mut()
+    {
+        durability.landed = Some(crate::backend::undo::ItemIdentity::record(&meta));
+    }
+    Ok(())
 }
 
 // A tree copy reports its running total and no file size, so the bar tracks the whole tree.
@@ -191,23 +292,23 @@ fn left_half_written(
     p: &mut Progress,
     dst: At,
     stage: &Stage,
-    w: &std::fs::File,
+    seen: Option<std::io::Result<Metadata>>,
     e: FleaError,
 ) -> FleaError {
     if stage.staged() && stage.discard().is_ok() {
         return e;
     }
-    let named = match stage.at().file_name() {
-        Some(leaf) if stage.staged() => dst.named.with_file_name(leaf),
-        _ => dst.named.to_path_buf(),
+    let named = match stage.sibling_leaf() {
+        Some(leaf) => dst.named.with_file_name(leaf),
+        None => dst.named.to_path_buf(),
     };
-    record_open(p, &named, w);
+    record_open(p, &named, seen);
     left_partial(p, &named, e)
 }
 
 // Inside a tree the torn file is named and skipped like a refusal; at the top it is the item's own failure.
-fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError {
-    let e = unheld::marked(
+pub(super) fn torn_error(p: &Progress, dst: At) -> FleaError {
+    unheld::marked(
         dst.named,
         if p.for_move {
             "changed during the move"
@@ -215,11 +316,16 @@ fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError
             "changed during the copy"
         }
         .to_string(),
-    );
+    )
+}
+
+fn torn(p: &mut Progress, dst: At, stage: &Stage, w: std::fs::File) -> FleaError {
+    let e = torn_error(p, dst);
     if stage.discard().is_ok() {
         return e;
     }
-    left_half_written(p, dst, stage, &w, e)
+    let seen = seen_open(p, &w);
+    left_half_written(p, dst, stage, seen, e)
 }
 
 // The whole file takes its name; a name taken meanwhile, or one the drive refuses, answers as the create would have.
@@ -231,11 +337,15 @@ fn publish(p: &Progress, src: At, dst: At, stage: &Stage) -> Result<(), FleaErro
 }
 
 // The identity is fstat'd off the still-open descriptor, so undo verifies what is on disk without a later sweep.
-fn record_open(p: &mut Progress, named: &Path, w: &std::fs::File) {
+fn seen_open(p: &Progress, w: &File) -> Option<std::io::Result<Metadata>> {
+    p.manifest.is_some().then(|| w.metadata())
+}
+
+fn record_open(p: &mut Progress, named: &Path, seen: Option<std::io::Result<Metadata>>) {
     if let Some(writer) = p.manifest.as_mut() {
-        match w.metadata() {
-            Ok(meta) => writer.record(named, &meta),
-            Err(_) => writer.overflow(),
+        match seen {
+            Some(Ok(meta)) => writer.record(named, &meta),
+            _ => writer.overflow(),
         }
     }
 }

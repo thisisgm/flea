@@ -150,6 +150,9 @@ fn review_job_token_expires_after_another_windows_undo_and_redo() {
         .unwrap();
     let mut out = Vec::new();
     super::jobevents::request(&mut out, &mut first, r#"{"op":"undo","id":1}"#);
+    while first.undo.running() {
+        report_op(&mut out, &mut first, rx.recv_timeout(Duration::from_secs(10)).unwrap());
+    }
     assert!(
         dest.join("source.txt").exists(),
         "a replay must not revive the old job's Undo offer"

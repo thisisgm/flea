@@ -20,6 +20,7 @@ pub(super) fn run(
         return false;
     };
     if shell.search_action(event.action, window, cx)
+        || shell.jump_action(event.action, window, cx)
         || shell.filter_action(event.action, window, cx)
     {
         return true;
@@ -66,15 +67,31 @@ pub(super) fn run(
     // Focus.js:188-190: a filter or a search still standing is the owner Escape and o belong to, so Recent answers them only with none up.
     let owned = searching
         || host.filter.owner.up()
+        || host.jump.owner.up()
         || host.pane.state.search
         || host.pane.swap.session.open()
         || !host.pane.state.query.is_empty();
     let pinned = host.filter.owner.pinned();
     let step = match event.action {
-        // Focus.js:147-148: both sort keys go quiet while a search owns the header.
-        "sortNext" | "sortReverse" if searching => return true,
+        // Focus.js:147-148: sort keys go quiet while a search owns the header.
+        "sort" | "sortNext" | "sortReverse" | "sortName" | "sortSize" | "sortModified"
+        | "sortCreated" | "sortKind" | "sortDefault"
+            if searching =>
+        {
+            return true;
+        }
+        "sort" => {
+            shell.open_flyout("sort", window, cx);
+            return true;
+        }
         "sortNext" => Step::SortNext,
         "sortReverse" => Step::SortReverse,
+        "sortName" => Step::SortColumn("name".into()),
+        "sortSize" => Step::SortColumn("size".into()),
+        "sortModified" => Step::SortColumn("mtime".into()),
+        "sortCreated" => Step::SortColumn("btime".into()),
+        "sortKind" => Step::SortColumn("kind".into()),
+        "sortDefault" => Step::ForgetSort,
         // Focus.js:143-144: reveal means something only on a search result or a Recent row; the search runs it there.
         "reveal" if host.recent.on && !owned => {
             shell.recent_reveal(side, window, cx);
@@ -150,6 +167,7 @@ impl Shell {
         !host.pane.busy()
             && !host.search.owner.active()
             && !host.filter.owner.pinned()
+            && !host.jump.owner.up()
             && host.pane.state.query.is_empty()
             && !self.menu_opened()
             && (host.selected.is_empty() || landed)

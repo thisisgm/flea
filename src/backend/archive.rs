@@ -22,7 +22,7 @@ pub(crate) const ZIP_TYPE: &str = "-tzip";
 const ZIP_SUFFIXES: &[&str] = &[".zip", ".rar"];
 const ZIP_SUFFIX: &str = ".zip";
 // Tar stays on bsdtar: `7z x` on a .tar.gz writes the inner .tar, not the files.
-const TAR_SUFFIXES: &[&str] = &[".tar.zst", ".tar.bz2", ".tar.gz", ".tar.xz", ".tgz", ".tar"];
+const TAR_SUFFIXES: &[&str] = &[".tar.zst", ".tar.bz2", ".tar.gz", ".tar.xz", ".txz", ".tgz", ".tar"];
 // Packages and disk images read through 7z, or bsdtar where 7z is missing except an AppImage; longest form first.
 const SEVEN_SUFFIXES: &[&str] = &[".appimage", ".cpio", ".cab", ".jar", ".apk", ".rpm", ".deb", ".iso"];
 // A type-2 AppImage is an ELF stub on a squashfs image, which only 7z reads.
@@ -41,6 +41,7 @@ pub struct Formats {
     names: Vec<String>,
     bsdtar: Option<String>,
     seven_zip: Option<String>,
+    xz: Option<String>,
     // Test seam: with the probe set, compress() itself runs the RLIMIT_CPU check (see K1).
     #[cfg(test)]
     probe: bool,
@@ -67,6 +68,7 @@ impl Formats {
             super::sandbox::programs::bsdtar().map(|path| path.exact_text().into_owned()),
             super::sandbox::programs::seven_zip().map(|path| path.exact_text().into_owned()),
         )
+        .with_xz(super::sandbox::programs::xz().map(|path| path.exact_text().into_owned()))
     }
 
     // Nothing writes rar here: WinRAR's own tool is the only thing on Linux that does, it is not free
@@ -78,6 +80,11 @@ impl Formats {
             have_bsdtar.then(|| BSDTAR.to_string()),
             have_7z.then(|| SEVENZIP.to_string()),
         )
+    }
+
+    pub(crate) fn with_xz(mut self, xz: Option<String>) -> Self {
+        self.xz = xz;
+        self
     }
 
     fn with_tools(bsdtar: Option<String>, seven_zip: Option<String>) -> Formats {
@@ -92,6 +99,7 @@ impl Formats {
             names,
             bsdtar,
             seven_zip,
+            xz: None,
             #[cfg(test)]
             probe: false,
             #[cfg(test)]
@@ -135,6 +143,7 @@ impl Formats {
             names: vec![SEVENZIP_FORMAT.to_string()],
             bsdtar: None,
             seven_zip: Some(SEVENZIP.to_string()),
+            xz: None,
             probe: false,
             block: false,
             stub: Some(stub),
@@ -175,9 +184,12 @@ impl Formats {
         self.seven_zip.is_some()
     }
 
-    pub(crate) fn seven_zip(&self) -> Option<&str> {
-        self.seven_zip.as_deref()
-    }
+    pub(crate) fn seven_zip(&self) -> Option<&str> { self.seven_zip.as_deref() }
+    pub(crate) fn bsdtar(&self) -> Option<&str> { self.bsdtar.as_deref() }
+    #[cfg(test)]
+    pub(crate) fn xz(&self) -> Option<&str> { self.xz.as_deref() }
+    #[cfg(test)]
+    pub(crate) fn has_compress_seam(&self) -> bool { self.block || self.probe }
 
     // bsdtar's -a picks the compression from the destination's own extension, so one argv covers
     // every tar flavour, and zip on a box without 7z; 7z is its own tool and its own shape.
@@ -299,14 +311,7 @@ impl Formats {
         match self.reader_for(archive)? {
             Reader::SevenZip => self.seven_extract(archive, dest),
             // bsdtar's secure-extraction default is exercised by the native archive tests.
-            Reader::Bsdtar => Some(vec![
-                self.bsdtar.clone()?,
-                "-x".to_string(),
-                "-f".to_string(),
-                archive.exact_text().to_string(),
-                "-C".to_string(),
-                dest.exact_text().to_string(),
-            ]),
+            Reader::Bsdtar => Some(xz::bsdtar_extract(self.bsdtar()?, self.xz.as_deref(), archive, dest)),
         }
     }
 
@@ -366,16 +371,7 @@ impl Formats {
                 ],
                 seven_spec(),
             )),
-            Reader::Bsdtar => Some((
-                vec![
-                    self.bsdtar.clone()?,
-                    "-t".to_string(),
-                    "-v".to_string(),
-                    "-f".to_string(),
-                    archive.exact_text().to_string(),
-                ],
-                tar_spec(),
-            )),
+            Reader::Bsdtar => Some((xz::bsdtar_list(self.bsdtar()?, self.xz.as_deref(), archive), tar_spec())),
         }
     }
 }
@@ -391,6 +387,9 @@ pub(crate) fn seven_extract_argv(program: &str, archive: &Path, dest: &Path) -> 
         format!("-o{}", dest.exact_text()),
     ]
 }
+
+#[path = "archivexz.rs"]
+pub(crate) mod xz;
 
 #[cfg(test)]
 #[path = "archive_tests.rs"]

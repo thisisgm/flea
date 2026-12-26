@@ -1,3 +1,9 @@
+The GUI Fuzzy Jump bindings add four generated rows to `ui/js/Keymap.js`, moving its ceiling from 433 to 437 lines.
+
+The GUI Command palette binding (`Ctrl+Shift+P`) adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 432 to 433 lines.
+
+The Commander keybinding preset adds twelve generated rows to `ui/js/Keymap.js`, moving its ceiling from 420 to 432 lines.
+
 The GUI Swap panes binding adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 418 to 419 lines.
 
 The shared Quick Look backdrop binding adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 417 to 418 lines.
@@ -1773,3 +1779,7 @@ The preview scroll host reads a code or CSV view's first-screen coverage through
 ## Trash announce before the folder syncs
 
 A Trash batch whose items all rename into a Trash in-process announces its `trashed` line before the folder syncs, the way a gio batch already announces before its settle list (LAT-REMEASURE, 0.4.4). The early announce is one guarded call with its comment in `trash_announcing`, next to the rename loop whose results it reports, so `src/backend/trash.rs` moves from 420 to 425 lines, measured with `wc -l`. Its pin sits in `src/backend/trashfast_tests.rs` at 297, below the cap. This ceiling does not authorize unrelated growth.
+
+## A many-file copy's undo list
+
+A copy of many selected files hands its finished steps to `src/backend/undolist.rs` as it runs, so `src/backend/opsreq.rs` moves from 605 to 617 lines, measured with `wc -l`: the entry point that takes the history's folder, the argument it passes on, and the two calls that gather and finish the list. The list itself is three files under the cap: `undolist.rs`, `undolistrecord.rs` and `undolistrun.rs`. This ceiling does not authorize unrelated growth.

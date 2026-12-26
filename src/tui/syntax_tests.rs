@@ -99,3 +99,42 @@ fn a_marker_made_of_operator_signs_keeps_its_own_ink() {
     assert_eq!(m.preview_state.code.lines, vec![vec![(2, 1)], vec![(1, 1)], vec![(2, 2)], vec![(0, 2), (0, 2), (0, 2)]]);
     wire::finish(wire, reader);
 }
+
+#[test]
+fn closing_a_finished_preview_emits_close_and_drops_code_cache() {
+    let (mut wire, reader) = wire::echo_wire();
+    let mut m = model();
+    m.preview_body = "fn main() {}\n".into();
+    request(&mut m, &mut wire).unwrap();
+    let sent = wire.events.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    let sent_line = format!(
+        r#"{{"c":"code","token":{},"slot":"{}","text":"{}","name":"{}","lang":"","first":{},"count":{}}}"#,
+        count(&sent, "token"),
+        text(&sent, "slot"),
+        crate::json::escape(text(&sent, "text")),
+        crate::json::escape(text(&sent, "name")),
+        count(&sent, "first"),
+        count(&sent, "count"),
+    );
+    let store = crate::backend::codereq::TestCodeCache::new();
+    store.seed_prefix(&sent_line, b"fn main() {}\n", 1);
+    assert_eq!(store.covered(), Some(1));
+    reply(&mut m, &mut wire, 1, r#"[[5,"fn",0," main() {}"]]"#);
+
+    m.preview_visible = false;
+    m.quicklook = false;
+    request(&mut m, &mut wire).unwrap();
+    let closed = wire.events.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!((text(&closed, "c"), text(&closed, "slot"), text(&closed, "text")), ("code", "tui", ""));
+    let close_line = format!(
+        r#"{{"c":"code","token":{},"slot":"{}","text":"","name":"","lang":"","first":1,"count":1}}"#,
+        count(&closed, "token"),
+        text(&closed, "slot"),
+    );
+    let _ = store.answer(&close_line, None);
+    assert_eq!(store.covered(), None, "closing a finished preview must drop CodeCache immediately");
+
+    request(&mut m, &mut wire).unwrap();
+    assert!(wire.events.recv_timeout(Duration::from_millis(120)).is_err(), "no spurious close while already closed");
+    wire::finish(wire, reader);
+}

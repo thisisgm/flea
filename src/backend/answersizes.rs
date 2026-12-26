@@ -48,6 +48,22 @@ impl AnswerSizes {
     pub fn forget(&mut self) {
         self.known.clear();
     }
+
+    // Evicts cached sizes for every ancestor of the touched paths under scope.
+    pub(crate) fn forget_ancestors(&mut self, scope: &Path, touched: &std::collections::BTreeSet<PathBuf>) {
+        if self.known.is_empty() {
+            return;
+        }
+        for rel in touched {
+            let full = scope.join(rel);
+            for anc in full.ancestors() {
+                self.known.remove(anc);
+                if anc == scope {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -170,6 +186,28 @@ pub fn with_sizes(
         line.push_str("]}");
     }
     line
+}
+
+// True when any displayed directory with a cached folder size is an ancestor of a touched path.
+pub(crate) fn affects_displayed(
+    listing: &super::listing::Listing,
+    dirsizes: &HashMap<usize, super::dirsize::CachedSize>,
+    touched: &std::collections::BTreeSet<PathBuf>,
+    touched_all: bool,
+) -> bool {
+    if dirsizes.is_empty() {
+        return false;
+    }
+    if touched_all {
+        return true;
+    }
+    dirsizes.keys().any(|&row| {
+        if row >= listing.len() || !listing.is_dir(row) {
+            return false;
+        }
+        let dir = flea::bytename::text_path(listing.name(row));
+        touched.iter().any(|rel| rel.starts_with(dir.as_ref()))
+    })
 }
 
 #[cfg(test)]

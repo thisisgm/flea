@@ -1,5 +1,5 @@
 use super::super::*;
-use super::{CALLS, O_CLOEXEC, RESOLVE_BENEATH, RESOLVE_NO_SYMLINKS, SYS_OPENAT2};
+use super::{CALLS, ELOOP, O_CLOEXEC, RESOLVE_BENEATH, RESOLVE_NO_SYMLINKS, SYS_OPENAT2};
 use crate::backend::copyfile::deep::{identity_of, Chain};
 use crate::backend::testdir::TestDir;
 
@@ -186,11 +186,12 @@ fn payload_files_under(dir: &Path) -> usize {
 fn the_hand_declared_openat2_numbers_match_the_target_abi() {
     assert_eq!(SYS_OPENAT2, libc::SYS_openat2);
     assert_eq!(
-        (RESOLVE_NO_SYMLINKS, RESOLVE_BENEATH, O_CLOEXEC),
+        (RESOLVE_NO_SYMLINKS, RESOLVE_BENEATH, O_CLOEXEC, ELOOP),
         (
             libc::RESOLVE_NO_SYMLINKS,
             libc::RESOLVE_BENEATH,
-            libc::O_CLOEXEC
+            libc::O_CLOEXEC,
+            libc::ELOOP,
         )
     );
 }

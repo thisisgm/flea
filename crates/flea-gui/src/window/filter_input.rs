@@ -67,6 +67,28 @@ pub(super) fn vertical_step(host: &crate::window::pane::PaneHost, grid: bool, do
 }
 
 impl Shell {
+    pub(crate) fn classify_query_key<'a>(
+        &self,
+        event: &'a KeyDownEvent,
+        window: &Window,
+        text_selected: bool,
+    ) -> Classified<'a> {
+        let preset = self
+            .launch
+            .settings
+            .data
+            .get("keys")
+            .and_then(flea::jsondoc::Json::as_str)
+            .unwrap_or("default");
+        keys::classify_for_entry(preset, event, window.modifiers(), text_selected)
+    }
+
+    pub(crate) fn clipboard_text(&self, cx: &Context<Self>) -> String {
+        cx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .unwrap_or_default()
+    }
+
     /// The query line's keys while it has the caret, and Escape while an unpinned filter stands, ahead of search and marks.
     pub(crate) fn filter_key(
         &mut self,
@@ -116,22 +138,10 @@ impl Shell {
             return false;
         };
         let owner = &host.filter.owner;
-        let preset = self
-            .launch
-            .settings
-            .data
-            .get("keys")
-            .and_then(flea::jsondoc::Json::as_str)
-            .unwrap_or("default")
-            .to_owned();
         let text_selected = owner.entry.borrow().copyable().is_some();
-        let key = match keys::classify_for_entry(&preset, event, window.modifiers(), text_selected)
-        {
+        let key = match self.classify_query_key(event, window, text_selected) {
             Classified::Paste => {
-                let text = cx
-                    .read_from_clipboard()
-                    .and_then(|item| item.text())
-                    .unwrap_or_default();
+                let text = self.clipboard_text(cx);
                 self.filter_update(side, |filter, pane| filter.typed(&text, pane), cx);
                 return true;
             }

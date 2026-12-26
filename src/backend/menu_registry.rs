@@ -40,6 +40,9 @@ impl Registry {
         }
         Ok(())
     }
+    pub(super) fn fork(&self) -> Self {
+        Self { running: Arc::new(Mutex::new(None)), icons: Arc::clone(&self.icons) }
+    }
 
     pub(super) fn query(&self, args: &[&OsStr], cancel: &Cancellation) -> Result<String, String> {
         let mut command = crate::backend::locale::command("gio");
@@ -51,8 +54,8 @@ impl Registry {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut owned = OwnedChild::start(command, self, cancel, Work::List)?;
         let child = owned.child.as_mut().unwrap();
-        let output = reader(child.stdout.take().unwrap(), self.clone())?;
-        let errors = match reader(child.stderr.take().unwrap(), self.clone()) {
+        let output = reader(child.stdout.take().unwrap(), self.clone(), cancel.clone())?;
+        let errors = match reader(child.stderr.take().unwrap(), self.clone(), cancel.clone()) {
             Ok(reader) => reader,
             Err(error) => { drop(owned); let _ = output.join(); return Err(error); }
         };
@@ -61,7 +64,7 @@ impl Registry {
             Err(_) => { drop(owned); let _ = errors.join(); return Err("The application list could not be read.".into()); }
         };
         let errors = errors.join().map_err(|_| "The application list could not be read.".to_string())?;
-        let status = owned.wait()?;
+        let status = owned.wait()?; cancel.note_progress();
         cancelled(cancel)?;
         let stdout = output?;
         let stderr = errors?;
@@ -106,7 +109,7 @@ impl Registry {
     fn launch_command(&self, command: &mut Command, cancel: &Cancellation) -> Result<(), String> {
         // Applications can inherit launcher descriptors and its group, so neither pipes nor group cancellation are appropriate here.
         command.stdout(Stdio::null()).stderr(Stdio::null());
-        let status = OwnedChild::start(command, self, cancel, Work::Launch)?.wait()?;
+        let status = OwnedChild::start(command, self, cancel, Work::Launch)?.wait()?; cancel.note_progress();
         Work::Launch.check(cancel)?;
         if status.success() { return Ok(()); }
         // A launcher ended by a signal has no exit status to name.
@@ -170,20 +173,20 @@ fn terminate(pid: i32, group: bool) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-fn cancelled(cancel: &Cancellation) -> Result<(), String> { Work::List.check(cancel) }
+pub(super) fn cancelled(cancel: &Cancellation) -> Result<(), String> { Work::List.check(cancel) }
 
-fn reader(pipe: impl Read + Send + 'static, registry: Registry) -> Result<std::thread::JoinHandle<Result<Vec<u8>, String>>, String> {
+fn reader(mut pipe: impl Read + Send + 'static, registry: Registry, cancel: Cancellation) -> Result<std::thread::JoinHandle<Result<Vec<u8>, String>>, String> {
     std::thread::Builder::new().spawn(move || {
-        let mut bytes = Vec::new();
-        if let Err(error) = pipe.take(MAX_REGISTRY_BYTES + 1).read_to_end(&mut bytes) {
-            registry.cancel()?;
-            return Err(format!("The application list could not be read: {}.", crate::error::io_message(&error)));
-        }
-        if bytes.len() as u64 > MAX_REGISTRY_BYTES {
-            registry.cancel()?;
-            return Err("The application list could not be read: it is too large.".into());
-        }
-        Ok(bytes)
+        let (mut bytes, mut buf) = (Vec::new(), [0u8; 4096]);
+        loop { match pipe.read(&mut buf) {
+                Ok(0) => return Ok(bytes),
+                Ok(n) => {
+                    cancel.note_progress(); bytes.extend_from_slice(&buf[..n]);
+                    if bytes.len() as u64 > MAX_REGISTRY_BYTES { registry.cancel()?; return Err("The application list could not be read: it is too large.".into()); }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => { registry.cancel()?; return Err(format!("The application list could not be read: {}.", crate::error::io_message(&error))); }
+        } }
     }).map_err(|e| format!("The application list could not be read: {}.", crate::error::io_message(&e)))
 }
 
@@ -213,8 +216,9 @@ pub(crate) struct Application {
 pub(crate) struct Catalogue { pub mime: String, pub kind: String,
                               pub handlers: Vec<Application>, pub installed: Vec<Application> }
 
-pub(crate) fn catalogue(registry: &Registry, path: &Path, whole: bool, cancel: &Cancellation) -> Result<Catalogue, String> {
-    let mime = content_type(registry, path, cancel)?;
+pub(crate) fn catalogue(registry: &Registry, path: &Path, whole: bool, cancel: &Cancellation) -> Result<Catalogue, String> { catalogue_for_mime(registry, content_type(registry, path, cancel)?, whole, cancel) }
+
+pub(crate) fn catalogue_for_mime(registry: &Registry, mime: String, whole: bool, cancel: &Cancellation) -> Result<Catalogue, String> {
     // The flyout draws the registry alone, and it is asked for on every row menu that opens. Walking
     // every applications directory for a dialog nobody opened cost that menu a scan it never drew.
     let installed = if whole { installed(registry, cancel)? } else { Vec::new() };
@@ -276,7 +280,7 @@ pub(crate) fn resolve(id: &str, cancel: &Cancellation) -> Result<Application, St
 }
 
 // The XDG data roots in search order, the user's own first, which every lookup below walks.
-fn data_roots() -> Vec<PathBuf> {
+pub(super) fn data_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(home) = std::env::var_os("XDG_DATA_HOME").filter(|p| !p.is_empty()) {
         roots.push(PathBuf::from(home));
@@ -304,7 +308,7 @@ fn icon_index(cancel: &Cancellation) -> Result<HashMap<String, PathBuf>, String>
         let mut pending = vec![root];
         while let Some(at) = pending.pop() {
             cancelled(cancel)?;
-            let Ok(entries) = std::fs::read_dir(at) else { continue; };
+            let Ok(entries) = std::fs::read_dir(at) else { continue; }; cancel.note_progress();
             for entry in entries.flatten() {
                 let path = entry.path();
                 match entry.file_type() {
@@ -353,7 +357,7 @@ fn installed(registry: &Registry, cancel: &Cancellation) -> Result<Vec<Applicati
         let mut pending = vec![dir.clone()];
         while let Some(at) = pending.pop() {
             cancelled(cancel)?;
-            let Ok(entries) = std::fs::read_dir(at) else { continue; };
+            let Ok(entries) = std::fs::read_dir(at) else { continue; }; cancel.note_progress();
             for entry in entries.flatten() {
                 cancelled(cancel)?;
                 let path = entry.path();

@@ -1,5 +1,11 @@
 // A restore batch confirms intents before claims and completed moves before durable completion markers.
 use super::*;
+#[path = "batch_fsync.rs"]
+mod fsync;
+#[cfg(test)]
+pub(in crate::backend::trashdelete) use fsync::{BTRFS_SYNCFS_MIN, FSYNC_CALLS, FSYNC_DIRS, TEST_FS_MAGIC};
+pub(in crate::backend::trashdelete) use fsync::{restore_uses_syncfs, supports_syncfs, supports_syncfs_path};
+use fsync::{sync_empty, sync_markers, sync_moved, DirSet, PrepTargets};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::os::unix::fs::MetadataExt;
@@ -12,6 +18,7 @@ type Completed = Vec<(usize, Option<Op>, Recovery)>;
 pub(in crate::backend::trashdelete) struct Ticket {
     index: usize,
     completed: Rc<RefCell<Completed>>,
+    moved_dirs: Option<Rc<RefCell<DirSet>>>,
 }
 
 impl Ticket {
@@ -19,6 +26,16 @@ impl Ticket {
         self.completed
             .borrow_mut()
             .push((self.index, effect, recovery));
+    }
+
+    pub(in crate::backend::trashdelete) fn tracks_dirs(&self) -> bool {
+        self.moved_dirs.is_some()
+    }
+
+    pub(in crate::backend::trashdelete) fn touch_dir_owned(&self, dir: File) {
+        if let Some(dirs) = &self.moved_dirs {
+            dirs.borrow_mut().insert_owned(dir);
+        }
     }
 }
 
@@ -85,7 +102,7 @@ impl Cleanup {
         if self.metadata.is_some() {
             std::fs::remove_file(fd_path(&self.quarantine, OsStr::new("metadata"))).refuse(
                 Outcome::RecordLeft(None),
-                "Could not remove confirmed restore metadata",
+                "Could not remove confirmed Trash metadata",
             )?;
         }
         Ok(())
@@ -107,18 +124,50 @@ impl Cleanup {
     }
 }
 
-#[derive(Default)]
 pub(in crate::backend::trashdelete) struct Batch {
+    op: Op,
+    use_syncfs: bool,
+    included: usize,
     devices: BTreeMap<u64, File>,
     records: BTreeMap<u64, File>,
+    prep: RefCell<PrepTargets>,
+    moved_dirs: Option<Rc<RefCell<DirSet>>>,
     completed: Rc<RefCell<Completed>>,
 }
 
+impl Default for Batch {
+    fn default() -> Self {
+        Self::for_op(Op::Restore)
+    }
+}
+
 impl Batch {
+    pub fn for_op(op: Op) -> Self {
+        Self::new(op, op == Op::Delete)
+    }
+
+    pub fn for_restore(use_syncfs: bool) -> Self {
+        Self::new(Op::Restore, use_syncfs)
+    }
+
+    fn new(op: Op, use_syncfs: bool) -> Self {
+        Self {
+            op,
+            use_syncfs,
+            included: 0,
+            devices: BTreeMap::new(),
+            records: BTreeMap::new(),
+            prep: RefCell::new(PrepTargets::default()),
+            moved_dirs: (!use_syncfs).then(|| Rc::new(RefCell::new(DirSet::default()))),
+            completed: Rc::new(RefCell::new(Vec::new())),
+        }
+    }
+
     pub fn ticket(&self, index: usize) -> Ticket {
         Ticket {
             index,
             completed: self.completed.clone(),
+            moved_dirs: self.moved_dirs.clone(),
         }
     }
 
@@ -126,23 +175,35 @@ impl Batch {
         #[cfg(test)]
         if FAIL.with(|fail| match fail.borrow().as_deref() {
             Some("include") => true,
-            Some("later include") => !self.records.is_empty(),
+            Some("later include") => self.included > 0,
             _ => false,
         }) {
             return Err(Refusal::new(
-                Outcome::NoRecord(Op::Restore),
+                Outcome::NoRecord(self.op),
                 "Injected recovery batch include failure.",
             ));
         }
-        for file in [recovery.record.file(), files] {
-            hold(&mut self.devices, file)?;
+        if self.use_syncfs {
+            for file in [recovery.record.file(), files] {
+                hold(&mut self.devices, file, self.op)?;
+            }
+            hold(&mut self.records, recovery.record.file(), self.op)?;
+        } else {
+            self.prep.borrow_mut().include(recovery, files, self.op)?;
         }
-        hold(&mut self.records, recovery.record.file())
+        self.included += 1;
+        Ok(())
     }
 
     pub fn prepare(&self) -> Result<(), Refusal> {
-        confirm(&self.devices, "preparation")
-            .map_err(|error| error.wrap(Outcome::NoRecord(Op::Restore)))
+        let result = if self.use_syncfs {
+            confirm(&self.devices, self.op, "preparation")
+        } else {
+            confirm_phase("preparation", || {
+                self.prep.borrow_mut().sync_all(self.op, "preparation")
+            })
+        };
+        result.map_err(|error| error.wrap(Outcome::NoRecord(self.op)))
     }
 
     pub fn finish(self) -> Vec<(usize, Refusal)> {
@@ -151,11 +212,20 @@ impl Batch {
             return Vec::new();
         }
         let mut failures = Vec::new();
-        if let Err(error) = confirm(&self.devices, "completed moves") {
-            return completed
-                .into_iter()
-                .map(|(index, effect, _)| (index, error.wrap(Outcome::RecordLeft(effect))))
-                .collect();
+        if self.op == Op::Restore {
+            let moved = if self.use_syncfs {
+                confirm(&self.devices, self.op, "completed moves")
+            } else {
+                confirm_phase("completed moves", || {
+                    sync_moved(self.moved_dirs.as_ref(), &completed, self.op)
+                })
+            };
+            if let Err(error) = moved {
+                return completed
+                    .into_iter()
+                    .map(|(index, effect, _)| (index, error.wrap(Outcome::RecordLeft(effect))))
+                    .collect();
+            }
         }
         let mut emptied = Vec::new();
         for (index, effect, mut recovery) in completed {
@@ -177,7 +247,12 @@ impl Batch {
                 Err(error) => failures.push((index, error.wrap(Outcome::RecordLeft(effect)))),
             }
         }
-        if let Err(error) = confirm(&self.devices, "empty quarantines") {
+        let empty_confirm = if self.use_syncfs {
+            confirm(&self.devices, self.op, "empty quarantines")
+        } else {
+            confirm_phase("empty quarantines", || sync_empty(&emptied, self.op))
+        };
+        if let Err(error) = empty_confirm {
             failures.extend(
                 emptied
                     .into_iter()
@@ -196,7 +271,12 @@ impl Batch {
                 )),
             }
         }
-        if let Err(error) = confirm(&self.records, "completion markers") {
+        let marker_confirm = if self.use_syncfs {
+            confirm(&self.records, self.op, "completion markers")
+        } else {
+            confirm_phase("completion markers", || sync_markers(&ready, self.op))
+        };
+        if let Err(error) = marker_confirm {
             failures.extend(
                 ready
                     .into_iter()
@@ -218,17 +298,17 @@ impl Batch {
     }
 }
 
-fn hold(devices: &mut BTreeMap<u64, File>, file: &File) -> Result<(), Refusal> {
+fn hold(devices: &mut BTreeMap<u64, File>, file: &File, op: Op) -> Result<(), Refusal> {
     let device = file
         .metadata()
         .refuse(
-            Outcome::NoRecord(Op::Restore),
+            Outcome::NoRecord(op),
             "Could not inspect recovery filesystem",
         )?
         .dev();
     if let std::collections::btree_map::Entry::Vacant(entry) = devices.entry(device) {
         entry.insert(file.try_clone().refuse(
-            Outcome::NoRecord(Op::Restore),
+            Outcome::NoRecord(op),
             "Could not retain recovery filesystem",
         )?);
     }
@@ -239,7 +319,10 @@ unsafe extern "C" {
     fn syncfs(fd: i32) -> i32;
 }
 
-fn confirm(devices: &BTreeMap<u64, File>, phase: &str) -> Result<(), Refusal> {
+fn confirm_phase(
+    #[cfg_attr(not(test), allow(unused_variables))] phase: &str,
+    work: impl FnOnce() -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
     #[cfg(test)]
     PROBE.with(|probe| probe.borrow_mut().push(phase.to_string()));
     #[cfg(test)]
@@ -249,22 +332,36 @@ fn confirm(devices: &BTreeMap<u64, File>, phase: &str) -> Result<(), Refusal> {
             "the filesystem did not confirm the changes",
         ));
     }
-    for file in devices.values() {
-        // SAFETY: the descriptor is held throughout the filesystem confirmation.
-        if unsafe { syncfs(file.as_raw_fd()) } != 0 {
-            let error = std::io::Error::last_os_error();
-            return Err(Refusal::os(
-                Outcome::RecordLeft(None),
-                &format!("Could not confirm restore batch {phase}"),
-                &error,
-            ));
+    work()
+}
+
+fn confirm(devices: &BTreeMap<u64, File>, op: Op, phase: &str) -> Result<(), Refusal> {
+    confirm_phase(phase, || {
+        let kind = match op {
+            Op::Restore => "restore",
+            Op::Delete => "delete",
+        };
+        for file in devices.values() {
+            #[cfg(test)]
+            SYNCFS_CALLS.with(|count| count.set(count.get() + 1));
+            // SAFETY: the descriptor is held throughout the filesystem confirmation.
+            if unsafe { syncfs(file.as_raw_fd()) } != 0 {
+                let error = std::io::Error::last_os_error();
+                return Err(Refusal::os(
+                    Outcome::RecordLeft(None),
+                    &format!("Could not confirm {kind} batch {phase}"),
+                    &error,
+                ));
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 #[cfg(test)]
 thread_local! {
     pub(in crate::backend::trashdelete) static PROBE: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     pub(in crate::backend::trashdelete) static FAIL: RefCell<Option<String>> = const { RefCell::new(None) };
+    pub(in crate::backend::trashdelete) static SYNCFS_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(in crate::backend::trashdelete) static NO_SYNCFS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

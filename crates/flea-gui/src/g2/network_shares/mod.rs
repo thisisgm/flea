@@ -7,6 +7,7 @@ mod child;
 pub mod dialog;
 mod drawing;
 mod geometry;
+mod keyring;
 pub(crate) mod marks;
 pub mod menus;
 pub mod mount;
@@ -44,11 +45,19 @@ mod guest_tests;
 #[cfg(test)]
 mod input_tests;
 #[cfg(test)]
+mod keyring_tests;
+#[cfg(test)]
 mod locale_tests;
 #[cfg(test)]
 mod mount_peek_tests;
 #[cfg(test)]
 mod release_tests;
+#[cfg(test)]
+mod remember_fit_tests;
+#[cfg(test)]
+mod remember_tests;
+#[cfg(test)]
+mod remember_unsaved_tests;
 #[cfg(test)]
 mod runtime_tests;
 #[cfg(test)]

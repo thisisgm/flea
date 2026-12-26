@@ -33,7 +33,7 @@ fn gh368_display_sizes_never_recurse_into_a_remote_mount_root() {
                 size.partial,
                 "{kind}: a skipped remote total must be partial"
             );
-            assert_eq!(size.bytes, own, "{kind}: only the directory entry is sized");
+            assert_eq!(size.bytes, 0, "{kind}: refused before stat");
         }
         assert!(
             walk_while(&remote, &|| false).bytes > own,
@@ -71,7 +71,7 @@ fn gh368_size_sort_of_home_skips_only_the_remote_row() {
         remote_size.partial,
         "a remote row under a local base is still remote"
     );
-    assert_eq!(remote_size.bytes, stats[0].size);
+    assert_eq!(remote_size.bytes, 0);
     let local_size = sizes[1].unwrap();
     assert!(!local_size.partial);
     assert_eq!(local_size.bytes, walk_while(&local, &|| false).bytes);
@@ -97,7 +97,7 @@ fn gh368_phone_sizes_and_cancellation_keep_their_guards() {
     let _mounts = iomount::test_hold_body(String::new());
     let size = walk_until(&phone, deadline());
     assert!(size.partial);
-    assert_eq!(size.bytes, phone.symlink_metadata().unwrap().size());
+    assert_eq!(size.bytes, 0);
     let cancelled = walk_cancellable(&phone, deadline(), &|| true);
     assert!(cancelled.partial);
     assert_eq!(cancelled.bytes, 0);
@@ -140,4 +140,33 @@ fn gh368_a_pane_reached_through_a_symlink_still_refuses_its_remote_row() {
     let sizes = sort_walk(&pane, "", &listing, &stats, deadline());
     assert!(sizes[0].unwrap().partial);
     assert_eq!(sizes[0].unwrap().bytes, stats[0].size);
+}
+
+#[test]
+fn gvfs_and_network_folder_sizes_refuse_before_stat() {
+    struct RunUser;
+    impl Drop for RunUser {
+        fn drop(&mut self) {
+            crate::backend::gvfsroot::set_test_run_user(None);
+        }
+    }
+    let d = TestDir::new("gvfs-dirsize-nostat");
+    let share = d.dir("1000/gvfs/smb-share:server=nas,share=lab/sub");
+    d.file("1000/gvfs/smb-share:server=nas,share=lab/sub/payload", "data");
+    crate::backend::gvfsroot::set_test_run_user(Some(d.path()));
+    let _run_user = RunUser;
+    let _mounts = iomount::test_hold_body(String::new());
+    stat::fake::reset_probes();
+    let size = walk_until(&share, deadline());
+    assert_eq!(stat::fake::probes(), 0, "GVFS share must refuse before stat::at");
+    assert!(size.partial);
+    assert_eq!(size.bytes, 0);
+
+    let remote = d.dir("cifs-dir");
+    let _mounts = iomount::test_hold_body(mounts(&remote, "cifs"));
+    stat::fake::reset_probes();
+    let size = walk_until(&remote, deadline());
+    assert_eq!(stat::fake::probes(), 0, "lexical network mount must refuse before stat::at");
+    assert!(size.partial);
+    assert_eq!(size.bytes, 0);
 }

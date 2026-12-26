@@ -4,6 +4,9 @@ pub use super::csv_geometry::{body_face, Face, Geometry};
 pub use super::csv_wire::{ask_line, parse_reply, Answer, Ask, Reply, LINE_CAP};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+#[path = "csv_bound.rs"]
+mod bound;
+pub use bound::HELD_CAP;
 #[path = "csv_phase.rs"]
 mod phase;
 use phase::{Columns, Parse};
@@ -211,6 +214,11 @@ impl Feed {
         while first <= to && self.row_at(first) {
             first += 1;
         }
+        // Only the missing run is asked for: lines already held below it are not read again.
+        let mut last = first;
+        while last < to && !self.row_at(last + 1) {
+            last += 1;
+        }
         if self.first_to == 0 {
             self.first_to = to;
         }
@@ -218,7 +226,7 @@ impl Feed {
         Some(Ask {
             record: first,
             first,
-            count: (to + 1).saturating_sub(first).clamp(1, LINE_CAP),
+            count: (last + 1).saturating_sub(first).clamp(1, LINE_CAP),
         })
     }
 
@@ -233,12 +241,17 @@ impl Feed {
             return false;
         }
         self.token = 0;
-        if !self.settled() || reply.state.refused() {
+        let was_settled = self.settled();
+        let shrank = was_settled && reply.total < self.total;
+        if !was_settled || reply.state.refused() {
             self.answer = reply.state;
         }
         self.total = reply.total;
         self.records = reply.records;
         let held = Arc::make_mut(&mut self.held);
+        if shrank {
+            held.retain(|&line, _| line <= reply.total);
+        }
         for (i, text) in reply.lines.iter().enumerate() {
             held.insert(
                 reply.first + i,
@@ -249,9 +262,13 @@ impl Feed {
             );
         }
         if !reply.lines.is_empty()
-            && let Some(entry) = held.get_mut(&reply.first) {
-                entry.record = Some(reply.first_record);
-            }
+            && let Some(entry) = held.get_mut(&reply.first)
+        {
+            entry.record = (reply.first_record != 0).then_some(reply.first_record);
+        }
+        let arrived =
+            (!reply.lines.is_empty()).then(|| (reply.first, reply.first + reply.lines.len() - 1));
+        bound::bound_held(self, arrived);
         self.counters.replies += 1;
         self.parse_phase = self.parse_phase.pending();
         true
@@ -349,3 +366,11 @@ mod parse_tests;
 #[cfg(test)]
 #[path = "csv_feed_r3_tests.rs"]
 mod r3_tests;
+
+#[cfg(test)]
+#[path = "csv_bound_tests.rs"]
+mod bound_tests;
+
+#[cfg(test)]
+#[path = "csv_bound_scroll_tests.rs"]
+mod bound_scroll_tests;

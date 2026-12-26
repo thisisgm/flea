@@ -22,13 +22,12 @@ pub(super) mod process;
 pub(crate) struct Senders {
     pub(crate) sides: [ProviderSend; 2],
     // The menu snapshot each side's providers facts ask belongs to; zero while none is out.
-    pub(super) asked: [u64; 2],
+    pub(crate) asked: [u64; 2],
     pub(super) facts: [Option<Json>; 2],
     // The Dropbox account the facts named, and whether the backend took it as the menu's destination.
     pub(super) account: [dropbox::Account; 2],
     pub(super) destination: [Option<bool>; 2],
     pub(super) activation: Option<super::activation::Activation>,
-    pub(crate) sends: super::sends::Sends,
     pub(crate) airdrop_pids: super::airdrop_pids::Pids,
     pub(crate) airdrop: super::airdrop::AirDrop,
     // The host name the AirDrop page shows, read each time Settings shows the page.
@@ -39,7 +38,6 @@ pub(crate) struct Senders {
 impl Drop for Senders {
     // The radio's lock leaves with its runs, so no other window claims it while this one's still gives Wi-Fi back.
     fn drop(&mut self) {
-        self.sends.stop();
         let radio = self.airdrop.shared.let_go();
         self.airdrop_pids.close(move || radio.announced());
     }
@@ -78,8 +76,13 @@ impl Shell {
     pub(crate) fn providers_menu_closed(&mut self) {
         self.menu.providers.activation = None;
         self.airdrop_menu_closed();
+        let restore =
+            (self.menu.from_sheet || self.menu.flyout_kept.is_some()).then(|| self.menu_hidden());
         for sender in &mut self.menu.providers.sides {
             sender.flux.clear();
+            if let Some(hidden) = &restore {
+                sender.set_hidden(hidden);
+            }
         }
         for sender in &self.menu.rclone {
             sender.borrow_mut().menu_closed();
@@ -204,7 +207,7 @@ impl Shell {
             dropbox::account(info.unwrap_or(""), error.unwrap_or(""));
         facts.dropbox_ready &= !self.menu.providers.account[side].path.is_empty();
         let states = self.declared_provider_states();
-        let hidden = self.menu_hidden();
+        let hidden = self.effective_menu_hidden();
         let only = self.menu.providers.activation_role(side);
         let backend = self.panes[side]
             .as_ref()
@@ -293,22 +296,23 @@ impl Shell {
         if !self.menu_opened() {
             self.refresh_menu(window, cx);
             self.provider_activation_ready(window, cx);
+            if self.menu.pending.is_some()
+                && !self.menu.activating
+                && self.menu.providers.activation.is_none()
+            {
+                self.activate_menu(window, cx);
+            }
             return;
         }
         let Some(side) = self.menu.captured.as_ref().map(|c| c.side) else {
             return;
         };
         let entries = self.menu_entries();
-        let Some(host) = self.panes[side].as_ref() else {
-            return;
-        };
-        let list = host.list.borrow();
-        let env = self.menu_env(&list.typeface);
-        let changed = self.menu.menu.borrow_mut().refresh(entries, &env, window);
-        drop(list);
+        let changed = self.refresh_open_menu(side, entries, window, cx);
         if changed {
             cx.notify();
         }
+        self.flyout_pending(window, cx);
         self.provider_activation_ready(window, cx);
     }
 

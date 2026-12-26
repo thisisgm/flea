@@ -6,6 +6,7 @@ const SYS_OPENAT2: i64 = 437;
 const RESOLVE_NO_SYMLINKS: u64 = 0x04;
 const RESOLVE_BENEATH: u64 = 0x08;
 const O_CLOEXEC: i32 = 0o2000000;
+const ELOOP: i32 = 40;
 // The most path one openat2 call is given, under PATH_MAX with room for its NUL.
 const STRETCH: usize = 4000;
 
@@ -56,8 +57,37 @@ pub(super) fn parent_at(
     Ok((open_beneath(base, &names)?, name))
 }
 
+// Opens base/root/relative without following symlinks; answers None only when no folder is at that path.
+pub(super) fn optional_dir_at(
+    base: &File,
+    root: &OsStr,
+    relative: &Path,
+) -> Result<Option<File>, Refusal> {
+    let mut names = vec![root];
+    for component in relative.components() {
+        let std::path::Component::Normal(name) = component else {
+            return Err(Refusal::changed("Invalid Trash review path."));
+        };
+        names.push(name);
+    }
+    match open_beneath_io(base, &names) {
+        Ok(dir) => Ok(Some(dir)),
+        Err((_, error)) if absent_folder(&error) => Ok(None),
+        Err((path, error)) => Err(Refusal::os(
+            Outcome::Changed,
+            &format!("Could not open Trash folder {}", path.display()),
+            &error,
+        )),
+    }
+}
+
+fn absent_folder(error: &std::io::Error) -> bool {
+    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
+        || error.raw_os_error() == Some(ELOOP)
+}
+
 // Opens base/names... a stretch at a time, each stretch from the folder the last one opened.
-fn open_beneath(base: &File, names: &[&OsStr]) -> Result<File, Refusal> {
+fn open_beneath_io(base: &File, names: &[&OsStr]) -> Result<File, (PathBuf, std::io::Error)> {
     let mut dir: Option<File> = None;
     let mut stretch = PathBuf::new();
     for (at, name) in names.iter().enumerate() {
@@ -65,20 +95,32 @@ fn open_beneath(base: &File, names: &[&OsStr]) -> Result<File, Refusal> {
         let last = at + 1 == names.len();
         if last || stretch.as_os_str().len() + names[at + 1].len() + 1 > STRETCH {
             let from = dir.as_ref().unwrap_or(base);
-            dir = Some(open_stretch(from, &stretch).map_err(|e| {
-                Refusal::os(
-                    Outcome::Changed,
-                    &format!(
-                        "Could not open Trash folder {}",
-                        fd_path(from, stretch.as_os_str()).display()
-                    ),
-                    &e,
-                )
-            })?);
+            dir = Some(
+                open_stretch(from, &stretch)
+                    .map_err(|error| (fd_path(from, stretch.as_os_str()), error))?,
+            );
             stretch = PathBuf::new();
         }
     }
-    dir.changed("Missing Trash review parent.")
+    dir.ok_or_else(|| {
+        (
+            PathBuf::new(),
+            std::io::Error::from(ErrorKind::InvalidInput),
+        )
+    })
+}
+
+fn open_beneath(base: &File, names: &[&OsStr]) -> Result<File, Refusal> {
+    if names.is_empty() {
+        return Err(Refusal::changed("Missing Trash review parent."));
+    }
+    open_beneath_io(base, names).map_err(|(path, error)| {
+        Refusal::os(
+            Outcome::Changed,
+            &format!("Could not open Trash folder {}", path.display()),
+            &error,
+        )
+    })
 }
 
 // No symlink on the path and nothing outside `from`; every kernel Omarchy ships has openat2 (Linux 5.6 on).

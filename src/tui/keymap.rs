@@ -320,6 +320,8 @@ pub(super) fn supported(action: &str) -> bool {
             | "copyRelative" | "copyQuoted"
             | "findPrevious" | "findNext" | "sortBirth" | "sortBirthReverse" | "sortExtension" | "sortRandom" | "followLink"
             | "openTrash"
+            | "sidebar"
+            | "jumpTo" | "nextJumpMatch" | "prevJumpMatch"
     )
 }
 fn matches_key(block: &Block, key: &Key) -> bool {

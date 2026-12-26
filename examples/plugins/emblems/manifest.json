@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "example.emblems",
+  "name": "Sync Emblems",
+  "version": "1.0.0",
+  "author": "Flea contributors",
+  "license": "MIT",
+  "description": "Status emblem overlays for visible files and folders.",
+  "kinds": ["emblems"],
+  "emblems": {"glyph": "check"},
+  "access": [],
+  "entryPoints": {"run": "plugin.py"}
+}

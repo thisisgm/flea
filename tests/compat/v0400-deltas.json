@@ -22,8 +22,13 @@
     },
     {
       "from": "    \"showUnmounted\": true,\n",
-      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": false,\n",
-      "reason": "0.4.1 adds the Network nearby hosts switch, off by default"
+      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": true,\n",
+      "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
+    },
+    {
+      "from": "    \"nearbyHosts\": true,\n",
+      "to": "    \"nearbyHosts\": true,\n    \"physicalOnly\": false,\n",
+      "reason": "Settings > Places adds Show only physical devices with its fresh-install default off, keeping mounted loop images visible until opted in (#531)."
     },
     {
       "from": "      \"properties\",\n      \"permissions\",\n",
@@ -39,6 +44,11 @@
       "from": "  \"plugins\": {},\n  \"menuVersion\": 1,\n",
       "to": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n  \"menuVersion\": 1,\n",
       "reason": "0.6.0 stamps emptyVersion 1 apart from stateVersion so existing profiles migrate empty-folder defaults once."
+    },
+    {
+      "from": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n",
+      "to": "  \"plugins\": {},\n  \"nearbyVersion\": 1,\n  \"emptyVersion\": 1,\n",
+      "reason": "0.6.2 stamps nearbyVersion 1 apart from stateVersion so existing profiles turn nearby hosts on once."
     },
     {
       "from": "      \"openAgent\"\n    ]",
@@ -86,9 +96,24 @@
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
     },
     {
+      "from": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n",
+      "to": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n  \"folderSize\": \"size\",\n",
+      "reason": "Settings > View > Layout adds Folder size with its fresh-install default size (recursive directory sizes, #533)."
+    },
+    {
       "from": "  \"clickRename\": true,\n",
       "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
       "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
+    },
+    {
+      "from": "  \"emptyFolderRotate\": false,\n",
+      "to": "  \"emptyFolderRotate\": false,\n  \"emblemCorner\": \"bottom-right\",\n  \"emblemMaxCount\": 2,\n",
+      "reason": "Settings > View > Layout adds status badge corner placement and per-item count with defaults bottom-right and 2 (#275)."
+    },
+    {
+      "from": "  \"shelf\": {\n",
+      "to": "  \"tagNames\": {},\n  \"shelf\": {\n",
+      "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
     },
     {
       "from": "  \"openFoldersWhileDragging\": false,\n",
@@ -126,9 +151,24 @@
       "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
     },
     {
+      "from": "    \"tracks\": [],\n    \"wrap\": false\n",
+      "to": "    \"tracks\": [],\n    \"wrap\": false,\n    \"quickLookExpanded\": false\n",
+      "reason": "Settings > Preview > Quick Look adds Open expanded with its fresh-install default off (#517)."
+    },
+    {
       "from": "    \"animations\": true\n",
       "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
       "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
+    },
+    {
+      "from": "    \"driveSize\": false,\n",
+      "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
+      "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
+    },
+    {
+      "from": "    \"quickLookExpanded\": false\n",
+      "to": "    \"quickLookExpanded\": false,\n    \"nameBar\": false\n",
+      "reason": "Settings > Preview > Quick Look adds the name bar switch, off on a fresh install (#523)."
     }
   ],
   "cli:ui-state-write": [
@@ -154,8 +194,13 @@
     },
     {
       "from": "    \"showUnmounted\": true,\n",
-      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": false,\n",
-      "reason": "0.4.1 adds the Network nearby hosts switch, off by default"
+      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": true,\n",
+      "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
+    },
+    {
+      "from": "    \"nearbyHosts\": true,\n",
+      "to": "    \"nearbyHosts\": true,\n    \"physicalOnly\": false,\n",
+      "reason": "Settings > Places adds Show only physical devices with its fresh-install default off, keeping mounted loop images visible until opted in (#531)."
     },
     {
       "from": "      \"properties\",\n      \"permissions\",\n",
@@ -171,6 +216,11 @@
       "from": "  \"plugins\": {},\n  \"menuVersion\": 1,\n",
       "to": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n  \"menuVersion\": 1,\n",
       "reason": "0.6.0 stamps emptyVersion 1 apart from stateVersion so existing profiles migrate empty-folder defaults once."
+    },
+    {
+      "from": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n",
+      "to": "  \"plugins\": {},\n  \"nearbyVersion\": 1,\n  \"emptyVersion\": 1,\n",
+      "reason": "0.6.2 stamps nearbyVersion 1 apart from stateVersion so existing profiles turn nearby hosts on once."
     },
     {
       "from": "      \"openAgent\"\n    ]",
@@ -218,9 +268,24 @@
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
     },
     {
+      "from": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n",
+      "to": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n  \"folderSize\": \"size\",\n",
+      "reason": "Settings > View > Layout adds Folder size with its fresh-install default size (recursive directory sizes, #533)."
+    },
+    {
       "from": "  \"clickRename\": true,\n",
       "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
       "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
+    },
+    {
+      "from": "  \"emptyFolderRotate\": false,\n",
+      "to": "  \"emptyFolderRotate\": false,\n  \"emblemCorner\": \"bottom-right\",\n  \"emblemMaxCount\": 2,\n",
+      "reason": "Settings > View > Layout adds status badge corner placement and per-item count with defaults bottom-right and 2 (#275)."
+    },
+    {
+      "from": "  \"shelf\": {\n",
+      "to": "  \"tagNames\": {},\n  \"shelf\": {\n",
+      "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
     },
     {
       "from": "  \"openFoldersWhileDragging\": false,\n",
@@ -258,9 +323,24 @@
       "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
     },
     {
+      "from": "    \"tracks\": [],\n    \"wrap\": false\n",
+      "to": "    \"tracks\": [],\n    \"wrap\": false,\n    \"quickLookExpanded\": false\n",
+      "reason": "Settings > Preview > Quick Look adds Open expanded with its fresh-install default off (#517)."
+    },
+    {
       "from": "    \"animations\": true\n",
       "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
       "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
+    },
+    {
+      "from": "    \"driveSize\": false,\n",
+      "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
+      "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
+    },
+    {
+      "from": "    \"quickLookExpanded\": false\n",
+      "to": "    \"quickLookExpanded\": false,\n    \"nameBar\": false\n",
+      "reason": "Settings > Preview > Quick Look adds the name bar switch, off on a fresh install (#523)."
     }
   ],
   "state:ui-state": [
@@ -286,8 +366,13 @@
     },
     {
       "from": "    \"showUnmounted\": true,\n",
-      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": false,\n",
-      "reason": "0.4.1 adds the Network nearby hosts switch, off by default"
+      "to": "    \"showUnmounted\": true,\n    \"nearbyHosts\": true,\n",
+      "reason": "0.4.1 adds the Network nearby hosts switch; 0.6.2 ships it on"
+    },
+    {
+      "from": "    \"nearbyHosts\": true,\n",
+      "to": "    \"nearbyHosts\": true,\n    \"physicalOnly\": false,\n",
+      "reason": "Settings > Places adds Show only physical devices with its fresh-install default off, keeping mounted loop images visible until opted in (#531)."
     },
     {
       "from": "      \"properties\",\n      \"permissions\",\n",
@@ -303,6 +388,11 @@
       "from": "  \"plugins\": {},\n  \"menuVersion\": 1,\n",
       "to": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n  \"menuVersion\": 1,\n",
       "reason": "0.6.0 stamps emptyVersion 1 apart from stateVersion so existing profiles migrate empty-folder defaults once."
+    },
+    {
+      "from": "  \"plugins\": {},\n  \"emptyVersion\": 1,\n",
+      "to": "  \"plugins\": {},\n  \"nearbyVersion\": 1,\n  \"emptyVersion\": 1,\n",
+      "reason": "0.6.2 stamps nearbyVersion 1 apart from stateVersion so existing profiles turn nearby hosts on once."
     },
     {
       "from": "      \"actions\"\n    ]",
@@ -350,9 +440,24 @@
       "reason": "6aca55180 adds the chooser's Modified column with its fresh-install default off (#725)."
     },
     {
+      "from": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n",
+      "to": "  \"columns\": [\n    \"name\",\n    \"size\",\n    \"date\"\n  ],\n  \"folderSize\": \"size\",\n",
+      "reason": "Settings > View > Layout adds Folder size with its fresh-install default size (recursive directory sizes, #533)."
+    },
+    {
       "from": "  \"clickRename\": true,\n",
       "to": "  \"clickRename\": true,\n  \"fileDragMode\": \"normal\",\n",
       "reason": "Settings > View > Opening adds Drag files with its fresh-install default Normal, the drag every earlier release offered (#534)."
+    },
+    {
+      "from": "  \"emptyFolderRotate\": false,\n",
+      "to": "  \"emptyFolderRotate\": false,\n  \"emblemCorner\": \"bottom-right\",\n  \"emblemMaxCount\": 2,\n",
+      "reason": "Settings > View > Layout adds status badge corner placement and per-item count with defaults bottom-right and 2 (#275)."
+    },
+    {
+      "from": "  \"shelf\": {\n",
+      "to": "  \"tagNames\": {},\n  \"shelf\": {\n",
+      "reason": "Issue #340 adds optional custom display names for the seven fixed tag slots (red..gray), defaulting to empty so every slot uses its localized colour name."
     },
     {
       "from": "  \"openFoldersWhileDragging\": false,\n",
@@ -390,6 +495,11 @@
       "reason": "59b4c3623 stores the List preview pane's dragged width, 0 until a drag sets one (#658)."
     },
     {
+      "from": "    \"tracks\": [],\n    \"wrap\": false\n",
+      "to": "    \"tracks\": [],\n    \"wrap\": false,\n    \"quickLookExpanded\": false\n",
+      "reason": "Settings > Preview > Quick Look adds Open expanded with its fresh-install default off (#517)."
+    },
+    {
       "from": "    \"animations\": true\n",
       "to": "    \"animations\": true,\n    \"iconPack\": \"\",\n    \"customIcons\": false\n",
       "reason": "46865efd7 adds icon packs and custom icons, both off on a fresh install (#699)."
@@ -398,6 +508,16 @@
       "from": "      \"actions\",\n",
       "to": "",
       "reason": "8cfdaeeb9 stops migration step 4 from hiding Actions, so a 0.3.12 document shows the row."
+    },
+    {
+      "from": "    \"driveSize\": false,\n",
+      "to": "    \"driveSize\": false,\n    \"driveUsage\": false,\n",
+      "reason": "Issue #421 adds the opt-in places.driveUsage drive usage bar toggle, off by default."
+    },
+    {
+      "from": "    \"quickLookExpanded\": false\n",
+      "to": "    \"quickLookExpanded\": false,\n    \"nameBar\": false\n",
+      "reason": "Settings > Preview > Quick Look adds the name bar switch, off on a fresh install (#523)."
     }
   ],
   "cli:gui-desktop": [
@@ -477,6 +597,13 @@
       "reason": "41a1b755b adds Shelf clipboard copy and lists the clip verb in its usage error."
     }
   ],
+  "cli-stderr:usage-default": [
+    {
+      "from": "flea: --default takes nothing, or off\n",
+      "to": "flea: --default takes nothing, off, or --no-udiskie\n",
+      "reason": "Issue 694 adds the opt-out that keeps udiskie out of the default file manager claim."
+    }
+  ],
   "cli-stderr:usage-update": [
     {
       "from": "flea: --update takes nothing, or check\n",
@@ -487,8 +614,13 @@
   "cli-usage:actions": [
     {
       "from": "       flea --picker [off]\n",
-      "to": "       flea --icons [sync|off]\n       flea --picker [off]\n",
-      "reason": "The Omarchy icon templates have a command of their own beside --default, which a window also runs after its first frame."
+      "to": "       flea --icons [sync|off]\n       flea --udiskie [off]\n       flea --picker [off]\n",
+      "reason": "The Omarchy icon templates have a command of their own beside --default, which a window also runs after its first frame, and the udiskie rule has its own switch."
+    },
+    {
+      "from": "       flea --default [off]\n",
+      "to": "       flea --default [off] [--no-udiskie]\n",
+      "reason": "Issue 694 adds the opt-out that keeps udiskie out of the default file manager claim."
     },
     {
       "from": "       flea --update [check]\n",

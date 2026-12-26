@@ -129,6 +129,7 @@ pub struct Slot {
     closing: bool,
     muted: bool,
     pub held: Option<Snapshot>,
+    pub(crate) away: super::contentsreq::away::Gate,
     #[cfg(test)]
     pub probe: Arc<worker::Probe>,
     #[cfg(test)]
@@ -144,6 +145,11 @@ impl Slot {
     }
     pub fn has_scope(&self) -> bool {
         self.scope.is_some()
+    }
+
+    // The folder tree the newest search reads.
+    pub fn scope_path(&self) -> Option<&str> {
+        self.scope.as_ref().map(|ask| ask.path.as_str())
     }
 
     pub fn submit(&mut self, ask: Ask, tx: &Sender<Event>) -> Result<(), String> {
@@ -175,6 +181,8 @@ impl Slot {
         let worker_stop = stop.clone();
         let work = ask.clone();
         let tx = tx.clone();
+        let mounts = super::iomount::mount_table()
+            .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
         #[cfg(test)]
         let probe = self.probe.clone();
         #[cfg(test)]
@@ -185,6 +193,7 @@ impl Slot {
                 let result = worker::run(
                     &work,
                     &worker_stop,
+                    mounts,
                     #[cfg(test)]
                     program,
                     #[cfg(test)]
@@ -273,6 +282,7 @@ impl Slot {
         self.pending = None;
         self.cancelled = None;
         self.scope = None;
+        self.away.clear_read();
         self.held = None;
         self.newest = 0;
         self.muted = true;
@@ -287,6 +297,9 @@ impl Drop for Slot {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) use worker::rules::{root_dev as worker_root_dev, root_writable as worker_root_writable};
 
 pub fn message(key: &str, reason: &str) -> String {
     crate::i18n::I18n::load_for_current_session(crate::i18n::Paths::default()).tr_args(key, &[reason])

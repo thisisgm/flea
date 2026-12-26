@@ -1,7 +1,8 @@
 //! Quick Look's image fit, physical decode request and zoomed picture viewport.
+pub(super) use super::picture_fit::{fit_body, target};
 use super::{
     bar::{self, Name},
-    body::{fit_own, fit_painted, fit_rounded, Fit},
+    body::Fit,
     card::text,
     look::Look,
     scroller::View,
@@ -15,11 +16,13 @@ use std::path::Path;
 
 impl QuickLook {
     pub(super) fn picture_fit(&self, w: f64, h: f64) -> Option<(&Path, Fit, (f64, f64))> {
+        let inset = 2. * self.picture_inset();
         fit_body(
             &self.subject.as_ref()?.body,
-            (w, h),
+            ((w - inset).max(1.), (h - inset).max(1.)),
             self.device_scale,
             f64::from(super::look::bar_height(self.scale)),
+            self.name_bar.is_shown(),
         )
     }
 
@@ -60,20 +63,24 @@ impl QuickLook {
         if self.zoom <= 1. {
             return None;
         }
-        let w = f64::from(f32::from(card.size.width));
-        let h = f64::from(f32::from(card.size.height));
-        let (_, fit, source) = self.picture_fit(w, h)?;
+        let inset = self.picture_inset();
+        let (card_w, card_h) = (
+            f64::from(f32::from(card.size.width)),
+            f64::from(f32::from(card.size.height)),
+        );
+        let (_, fit, source) = self.picture_fit(card_w, card_h)?;
+        let (w, h) = ((card_w - 2. * inset).max(1.), (card_h - 2. * inset).max(1.));
         let (pw, ph) = self.picture_size(&fit, source);
-        let top = if matches!(self.subject.as_ref()?.body, Body::Link { .. }) {
+        let top = if self.picture_has_bar(&self.subject.as_ref()?.body) {
             super::look::bar_height(self.scale)
         } else {
             0.
         };
-        let height = h - f64::from(top + super::look::bar_height(self.scale));
+        let height = (h - f64::from(top + super::look::bar_height(self.scale))).max(0.);
         Some(View {
             bounds: Bounds::new(
-                card.origin + point(px(0.), px(top)),
-                size(card.size.width, px(height as f32)),
+                card.origin + point(px(inset as f32), px(inset as f32 + top)),
+                size(px(w as f32), px(height as f32)),
             ),
             content_w: w.max(pw),
             content_h: height.max(ph),
@@ -169,17 +176,22 @@ impl QuickLook {
             return Vec::new();
         };
         let mut parts = Vec::new();
-        let top = if let Body::Link { target, .. } = &subject.body {
+        let top = if self.picture_has_bar(&subject.body) {
+            let tail = match &subject.body {
+                Body::Link { target, .. } => Some((target.as_str(), look.meta)),
+                _ => None,
+            };
             let name = Name {
                 text: &subject.name,
                 hidden: subject.hidden,
-                tail: Some((target, look.meta)),
+                tail,
             };
+            let mark = subject.mark_with_languages(self.languages);
             parts.push(bar::bar(
-                subject.mark_with_languages(self.languages),
+                mark,
                 name,
                 None,
-                true,
+                !self.name_bar.is_shown(),
                 look,
                 self,
                 cx,
@@ -303,7 +315,7 @@ impl QuickLook {
             parts.push(pill.into_any_element());
         }
         if let Some(caption) = caption {
-            let ground = if self.zoom > 1. {
+            let ground = if self.zoom > 1. || self.name_bar.is_shown() {
                 look.surface
             } else {
                 look.background
@@ -337,58 +349,4 @@ impl QuickLook {
         }
         parts
     }
-}
-
-pub(super) fn fit_body(
-    body: &Body,
-    (w, h): (f64, f64),
-    device: f64,
-    bar: f64,
-) -> Option<(&Path, Fit, (f64, f64))> {
-    let (path, sw, sh, top, bottom, painted) = match body {
-        Body::Image { path, w, h } => (path, *w, *h, 0., 0., false),
-        Body::Link { path, w, h, .. } => (path, *w, *h, bar, 0., true),
-        Body::Raw { path, w, h, .. } => (path, *w, *h, 0., bar, false),
-        _ => return None,
-    };
-    let room_h = h - top - bottom;
-    let vector = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(flea::ui_logic_preview_core::pixels::is_scalable_vector_name);
-    // A raster draws one source pixel per device pixel at most; only zoom enlarges it.
-    let own = (!vector && sw >= 1. && sh >= 1.)
-        .then(|| crate::preview_quality::own_size((sw as u32, sh as u32), device))
-        .and_then(|(ow, oh)| fit_own(w, room_h, ow.into(), oh.into()));
-    let (fit_w, fit_h) = if vector {
-        (sw, sh)
-    } else {
-        (sw / device, sh / device)
-    };
-    let minimum = device.recip();
-    let mut fit = match own {
-        Some(own) => own,
-        None if painted => fit_painted(w, room_h, fit_w, fit_h, vector, minimum)?,
-        None => fit_rounded(w, room_h, fit_w, fit_h, vector, minimum)?,
-    };
-    fit.y += top;
-    Some((path, fit, (sw, sh)))
-}
-
-pub(super) fn target(
-    fit: (f64, f64),
-    source: (f64, f64),
-    scale: f64,
-    zoom: f64,
-    vector: bool,
-) -> (u32, u32) {
-    let size = flea::ui_logic_preview_core::pixels::decode_size(
-        fit.0 * zoom,
-        fit.1 * zoom,
-        scale,
-        source.0,
-        source.1,
-        vector,
-    );
-    crate::bench_thumbs::preview_size(source, size)
 }

@@ -2,7 +2,7 @@
 use super::*;
 
 impl Cue {
-    pub(super) fn verb(&self, window: &Window) -> Verb {
+    pub(in crate::g2::drag_drop::join) fn verb(&self, window: &Window) -> Verb {
         if let Some(verb) = self.fixed {
             return verb;
         }

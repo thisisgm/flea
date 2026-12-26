@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 impl QuickLook {
-    // Media has no bar. Tab in either direction toggles its one slider and the card.
+    // Tab cycles the card, the optional name bar's Close button, and the volume slider.
     pub(super) fn volume_action(
         &mut self,
         media: &Media,
@@ -24,6 +24,21 @@ impl QuickLook {
         }
         let focused = self.focused == Some(Hit::Volume);
         match action {
+            "focusNext" | "focusPrevious" if self.name_bar.is_shown() => {
+                let back = action == "focusPrevious";
+                self.focused = match (self.focused, back) {
+                    (None, false) => Some(Hit::Close),
+                    (Some(Hit::Close), false) => Some(Hit::Volume),
+                    (None, true) => Some(Hit::Volume),
+                    (Some(Hit::Volume), true) => Some(Hit::Close),
+                    _ => None,
+                };
+                if focused || self.focused == Some(Hit::Volume) {
+                    self.reveal_strip(cx);
+                } else {
+                    cx.notify();
+                }
+            }
             "focusNext" | "focusPrevious" => {
                 self.focused = (!focused).then_some(Hit::Volume);
                 self.reveal_strip(cx);

@@ -338,6 +338,7 @@ impl Shell {
             mounted: entry.mounted == Some(true),
             authenticated: false,
             password: crate::g2::device_rail::secret::Secret::new(),
+            remember: false,
         };
         let generation = service.update(cx, |service, cx| {
             let now = service.now(cx);
@@ -376,7 +377,7 @@ mod rows;
 mod seat;
 
 #[path = "network_cloud.rs"]
-mod cloud;
+pub(crate) mod cloud;
 #[path = "network_seed.rs"]
 pub(crate) mod seed;
 

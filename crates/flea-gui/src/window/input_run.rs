@@ -12,30 +12,92 @@ pub(crate) enum KeyRun {
     Unclaimed,
 }
 
-/// Actions that must never fire on OS key auto-repeat (`is_held == true`).
-pub(crate) fn held_blocked(action: &str) -> bool {
+/// Exposed row-targeted menu commands that both consume rows and block OS key auto-repeat.
+fn row_menu_command(action: &str) -> bool {
     matches!(
         action,
-        "trashArm"
-            | "trash"
-            | "deletePermanently"
-            | "cut"
-            | "paste"
-            | "movePaste"
-            | "duplicate"
-            | "open"
-            | "openTab"
-            | "newFolder"
-            | "newFile"
-            | "windowNew"
-            | "tabNew"
-            | "tabClose"
-            | "openTerminal"
-            | "openAgent"
-            | "undo"
-            | "redo"
-            | "escape"
+        "showOriginal"
+            | "openWith"
+            | "run"
+            | "openAsText"
+            | "makeExecutable"
+            | "moveTo"
+            | "copyTo"
+            | "permissions"
+            | "compare"
+            | "compress"
+            | "compressPassword"
+            | "extract"
+            | "convert"
+            | "combineImages"
+            | "flashDrive"
+            | "clearTags"
+            | "addToShelf"
+            | "runScript"
+            | "taildrop"
+            | "airdrop"
+            | "flux"
+            | "localsend"
+            | "sendRclone"
+            | "dropbox"
+            | "sharelink"
+    ) || is_tag_slot(action)
+}
+
+pub(crate) fn is_tag_slot(action: &str) -> bool {
+    matches!(
+        action
+            .strip_prefix("tag")
+            .and_then(|n| n.parse::<u8>().ok()),
+        Some(1..=7)
     )
+}
+
+/// Actions that must never fire on OS key auto-repeat (`is_held == true`).
+pub(crate) fn held_blocked(action: &str) -> bool {
+    row_menu_command(action)
+        || matches!(
+            action,
+            "trashArm"
+                | "trash"
+                | "deletePermanently"
+                | "cut"
+                | "paste"
+                | "movePaste"
+                | "copyToOther"
+                | "moveToOther"
+                | "pasteLink"
+                | "pasteAbsoluteLink"
+                | "pasteHardLink"
+                | "duplicate"
+                | "open"
+                | "openTab"
+                | "newFolder"
+                | "newFile"
+                | "windowNew"
+                | "tabNew"
+                | "tabClose"
+                | "openTerminal"
+                | "openAgent"
+                | "undo"
+                | "redo"
+                | "escape"
+                | "openTrash"
+                | "addFavourite"
+                | "toggleLangMarks"
+                | "extThumbs"
+                | "sort"
+                | "sortName"
+                | "sortSize"
+                | "sortModified"
+                | "sortCreated"
+                | "sortKind"
+                | "sortDefault"
+                | "toggleFilterPin"
+                | "restoreAll"
+                | "emptyTrash"
+                | "updateFlea"
+        )
 }
 
 impl Shell {
@@ -216,36 +278,39 @@ impl Shell {
 }
 
 fn consumes_rows(action: &str) -> bool {
-    matches!(
-        action,
-        "open"
-            | "openTab"
-            | "openInPlace"
-            | "closeInPlace"
-            | "rename"
-            | "tags"
-            | "duplicate"
-            | "trash"
-            | "trashArm"
-            | "deletePermanently"
-            | "carry"
-            | "copy"
-            | "cut"
-            | "cutArm"
-            | "copyAs"
-            | "copyPath"
-            | "copyRelative"
-            | "copyName"
-            | "copyStem"
-            | "copyUri"
-            | "copyQuoted"
-            | "properties"
-            | "preview"
-            | "loadPreview"
-            | "pageForward"
-            | "reveal"
-            | "menu"
-            | "print"
-            | "openAgent"
-    )
+    row_menu_command(action)
+        || matches!(
+            action,
+            "open"
+                | "openTab"
+                | "openInPlace"
+                | "closeInPlace"
+                | "rename"
+                | "tags"
+                | "duplicate"
+                | "trash"
+                | "trashArm"
+                | "deletePermanently"
+                | "carry"
+                | "copy"
+                | "copyToOther"
+                | "moveToOther"
+                | "cut"
+                | "cutArm"
+                | "copyAs"
+                | "copyPath"
+                | "copyRelative"
+                | "copyName"
+                | "copyStem"
+                | "copyUri"
+                | "copyQuoted"
+                | "properties"
+                | "preview"
+                | "loadPreview"
+                | "pageForward"
+                | "reveal"
+                | "menu"
+                | "print"
+                | "openAgent"
+        )
 }

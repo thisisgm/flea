@@ -25,6 +25,28 @@ impl super::doc::Media {
                     Media::Loaded | Media::Buffered | Media::Ended
                 ))
     }
+
+    pub(super) fn shape(
+        &self,
+        state: flea::ui_logic_preview_core::kinds::State,
+        cx: &App,
+    ) -> flea::ui_logic_preview_core::rect::Shape {
+        use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
+        if self.video
+            && let Some((w, h)) = self.player.read(cx).source_size
+            && w > 0
+            && h > 0
+        {
+            return Shape {
+                kind: State::Video,
+                known: true,
+                w: f64::from(w),
+                h: f64::from(h),
+                orient: 1,
+            };
+        }
+        Shape::unknown(state)
+    }
 }
 
 impl Doc {
@@ -164,8 +186,18 @@ impl QuickLook {
     ) -> Vec<AnyElement> {
         let i18n = self.i18n.clone();
         if let View::Media(media) = &doc.view {
+            let top = if self.name_bar.is_shown() {
+                f64::from(super::look::bar_height(self.scale))
+            } else {
+                0.
+            };
             let frame = self.card(window.viewport_size());
-            let (w, h) = super::geometry::media_pixels(frame, f64::from(window.scale_factor()));
+            let (w, h) = super::geometry::media_pixels(
+                frame,
+                f64::from(window.scale_factor()),
+                self.expanded,
+                top,
+            );
             media.player.update(cx, |player, _| player.resize(w, h));
             // Preview.qml: audio's strip never hides; a video's shows while paused and on pointer contact.
             let paused = media.player.read(cx).state.playback != Playback::Playing;
@@ -187,6 +219,35 @@ impl QuickLook {
                 frame_click: self.revealed,
             }
             .build(cx);
+            if self.name_bar.is_shown() {
+                let name = super::bar::Name {
+                    text: &subject.name,
+                    hidden: subject.hidden,
+                    tail: None,
+                };
+                let bar = super::bar::bar(
+                    subject.mark_with_languages(self.languages),
+                    name,
+                    None,
+                    false,
+                    look,
+                    self,
+                    cx,
+                );
+                let body = div()
+                    .debug_selector(|| "pv1-media".into())
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_hidden()
+                    .child(card)
+                    .children(
+                        self.painted_bounds(|observed, bounds| observed.surface = Some(bounds)),
+                    )
+                    .into_any_element();
+                return vec![bar, body];
+            }
             return vec![div()
                 .debug_selector(|| "pv1-media".into())
                 .size_full()

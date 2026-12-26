@@ -18,20 +18,15 @@ pub(crate) fn answer(out: &mut dyn std::io::Write, line: &str) {
     out.flush().ok();
 }
 
-// Classifies one image and answers its flashimage line; a mismatch refuses the row with no kind.
-pub fn handle_flashimage(out: &mut dyn std::io::Write, path: &str) {
+// Classifies one image and formats its flashimage line; a mismatch refuses the row with no kind.
+pub(crate) fn probe_line(path: &str) -> String {
     let probe = crate::backend::flashimage::probe(&flea::bytename::view(path));
-    answer(
-        out,
-        &flashimage_line(
-            path,
-            &probe.kind,
-            probe.bytes,
-            probe.unpacked,
-            probe.known,
-            &probe.member,
-        ),
-    );
+    flashimage_line(path, &probe.kind, probe.bytes, probe.unpacked, probe.known, &probe.member)
+}
+
+#[cfg(test)]
+pub fn handle_flashimage(out: &mut dyn std::io::Write, path: &str) {
+    answer(out, &probe_line(path));
 }
 
 // Lists every eligible drive with the refusals the image causes, then drops the daemon's system disks.
@@ -99,7 +94,7 @@ pub fn request(
     req: super::flash::Req,
 ) {
     match req {
-        super::flash::Req::Image { path } => handle_flashimage(out, &path),
+        super::flash::Req::Image { path } => flash.enqueue_probe(path),
         super::flash::Req::Targets { image } => handle_flashtargets(out, &image),
         super::flash::Req::Flash {
             id,
@@ -149,7 +144,7 @@ pub fn start_flash(
 }
 
 fn send(tx: &std::sync::mpsc::Sender<FlashMsg>, id: usize, line: String, terminal: bool) {
-    let _ = tx.send(FlashMsg { id, line, terminal });
+    let _ = tx.send(FlashMsg { id, line, terminal, probe: false });
 }
 
 // How one flash ended: the one flashdone line's fields.

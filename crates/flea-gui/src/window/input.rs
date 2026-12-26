@@ -5,6 +5,7 @@ use gpui::{Context, KeyDownEvent, Window};
 mod keyboard;
 #[path = "input_run.rs"]
 mod run;
+pub(crate) use run::is_tag_slot;
 #[path = "input_wheel.rs"]
 mod wheel;
 pub use keyboard::*;
@@ -181,6 +182,9 @@ impl Shell {
                 crate::window::text_input::Owner::Filter(_) => {
                     self.filter_key(event, window, cx);
                 }
+                crate::window::text_input::Owner::Jump(_) => {
+                    self.jump_key(event, window, cx);
+                }
                 crate::window::text_input::Owner::Find(_) => {
                     self.search_key(event, window, cx);
                 }
@@ -209,7 +213,9 @@ impl Shell {
             return;
         }
         if !self.wheel_blocked(cx)
-            && (self.chrome_key(event, window, cx) || self.filter_key(event, window, cx))
+            && (self.chrome_key(event, window, cx)
+                || self.jump_key(event, window, cx)
+                || self.filter_key(event, window, cx))
         {
             cx.stop_propagation();
             return;
@@ -352,6 +358,16 @@ impl Shell {
             .end_for_listing_key(listing, &Dispatch::Action(action));
         if event.is_held && run::held_blocked(action) {
             cx.stop_propagation();
+            return;
+        }
+        // n / N cycle only while a jump stands; otherwise fall through to the unbound-key hint.
+        if listing
+            && matches!(action, "nextJumpMatch" | "prevJumpMatch")
+            && !self.panes[self.focus_side]
+                .as_ref()
+                .is_some_and(|host| host.jump.owner.standing())
+        {
+            self.unbound_listing_key(event, cx);
             return;
         }
         // A focused column preview keeps Tab and Shift+Tab on its own surface.

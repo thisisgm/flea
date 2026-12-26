@@ -2,6 +2,7 @@
 #[path = "dirsizepool.rs"]
 mod pool;
 use super::dirsizewatch::{Pins, TreeWatch};
+use super::proto::dircount::{CachedCount, CountStamp, DirSizeMode};
 use super::{dirsize, events::Event};
 use pool::{Job, Pool, Walk};
 use std::collections::{HashMap, VecDeque};
@@ -17,10 +18,12 @@ use std::time::{Duration, Instant};
 pub struct Done {
     id: u64,
     pub row: usize,
+    pub mode: DirSizeMode,
     pub result: dirsize::DirSize,
     pub ms: f64,
     // The watches the walk armed; only a whole, unchanged set lets the loop keep this size by path.
     pub pins: Pins,
+    pub count_stamp: Option<CountStamp>,
 }
 
 impl Done {
@@ -29,12 +32,14 @@ impl Done {
         Self {
             id: 0,
             row: 0,
+            mode: DirSizeMode::Size,
             result: dirsize::DirSize {
                 bytes: 0,
                 partial: true,
             },
             ms: 0.0,
             pins: Pins::default(),
+            count_stamp: None,
         }
     }
 
@@ -63,11 +68,13 @@ pub struct Worker {
     threads: Option<usize>,
     stuck_after: Duration,
     walk: Arc<Walk>,
+    // Shared with a size-ordered re-list's own walks, so one cap covers both.
+    pub watch: TreeWatch,
     events: super::events::Sender<Event>,
     next_id: u64,
-    pending: HashMap<usize, Pending>,
+    pending: HashMap<(usize, DirSizeMode), Pending>,
     queued: VecDeque<Job>,
-    running: HashMap<u64, (usize, PathBuf)>,
+    running: HashMap<u64, (usize, DirSizeMode, PathBuf)>,
     abandoned: HashMap<u64, PathBuf>,
     stuck: HashMap<PathBuf, Stuck>,
 }
@@ -75,11 +82,30 @@ pub struct Worker {
 impl Worker {
     pub fn new(events: super::events::Sender<Event>) -> Self {
         let watch = TreeWatch::new();
-        let walk = Arc::new(move |path: &Path, cancelled: &(dyn Fn() -> bool + Sync)| {
-            let deadline = Instant::now() + Duration::from_millis(dirsize::DEADLINE_MS);
-            super::dirsizewatch::walk_watched(path, deadline, cancelled, &watch)
-        });
-        Self::with_pool(events, None, walk)
+        let armed = watch.clone();
+        let walk = Arc::new(
+            move |path: &Path, seed: Option<Pins>, cancelled: &(dyn Fn() -> bool + Sync)| {
+                let deadline = Instant::now() + Duration::from_millis(dirsize::DEADLINE_MS);
+                if let Some(mut pins) = seed {
+                    let stop = || cancelled() || Instant::now() >= deadline;
+                    let mounts = super::iomount::mount_body();
+                    if let Some(bytes) = pins.refresh(path, dirsize::Stop::Shared(&stop), &mounts) {
+                        return (
+                            dirsize::DirSize {
+                                bytes,
+                                partial: false,
+                            },
+                            pins,
+                        );
+                    }
+                    drop(pins);
+                }
+                super::dirsizewatch::walk_watched(path, deadline, cancelled, &armed)
+            },
+        );
+        let mut worker = Self::with_pool(events, None, walk);
+        worker.watch = watch;
+        worker
     }
 
     #[cfg(test)]
@@ -88,10 +114,12 @@ impl Worker {
         F: Fn(&Path, &dyn Fn() -> bool) -> dirsize::DirSize + Send + 'static,
     {
         let walk = std::sync::Mutex::new(walk);
-        let walk = Arc::new(move |path: &Path, cancelled: &(dyn Fn() -> bool + Sync)| {
-            let walk = walk.lock().unwrap_or_else(|p| p.into_inner());
-            (walk(path, cancelled), Pins::default())
-        });
+        let walk = Arc::new(
+            move |path: &Path, _seed: Option<Pins>, cancelled: &(dyn Fn() -> bool + Sync)| {
+                let walk = walk.lock().unwrap_or_else(|p| p.into_inner());
+                (walk(path, cancelled), Pins::default())
+            },
+        );
         Self::with_pool(events, Some(1), walk)
     }
 
@@ -105,6 +133,7 @@ impl Worker {
             threads,
             stuck_after: Duration::from_millis(dirsize::DEADLINE_MS + STUCK_GRACE_MS),
             walk,
+            watch: TreeWatch::new(),
             events,
             next_id: 0,
             pending: HashMap::new(),
@@ -120,9 +149,9 @@ impl Worker {
         !self.pending.is_empty()
     }
 
-    pub fn contains(&self, row: usize) -> bool {
+    pub fn contains(&self, row: usize, mode: DirSizeMode) -> bool {
         self.pending
-            .get(&row)
+            .get(&(row, mode))
             .is_some_and(|job| !job.stopped.load(Ordering::Relaxed))
     }
 
@@ -149,7 +178,7 @@ impl Worker {
 
     fn retire_overdue(&mut self) {
         for id in self.pool.take_overdue(self.stuck_after) {
-            let Some((row, mount)) = self.running.remove(&id) else {
+            let Some((row, mode, mount)) = self.running.remove(&id) else {
                 continue;
             };
             let mark = self.stuck.entry(mount.clone()).or_insert_with(|| Stuck {
@@ -160,11 +189,15 @@ impl Worker {
             self.abandoned.insert(id, mount);
             // The floor gets its own identity so a late completion cannot race it.
             let floor_id = self.allocate_id();
-            if let Some(pending) = self.pending.get_mut(&row).filter(|job| job.id == id) {
+            if let Some(pending) = self
+                .pending
+                .get_mut(&(row, mode))
+                .filter(|job| job.id == id)
+            {
                 let cancelled = pending.stopped.swap(true, Ordering::Relaxed);
                 pending.id = floor_id;
                 pending.stopped = Arc::new(AtomicBool::new(cancelled));
-                self.reply_floor(row, floor_id);
+                self.reply_floor(row, floor_id, mode);
             }
         }
     }
@@ -174,43 +207,61 @@ impl Worker {
         self.submit(rows);
     }
 
+    #[cfg(test)]
     pub fn submit(&mut self, rows: Vec<(usize, PathBuf)>) {
+        self.submit_mode(rows, DirSizeMode::Size);
+    }
+
+    #[cfg(test)]
+    pub fn submit_mode(&mut self, rows: Vec<(usize, PathBuf)>, mode: DirSizeMode) {
+        self.submit_jobs(rows.into_iter().map(|(r, p)| (r, p, None, None)).collect(), mode);
+    }
+
+    pub fn submit_counts(&mut self, rows: Vec<(usize, PathBuf, Option<CachedCount>)>, mode: DirSizeMode) {
+        self.submit_jobs(rows.into_iter().map(|(r, p, c)| (r, p, None, c)).collect(), mode);
+    }
+
+    pub fn submit_seeded(&mut self, rows: Vec<(usize, PathBuf, Option<Pins>)>, mode: DirSizeMode) {
+        self.submit_jobs(rows.into_iter().map(|(r, p, s)| (r, p, s, None)).collect(), mode);
+    }
+
+    fn submit_jobs(
+        &mut self,
+        rows: Vec<(usize, PathBuf, Option<Pins>, Option<CachedCount>)>,
+        mode: DirSizeMode,
+    ) {
         self.retire_overdue();
         self.prune_stuck();
-        let body = super::iomount::mountinfo().unwrap_or_default();
-        let mounts = super::mountinfo::wedge_points_in(&body);
+        let table = super::iomount::mount_table()
+            .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+        let unknown_mounts = table.is_empty();
         let local_limit = if rows.is_empty() {
             1
         } else {
             self.local_mount_limit()
         };
-        for (row, path) in rows {
-            if self.contains(row) {
+        let mut mounts = super::mountinfo::ByParent::new(table);
+        for (row, path, seed, cached_count) in rows {
+            if self.contains(row, mode) {
                 continue;
             }
-            let (mount, limit) = path
-                .ancestors()
-                .find_map(|parent| mounts.get_key_value(parent))
-                .map_or_else(
-                    || (PathBuf::from("/"), 1),
-                    |(mount, can_wedge)| (mount.clone(), if *can_wedge { 1 } else { local_limit }),
-                );
+            let seed = seed.filter(|_| !mode.is_items());
+            let cached_count = cached_count.filter(|_| mode.is_items());
+            let (mount, can_wedge) = mounts.classify(&path);
+            let limit = if can_wedge || unknown_mounts { 1 } else { local_limit };
             let id = self.allocate_id();
             let stopped = Arc::new(AtomicBool::new(false));
-            self.pending.insert(
-                row,
-                Pending {
-                    id,
-                    stopped: stopped.clone(),
-                },
-            );
+            self.pending.insert((row, mode), Pending { id, stopped: stopped.clone() });
             self.queued.push_back(Job {
                 id,
                 row,
+                mode,
                 path,
                 mount,
                 limit,
                 stopped,
+                seed,
+                cached_count,
             });
         }
         self.dispatch();
@@ -228,18 +279,18 @@ impl Worker {
                 break;
             };
             if job.stopped.load(Ordering::Relaxed) || self.stuck.contains_key(&job.mount) {
-                self.reply_floor(job.row, job.id);
+                self.reply_floor(job.row, job.id, job.mode);
                 continue;
             }
             let used = self.running.len() + self.abandoned.len();
             if used == cap && self.running.is_empty() {
-                self.reply_floor(job.row, job.id);
+                self.reply_floor(job.row, job.id, job.mode);
                 continue;
             }
             let on_mount = self
                 .running
                 .values()
-                .filter(|(_, mount)| *mount == job.mount)
+                .filter(|(_, _, mount)| *mount == job.mount)
                 .count();
             // Let a new mount use a reserve slot even before the blocked walks time out.
             if used == cap
@@ -253,24 +304,27 @@ impl Worker {
                 .pool
                 .ensure(used + 1, self.stuck_after, &self.events, &self.walk)
             {
-                self.running.insert(job.id, (job.row, job.mount.clone()));
+                self.running
+                    .insert(job.id, (job.row, job.mode, job.mount.clone()));
                 self.pool.send(job);
             } else {
-                self.reply_floor(job.row, job.id);
+                self.reply_floor(job.row, job.id, job.mode);
             }
         }
     }
 
-    fn reply_floor(&self, row: usize, id: u64) {
+    fn reply_floor(&self, row: usize, id: u64, mode: DirSizeMode) {
         let _ = self.events.send(Event::DirSize(Done {
             id,
             row,
+            mode,
             result: dirsize::DirSize {
                 bytes: 0,
                 partial: true,
             },
             ms: 0.0,
             pins: Pins::default(),
+            count_stamp: None,
         }));
     }
 
@@ -281,8 +335,16 @@ impl Worker {
     }
 
     pub fn cancel_rows(&mut self, rows: &[usize]) {
-        for row in rows {
-            if let Some(job) = self.pending.get(row) {
+        for ((row, _), job) in &self.pending {
+            if rows.contains(row) {
+                job.stopped.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub fn cancel_mode(&mut self, mode: DirSizeMode) {
+        for ((_, job_mode), job) in &self.pending {
+            if *job_mode == mode {
                 job.stopped.store(true, Ordering::Relaxed);
             }
         }
@@ -302,14 +364,12 @@ impl Worker {
                 .expect("abandoned walk keeps its mark")
                 .walks -= 1;
         }
-        let current = self
-            .pending
-            .get(&done.row)
-            .is_some_and(|job| job.id == done.id);
+        let key = (done.row, done.mode);
+        let current = self.pending.get(&key).is_some_and(|job| job.id == done.id);
         let publish = current
             && self
                 .pending
-                .remove(&done.row)
+                .remove(&key)
                 .is_some_and(|job| !job.stopped.load(Ordering::Relaxed));
         self.retire_overdue();
         self.prune_stuck();

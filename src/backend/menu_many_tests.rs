@@ -89,7 +89,8 @@ fn a_list_entry_launches_once_and_a_file_entry_once_per_file() {
     );
     let desktop = Path::new("/usr/share/applications/viewer.desktop");
     let argv = |exec: &str| {
-        groups(exec, &[a, b, c])
+        groups(exec, desktop, &[a, b, c])
+            .unwrap()
             .iter()
             .map(|group| launch_args(desktop, group))
             .collect::<Vec<_>>()
@@ -285,4 +286,90 @@ fn menu_many_batch_child() {
     for _ in 0..2 {
         launch(&registry, &root.join("editor.desktop"), &paths, |_| Ok(()), &cancel).unwrap();
     }
+}
+
+// Names that settle their type start no gio info at all; the rest share one, in a selection of 1,000.
+#[test]
+fn a_large_selection_asks_gio_only_about_names_that_do_not_settle_a_type() {
+    use super::table::table;
+    let fixture = TestDir::new("menu-many-asked");
+    let table = table(&[
+        ("*.txt", "text/plain", false),
+        ("*.md", "text/markdown", false),
+    ]);
+    std::fs::write(fixture.dir("mime").join("mime.cache"), table).unwrap();
+    fixture.dir("items");
+    for n in 0..1000 {
+        let ending = ["txt", "md"][n % 2];
+        let name = if n % 100 == 99 {
+            format!("items/{n}")
+        } else {
+            format!("items/{n}.{ending}")
+        };
+        fixture.file(&name, "text\n");
+    }
+    fixture.script(
+        "gio",
+        r#"#!/bin/sh
+echo "$1 $(($# - 2))" >> "$FLEA_TEST_SCOPE_ROOT/asked"
+[ "$1" = info ] || exit 0
+shift 2
+for path; do printf '  standard::content-type: application/x-asked\n'; done
+"#,
+    );
+    let test = "backend::menu_many::tests::menu_many_asked_child";
+    let output = crate::open::scope_tests::scope_child(&fixture, test).output();
+    crate::open::scope_tests::assert_scope_child(output.unwrap());
+    let asked = std::fs::read_to_string(fixture.join("asked")).unwrap();
+    assert_eq!(
+        asked, "info 10\nmime 0\nmime 0\nmime 0\n",
+        "one info over the ten names without an ending, then one per type"
+    );
+}
+
+#[test]
+fn menu_many_asked_child() {
+    let Some(root) = crate::open::scope_tests::scope_root() else {
+        return;
+    };
+    let paths = (0..1000)
+        .map(|n| match n % 100 {
+            99 => format!("items/{n}"),
+            _ => format!("items/{n}.{}", ["txt", "md"][n % 2]),
+        })
+        .map(|name| root.join(name).to_str().unwrap().to_string())
+        .collect();
+    let mut snapshot = Snapshot::default();
+    snapshot.handle(r#"{"op":"snapshot","id":5}"#, paths);
+    let reply = snapshot.handle(r#"{"op":"applications","id":5}"#, vec![]);
+    assert!(reply.contains(r#""ok":true"#), "{reply}");
+}
+
+#[test]
+fn list_entries_split_at_the_budget_boundary_in_order_and_keep_small_selections_single() {
+    let desktop = Path::new("/usr/share/applications/viewer.desktop");
+    let items = [
+        Path::new("/p/a 1.txt"),
+        Path::new("/p/b 2.txt"),
+        Path::new("/p/c 3.txt"),
+        Path::new("/p/d 4.txt"),
+    ];
+    let exact_f: usize = items
+        .iter()
+        .map(|p| flea::argbudget::raw_arg_bytes(p.as_os_str().as_bytes()))
+        .sum();
+    let one = groups_in(exact_f, "viewer %F", desktop, &items).unwrap();
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0], items);
+
+    let split_f = groups_in(exact_f - 1, "viewer %F", desktop, &items).unwrap();
+    assert_eq!(split_f.len(), 2);
+    assert_eq!(split_f.concat(), items);
+
+    let split_u = groups_in(exact_f, "viewer %U", desktop, &items).unwrap();
+    assert!(split_u.len() > 1);
+    assert_eq!(split_u.concat(), items);
+
+    let refused = groups_in(1, "viewer %F", desktop, &items).unwrap_err();
+    assert!(refused.contains("too many arguments for the command"), "{refused}");
 }

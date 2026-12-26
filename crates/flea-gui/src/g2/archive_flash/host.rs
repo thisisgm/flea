@@ -257,6 +257,7 @@ impl Shell {
         for effect in effects {
             match effect {
                 Effect::Send(line) => {
+                    self.note_flash_image_sent(side, &line, window, cx);
                     if !self.archive_send(side, line, cx) {
                         self.operations
                             .archive

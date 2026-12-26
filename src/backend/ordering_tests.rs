@@ -383,3 +383,18 @@ fn issue_535_btime_and_created_sort_respect_groups_and_keep_missing_explicit() {
         assert_eq!((l.name(2), l.name(3)), ("a-note.txt", "absent.txt"));
     }
 }
+
+#[test]
+fn kind_sort_with_custom_directory_mime_keeps_total_order() {
+    let db = Db::from_str("50:inode/directory:*.zzz\n50:inode/directory:*.aaa\n");
+    for desc in [false, true] {
+        let mut l = Listing::new();
+        for i in 0..30 {
+            let (s, d) = [("a.zzz", false), ("b", true), ("c.aaa", false)][i % 3];
+            l.push(&format!("{i}{s}"), d);
+        }
+        let req = format!(r#"{{"c":"sort","by":"kind","desc":{desc},"foldersFirst":false}}"#);
+        request(&mut l, Path::new("/"), &db, &req).unwrap();
+        assert_eq!(l.is_dir(0), !desc);
+    }
+}

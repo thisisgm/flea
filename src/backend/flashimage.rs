@@ -6,6 +6,8 @@ use std::time::Duration;
 
 // The probe's own deadline, short: xz --list on a local file answers in milliseconds.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+// Hard wall-clock ceiling for a remote probe so a slow-drip share cannot hold the worker open.
+const REMOTE_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 // 1 MiB of listing output, far past any header this probe reads.
 const CAPTURE_CAP: usize = 1024 * 1024;
 // ISO 9660's signature and where it sits.
@@ -26,33 +28,59 @@ pub struct Probe {
     pub member: String,
 }
 
+enum HeadCheck {
+    Refused(u64),
+    Matched(u64),
+}
+
 // Sample name: "raspios-arm64.img.xz" answers xz when its head holds the xz magic too.
 pub fn probe(path: &Path) -> Probe {
-    let bytes = path.metadata().map(|m| m.len()).unwrap_or(0);
+    let refused = |bytes| Probe { kind: String::new(), bytes, unpacked: 0, known: false, member: String::new() };
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_lowercase();
-    let named = kind_of_name(&name);
-    if named.is_empty() {
-        return Probe { kind: String::new(), bytes, unpacked: 0, known: false, member: String::new() };
-    }
-    let Some(head) = read_head(path) else {
-        return Probe { kind: String::new(), bytes, unpacked: 0, known: false, member: String::new() };
+    let named = kind_of_name(&name).to_string();
+    let table = crate::backend::iomount::mount_table()
+        .unwrap_or_else(|_| crate::backend::mountinfo::MountTable::empty());
+    let owned = path.to_path_buf();
+    let check_kind = named.clone();
+    // Remote stat and head reads stay behind iomount so a dead server cannot wedge the worker.
+    let Ok(checked) = crate::backend::iomount::call_in(path, &table, "flashimage", move || {
+        let bytes = owned.metadata().map(|m| m.len()).unwrap_or(0);
+        if check_kind.is_empty() {
+            return HeadCheck::Refused(bytes);
+        }
+        let Some((mut file, head)) = read_head(&owned) else {
+            return HeadCheck::Refused(bytes);
+        };
+        if !magic_holds(&check_kind, &head) {
+            return HeadCheck::Refused(bytes);
+        }
+        if check_kind == "zip" && zip_fast_refuse(&mut file) {
+            return HeadCheck::Refused(bytes);
+        }
+        HeadCheck::Matched(bytes)
+    }) else {
+        return refused(0);
     };
-    if !magic_holds(named, &head) {
-        return Probe { kind: String::new(), bytes, unpacked: 0, known: false, member: String::new() };
-    }
-    match named {
-        "iso" | "img" => Probe { kind: named.to_string(), bytes, unpacked: bytes, known: true, member: String::new() },
-        "gz" | "bz2" => Probe { kind: named.to_string(), bytes, unpacked: 0, known: false, member: String::new() },
+    let HeadCheck::Matched(bytes) = checked else {
+        let HeadCheck::Refused(bytes) = checked else { unreachable!() };
+        return refused(bytes);
+    };
+    match named.as_str() {
+        "iso" | "img" => Probe { kind: named, bytes, unpacked: bytes, known: true, member: String::new() },
+        "gz" | "bz2" => Probe { kind: named, bytes, unpacked: 0, known: false, member: String::new() },
         "xz" => {
-            let (unpacked, known) = xz_size(path);
-            Probe { kind: named.to_string(), bytes, unpacked, known, member: String::new() }
+            let (unpacked, known) = xz_size(path, &table);
+            Probe { kind: named, bytes, unpacked, known, member: String::new() }
         }
         "zst" => {
-            let (unpacked, known) = crate::backend::flashzstd::unpacked_size(path);
-            Probe { kind: named.to_string(), bytes, unpacked, known, member: String::new() }
+            let owned = path.to_path_buf();
+            let (unpacked, known) = crate::backend::iomount::call_in(path, &table, "flashimage", move || {
+                crate::backend::flashzstd::unpacked_size(&owned)
+            }).unwrap_or((0, false));
+            Probe { kind: named, bytes, unpacked, known, member: String::new() }
         }
-        "zip" => zip_probe(path, bytes),
-        _ => Probe { kind: String::new(), bytes, unpacked: 0, known: false, member: String::new() },
+        "zip" => zip_probe(path, bytes, &table),
+        _ => refused(bytes),
     }
 }
 
@@ -81,7 +109,7 @@ pub(crate) fn magic_holds(kind: &str, head: &[u8]) -> bool {
 }
 
 // None for anything but a regular file: a fifo's open never returns and would hold the loop.
-fn read_head(path: &Path) -> Option<Vec<u8>> {
+fn read_head(path: &Path) -> Option<(std::fs::File, Vec<u8>)> {
     use std::io::Read;
     let mut buf = vec![0u8; HEAD_BYTES];
     let mut file = crate::backend::regfile::open_regular(path)?;
@@ -94,7 +122,30 @@ fn read_head(path: &Path) -> Option<Vec<u8>> {
         }
     }
     buf.truncate(got);
-    Some(buf)
+    Some((file.into_inner(), buf))
+}
+
+// Fast refusal from the central directory when a zip clearly cannot hold one image; any doubt falls through to bsdtar.
+fn zip_fast_refuse(file: &mut std::fs::File) -> bool {
+    let Ok(mut input) = crate::backend::imgthumb::container::Input::new(file) else {
+        return false;
+    };
+    let cap = crate::backend::archivelist::ARCHIVE_NAME_CAP as u64;
+    let Some(read) = crate::backend::imgthumb::zip_directory::Directory::read_bounded(&mut input, cap) else {
+        return false;
+    };
+    let Ok(dir) = read else {
+        return true;
+    };
+    let mut files = dir.entries.iter().filter(|e| !e.is_dir());
+    let Some(only) = files.next() else {
+        return true;
+    };
+    if files.next().is_some() {
+        return true;
+    }
+    let lower = String::from_utf8_lossy(&only.name).to_lowercase();
+    !(lower.ends_with(".iso") || lower.ends_with(".img") || lower.ends_with(".raw"))
 }
 
 // Sample robot line: "file\t1\t1\t100072\t100000\t..." answers 100000.
@@ -109,14 +160,14 @@ fn parse_xz_robot(text: &str) -> Option<u64> {
     None
 }
 
-fn xz_size(path: &Path) -> (u64, bool) {
+fn xz_size(path: &Path, table: &crate::backend::mountinfo::MountTable) -> (u64, bool) {
     let inner = vec![
         "xz".to_string(),
         "--robot".to_string(),
         "--list".to_string(),
         path.exact_text().to_string(),
     ];
-    match capture(&crate::backend::sandbox::wrap_readonly(&inner, path)) {
+    match capture_for(&crate::backend::sandbox::wrap_readonly(&inner, path), path, table) {
         Some(text) => match parse_xz_robot(&text) {
             Some(n) => (n, true),
             None => (0, false),
@@ -145,7 +196,7 @@ pub(crate) fn zip_member(contents: &crate::backend::archivelist::Contents) -> St
 }
 
 // A zip qualifies only with exactly one file member, and that member an image by the same rules.
-fn zip_probe(path: &Path, bytes: u64) -> Probe {
+fn zip_probe(path: &Path, bytes: u64, table: &crate::backend::mountinfo::MountTable) -> Probe {
     let refused = Probe {
         kind: String::new(),
         bytes,
@@ -161,7 +212,7 @@ fn zip_probe(path: &Path, bytes: u64) -> Probe {
         "-tvf".to_string(),
         path.exact_text().to_string(),
     ];
-    let Some(text) = capture(&crate::backend::sandbox::wrap_readonly(&inner, path)) else {
+    let Some(text) = capture_for(&crate::backend::sandbox::wrap_readonly(&inner, path), path, table) else {
         return refused;
     };
     let contents = crate::backend::archivelist::parse_reader(
@@ -175,14 +226,14 @@ fn zip_probe(path: &Path, bytes: u64) -> Probe {
     if member.is_empty() {
         return refused;
     }
-    if member.to_lowercase().ends_with(".iso") && !zip_member_is_iso(path, &member) {
+    if member.to_lowercase().ends_with(".iso") && !zip_member_is_iso(path, &member, table) {
         return refused;
     }
     Probe { kind: "zip".to_string(), bytes, unpacked: contents.unpacked, known: true, member }
 }
 
 // An .iso member earns its kind only when its head holds CD001, read through the member pipe.
-fn zip_member_is_iso(path: &Path, member: &str) -> bool {
+fn zip_member_is_iso(path: &Path, member: &str, table: &crate::backend::mountinfo::MountTable) -> bool {
     let Some(bsdtar) = crate::backend::sandbox::programs::bsdtar() else {
         return false;
     };
@@ -192,83 +243,147 @@ fn zip_member_is_iso(path: &Path, member: &str) -> bool {
         path.exact_text().to_string(),
         crate::backend::flashpipe::escape_member(member),
     ];
-    let Some(head) = capture_head(
+    let Some(head) = capture_head_for(
         &crate::backend::sandbox::wrap_readonly(&inner, path),
         HEAD_BYTES,
+        path,
+        table,
     ) else {
         return false;
     };
     iso_signature(&head)
 }
 
-// One sandboxed tool run with its stdout captured up to the cap; None never parsed as a size.
+#[cfg(test)]
+thread_local! {
+    static SANDBOX_SPAWNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
 fn capture(argv: &[String]) -> Option<String> {
-    spawn_capture(argv, CAPTURE_CAP, false).and_then(|bytes| String::from_utf8(bytes).ok())
+    let table = crate::backend::mountinfo::MountTable::empty();
+    capture_for(argv, Path::new("/"), &table)
 }
 
-// The first cap bytes of a tool's stdout; the tool may write on, and a full head ends it.
-fn capture_head(argv: &[String], cap: usize) -> Option<Vec<u8>> {
-    spawn_capture(argv, cap, true)
+fn capture_for(argv: &[String], path: &Path, table: &crate::backend::mountinfo::MountTable) -> Option<String> {
+    spawn_capture(argv, CAPTURE_CAP, false, path, table).and_then(|bytes| String::from_utf8(bytes).ok())
 }
 
-fn spawn_capture(argv: &[String], cap: usize, head_only: bool) -> Option<Vec<u8>> {
+fn capture_head_for(
+    argv: &[String],
+    cap: usize,
+    path: &Path,
+    table: &crate::backend::mountinfo::MountTable,
+) -> Option<Vec<u8>> {
+    spawn_capture(argv, cap, true, path, table)
+}
+
+fn spawn_capture(
+    argv: &[String],
+    cap: usize,
+    head_only: bool,
+    path: &Path,
+    table: &crate::backend::mountinfo::MountTable,
+) -> Option<Vec<u8>> {
     if !crate::backend::sandbox::available() {
         return None;
     }
+    let (mount, remote) = table.classify_io(path);
+    if remote && crate::backend::iomount::is_stuck(&mount, crate::backend::iomount::STUCK_TTL) {
+        return None;
+    }
+    #[cfg(test)]
+    SANDBOX_SPAWNS.with(|count| count.set(count.get() + 1));
     let jailed = crate::backend::jail::spawn_jailed(argv, |cmd| {
         cmd.stdin(std::process::Stdio::null());
         cmd.stdout(std::process::Stdio::piped());
         cmd.stderr(std::process::Stdio::null());
     }).ok()?;
-    collect(jailed, cap, head_only, PROBE_TIMEOUT)
+    let (silence, total_limit) = if remote {
+        (crate::backend::iomount::CALL_DEADLINE, REMOTE_PROBE_TIMEOUT)
+    } else {
+        (PROBE_TIMEOUT, PROBE_TIMEOUT)
+    };
+    // A silent tool may still be reading a healthy server, so it never marks the mount stuck.
+    collect_with_silence(jailed, cap, head_only, silence, total_limit).ok().flatten()
 }
 
-// Reads the tool's stdout up to cap: a full head is taken and the tool ended when head_only, anything shorter needs a clean exit.
-fn collect(mut jailed: crate::backend::jail::Jailed, cap: usize, head_only: bool, limit: Duration) -> Option<Vec<u8>> {
+#[cfg(test)]
+fn collect(jailed: crate::backend::jail::Jailed, cap: usize, head_only: bool, silence: Duration) -> Option<Vec<u8>> {
+    collect_with_silence(jailed, cap, head_only, silence, silence).ok().flatten()
+}
+
+// Reads stdout up to cap, enforcing both per-chunk silence and a hard total wall-clock ceiling.
+fn collect_with_silence(
+    mut jailed: crate::backend::jail::Jailed,
+    cap: usize,
+    head_only: bool,
+    silence: Duration,
+    total_limit: Duration,
+) -> Result<Option<Vec<u8>>, ()> {
     let mut reader = jailed.child.stdout.take();
-    let worker = std::thread::spawn(move || {
-        let mut out = Vec::new();
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || {
         if let Some(pipe) = reader.as_mut() {
             use std::io::Read;
+            let mut sent = 0usize;
             let mut chunk = [0u8; READ_BYTES];
-            while out.len() < cap {
+            while sent < cap {
                 match pipe.read(&mut chunk) {
                     Ok(0) => break,
-                    Ok(n) => out.extend_from_slice(&chunk[..n]),
+                    Ok(n) => {
+                        sent += n;
+                        if tx.send(chunk[..n].to_vec()).is_err() {
+                            break;
+                        }
+                    }
                     Err(_) => break,
                 }
             }
         }
-        out
     });
-    let deadline = std::time::Instant::now() + limit;
+    let hard_deadline = std::time::Instant::now() + total_limit;
+    let mut out = Vec::new();
     loop {
-        if worker.is_finished() {
-            let out = worker.join().unwrap_or_default();
-            if out.len() >= cap {
-                crate::backend::jail::kill_tree(&mut jailed);
-                return head_only.then_some(out);
-            }
-            return exited_cleanly(&mut jailed, deadline).then_some(out);
-        }
-        if std::time::Instant::now() >= deadline {
+        let remaining = hard_deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
             crate::backend::jail::kill_tree(&mut jailed);
-            let _ = worker.join();
-            return None;
+            return Err(());
         }
-        std::thread::sleep(POLL_STEP);
+        match rx.recv_timeout(silence.min(remaining)) {
+            Ok(chunk) => {
+                out.extend_from_slice(&chunk);
+                if out.len() >= cap {
+                    crate::backend::jail::kill_tree(&mut jailed);
+                    return Ok(head_only.then_some(out));
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                let exit_deadline = (std::time::Instant::now() + silence).min(hard_deadline);
+                return exited_cleanly(&mut jailed, exit_deadline).map(|ok| ok.then_some(out));
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Do not join the reader thread: a D-state child on a dead FUSE mount holds stdout open.
+                crate::backend::jail::kill_tree(&mut jailed);
+                return Err(());
+            }
+        }
     }
 }
 
-// True when the tool exits with status zero before the deadline; a tool still running at it is killed.
-fn exited_cleanly(jailed: &mut crate::backend::jail::Jailed, deadline: std::time::Instant) -> bool {
+// Ok(true) on zero exit before the silence deadline, Ok(false) on non-zero exit, Err(()) on timeout.
+fn exited_cleanly(jailed: &mut crate::backend::jail::Jailed, deadline: std::time::Instant) -> Result<bool, ()> {
     loop {
         match jailed.child.try_wait() {
-            Ok(Some(status)) => return status.success(),
+            Ok(Some(status)) => return Ok(status.success()),
             Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(POLL_STEP),
-            _ => {
+            Ok(None) => {
                 crate::backend::jail::kill_tree(jailed);
-                return false;
+                return Err(());
+            }
+            Err(_) => {
+                crate::backend::jail::kill_tree(jailed);
+                return Ok(false);
             }
         }
     }

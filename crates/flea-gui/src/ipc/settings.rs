@@ -52,6 +52,7 @@ fn kind(kind: Kind) -> &'static str {
         Kind::Ruler => "ruler",
         Kind::KeyPreview => "keyPreview",
         Kind::Hero => "hero",
+        Kind::TagName => "tagName",
     }
 }
 fn role(role: Role) -> &'static str {

@@ -20,7 +20,8 @@ fn the_office_jail_has_no_cpu_cap_and_its_own_address_space_cap_and_every_other_
     assert_eq!(&print[..4], ["prlimit", "--cpu=30", "--as=2147483648", "bwrap"], "the print and convert image tools (ImageMagick, pdfinfo, combine) keep the shared cap; print's office leg is the office service above");
     let font_cache = ["--ro-bind-try", "/var/cache/fontconfig", "/var/cache/fontconfig"];
     assert!(office.windows(3).any(|w| w == font_cache), "the office jail reads the system font cache: {office:?}");
-    assert!(!thumbnail.windows(3).any(|w| w == font_cache) && !print.windows(3).any(|w| w == font_cache), "only the office jail gains the bind");
+    assert!(thumbnail.windows(3).any(|w| w == font_cache), "the external thumbnailer jail reads the system font cache: {thumbnail:?}");
+    assert!(!print.windows(3).any(|w| w == font_cache), "non-thumbnail compile jails do not bind the font cache: {print:?}");
 }
 
 #[test]

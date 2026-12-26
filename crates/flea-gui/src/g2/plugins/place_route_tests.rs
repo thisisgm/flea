@@ -143,6 +143,7 @@ fn response(ok: bool, message: Json, error: &str) -> Response {
         request: Json::Null,
         message,
         ok,
+        code: String::new(),
         error: error.into(),
     }
 }

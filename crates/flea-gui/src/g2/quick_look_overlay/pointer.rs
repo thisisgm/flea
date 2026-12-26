@@ -3,7 +3,7 @@ use super::*;
 
 impl QuickLook {
     /// One pointer event the shield already consumed: the viewport's wheel, lane and knob first, then the ground's policy.
-    pub fn pointer(&mut self, hand: Hand, cx: &mut Context<Self>) {
+    pub fn pointer(&mut self, hand: Hand, window: gpui::Size<Pixels>, cx: &mut Context<Self>) {
         if self.subject.is_none() {
             return;
         }
@@ -49,13 +49,13 @@ impl QuickLook {
             }
             Pointer::Pinch if self.revealed => {
                 if let Some((phase, delta)) = pinch {
-                    self.picture_pinch(phase, delta, at, card, cx);
+                    self.picture_pinch(phase, delta, at, card, window, cx);
                 }
             }
             Pointer::Wheel if self.revealed => {
                 let zoomed = control && self.ctrl_zoom;
                 if let Some(delta) =
-                    wheel.filter(|&d| !(zoomed && self.picture_wheel(d, at, card, cx)))
+                    wheel.filter(|&d| !(zoomed && self.picture_wheel(d, at, card, window, cx)))
                 {
                     let row_height = match self.subject.as_ref().map(|subject| &subject.body) {
                         Some(Body::Text { .. }) => Some(self.scale.of(look::TEXT_LINE).into()),
@@ -69,9 +69,10 @@ impl QuickLook {
             }
             _ => {}
         }
+        let ground_inside = self.expanded_image_hit_inside(inside, at, card);
         match self
             .ground
-            .handle(pointer, inside, self.revealed || self.waiting_due)
+            .handle(pointer, ground_inside, self.revealed || self.waiting_due)
         {
             Effect::Swallow => {}
             Effect::Reveal => self.reveal(cx),

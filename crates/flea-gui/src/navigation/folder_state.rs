@@ -1,6 +1,6 @@
 //! Per-folder sort and view memory in the existing ui.json schema, written only by a user choice.
 use super::history::trim_slash;
-use flea::{json::escape, jsondoc::Json};
+use flea::{json::escape, jsondoc::Json, ui_logic_settings_pages::FolderSize};
 
 mod writer;
 pub use writer::Writer;
@@ -66,6 +66,7 @@ pub struct Folders {
     pub group_by_kind: bool,
     pub hidden_last: bool,
     pub hidden: bool,
+    pub folder_size: FolderSize,
 }
 
 impl Folders {
@@ -99,6 +100,7 @@ impl Folders {
             group_by_kind: flag(data, "groupByKind", false),
             hidden_last: flag(data, "hiddenLast", false),
             hidden: flag(data, "hidden", false),
+            folder_size: FolderSize::from_settings(data),
         }
     }
 

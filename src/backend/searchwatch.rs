@@ -14,11 +14,17 @@ pub(crate) const OVERFLOW: u32 = 0x4000;
 const UNMOUNT: u32 = 0x2000;
 const DELETE_SELF: u32 = 0x400;
 const MOVE_SELF: u32 = 0x800;
+const ATTRIB: u32 = 0x4;
+const CLOSE_WRITE: u32 = 0x8;
+const CREATE: u32 = 0x100;
+const DELETE: u32 = 0x200;
 const MOVED_FROM: u32 = 0x40;
 const MOVED_TO: u32 = 0x80;
+const STRUCTURAL: u32 = CREATE | DELETE | MOVED_FROM | MOVED_TO;
 const ISDIR: u32 = 0x4000_0000;
 const MASK: u32 =
-    0x100 | 0x200 | MOVED_FROM | MOVED_TO | 0x4 | 0x8 | DELETE_SELF | MOVE_SELF | UNMOUNT;
+    STRUCTURAL | ATTRIB | CLOSE_WRITE | DELETE_SELF | MOVE_SELF | UNMOUNT;
+const TOUCHED_CAP: usize = 4096;
 #[path = "searchwatch_events.rs"]
 mod events;
 
@@ -38,8 +44,45 @@ unsafe extern "C" {
 pub(crate) struct Delta {
     pub dirs: BTreeSet<PathBuf>,
     pub resets: BTreeSet<PathBuf>,
+    // Non-structural content/attribute writes; bounded so a recursive chmod cannot bloat memory.
+    pub touched: BTreeSet<PathBuf>,
+    pub touched_all: bool,
     pub overflow: bool,
     pub failed: bool,
+}
+
+impl Delta {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.dirs.is_empty()
+            && self.resets.is_empty()
+            && self.touched.is_empty()
+            && !self.touched_all
+            && !self.overflow
+            && !self.failed
+    }
+
+    pub(crate) fn has_structural(&self) -> bool {
+        !self.dirs.is_empty() || !self.resets.is_empty() || self.overflow || self.failed
+    }
+
+    pub(super) fn record_touched(&mut self, path: PathBuf) {
+        if self.touched_all {
+            return;
+        }
+        if self.touched.len() >= TOUCHED_CAP {
+            self.touched.clear();
+            self.touched_all = true;
+        } else {
+            self.touched.insert(path);
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Burst {
+    pub any: bool,
+    pub structural: bool,
+    pub urgent: bool,
 }
 
 struct State {

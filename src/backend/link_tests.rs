@@ -158,3 +158,29 @@ fn a_relative_link_to_a_missing_source_is_refused() {
         "a link to nothing was never made"
     );
 }
+
+// sshfs gives the public name an inode of its own, which is still the link and no other item that took the name.
+#[test]
+fn a_link_that_sshfs_shows_under_a_new_inode_is_made_and_nothing_is_left() {
+    for (fstype, ok) in [("fuse.sshfs", 1), ("ext4", 0)] {
+        let d = TestDir::new("link-sshfs");
+        let (src, dest) = (d.file("src.txt", "a"), d.dir("dest"));
+        let _mount = crate::backend::iomount::test_hold_body(format!(
+            "1 0 8:1 / / rw - ext4 /dev/a rw\n2 1 0:45 / {} rw - {fstype} me@nas:/ rw\n",
+            d.path().display()
+        ));
+        crate::backend::renamecompat::test_fail_renameat2(22);
+        crate::backend::undo::privatedir::faults::after_link(|to| {
+            let mtime = to.metadata().unwrap().modified().unwrap();
+            std::fs::remove_file(to).unwrap();
+            std::fs::write(to, "a").unwrap();
+            let file = File::options().write(true).open(to).unwrap();
+            file.set_modified(mtime).unwrap();
+        });
+        let paths = vec![src.to_string_lossy().into_owned()];
+        let done = crate::backend::opsdispatch::run_link("hard", paths, dest.clone(), Default::default());
+        assert_eq!((done.ok, done.failed), (ok, 1 - ok), "{fstype}: {}", done.first_err);
+        assert_eq!(done.note.is_empty(), ok == 1, "{fstype}: {}", done.note);
+        assert_eq!(std::fs::read_dir(&dest).unwrap().count(), 1, "{fstype}");
+    }
+}

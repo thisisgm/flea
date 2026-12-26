@@ -9,12 +9,15 @@ use crate::pane::Pane;
 use std::collections::HashSet;
 
 impl Navigator {
-    pub(super) fn sort_flags(&self) -> (bool, bool, bool) {
+    pub(super) fn sort_flags(
+        &self,
+    ) -> (bool, bool, bool, flea::ui_logic_settings_pages::FolderSize) {
         let folders = self.folders.borrow();
         (
             folders.folders_first,
             folders.group_by_kind,
             folders.hidden_last,
+            folders.folder_size,
         )
     }
 
@@ -85,7 +88,7 @@ impl Navigator {
         }) else {
             return;
         };
-        let (folders_first, group_by_kind, hidden_last) = self.sort_flags();
+        let (folders_first, group_by_kind, hidden_last, folder_size) = self.sort_flags();
         let count = pane.first_count();
         pane.requests.cancel();
         pane.swap.sorts_out.push_back(count);
@@ -97,6 +100,7 @@ impl Navigator {
             folders_first,
             group_by_kind,
             hidden_last,
+            folder_size,
             first: Some(AnchoredWindow { path, count }),
         });
     }

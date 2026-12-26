@@ -5,6 +5,8 @@ use flea::ui_logic_doc_preview::office::{parse, Wire};
 
 #[path = "officesheets_guard_tests.rs"]
 mod guard;
+#[path = "officesheets_order_tests.rs"]
+mod order_tests;
 
 // The stand-in for soffice's CSV filter: the input lists its sheet names, $3 is option 12, and every CSV is named <stem>-<sheet>.csv.
 const SHEETS: &str = r#"stem=$(basename "$1"); stem=${stem%.*}; mkdir -p "$2"; i=0

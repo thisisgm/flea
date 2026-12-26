@@ -121,6 +121,7 @@ impl Rig {
             read_ms: 0.,
             sort_ms: 0.,
             sized: Vec::new(),
+            known: None,
             dev: 0,
             writable: true,
             first_metas,
@@ -260,7 +261,7 @@ fn a_size_is_kept_only_with_every_folder_watched_and_unchanged() {
     let deadline = Instant::now() + Duration::from_secs(30);
     let (size, pins) = walk_watched(&tree, deadline, &never, &watch);
     assert!(
-        !size.partial && pins.fresh() && pins.wds.len() == 2,
+        !size.partial && pins.fresh() && pins.watches() == 2,
         "a whole walk pins both folders"
     );
     let (_, again) = walk_watched(&tree, deadline, &never, &watch);
@@ -384,12 +385,12 @@ fn a_folder_pinned_again_survives_its_retired_pin() {
     let watch = TreeWatch::new();
     let deadline = Instant::now() + Duration::from_secs(30);
     let (_, first) = walk_watched(&tree, deadline, &|| false, &watch);
-    lock(&watch.0).retired.push(first.wds[0]);
+    lock(&watch.0).retired.push(first.first_wd());
     let (_, second) = walk_watched(&tree, deadline, &|| false, &watch);
     lock(&watch.0).release(RELEASE_BATCH);
     assert!(second.fresh(), "the new pin keeps the shared watch");
     let mut first = first;
-    first.wds.clear();
+    first.clear_for_test();
     drop((first, second));
     assert_eq!(watch.held(), 0);
 }

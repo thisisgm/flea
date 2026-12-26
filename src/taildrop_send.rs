@@ -1,75 +1,18 @@
 use crate::{bytename, runtime_program};
-use sha2::{Digest, Sha256};
 use std::ffi::OsStr;
 use std::net::Ipv6Addr;
-use std::os::unix::fs::{symlink, DirBuilderExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use std::{fs, io};
+use std::io;
 
 pub const OMARCHY: &str = "omarchy-tailscale-send";
 pub const STOCK: &str = "tailscale";
 pub const UNAVAILABLE: &str = "neither omarchy-tailscale-send nor tailscale is installed";
 pub const GUI_SENDER: &str = "flea-taildrop-send";
 
+// A window opened before an update still starts its sends through this alias of the new executable.
 pub fn is_gui_sender(program: &str) -> bool {
     Path::new(program).file_name() == Some(OsStr::new(GUI_SENDER))
-}
-
-pub fn gui_sender(launcher: &Path) -> io::Result<PathBuf> {
-    use crate::ipc::endpoint;
-
-    // Use the GUI's backend launch path so a replaced executable can be opened by its original name.
-    let executable = if launcher.as_os_str().as_encoded_bytes().contains(&b'/') {
-        let path = std::path::absolute(launcher)?;
-        (path.is_file() && runtime_program::can_execute(&path)).then_some(path)
-    } else {
-        runtime_program::find(launcher.as_os_str())
-    };
-    let executable = executable.ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("Taildrop launcher {} is not executable", launcher.display()),
-        )
-    })?;
-    let runtime = endpoint::runtime()?;
-    gui_sender_in(&runtime, &executable).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!(
-                "Could not prepare the Taildrop launcher in {}: {error}",
-                runtime.display()
-            ),
-        )
-    })
-}
-
-// The GUI runs a single executable with peer and paths. Each launcher path gets its own alias.
-fn gui_sender_in(runtime: &Path, launcher: &Path) -> io::Result<PathBuf> {
-    use crate::ipc::endpoint;
-    const PRIVATE_DIR_MODE: u32 = 0o700;
-    let key = Sha256::digest(launcher.as_os_str().as_encoded_bytes());
-    let directory = endpoint::directory(runtime)?.join(format!("taildrop-{key:x}"));
-    match fs::DirBuilder::new()
-        .mode(PRIVATE_DIR_MODE)
-        .create(&directory)
-    {
-        Ok(()) => (),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => (),
-        Err(error) => return Err(error),
-    }
-    endpoint::validate_runtime(&directory)?;
-    let alias = directory.join(GUI_SENDER);
-    match symlink(launcher, &alias) {
-        Ok(()) => Ok(alias),
-        Err(error)
-            if error.kind() == io::ErrorKind::AlreadyExists
-                && alias.read_link().as_deref().ok() == Some(launcher) =>
-        {
-            Ok(alias)
-        }
-        Err(error) => Err(error),
-    }
 }
 
 pub fn command(peer: &str, paths: &[String]) -> io::Result<Command> {

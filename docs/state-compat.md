@@ -20,7 +20,7 @@ Unsupported state reads as defaults in memory; writers refuse it with the path a
 
 | Path | Format/version | Owner and access | Coverage or GUI responsibility |
 | --- | --- | --- | --- |
-| STATE/flea/ui.json | JSON, `stateVersion` 4, `menuVersion` 2 and `emptyVersion` 1 (migrates `stateVersion` 3 from 0.3.12 via `src/uimigrate.rs`) | Rust Store persists; GPUI and TUI consume | Fixture pins settings, keys preset, `favourites`, `lastPath`, `lastTabs`; 0.4.0+ additions are recorded in `tests/compat/v0400-deltas.json` |
+| STATE/flea/ui.json | JSON, `stateVersion` 4, `menuVersion` 2, `emptyVersion` 1 and `nearbyVersion` 1 (migrates `stateVersion` 3 from 0.3.12 via `src/uimigrate.rs`) | Rust Store persists; GPUI and TUI consume | Fixture pins settings, keys preset, `favourites`, `lastPath`, `lastTabs`; 0.4.0+ additions are recorded in `tests/compat/v0400-deltas.json` |
 | STATE/flea/ui.json.lock | flock, no schema | Rust synchronization | Captured and retained |
 | STATE/flea/ui.json.broken | legacy verbatim backup, no schema | Rust Store writes it as 0.3.12 did: a ui.json that is not a JSON object is copied here, synced, then replaced by the defaults plus the patch | uistate suite and Store tests pin the backup bytes; foreign or newer-version objects are still refused unchanged |
 | CONFIG/flea/view.json | legacy hiddenCols/uiScale JSON | Rust read-only fallback while ui.json is absent | Existing uistate migration suite; GPUI uses Store rather than a second migration |
@@ -40,7 +40,7 @@ Unsupported state reads as defaults in memory; writers refuse it with the path a
 | same directory/reply.json | transient picker response JSON | GPUI picker writes; Rust shelf/flash chooser reads/removes | Picker publishes the reply before child exit |
 | same directory/archives/shelf-date[-n].zip | ZIP user archives, unversioned | Rust shelf zip publishes and adds to pile | Fixture shelf zip writer; persistent user content, never disposable cache |
 | same directory/cancel | cancel plus newline | Rust CLI writes; transfer polls | Fixture cancel |
-| STATE/flea/recovery/*.review | framed JSON records, header version 1 | Rust durable Trash recovery | Existing recovery tests reject foreign versions |
+| STATE/flea/recovery/*.review, *.review.part while one is written | framed JSON records, header version 1 (version 2 when a same-folder claim is logged) | Rust durable Trash recovery; a killed writer's `.part` claimed nothing and is removed at the next recovery | Existing recovery tests reject foreign versions |
 | DATA/Trash/files and info | freedesktop payload and .trashinfo | Rust backend reads/writes | Existing Trash suites; no format change |
 | CACHE/thumbnails/large/*.png | freedesktop PNG Thumb metadata | Rust thumbnail cache; GPUI consumes path | Existing thumbs suite; GPUI media views consume the returned path |
 | CACHE/thumbnails/fail/flea/*.png | PNG failure metadata, X-Flea-Table | Rust | Existing thumbs suite |

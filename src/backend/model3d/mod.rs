@@ -13,6 +13,7 @@ mod gltf;
 mod gltf_data;
 mod gltf_scene;
 mod mesh;
+mod mesh_rows;
 mod off;
 mod ply;
 mod project;
@@ -235,6 +236,8 @@ mod regression_tests;
 
 #[cfg(test)]
 mod memory_tests;
+#[cfg(test)]
+mod mesh_rows_tests;
 #[cfg(test)]
 mod refusal_tests;
 #[cfg(test)]

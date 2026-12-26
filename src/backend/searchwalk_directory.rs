@@ -25,7 +25,7 @@ impl Scanned {
             index.mark_partial("watch_failed");
         }
         // Publish the directory's rows before any worker can take its children.
-        let pushed = index.push_entries(self.rel.as_os_str(), self.read.visible_entries(hidden));
+        let pushed = index.push_directory_read(self.rel.as_os_str(), &self.read, hidden);
         if pushed {
             subdirs.append(&mut self.subdirs);
         }

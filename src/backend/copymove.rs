@@ -18,6 +18,16 @@ pub(crate) fn test_force_exdev(force: bool) {
     FORCE_EXDEV.with(|f| f.set(force));
 }
 
+#[cfg(test)]
+pub(crate) fn force_exdev() -> bool {
+    FORCE_EXDEV.with(|f| f.get())
+}
+
+#[cfg(not(test))]
+pub(crate) fn force_exdev() -> bool {
+    false
+}
+
 // Same filesystem is a rename; a different one is copy-then-remove, and the source only goes once the copy is complete.
 pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
     // A case twin reverses through the temp sibling, so redo shares the path the rename took.

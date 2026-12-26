@@ -25,7 +25,13 @@ impl Shell {
             self.land_at(self.focus_side, point, Owned::Native(arrived), window, cx);
             return;
         }
-        let side = (0..self.panes.len()).find(|side| {
+        if let Some(side) = self.arrived_pane_side(point) {
+            self.land_at(side, point, Owned::Native(arrived), window, cx);
+        }
+    }
+
+    pub(super) fn arrived_pane_side(&self, point: Point<gpui::Pixels>) -> Option<usize> {
+        (0..self.panes.len()).find(|side| {
             self.panes[*side].as_ref().is_some_and(|host| {
                 if host.drawn_view == Some(crate::window::startup::View::List)
                     && host.pane.state.kind == crate::pane::states::Kind::Empty
@@ -39,9 +45,20 @@ impl Shell {
                     .frame
                     .is_some_and(|frame| frame.bounds.contains(&point))
             })
-        });
-        if let Some(side) = side {
-            self.land_at(side, point, Owned::Native(arrived), window, cx);
+        })
+    }
+
+    /// The pane and folder an incoming drag at `point` lands in, or None when busy, hidden, or floorless.
+    pub(super) fn incoming_pane_spot(&self, point: Point<gpui::Pixels>) -> Option<(usize, String)> {
+        let side = self.arrived_pane_side(point)?;
+        let host = self.panes[side].as_ref()?;
+        if host.pane.busy() || host.drawn_view.is_none() {
+            return None;
         }
+        let dest = pane_spot(host, point, &[]);
+        if (host.recent.on || host.search.owner.active()) && dest == host.path {
+            return None;
+        }
+        Some((side, dest))
     }
 }

@@ -1,3 +1,4 @@
+use super::lend::{Holder, Locked};
 use super::*;
 
 impl Node {
@@ -58,17 +59,23 @@ impl Node {
         name: &OsStr,
         quarantine: &File,
         record_offset: u64,
+        holder: Option<Holder<'_>>,
     ) -> Result<(), Refusal> {
-        self.claim_remove_with(parent, name, quarantine, record_offset, None)
+        let slot = super::gvfs_claim::ClaimSlot {
+            quarantine,
+            offset: record_offset,
+            fallback: None,
+        };
+        self.claim_remove_with(parent, name, slot, None, holder)
     }
 
     pub(super) fn claim_remove_held(
         &self,
         parent: &File,
         name: &OsStr,
-        quarantine: &File,
-        record_offset: u64,
+        slot: super::gvfs_claim::ClaimSlot<'_>,
         proof: Option<(&super::file_claim::InodeMarks, i32)>,
+        holder: Option<Holder<'_>>,
     ) -> Result<(), Refusal> {
         if let Some((marks, watch)) = proof {
             let held = super::file_claim::FileClaim::open_directory_at(
@@ -78,7 +85,7 @@ impl Node {
                 marks,
                 watch,
             )?;
-            return self.claim_remove_with(parent, name, quarantine, record_offset, Some(held));
+            return self.claim_remove_with(parent, name, slot, Some(held), holder);
         }
         let current = identity(&fd_path(parent, name)).changed("Trash child unreadable")?;
         if !self.deletion_identity_matches(&current) {
@@ -88,16 +95,16 @@ impl Node {
             ));
         }
         let held = super::file_claim::FileClaim::open_at(parent, name, &current)?;
-        self.claim_remove_with(parent, name, quarantine, record_offset, Some(held))
+        self.claim_remove_with(parent, name, slot, Some(held), holder)
     }
 
     fn claim_remove_with(
         &self,
         parent: &File,
         name: &OsStr,
-        quarantine: &File,
-        record_offset: u64,
+        slot: super::gvfs_claim::ClaimSlot<'_>,
         held: Option<super::file_claim::FileClaim>,
+        holder: Option<Holder<'_>>,
     ) -> Result<(), Refusal> {
         let matches = match held.as_ref() {
             Some(held) => held.source_matches(parent, name)?,
@@ -111,21 +118,86 @@ impl Node {
                 "Trash child changed; remaining data was preserved.",
             ));
         }
-        let claimed = format!("entry-{}", record_offset);
-        let claimed = OsStr::new(&claimed);
+        let super::gvfs_claim::ClaimSlot {
+            quarantine,
+            offset: record_offset,
+            mut fallback,
+        } = slot;
+        let claimed_q = OsString::from(format!("entry-{}", record_offset));
         #[cfg(test)]
         super::directory_tests::before_node_claim(parent, name);
-        rename(parent, name, quarantine, claimed).map_err(|reason| {
-            Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed").because(reason)
-        })?;
+        let reviewed = held.as_ref().map_or(&self.identity, |held| held.expected());
+        let mut locked =
+            Locked::item(parent, name, reviewed, record_offset, quarantine).within(holder);
+        let claim_err = |err| match err {
+            super::gvfs_claim::ClaimError::NotApplied(reason) => {
+                Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed").because(reason)
+            }
+            super::gvfs_claim::ClaimError::Refused(refusal) => refusal,
+        };
+        let claimed_local = match fallback.as_mut() {
+            Some(fb) if *fb.place == super::gvfs_claim::ClaimPlace::SameDir => {
+                let local = super::gvfs_claim::claim_name(fb.prefix, record_offset);
+                let kept = super::gvfs_claim::hidden_path(fb.source, &self.relative, &local);
+                super::gvfs_claim::claim_same_dir(
+                    &mut locked,
+                    fb.journal,
+                    parent,
+                    name,
+                    &local,
+                    kept.clone(),
+                    record_offset,
+                )
+                .map_err(claim_err)?;
+                Some((local, kept))
+            }
+            Some(fb) => match locked.claim_rename_kind(parent, name, quarantine, &claimed_q) {
+                Ok(()) => None,
+                Err((ErrorKind::PermissionDenied, _)) => {
+                    let local = super::gvfs_claim::claim_name(fb.prefix, record_offset);
+                    let kept = super::gvfs_claim::hidden_path(fb.source, &self.relative, &local);
+                    super::gvfs_claim::claim_same_dir(
+                        &mut locked,
+                        fb.journal,
+                        parent,
+                        name,
+                        &local,
+                        kept.clone(),
+                        record_offset,
+                    )
+                    .map_err(claim_err)?;
+                    *fb.place = super::gvfs_claim::ClaimPlace::SameDir;
+                    Some((local, kept))
+                }
+                Err((_, reason)) => {
+                    return Err(
+                        Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed")
+                            .because(reason),
+                    );
+                }
+            },
+            None => {
+                locked
+                    .claim_rename(parent, name, quarantine, &claimed_q)
+                    .map_err(|reason| {
+                        Refusal::new(Outcome::ChildLeft, "Trash child could not be claimed")
+                            .because(reason)
+                    })?;
+                None
+            }
+        };
+        let (claim_dir, claim_name) = match claimed_local.as_ref() {
+            Some((local, _)) => (parent, local.as_os_str()),
+            None => (quarantine, claimed_q.as_os_str()),
+        };
         #[cfg(test)]
-        super::directory_tests::after_node_claim(name, &fd_path(quarantine, claimed));
+        super::directory_tests::after_node_claim(name, &fd_path(claim_dir, claim_name));
         let removal = (|| {
             if let Some(held) = held {
-                return held.remove_at(quarantine, claimed);
+                return held.remove_at(claim_dir, claim_name);
             }
             if !self.deletion_identity_matches(
-                &identity_at(quarantine, claimed).changed("Claimed Trash child unreadable")?,
+                &identity_at(claim_dir, claim_name).changed("Claimed Trash child unreadable")?,
             ) {
                 return Err(Refusal::new(
                     Outcome::ChildChanged,
@@ -134,23 +206,35 @@ impl Node {
             }
             if self.directory() {
                 // remove_dir refuses arrivals absent from the snapshot instead of deleting them recursively.
-                remove_at(quarantine, claimed, true)
+                remove_at(claim_dir, claim_name, true)
                     .refuse(Outcome::ChildLeft, "Trash directory has surviving items")
             } else {
-                remove_at(quarantine, claimed, false)
+                remove_at(claim_dir, claim_name, false)
                     .refuse(Outcome::ChildLeft, "Trash child could not be removed")
             }
         })();
         if let Err(error) = removal {
-            // A child that cannot go back stays in the quarantine, where remove_empty finds it; the reason it could not is logged.
-            if let Err(reason) = rename(quarantine, claimed, parent, name) {
+            // A child that cannot go back stays claimed for recovery; the reason it could not is logged.
+            if let Err(reason) = locked.rename(claim_dir, claim_name, parent, name) {
                 Refusal::new(
                     Outcome::ChildLeft,
                     format!("Trash child could not be put back: {reason}"),
                 )
                 .logged();
+                if let Some((_, kept)) = claimed_local {
+                    return Err(error.wrap(Outcome::Stuck(Op::Delete, kept)));
+                }
+            } else if claimed_local.is_some()
+                && let Some(fb) = fallback
+            {
+                fb.journal.clear_same_dir_claim();
             }
             return Err(error);
+        }
+        if claimed_local.is_some()
+            && let Some(fb) = fallback
+        {
+            fb.journal.clear_same_dir_claim();
         }
         Ok(())
     }

@@ -15,6 +15,7 @@ impl Index {
     }
 
     pub(super) fn begin_patch(&mut self) {
+        self.keep_frozen();
         self.moves.clear();
         self.survivors = self.rows.len();
         self.epoch = self.epoch.wrapping_add(1);
@@ -38,6 +39,7 @@ impl Index {
         self.retired_bytes = self
             .retired_bytes
             .saturating_add(self.names.get(row.name).len() + std::mem::size_of::<Row>());
+        self.gio.remove(parent, row.name);
         self.rows.swap_remove(at);
         self.moves.push((at, last));
         Ok(())
@@ -65,17 +67,29 @@ impl Index {
         Ok(())
     }
 
+    pub(super) fn needs_reclaim(&self) -> bool {
+        self.retired_bytes >= (1024 * 1024).max(self.bytes(false) / 100)
+    }
+
     // Dense rows leave no tombstones; reclaim retained names only beyond both residency thresholds.
     pub(super) fn reclaim(&mut self) {
-        if self.retired_bytes < (1024 * 1024).max(self.bytes(false) / 100) {
+        if !self.needs_reclaim() {
             return;
         }
         let mut next = Index::new();
         for row in 0..self.rows.len() {
+            let before = next.rows.len();
             if !next.push_path(&self.raw(row), self.row_flags(row)) {
                 self.mark_partial(next.partial.unwrap_or("allocation"));
                 return;
             }
+            if next.rows.len() > before {
+                self.carry_gio_row(row, &mut next);
+            }
+        }
+        if let Err(reason) = self.carry_frozen(&mut next) {
+            self.mark_partial(reason);
+            return;
         }
         next.picker_filter = self.picker_filter.take();
         next.finish();

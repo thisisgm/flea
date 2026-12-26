@@ -1,5 +1,7 @@
 // Generated from keys.toml by tools/flea-keymap-gen. Do not edit.
-use super::{Binding, Digit, PointerBinding, SequenceBinding, SheetBinding, SheetGroup};
+use super::{
+    Binding, Digit, PointerBinding, SequenceBinding, SheetBinding, SheetGroup, UnboundAction,
+};
 
 #[rustfmt::skip]
 pub static PRESET_KEYS: &[Binding] = &[
@@ -32,6 +34,7 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "ctrl", "Right", "ctrl-right", "openInPlace", "listing", "gui", 1, 1, "keys.action.openInPlace", true),
     Binding::new("all", "ctrl", "Left", "ctrl-left", "closeInPlace", "listing", "gui", 1, 1, "keys.action.closeInPlace", true),
     Binding::new("all", "ctrl", "P", "ctrl-p", "print", "listing", "gui", 1, 1, "keys.label.df0fe79898ef", false),
+    Binding::new("all", "ctrlshift", "P", "ctrl-shift-p", "commandPalette", "listing,rail", "gui", 3, 3, "keys.action.commandPalette", true),
     Binding::new("all", "text", ">", ">", "openInPlace", "listing", "gui", 0, 1, "keys.action.openInPlace", false),
     Binding::new("all", "text", "<", "<", "closeInPlace", "listing", "gui", 0, 1, "keys.action.closeInPlace", false),
     Binding::new("default", "ctrl", "N", "ctrl-n", "windowNew", "listing,rail", "gui", 1, 3, "keys.action.windowNew", true),
@@ -90,7 +93,23 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "none", "Menu", "menu", "menu", "listing,rail", "all", 0, 3, "keys.action.menu", true),
     Binding::new("all", "none", "F3", "f3", "viewDual", "listing", "gui", 0, 1, "keys.action.viewDual", true),
     Binding::new("all", "shift", "F3", "shift-f3", "swapPanes", "listing", "gui", 2, 1, "keys.action.swapPanes", true),
+    Binding::new("all", "text", ";", ";", "jumpTo", "listing", "gui", 0, 1, "keys.action.jumpTo", true),
+    Binding::new("all", "ctrl", "J", "ctrl-j", "jumpTo", "listing", "gui", 1, 1, "keys.action.jumpTo", true),
+    Binding::new("all", "text", "n", "n", "nextJumpMatch", "listing", "gui", 0, 1, "keys.action.nextJumpMatch", true),
+    Binding::new("all", "text", "N", "N", "prevJumpMatch", "listing", "gui", 0, 1, "keys.action.prevJumpMatch", true),
     Binding::new("all", "none", "F4", "f4", "autofitColumns", "listing", "gui", 0, 1, "keys.action.autofitColumns", true),
+    Binding::new("commander", "ctrl", "1", "ctrl-1", "viewList", "listing", "all", 1, 1, "keys.action.viewList", true),
+    Binding::new("commander", "ctrl", "2", "ctrl-2", "viewColumns", "listing", "all", 1, 1, "keys.action.viewColumns", true),
+    Binding::new("commander", "ctrl", "3", "ctrl-3", "viewGrid", "listing", "all", 1, 1, "keys.action.viewGrid", true),
+    Binding::new("commander", "ctrl", "4", "ctrl-4", "viewDual", "listing", "all", 1, 1, "keys.action.viewDual", true),
+    Binding::new("commander", "ctrl", "N", "ctrl-n", "windowNew", "listing,rail", "gui", 1, 3, "keys.action.windowNew", true),
+    Binding::new("commander", "text", "H", "H", "historyBack", "listing", "all", 0, 1, "keys.action.historyBack", true),
+    Binding::new("commander", "text", "L", "L", "historyForward", "listing", "all", 0, 1, "keys.action.historyForward", true),
+    Binding::new("commander", "ctrlshift", "Z", "ctrl-shift-z", "redo", "listing", "all", 3, 1, "keys.action.redo", true),
+    Binding::new("commander", "none", "F5", "f5", "copyToOther", "listing", "gui", 0, 1, "keys.action.copyToOther", true),
+    Binding::new("commander", "none", "F6", "f6", "moveToOther", "listing", "gui", 0, 1, "keys.action.moveToOther", true),
+    Binding::new("commander", "none", "F7", "f7", "newFolder", "listing", "all", 0, 1, "keys.action.newFolder", true),
+    Binding::new("commander", "none", "F8", "f8", "trash", "listing", "all", 0, 1, "keys.action.trash", true),
     Binding::new("all", "shift", "F10", "shift-f10", "menu", "listing,rail", "all", 2, 3, "keys.action.menu", true),
     Binding::new("all", "none", "Down", "down", "cursorDown", "rail,menu,panel,preview,pdf,media", "all", 0, 126, "keys.label.104788780cb6", true),
     Binding::new("all", "none", "Up", "up", "cursorUp", "rail,menu,panel,preview,pdf,media", "all", 0, 126, "keys.label.949098c84f5d", true),
@@ -139,7 +158,7 @@ pub static PRESET_KEYS: &[Binding] = &[
     Binding::new("all", "text", "+", "+", "zoomIn", "preview,pdf", "all", 0, 48, "keys.label.0e47f09a748f", true),
     Binding::new("all", "text", "0", "0", "zoomFit", "preview", "all", 0, 16, "keys.label.7099df1aef55", true),
     Binding::new("all", "text", "b", "b", "previewBackground", "preview", "all", 0, 16, "keys.label.35d0cc8746d0", true),
-    Binding::new("all", "text", "e", "e", "expand", "pdf", "all", 0, 32, "keys.label.07548c2c6511", true),
+    Binding::new("all", "text", "e", "e", "expand", "preview,pdf,media", "all", 0, 112, "keys.label.07548c2c6511", true),
     Binding::new("all", "none", "Escape", "escape", "escape", "editor", "all", 0, 128, "keys.label.bd0b7be215ce", true),
     Binding::new("all", "text", "F", "F", "previewPageForward", "listing,preview,pdf", "gui", 0, 49, "keys.action.previewPageForward", true),
     Binding::new("all", "text", "B", "B", "previewPageBack", "listing,preview,pdf", "gui", 0, 49, "keys.action.previewPageBack", true),
@@ -323,9 +342,9 @@ pub static BASE_SHEET: &[SheetBinding] = &[
 #[rustfmt::skip]
 pub static SHEET_GROUPS: &[SheetGroup] = &[
     SheetGroup { id: "move", label_key: "keys.group.move", actions: &["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open", "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview", "swapPanes", "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape", "carry"] },
-    SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet"] },
-    SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
-    SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },
+    SheetGroup { id: "look", label_key: "keys.group.look", actions: &["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack", "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown", "textSizeReset", "keymapSheet", "commandPalette"] },
+    SheetGroup { id: "find", label_key: "keys.group.find", actions: &["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"] },
+    SheetGroup { id: "change", label_key: "keys.group.change", actions: &["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash", "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent", "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject", "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags", "print"] },
 ];
 
 #[rustfmt::skip]
@@ -339,31 +358,18 @@ pub static SEQUENCES: &[SequenceBinding] = &[
 
 #[rustfmt::skip]
 pub static DIGITS: &[Digit] = &[
-    Digit { text: "1", action: "tab1" },
-    Digit { text: "2", action: "tab2" },
-    Digit { text: "3", action: "tab3" },
-    Digit { text: "4", action: "tab4" },
-    Digit { text: "5", action: "tab5" },
-    Digit { text: "6", action: "tab6" },
-    Digit { text: "7", action: "tab7" },
-    Digit { text: "8", action: "tab8" },
-    Digit { text: "9", action: "tab9" },
+    Digit { text: "1", action: "tab1" }, Digit { text: "2", action: "tab2" }, Digit { text: "3", action: "tab3" },
+    Digit { text: "4", action: "tab4" }, Digit { text: "5", action: "tab5" }, Digit { text: "6", action: "tab6" },
+    Digit { text: "7", action: "tab7" }, Digit { text: "8", action: "tab8" }, Digit { text: "9", action: "tab9" },
 ];
 
 pub const SHEET_CAP_BUDGET: usize = 16;
 
 #[rustfmt::skip]
 pub static SHEET_MIRRORS: &[[&str; 2]] = &[
-    ["cursorDown", "cursorUp"],
-    ["cursorFirst", "cursorLast"],
-    ["pageDown", "pageUp"],
-    ["historyBack", "historyForward"],
-    ["tabNext", "tabPrevious"],
-    ["tabMoveLeft", "tabMoveRight"],
-    ["zoomIn", "zoomOut"],
-    ["textSizeUp", "textSizeDown"],
-    ["extendDown", "extendUp"],
-    ["extendLeft", "extendRight"],
+    ["cursorDown", "cursorUp"], ["cursorFirst", "cursorLast"], ["pageDown", "pageUp"], ["historyBack", "historyForward"],
+    ["tabNext", "tabPrevious"], ["tabMoveLeft", "tabMoveRight"], ["zoomIn", "zoomOut"], ["textSizeUp", "textSizeDown"],
+    ["extendDown", "extendUp"], ["extendLeft", "extendRight"],
 ];
 
 #[rustfmt::skip]
@@ -371,4 +377,14 @@ pub static SHEET_TIE_PRIORITY: &[(&str, &[&str])] = &[
     ("all", &["left", "shift-f10", "ctrl-shift-plus", "ctrl-shift-minus", "ctrl-shift-0"]),
     ("default", &["ctrl-c", "ctrl-v"]),
     ("windows", &["ctrl-c", "ctrl-v"]),
+    ("commander", &["ctrl-c", "ctrl-v"]),
+];
+
+#[rustfmt::skip]
+pub static UNBOUND_ACTIONS: &[UnboundAction] = &[
+    UnboundAction::new("showOriginal", "menu.row.show_original", "move"), UnboundAction::new("openTrash", "menu.openTrash", "move"), UnboundAction::new("addFavourite", "menu.row.add_favourite", "move"), UnboundAction::new("toggleLangMarks", "menu.row.show_code_icons", "look"), UnboundAction::new("extThumbs", "settings.row.external_thumbnails", "look"), UnboundAction::new("sort", "menu.row.sort", "find"), UnboundAction::new("sortName", "keys.action.sortName", "find"), UnboundAction::new("sortSize", "keys.action.sortSize", "find"), UnboundAction::new("sortModified", "keys.action.sortModified", "find"), UnboundAction::new("sortCreated", "keys.action.sortCreated", "find"), UnboundAction::new("sortKind", "keys.action.sortKind", "find"), UnboundAction::new("sortDefault", "menu.sort.default", "find"),
+    UnboundAction::new("toggleFilterPin", "filter.pin", "find"), UnboundAction::new("newFile", "menu.row.new_file", "change"), UnboundAction::new("clearSelection", "keys.action.clearSelection", "change"), UnboundAction::new("copyRelative", "keys.action.copyRelative", "change"), UnboundAction::new("copyName", "keys.action.copyName", "change"), UnboundAction::new("copyStem", "keys.action.copyStem", "change"), UnboundAction::new("copyUri", "keys.action.copyUri", "change"), UnboundAction::new("copyQuoted", "keys.action.copyQuoted", "change"), UnboundAction::new("pasteLink", "keys.action.pasteLink", "change"), UnboundAction::new("pasteAbsoluteLink", "keys.action.pasteAbsoluteLink", "change"), UnboundAction::new("pasteHardLink", "keys.action.pasteHardLink", "change"), UnboundAction::new("openWith", "menu.row.open_with", "change"),
+    UnboundAction::new("run", "menu.row.run", "change"), UnboundAction::new("openAsText", "menu.row.open_as_text", "change"), UnboundAction::new("makeExecutable", "menu.row.make_executable", "change"), UnboundAction::new("moveTo", "menu.row.move_to", "change"), UnboundAction::new("copyTo", "menu.row.copy_to", "change"), UnboundAction::new("permissions", "menu.row.permissions", "change"), UnboundAction::new("compare", "menu.row.compare", "change"), UnboundAction::new("compress", "menu.row.compress", "change"), UnboundAction::new("compressPassword", "keys.action.compressPassword", "change"), UnboundAction::new("extract", "menu.row.extract", "change"), UnboundAction::new("convert", "menu.row.convert", "change"), UnboundAction::new("combineImages", "menu.row.combine_images", "change"),
+    UnboundAction::new("flashDrive", "menu.row.flash_drive", "change"), UnboundAction::new("tag1", "keys.action.tag1", "change"), UnboundAction::new("tag2", "keys.action.tag2", "change"), UnboundAction::new("tag3", "keys.action.tag3", "change"), UnboundAction::new("tag4", "keys.action.tag4", "change"), UnboundAction::new("tag5", "keys.action.tag5", "change"), UnboundAction::new("tag6", "keys.action.tag6", "change"), UnboundAction::new("tag7", "keys.action.tag7", "change"), UnboundAction::new("clearTags", "keys.action.clearTags", "change"), UnboundAction::new("addToShelf", "menu.row.add_to_shelf", "change"), UnboundAction::new("runScript", "menu.row.run_script", "change"), UnboundAction::new("taildrop", "menu.row.taildrop", "change"),
+    UnboundAction::new("airdrop", "menu.row.airdrop", "change"), UnboundAction::new("flux", "menu.row.flux", "change"), UnboundAction::new("localsend", "menu.row.localsend", "change"), UnboundAction::new("sendRclone", "send.rclone.row", "change"), UnboundAction::new("dropbox", "menu.row.dropbox", "change"), UnboundAction::new("sharelink", "menu.row.share_link", "change"), UnboundAction::new("restoreAll", "menu.row.restore_all", "change"), UnboundAction::new("emptyTrash", "menu.row.empty_trash", "change"), UnboundAction::new("updateFlea", "menu.row.update_flea", "change"),
 ];

@@ -20,6 +20,14 @@ const SIBLINGS: [(&str, &str); 11] = [
 /// The rest list's group an action reads under, by its own name, its group's or a sibling's; none for plugin and
 /// user keys.
 pub fn group_of(action: &str) -> Option<usize> {
+    if let Some(unbound) = crate::keys::UNBOUND_ACTIONS
+        .iter()
+        .find(|row| row.action == action)
+    {
+        return SHEET_GROUPS
+            .iter()
+            .position(|group| group.id == unbound.group);
+    }
     let digit = crate::keys::DIGITS
         .iter()
         .any(|digit| digit.action == action);

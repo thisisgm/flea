@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "contents_remote_tests.rs"]
+mod remote;
+
 const FIRST: usize = 10;
 const NAMES: [&str; 3] = ["b.txt", "a.txt", "c.txt"];
 
@@ -28,6 +31,7 @@ fn listed(f: &Fixture) -> super::super::super::iomount::ListOut {
         read_ms: 0.,
         sort_ms: 0.,
         sized: Vec::new(),
+        known: None,
         dev: 0,
         writable: true,
         first_metas,
@@ -83,6 +87,7 @@ fn names_query(f: &mut Fixture) {
             .iter()
             .map(|name| ((*name).into(), false, false))
             .collect(),
+        gio_rows: Vec::new(),
         total: NAMES.len(),
         indexed: NAMES.len(),
         walking: false,

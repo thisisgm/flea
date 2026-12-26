@@ -60,10 +60,9 @@ impl GridElement {
         let dim = if cut { CUT } else { 1. };
         let mark_rect = layout.mark(drawn.slot);
         let slot = bounds_of(origin, mark_rect);
-        let cut_ground = cut.then(|| {
-            super::plate(drawn, ink, focused)
-                .map_or(ink.background, |plate| ink.background.blend(plate))
-        });
+        let tile_ground = super::plate(drawn, ink, focused)
+            .map_or(ink.background, |plate| ink.background.blend(plate));
+        let cut_ground = cut.then_some(tile_ground);
         let painted_plugin = drawn.plugin_icon.as_ref().is_some_and(|icon| {
             crate::g2::plugins::file_icons::paint_icon(
                 icon,
@@ -74,7 +73,8 @@ impl GridElement {
                 cx,
             )
         });
-        if painted_plugin {
+        let badge_slot = if painted_plugin {
+            slot
         } else if let (Some(image), Some(picture)) = (&drawn.image, drawn.picture) {
             let at = bounds_of(origin, picture);
             let painted = window
@@ -83,6 +83,7 @@ impl GridElement {
             if let Some(pictures) = self.decor.pictures() {
                 pictures.record_paint(drawn.listing, at, window, painted);
             }
+            at
         } else {
             let (key, data) = drawn.mark_svg();
             let mark_ink = if selected {
@@ -118,7 +119,17 @@ impl GridElement {
                         label_x: f32::from(origin.x) + drawn.caption.x,
                     }));
             }
-        }
+            slot
+        };
+        crate::row::emblems::paint(
+            drawn.emblems,
+            badge_slot,
+            tile_ground,
+            cut,
+            crate::row::emblems::Style::TILE,
+            window,
+            cx,
+        );
         let Some(tile) = drawn.tile.as_ref().filter(|_| !drawn.editing) else {
             return;
         };

@@ -153,3 +153,49 @@ fn review_t3_r1_unicode_crumbs_are_fitted_without_reusing_source_offsets() {
         }
     }
 }
+
+// Fifty rows crossed 15 ms apart: the first press previews at once, then only the row the cursor rests on does.
+#[test]
+fn a_held_key_previews_the_first_row_and_the_row_it_rests_on() {
+    let folder = crate::backend::testdir::TestDir::new("tui-preview-rest");
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = model();
+    m.path = folder.path().into();
+    m.rows.clear();
+    for index in 0..=50 {
+        let name = format!("row{index}.txt");
+        folder.file(&name, &format!("body {index}"));
+        m.rows.insert(index, entry(&name, false, 8));
+    }
+    (m.total, m.cursor, m.preview_visible) = (51, 0, true);
+    m.preview_path.clear();
+    let mut live = Live::new(&mut m).unwrap();
+    let start = Instant::now();
+    // One loop pass at a given time: the rows asked of the backend, and the body of any read it left behind.
+    let mut pass = |m: &mut Model, ms: u64| {
+        live.prepare(m, &mut w, start + Duration::from_millis(ms)).unwrap();
+        let asked: Vec<usize> = crate::tui::action_key_tests::drain(&mut w).iter()
+            .filter(|sent| wire::text(sent, "c") == "meta").map(|sent| wire::count(sent, "row")).collect();
+        let read = m.preview_reader.running.take().map_or_else(|| m.preview_body.clone(),
+            |(_, _, receiver)| receiver.recv_timeout(Duration::from_secs(5)).unwrap().unwrap());
+        (asked, read)
+    };
+    assert_eq!(pass(&mut m, 0), (vec![0], "body 0".into()), "the first preview after opening waited");
+    for step in 1..=50 {
+        m.cursor = step as usize;
+        let expected = if step == 1 { (vec![1], "body 1".into()) } else { (Vec::new(), String::new()) };
+        assert_eq!(pass(&mut m, 100 + step * 15), expected, "row {step}");
+        assert_eq!(m.preview[0], format!("row{step}.txt"), "the pane still names every row crossed");
+    }
+    assert_eq!(pass(&mut m, 899), (Vec::new(), String::new()), "the last row was read before the cursor rested");
+    assert_eq!(pass(&mut m, 900), (vec![50], "body 50".into()));
+    assert!(pass(&mut m, 2_000).0.is_empty(), "a resting row was asked for twice");
+    // Loading by hand never waits, even while a crossed row does.
+    for (row, ms) in [(49, 3_000), (48, 3_015)] {
+        m.cursor = row;
+        pass(&mut m, ms);
+    }
+    crate::tui::preview::load(&mut m, true);
+    assert_eq!(pass(&mut m, 3_016), (vec![48], "body 48".into()));
+    wire::finish(w, reader);
+}

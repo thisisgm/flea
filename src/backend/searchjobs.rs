@@ -33,6 +33,7 @@ struct Done {
     answer: Option<Answer>,
     cancelled: Option<Cancelled>,
     empty: Option<(usize, usize, usize, f64)>,
+    meta: Option<super::searchwatch::Delta>,
     failed: Option<FleaError>,
 }
 
@@ -60,6 +61,7 @@ impl Worker {
 fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
     let mut cancelled = None;
     let mut empty = None;
+    let mut meta = None;
     let ran = catch_unwind(AssertUnwindSafe(|| match work {
         Work::Query(query, r#gen, count, sizes) => {
             session.wish_sizes(sizes);
@@ -79,17 +81,20 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
         }
         Work::Refresh => session.re_answer_now(),
         // A recursive watch delta is reconciled before its standing query is re-run, as on the loop before.
-        Work::Delta(token) => {
-            if session.apply_watch_token(token) {
+        Work::Delta(token) => match session.apply_watch_token_outcome(token) {
+            super::searchdelta::DeltaOutcome::Structural => {
                 let answer = session.re_answer_now();
                 if answer.is_none() {
                     empty = session.landing_empty();
                 }
                 answer
-            } else {
+            }
+            super::searchdelta::DeltaOutcome::Meta(delta) => {
+                meta = Some(delta);
                 None
             }
-        }
+            super::searchdelta::DeltaOutcome::None => None,
+        },
         Work::Cancel => {
             cancelled = session.cancel_walk();
             None
@@ -119,10 +124,11 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
             );
             cancelled = None;
             empty = None;
+            meta = None;
             (None, Some(error))
         }
     };
-    Done { session, answer, cancelled, empty, failed }
+    Done { session, answer, cancelled, empty, meta, failed }
 }
 
 struct Previous {
@@ -193,6 +199,12 @@ impl Gate {
                 }
             }
             self.waiting.push_back(event);
+            return None;
+        }
+        if !listing_busy && st.search_session.is_some()
+            && let Event::SearchDelta(token) = event
+            && super::searchdelta::try_meta_delta(out, st, tb, pool, token)
+        {
             return None;
         }
         let work = if !listing_busy && st.search_session.is_some() {
@@ -276,8 +288,13 @@ impl Gate {
         }
         st.search_session = Some(done.session);
         if !self.discard {
+            if done.answer.is_none() && done.failed.is_none() && done.cancelled.is_none() && rest_ids_valid {
+                super::searchremap::unfreeze_if_current(st);
+            }
             if let Some(answer) = done.answer {
                 super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+            } else if let Some(delta) = done.meta {
+                super::searchdelta::apply_meta_delta(out, st, tb, pool, delta);
             }
             if let Some(cancelled) = done.cancelled {
                 if let Some(answer) = cancelled.answer {
@@ -293,6 +310,8 @@ impl Gate {
                 let reason = st.search_session.as_ref().and_then(Session::partial_reason);
                 super::run::say(out, &super::searchreq::searched_status_line(n, scanned, ms, r#gen, false, reason));
             }
+        } else if done.failed.is_none() && rest_ids_valid {
+            super::searchremap::unfreeze_if_current(st);
         }
         self.waiting.append(buffered);
         // One replay after ordinary events checks both tag and walk completion, regardless of which wake was queued first.

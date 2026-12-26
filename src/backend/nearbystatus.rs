@@ -51,7 +51,7 @@ fn peer(input: &str, keep_going: &mut dyn FnMut() -> bool) -> Result<Option<Row>
     let name = label.filter(|label| !label.is_empty() && !label.eq_ignore_ascii_case("localhost"))
         .unwrap_or_else(|| dns.split('.').next().unwrap_or(dns).into());
     if name.chars().any(char::is_control) { return Ok(None); }
-    Ok(Some(Row { name, source: "tailscale", address }))
+    Ok(Some(Row { name, source: "tailscale", address, resolved: Vec::new() }))
 }
 
 #[cfg(test)]

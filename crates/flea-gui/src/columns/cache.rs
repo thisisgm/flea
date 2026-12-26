@@ -9,6 +9,7 @@ use std::{cell::OnceCell, collections::VecDeque, rc::Rc};
 
 #[path = "cache_prepare.rs"]
 mod prepare;
+pub(crate) use prepare::bold_runs;
 use prepare::prepare;
 
 pub fn size_text(facts: &RowFacts, walk: Option<Size>, words: &row::format::Words) -> String {
@@ -92,7 +93,7 @@ pub struct Prepared {
 
 struct MatchedName {
     label: String,
-    run: (usize, usize),
+    letters: Vec<(usize, usize)>,
     washes: Vec<(Pixels, Pixels)>,
     bold: OnceCell<GlyphRun>,
 }
@@ -120,8 +121,7 @@ impl Prepared {
     pub fn prepare_cursor(&self, font: &Font, body: Pixels, window: &Window) {
         for name in self.matches.iter().flatten() {
             name.bold.get_or_init(|| {
-                let runs =
-                    crate::g2::file_search::run::text_runs(&name.label, Some(name.run), true, font);
+                let runs = prepare::bold_runs(&name.label, &name.letters, font);
                 GlyphRun::new(
                     window
                         .text_system()
@@ -149,12 +149,14 @@ pub struct Shaping {
     /// Cells a clip mark takes from either budget: ceil((gap + mark) / advance).
     pub clip_cells: usize,
     pub size: bool,
+    pub size_fit_limit: Option<f32>,
     /// ViewState.langMarks: a code file wears its language's logo.
     pub languages: bool,
     pub scale: f32,
     pub words: Rc<row::format::Words>,
     pub locating: bool,
     pub query: Rc<str>,
+    pub jump_matches: Option<Rc<[usize]>>,
 }
 
 struct Entry {
@@ -257,7 +259,14 @@ impl TrackCache {
             return prepared;
         }
         self.misses += 1;
-        let prepared = Rc::new(prepare(row, clipped, walk, shaping, (advance, window)));
+        let prepared = Rc::new(prepare(
+            index,
+            row,
+            clipped,
+            walk,
+            shaping,
+            (advance, window),
+        ));
         if !self.entries.contains_key(&index) && self.entries.len() >= self.capacity {
             self.evict();
         }

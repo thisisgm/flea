@@ -279,6 +279,7 @@ Each kind has a working example under [examples/plugins](examples/plugins), desc
 | `previewer` | `previewer` object with `mime` and `output` | The preview column and Quick Look, through the thumbnail sandbox. |
 | `shelf` | `shelf` object with `omarchyPlugin` | The named Omarchy bar plugin's switch and generated Settings page. |
 | `file-icons` | `fileIcons` object | MIME-keyed icons in List, Grid and Columns views when no thumbnail draws. |
+| `emblems` | `emblems` object | Corner status badges in List, Grid and Columns views for visible viewport paths. |
 
 Menu actions use an `id` and `label`. Optional `menus` contains `file`, `background`, or both; the default is `file`.
 `when.minItems` defaults to 1, `maxItems` defaults to 512, and both must be whole numbers from 0 through 512.
@@ -350,7 +351,7 @@ table shape of Flea's own `keys.toml`, except every table (`[[text]]` included) 
 (not `char`). The shorthand tables `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]`, `[[text]]`,
 `[[alt]]`, `[[super]]`, `[[supershift]]` and `[[superalt]]` hold `key` and `action` and apply to every
 preset. Chord tables accept ASCII punctuation as a symbol or key name, such as `"/"` or `"Slash"`.
-A `[[preset]]` block adds `name` (`default`, `vim`, `mac`, `windows` or `all`) and `mods` (`none`,
+A `[[preset]]` block adds `name` (`default`, `vim`, `mac`, `windows`, `commander` or `all`) and `mods` (`none`,
 `text`, `ctrl`, `shift`, `ctrlshift`, `alt`, `super`, `supershift` or
 `superalt`). A plugin action is named `plugin-id:action-id`. This binds Ctrl+Shift+K to the checksums example's
 Verify Checksum action:
@@ -756,6 +757,54 @@ answers the generic Icon Naming Spec names shown in the exchange.
 {"op":"file-icons","icons":{"inode/directory":"folder","audio/*":"audio-x-generic","font/*":"font-x-generic","image/*":"image-x-generic","text/*":"text-x-generic","video/*":"video-x-generic","text/html":"text-html","application/pdf":"application-pdf","application/x-executable":"application-x-executable","application/x-shellscript":"text-x-script","application/zip":"package-x-generic","application/x-tar":"package-x-generic","application/gzip":"package-x-generic","application/x-7z-compressed":"package-x-generic","application/vnd.oasis.opendocument.text":"x-office-document","application/vnd.oasis.opendocument.spreadsheet":"x-office-spreadsheet","application/vnd.oasis.opendocument.presentation":"x-office-presentation","text/calendar":"x-office-calendar","text/vcard":"x-office-address-book"}}
 ```
 
+#### emblems
+
+An `emblems` plugin supplies semantic status badge overlays for files and folders in List, Grid and Columns views.
+Flea sends a single batched request `{"op":"emblems","paths":[...]}` containing only the absolute paths currently
+visible in the viewport whenever the visible window changes or the plugin emits an invalidation event. When no
+`emblems` plugin is enabled, Flea performs no plugin queries and falls back directly to the `user.sync.status`
+extended attribute read per viewport row.
+
+Each request carries between 1 and 256 absolute paths (`maxEmblemPaths`) and fits within the 64 KiB `maxMessageBytes`
+transport cap, with a 3-second request timeout (`emblemTimeoutSeconds`). The response maps paths to arrays of fixed
+semantic emblem names chosen from `synced`, `syncing`, `partial`, `conflict`, `excluded`, `shared`, `error` and
+`locked`. Flea renders up to 2 theme-colored 10-12 px corner badges with a knockout border; unknown emblem names are
+ignored, lists longer than 2 are capped to the first 2 distinct known names, and entries for paths outside the
+requested viewport are ignored.
+
+Precedence: when several `emblems` plugins are enabled, earlier plugins in the list win per path. Any path returned
+by a plugin (including an explicit empty array `[]`) overrides its `user.sync.status` extended attribute; any path
+omitted by all enabled plugins falls back to `user.sync.status`. Operators can configure badge corner placement
+(`emblemCorner`: `bottom-right` default, `bottom-left`, `top-right`, `top-left`) and maximum badges per item
+(`emblemMaxCount`: `1` or `2`) in Settings > View > Layout.
+
+While running, an `emblems` plugin may write an unsolicited invalidation line on stdout to ask Flea to refresh the
+current viewport: `{"op":"invalidate"}` clears all cached entries for that plugin, or
+`{"op":"invalidate","paths":["/abs/path", ...]}` clears specific paths (at most 256 absolute paths). Invalidations
+are rate-limited and validated; a malformed line or timed-out query stops and marks the plugin failed without stalling
+or crashing Flea.
+
+```json manifest=examples/plugins/emblems/manifest.json
+{
+  "schemaVersion": 1,
+  "id": "example.emblems",
+  "name": "Sync Emblems",
+  "version": "1.0.0",
+  "author": "Flea contributors",
+  "license": "MIT",
+  "description": "Status emblem overlays for visible files and folders.",
+  "kinds": ["emblems"],
+  "emblems": {"glyph": "check"},
+  "access": [],
+  "entryPoints": {"run": "plugin.py"}
+}
+```
+
+```json exchange=emblems
+{"op":"emblems","paths":["/home/me/notes.txt"]}
+{"op":"emblems","emblems":{"/home/me/notes.txt":["synced"]}}
+```
+
 ### Run an action from outside
 
 `flea --action <id>` runs one action in a running Flea window, the same way a key or a menu row runs it.
@@ -864,6 +913,8 @@ The plugin stays failed until it is disabled and enabled again, or updated.
 | `copy`, `move`, `rename`, `delete` | `place` | `done` or `error`. |
 | `preview` | `previewer` | `preview` with plain `text` or the fixed `/out/preview.png` output. |
 | `shelf` | `shelf` | `done` or `error`. Sent only as described under shelf above. |
+| `file-icons` | `file-icons` | `file-icons` with an `icons` object. |
+| `emblems` | `emblems` | `emblems` with an `emblems` object of semantic badge lists. |
 | `settings` | Any kind | `done` or `error`. |
 
 Operations ending in `done` may first send progress:

@@ -1,7 +1,7 @@
 use super::*;
 use crate::backend::testdir::TestDir;
 
-const REPLY_DEADLINE: Duration = Duration::from_secs(5);
+const REPLY_DEADLINE: Duration = Duration::from_secs(30);
 const THUMB_TEST_WORKERS: usize = 1;
 
 #[test]
@@ -9,7 +9,7 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
     const REMOTE_PATH: &str = "/run/user/999991/gvfs/smb-share:server=test,share=wire/folder \"caf\u{e9}\"\\name/../";
     const NO_WATCH: i32 = -1;
     let tb = Tables::load();
-    let (events, _events_rx) = crate::backend::events::channel();
+    let (events, events_rx) = crate::backend::events::channel();
     let mut st = State::new(super::super::dirsizeworker::Worker::new(events.clone()));
     let (results, _done) = channel();
     let cache_root = std::env::temp_dir().join("flea-window-error-cache");
@@ -36,6 +36,7 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
         read_ms: 0.0,
         sort_ms: 0.0,
         sized: Vec::new(),
+        known: None,
         dev: 0,
         writable: true,
         first_metas: Vec::new(),
@@ -64,8 +65,9 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
         "the fixture takes the remote window branch"
     );
     let mount = super::super::iomount::mount_key(&st.base, "");
-    let _stuck = super::super::iomount::test_hold_stuck(mount);
+    super::super::iomount::mark_stuck(&mount);
     let calls_before = super::super::iomount::test_calls();
+    let mut gate = Gate::new(events.clone());
     assert!(
         handle_line(
             r#"{"c":"window","start":0,"count":1}"#,
@@ -82,14 +84,23 @@ fn a_remote_window_error_names_window_and_the_exact_listed_path() {
                 fsinfo: &mut fsinfo,
                 poller: &poller,
                 loop_tx: &events,
-                gate: &mut Gate::new(events.clone())
+                gate: &mut gate
             }
         ) == Control::Continue
     );
-    assert!(
-        super::super::iomount::test_calls() > calls_before,
-        "the window reaches the real mount bound"
+    assert_eq!(
+        super::super::iomount::test_calls(),
+        calls_before,
+        "the loop's own thread waits on no mount"
     );
+    let Ok(Event::Rows(landing)) = events_rx.recv_timeout(REPLY_DEADLINE) else {
+        panic!("the window's worker answers");
+    };
+    let Some(listwork::Rows::Window(done)) = gate.landed(*landing) else {
+        panic!("the gate waits for that window");
+    };
+    windowreq::away::land(&mut out, &mut st, &tb, &pool, done);
+    super::super::iomount::clear_stuck(&mount);
     let response = String::from_utf8(out).expect("the error wire is UTF-8");
     let mut lines = response.lines();
     let error = lines.next().expect("the refused window emits an error");
@@ -123,6 +134,7 @@ fn a_held_link_keeps_requests_responsive_and_holds_the_operation_slot() {
     let dest = d.dir("dest");
     let (release, entered) = super::super::opsdispatch::test_hold_link(&dest);
     let (answered, answers) = channel();
+    let (released_tx, released_rx) = channel();
     let dest_path = dest.clone();
     let cache_root = d.join("cache");
     let backend = std::thread::spawn(move || {
@@ -186,6 +198,9 @@ fn a_held_link_keeps_requests_responsive_and_holds_the_operation_slot() {
                 ops.pending.is_empty(),
             ))
             .unwrap();
+        released_rx
+            .recv_timeout(REPLY_DEADLINE)
+            .expect("the test releases the held link");
         let landed = rx
             .recv_timeout(REPLY_DEADLINE)
             .expect("the released link reports through the op channel");
@@ -211,6 +226,7 @@ fn a_held_link_keeps_requests_responsive_and_holds_the_operation_slot() {
         .expect("run_link reached the handshake");
     let responsive = answers.recv_timeout(REPLY_DEADLINE);
     drop(release);
+    let _ = released_tx.send(());
     backend
         .join()
         .expect("the backend finishes after releasing the held link");

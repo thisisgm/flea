@@ -24,6 +24,7 @@ pub(crate) struct Response {
     pub request: Json,
     pub message: Json,
     pub ok: bool,
+    pub code: String,
     pub error: String,
 }
 
@@ -41,7 +42,9 @@ pub(crate) struct Host {
     pub(super) marks: Arc<HashMap<String, PluginMark>>,
     pub(super) mark_reads: Vec<Task<()>>,
     pub(crate) tailnet: super::tailnet::Tailnet,
-    ready: HashSet<String>,
+    pub(super) ready: HashSet<String>,
+    pub(super) revisions: HashMap<String, u64>,
+    pub(super) revision_seq: u64,
     pending: HashMap<u64, (String, Json)>,
     waiters: HashMap<u64, async_channel::Sender<Response>>,
     next: u64,
@@ -86,6 +89,8 @@ impl Host {
             mark_reads: Vec::new(),
             tailnet: Default::default(),
             ready: HashSet::new(),
+            revisions: HashMap::new(),
+            revision_seq: 0,
             pending: HashMap::new(),
             waiters: HashMap::new(),
             next: 1,
@@ -123,6 +128,8 @@ impl Host {
         if !self.restart.is_current(generation) {
             return;
         }
+        #[cfg(test)]
+        self.restart.note_end(&event);
         match event {
             Event::Plugins(line) => self.receive(&line, cx),
             Event::Failed(_) | Event::Drained => self.failed(cx),
@@ -269,15 +276,7 @@ impl Host {
             return;
         };
         if doc.get("t").and_then(Json::as_str) == Some("pluginop") {
-            // A switch-off, or a change that was refused, leaves nothing new to ask.
-            if doc.get("plugin").and_then(Json::as_str) == Some(TAILSCALE)
-                && doc.get("ok").and_then(Json::as_bool) == Some(true)
-                && doc.get("op").and_then(Json::as_str) != Some("disable")
-            {
-                self.wake_tailnet();
-            }
-            self.refresh();
-            cx.notify();
+            self.handle_plugin_op(&doc, cx);
             return;
         }
         if doc.get("t").and_then(Json::as_str) == Some("pluginprogress") {
@@ -291,9 +290,13 @@ impl Host {
                     request: request.clone(),
                     message: doc.get("message").cloned().unwrap_or(Json::Null),
                     ok: true,
+                    code: String::new(),
                     error: String::new(),
                 });
             }
+            return;
+        }
+        if self.handle_plugin_event(&doc, cx) {
             return;
         }
         if doc.get("t").and_then(Json::as_str) != Some("pluginruntime") {
@@ -320,7 +323,9 @@ impl Host {
                 .iter()
                 .any(|p| p.manifest.id == plugin && p.enabled && p.failure.is_none());
             if active {
-                self.ready.insert(plugin.clone());
+                if self.ready.insert(plugin.clone()) {
+                    self.bump_revision(&plugin);
+                }
                 let newest =
                     plugin != TAILSCALE || op != "section" || self.tailnet.heard(id, &message);
                 if newest && matches!(op, "section" | "targets" | "file-icons") {
@@ -352,47 +357,33 @@ impl Host {
             };
             self.last_file_icons.insert(plugin.clone(), (id, status));
         }
+        let code = code.unwrap_or("").to_owned();
         let response = Response {
             id,
             plugin,
             request,
             message,
             ok,
+            code,
             error,
         };
+        super::emblems::handle_response(&response, cx);
         if let Some(waiter) = self.waiters.remove(&id) {
             let _ = waiter.try_send(response.clone());
         }
         cx.emit(response);
         cx.notify();
     }
-
-    fn failed(&mut self, cx: &mut Context<Self>) {
-        if self.backend.is_none() {
-            return;
-        }
-        self.ready.clear();
-        self.answers.clear();
-        self.last_file_icons.clear();
-        self.pending.clear();
-        self.waiters.clear();
-        // Flea's own providers need no owner process, so only the plugins it ran go with it.
-        self.plugins.retain(|p| p.source == Source::Builtin);
-        self.tailnet.clear(self.next);
-        self.mark_reads.clear();
-        self.marks = Arc::default();
-        self.backend = None;
-        cx.emit(Closed);
-        cx.notify();
-        self.schedule_restart(cx);
-    }
 }
 
 #[path = "host_startup.rs"]
 mod startup;
 
+#[path = "host_events.rs"]
+mod events;
+
 #[path = "host_restart.rs"]
-mod restart;
+pub(super) mod restart;
 
 #[cfg(test)]
 #[path = "host_tests.rs"]

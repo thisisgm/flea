@@ -45,8 +45,15 @@ pub(super) trait EntryHost: EntityInputHandler + Sized + 'static {
     fn active(&self, window: &Window, cx: &App) -> bool;
     fn changed(&mut self, cx: &mut Context<Self>);
 
+    /// The character a command caret stands on while keys are commands and no text may enter the line.
+    fn command_caret(&self) -> Option<std::ops::Range<usize>> {
+        None
+    }
+
     fn accepts(&self, window: &Window, cx: &App) -> bool {
-        self.active(window, cx) && self.drawn().borrow().line.accepts(self.entry())
+        self.active(window, cx)
+            && self.command_caret().is_none()
+            && self.drawn().borrow().line.accepts(self.entry())
     }
 
     /// A left press places the caret, Shift extends, a double click takes the word and a third the line, as the rename field does.
@@ -245,6 +252,15 @@ impl<T: EntryHost> Element for Input<T> {
         let active = host.active(window, cx);
         let paint_active = active && window.is_window_active();
         let entry = host.entry();
+        let command = host.command_caret();
+        // Without a handler the platform types nothing and its input method stays off.
+        let typing = active && command.is_none();
+        // A command caret washes its character as a selection does; an empty line keeps the thin caret.
+        let washed = if entry.selected.is_empty() {
+            command.unwrap_or_default()
+        } else {
+            entry.selected.clone()
+        };
         let mut drawn = host.drawn().borrow_mut();
         let Some(bounds) = drawn.bounds else { return };
         let line = &drawn.line;
@@ -281,8 +297,8 @@ impl<T: EntryHost> Element for Input<T> {
                         );
                     };
                     draw(palette.foreground, window);
-                    if paint_active && !entry.selected.is_empty() {
-                        let (from, to) = line.entry_span(entry, &entry.selected);
+                    if paint_active && !washed.is_empty() {
+                        let (from, to) = line.entry_span(entry, &washed);
                         let range =
                             Bounds::new(point(origin + from, top), size(to - from, px(band)));
                         paint_selection(range, &palette.controls, window, draw);
@@ -299,7 +315,7 @@ impl<T: EntryHost> Element for Input<T> {
                             palette.foreground,
                         ));
                     }
-                    if entry.selected.is_empty() {
+                    if washed.is_empty() {
                         let height = if filter { 13. } else { 16. };
                         let caret = Bounds::new(
                             point(
@@ -321,11 +337,11 @@ impl<T: EntryHost> Element for Input<T> {
             })
         });
         let focus = host.focus().clone();
-        drawn.line.registered = active.then(|| entry.session()).flatten();
+        drawn.line.registered = typing.then(|| entry.session()).flatten();
         drawn.selecting &= active;
         let selecting = drawn.selecting;
         drop(drawn);
-        if active {
+        if typing {
             window.handle_input(
                 &focus,
                 ElementInputHandler::new(bounds, self.host.clone()),

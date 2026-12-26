@@ -1,5 +1,30 @@
 use super::*;
 
+fn patch_default(patch: &str) -> Result<Json, String> {
+    let current = crate::uistate::from_file("{}");
+    crate::uistate::patched(&current, &jsondoc::parse(patch).expect("patch parses"))
+}
+
+fn assert_patch_cases(good: &[&str], bad: &[(&str, &str)]) {
+    let current = crate::uistate::from_file("{}");
+    let takes = |patch: &str| {
+        crate::uistate::patched(&current, &jsondoc::parse(patch).expect("patch parses"))
+    };
+    for patch in good {
+        assert!(takes(patch).is_ok(), "{} is a value its key takes", patch);
+    }
+    for (patch, named) in bad {
+        let message = takes(patch).expect_err("the patch must be refused");
+        assert!(
+            message.contains(named),
+            "{} should name {}, got {}",
+            patch,
+            named,
+            message
+        );
+    }
+}
+
 // menu.hidden stores what is hidden, so an action added later is visible without a migration.
 #[test]
 fn menu_hidden_holds_the_shipped_ids_and_nothing_else() {
@@ -96,52 +121,39 @@ fn the_preview_facts_mode_takes_two_words_and_a_bad_one_reads_compact() {
 // Each key a place, each value a sort order; past the cap the oldest entries go.
 #[test]
 fn folder_sorts_hold_places_to_orders_and_heal_past_the_cap() {
-    let current = crate::uistate::from_file("{}");
-    let takes = |patch: &str| {
-        crate::uistate::patched(&current, &jsondoc::parse(patch).expect("patch parses"))
-    };
-    for good in [
-        r#"{"folderSorts":{}}"#,
-        r#"{"folderSorts":{"/home/gm/Work":{"key":"size","reverse":true}}}"#,
-        r#"{"folderSorts":{"smb://nas/isos":{"key":"date","reverse":false}}}"#,
-        r#"{"rememberSort":false}"#,
-        r#"{"hiddenLast":true}"#,
-        r#"{"highlightToday":true}"#,
-    ] {
-        assert!(takes(good).is_ok(), "{} is a value its key takes", good);
-    }
-    for (bad, named) in [
-        (r#"{"folderSorts":[]}"#, "folderSorts"),
-        (
-            r#"{"folderSorts":{"Work":{"key":"size","reverse":true}}}"#,
-            "folderSorts",
-        ),
-        (
-            r#"{"folderSorts":{"/a":{"key":"mode","reverse":false}}}"#,
-            "folderSorts",
-        ),
-        (r#"{"folderSorts":{"/a":{"key":"size"}}}"#, "folderSorts"),
-        (
-            r#"{"folderSorts":{"/a":{"key":"size","reverse":1}}}"#,
-            "folderSorts",
-        ),
-        (
-            r#"{"folderSorts":{"/a":{"key":"size","reverse":false,"by":"x"}}}"#,
-            "folderSorts",
-        ),
-        (r#"{"hiddenLast":"yes"}"#, "hiddenLast"),
-        (r#"{"highlightToday":"yes"}"#, "highlightToday"),
-        (r#"{"rememberSort":1}"#, "rememberSort"),
-    ] {
-        let message = takes(bad).expect_err("the patch must be refused");
-        assert!(
-            message.contains(named),
-            "{} should name {}, got {}",
-            bad,
-            named,
-            message
-        );
-    }
+    assert_patch_cases(
+        &[
+            r#"{"folderSorts":{}}"#,
+            r#"{"folderSorts":{"/home/gm/Work":{"key":"size","reverse":true}}}"#,
+            r#"{"folderSorts":{"smb://nas/isos":{"key":"date","reverse":false}}}"#,
+            r#"{"rememberSort":false}"#,
+            r#"{"hiddenLast":true}"#,
+            r#"{"highlightToday":true}"#,
+        ],
+        &[
+            (r#"{"folderSorts":[]}"#, "folderSorts"),
+            (
+                r#"{"folderSorts":{"Work":{"key":"size","reverse":true}}}"#,
+                "folderSorts",
+            ),
+            (
+                r#"{"folderSorts":{"/a":{"key":"mode","reverse":false}}}"#,
+                "folderSorts",
+            ),
+            (r#"{"folderSorts":{"/a":{"key":"size"}}}"#, "folderSorts"),
+            (
+                r#"{"folderSorts":{"/a":{"key":"size","reverse":1}}}"#,
+                "folderSorts",
+            ),
+            (
+                r#"{"folderSorts":{"/a":{"key":"size","reverse":false,"by":"x"}}}"#,
+                "folderSorts",
+            ),
+            (r#"{"hiddenLast":"yes"}"#, "hiddenLast"),
+            (r#"{"highlightToday":"yes"}"#, "highlightToday"),
+            (r#"{"rememberSort":1}"#, "rememberSort"),
+        ],
+    );
     // A file carrying a bad map costs that key its default and nothing else.
     let read = crate::uistate::from_file(
         r#"{"folderSorts":{"Work":{"key":"size","reverse":true}},"hiddenLast":true}"#,
@@ -162,7 +174,7 @@ fn folder_sorts_hold_places_to_orders_and_heal_past_the_cap() {
         big.push_str(&format!(r#""/d{:03}":{{"key":"size","reverse":false}}"#, i));
     }
     big.push_str("}}");
-    let kept = takes(&big).expect("a long map still patches");
+    let kept = patch_default(&big).expect("a long map still patches");
     let map = kept
         .get("folderSorts")
         .and_then(Json::as_object)
@@ -178,32 +190,19 @@ fn folder_sorts_hold_places_to_orders_and_heal_past_the_cap() {
 // Folder views are opt-in and only name layouts one pane can draw. Dual is a window layout.
 #[test]
 fn folder_views_hold_places_to_browser_modes_and_heal_past_the_cap() {
-    let current = crate::uistate::from_file("{}");
-    let takes = |patch: &str| {
-        crate::uistate::patched(&current, &jsondoc::parse(patch).expect("patch parses"))
-    };
-    for good in [
-        r#"{"rememberViewPerFolder":true}"#,
-        r#"{"folderViews":{"/home/gm/Pictures":"grid","smb://nas/docs":"columns"}}"#,
-    ] {
-        assert!(takes(good).is_ok(), "{} is a value its key takes", good);
-    }
-    for (bad, named) in [
-        (r#"{"folderViews":[]}"#, "folderViews"),
-        (r#"{"folderViews":{"Pictures":"grid"}}"#, "folderViews"),
-        (r#"{"folderViews":{"/a":"dual"}}"#, "folderViews"),
-        (r#"{"folderViews":{"/a":"tiles"}}"#, "folderViews"),
-        (r#"{"rememberViewPerFolder":1}"#, "rememberViewPerFolder"),
-    ] {
-        let message = takes(bad).expect_err("the patch must be refused");
-        assert!(
-            message.contains(named),
-            "{} should name {}, got {}",
-            bad,
-            named,
-            message
-        );
-    }
+    assert_patch_cases(
+        &[
+            r#"{"rememberViewPerFolder":true}"#,
+            r#"{"folderViews":{"/home/gm/Pictures":"grid","smb://nas/docs":"columns"}}"#,
+        ],
+        &[
+            (r#"{"folderViews":[]}"#, "folderViews"),
+            (r#"{"folderViews":{"Pictures":"grid"}}"#, "folderViews"),
+            (r#"{"folderViews":{"/a":"dual"}}"#, "folderViews"),
+            (r#"{"folderViews":{"/a":"tiles"}}"#, "folderViews"),
+            (r#"{"rememberViewPerFolder":1}"#, "rememberViewPerFolder"),
+        ],
+    );
     let read = crate::uistate::from_file(
         r#"{"folderViews":{"/home/gm/Pictures":"grid","Pictures":"list","/home/gm/Docs":"dual"},"hidden":true}"#,
     );
@@ -227,7 +226,7 @@ fn folder_views_hold_places_to_browser_modes_and_heal_past_the_cap() {
         big.push_str(&format!(r#""/d{:03}":"grid""#, i));
     }
     big.push_str("}}");
-    let kept = takes(&big).expect("a long map still patches");
+    let kept = patch_default(&big).expect("a long map still patches");
     let map = kept
         .get("folderViews")
         .and_then(Json::as_object)
@@ -240,126 +239,119 @@ fn folder_views_hold_places_to_browser_modes_and_heal_past_the_cap() {
 // The rules nothing else reached: an exact stop, a non-empty path, and the four shipped presets.
 #[test]
 fn the_stop_the_preset_and_the_favourites_rules_each_bite_at_their_own_edge() {
-    let current = crate::uistate::from_file("{}");
-    let takes = |patch: &str| {
-        crate::uistate::patched(&current, &jsondoc::parse(patch).expect("patch parses"))
-    };
-    for good in [
-        r#"{"display":{"textSize":{"mode":"system"}}}"#,
-        r#"{"display":{"textSize":{"mode":9}}}"#,
-        r#"{"keys":"default"}"#,
-        r#"{"keys":"vim"}"#,
-        r#"{"keys":"mac"}"#,
-        r#"{"keys":"windows"}"#,
-        r#"{"pickerView":"list"}"#,
-        r#"{"pickerView":"grid"}"#,
-        r#"{"pickerModifiedTime":true}"#,
-        r#"{"pickerModifiedTime":false}"#,
-        r#"{"escapeUp":true}"#,
-        r#"{"escapeUp":false}"#,
-        r#"{"openMode":"double"}"#,
-        r#"{"openMode":"single"}"#,
-        r#"{"clickRename":true}"#,
-        r#"{"clickRename":false}"#,
-        r#"{"fileDragMode":"normal"}"#,
-        r#"{"fileDragMode":"modifier"}"#,
-        r#"{"fileDragMode":"disabled"}"#,
-        r#"{"places":{"favourites":[]}}"#,
-        r#"{"places":{"driveSize":true,"trashCount":true}}"#,
-        r#"{"places":{"driveSize":false,"trashCount":false}}"#,
-        r#"{"places":{"rail":"hidden"}}"#,
-        r#"{"places":{"rail":"shown"}}"#,
-        r#"{"places":{"showUnmounted":false}}"#,
-        r#"{"updates":{"autoCheck":false}}"#,
-    ] {
-        assert!(takes(good).is_ok(), "{} is a value its key takes", good);
-    }
-    for (bad, named) in [
-        (
-            r#"{"display":{"textSize":{"mode":13}}}"#,
-            "display.textSize.mode",
-        ),
-        (
-            r#"{"display":{"textSize":{"mode":14.5}}}"#,
-            "display.textSize.mode",
-        ),
-        (
-            r#"{"display":{"textSize":{"mode":"14"}}}"#,
-            "display.textSize.mode",
-        ),
-        (
-            r#"{"display":{"textSize":{"mode":"override"}}}"#,
-            "display.textSize.mode",
-        ),
-        (r#"{"display":{"opacity":1.0}}"#, "display.opacity"),
-        (r#"{"display":{"shadows":true}}"#, "display.shadows"),
-        (r#"{"menu":{"basic":false}}"#, "menu.basic"),
-        (r#"{"escapeUp":"yes"}"#, "escapeUp"),
-        (r#"{"openMode":"triple"}"#, "openMode"),
-        (r#"{"clickRename":1}"#, "clickRename"),
-        (r#"{"fileDragMode":"off"}"#, "fileDragMode"),
-        (r#"{"keys":"emacs"}"#, "keys"),
-        (r#"{"pickerView":"columns"}"#, "pickerView"),
-        (r#"{"pickerModifiedTime":"true"}"#, "pickerModifiedTime"),
-        (r#"{"language":"en"}"#, "language"),
-        (r#"{"places":{"favourites":"/a"}}"#, "places.favourites"),
-        (r#"{"places":{"driveSize":1}}"#, "places.driveSize"),
-        (r#"{"places":{"trashCount":"true"}}"#, "places.trashCount"),
-        (r#"{"places":{"rail":"off"}}"#, "places.rail"),
-        (r#"{"places":{"rail":true}}"#, "places.rail"),
-        (r#"{"updates":{"autoCheck":"yes"}}"#, "updates.autoCheck"),
-        (r#"{"stateVersion":0}"#, "stateVersion"),
-        (r#"{"stateVersion":2}"#, "stateVersion"),
-    ] {
-        let message = takes(bad).expect_err("the patch must be refused");
-        assert!(
-            message.contains(named),
-            "{} should name {}, got {}",
-            bad,
-            named,
-            message
-        );
-    }
+    assert_patch_cases(
+        &[
+            r#"{"display":{"textSize":{"mode":"system"}}}"#,
+            r#"{"display":{"textSize":{"mode":9}}}"#,
+            r#"{"keys":"default"}"#,
+            r#"{"keys":"vim"}"#,
+            r#"{"keys":"mac"}"#,
+            r#"{"keys":"windows"}"#,
+            r#"{"pickerView":"list"}"#,
+            r#"{"pickerView":"grid"}"#,
+            r#"{"pickerModifiedTime":true}"#,
+            r#"{"pickerModifiedTime":false}"#,
+            r#"{"escapeUp":true}"#,
+            r#"{"escapeUp":false}"#,
+            r#"{"openMode":"double"}"#,
+            r#"{"openMode":"single"}"#,
+            r#"{"clickRename":true}"#,
+            r#"{"clickRename":false}"#,
+            r#"{"folderSize":"size"}"#,
+            r#"{"folderSize":"items"}"#,
+            r#"{"fileDragMode":"normal"}"#,
+            r#"{"fileDragMode":"modifier"}"#,
+            r#"{"fileDragMode":"disabled"}"#,
+            r#"{"places":{"favourites":[]}}"#,
+            r#"{"places":{"driveSize":true,"driveUsage":true,"trashCount":true}}"#,
+            r#"{"places":{"driveUsage":false}}"#,
+            r#"{"places":{"driveSize":false,"trashCount":false}}"#,
+            r#"{"places":{"rail":"hidden"}}"#,
+            r#"{"places":{"rail":"shown"}}"#,
+            r#"{"places":{"showUnmounted":false}}"#,
+            r#"{"places":{"physicalOnly":true}}"#,
+            r#"{"preview":{"quickLookExpanded":true}}"#,
+            r#"{"preview":{"quickLookExpanded":false}}"#,
+            r#"{"preview":{"nameBar":true}}"#,
+            r#"{"preview":{"nameBar":false}}"#,
+            r#"{"updates":{"autoCheck":false}}"#,
+        ],
+        &[
+            (
+                r#"{"display":{"textSize":{"mode":13}}}"#,
+                "display.textSize.mode",
+            ),
+            (
+                r#"{"display":{"textSize":{"mode":14.5}}}"#,
+                "display.textSize.mode",
+            ),
+            (
+                r#"{"display":{"textSize":{"mode":"14"}}}"#,
+                "display.textSize.mode",
+            ),
+            (
+                r#"{"display":{"textSize":{"mode":"override"}}}"#,
+                "display.textSize.mode",
+            ),
+            (r#"{"display":{"opacity":1.0}}"#, "display.opacity"),
+            (r#"{"display":{"shadows":true}}"#, "display.shadows"),
+            (r#"{"menu":{"basic":false}}"#, "menu.basic"),
+            (r#"{"escapeUp":"yes"}"#, "escapeUp"),
+            (r#"{"openMode":"triple"}"#, "openMode"),
+            (r#"{"clickRename":1}"#, "clickRename"),
+            (r#"{"folderSize":"hidden"}"#, "folderSize"),
+            (r#"{"fileDragMode":"off"}"#, "fileDragMode"),
+            (r#"{"keys":"emacs"}"#, "keys"),
+            (r#"{"pickerView":"columns"}"#, "pickerView"),
+            (r#"{"pickerModifiedTime":"true"}"#, "pickerModifiedTime"),
+            (r#"{"language":"en"}"#, "language"),
+            (r#"{"places":{"favourites":"/a"}}"#, "places.favourites"),
+            (r#"{"places":{"driveSize":1}}"#, "places.driveSize"),
+            (r#"{"places":{"driveUsage":1}}"#, "places.driveUsage"),
+            (
+                r#"{"places":{"physicalOnly":"yes"}}"#,
+                "places.physicalOnly",
+            ),
+            (r#"{"places":{"trashCount":"true"}}"#, "places.trashCount"),
+            (r#"{"places":{"rail":"off"}}"#, "places.rail"),
+            (r#"{"places":{"rail":true}}"#, "places.rail"),
+            (
+                r#"{"preview":{"quickLookExpanded":"yes"}}"#,
+                "preview.quickLookExpanded",
+            ),
+            (r#"{"preview":{"nameBar":"yes"}}"#, "preview.nameBar"),
+            (r#"{"updates":{"autoCheck":"yes"}}"#, "updates.autoCheck"),
+            (r#"{"stateVersion":0}"#, "stateVersion"),
+            (r#"{"stateVersion":2}"#, "stateVersion"),
+        ],
+    );
 }
 
 // Tabs040 callout 2: a bounded list of places in tab order, with the current tab's index
 // inside it. A file carrying a bad one costs that key its default, the way a bad place does.
 #[test]
 fn last_tabs_hold_every_tab_folder_with_its_current_index() {
-    let current = crate::uistate::from_file("{}");
-    let takes = |patch: &str| {
-        crate::uistate::patched(&current, &jsondoc::parse(patch).expect("patch parses"))
-    };
-    for good in [
-        r#"{"lastTabs":{"paths":[],"index":0}}"#,
-        r#"{"lastTabs":{"paths":["/home/gm/Work"],"index":0}}"#,
-        r#"{"lastTabs":{"paths":["/a","smb://nas/isos","/b"],"index":2}}"#,
-    ] {
-        assert!(takes(good).is_ok(), "{} is a value its key takes", good);
-    }
-    for (bad, named) in [
-        (r#"{"lastTabs":[]}"#, "lastTabs"),
-        (r#"{"lastTabs":{"paths":[],"index":1}}"#, "lastTabs"),
-        (r#"{"lastTabs":{"paths":["/a"],"index":1}}"#, "lastTabs"),
-        (r#"{"lastTabs":{"paths":["/a"],"index":-1}}"#, "lastTabs"),
-        (r#"{"lastTabs":{"paths":["/a"],"index":0.5}}"#, "lastTabs"),
-        (r#"{"lastTabs":{"paths":["Work"],"index":0}}"#, "lastTabs"),
-        (r#"{"lastTabs":{"paths":[""],"index":0}}"#, "lastTabs"),
-        (
-            r#"{"lastTabs":{"paths":["/a"],"index":0,"by":"x"}}"#,
-            "lastTabs",
-        ),
-        (r#"{"lastTabs":{"paths":"/a","index":0}}"#, "lastTabs"),
-    ] {
-        let message = takes(bad).expect_err("the patch must be refused");
-        assert!(
-            message.contains(named),
-            "{} should name {}, got {}",
-            bad,
-            named,
-            message
-        );
-    }
+    assert_patch_cases(
+        &[
+            r#"{"lastTabs":{"paths":[],"index":0}}"#,
+            r#"{"lastTabs":{"paths":["/home/gm/Work"],"index":0}}"#,
+            r#"{"lastTabs":{"paths":["/a","smb://nas/isos","/b"],"index":2}}"#,
+        ],
+        &[
+            (r#"{"lastTabs":[]}"#, "lastTabs"),
+            (r#"{"lastTabs":{"paths":[],"index":1}}"#, "lastTabs"),
+            (r#"{"lastTabs":{"paths":["/a"],"index":1}}"#, "lastTabs"),
+            (r#"{"lastTabs":{"paths":["/a"],"index":-1}}"#, "lastTabs"),
+            (r#"{"lastTabs":{"paths":["/a"],"index":0.5}}"#, "lastTabs"),
+            (r#"{"lastTabs":{"paths":["Work"],"index":0}}"#, "lastTabs"),
+            (r#"{"lastTabs":{"paths":[""],"index":0}}"#, "lastTabs"),
+            (
+                r#"{"lastTabs":{"paths":["/a"],"index":0,"by":"x"}}"#,
+                "lastTabs",
+            ),
+            (r#"{"lastTabs":{"paths":"/a","index":0}}"#, "lastTabs"),
+        ],
+    );
     let mut big = String::from(r#"{"lastTabs":{"paths":["#);
     for i in 0..MAX_LAST_TABS + 1 {
         if i > 0 {
@@ -368,7 +360,7 @@ fn last_tabs_hold_every_tab_folder_with_its_current_index() {
         big.push_str(&format!(r#""/d{:03}""#, i));
     }
     big.push_str(r#"],"index":0}}"#);
-    let message = takes(&big).expect_err("past the tab cap the patch must be refused");
+    let message = patch_default(&big).expect_err("past the tab cap the patch must be refused");
     assert!(message.contains("lastTabs"), "got {}", message);
     let read = crate::uistate::from_file(r#"{"lastTabs":{"paths":["/a"],"index":3}}"#);
     assert_eq!(
@@ -387,4 +379,11 @@ fn every_default_key_carries_a_rule_and_no_rule_is_orphaned() {
         default_names(),
         "the schema and the shipped shape must name the same keys"
     );
+}
+
+#[test]
+fn emblem_badges_default_to_two_in_the_bottom_right_corner() {
+    let d = defaults();
+    assert_eq!(d.get("emblemCorner").and_then(Json::as_str), Some("bottom-right"));
+    assert_eq!(d.get("emblemMaxCount").and_then(Json::as_f64), Some(2.0));
 }

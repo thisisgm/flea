@@ -3,16 +3,20 @@ mod cancel;
 mod claims;
 pub use claims::{restore_many, RESTORE_BATCH_ITEMS};
 mod file_claim;
+mod gvfs_claim;
 mod held;
 use held::{identity_at, remove_at};
+mod lend;
 mod node;
 mod parents;
 mod path;
 mod recovery;
+mod rename;
+use rename::{claim_rename_raw, rename, rename_claim};
 use cancel::remove_tree_cancellable;
 use flea::bytename::ExactText as _;
-use parents::parent_at;
-pub use path::PathReview;
+use parents::{optional_dir_at, parent_at};
+pub use path::{delete_paths_many, PathReview};
 #[cfg(test)]
 mod cancel_tests;
 use recovery::Recovery;
@@ -36,10 +40,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const O_DIRECTORY: i32 = 0o200000;
 #[cfg(target_arch = "aarch64")]
 const O_DIRECTORY: i32 = 0o40000;
-const RENAME_NOREPLACE: u32 = 1;
-// A kernel without renameat2 flags answers EINVAL, an old FUSE daemon EOPNOTSUPP.
-const EINVAL: i32 = 22;
-const EOPNOTSUPP: i32 = 95;
 const FILE_TYPE: u32 = 0o170000;
 const DIRECTORY_TYPE: u32 = 0o040000;
 static NEXT: AtomicUsize = AtomicUsize::new(1);
@@ -54,15 +54,6 @@ fn match_walks() -> usize {
 #[cfg(test)]
 pub(crate) fn take_record_barriers() -> usize {
     recovery::ITEM_BARRIERS.with(|count| count.replace(0))
-}
-unsafe extern "C" {
-    fn renameat2(
-        oldfd: i32,
-        old: *const std::os::raw::c_char,
-        newfd: i32,
-        new: *const std::os::raw::c_char,
-        flags: u32,
-    ) -> i32;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,24 +147,22 @@ fn matches(
         let Ok((parent, name)) = parent_at(base, root, &node.relative) else {
             return Ok(false);
         };
-        if identity_at(&parent, &name).ok().as_ref() != Some(&node.identity) {
-            return Ok(false);
-        }
+        if identity_at(&parent, &name).ok().as_ref() != Some(&node.identity) { return Ok(false); }
+        cancel.note_progress();
         if node.directory() {
-            let directory = open_dir(&fd_path(&parent, &name))?;
+            let directory = open_dir(&fd_path(&parent, &name))?; cancel.note_progress();
             let mut children = 0;
             for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
                 .changed("Could not read a Trash folder")?
             {
                 cancel.check().map_err(Refusal::cancelled)?;
-                entry.changed("Could not read a Trash folder entry")?;
+                entry.changed("Could not read a Trash folder entry")?; cancel.note_progress();
                 children += 1;
             }
             if children != node.children
                 || identity_at(&parent, &name).ok().as_ref() != Some(&node.identity)
-            {
-                return Ok(false);
-            }
+            { return Ok(false); }
+            cancel.note_progress();
         }
     }
     Ok(true)
@@ -194,55 +183,6 @@ fn open_dir(path: &Path) -> Result<File, Refusal> {
 }
 fn fd_path(file: &File, name: &OsStr) -> PathBuf {
     PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd())).join(name)
-}
-// The error is io_message's plain clause, so each caller can say it under the outcome of its own step.
-fn rename(from: &File, old: &OsStr, to: &File, new: &OsStr) -> Result<(), String> {
-    #[cfg(test)]
-    directory_tests::renamed();
-    rename_claim(from, old, to, new).map_err(|(_, reason)| reason)
-}
-fn rename_claim(
-    from: &File,
-    old: &OsStr,
-    to: &File,
-    new: &OsStr,
-) -> Result<(), (ErrorKind, String)> {
-    let old = CString::new(old.as_bytes())
-        .map_err(|_| (ErrorKind::InvalidInput, "Invalid Trash filename.".into()))?;
-    let new = CString::new(new.as_bytes()).map_err(|_| {
-        (
-            ErrorKind::InvalidInput,
-            "Invalid quarantine filename.".into(),
-        )
-    })?;
-    if unsafe {
-        renameat2(
-            from.as_raw_fd(),
-            old.as_ptr(),
-            to.as_raw_fd(),
-            new.as_ptr(),
-            RENAME_NOREPLACE,
-        )
-    } != 0
-    {
-        let error = std::io::Error::last_os_error();
-        // A kernel without the flag answers EINVAL or EOPNOTSUPP, so the path fallback moves it.
-        return match error.raw_os_error() {
-            Some(EINVAL) | Some(EOPNOTSUPP) => rename_by_path(from, &old, to, &new)
-                .map_err(|e| (e.kind(), crate::error::io_message(&e))),
-            _ => Err((error.kind(), crate::error::io_message(&error))),
-        };
-    }
-    Ok(())
-}
-
-// The fd rename above names no path, so the fallback resolves both ends through this process's own descriptor table.
-fn rename_by_path(from: &File, old: &CString, to: &File, new: &CString) -> std::io::Result<()> {
-    let from_path = PathBuf::from(format!("/proc/self/fd/{}", from.as_raw_fd()))
-        .join(OsStr::from_bytes(old.as_bytes()));
-    let to_path = PathBuf::from(format!("/proc/self/fd/{}", to.as_raw_fd()))
-        .join(OsStr::from_bytes(new.as_bytes()));
-    crate::backend::renamecompat::rename_noreplace(&from_path, &to_path)
 }
 fn identity(path: &Path) -> std::io::Result<Identity> {
     let result = path.symlink_metadata().map(|m| Identity::of(&m));
@@ -303,33 +243,26 @@ fn snapshot_tree(
         cancel.check().map_err(Refusal::said)?;
         let mut node = Node::decode(&record)?;
         let (parent, entry_name) = parent_at(&files, name, &node.relative)?;
-        if identity_at(&parent, &entry_name).changed("Trash item unreadable while reviewing")?
-            != node.identity
-        {
-            return Err(Refusal::changed(
-                "Trash changed while reviewing its contents.",
-            ));
+        if identity_at(&parent, &entry_name).changed("Trash item unreadable while reviewing")? != node.identity {
+            return Err(Refusal::changed("Trash changed while reviewing its contents."));
         }
+        cancel.note_progress();
         if node.directory() {
             let directory = open_dir(&fd_path(&parent, &entry_name))?;
-            check_directory_identity(&directory, &node.identity)?;
+            check_directory_identity(&directory, &node.identity)?; cancel.note_progress();
             for entry in std::fs::read_dir(fd_path(&directory, OsStr::new(".")))
                 .changed("Could not read a Trash folder")?
             {
                 cancel.check().map_err(Refusal::said)?;
-                let child_name = entry
-                    .changed("Could not read a Trash folder entry")?
-                    .file_name();
+                let child_name = entry.changed("Could not read a Trash folder entry")?.file_name();
                 let child = Node {
                     relative: node.relative.join(&child_name),
                     identity: identity_at(&directory, &child_name)
                         .changed("Trash item unreadable while reviewing")?,
                     children: 0,
                 };
-                stored(
-                    queued.push(&mut queue, child.encode()),
-                    "Could not write the Trash review",
-                )?;
+                cancel.note_progress();
+                stored(queued.push(&mut queue, child.encode()), "Could not write the Trash review")?;
                 node.children += 1;
             }
             // The walk may reach these next, so the queue holds every child before the folder is done.

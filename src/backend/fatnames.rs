@@ -10,7 +10,7 @@ pub fn is_fat_fstype(fstype: &str) -> bool {
 
 // The filesystem type of the mount owning dest, from the same table renamecompat reads.
 pub fn fs_type_of(dest: &Path) -> Option<String> {
-    let body = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let body = super::iomount::mountinfo().ok()?;
     super::mountinfo::mount_type_in(dest, &body)
 }
 
@@ -169,7 +169,13 @@ fn rename_rows(paths: &[String], body: &str, mime: &super::mime::Db, icons: &sup
         if !needs_rename(leaf) {
             continue;
         }
-        let (dir, mode, dev) = std::fs::symlink_metadata(&src)
+        let owned = src.to_path_buf();
+        let (dir, mode, dev) =
+            super::iomount::call_nofollow(&src, body, "fatnames", move || {
+                std::fs::symlink_metadata(&owned)
+            })
+            .ok()
+            .and_then(Result::ok)
             .map(|m| (m.is_dir(), m.mode(), m.dev()))
             .unwrap_or((false, 0, 0));
         // The mode is the source's own stat, so its execute bits count only where the source's mount keeps modes.
@@ -187,7 +193,7 @@ fn rename_rows(paths: &[String], body: &str, mime: &super::mime::Db, icons: &sup
 
 // Sample output: {"t":"fatnames","id":7,"fstype":"exfat","volume":"128GB","renames":[{"old":"clip: x.mp4","new":"clip_ x.mp4","d":false,"i":"video-x-generic"}]}
 pub fn answer(id: usize, paths: &[String], dest: &str, mime: &super::mime::Db, icons: &super::icons::Names) -> Option<String> {
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = super::iomount::mountinfo().unwrap_or_default();
     answer_in(&body, id, paths, dest, mime, icons)
 }
 

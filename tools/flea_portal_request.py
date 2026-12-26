@@ -1,5 +1,6 @@
 """Decode FileChooser options into Flea picker requests."""
 import os
+import re
 
 
 def text_option(options, key):
@@ -72,7 +73,14 @@ def current_filter_label(options):
     return value[0]
 
 
-def request_for(method, title, app_id, options):
+# Sample: "wayland:0f1c6c0a-6a0e-4b57-9d0e-3f5b8c1d2e4f"; X11 and malformed parents leave the picker a plain window.
+def parent_option(parent_window):
+    if isinstance(parent_window, str) and re.fullmatch(r"wayland:[!-~]{1,256}", parent_window):
+        return parent_window
+    return ""
+
+
+def request_for(method, title, app_id, options, parent_window=""):
     # One shape for all three methods: the picker reads mode and ignores the fields that mode has no use for.
     mode = {"OpenFile": "open", "SaveFile": "save", "SaveFiles": "savefiles"}[method]
     files = options.get("files")
@@ -81,6 +89,9 @@ def request_for(method, title, app_id, options):
         "mode": mode,
         "title": title,
         "app": app_id,
+        "parent_window": parent_option(parent_window),
+        # The portal defines an absent modal as true.
+        "modal": options.get("modal") is not False,
         "accept": action_label(options),
         "multiple": flag_option(options, "multiple"),
         "directory": flag_option(options, "directory"),

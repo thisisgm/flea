@@ -144,7 +144,7 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
     flea::executable_file::write(
         &script,
         format!(
-            "#!/bin/sh\n[ \"$1\" = --favourites ] || exit 1\nprintf '%s\\n' \"$2\" >> '{}'\ncp '{}' '{}' || exit 1\ncat '{}'\n",
+            "#!/bin/sh\n[ \"$1\" = --favourites ] && [ \"$2\" = - ] || exit 1\ncat >> '{}'\ncp '{}' '{}' || exit 1\ncat '{}'\n",
             wire.display(),
             reply.display(),
             path.display(),

@@ -267,7 +267,7 @@ fn a_thumb_request_carries_its_rows_in_order() {
 #[test]
 fn a_dirsize_request_and_selective_cancel_carry_their_rows() {
     match parse_request(r#"{"c":"dirsize","rows":[4,9]}"#) {
-        Request::DirSize { rows } => assert_eq!(rows, vec![4, 9]),
+        Request::DirSize { rows, .. } => assert_eq!(rows, vec![4, 9]),
         _ => panic!("expected DirSize"),
     }
     match parse_request(r#"{"c":"dirsizecancel"}"#) {

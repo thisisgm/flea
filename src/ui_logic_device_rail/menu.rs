@@ -106,11 +106,14 @@ impl RailAction {
             Self::UnlockVolume => volume && entry.locked,
             Self::MountVolume => volume && !mounted && !entry.locked,
             Self::MountPhone => phone && !mounted,
-            Self::Open => (volume || phone || share) && mounted,
+            // An idle fstab row has a path to open: an x-systemd.automount one mounts itself, an x-gvfs-show one alone is its local folder.
+            Self::Open => {
+                ((volume || phone || share) && mounted) || (share && !entry.path.is_empty())
+            }
             Self::UnmountVolume => volume && mounted,
             Self::UnmountPhone => phone && mounted,
             Self::Unmount => share && mounted,
-            Self::Eject => volume && mounted && (entry.removable || entry.loop_device),
+            Self::Eject => volume && mounted && (entry.removable || entry.origin.is_loop()),
             Self::FlashImage => {
                 let mapper = entry.device.starts_with("/dev/mapper/") || entry.device.starts_with("/dev/dm-");
                 volume && entry.removable && !entry.read_only && !mapper

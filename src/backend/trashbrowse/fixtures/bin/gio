@@ -1,15 +1,21 @@
 #!/usr/bin/python3
-import os, pathlib, sys, urllib.parse
+import os, pathlib, sys, time, urllib.parse
 root = pathlib.Path(os.environ['HOME'])
 assert root.is_absolute() and (root / '.flea-test-sandbox').is_file()
 files = root / 'data/Trash/files'
-names = sorted(p.name for p in files.iterdir() if p.is_file())
+names = sorted(p.name for p in files.iterdir() if p.is_file() or p.is_dir())
 args = sys.argv[1:]
 def uri(name): return 'trash:///' + urllib.parse.quote(name)
 # As gio 2.90.1 does, an item with no record, or a record with no Path line, lists with no orig-path.
 def described(name):
     record = root / 'data/Trash/info' / (name + '.trashinfo')
     return record.is_file() and 'Path=' in record.read_text()
+# Each call is logged for a test that counts them; files in before-call-N replace the Trash's own right before call N.
+log = root / 'gio-calls'
+if log.is_file():
+    with log.open('a') as calls: calls.write(args[0] + '\n')
+    later = root / ('before-call-' + str(len(log.read_text().splitlines())))
+    for file in later.iterdir() if later.is_dir() else []: file.replace(files / file.name)
 if args[0] == 'list':
     requested = args[args.index('-a') + 1].split(',') if '-a' in args else []
     for name in names:
@@ -22,13 +28,22 @@ if args[0] == 'list':
             attributes.append('trash::orig-path=' + str(root / 'original' / name))
         print(uri(name) + '\t1\t(regular)\t' + ' '.join(attributes))
 elif args[0] == 'info':
-    for target in [arg for arg in args[1:] if arg.startswith('trash:///')]:
+    targets = [arg for arg in args[1:] if arg.startswith('trash:///')]
+    fail = root / 'fail-info-group'
+    failed = root / 'info-group-failed'
+    if fail.is_file() and len(targets) >= int(fail.read_text().strip()):
+        failed.write_text('1')
+        raise SystemExit('simulated group info failure')
+    slow = root / 'slow-retry-ms'
+    if slow.is_file() and failed.is_file() and len(targets) == 1:
+        time.sleep(int(slow.read_text().strip()) / 1000.0)
+    for target in targets:
         print('uri: ' + target)
         name = urllib.parse.unquote(urllib.parse.urlsplit(target).path).lstrip('/')
         path = files / name
         meta = path.lstat()
         print('  standard::size: ' + str(meta.st_size))
-        print('  standard::type: 1')
+        print('  standard::type: ' + ('2' if path.is_dir() else '1'))
         print('  standard::icon: image-x-generic')
         print('  standard::target-uri: ' + path.as_uri())
         print('  trash::deletion-date: 2026-10-18T09:00:00')

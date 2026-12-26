@@ -27,9 +27,9 @@ fn fx400_selective_cancel_keeps_the_running_walk_and_skips_only_departed_paths()
     ]);
     entry.recv_timeout(Duration::from_secs(2)).unwrap();
     worker.cancel_rows(&[1]);
-    assert!(worker.contains(0));
-    assert!(!worker.contains(1));
-    assert!(worker.contains(2));
+    assert!(worker.contains(0, DirSizeMode::Size));
+    assert!(!worker.contains(1, DirSizeMode::Size));
+    assert!(worker.contains(2, DirSizeMode::Size));
     release.send(()).unwrap();
     for row in 0..3 {
         let Event::DirSize(done) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {

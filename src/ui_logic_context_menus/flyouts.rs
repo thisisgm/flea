@@ -41,17 +41,25 @@ pub fn open_with_entries(apps: &[super::build::App], another: bool) -> Vec<Entry
 
 // The Tags flyout's seven leaves in menu order, each with its colour slot and digit hint.
 pub fn tag_entries() -> Vec<Entry> {
+    tag_entries_named(&crate::ui_logic_rail_places::tagnames::CustomNames::default())
+}
+
+// The seven file tags with optional custom display names from ui.json tagNames (#340).
+pub fn tag_entries_named(
+    custom: &crate::ui_logic_rail_places::tagnames::CustomNames,
+) -> Vec<Entry> {
     crate::ui_logic_rail_places::tags::NAMES
         .iter()
         .enumerate()
         .map(|(at, name)| {
             let slot = u8::try_from(at + 1).unwrap_or(1);
+            let label = match custom[at].as_deref().filter(|s| !s.is_empty()) {
+                Some(custom_name) => Text::Data(custom_name.to_owned()),
+                None => Text::Key(crate::ui_logic_rail_places::tags::label_key(name)),
+            };
             Entry {
                 tag: Some(slot),
-                ..Entry::leaf(
-                    format!("tag{slot}"),
-                    Text::Key(crate::ui_logic_rail_places::tags::label_key(name)),
-                )
+                ..Entry::leaf(format!("tag{slot}"), label)
             }
             .with_key_hint(crate::ui_logic_rail_places::tags::key_for(name))
         })
@@ -60,7 +68,17 @@ pub fn tag_entries() -> Vec<Entry> {
 
 // The same leaves with a checkmark on each tag in effect on every target; a mixed tag takes no mark until GM rules on its look.
 pub fn tag_entries_in_effect(states: &[crate::ui_logic_rail_places::tags::State; 7]) -> Vec<Entry> {
-    tag_entries()
+    tag_entries_in_effect_named(
+        states,
+        &crate::ui_logic_rail_places::tagnames::CustomNames::default(),
+    )
+}
+
+pub fn tag_entries_in_effect_named(
+    states: &[crate::ui_logic_rail_places::tags::State; 7],
+    custom: &crate::ui_logic_rail_places::tagnames::CustomNames,
+) -> Vec<Entry> {
+    tag_entries_named(custom)
         .into_iter()
         .zip(states)
         .map(|(entry, state)| Entry {

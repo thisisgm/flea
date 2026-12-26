@@ -16,8 +16,8 @@ rust-version = "1.100.1"
 
 [workspace.dependencies]
 # Keep every fork revision together here; members inherit these declarations.
-gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "5ed88a6d18c9de91847725dda7db8dfae2b52454", default-features = false, features = ["wayland", "x11"] }
-gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "5ed88a6d18c9de91847725dda7db8dfae2b52454", default-features = false, features = ["multithreaded", "x11", "wayland"] }
+gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "2b349037af3ca315120ede312e22fad0fca8183e", default-features = false, features = ["wayland", "x11"] }
+gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "2b349037af3ca315120ede312e22fad0fca8183e", default-features = false, features = ["multithreaded", "x11", "wayland"] }
 
 [lib]
 path = "src/lib.rs"
@@ -54,6 +54,34 @@ flash-test-seam = []
 [profile.dev]
 # Skip DWARF generation in dev builds so incremental links and disk footprint stay fast and compact.
 debug = false
+
+# Pixel, layout, font and hash crates run hot in the test suites; checks and overflow traps stay on.
+[profile.dev.package]
+cosmic-text = { opt-level = 1 }
+fdeflate = { opt-level = 1 }
+flate2 = { opt-level = 1 }
+foldhash = { opt-level = 1 }
+gif = { opt-level = 1 }
+gpui = { opt-level = 1 }
+harfrust = { opt-level = 1 }
+image = { opt-level = 1 }
+image-webp = { opt-level = 1 }
+memchr = { opt-level = 1 }
+miniz_oxide = { opt-level = 1 }
+png = { opt-level = 1 }
+read-fonts = { opt-level = 1 }
+resvg = { opt-level = 1 }
+sha2 = { opt-level = 1 }
+skrifa = { opt-level = 1 }
+slotmap = { opt-level = 1 }
+swash = { opt-level = 1 }
+taffy = { opt-level = 1 }
+tiny-skia = { opt-level = 1 }
+tiny-skia-path = { opt-level = 1 }
+usvg = { opt-level = 1 }
+weezl = { opt-level = 1 }
+zeno = { opt-level = 1 }
+zune-jpeg = { opt-level = 1 }
 
 [profile.release]
 opt-level = 3

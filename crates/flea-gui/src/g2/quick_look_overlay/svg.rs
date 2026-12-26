@@ -263,6 +263,7 @@ impl QuickLook {
                             }
                             ql.retire_interim(interim, cx);
                         }
+                        ql.clear_hidden_close_focus(cx);
                         if ql.content_ready(cx) {
                             ql.reveal(cx);
                         }

@@ -48,7 +48,6 @@ use flea::prefetch;
 mod procsignal;
 #[cfg(test)]
 mod proptest_support;
-// Descriptor passing for the thumbnail worker, the backend link and the clipboard helper.
 mod fdpass;
 #[cfg(test)]
 mod qsregistry;
@@ -56,11 +55,15 @@ mod runfile;
 mod runid;
 mod shelf;
 mod shelfcli;
+mod shelfdownloads;
 mod shelfdrag;
+mod shelfidentity;
+mod shelflocal;
 mod shelfops;
 mod shelfplaces;
 mod shelfplugin;
 mod shelfthumb;
+mod shelftrash;
 mod shelfundo;
 mod shelfzip;
 mod summon;
@@ -71,7 +74,6 @@ mod thp;
 #[path = "../tests/lib/tiff_preview_fixtures.rs"]
 mod tiff_preview_fixtures;
 mod tui;
-mod udiskierule;
 mod uimigrate;
 mod uiplugins;
 mod uischema;
@@ -85,7 +87,7 @@ mod userfile;
 mod vulkan;
 
 use crate::backend::proto::error_line;
-use claims::{claim_both, claim_picker, icons, release_both};
+use claims::{claim_picker, default_command, icons, release_both};
 use std::io::{IsTerminal, Write as _};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
@@ -152,7 +154,6 @@ fn main() {
         exit(flea::ipc::action::run(&args[1..]));
     }
 
-    // A bare version query needs no display or path parsing.
     if args.len() == 2 && matches!(args[1].as_str(), "--version" | "-V") {
         println!("{}", flea::build_info::version());
         exit(0);
@@ -244,15 +245,9 @@ fn main() {
         exit(code);
     }
 
-    // flea --default [off]: both per-user steps pacman cannot own, see docs/install.md.
-    if args.len() == 2 && args[1] == "--default" {
-        exit(claim_both());
-    }
-    if args.len() == 3 && args[1] == "--default" && args[2] == "off" {
-        exit(release_both());
-    }
-    if args.get(1).map(String::as_str) == Some("--default") {
-        usage("--default takes nothing, or off");
+    // flea --default [off] [--no-udiskie] and --udiskie [off]: the per-user steps pacman cannot own.
+    if matches!(args.get(1).map(String::as_str), Some("--default" | "--udiskie")) {
+        exit(default_command(&args));
     }
 
     // corner: an undocumented alias for --default off, kept out of usage on purpose.
@@ -337,7 +332,6 @@ fn main() {
     if help {
         usage::help();
     }
-    // A relative start or reveal is resolved here, because the window has no launch directory to read it against.
     let start = start.map(|s| paths::commandline_path(&s));
     let select_raw = select_raw.map(|s| paths::commandline_path(&s));
 

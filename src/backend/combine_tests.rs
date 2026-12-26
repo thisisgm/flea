@@ -96,11 +96,12 @@ fn row_and_column_match_the_shared_edge_before_adding_gutters() {
 fn the_size_probe_reads_each_first_frame_literally() {
     let inputs = [PathBuf::from("/work/scan%d/in.png")];
     assert_eq!(
-        identify_argv(&inputs)[..5],
+        identify_argv(&inputs)[..6],
         [
             "magick",
             "-define",
             "filename:literal=true",
+            "-ping",
             "-read",
             "/work/scan%d/in.png[0]"
         ]

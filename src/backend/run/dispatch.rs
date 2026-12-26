@@ -59,6 +59,12 @@ pub(super) fn dispatch_inner<W: Write>(
     dispatch_event(event, out, st, &mut services, gate, jobs)
 }
 
+#[path = "rowsland.rs"]
+mod rowsland;
+#[path = "contentsland.rs"]
+mod contentsland;
+use rowsland::{close_or_quit, replay_requests};
+
 pub(super) fn dispatch_event(
     event: Event,
     out: &mut impl Write,
@@ -67,6 +73,21 @@ pub(super) fn dispatch_event(
     gate: &mut Gate,
     mut search_jobs: Option<&mut crate::backend::searchjobs::Gate>,
 ) -> Control {
+    if gate.reading() && rowsland::follows(&event) {
+        gate.hold(event);
+        return Control::Continue;
+    }
+    if st.contents.away.reading() && rowsland::follows(&event) {
+        st.contents.away.hold(event);
+        return Control::Continue;
+    }
+    let event = if gate.holds() || st.contents.away.reading() {
+        event
+    } else if let Some(event) = services.ops.undo.hold_event(event, st) {
+        event
+    } else {
+        return Control::Continue;
+    };
     match event {
         Event::Contents(done) => crate::backend::contentsreq::done(
             out,
@@ -77,17 +98,35 @@ pub(super) fn dispatch_event(
             done,
             (services.watch, services.poller),
         ),
+        Event::ContentsRows(landing) => {
+            return contentsland::land(*landing, out, st, services, gate, search_jobs);
+        }
         Event::Request(line) => {
-            if crate::backend::nearby::is_request(&line) {
+            if gate.holds() && listwork::limit::is_quit(&line) {
+                gate.defer(line);
+                gate.arm_quit();
+                return Control::Continue;
+            }
+            // While an undo runs, read queues such a write on the undo, which a scan given up on quit never drops.
+            if crate::backend::nearby::is_request(&line) || (gate.holds() && gate.can_bypass(&line)) {
                 return requests::read(&line, out, st, services, gate);
             }
             // A list for another folder takes the place of a plain list scan still out, after the requests that waited replay against the listing still current.
-            while gate.holds() && listwork::list_path(&line).is_some_and(|path| gate.let_go(&path))
-            {
+            while gate.holds() && let Some(path) = listwork::list_path(&line) {
+                let rows = gate.let_go_rows(&path, &st.base);
+                if !rows && !gate.let_go(&path) {
+                    break;
+                }
                 let quit = replay_requests(out, st, services, gate, &mut search_jobs);
                 gate.release_late()
                     .into_iter()
                     .for_each(|late| services.watch.abandon_wd(late)); // a local list answers inline, with no Event::List to release them
+                // The list ends these searches anyway, and answering one here would stat the folder being left.
+                // A request that waits for an undo still reads its rows from them, so they stay until it has run.
+                if rows && !services.ops.undo.rows_waiting() {
+                    close_search_session(st);
+                    st.contents.clear();
+                }
                 for held in gate.take_held() {
                     dispatch_event(held, out, st, services, gate, search_jobs.as_deref_mut());
                 }
@@ -100,6 +139,11 @@ pub(super) fn dispatch_event(
                 gate.defer(line);
                 return Control::Continue;
             }
+            if let Some(ctrl) =
+                contentsland::let_go_or_defer(&line, out, st, services, gate, &mut search_jobs)
+            {
+                return ctrl;
+            }
             return requests::handle_with_jobs(
                 &line,
                 out,
@@ -108,6 +152,12 @@ pub(super) fn dispatch_event(
                 gate,
                 search_jobs.as_deref_mut(),
             );
+        }
+        Event::QuitScan => {
+            if gate.holds() && !gate.quit_lets_write_land() {
+                gate.abandon();
+                return close_or_quit(st, gate, services, search_jobs);
+            }
         }
         // The scan answered: it becomes the listing, then every request that waited replays in order.
         Event::List(done) => {
@@ -147,36 +197,13 @@ pub(super) fn dispatch_event(
                 });
                 if empty {
                     on_search_walked(out, st, services.tb, services.pool);
-                } else if let Some(jobs) = search_jobs.as_deref_mut() {
-                    jobs.route(
-                        Event::SearchWalked,
-                        st,
-                        out,
-                        services.tb,
-                        services.pool,
-                        services.loop_tx,
-                        &mut VecDeque::new(),
-                        false,
-                    );
                 } else {
-                    on_search_walked(out, st, services.tb, services.pool);
+                    rowsland::walked(out, st, services, &mut search_jobs);
                 }
             }
-            gate.release_late()
-                .into_iter()
-                .for_each(|late| services.watch.abandon_wd(late)); // judged against the watch that landed
-            if replay_requests(out, st, services, gate, &mut search_jobs) {
-                return Control::Quit;
-            }
-            // stdin closed while the scan was out: the listing was answered first, so now leave.
-            if gate.closed() && gate.idle() {
-                if let Some(jobs) = search_jobs.filter(|jobs| jobs.busy()) {
-                    jobs.close_after_waiting();
-                } else {
-                    return Control::Quit;
-                }
-            }
+            return rowsland::resume(out, st, services, gate, search_jobs);
         }
+        Event::Rows(landing) => return rowsland::land(*landing, out, st, services, gate, search_jobs),
         Event::Git(line) => say(out, &line),
         Event::Thumb(d) => report_done(out, st, services.pool, d),
         Event::Nearby { ticket, line } => {
@@ -233,6 +260,7 @@ pub(super) fn dispatch_event(
         Event::PollChanged(path) if gate.holds() => gate.hold(Event::PollChanged(path)),
         Event::PollChanged(path) => {
             if crate::backend::outline::watched(&st.listing, &st.base, &path) {
+                st.listing.forget_unwatched_stats();
                 say(out, &changed_line(&st.base));
             }
         }
@@ -254,7 +282,15 @@ pub(super) fn dispatch_event(
             .into_iter()
             .for_each(|late| services.watch.abandon_wd(late)),
         Event::Op(m) => {
-            crate::backend::searchremap::freeze(st);
+            let write_paths = op_write_paths(&m);
+            let before_epoch = crate::backend::searchremap::session_epoch(st);
+            let before_gen = st.generation;
+            if !write_paths.is_empty() || wrote_unnamed(&m) {
+                note_own_write(st);
+            }
+            if !write_paths.is_empty() {
+                crate::backend::searchremap::freeze(st);
+            }
             #[cfg(test)]
             if matches!(&m, crate::backend::opsreq::OpMsg::RenameDone { .. }) {
                 crate::backend::renametiming::mark("patch_begin");
@@ -262,24 +298,41 @@ pub(super) fn dispatch_event(
             if let Some(session) = st.search_session.as_mut() {
                 // An own write under the scope patches the index, and a due batch re-runs the standing query.
                 session.row_cache.clear();
-                let patched = session.patch_after_writes(&op_write_paths(&m));
+                let patched = session.patch_after_writes(&write_paths);
                 // A late or redone tag write changes names only: the cache swaps them, and the landing re-runs the query.
                 session.note_tags_written(&op_tag_paths(&m));
                 if patched && session.batch_due() {
                     let _ = services.loop_tx.send(Event::SearchRefresh);
                 }
             }
+            if !write_paths.is_empty()
+                && st.generation == before_gen
+                && before_epoch.is_some()
+                && crate::backend::searchremap::session_epoch(st) == before_epoch
+            {
+                crate::backend::searchremap::unfreeze_if_current(st);
+            }
             #[cfg(test)]
             if matches!(&m, crate::backend::opsreq::OpMsg::RenameDone { .. }) {
                 crate::backend::renametiming::mark("patch_end");
             }
             report_op(out, services.ops, m);
+            // An undo, a write on a server or an inspection there ended, so what waited for it is asked again.
+            if services.ops.undo.take_freed() {
+                if requests::replay_undo_queued(out, st, services, gate, &mut search_jobs) {
+                    return Control::Quit;
+                }
+                requests::replay_undo_held_events(out, st, services, gate, &mut search_jobs);
+                if services.ops.undo.closed() && !services.ops.undo.running() {
+                    return close_or_quit(st, gate, services, search_jobs);
+                }
+            }
         }
         // A session walk landed; the standing query is re-run once when it is still the newest.
         Event::SearchWalked => {
             // A scan out with a session open is that session's folder answer, so the landing announces the walk.
             if !gate.holds() {
-                on_search_walked(out, st, services.tb, services.pool);
+                rowsland::walked(out, st, services, &mut search_jobs);
             }
         }
         Event::SearchHeld => {
@@ -311,36 +364,14 @@ pub(super) fn dispatch_event(
             // The framing cannot be trusted past a decode failure, so this reports at once and the reader reads no further.
             writeln!(out, "{}", error_line(&e)).ok();
             out.flush().ok();
-            // The requests read before the failure are sound, so a scan still out is answered first, as for Closed.
-            if gate.holds() {
-                gate.close();
-                return Control::Continue;
-            }
-            return Control::Quit;
+            // The requests read before the failure are sound, so a scan, read, undo, or search still out finishes first.
+            return close_or_quit(st, gate, services, search_jobs);
         }
-        // A scan still out is answered before the process leaves, so no client loses its listing.
+        // A scan, read, undo, or search still out finishes before the process leaves, so no client loses its work.
         Event::Closed => {
             st.nearby.close();
-            if gate.holds() {
-                gate.close();
-                return Control::Continue;
-            }
-            return Control::Quit;
+            return close_or_quit(st, gate, services, search_jobs);
         }
     }
     Control::Continue
-}
-
-// Listing-gate replays enter the same execution gate as requests read by the main loop.
-fn replay_requests(
-    out: &mut impl Write,
-    st: &mut State,
-    services: &mut Services<'_>,
-    gate: &mut Gate,
-    jobs: &mut Option<&mut crate::backend::searchjobs::Gate>,
-) -> bool {
-    listwork::replay(gate, |waiting, gate| {
-        requests::handle_with_jobs(waiting, out, st, services, gate, jobs.as_deref_mut())
-            == Control::Quit
-    })
 }

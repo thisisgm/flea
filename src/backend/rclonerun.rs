@@ -7,6 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
+#[path = "rclonebatch.rs"]
+mod batch;
+
 #[derive(Clone)]
 pub(crate) struct Send {
     pub remote: String,
@@ -83,13 +86,22 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                 .map(|m| m.len())
                 .sum();
             progress.status("sending", "none", "", 0, None);
-            for path in &send.paths {
+            for unit in batch::plan(&send.paths, &items) {
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
-                let source = flea::bytename::view(path);
+                let (path, selected) = match unit {
+                    batch::Unit::Batch { dir, items } => {
+                        let mut ctx = batch::Context { send: &send, destination: &destination, cancel: &cancel, progress: &mut progress, failed: &mut failed, errors: &mut errors };
+                        if let Some(done) = batch::copy(&mut ctx, dir, items) {
+                            copied.push(done);
+                        }
+                        continue;
+                    }
+                    batch::Unit::Single { path, selected } => (path, selected),
+                };
+                let source = flea::bytename::view(&path);
                 let source = &*source;
-                let selected: Vec<_> = items.iter().filter(|i| i.path == source).cloned().collect();
                 let name = source.file_name().unwrap().to_string_lossy();
                 let mut log = Log::default();
                 progress.sample(&name, 0, progress.bytes);
@@ -110,7 +122,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                             }
                             let mut args = arguments(
                                 if meta.is_dir() { "copy" } else { "copyto" },
-                                path,
+                                &path,
                                 &target,
                                 false,
                             );
@@ -146,7 +158,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                 match result {
                     Ok(()) => {
                         progress.done += 1;
-                        copied.push((path, selected));
+                        copied.push(batch::Unit::Single { path: path.clone(), selected });
                     }
                     Err(error) => {
                         failed.extend(super::jobwork::failures(&selected));
@@ -158,11 +170,19 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
             if !copied.is_empty() && !cancel.load(Ordering::Relaxed) {
                 let hashes = features.hashes;
                 check = if hashes { "checksum" } else { "size" };
-                for (path, selected) in &copied {
+                for unit in copied {
                     if cancel.load(Ordering::Relaxed) {
                         break;
                     }
-                    let source = flea::bytename::view(path);
+                    let (path, selected) = match unit {
+                        batch::Unit::Batch { dir, items } => {
+                            let mut ctx = batch::Context { send: &send, destination: &destination, cancel: &cancel, progress: &mut progress, failed: &mut failed, errors: &mut errors };
+                            batch::check(&mut ctx, &dir, items, hashes, &mut check);
+                            continue;
+                        }
+                        batch::Unit::Single { path, selected } => (path, selected),
+                    };
+                    let source = flea::bytename::view(&path);
                     let source = &*source;
                     let name = source.file_name().unwrap().to_string_lossy();
                     let detail = if check == "size" {
@@ -174,7 +194,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                     progress.status("checking", check, "", 0, None);
                     let mut log = Log::default();
                     let result = super::menu_actions::validate_sources(
-                        Some(selected),
+                        Some(&selected),
                         &[source.to_path_buf()],
                     )
                     .and_then(|()| selected[0].current())
@@ -187,7 +207,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                         } else {
                             destination.clone()
                         };
-                        let args = arguments("check", path, &target, !hashes);
+                        let args = arguments("check", &path, &target, !hashes);
                         super::rcloneproc::run(&args, &cancel, None, false, |line| {
                             log.line(line);
                             if log.no_hash {
@@ -199,7 +219,7 @@ pub(super) fn background(id: usize, send: Send, cancel: Arc<AtomicBool>, tx: Sen
                         .and_then(|out| verdict(out.success, &log, &name, &send.remote, true))
                     });
                     if let Err(error) = result {
-                        failed.extend(super::jobwork::failures(selected));
+                        failed.extend(super::jobwork::failures(&selected));
                         errors.push(error);
                     }
                 }

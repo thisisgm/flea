@@ -24,6 +24,8 @@ mod tab_drop;
 use owned::Owned;
 #[path = "arrival.rs"]
 mod arrival;
+#[path = "badge.rs"]
+mod badge;
 #[path = "feedback.rs"]
 mod feedback;
 #[path = "wide.rs"]
@@ -205,8 +207,8 @@ impl Shell {
         // Imported here, not at module level, because spring.rs and its siblings glob this module.
         use gpui::{InteractiveElement, StatefulInteractiveElement};
         let payload = cx.entity().downgrade();
-        div.external_drag_payload::<Seed>(move |_, window, cx| {
-            payload.upgrade()?.read(cx).file_drag_payload(window, cx)
+        div.external_drag_payload::<Seed>(move |seed, window, cx| {
+            native::offered(&payload, *seed, window, cx)
         })
         .external_drag_at_start()
         .on_drop::<Seed>(
@@ -357,6 +359,11 @@ impl Shell {
         let text = self.locale.catalog.tr("pane.busy");
         self.say_drop(side, text, cx);
     }
+}
+
+#[cfg(test)]
+pub(super) fn hovered(key: u64, cx: &App) -> bool {
+    cx.global::<Drags>().hovers[&key].borrow().is_some()
 }
 
 #[cfg(test)]

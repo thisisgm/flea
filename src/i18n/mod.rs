@@ -6,6 +6,7 @@ mod format;
 mod locale;
 mod paths;
 pub mod plural;
+mod plural_forms;
 mod preference;
 mod watch;
 
@@ -17,6 +18,7 @@ pub use locale::Locale;
 use paths::catalog_dirs;
 use paths::language_code;
 pub use paths::Paths;
+pub use plural_forms::PluralForms;
 #[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;

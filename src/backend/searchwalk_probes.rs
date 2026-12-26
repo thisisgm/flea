@@ -12,6 +12,11 @@ pub(crate) struct WalkProbes {
     pub(super) next_hold_wake: AtomicUsize,
     pub(crate) watch: Mutex<Option<Arc<crate::backend::searchwatch::Core>>>,
     pub(crate) refreshed_body: Mutex<Option<String>>,
+    pub(crate) root_info: OnceLock<(u64, bool)>,
+    #[cfg(test)]
+    pub(crate) root_bound_calls: AtomicUsize,
+    #[cfg(test)]
+    pub(crate) root_hold: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
     #[cfg(test)]
     pub(crate) skip_progress_ticks: bool,
     // Test seam: parks this walk alone once it has opened `at` directories, until released.
@@ -32,6 +37,10 @@ pub(crate) struct WalkProbes {
     // Test seam: the prior load this open reads instead of the process's own.
     #[cfg(test)]
     pub(crate) prior_load: Mutex<Option<&'static crate::backend::searchprior::Load>>,
+    #[cfg(test)]
+    pub(crate) gio_bin: Mutex<Option<String>>,
+    #[cfg(test)]
+    pub(crate) gio_timeout: Mutex<Option<std::time::Duration>>,
 }
 
 impl WalkProbes {
@@ -45,6 +54,11 @@ impl WalkProbes {
             next_hold_wake: AtomicUsize::new(crate::backend::searchhold::EARLY_RELEASE_INDEXED),
             watch: Mutex::new(None),
             refreshed_body: Mutex::new(None),
+            root_info: OnceLock::new(),
+            #[cfg(test)]
+            root_bound_calls: AtomicUsize::new(0),
+            #[cfg(test)]
+            root_hold: Mutex::new(None),
             #[cfg(test)]
             skip_progress_ticks: false,
             #[cfg(test)]
@@ -63,6 +77,10 @@ impl WalkProbes {
             close_trim: Mutex::new(None),
             #[cfg(test)]
             prior_load: Mutex::new(None),
+            #[cfg(test)]
+            gio_bin: Mutex::new(None),
+            #[cfg(test)]
+            gio_timeout: Mutex::new(None),
         }
     }
 
@@ -84,5 +102,18 @@ impl WalkProbes {
     pub(super) fn notify_progress(&self, events: &crate::backend::events::Sender<crate::backend::events::Event>) -> bool {
         self.progress_pending.swap(true, super::Ordering::AcqRel)
             || events.send(crate::backend::events::Event::SearchWalked).is_ok()
+    }
+}
+
+impl WalkProbes {
+    pub(in crate::backend) fn gio_bin(&self) -> String {
+        #[cfg(test)]
+        if let Some(b) = self.gio_bin.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone() { return b; }
+        crate::backend::gvfslist::gio_bin()
+    }
+    pub(in crate::backend) fn gio_timeout(&self) -> std::time::Duration {
+        #[cfg(test)]
+        if let Some(t) = *self.gio_timeout.lock().unwrap_or_else(std::sync::PoisonError::into_inner) { return t; }
+        crate::backend::gvfslist::GIO_TIMEOUT
     }
 }

@@ -4,6 +4,10 @@ use super::{placeholder_op, Entry, Journal, Step, UndoToken, DEPTH};
 impl Journal {
     // Drops every manifest whose nonce left the shared doc with its entry.
     pub(super) fn prune(&mut self) {
+        // With no manifest held there is nothing to drop, so the shared doc is not read for it.
+        if self.manifests.is_empty() {
+            return;
+        }
         let Some(shared) = self.shared.clone() else {
             return;
         };
@@ -62,7 +66,8 @@ impl Journal {
         self.file_inner(entry, false);
     }
 
-    pub(super) fn file_inner(&mut self, entry: Entry, job: bool) {
+    // undolist.rs's file_inner wraps this, for the lists an entry names.
+    pub(super) fn file_entry(&mut self, entry: Entry, job: bool) {
         if entry.steps.is_empty() {
             return;
         }

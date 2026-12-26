@@ -1,10 +1,34 @@
 use super::*;
 
+// Any own write ends a share's held figures: its path can name the open folder by another spelling, such as through a link.
+pub(in crate::backend::run) fn note_own_write(st: &mut State) {
+    st.own_writes += 1;
+    st.listing.forget_unwatched_stats();
+}
+
+// A job, archive, combine, convert or delete that ended: it names no path for the search index, and even a failed one may have written.
+pub(in crate::backend::run) fn wrote_unnamed(message: &OpMsg) -> bool {
+    matches!(
+        message,
+        OpMsg::JobDone { .. }
+            | OpMsg::DetachedDone { .. }
+            | OpMsg::Converted { .. }
+            | OpMsg::MenuDeleteDone { .. }
+    )
+}
+
 // An own write's landed paths patch the session index; out-of-scope paths patch nothing.
-pub(in crate::backend::run) fn patch_session_paths(st: &mut State, touched: Vec<PathBuf>) {
+pub(crate) fn patch_session_paths(st: &mut State, touched: Vec<PathBuf>) {
+    if !touched.is_empty() {
+        note_own_write(st);
+    }
+    let before_epoch = crate::backend::searchremap::session_epoch(st);
     crate::backend::searchremap::freeze(st);
     if let Some(session) = st.search_session.as_mut() {
         session.patch_after_writes(&touched);
+    }
+    if before_epoch.is_some() && crate::backend::searchremap::session_epoch(st) == before_epoch {
+        crate::backend::searchremap::unfreeze_if_current(st);
     }
 }
 

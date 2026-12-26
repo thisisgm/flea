@@ -2,6 +2,8 @@
 pub(crate) mod dl;
 mod mpv;
 mod mpv_api;
+#[cfg(test)]
+mod mpv_hide_tests;
 
 use flea::ui_logic_media_preview::frame::{header, Command, Event, Failure, Record};
 use std::io::{self, BufRead, Write};
@@ -53,7 +55,7 @@ impl Options {
 
 /// The helper's stdout: whole records only, so the GUI never reads half of one.
 pub struct Output {
-    out: io::StdoutLock<'static>,
+    out: Box<dyn Write>,
     pub started: Instant,
     pub first_frame: bool,
 }
@@ -61,7 +63,7 @@ pub struct Output {
 impl Output {
     fn new() -> Self {
         Self {
-            out: io::stdout().lock(),
+            out: Box::new(io::stdout().lock()),
             started: Instant::now(),
             first_frame: true,
         }
@@ -134,7 +136,7 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
     let result = refuse_writes().and_then(|()| {
         let (notify, notified) = mpsc::sync_channel::<()>(1);
         let rx = commands(notify.clone());
-        mpv::run(&options, &mut output, &rx, notify, &notified)
+        mpv::run(&options, INPUT, &mut output, &rx, notify, &notified)
     });
     Some(match result {
         Ok(()) => 0,

@@ -11,7 +11,14 @@ impl DirSizes {
             .map(|row| {
                 let answer = self.file.get(row).copied().flatten().map_or_else(
                     || "null".to_owned(),
-                    |size| format!(r#"{{"bytes":{},"partial":{}}}"#, size.bytes, size.partial),
+                    |size| match size.measure {
+                        super::Measure::Bytes(bytes) => {
+                            format!(r#"{{"bytes":{bytes},"partial":{}}}"#, size.partial)
+                        }
+                        super::Measure::Items(items) => {
+                            format!(r#"{{"items":{items},"partial":{}}}"#, size.partial)
+                        }
+                    },
                 );
                 format!(r#""{row}":{answer}"#)
             })

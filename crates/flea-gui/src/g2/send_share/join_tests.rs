@@ -311,62 +311,52 @@ fn provider_rows_reach_the_menu_only_while_installed_and_their_plugin_is_on(
     assert!(!hidden.localsend_installed && hidden.localsend_peers.is_empty());
 }
 
-// A Taildrop send's own thread reports back: a send that fails to start or exits non-zero leaves its sentence as an error.
+// Backend Taildrop sends report receipt, error and cancel notices through the pane backend wire.
 #[gpui::test]
-fn a_failed_taildrop_send_says_its_sentence_and_a_finished_one_says_nothing(
-    cx: &mut TestAppContext,
-) {
-    // Up to 5 s for the two failures to land, then a settle window long enough for `true` to have exited and reported.
-    const POLL_STEPS: usize = 500;
-    const POLL_MS: u64 = 10;
-    const SETTLE_MS: u64 = 100;
-    cx.executor().allow_parking();
-    let (backend, _lines) = Backend::test_lines();
+fn taildrop_backend_verdicts_report_receipt_error_and_cancel(cx: &mut TestAppContext) {
+    let (backend, mut lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
-    let sends = vec![
-        super::seams::Action::Spawn(vec!["true".into()], "sent true".into()),
-        super::seams::Action::Spawn(vec!["false".into()], "sent false".into()),
-        super::seams::Action::Spawn(
-            vec!["/nonexistent/flea-sd1/no-such-send".into()],
-            "sent missing".into(),
-        ),
-    ];
-    let read = |cx: &mut VisualTestContext| {
-        shell.update(cx, |shell, cx| {
-            shell.status_messages(cx, |messages, _| {
-                let mut errors = messages
-                    .errors()
-                    .iter()
-                    .map(|e| e.text.clone())
-                    .collect::<Vec<_>>();
-                errors.sort();
-                (errors, messages.notice_serial())
-            })
-        })
-    };
-    let (_, serial) = read(cx);
     shell.update_in(cx, |shell, window, cx| {
-        shell.provider_actions(0, sends, window, cx)
+        let pipe = super::join::Pipe(shell.panes[0].as_ref().and_then(|h| h.backend.as_ref()));
+        let cat = shell.locale.catalog.clone();
+        let a1 = shell.menu.providers.sides[0].send_taildrop_direct(
+            &pipe,
+            "nas.ts.net",
+            "nas",
+            &["/files/a.txt".into(), "/files/b.txt".into()],
+            &cat,
+        );
+        let a2 = shell.menu.providers.sides[0].send_taildrop_direct(
+            &pipe,
+            "nas.ts.net",
+            "nas",
+            &["/files/c.txt".into()],
+            &cat,
+        );
+        shell.provider_actions(0, a1, window, cx);
+        shell.provider_actions(0, a2, window, cx);
     });
-    let expected = (
-        vec!["sent false".to_string(), "sent missing".to_string()],
-        serial,
+    let sent = with(&drain(&mut lines), "\"c\":\"taildrop\"");
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[0].contains(r#""paths":["/files/a.txt","/files/b.txt"]"#));
+    feed(
+        &shell,
+        cx,
+        0,
+        r#"{"t":"taildropsent","id":1,"ok":true,"cancelled":false,"reason":""}"#,
     );
-    for _ in 0..POLL_STEPS {
-        cx.run_until_parked();
-        if read(cx).0.len() >= 2 {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
-    }
-    assert_eq!(
-        read(cx),
-        expected,
-        "both failures land as errors and nothing else is said"
+    let status = shell.read_with(cx, |s, _| s.panes[0].as_ref().unwrap().status.to_string());
+    assert_eq!(status, "Sent 2 items to nas.");
+    feed(
+        &shell,
+        cx,
+        0,
+        r#"{"t":"taildropsent","id":2,"ok":false,"cancelled":false,"reason":"peer offline"}"#,
     );
-    for _ in 0..SETTLE_MS / POLL_MS {
-        std::thread::sleep(std::time::Duration::from_millis(POLL_MS));
-        cx.run_until_parked();
-        assert_eq!(read(cx), expected, "the finished send said something");
-    }
+    let errors: Vec<String> = shell.update(cx, |s, cx| {
+        s.status_messages(cx, |m, _| {
+            m.errors().iter().map(|e| e.text.clone()).collect()
+        })
+    });
+    assert_eq!(errors, vec!["Taildrop \u{b7} peer offline"]);
 }

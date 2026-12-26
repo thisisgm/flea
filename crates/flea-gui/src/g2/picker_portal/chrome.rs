@@ -2,11 +2,20 @@
 use super::Picker;
 use gpui::{Context, Entity, FocusHandle};
 
+/// What Escape does first for the Save name, as the footer names it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum NameEscape {
+    #[default]
+    Cancels,
+    Normal,
+}
+
 pub struct Chrome {
     pub keyboard: crate::window::input::Keyboard,
     pub preset: String,
     pub probe: crate::g2::settings_pages::probe::Probe,
     pub focused: Option<&'static str>,
+    pub(super) name_escape: NameEscape,
     pub rail_focus: Option<FocusHandle>,
     pub back: FocusHandle,
     pub up: FocusHandle,
@@ -46,6 +55,7 @@ impl Chrome {
             preset: "default".into(),
             probe: Default::default(),
             focused: None,
+            name_escape: Default::default(),
             rail_focus: None,
             back: cx.focus_handle(),
             up: cx.focus_handle(),

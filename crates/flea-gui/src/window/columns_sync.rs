@@ -66,6 +66,7 @@ impl Shell {
                 width,
                 height,
                 revision,
+                folder_size: pane.lens.folder_size,
                 orders: std::array::from_fn(|at| {
                     columns
                         .area
@@ -91,6 +92,12 @@ impl Shell {
             if !visible {
                 columns.scroll = Default::default();
                 columns.neighbour_tap = None;
+                if was_visible {
+                    columns
+                        .area
+                        .peeks
+                        .retain_paths(&columns.area.drawn, pane.lens.here);
+                }
                 columns.area.set_visible(false, &pane, ports, now);
                 columns.area.drawn.clear();
                 columns.timer = None;
@@ -133,5 +140,122 @@ impl Shell {
         flush(host, &self.locale);
         self.arm_columns(window, cx);
         self.persist_columns_edge(0, window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        backend::Event,
+        columns::peeks::{peek_key, sent_key, Source},
+        window::columns_tests::host,
+    };
+
+    fn peek_doc(path: &str, first: usize, dev: u64, writable: bool) -> flea::jsondoc::Json {
+        let escaped = flea::json::escape(path);
+        flea::jsondoc::parse(&format!(
+            r#"{{"t":"peeked","path":"{escaped}","first":{first},"n":0,"v":{dev},"w":{writable},"rows":[]}}"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn columns_trim_and_hide_keep_open_folder_facts_while_evicting_stale_peeks() {
+        let mut cx = host::context();
+        let (handle, _requests) = host::open(&mut cx, "/rows");
+        host::frame(&mut cx, handle);
+        host::change(&mut cx, handle, |shell, window, cx| {
+            host::peek(shell, "/rows/d01", &[("child", false)], false, window, cx);
+            host::settle(shell, window, cx);
+            let first = shell.panes[0].as_ref().unwrap().pane.first_count();
+            let land = |shell: &mut Shell,
+                        path: &str,
+                        dev: u64,
+                        writable: bool,
+                        window: &mut Window,
+                        cx: &mut Context<Shell>| {
+                let key = peek_key(path, false, false);
+                shell.panes[0]
+                    .as_mut()
+                    .unwrap()
+                    .columns
+                    .as_mut()
+                    .unwrap()
+                    .area
+                    .peeks
+                    .pending
+                    .track(path, &sent_key(&key, first, ""));
+                shell.columns_event(
+                    0,
+                    &Event::Peeked(peek_doc(path, first, dev, writable)),
+                    window,
+                    cx,
+                );
+            };
+            land(shell, "/rows", 77, false, window, cx);
+            for i in 0..40 {
+                let stale = format!("/rows/stale-{i}");
+                land(shell, &stale, 1, true, window, cx);
+            }
+            let peeks = &shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area
+                .peeks;
+            assert_eq!(
+                peeks.source("/rows"),
+                Some(Source {
+                    dir: "/rows".into(),
+                    dev: 77,
+                    writable: false,
+                }),
+                "trim protects pane.lens.here facts across 40 later peeks"
+            );
+            assert!(
+                !peeks.answered(&peek_key("/rows/stale-0", false, false), "/rows/stale-0"),
+                "oldest non-drawn peek was evicted by trim"
+            );
+            assert!(
+                peeks.answered(&peek_key("/rows/stale-39", false, false), "/rows/stale-39"),
+                "recent non-drawn peek stays cached before hide"
+            );
+        });
+
+        host::change(&mut cx, handle, |shell, window, cx| {
+            shell.set_view(View::List, window, cx);
+        });
+        host::frame(&mut cx, handle);
+
+        host::change(&mut cx, handle, |shell, _, _| {
+            let peeks = &shell.panes[0]
+                .as_ref()
+                .unwrap()
+                .columns
+                .as_ref()
+                .unwrap()
+                .area
+                .peeks;
+            assert_eq!(
+                peeks.source("/rows"),
+                Some(Source {
+                    dir: "/rows".into(),
+                    dev: 77,
+                    writable: false,
+                }),
+                "hiding Columns preserves pane.lens.here facts for subsequent navigation"
+            );
+            assert!(
+                peeks.answered(&peek_key("/rows/d01", false, false), "/rows/d01"),
+                "drawn track survives hide for instant re-entry"
+            );
+            assert!(
+                !peeks.answered(&peek_key("/rows/stale-39", false, false), "/rows/stale-39"),
+                "non-drawn peeks are evicted when Columns hides"
+            );
+        });
     }
 }

@@ -32,4 +32,22 @@ fn plugin_host_helper_is_private_to_each_test_process() {
         "test processes must not overwrite each other's host"
     );
     assert_eq!(binary(), local, "one process keeps its cached helper");
+    let cargo_out = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    assert!(
+        !local.starts_with(&cargo_out),
+        "pinned helper must not accumulate inside Cargo output directory"
+    );
+    let child_path = PathBuf::from(child);
+    assert!(
+        !child_path.exists(),
+        "child process must remove its pinned helper on exit"
+    );
+    assert!(
+        !child_path.parent().unwrap().exists(),
+        "child process must remove its owned helper directory on exit"
+    );
 }

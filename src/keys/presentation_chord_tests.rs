@@ -49,7 +49,12 @@ fn rows_bound_only_by_a_ctrl_chord_keep_no_hint() {
     ];
     for preset in PRESETS {
         for action in chord_only {
-            assert_eq!(hint_for(preset, action), "", "{preset} {action}");
+            let expected = if preset == "commander" && action == "newFolder" {
+                "f7"
+            } else {
+                ""
+            };
+            assert_eq!(hint_for(preset, action), expected, "{preset} {action}");
         }
     }
 }

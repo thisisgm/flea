@@ -138,6 +138,11 @@ pub fn set(api: &Api, handle: Handle, name: &str, value: &str) -> Result<(), Str
     command(api, handle, &["set", name, value])
 }
 
+pub fn seek_exact(api: &Api, handle: Handle, target_ms: i64) -> Result<(), String> {
+    let seconds = format!("{:.3}", target_ms.max(0) as f64 / 1000.);
+    command(api, handle, &["seek", &seconds, "absolute+exact"])
+}
+
 pub fn get_double(api: &Api, handle: Handle, name: &str) -> Option<f64> {
     let name = text(name);
     let mut value = 0_f64;

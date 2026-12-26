@@ -62,6 +62,14 @@ impl Picker {
             self.find_changed(cx);
         }
         let held = stroke.modifiers;
+        if self.find.entry.control_move(name, held) {
+            self.find_refresh(cx);
+            return true;
+        }
+        if self.find.entry.control_erase(name, held) {
+            self.find_changed(cx);
+            return true;
+        }
         if !held.control && !held.alt && !held.platform {
             if matches!(name, "left" | "right") {
                 crate::strips::query_input::move_caret(&mut self.find.entry, name, held.shift);

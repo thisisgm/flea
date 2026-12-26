@@ -7,6 +7,7 @@ use std::io;
 use std::sync::atomic::{fence, AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 // Far past any ordinary request, and past the scheduler tick so arming it reprograms no clock; short beside a stuck mount.
@@ -27,6 +28,7 @@ struct Shared {
     open: AtomicBool,
     busy: AtomicBool,
     engaged: AtomicBool,
+    stopped: AtomicBool,
     timer: Timer,
     stop: Counter,
     tx: Sender<Event>,
@@ -88,16 +90,25 @@ impl Shared {
 
 // Parked on the timer while the loop answers on time; once one busy stretch outlasts TAKEOVER it reads the input until the loop sleeps.
 fn helper(shared: &Shared) {
-    while shared.timer.wait() {
+    while !shared.stopped.load(Ordering::Acquire) && shared.timer.wait() {
+        if shared.stopped.load(Ordering::Acquire) {
+            break;
+        }
         shared.engaged.store(true, Ordering::Relaxed);
         fence(Ordering::SeqCst);
         #[cfg(test)]
         shared.takeovers.fetch_add(1, Ordering::Relaxed);
-        while shared.busy.load(Ordering::Relaxed) && shared.open.load(Ordering::Relaxed) {
+        while !shared.stopped.load(Ordering::Acquire)
+            && shared.busy.load(Ordering::Relaxed)
+            && shared.open.load(Ordering::Relaxed)
+        {
             let mut fds = [watch(shared.stop.fd()), watch(shared.input)];
             wait(&mut fds, -1);
             if fds[0].revents != 0 {
                 shared.stop.clear();
+            }
+            if shared.stopped.load(Ordering::Acquire) {
+                break;
             }
             if fds[1].revents != 0 {
                 shared.pump(&mut lock(&shared.tail), false);
@@ -130,6 +141,7 @@ impl Pending {
             open: AtomicBool::new(true),
             busy: AtomicBool::new(true),
             engaged: AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
             timer: self.timer,
             stop: self.stop,
             tx,
@@ -139,11 +151,12 @@ impl Pending {
         });
         shared.timer.set(TAKEOVER);
         let parked = Arc::clone(&shared);
-        std::thread::spawn(move || helper(&parked));
+        let helper = std::thread::spawn(move || helper(&parked));
         Inbox {
             shared,
             wake: self.wake,
             handed: false,
+            helper: Some(helper),
         }
     }
 }
@@ -152,6 +165,21 @@ pub struct Inbox {
     shared: Arc<Shared>,
     wake: Arc<Wake>,
     handed: bool,
+    helper: Option<JoinHandle<()>>,
+}
+
+impl Drop for Inbox {
+    fn drop(&mut self) {
+        self.shared.stopped.store(true, Ordering::Release);
+        self.shared.open.store(false, Ordering::Relaxed);
+        self.shared.busy.store(false, Ordering::Relaxed);
+        fence(Ordering::SeqCst);
+        self.shared.timer.set(Duration::from_nanos(1));
+        self.shared.stop.ring();
+        if let Some(helper) = self.helper.take() {
+            let _ = helper.join();
+        }
+    }
 }
 
 impl Inbox {

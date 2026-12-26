@@ -37,10 +37,12 @@ pub(super) fn rows_needed(request: &Request) -> usize {
         Request::BulkRename { .. } => 0,
         // A path lookup can name any match, and a sort reorders the whole set.
         Request::Locate { .. }
-        | Request::SearchRemap { .. }
         | Request::LocateMany { .. }
         | Request::Sort { .. }
-        | Request::Filter { .. } => usize::MAX,
+        | Request::Filter { .. }
+        | Request::FuzzyJump { .. } => usize::MAX,
+        // A remap ranks only as far as its own rows need.
+        Request::SearchRemap { .. } => 0,
         // A listing request replaces what it reads; the session lifecycle answers fresh, not from adopted rows.
         Request::List { .. }
         | Request::ListPaths { .. }
@@ -72,6 +74,7 @@ pub(super) fn rows_needed(request: &Request) -> usize {
         // Lines, dialogs and the clipboard name paths or nothing, never a row index.
         Request::Shebang { .. }
         | Request::Code(_)
+        | Request::CodeClose { .. }
         | Request::Html(_)
         | Request::Model3d(_)
         | Request::Compare(_)
@@ -85,6 +88,7 @@ pub(super) fn rows_needed(request: &Request) -> usize {
         | Request::Picker { .. }
         | Request::LocalSend { .. }
         | Request::AirDrop { .. }
+        | Request::Taildrop { .. }
         | Request::Nearby { .. }
         | Request::NetworkAddress { .. }
         | Request::Plugins { .. }

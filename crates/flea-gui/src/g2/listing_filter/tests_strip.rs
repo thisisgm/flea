@@ -33,6 +33,7 @@ fn typing(query: &str, caret: bool) -> StripText {
         summary: "0 of 9 shown · 1 close match".into(),
         way_out: "esc clears".into(),
         pin: None,
+        ..StripText::default()
     }
 }
 
@@ -96,17 +97,23 @@ fn the_strip_lays_out_as_the_filter_board_draws_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_caret_draws_only_while_typing_and_the_summary_then_follows_the_query(
-    cx: &mut TestAppContext,
-) {
-    let (state, handle) = open(cx, typing("item-7?.txt", false));
+fn the_caret_draws_only_while_typing_and_reserves_its_slot_when_committed(cx: &mut TestAppContext) {
+    let (state, handle) = open(cx, typing("item-7?.txt", true));
+    frame(cx, handle);
+    let typing_summary_x = state.borrow().laid.unwrap().summary.unwrap().origin.x;
+    state.borrow_mut().text.caret = false;
     frame(cx, handle);
     let laid = state.borrow().laid.unwrap();
-    assert_eq!(laid.caret, None, "a committed filter draws no caret");
+    assert_eq!(laid.caret, None, "a committed strip draws no caret");
     assert_eq!(
         laid.summary.unwrap().origin.x,
-        right(laid.query) + px(9.),
-        "and the summary follows the query itself"
+        right(laid.query) + px(1.) + px(2.) + px(9.),
+        "the summary keeps the caret width and gap reserved so Enter causes no shift"
+    );
+    assert_eq!(
+        laid.summary.unwrap().origin.x,
+        typing_summary_x,
+        "typing and committed summary share the exact x origin"
     );
     state.borrow_mut().text.summary = "".into();
     frame(cx, handle);
@@ -126,6 +133,7 @@ fn the_open_empty_line_draws_its_caret_where_the_query_will_start(cx: &mut TestA
         summary: "".into(),
         way_out: "esc clears".into(),
         pin: None,
+        ..StripText::default()
     };
     let (state, handle) = open(cx, rest);
     frame(cx, handle);
@@ -339,4 +347,52 @@ fn a_font_change_reshapes_every_line_and_recuts_the_summary(cx: &mut TestAppCont
         recuts + 1,
         "and a frame at rest after it recuts nothing"
     );
+}
+
+#[test]
+fn no_match_warning_summary_keeps_high_contrast_in_dark_and_light_themes() {
+    use super::present::SummaryTone;
+    use crate::list::Palette;
+    use crate::palette::Theme;
+
+    let tokyo = Theme::from_text(
+        "background=#1a1b26
+dark_background=#13141c
+foreground=#a9b1d6
+muted=#414868
+red=#f7768e",
+    );
+    let latte = Theme::from_text(
+        "background=#eff1f5
+dark_background=#e3e4e8
+foreground=#4c4f69
+muted=#acb0be
+red=#d20f39",
+    );
+    let to_rgb = |c: gpui::Hsla| {
+        let r = c.to_rgb();
+        flea::theme::Color::rgb(r.r as f64, r.g as f64, r.b as f64).quantized()
+    };
+    for (name, theme) in [("tokyo-night", tokyo), ("catppuccin-latte", latte)] {
+        let mut palette = Palette::inherited(&gpui::TextStyle::default(), theme);
+        palette.metadata = crate::palette::small_label(palette.background, palette.metadata);
+        for focused in [true, false] {
+            let ground = if focused {
+                palette.controls.field_focus
+            } else {
+                palette.controls.field
+            };
+            let warn = SummaryTone::Warning.ink(&palette, focused);
+            let neutral = SummaryTone::Neutral.ink(&palette, focused);
+            assert_ne!(
+                warn, neutral,
+                "{name} focused={focused}: warning differs from neutral"
+            );
+            let contrast = flea::theme::ratio(to_rgb(warn), to_rgb(ground));
+            assert!(
+                contrast >= 4.5,
+                "{name} focused={focused}: warning contrast {contrast:.2} < 4.5"
+            );
+        }
+    }
 }

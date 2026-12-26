@@ -1,6 +1,6 @@
 // `flea --image-thumb-worker`: zero-dep dlopen image codecs loaded once, one confined forkjail child per image.
 mod audio_art;
-mod container;
+pub(crate) mod container;
 mod decode;
 pub mod exif;
 mod freetype;
@@ -17,7 +17,7 @@ pub mod scale;
 mod tga;
 pub mod turbo;
 pub mod webp;
-mod zip_directory;
+pub(crate) mod zip_directory;
 mod zip_thumb;
 
 use crate::backend::sandbox;

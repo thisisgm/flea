@@ -18,6 +18,11 @@ fn ask(path: &Path) -> Ask {
     }
 }
 
+// A viewer of its own, so tests running side by side never supersede each other.
+fn turn() -> Turn {
+    Turn::take(Box::leak(Box::new(AtomicU64::new(0))))
+}
+
 // A font file the tests can name: the tables are fontinfo's own tests, so only its name and bytes matter here.
 fn font(d: &TestDir, name: &str) -> PathBuf {
     d.file(name, "not read by the stub")
@@ -48,6 +53,7 @@ impl Rig {
             &self.aliases,
             root,
             "magick",
+            turn(),
             &mut |inner, _font, work| {
                 self.jobs.set(self.jobs.get() + 1);
                 self.seen.borrow_mut().push(inner.to_vec());
@@ -181,9 +187,9 @@ fn samples_cached_before_literal_font_paths_are_drawn_again() {
     let ask = ask(&path);
     let canonical = path.canonicalize().unwrap();
     let meta = canonical.metadata().unwrap();
-    let stamp = crate::backend::fontinfo::cache::stamp(&canonical, &meta, &ask, &ask.text);
+    let stamp = crate::backend::fontinfo::cache::stamp(&canonical, &meta, &ask);
     let old = crate::backend::md5::hex(stamp.as_bytes());
-    let new = key(&canonical, &meta, &ask, &ask.text);
+    let new = key(&canonical, &meta, &ask);
     assert_ne!(old, new);
     let root = d.dir("cache");
     for i in 0..SAMPLES {
@@ -351,3 +357,6 @@ fn an_otf_mime_collision_accepts_font_tables_but_not_an_office_document() {
 
 #[path = "render_safety_tests.rs"]
 mod safety;
+
+#[path = "render_remote_tests.rs"]
+mod remote;

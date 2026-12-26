@@ -1,16 +1,17 @@
 // The listed directory, watched so an outside change reaches the client; see docs/protocol.md.
-use crate::backend::events::Event;
-use crate::backend::events::Sender;
+use crate::backend::events::{Event, Sender};
 use crate::backend::inotifyburst::each_event;
-use crate::backend::wake::{wait, watch};
 use crate::json::escape;
 use flea::bytename::ExactText as _;
 use std::collections::{hash_map::Entry, HashMap};
-use std::ffi::{c_char, c_int, c_void, CString};
-use std::io;
+use std::ffi::{c_int, CString};
 use std::path::Path;
-use std::thread;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+
+#[path = "watch_loop.rs"]
+mod watch_loop;
+pub(crate) use watch_loop::WatchLease;
 
 // Exactly the events that change what a listing draws; a file still being written is not one.
 pub(crate) const IN_ATTRIB: u32 = 0x0000_0004;
@@ -40,20 +41,11 @@ pub(crate) const IN_ONLYDIR: u32 = 0x0100_0000;
 pub(crate) const COALESCE: Duration = Duration::from_millis(100);
 // A batch size and not a limit: the kernel's own drop is at max_queued_events, which this misses.
 pub(crate) const BUF: usize = 8192;
-// Half a megabyte of events, about 16,000 of them, so a folder written without end is still answered every pause.
-const BURST_READS: usize = 64;
-
-unsafe extern "C" {
-    fn inotify_init1(flags: c_int) -> c_int;
-    fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
-    fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
-    fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
-}
 
 // The open directory, its expanded children and the one a scan is reading; a negative descriptor is nothing watched.
 pub struct Watch {
     outline: Vec<i32>,
-    fd: std::sync::OnceLock<c_int>,
+    pump: OnceLock<Arc<watch_loop::WatchPump>>,
     events: Sender<Event>,
     wd: c_int,
     incoming: c_int,
@@ -68,7 +60,9 @@ pub mod ancestry;
 
 // Sample mountinfo: "30 1 8:17 / /media/stick rw - vfat /dev/sdb1 rw" keys "/media/stick".
 pub(crate) fn live_mount_of(path: &Path) -> std::path::PathBuf {
-    super::iomount::mount_key_plain(path, &super::iomount::mount_body())
+    let table =
+        super::iomount::mount_table().unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+    super::iomount::mount_key_plain_in(path, &table)
 }
 
 impl Watch {
@@ -77,7 +71,7 @@ impl Watch {
         let ancestry = ancestry::Ancestry::new(tx.clone());
         Watch {
             outline: Vec::new(),
-            fd: std::sync::OnceLock::new(),
+            pump: OnceLock::new(),
             events: tx,
             wd: -1,
             incoming: -1,
@@ -148,25 +142,29 @@ impl Watch {
             return -1;
         }
         match CString::new(path.as_os_str().as_encoded_bytes()) {
-            Ok(c) => unsafe { inotify_add_watch(fd, c.as_ptr(), MASK) },
+            Ok(c) => {
+                // SAFETY: fd is an open inotify descriptor owned by self.pump and c is NUL-terminated.
+                unsafe { libc::inotify_add_watch(fd, c.as_ptr(), MASK) }
+            }
             Err(_) => -1,
         }
     }
+
+    // Keeps the inotify descriptor alive while off-loop or detached scan workers hold the lease.
+    pub(crate) fn lease(&self) -> WatchLease {
+        WatchLease::from_pump(Arc::clone(
+            self.pump
+                .get_or_init(|| Arc::new(watch_loop::WatchPump::start(self.events.clone()))),
+        ))
+    }
+
     // The listing worker adds the watch, so a dead mount never blocks the loop.
     pub(crate) fn raw_fd(&self) -> c_int {
-        *self.fd.get_or_init(|| {
-            let fd = unsafe { inotify_init1(IN_CLOEXEC) };
-            if fd < 0 {
-                eprintln!(
-                    "flea: the open folder will not follow outside changes, inotify is unavailable"
-                );
-            } else {
-                let tx = self.events.clone();
-                thread::spawn(move || pump(fd, tx));
-            }
-            fd
-        })
+        self.pump
+            .get_or_init(|| Arc::new(watch_loop::WatchPump::start(self.events.clone())))
+            .raw_fd()
     }
+
     // The worker's descriptor becomes the incoming watch the commit takes over; the one it replaces goes only if unused.
     pub(crate) fn set_incoming(&mut self, wd: c_int, mount: std::path::PathBuf) {
         if self.incoming != wd {
@@ -175,31 +173,43 @@ impl Watch {
         self.incoming = wd;
         self.incoming_mount = mount;
     }
+
     // One inotify_add_watch on a worker, never on the loop, keyed by mount outside.
     pub(crate) fn add_raw(fd: c_int, path: &Path) -> c_int {
         if fd < 0 {
             return -1;
         }
         match CString::new(path.as_os_str().as_encoded_bytes()) {
-            Ok(c) => unsafe { inotify_add_watch(fd, c.as_ptr(), MASK) },
+            Ok(c) => {
+                // SAFETY: fd is a caller-owned inotify descriptor and c is NUL-terminated.
+                unsafe { libc::inotify_add_watch(fd, c.as_ptr(), MASK) }
+            }
             Err(_) => -1,
         }
     }
+
     // inotify answers one descriptor per directory however often it is added, so a descriptor still in use stays.
     fn retire(&self, wd: c_int) {
         if !self.is_current(wd) {
             self.drop_one(wd);
         }
     }
+
     fn drop_one(&self, wd: c_int) {
-        if let Some(&fd) = self.fd.get().filter(|&&fd| fd >= 0 && wd >= 0) {
-            unsafe { inotify_rm_watch(fd, wd) };
+        if let Some(fd) = self
+            .pump
+            .get()
+            .map(|pump| pump.raw_fd())
+            .filter(|&fd| fd >= 0 && wd >= 0)
+        {
+            // SAFETY: fd is an open inotify descriptor owned by self.pump and wd is non-negative.
+            unsafe { libc::inotify_rm_watch(fd, wd) };
         }
     }
 
     // A directory this box could have watched and did not; no inotify at all is said once on first use.
     pub fn refused(&self) -> bool {
-        self.fd.get().is_some_and(|&fd| fd >= 0) && self.wd < 0
+        self.pump.get().is_some_and(|pump| pump.raw_fd() >= 0) && self.wd < 0
     }
 
     // A removed watch's own IN_IGNORED arrives late, so only a matching descriptor is the listing's, open folder or expanded child.
@@ -213,52 +223,10 @@ impl Watch {
     }
 }
 
-// Sample input: wd 1, mask 0x00000100, cookie 0, len 16, then "NEWFILE.txt\0\0\0\0\0".
-fn pump(fd: c_int, tx: Sender<Event>) {
-    let mut buf = [0u8; BUF];
-    loop {
-        let n = unsafe { read(fd, buf.as_mut_ptr() as *mut c_void, BUF) };
-        if n < 0 {
-            let failure = io::Error::last_os_error();
-            // A signal can cut a blocking read short, which is not the descriptor going away.
-            if failure.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            eprintln!("flea: the open folder stopped following outside changes, the inotify read failed: {}", failure);
-            return;
-        }
-        // A closed descriptor ends the thread; the loop keeps running without a watch.
-        if n == 0 {
-            return;
-        }
-        let mut burst = Burst::default();
-        burst.add(&buf[..n as usize]);
-        // A copy into the folder queues many buffers during the pause below, and one answer covers them all.
-        for _ in 1..BURST_READS {
-            let waiting = wait(&mut [watch(fd)], 0);
-            let more = if waiting {
-                // SAFETY: buf outlives the call and holds BUF bytes; wait said this read will not block.
-                unsafe { read(fd, buf.as_mut_ptr().cast(), BUF) }
-            } else {
-                0
-            };
-            if more <= 0 {
-                break;
-            }
-            burst.add(&buf[..more as usize]);
-        }
-        let (changed, unmounted, vanished) = burst.settled();
-        let events = changed
-            .into_iter()
-            .map(Event::Changed)
-            .chain(unmounted.into_iter().map(Event::Unmounted))
-            .chain(vanished.into_iter().map(Event::Vanished));
-        for event in events {
-            if tx.send(event).is_err() {
-                return;
-            }
-        }
-        thread::sleep(COALESCE);
+// Retires active watches before WatchPump drops, stopping the reader thread and closing the inotify descriptor.
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -376,6 +344,9 @@ pub fn nearest_parent(path: &Path, exists: impl Fn(&Path) -> bool) -> std::path:
 #[cfg(test)]
 #[path = "watch_burst_tests.rs"]
 mod burst_tests;
+#[cfg(test)]
+#[path = "watch_drop_tests.rs"]
+mod drop_tests;
 #[cfg(test)]
 #[path = "watch_tests.rs"]
 mod tests;

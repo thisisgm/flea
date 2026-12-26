@@ -59,11 +59,16 @@ pub struct State {
     pub window_meta: HashMap<usize, (u32, i64, bool)>,
     // Answered directory rows, kept until the next list or sort reassigns what a row index names.
     pub dirsizes: HashMap<usize, super::dirsize::CachedSize>,
+    pub dircounts: super::proto::dircount::DirCountCache,
+    pub dircount_mode: super::proto::dircount::DirSizeMode,
     // Rows still to submit to the viewport pool; cancellation leaves the answered sizes intact.
     pub dirsize_queue: Vec<usize>,
+    pub dircount_queue: Vec<usize>,
     pub dirsize_worker: super::dirsizeworker::Worker,
     // Settled sizes by path, kept across listings while their trees stay watched and unchanged; see src/backend/dirsizewatch.rs.
     pub settled: super::dirsizewatch::Settled,
+    // Which trees a size-ordered re-list leaves unwatched for now; see src/backend/dirsizepass.rs.
+    pub size_arming: super::dirsize::pass::Arming,
     // The subtree walk the loop ticks; None means no search is running.
     pub search: Option<Search>,
     // The live search session; a list, sort or close drops it and frees its arena.
@@ -73,6 +78,8 @@ pub struct State {
     pub search_reported: Instant,
     // Which numbering the rows are in; forget_rows moves it, see src/backend/rowguard.rs.
     pub generation: u64,
+    // Counts Flea's own landed writes, so a remote sort or list that was out over one keeps no figures from before it.
+    pub own_writes: u64,
     // The source of the held listing, set by the arm that answered it.
     pub held: Held,
     // The clipboard watcher runs once per backend; a second clipWatch is a no-op.
@@ -151,7 +158,8 @@ impl State {
             .search_session
             .as_ref()
             .and_then(|session| session.pending_rest.as_ref())
-            .map_or(0, |rest| rest.len());
+            .map_or(0, |rest| rest.len())
+            .saturating_add(self.search_remap.unsent(self.generation));
         start.min(self.listing.len().saturating_add(held))
     }
 
@@ -174,12 +182,17 @@ impl State {
             thumb_replies: Default::default(),
             window_meta: HashMap::new(),
             dirsizes: HashMap::new(),
+            dircounts: Default::default(),
+            dircount_mode: super::proto::dircount::DirSizeMode::Items { hidden: false },
             dirsize_queue: Vec::new(),
+            dircount_queue: Vec::new(),
             dirsize_worker,
             settled: Default::default(),
+            size_arming: Default::default(),
             search: None,
             search_reported: Instant::now(),
             generation: FIRST_LISTING - 1,
+            own_writes: 0,
             held: Held::List,
             search_session: None,
             search_remap: Default::default(),

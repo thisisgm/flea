@@ -46,6 +46,13 @@ impl TrashPane {
             self.host.view.prepare(true);
             return self.pump(cx);
         }
+        if matches!(name, "restoreAll" | "emptyTrash") {
+            if !repeat {
+                self.host.action(name);
+                self.pump(cx);
+            }
+            return;
+        }
         if name == "escape" && self.host.view.confirmation.is_none() && self.outside.escape_taken()
         {
             self.host.view.arm.clear();

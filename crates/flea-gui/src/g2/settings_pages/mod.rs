@@ -16,11 +16,25 @@ pub mod claim;
 #[cfg(test)]
 mod column_tests;
 #[cfg(test)]
+mod command_palette_audit_tests;
+#[cfg(test)]
+mod command_palette_paste_and_rail_tests;
+#[cfg(test)]
+mod command_palette_rail_focus_tests;
+#[cfg(test)]
+mod command_palette_regression_tests;
+#[cfg(test)]
+mod command_palette_tests;
+#[cfg(test)]
+mod command_palette_unbound_tests;
+#[cfg(test)]
 mod contrast_tests;
 pub mod cover;
 #[cfg(test)]
 mod drag_mode_tests;
 mod draw;
+#[cfg(test)]
+mod folder_size_tests;
 pub mod geometry;
 #[cfg(test)]
 mod geometry_tests;
@@ -60,6 +74,8 @@ mod parity_fix_tests;
 mod plugins;
 pub mod probe;
 #[cfg(test)]
+mod quick_look_expanded_tests;
+#[cfg(test)]
 mod rail_fit_tests;
 #[cfg(test)]
 mod room_tests;
@@ -96,6 +112,8 @@ mod sheet_symbol_tests;
 #[cfg(test)]
 mod sheet_tests;
 mod sheet_view;
+#[cfg(test)]
+mod tag_name_click_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

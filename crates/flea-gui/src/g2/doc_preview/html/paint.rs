@@ -122,6 +122,17 @@ impl HtmlView {
     }
 }
 
+impl HtmlView {
+    pub(super) fn release_images(&mut self, cx: &mut gpui::App) {
+        if let Some((_, image, _)) = self.image.take() {
+            cx.drop_image(image, None);
+        }
+        for image in self.released.drain(..) {
+            cx.drop_image(image, None);
+        }
+    }
+}
+
 impl Render for HtmlView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (laid, painted) = (cx.entity(), cx.entity());

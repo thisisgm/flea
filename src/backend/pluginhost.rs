@@ -19,6 +19,7 @@ pub fn run() -> i32 {
             Err(error) => vec![super::plugins::refusal(line, Invalid::new("write", error))],
         },
     );
+    super::pluginruntime::set_event_sink(None);
     super::pluginruntime::shutdown();
     for worker in workers {
         let _ = worker.join();
@@ -33,6 +34,17 @@ where
     F: Fn(&str, &mut dyn FnMut(String)) -> Vec<String> + Send + Sync + 'static,
 {
     let stdout = Arc::new(Mutex::new(output));
+    let events_out = stdout.clone();
+    super::pluginruntime::set_event_sink(Some(Arc::new(move |plugin: &str, message| {
+        let line = flea::ui_logic_plugin_settings::wire::compact(&flea::jsondoc::Json::Obj(vec![
+            ("t".into(), flea::jsondoc::Json::Str("pluginevent".into())),
+            ("plugin".into(), flea::jsondoc::Json::Str(plugin.into())),
+            ("message".into(), message),
+        ]));
+        let mut out = events_out.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    })));
     let answers = stdout.clone();
     let live = Arc::new(AtomicUsize::new(0));
     let running = live.clone();

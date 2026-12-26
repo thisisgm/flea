@@ -156,10 +156,36 @@ def argv(f):
     ident = f.send(folder='-folder with spaces')
     f.backend.state(ident, 'done')
     copies = [c for c in f.calls() if c[0] in ('copy', 'copyto')]
-    assert len(copies) == 3, copies
-    assert [c[c.index('--') + 1] for c in copies] == [str(p) for p in f.paths]
-    assert all(c[c.index('--') + 2] == 'gdrive:-folder with spaces/' + p.name
-               for c, p in zip(copies, f.paths)), copies
+    assert len(copies) == 1 and copies[0][0] == 'copy', copies
+    assert '--files-from-raw' in copies[0] and copies[0][copies[0].index('--files-from-raw') + 1] == '-', copies[0]
+    assert copies[0][copies[0].index('--') + 1:] == [str(f.root / 'source'), 'gdrive:-folder with spaces'], copies[0]
+    lists = [json.loads(line) for line in (f.root / 'lists.jsonl').read_text().splitlines()]
+    assert [entry['names'] for entry in lists] == [[p.name for p in f.paths]] * 2, lists
+    before = len(f.calls())
+    solo = f.send(paths=[f.paths[2]], folder='-folder with spaces')
+    f.backend.state(solo, 'done')
+    solo_copies = [c for c in f.calls()[before:] if c[0] in ('copy', 'copyto')]
+    assert len(solo_copies) == 1 and solo_copies[0][0] == 'copyto', solo_copies
+    assert solo_copies[0][solo_copies[0].index('--') + 1:] == [
+        str(f.paths[2]), 'gdrive:-folder with spaces/' + f.paths[2].name], solo_copies[0]
+
+
+def batched_spawns(f):
+    many = f.root / 'source/many'
+    many.mkdir()
+    paths = []
+    for index in range(50):
+        path = many / f'file-{index:02d}.txt'
+        path.write_bytes(b'x' * 512)
+        paths.append(path)
+    ident = f.send(paths=paths)
+    job = f.backend.state(ident, 'done')
+    assert not job['cancelled'] and job['check'] == 'checksum', job
+    assert job['receipt'] == 'Sent 50 items to Uploads on gdrive', job
+    calls = f.calls()
+    copies = [c for c in calls if c[0] in ('copy', 'copyto')]
+    checks = [c for c in calls if c[0] == 'check']
+    assert len(copies) == 1 and len(checks) == 1 and len(calls) == 4, (len(copies), len(checks), len(calls))
 
 
 def retry(f):
@@ -402,6 +428,27 @@ def unsupported_empty_directories(f):
         assert not any(c[0] in ('copy', 'copyto') for c in f.calls())
 
 
+
+
+def sibling_skip_batch(f):
+    ident = f.send()
+    job = f.backend.state(ident, 'done')
+    receipt = f.backend.wait(lambda e: e['t'] == 'rclonesent' and e['id'] == ident)
+    assert receipt['ok'] and receipt['check'] == 'checksum', (job, receipt)
+
+
+def omitted_match_count(f):
+    ident = f.send()
+    job = f.backend.state(ident, 'failed')
+    receipt = f.backend.wait(lambda e: e['t'] == 'rclonesent' and e['id'] == ident)
+    assert not receipt['ok'] and receipt['check'] == 'none', (job, receipt)
+    f.configure(omit_matches=False, mismatch=None)
+    f.backend.send(c='jobs', op='retry', id=ident)
+    f.backend.wait(lambda e: e['t'] == 'job' and e['job']['id'] == ident and e['job']['state'] == 'running')
+    done = f.backend.state(ident, 'done')
+    assert done['total'] == 3 and done['check'] == 'checksum', done
+
+
 def main():
     if 'FLEA_RCLONE_PARENT_NS' in os.environ:
         assert set(os.environ) <= {'PATH', 'LC_ALL', 'FLEA_BIN', 'FLEA_RCLONE_PARENT_NS'}, os.environ.keys()
@@ -417,7 +464,8 @@ def main():
              ('no remotes hides row', absent, dict(remotes='')),
              ('three files end checked with monotonic stats', sent, {}),
              ('mismatch names file and can be dismissed', mismatch, dict(mismatch='two words.jpg')),
-             ('Cancel kills SIGTERM-ignoring group', cancel, dict(hang='copyto')),
+             ('Cancel kills SIGTERM-ignoring group', cancel, dict(hang='copy')),
+             ('fifty files in one folder spawn one copy and one check', batched_spawns, dict(fast=True)),
              ('spaces and leading dashes remain argv', argv, {}),
              ('Retry sends only copy failure', retry, dict(fail='two words.jpg')),
              ('Retry sends only check failure', retry, dict(mismatch='two words.jpg')),
@@ -429,7 +477,13 @@ def main():
              ('Cancel checking reports not checked', cancel, dict(hang='check')),
              ('discovery has a wall deadline', bounded, dict(list_hang=True)),
              ('unsupported empty folders are refused without a checked receipt', unsupported_empty_directories,
-              dict(empty_folders=False))]
+              dict(empty_folders=False)),
+             ('unselected sibling skip notices do not fail a batched send', sibling_skip_batch,
+              dict(fast=True, sibling_skip=True)),
+             ('missing check match count fails closed and retries all files', omitted_match_count,
+              dict(fast=True, omit_matches=True)),
+             ('named mismatch with uncompared files retries every unverified file', omitted_match_count,
+              dict(fast=True, mismatch='two words.jpg', omit_matches=True))]
     if REAL_RCLONE:
         cases.extend([
             ('real rclone local remote and genuine corrupt-file Retry', corruption_contract,

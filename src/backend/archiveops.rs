@@ -2,12 +2,14 @@
 // into a private directory and renamed into place. The wire and the request plumbing are
 // archivereq.rs's job, the staging and the jail are archivework.rs's, and reading an index is
 // archivelist.rs's.
-use crate::backend::archive::Formats;
+use crate::backend::archive::{xz, Formats};
 use crate::backend::archiveenc;
 use crate::backend::archivefree;
 use crate::backend::archivepass;
+#[cfg(test)]
+use crate::backend::archivework::run_boxed_cancellable;
 use crate::backend::archivework::{
-    is_empty_dir, run_boxed_cancellable, run_boxed_cancellable_capped, Work,
+    is_empty_dir, run_boxed_cancellable_capped, Work,
 };
 use crate::backend::archivework::workhome;
 use crate::backend::convert;
@@ -72,31 +74,18 @@ pub(crate) fn compress_leaving(
     let leaf = dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let mut work = workhome::work_for(parent, "arc", "archive", &leaf, || workhome::tree_bytes(parent, names))?;
     let staged = work.dir.join(format!("archive.{}", format));
+    let target = listfile::Target { format, staged: &staged, parent, names, skipped };
     // The password arm builds its own 7z argv and runs it in the archive jail beside every other archive job.
     if let Some((password, program)) = password.zip(formats.seven_zip()) {
-        let mut inner = archivepass::compress_argv(
-            program,
-            format,
-            &staged,
-            parent,
-            names,
-            password.encrypt_names,
-        );
-        zipplan::exclude(&mut inner, skipped);
-        match archivepass::run_boxed_cancellable_password("archive", &leaf, inner, parent, &mut work, Some(password.secret), cancel)? {
+        let prep = listfile::prepare_password(program, &target, password.encrypt_names, &work)?;
+        match archivepass::run_boxed_cancellable_password_extra(
+            "archive", &leaf, (prep.inner, &prep.jail_extra), parent, &mut work, Some(password.secret), cancel,
+        )? {
             None => {}
             Some(f) => return Err(op_err("archive", format, &f.message)),
         }
     } else {
-        let mut inner = match formats.compress_argv(format, &staged, parent, names) {
-            Some(a) => a,
-            None => return Err(op_err("archive", format, "no installed tool can create that format")),
-        };
-        // bsdtar's zip writer skips a special file itself; 7z opens one to read it, so it is told to leave each out.
-        if formats.seven_writes(format) {
-            zipplan::exclude(&mut inner, skipped);
-        }
-        run_boxed_cancellable("archive", inner, parent, &mut work, cancel)?;
+        listfile::run_plain(formats, &target, &mut work, cancel)?;
     }
     if staged.symlink_metadata().is_err() {
         return Err(op_err("archive", format, "the archive tool wrote nothing"));
@@ -195,18 +184,30 @@ pub(crate) fn extract_reporting(
         return Err(op_err("archive", &archive.to_string_lossy(), "cancelled"));
     }
     let seven = archivepass::runs_on_seven(formats, archive, password);
-    let (failure, mut progress) = super::extractrun::run(
-        super::extractrun::Command {
-            inner,
-            archive,
-            secret: password,
-            seven,
-        },
-        &mut work,
-        cancel,
-        super::extractprogress::Progress::new(index, password.is_some()),
-        report,
-    )?;
+    let plain = if seven { None } else { xz::strip_program(&inner) };
+    let mut run = |inner, index| {
+        super::extractrun::run(
+            super::extractrun::Command {
+                inner,
+                archive,
+                secret: password,
+                seven,
+            },
+            &mut work,
+            cancel,
+            super::extractprogress::Progress::new(index, password.is_some()),
+            report,
+        )
+    };
+    let (mut failure, mut progress) = run(inner, index)?;
+    // The parallel xz failed, so bsdtar reads the archive alone and its own words reach the user.
+    if let Some(plain) = plain
+        && failure.as_ref().is_some_and(|f| xz::is_program_failure(&f.message))
+        && !cancel.load(Ordering::Relaxed)
+    {
+        xz::reset_stage(&staged).map_err(|e| from_io("archive", &staged.to_string_lossy(), &e))?;
+        (failure, progress) = run(plain, progress.index)?;
+    }
     if let Some(f) = failure {
         let said = if seven {
             archivepass::extract_verdict(f.code, password.is_some(), || {
@@ -352,6 +353,8 @@ pub fn split_paths(paths: &[String]) -> Option<(PathBuf, Vec<String>)> {
     Some((parent, names))
 }
 
+#[path = "archivelistfile.rs"]
+pub(crate) mod listfile;
 #[path = "archivezip.rs"]
 pub(crate) mod zipplan;
 #[path = "extractnames.rs"]
@@ -387,3 +390,7 @@ mod free_name_tests;
 #[cfg(test)]
 #[path = "archiveunwrap_tests.rs"]
 mod unwrap_tests;
+
+#[cfg(test)]
+#[path = "archivelistfile_tests.rs"]
+mod listfile_tests;

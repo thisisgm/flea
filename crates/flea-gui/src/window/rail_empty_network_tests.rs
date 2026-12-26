@@ -1,7 +1,7 @@
 use super::*;
 use gpui::MouseButton;
 
-const ENABLED: &str = r#"{"places":{"showNetwork":true}}"#;
+const ENABLED: &str = r#"{"places":{"showNetwork":true,"nearbyHosts":false}}"#;
 const DISABLED: &str = r#"{"places":{"showNetwork":false}}"#;
 
 fn answer_empty(recorder: &Recorder, cx: &mut VisualTestContext) {

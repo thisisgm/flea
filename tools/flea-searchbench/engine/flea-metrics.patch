@@ -1,6 +1,6 @@
 --- a/src/backend/run/requests.rs
 +++ b/src/backend/run/requests.rs
-@@ -81,6 +81,51 @@
+@@ -132,9 +132,54 @@
          say(out, &refused);
          return Control::Continue;
      }
@@ -50,7 +50,10 @@
 +        _ => {}
 +    }
      let request = parse_request(line);
-     if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool) {
+     if undowork::defer_if_needed(services.ops, &request, line, st) {
+         return Control::Continue;
+     }
+     if crate::backend::contentsreq::intercept(line, &request, out, st, services.tb, services.pool, services.loop_tx) {
          return Control::Continue;
 --- a/src/backend/run/listing.rs
 +++ b/src/backend/run/listing.rs
@@ -72,18 +75,18 @@
              .or_else(|| session.re_answer_standing())
 --- a/src/backend/searchjobs.rs
 +++ b/src/backend/searchjobs.rs
-@@ -34,6 +34,7 @@
-     cancelled: Option<Cancelled>,
+@@ -35,6 +35,7 @@
      empty: Option<(usize, usize, usize, f64)>,
+     meta: Option<super::searchwatch::Delta>,
      failed: Option<FleaError>,
 +    landed: bool,
  }
 
  struct Worker {
-@@ -60,13 +61,16 @@
- fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
+@@ -62,13 +63,16 @@
      let mut cancelled = None;
      let mut empty = None;
+     let mut meta = None;
 +    let mut landed = false;
      let ran = catch_unwind(AssertUnwindSafe(|| match work {
          Work::Query(query, r#gen, count, sizes) => {
@@ -97,20 +100,20 @@
                  let answer = session.answer_held().or_else(|| session.re_answer_standing());
                  if answer.is_none() { empty = session.landing_empty(); }
                  answer
-@@ -119,10 +123,11 @@
-             );
+@@ -127,10 +131,11 @@
              cancelled = None;
              empty = None;
+             meta = None;
 +            landed = false;
              (None, Some(error))
          }
      };
--    Done { session, answer, cancelled, empty, failed }
-+    Done { session, answer, cancelled, empty, failed, landed }
+-    Done { session, answer, cancelled, empty, meta, failed }
++    Done { session, answer, cancelled, empty, meta, failed, landed }
  }
 
  struct Previous {
-@@ -276,6 +281,18 @@
+@@ -286,6 +291,18 @@
              done.session.pending_rest = if rest_ids_valid { previous.rest } else { None };
          }
          st.search_session = Some(done.session);
@@ -127,8 +130,8 @@
 +            out.flush().ok();
 +        }
          if !self.discard {
-             if let Some(answer) = done.answer {
-                 super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+             if done.answer.is_none() && done.failed.is_none() && done.cancelled.is_none() && rest_ids_valid {
+                 super::searchremap::unfreeze_if_current(st);
 --- a/src/backend/searchprior.rs
 +++ b/src/backend/searchprior.rs
 @@ -22,6 +22,13 @@

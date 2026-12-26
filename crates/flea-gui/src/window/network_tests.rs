@@ -290,6 +290,10 @@ fn m9_integ_add_network_key_and_rail_plus_open_the_card(cx: &mut TestAppContext)
     cx.update(|_, cx| card.update(cx, |card, cx| card.close(cx)));
     frame(cx);
     assert!(!cx.update(|_, cx| card.read(cx).model.opened));
+    shell.update(cx, |shell, _| {
+        shell.launch.settings.data =
+            flea::jsondoc::parse(r#"{"places":{"nearbyHosts":false}}"#).unwrap()
+    });
     let producer = cx.update(|_, cx| shell.read(cx).rail.as_ref().unwrap().places.clone());
     cx.update(|_, cx| producer.update(cx, |p, _| p.model.borrow_mut().add_presses += 1));
     frame(cx);
@@ -343,6 +347,8 @@ mod result_tests;
 #[path = "network_ipc_tests.rs"]
 mod ipc_tests;
 
+#[path = "network_fstab_tests.rs"]
+mod fstab_tests;
 #[path = "network_mountinfo_tests.rs"]
 mod mountinfo_tests;
 

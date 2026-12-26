@@ -1,6 +1,6 @@
 use super::{
     actions, combine, completion, convert, cwd, detail, drain_wire_events, external_editor,
-    frame_image, graphics, hold, hover, jump, keycaps, keymap, launch_notice, layout, media, model, preview,
+    frame_image, graphics, hold, hover, jump, keycaps, keymap, launch_notice, layout, media, model, places, preview,
     render, settings, stage, taildrop, terminal, tmux, wait, warm, winsize, wire,
 };
 use flea::bytename::{exact, ExactText as _};
@@ -83,6 +83,7 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             keycaps.apply(&mut model, &map);
             hold.sync(&model, std::time::Instant::now());
             drain_wire_events(&mut model, &mut wire)?;
+            model.relist_due(&mut wire)?;
             model.poll_launches();
             if let Some(path) = model.edit_file.take() {
                 graphics.clear();
@@ -164,10 +165,12 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
             }
             completion::land(&mut model);
             jump::poll(&mut model, &mut wire)?;
+            places::poll(&mut model);
             model.expire_message(std::time::Instant::now());
             let overlay = model.menu
                 || model.properties.is_some()
                 || model.sheet
+                || model.places.is_open()
                 || model.editor.is_some()
                 || model.deletion.is_some()
                 || model.prompts.question.is_some()

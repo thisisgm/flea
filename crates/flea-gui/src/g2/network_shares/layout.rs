@@ -39,10 +39,7 @@ impl Drawn {
             revision: view.revision,
             body_height: card_h,
             status_y: view.pinned_status(card_h),
-            origin: (
-                ((width - card_w) / 2.).round(),
-                ((height - card_h) / 2.).round(),
-            ),
+            origin: (((width - card_w) / 2.).round(), view.card_top(height)),
             card: Some(Rect {
                 x: 0.,
                 y: 0.,
@@ -228,12 +225,7 @@ impl Drawn {
             let line = w.mounts_as.replace("%1", &uri);
             out.label(
                 &line,
-                Rect {
-                    x: pad,
-                    y: 523. * s,
-                    w: inner,
-                    h: 18. * s,
-                },
+                view.address_line(card_w),
                 p.controls.muted,
                 12.,
                 false,
@@ -247,7 +239,7 @@ impl Drawn {
         if out.status_y.is_none() {
             out.layout_status(view, window);
         }
-        out.fit_body(body_start, view.scroll);
+        out.fit_body(body_start, view);
         if out.status_y.is_some() {
             out.layout_status(view, window);
         }

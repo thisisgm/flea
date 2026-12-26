@@ -168,8 +168,8 @@ label = "Copy path"
 
 # Shift falls through instead of returning, because shift-modified letters already carry their
 # own capital text (see G below); this table only covers the arrow keys, which carry no text.
-# The preset overlay, the four-value chooser the Keys settings section walks: default, vim, mac and
-# windows, in SettingsKeys.html's own order. It is consulted before every table above, so a preset
+# The preset overlay, the five-value chooser the Keys settings section walks: default, vim, mac,
+# windows and commander, in Settings > Keys order. It is consulted before every table above, so a preset
 # can claim a chord the shared tables also bind, and a chord listed here is live only while its own
 # preset is selected. Decided 2026-09-06: every preset reaches every action this table governs,
 # so default and vim carry the three view chords SettingsKeys.html's inventory leaves as a dash. On
@@ -780,6 +780,17 @@ context = "listing"
 frontend = "gui"
 sheet = false
 
+# Issue 328: Command Palette in every preset (Ctrl+P prints, : opens pathBar, Ctrl+K connects on Mac).
+[[preset]]
+name = "all"
+mods = "ctrlshift"
+key = "P"
+keys = "ctrl-shift-p"
+action = "commandPalette"
+label = "Command palette"
+context = "listing,rail"
+frontend = "gui"
+
 # #412: > and < act on every marked folder in all four presets; the sheet board draws the Ctrl pair alone.
 [[preset]]
 name = "all"
@@ -817,9 +828,9 @@ move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "page
         "carry"]
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
         "toggleHidden", "sidebar", "zoomIn", "zoomOut", "expand", "openInPlace", "closeInPlace", "mute", "textSizeUp", "textSizeDown",
-        "textSizeReset", "keymapSheet"]
-find = ["filter", "search", "searchContents", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"]
-change = ["copy", "cut", "paste", "movePaste", "duplicate", "rename", "trash",
+        "textSizeReset", "keymapSheet", "commandPalette"]
+find = ["filter", "search", "searchContents", "jumpTo", "nextJumpMatch", "prevJumpMatch", "keepResults", "reveal", "sortNext", "sortReverse", "pathBar", "reload"]
+change = ["copy", "cut", "paste", "movePaste", "copyToOther", "moveToOther", "duplicate", "rename", "trash",
           "deletePermanently", "undo", "redo", "newFolder", "copydirpath", "copyPath", "openAgent",
           "toggleSelect", "selectAll", "extendDown", "extendUp", "extendLeft", "extendRight", "menu", "properties", "addNetwork", "eject",
           "openTerminal", "settings", "autofitColumns", "copyAs", "pasteAs", "invertSelection", "tags",
@@ -845,6 +856,7 @@ mirrors = [
 all = ["left", "shift-f10", "ctrl-shift-plus", "ctrl-shift-minus", "ctrl-shift-0"]
 default = ["ctrl-c", "ctrl-v"]
 windows = ["ctrl-c", "ctrl-v"]
+commander = ["ctrl-c", "ctrl-v"]
 
 # Native copy around a key spelling; key is the catalog key after "keys.".
 [[native_copy]]
@@ -1090,9 +1102,13 @@ textSizeUp = "Larger text"
 textSizeDown = "Smaller text"
 textSizeReset = "Reset text size"
 keymapSheet = "Keyboard Shortcuts"
+commandPalette = "Command palette"
 filter = "Filter"
 search = "Find"
 searchContents = "Search contents"
+jumpTo = "Jump to"
+nextJumpMatch = "Next jump match"
+prevJumpMatch = "Previous jump match"
 reveal = "Reveal"
 sortNext = "Sort"
 sortReverse = "Reverse sort"
@@ -1130,6 +1146,8 @@ markdownView = "Rendered/source"
 menu = "Menu"
 menuRight = "Menu right"
 movePaste = "Move here"
+copyToOther = "Copy to other pane"
+moveToOther = "Move to other pane"
 openTerminal = "Terminal"
 openAgent = "Open agent here"
 pasteAbsoluteLink = "Paste absolute link"
@@ -1156,6 +1174,14 @@ toggleSelect = "Select"
 toggleWrap = "Wrap"
 zoomFit = "Zoom fit"
 previewBackground = "Background"
+clearSelection = "Clear selection"
+clearTags = "Clear tags"
+compressPassword = "Compress with password"
+sortCreated = "Sort by created"
+sortKind = "Sort by kind"
+sortModified = "Sort by modified"
+sortName = "Sort by name"
+sortSize = "Sort by size"
 
 # Consecutive pairs share the focused file identity; trash keeps its separate confirmation policy.
 [[sequence]]
@@ -2181,6 +2207,47 @@ label = "Swap panes"
 frontend = "gui"
 context = "listing"
 
+# Issue 329: non-filtering fuzzy jump bar beside /, plus n / N match cycling in every GUI preset.
+[[preset]]
+name = "all"
+mods = "text"
+key = ";"
+keys = ";"
+action = "jumpTo"
+label = "Jump to"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "all"
+mods = "ctrl"
+key = "J"
+keys = "ctrl-j"
+action = "jumpTo"
+label = "Jump to"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "all"
+mods = "text"
+key = "n"
+keys = "n"
+action = "nextJumpMatch"
+label = "Next jump match"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "all"
+mods = "text"
+key = "N"
+keys = "N"
+action = "prevJumpMatch"
+label = "Previous jump match"
+frontend = "gui"
+context = "listing"
+
 # ListColumns040: F4 fits every drawn list column, the keyboard twin of the header's double click (GUI only).
 [[preset]]
 name = "all"
@@ -2190,6 +2257,119 @@ keys = "f4"
 action = "autofitColumns"
 label = "autofit columns"
 frontend = "gui"
+context = "listing"
+
+# Commander preset: Default plus orthodox dual-pane function keys (F5 copy, F6 move, F7 new folder, F8 trash).
+[[preset]]
+name = "commander"
+mods = "ctrl"
+key = "1"
+keys = "ctrl-1"
+action = "viewList"
+label = "List view"
+
+[[preset]]
+name = "commander"
+mods = "ctrl"
+key = "2"
+keys = "ctrl-2"
+action = "viewColumns"
+label = "Columns view"
+
+[[preset]]
+name = "commander"
+mods = "ctrl"
+key = "3"
+keys = "ctrl-3"
+action = "viewGrid"
+label = "Grid view"
+
+[[preset]]
+name = "commander"
+mods = "ctrl"
+key = "4"
+keys = "ctrl-4"
+action = "viewDual"
+label = "Dual pane"
+
+[[preset]]
+name = "commander"
+mods = "ctrl"
+key = "N"
+keys = "ctrl-n"
+action = "windowNew"
+label = "New window"
+frontend = "gui"
+context = "listing,rail"
+
+[[preset]]
+name = "commander"
+mods = "text"
+key = "H"
+keys = "H"
+action = "historyBack"
+label = "Back"
+frontend = "all"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "text"
+key = "L"
+keys = "L"
+action = "historyForward"
+label = "Forward"
+frontend = "all"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "ctrlshift"
+key = "Z"
+keys = "ctrl-shift-z"
+action = "redo"
+label = "Redo"
+frontend = "all"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "none"
+key = "F5"
+keys = "f5"
+action = "copyToOther"
+label = "Copy to other pane"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "none"
+key = "F6"
+keys = "f6"
+action = "moveToOther"
+label = "Move to other pane"
+frontend = "gui"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "none"
+key = "F7"
+keys = "f7"
+action = "newFolder"
+label = "New folder"
+frontend = "all"
+context = "listing"
+
+[[preset]]
+name = "commander"
+mods = "none"
+key = "F8"
+keys = "f8"
+action = "trash"
+label = "move to Trash"
+frontend = "all"
 context = "listing"
 
 [[preset]]
@@ -2693,7 +2873,7 @@ keys = "e"
 action = "expand"
 label = "expand"
 frontend = "all"
-context = "pdf"
+context = "preview,pdf,media"
 
 [[preset]]
 name = "all"
@@ -2836,6 +3016,39 @@ key = "U"
 action = "duplicate"
 label = "Duplicate"
 context = "listing"
+
+[[tui]]
+name = "all"
+mods = "text"
+key = ";"
+action = "jumpTo"
+label = "Jump to"
+context = "listing"
+
+[[tui]]
+name = "all"
+mods = "ctrl"
+key = "J"
+action = "jumpTo"
+label = "Jump to"
+context = "listing"
+
+# Issue 984: n and N cycle only while a committed jump stands, so N stays New folder at every other time.
+[[tui]]
+name = "all"
+mods = "text"
+key = "n"
+action = "nextJumpMatch"
+label = "Next jump match"
+context = "jump"
+
+[[tui]]
+name = "all"
+mods = "text"
+key = "N"
+action = "prevJumpMatch"
+label = "Previous jump match"
+context = "jump"
 
 [[tui]]
 name = "yazi"
@@ -3747,6 +3960,23 @@ context = "listing"
 
 [[tui]]
 name = "all"
+mods = "text"
+key = "b"
+action = "sidebar"
+label = "Places"
+context = "listing"
+
+[[tui]]
+name = "yazi"
+mods = "text"
+key = "p"
+action = "sidebar"
+label = "Places"
+context = "listing"
+prefix = "g"
+
+[[tui]]
+name = "all"
 mods = "alt"
 key = "B"
 action = "wordBackward"
@@ -3926,3 +4156,268 @@ text = "Previous word (field)"
 [[native_copy]]
 key = "tui17.wordForward"
 text = "Next word (field)"
+
+# Unbound GUI listing commands exposed for custom keybindings and the shortcut editor.
+# None of these bind a default chord, so existing presets remain unchanged.
+
+[[unbound]]
+action = "showOriginal"
+label = "menu.row.show_original"
+group = "move"
+
+[[unbound]]
+action = "openTrash"
+label = "menu.openTrash"
+group = "move"
+
+[[unbound]]
+action = "addFavourite"
+label = "menu.row.add_favourite"
+group = "move"
+
+[[unbound]]
+action = "toggleLangMarks"
+label = "menu.row.show_code_icons"
+group = "look"
+
+[[unbound]]
+action = "extThumbs"
+label = "settings.row.external_thumbnails"
+group = "look"
+
+[[unbound]]
+action = "sort"
+label = "menu.row.sort"
+group = "find"
+
+[[unbound]]
+action = "sortName"
+group = "find"
+
+[[unbound]]
+action = "sortSize"
+group = "find"
+
+[[unbound]]
+action = "sortModified"
+group = "find"
+
+[[unbound]]
+action = "sortCreated"
+group = "find"
+
+[[unbound]]
+action = "sortKind"
+group = "find"
+
+[[unbound]]
+action = "sortDefault"
+label = "menu.sort.default"
+group = "find"
+
+[[unbound]]
+action = "toggleFilterPin"
+label = "filter.pin"
+group = "find"
+
+[[unbound]]
+action = "newFile"
+label = "menu.row.new_file"
+group = "change"
+
+[[unbound]]
+action = "clearSelection"
+group = "change"
+
+[[unbound]]
+action = "copyRelative"
+group = "change"
+
+[[unbound]]
+action = "copyName"
+group = "change"
+
+[[unbound]]
+action = "copyStem"
+group = "change"
+
+[[unbound]]
+action = "copyUri"
+group = "change"
+
+[[unbound]]
+action = "copyQuoted"
+group = "change"
+
+[[unbound]]
+action = "pasteLink"
+group = "change"
+
+[[unbound]]
+action = "pasteAbsoluteLink"
+group = "change"
+
+[[unbound]]
+action = "pasteHardLink"
+group = "change"
+
+[[unbound]]
+action = "openWith"
+label = "menu.row.open_with"
+group = "change"
+
+[[unbound]]
+action = "run"
+label = "menu.row.run"
+group = "change"
+
+[[unbound]]
+action = "openAsText"
+label = "menu.row.open_as_text"
+group = "change"
+
+[[unbound]]
+action = "makeExecutable"
+label = "menu.row.make_executable"
+group = "change"
+
+[[unbound]]
+action = "moveTo"
+label = "menu.row.move_to"
+group = "change"
+
+[[unbound]]
+action = "copyTo"
+label = "menu.row.copy_to"
+group = "change"
+
+[[unbound]]
+action = "permissions"
+label = "menu.row.permissions"
+group = "change"
+
+[[unbound]]
+action = "compare"
+label = "menu.row.compare"
+group = "change"
+
+[[unbound]]
+action = "compress"
+label = "menu.row.compress"
+group = "change"
+
+[[unbound]]
+action = "compressPassword"
+group = "change"
+
+[[unbound]]
+action = "extract"
+label = "menu.row.extract"
+group = "change"
+
+[[unbound]]
+action = "convert"
+label = "menu.row.convert"
+group = "change"
+
+[[unbound]]
+action = "combineImages"
+label = "menu.row.combine_images"
+group = "change"
+
+[[unbound]]
+action = "flashDrive"
+label = "menu.row.flash_drive"
+group = "change"
+
+[[unbound]]
+action = "tag1"
+group = "change"
+
+[[unbound]]
+action = "tag2"
+group = "change"
+
+[[unbound]]
+action = "tag3"
+group = "change"
+
+[[unbound]]
+action = "tag4"
+group = "change"
+
+[[unbound]]
+action = "tag5"
+group = "change"
+
+[[unbound]]
+action = "tag6"
+group = "change"
+
+[[unbound]]
+action = "tag7"
+group = "change"
+
+[[unbound]]
+action = "clearTags"
+group = "change"
+
+[[unbound]]
+action = "addToShelf"
+label = "menu.row.add_to_shelf"
+group = "change"
+
+[[unbound]]
+action = "runScript"
+label = "menu.row.run_script"
+group = "change"
+
+[[unbound]]
+action = "taildrop"
+label = "menu.row.taildrop"
+group = "change"
+
+[[unbound]]
+action = "airdrop"
+label = "menu.row.airdrop"
+group = "change"
+
+[[unbound]]
+action = "flux"
+label = "menu.row.flux"
+group = "change"
+
+[[unbound]]
+action = "localsend"
+label = "menu.row.localsend"
+group = "change"
+
+[[unbound]]
+action = "sendRclone"
+label = "send.rclone.row"
+group = "change"
+
+[[unbound]]
+action = "dropbox"
+label = "menu.row.dropbox"
+group = "change"
+
+[[unbound]]
+action = "sharelink"
+label = "menu.row.share_link"
+group = "change"
+
+[[unbound]]
+action = "restoreAll"
+label = "menu.row.restore_all"
+group = "change"
+
+[[unbound]]
+action = "emptyTrash"
+label = "menu.row.empty_trash"
+group = "change"
+
+[[unbound]]
+action = "updateFlea"
+label = "menu.row.update_flea"
+group = "change"

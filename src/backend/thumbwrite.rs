@@ -1,10 +1,10 @@
 use crate::backend::archivework::WORK_PREFIX;
 use crate::backend::regfile;
 use crate::oflags::O_NOFOLLOW;
+pub(crate) use flea::inflate::crc32;
 use flea::rawthumb::MAX_PNG_BYTES;
 use crate::backend::thumbcache::TABLE_KEY;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 #[path = "thumbmemory.rs"]
 pub(crate) mod memory;
@@ -17,9 +17,6 @@ const TEMP_MODE: u32 = 0o600;
 const SOFTWARE: &str = "flea";
 // The three keys a published entry may hold only one of, so any the thumbnailer wrote are stripped before ours go in.
 const STAMPED_KEYS: [&str; 3] = ["Thumb::URI", "Thumb::MTime", "Software"];
-// The reflected polynomial PNG's CRC-32 uses, and the value that both seeds and inverts the register.
-const CRC32_POLYNOMIAL: u32 = 0xEDB8_8320;
-const CRC32_SEED: u32 = 0xFFFF_FFFF;
 const PNG_SIGNATURE_BYTES: usize = 8;
 const CHUNK_LENGTH_BYTES: usize = 4;
 const CHUNK_HEADER_BYTES: usize = 8;
@@ -100,31 +97,6 @@ fn random_suffix() -> Option<String> {
         .rotate_left(17)
         ^ (std::process::id() as u64);
     Some(format!("{mixed:016x}"))
-}
-
-// Sample input, one chunk without its length and CRC: the four type bytes "tEXt" followed by the payload "key\0value".
-pub(crate) fn crc32(bytes: &[u8]) -> u32 {
-    static TABLE: LazyLock<[u32; 256]> = LazyLock::new(|| {
-        let mut built = [0u32; 256];
-        for (i, entry) in built.iter_mut().enumerate() {
-            let mut c = i as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    CRC32_POLYNOMIAL ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
-            }
-            *entry = c;
-        }
-        built
-    });
-    let table = &*TABLE;
-    let mut crc = CRC32_SEED;
-    for b in bytes {
-        crc = table[((crc ^ *b as u32) & 0xFF) as usize] ^ (crc >> 8);
-    }
-    crc ^ CRC32_SEED
 }
 
 // Sample output, one PNG tEXt chunk: 4 length bytes big-endian, "tEXt", the payload "key\0value", 4 CRC bytes.

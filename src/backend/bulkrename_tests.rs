@@ -144,7 +144,7 @@ fn a_landed_rename_keeps_its_step_when_the_identity_read_fails() {
     let a = directory.file("a.txt", "aaa");
     let before = ItemIdentity::inspect(&a).unwrap();
     let to = directory.join("z.txt");
-    let step = move_one_with(&a, &to, before.clone(), |_| Err(refused("the drive did not answer"))).unwrap();
+    let step = move_one_with(&RenameBatch::default(), &a, &to, before.clone(), |_| Err(refused("the drive did not answer"))).unwrap();
     assert_eq!(std::fs::read_to_string(&to).unwrap(), "aaa");
     match step {
         Step::Moved { from, to: landed, before: was, after, .. } => {
@@ -236,3 +236,8 @@ fn a_raw_named_item_renames_and_its_twin_stays() {
     assert_eq!(std::fs::read_to_string(&twin).unwrap(), "twin");
     assert!(raw.symlink_metadata().is_err(), "the raw name moved");
 }
+
+#[path = "bulkrename_batch_tests.rs"]
+mod batch_tests;
+#[path = "bulkrename_server_tests.rs"]
+mod server_tests;

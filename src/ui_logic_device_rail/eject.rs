@@ -102,7 +102,7 @@ pub fn releasable(entry: &RailEntry) -> bool {
         return false;
     }
     match (entry.group, entry.kind) {
-        (Group::Device, Kind::Volume) => entry.removable || entry.loop_device,
+        (Group::Device, Kind::Volume) => entry.removable || entry.origin.is_loop(),
         (Group::Device, Kind::Phone) => true,
         (Group::Network, Kind::Share) if !entry.fstype.is_empty() => {
             matches!(entry.fstype.to_lowercase().as_str(), "cifs" | "smb2" | "smb3" | "smbfs")

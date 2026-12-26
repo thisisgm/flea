@@ -1,6 +1,8 @@
 // A folder of this process's own inside one others can write to, where an item is checked with nobody able to swap it.
 use super::ItemIdentity;
 use crate::backend::copyfile::{held_path, open_dir};
+use crate::backend::gvfsroot::gvfs_modes_are_real;
+use crate::backend::mountinfo::mount_type_in;
 use crate::backend::renamecompat::{
     hard_link, rename_exclusive, EINVAL, ENOSYS, EOPNOTSUPP, EPERM,
 };
@@ -61,6 +63,16 @@ fn owner_only(folder: &Metadata) -> bool {
     folder.uid() == crate::runid::caller_uid() && folder.mode() & OTHERS_WRITE == 0
 }
 
+// Where an open folder is, through any link that led to it, for a rule that reads mounts by name.
+fn shown(folder: &File) -> PathBuf {
+    std::fs::read_link(held_path(folder)).unwrap_or_default()
+}
+
+fn next_name() -> String {
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!(".flea-private-{}-{next}", std::process::id())
+}
+
 fn same(one: &Metadata, other: &Metadata) -> bool {
     ItemIdentity::record(one).same_item(&ItemIdentity::record(other))
 }
@@ -91,9 +103,12 @@ pub(crate) struct PrivateDir {
     beside: File,
     // The folder this one stands in, when others can write to that one and a safer one is on the same mount.
     outside: Option<File>,
+    // The private folder, or `beside` itself where the item stands bare.
     dir: File,
+    // That folder's name, or the bare item's own.
     name: String,
     leaf: PathBuf,
+    bare: bool,
 }
 
 impl PrivateDir {
@@ -112,6 +127,9 @@ impl PrivateDir {
     fn open(beside: &Path, leaf: &OsStr, makes: bool) -> io::Result<PrivateDir> {
         // A held folder is spelled as a /proc link, so this one open follows it; every later step goes by descriptor.
         let beside = hold_folder(beside)?;
+        if gvfs_modes_are_real(&shown(&beside)) == Some(false) {
+            return Self::bare(beside, leaf);
+        }
         if !owner_only(&beside.metadata()?) {
             for outside in place::outside(&beside) {
                 let Ok(private) = Self::make(beside.try_clone()?, Some(outside), leaf) else {
@@ -125,10 +143,31 @@ impl PrivateDir {
         Self::make(beside, None, leaf)
     }
 
+    // A desktop mount that makes its modes up (SMB, WebDAV) keeps no folder private, and an anonymous SMB session may be
+    // refused inside the one it just made, so the item waits under a hidden name in the folder it is for.
+    fn bare(beside: File, leaf: &OsStr) -> io::Result<PrivateDir> {
+        for _ in 0..NAME_TRIES {
+            let name = next_name();
+            match held_path(&beside).join(&name).symlink_metadata() {
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+                Ok(_) => continue,
+            }
+            return Ok(PrivateDir {
+                dir: beside.try_clone()?,
+                beside,
+                outside: None,
+                name,
+                leaf: PathBuf::from(leaf),
+                bare: true,
+            });
+        }
+        Err(ErrorKind::AlreadyExists.into())
+    }
+
     fn make(beside: File, outside: Option<File>, leaf: &OsStr) -> io::Result<PrivateDir> {
         for _ in 0..NAME_TRIES {
-            let next = NEXT.fetch_add(1, Ordering::Relaxed);
-            let name = format!(".flea-private-{}-{next}", std::process::id());
+            let name = next_name();
             let at = held_path(outside.as_ref().unwrap_or(&beside)).join(&name);
             match std::fs::DirBuilder::new().mode(OWNER_ONLY).create(&at) {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
@@ -145,6 +184,7 @@ impl PrivateDir {
                 dir,
                 name,
                 leaf: PathBuf::from(leaf),
+                bare: false,
             });
         }
         Err(ErrorKind::AlreadyExists.into())
@@ -174,7 +214,16 @@ impl PrivateDir {
 
     // Reached through the opened folder, whatever its own name means by now.
     pub(crate) fn item(&self) -> PathBuf {
-        held_path(&self.dir).join(&self.leaf)
+        held_path(&self.dir).join(self.inner())
+    }
+
+    // What the item is called in there.
+    fn inner(&self) -> &Path {
+        if self.bare {
+            Path::new(&self.name)
+        } else {
+            &self.leaf
+        }
     }
 
     // The same leaf in the folder this one serves.
@@ -192,7 +241,7 @@ impl PrivateDir {
         let at = [Some(read), bare].into_iter().flatten();
         Kept(
             at.filter(|at| self.is_at(at))
-                .map(|at| at.join(&self.leaf))
+                .map(|at| at.join(self.inner()))
                 .find(|item| item.symlink_metadata().is_ok()),
         )
     }
@@ -225,9 +274,12 @@ impl PrivateDir {
         }
         // link(2) refuses a taken name in the same single step, for a mount (nfs) without the rename flag.
         hard_link(&self.item(), to).map_err(|e| lacks(e, &[EPERM, EINVAL, EOPNOTSUPP, ENOSYS]))?;
+        #[cfg(test)]
+        faults::linked(to);
         let removed = self.unlink_if(|there| {
             // The link just made raised the count; a drive that keeps no count is asked by name.
-            let named = there.nlink() > 1 || to.symlink_metadata().is_ok_and(|to| same(there, &to));
+            let named =
+                there.nlink() > 1 || self.renumbered(&ItemIdentity::record(there), to).is_some();
             #[cfg(test)]
             crate::backend::opsreq::destdir::test_hook::passed(&to.with_extension("linked"));
             named
@@ -242,6 +294,17 @@ impl PrivateDir {
             "a second name for the item could not be removed ({why}) and was {}",
             self.place()
         )))
+    }
+
+    // The item as its new name shows it, or None when that name holds another one. sshfs keeps no link count and gives
+    // each name an inode of its own, so there the link that just succeeded and the content have to tell.
+    pub(crate) fn renumbered(&self, made: &ItemIdentity, to: &Path) -> Option<ItemIdentity> {
+        let there = ItemIdentity::record(&to.symlink_metadata().ok()?);
+        let on_sshfs = || {
+            let body = crate::backend::iomount::mount_body();
+            mount_type_in(&shown(&self.beside), &body).as_deref() == Some("fuse.sshfs")
+        };
+        (made.same_item(&there) || (made.same_content(&there) && on_sshfs())).then_some(there)
     }
 
     // Removes the item under its private name while `ours` accepts it, and answers whether it went. `ours` may look for
@@ -291,6 +354,9 @@ impl Drop for PrivateDir {
     // rmdir goes by name, and that name is this folder's for certain only where no one else can write. Anywhere else
     // the empty folder stays. rmdir takes only an empty folder, so one that still holds an item stays with it.
     fn drop(&mut self) {
+        if self.bare {
+            return;
+        }
         let at = held_path(self.stands_in()).join(&self.name);
         if self.stands_in().metadata().is_ok_and(|m| owner_only(&m)) && self.is_at(&at) {
             let _ = std::fs::remove_dir(&at);
@@ -298,49 +364,9 @@ impl Drop for PrivateDir {
     }
 }
 
-// The failures and the swap no test drive can produce on demand, one use each, on the test's own thread.
 #[cfg(test)]
-pub(crate) mod faults {
-    use super::*;
-    use std::cell::{Cell, RefCell};
-    use std::thread::LocalKey;
-
-    type Swap = Box<dyn FnOnce(&Path)>;
-    thread_local! {
-        pub(crate) static IDENTIFY: Cell<Option<i32>> = const { Cell::new(None) };
-        pub(crate) static UNLINK: Cell<Option<i32>> = const { Cell::new(None) };
-        // Whether this thread's folders may stand in the ones the environment names.
-        pub(crate) static OWN_ROOTS: Cell<bool> = const { Cell::new(false) };
-        static MADE: RefCell<Option<Swap>> = const { RefCell::new(None) };
-        static CLAIMED: RefCell<Option<Swap>> = const { RefCell::new(None) };
-    }
-
-    pub(super) fn take(slot: &'static LocalKey<Cell<Option<i32>>>) -> Option<io::Error> {
-        slot.take().map(io::Error::from_raw_os_error)
-    }
-
-    // Runs `swap` on the next folder's own path once it is made and before it is opened.
-    pub(crate) fn after_mkdir(swap: impl FnOnce(&Path) + 'static) {
-        MADE.set(Some(Box::new(swap)));
-    }
-
-    pub(super) fn made(at: &Path) {
-        if let Some(swap) = MADE.take() {
-            swap(at);
-        }
-    }
-
-    // Runs `act` on the next claimed item once leafclaim holds it and before it is judged.
-    pub(crate) fn after_claim(act: impl FnOnce(&Path) + 'static) {
-        CLAIMED.set(Some(Box::new(act)));
-    }
-
-    pub(crate) fn claimed(at: &Path) {
-        if let Some(act) = CLAIMED.take() {
-            act(at);
-        }
-    }
-}
+#[path = "privatedir_faults.rs"]
+pub(crate) mod faults;
 
 #[cfg(test)]
 #[path = "privatedir_tests.rs"]

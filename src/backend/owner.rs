@@ -35,12 +35,21 @@ pub fn of(path: &Path) -> String {
 }
 
 // None when the stat could not run, because its mount or all eight slots are held or the mount is stuck or past its deadline.
+#[cfg(test)]
 fn read_bounded(path: PathBuf, body: &str) -> Option<String> {
-    let slot = if super::iomount::is_remote(&path, body) {
-        Some(ReadSlot::take(super::iomount::mount_key(&path, body))?)
-    } else { None };
+    let table = super::iomount::cached_table_for(body)
+        .unwrap_or_else(|| std::sync::Arc::new(super::mountinfo::MountTable::parse(body)));
+    read_bounded_in(path, &table)
+}
+
+fn read_bounded_in(path: PathBuf, table: &super::mountinfo::MountTable) -> Option<String> {
+    let slot = if super::iomount::is_remote_in(&path, table) {
+        Some(ReadSlot::take(super::iomount::mount_key_in(&path, table))?)
+    } else {
+        None
+    };
     let work = path.clone();
-    super::iomount::call(&path, body, "owner", move || {
+    super::iomount::call_in(&path, table, "owner", move || {
         let _slot = slot;
         of(&work)
     }).ok()
@@ -48,9 +57,13 @@ fn read_bounded(path: PathBuf, body: &str) -> Option<String> {
 
 // The TUI asks serially for visible rows; this path never opens file contents or starts a decoder.
 pub fn spawn(row: usize, path: Option<std::path::PathBuf>, token: usize, tx: std::sync::mpsc::Sender<super::opsreq::OpMsg>) {
-    let body = super::iomount::mount_body();
+    let table = super::iomount::mount_table()
+        .unwrap_or_else(|_| super::mountinfo::MountTable::empty());
     std::thread::spawn(move || {
-        let owner = match path { Some(path) => read_bounded(path, &body), None => Some(String::new()) };
+        let owner = match path {
+            Some(path) => read_bounded_in(path, &table),
+            None => Some(String::new()),
+        };
         let retry = owner.is_none();
         let line = format!(r#"{{"t":"owner","row":{row},"token":{token},"owner":"{}","retry":{retry}}}"#, crate::json::escape(&owner.unwrap_or_default()));
         let _ = tx.send(super::opsreq::OpMsg::Meta { line });

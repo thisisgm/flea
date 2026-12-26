@@ -1,10 +1,12 @@
 // The View and Preview panes, from ui/js/Settings.js viewRows and previewRows, in the 0.4.0 boards' words.
 use super::super::combined;
 use super::super::rows::{choice, Role, Row};
+use super::super::FolderSize;
 use super::super::Text;
 use super::{at, column_label, drawn_columns, is_true, not_false, number, word, State};
 use crate::keys::presentation::key_for;
 use crate::ui_logic_drag_drop::FileDragMode;
+use crate::ui_logic_plugin_settings::emblems::{stored_max_count, EmblemCorner};
 
 pub fn view_rows(state: &State<'_>) -> Vec<Row> {
     let data = state.data;
@@ -16,6 +18,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
         .map(|key| column_label(key))
         .collect();
     let limit = number(data, &["columnsLimit"], 3.).to_string();
+    let emblem_max = stored_max_count(data).to_string();
     let mut out = vec![
         Row::group("dialogs.output.layout"),
         combined::row(
@@ -42,6 +45,14 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "settings.row.columns",
             "columns",
             Text::List(shown),
+        ),
+        choice(
+            "folderSize",
+            "settings.row.folder_size",
+            "",
+            &["size", "items"],
+            &["settings.choice.total_size", "settings.choice.item_count"],
+            FolderSize::from_settings(data).as_str(),
         ),
         choice(
             "addressBar",
@@ -88,6 +99,27 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "settings.row.empty_rotate",
             "bot",
             is_true(data, &["emptyFolderRotate"]),
+        ),
+        choice(
+            "emblemCorner",
+            "settings.row.emblem_corner",
+            "",
+            &EmblemCorner::WORDS,
+            &[
+                "settings.choice.bottom_right",
+                "settings.choice.bottom_left",
+                "settings.choice.top_right",
+                "settings.choice.top_left",
+            ],
+            EmblemCorner::stored(data).word(),
+        ),
+        choice(
+            "emblemMaxCount",
+            "settings.row.emblem_max_count",
+            "",
+            &["1", "2"],
+            &["settings.choice.n1", "settings.choice.n2"],
+            &emblem_max,
         ),
         Row::group("settings.group.sorting"),
         choice(
@@ -247,6 +279,7 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
     let list = is_true(data, &p("list"));
     let grid = is_true(data, &p("grid"));
     let thumbs_on = word(data, &p("thumbnails"), "media") != "off";
+    let quick_look_expanded = is_true(data, &p("quickLookExpanded"));
     let load = Row {
         // Load applies only when at least one preview pane is enabled.
         available: column || list || grid,
@@ -313,6 +346,19 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
                 "drive",
             )
         },
+        Row::group("settings.group.quick_look"),
+        Row::check(
+            "preview.quickLookExpanded",
+            "settings.row.quick_look_expanded",
+            "maximize",
+            quick_look_expanded,
+        ),
+        Row::check(
+            "preview.nameBar",
+            "settings.row.preview_name_bar",
+            "preview",
+            is_true(data, &p("nameBar")),
+        ),
     ]);
     out
 }

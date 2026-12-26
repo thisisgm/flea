@@ -16,8 +16,10 @@ impl Shell {
         self.menu.menu.borrow_mut().close();
         self.menu.presentation.cancel();
         self.menu.flyout = None;
+        self.menu.flyout_kept = None;
         self.menu.header = false;
         self.menu.tags_reading = false;
+        self.menu.zip_waiting = false;
         self.menu.pending = None;
         self.menu.paste = None;
         self.menu.from_sheet = false;
@@ -25,6 +27,7 @@ impl Shell {
         self.menu.activating = false;
         self.menu.reading = false;
         if let Some(capture) = self.menu.captured.take() {
+            self.menu.zip[capture.side].clear_pending();
             if !capture.background {
                 self.menu_send(
                     capture.side,

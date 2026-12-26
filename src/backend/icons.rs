@@ -1,7 +1,8 @@
+use foldhash::quality::RandomState;
 use std::collections::HashMap;
 
 pub struct Names {
-    generic: HashMap<String, String>,
+    generic: HashMap<String, String, RandomState>,
 }
 
 const FOLDER: &str = "folder";
@@ -28,7 +29,7 @@ impl Names {
     // Sample input, /usr/share/mime/generic-icons: "model/vrml:x-office-document", one pair per line.
     // Sources arrive lowest-to-highest priority so higher-priority icons override lower entries.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Names {
-        let mut generic = HashMap::new();
+        let mut generic = HashMap::with_hasher(RandomState::default());
         for text in sources {
             for line in text.lines() {
                 if line.starts_with('#') || line.is_empty() {

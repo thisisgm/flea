@@ -54,9 +54,16 @@ pub(in crate::backend::run) fn route(
         Request::TrashThumbCancel { ids } => {
             crate::backend::trashthumb::cancel(out, st, pool, &ids);
         }
-        Request::DirSize { rows } => {
+        Request::DirSize { rows, mode } => {
             if crate::backend::dirsizereq::current(st, line) {
-                queue_dirsizes(out, st, &rows);
+                match mode {
+                    crate::backend::proto::dircount::DirSizeMode::Size => {
+                        queue_dirsizes(out, st, &rows);
+                    }
+                    mode @ crate::backend::proto::dircount::DirSizeMode::Items { .. } => {
+                        crate::backend::dirsizereq::queue_dircounts(st, &rows, mode);
+                    }
+                }
             }
         }
         Request::DirSizeCancel { rows } => {
@@ -216,10 +223,7 @@ pub(in crate::backend::run) fn route(
             }
         }
         Request::Undo => {
-            // An undo is an own write: its reversal patches the index with no walk.
-            let reached = do_undo(out, ops);
-            patch_session_paths(st, reached.dirs);
-            note_tag_writes(st, &reached.tags);
+            start_undo(out, ops);
         }
         Request::Redo => start_redo(out, ops),
         rest => return preview_requests::route((rest, line), out, st, services),

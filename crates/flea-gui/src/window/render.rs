@@ -4,7 +4,7 @@ use crate::{
     feedback::spinner,
     g2::drag_drop::join::{flock, Seed},
     grid::pane_view::PaneInputs,
-    list::{ListElement, Palette},
+    list::Palette,
     palette::Theme,
     state::Shell,
 };
@@ -37,12 +37,12 @@ impl Render for Shell {
         self.sync_font_settings(cx);
         self.keep_midnight_wake(cx);
         self.sync_search_text();
+        self.sync_jump_counters(cx);
         self.route_rail(window, cx);
         self.sync_rail(window, cx);
         self.settle_rail(window, cx);
         for side in 0..2 {
             self.flush_operations(side, cx);
-            self.check_menu_zip(side);
             let shown = self.panes[side]
                 .as_ref()
                 .is_some_and(|host| self.tag_slot(side, host.pane.held.listing));
@@ -215,18 +215,7 @@ impl Render for Shell {
             Self::configure_search_rows(host, &self.launch.settings.data, self.view == View::Dual);
             // A notch glides and a stroke rubber-bands in the drawn rows only; the pane keeps the clamped position.
             let rows = lists.states[side].take().expect("a mounted pane");
-            let list = ListElement::with_states(
-                Rc::clone(&host.pane.held),
-                host.input.drawn(host.pane.scroll_y),
-                rows.clone(),
-                Rc::clone(&host.list),
-            )
-            .with_accessibility(
-                crate::accessibility::PaneOwner::new(side, cx),
-                window.is_a11y_active().then(|| host.pane.path()),
-            )
-            .with_icon_path(host.icon_base())
-            .with_filter(host.filter.shown.clone());
+            let list = footer::list_element(side, host, rows.clone(), window, cx);
             let mut feedback = super::search::Draw::for_pane(side, host, cx);
             let contents_scroll = host.input.drawn(host.pane.scroll_y);
             let blocks = Shell::contents_element(
@@ -325,7 +314,7 @@ impl Render for Shell {
         self.remember_paint(window, cx);
         if let Some(viewport) = viewport {
             return self.name_tips(
-                Self::file_drag_events(Self::archive_key_events(div(), cx), cx)
+                self.file_drag_events(Self::archive_key_events(div(), cx), window, cx)
                     .size_full()
                     .body_ground(palette.background, window, cx)
                     .track_focus(&self.focus)
@@ -387,7 +376,7 @@ impl Render for Shell {
             cx,
         );
         self.name_tips(
-            Self::file_drag_events(Self::archive_key_events(body, cx), cx)
+            self.file_drag_events(Self::archive_key_events(body, cx), window, cx)
                 .children(self.settings_surface())
                 .children(self.trash_menu_layer(cx))
                 .children(self.network_layers(cx))

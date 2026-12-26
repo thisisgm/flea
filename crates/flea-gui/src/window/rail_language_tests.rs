@@ -46,6 +46,13 @@ impl Drop for LanguageFile {
     }
 }
 
+/// Replaces the watched language file in one step; a write in place is empty for a moment, and the live worker publishes that as English.
+pub(super) fn switch_language(root: &std::path::Path, text: &str) {
+    let next = root.join("language.next");
+    fs::write(&next, text).unwrap();
+    fs::rename(next, root.join("language")).unwrap();
+}
+
 fn snapshot(updates: &async_channel::Receiver<Snapshot>) -> Snapshot {
     let updates = updates.clone();
     let (send, receive) = std::sync::mpsc::channel();
@@ -163,7 +170,7 @@ fn runtime_language_switch_relabels_fixed_places(cx: &mut TestAppContext) {
             ],
         ),
     ] {
-        fs::write(scratch.0.join("language"), language).unwrap();
+        switch_language(&scratch.0, language);
         let translated = snapshot(&updates);
         let catalog = translated.catalog.clone();
         assert_eq!(catalog.language(), language);

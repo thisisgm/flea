@@ -30,6 +30,7 @@ impl Shell {
             BackendEvent::FolderListed { reply, folder } => {
                 if let (Reply::Listed { path, .. }, Some(class)) = (&reply, &folder.class) {
                     self.listed_class(side, path, class);
+                    crate::g2::plugins::emblems::record_folder_class(path, class, cx);
                 }
                 (BackendEvent::Reply(reply), folder)
             }

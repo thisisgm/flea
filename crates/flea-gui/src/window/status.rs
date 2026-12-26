@@ -251,7 +251,8 @@ impl Shell {
     pub(crate) fn status_escape(&mut self, cx: &mut Context<Self>) -> bool {
         // Focus.js:187-190: a standing filter or search takes Escape before the status line acknowledges an error; a pinned filter never takes it.
         if self.panes[self.focus_side].as_ref().is_some_and(|host| {
-            (host.filter.owner.up() && !host.filter.owner.pinned())
+            host.jump.owner.up()
+                || (host.filter.owner.up() && !host.filter.owner.pinned())
                 || host.pane.state.search
                 || host.pane.swap.session.open()
                 || !host.pane.state.query.is_empty()

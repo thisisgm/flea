@@ -92,6 +92,8 @@ fn pv3_commands_round_trip_and_bad_lines_are_ignored() {
         Command::Mute(true),
         Command::Mute(false),
         Command::Gain(0.25),
+        Command::Picture(false),
+        Command::Picture(true),
     ] {
         assert_eq!(Command::parse(&command.render()), Some(command));
     }
@@ -99,7 +101,16 @@ fn pv3_commands_round_trip_and_bad_lines_are_ignored() {
     assert_eq!(Command::Gain(4.).render(), "gain 1.000000");
     assert_eq!(Command::parse("gain 7"), Some(Command::Gain(1.)));
     for bad in [
-        "", "seek", "seek -1", "seek x", "mute 2", "gain NaN", "gain inf", "play now", "jump",
+        "",
+        "seek",
+        "seek -1",
+        "seek x",
+        "mute 2",
+        "picture 2",
+        "gain NaN",
+        "gain inf",
+        "play now",
+        "jump",
     ] {
         assert_eq!(Command::parse(bad), None, "{bad:?}");
     }

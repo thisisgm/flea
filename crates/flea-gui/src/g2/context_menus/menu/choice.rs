@@ -279,3 +279,45 @@ impl Menu {
         self.fire(live, "tags".into(), leaf, identity_now)
     }
 }
+
+/// Resolves a flyout action against live menu entries, including dynamic flyouts like Open With, Compress, Sort, Scripts and Share providers.
+pub(in crate::g2::context_menus) fn submenu_for(
+    action: &str,
+    entries: &[Entry],
+    clipboard: bool,
+) -> rows::Submenu {
+    match rows::submenu_for(action, entries, clipboard) {
+        rows::Submenu::None
+            if matches!(
+                action,
+                "openWith"
+                    | "compress"
+                    | "sort"
+                    | "taildrop"
+                    | "airdrop"
+                    | "flux"
+                    | "localsend"
+                    | "sendRclone"
+                    | "runScript"
+            ) =>
+        {
+            let role = crate::g2::plugins::menu::send_role(action);
+            entries
+                .iter()
+                .position(|entry| {
+                    entry.action == action
+                        || role.is_some_and(|wanted| {
+                            crate::g2::plugins::menu::send_role(&entry.action) == Some(wanted)
+                        })
+                })
+                .map_or(rows::Submenu::Refuse, |row| {
+                    if entries[row].disabled || !entries[row].has_submenu() {
+                        rows::Submenu::Refuse
+                    } else {
+                        rows::Submenu::Row(row)
+                    }
+                })
+        }
+        other => other,
+    }
+}

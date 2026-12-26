@@ -53,10 +53,33 @@ fn layout_and_navigation_keep_their_control_count() {
         rows.iter()
             .filter(|row| matches!(row.kind, Kind::Check | Kind::Choice))
             .count(),
-        22
+        25
     );
     assert!(!row(&rows, "scrollKeepsCursor").on);
     assert!(row(&view(r#"{"scrollKeepsCursor":true}"#), "scrollKeepsCursor").on);
+}
+
+#[test]
+fn folder_size_follows_columns_and_ships_total_size() {
+    let rows = view("{}");
+    let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
+    assert_eq!(at("folderSize"), at("columns") + 1);
+    let size = row(&rows, "folderSize");
+    assert_eq!(
+        (size.kind, say(&size.label).as_str()),
+        (Kind::Choice, "Folder size")
+    );
+    assert_eq!(size.values, ["size", "items"]);
+    let labels: Vec<_> = size.labels.iter().map(say).collect();
+    assert_eq!(labels, ["Total size", "Item count"]);
+    for (held, drawn) in [
+        ("{}", "size"),
+        (r#"{"folderSize":"items"}"#, "items"),
+        (r#"{"folderSize":"size"}"#, "size"),
+        (r#"{"folderSize":"hidden"}"#, "size"),
+    ] {
+        assert_eq!(row(&view(held), "folderSize").selected, drawn, "{held}");
+    }
 }
 
 #[test]
@@ -65,7 +88,10 @@ fn drag_files_sits_before_open_folders_while_dragging_and_ships_normal() {
     let at = |id: &str| rows.iter().position(|row| row.id == id).unwrap();
     assert_eq!(at("fileDragMode") + 1, at("openFoldersWhileDragging"));
     let drag = row(&rows, "fileDragMode");
-    assert_eq!((drag.kind, say(&drag.label).as_str()), (Kind::Choice, "Drag files"));
+    assert_eq!(
+        (drag.kind, say(&drag.label).as_str()),
+        (Kind::Choice, "Drag files")
+    );
     assert_eq!(drag.values, ["normal", "modifier", "disabled"]);
     let labels: Vec<_> = drag.labels.iter().map(say).collect();
     assert_eq!(labels, ["Normal", "Hold Ctrl or Shift", "Disabled"]);
@@ -165,7 +191,10 @@ fn issue_434_row_wrap_survives_state_round_trip_and_requires_a_boolean() {
     let patch = parse(r#"{"gridWrapRows":true}"#).unwrap();
     let updated = crate::uistate::patched(&fresh, &patch).unwrap();
     let loaded = crate::uistate::from_file(&crate::jsondoc::render(&updated));
-    assert_eq!(say(&row(&view_rows(&State::new(&loaded)), "wrapCursor").value), "Grid rows");
+    assert_eq!(
+        say(&row(&view_rows(&State::new(&loaded)), "wrapCursor").value),
+        "Grid rows"
+    );
     assert_eq!(
         loaded.get("wrapAtEnds").and_then(Json::as_bool),
         Some(false)
@@ -174,4 +203,58 @@ fn issue_434_row_wrap_survives_state_round_trip_and_requires_a_boolean() {
         let message = crate::uistate::patched(&fresh, &parse(invalid).unwrap()).unwrap_err();
         assert!(message.contains("gridWrapRows"));
     }
+}
+
+#[test]
+fn quick_look_expanded_sits_in_its_group_and_ships_off() {
+    let fresh = preview_rows(&State::new(&parse("{}").unwrap()));
+    let at = |id: &str| fresh.iter().position(|row| row.id == id).unwrap();
+    let idx = at("preview.quickLookExpanded");
+    assert_eq!(fresh[idx - 1].kind, Kind::Group);
+    assert_eq!(say(&fresh[idx - 1].label), "Quick Look");
+    assert_eq!(
+        (
+            fresh[idx].kind,
+            say(&fresh[idx].label).as_str(),
+            fresh[idx].on
+        ),
+        (Kind::Check, "Open expanded", false)
+    );
+    let on = preview_rows(&State::new(
+        &parse(r#"{"preview":{"quickLookExpanded":true}}"#).unwrap(),
+    ));
+    assert!(row(&on, "preview.quickLookExpanded").on);
+}
+
+#[test]
+fn quick_look_name_bar_ships_off_and_toggles_cleanly() {
+    use crate::ui_logic_settings_pages::edit::{activate, Edit};
+
+    let defaults = parse("{}").unwrap();
+    let rows = preview_rows(&State::new(&defaults));
+    let at = rows
+        .iter()
+        .position(|row| row.id == "preview.nameBar")
+        .expect("preview.nameBar row");
+    assert_eq!(rows[at - 2].kind, Kind::Group);
+    assert_eq!(say(&rows[at - 2].label), "Quick Look");
+    assert_eq!(rows[at - 1].id, "preview.quickLookExpanded");
+    let check = &rows[at];
+    assert_eq!(check.kind, Kind::Check);
+    assert_eq!(
+        say(&check.label),
+        "Show file name over pictures, video, and audio"
+    );
+    assert!(!check.on);
+    assert_eq!(
+        activate("preview", check, &defaults, 14),
+        Edit::Patch(parse(r#"{"preview":{"nameBar":true}}"#).unwrap())
+    );
+    let enabled = parse(r#"{"preview":{"nameBar":true}}"#).unwrap();
+    let on_row = row(&preview_rows(&State::new(&enabled)), "preview.nameBar").clone();
+    assert!(on_row.on);
+    assert_eq!(
+        activate("preview", &on_row, &enabled, 14),
+        Edit::Patch(parse(r#"{"preview":{"nameBar":false}}"#).unwrap())
+    );
 }

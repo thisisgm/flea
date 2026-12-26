@@ -230,7 +230,7 @@ class LayoutTests(unittest.TestCase):
                          {(frontend, "g", "text", "sequence", context) for frontend in ("gui", "tui")
                           for context in ("g0:vim:listing:", "g0:vim:listing::pair:sequence")})
         canonical = layouts.bindings(ROOT / "keys.toml")
-        self.assertEqual({r["layer"] for r in canonical}, {"shared", "digits", "all", "default", "vim", "mac", "windows", "yazi"})
+        self.assertEqual({r["layer"] for r in canonical}, {"shared", "digits", "all", "default", "vim", "mac", "windows", "commander", "yazi"})
         # Every [[tui]] row in keys.toml reaches the canonical bindings, however many reviewed rows it holds.
         tui_rows = layouts.tomllib.loads((ROOT / "keys.toml").read_text())["tui"]
         self.assertEqual(sum(r["table"] == "tui" for r in canonical), len(tui_rows))
@@ -297,6 +297,26 @@ class LayoutTests(unittest.TestCase):
         swap = [r for r in common if r["action"] == "swapPanes"]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
                           for r in swap], [("preset", "all", "F3", "shift", "swapPanes", ["listing"], "gui")])
+        # Commander preset: Default plus F5/F6 copy/move to other pane, F7 new folder, F8 trash.
+        commander = [r for r in common if r["layer"] == "commander"]
+        self.assertEqual(len(commander), 12)
+        self.assertEqual([(r["key"], r["mods"], r["action"], r["frontend"])
+                          for r in commander if r["key"].startswith("F")],
+                         [("F5", "none", "copyToOther", "gui"),
+                          ("F6", "none", "moveToOther", "gui"),
+                          ("F7", "none", "newFolder", "all"),
+                          ("F8", "none", "trash", "all")])
+        # Ctrl+Shift+P opens the Command Palette in the GUI listing of every preset.
+        palette = [r for r in common if r["action"] == "commandPalette"]
+        self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
+                          for r in palette], [("preset", "all", "P", "ctrlshift", "commandPalette", ["listing", "rail"], "gui")])
+        # Issue 329 adds non-filtering fuzzy jump (;, Ctrl+J) and match cycling (n, N) to GUI listings.
+        fuzzy_jump = [r for r in common if r["action"] in ("jumpTo", "nextJumpMatch", "prevJumpMatch")]
+        self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
+                          for r in fuzzy_jump], [("preset", "all", ";", "text", "jumpTo", ["listing"], "gui"),
+                                                 ("preset", "all", "J", "ctrl", "jumpTo", ["listing"], "gui"),
+                                                 ("preset", "all", "n", "text", "nextJumpMatch", ["listing"], "gui"),
+                                                 ("preset", "all", "N", "text", "prevJumpMatch", ["listing"], "gui")])
         horizontal = [r for r in common if r["action"] in ("extendLeft", "extendRight")]
         self.assertEqual([(r["table"], r["layer"], r["key"], r["mods"], r["action"], r["contexts"], r["frontend"])
                           for r in horizontal], [("preset", "all", "Left", "shift", "extendLeft", ["listing"], "gui"),
@@ -327,7 +347,7 @@ class LayoutTests(unittest.TestCase):
                           and r not in sheets and r not in paging and r not in in_place and r not in relative
                           and r not in mute and r not in printing and r not in dual and r not in horizontal
                           and r not in info and r not in go_home and r not in backdrop
-                          and r not in swap],
+                          and r not in swap and r not in commander and r not in palette and r not in fuzzy_jump],
                          [r for r in frozen if r not in widened and r not in unmuted and r not in super_info])
 
     def test_i50_layout_unreachable_fails(self):

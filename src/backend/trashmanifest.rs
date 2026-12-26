@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 mod anonymous;
 mod blocks;
-pub use blocks::Batch;
+pub use blocks::{Batch, Reader};
 const LENGTH_BYTES: u64 = 8;
 
 #[derive(Clone, Debug, Default)]
@@ -16,25 +16,26 @@ pub struct Cancellation {
     generation: Arc<AtomicUsize>,
     expected: usize,
     flag: Option<Arc<std::sync::atomic::AtomicBool>>,
+    progress: Option<Arc<std::sync::atomic::AtomicU64>>,
 }
 impl Cancellation {
     pub fn operation(flag: Arc<std::sync::atomic::AtomicBool>) -> Self {
         Self { flag: Some(flag), ..Self::default() }
     }
     pub fn next(&self) -> Self {
-        Self {
-            generation: self.generation.clone(),
-            expected: self.generation.fetch_add(1, Ordering::Relaxed) + 1,
-            flag: self.flag.clone(),
-        }
+        Self { generation: self.generation.clone(), expected: self.generation.fetch_add(1, Ordering::Relaxed) + 1, flag: self.flag.clone(), progress: self.progress.clone() }
+    }
+    pub(crate) fn with_remote(&self, flag: Arc<std::sync::atomic::AtomicBool>, progress: Arc<std::sync::atomic::AtomicU64>) -> Self {
+        debug_assert!(self.flag.is_none());
+        Self { generation: self.generation.clone(), expected: self.expected, flag: Some(flag), progress: Some(progress) }
+    }
+    pub(crate) fn note_progress(&self) {
+        if let Some(counter) = &self.progress { counter.fetch_add(1, Ordering::Relaxed); }
     }
     pub fn check(&self) -> Result<(), String> {
         if self.generation.load(Ordering::Relaxed) == self.expected
-            && !self.flag.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)) {
-            Ok(())
-        } else {
-            Err("Trash request cancelled.".into())
-        }
+            && !self.flag.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)) { Ok(()) }
+        else { Err("Trash request cancelled.".into()) }
     }
 }
 
@@ -262,6 +263,8 @@ impl Manifest {
         if !metadata.is_file() { return Err("Recovery record is not a regular file.".into()); }
         Ok(Some(Self { file: Arc::new(LockedFile(file)), end: metadata.len() }))
     }
+    // A named file its caller opened, which holds `end` bytes of records.
+    pub(crate) fn over(file: File, end: u64) -> Self { Self { file: Arc::new(LockedFile(file)), end } }
     pub fn file(&self) -> &File { &self.file }
     pub fn sync(&self) -> Result<(), String> {
         self.file.sync_all().map_err(|e| format!("Could not sync recovery record: {}", e))
@@ -301,15 +304,7 @@ impl Manifest {
     }
     // One framing for every manifest on this file: the copy manifest names its own component through this rather than hand-building lengths.
     pub fn append_labelled(&mut self, label: &str, bytes: &[u8]) -> Result<(), String> {
-        let length = bytes.len() as u64;
-        let end = self.end.checked_add(length).and_then(|end| end.checked_add(2 * LENGTH_BYTES))
-            .ok_or_else(|| format!("{label} is too large for its backing file."))?;
-        self.file.write_all_at(&length.to_le_bytes(), self.end)
-            .and_then(|_| self.file.write_all_at(bytes, self.end + LENGTH_BYTES))
-            .and_then(|_| self.file.write_all_at(&length.to_le_bytes(), end - LENGTH_BYTES))
-            .map_err(|e| format!("Could not write {label}: {}", e))?;
-        self.end = end;
-        Ok(())
+        self.append_all_labelled(label, &[bytes])
     }
     pub fn records(&self) -> Records {
         Records { file: self.file.clone(), start: 0, end: self.end }

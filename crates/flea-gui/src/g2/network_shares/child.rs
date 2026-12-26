@@ -68,6 +68,7 @@ impl Mounts {
                 mounted: false,
                 authenticated,
                 password,
+                remember: false,
             },
             now,
         )

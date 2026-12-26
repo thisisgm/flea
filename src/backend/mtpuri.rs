@@ -46,6 +46,53 @@ fn split(relative: &Path) -> Option<(&[u8], Components<'_>)> {
     Some((host, parts))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::backend::copyfile) enum GvfsRoute {
+    Upload,
+    Download,
+}
+
+// Supported GVFS network mounts for native gio copy: sftp and smb-share (WebDAV stays on FUSE).
+fn gvfs_network_path(path: &Path) -> bool {
+    let Some(rel) = relative(path) else {
+        return false;
+    };
+    let mut parts = rel.components();
+    let Some(Component::Normal(mount)) = parts.next() else {
+        return false;
+    };
+    let bytes = mount.as_bytes();
+    let Some(colon) = bytes.iter().position(|&b| b == b':') else {
+        return false;
+    };
+    let scheme = &bytes[..colon];
+    let supported =
+        scheme.eq_ignore_ascii_case(b"sftp") || scheme.eq_ignore_ascii_case(b"smb-share");
+    if !supported || colon + 1 >= bytes.len() {
+        return false;
+    }
+    let mut has_child = false;
+    for part in parts {
+        if !matches!(part, Component::Normal(_)) {
+            return false;
+        }
+        has_child = true;
+    }
+    has_child
+}
+
+// Native gio runs only when one side is a supported GVFS network share and the other is outside GVFS.
+pub(in crate::backend::copyfile) fn gvfs_route(src: &Path, dst: &Path) -> Option<GvfsRoute> {
+    let any_gvfs = |path: &Path| crate::backend::gvfsroot::gvfs_class(path).is_some();
+    if gvfs_network_path(dst) && !any_gvfs(src) {
+        Some(GvfsRoute::Upload)
+    } else if gvfs_network_path(src) && !any_gvfs(dst) {
+        Some(GvfsRoute::Download)
+    } else {
+        None
+    }
+}
+
 // Reading an MTP object through FUSE during a push can block the same daemon that serves the read.
 pub(in crate::backend::copyfile) fn uses_gio(src: &Path, dst: &Path) -> bool {
     fn is_mtp(path: &Path) -> bool {

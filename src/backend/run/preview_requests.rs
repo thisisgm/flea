@@ -28,11 +28,17 @@ pub(in crate::backend::run) fn route(
             keep,
             by,
             desc,
+            folder_size,
         } => {
             if watch && !keep.is_empty() {
                 peeks.keep(keep.into_iter().map(flea::bytename::exact).collect())
             }
-            let order = match crate::backend::peek::Order::wire(hidden_last, by.as_deref(), desc) {
+            let order = match crate::backend::peek::Order::wire_with_mode(
+                hidden_last,
+                by.as_deref(),
+                desc,
+                folder_size,
+            ) {
                 Ok(order) => order,
                 // A key this wire never defined answers the sort's own error, never a name-order column.
                 Err(msg) => {
@@ -200,6 +206,7 @@ pub(in crate::backend::run) fn route(
         }
         // Answered on a thread, since bat runs in a jail and a read on a hung mount never returns.
         Request::Code(ask) => crate::backend::codereq::spawn(ask, ops.tx.clone()),
+        Request::CodeClose { slot } => crate::backend::codereq::close(&slot),
         Request::Html(ask) => crate::backend::htmlreq::spawn(ask, ops.tx.clone()),
         Request::Model3d(ask) => crate::backend::model3dreq::spawn(ask, ops.tx.clone()),
         // Answered on a thread: diff runs in a jail and a read on a hung mount never returns.

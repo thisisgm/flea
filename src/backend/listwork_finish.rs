@@ -21,6 +21,7 @@ pub fn finish<W: Write>(
         hidden: _,
         want_changed,
         session: _,
+        own_writes: _,
     } = job;
     if crate::backend::unmount::crossed_answers(
         out,

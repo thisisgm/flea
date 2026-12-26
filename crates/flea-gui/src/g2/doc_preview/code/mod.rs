@@ -27,6 +27,7 @@ use std::sync::Arc;
 /// The backend's `code` route; the token it answers comes back through `CodeView::reply`.
 pub trait CodeHost {
     fn ask_code(&self, slot: &str, ask: &code_view::Ask) -> u64;
+    fn close_code(&self, _slot: &str) {}
 }
 
 /// The face the lines are drawn in: the body size for code, the caption size for the gutter.
@@ -109,6 +110,7 @@ pub struct CodeView {
     scroll_timer: Option<gpui::Task<()>>,
     // End remains anchored while its final window is still being read.
     end_pending: bool,
+    backend_active: bool,
     matched: Option<search_match::Match>,
 }
 
@@ -153,6 +155,7 @@ impl CodeView {
             scroll: Default::default(),
             scroll_timer: None,
             end_pending: false,
+            backend_active: false,
             matched: None,
         }
     }
@@ -162,6 +165,7 @@ impl CodeView {
         self.clear_selection(cx);
         self.lines.engine = host.is_some();
         self.host = host;
+        self.backend_active = false;
         self.lines.fresh();
         self.drop_shapes();
         self.revision += 1;
@@ -193,17 +197,23 @@ impl CodeView {
         self.scroll_timer = None;
         self.end_pending = false;
         self.drop_shapes();
+        let had_backend = std::mem::take(&mut self.backend_active);
         let gated = size > self.max_bytes;
         self.lines.active = self.active && !gated;
         self.lines
             .set_subject(path, from_text, if gated { None } else { text });
         self.flush(cx);
+        if had_backend && !self.backend_active {
+            self.backend_active = true;
+            self.close_backend();
+        }
     }
 
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
         if !active {
             self.end_pending = false;
             self.clear_selection(cx);
+            self.close_backend();
         }
         self.active = active;
         self.lines.set_active(active && self.size <= self.max_bytes);
@@ -246,6 +256,7 @@ impl CodeView {
             && let Some(host) = &self.host
         {
             let token = host.ask_code(self.slot, &ask);
+            self.backend_active = true;
             self.lines.sent(token);
         }
         cx.notify();
@@ -263,6 +274,7 @@ impl CodeView {
         }
         self.invalidate_plain_reply(&reply);
         if self.lines.answered(reply) {
+            self.backend_active = matches!(self.lines.answer, Answer::Styled | Answer::Formatted);
             self.settle_end();
             if self.refusal().is_some() {
                 self.clear_selection(cx);

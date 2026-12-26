@@ -19,3 +19,25 @@ impl Shell {
         });
     }
 }
+
+pub(super) fn list_element(
+    side: usize,
+    host: &crate::window::pane::PaneHost,
+    rows: crate::list::RowStates,
+    window: &gpui::Window,
+    cx: &gpui::Context<crate::state::Shell>,
+) -> crate::list::ListElement {
+    crate::list::ListElement::with_states(
+        std::rc::Rc::clone(&host.pane.held),
+        host.input.drawn(host.pane.scroll_y),
+        rows,
+        std::rc::Rc::clone(&host.list),
+    )
+    .with_accessibility(
+        crate::accessibility::PaneOwner::new(side, cx),
+        window.is_a11y_active().then(|| host.pane.path()),
+    )
+    .with_icon_path(host.icon_base())
+    .with_filter(host.filter.shown.clone())
+    .with_jump_matches(host.jump.matches(host.pane.held.listing))
+}

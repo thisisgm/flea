@@ -12,7 +12,8 @@ use std::path::PathBuf;
 mod read;
 #[cfg(test)]
 pub(crate) use read::decode;
-pub(crate) use read::{decode_born, decode_identity, decode_pairs};
+pub(crate) use read::{decode_born, decode_entry, decode_identity, decode_pairs, decode_redo, decode_replay_step, decode_step};
+pub(in crate::backend) use read::{KNOWN_KINDS, MAX_READ_ENTRIES, MAX_STEPS};
 
 #[path = "undoshape.rs"]
 mod shape;
@@ -20,9 +21,9 @@ use shape::get_str;
 
 pub(crate) const VERSION: u32 = 3;
 // A single record is checked, never trusted: absolute paths, closed kind sets, parsed numbers.
-const MAX_OP: usize = 128;
-const MAX_PATH: usize = 4096;
-const MAX_TEXT: usize = 8192;
+pub(in crate::backend) const MAX_OP: usize = 128;
+pub(in crate::backend) const MAX_PATH: usize = 4096;
+pub(in crate::backend) const MAX_TEXT: usize = 8192;
 
 pub(crate) fn s(value: &str) -> Json {
     Json::Str(value.to_string())
@@ -69,7 +70,7 @@ fn link_kind(kind: &super::link::LinkKind) -> &'static str {
     }
 }
 
-fn step(step: &Step) -> Json {
+pub(crate) fn step(step: &Step) -> Json {
     match step {
         Step::Moved {
             from,
@@ -179,7 +180,7 @@ pub(crate) fn entry(entry: &Entry) -> Json {
     ])
 }
 
-fn replay_step((st, input, parent, folder): &SavedStep) -> Json {
+pub(crate) fn replay_step((st, input, parent, folder): &SavedStep) -> Json {
     let mut pairs = vec![("s", step(st))];
     match input {
         Some(id) => pairs.push(("in", identity(id))),
@@ -287,4 +288,4 @@ mod exact_tests;
 
 #[cfg(test)]
 #[path = "undocodec_proptest.rs"]
-mod proptests;
+pub(in crate::backend) mod proptests;

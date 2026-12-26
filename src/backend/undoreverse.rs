@@ -46,7 +46,7 @@ pub(super) fn reverse_in(
             from, to, after, ..
         } => {
             let current = ItemIdentity::inspect_in(to, mounts)?;
-            if !after.same_item(&current) {
+            if !after.same_item(&current) && !after.renumbered(&current, mounts) {
                 return Err(FleaError {
                     where_: "undo".into(),
                     path: to.to_string_lossy().into(),
@@ -74,6 +74,15 @@ pub(super) fn reverse_in(
             let (dir, folder) = remove_link(path, identity, source, kind)?;
             freed.by_link(path, dir, &folder);
             return Ok(Reversed::Unlinked(undone_in(path, folder, mounts)));
+        }
+        // Newest first, and the first file that is not this copy's any more stops it, as a step each did.
+        Step::Copied { .. } if super::list::is_list(step) => {
+            let mut files = super::list::List::open(step)?.backwards();
+            while let Some(file) = files.previous()? {
+                if let Step::Copied { to, created, .. } = &file {
+                    remove_copied(to, created, mounts)?;
+                }
+            }
         }
         Step::Copied {
             to,
@@ -110,7 +119,9 @@ pub(super) fn reverse_in(
             }
         }
         Step::MadeDir { path, identity } => {
-            if !identity.same_item(&ItemIdentity::inspect_in(path, mounts)?) {
+            let current = ItemIdentity::inspect_in(path, mounts)?;
+            // rmdir takes only an empty folder, so an equal date is proof enough where the number is made up.
+            if !identity.same_item(&current) && !identity.renumbered(&current, mounts) {
                 return Err(FleaError {
                     where_: "undo".into(),
                     path: path.to_string_lossy().into(),

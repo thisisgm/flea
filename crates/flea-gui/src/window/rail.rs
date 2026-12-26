@@ -210,6 +210,11 @@ impl Shell {
                 Event::Rename { entry, label } if entry.group == Group::Favourite => {
                     self.rename_favourite(side, &entry, label, window, cx);
                 }
+                Event::Rename { entry, label } if entry.group == Group::Tag => {
+                    if let Some(tag) = entry.tag {
+                        self.rename_tag(side, tag, &label, window, cx);
+                    }
+                }
                 Event::Focus => {
                     if let Some(join) = &mut self.rail {
                         join.focus_on_open = None;
@@ -280,13 +285,7 @@ impl Shell {
                 producer.start_captured_favourite_rename(index, captured, cx)
             })
         });
-        if started {
-            self.rail_focus(true, cx);
-            window.focus(&self.dual_focus.rail, cx);
-            self.keyboard.context = flea::keys::Context::Rail;
-        } else {
-            self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx);
-        }
+        self.finish_rail_rename(started, side, window, cx);
     }
 
     /// A plugin or device row's Return, or a release, run after the draw that drained it unless a newer row took its side in that draw.

@@ -196,13 +196,13 @@ fn the_thumbnailer_of_a_camera_raw_is_handed_the_embedded_jpeg_and_a_jpeg_is_han
         input_for(&t, &job(&bare, "image/x-panasonic-rw2"), &dir),
     );
     let copy = copy.expect("the copy");
-    assert_eq!(copy, copy_path(&dir, &src));
-    assert_eq!(own, Some(plain));
-    assert_eq!(none, None, "a RAW with no preview has nothing to hand over");
+    assert_eq!(copy.path(), copy_path(&dir, &src));
+    assert_eq!(own.as_ref().map(ThumbInput::path), Some(plain.as_path()));
+    assert!(none.is_none(), "a RAW with no preview has nothing to hand over");
     // The spec's own program, run unjailed on that input, writes the PNG only because the input is the JPEG.
     let spec = t.specs.for_mime("image/x-panasonic-raw2", &t.aliases).unwrap();
     let out = d.join("out.png");
-    let (_, inner) = crate::backend::thumbargv::argv(spec, &copy, &out, 256).unwrap();
+    let (_, inner) = crate::backend::thumbargv::argv(spec, copy.path(), &out, 256).unwrap();
     assert!(std::process::Command::new(&inner[0]).args(&inner[1..]).status().unwrap().success());
     assert_eq!(std::fs::read(&out).unwrap(), png);
     let (_, inner) = crate::backend::thumbargv::argv(spec, &src, &out, 256).unwrap();

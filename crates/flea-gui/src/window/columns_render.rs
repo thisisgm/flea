@@ -87,6 +87,8 @@ impl Shell {
         )
         .map(Self::contents_overlay);
         let selected = host.shared_selection();
+        let query: Rc<str> = host.highlight_query().into();
+        let jump_matches = host.jump.matches(host.pane.held.listing);
         let columns = host.columns.as_mut()?;
         columns.area.set_row(peek_row);
         let tracks = Rc::clone(columns.area.tracks());
@@ -111,11 +113,6 @@ impl Shell {
         let typeface = list.typeface.clone();
         let words = Rc::clone(&list.view.words);
         let languages = list.view.lang_marks;
-        let query: Rc<str> = match host.filter.shown {
-            Some(_) if !host.pane.state.search => host.filter.owner.query(),
-            _ => &host.pane.state.query,
-        }
-        .into();
         let focus = Rc::new(Focus {
             drop: dropping,
             cursor: (!host.pane.busy() || host.pane.swap.holding).then_some(host.pane.cursor),
@@ -176,7 +173,8 @@ impl Shell {
                 paint,
                 Rc::clone(&words),
             )
-            .with_languages(languages);
+            .with_languages(languages)
+            .with_folder_size(self.launch.settings.render().folder_size);
             element = element
                 .with_tag_slot(view.slot == Slot::Active && tag_slot)
                 .with_rows(peek_row, peek_row);
@@ -191,7 +189,8 @@ impl Shell {
                     .with_filter(host.filter.shown.clone())
                     .with_location(host.pane.state.search)
                     .covered(blocks.is_some())
-                    .with_query(Rc::clone(&query));
+                    .with_query(Rc::clone(&query))
+                    .with_jump_matches(jump_matches.clone());
             }
             if window.is_a11y_active()
                 && matches!(view.rows, TrackRows::Listing | TrackRows::Peek(_))

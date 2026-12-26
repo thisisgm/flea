@@ -136,6 +136,9 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
             job.total = *total;
             job.index = Some(*done);
             job.file = file.clone();
+            if job.kind == "send" && job.total_bytes == 0 && *total_bytes > 0 {
+                force = true;
+            }
             job.bytes = *bytes;
             job.total_bytes = *total_bytes;
             job.item_bytes = *item_bytes;
@@ -209,8 +212,13 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
             } else {
                 State::Failed
             };
-            job.cancelled = if job.kind == "emptyTrash" {
+            // A sender's own verdict wins over a cancel that raced its end.
+            let verdict = field_str(line, "t").unwrap_or_default();
+            job.cancelled = if job.kind == "emptyTrash" || verdict == "taildropsent" {
                 crate::json::field_bool(line, "cancelled")
+            } else if verdict == "localsendsent" {
+                !crate::json::field_bool(line, "ok")
+                    && field_str(line, "reason").as_deref() == Some(super::localsend::CANCELLED)
             } else if job.kind == "send"
                 && let Some((_, code, _)) = flea::ui_logic_send_share::airdrop::sent(line)
             {
@@ -316,8 +324,12 @@ pub(crate) fn request(out: &mut impl Write, ops: &mut Ops, line: &str) -> super:
                     job.order = ops.jobs.next_order;
                     ops.detached.insert(id, &job.cancel);
                     if let Some(target) = job.work.as_ref().filter(|_| !job.prepared).and_then(|w| w.target()) {
+                        let validate = match &job.work {
+                            Some(super::jobwork::Work::Transfer { destination, .. }) => Some(destination.clone()),
+                            _ => None,
+                        };
                         job.reason = "checking target".into();
-                        super::jobstart::check_target(id, target, &ops.tx);
+                        super::jobstart::check_target_with(id, target, validate, &ops.tx);
                     }
                     ops.jobs.advance(out, &ops.detached, &ops.tx);
                     return Default::default();
@@ -334,9 +346,10 @@ pub(crate) fn request(out: &mut impl Write, ops: &mut Ops, line: &str) -> super:
                     .find(|j| j.id == id)
                     .and_then(|j| j.undo_key.take());
                 if let Some(key) = key {
-                    let reached = super::opsdispatch::do_undo_matching(out, ops, Some(&key));
-                    ops.jobs.invalidate_undo(out);
-                    return reached;
+                    if !super::opsdispatch::start_undo_matching(out, ops, Some(key)) {
+                        ops.jobs.invalidate_undo(out);
+                    }
+                    return Default::default();
                 }
             }
             "That job can no longer be undone.".to_string()

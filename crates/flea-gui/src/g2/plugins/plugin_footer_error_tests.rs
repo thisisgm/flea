@@ -23,6 +23,7 @@ fn failure_message(cx: &mut TestAppContext, message: &str, expected: &str) {
                     request: jsondoc::parse(r#"{"op":"run","action":"sha256"}"#).unwrap(),
                     message: jsondoc::parse(r#"{"op":"error"}"#).unwrap(),
                     ok: false,
+                    code: String::new(),
                     error: message.into(),
                 });
             });

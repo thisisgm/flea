@@ -181,3 +181,191 @@ fn a_shelf_plugin_that_cannot_start_is_started_once_across_menu_opens(cx: &mut T
     );
     stop(cx, &fixture);
 }
+
+#[gpui::test]
+fn bound_add_to_shelf_reaches_added_shelf_plugin_before_any_menu(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let root = scratch();
+    let (plugin, folder) = pile(&root, RUN);
+    let mut fixture = open(cx, root.clone(), plugin);
+    real_host(cx, &mut fixture, &root);
+    update(cx, fixture.handle, |shell, window, cx| {
+        // Fresh window: clear pre-seeded menu runtime plugins so no prior menu ever populated them.
+        shell.menu.plugin_runtime.plugins.clear();
+        shell.panes[0].as_mut().unwrap().pane.cursor = 0;
+        crate::window::user_keys::test_fixture::seed(shell, cx);
+        shell.user_keys.facts.keys =
+            flea::keys::user::parse("[[ctrlshift]]\nkey = \"S\"\naction = \"addToShelf\"\n");
+        shell.user_keys_changed(window, cx);
+        window.focus(&shell.focus, cx);
+        let host = shell.plugins.host.as_ref().unwrap().read(cx);
+        let pile = host
+            .plugins
+            .iter()
+            .find(|p| p.manifest.id == "example.pile")
+            .unwrap();
+        assert!(pile.enabled && pile.failure.is_none());
+        assert!(
+            !host.healthy(pile),
+            "added shelf plugin must not be ready before any menu opens"
+        );
+        assert!(shell.declared_menu_plugins("shelf").next().is_none());
+    });
+    let _ = fixture.drain();
+
+    {
+        let mut vcx = gpui::VisualTestContext::from_window(fixture.handle.into(), cx);
+        vcx.simulate_keystrokes("ctrl-shift-s");
+    }
+
+    let snapshot = fixture
+        .drain()
+        .into_iter()
+        .find(|r| r.get("op").and_then(Json::as_str) == Some("snapshot"))
+        .expect("bound addToShelf must send snapshot on the first press before any menu opens");
+    let id = snapshot.get("id").unwrap().clone();
+    fixture.feed(
+        cx,
+        Json::Obj(vec![
+            ("t".into(), Json::Str("menuaction".into())),
+            ("op".into(), Json::Str("snapshot".into())),
+            ("id".into(), id),
+            ("ok".into(), Json::Bool(true)),
+            ("kinds".into(), Json::Arr(vec![])),
+        ]),
+    );
+    let validate = fixture
+        .drain()
+        .into_iter()
+        .find(|r| {
+            r.get("op").and_then(Json::as_str) == Some("validate")
+                && r.get("action").and_then(Json::as_str) == Some("addToShelf")
+        })
+        .expect("bound addToShelf must validate after snapshot");
+    // Prove the added plugin is still not in host.ready when plugin_shelve dispatches.
+    let still_unready = update(cx, fixture.handle, |shell, _, cx| {
+        let host = shell.plugins.host.as_ref().unwrap().read(cx);
+        let pile = host
+            .plugins
+            .iter()
+            .find(|p| p.manifest.id == "example.pile")
+            .unwrap();
+        pile.enabled && pile.failure.is_none() && !host.healthy(pile)
+    });
+    assert!(
+        still_unready,
+        "added shelf plugin must still be unready at shelve dispatch"
+    );
+    fixture.validated(cx, &validate, &[root.join("notes.txt")]);
+
+    wait(cx, |cx| {
+        !receipt(&folder, "shelf").is_empty()
+            && update(cx, fixture.handle, |shell, _, _| {
+                shell.panes[0].as_ref().unwrap().status.as_str() == "Added it to the shelf"
+            })
+    });
+    let requests = receipt(&folder, "shelf");
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(
+        requests[0].get("action").and_then(Json::as_str),
+        Some("add")
+    );
+    assert_eq!(
+        requests[0]
+            .get("paths")
+            .and_then(Json::as_array)
+            .map(|paths| paths.iter().filter_map(Json::as_str).collect::<Vec<_>>()),
+        Some(vec![root.join("notes.txt").to_str().unwrap()])
+    );
+    stop(cx, &fixture);
+}
+
+#[gpui::test]
+fn bound_add_to_shelf_refuses_disabled_or_failed_added_shelf_plugin(cx: &mut TestAppContext) {
+    let root = scratch();
+    let (plugin, _) = pile(&root, RUN);
+    let mut fixture = open(cx, root.clone(), plugin.clone());
+    update(cx, fixture.handle, |shell, window, cx| {
+        shell.launch.settings.data = flea::uistate::from_file(r#"{"shelf":{"enabled":false}}"#);
+        shell.menu.plugin_runtime.plugins.clear();
+        shell.panes[0].as_mut().unwrap().pane.cursor = 0;
+        crate::window::user_keys::test_fixture::seed(shell, cx);
+        shell.user_keys.facts.keys =
+            flea::keys::user::parse("[[ctrlshift]]\nkey = \"S\"\naction = \"addToShelf\"\n");
+        shell.user_keys_changed(window, cx);
+        shell.follow_plugins(window, cx);
+        window.focus(&shell.focus, cx);
+    });
+    let (unavailable, refused) = update(cx, fixture.handle, |shell, _, _| {
+        (
+            shell.locale.catalog.tr("menu.refusal.unavailable"),
+            shell.locale.catalog.tr("menu.shelf.refused"),
+        )
+    });
+    let note_path = root.join("notes.txt").to_string_lossy().into_owned();
+
+    // 1. Disabled added shelf plugin is refused by both the key gate and plugin_shelve.
+    let mut disabled = plugin.clone();
+    disabled.enabled = false;
+    update(cx, fixture.handle, |shell, _, cx| {
+        shell
+            .plugins
+            .host
+            .as_ref()
+            .unwrap()
+            .clone()
+            .update(cx, |host, _| host.plugins = vec![disabled]);
+    });
+    let _ = fixture.drain();
+    {
+        let mut vcx = gpui::VisualTestContext::from_window(fixture.handle.into(), cx);
+        vcx.simulate_keystrokes("ctrl-shift-s");
+    }
+    assert!(
+        !fixture
+            .drain()
+            .iter()
+            .any(|r| r.get("op").and_then(Json::as_str) == Some("snapshot")),
+        "disabled added shelf plugin must not send snapshot"
+    );
+    update(cx, fixture.handle, |shell, window, cx| {
+        assert!(shell.menu.captured.is_none());
+        let notice = shell.status_messages(cx, |messages, _| messages.notice().to_owned());
+        assert_eq!(notice, unavailable);
+        shell.plugin_shelve(0, vec![note_path.clone()], window, cx);
+        assert_eq!(shell.panes[0].as_ref().unwrap().status.as_str(), refused);
+        shell.panes[0].as_mut().unwrap().status = gpui::SharedString::default();
+    });
+
+    // 2. Failed added shelf plugin is refused by both the key gate and plugin_shelve.
+    let mut failed = plugin;
+    failed.failure = Some(manifest::Invalid::new("crashed", "crashed on start"));
+    update(cx, fixture.handle, |shell, _, cx| {
+        shell
+            .plugins
+            .host
+            .as_ref()
+            .unwrap()
+            .clone()
+            .update(cx, |host, _| host.plugins = vec![failed]);
+    });
+    let _ = fixture.drain();
+    {
+        let mut vcx = gpui::VisualTestContext::from_window(fixture.handle.into(), cx);
+        vcx.simulate_keystrokes("ctrl-shift-s");
+    }
+    assert!(
+        !fixture
+            .drain()
+            .iter()
+            .any(|r| r.get("op").and_then(Json::as_str) == Some("snapshot")),
+        "failed added shelf plugin must not send snapshot"
+    );
+    update(cx, fixture.handle, |shell, window, cx| {
+        assert!(shell.menu.captured.is_none());
+        let notice = shell.status_messages(cx, |messages, _| messages.notice().to_owned());
+        assert_eq!(notice, unavailable);
+        shell.plugin_shelve(0, vec![note_path], window, cx);
+        assert_eq!(shell.panes[0].as_ref().unwrap().status.as_str(), refused);
+    });
+}

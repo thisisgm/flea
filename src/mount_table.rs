@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
 
 pub struct Mount<'a> {
+    pub id: &'a str,
     pub point: PathBuf,
     pub root: PathBuf,
     pub device: &'a str,
@@ -11,11 +12,13 @@ pub struct Mount<'a> {
     pub source: &'a str,
 }
 
-// Sample input: `23 1 8:13 /@data /mnt/My\040Disk rw shared:7 - ext4 /dev/sda13 rw` yields point "/mnt/My Disk", root "/@data", device "8:13", kind "ext4", source "/dev/sda13".
+// Sample input: `23 1 8:13 /@data /mnt/My\040Disk rw shared:7 - ext4 /dev/sda13 rw` yields id "23", point "/mnt/My Disk", root "/@data", device "8:13", kind "ext4", source "/dev/sda13".
 pub fn entries(body: &str) -> impl Iterator<Item = Mount<'_>> {
     body.lines().filter_map(|line| {
         let (mount, fs) = line.split_once(" - ")?;
-        let mut fields = mount.split_ascii_whitespace().skip(2);
+        let mut fields = mount.split_ascii_whitespace();
+        let id = fields.next()?;
+        let _parent = fields.next()?;
         let device = fields.next()?;
         let root = path(fields.next()?);
         let point = path(fields.next()?);
@@ -24,6 +27,7 @@ pub fn entries(body: &str) -> impl Iterator<Item = Mount<'_>> {
         let kind = fs.next()?;
         let source = fs.next()?;
         Some(Mount {
+            id,
             point,
             root,
             device,
@@ -70,8 +74,8 @@ mod tests {
         assert_eq!(mount.point, PathBuf::from("/mnt/My Disk"));
         assert_eq!(mount.root, PathBuf::from("/@data"));
         assert_eq!(
-            (mount.device, mount.kind, mount.source),
-            ("8:13", "ext4", "/dev/sda13")
+            (mount.id, mount.device, mount.kind, mount.source),
+            ("23", "8:13", "ext4", "/dev/sda13")
         );
         assert_eq!(path("literal\\400"), PathBuf::from("literal\\400"));
     }
@@ -190,3 +194,10 @@ pub fn resolve_for_mount(
 #[path = "mount_table_watch.rs"]
 mod watch;
 pub use watch::{inotify_reliable, MountWatch};
+
+#[path = "mount_table_resolve.rs"]
+mod resolve;
+pub use resolve::{
+    is_autofs, path_lexically_under, path_under_volume, path_under_volume_in,
+    resolve_existing_to_mount, resolve_to_mount, resolve_under_mount, Ahead, VolumeLookup,
+};

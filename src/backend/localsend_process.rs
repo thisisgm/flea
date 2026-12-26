@@ -173,7 +173,16 @@ impl Cli {
     pub fn interrupt(&mut self) {
         if let Some(child) = self.child.as_ref() {
             let _ = crate::procsignal::signal_group(child.id() as i32, SIGINT);
-            let _ = wait_for_exit(child, Instant::now() + DRAIN);
+            let drain = DRAIN;
+            #[cfg(test)]
+            let drain = match INTERRUPT_OBSERVER.take() {
+                Some((timeout, observe)) => {
+                    observe();
+                    timeout
+                }
+                None => drain,
+            };
+            let _ = wait_for_exit(child, Instant::now() + drain);
             self.stop();
         }
     }
@@ -220,6 +229,20 @@ fn output_error(err: io::Error) -> String {
         "LocalSend output could not be read: {}.",
         crate::error::io_message(&err)
     )
+}
+
+#[cfg(test)]
+type InterruptObserver = (Duration, Box<dyn FnOnce()>);
+
+#[cfg(test)]
+thread_local! {
+    static INTERRUPT_OBSERVER: std::cell::Cell<Option<InterruptObserver>> = const { std::cell::Cell::new(None) };
+}
+
+// Release the fixture's read after SIGINT and allow extra scheduling time for its trap.
+#[cfg(test)]
+pub(super) fn observe_interrupt(drain: Duration, observer: impl FnOnce() + 'static) {
+    INTERRUPT_OBSERVER.set(Some((drain, Box::new(observer))));
 }
 
 #[cfg(test)]

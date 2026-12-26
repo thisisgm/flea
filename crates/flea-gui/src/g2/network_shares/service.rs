@@ -26,6 +26,8 @@ pub struct Service {
     release: Slot,
     releasing: Option<release::Releasing>,
     check: Slot,
+    pub(super) store: Slot,
+    pub(super) store_epoch: u64,
     check_busy: bool,
     bridge: Option<Wait>,
     pub(super) readers: Vec<Task<()>>,
@@ -49,6 +51,8 @@ impl Service {
             release: Slot::default(),
             releasing: None,
             check: Slot::default(),
+            store: Slot::default(),
+            store_epoch: 0,
             check_busy: false,
             bridge: None,
             readers: Vec::new(),
@@ -72,6 +76,8 @@ impl Service {
         self.release.kill();
         self.releasing = None;
         self.check.kill();
+        self.store.kill();
+        self.store_epoch = self.store_epoch.wrapping_add(1);
         self.check_busy = false;
         let readers = std::mem::take(&mut self.readers);
         cx.spawn(async move |_, _| {
@@ -205,6 +211,7 @@ impl Service {
                     });
                     self.bridge_actions(vec![first], now, cx);
                 }
+                Effect::Store { job, origin } => self.store(job, origin, cx),
                 other => cx.emit(ServiceEvent(other)),
             }
         }
@@ -365,5 +372,6 @@ impl Drop for Service {
         self.child.kill();
         self.release.kill();
         self.check.kill();
+        self.store.kill();
     }
 }

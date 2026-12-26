@@ -116,24 +116,35 @@ impl Sheet {
     /// `Ctrl+,`, `T` and `Shift+T`, `?` and `Shift+/` are each one key on every layout, while `g` and `G` stay two.
     pub(super) fn strip_taken(&self, all: &mut [Candidate]) {
         let facts = &self.bindings.facts;
-        let (Some(board), Some(verdicts)) = (
-            self.keyboard.as_ref().filter(|_| self.editable()),
-            facts.current_verdicts(&self.preset),
-        ) else {
+        let active = self.editable() || (self.is_palette() && !self.bindings.read_only);
+        let (true, Some(verdicts)) = (active, facts.current_verdicts(&self.preset)) else {
             return;
         };
-        let words = board.cap_words();
+        let board = self.keyboard.as_ref().filter(|_| self.editable());
+        let words = board.map(|board| board.cap_words());
         for (entry, verdict) in facts.keys.bindings.iter().zip(verdicts) {
             if let Verdict::Replaces(from) | Verdict::Removed(from) = verdict {
-                let Some(row) = all.iter_mut().find(|row| row.action == *from) else {
+                let Some(row) = all.iter_mut().find(|row| {
+                    row.action == *from || (row.action.is_empty() && row.menu_action == *from)
+                }) else {
                     continue;
                 };
                 let taken = spell(&self.entry_keys(entry));
-                let cells = board.cells(&words, &taken);
+                let cells = board
+                    .zip(words.as_deref())
+                    .map(|(board, words)| board.cells(words, &taken));
                 let kept = |part: &&str| {
                     let part = spell(part);
-                    let shared = board.cells(&words, &part);
-                    part != taken && !shared.iter().any(|cell| cells.contains(cell))
+                    let shared = board
+                        .zip(words.as_deref())
+                        .zip(cells.as_deref())
+                        .is_some_and(|((board, words), cells)| {
+                            board
+                                .cells(words, &part)
+                                .iter()
+                                .any(|cell| cells.contains(cell))
+                        });
+                    part != taken && !shared
                 };
                 let parts: Vec<&str> = row.keys.split(" / ").filter(kept).collect();
                 row.keys = parts.join(" / ");
@@ -173,7 +184,8 @@ impl Sheet {
     /// has a row to search, to find under Custom and to reset, whatever it runs.
     pub(super) fn append_custom(&self, all: &mut Vec<Candidate>) {
         let facts = &self.bindings.facts;
-        let (true, Some(verdicts)) = (self.editable(), facts.current_verdicts(&self.preset)) else {
+        let active = self.editable() || (self.is_palette() && !self.bindings.read_only);
+        let (true, Some(verdicts)) = (active, facts.current_verdicts(&self.preset)) else {
             return;
         };
         for (entry, verdict) in facts.keys.bindings.iter().zip(verdicts) {
@@ -183,13 +195,26 @@ impl Sheet {
             let id = entry.row_id();
             let chord = self.entry_keys(entry);
             let drawn = spell(&chord);
-            let Some(row) = all.iter_mut().find(|row| row.action == id) else {
-                all.push(Candidate {
+            let Some(row) = all
+                .iter_mut()
+                .find(|row| row.action == id || (row.action.is_empty() && row.menu_action == id))
+            else {
+                if self.is_palette() && !self.palette_allows_action(&id) {
+                    continue;
+                }
+                let mut row = Candidate {
                     label: Text::data(self.name_for(&id)),
                     keys: chord,
                     action: id.into_owned(),
                     ..Default::default()
-                });
+                };
+                if self.is_palette()
+                    && let Some(reason) = self.eligibility.unavailable_reason(&row.action)
+                {
+                    row.disabled = true;
+                    row.reason = Text::Key(reason);
+                }
+                all.push(row);
                 continue;
             };
             if !row.keys.split(" / ").any(|alt| spell(alt) == drawn) {
@@ -198,6 +223,36 @@ impl Sheet {
                 }
                 row.keys.push_str(&chord);
             }
+        }
+    }
+
+    /// Built-in listing actions with no chord in this preset and unbound commands from keys.toml stay searchable and bindable.
+    pub(super) fn append_unbound(&self, all: &mut Vec<Candidate>) {
+        if !self.editable() {
+            return;
+        }
+        for group in keys::SHEET_GROUPS {
+            for &action in group.actions {
+                if all.iter().any(|row| row.action == action) || !self.can_bind(action) {
+                    continue;
+                }
+                all.push(Candidate {
+                    label: Text::data(self.name_for(action)),
+                    action: action.to_owned(),
+                    ..Default::default()
+                });
+            }
+        }
+        for row in keys::UNBOUND_ACTIONS {
+            if all.iter().any(|existing| existing.action == row.action) {
+                continue;
+            }
+            all.push(Candidate {
+                label: Text::Key(row.label_key),
+                keys: String::new(),
+                action: row.action.to_owned(),
+                ..Default::default()
+            });
         }
     }
 
