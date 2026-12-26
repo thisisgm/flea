@@ -7,6 +7,7 @@ use flea::{
     ui_logic_status_feedback::errors,
 };
 use gpui::{Context, Window};
+use std::ops::Range;
 
 pub(super) struct Opening {
     pub side: usize,
@@ -112,9 +113,18 @@ impl Shell {
                 .as_mut()
                 .filter(|edit| edit.menu == open.id)
             {
-                let typed = open.draft.committed();
-                if !typed.is_empty() {
-                    edit.entry.replace(None, &typed);
+                // An input method may still be composing, so its marked text and caret move along.
+                let draft = open.draft;
+                if !draft.text.is_empty() {
+                    let at = edit.entry.selected.start;
+                    let moved = |range: Range<usize>| at + range.start..at + range.end;
+                    edit.entry.replace(None, &draft.text);
+                    edit.entry.selected = moved(draft.selected);
+                    edit.entry.marked = draft.marked.map(moved);
+                    if edit.entry.marked.is_some() {
+                        // The composition goes on before the field's first paint, which registers it otherwise.
+                        edit.line.line.registered = edit.entry.session();
+                    }
                 }
             } else {
                 self.menu_send(

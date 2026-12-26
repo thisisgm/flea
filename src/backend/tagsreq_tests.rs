@@ -341,7 +341,7 @@ fn tagstates_on_a_stuck_mount_answers_without_a_reader_thread() {
     st.listing.push("a.txt", false);
     st.generation = 4;
     // The row's mount is marked stuck, so the read answers untagged with no reader thread.
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     let mount = crate::backend::iomount::mount_key(d.path(), &body);
     let _stuck = crate::backend::iomount::test_hold_stuck(mount);
     crate::backend::iomount::test_reset();

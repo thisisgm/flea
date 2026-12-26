@@ -146,7 +146,12 @@ pub(super) fn render_rows(
             }
     }
     let suggested = super::jump::draw(m, base_theme, columns, lines, rows);
-    let rule = if suggested { layout::plain_rule(columns, base_theme) } else { layout::rule_for(m, columns, true, base_theme) };
+    let error = m.error_rows(columns.saturating_sub(2), body);
+    for (at, text) in error.iter().enumerate() {
+        let y = body - error.len() + at;
+        rows[y + 2] = format!("\x1b[{};1H{base} {}{}{base} ", y + BODY_ROW, base_theme.error, fit(text, columns.saturating_sub(2)));
+    }
+    let rule = if suggested || !error.is_empty() { layout::plain_rule(columns, base_theme) } else { layout::rule_for(m, columns, true, base_theme) };
     let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{rule}", lines - 1);
     let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");

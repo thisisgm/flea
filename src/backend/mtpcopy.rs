@@ -10,7 +10,7 @@ use std::path::Path;
 
 #[path = "mtpuri.rs"]
 mod uri;
-pub(super) use uri::{gvfs_route, uses_gio, GvfsRoute};
+pub(super) use uri::{gvfs_copy_route, gvfs_route, uses_gio, GvfsRoute};
 
 pub(super) fn try_copy(
     src: At<'_>,

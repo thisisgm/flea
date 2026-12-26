@@ -118,8 +118,8 @@ fn run_probe(
         return;
     }
     let downloads = probe_downloads(home.as_deref(), &user_dirs);
-    let mountinfo = read_bounded(Path::new("/proc/self/mountinfo"));
-    let fstab = read_bounded(Path::new("/etc/fstab"));
+    let mountinfo = read_table(Path::new("/proc/self/mountinfo"));
+    let fstab = read_table(Path::new("/etc/fstab"));
     if stopped.load(Ordering::Relaxed) {
         return;
     }
@@ -273,6 +273,13 @@ fn gvfs_root_entries(mountinfo: &str) -> Vec<String> {
 
 pub fn read_bounded(path: &Path) -> String {
     flea::userfile::read_text(path, FILE_LIMIT as u64).unwrap_or_default()
+}
+
+// The kernel's mount table and fstab name the same folders, so both keep the bytes of a name that is not UTF-8.
+pub(super) fn read_table(path: &Path) -> String {
+    flea::backend::regfile::read_bytes(path, FILE_LIMIT as u64, 0)
+        .map(flea::mount_table::decode)
+        .unwrap_or_default()
 }
 
 fn reap_or_detach(mut child: Child) -> Option<ExitStatus> {

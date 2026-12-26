@@ -27,13 +27,23 @@ fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut T
         format!(r#"{{"personal":{{"path":"{}"}}}}"#, folder.display()),
     )
     .unwrap();
-    std::fs::write(&mountinfo, format!("20 1 0:20 / {}/Merged rw - fuse.mergerfs union: rw\n21 1 0:21 / {}/Drive rw - fuse.rclone remote: rw\n22 1 0:22 / {}/Outside rw - fuse.mergerfs union: rw\n", home.display(), home.display(), sandbox.display())).unwrap();
+    let mut table = format!("20 1 0:20 / {}/Merged rw - fuse.mergerfs union: rw\n21 1 0:21 / {}/Drive rw - fuse.rclone remote: rw\n22 1 0:22 / {}/Outside rw - fuse.mergerfs union: rw\n", home.display(), home.display(), sandbox.display()).into_bytes();
+    // fstab hides one mount whose name is not UTF-8 and names another; both files keep the odd byte.
+    table.extend(b"23 1 0:23 / /mnt/caf\xe9 rw - nfs nas:/a rw\n24 1 0:24 / /mnt/caf\xe8 rw - nfs nas:/b rw\n");
+    std::fs::write(&mountinfo, table).unwrap();
+    let fstab = sandbox.join("fstab");
+    std::fs::write(
+        &fstab,
+        b"nas:/a /mnt/caf\xe9 nfs x-gvfs-hide\nnas:/b /mnt/caf\xe8 nfs x-gvfs-show,x-gvfs-name=Files\n",
+    )
+    .unwrap();
     let recorder = Rc::new(Recorder::default());
     let (shell, cx, _lines) = open(recorder.clone(), cx);
     shell.update(cx, |shell, _| {
         let sources = &mut shell.network().unwrap().sources;
         sources.home = home;
         sources.mountinfo = mountinfo;
+        sources.fstab = fstab;
         sources.dropbox = dropbox;
     });
     let listing = *recorder
@@ -58,6 +68,9 @@ fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut T
         !entries.contains("Outside"),
         "a local cloud mount must be inside home"
     );
+    assert!(entries.contains("Files|network|share|true"), "{entries}");
+    assert!(!entries.contains("caf"), "{entries}");
+    assert_eq!(entries.matches("|network|share|").count(), 2, "{entries}");
     let index = shell.read_with(cx, |shell, cx| {
         let producer = shell.rail.as_ref().unwrap().places.read(cx);
         let index = producer

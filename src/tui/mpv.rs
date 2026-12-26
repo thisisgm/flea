@@ -37,7 +37,7 @@ impl Read for RelayInput {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let mut ready = [self.cancel.as_raw_fd(), self.output.as_raw_fd()]
             .map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
-        // Both descriptors are owned by this reader, and the array stays live for the poll.
+        // SAFETY: ready holds two initialized pollfd records and outlives the call; self keeps both descriptors open.
         if unsafe { libc::poll(ready.as_mut_ptr(), ready.len() as libc::nfds_t, -1) } < 0 {
             return Err(io::Error::last_os_error());
         }

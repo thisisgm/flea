@@ -50,6 +50,7 @@ impl Shell {
         let Some(network) = self.network() else {
             return;
         };
+        let listing_answered = network.listing.answered;
         let gio = network.listing.text.clone();
         let path = network.bookmarks.clone();
         let sources = network.sources.clone();
@@ -81,6 +82,11 @@ impl Shell {
                 }
                 if shell.path_saved_labels(labels) {
                     cx.notify();
+                }
+                if listing_answered && let Some(join) = &shell.rail {
+                    join.devices.update(cx, |source, cx| {
+                        source.network_discovery(NetworkDiscovery::Listed, cx)
+                    });
                 }
                 shell.network_publish(Some(rows), cx)
             });
@@ -130,13 +136,19 @@ impl Shell {
                     .retain(|row| row.kind != flea::ui_logic_rail_places::rail::Kind::Dropbox);
             }
         }
-        let devices = &join.devices.read(cx).sections;
+        let devices = join.devices.read(cx);
         // A populated snapshot from the device source already supplies the NETWORK heading.
-        if devices.iter().any(|section| section.heading.is_network()) {
+        if devices
+            .sections
+            .iter()
+            .any(|section| section.heading.is_network())
+        {
             tail.retain(|section| !section.rows.is_empty());
         }
-        tail.extend(devices.iter().cloned());
-        if let Some(host) = &self.plugins.host {
+        tail.extend(devices.sections.iter().cloned());
+        if devices.plugins_ready
+            && let Some(host) = &self.plugins.host
+        {
             tail.extend(crate::g2::plugins::rail::sections(host.read(cx)));
         }
         join.places

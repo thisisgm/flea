@@ -98,8 +98,7 @@ fn open_inner(path: &str, ask: bool, images: &[String]) -> Outcome {
     // One open for the kind and the identity together, so a swap between them cannot pair two files.
     let opened = crate::runid::snapshot(&target).ok_or(UNOPENED)?;
     // A program asks once on the run card instead of reaching a handler, and a file no application claims asks Open with.
-    let body = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
-    let mounts = String::from_utf8_lossy(&body).into_owned();
+    let mounts = flea::mount_table::read().unwrap_or_default();
     open_snapshot(&target, &opened, ask, &mounts, images)
 }
 

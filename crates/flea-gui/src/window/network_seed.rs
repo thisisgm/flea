@@ -82,6 +82,7 @@ impl Shell {
             self.network_seeded(seed, cx);
             return;
         }
+        self.rail_tail(cx);
         let task = cx.spawn(async move |this, cx| {
             if let Ok(seed) = ready.recv().await {
                 let _ = this.update(cx, |shell, cx| shell.network_seeded(seed, cx));
@@ -103,6 +104,11 @@ impl Shell {
         network.sources.keep_order(&seed.rows);
         if self.path_saved_labels(seed.labels) {
             cx.notify();
+        }
+        if let Some(join) = &self.rail {
+            join.devices.update(cx, |source, cx| {
+                source.network_discovery(NetworkDiscovery::Seeded, cx)
+            });
         }
         self.network_publish(Some(seed.rows), cx);
     }

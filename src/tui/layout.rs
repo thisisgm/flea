@@ -182,7 +182,7 @@ pub fn footer(m: &Model, theme: &Theme, columns: usize, _elapsed: Duration) -> S
             selection_bytes(m).map(|bytes| format!(" · {}", m.i18n.locale().format_size(bytes as u64))).unwrap_or_default())
     } else { super::words::items(&m.i18n, m.total) };
     let mut parts = super::prompts::lead(m, theme, count);
-    if !m.error.is_empty() { parts.push((&theme.error, m.error.clone(), 2)); }
+    if !m.error.is_empty() && !m.error.contains('\n') { parts.push((&theme.error, m.error.clone(), 2)); }
     if !m.transfer.is_empty() {
         // A job list of more than one job names its count after the bar, in the muted ink.
         let suffix = if m.job_status.count > 1 { format!(" {}", m.job_status.suffix()) } else { String::new() };
