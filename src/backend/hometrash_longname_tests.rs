@@ -328,7 +328,31 @@ fn two_long_names_that_are_cut_alike_get_different_names_in_the_home_trash() {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), end);
         uri
     });
-    assert_ne!(first, second);
+    // A number from the clock would be close to the one before it, and the same when the clock stands still.
+    let number = |uri: &str| uri.rsplit('.').nth(1).unwrap().parse::<i64>().unwrap();
+    assert!((number(&first) - number(&second)).abs() > 1000, "{first} {second}");
     // The record beside the item needs ".trashinfo" more, and eCryptfs takes no name over 143 bytes.
     assert!(first.len() - "trash:///".len() + ".trashinfo".len() <= 143, "{first}");
+}
+
+// Counted names stay whole: a shorter cut gives different files the same names, and an old Undo then meets the wrong file.
+#[test]
+fn an_ordinary_delete_keeps_the_end_of_a_long_name_that_is_taken() {
+    let d = TestDir::new("counted-whole");
+    let (trash_root, work) = (d.dir("xdg").join("Trash"), d.dir("work"));
+    let (_g, _) = setup_no_gio(&trash_root);
+    let stem = format!("{}A", "x".repeat(140));
+    let paths = ["one", "two"].map(|folder| {
+        let path = d.dir(folder).join(format!("{stem}.txt"));
+        std::fs::write(&path, folder).unwrap();
+        path
+    });
+    let (entries, failed, _) = trash::trash(&paths);
+    assert_eq!((entries.len(), failed), (2, 0));
+    assert_eq!(entries[1].uri, format!("trash:///{stem}.2.txt"));
+    // The file that owns the shorter name still gets it.
+    let other = work.join(format!("{}.2.txt", "x".repeat(127)));
+    std::fs::write(&other, "other").unwrap();
+    let (entries, _, _) = trash::trash(std::slice::from_ref(&other));
+    assert!(entries[0].uri.ends_with(&format!("/{}.2.txt", "x".repeat(127))));
 }

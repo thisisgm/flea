@@ -3,13 +3,13 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::{ffi::OsStrExt as _, fs::OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-// Suffixes 2 up to one below this are tried; past them every Trash name counts as taken, so the reserve gives up instead of looping for good.
-const SUFFIX_LIMIT: usize = 1000;
+// Counted names try the plain name and suffixes through 999 before giving up.
+const SUFFIX_LIMIT: usize = 999;
 // Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
 const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
 // Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed.
 fn candidate_name(file_name: &OsStr, n: usize, max: usize) -> Option<OsString> {
-    if n == 1 && file_name.len() <= TRASH_NAME_MAX {
+    if n == 1 && file_name.len() <= max {
         return Some(file_name.to_os_string());
     }
     let suffix = if n == 1 { String::new() } else { format!(".{n}") };
