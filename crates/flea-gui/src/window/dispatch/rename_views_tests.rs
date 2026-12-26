@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     backend::Event as BackendEvent,
-    columns::geometry::{Slot, CHEVRON, GAP, LANE, NAME_X, PAD_X, SIZE_W},
+    columns::geometry::{cells_in, Slot, NAME_X},
     state::Shell,
     window::{startup::View, u07_tests::read},
 };
@@ -82,11 +82,10 @@ fn f2_in_columns_draws_the_field_over_the_active_tracks_name(cx: &mut TestAppCon
         frame.top() >= top && frame.bottom() <= top + px(row),
         "the frame sits inside the cursor row: {frame:?} against {top:?}"
     );
-    let size_right = f32::from(track.size.width) - LANE - PAD_X - GAP;
     assert_eq!(
         frame.right(),
-        track.origin.x + px(size_right - SIZE_W - GAP),
-        "the file's field stops before its size cell"
+        columns_name_right(&shell, cx, false),
+        "the file's field ends at the drawn name cell"
     );
     types_and_sends(&shell, cx, &mut lines);
     close(&shell, cx);
@@ -202,16 +201,29 @@ fn new_folder_off_screen(cx: &mut TestAppContext, view: View) {
         "{view:?} drew the field inside the scrolled view: {frame:?} in {clip:?}"
     );
     if view == View::Columns {
-        // A folder cursor row draws its chevron, so the name cell ends a chevron and a gap earlier than a file's.
-        let content = f32::from(clip.size.width) - LANE;
-        let size_right = content - PAD_X - CHEVRON - GAP;
         assert_eq!(
             frame.right(),
-            clip.origin.x + px(size_right - SIZE_W - GAP),
-            "the folder's field stops before its size cell"
+            columns_name_right(&shell, cx, true),
+            "the folder's field ends before its chevron"
         );
     }
     close(&shell, cx);
+}
+
+fn columns_name_right(shell: &Entity<Shell>, cx: &mut VisualTestContext, chevron: bool) -> Pixels {
+    shell.read_with(cx, |shell, _| {
+        let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+        let paint = columns.painters.get(Slot::Active).unwrap().borrow();
+        let drawn = paint.drawn.as_ref().unwrap();
+        let cells = cells_in(
+            drawn.bounds.size.width.into(),
+            drawn.lane,
+            drawn.shows_size,
+            chevron,
+            drawn.size_w,
+        );
+        drawn.bounds.left() + px(cells.name_right)
+    })
 }
 
 // The scroll offset the side's view drew last.

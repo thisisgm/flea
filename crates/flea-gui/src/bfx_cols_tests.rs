@@ -214,7 +214,7 @@ fn aligned_marks(view: View) {
                         let cell = crate::columns::geometry::cells_in(
                             width,
                             drawn.lane,
-                            true,
+                            drawn.shows_size,
                             true,
                             drawn.size_w,
                         );
