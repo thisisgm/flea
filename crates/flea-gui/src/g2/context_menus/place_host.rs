@@ -42,10 +42,7 @@ impl Shell {
         match self.rail_favourite_menu(entry) {
             RailMenu::Place { key, mut rows } | RailMenu::LegacyFavourite { key, mut rows } => {
                 if entry.is_remote_favourite() {
-                    rows = rows::apply_hidden(
-                        &rows,
-                        &["openTab".into(), "openTerminal".into(), "copypath".into()],
-                    );
+                    rows = rows::apply_hidden(&rows, &["openTab".into(), "openTerminal".into()]);
                 }
                 if entry.error.is_some() {
                     rows = rows::apply_hidden(&rows, &["renameFavourite".into()]);

@@ -17,6 +17,7 @@ struct Words {
     suffix: SharedString,
     label: SharedString,
     folded: bool,
+    failed: bool,
 }
 
 impl MessageLine {
@@ -38,14 +39,16 @@ impl MessageLine {
             if view.modal(cx) {
                 return None;
             }
-            let jobs = &view.model.jobs;
-            let (head, suffix, count) = match jobs::strip(&self.catalog, jobs) {
-                Some((head, suffix)) => (head, suffix, jobs.unfinished()),
-                // A job that fails while folded must still be reachable.
-                None if jobs.folded && jobs.visible() => {
-                    (String::new(), String::new(), jobs.blocks().count())
-                }
-                None => return None,
+            let jobs = view.ready_jobs(cx);
+            if !jobs.visible() {
+                return None;
+            }
+            let failed = jobs.unfinished() == 0;
+            let (head, suffix) = jobs::strip(&self.catalog, &jobs).unwrap_or_default();
+            let count = if failed {
+                jobs.blocks().count()
+            } else {
+                jobs.unfinished()
             };
             let count = flea::ui_logic_file_ops::n(count as u64);
             Some(Words {
@@ -53,6 +56,7 @@ impl MessageLine {
                 suffix: suffix.into(),
                 label: self.catalog.trn("jobs.count", count).into(),
                 folded: jobs.folded,
+                failed,
             })
         });
         if self.jobs.words != words {
@@ -69,7 +73,9 @@ impl MessageLine {
     ) -> Option<Stateful<gpui::Div>> {
         let words = self.jobs.words.as_ref()?;
         let view = self.jobs.view.clone()?;
-        let row = if self.drawn.primary.is_empty() && !words.head.is_empty() {
+        let row = if words.failed {
+            text("jobs", words.label.clone(), ink.error).flex_none()
+        } else if self.drawn.primary.is_empty() {
             let row = div()
                 .relative()
                 .flex()

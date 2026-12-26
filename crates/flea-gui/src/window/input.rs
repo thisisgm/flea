@@ -102,7 +102,9 @@ impl Shell {
                     && modifiers(event.keystroke.modifiers) == 0)
             {
                 let taken = overlay.update(cx, |card, cx| card.dispatch_key(event, window, cx));
-                let still = overlay.read_with(cx, |card, cx| card.showing(cx));
+                // A folded Jobs card shows nothing, yet the footer's count still opens it.
+                let still =
+                    overlay.read_with(cx, |card, cx| card.showing(cx) || card.model.jobs.visible());
                 if !still {
                     self.overlay = None;
                 }

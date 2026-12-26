@@ -294,6 +294,7 @@ impl Render for MessageLine {
             .ceil()
         };
         let undo = self.undo.clone();
+        let beside = !drawn.primary.is_empty() || !drawn.extra.is_empty();
         let jobs = self.jobs_control(&palette, ink, text);
         let spoken = if drawn.announce {
             crate::accessibility::join_parts([
@@ -344,10 +345,6 @@ impl Render for MessageLine {
                     }),
                 )
             })
-            .when(jobs.is_some() && !drawn.primary.is_empty(), |row| {
-                row.child(text("jobs-dot", SEP.into(), ink.muted).flex_none())
-            })
-            .children(jobs)
             .when(!drawn.hint.is_empty(), |row| {
                 row.child(text("hint", drawn.hint.clone(), ink.muted).flex_none())
             })
@@ -383,5 +380,10 @@ impl Render for MessageLine {
                         }),
                     )
             })
+            // Last, so a hint or Undo never moves the count from under the pointer.
+            .when(jobs.is_some() && beside, |row| {
+                row.child(text("jobs-dot", SEP.into(), ink.muted).flex_none())
+            })
+            .children(jobs)
     }
 }

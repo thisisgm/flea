@@ -33,6 +33,19 @@ fn right_click(centre: &str, cx: &mut VisualTestContext) {
     settle(cx);
 }
 
+/// Walks the drawn menu down to a row and presses Return on it.
+fn pick(shell: &Entity<Shell>, row: &str, cx: &mut VisualTestContext) {
+    for _ in 0..5 {
+        if read(shell, cx, "contextMenuCursor", &[]) == row {
+            break;
+        }
+        cx.simulate_keystrokes("down");
+    }
+    assert_eq!(read(shell, cx, "contextMenuCursor", &[]), row);
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+}
+
 /// The mount commands one way of opening the saved Favorite starts.
 fn asked(uri: &str, menu: bool, cx: &mut TestAppContext) -> Vec<Vec<String>> {
     let recorder = Rc::new(Recorder::default());
@@ -65,17 +78,18 @@ fn asked(uri: &str, menu: bool, cx: &mut TestAppContext) -> Vec<Vec<String>> {
         right_click(&centre, cx);
         let rows = read(&shell, cx, "contextMenuEntries", &[]);
         assert_eq!(
-            rows, "Open|-|Rename|Remove from Favorites",
-            "a row that needs a local folder is not offered"
+            rows, "Open|-|Copy Path|Rename|Remove from Favorites",
+            "only the rows that need a local folder are left out"
         );
-        for _ in 0..4 {
-            if read(&shell, cx, "contextMenuCursor", &[]) == "0" {
-                break;
-            }
-            cx.simulate_keystrokes("down");
-        }
-        assert_eq!(read(&shell, cx, "contextMenuCursor", &[]), "0");
-        cx.simulate_keystrokes("enter");
+        pick(&shell, "2", cx);
+        assert_eq!(
+            cx.update(|_, cx| cx.read_from_clipboard().unwrap().text().unwrap()),
+            uri,
+            "Copy Path copies the saved address"
+        );
+        assert!(recorder.mounts().is_empty());
+        right_click(&centre, cx);
+        pick(&shell, "0", cx);
     } else {
         press(cx, &centre, 1);
     }
