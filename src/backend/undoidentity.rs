@@ -130,6 +130,14 @@ impl ItemIdentity {
     pub(crate) fn on_sshfs(&self, mounts: &str) -> bool {
         fstype_for_dev(self.dev, mounts).as_deref() == Some("fuse.sshfs")
     }
+    // Not fuseblk: NTFS and exFAT disks keep their numbers.
+    pub(crate) fn on_fuse(&self, mounts: &str) -> bool {
+        fstype_for_dev(self.dev, mounts).is_some_and(|kind| kind == "fuse" || kind.starts_with("fuse."))
+    }
+    // A drive that another computer serves, so its numbers can come from a FUSE folder over there. A disk of this computer keeps its numbers.
+    pub(crate) fn on_share(&self, mounts: &str) -> bool {
+        fstype_for_dev(self.dev, mounts).is_some_and(|kind| kind != "fuseblk" && crate::backend::netfs::inotify_blind(&kind))
+    }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {
         self.kind == S_IFDIR
