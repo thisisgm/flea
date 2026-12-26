@@ -64,6 +64,8 @@ fn checked(
     } else {
         ItemIdentity::inspect_in(path, mounts)?
     };
+    #[cfg(test)]
+    let current = tests::numbered(path, current);
     if same(expected, &current, mounts) {
         return Ok(current);
     }
@@ -74,7 +76,10 @@ fn checked(
 fn look(path: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
     #[cfg(test)]
     tests::before_look(path);
-    ItemIdentity::inspect_in(path, mounts).or_else(|_| ItemIdentity::inspect_in(path, mounts))
+    let item = ItemIdentity::inspect_in(path, mounts).or_else(|_| ItemIdentity::inspect_in(path, mounts));
+    #[cfg(test)]
+    let item = item.map(|item| tests::numbered(path, item));
+    item
 }
 
 fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
@@ -87,9 +92,11 @@ fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
     }
 }
 
-// An item under a hidden name: the visible name it had before, and what the server showed after the move.
+// An item under a hidden name: the visible name it had before, the old name this Undo has for it, and what the server showed after the move.
 struct Parked<'a> {
     home: &'a Path,
+    // None for an item that somebody else swapped in: the old name belongs to ours.
+    old: Option<&'a Path>,
     seen: Option<ItemIdentity>,
 }
 
@@ -119,28 +126,26 @@ fn show(
 }
 
 // Gives hidden items a visible name again and never moves an item that has one. Returns the hidden names that stay in use.
-// The former name comes first. The old one is left when somebody took that, unless this Undo has tried it already.
+// The name an item just had comes first, then its old one.
 fn show_all(
-    parked: BTreeMap<&Path, Parked>,
-    onward: &BTreeMap<&Path, &Path>,
-    leaving: bool,
+    mut parked: BTreeMap<&Path, Parked>,
     mounts: &str,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> Vec<String> {
     let batch = RenameBatch::default();
-    let mut left = Vec::new();
-    for (place, item) in parked {
-        if !show(&batch, place, item.home, &item.seen, mounts, moved)
-            && (leaving || !show(&batch, place, onward[place], &item.seen, mounts, moved))
-        {
-            left.push(place.display().to_string());
-        }
-    }
-    left
+    parked.retain(|place, item| {
+        !std::iter::once(item.home)
+            .chain(item.old)
+            .any(|to| show(&batch, place, to, &item.seen, mounts, moved))
+    });
+    parked.keys().map(|place| place.display().to_string()).collect()
 }
 
+// For a hidden name: the old name its item goes to from there, and what the bulk rename recorded of it under the hidden name.
+type Onward<'a> = (&'a Path, &'a ItemIdentity);
+
 // Every item that is there now, before the first move. The names between two moves of this Undo do not exist yet.
-fn check_all(entry: &Entry, onward: &BTreeMap<&Path, &Path>, mounts: &str) -> Result<(), FleaError> {
+fn check_all(entry: &Entry, onward: &BTreeMap<&Path, Onward>, mounts: &str) -> Result<(), FleaError> {
     let mut parents = iomount::cached_table_for(mounts).map(ByParent::new);
     for (source, _, after) in moves(entry).filter(|(source, ..)| !onward.contains_key(source)) {
         let class = parents.as_mut().map(|p| p.classify_nofollow(source));
@@ -155,11 +160,10 @@ pub(super) fn run(
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> Result<(), FleaError> {
     let mut dests = HashSet::new();
-    // Every hidden name on the way, and the old name its item goes to from there.
-    let mut onward = BTreeMap::new();
-    for (source, dest, _) in moves(entry) {
+    let mut onward: BTreeMap<_, Onward> = BTreeMap::new();
+    for (source, dest, after) in moves(entry) {
         if dests.contains(source) {
-            onward.insert(source, dest);
+            onward.insert(source, (dest, after));
         }
         dests.insert(dest);
     }
@@ -168,10 +172,7 @@ pub(super) fn run(
     let batch = RenameBatch::default();
     let mut parked = BTreeMap::new();
     let mut failed = None;
-    // Every move out of a temporary name comes after all the others, so a failure there does not stop the rest of them.
-    let mut leaving = false;
     for (source, dest, after) in moves(entry) {
-        leaving = onward.contains_key(source);
         let step = checked(source, after, mounts, false).and_then(|current| {
             let renamed = match failed {
                 None => rename(source, dest)?,
@@ -185,20 +186,26 @@ pub(super) fn run(
             Ok(done) => done,
             Err(error) => {
                 failed.get_or_insert(error);
-                if leaving {
+                // Every move out of a temporary name comes after all the others, so a failure there does not stop the rest of them.
+                if onward.contains_key(source) {
                     continue;
                 }
                 break;
             }
         };
         parked.remove(source);
-        let hides = onward.contains_key(dest);
+        let hides = onward.get(dest);
         let rebase = after.unchanged_for_move(&current);
-        if !hides && !rebase {
+        if hides.is_none() && !rebase {
             continue;
         }
         let (seen, wrong) = match look(dest, mounts) {
-            Ok(now) if renamed && !same(&current, &now, mounts) => {
+            // mergerfs gives a folder a new inode number for each name, so what was recorded under this name counts too.
+            Ok(now)
+                if renamed
+                    && !same(&current, &now, mounts)
+                    && !hides.is_some_and(|(_, was)| same(was, &now, mounts)) =>
+            {
                 (Some(now), Some(replaced(source)))
             }
             Ok(now) => {
@@ -210,10 +217,11 @@ pub(super) fn run(
             Err(error) => (None, Some(error)),
         };
         // An item that has its old name again is done. A different one there is a newer file of somebody else, and it stays.
-        if !hides {
+        let Some((old, _)) = hides else {
             continue;
-        }
-        parked.insert(dest, Parked { home: source, seen });
+        };
+        let old = wrong.is_none().then_some(*old);
+        parked.insert(dest, Parked { home: source, old, seen });
         if wrong.is_some() {
             failed = wrong;
             break;
@@ -225,7 +233,7 @@ pub(super) fn run(
     if temporary(Path::new(&error.path)) {
         error.msg = format!("{} ({})", error.msg, error.path);
     }
-    let left = show_all(parked, &onward, leaving, mounts, moved);
+    let left = show_all(parked, mounts, moved);
     if !left.is_empty() {
         error.msg.push_str(&format!("; staged files remain under {}", left.join(", ")));
     }

@@ -8,6 +8,7 @@ type Act = Box<dyn FnOnce()>;
 
 thread_local! {
     static AT_LOOK: std::cell::RefCell<Option<(PathBuf, Act)>> = const { std::cell::RefCell::new(None) };
+    static NUMBERS_BY_PATH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // Somebody else's step between a move and the look at the name it went to.
@@ -15,6 +16,16 @@ pub(super) fn before_look(path: &Path) {
     if let Some((_, act)) = AT_LOOK.with_borrow_mut(|slot| slot.take_if(|(at, _)| at == path)) {
         act();
     }
+}
+
+// mergerfs makes the inode number of a folder from its path.
+pub(super) fn numbered(path: &Path, item: ItemIdentity) -> ItemIdentity {
+    if !NUMBERS_BY_PATH.get() || !item.is_dir() {
+        return item;
+    }
+    let (dev, _, kind, len, mtime, changed, born) = item.to_parts();
+    let number = path.as_os_str().as_encoded_bytes().iter().fold(7, |sum: u64, byte| sum.wrapping_mul(31) + u64::from(*byte));
+    ItemIdentity::from_parts(dev, number, kind, len, mtime, changed, born)
 }
 
 fn text(path: &Path) -> String {
@@ -136,10 +147,9 @@ fn an_item_that_landed_as_another_one_goes_back() {
     let dir = TestDir::new("undo-staged-landed");
     let place = dir.file(&format!("{TEMP_PREFIX}1-0-1"), "theirs");
     let (shown, old) = (dir.path().join("a"), dir.path().join("b"));
-    let item = Parked { home: &shown, seen: Some(look(&place, "").unwrap()) };
+    let item = Parked { home: &shown, old: Some(&old), seen: Some(look(&place, "").unwrap()) };
     let parked = BTreeMap::from([(place.as_path(), item)]);
-    let onward = BTreeMap::from([(place.as_path(), old.as_path())]);
-    let left = show_all(parked, &onward, false, "", &mut |_, _| {});
+    let left = show_all(parked, "", &mut |_, _| {});
     assert!(left.is_empty() && !place.exists() && !old.exists());
     assert_eq!(text(&shown), "theirs");
 }
@@ -227,6 +237,65 @@ fn a_newer_file_under_an_old_name_stays() {
         let now = ["a", "b", "c", "x", "kept"].map(|n| std::fs::read_to_string(dir.path().join(n)).ok());
         let want = [None, Some("a"), Some("newer"), None, Some("c")];
         assert_eq!((now.each_ref().map(Option::as_deref), hidden(&dir)), (want, 0));
+    }
+}
+
+// A swap and a chain of folders on mergerfs, undone, and stopped halfway.
+#[test]
+fn a_folder_with_a_new_number_for_each_name_is_still_the_same_folder() {
+    for names in [["b", "a", "c"], ["b", "c", "x"]] {
+        for stopped in [false, true] {
+            let dir = TestDir::new("undo-staged-numbers");
+            let first = ["a", "b", "c"].map(|name| {
+                let folder = dir.dir(name);
+                std::fs::write(folder.join("in"), name).unwrap();
+                folder
+            });
+            let mut entry = bulk(first.iter().map(|path| path.display().to_string()).collect(), &names);
+            NUMBERS_BY_PATH.set(true);
+            for step in &mut entry.steps {
+                if let Step::Moved { to, after, .. } = step {
+                    *after = numbered(to, after.clone());
+                }
+            }
+            if stopped {
+                let last = staged(&entry)[0].clone();
+                let away = dir.path().join("away");
+                let (_, error) = undo_with(&entry, 2, || std::fs::rename(&last, &away).unwrap());
+                assert!(!error.msg.contains("was replaced"), "{names:?} {}", error.msg);
+            } else {
+                run(&entry, "", &mut |_, _| {}).unwrap();
+                assert_eq!(first.each_ref().map(|path| text(&path.join("in"))), ["a", "b", "c"]);
+            }
+            NUMBERS_BY_PATH.set(false);
+            assert_eq!(hidden(&dir), 0, "{names:?} {stopped}");
+        }
+    }
+}
+
+// Somebody else's file arrives under the hidden name, and its own name is taken by then. It waits there and never gets the old name of ours.
+#[test]
+fn a_file_swapped_in_never_takes_the_old_name_of_another() {
+    // The renamed files, their new names, the name the file came from, and what the Undo leaves in a and b.
+    let swap = (["a", "b"], ["b", "a"], "b", ["b", "newer"]);
+    let chain = (["b", "a"], ["c", "b"], "c", ["a", ""]);
+    for (paths, names, home, left) in [swap, chain] {
+        let dir = TestDir::new("undo-staged-foreign");
+        let entry = bulk(paths.map(|n| dir.file(n, n).display().to_string()).to_vec(), &names);
+        let place = staged(&entry)[0].clone();
+        let [home, saved] = [home, "saved"].map(|name| dir.path().join(name));
+        let (theirs, taken) = (place.clone(), home.clone());
+        let act = move || {
+            std::fs::rename(&theirs, saved).unwrap();
+            std::fs::write(&theirs, "theirs").unwrap();
+            std::fs::write(&taken, "newer").unwrap();
+        };
+        AT_LOOK.set(Some((place.clone(), Box::new(act))));
+        let (_, error) = undo_with(&entry, 0, || {});
+        let now = ["a", "b"].map(|name| std::fs::read_to_string(dir.path().join(name)).unwrap_or_default());
+        assert_eq!((now.each_ref().map(String::as_str), text(&home)), (left, "newer".into()), "{}", error.msg);
+        assert_eq!((text(&place), hidden(&dir)), ("theirs".into(), 1));
+        assert!(error.msg.contains(&place.display().to_string()), "{}", error.msg);
     }
 }
 
