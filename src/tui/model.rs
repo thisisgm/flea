@@ -1229,12 +1229,9 @@ impl Model {
                     if text(&value, "where") == "scan" && text(&value, "msg") == "permission denied" {
                         self.fail_key("pane.locked");
                     } else if text(&value, "where") == "scan" { self.fail(text(&value, "msg").into()); }
-                    else { self.fail_text(super::words::Text::Joined(vec![format!("{}: ", text(&value, "where")).into(), super::words::Text::Cause(text(&value, "msg").into())])); }
+                    else { self.fail_text(super::words::Text::Joined(vec![format!("{}: ", if super::batch::both_names(text(&value, "where")) { "rename" } else { text(&value, "where") }).into(), super::words::Text::Cause(text(&value, "msg").into())])); }
                 }
-                if text(&value, "where") == "rename" && self.bulk.is_some() {
-                    self.bulk.as_mut().unwrap().cancelled = true;
-                    self.next_rename(wire)?;
-                }
+                super::batch::refused(self, text(&value, "where"), wire)?;
                 if text(&value, "where") == "scan"
                     && self
                         .pending

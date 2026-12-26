@@ -1,5 +1,5 @@
 use flea::bytename::ExactText as _;
-use super::{terminal::Terminal, wire::{number, word, Wire}};
+use super::{model::Model, terminal::Terminal, wire::{number, word, Wire}};
 use crate::backend::{ops::valid_name, regfile};
 use crate::oflags::O_NOFOLLOW;
 use std::collections::{BTreeSet, VecDeque};
@@ -102,6 +102,19 @@ impl Batch {
         self.last = Some(expected);
         Ok(())
     }
+}
+
+// A file can have both names after these refusals, so the rename is over and must not be tried again. The window groups them the same way.
+pub fn both_names(kind: &str) -> bool { matches!(kind, "rename-kept" | "rename-stranded") }
+// The backend refused a rename: a batch sends no more names, and where both names can be there the editor closes and the folder is read again.
+pub fn refused(m: &mut Model, kind: &str, wire: &mut Wire) -> io::Result<()> {
+    if let Some(batch) = m.bulk.as_mut().filter(|_| kind == "rename" || both_names(kind)) {
+        batch.cancelled = true;
+        return m.next_rename(wire);
+    }
+    if !both_names(kind) { return Ok(()); }
+    m.editor = m.editor.take().filter(|editor| editor.kind != "rename");
+    m.refresh(wire)
 }
 
 // The edited names read back, refused past what the selection could name: Linux filename components hold at most 255 bytes, plus one newline per name.
@@ -246,3 +259,6 @@ mod tests {
         assert_eq!(fs::read_to_string(path).unwrap(), "replacement");
     }
 }
+#[cfg(test)]
+#[path = "rename_refusal_tests.rs"]
+mod refusal_tests;
