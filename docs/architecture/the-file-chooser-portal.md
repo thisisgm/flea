@@ -123,6 +123,22 @@ travels in a JSON file inside a `mkdtemp` the backend owns and removes. `ui/Pick
 with `FileView` and only kills its own process on `saved()`: the backend reads the file after the
 child exits, and a write still in flight would be a lost answer read as a fault.
 
+For SaveFiles, the picker replies with the chosen folder and a worker process chooses the names. It
+creates an empty file for each requested name, in request order, with `O_CREAT | O_EXCL`. A name that
+already exists there, for whatever reason, gets Flea's Keep Both spelling, and so the folder's own file
+system decides which names are one file: case, normalization, DOS short names. A name it refuses fails
+the request. Once every name is chosen, or on any failure, the worker removes the files again, and the
+portal answers a success only after the worker has ended. A file goes only while it is still empty and
+still the one the worker made; anything else under that name stays and fails the request. The worker
+keeps an `O_PATH` descriptor for each file, because FAT forgets an inode number once nothing uses it and
+ext4 gives it to the next file. Programs that watch the folder can see the empty files for a moment.
+
+Ten seconds without progress return a fault. On timeout, Close or SIGTERM the portal closes its end of
+the pipe, and the worker ends at its next write and removes its files. It blocks SIGTERM, so stopping
+the whole service lets it finish too; only SIGKILL leaves the empty files. A worker that waits for a
+share stays until the share answers or is unmounted. The portal refuses new SaveFiles requests while
+four stopped workers are still alive.
+
 ---
 
 Navigation: [architecture index](README.md),
