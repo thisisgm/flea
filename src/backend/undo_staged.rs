@@ -85,6 +85,27 @@ fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
     }
 }
 
+// Only by steps that never replace what somebody else put there. false: the name is taken, or this mount has no such step.
+fn rename_to_free(
+    batch: &RenameBatch,
+    from: &Path,
+    to: &Path,
+    item: &ItemIdentity,
+) -> Result<bool, FleaError> {
+    if batch.atomic(from, to, item.can_link(), false)? {
+        return Ok(true);
+    }
+    // A folder may replace an empty folder, so an empty one made here holds the name for it.
+    if !item.is_dir() || std::fs::create_dir(to).is_err() {
+        return Ok(false);
+    }
+    let moved = std::fs::rename(from, to);
+    if moved.is_err() && from.symlink_metadata().is_ok() {
+        let _ = std::fs::remove_dir(to);
+    }
+    Ok(moved.is_ok())
+}
+
 // An item this Undo has moved: where it was before, and what the server showed under its new name.
 struct Landed<'a> {
     home: &'a Path,
@@ -105,12 +126,7 @@ fn take_back(
     if !same(seen, &now, mounts) {
         return false;
     }
-    let back = match batch.atomic(place, item.home, now.can_link(), false) {
-        Ok(true) => true,
-        // A folder never takes a name that holds anything but an empty folder, so it needs no such step.
-        Ok(false) => now.is_dir() && rename(place, item.home).is_ok(),
-        Err(_) => false,
-    };
+    let back = rename_to_free(batch, place, item.home, &now).unwrap_or(false);
     if back
         && seen.unchanged_for_move(&now)
         && let Ok(last) = look(item.home, mounts)
@@ -167,14 +183,22 @@ pub(super) fn run(
     }
     check_all(entry, &hidden, mounts)?;
 
+    let batch = RenameBatch::default();
     let mut live = BTreeMap::new();
     let mut failed = None;
     // Every move out of a temporary name comes after all the others, so a failure there does not stop the rest of them.
     let mut leaving = false;
     for (source, dest, after) in moves(entry) {
         leaving = hidden.contains(source);
-        let step = checked(source, after, mounts, false)
-            .and_then(|current| Ok((rename(source, dest)?, current)));
+        let step = checked(source, after, mounts, false).and_then(|current| {
+            let renamed = match failed {
+                None => rename(source, dest)?,
+                // After a failure somebody else is at work here, so the rest only takes names that are free for certain.
+                Some(_) if rename_to_free(&batch, source, dest, &current)? => true,
+                Some(_) => return Err(replaced(source)),
+            };
+            Ok((renamed, current))
+        });
         let (renamed, current) = match step {
             Ok(done) => done,
             Err(error) => {
@@ -218,7 +242,6 @@ pub(super) fn run(
     if temporary(Path::new(&error.path)) {
         error.msg = format!("{} ({})", error.msg, error.path);
     }
-    let batch = RenameBatch::default();
     let places: Vec<&Path> = live.keys().copied().collect();
     for place in places {
         if !leaving || hidden.contains(place) {

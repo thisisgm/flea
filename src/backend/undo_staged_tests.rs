@@ -1,6 +1,6 @@
 use super::*;
 use crate::backend::bulkrename;
-use crate::backend::renamecompat::{test_before_fallback_link, test_fail_hard_link, test_force_fallback};
+use crate::backend::renamecompat::{batch::fake, test_before_fallback_link, test_fail_hard_link, test_force_fallback};
 use crate::backend::testdir::TestDir;
 use std::path::PathBuf;
 
@@ -130,17 +130,53 @@ fn an_item_that_landed_as_another_one_goes_back() {
     assert_eq!(text(&shown), "theirs");
 }
 
-// a, b, c became b, c, x. The name b is taken again while its file waits under a temporary name.
+// a, b, c became b, c, x. One old name is taken again while its file waits under a temporary name.
 #[test]
 fn a_late_failure_hides_nothing() {
-    let dir = TestDir::new("undo-staged-late");
-    let entry = renamed(&dir, &["b", "c", "x"]);
-    let b = dir.path().join("b");
-    let (_, error) = undo_with(&entry, 3, || std::fs::write(&b, "theirs").unwrap());
-    assert_eq!(error.path, b.display().to_string());
-    assert_eq!(hidden(&dir), 0, "{}", error.msg);
-    let left = ["a", "b", "c", "x"].map(|name| text(&dir.path().join(name)));
-    assert_eq!(left, ["a", "theirs", "b", "c"]);
+    for (taken, left) in [("b", ["a", "theirs", "b", "c"]), ("c", ["a", "b", "theirs", "c"])] {
+        let dir = TestDir::new("undo-staged-late");
+        let entry = renamed(&dir, &["b", "c", "x"]);
+        let taken = dir.path().join(taken);
+        let (_, error) = undo_with(&entry, 3, || std::fs::write(&taken, "theirs").unwrap());
+        assert_eq!(error.path, taken.display().to_string());
+        assert_eq!(hidden(&dir), 0, "{}", error.msg);
+        let now = ["a", "b", "c", "x"].map(|name| text(&dir.path().join(name)));
+        assert_eq!(now, left);
+    }
+}
+
+// On a mount without hard links the look at a name and the rename are two steps, and somebody takes the name in between.
+#[test]
+fn after_a_failure_no_name_is_taken_that_could_be_somebody_elses() {
+    let dir = TestDir::new("undo-staged-linkless");
+    let entry = renamed(&dir, &["b", "a"]);
+    let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+    let server = fake::serve(Some(libc::EOPNOTSUPP), 0, false);
+    server.0.take_late(&a);
+    let (_, error) = undo_with(&entry, 2, || std::fs::write(&b, "theirs").unwrap());
+    drop(server);
+    assert_eq!(text(&b), "theirs");
+    assert!(!a.exists() || text(&a) == "other");
+    assert_eq!(hidden(&dir), 2);
+    for place in staged(&entry) {
+        assert!(error.msg.contains(&place.display().to_string()), "{}", error.msg);
+    }
+}
+
+#[test]
+fn a_folder_only_goes_to_a_name_that_is_free() {
+    let dir = TestDir::new("undo-staged-folder");
+    let (from, to) = (dir.dir("from"), dir.dir("to"));
+    dir.file("from/in", "text");
+    let item = look(&from, "").unwrap();
+    let _server = fake::serve(Some(libc::EOPNOTSUPP), 0, false);
+    let batch = RenameBatch::default();
+    let theirs = look(&to, "").unwrap();
+    assert!(!rename_to_free(&batch, &from, &to, &item).unwrap());
+    assert!(theirs.same_item(&look(&to, "").unwrap()) && from.join("in").exists());
+    std::fs::remove_dir(&to).unwrap();
+    assert!(rename_to_free(&batch, &from, &to, &item).unwrap());
+    assert!(!from.exists() && text(&to.join("in")) == "text");
 }
 
 // With two names for three files one of them has to wait, and the message says where it is.
