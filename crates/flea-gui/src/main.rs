@@ -10,7 +10,7 @@ use flea_gui::{
     },
 };
 use gpui::App;
-use std::io::Write;
+use std::{cell::Cell, io::Write, rc::Rc};
 
 mod backend_log;
 mod fd_table;
@@ -218,6 +218,9 @@ fn main() {
         }
     };
     let events = server.events.clone();
+    // Main keeps the listener alive through run(); startup exits must release it before process::exit.
+    let server = Rc::new(Cell::new(Some(server)));
+    let startup_server = Rc::clone(&server);
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
@@ -226,7 +229,7 @@ fn main() {
                 Ok(prepared) => prepared.start(),
                 Err(_) => {
                     drop(work);
-                    drop(server);
+                    drop(startup_server.take());
                     refusal::end(2);
                 }
             };
@@ -245,7 +248,7 @@ fn main() {
                 Ok(Ok(Ok(first))) => first,
                 failed => {
                     drop(work);
-                    drop(server);
+                    drop(startup_server.take());
                     match failed {
                         Ok(Ok(Err(error))) | Err(error) => locale_failed(error),
                         _ => refusal::end(2),
@@ -270,11 +273,16 @@ fn main() {
             );
             // The window opens on the first foreground turn and follows locale and presentation from its first frame.
             cx.spawn(async move |cx| {
-                let _window = finish_opening(opening.await, &notice);
+                let opened = opening.await;
+                if opened.is_err() {
+                    drop(startup_server.take());
+                }
+                let _window = finish_opening(opened, &notice);
                 cx.update(|cx| cx.activate(true));
             })
             .detach();
         });
+    drop(server.take());
     window::glass_tag::stop();
     flea_gui::g2::doc_preview::reap();
     flea_gui::g2::send_share::settle_stops();
