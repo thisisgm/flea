@@ -1,12 +1,13 @@
 // A video worker's bare PNG, held in memory until it is stamped, so the cache disk takes one write instead of a write, a read and a rewrite.
 use std::fs::File;
-use std::io::{Error, ErrorKind, Read, Result, Seek};
+use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
 use std::os::fd::{FromRawFd, RawFd};
 use std::os::raw::{c_char, c_int, c_uint};
 
 // memfd_create(2): closed by every exec, and never runnable; a kernel older than 6.3 refuses the second flag.
 const MFD_CLOEXEC: c_uint = 1;
 const MFD_NOEXEC_SEAL: c_uint = 8;
+const LOG_TAIL: u64 = 8192;
 
 unsafe extern "C" {
     fn memfd_create(name: *const c_char, flags: c_uint) -> c_int;
@@ -27,6 +28,14 @@ impl Memory {
 
     pub(crate) fn file(&self) -> &File {
         &self.0
+    }
+
+    // The last line of a log, read from no more than its last few KiB, so a writer that is still there cannot keep this going.
+    pub(crate) fn last_line(&self) -> String {
+        let mut file = &self.0;
+        let end = file.seek(SeekFrom::End(0)).unwrap_or(0);
+        let _ = file.seek(SeekFrom::Start(end.saturating_sub(LOG_TAIL)));
+        super::super::model3dreq::drain(file.take(LOG_TAIL))
     }
 
     // A decoder's output is untrusted, so one past `limit` is refused, as regfile::read_bytes refuses it on disk.

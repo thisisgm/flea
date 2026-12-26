@@ -120,7 +120,7 @@ fn reply(
     line
 }
 
-fn drain(mut reader: impl Read) -> String {
+pub(super) fn drain(mut reader: impl Read) -> String {
     let mut kept = Vec::new();
     let mut chunk = [0; STDERR_CHUNK];
     loop {
@@ -137,7 +137,8 @@ fn drain(mut reader: impl Read) -> String {
     String::from_utf8_lossy(&kept)
         .lines()
         .rev()
-        .find(|l| !l.trim().is_empty())
+        // Rust ends its last words with a note about backtraces.
+        .find(|l| !l.trim().is_empty() && !l.starts_with("note: "))
         .unwrap_or("")
         .chars()
         .take(REASON_MAX_CHARS)

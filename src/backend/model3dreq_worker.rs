@@ -66,9 +66,11 @@ pub(super) fn probe_sidecar(
 }
 
 pub(super) fn failure(status: std::process::ExitStatus, reason: String) -> Failure {
+    let too_large = status.code() == Some(TOO_LARGE_EXIT)
+        || crate::backend::child::out_of_memory(status, &reason);
     Failure {
         reason,
-        refusal: (status.code() == Some(TOO_LARGE_EXIT)).then_some(Refusal::TooLarge),
+        refusal: too_large.then_some(Refusal::TooLarge),
     }
 }
 
@@ -125,6 +127,8 @@ pub(super) fn entry() -> Option<i32> {
     if !args.iter().any(|s| s == "--3d-worker") {
         return None;
     }
+    // A file that is too large ends this process by abort, which is no crash to keep a core of.
+    flea::forkjail::forbid_dumping();
     let result = (|| -> Result<(), Failure> {
         if !valid_args(&args) {
             return Err("invalid 3D helper arguments".into());
@@ -190,6 +194,18 @@ mod tests {
             );
             assert_eq!(decoded.refusal, refusal);
         }
+    }
+
+    #[test]
+    fn a_worker_that_ran_out_of_memory_is_the_typed_refusal() {
+        let refusal = |code: i32, reason: &str| {
+            failure(std::process::ExitStatus::from_raw(code << 8), reason.into()).refusal
+        };
+        let words =
+            drain(&b"memory allocation of 8 bytes failed\nnote: run with `RUST_BACKTRACE=1`\n"[..]);
+        assert_eq!(refusal(134, &words), Some(Refusal::TooLarge));
+        assert_eq!(refusal(1, &words), None);
+        assert_eq!(refusal(134, "double free or corruption (out)"), None);
     }
 
     #[test]
