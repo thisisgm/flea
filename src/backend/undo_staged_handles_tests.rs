@@ -1,4 +1,4 @@
-// Which entries the staged Undo takes, by drive and by what a later move wrote into them.
+// Which entries are looked at first, by drive and by what a later move wrote into them.
 use super::*;
 
 // The mount table as if the test folder were a drive of this kind.
@@ -38,7 +38,7 @@ fn an_interrupted_rename_keeps_the_step_by_step_undo() {
         assert_eq!(handles(&entry, &mounted(&dir, fstype)), ours, "{fstype}");
     }
     // One file was moved to a FUSE drive since, which changes only what the entry holds of it after the rename.
-    let [now, proc] = [dir.path().join("a"), "/proc".into()].map(|path| look(&path, "").unwrap());
+    let [now, proc] = [dir.path().join("a"), "/proc".into()].map(|path| look(&path, "", true).unwrap());
     entry.rebase(&now, &proc);
     assert!(handles(&entry, &format!("1 0 {} / / rw - fuse.sshfs nas:/ rw\n", crate::backend::mountinfo::dev_majmin(proc.parts().0))));
     entry.steps.truncate(4);
@@ -84,56 +84,53 @@ fn a_file_that_was_on_another_drive_since_leaves_nothing_hidden() {
             (*before, *after) = (seen(before.clone()), seen(after.clone()));
         }
         let [a, b, new] = ["a", "b", "new"].map(|name| dir.path().join(name));
-        let was = seen(look(&a, "").unwrap());
+        let was = seen(look(&a, "", true).unwrap());
         std::fs::copy(&a, &new).unwrap();
         std::fs::rename(&new, &a).unwrap();
-        entry.rebase(&was, &seen(look(&a, "").unwrap()));
+        entry.rebase(&was, &seen(look(&a, "", true).unwrap()));
         assert!(handles(&entry, &mounted(&dir, "nfs4")) && handles(&entry, &mounted(&dir, "xfs")));
         assert!(!gone || std::fs::rename(&b, dir.path().join("away")).is_ok());
-        run(&entry, "", &mut |_, _| {}).unwrap_err();
-        assert_eq!(hidden(&dir), 0, "{gone} {born}");
-        let kept = ["a", "b", "away"].map(|name| std::fs::read_to_string(dir.path().join(name)).ok());
-        let want = if gone { [Some("b"), None, Some("a")] } else { [Some("a"), Some("b"), None] };
-        assert_eq!(kept.each_ref().map(Option::as_deref), want);
+        let (moves, result) = undo(&entry);
+        assert!(result.is_err());
+        assert_eq!((moves, hidden(&dir)), (0, 0), "{gone} {born}");
+        assert_eq!(texts(&dir, ["a", "b", "away"]), if gone { ["b", "", "a"] } else { ["b", "a", ""] });
     }
 }
 
-// The step by step Undo leaves files hidden when one is missing, but never without saying where, in one line for each folder.
+// Where nothing is looked at first, a missing file leaves others hidden, as before, but never without saying where.
 #[test]
 fn a_failed_step_by_step_undo_names_what_it_left_hidden() {
-    for case in ["quiet", "somebody else's file", "no answer"] {
-        let dir = TestDir::new("undo-staged-named");
-        let mut entry = renamed(&dir, &["b", "a"]);
-        let places = staged(&entry);
-        std::fs::rename(dir.path().join("b"), dir.path().join("away")).unwrap();
-        match case {
-            "somebody else's file" => std::fs::write(&places[0], "theirs").unwrap(),
-            "no answer" => FAILED_LOOKS.set(1),
-            _ => {}
-        }
-        // A step that is not a move keeps the staged Undo away. It would come last.
-        entry.steps.insert(0, Step::Created { path: dir.path().join("other") });
-        assert!(!handles(&entry, ""));
-        let mut journal = crate::backend::undo::Journal::new();
-        let error = super::super::super::run_undo_pass(&mut journal, &entry, "", false).result.unwrap_err();
-        assert_eq!((text(&places[1]), error.where_.as_str(), FAILED_LOOKS.get()), ("b".into(), "undo", 0), "{case}");
-        let left = match case {
-            "no answer" => two_left(&dir),
-            _ => format!("\n{LEFT}:\n{}", places[1].display()),
-        };
-        assert_eq!(error.msg, format!("item not found{left}"), "{case}");
-    }
+    let dir = TestDir::new("undo-staged-named");
+    let mut entry = renamed(&dir, &["b", "a"]);
+    std::fs::rename(dir.path().join("b"), dir.path().join("away")).unwrap();
+    // A step that is not a move keeps the look away. It would come last.
+    entry.steps.insert(0, Step::Created { path: dir.path().join("other") });
+    assert!(!handles(&entry, ""));
+    let error = undo(&entry).1.unwrap_err();
+    entry.steps.remove(0);
+    let place = &staged(&entry)[1];
+    assert_eq!((text(place), error.where_.as_str()), ("b".into(), "undo"));
+    assert_eq!(error.msg, format!("item not found\nfiles may remain under hidden names:\n{}", place.display()));
 }
 
-// A share that is unmounted in the middle answers that nothing is there. What the steps did still tells the names.
+// The names come from the steps alone, so a drive that is gone or silent costs neither a name nor a wait.
 #[test]
-fn a_drive_that_is_gone_does_not_hide_the_names() {
+fn the_steps_tell_the_hidden_names() {
     let dir = TestDir::new("undo-staged-gone");
-    let entry = renamed(&dir, &["b", "a", "d", "c"]);
-    let said = |done| name_hidden(&entry, done, "", replaced(Path::new("x"))).msg;
-    let line = |count| format!("{}* ({count} items)", dir.path().join(TEMP_PREFIX).display());
-    for (done, left) in [(3, line(3)), (4, line(4)), (6, line(2)), (7, staged(&entry)[0].display().to_string())] {
-        assert!(said(done).ends_with(&format!("{LEFT}:\n{left}")), "{done} {}", said(done));
+    let mut entry = renamed(&dir, &["b", "a", "d", "c"]);
+    let failed = |path: &Path, msg: &str| FleaError { where_: "journal".into(), path: path.display().to_string(), msg: msg.into() };
+    let places = staged(&entry);
+    let many = |count| format!("{}* ({count} items)", dir.path().join(TEMP_PREFIX).display());
+    for (done, left) in [(3, many(3)), (4, many(4)), (6, many(2)), (7, places[0].display().to_string())] {
+        let said = name_hidden(&entry, done, failed(Path::new("x"), "gone"));
+        assert_eq!((said.where_.as_str(), said.msg), ("undo", format!("gone\nfiles may remain under hidden names:\n{left}")), "{done}");
     }
-    assert!(!said(0).contains(LEFT) && !said(8).contains(LEFT));
+    for done in [0, 8] {
+        assert_eq!(name_hidden(&entry, done, failed(Path::new("x"), "gone")).msg, "gone");
+    }
+    // The first step failed at the name it went to: the file may be there already, unless the name was taken.
+    assert!(name_hidden(&entry, 0, failed(&places[3], "gone")).msg.ends_with(&places[3].display().to_string()));
+    assert_eq!(name_hidden(&entry, 0, failed(&places[3], &exists())).msg, exists());
+    entry.op = "move".into();
+    assert_eq!(name_hidden(&entry, 3, failed(Path::new("x"), "gone")).msg, "gone");
 }

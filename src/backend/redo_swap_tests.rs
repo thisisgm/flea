@@ -274,7 +274,7 @@ fn undo_of_an_interrupted_swap_brings_back_every_file_it_can() {
 }
 
 #[test]
-fn bulk_undo_rolls_back_a_stage_when_the_next_temp_is_occupied() {
+fn bulk_undo_changes_nothing_when_a_temporary_name_is_taken() {
     let dir = TestDir::new("undo-bulk-collision");
     let a = dir.file("a", "aaa");
     let b = dir.file("b", "bbb");

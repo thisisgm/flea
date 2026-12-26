@@ -21,18 +21,6 @@ pub(crate) struct RenameBatch {
 }
 
 impl RenameBatch {
-    // For the way back after a failure. Without an exclusive rename the old name stays as a second name of the file, so nothing is deleted that somebody else may have put there.
-    pub(crate) fn keeping_old_names() -> Self {
-        let mut batch = Self::default();
-        batch.links.keep_old = true;
-        batch
-    }
-
-    // After atomic() moved an item: it did so by a link, and the old name is still there.
-    pub(crate) fn kept_old_name(&self) -> bool {
-        self.links.keep_old && self.no_flag.load(Ordering::Relaxed)
-    }
-
     // One rename with rename_path's checks and words; both names are in one folder. can_link: a file or a symlink.
     pub(crate) fn rename(&self, from: &Path, to: &Path, can_link: bool) -> Result<(), FleaError> {
         if self.atomic(from, to, can_link, true)? {
@@ -42,7 +30,7 @@ impl RenameBatch {
     }
 
     // The steps that refuse a taken name by themselves, so any number may run at once. false: only checked() can move this item. alone: nothing else of the batch runs, so a refusal may end hard links for the rest.
-    pub(crate) fn atomic(&self, from: &Path, to: &Path, can_link: bool, alone: bool) -> Result<bool, FleaError> {
+    fn atomic(&self, from: &Path, to: &Path, can_link: bool, alone: bool) -> Result<bool, FleaError> {
         if !self.no_flag.load(Ordering::Relaxed) {
             match rename_exclusive(from, to) {
                 Ok(()) => return Ok(true),
