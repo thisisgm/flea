@@ -60,7 +60,8 @@ Then the workflow runs four jobs, in order:
   `tests/figure-package.sh` verifies the packaged file layout. It also resolves the tag to its
   commit, `refs/tags/X` and never a branch of the same name, and every later job checks out that
   commit.
-- **build**, twice, on `instabox-large` (Ubuntu 24.04 x86_64) and on `ubuntu-24.04-arm`. Each runs
+- **build**, twice, on `ubuntu-24.04`, or on the runner that the repository variable `X86_64_RUNNER`
+  names, and on `ubuntu-24.04-arm`. Each runs
   `packaging/flea-release-build test` (`cargo test --locked --workspace --no-fail-fast`), builds
   the release binaries, and stages `flea-vX.Y.Z-linux-<arch>.tar.gz` with
   `packaging/flea-bin-tarball`, which refuses a binary of the wrong architecture or one that prints
