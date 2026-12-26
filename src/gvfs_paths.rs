@@ -81,7 +81,7 @@ fn watch_roots() -> io::Result<()> {
         if fd < 0 {
             return Err(io::Error::other("could not open /proc/self/mountinfo"));
         }
-        let table = std::fs::read_to_string(MOUNTINFO)?;
+        let table = crate::mount_table::read()?;
         let roots = roots_from_mountinfo(&table);
         *ROOTS.roots.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
         let mut poll = libc::pollfd {
@@ -191,7 +191,7 @@ pub fn split(text: &str) -> Option<(&str, &str)> {
 /// Worker lookups read mountinfo when the background watch has no snapshot.
 /// Sample input: "/home/u/bridge/dav:host=slot" on a mounted bridge.
 pub fn split_on_worker(text: &str) -> Option<(&str, &str)> {
-    split_session(text).or_else(|| cached_split(text, || std::fs::read_to_string(MOUNTINFO).ok()))
+    split_session(text).or_else(|| cached_split(text, || crate::mount_table::read().ok()))
 }
 
 /// Classify against a caller's mount namespace snapshot.

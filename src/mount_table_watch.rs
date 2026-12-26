@@ -48,7 +48,7 @@ pub fn inotify_reliable(path: &Path) -> bool {
     let Ok(path) = std::path::absolute(path) else {
         return false;
     };
-    std::fs::read_to_string("/proc/self/mountinfo")
+    crate::mount_table::read()
         .ok()
         .is_some_and(|body| reliable_in(&path, &body))
 }

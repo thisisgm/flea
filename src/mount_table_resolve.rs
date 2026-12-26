@@ -270,7 +270,7 @@ impl VolumeLookup {
 
     fn mounts(&self) -> &[(PathBuf, String)] {
         self.mounts.get_or_init(|| {
-            let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+            let body = crate::mount_table::read().unwrap_or_default();
             parse_mounts(&body)
         })
     }

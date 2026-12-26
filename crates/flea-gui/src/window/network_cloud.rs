@@ -70,9 +70,7 @@ impl Sources {
             // Keep readiness real while unit fixtures supply their own network mounts.
             return "1 0 8:1 / / rw - ext4 /dev/root rw\n".into();
         }
-        std::fs::read(&self.mountinfo)
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default()
+        flea::mount_table::read_path(&self.mountinfo).unwrap_or_default()
     }
 
     pub fn load_rows(&self, gio: &str, marks: &str, info: &str) -> Vec<RailEntry> {

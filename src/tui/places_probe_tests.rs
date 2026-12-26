@@ -57,7 +57,7 @@ fn fifo_read_bounded_returns_immediately_and_probe_disconnect_clears_running() {
         let _ = tx.send(probe::read_bounded(&path));
     });
     assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "");
-    assert!(!probe::read_bounded(Path::new("/proc/self/mountinfo")).is_empty());
+    assert!(!probe::read_mountinfo(Path::new("/proc/self/mountinfo")).is_empty());
 
     let (mut wire, reader) = wire::echo_wire();
     let mut m = basic_model(&mut wire);

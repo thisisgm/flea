@@ -17,7 +17,7 @@ struct Places {
 /// Taken before lsblk starts, so any drive or mount that changes after it is seen.
 pub struct Witness {
     places: Places,
-    seen: (String, String),
+    seen: (String, Vec<u8>),
 }
 
 impl Witness {
@@ -41,22 +41,22 @@ impl Witness {
 
 impl Places {
     // None while udev is busy, because lsblk reads the names udev writes.
-    fn read(&self) -> Option<(String, String)> {
+    fn read(&self) -> Option<(String, Vec<u8>)> {
         if !matches!(self.queue.try_exists(), Ok(false)) {
             return None;
         }
         Some((
-            text(&self.events, COUNT_LIMIT)?,
-            text(&self.mounts, TABLE_LIMIT)?,
+            String::from_utf8(bytes(&self.events, COUNT_LIMIT)?).ok()?,
+            bytes(&self.mounts, TABLE_LIMIT)?,
         ))
     }
 }
 
-fn text(path: &Path, limit: u64) -> Option<String> {
+fn bytes(path: &Path, limit: u64) -> Option<Vec<u8>> {
     use std::io::Read;
-    let mut out = String::new();
+    let mut out = Vec::new();
     let file = std::fs::File::open(path).ok()?;
-    let read = file.take(limit).read_to_string(&mut out).ok()? as u64;
+    let read = file.take(limit).read_to_end(&mut out).ok()? as u64;
     (read > 0 && read < limit).then_some(out)
 }
 
