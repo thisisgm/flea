@@ -1,5 +1,7 @@
 // What a move copied: one keyed hash per entry, so a source goes only while every entry in it is still the one the copy read.
 use super::deep;
+use crate::backend::copyread::{FUSE_MAGIC, NFS_MAGIC};
+use crate::backend::iomount::mountinfo;
 use crate::backend::statx::fresh::Share;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -54,6 +56,13 @@ pub(crate) fn on(undo: bool, share: impl FnOnce() -> Share) {
             (stamps.share, stamps.undo) = (share(), undo);
         }
     });
+}
+
+// The same for what a copy reads. Its magic comes first, so a local disk costs no look at the mounts.
+pub(super) fn reads(magic: Option<i64>, dev: u64) {
+    if matches!(magic, Some(NFS_MAGIC | FUSE_MAGIC)) {
+        on(false, || Share::on(dev, &mountinfo().unwrap_or_default()));
+    }
 }
 
 // Each entry is noted from the metadata its own copy started from, before a byte of it is read.

@@ -18,7 +18,7 @@ pub(crate) enum Quirk {
     NoLinkOfLinks,
     // Somebody else has the first second name that is tried.
     Taken,
-    // Makes the second name and still answers "not found".
+    // Makes the second name and still answers "not found", or "permission denied" with Denies.
     Broken,
     // Removes no second name.
     Keeps,
@@ -104,7 +104,7 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         return fs::hard_link(from, to);
     }
     for (quirk, code) in [(Quirk::Denies, libc::EACCES), (Quirk::Fails, libc::EIO)] {
-        if has(to, quirk) {
+        if has(to, quirk) && !has(to, Quirk::Broken) {
             return Err(io::Error::from_raw_os_error(code));
         }
     }
@@ -119,7 +119,8 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
     FIRST.set(fs::symlink_metadata(from).ok());
     fs::hard_link(from, to)?;
     if has(to, Quirk::Broken) {
-        return Err(io::ErrorKind::NotFound.into());
+        let denied = has(to, Quirk::Denies);
+        return Err(if denied { io::ErrorKind::PermissionDenied } else { io::ErrorKind::NotFound }.into());
     }
     Ok(())
 }

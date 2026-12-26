@@ -141,6 +141,15 @@ fn share_of(dev: u64) -> Share {
 
 const UNCLEAR: &str = "the server could not confirm this rename, so look at both names";
 
+// Both names are there after such a stop, so it answers the kind that ends the edit and reads the folder again.
+pub(super) fn refused(to: &Path, error: &io::Error) -> FleaError {
+    let mut refused = from_io("rename", &to.exact_text(), error);
+    if refused.msg == UNCLEAR {
+        refused.where_ = STRANDED.to_string();
+    }
+    refused
+}
+
 // NFS links by a handle, which can be of a file that another computer moved aside, and the new name can be taken over at once.
 // The old name goes only while the server has the linked file there and that file has another name too. Otherwise both stay.
 fn take_old_name(from: &Path, to: &Path) -> io::Result<()> {
@@ -204,7 +213,7 @@ pub(super) fn rename_unflagged(from: &Path, to: &Path) -> Result<(), FleaError> 
         Err(RenameFail::CopyEligible(_)) => {
             copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item)
         }
-        Err(RenameFail::Hard(error)) => Err(from_io("rename", &to.exact_text(), &error)),
+        Err(RenameFail::Hard(error)) => Err(refused(to, &error)),
     }
 }
 

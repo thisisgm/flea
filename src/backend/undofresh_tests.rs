@@ -301,10 +301,11 @@ fn a_second_name_that_stays_is_named_before_anything_else_undo_kept() {
     }
 }
 
-// sshfs -o follow_symlinks answers "not found" in both of these ways once another computer puts a broken link at a name.
+// sshfs -o follow_symlinks answers in these ways once another computer puts a link at a name that is broken or leads to a closed folder.
 #[test]
 fn undo_of_a_copied_folder_keeps_a_name_that_the_server_cannot_explain() {
-    for quirks in [&[Quirk::Hides][..], &[Quirk::Broken], &[Quirk::Broken, Quirk::Keeps]] {
+    let denied = [Quirk::Broken, Quirk::Denies, Quirk::Keeps];
+    for quirks in [&[Quirk::Hides][..], &[Quirk::Broken], &[Quirk::Broken, Quirk::Keeps], &denied[..2], &denied] {
         for manifest in [true, false] {
             let d = TestDir::new("undo-fresh-unclear");
             let (from, to) = (d.dir("from"), d.join("to"));

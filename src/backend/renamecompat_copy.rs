@@ -1,4 +1,4 @@
-use super::{Source, KEPT, RENAME_UNCONFIRMED};
+use super::{Source, KEPT, RENAME_UNCONFIRMED, STRANDED};
 use crate::backend::copyfile::stamps::{self, Stamps};
 use crate::backend::copyfile::{copy_any, sync, Progress};
 use crate::backend::durable::Durability;
@@ -112,8 +112,10 @@ pub(super) fn after_failed_removal(
 ) -> FleaError {
     match unremoved {
         crate::backend::copyfile::Unremoved::Whole(error) => undo_the_copy(to, error),
-        // The window words KEPT as partly removed, and here nothing of the source went.
-        crate::backend::copyfile::Unremoved::Unsure(error) => rename_error(error),
+        // The window words KEPT as partly removed. Here both names are whole, so it shows this message and reads the folder again.
+        crate::backend::copyfile::Unremoved::Unsure(error) => {
+            FleaError { where_: STRANDED.to_string(), ..kept_error(from, error) }
+        }
         crate::backend::copyfile::Unremoved::Part(error) => kept_error(from, error),
     }
 }

@@ -77,10 +77,7 @@ fn ask_sshfs(at: &Path) -> io::Result<(Metadata, u64)> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Err(e),
             _ => Err(io::Error::other(TAKEN)),
         },
-        Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::PermissionDenied | io::ErrorKind::AlreadyExists) => {
-            Err(e)
-        }
-        Err(e) if !listed(&second)? => Err(e),
+        Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::AlreadyExists) || !listed(&second)? => Err(e),
         // The name was made and still an error came: the server has an item of another kind there, or a broken link that
         // sshfs hides with -o follow_symlinks.
         Err(_) => take_away(second).and(Err(io::Error::other(TAKEN))),

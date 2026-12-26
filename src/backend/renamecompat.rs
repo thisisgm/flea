@@ -241,7 +241,7 @@ fn rename_source(
     match try_rename_noreplace(from, to) {
         Ok(()) => Ok(()),
         Err(RenameFail::CopyEligible(_)) => copy_then_remove_with(from, to, cancel, source),
-        Err(RenameFail::Hard(error)) => Err(from_io("rename", &to.to_string_lossy(), &error)),
+        Err(RenameFail::Hard(error)) => Err(link::refused(to, &error)),
     }
 }
 

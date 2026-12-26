@@ -1,6 +1,6 @@
 use super::renamecompat::{
     needs_fuse_fallback_in, rename_path, test_fail_hard_link, test_fail_plain_rename,
-    test_force_fallback, test_rename_mount, EINVAL,
+    test_force_fallback, test_rename_mount, EINVAL, STRANDED,
 };
 use crate::backend::testdir::TestDir;
 use std::io;
@@ -209,7 +209,10 @@ fn an_nfs_rename_keeps_the_file_that_took_the_old_name() {
         saved(&at);
         std::fs::hard_link(&at, two).unwrap();
     });
-    assert!(renamed.unwrap_err().msg.contains("look at both names"));
+    let stopped = renamed.unwrap_err();
+    assert!(stopped.msg.contains("look at both names"));
+    // The window ends the edit and reads the folder again for this kind, once the path is the asked one.
+    assert_eq!((stopped.where_.as_str(), stopped.path), (STRANDED, d.join("c1.txt").display().to_string()));
     assert_eq!((read(&d, "a1.txt"), read(&d, "aside.txt")), (Some("newer".into()), Some("old".into())));
 }
 

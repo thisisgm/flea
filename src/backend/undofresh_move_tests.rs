@@ -24,6 +24,25 @@ fn a_move_off_a_share_keeps_what_another_computer_saved_at_the_source() {
     }
 }
 
+// A folder of links alone has no file whose open tells which share it is on.
+#[test]
+fn a_moved_folder_of_links_keeps_what_another_computer_saved_at_one() {
+    for (fstype, magic) in [("nfs4", 0x6969), ("fuse.sshfs", 0x65735546)] {
+        for inside in ["", "sub"] {
+            let d = TestDir::new("move-fresh-links");
+            let _mount = mounted(d.path(), fstype);
+            let from = d.dir("from");
+            std::fs::create_dir_all(from.join(inside)).unwrap();
+            let theirs = from.join(inside).join("link");
+            symlink("nowhere", &theirs).unwrap();
+            saved_when_asked(&theirs);
+            let moved = move_off(magic, &from, &d.join("to"));
+            assert_eq!(text(&theirs), THEIRS, "{fstype} {inside}: {moved:?}");
+            assert!(moved.is_err(), "{fstype} {inside}");
+        }
+    }
+}
+
 // The source is looked at again right before it goes. When that look fails, the copy may hold somebody else's files by now.
 #[test]
 fn a_move_off_a_share_that_stops_at_a_look_keeps_both_folders() {
@@ -51,8 +70,8 @@ fn a_move_off_a_share_that_stops_at_a_look_keeps_both_folders() {
             };
             crate::backend::fsinfo::test_magic(None);
             let crate::error::FleaError { where_, msg, .. } = stopped.unwrap_err();
-            // The window words "rename-kept" as a source that was partly removed.
-            assert_eq!(where_, if rename { "rename" } else { "move" }, "{fstype}");
+            // This kind makes the window show the message and read the folder again.
+            assert_eq!(where_, if rename { "rename-stranded" } else { "move" }, "{fstype}");
             assert!(msg.ends_with("; both kept"), "{fstype} {rename}: {msg}");
             assert_eq!(text(&theirs), THEIRS, "{fstype} {rename}");
             assert_eq!(text(&to.join("a.txt")), "mine", "{fstype} {rename}");
