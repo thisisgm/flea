@@ -105,7 +105,7 @@ impl Shell {
                             let cells = geometry::cells_in(
                                 f32::from(drawn.bounds.size.width),
                                 drawn.lane,
-                                active,
+                                drawn.shows_size,
                                 chevron,
                                 drawn.size_w,
                             );

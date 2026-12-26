@@ -91,7 +91,10 @@ fn the_drawn_rows_keep_their_sizes_where_the_third_column_appears() {
         ("en", 20, "size"),
     ] {
         let catalog = catalog(language);
-        for width in [1080., 1091., 1092., 1100., 1140., 1280.] {
+        // The scales draw the 300 px track of a 1092 px window a little narrower than 300 px.
+        let whole = [1080., 1091., 1092., 1100., 1140., 1280.].map(|width| (width, 1.));
+        let scaled = [16. / 15., 1.125, 1.175, 1.875].map(|scale| (1092., scale));
+        for (width, scale) in whole.into_iter().chain(scaled) {
             let mut cx = host::context();
             let (handle, _requests) = host::open_at(&mut cx, "/srv/a/b/c", width, 3);
             host::change(&mut cx, handle, |shell, window, cx| {
@@ -107,6 +110,8 @@ fn the_drawn_rows_keep_their_sizes_where_the_third_column_appears() {
                     .set_typeface(Typeface::omarchy_default().at_base(base));
                 host::settle(shell, window, cx);
             });
+            gpui::VisualTestContext::from_window(handle.into(), &cx)
+                .simulate_scale_factor_change(scale);
             host::frame(&mut cx, handle);
             host::change(&mut cx, handle, |shell, _, _| {
                 let pane = shell.panes[0].as_ref().unwrap();
@@ -115,7 +120,12 @@ fn the_drawn_rows_keep_their_sizes_where_the_third_column_appears() {
                 assert_eq!(paint.typeface.body, gpui::px(base as f32));
                 assert!(
                     paint.prepared(0).unwrap().size.is_some(),
-                    "{language} {mode} text {base} at {width} px draws no size"
+                    "{language} {mode} text {base} at {width} px, scale {scale}, draws no size"
+                );
+                let drawn = f32::from(paint.drawn.as_ref().unwrap().bounds.size.width);
+                assert!(
+                    scale == 1. || drawn < 300.,
+                    "scale {scale} draws {drawn} px"
                 );
             });
         }

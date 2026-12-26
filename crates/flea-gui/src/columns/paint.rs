@@ -23,7 +23,7 @@ pub const CLIP: f32 = 12.;
 // Rows kept shaped past the viewport, so a short scroll back reshapes nothing.
 pub const CACHE_SCREENS: usize = 3;
 
-// The narrowest default track of three columns; from here up a wider window never takes the size cell away.
+// The narrowest default track of three columns, rounded as fractional scales draw it a little under; no wider window hides the size cell.
 const SIZE_ALWAYS_AT: f32 = COUNT_NARROW_AT / COUNT_DEFAULT as f32;
 
 /// The roles a track draws with, interim from the inherited text style until the theme tokens land.
@@ -247,7 +247,7 @@ impl TrackPaint {
     ) -> (bool, f32) {
         let full = self.size_width(mode, words, window);
         let fits = name_budget_in(width, lane, true, true, full, advance) >= NAME_MIN_CELLS;
-        if fits || width < SIZE_ALWAYS_AT {
+        if fits || width.round() < SIZE_ALWAYS_AT {
             return (fits, full);
         }
         // A long count drops its word before the name gives way; the cell never holds less than a byte size.
