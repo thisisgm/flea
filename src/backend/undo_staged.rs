@@ -3,9 +3,9 @@ use super::{Entry, ItemIdentity, Step};
 use crate::backend::bulkrename::TEMP_PREFIX;
 use crate::backend::renamecompat::{self, batch::RenameBatch, RenameFail};
 use crate::backend::{iomount, mountinfo::ByParent};
-use crate::error::{from_io, FleaError};
-use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
+use crate::error::{from_io, io_message, FleaError};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
 
 fn temporary(path: &Path) -> bool {
     path.file_name()
@@ -75,12 +75,13 @@ fn checked(
 
 // Asked twice, because after a move a single failed answer would leave a file under a hidden name.
 fn look(path: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
-    let ask = || {
-        #[cfg(test)]
-        tests::before_look(path)?;
-        ItemIdentity::inspect_in(path, mounts)
-    };
-    ask().or_else(|_| ask())
+    ask(path, mounts).or_else(|_| ask(path, mounts))
+}
+
+fn ask(path: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
+    #[cfg(test)]
+    tests::before_look(path)?;
+    ItemIdentity::inspect_in(path, mounts)
 }
 
 fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
@@ -93,6 +94,15 @@ fn rename(from: &Path, to: &Path) -> Result<bool, FleaError> {
     }
 }
 
+// A hidden name that stays, and how a message says it.
+type Hidden = (PathBuf, String);
+
+const LEFT: &str = "files may remain under hidden names";
+
+fn hidden(place: &Path) -> Hidden {
+    (place.to_path_buf(), place.display().to_string())
+}
+
 // An item under a hidden name: the visible name it had before, the old name this Undo has for it, and what the server showed after the move.
 struct Parked<'a> {
     home: &'a Path,
@@ -102,10 +112,12 @@ struct Parked<'a> {
 }
 
 // The way back after a failure: by a step that refuses a taken name. Where that is a hard link, the hidden name stays, and `twins` says so.
-fn back(batch: &RenameBatch, place: &Path, to: &Path, now: &ItemIdentity, twins: &mut Vec<String>) -> Result<bool, FleaError> {
+fn back(batch: &RenameBatch, place: &Path, to: &Path, now: &ItemIdentity, twins: &mut Vec<Hidden>) -> Result<bool, FleaError> {
+    #[cfg(test)]
+    tests::somebody_acts(to);
     let done = batch.atomic(place, to, now.can_link(), false)?;
     if done && batch.kept_old_name() {
-        twins.push(format!("{} (of {})", place.display(), to.display()));
+        twins.push((place.to_path_buf(), format!("{} (of {})", place.display(), to.display())));
     }
     Ok(done)
 }
@@ -118,7 +130,7 @@ fn show(
     to: &Path,
     seen: &Option<ItemIdentity>,
     mounts: &str,
-    twins: &mut Vec<String>,
+    twins: &mut Vec<Hidden>,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> bool {
     let (Some(seen), Ok(now)) = (seen, look(place, mounts)) else {
@@ -127,11 +139,14 @@ fn show(
     if !seen.same_item(&now) || !back(batch, place, to, &now, twins).unwrap_or(false) {
         return false;
     }
-    if seen.unchanged_for_move(&now)
-        && let Ok(last) = look(to, mounts)
-        && now.same_item(&last)
-    {
-        moved(now, last);
+    match look(to, mounts) {
+        // Somebody else swapped their file in between the look and the move, so it goes back. A link moved nothing.
+        Ok(last) if !now.same_item(&last) && !batch.kept_old_name() => {
+            let _ = back(batch, to, place, &last, twins);
+            return false;
+        }
+        Ok(last) if now.same_item(&last) && seen.unchanged_for_move(&now) => moved(now, last),
+        _ => {}
     }
     true
 }
@@ -142,15 +157,15 @@ fn show_all(
     batch: &RenameBatch,
     mut parked: BTreeMap<&Path, Parked>,
     mounts: &str,
-    twins: &mut Vec<String>,
+    twins: &mut Vec<Hidden>,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
-) -> Vec<String> {
+) -> Vec<Hidden> {
     parked.retain(|place, item| {
         !std::iter::once(item.home)
             .chain(item.old)
             .any(|to| show(batch, place, to, &item.seen, mounts, twins, moved))
     });
-    parked.keys().map(|place| place.display().to_string()).collect()
+    parked.keys().map(|place| hidden(place)).collect()
 }
 
 // Every item that is there now, before the first move. The names between two moves of this Undo do not exist yet.
@@ -183,7 +198,8 @@ pub(super) fn run(
     let mut twins = Vec::new();
     let mut parked = BTreeMap::new();
     let mut failed = None;
-    for (source, dest, after, _) in moves(entry) {
+    let mut halfway = None;
+    for (source, dest, after, before) in moves(entry) {
         let step = checked(source, after, mounts, false).and_then(|current| {
             let renamed = match failed {
                 None => rename(source, dest)?,
@@ -196,6 +212,9 @@ pub(super) fn run(
         let (renamed, current) = match step {
             Ok(done) => done,
             Err(error) => {
+                if failed.is_none() {
+                    halfway = Some((dest, before));
+                }
                 failed.get_or_insert(error);
                 // Every move out of a temporary name comes after all the others, so a failure there does not stop the rest of them.
                 if onward.contains_key(source) {
@@ -229,36 +248,74 @@ pub(super) fn run(
     let Some(mut error) = failed else {
         return Ok(());
     };
-    if temporary(Path::new(&error.path)) {
-        error.msg = format!("{} ({})", error.msg, error.path);
-    }
-    let left = show_all(&batch, parked, mounts, &mut twins, moved);
-    say_left(&mut error, &left);
-    if !twins.is_empty() {
-        error.msg.push_str(&format!("; hidden second names of files that are back also remain, not copies: {}", twins.join(", ")));
-    }
-    // The window shows the message of this one in full, and a fixed sentence for the others.
-    if !twins.is_empty() {
-        error.where_ = "undo".into();
-    }
+    let mut left = show_all(&batch, parked, mounts, &mut twins, moved);
+    left.extend(halfway.filter(|(place, item)| may_hide(place, item, mounts)).map(|(place, _)| hidden(place)));
+    say_all(&mut error, &left, &twins);
     Err(error)
 }
 
-fn say_left(error: &mut FleaError, left: &[String]) {
-    if !left.is_empty() {
-        error.msg.push_str(&format!("; staged files remain under {}", left.join(", ")));
-        error.where_ = "undo".into();
+// A step that failed may have moved its item before the answer was lost. A drive that gives no answer now does not say no.
+fn may_hide(place: &Path, item: &ItemIdentity, mounts: &str) -> bool {
+    temporary(place)
+        && match ask(place, mounts) {
+            Ok(now) => item.same_item(&now) || item.renumbered(&now, mounts),
+            Err(error) => !missing(&error),
+        }
+}
+
+fn missing(error: &FleaError) -> bool {
+    error.msg == io_message(&std::io::ErrorKind::NotFound.into())
+}
+
+fn say_all(error: &mut FleaError, left: &[Hidden], twins: &[Hidden]) {
+    // A server that lost the answer can show the old state for a while, so the name is given although nothing seems to be there.
+    let place = PathBuf::from(&error.path);
+    if temporary(&place) && !missing(error) && left.iter().all(|(known, _)| *known != place) {
+        say(error, "stopped at the hidden name", &[hidden(&place)]);
+    }
+    say(error, LEFT, left);
+    say(error, "hidden second names of files that are back remain, not copies", twins);
+}
+
+// One line for each folder. The window cuts a long first line and shows the lines after it in full, for "undo" only.
+fn say(error: &mut FleaError, what: &str, names: &[Hidden]) {
+    let mut folders: BTreeMap<Option<&Path>, Vec<&str>> = BTreeMap::new();
+    for (place, line) in names {
+        folders.entry(place.parent()).or_default().push(line);
+    }
+    if folders.is_empty() {
+        return;
+    }
+    error.where_ = "undo".into();
+    error.msg.push_str(&format!("\n{what}:"));
+    for (folder, lines) in folders {
+        error.msg.push_str(&match (folder, lines.as_slice()) {
+            (Some(folder), [_, _, ..]) => format!("\n{}* ({} items)", folder.join(TEMP_PREFIX).display(), lines.len()),
+            _ => format!("\n{}", lines.join("\n")),
+        });
     }
 }
 
-// For a bulk rename that keeps the step by step Undo: a failure there can leave files hidden, so the message says where they are.
-pub(super) fn name_hidden(entry: &Entry, mounts: &str, mut error: FleaError) -> FleaError {
-    let mut left: Vec<String> = Vec::new();
-    if entry.op == "bulkrename" {
-        let used = moves(entry).map(|(source, ..)| source).filter(|path| temporary(path) && look(path, mounts).is_ok());
-        left.extend(used.map(|path| path.display().to_string()));
+// For a bulk rename that keeps the step by step Undo: a failure after `done` steps can leave files hidden.
+// What the steps left tells the names. The drive may be gone by now, so only the name the failed step went to is asked for.
+pub(super) fn name_hidden(entry: &Entry, done: usize, mounts: &str, mut error: FleaError) -> FleaError {
+    let steps = &entry.steps[..entry.steps.len().saturating_sub(done)];
+    let mut places = BTreeSet::new();
+    for step in steps {
+        if let Step::Moved { from, to, .. } = step {
+            places.remove(from);
+            places.insert(to);
+        }
     }
-    say_left(&mut error, &left);
+    if let Some(Step::Moved { from, before, .. }) = steps.last()
+        && may_hide(from, before, mounts)
+    {
+        places.insert(from);
+    }
+    let left: Vec<_> = places.into_iter().filter(|place| temporary(place)).map(|place| hidden(place)).collect();
+    if entry.op == "bulkrename" {
+        say_all(&mut error, &left, &[]);
+    }
     error
 }
 

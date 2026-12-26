@@ -98,19 +98,42 @@ fn a_file_that_was_on_another_drive_since_leaves_nothing_hidden() {
     }
 }
 
-// The step by step Undo leaves files hidden when one is missing, but never without saying where.
+// The step by step Undo leaves files hidden when one is missing, but never without saying where, in one line for each folder.
 #[test]
 fn a_failed_step_by_step_undo_names_what_it_left_hidden() {
-    let dir = TestDir::new("undo-staged-named");
-    let mut entry = renamed(&dir, &["b", "a"]);
-    std::fs::rename(dir.path().join("b"), dir.path().join("away")).unwrap();
-    // A step that is not a move keeps the staged Undo away. It would come last.
-    entry.steps.insert(0, Step::Created { path: dir.path().join("other") });
-    assert!(!handles(&entry, ""));
-    let mut journal = crate::backend::undo::Journal::new();
-    let error = super::super::super::run_undo_pass(&mut journal, &entry, "", false).result.unwrap_err();
-    entry.steps.remove(0);
-    let left: Vec<_> = staged(&entry).into_iter().filter(|path| path.exists()).collect();
-    assert_eq!((left.len(), error.where_.as_str()), (1, "undo"));
-    assert!(error.msg.ends_with(&format!("; staged files remain under {}", left[0].display())), "{}", error.msg);
+    for case in ["quiet", "somebody else's file", "no answer"] {
+        let dir = TestDir::new("undo-staged-named");
+        let mut entry = renamed(&dir, &["b", "a"]);
+        let places = staged(&entry);
+        std::fs::rename(dir.path().join("b"), dir.path().join("away")).unwrap();
+        match case {
+            "somebody else's file" => std::fs::write(&places[0], "theirs").unwrap(),
+            "no answer" => FAILED_LOOKS.set(1),
+            _ => {}
+        }
+        // A step that is not a move keeps the staged Undo away. It would come last.
+        entry.steps.insert(0, Step::Created { path: dir.path().join("other") });
+        assert!(!handles(&entry, ""));
+        let mut journal = crate::backend::undo::Journal::new();
+        let error = super::super::super::run_undo_pass(&mut journal, &entry, "", false).result.unwrap_err();
+        assert_eq!((text(&places[1]), error.where_.as_str(), FAILED_LOOKS.get()), ("b".into(), "undo", 0), "{case}");
+        let left = match case {
+            "no answer" => two_left(&dir),
+            _ => format!("\n{LEFT}:\n{}", places[1].display()),
+        };
+        assert_eq!(error.msg, format!("item not found{left}"), "{case}");
+    }
+}
+
+// A share that is unmounted in the middle answers that nothing is there. What the steps did still tells the names.
+#[test]
+fn a_drive_that_is_gone_does_not_hide_the_names() {
+    let dir = TestDir::new("undo-staged-gone");
+    let entry = renamed(&dir, &["b", "a", "d", "c"]);
+    let said = |done| name_hidden(&entry, done, "", replaced(Path::new("x"))).msg;
+    let line = |count| format!("{}* ({count} items)", dir.path().join(TEMP_PREFIX).display());
+    for (done, left) in [(3, line(3)), (4, line(4)), (6, line(2)), (7, staged(&entry)[0].display().to_string())] {
+        assert!(said(done).ends_with(&format!("{LEFT}:\n{left}")), "{done} {}", said(done));
+    }
+    assert!(!said(0).contains(LEFT) && !said(8).contains(LEFT));
 }

@@ -14,11 +14,16 @@ thread_local! {
     static FAILED_LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-// Somebody else's step between a move and the look at the name it went to, or a drive that does not answer this look.
-pub(super) fn before_look(path: &Path) -> Result<(), FleaError> {
+// Somebody else's step right before a look at this name, or before a way back to it.
+pub(super) fn somebody_acts(path: &Path) {
     if let Some((_, act)) = AT_LOOK.with_borrow_mut(|slot| slot.take_if(|(at, _)| at == path)) {
         act();
     }
+}
+
+// The same, or a drive that does not answer this look.
+pub(super) fn before_look(path: &Path) -> Result<(), FleaError> {
+    somebody_acts(path);
     let failing = FAILED_LOOKS.get();
     FAILED_LOOKS.set(failing.saturating_sub(1));
     if failing == 0 { Ok(()) } else { Err(from_io("journal", &path.display().to_string(), &std::io::Error::from_raw_os_error(libc::EIO))) }
@@ -49,6 +54,10 @@ fn staged(entry: &Entry) -> Vec<PathBuf> {
     entry.steps.iter().map(to).filter(|path| temporary(path)).collect()
 }
 
+fn two_left(dir: &TestDir) -> String {
+    format!("\n{LEFT}:\n{}* (2 items)", dir.path().join(TEMP_PREFIX).display())
+}
+
 fn hidden(dir: &TestDir) -> usize {
     std::fs::read_dir(dir.path())
         .unwrap()
@@ -66,7 +75,7 @@ fn undo_with(entry: &Entry, at: usize, act: impl FnOnce()) -> (usize, FleaError)
         }
     })
     .unwrap_err();
-    assert_eq!(error.where_ == "undo", error.msg.contains("remain") || error.msg.contains("was replaced"), "{}", error.msg);
+    assert_eq!(error.where_ == "undo", error.msg.contains(":\n") || error.msg.contains("was replaced"), "{}", error.msg);
     (count, error)
 }
 
@@ -106,7 +115,7 @@ fn a_put_back_never_replaces_a_file_that_took_the_name() {
     }
     // Its old name is free, so the file goes there. This drive has no exclusive rename, so the hidden name stays beside it.
     assert_eq!((text(&away), text(&dir.path().join("b")), hidden(&dir)), ("a".into(), "b".into(), 1));
-    assert!(!error.msg.contains("staged files"), "{}", error.msg);
+    assert!(!error.msg.contains(LEFT), "{}", error.msg);
 }
 
 #[test]
@@ -123,6 +132,25 @@ fn a_put_back_leaves_a_file_that_somebody_else_put_there() {
     assert_eq!((text(&places[1]), text(&saved)), ("theirs".into(), "b".into()));
     assert!(!dir.path().join("a").exists());
     assert!(error.msg.contains(&places[1].display().to_string()), "{}", error.msg);
+}
+
+// The last look saw our file, and the way back took the one that was put there since. So that one goes back under the hidden name.
+#[test]
+fn a_file_swapped_in_during_a_put_back_goes_back() {
+    let dir = TestDir::new("undo-staged-late");
+    let entry = renamed(&dir, &["b", "a"]);
+    let places = staged(&entry);
+    std::fs::write(&places[0], "in the way").unwrap();
+    let (place, saved) = (places[1].clone(), dir.path().join("saved"));
+    let act = move || {
+        std::fs::rename(&place, saved).unwrap();
+        std::fs::write(&place, "theirs").unwrap();
+    };
+    AT_LOOK.set(Some((dir.path().join("a"), Box::new(act))));
+    let (_, error) = undo_with(&entry, 0, || {});
+    let now = ["b", "saved"].map(|name| text(&dir.path().join(name)));
+    assert_eq!((now, text(&places[1])), (["a", "b"].map(String::from), "theirs".into()));
+    assert!(!dir.path().join("a").exists() && error.msg.contains(&places[1].display().to_string()), "{}", error.msg);
 }
 
 // A server can show the old item until the move, so somebody else's file may be what landed. It goes back to its own name.
@@ -171,9 +199,7 @@ fn after_a_failure_no_name_is_taken_that_could_be_somebody_elses() {
     assert_eq!(text(&b), "theirs");
     assert!(!a.exists() || text(&a) == "other");
     assert_eq!(hidden(&dir), 2);
-    for place in staged(&entry) {
-        assert!(error.msg.contains(&place.display().to_string()), "{}", error.msg);
-    }
+    assert!(error.msg.ends_with(&two_left(&dir)), "{}", error.msg);
 }
 
 // A folder may replace an empty folder, and this mount cannot refuse that. So after a failure both folders wait, and the message names them.
@@ -194,9 +220,7 @@ fn a_folder_stays_hidden_where_the_mount_cannot_refuse_a_taken_name() {
     assert!(theirs.unwrap().same_item(&look(&b, "").unwrap()) && !a.exists());
     let places = staged(&entry);
     assert_eq!((text(&places[0].join("in")), text(&places[1].join("in"))), ("a".into(), "b".into()));
-    for place in places {
-        assert!(error.msg.contains(&place.display().to_string()), "{}", error.msg);
-    }
+    assert!(error.msg.ends_with(&two_left(&dir)), "{}", error.msg);
 }
 
 // a, b, c became b, a, x. The first move gives c its old name, and somebody saves a newer c. Then the Undo fails, and nobody's visible file moves.
@@ -326,8 +350,8 @@ fn the_way_back_leaves_the_hidden_name_as_a_second_one() {
     assert!(error.msg.contains(&places[0].display().to_string()), "{}", error.msg);
     assert_eq!([&a, &b, &places[0], &places[1]].map(|path| text(path)), ["b", "a", "in the way", "b"]);
     assert!(look(&a, "").unwrap().same_item(&look(&places[1], "").unwrap()));
-    let twin = format!("not copies: {} (of {})", places[1].display(), a.display());
-    assert!(error.msg.ends_with(&twin) && !error.msg.contains("staged files"), "{}", error.msg);
+    let twin = format!("not copies:\n{} (of {})", places[1].display(), a.display());
+    assert!(error.msg.ends_with(&twin) && !error.msg.contains(LEFT), "{}", error.msg);
 
     // The names that are left are in nobody's way: the next swap and its Undo work.
     let next = bulk([&a, &b].map(|path| path.display().to_string()).to_vec(), &["b", "a"]);
@@ -347,7 +371,6 @@ fn files_that_reach_their_old_names_after_a_failure_keep_the_hidden_one_too() {
     drop(server);
     let now = ["a", "b", "c", "lost"].map(|name| text(&dir.path().join(name)));
     assert_eq!((now, hidden(&dir)), (["a", "b", "c", "d"].map(String::from), 3));
-    for (place, name) in staged(&entry).iter().zip(["a", "b", "c"]) {
-        assert!(error.msg.contains(&format!("{} (of {})", place.display(), dir.path().join(name).display())), "{}", error.msg);
-    }
+    let line = format!("not copies:\n{}* (3 items)", dir.path().join(TEMP_PREFIX).display());
+    assert!(error.msg.ends_with(&line), "{}", error.msg);
 }
