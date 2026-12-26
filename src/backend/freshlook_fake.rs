@@ -105,13 +105,19 @@ pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
         return Err(io::ErrorKind::NotFound.into());
     }
     // A second name moves the ctime here, which sshfs never shows. The only other name of an untouched file still has the old one.
-    let same = |first: &Metadata| (first.ino(), first.len(), first.mtime_nsec()) == (meta.ino(), meta.len(), meta.mtime_nsec());
-    let first = if name.file_name().unwrap().as_encoded_bytes().starts_with(ASKED) {
-        FIRST.with_borrow(Clone::clone).filter(same)
+    if name.file_name().unwrap().as_encoded_bytes().starts_with(ASKED) {
+        Ok(FIRST.with_borrow(Clone::clone).filter(|first| same(first, &meta)).unwrap_or(meta))
     } else {
-        LED_TO.lock().unwrap().iter().find(|first| same(first)).cloned()
-    };
-    Ok(first.unwrap_or(meta))
+        Ok(before(meta))
+    }
+}
+
+fn same(first: &Metadata, meta: &Metadata) -> bool {
+    (first.ino(), first.len(), first.mtime_nsec()) == (meta.ino(), meta.len(), meta.mtime_nsec())
+}
+
+fn before(meta: Metadata) -> Metadata {
+    LED_TO.lock().unwrap().iter().find(|first| same(first, &meta)).cloned().unwrap_or(meta)
 }
 
 thread_local! {
@@ -144,9 +150,8 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
     if has(to, Quirk::Follows) && from.is_dir() {
         return Err(io::Error::from_raw_os_error(libc::EACCES));
     }
-    let mut first = fs::symlink_metadata(&from).ok();
+    let first = fs::symlink_metadata(&from).ok().map(before);
     if link && first.as_ref().is_some_and(Metadata::is_file) {
-        first = symlink_metadata(&from).ok();
         LED_TO.lock().unwrap().extend(first.clone());
     }
     FIRST.set(first);
