@@ -1,5 +1,5 @@
 // Bounded concurrent topdir Trash moves for writable sshfs and kernel NFS mounts.
-use super::{locations, records, Batch};
+use super::{locations, records, restore_record::read_record, Batch};
 #[path = "sshfs_workers.rs"]
 mod workers;
 use crate::backend::hometrash::{home_trash_root, random_number, reserve};
@@ -154,7 +154,7 @@ pub(super) fn move_one(
     stop: &AtomicBool,
 ) -> ItemOutcome {
     let refused = (refused_parents, mount_refused);
-    move_one_reporting(location, original, &destdir::spelled(original), refused, stop, &|_| true, &|| {})
+    move_one_reporting(location, original, &destdir::spelled(original), refused, stop, &|_, _| true, &|| {})
 }
 
 pub(super) fn move_one_reporting(
@@ -163,8 +163,8 @@ pub(super) fn move_one_reporting(
     shown: &Path,
     (refused_parents, mount_refused): (&Mutex<HashSet<PathBuf>>, &AtomicBool),
     stop: &AtomicBool,
-    ready: &dyn Fn(&Path) -> bool,
-    answered: &dyn Fn(),
+    ready: &dyn Fn(&Path, &(dyn Fn() -> bool + Sync)) -> bool,
+    answered: &(dyn Fn() + Sync),
 ) -> ItemOutcome {
     if stop.load(Ordering::Acquire) {
         return ItemOutcome::Cancelled;
@@ -222,14 +222,19 @@ pub(super) fn move_one_reporting(
         }
     };
     #[cfg(test)]
-    if let Some(hook) = BEFORE_RENAME.with(|slot| slot.borrow_mut().take()) {
-        hook();
-    }
+    run_before_rename(shown);
     let payload = files.join(&candidate);
-    let ready = ready(&payload);
+    // Another program can move the record away and save its own file there. Only a record that names this item is ours.
+    let ours = || read_record(&info_path, &location.root, answered).is_ok_and(|(_, _, named)| named == shown);
+    let clean = || {
+        if ours() {
+            let _ = std::fs::remove_file(&info_path);
+        }
+    };
+    let ready = ready(&payload, &ours);
     let stopped = stop.load(Ordering::Acquire);
     if stopped || !ready {
-        let _ = std::fs::remove_file(&info_path);
+        clean();
         return if stopped { ItemOutcome::Cancelled } else { ItemOutcome::Fallback };
     }
     #[cfg(test)]
@@ -257,7 +262,7 @@ pub(super) fn move_one_reporting(
             Ok(error) if !is_transport_error(&error) => error,
             Ok(error) | Err(error) => return ItemOutcome::Transport(error),
         };
-        let _ = std::fs::remove_file(&info_path);
+        clean();
         if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err() {
             return ItemOutcome::Missing;
         }
@@ -361,13 +366,21 @@ pub(crate) fn trash_sshfs_with_late(
     result
 }
 
+// Runs once between the record and the last look; shared, since that step runs on worker threads, and keyed by each test's own item.
 #[cfg(test)]
-thread_local! {
-    static BEFORE_RENAME: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+static BEFORE_RENAME: Mutex<Vec<(PathBuf, Box<dyn FnOnce() + Send>)>> = Mutex::new(Vec::new());
+#[cfg(test)]
+pub(super) fn test_before_rename(item: &Path, hook: impl FnOnce() + Send + 'static) {
+    BEFORE_RENAME.lock().unwrap_or_else(|e| e.into_inner()).push((item.to_path_buf(), Box::new(hook)));
 }
 #[cfg(test)]
-pub(super) fn test_before_rename(hook: Option<Box<dyn FnOnce()>>) {
-    BEFORE_RENAME.with(|slot| *slot.borrow_mut() = hook);
+fn run_before_rename(item: &Path) {
+    let mut hooks = BEFORE_RENAME.lock().unwrap_or_else(|e| e.into_inner());
+    let hook = hooks.iter().position(|(at, _)| at == item).map(|n| hooks.remove(n).1);
+    drop(hooks);
+    if let Some(hook) = hook {
+        hook();
+    }
 }
 
 #[cfg(test)]

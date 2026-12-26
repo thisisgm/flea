@@ -147,7 +147,7 @@ fn step(location: &locations::Location, original: &Path) -> ItemOutcome {
         original,
         (&Default::default(), &AtomicBool::default()),
         &AtomicBool::default(),
-        &|payload| ready(location, payload, &|| {}),
+        &|payload, recorded| ready(location, payload, recorded, &|| {}),
         &|| {},
     )
 }
@@ -168,16 +168,67 @@ fn r5_a_payload_under_the_reserved_name_is_kept() {
     let loc = locations::at(&top, true).into_iter().next().unwrap();
     let (files, info) = (loc.root.join("files"), loc.root.join("info"));
     let (at, records) = (files.clone(), info.clone());
-    super::super::sshfs::test_before_rename(Some(Box::new(move || {
+    super::super::sshfs::test_before_rename(&original, move || {
         let record = std::fs::read_dir(records).unwrap().next().unwrap().unwrap().file_name();
         let name = record.to_str().unwrap().strip_suffix(".trashinfo").unwrap().to_string();
         std::fs::write(at.join(name), "competing payload").unwrap();
-    })));
+    });
     assert!(matches!(step(&loc, &original), ItemOutcome::Fallback));
     assert_eq!(std::fs::read_to_string(&original).unwrap(), "old item");
     let kept = std::fs::read_dir(&files).unwrap().next().unwrap().unwrap().path();
     assert_eq!(std::fs::read_to_string(kept).unwrap(), "competing payload");
     assert_eq!(count(&info), 0);
+}
+
+// The record is moved away, and another program may have saved a file of its own there. Nothing moves, and that file stays.
+#[test]
+fn r6_a_record_that_is_gone_or_replaced_stops_the_move() {
+    for (theirs, payload) in [(None, false), (Some("somebody else's"), false), (Some("somebody else's"), true)] {
+        let d = TestDir::new("replace-record-gone");
+        let top = d.dir("mnt");
+        let original = d.file("mnt/item", "old item");
+        let loc = locations::at(&top, true).into_iter().next().unwrap();
+        let (files, info) = (loc.root.join("files"), loc.root.join("info"));
+        let (at, records, aside) = (files.clone(), info.clone(), d.join("aside"));
+        super::super::sshfs::test_before_rename(&original, move || {
+            let record = std::fs::read_dir(records).unwrap().next().unwrap().unwrap().path();
+            std::fs::rename(&record, aside).unwrap();
+            if let Some(theirs) = theirs {
+                std::fs::write(&record, theirs).unwrap();
+            }
+            if payload {
+                std::fs::write(at.join(record.file_stem().unwrap()), "competing payload").unwrap();
+            }
+        });
+        assert!(matches!(step(&loc, &original), ItemOutcome::Fallback));
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "old item");
+        assert_eq!((count(&files), count(&info)), (usize::from(payload), usize::from(theirs.is_some())));
+        if let Some(theirs) = theirs {
+            let kept = std::fs::read_dir(&info).unwrap().next().unwrap().unwrap().path();
+            assert_eq!(std::fs::read_to_string(kept).unwrap(), theirs);
+        }
+    }
+}
+
+// The same after a move that the server refused.
+#[test]
+fn r6_a_refused_move_removes_only_its_own_record() {
+    let d = TestDir::new("replace-refused-record");
+    let top = d.dir("mnt");
+    let original = d.file("mnt/item", "old item");
+    let loc = locations::at(&top, true).into_iter().next().unwrap();
+    let info = loc.root.join("info");
+    let records = info.clone();
+    super::super::sshfs::test_before_rename(&original, move || {
+        let record = std::fs::read_dir(records).unwrap().next().unwrap().unwrap().path();
+        std::fs::write(record, "somebody else's").unwrap();
+    });
+    locations::test_fail_at(&original, Some(libc::EPERM));
+    let refused = (&Default::default(), &AtomicBool::default());
+    let outcome = move_one_reporting(&loc, &original, &original, refused, &AtomicBool::default(), &|_, _| true, &|| {});
+    locations::test_fail_at(&original, None);
+    assert!(matches!(outcome, ItemOutcome::Fallback));
+    assert_eq!(count(&info), 1);
 }
 
 #[test]
@@ -189,11 +240,11 @@ fn r5_a_trash_swapped_after_the_record_takes_nothing() {
         let loc = locations::at(&top, true).into_iter().next().unwrap();
         let (at, retired) = (loc.root.join(swapped), loc.root.join("retired"));
         let to = retired.clone();
-        super::super::sshfs::test_before_rename(Some(Box::new(move || {
+        super::super::sshfs::test_before_rename(&original, move || {
             std::fs::rename(&at, to).unwrap();
             std::fs::create_dir(&at).unwrap();
             chmod(&at, 0o700);
-        })));
+        });
         assert!(matches!(step(&loc, &original), ItemOutcome::Fallback), "{swapped}");
         assert_eq!(std::fs::read_to_string(&original).unwrap(), "old item");
         for dir in ["files", "info", "retired"] {
@@ -253,4 +304,23 @@ fn r5_a_move_whose_answer_was_lost_keeps_its_record() {
         assert_eq!(count(&info), records, "{code}");
         assert!(original.exists());
     }
+}
+
+// The whole Replace step asks for the last look, on its own thread, not only the helper above.
+#[test]
+fn r6_replace_takes_the_last_look() {
+    let d = TestDir::new("replace-last-look");
+    let top = d.dir("mnt").canonicalize().unwrap();
+    let original = d.file("mnt/item", "old item").canonicalize().unwrap();
+    let info = top.join(format!(".Trash-{}/info", crate::backend::manifestdir::current_uid()));
+    let (at, aside) = (info.clone(), d.join("aside"));
+    super::super::sshfs::test_before_rename(&original, move || {
+        let record = std::fs::read_dir(at).unwrap().next().unwrap().unwrap().path();
+        std::fs::rename(record, aside).unwrap();
+    });
+    let (mut batch, cancel) = (Batch::default(), AtomicBool::default());
+    assert!(rename(&mut batch, &original, top.clone(), &cancel).is_none());
+    assert!(d.join("aside").exists(), "the step ran as far as the last look");
+    assert_eq!(std::fs::read_to_string(&original).unwrap(), "old item");
+    assert_eq!((count(&info), count(&info.with_file_name("files"))), (0, 0));
 }

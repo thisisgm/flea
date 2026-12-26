@@ -9,9 +9,9 @@ fn r4_competing_plain_payload_survives() {
     let loc = locations::at(&top, true).into_iter().next().unwrap();
     let competing = loc.root.join("files/item");
     let target = competing.clone();
-    test_before_rename(Some(Box::new(move || {
+    test_before_rename(&original, move || {
         std::fs::write(target, "competing payload").unwrap();
-    })));
+    });
     let result = move_one(
         &loc,
         &original,

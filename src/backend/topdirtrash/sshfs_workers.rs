@@ -311,10 +311,10 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         let trip = Arc::clone(&stop);
         let info_dir = locations::fd_path(&loc.info);
-        super::super::test_before_rename(Some(Box::new(move || {
+        super::super::test_before_rename(&file, move || {
             assert_eq!(std::fs::read_dir(&info_dir).unwrap().count(), 1, "reserve created .trashinfo");
             trip.store(true, Ordering::Release);
-        })));
+        });
         let mount_refused = AtomicBool::new(false);
         let outcome = move_one(&loc, &file, &refused, &mount_refused, &stop);
         assert!(matches!(outcome, ItemOutcome::Cancelled));

@@ -34,19 +34,20 @@ fn still_live(location: &locations::Location, answered: &(dyn Fn() + Sync)) -> b
     let Ok(Some(live)) = locations::open_for_uri(&location.top, &any, answered) else {
         return false;
     };
-    let id = |dir| crate::backend::statx::cached(&locations::fd_path(dir), true).map(|at| (at.dev, at.ino));
+    let id = |dir| crate::backend::statx::cached(&locations::fd_path(dir)).map(|at| (at.dev, at.ino));
     [(&live.files, &location.files), (&live.info, &location.info)]
         .into_iter()
         .all(|(now, open)| id(now).is_some_and(|now| id(open) == Some(now)))
 }
 
-// The last look before the move: nobody has the reserved name, and the Trash is still live.
-fn ready(location: &locations::Location, payload: &Path, answered: &(dyn Fn() + Sync)) -> bool {
+// The last look before the move: nobody has the reserved name, its record is there, and the Trash is still live.
+fn ready(location: &locations::Location, payload: &Path, recorded: &(dyn Fn() -> bool + Sync), answered: &(dyn Fn() + Sync)) -> bool {
     std::thread::scope(|scope| {
         let live = scope.spawn(|| still_live(location, answered));
+        let recorded = scope.spawn(recorded);
         let free = payload.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
         answered();
-        live.join().unwrap_or(false) && free
+        live.join().unwrap_or(false) & recorded.join().unwrap_or(false) && free
     })
 }
 
@@ -118,7 +119,7 @@ pub(super) fn rename(
             &shown,
             (&Default::default(), &AtomicBool::new(false)),
             stop,
-            &|payload| ready(&location, payload, answered),
+            &|payload, recorded| ready(&location, payload, recorded, answered),
             answered,
         )
     });
