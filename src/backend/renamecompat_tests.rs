@@ -244,3 +244,22 @@ fn an_nfs_rename_takes_a_file_saved_just_before_its_link() {
     renamed_on_nfs(&d, || {}).unwrap();
     assert_eq!((read(&d, "a1.txt"), read(&d, "c1.txt")), (None, Some("newer".into())));
 }
+
+// Two names of one file: the rename goes by a third one, which the message has to name, and the request is known by the old one.
+#[test]
+fn an_nfs_case_rename_that_stops_answers_for_the_old_name() {
+    let d = TestDir::new("nfs-rename-case");
+    let (at, twin) = (d.file("a1.txt", "old"), d.join("A1.txt"));
+    std::fs::hard_link(&at, &twin).unwrap();
+    let info = format!("1 0 {} / / rw - nfs4 nas:/ rw\n", crate::backend::mountinfo::dev_majmin(at.metadata().unwrap().dev()));
+    let _mount = crate::backend::iomount::test_hold_body(info);
+    let newer = at.clone();
+    crate::backend::opsreq::destdir::test_hook::after_check(&d.join("a1.asked"), 1, move || saved(&newer));
+    test_force_fallback(true);
+    let stopped = rename_path(&at, &twin).unwrap_err();
+    assert_eq!((stopped.where_.as_str(), stopped.path.as_str()), (STRANDED, at.to_str().unwrap()));
+    let temp = std::fs::read_dir(d.path()).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).find(|name| name.starts_with(".flea-case-")).unwrap();
+    assert!(stopped.msg.contains(&temp) && stopped.msg.contains("look at both names"), "{}", stopped.msg);
+    let old = Some("old".to_string());
+    assert_eq!((read(&d, "a1.txt"), read(&d, "A1.txt"), read(&d, &temp)), (Some("newer".into()), old.clone(), old));
+}

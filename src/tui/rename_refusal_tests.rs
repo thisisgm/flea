@@ -116,3 +116,33 @@ fn a_refused_undo_leaves_another_rename_alone() {
         wire::finish(w, reader);
     }
 }
+
+// The refusal as the backend really words it for a new spelling of one file with two names.
+#[test]
+fn a_case_rename_that_nfs_cannot_confirm_closes_the_editor() {
+    use crate::backend::{iomount, mountinfo, opsreq::destdir::test_hook, proto, renamecompat};
+    let (mut w, reader) = wire::echo_wire();
+    let mut m = listing(&mut w, "default");
+    let dir = TestDir::new("tui-rename-case");
+    let file = dir.file("file.txt", "old");
+    std::fs::hard_link(&file, dir.join("FILE.txt")).unwrap();
+    let mut editor = Editor::rename("file.txt".into(), file.clone(), false).unwrap();
+    editor.replace("FILE.txt".into());
+    m.editor = Some(editor);
+    press(&mut m, &mut w, "Return");
+    assert_eq!(sent(&mut w, "rename"), 1);
+    let device = mountinfo::dev_majmin(std::os::unix::fs::MetadataExt::dev(&file.metadata().unwrap()));
+    let _mount = iomount::test_hold_body(format!("1 0 {device} / / rw - nfs4 nas:/ rw\n"));
+    let newer = file.clone();
+    test_hook::after_check(&dir.join("file.asked"), 1, move || {
+        std::fs::remove_file(&newer).unwrap();
+        std::fs::write(&newer, "newer").unwrap();
+    });
+    renamecompat::test_force_fallback(true);
+    let refused = renamecompat::rename_path(&file, &dir.join("FILE.txt")).unwrap_err();
+    m.receive(jsondoc::parse(&proto::error_line(&refused)).unwrap(), &mut w).unwrap();
+    assert!(m.editor.is_none(), "{refused:?}");
+    assert!(m.error.contains(".flea-case-") && m.error.ends_with(LOOK), "{}", m.error);
+    assert_eq!(sent(&mut w, "list"), 1);
+    wire::finish(w, reader);
+}
