@@ -5,7 +5,6 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
-- `flea ipc`, `flea --action` and the MCP bridge reach open windows again. Carry between two windows works again too, and a tab moved to another window no longer stays in the old one as well.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.
@@ -47,6 +46,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - The terminal has Fuzzy Jump: `;` or Ctrl+J moves the cursor to the best match for what you type while every row and mark stays in place, Up and Down step through the matches, Enter keeps the jump so `n` and `N` cycle, and Escape clears it (#984, @manish0467).
 - Info on thousands of selected files opens at once: 10,000 files take 14 ms instead of 450.
 - Scrolling through a code or JSON preview keeps the coloured part of the open file instead of colouring it again from line 1 at every step.
+- `flea ipc`, `flea --action` and the MCP bridge reach open windows again. Carry between two windows works again too, and a tab moved to another window no longer stays in the old one as well.
 - Sorting an outline listing by date, created or size reads small groups on one thread and shares one metadata pass across open folders, so many expanded folders no longer start threads per folder.
 - Permanent delete and Trash delete on sshfs and other mounts without `RENAME_NOREPLACE` now claim files into their private quarantine with flagless `renameat` instead of hard-link and unlink, so held handles and FUSE inodes stay intact instead of refusing every file as changed.
 - Tag search (`tag:...`) over sshfs and other remote mounts that do not support file tags now stops after the first refusal instead of probing every file and timing out, while keeping per-file reads intact on local and layered mounts. On remote mounts that support tags, reads run a few at a time, wait only on silence rather than total time, and mark the search partial when a mount stops answering or returns transport errors.
