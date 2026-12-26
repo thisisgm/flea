@@ -72,7 +72,7 @@ fn hold_next_question() -> std::sync::mpsc::Sender<()> {
 // The batch total the sweep beside a transfer settles on, which it publishes once and only when it counted everything.
 fn swept(paths: &[String], dest: &Path, policy: &Policy) -> u64 {
     let (cancel, settled, sweeping) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)), Arc::new(AtomicBool::new(true)));
-    spawn_total(paths, dest, policy.skipping(), &cancel, &settled, &sweeping);
+    spawn_total(Default::default(), paths, dest, policy.skipping(), &cancel, &settled, &sweeping);
     let started = Instant::now();
     while settled.load(Ordering::Relaxed) == 0 && started.elapsed() < WAIT {
         std::thread::sleep(POLL);

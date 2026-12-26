@@ -193,7 +193,7 @@ pub(crate) fn trash_announcing_with_late(
         Some(path) if path.as_os_str().is_empty() => (true, &paths[1..]),
         _ => (false, paths),
     };
-    super::menu_actions::validate_sources(selection, paths)?;
+    validate_sources(selection, paths)?;
     if paths.is_empty() {
         return Ok((Vec::new(), 0, String::new()));
     }
@@ -211,6 +211,15 @@ pub(crate) fn trash_announcing_with_late(
         return trash_other(paths, quiet_gone, selection, &mut topdir, &mut mounts, announce);
     }
     trash_with_sshfs(paths, quiet_gone, selection, &mut topdir, &mut mounts, &sshfs_idx, &other_idx, announce, on_late)
+}
+
+fn validate_sources(selection: Option<&[super::menu_actions::Selected]>, paths: &[PathBuf]) -> Result<(), String> {
+    if selection.is_none() { return Ok(()); }
+    let table = super::iomount::mount_table().unwrap_or_else(|_| super::mountinfo::MountTable::empty());
+    let mut reads = super::opsreq::SourceReads::new(table);
+    super::menu_actions::validate_with(selection, paths, |item| {
+        reads.metadata(&item.path, Some(item), "trash", None).map(drop)
+    })
 }
 
 fn can_direct_trash(
@@ -272,7 +281,7 @@ fn trash_other(
         can_direct_trash(topdir, present[i], (&present_class[i].0, present_class[i].1), home_ref)
     });
     let mut before = if rest.is_empty() { None } else { Some(list()) };
-    super::menu_actions::validate_sources(selection, paths)?;
+    validate_sources(selection, paths)?;
     let mut entries: Vec<Option<Entry>> = vec![None; present.len()];
     let mut failed = if quiet_gone { unknown } else { missing + unknown };
     let (mut unsynced, mut durable) = (std::collections::BTreeSet::new(), None);
@@ -325,7 +334,7 @@ fn trash_with_sshfs(
         }
     }
     let mut before = if rest.is_empty() { None } else { Some(list()) };
-    super::menu_actions::validate_sources(selection, paths)?;
+    validate_sources(selection, paths)?;
     for i in other_direct {
         let moved = super::hometrash::rename_to_home(&paths[i], &mut unsynced, &mut durable)
             .or_else(|| super::topdirtrash::rename_to_topdir(topdir, &paths[i], &mut unsynced));

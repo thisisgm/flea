@@ -4,7 +4,7 @@ use crate::backend::collide::{
 };
 use crate::backend::ops;
 use crate::backend::undo::{Entry, ItemIdentity, Step};
-use crate::error::{io_message, FleaError};
+use crate::error::FleaError;
 use crate::json::escape;
 use flea::bytename::ExactText as _;
 use std::collections::HashMap;
@@ -21,6 +21,10 @@ pub(crate) mod opspace;
 use opspace::Pace;
 #[path = "transferitem.rs"]
 mod transferitem;
+use transferitem::{close_merged, close_open};
+#[path = "sourcereads.rs"]
+mod sourcereads;
+pub(crate) use sourcereads::{SizePass, SourceReads};
 
 // Test builds only: set the cancel flag at this item, past the loop-top check, so a mid-item cancel is deterministic.
 #[cfg(test)]
@@ -242,13 +246,15 @@ impl Drop for SweepGuard {
 // publishes into the cell every progress sample reads, and publishes nothing at all when it stopped
 // early: the card shows no total rather than a floor, and no time left with it. Directive 50: the
 // walk answers to the transfer and not to a clock, so it runs until the copy cancels or finishes.
-pub(crate) fn spawn_total(paths: &[String], dest: &Path, skipping: Option<Skipping>, cancel: &Arc<AtomicBool>, settled: &Arc<AtomicU64>, sweeping: &Arc<AtomicBool>) {
+// The pass is its leave to read the batch's servers, given back once its last read returned.
+pub(crate) fn spawn_total(pass: SizePass, paths: &[String], dest: &Path, skipping: Option<Skipping>, cancel: &Arc<AtomicBool>, settled: &Arc<AtomicU64>, sweeping: &Arc<AtomicBool>) {
     let paths: Vec<String> = paths.to_vec();
     let dest = dest.to_path_buf();
     let cancel = Arc::clone(cancel);
     let settled = Arc::clone(settled);
     let sweeping = Arc::clone(sweeping);
     std::thread::spawn(move || {
+        let _pass = pass;
         let done = |flags: &(Arc<AtomicBool>, Arc<AtomicBool>)| {
             flags.0.load(Ordering::Relaxed) || !flags.1.load(Ordering::Relaxed)
         };
@@ -324,7 +330,16 @@ fn run_transfer_into(
     let sweep = SweepGuard { flag: Arc::new(AtomicBool::new(true)) };
     let policy = policy.for_batch(&paths);
     let merging = policy.is_merge();
-    spawn_total(&paths, &dest, policy.skipping(), &cancel, &settled, &sweep.flag);
+    // Resolved once: a destination reached through a symlinked directory names the same inode under
+    // another string, and the per-item guards below compare against this rather than the raw path.
+    let real = dest.canonicalize().ok();
+    let table = super::collide::Table::read_with_real(&dest, real.as_deref());
+    let dest_real = real.unwrap_or_else(|| dest.clone());
+    // The mount table is read once for the batch: the sources' servers, the collisions and the journal all go by it.
+    let mut reads = SourceReads::new(Arc::clone(&table.snapshot().table));
+    if let Some(pass) = reads.size_pass(&paths) {
+        spawn_total(pass, &paths, &dest, policy.skipping(), &cancel, &settled, &sweep.flag);
+    }
     let mut durability = crate::backend::durable::Durability::begin(&dest);
     durability.rename_fat = policy.renames_inside();
     // The hidden files of copies that died into this folder go before this one lands there; see copystage.rs.
@@ -345,13 +360,11 @@ fn run_transfer_into(
     // Every top-level folder a merge folded in, so the terminal line names the one when it is one.
     let mut merged_names: Vec<String> = Vec::new();
     let mut was_cancelled = false;
-    // Resolved once: a destination reached through a symlinked directory names the same inode under
-    // another string, and the per-item guards below compare against this rather than the raw path.
-    let dest_real = dest.canonicalize().unwrap_or_else(|_| dest.clone());
     // Cross-device moves confirm folders once per batch; copies never enter it, so an empty batch closes to nothing.
     let mut batch = super::movebatch::MoveBatch::new();
-    // The folders the sources sit in and the mount table the journal reads, each resolved once for the batch and not once per item.
-    let (mut parents, table) = (super::collide::Parents::default(), super::collide::Table::read(&dest));
+    // The folders the sources sit in, each resolved once for the batch and not once per item.
+    let mut parents = super::collide::Parents::default();
+    let stopped = || cancel.load(Ordering::Relaxed);
     for (index, raw) in paths.iter().enumerate() {
         // The flag stops the batch, and so does an item whose own error says it was cancelled, see collide::cancelled.
         if was_cancelled || cancel.load(Ordering::Relaxed) {
@@ -382,12 +395,17 @@ fn run_transfer_into(
         let checked = if let Some(items) = &selection {
             items.get(index).filter(|item| item.path == src)
                 .ok_or_else(|| super::opsdispatch::SELECTION_CHANGED.to_string())
-                .and_then(|item| item.current())
+                .and_then(|item| reads.metadata(&src, Some(item), "transfer", Some(&stopped)))
         } else {
-            src.symlink_metadata().map_err(|error| io_message(&error))
+            reads.metadata(&src, None, "transfer", Some(&stopped))
         };
         let metadata = match checked {
             Ok(metadata) => metadata,
+            Err(err) if cancelled(&err) => {
+                was_cancelled = true;
+                skipped += 1;
+                continue;
+            }
             Err(err) => {
                 failed += 1;
                 if let Some(identity) = selection
@@ -561,26 +579,6 @@ fn run_transfer_into(
             durable: finished.ok, note, merged: merged_total, kept_both: kept_total, into, refused: refused_all });
     } else {
         let _ = tx.send(OpMsg::TransferDone { id, ok, failed, skipped, cancelled: was_cancelled, entry, retry, durable: finished.ok, note, refused: refused_all });
-    }
-}
-
-// A full batch closes where it stands; what it landed joins the tallies.
-fn close_open(batch: &mut super::movebatch::MoveBatch, id: usize, tx: &Sender<OpMsg>, steps: &mut Vec<Step>,
-    durability: &mut crate::backend::durable::Durability, tallies: [&mut usize; 3], retry: &mut Vec<(PathBuf, ItemIdentity)>) -> super::movebatch::CloseCounts {
-    let (closed, retried) = super::movebatch::close_normal(batch, id, tx, steps, durability);
-    let [ok, failed, skipped] = tallies;
-    *ok += closed.ok;
-    *failed += closed.failed;
-    *skipped += closed.skipped;
-    retry.extend(retried);
-    closed
-}
-
-// Deferred items join the merge counts only for the items the close reports ok.
-fn close_merged(closed: &super::movebatch::CloseCounts, merging: bool, merged_total: &mut usize, kept_total: &mut usize) {
-    if merging {
-        *merged_total += closed.ok;
-        *kept_total += closed.kept_ok;
     }
 }
 

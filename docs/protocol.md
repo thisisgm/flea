@@ -1742,6 +1742,11 @@ paths above are not one syscall, and on a remote mount they run on that worker t
 rename on rclone or MEGA no longer holds the loop while it copies. See
 [Write operations and the undo journal](architecture/write-operations-and-the-undo-journal.md).
 
+A rename that landed but cannot be journaled answers an `error` whose `where` is `journal` and whose `path` is the new
+path, with `msg` `renamed, but undo cannot reverse this rename`. This happens when the look at the new name after the
+rename failed, and the item there then differs from the one before the rename, still cannot be read, or is a symbolic
+link on sshfs, which sshfs shows from memory.
+
 ### bulkrename
 
 {`"c":"bulkrename","paths":["<string>",...],"names":["<string>",...]`}
