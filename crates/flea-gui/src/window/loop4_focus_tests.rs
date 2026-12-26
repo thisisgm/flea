@@ -148,6 +148,10 @@ fn typing_filter_and_jump_allow_palette_and_settings(cx: &mut TestAppContext) {
 #[gpui::test]
 fn held_preview_and_hidden_switches_keep_the_first_change(cx: &mut TestAppContext) {
     let (shell, cx) = ready(cx, "default");
+    shell.update(cx, |shell, _| {
+        shell.launch.settings.data =
+            flea::uistate::from_file(&flea::jsondoc::render(&shell.launch.settings.data));
+    });
     let read = |cx: &mut VisualTestContext| {
         shell.read_with(cx, |shell, _| shell.launch.settings.data.clone())
     };
@@ -164,9 +168,9 @@ fn held_preview_and_hidden_switches_keep_the_first_change(cx: &mut TestAppContex
     ] {
         let before = flag(&read(cx), path);
         send(&shell, cx, press(key, typed, Some(key), modifiers, false));
-        assert_ne!(flag(&read(cx), path), before);
+        assert_ne!(flag(&read(cx), path), before, "first press of {key}");
         send(&shell, cx, press(key, typed, Some(key), modifiers, true));
-        assert_ne!(flag(&read(cx), path), before);
+        assert_ne!(flag(&read(cx), path), before, "held {key}");
         send(&shell, cx, press(key, typed, Some(key), modifiers, false));
         assert_eq!(flag(&read(cx), path), before);
     }

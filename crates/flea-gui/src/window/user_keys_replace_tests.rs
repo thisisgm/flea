@@ -203,6 +203,7 @@ fn shortcuts_from_before_the_upgrade_keep_their_chords(cx: &mut TestAppContext) 
             |shell, window, cx| {
                 shell.launch.settings.data =
                     flea::uistate::from_file(&format!(r#"{{"keys":"{preset}"}}"#));
+                shell.user_keys.sample_keys = Some(super::user_keys::test_fixture::samples);
                 shell.follow_user_keys(window, cx);
             },
         );
