@@ -17,6 +17,7 @@ const S_IFREG: u32 = 0o100000;
 struct UndoPending {
     staged: StagedFile,
     rebase: bool,
+    at: usize,
 }
 
 // One undo pass's cross-device regular-file batch, caching Durability per target device.
@@ -26,11 +27,14 @@ pub(crate) struct UndoBatch {
     durability: Option<(PathBuf, Option<u64>, Durability)>,
     // Cached per source st_dev so FUSE/network sources stay on rename_path without per-file checks.
     source_remote: Option<(u64, bool)>,
+    // The step in hand, by its place in the entry, and the steps that are done.
+    pub(crate) at: usize,
+    pub(crate) landed: Vec<usize>,
 }
 
 impl UndoBatch {
     pub(crate) fn new() -> Self {
-        Self { pending: Vec::new(), durability: None, source_remote: None }
+        Self { pending: Vec::new(), durability: None, source_remote: None, at: 0, landed: Vec::new() }
     }
 
     // Records a recreated emptied directory when a durable destination context is already open.
@@ -115,6 +119,7 @@ impl UndoBatch {
         {
             self.flush(mounts, on_moved)?;
             rename_path(to, from)?;
+            self.landed.push(self.at);
             if rebase {
                 on_moved(current, ItemIdentity::inspect_in(from, mounts)?);
             }
@@ -128,6 +133,7 @@ impl UndoBatch {
             || self.target_durability(dst_parent, mounts, on_moved),
         ) {
             Ok(None) => {
+                self.landed.push(self.at);
                 if rebase {
                     match ItemIdentity::inspect_in(from, mounts) {
                         Ok(new_id) => on_moved(current, new_id),
@@ -140,7 +146,7 @@ impl UndoBatch {
                 Ok(())
             }
             Ok(Some(staged)) => {
-                self.pending.push(UndoPending { staged, rebase });
+                self.pending.push(UndoPending { staged, rebase, at: self.at });
                 Ok(())
             }
             Err(mut fail) => {
@@ -194,7 +200,11 @@ impl UndoBatch {
         for item in self.pending.drain(..) {
             let s = item.staged;
             let name = s.src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            match finish_staged(&s, &name, durability) {
+            let finished = finish_staged(&s, &name, durability);
+            if matches!(finished, StagedFinish::Moved) {
+                self.landed.push(item.at);
+            }
+            match finished {
                 StagedFinish::Moved if item.rebase => match ItemIdentity::inspect_in(&s.dst, mounts) {
                     Ok(new_id) => on_moved(s.source, new_id),
                     Err(e) => { first_err.get_or_insert(e); }

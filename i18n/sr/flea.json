@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 остаје без доделе јер Flea нема радњу са именом %2.",
   "mime.png": "ПНГ слика",
   "mime.plain": "Обичан текстуални документ",
+  "feedback.undo.again": "Опозови се може покушати поново.",
   "feedback.unheld.links": "Овај диск не подржава везе.",
   "feedback.unheld.nodes": "Овај диск не подржава посебне датотеке.",
   "feedback.unheld.name": "Овај диск не дозвољава тај назив.",

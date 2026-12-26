@@ -39,7 +39,8 @@ impl Replaced {
         self.original_stays_in_the_trash(what);
         let refused = undone.unwrap_err();
         assert_eq!(
-            refused.msg, "its folder was replaced, so undo left it in the Trash",
+            refused.msg,
+            format!("its folder was replaced, so undo left it in the Trash{AGAIN}"),
             "{what}"
         );
         assert_eq!(refused.path, text(&self.shown.path.join("one")), "{what}");
@@ -145,7 +146,7 @@ fn undo_makes_no_folder_for_an_original_a_redo_left_in_the_trash() {
         assert!(made.at("A").symlink_metadata().is_err(), "{what}");
         made.original_stays_in_the_trash(what);
         let refused = undone.unwrap_err();
-        assert!(refused.msg.ends_with(STILL_IN_TRASH), "{}", refused.msg);
+        assert!(refused.msg.ends_with(&format!("{STILL_IN_TRASH}{AGAIN}")), "{}", refused.msg);
     });
 }
 
@@ -155,7 +156,7 @@ fn undo_leaves_the_file_that_has_the_name_of_an_original_a_redo_left_in_the_tras
     each_journal(|way, shared, what| {
         let mut made = stranded(way, shared);
         let refused = made.journal.undo().unwrap_err();
-        assert_eq!(refused.msg, RESTORE_TAKEN, "{what}");
+        assert_eq!(refused.msg, format!("{RESTORE_TAKEN}{AGAIN}"), "{what}");
         assert_eq!(refused.path, text(&made.shown.path.join("one")), "{what}");
         assert_eq!(read(&made.at("A/one")), "second", "{what}");
         assert_eq!(read(&made.at("Trash/files/one")), "original", "{what}");

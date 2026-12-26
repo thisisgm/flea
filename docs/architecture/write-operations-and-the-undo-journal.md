@@ -198,9 +198,9 @@ source may be whole, a remnant, or already gone, and the backend cannot say whic
 `ui/PaneWire.qml` re-reads the listing on that kind instead, since the pane would otherwise draw one
 row beside a sentence the listing denies. `undo` reverses a rename through the same call and answers
 the same kind, so the sentence names no direction, warns that the name the copy came from may now be
-incomplete, and leaves the refreshed listing to show which names are on disk. The journal spends its
-entry either way, because a failed reversal that stayed would block every older undo behind a step
-that keeps failing.
+incomplete, and leaves the refreshed listing to show which names are on disk. A refused undo can
+be retried when the journal can tell which steps are left. A retry that makes no progress lets
+the next Undo reach older entries.
 A twin stranded by a failed move-back answers `rename-stranded` rather than `rename-kept`: the temp sibling holds the file under a hidden dot name, so `path` is the source, which closes the rename request, and `msg` names the temp leaf with the move-back cause ("the file was left as .flea-case-N-M-K in this folder: the drive could not read or write the data"). `ui/js/Errors.js` capitalises it as it does a transfer, `ui/PaneWire.qml` treats it as `rename-kept` for the refresh, and a move through move_any (copyfile.rs:607) carries the same `msg`, on a `redo` error for a redo and on the transfer item error for a non-regular item.
 The same kind answers a rename that stopped with both names there, because the server could not confirm which file has the old one: `path` is then the new name on NFS and the source after a copy, and `msg` says to look at both names or "both kept". `src/tui/batch.rs` ends a single or a bulk rename on both kinds and reads the folder again, as the windows do.
 corner: the copy is not snapshot-isolated, so a source replaced after the copy completes is destroyed
@@ -222,6 +222,17 @@ merge from another window and refuses it, so it deletes nothing. Without a share
 keeps its own step.
 
 **One undo history for every Flea window.** Each backend keeps its in-memory journal until the session dir validates, then every push and take goes through the file under `$XDG_RUNTIME_DIR/flea/` (`FLEA_UNDO_DIR` when set) under an flock, so the newest entry from any window is what Ctrl+Z undoes. A take is one locked read-modify-write, so two windows pressing Ctrl+Z undo two different operations; the filesystem work runs after the claim, so a slow undo never holds the lock. The published doc stays under 32 MiB by dropping oldest undo then redo records until it fits; an entry too big alone stores a small barrier through the normal store path, its op name only and no paths, and no window keeps the payload. Any window's undo that claims a barrier consumes it in the same locked claim and answers `That operation was too large to undo.`, the next undo continues with older entries, and a barrier never enters redo. The codec versions the file: a decoder meeting a newer version treats the file as unavailable, falls back to memory, and never rewrites the newer file. A key added to an existing record is optional and keeps the version: an older decoder ignores it and its re-render drops it, so a reader treats a record without it as the older record (`gen` reads 0, a trash step without `before` and `time` refuses its undo as 0.3.8 did). Only a record an older decoder would reject moves the version, as the barrier moved it to 2; a link's redo record is the one exception, so an older window loses the shared history only while such a record is in it (see `"dir"` below). A claim stamps the push generation, and the finish replays only when no push ran since, otherwise the stale replay is dropped.
+
+**A refused undo stays for another try (Unreleased).** `run_undo_pass` notes which steps it reversed, and after an error the steps it did not
+reverse go back on top of the history as one entry (`undoagain.rs`), in memory or in the shared file, so the next undo works on that rest. A
+`Barrier` in front of those steps marks the entry, so every window knows it was tried: an undo of it that reverses nothing spends it and
+frees the older entries, one that reverses some of it puts the new rest back, and one that ends it leaves no redo entry for the partial
+operation. An older build reverses the same steps and stops at the barrier. The retry message includes the count of completed moves or Trash
+restores when there are any. The journal keeps a remainder only while the claim's generation is current and the pass can identify the
+remaining steps. Bulk renames use their own preflight and hidden-name diagnostics. A parallel Trash restore on a server returns no per-item
+result. Copy and link steps can be retried if their drive or folder was unavailable. A partially removed copied directory and a changed or
+missing copy are ineligible. Refused sshfs copy or unlink steps are spent because a server probe may have left another name behind.
+Each retry runs the usual identity and destination checks.
 
 **The journal records only what an operation created or moved.** `undo.rs`'s `Step` has nine shapes the
 product writes: `Moved` (rename back), `Copied` (remove the copy; a failed tree copy carries a manifest, a success carries none; a merge top carries `merge: true` and never takes the whole-tree fallback; a copy made under the FAT card's Rename carries `rename_fat: true`, and so does a `Moved` step made under it because a cross-device move copies first, journaled as `"fat":1` only when set, so a redo writes the same names, an older journal reads as made without it, and the journal version stays 3 because an older build that ignores the key undoes the copy alike and only redoes it under the names as they were, which the drive refuses and names), `MadeDir` (remove it

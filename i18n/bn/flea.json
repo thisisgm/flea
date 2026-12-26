@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "Flea-তে %2 নামে কোনো কাজ নেই বলে %1 অনির্ধারিত থাকে।",
   "mime.png": "PNG ছবি",
   "mime.plain": "সাধারণ পাঠ্য নথি",
+  "feedback.undo.again": "আবার পূর্বাবস্থায় ফেরানোর চেষ্টা করা যাবে।",
   "feedback.unheld.links": "এই ড্রাইভে লিংক রাখা যায় না।",
   "feedback.unheld.nodes": "এই ড্রাইভে বিশেষ ফাইল রাখা যায় না।",
   "feedback.unheld.name": "এই ড্রাইভে এই নাম অনুমোদিত নয়।",

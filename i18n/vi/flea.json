@@ -2711,6 +2711,7 @@
   "settings.hint.key_unknown": "%1 vẫn chưa được gán vì Flea không có hành động nào tên là %2.",
   "mime.png": "Ảnh PNG",
   "mime.plain": "Tài liệu văn bản thuần",
+  "feedback.undo.again": "Có thể thử lại Hoàn tác.",
   "feedback.unheld.links": "Ổ đĩa này không hỗ trợ liên kết.",
   "feedback.unheld.nodes": "Ổ đĩa này không hỗ trợ tệp đặc biệt.",
   "feedback.unheld.name": "Ổ đĩa này không cho phép tên đó.",

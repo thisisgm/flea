@@ -8,7 +8,10 @@ use crate::{
     pane::states::Kind,
     state::Shell,
 };
-use flea::{i18n::I18n, ui_logic_status_feedback::status::Hint};
+use flea::{
+    i18n::I18n,
+    ui_logic_status_feedback::{status::Hint, undo_again},
+};
 use gpui::{div, prelude::*, px, AppContext, Context, Entity, Render, SharedString, Window};
 use std::sync::Arc;
 #[path = "status_counts.rs"]
@@ -134,8 +137,12 @@ impl Shell {
         named: &str,
         cx: &mut Context<Self>,
     ) {
-        let sentence = flea::ui_logic_status_feedback::errors::sentence(operation, message, named)
-            .render(&self.locale.catalog);
+        let catalog = &self.locale.catalog;
+        let say = |message: &str| {
+            flea::ui_logic_status_feedback::errors::sentence(operation, message, named)
+                .render(catalog)
+        };
+        let sentence = undo_again::said(message, catalog, say).unwrap_or_else(|| say(message));
         self.status_messages(cx, |messages, now| {
             messages.say(&sentence, operation != "sort", "", Hint::None, now)
         });

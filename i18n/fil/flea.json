@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "Nananatiling walang keybinding ang %1 dahil walang aksyon ang Flea na tinatawag na %2.",
   "mime.png": "Larawang PNG",
   "mime.plain": "Dokumento ng payak na teksto",
+  "feedback.undo.again": "Maaaring subukan muli ang Ibalik.",
   "feedback.unheld.links": "Hindi kayang mag-imbak ng mga link ang drive na ito.",
   "feedback.unheld.nodes": "Hindi kayang mag-imbak ng mga espesyal na file ang drive na ito.",
   "feedback.unheld.name": "Hindi pinapayagan ng drive na ito ang pangalang iyon.",

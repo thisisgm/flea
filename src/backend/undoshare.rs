@@ -306,7 +306,7 @@ pub(crate) fn claim_undo_matching(
     Ok(claimed.map(|entry| (entry, staged.push_gen)))
 }
 
-// The entry is spent whether the reversal worked or not; a replay lands only with no push since claim.
+// A replay lands only with no push since claim.
 pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, changes: &[(ItemIdentity, ItemIdentity)], claimed_gen: u64) -> Result<(), ()> {
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
@@ -327,6 +327,22 @@ pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, c
     }
     store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     Ok(())
+}
+
+// What a refused Undo left goes on top again, but never over an entry that came since the claim. True when it did.
+pub(crate) fn put_back(shared: &Shared, left: Option<&Entry>, changes: &[(ItemIdentity, ItemIdentity)], claimed_gen: u64) -> Result<bool, ()> {
+    let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    let mut staged = load(shared, &RebaseMap::new(changes.iter().map(|(old, new)| (old, new))))?;
+    let left = left.filter(|_| staged.push_gen == claimed_gen);
+    if let Some(entry) = left {
+        staged.push_undo(entry, DEPTH);
+        staged.job_gen = staged.job_gen.wrapping_add(1);
+    }
+    if !trimmed_to_fit(&mut staged) {
+        return Ok(false);
+    }
+    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
+    Ok(left.is_some())
 }
 
 // One constructor for every redo refusal, so the two sentences stay byte-identical.

@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 reste sans affectation, car Flea n’a aucune action appelée %2.",
   "mime.png": "image PNG",
   "mime.plain": "document texte brut",
+  "feedback.undo.again": "Vous pouvez réessayer Annuler.",
   "feedback.unheld.links": "Ce lecteur ne prend pas en charge les liens.",
   "feedback.unheld.nodes": "Ce lecteur ne prend pas en charge les fichiers spéciaux.",
   "feedback.unheld.name": "Ce lecteur n’autorise pas ce nom.",

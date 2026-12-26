@@ -2711,6 +2711,7 @@
   "settings.hint.key_unknown": "%1 ยังคงไม่ถูกผูก เพราะ Flea ไม่มีการกระทำชื่อ %2",
   "mime.png": "ภาพ PNG",
   "mime.plain": "เอกสารข้อความธรรมดา",
+  "feedback.undo.again": "ลองเลิกทำอีกครั้งได้",
   "feedback.unheld.links": "ไดรฟ์นี้ไม่รองรับลิงก์",
   "feedback.unheld.nodes": "ไดรฟ์นี้ไม่รองรับไฟล์พิเศษ",
   "feedback.unheld.name": "ไดรฟ์นี้ไม่อนุญาตให้ใช้ชื่อนั้น",

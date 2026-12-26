@@ -255,6 +255,7 @@ fn partial_batched_undo_failure_reports_moved_files_to_list_moved() {
             // Restore f0000 manually so only f0001..f0003's list::moved rebasing is tested by copy undo.
             std::fs::remove_file(moved2.join("f0000.txt")).unwrap();
             assert!(dst2.join("f0001.txt").is_file() && dst2.join("f0002.txt").is_file() && dst2.join("f0003.txt").is_file());
+            journal.undo().expect_err("f0000 is gone, so its second try is the last");
             // Copy undo removes f0001..f0003 ONLY if list::moved updated their new cross-disk inodes.
             let _ = journal.undo();
             for i in 1..4 {
@@ -276,6 +277,7 @@ fn partial_batched_undo_failure_reports_moved_files_to_list_moved() {
         journal.push(Entry { op: "move".into(), steps: msteps });
         journal.undo().expect_err("local undo fails halfway on replaced f0000");
         assert!(dst.join("f0001.txt").is_file() && dst.join("f0002.txt").is_file() && dst.join("f0003.txt").is_file());
+        journal.undo().expect_err("f0000 is still not ours, so its second try is the last");
         let _ = journal.undo();
         for i in 1..4 {
             assert!(!dst.join(format!("f{i:04}.txt")).exists(), "local list::moved updated inode for f{i:04}");

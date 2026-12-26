@@ -164,7 +164,9 @@ pub fn passthrough(message: &str) -> Sentence {
 
 /// A cause set inside another sentence: a fixed one in the catalog's language without its closing stop where that language has other words, anything else as the backend said it.
 pub fn clause(message: &str, catalog: &I18n) -> String {
-    let said = if let Some(key) = os_reason(message) {
+    let said = if let Some(said) = super::undo_again::clause(message, catalog) {
+        said
+    } else if let Some(key) = os_reason(message) {
         catalog.tr(key)
     } else if let Some(key) = plugin_place::reason(message) {
         catalog.tr(key)

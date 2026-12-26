@@ -3053,6 +3053,7 @@
   "settings.hint.key_unknown": "%1 ostane brez dodelitve, ker Flea nima dejanja z imenom %2.",
   "mime.png": "Slika PNG",
   "mime.plain": "Dokument z navadnim besedilom",
+  "feedback.undo.again": "Razveljavi lahko poskusite znova.",
   "feedback.unheld.links": "Ta pogon ne podpira povezav.",
   "feedback.unheld.nodes": "Ta pogon ne podpira posebnih datotek.",
   "feedback.unheld.name": "Ta pogon ne dovoli tega imena.",

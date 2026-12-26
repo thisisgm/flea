@@ -2939,6 +2939,7 @@
   "settings.hint.key_unknown": "%1 queda sin asignar porque Flea no tiene ninguna acción llamada %2.",
   "mime.png": "imagen PNG",
   "mime.plain": "documento de texto sin formato",
+  "feedback.undo.again": "Puedes volver a intentar Deshacer.",
   "feedback.unheld.links": "Esta unidad no admite enlaces.",
   "feedback.unheld.nodes": "Esta unidad no admite archivos especiales.",
   "feedback.unheld.name": "Esta unidad no permite ese nombre.",

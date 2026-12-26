@@ -79,7 +79,7 @@ pub enum Step {
         born: Option<(u64, u32)>,
         generation: Option<u64>,
     },
-    // A too-big push leaves this payload-free barrier in the shared doc; no window keeps the entry.
+    // A too-big push leaves this payload-free barrier in the shared doc; no window keeps the entry. Before other steps it marks what a refused Undo left.
     Barrier,
     Tags {
         path: PathBuf,

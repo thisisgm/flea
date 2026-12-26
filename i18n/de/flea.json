@@ -2825,6 +2825,7 @@
   "settings.hint.key_unknown": "%1 bleibt unbelegt, weil Flea keine Aktion namens %2 hat.",
   "mime.png": "PNG-Bild",
   "mime.plain": "Einfaches Textdokument",
+  "feedback.undo.again": "Rückgängig kann erneut versucht werden.",
   "feedback.unheld.links": "Dieses Laufwerk kann keine Verknüpfungen speichern.",
   "feedback.unheld.nodes": "Dieses Laufwerk kann keine Spezialdateien speichern.",
   "feedback.unheld.name": "Dieses Laufwerk erlaubt diesen Namen nicht.",
