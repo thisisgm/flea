@@ -5,7 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
-- In the terminal, Ctrl+J jumps in every key preset, previews stop drawing when Flea exits, unreadable Trash shows its error in the file pane, and focused filenames stay readable on low-contrast themes.
+- In the terminal, Ctrl+J jumps in every key preset, previews stop drawing at exit, Trash and file-open failures explain what went wrong, and focused filenames stay readable. Folder size can show item counts, Go to folder sees newly added favourites, success clears the last operation error, and the delete warning wraps at word boundaries. Command-line help lists `flea mcp`.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.

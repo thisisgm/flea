@@ -24,6 +24,14 @@ fn cli() -> Command {
 }
 
 #[test]
+fn flea_help_lists_the_mcp_command() {
+    let output = Command::new(env!("CARGO_BIN_EXE_flea")).arg("--help").output().unwrap();
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert!(String::from_utf8(output.stdout).unwrap().contains("flea mcp [--pid PID] [--read-only]"));
+}
+
+#[test]
 fn cli_routes_headless_stdio_with_json_only() {
     let runtime = Runtime::new();
     let mut client = Client::uninitialized(&runtime, &[]);

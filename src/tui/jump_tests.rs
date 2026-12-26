@@ -40,6 +40,22 @@ fn type_line(m: &mut Model, w: &mut Wire, line: &str) {
     }
 }
 
+#[test]
+fn go_to_folder_reads_new_favourites_when_opened() {
+    let d = TestDir::new("tui-jump-updated-places");
+    let store = crate::uistore::Store::at(&d.dir("state"), &d.dir("config"));
+    let mut model = Model::new(d.path().into(), &store.read());
+    let new_place = d.dir("deep/big-project");
+    let settings = parse(&format!(r#"{{"places":{{"favourites":[{{"label":"Big project","path":"{}"}}]}}}}"#,
+        crate::json::escape(new_place.to_str().unwrap()))).unwrap();
+    store.update(&settings).unwrap();
+    model.store = Some(store);
+    let (mut wire, reader) = echo_wire();
+    let ask = start_go_to(&mut model, &mut wire);
+    assert_eq!(strings(&ask, "favourites"), [new_place.to_str().unwrap()]);
+    finish(wire, reader);
+}
+
 // A zoxide double prints the folders exactly like the real binary, scored newest first.
 fn zoxide_double(d: &TestDir, rows: &[(u32, &Path)]) -> String {
     let body: String = rows.iter().map(|(score, path)| format!("printf '{score} %s\\n' '{}'\n", path.display())).collect();

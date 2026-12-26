@@ -212,10 +212,17 @@ pub fn record(m: &mut Model, op: &'static str, paths: Vec<PathBuf>) {
 }
 // The receipt for a finished step, its failures raised as one sentence; an undo of this client's trash anchors the cursor on what came back.
 pub fn receipt(m: &mut Model, value: &Json) -> String {
-    let i18n = &m.prompts.i18n;
     let (ok, failed, skipped) = (count(value, "ok"), count(value, "failed"), count(value, "skipped"));
+    let operation = text(value, "t");
+    let succeeded = match operation {
+        "trashed" => ok > 0 && failed == 0 && m.prompts.trashing.contains(&count(value, "id")),
+        "transferdone" => ok > 0 && failed == 0 && !flag(value, "cancelled"),
+        _ => flag(value, "ok"),
+    };
+    if succeeded && !m.error.is_empty() { m.dismiss_error(); }
+    let i18n = &m.prompts.i18n;
     let path = flea::bytename::exact(text(value, "path"));
-    match text(value, "t") {
+    match operation {
         "renamed" => { record(m, "rename", vec![path]); undoable(m, m.prompts.i18n.tr("receipt.renamed")) }
         "made" => { record(m, "mkdir", vec![path]); undoable(m, m.prompts.i18n.tr("receipt.made")) }
         "duplicated" => { record(m, "duplicate", vec![path]); undoable(m, m.prompts.i18n.tr("receipt.duplicated")) }
