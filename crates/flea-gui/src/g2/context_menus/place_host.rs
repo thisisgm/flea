@@ -41,6 +41,12 @@ impl Shell {
         }
         match self.rail_favourite_menu(entry) {
             RailMenu::Place { key, mut rows } | RailMenu::LegacyFavourite { key, mut rows } => {
+                if entry.is_remote_favourite() {
+                    rows = rows::apply_hidden(
+                        &rows,
+                        &["openTab".into(), "openTerminal".into(), "copypath".into()],
+                    );
+                }
                 if entry.error.is_some() {
                     rows = rows::apply_hidden(&rows, &["renameFavourite".into()]);
                 }
@@ -232,6 +238,10 @@ impl Shell {
             return true;
         }
         match choice {
+            PlaceChoice::Open(_) if place.entry.is_remote_favourite() => {
+                self.place_chosen(side, false);
+                self.favourite_remote_activate(side, &place.entry, window, cx);
+            }
             PlaceChoice::Open(path) => {
                 let path = places::decode_file_uri(&path).unwrap_or(path);
                 if self

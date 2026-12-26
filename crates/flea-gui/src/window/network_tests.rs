@@ -386,6 +386,8 @@ mod s3_tests;
 #[path = "network_navigation_tests.rs"]
 mod navigation_tests;
 
+#[path = "network_favourite_menu_tests.rs"]
+mod favourite_menu_tests;
 #[path = "network_seat_tests.rs"]
 mod seat_tests;
 #[path = "network_seed_tests.rs"]

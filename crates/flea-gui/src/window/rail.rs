@@ -247,14 +247,7 @@ impl Shell {
                     });
                 }
                 // A remote Favorite mounts its share as a NETWORK row does, then its path opens.
-                Event::Activate(entry)
-                    if matches!(
-                        entry.kind,
-                        flea::ui_logic_rail_places::rail::Kind::Favourite
-                            | flea::ui_logic_rail_places::rail::Kind::Favorite
-                    ) && entry.path.contains("://")
-                        && !entry.path.starts_with("file://") =>
-                {
+                Event::Activate(entry) if entry.is_remote_favourite() => {
                     self.favourite_remote_activate(side, &entry, window, cx);
                 }
                 Event::Release(_) => {

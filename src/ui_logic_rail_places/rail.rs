@@ -114,6 +114,12 @@ pub enum Identity {
 }
 
 impl RailEntry {
+    pub fn is_remote_favourite(&self) -> bool {
+        matches!(self.kind, Kind::Favourite | Kind::Favorite)
+            && self.path.contains("://")
+            && !self.path.starts_with("file://")
+    }
+
     // Record errors are permanent; an inspection status describes only the last availability check.
     pub fn invalid_record(&self) -> bool {
         matches!(self.error, Some(FavouriteError::Record(_)))
