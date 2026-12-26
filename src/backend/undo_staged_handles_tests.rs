@@ -2,7 +2,7 @@
 use super::*;
 
 // The mount table as if the test folder were a drive of this kind.
-fn mounted(dir: &TestDir, fstype: &str) -> String {
+pub(super) fn mounted(dir: &TestDir, fstype: &str) -> String {
     let device = crate::backend::mountinfo::dev_majmin(std::os::unix::fs::MetadataExt::dev(&dir.path().metadata().unwrap()));
     format!("1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 {device} / {} rw - {fstype} nas:/ rw\n", dir.path().display())
 }

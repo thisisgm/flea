@@ -1732,7 +1732,9 @@ with no account of how far it got cannot tell a whole source from a remnant or f
 rename through the same call, so a reversal that half succeeds answers this same `where`. A case twin
 whose move-back from its temp sibling fails answers `rename-stranded` instead: its `path` is the
 source, its `msg` names the temp leaf and the move-back's cause, and the file stays under that
-hidden name.
+hidden name. The same `where` answers a rename that left both names because the server could not
+confirm it: on NFS its `path` is the new name, after a copy it is the source, and nothing is hidden.
+A client ends the rename on either kind and reads the folder again.
 
 Unlike the three above, this answers on the loop's own thread on a local mount: the ordinary
 case is one `renameat2`, which costs less than spawning a thread. On a remote mount it runs on its

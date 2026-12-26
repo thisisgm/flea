@@ -1,5 +1,6 @@
 // What a journal step remembers of an item, so a reversal touches only the item it made or moved.
 use crate::backend::mountinfo::fstype_for_dev;
+use crate::backend::statx::fresh::{self, Share};
 use crate::error::{from_io, FleaError};
 use std::os::unix::fs::MetadataExt;
 
@@ -36,6 +37,10 @@ impl ItemIdentity {
             changed: (meta.ctime(), meta.ctime_nsec()),
             born: crate::backend::permissions::born_of(meta),
         }
+    }
+    // The same by the number the asker knows the item under.
+    pub(crate) fn looked(meta: &std::fs::Metadata, ino: u64) -> Self {
+        Self { ino, ..Self::record(meta) }
     }
     // The shared journal's wire form, field for field; the kind set it accepts is checked on read.
     pub(crate) fn to_parts(&self) -> IdentityParts {
@@ -129,6 +134,26 @@ impl ItemIdentity {
     // Asked of the device, since a path inside sshfs may go through a link to a local folder.
     pub(crate) fn on_sshfs(&self, mounts: &str) -> bool {
         fstype_for_dev(self.dev, mounts).as_deref() == Some("fuse.sshfs")
+    }
+    pub(crate) fn share(&self, mounts: &str) -> Share {
+        Share::on(self.dev, mounts)
+    }
+    // What has this item's name now, answered by the server of a share. Only Undo asks, and both windows show the text of an
+    // "undo" refusal as it is.
+    pub(crate) fn asked_in(&self, path: &std::path::Path, mounts: &str) -> Result<Self, FleaError> {
+        let (owned, share, folder) = (path.to_path_buf(), self.share(mounts), self.is_dir());
+        let asked = std::sync::Arc::new(std::sync::OnceLock::new());
+        let second = std::sync::Arc::clone(&asked);
+        crate::backend::iomount::call_nofollow(path, mounts, "undo", move || {
+            share
+                .look_by(&owned, folder, || second.get_or_init(|| fresh::second_name(&owned)).clone())
+                .map(|(meta, ino)| Self::looked(&meta, ino))
+                .map_err(|e| from_io("undo", &owned.display().to_string(), &e))
+        })
+        .unwrap_or_else(|stopped| Err(match asked.get() {
+            Some(second) => fresh::unheard(second, stopped),
+            None => stopped,
+        }))
     }
     // Not fuseblk: NTFS and exFAT disks keep their numbers.
     pub(crate) fn on_fuse(&self, mounts: &str) -> bool {

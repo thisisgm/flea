@@ -202,6 +202,7 @@ incomplete, and leaves the refreshed listing to show which names are on disk. Th
 entry either way, because a failed reversal that stayed would block every older undo behind a step
 that keeps failing.
 A twin stranded by a failed move-back answers `rename-stranded` rather than `rename-kept`: the temp sibling holds the file under a hidden dot name, so `path` is the source, which closes the rename request, and `msg` names the temp leaf with the move-back cause ("the file was left as .flea-case-N-M-K in this folder: the drive could not read or write the data"). `ui/js/Errors.js` capitalises it as it does a transfer, `ui/PaneWire.qml` treats it as `rename-kept` for the refresh, and a move through move_any (copyfile.rs:607) carries the same `msg`, on a `redo` error for a redo and on the transfer item error for a non-regular item.
+The same kind answers a rename that stopped with both names there, because the server could not confirm which file has the old one: `path` is then the new name on NFS and the source after a copy, and `msg` says to look at both names or "both kept". `src/tui/batch.rs` ends a single or a bulk rename on both kinds and reads the folder again, as the windows do.
 corner: the copy is not snapshot-isolated, so a source replaced after the copy completes is destroyed
 by the removal that follows, and a concurrent write into the operation-created partial target is lost
 with it; both are accepted rather than defended against.

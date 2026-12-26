@@ -1,6 +1,8 @@
 // No-clobber rename where renameat2 refuses the flag: a hard link first, a plain rename only on a mount without links.
 use super::*;
-use std::os::unix::fs::OpenOptionsExt as _;
+use crate::backend::iomount::mountinfo;
+use crate::backend::statx::fresh::{ask_nfs, Share};
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::sync::atomic::AtomicU8;
 
 const PROBE_TRIES: usize = 8;
@@ -70,6 +72,9 @@ pub(super) enum LinkSupport {
 pub(super) struct BatchLinks {
     support: AtomicU8,
     attempted: AtomicBool,
+    // Held from the link to the unlink of one file. A folder takes one change at a time, so with eight workers an unlink would wait
+    // behind the links of the others, and a newer file saved under the old name in that time would be deleted.
+    pair: std::sync::Mutex<()>,
 }
 
 impl BatchLinks {
@@ -130,18 +135,51 @@ fn create_probe(path: &Path) -> io::Result<std::fs::File> {
         .open(path)
 }
 
+fn share_of(dev: u64) -> Share {
+    mountinfo().map_or(Share::Other, |mounts| Share::on(dev, &mounts))
+}
+
+const UNCLEAR: &str = "the server could not confirm this rename, so look at both names";
+
+// Both names are there after such a stop, so it answers the kind that ends the edit and reads the folder again.
+pub(super) fn refused(to: &Path, error: &io::Error) -> FleaError {
+    let mut refused = from_io("rename", &to.exact_text(), error);
+    if refused.msg == UNCLEAR {
+        refused.where_ = STRANDED.to_string();
+    }
+    refused
+}
+
+// NFS links by a handle, which can be of a file that another computer moved aside, and the new name can be taken over at once.
+// The old name goes only while the server has the linked file there and that file has another name too. Otherwise both stay.
+fn take_old_name(from: &Path, to: &Path) -> io::Result<()> {
+    let linked = to.symlink_metadata()?;
+    if share_of(linked.dev()) != Share::Nfs {
+        return std::fs::remove_file(from);
+    }
+    match ask_nfs(from) {
+        Ok((old, ino)) if ino == linked.ino() && old.nlink() > 1 => std::fs::remove_file(from),
+        _ => Err(io::Error::other(UNCLEAR)),
+    }
+}
+
 // Link, then unlink. A link that works is noted before the unlink, so a failed unlink does not lose it.
 pub(super) fn link_step(from: &Path, to: &Path, batch: Option<&BatchLinks>) -> Result<Linked, RenameFail> {
     #[cfg(test)]
     let from = batch::fake::source(from);
     #[cfg(test)]
     let from = from.as_ref();
+    #[cfg(test)]
+    let _asks = batch::fake::asks();
+    let _pair = batch.map(|batch| batch.pair.lock().unwrap_or_else(|e| e.into_inner()));
+    #[cfg(test)]
+    let _links = batch::fake::pair();
     let link = match hard_link(from, to) {
         Ok(()) => {
             if let Some(batch) = batch {
                 batch.learn(LinkSupport::Supported);
             }
-            return std::fs::remove_file(from)
+            return take_old_name(from, to)
                 .map(|()| Linked::Landed)
                 .map_err(RenameFail::Hard);
         }
@@ -175,7 +213,7 @@ pub(super) fn rename_unflagged(from: &Path, to: &Path) -> Result<(), FleaError> 
         Err(RenameFail::CopyEligible(_)) => {
             copy_then_remove_with(from, to, &AtomicBool::new(false), Source::Item)
         }
-        Err(RenameFail::Hard(error)) => Err(from_io("rename", &to.exact_text(), &error)),
+        Err(RenameFail::Hard(error)) => Err(refused(to, &error)),
     }
 }
 

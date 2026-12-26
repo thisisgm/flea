@@ -1,5 +1,6 @@
 // Tree walks that keep their place on the heap and hold a bounded number of descriptors at any depth.
 use super::{held_path, open_dir, stamps::Stamps};
+use crate::backend::statx::fresh::Share;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
@@ -166,7 +167,7 @@ pub(crate) fn remove_counting(
 ) -> io::Result<()> {
     let meta = path.symlink_metadata()?;
     if !meta.is_dir() {
-        known(path, path, seen)?;
+        known(path, path, false, seen)?;
         return std::fs::remove_file(path);
     }
     walked::descend(
@@ -199,14 +200,18 @@ fn clear(
         let entry = entry?;
         let name = entry.file_name();
         match entry.file_type() {
-            // A folder made since the copy is not this removal's either, even an empty one.
-            Ok(kind) if kind.is_dir() => {
-                known(&at.join(&name), &named.join(&name), seen)?;
-                folders.push(name);
-            }
-            Ok(_) => {
-                let named = named.join(&name);
-                let was = known(&at.join(&name), &named, seen)?;
+            Ok(kind) => {
+                let (named, folder) = (named.join(&name), kind.is_dir());
+                // A folder made since the copy is not this removal's either, even an empty one.
+                let was = match known(&at.join(&name), &named, folder, seen) {
+                    // Listed and yet not found: gone since, or a broken link that sshfs hides. Nothing is removed by that.
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    was => was?,
+                };
+                if folder {
+                    folders.push(name);
+                    continue;
+                }
                 retry_fixed(dir, fix, || std::fs::remove_file(at.join(&name)))?;
                 *gone += 1;
                 if let Some((seen, was)) = seen.zip(was) {
@@ -221,14 +226,26 @@ fn clear(
 }
 
 // An entry changed or added since it was copied is not this removal's to take.
-fn known(at: &Path, named: &Path, seen: Option<&Stamps>) -> io::Result<Option<Metadata>> {
+fn known(
+    at: &Path,
+    named: &Path,
+    folder: bool,
+    seen: Option<&Stamps>,
+) -> io::Result<Option<Metadata>> {
     let Some(seen) = seen else { return Ok(None) };
-    match at.symlink_metadata() {
+    let looked = match seen.share.look(at, folder) {
+        // The server can refuse a second name of another user's file, which a move may take out of the folder all the same.
+        Err(e) if !seen.undo && matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::PermissionDenied) => {
+            at.symlink_metadata()
+        }
+        looked => looked.map(|(meta, _)| meta),
+    };
+    let known = match looked {
         Ok(meta) if !seen.holds(named, &meta) => Err(changed_since()),
-        Ok(meta) => Ok(Some(meta)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
+        looked => looked.map(Some),
+    };
+    seen.unsure.set(seen.unsure.get() || known.is_err() && seen.share != Share::Other);
+    known
 }
 
 const CHANGED: &str = "changed during the move";
@@ -239,7 +256,7 @@ pub(crate) fn changed_since() -> io::Error {
 
 pub(crate) fn is_changed(e: &io::Error) -> bool {
     e.get_ref()
-        .is_some_and(|cause| cause.to_string() == CHANGED)
+        .is_some_and(|cause| [CHANGED, crate::backend::statx::fresh::TAKEN].contains(&cause.to_string().as_str()))
 }
 
 // Something already gone counts as removed; a refusal from the folder's own mode is fixed once when allowed.
