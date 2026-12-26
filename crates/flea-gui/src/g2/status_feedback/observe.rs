@@ -28,6 +28,8 @@ const SLOTS: &[&str] = &[
     "extra",
     "undo",
     "undo-dot",
+    "jobs",
+    "jobs-dot",
     "cancel",
     "headline",
     "byte-line",

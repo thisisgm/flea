@@ -228,6 +228,7 @@ impl StatusAdapter<'_> {
             ("left", text_state(paint.get("counts"), origin)),
             ("centre", text_state(line.painted.get("primary"), origin)),
             ("secondary", text_state(secondary(&line.painted), origin)),
+            ("jobs", text_state(line.painted.get("jobs"), origin)),
             ("undo", text_state(line.painted.get("undo"), origin)),
             ("disk", text_state(paint.get("disk"), origin)),
             (

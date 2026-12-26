@@ -28,6 +28,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Name search in a large folder on an SMB, SFTP or WebDAV share finds every file; names past about the first 800 were left out without a word.
 - Thumbnails of camera RAW files appear 1.8x to 2.2x faster on desktop SMB shares at 40 ms for tested Nikon and Sony files (up to 4.5x on synthetic DNGs, and about 2x faster locally with a quarter of the memory). Quick Look still shows the largest picture in the file.
 - Open in a saved network Favorite's right-click menu opens the share, connecting first when needed.
+- The status bar shows how many jobs are running. Click the count to fold or reopen the Jobs card.
 - New folders, new files and renames work elsewhere while a copy, archive or Trash batch runs, instead of being refused until it ends.
 - Folders open at once while Flea waits for the thumbnail of a linked picture on a server that stopped answering; before, everything waited up to 5 seconds.
 - A file created or deleted anywhere under an open file-name search no longer makes Flea rank and copy every match: with 300,000 matches the window follows the change in about 40 ms instead of 640 ms, and the pause shortly after a broad search is gone.
