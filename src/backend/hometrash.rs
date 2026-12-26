@@ -113,13 +113,13 @@ fn free_bytes(dir: &Path) -> u64 {
 const SUFFIX_LIMIT: usize = 1000;
 // Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
 const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
-// Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed.
+// Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed. A numbered name also fits eCryptfs, which takes 143 bytes.
 fn candidate_name(file_name: &OsStr, n: usize) -> Option<OsString> {
     if n == 1 && file_name.len() <= TRASH_NAME_MAX {
         return Some(file_name.to_os_string());
     }
-    let suffix = if n == 1 { String::new() } else { format!(".{n}") };
-    crate::backend::ops::bounded_name(file_name, &suffix, TRASH_NAME_MAX)
+    let (suffix, max) = if n == 1 { (String::new(), TRASH_NAME_MAX) } else { (format!(".{n}"), TRASH_NAME_MAX - (255 - 143)) };
+    crate::backend::ops::bounded_name(file_name, &suffix, max)
 }
 
 // Makes the home Trash's two folders owner-only, the way gio does on first use.
@@ -212,9 +212,10 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let Some(root) = home_trash_root() else { return Err(HOME_TRASH_FAILED.to_string()) };
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
-    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is the time, which never comes back.
-    let first = crate::shelf::now_ms() as usize;
-    let (candidate, info_path) = reserve(&files, &info, original, name, first, true).map_err(|e| sentence_for_io(&e).to_string())?;
+    // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random.
+    let random = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as u32 as usize;
+    let (candidate, info_path) = reserve(&files, &info, original, name, random, true)
+        .map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
     stamps::begin();
     let placed = place_copy(original, &files_path, &files, cancel);
