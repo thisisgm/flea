@@ -137,6 +137,10 @@ impl ItemIdentity {
     pub(crate) fn is_file(&self) -> bool {
         self.kind == libc::S_IFREG
     }
+    // What link(2) takes on every server: a file or a symlink, never a folder or a device.
+    pub(crate) fn can_link(&self) -> bool {
+        matches!(self.kind, S_IFREG | S_IFLNK)
+    }
     pub(crate) fn len(&self) -> u64 {
         self.len
     }
@@ -144,6 +148,8 @@ impl ItemIdentity {
 
 // The directory bit of the file-type field ItemIdentity::record keeps.
 const S_IFDIR: u32 = 0o040000;
+const S_IFREG: u32 = 0o100000;
+const S_IFLNK: u32 = 0o120000;
 
 // A recreated file can reuse a freed inode, so unequal birth times split two items; a side with none cannot.
 pub(crate) fn born_differs(was: Option<(u64, u32)>, now: Option<(u64, u32)>) -> bool {

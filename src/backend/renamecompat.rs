@@ -5,16 +5,18 @@ use flea::bytename::ExactText as _;
 use std::ffi::{c_char, CString};
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[path = "renamecompat_copy.rs"]
 mod copy;
 #[cfg(test)]
 pub(crate) use copy::copy_then_remove;
 use copy::copy_then_remove_with;
+#[path = "renamebatch.rs"]
+pub(crate) mod batch;
 #[path = "renamecompat_link.rs"]
 mod link;
-use link::noreplace_fallback;
+use link::{link_step, noreplace_fallback, rename_unflagged, BatchLinks, LinkSupport, Linked};
 
 // Both paths passed here are absolute, so renameat2 never consults AT_FDCWD.
 const AT_FDCWD: i32 = -100;
@@ -67,6 +69,8 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
 pub(crate) fn rename_exclusive(from: &Path, to: &Path) -> io::Result<()> {
     let c_from = path_c(from)?;
     let c_to = path_c(to)?;
+    #[cfg(test)]
+    batch::fake::flag(to)?;
     if let Some(code) = take_forced_rename_error() {
         return Err(io::Error::from_raw_os_error(code));
     }
@@ -97,7 +101,7 @@ pub(crate) fn try_rename_noreplace(from: &Path, to: &Path) -> Result<(), RenameF
             Err(RenameFail::Hard(io::Error::from_raw_os_error(EINVAL)))
         }
         Some(EINVAL) if force_copy_fallback() => Err(RenameFail::CopyEligible(error)),
-        Some(EINVAL | EOPNOTSUPP) => noreplace_fallback(from, to),
+        Some(EINVAL | EOPNOTSUPP) => noreplace_fallback(from, to, true),
         Some(EXDEV) => Err(RenameFail::CopyEligible(error)),
         _ if needs_gvfs_webdav_fallback(from, &error) => Err(RenameFail::CopyEligible(error)),
         _ => Err(RenameFail::Hard(error)),
@@ -127,6 +131,8 @@ fn plain_rename(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(code) = FAIL_PLAIN_RENAME.with(|fail| fail.replace(None)) {
         return Err(io::Error::from_raw_os_error(code));
     }
+    #[cfg(test)]
+    let _alone = batch::fake::plain(to);
     std::fs::rename(from, to)
 }
 
@@ -182,6 +188,8 @@ pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(code) = FAIL_HARD_LINK.with(|fail| fail.replace(None)) {
         return Err(io::Error::from_raw_os_error(code));
     }
+    #[cfg(test)]
+    batch::fake::link(from, to)?;
     std::fs::hard_link(from, to)
 }
 
@@ -190,6 +198,8 @@ fn probe_hard_link(from: &Path, probe: &Path) -> io::Result<()> {
     if let Some(code) = FAIL_LINK_PROBE.with(|fail| fail.replace(None)) {
         return Err(io::Error::from_raw_os_error(code));
     }
+    #[cfg(test)]
+    batch::fake::link(from, probe)?;
     std::fs::hard_link(from, probe)
 }
 
@@ -246,12 +256,15 @@ pub(crate) fn is_same_item_for_move(from: &Path, to: &Path) -> bool {
 
 // How many temp sibling names a case twin tries before giving up rather than looping forever.
 const CASE_TRIES: usize = 100;
+// One number per twin, so two twins that move at the same time never meet on one temp name.
+static CASE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 // A case twin moves via a temp sibling, so undo and redo share the path the rename took.
 pub(crate) fn case_twin_move(from: &Path, to: &Path) -> Result<(), FleaError> {
     let parent = from.parent().unwrap_or(Path::new("/"));
+    let twin = CASE_SEQ.fetch_add(1, Ordering::Relaxed);
     for n in 0..CASE_TRIES {
-        let temp = parent.join(format!(".flea-case-{}-{}", std::process::id(), n));
+        let temp = parent.join(format!(".flea-case-{}-{}-{}", std::process::id(), twin, n));
         if temp.symlink_metadata().is_ok() {
             continue;
         }
