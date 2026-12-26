@@ -25,8 +25,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Moving many files to the Trash is about 3x faster, and tags in the right-click menu on many files show 6x to 9x faster: the links of a folder are followed once, not once for every file in it.
 - Copying many freshly written small files (up to 64 KiB) on XFS and Btrfs streams them instead of waiting for per-file clone flushes, while saved and cold files still clone and share space.
 - Copying, moving or merging thousands of files over existing ones with Replace no longer slows with the square of their number.
-- Columns gives file names the room of the sizes and item counts in narrow tiles, where names were cut to a few letters. A wider window always shows the sizes and counts, and a long count shortens before the name does.
-- Quick Look shows the faces of 3D models apart in themes with near-black text, where a model was a single dark shape. Colors set by the file stay as they are.
+- Columns gives file names the room of the sizes and item counts in narrow tiles, where names were cut to a few letters. A wider window always shows the sizes and counts, and a count that does not fit with its word shows the number alone.
+- Quick Look shows the faces of 3D models apart in themes with near-black text, where a model was close to a single dark shape, and G-code paths change tone there too. Colors set by the file stay as they are.
 - The List preview divider uses the same subtle line as Columns and highlights when you hover or drag it.
 - Name search in a large folder on an SMB, SFTP or WebDAV share finds every file; names past about the first 800 were left out without a word.
 - Thumbnails of camera RAW files appear 1.8x to 2.2x faster on desktop SMB shares at 40 ms for tested Nikon and Sony files (up to 4.5x on synthetic DNGs, and about 2x faster locally with a quarter of the memory). Quick Look still shows the largest picture in the file.

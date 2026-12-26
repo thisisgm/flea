@@ -250,7 +250,7 @@ impl TrackPaint {
         if fits || width < SIZE_ALWAYS_AT {
             return (fits, full);
         }
-        // A long count shortens before the name does, in whole cells and never below a byte size's.
+        // A long count drops its word before the name gives way; the cell never holds less than a byte size.
         let face = &self.typeface;
         let caption = f32::from(digit_advance(&face.font, face.caption, window));
         let bare = cells_in(width, lane, true, true, 0.);

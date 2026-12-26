@@ -29,6 +29,10 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "Issue 452 measures every shipped catalog's filter strip words beside the pin",
         ),
         (
+            "crates/flea-gui/src/window/columns_size_cell_tests.rs",
+            "Narrow Columns item counts keep every digit in every shipped catalog",
+        ),
+        (
             "crates/flea-gui/src/g2/settings_pages/rail_fit_tests.rs",
             "S3-5 measures every shipped catalog's Settings rail labels inside the rail",
         ),

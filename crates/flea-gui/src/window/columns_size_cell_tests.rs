@@ -2,18 +2,23 @@
 use super::host;
 use crate::{
     columns::{
+        cache::{Row, Shaping, TrackCache},
         geometry::{lane, name_budget_in, Layout, Slot},
         paint::TrackPaint,
     },
     list::Typeface,
-    row::{fit_tests::catalog, format::Words},
+    navigation::sort::Size,
+    row::{
+        fit_tests::catalog,
+        format::{size_text, Words},
+    },
     window::{
         composition::Geometry,
         locale::Snapshot,
         startup::{Settings, View},
     },
 };
-use flea::{jsondoc::Json, ui_logic_settings_pages::FolderSize};
+use flea::{jsondoc::Json, protocol::RowFacts, ui_logic_settings_pages::FolderSize};
 use std::rc::Rc;
 
 const LANGUAGES: [&str; 3] = ["en", "de", "ru"];
@@ -26,6 +31,15 @@ fn settings(mode: &str) -> Settings {
         ("view".into(), Json::Str("columns".into())),
         ("folderSize".into(), Json::Str(mode.into())),
     ]))
+}
+
+/// The active track's width in a three-column window with the sidebar docked.
+fn active_track(width: f32, settings: &Settings) -> f32 {
+    let area = Geometry::measure(width, 700., settings, View::Columns, false);
+    Layout::new(area.panes[0].width, Some(3.), 0., None)
+        .track(Slot::Active)
+        .unwrap()
+        .width
 }
 
 #[test]
@@ -46,11 +60,7 @@ fn a_shown_size_cell_never_hides_at_a_larger_window_width() {
                     for width in 560..=1400u16 {
                         let case = format!("{language} {stored} text {base} at {width} px");
                         let width = f32::from(width);
-                        let area = Geometry::measure(width, 700., &settings, View::Columns, false);
-                        let track = Layout::new(area.panes[0].width, Some(3.), 0., None)
-                            .track(Slot::Active)
-                            .unwrap()
-                            .width;
+                        let track = active_track(width, &settings);
                         let (shows, size_w) =
                             paint.size_cell(track, lane, advance, mode, &words, window);
                         if shows {
@@ -110,4 +120,89 @@ fn the_drawn_rows_keep_their_sizes_where_the_third_column_appears() {
             });
         }
     }
+}
+
+#[test]
+fn a_drawn_count_keeps_every_digit_in_every_shipped_language() {
+    let mut cx = host::context();
+    let (handle, _requests) = host::open(&mut cx, "/srv/a/b/c");
+    let items = settings("items");
+    let tracks: Vec<f32> = std::iter::once(300.)
+        .chain([1092., 1140., 1200., 1280.].map(|width| active_track(width, &items)))
+        .collect();
+    let folder = RowFacts {
+        name: "folder".into(),
+        dir: true,
+        ..RowFacts::default()
+    };
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n");
+    let languages: Vec<String> = std::fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.path().join("flea.json").is_file())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect();
+    assert!(languages.len() >= 50, "{languages:?}");
+    let mut alone = 0;
+    for language in &languages {
+        let words = Rc::new(Words::from_catalog(&catalog(language)));
+        for base in [14, 16, 18, 20] {
+            host::change(&mut cx, handle, |_, window, _| {
+                let face = Typeface::omarchy_default().at_base(base);
+                let lane = lane(&face);
+                let mut paint = TrackPaint::new(face.clone());
+                let advance = f32::from(paint.body_advance(window));
+                for &track in &tracks {
+                    let (shows, size_w) =
+                        paint.size_cell(track, lane, advance, FolderSize::Items, &words, window);
+                    let name = name_budget_in(track, lane, true, true, size_w, advance);
+                    assert!(
+                        shows && name >= READABLE,
+                        "{language} text {base} at {track}"
+                    );
+                    let shaping = Shaping {
+                        font: face.font.clone(),
+                        body: face.body,
+                        caption: face.caption,
+                        plain_cells: name,
+                        chevron_cells: name,
+                        clip_cells: 0,
+                        size: true,
+                        size_fit_limit: Some(size_w),
+                        languages: false,
+                        scale: 1.,
+                        words: Rc::clone(&words),
+                        locating: false,
+                        query: "".into(),
+                        jump_matches: None,
+                    };
+                    let mut cache = TrackCache::default();
+                    cache.begin(&shaping, 8);
+                    for (row, count) in [2, 12, 128, 1_234, 12_345].into_iter().enumerate() {
+                        let walk = Some(Size::items(count, false));
+                        let drawn =
+                            cache.get(row, Row::Listing(&folder), false, walk, &shaping, window);
+                        let label = &drawn.size_label;
+                        let number = words.locale.format_count(count as i64);
+                        let case = format!("{language} text {base} at {track}: {label:?}");
+                        assert!(
+                            *label == number || *label == size_text(&folder, walk, &words),
+                            "{case}"
+                        );
+                        assert!(
+                            label.contains(&number) && !label.contains('\u{2026}'),
+                            "{case}"
+                        );
+                        let width = f32::from(drawn.size.as_ref().unwrap().line().width);
+                        assert!(
+                            width <= size_w + crate::row::FIT_SLACK,
+                            "{case}: {width} px"
+                        );
+                        alone += usize::from(*label == number);
+                    }
+                }
+            });
+        }
+    }
+    assert!(alone > 0, "no case was narrow enough to drop its word");
 }
