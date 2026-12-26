@@ -20,13 +20,13 @@ impl Mount {
     // Sample: "101 100 0:41 / /mnt/mac/Docs rw - cifs //mac/share/Docs rw".
     fn parse(line: &str) -> Option<Self> {
         let (head, tail) = line.split_once(" - ")?;
-        let mut fields = head.split_whitespace();
+        let mut fields = head.split_ascii_whitespace();
         let id = fields.next()?.parse().ok();
         let parent = fields.next()?.parse().ok();
         fields.next()?;
         let root = unescape(fields.next()?);
         let path = unescape(fields.next()?);
-        let mut tail = tail.split_whitespace();
+        let mut tail = tail.split_ascii_whitespace();
         Some(Self {
             id,
             parent,

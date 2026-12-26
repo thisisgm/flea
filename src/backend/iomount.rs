@@ -241,7 +241,7 @@ pub fn mount_body() -> String {
     if let Some(snap) = TEST_BODY.with(|slot| slot.borrow().clone()) {
         return snap.body.to_string();
     }
-    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
+    flea::mount_table::read().unwrap_or_default()
 }
 // A remote write either answers in time or stays running past the deadline; the loop moves on and the worker reports late.
 #[cfg(test)]

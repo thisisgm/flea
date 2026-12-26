@@ -24,8 +24,8 @@ pub fn rows(mountinfo: &str, home: &str, dropbox: &str) -> Vec<RailEntry> {
             continue;
         };
         let (Some(raw), Some(fstype)) = (
-            head.split_whitespace().nth(4),
-            tail.split_whitespace().next(),
+            head.split_ascii_whitespace().nth(4),
+            tail.split_ascii_whitespace().next(),
         ) else {
             continue;
         };
@@ -41,7 +41,7 @@ pub fn rows(mountinfo: &str, home: &str, dropbox: &str) -> Vec<RailEntry> {
             continue;
         }
         let row = RailEntry {
-            label: super::mounts::leaf(&path),
+            label: super::mounts::leaf(&crate::bytename::display(&path)),
             path,
             group: Group::Network,
             kind: Kind::Cloud,

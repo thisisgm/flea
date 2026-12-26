@@ -43,7 +43,7 @@ fn inspect(line: &str, tb: &Tables) -> Option<(Reviewed, PathBuf, i64, String)> 
     let mime = tb.thumbs.listing_mime(leaf, Some(mime), &tb.aliases)?;
     let provider = field_str(line, "provider")?;
     let expected = field_str(line, "identity")?;
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     let owned = path.clone();
     let (reviewed, path, mtime) = super::iomount::call(&path, &body, "trashthumb", move || {
         let reviewed = Reviewed::inspect(owned, &provider).ok()?;
@@ -181,7 +181,7 @@ pub(crate) fn answer(
     if done.is_empty() {
         return;
     }
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     for ask in done {
         if ask.cancelled {
             continue;

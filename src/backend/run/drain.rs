@@ -117,7 +117,7 @@ pub(super) fn drain_buffered(
 
 // The walk root's figures, statted through the bound so a dead server answers instead of hanging.
 pub(crate) fn search_root_info(base: &Path) -> Result<(u64, bool), FleaError> {
-    let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let body = flea::mount_table::read().unwrap_or_default();
     let owned = base.to_path_buf();
     let key = owned.clone();
     crate::backend::iomount::call(&key, &body, "search", move || {
