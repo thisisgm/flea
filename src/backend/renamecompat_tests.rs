@@ -176,3 +176,39 @@ fn megafs_einval_rename_onto_a_taken_name_refuses_every_kind() {
     assert_eq!(std::fs::read_to_string(full.join("keep.txt")).unwrap(), "full body");
     assert_eq!(std::fs::read_to_string(folder.join("keep.txt")).unwrap(), "folder body");
 }
+
+// NFS links by the handle of a file, which another computer can have moved aside; its new file is the one to rename.
+#[test]
+fn an_nfs_rename_takes_the_file_that_the_server_has_at_the_name() {
+    let d = TestDir::new("nfs-rename-fresh");
+    let (from, to) = (d.file("a1.txt", "old"), d.join("c1.txt"));
+    let info = format!("1 0 {} / / rw - nfs4 nas:/ rw\n", crate::backend::mountinfo::dev_majmin(from.metadata().unwrap().dev()));
+    let _mount = crate::backend::iomount::test_hold_body(info);
+    let (at, aside) = (from.clone(), d.join("aside.txt"));
+    crate::backend::opsreq::destdir::test_hook::after_check(&d.join("a1.asked"), 1, move || {
+        std::fs::rename(&at, aside).unwrap();
+        std::fs::write(&at, "newer").unwrap();
+    });
+    let (renamed, _) = renamed_on_einval(&from, &to);
+    renamed.unwrap();
+    assert_eq!(std::fs::read_to_string(&to).unwrap(), "newer");
+    assert_eq!(std::fs::read_to_string(d.join("aside.txt")).unwrap(), "old");
+    assert!(!from.exists());
+}
+
+// Moved away with nothing in its place: the rename fails, and the file does not keep the new name as a second one.
+#[test]
+fn an_nfs_rename_of_a_file_that_was_moved_away_takes_its_new_name_back() {
+    let d = TestDir::new("nfs-rename-gone");
+    let (from, to) = (d.file("a1.txt", "old"), d.join("c1.txt"));
+    let info = format!("1 0 {} / / rw - nfs4 nas:/ rw\n", crate::backend::mountinfo::dev_majmin(from.metadata().unwrap().dev()));
+    let _mount = crate::backend::iomount::test_hold_body(info);
+    let (at, aside) = (from.clone(), d.join("aside.txt"));
+    crate::backend::opsreq::destdir::test_hook::after_check(&d.join("a1.asked"), 1, move || {
+        std::fs::rename(&at, aside).unwrap();
+    });
+    let (renamed, _) = renamed_on_einval(&from, &to);
+    renamed.unwrap_err();
+    assert!(!to.exists() && !from.exists());
+    assert_eq!(std::fs::read_to_string(d.join("aside.txt")).unwrap(), "old");
+}
