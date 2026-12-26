@@ -80,7 +80,7 @@ const WRITTEN: [(&str, &str, usize); 36] = [
     ("hyprkeys.rs", "block {} {}. Hyprland could not be reached, so run hyprctl reload inside the session.", 1),
     ("hyprkeys.rs", "block removed from {}. Hyprland could not be reached, so run hyprctl reload inside the session.", 1),
     ("launchargs.rs", "--tui and --gui cannot be used together", 1),
-    ("open.rs", "flea: no application on this system opened that file", 1),
+    ("open.rs", "no application on this system opened that file", 1),
     ("paths.rs", "flea: Flea's interface files are missing (/usr/share/flea/ui/{}). Reinstall flea.", 1),
     ("shelfcli.rs", "flea: {} could not be shown: {}", 2),
     ("shelfops.rs", "flea: the transfer stopped before it finished", 1),
