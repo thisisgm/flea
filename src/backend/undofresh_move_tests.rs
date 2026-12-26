@@ -1,0 +1,106 @@
+// Moves off a share: the source is asked for again right before it goes.
+use super::*;
+
+// The mount is named by its magic first, as a copy reads it off its open source.
+#[test]
+fn a_move_off_a_share_keeps_what_another_computer_saved_at_the_source() {
+    for (fstype, magic) in [("nfs4", 0x6969), ("fuse.sshfs", 0x65735546)] {
+        for folder in [false, true] {
+            let d = TestDir::new("move-fresh");
+            let _mount = mounted(d.path(), fstype);
+            let (from, theirs): (PathBuf, PathBuf) = if folder {
+                let from = d.dir("from");
+                d.dir("from/sub");
+                (from, d.file("from/sub/a.txt", "mine"))
+            } else {
+                let from = d.file("from.txt", "mine");
+                (from.clone(), from)
+            };
+            saved_when_asked(&theirs);
+            let moved = move_off(magic, &from, &d.join("to"));
+            assert_eq!(text(&theirs), THEIRS, "{fstype} {folder}");
+            assert!(moved.is_err(), "{fstype} {folder}");
+        }
+    }
+}
+
+// The source is looked at again right before it goes. When that look fails, the copy may hold somebody else's files by now.
+#[test]
+fn a_move_off_a_share_that_stops_at_a_look_keeps_both_folders() {
+    for (fstype, magic) in [("nfs4", 0x6969), ("fuse.sshfs", 0x65735546)] {
+        for rename in [false, true] {
+            let d = TestDir::new("move-fresh-stops");
+            let (from, to) = (d.dir("from"), d.join("to"));
+            let (source, theirs) = (d.file("from/a.txt", "mine"), to.join("independent.txt"));
+            let _mount = mounted(d.path(), fstype);
+            let nfs = fstype == "nfs4";
+            let _server = (!nfs).then(|| serve(&from, Quirk::Fails));
+            after_check(&source.with_extension("asked"), 1, {
+                let (source, theirs) = (source.clone(), theirs.clone());
+                move || {
+                    std::fs::write(theirs, THEIRS).unwrap();
+                    if nfs {
+                        std::fs::write(source, "edited").unwrap();
+                    }
+                }
+            });
+            crate::backend::fsinfo::test_magic(Some(magic));
+            let stopped = match rename {
+                true => crate::backend::renamecompat::copy_then_remove(&from, &to),
+                false => move_off(magic, &from, &to),
+            };
+            crate::backend::fsinfo::test_magic(None);
+            let msg = stopped.unwrap_err().msg;
+            assert!(msg.ends_with("; both kept"), "{fstype} {rename}: {msg}");
+            assert_eq!(text(&theirs), THEIRS, "{fstype} {rename}");
+            assert_eq!(text(&to.join("a.txt")), "mine", "{fstype} {rename}");
+            assert_eq!(text(&source), if nfs { "edited" } else { "mine" }, "{rename}");
+        }
+    }
+}
+
+pub(super) fn move_off(magic: i64, from: &Path, to: &Path) -> Result<(), crate::error::FleaError> {
+    let (cancel, mut sink) = (AtomicBool::new(false), |_, _| {});
+    let mut p = Progress {
+        cancel: &cancel,
+        on_bytes: &mut sink,
+        partial: None,
+        tree: None,
+        manifest: None,
+        durability: None,
+        for_move: true,
+    };
+    crate::backend::fsinfo::test_magic(Some(magic));
+    test_force_exdev(true);
+    let moved = crate::backend::copyfile::move_any(from, to, &mut p);
+    test_force_exdev(false);
+    crate::backend::fsinfo::test_magic(None);
+    moved
+}
+
+// Taking a file out needs only the folder, so a move of another user's file goes by the old look. Undo keeps such a file.
+#[test]
+fn a_file_of_another_user_on_sshfs_still_moves_and_undo_keeps_it() {
+    let d = TestDir::new("move-fresh-denied");
+    let (from, to) = (d.dir("from"), d.join("to"));
+    d.file("from/mine.txt", "mine");
+    d.dir("from/sub");
+    let source = d.file("from/sub/a.txt", "of another user");
+    let _mount = mounted(d.path(), "fuse.sshfs");
+    for (name, manifest) in [("listed", true), ("walked", false)] {
+        let copy = d.join(name);
+        let mut journal = copied(&from, &copy, manifest);
+        let _server = serve(&copy.join("sub"), Quirk::Denies);
+        assert!(journal.undo().is_err(), "{name}");
+        assert_eq!(text(&copy.join("sub/a.txt")), "of another user", "{name}");
+    }
+    let _server = serve(&from.join("sub"), Quirk::Denies);
+    let theirs = to.join("independent.txt");
+    after_check(&source.with_extension("asked"), 1, {
+        let theirs = theirs.clone();
+        move || std::fs::write(theirs, THEIRS).unwrap()
+    });
+    move_off(0x65735546, &from, &to).unwrap();
+    assert!(!from.exists());
+    assert_eq!((text(&to.join("sub/a.txt")), text(&theirs)), ("of another user".into(), THEIRS.into()));
+}

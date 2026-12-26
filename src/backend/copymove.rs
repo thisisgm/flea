@@ -121,6 +121,11 @@ pub(crate) fn finish_move(
             error,
             copy_to_undo: false,
         }),
+        // A failed look at the source says nothing about who has files in the copy by now, so both stay here too.
+        Err(Unremoved::Whole(error)) if seen.is_some_and(|seen| seen.unsure.get()) => Err(Unmoved {
+            error,
+            copy_to_undo: true,
+        }),
         Err(Unremoved::Whole(error)) => {
             let copy_to_undo = deep::remove_deep(dst, true).is_err();
             if let (false, Some(durability)) = (copy_to_undo, durability) {
@@ -164,6 +169,10 @@ pub(crate) fn remove_moved(src: &Path, seen: Option<&Stamps>) -> Result<(), Unre
         })
     });
     removed.map_err(|e| match (gone, src.symlink_metadata().is_ok()) {
+        (0, true) if seen.is_some_and(|seen| seen.unsure.get()) => Unremoved::Whole(FleaError {
+            msg: format!("{}; both kept", e.msg),
+            ..e
+        }),
         (0, true) => Unremoved::Whole(e),
         (0, false) => Unremoved::Part(e),
         _ => Unremoved::Part(FleaError {

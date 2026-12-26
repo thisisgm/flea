@@ -1,5 +1,6 @@
 // Tree walks that keep their place on the heap and hold a bounded number of descriptors at any depth.
 use super::{held_path, open_dir, stamps::Stamps};
+use crate::backend::statx::fresh::Share;
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
@@ -233,14 +234,18 @@ fn known(
 ) -> io::Result<Option<Metadata>> {
     let Some(seen) = seen else { return Ok(None) };
     let looked = match seen.share.look(at, folder) {
-        Err(e) if e.kind() == io::ErrorKind::Unsupported && !seen.undo => at.symlink_metadata(),
+        // The server can refuse a second name of another user's file, which a move may take out of the folder all the same.
+        Err(e) if !seen.undo && matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::PermissionDenied) => {
+            at.symlink_metadata()
+        }
         looked => looked.map(|(meta, _)| meta),
     };
-    match looked {
+    let known = match looked {
         Ok(meta) if !seen.holds(named, &meta) => Err(changed_since()),
-        Ok(meta) => Ok(Some(meta)),
-        Err(e) => Err(e),
-    }
+        looked => looked.map(Some),
+    };
+    seen.unsure.set(seen.unsure.get() || known.is_err() && seen.share != Share::Other);
+    known
 }
 
 const CHANGED: &str = "changed during the move";

@@ -293,7 +293,6 @@ fn contained(root: &Path, rel: &Path) -> Option<PathBuf> {
 }
 
 // Reverse creation order is deepest first; Records::previous streams that way without holding the manifest whole.
-
 #[cfg(test)]
 pub fn remove_owned(handle: &Handle) -> Outcome {
     remove_owned_in(handle, "")
@@ -312,12 +311,12 @@ pub fn remove_owned_in(handle: &Handle, mounts: &str) -> Outcome {
         processed += 1;
         let Some(record) = decode(&bytes) else { return unfinished(handle, report, processed - 1) };
         remove_one(handle, &record, mounts, &mut report);
+        if report.kept.first().is_some_and(|kept| kept.reason == LEFT) { break; }
     }
     Outcome::Done(report)
 }
 
 // A damaged stream after verified deletions never widens into a whole-tree removal.
-
 fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome {
     if processed == 0 {
         return Outcome::Fallback;
@@ -326,26 +325,29 @@ fn unfinished(handle: &Handle, mut report: Report, processed: usize) -> Outcome 
     Outcome::Done(report)
 }
 
+// The next look would leave one more, so undo stops at the first one and names it before anything else it kept.
+const LEFT: &str = "undo stopped, because this second name of a copied file could not be removed";
+
 fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Report) {
     let Some(abs) = contained(&handle.root, &record.rel) else {
-        report.kept.push(Kept { path: handle.root.join(&record.rel), reason: "it was replaced after the copy" });
-        return;
+        return report.kept.push(Kept { path: handle.root.join(&record.rel), reason: "it was replaced after the copy" });
     };
     let (meta, ino) = match Share::on(record.dev, mounts).look(&abs, record.kind == libc::S_IFDIR) {
         Ok(looked) => looked,
         // Gone already is the state undo wanted; it is neither removed nor kept.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-        Err(e) => return report.kept.push(Kept { path: left_by(&e).unwrap_or(abs), reason: "it could not be removed" }),
+        Err(e) => return match left_by(&e) {
+            Some(second) => report.kept.insert(0, Kept { path: second, reason: LEFT }),
+            None => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
+        },
     };
     let was = ItemIdentity::from_parts(record.dev, record.ino, record.kind, record.len, record.mtime, (0, 0), None);
     let now = ItemIdentity::looked(&meta, ino);
     if !was.same_item(&now) {
-        report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
-        return;
+        return report.kept.push(Kept { path: abs, reason: "it was replaced after the copy" });
     }
     if !meta.is_dir() && !was.unedited(&now) {
-        report.kept.push(Kept { path: abs, reason: "it was modified after the copy" });
-        return;
+        return report.kept.push(Kept { path: abs, reason: "it was modified after the copy" });
     }
     if meta.is_dir() && !meta.file_type().is_symlink() {
         match std::fs::remove_dir(&abs) {
@@ -353,10 +355,8 @@ fn remove_one(handle: &Handle, record: &Decoded, mounts: &str, report: &mut Repo
             Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => {
                 report.kept.push(Kept { path: abs, reason: "it is not empty" })
             }
-            Err(e) => report.kept.push(Kept {
-                path: abs,
-                reason: if e.kind() == std::io::ErrorKind::NotFound { return } else { "it could not be removed" },
-            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => report.kept.push(Kept { path: abs, reason: "it could not be removed" }),
         }
         return;
     }

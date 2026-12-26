@@ -11,6 +11,10 @@ use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+#[path = "undofresh_move_tests.rs"]
+mod moves;
+use moves::move_off;
+
 const SHARES: [&str; 3] = ["nfs", "nfs4", "fuse.sshfs"];
 const THEIRS: &str = "a newer file from another computer";
 
@@ -152,48 +156,6 @@ fn undo_of_a_new_file_keeps_what_another_computer_saved_there() {
     }
 }
 
-// The mount is named by its magic first, as a copy reads it off its open source.
-#[test]
-fn a_move_off_a_share_keeps_what_another_computer_saved_at_the_source() {
-    for (fstype, magic) in [("nfs4", 0x6969), ("fuse.sshfs", 0x65735546)] {
-        for folder in [false, true] {
-            let d = TestDir::new("move-fresh");
-            let _mount = mounted(d.path(), fstype);
-            let (from, theirs): (PathBuf, PathBuf) = if folder {
-                let from = d.dir("from");
-                d.dir("from/sub");
-                (from, d.file("from/sub/a.txt", "mine"))
-            } else {
-                let from = d.file("from.txt", "mine");
-                (from.clone(), from)
-            };
-            saved_when_asked(&theirs);
-            let moved = move_off(magic, &from, &d.join("to"));
-            assert_eq!(text(&theirs), THEIRS, "{fstype} {folder}");
-            assert!(moved.is_err(), "{fstype} {folder}");
-        }
-    }
-}
-
-fn move_off(magic: i64, from: &Path, to: &Path) -> Result<(), crate::error::FleaError> {
-    let (cancel, mut sink) = (AtomicBool::new(false), |_, _| {});
-    let mut p = Progress {
-        cancel: &cancel,
-        on_bytes: &mut sink,
-        partial: None,
-        tree: None,
-        manifest: None,
-        durability: None,
-        for_move: true,
-    };
-    crate::backend::fsinfo::test_magic(Some(magic));
-    test_force_exdev(true);
-    let moved = crate::backend::copyfile::move_any(from, to, &mut p);
-    test_force_exdev(false);
-    crate::backend::fsinfo::test_magic(None);
-    moved
-}
-
 #[test]
 fn an_untouched_item_on_a_share_is_still_undone_and_leaves_nothing() {
     for (fstype, manifest) in SHARES.into_iter().flat_map(|share| [(share, true), (share, false)]) {
@@ -298,6 +260,25 @@ fn a_second_name_that_cannot_be_removed_is_named() {
     let now = names(d.path());
     let second = now.iter().find(|name| name.starts_with(".flea-asked-")).unwrap();
     assert!(refused.msg.contains(second.as_str()), "{}", refused.msg);
+}
+
+// Each look would leave one more, so there is one at most, and the reply names it.
+#[test]
+fn undo_of_a_copied_folder_stops_at_the_first_second_name_that_stays() {
+    for manifest in [true, false] {
+        let d = TestDir::new("undo-fresh-stops");
+        let (from, to) = (d.dir("from"), d.join("to"));
+        d.file("from/a.txt", "mine");
+        d.file("from/b.txt", "mine");
+        let _mount = mounted(d.path(), "fuse.sshfs");
+        let mut journal = copied(&from, &to, manifest);
+        let _server = serve(&to, Quirk::Keeps);
+        let refused = journal.undo().unwrap_err();
+        let left: Vec<_> = names(&to).into_iter().filter(|name| name.starts_with(".flea-asked-")).collect();
+        assert_eq!(left.len(), 1, "{manifest}: {left:?}");
+        assert!(refused.msg.contains(&left[0]), "{manifest}: {}", refused.msg);
+        assert_eq!((text(&to.join("a.txt")), text(&to.join("b.txt"))), ("mine".into(), "mine".into()));
+    }
 }
 
 // sshfs -o follow_symlinks answers "not found" in both of these ways once another computer puts a broken link at a name.

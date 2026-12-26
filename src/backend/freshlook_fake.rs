@@ -10,6 +10,10 @@ use std::{fs, io};
 pub(crate) enum Quirk {
     // Refuses every hard link.
     NoLinks,
+    // Refuses every hard link as a server does for a file of another user.
+    Denies,
+    // Answers an error to every hard link.
+    Fails,
     // Refuses one of a symlink, as fs.protected_hardlinks does for one of another owner.
     NoLinkOfLinks,
     // Somebody else has the first second name that is tried.
@@ -98,6 +102,11 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         let name = named(to);
         REMEMBERED.lock().unwrap().retain(|(at, _)| *at != name);
         return fs::hard_link(from, to);
+    }
+    for (quirk, code) in [(Quirk::Denies, libc::EACCES), (Quirk::Fails, libc::EIO)] {
+        if has(to, quirk) {
+            return Err(io::Error::from_raw_os_error(code));
+        }
     }
     if has(to, Quirk::NoLinks) || has(to, Quirk::NoLinkOfLinks) && symlink_metadata(from)?.is_symlink() {
         return Err(io::Error::from_raw_os_error(libc::EPERM));

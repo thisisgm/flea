@@ -1,7 +1,7 @@
 // What a move copied: one keyed hash per entry, so a source goes only while every entry in it is still the one the copy read.
 use super::deep;
 use crate::backend::statx::fresh::Share;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::Metadata;
 use std::hash::{BuildHasher, RandomState};
@@ -27,6 +27,8 @@ pub(crate) struct Stamps {
     left: RefCell<HashMap<u64, Left>>,
     pub(super) share: Share,
     pub(super) undo: bool,
+    // A look at an entry on a share failed or found another item, so nobody knows whose the copy's folder is by now.
+    pub(crate) unsure: Cell<bool>,
 }
 
 // A file's ctime and count of names right after this move took one name away: any later edit moves the ctime again.

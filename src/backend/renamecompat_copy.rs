@@ -95,7 +95,10 @@ pub(super) fn remove_source(
     match crate::backend::copyfile::remove_moved(from, seen) {
         Ok(()) => Ok(()),
         // The job owns the stage and can clear or report it. Its landed copy stays the result.
-        Err(Unremoved::Whole(error) | Unremoved::Part(error)) if source == Source::Stage => {
+        // A failed look at an item on a share says nothing about who has files in the copy by now, so that stays too.
+        Err(Unremoved::Whole(error) | Unremoved::Part(error))
+            if source == Source::Stage || seen.is_some_and(|seen| seen.unsure.get()) =>
+        {
             Err(kept_error(from, error))
         }
         Err(unremoved) => Err(after_failed_removal(from, to, unremoved)),
