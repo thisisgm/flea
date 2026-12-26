@@ -16,6 +16,7 @@ fn review_t2_keymap_lint_preserves_bound_actions_in_every_preset() {
     let map = Map::load();
     let shipped = Map {
         blocks: map.blocks.iter().filter(|(kind, _)| kind != "tui").cloned().collect(),
+        ..Map::default()
     };
     let mut changes = Vec::new();
     for preset in ["default", "vim", "mac", "windows", "yazi"] {

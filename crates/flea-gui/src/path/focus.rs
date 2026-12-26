@@ -92,6 +92,20 @@ impl Shell {
         if matches!(key, "tab" | "backtab") && !blocked {
             return false;
         }
+        if stop == "chrome"
+            && let action = self.window_shortcut(event, window)
+            && crate::window::rail::window_action(action)
+        {
+            let before = self.keyboard.context;
+            self.keyboard.context = flea::keys::Context::Listing;
+            if !event.is_held || !crate::window::input::held_blocked(action) {
+                self.run_key_action(action, Default::default(), false, false, window, cx);
+            }
+            if self.dual_focus.chrome.contains_focused(window, cx) {
+                self.keyboard.context = before;
+            }
+            return true;
+        }
         if blocked {
             return true;
         }
