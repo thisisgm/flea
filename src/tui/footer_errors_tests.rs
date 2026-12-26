@@ -97,3 +97,25 @@ fn an_error_with_a_path_is_readable_at_every_width() {
     let text = render::frame(&m, &theme, &map, 80, 24, Duration::ZERO);
     assert!(frame_tests::grid(&text, 80, 24)[23].contains("Denied"));
 }
+
+// Quick Look covers the rows above the footer, and the error would be gone before the card is closed.
+#[test]
+fn an_error_of_several_rows_stands_over_quick_look() {
+    use crate::tui::{keymap::Map, render::{self, DrawInput, TerminalSize}, theme::Theme};
+    let mut m = frame_tests::model();
+    m.quicklook = true;
+    m.fail("undo: already exists\nfiles may remain under hidden names:\n/data/.flea-bulk-7-0-1".into());
+    let (theme, map, now) = (Theme::from_text(""), Map::load(), std::time::Instant::now());
+    let draw = |m: &crate::tui::model::Model, screen: &mut render::Screen| {
+        let mut out = Vec::new();
+        let size = TerminalSize { columns: 130, lines: 31 };
+        screen.draw_input(DrawInput { m, theme: &theme, map: &map, size, elapsed: Duration::ZERO, now }, &mut out).unwrap();
+        frame_tests::grid(&String::from_utf8(out).unwrap(), 130, 31)
+    };
+    let rows = draw(&m, &mut render::Screen::new());
+    let said: Vec<_> = rows[26..29].iter().map(|row| row.trim()).collect();
+    assert_eq!(said, ["undo: already exists", "files may remain under hidden names:", "/data/.flea-bulk-7-0-1"]);
+    m.dismiss_error();
+    let rows = draw(&m, &mut render::Screen::new());
+    assert!(rows[28].contains('\u{2500}') && !rows.concat().contains("hidden names"), "{}", rows[28]);
+}
