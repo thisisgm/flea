@@ -72,6 +72,8 @@ fn checked(
 
 // The second look is for sshfs: when another computer put a file where a folder was, the first one answers an I/O error.
 fn look(path: &Path, mounts: &str) -> Result<ItemIdentity, FleaError> {
+    #[cfg(test)]
+    tests::before_look(path);
     ItemIdentity::inspect_in(path, mounts).or_else(|_| ItemIdentity::inspect_in(path, mounts))
 }
 
@@ -106,62 +108,61 @@ fn rename_to_free(
     Ok(moved.is_ok())
 }
 
-// An item this Undo has moved: where it was before, and what the server showed under its new name.
-struct Landed<'a> {
+// An item under a hidden name: the visible name it had before, and what the server showed after the move.
+struct Parked<'a> {
     home: &'a Path,
     seen: Option<ItemIdentity>,
 }
 
-// Moves only what this Undo itself put there, only onto a free name, and only after the server answered a look.
-fn take_back(
+// Moves only what this Undo itself hid, only onto a free name, and only after the server answered a look.
+fn show(
     batch: &RenameBatch,
     place: &Path,
-    item: &Landed,
+    to: &Path,
+    seen: &Option<ItemIdentity>,
     mounts: &str,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> bool {
-    let (Some(seen), Ok(now)) = (&item.seen, look(place, mounts)) else {
+    let (Some(seen), Ok(now)) = (seen, look(place, mounts)) else {
         return false;
     };
-    if !same(seen, &now, mounts) {
+    if !same(seen, &now, mounts) || !rename_to_free(batch, place, to, &now).unwrap_or(false) {
         return false;
     }
-    let back = rename_to_free(batch, place, item.home, &now).unwrap_or(false);
-    if back
-        && seen.unchanged_for_move(&now)
-        && let Ok(last) = look(item.home, mounts)
+    if seen.unchanged_for_move(&now)
+        && let Ok(last) = look(to, mounts)
+        && same(&now, &last, mounts)
     {
         moved(now, last);
     }
-    back
+    true
 }
 
-// Puts one item back. When another one already returned to its old name, that one goes back first, so nothing visible needs a hidden name.
-fn put_back<'a>(
-    start: &'a Path,
-    live: &mut BTreeMap<&'a Path, Landed<'a>>,
-    batch: &RenameBatch,
+// Gives hidden items a visible name again and never moves an item that has one. Returns the hidden names that stay in use.
+// The former name comes first. The old one is left when somebody took that, unless this Undo has tried it already.
+fn show_all(
+    parked: BTreeMap<&Path, Parked>,
+    onward: &BTreeMap<&Path, &Path>,
+    leaving: bool,
     mounts: &str,
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
-) {
-    let mut chain = Vec::new();
-    let mut place = start;
-    while let Some(item) = live.get(place) {
-        chain.push(place);
-        place = item.home;
-    }
-    while let Some(place) = chain.pop() {
-        if !take_back(batch, place, &live[place], mounts, moved) {
-            return;
+) -> Vec<String> {
+    let batch = RenameBatch::default();
+    let mut left = Vec::new();
+    for (place, item) in parked {
+        if !show(&batch, place, item.home, &item.seen, mounts, moved)
+            && (leaving || !show(&batch, place, onward[place], &item.seen, mounts, moved))
+        {
+            left.push(place.display().to_string());
         }
-        live.remove(place);
     }
+    left
 }
 
 // Every item that is there now, before the first move. The names between two moves of this Undo do not exist yet.
-fn check_all(entry: &Entry, hidden: &HashSet<&Path>, mounts: &str) -> Result<(), FleaError> {
+fn check_all(entry: &Entry, onward: &BTreeMap<&Path, &Path>, mounts: &str) -> Result<(), FleaError> {
     let mut parents = iomount::cached_table_for(mounts).map(ByParent::new);
-    for (source, _, after) in moves(entry).filter(|(source, ..)| !hidden.contains(source)) {
+    for (source, _, after) in moves(entry).filter(|(source, ..)| !onward.contains_key(source)) {
         let class = parents.as_mut().map(|p| p.classify_nofollow(source));
         checked(source, after, mounts, matches!(class, Some((_, false))))?;
     }
@@ -174,22 +175,23 @@ pub(super) fn run(
     moved: &mut impl FnMut(ItemIdentity, ItemIdentity),
 ) -> Result<(), FleaError> {
     let mut dests = HashSet::new();
-    let mut hidden = HashSet::new();
+    // Every hidden name on the way, and the old name its item goes to from there.
+    let mut onward = BTreeMap::new();
     for (source, dest, _) in moves(entry) {
         if dests.contains(source) {
-            hidden.insert(source);
+            onward.insert(source, dest);
         }
         dests.insert(dest);
     }
-    check_all(entry, &hidden, mounts)?;
+    check_all(entry, &onward, mounts)?;
 
     let batch = RenameBatch::default();
-    let mut live = BTreeMap::new();
+    let mut parked = BTreeMap::new();
     let mut failed = None;
     // Every move out of a temporary name comes after all the others, so a failure there does not stop the rest of them.
     let mut leaving = false;
     for (source, dest, after) in moves(entry) {
-        leaving = hidden.contains(source);
+        leaving = onward.contains_key(source);
         let step = checked(source, after, mounts, false).and_then(|current| {
             let renamed = match failed {
                 None => rename(source, dest)?,
@@ -209,10 +211,10 @@ pub(super) fn run(
                 break;
             }
         };
-        let home = live.remove(source).map_or(source, |item: Landed| item.home);
+        parked.remove(source);
+        let hides = onward.contains_key(dest);
         let rebase = after.unchanged_for_move(&current);
-        if leaving && renamed && !rebase {
-            live.insert(dest, Landed { home, seen: Some(current) });
+        if !hides && !rebase {
             continue;
         }
         let (seen, wrong) = match look(dest, mounts) {
@@ -225,15 +227,16 @@ pub(super) fn run(
                 }
                 (Some(now), None)
             }
-            // The item has its old name again, so only an item on its way needs the answer.
-            Err(error) => (None, (!leaving).then_some(error)),
+            Err(error) => (None, Some(error)),
         };
-        live.insert(dest, Landed { home, seen });
-        if let Some(error) = wrong {
-            failed.get_or_insert(error);
-            if !leaving {
-                break;
-            }
+        // An item that has its old name again is done. A different one there is a newer file of somebody else, and it stays.
+        if !hides {
+            continue;
+        }
+        parked.insert(dest, Parked { home: source, seen });
+        if wrong.is_some() {
+            failed = wrong;
+            break;
         }
     }
     let Some(mut error) = failed else {
@@ -242,19 +245,9 @@ pub(super) fn run(
     if temporary(Path::new(&error.path)) {
         error.msg = format!("{} ({})", error.msg, error.path);
     }
-    let places: Vec<&Path> = live.keys().copied().collect();
-    for place in places {
-        if !leaving || hidden.contains(place) {
-            put_back(place, &mut live, &batch, mounts, moved);
-        }
-    }
-    let parked: Vec<_> = live
-        .keys()
-        .filter(|place| hidden.contains(*place))
-        .map(|place| place.display().to_string())
-        .collect();
-    if !parked.is_empty() {
-        error.msg.push_str(&format!("; staged files remain under {}", parked.join(", ")));
+    let left = show_all(parked, &onward, leaving, mounts, moved);
+    if !left.is_empty() {
+        error.msg.push_str(&format!("; staged files remain under {}", left.join(", ")));
     }
     Err(error)
 }

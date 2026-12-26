@@ -4,6 +4,19 @@ use crate::backend::renamecompat::{batch::fake, test_before_fallback_link, test_
 use crate::backend::testdir::TestDir;
 use std::path::PathBuf;
 
+type Act = Box<dyn FnOnce()>;
+
+thread_local! {
+    static AT_LOOK: std::cell::RefCell<Option<(PathBuf, Act)>> = const { std::cell::RefCell::new(None) };
+}
+
+// Somebody else's step between a move and the look at the name it went to.
+pub(super) fn before_look(path: &Path) {
+    if let Some((_, act)) = AT_LOOK.with_borrow_mut(|slot| slot.take_if(|(at, _)| at == path)) {
+        act();
+    }
+}
+
 fn text(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
@@ -95,10 +108,9 @@ fn a_put_back_never_replaces_a_file_that_took_the_name() {
     if a.exists() {
         assert_eq!(text(&a), "theirs");
     }
-    assert_eq!((text(&away), hidden(&dir)), ("a".into(), 1));
-    let place = &staged(&entry)[1];
-    assert_eq!(text(place), "b");
-    assert!(error.msg.contains(&place.display().to_string()), "{}", error.msg);
+    // Its old name is free, so the file goes there.
+    assert_eq!((text(&away), text(&dir.path().join("b")), hidden(&dir)), ("a".into(), "b".into(), 0));
+    assert!(!error.msg.contains("staged files"), "{}", error.msg);
 }
 
 #[test]
@@ -122,26 +134,31 @@ fn a_put_back_leaves_a_file_that_somebody_else_put_there() {
 fn an_item_that_landed_as_another_one_goes_back() {
     let dir = TestDir::new("undo-staged-landed");
     let place = dir.file(&format!("{TEMP_PREFIX}1-0-1"), "theirs");
-    let shown = dir.path().join("a");
-    let seen = look(&place, "").unwrap();
-    let mut live = BTreeMap::from([(place.as_path(), Landed { home: &shown, seen: Some(seen) })]);
-    put_back(&place, &mut live, &RenameBatch::default(), "", &mut |_, _| {});
-    assert!(live.is_empty() && !place.exists());
+    let (shown, old) = (dir.path().join("a"), dir.path().join("b"));
+    let item = Parked { home: &shown, seen: Some(look(&place, "").unwrap()) };
+    let parked = BTreeMap::from([(place.as_path(), item)]);
+    let onward = BTreeMap::from([(place.as_path(), old.as_path())]);
+    let left = show_all(parked, &onward, false, "", &mut |_, _| {});
+    assert!(left.is_empty() && !place.exists() && !old.exists());
     assert_eq!(text(&shown), "theirs");
 }
 
 // a, b, c became b, c, x. One old name is taken again while its file waits under a temporary name.
 #[test]
-fn a_late_failure_hides_nothing() {
-    for (taken, left) in [("b", ["a", "theirs", "b", "c"]), ("c", ["a", "b", "theirs", "c"])] {
+fn a_late_failure_never_moves_a_visible_file() {
+    // The file of c goes back to x. The file of b would have to go to c, which has its own file again, so it stays and is named.
+    let cases = [("c", ["a", "b", "theirs", "c"], 0), ("b", ["a", "theirs", "c", ""], 1)];
+    for (taken, left, waits) in cases {
         let dir = TestDir::new("undo-staged-late");
         let entry = renamed(&dir, &["b", "c", "x"]);
         let taken = dir.path().join(taken);
         let (_, error) = undo_with(&entry, 3, || std::fs::write(&taken, "theirs").unwrap());
         assert_eq!(error.path, taken.display().to_string());
-        assert_eq!(hidden(&dir), 0, "{}", error.msg);
-        let now = ["a", "b", "c", "x"].map(|name| text(&dir.path().join(name)));
-        assert_eq!(now, left);
+        let now = ["a", "b", "c", "x"]
+            .map(|name| std::fs::read_to_string(dir.path().join(name)).unwrap_or_default());
+        assert_eq!((now.each_ref().map(String::as_str), hidden(&dir)), (left, waits), "{}", error.msg);
+        let place = &staged(&entry)[0];
+        assert_eq!(error.msg.contains(&place.display().to_string()), waits == 1, "{}", error.msg);
     }
 }
 
@@ -177,6 +194,61 @@ fn a_folder_only_goes_to_a_name_that_is_free() {
     std::fs::remove_dir(&to).unwrap();
     assert!(rename_to_free(&batch, &from, &to, &item).unwrap());
     assert!(!from.exists() && text(&to.join("in")) == "text");
+}
+
+// a, b, c became b, a, x. The first move gives c its old name, and somebody saves a newer c. Then the Undo fails, and nobody's visible file moves.
+#[test]
+fn a_newer_file_under_an_old_name_stays() {
+    for before_the_look in [true, false] {
+        let dir = TestDir::new("undo-staged-newer");
+        let entry = renamed(&dir, &["b", "a", "x"]);
+        let [a, c, away, kept] = ["a", "c", "away", "kept"].map(|name| dir.path().join(name));
+        let (saved, gone) = (c.clone(), a.clone());
+        let act = move || {
+            std::fs::rename(&saved, &kept).unwrap();
+            std::fs::write(&saved, "newer").unwrap();
+            std::fs::rename(&gone, &away).unwrap();
+        };
+        let (_, error) = if before_the_look {
+            AT_LOOK.set(Some((c.clone(), Box::new(act))));
+            undo_with(&entry, 0, || {})
+        } else {
+            undo_with(&entry, 1, act)
+        };
+        assert_eq!(error.path, a.display().to_string());
+        let now = ["a", "b", "c", "x", "kept"].map(|n| std::fs::read_to_string(dir.path().join(n)).ok());
+        let want = [None, Some("a"), Some("newer"), None, Some("c")];
+        assert_eq!((now.each_ref().map(Option::as_deref), hidden(&dir)), (want, 0));
+    }
+}
+
+// The file that arrived under the hidden name is not the one that left, so it goes back where it came from.
+#[test]
+fn a_file_swapped_in_during_a_move_goes_back() {
+    let dir = TestDir::new("undo-staged-swapped");
+    let entry = renamed(&dir, &["b", "a"]);
+    let (place, saved) = (staged(&entry)[1].clone(), dir.path().join("saved"));
+    let theirs = place.clone();
+    let act = move || {
+        std::fs::rename(&theirs, saved).unwrap();
+        std::fs::write(&theirs, "theirs").unwrap();
+    };
+    AT_LOOK.set(Some((place, Box::new(act))));
+    let (_, error) = undo_with(&entry, 0, || {});
+    assert!(error.msg.contains("was replaced"), "{}", error.msg);
+    let now = ["a", "b", "saved"].map(|name| text(&dir.path().join(name)));
+    assert_eq!((now, hidden(&dir)), (["theirs", "a", "b"].map(String::from), 0));
+}
+
+#[test]
+fn one_lost_file_does_not_keep_the_others_from_their_old_names() {
+    let dir = TestDir::new("undo-staged-rest");
+    let entry = renamed(&dir, &["b", "a", "d", "c"]);
+    let lost = staged(&entry)[3].clone();
+    let (_, error) = undo_with(&entry, 4, || std::fs::rename(&lost, dir.path().join("lost")).unwrap());
+    assert_eq!(error.path, lost.display().to_string());
+    let now = ["a", "b", "c", "lost"].map(|name| text(&dir.path().join(name)));
+    assert_eq!((now, hidden(&dir)), (["a", "b", "c", "d"].map(String::from), 0));
 }
 
 // With two names for three files one of them has to wait, and the message says where it is.
