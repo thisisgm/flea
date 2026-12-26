@@ -229,11 +229,11 @@ fn shortcuts_from_before_the_upgrade_keep_their_chords(cx: &mut TestAppContext) 
             let sheet = &shell.settings.sheet.as_ref().unwrap().read(cx).sheet;
             let shows_n = |keycaps: &str| keycaps.split(" / ").any(|key| key == "n");
             assert!(sheet
-                .rows
+                .ranked
                 .iter()
                 .any(|row| row.action == "duplicate" && shows_n(&row.keys)));
             assert!(sheet
-                .rows
+                .ranked
                 .iter()
                 .filter(|row| row.action == "nextJumpMatch")
                 .all(|row| !shows_n(&row.keys)));

@@ -171,6 +171,9 @@ fn held_preview_and_hidden_switches_keep_the_first_change(cx: &mut TestAppContex
         assert_ne!(flag(&read(cx), path), before, "first press of {key}");
         send(&shell, cx, press(key, typed, Some(key), modifiers, true));
         assert_ne!(flag(&read(cx), path), before, "held {key}");
+        if key == "." {
+            land(&shell, cx, "/files", vec![row("notes.txt", false)], 2);
+        }
         send(&shell, cx, press(key, typed, Some(key), modifiers, false));
         assert_eq!(flag(&read(cx), path), before);
     }
