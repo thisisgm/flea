@@ -18,6 +18,8 @@ if [ "${1:-}" != --bench ]; then
 
     cargo build --locked -q -p flea-gui || exit 1
 fi
+# With it gui-ipc also opens a real window.
+export FLEA_GUI_BIN="${FLEA_GUI_BIN:-${CARGO_TARGET_DIR:-$PWD/target}/debug/flea-gui}"
 
 # Headless suites in execution order.
 headless="
