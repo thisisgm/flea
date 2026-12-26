@@ -254,6 +254,7 @@ thread_local! {
 }
 
 type Jobs<J, T> = Vec<(PathBuf, J, T)>;
+type MountJobs<J, T> = (Vec<usize>, Vec<(J, T)>);
 
 // Each requested row carries the facts the client receives if its server misses the wait.
 pub(in crate::backend) fn read<
@@ -270,7 +271,7 @@ pub(in crate::backend) fn read<
     if jobs.is_empty() {
         return out;
     }
-    let mut asks: BTreeMap<PathBuf, (Vec<usize>, Vec<(J, T)>)> = BTreeMap::new();
+    let mut asks: BTreeMap<PathBuf, MountJobs<J, T>> = BTreeMap::new();
     for (at, (mount, job, fallback)) in jobs.into_iter().enumerate() {
         let (ats, jobs) = asks.entry(mount).or_default();
         ats.push(at);

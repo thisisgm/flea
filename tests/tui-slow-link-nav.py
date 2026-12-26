@@ -34,16 +34,18 @@ int open64(const char *path, int flags, ...) {
         va_end(args);
     }
     const char *fixture = getenv("FLEA_TEST_MOUNTINFO");
-    if (fixture && strcmp(path, "/proc/self/mountinfo") == 0)
+    if (fixture && path && strcmp(path, "/proc/self/mountinfo") == 0)
         path = fixture;
     return syscall(SYS_openat, AT_FDCWD, path, flags, mode);
 }
 
 int statx(int dir, const char *path, int flags, unsigned int mask, struct statx *out) {
-    const char *leaf = strrchr(path, '/');
-    leaf = leaf ? leaf + 1 : path;
-    if (!(flags & AT_SYMLINK_NOFOLLOW) && strcmp(leaf, "to-file") == 0)
-        usleep(700000);
+    if (path && !(flags & AT_SYMLINK_NOFOLLOW)) {
+        const char *leaf = strrchr(path, '/');
+        leaf = leaf ? leaf + 1 : path;
+        if (strcmp(leaf, "to-file") == 0)
+            usleep(700000);
+    }
     return syscall(SYS_statx, dir, path, flags, mask, out);
 }
 """
@@ -82,6 +84,7 @@ def run(binary, root):
     subprocess.run(["cc", "-shared", "-fPIC", "-o", library, source], check=True)
     mounts = root / "mountinfo"
     mounts.write_text(f"1 0 8:1 / / rw - ext4 /dev/a rw\n30 1 0:45 / {share} rw - fuse.sshfs test:/ rw\n")
+    env["COLORTERM"] = "truecolor"
     env["LD_PRELOAD"] = str(library)
     env["FLEA_TEST_MOUNTINFO"] = str(mounts)
     env["FLEA_I18N"] = str(Path(__file__).resolve().parents[1] / "i18n")
