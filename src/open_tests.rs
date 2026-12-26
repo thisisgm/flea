@@ -8,7 +8,7 @@ fn open_child() {
         std::process::exit(super::open_ask(&path.to_string_lossy()));
     }
     if let Some(path) = std::env::var_os("FLEA_TEST_OPEN") {
-        std::process::exit(super::open(&path.to_string_lossy()));
+        std::process::exit(super::open(&path.to_string_lossy()).unwrap_or_else(super::Refusal::report));
     }
     if let Some(line) = std::env::var_os("FLEA_TEST_DISPATCH") {
         let args: Vec<String> = line.to_string_lossy().split('\n').map(String::from).collect();
