@@ -250,13 +250,14 @@ fn main() {
             };
             presentation::epoch::launch(&locale.catalog, &presentation.fonts.family, cx);
             let notice = DriverNotice::new(&locale.catalog);
-            // Hyprland's rule and tagger are armed before the window maps, so the first frame lands in its glass.
-            window::glass_tag::start(presentation.theme.glass);
+            // Asked only now, because every earlier refusal of the launch would leave Hyprland's rule behind.
+            let premap = window::glass_tag::start(presentation.theme.glass);
             let opening = window::open_following(
                 launch,
                 work,
                 locale,
                 events,
+                premap,
                 move |shell, window, cx| {
                     shell.follow_locale(&service, cx);
                     shell.follow_presentation(&presentation_service, window, cx);

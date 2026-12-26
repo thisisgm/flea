@@ -93,3 +93,83 @@ fn a_window_opening_mid_pass_is_tagged_as_that_pass_ends() {
         .count();
     assert_eq!(clients, 2, "one pass, then exactly one more");
 }
+
+fn opening_with_held_reply(cx: &mut gpui::TestAppContext, expires: bool) {
+    use crate::window::glass::Inputs;
+    use std::cell::Cell;
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+    use std::rc::Rc;
+
+    cx.executor().allow_parking();
+    let dir = crate::dirwake::tests::scratch("glass-wait");
+    let socket = dir.path().join("control");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let tagger = fixture(dir.path(), true).with_control(socket);
+    // Over 64 KiB, which the launch reader takes for no Glassy at all; the tagger still asks for the rule.
+    let toggle = dir.path().join("omarchy/toggles/hypr/window-glassy.lua");
+    let rule = std::fs::read_to_string(&toggle).unwrap();
+    std::fs::write(&toggle, rule + &" ".repeat(64 * 1024)).unwrap();
+    let (questions, incoming) = std::sync::mpsc::channel();
+    let server = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut command = String::new();
+            stream.read_to_string(&mut command).unwrap();
+            questions.send((command, stream)).unwrap();
+        }
+    });
+    let inputs = Inputs::default();
+    assert_ne!(inputs.mode, Mode::Glassy);
+    let premap = tagger.first_pass(inputs);
+    let (enable, mut reply) = incoming.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert!(enable.starts_with("/eval -- flea-glassy enable "));
+    let opened = Rc::new(Cell::new(false));
+    let _opening = cx.update(|cx| {
+        let opened = opened.clone();
+        premap.before_open(cx, move |_| {
+            opened.set(true);
+            gpui::Task::ready(())
+        })
+    });
+    cx.run_until_parked();
+    assert!(
+        !opened.get(),
+        "the window request must wait for the enable reply"
+    );
+
+    if expires {
+        cx.executor().advance_clock(Duration::from_millis(349));
+        cx.run_until_parked();
+        assert!(!opened.get());
+        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.run_until_parked();
+        assert!(
+            opened.get(),
+            "a silent compositor must not hold the window past the limit"
+        );
+    }
+
+    reply.write_all(b"ok").unwrap();
+    drop(reply);
+    let (query, mut clients) = incoming.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert_eq!(query, "j/clients");
+    cx.run_until_parked();
+    let opened_before_clients = opened.get();
+    clients.write_all(b"[]").unwrap();
+    server.join().unwrap();
+    assert!(
+        opened_before_clients,
+        "the window request must not wait for the client list"
+    );
+}
+
+#[gpui::test]
+fn the_window_request_waits_for_the_enable_reply_only(cx: &mut gpui::TestAppContext) {
+    opening_with_held_reply(cx, false);
+}
+
+#[gpui::test]
+fn the_window_request_proceeds_when_the_enable_reply_times_out(cx: &mut gpui::TestAppContext) {
+    opening_with_held_reply(cx, true);
+}

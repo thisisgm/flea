@@ -1,7 +1,8 @@
 //! The hyprctl chain and Hyprland's event socket, run off the UI thread; the decisions come from glass_tag.
 pub(crate) use super::sources::Sources;
 use super::{
-    lua_exit_rule, lua_owned_rule, own_addresses, parse_props, plan, rule_step, Action, RULE,
+    lua_exit_rule, lua_owned_rule, own_addresses, parse_props, plan, rule_step, Action, Mode,
+    Premap, RULE,
 };
 use hyprctl::eval_unavailable;
 use std::collections::BTreeSet;
@@ -47,12 +48,6 @@ pub(crate) struct State {
 
 // Clears busy when the pass ends, or when its thread never starts, so a later request still runs.
 struct Idle(Tagger);
-
-impl Idle {
-    fn run(self) {
-        self.0.pass();
-    }
-}
 
 impl Drop for Idle {
     fn drop(&mut self) {
@@ -114,6 +109,10 @@ impl Tagger {
 
     /// Starts a pass now, or while one runs asks again after RERUN_GAP.
     pub(crate) fn retag(&self) {
+        self.retag_with(None);
+    }
+
+    fn retag_with(&self, premap: Option<async_channel::Sender<()>>) {
         let mut state = self.lock();
         if state.stopped {
             return;
@@ -131,7 +130,10 @@ impl Tagger {
         let idle = Idle(self.clone());
         let _ = std::thread::Builder::new()
             .name("flea-glass-tag".into())
-            .spawn(move || idle.run());
+            .spawn(move || {
+                idle.0.pass_with(premap);
+                drop(idle);
+            });
     }
 
     /// Starts a pass now, or right behind the one running; an opening window cannot wait out RERUN_GAP.
@@ -145,9 +147,21 @@ impl Tagger {
         self.retag();
     }
 
-    /// Records the first glass inputs before start() launches the initial rule pass.
-    pub(crate) fn seed(&self, inputs: crate::window::glass::Inputs) {
-        self.lock().followed = Some(inputs);
+    /// Starts the first pass with a map gate only if it might enable a Glassy rule.
+    pub(super) fn first_pass(&self, inputs: crate::window::glass::Inputs) -> Premap {
+        let mut state = self.lock();
+        state.followed = Some(inputs);
+        let first = state.ruled.is_none();
+        drop(state);
+        // The pass decides from these same files; the launch reader ignores a toggle over 64 KiB.
+        let needs_gate = first && self.sources.mode() == Mode::Glassy;
+        if !needs_gate {
+            self.retag();
+            return Premap::default();
+        }
+        let (done, ready) = async_channel::bounded(1);
+        self.retag_with(Some(done));
+        Premap(Some(ready))
     }
 
     /// Asks for a pass when the window's glass inputs changed, as a live shell.toml alpha edit does; Hyprland sends no event for it.
@@ -171,8 +185,13 @@ impl Tagger {
         }
     }
 
-    /// One pass runs clients, one probe per window of this process, then the dispatches the plan asks for.
+    #[cfg(test)]
     pub(crate) fn pass(&self) {
+        self.pass_with(None);
+    }
+
+    /// Each pass handles the Glassy rule, then probes clients and dispatches tags.
+    fn pass_with(&self, premap: Option<async_channel::Sender<()>>) {
         let _pass = self
             .pass_gate
             .lock()
@@ -199,12 +218,13 @@ impl Tagger {
                 rule.preferred
             })
         });
-        // Clear a stale global rule even before a client has mapped, or arm the wanted Glassy rule pre-map
-        // so Frame 1 maps directly at the target opacity with no post-map flash.
+        if wanted.is_some() && self.lock().ruled.is_none() {
+            self.set_rule(wanted);
+        }
+        // Closing the one-shot releases the map before cleanup or any client queries.
+        drop(premap);
         if wanted.is_none() && rule_step(wanted, &[], self.lock().ruled).is_some() {
             self.set_rule(None);
-        } else if wanted.is_some() && self.lock().ruled.is_none() {
-            self.set_rule(wanted);
         }
         let Some(clients) = self.query(&["clients", "-j"]) else {
             return;
