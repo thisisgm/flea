@@ -1,5 +1,6 @@
 //! The Glassy rule is in place before a window maps, and the window that opens is tagged without the rerun gap.
 use super::*;
+use crate::window::glass_tag::Mode;
 use std::path::Path;
 
 // A fake hyprctl that logs each command name and lists the clients the test wrote; nothing of this process has mapped.
@@ -172,4 +173,55 @@ fn the_window_request_waits_for_the_enable_reply_only(cx: &mut gpui::TestAppCont
 #[gpui::test]
 fn the_window_request_proceeds_when_the_enable_reply_times_out(cx: &mut gpui::TestAppContext) {
     opening_with_held_reply(cx, true);
+}
+
+// A pipe is a file that answers when somebody writes to it, so the test decides how late the Glassy file is read.
+fn opening_with_a_late_file(cx: &mut gpui::TestAppContext, answers: bool) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    cx.executor().allow_parking();
+    let dir = crate::dirwake::tests::scratch("glass-late");
+    let tagger = fixture(dir.path(), true);
+    let toggle = dir.path().join("omarchy/toggles/hypr/window-glassy.lua");
+    let rule = std::fs::read_to_string(&toggle).unwrap();
+    std::fs::remove_file(&toggle).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&toggle).status();
+    assert!(made.unwrap().success());
+    let (ended, passes) = std::sync::mpsc::channel();
+    tagger.lock().ended = Some(ended);
+    let premap = tagger.first_pass(Default::default());
+    let opened = Rc::new(Cell::new(false));
+    let _opening = cx.update(|cx| {
+        let opened = opened.clone();
+        premap.before_open(cx, move |_| {
+            opened.set(true);
+            gpui::Task::ready(())
+        })
+    });
+    cx.executor().advance_clock(Duration::from_millis(349));
+    cx.run_until_parked();
+    assert!(!opened.get(), "the window opened before the file was read");
+    if !answers {
+        cx.executor().advance_clock(Duration::from_millis(1));
+        cx.run_until_parked();
+        assert!(opened.get(), "a file that does not answer held the window");
+    }
+    std::fs::write(&toggle, rule).unwrap();
+    passes.recv_timeout(Duration::from_secs(5)).unwrap();
+    cx.run_until_parked();
+    assert!(opened.get());
+    assert_eq!(log(dir.path()), ["eval", "clients"]);
+}
+
+#[gpui::test]
+fn the_window_request_waits_for_a_late_glassy_file(cx: &mut gpui::TestAppContext) {
+    opening_with_a_late_file(cx, true);
+}
+
+#[gpui::test]
+fn a_glassy_file_that_never_answers_holds_the_window_to_the_same_limit(
+    cx: &mut gpui::TestAppContext,
+) {
+    opening_with_a_late_file(cx, false);
 }

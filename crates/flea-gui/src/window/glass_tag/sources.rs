@@ -31,12 +31,6 @@ impl Sources {
         }
     }
 
-    /// The mode by the presence of the toggles alone, as `read` finds it.
-    pub(super) fn mode(&self) -> Mode {
-        let on = |name| self.toggles.join(name).is_file();
-        Mode::from_toggles(on("window-glassy.lua"), on("window-opaque.lua"))
-    }
-
     // Read on every pass so a mode switch or alpha edit is picked up.
     pub(super) fn read(&self) -> (Mode, bool, Option<GlassyOpacity>) {
         let glassy_path = self.toggles.join("window-glassy.lua");

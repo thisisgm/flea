@@ -1,8 +1,8 @@
 //! The hyprctl chain and Hyprland's event socket, run off the UI thread; the decisions come from glass_tag.
 pub(crate) use super::sources::Sources;
 use super::{
-    lua_exit_rule, lua_owned_rule, own_addresses, parse_props, plan, rule_step, Action, Mode,
-    Premap, RULE,
+    lua_exit_rule, lua_owned_rule, own_addresses, parse_props, plan, rule_step, Action, Premap,
+    RULE,
 };
 use hyprctl::eval_unavailable;
 use std::collections::BTreeSet;
@@ -147,18 +147,10 @@ impl Tagger {
         self.retag();
     }
 
-    /// Starts the first pass with a map gate only if it might enable a Glassy rule.
+    /// Starts the first pass; the window waits until it has read its files and set the Glassy rule if they ask for one.
     pub(super) fn first_pass(&self, inputs: crate::window::glass::Inputs) -> Premap {
-        let mut state = self.lock();
-        state.followed = Some(inputs);
-        let first = state.ruled.is_none();
-        drop(state);
-        // The pass decides from these same files; the launch reader ignores a toggle over 64 KiB.
-        let needs_gate = first && self.sources.mode() == Mode::Glassy;
-        if !needs_gate {
-            self.retag();
-            return Premap::default();
-        }
+        self.lock().followed = Some(inputs);
+        // No file is read here: a slow one would hold the window past the limit of the wait.
         let (done, ready) = async_channel::bounded(1);
         self.retag_with(Some(done));
         Premap(Some(ready))
