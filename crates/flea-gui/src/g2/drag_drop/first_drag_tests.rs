@@ -1,5 +1,9 @@
 //! The native picture must reuse the window's faces without a process-wide SVG font scan, and its code must be read from disk before the first drag.
-use super::{raster, REHEARSED, REHEARSES_IN_TESTS, SETTLE};
+use super::{
+    draw, raster, rehearsal_sketch, REHEARSED, REHEARSED_NAME, REHEARSED_PICTURES,
+    REHEARSES_IN_TESTS, SETTLE,
+};
+use crate::g2::drag_drop::mounted_tests::{open, Root};
 use crate::{g2::file_clipboard::carry, list::bench, list::Palette, row::marks::Mark};
 use gpui::{ExternalDragImage, Window};
 use std::{
@@ -305,6 +309,41 @@ fn first_drag_reads_no_code_from_disk_on_the_ui_thread() {
         rehearsal > 0,
         "the rehearsal read no code from disk, yet an unrehearsed drag waited for {unrehearsed} reads"
     );
+}
+
+#[test]
+fn rehearsal_renders_all_printable_ascii_with_the_fixture_face() {
+    const { assert!(REHEARSED_PICTURES >= 6) };
+    for ch in ' '..='~' {
+        assert!(REHEARSED_NAME.contains(ch), "rehearsal name omits {ch:?}");
+    }
+    let face = include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice();
+    let mut cx = bench::real_cx();
+    cx.update(|cx| {
+        cx.text_system()
+            .add_fonts(vec![std::borrow::Cow::Borrowed(face)])
+    })
+    .unwrap();
+    let root = Root::new("first-drag-rehearsal");
+    let (handle, _) = open(&mut cx, root.src());
+    handle
+        .update(&mut cx, |shell, window, cx| {
+            let font = shell.active_typeface().font;
+            let sketch = rehearsal_sketch(&font, window, cx).unwrap();
+            assert!(sketch
+                .fonts
+                .iter()
+                .any(|data| data.as_ref().as_ref() == face));
+            let (_, text) = sketch.svg.split_once("<text ").unwrap();
+            let (_, text) = text.split_once('>').unwrap();
+            assert!(text.contains(" !&quot;#$%&amp;&apos;()*+,-./0123456789:;&lt;=&gt;?@"));
+            let image = draw(&cx.svg_renderer(), &sketch).unwrap();
+            let width = image.width() as usize;
+            let left = NAME_LEFT * image.scale() as usize;
+            let mut pixels = image.rgba().as_chunks::<4>().0.iter().enumerate();
+            assert!(pixels.any(|(i, pixel)| i % width >= left && pixel[3] > 0));
+        })
+        .unwrap();
 }
 
 #[test]
