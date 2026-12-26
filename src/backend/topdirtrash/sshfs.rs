@@ -9,8 +9,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+pub(super) use super::sshfs_bound::{run_bounded, run_bounded_cancellable, run_with_stop};
 
 pub(crate) type LatePublish = Arc<dyn Fn(Vec<Entry>) + Send + Sync>;
 
@@ -21,7 +23,7 @@ pub(super) const SETUP_DEADLINE: Duration = Duration::from_secs(5);
 pub(super) const STALL_DEADLINE: Duration = Duration::from_secs(10);
 pub(super) const DRAIN_DEADLINE: Duration = Duration::from_secs(2);
 
-pub(super) use workers::is_in_flight;
+pub(super) use workers::{InFlightGuard, is_in_flight};
 
 pub(crate) struct SshfsResult {
     pub entries: Vec<(usize, Entry)>,
@@ -82,43 +84,6 @@ pub(super) fn transport_message(error: &std::io::Error, unknown_in_flight: bool)
     } else {
         base
     }
-}
-
-// None in the channel is one answered remote step, Some the finished work; timeout sets cancelled for the worker.
-pub(super) fn run_bounded_cancellable<T: Send + 'static>(
-    silence: Duration,
-    f: impl FnOnce(&(dyn Fn() + Sync), &Arc<AtomicBool>) -> T + Send + 'static,
-) -> Option<T> {
-    let (tx, rx) = mpsc::channel();
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let worker_cancel = Arc::clone(&cancelled);
-    std::thread::spawn(move || {
-        let ping_tx = Mutex::new(tx.clone());
-        let ping = || {
-            if let Ok(guard) = ping_tx.lock() {
-                let _ = guard.send(None);
-            }
-        };
-        let done = f(&ping, &worker_cancel);
-        let _ = tx.send(Some(done));
-    });
-    loop {
-        match rx.recv_timeout(silence) {
-            Ok(Some(done)) => return Some(done),
-            Ok(None) => {}
-            Err(_) => {
-                cancelled.store(true, Ordering::Release);
-                return None;
-            }
-        }
-    }
-}
-
-pub(super) fn run_bounded<T: Send + 'static>(
-    silence: Duration,
-    f: impl FnOnce(&(dyn Fn() + Sync)) -> T + Send + 'static,
-) -> Option<T> {
-    run_bounded_cancellable(silence, move |answered, _| f(answered))
 }
 
 pub(super) struct MountSetup {
@@ -188,6 +153,18 @@ pub(super) fn move_one(
     mount_refused: &AtomicBool,
     stop: &AtomicBool,
 ) -> ItemOutcome {
+    move_one_reporting(location, original, &destdir::spelled(original), refused_parents, mount_refused, stop, &|| {})
+}
+
+pub(super) fn move_one_reporting(
+    location: &locations::Location,
+    original: &Path,
+    shown: &Path,
+    refused_parents: &Mutex<HashSet<PathBuf>>,
+    mount_refused: &AtomicBool,
+    stop: &AtomicBool,
+    answered: &dyn Fn(),
+) -> ItemOutcome {
     if stop.load(Ordering::Acquire) {
         return ItemOutcome::Cancelled;
     }
@@ -206,7 +183,9 @@ pub(super) fn move_one(
     {
         return ItemOutcome::Fallback;
     }
-    match original.symlink_metadata() {
+    let original_meta = original.symlink_metadata();
+    answered();
+    match original_meta {
         Ok(meta) => {
             if meta.dev() != location.dev {
                 return ItemOutcome::Fallback;
@@ -223,14 +202,15 @@ pub(super) fn move_one(
     if stop.load(Ordering::Acquire) {
         return ItemOutcome::Cancelled;
     }
-    let shown = destdir::spelled(original);
     let Ok(relative) = shown.strip_prefix(&location.top) else {
         return ItemOutcome::Fallback;
     };
     let files = locations::fd_path(&location.files);
     let info = locations::fd_path(&location.info);
     // Synced, since a full or over-quota server refuses the bytes only when they are flushed, and the item must not move without its record.
-    let (candidate, info_path) = match reserve(&files, &info, relative, name, true) {
+    let reserved = reserve(&files, &info, relative, name, true, answered);
+    answered();
+    let (candidate, info_path) = match reserved {
         Ok(pair) => pair,
         Err(error) if is_transport_error(&error) => return ItemOutcome::Transport(error),
         Err(error) => {
@@ -249,7 +229,9 @@ pub(super) fn move_one(
         return ItemOutcome::Cancelled;
     }
     // Single atomic server-side rename after exclusive .trashinfo reserve so a read-only refusal or cut never leaves a hard link or orphan record.
-    if let Err(error) = std::fs::rename(original, files.join(&candidate)) {
+    let renamed = std::fs::rename(original, files.join(&candidate));
+    answered();
+    if let Err(error) = renamed {
         if is_transport_error(&error) {
             return ItemOutcome::Transport(error);
         }

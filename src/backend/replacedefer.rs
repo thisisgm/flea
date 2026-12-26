@@ -151,12 +151,12 @@ impl Deferred {
         ) {
             return moved.map(|entry| self.keep_home(dst, entry));
         }
-        // A local subvolume or whole disk renames into its own topdir Trash in-process without starting gio.
+        // Supported mounts rename into their own Trash without starting gio.
         let topdir = self
             .topdir
             .get_or_insert_with(crate::backend::topdirtrash::Batch::read);
         if let Some(moved) =
-            crate::backend::topdirtrash::rename_to_replace_topdir(topdir, dst, &mut self.unsynced)
+            crate::backend::topdirtrash::rename_for_replace(topdir, dst, &mut self.unsynced, cancel)
         {
             return moved.map(|entry| self.keep_home(dst, entry));
         }

@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Replacing items in another folder on NFS or sshfs uses the mount's own Trash. In the open folder, this also saves copying an old file of at least 16 MiB to the home Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.
 - Sending with Taildrop or LocalSend from a server that stopped answering now ends after 5 seconds of silence and says that the server is not responding. Retry sends every file once the server is back, and Cancel answers at once. Before, the send hung before its program started: LocalSend ignored Cancel, and Taildrop answered it after about 4 seconds with a wrong message.

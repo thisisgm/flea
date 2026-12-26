@@ -3,21 +3,19 @@ use super::restore_parent::{
     create_missing_parents, split_relative_components, walk_existing_parents,
 };
 use super::restore_record::{claim_record, finish_claim, read_record};
-use super::sshfs::{
-    is_in_flight, is_transport_error, run_bounded_cancellable, transport_message, STALL_DEADLINE,
-};
-use super::{destdir, info_name, locations, mount_body, mountinfo, records};
+use super::sshfs::{is_transport_error, transport_message};
+use super::{info_name, locations};
+pub(super) use super::sshfs_restore_entry::{lexical_inside_mount, restore_sshfs};
 use crate::backend::renamecompat::rename_noreplace;
-use crate::backend::trash::Entry;
 use crate::backend::undo::ItemIdentity;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::ErrorKind;
-use std::os::unix::ffi::OsStringExt;
-use std::path::{Component, Path, PathBuf};
+use std::os::unix::fs::MetadataExt as _;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+#[cfg(test)]
+use {super::sshfs::run_bounded_cancellable, std::{path::PathBuf, sync::Arc, time::Duration}};
 
 pub(super) const RESTORE_TIMED_OUT: &str = "The Trash took too long to answer";
 pub(super) const SYMLINK_REFUSED: &str =
@@ -52,7 +50,7 @@ impl RestoreError {
     }
 
     // The whole answer when this item is the only one.
-    fn alone(self) -> String {
+    pub(super) fn alone(self) -> String {
         if self.unknown {
             format!("{}; whether the item was restored is unknown", self.msg)
         } else {
@@ -70,102 +68,15 @@ pub(super) struct RestoreSignals<'a> {
 pub(super) enum TargetTrash<'a> {
     Ready(&'a locations::Location),
     Pending(&'a locations::PendingLocation),
+    Held(&'a locations::PendingLocation, &'a File),
 }
 
 impl<'a> TargetTrash<'a> {
     fn handles(&self) -> (&Path, &Path, &File, &File, &File) {
         match self {
             Self::Ready(l) => (&l.top, &l.root, &l.volume, &l.files, &l.info),
-            Self::Pending(p) => (&p.top, &p.root, &p.volume, &p.files, &p.info),
+            Self::Pending(p) | Self::Held(p, _) => (&p.top, &p.root, &p.volume, &p.files, &p.info),
         }
-    }
-}
-
-pub(super) fn restore_sshfs(entry: &Entry) -> Option<Result<(), String>> {
-    let raw = entry.uri.strip_prefix(records::PREFIX)?;
-    let path = PathBuf::from(OsString::from_vec(crate::paths::percent_decode_bytes(raw)));
-    if path
-        .components()
-        .any(|p| matches!(p, Component::ParentDir | Component::CurDir))
-    {
-        return None;
-    }
-    let mounts = mountinfo::topdir_mounts_in(&mount_body());
-    let (mount, _, kind) = mountinfo::deepest_topdir(&path, &mounts)?;
-    if *kind != mountinfo::TopdirKind::Remote {
-        return None;
-    }
-    let Some(name) = path.file_name().map(OsStr::to_os_string) else {
-        return Some(Err(VERIFY_FAILED.into()));
-    };
-    let target = destdir::spelled(&entry.original).into_owned();
-    if !lexical_inside_mount(mount, &target) {
-        return Some(Err(VERIFY_FAILED.into()));
-    }
-    if is_in_flight(&target) {
-        return Some(Err(
-            "an item at that path is still moving to the Trash".into()
-        ));
-    }
-    Some(restore_sshfs_bounded(
-        mount.clone(),
-        path,
-        name,
-        target,
-        STALL_DEADLINE,
-    ))
-}
-
-pub(super) fn lexical_inside_mount(mount: &Path, target: &Path) -> bool {
-    if !target.is_absolute()
-        || !target.starts_with(mount)
-        || target == mount
-        || target
-            .components()
-            .any(|p| matches!(p, Component::ParentDir | Component::CurDir))
-    {
-        return false;
-    }
-    let uid = crate::backend::manifestdir::current_uid();
-    !target.starts_with(mount.join(".Trash"))
-        && !target.starts_with(mount.join(format!(".Trash-{uid}")))
-}
-
-fn restore_sshfs_bounded(
-    mount: PathBuf,
-    uri_path: PathBuf,
-    name: OsString,
-    target: PathBuf,
-    silence: Duration,
-) -> Result<(), String> {
-    let rename_started = Arc::new(AtomicBool::new(false));
-    let started_worker = Arc::clone(&rename_started);
-    let outcome = run_bounded_cancellable(silence, move |answered, cancelled| {
-        let pending = match locations::open_uri_handles(&mount, &uri_path, answered) {
-            Ok(Some(loc)) => loc,
-            Ok(None) => return Err(VERIFY_FAILED.into()),
-            Err(e) if is_transport_error(&e) => return Err(transport_message(&e, false).into()),
-            Err(_) => return Err(VERIFY_FAILED.into()),
-        };
-        let signals = RestoreSignals {
-            answered,
-            cancelled,
-            rename_started: &started_worker,
-        };
-        restore_in(
-            TargetTrash::Pending(&pending),
-            &name,
-            &target,
-            &signals,
-            || {},
-        )
-    });
-    match outcome {
-        Some(result) => result.map_err(RestoreError::alone),
-        None if rename_started.load(Ordering::Acquire) => {
-            Err(RestoreError::unknown(RESTORE_TIMED_OUT).alone())
-        }
-        None => Err(RESTORE_TIMED_OUT.into()),
     }
 }
 
@@ -248,7 +159,7 @@ pub(super) fn restore_in(
     let (dev_res, payload_res, record_res, parent_res) = std::thread::scope(|scope| {
         let dev_task = scope.spawn(|| match trash {
             TargetTrash::Ready(loc) => Ok(loc.dev),
-            TargetTrash::Pending(p) => match p.verify(signals.answered) {
+            TargetTrash::Pending(p) | TargetTrash::Held(p, _) => match p.verify(signals.answered) {
                 Ok(Some(dev)) => Ok(dev),
                 Ok(None) => Err(VERIFY_FAILED.into()),
                 Err(e) if is_transport_error(&e) => Err(transport_message(&e, false)),
@@ -262,7 +173,16 @@ pub(super) fn restore_in(
             }
             res
         });
-        let parent_task = scope.spawn(|| walk_existing_parents(volume, &parents, signals));
+        let parent_task = scope.spawn(|| {
+            if let TargetTrash::Held(_, dir) = &trash {
+                let dir = dir.try_clone().map_err(|e| e.to_string())?;
+                let dev = dir.metadata().map_err(|e| e.to_string())?.dev();
+                (signals.answered)();
+                Ok((dir, vec![dev], parents.len()))
+            } else {
+                walk_existing_parents(volume, &parents, signals)
+            }
+        });
         let record_res = read_record(&info_path, root, signals.answered);
         (
             dev_task

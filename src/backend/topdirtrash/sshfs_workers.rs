@@ -19,16 +19,16 @@ pub(in crate::backend::topdirtrash) fn is_in_flight(path: &Path) -> bool {
         .contains(path)
 }
 
-struct InFlightGuard(PathBuf);
+pub(in crate::backend::topdirtrash) struct InFlightGuard(PathBuf);
 
 impl InFlightGuard {
-    fn enter(path: &Path) -> Self {
+    pub(in crate::backend::topdirtrash) fn try_enter(path: &Path) -> Option<Self> {
         let owned = path.to_path_buf();
         IN_FLIGHT
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(owned.clone());
-        Self(owned)
+            .insert(owned.clone())
+            .then(|| Self(owned))
     }
 }
 
@@ -115,8 +115,10 @@ fn run_workers_with<F>(
                 let Some((idx, original)) = work.get(pos) else {
                     break;
                 };
-                let _guard = InFlightGuard::enter(original);
-                let outcome = move_fn(original, &stop);
+                let outcome = match InFlightGuard::try_enter(original) {
+                    Some(_guard) => move_fn(original, &stop),
+                    None => ItemOutcome::Cancelled,
+                };
                 if tx.send((*idx, outcome)).is_err() {
                     break;
                 }
