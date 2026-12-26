@@ -96,6 +96,23 @@ pub fn size_text(row: &RowFacts, walked: Option<Size>, words: &Words) -> String 
     }
 }
 
+/// A folder's item count without its word, for a cell `size_text` is too wide for; None for every other size.
+pub fn count_text(row: &RowFacts, walked: Option<Size>, words: &Words) -> Option<String> {
+    let Some(Size {
+        measure: Measure::Items(items),
+        partial,
+    }) = walked.filter(|_| row.dir && !is_symlink(row.mode))
+    else {
+        return None;
+    };
+    let number = words.locale.format_count(items.min(i64::MAX as u64) as i64);
+    match (items, partial) {
+        (0, true) => None,
+        (_, true) => Some(format!("{PARTIAL}{number}")),
+        _ => Some(number),
+    }
+}
+
 /// Row.qml dateText(): the one fixed local form, or two dashes when the clock cannot place the stamp.
 pub fn date_text(mtime: i64, words: &Words) -> String {
     // Words without a catalog snapshot would make this thread the first to read the zone, so dates wait for the catalog's.

@@ -5,6 +5,9 @@ pub type Rgb = [f32; 3];
 
 // The dark shade is the same hue this much lower in OKLCH lightness, so it stays the darker in light themes too.
 pub const SHADE_DROP: f32 = 0.30;
+// A theme foreground below this lightness gets the raised ramp; Catppuccin Latte, the next stock one, does not.
+const KNEE: f32 = 0.433;
+const BLACK_LIT: f32 = 0.425;
 // The G-code layers under the current one ease both shades halfway to the card ground.
 pub const DIM_MIX: f32 = 0.5;
 
@@ -19,6 +22,19 @@ impl Ink {
     /// The role or material colour as the lit end and its OKLCH shade as the dark end.
     pub fn from_lit(lit: Rgb) -> Self {
         Self { lit, shade: shade_of(lit) }
+    }
+
+    /// The theme's foreground: near black, both ends rise together so a model's faces stay apart.
+    pub fn from_theme(color: Rgb) -> Self {
+        let [l, a, b] = oklab(color);
+        if l >= KNEE {
+            return Self::from_lit(color);
+        }
+        let t = l / KNEE;
+        Self {
+            lit: from_oklab([BLACK_LIT + (KNEE - BLACK_LIT) * t, a, b]),
+            shade: from_oklab([(KNEE - SHADE_DROP) * t, a, b]),
+        }
     }
 
     /// Both ends eased halfway to the ground, the dimmer pair the layers below a G-code cursor draw in.
@@ -126,4 +142,53 @@ impl Palette {
 
 fn luminance(c: Rgb) -> f32 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Color;
+
+    #[test]
+    fn the_theme_ramp_never_falls_across_all_greys() {
+        let mut previous = Ink::from_theme([0.; 3]);
+        for grey in 1..=255 {
+            let ink = Ink::from_theme(from_bytes([grey; 3]));
+            assert!(
+                luminance(ink.lit) >= luminance(previous.lit),
+                "the lit end fell at grey {grey}"
+            );
+            assert!(
+                luminance(ink.shade) >= luminance(previous.shade),
+                "the shade fell at grey {grey}"
+            );
+            previous = ink;
+        }
+    }
+
+    #[test]
+    fn the_twenty_other_stock_themes_keep_their_original_ramp() {
+        let fixtures = include_str!("../../tests/fixtures/theme-golden.tsv");
+        let mut unchanged = 0;
+        for line in fixtures.lines() {
+            let mut fields = line.split('\t');
+            let (Some(name), Some("14"), Some("input.colors.000007.foreground"), Some(value)) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
+            let fg = Color::parse(value).unwrap();
+            let base = [fg.r as f32, fg.g as f32, fg.b as f32];
+            let [l, a, b] = oklab(base);
+            let boosted = matches!(name, "white" | "flexoki-light" | "lupine");
+            assert_eq!(l < KNEE, boosted, "{name}");
+            if !boosted {
+                let ink = Ink::from_theme(base);
+                assert_eq!(ink.lit, base, "{name}");
+                assert_eq!(ink.shade, from_oklab([l - SHADE_DROP, a, b]), "{name}");
+                unchanged += 1;
+            }
+        }
+        assert_eq!(unchanged, 20);
+    }
 }

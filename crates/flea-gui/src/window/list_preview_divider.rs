@@ -17,11 +17,10 @@ impl Shell {
         palette: Palette,
         cx: &mut Context<Self>,
     ) -> [Option<AnyElement>; 2] {
-        let background = cx
+        let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
-            .unwrap_or_default()
-            .background;
+            .unwrap_or_default();
         let surface = geometry.list_preview.map(|rect| {
             let preview = self
                 .selection_preview(0)
@@ -29,12 +28,12 @@ impl Shell {
             // The preview draws no ground, so the pane floor under glass is the list ground.
             rect.element()
                 .occlude()
-                .child(super::glass::Grounds::listing(background))
+                .child(super::glass::Grounds::listing(theme.background))
                 .children(preview.map(|view| self.slots.child(view.into())))
                 .into_any_element()
         });
         let divider = self
-            .list_preview_divider(geometry, palette, cx)
+            .list_preview_divider(geometry, palette, theme, cx)
             .map(IntoElement::into_any_element);
         [surface, divider]
     }
@@ -43,6 +42,7 @@ impl Shell {
         &self,
         geometry: &Geometry,
         palette: Palette,
+        theme: crate::palette::Theme,
         cx: &mut Context<Self>,
     ) -> Option<gpui::Stateful<Div>> {
         let rect = geometry.list_preview?;
@@ -74,7 +74,7 @@ impl Shell {
                 .child(div().w(px(DIVIDER_WIDTH)).h_full().bg(if lit {
                     palette.accent_frame
                 } else {
-                    palette.muted_frame
+                    theme.rule(palette.foreground, crate::columns::paint::HAIR)
                 }))
                 .child(
                     canvas(

@@ -272,3 +272,56 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
     }
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[test]
+fn columns_tip_follows_the_name_into_the_room_of_a_hidden_size() {
+    use crate::{
+        columns::geometry::{Slot, NAME_X, PAD_X},
+        window::{columns_tests::host, dispatch::test_shell, startup::View},
+    };
+
+    let long = format!("{}.txt", "long-file-name-".repeat(6));
+    let whole = "01-readme.md";
+    for mode in ["size", "items"] {
+        let mut cx = host::context();
+        let settings = format!(r#""keys":"default","view":"columns","folderSize":"{mode}""#);
+        let (shell, cx) = test_shell::open_root_with(&mut cx, &settings, None);
+        let rows = vec![host::row(&long, false), host::row(whole, false)];
+        test_shell::land(&shell, cx, "/files", rows, 1);
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.set_view(View::Columns, window, cx);
+                host::settle(shell, window, cx);
+            });
+        });
+        for width in [560., 640.] {
+            cx.simulate_resize(size(px(width), px(700.)));
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+                let pane = shell.read(cx).panes[0].as_ref().unwrap();
+                let tracks = pane.columns.as_ref().unwrap();
+                let paint = tracks.painters.get(Slot::Active).unwrap().borrow();
+                let drawn = paint.drawn.as_ref().unwrap();
+                assert!(!drawn.shows_size, "{width}px {mode}");
+                let left = drawn.bounds.left() + px(NAME_X);
+                let right = drawn.bounds.right() - px(drawn.lane + PAD_X);
+                let tip = |index: usize, x: Pixels| {
+                    let top = drawn.grow.top(index, drawn.row_height) - drawn.scroll;
+                    let y = drawn.bounds.top() + px(top + drawn.band / 2.);
+                    let edge = window.viewport_size().width;
+                    columns::candidate(&paint, point(x, y), pane.pane.held.listing, edge, 1)
+                };
+                for x in [left + px(1.), right - px(1.)] {
+                    let found = tip(0, x).map(|tip| tip.name);
+                    assert_eq!(found.as_ref(), Some(&long), "{width}px {mode}");
+                }
+                let run = paint.prepared(1).unwrap().name(false).line().width;
+                assert!(run < right - left, "{width}px {mode} draws the name whole");
+                assert!(tip(1, left + px(1.)).is_none(), "{width}px {mode}");
+            });
+        }
+        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+    }
+}

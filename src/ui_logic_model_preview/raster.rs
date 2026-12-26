@@ -47,7 +47,7 @@ pub struct Prepared {
 impl Prepared {
     pub fn new(scene: &Scene, palette: Palette) -> Self {
         let normals = (0..scene.triangles.len()).map(|t| scene.normal(t)).collect();
-        let mut inks = vec![Ink::from_lit(palette.foreground)];
+        let mut inks = vec![Ink::from_theme(palette.foreground)];
         let mut index: HashMap<[u8; 3], u32> = HashMap::new();
         let ink_of = (0..scene.triangles.len())
             .map(|t| match scene.colors.get(t).copied().flatten() {
@@ -218,7 +218,7 @@ impl Raster {
 
     fn faces(&mut self, scene: &Scene, prepared: &Prepared, range: std::ops::Range<usize>, view: &View, style: &Style) {
         let light = view.light();
-        let role = tone_table(&Ink::from_lit(style.palette.foreground));
+        let role = tone_table(&Ink::from_theme(style.palette.foreground));
         // A NaN light mixes a NaN tone, which packs to black.
         let unlit = pack([f32::NAN; 3], 1.);
         for (k, t) in range.enumerate() {

@@ -22,7 +22,7 @@ impl Raster {
             return;
         }
         let palette = style.palette;
-        let lit = Ink::from_lit(palette.foreground);
+        let lit = Ink::from_theme(palette.foreground);
         let dim = lit.dimmed(style.ground.unwrap_or(palette.ground));
         // The dimmed tone of each tenth, the one `dim.tone` mixes for a light at that step.
         let tones: [Rgb; 11] = std::array::from_fn(|k| mix(dim.shade, dim.lit, k as f32 / 10.));

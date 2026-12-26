@@ -159,7 +159,7 @@ impl Reader<'_> {
             let cells = cells_in(
                 f32::from(drawn.bounds.size.width),
                 drawn.lane,
-                true,
+                drawn.shows_size,
                 chevron,
                 drawn.size_w,
             );
