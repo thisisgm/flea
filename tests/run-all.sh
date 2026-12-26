@@ -82,6 +82,7 @@ done
 # is printed here and it is what the audit below checks, so a suite cannot be quietly excluded.
 not_run="
 native-transport-gpui|needs a native display or Xvfb and the stage native picker entry
+x11-held-keys|needs Xvfb, xdotool and the built GPUI window
 rename-timing|is a manual twenty-run protocol timing diagnosis through the host broker
 bench|is a separate headless benchmark-contract suite
 package|needs a real makepkg archive in FLEA_PACKAGE_FILE
