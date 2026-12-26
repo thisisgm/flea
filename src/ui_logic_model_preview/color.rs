@@ -1,11 +1,11 @@
-//! Theme inks for a 3D view: two OKLCH lightness levels and the 10% tone steps between them.
+//! Theme inks for a 3D view: the lit role, its darker shade in OKLCH, and the 10% tone steps between them.
 
 /// One encoded sRGB colour, each channel 0 to 1.
 pub type Rgb = [f32; 3];
 
-// The OKLCH lightness drop for ordinary inks.
+// The dark shade is the same hue this much lower in OKLCH lightness, so it stays the darker in light themes too.
 pub const SHADE_DROP: f32 = 0.30;
-// Join the ordinary ramp below the next stock foreground, Catppuccin Latte.
+// A theme foreground below this lightness gets the raised ramp; Catppuccin Latte, the next stock one, does not.
 const KNEE: f32 = 0.433;
 const BLACK_LIT: f32 = 0.425;
 // The G-code layers under the current one ease both shades halfway to the card ground.
@@ -19,17 +19,21 @@ pub struct Ink {
 }
 
 impl Ink {
-    /// The lit and shaded ends rise together through the low-lightness ramp.
-    pub fn from_lit(color: Rgb) -> Self {
+    /// The role or material colour as the lit end and its OKLCH shade as the dark end.
+    pub fn from_lit(lit: Rgb) -> Self {
+        Self { lit, shade: shade_of(lit) }
+    }
+
+    /// The theme's foreground: near black, both ends rise together so a model's faces stay apart.
+    pub fn from_theme(color: Rgb) -> Self {
         let [l, a, b] = oklab(color);
-        if l < KNEE {
-            let t = l / KNEE;
-            Self {
-                lit: from_oklab([BLACK_LIT + (KNEE - BLACK_LIT) * t, a, b]),
-                shade: from_oklab([(KNEE - SHADE_DROP) * t, a, b]),
-            }
-        } else {
-            Self { lit: color, shade: from_oklab([l - SHADE_DROP, a, b]) }
+        if l >= KNEE {
+            return Self::from_lit(color);
+        }
+        let t = l / KNEE;
+        Self {
+            lit: from_oklab([BLACK_LIT + (KNEE - BLACK_LIT) * t, a, b]),
+            shade: from_oklab([(KNEE - SHADE_DROP) * t, a, b]),
         }
     }
 
@@ -63,6 +67,13 @@ pub fn tone_index(light: f32) -> Option<usize> {
 /// `color-mix(in srgb, a (1-t), b t)`: a straight mix of the encoded channels.
 pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+/// The colour `SHADE_DROP` lower in OKLCH lightness, hue and chroma kept, clipped into sRGB.
+pub fn shade_of(color: Rgb) -> Rgb {
+    let [l, a, b] = oklab(color);
+    let lower = (l - SHADE_DROP).max(0.);
+    from_oklab([lower, a, b])
 }
 
 fn to_linear(c: f32) -> f32 {
@@ -139,10 +150,10 @@ mod tests {
     use crate::theme::Color;
 
     #[test]
-    fn the_low_lightness_ramp_preserves_material_order_across_all_greys() {
-        let mut previous = Ink::from_lit([0.; 3]);
+    fn the_theme_ramp_never_falls_across_all_greys() {
+        let mut previous = Ink::from_theme([0.; 3]);
         for grey in 1..=255 {
-            let ink = Ink::from_lit(from_bytes([grey; 3]));
+            let ink = Ink::from_theme(from_bytes([grey; 3]));
             assert!(
                 luminance(ink.lit) >= luminance(previous.lit),
                 "the lit end fell at grey {grey}"
@@ -172,7 +183,7 @@ mod tests {
             let boosted = matches!(name, "white" | "flexoki-light" | "lupine");
             assert_eq!(l < KNEE, boosted, "{name}");
             if !boosted {
-                let ink = Ink::from_lit(base);
+                let ink = Ink::from_theme(base);
                 assert_eq!(ink.lit, base, "{name}");
                 assert_eq!(ink.shade, from_oklab([l - SHADE_DROP, a, b]), "{name}");
                 unchanged += 1;

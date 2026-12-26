@@ -73,7 +73,7 @@ fn the_tetrahedron_has_three_distinct_faces_on_near_black_theme_inks() {
         let observed: BTreeSet<_> = rgb.as_chunks::<3>().0.iter().copied()
             .filter(|p| *p != ground)
             .collect();
-        let ink = Ink::from_lit(palette.foreground);
+        let ink = Ink::from_theme(palette.foreground);
         let expected = [0., 0.6, 0.9].map(|step| color::to_bytes(color::mix(ink.shade, ink.lit, step)));
         assert_eq!(observed, BTreeSet::from(expected), "{theme}: different face tones");
         let [dark, middle, bright] = expected.map(|rgb| {
@@ -87,8 +87,32 @@ fn the_tetrahedron_has_three_distinct_faces_on_near_black_theme_inks() {
 }
 
 #[test]
+fn dark_colours_set_by_the_file_keep_their_own_tones_beside_the_raised_theme_ink() {
+    use std::collections::BTreeSet;
+
+    let (w, h) = (200, 140);
+    let white = Palette { ground: [1.; 3], foreground: [0.; 3], ..LIGHT };
+    for palette in [white, DARK] {
+        let tones = |color: Option<[u8; 3]>| {
+            let mut scene = stl_box([0.; 3], [16.; 3]);
+            scene.colors = vec![color; scene.triangles.len()];
+            let rgb = draw(&scene, &home(&scene, w, h), &style(palette), w, h, 1);
+            let ground = color::to_bytes(palette.ground);
+            rgb.as_chunks::<3>().0.iter().copied().filter(|p| *p != ground).collect::<BTreeSet<_>>()
+        };
+        let greys = |values: [u8; 3]| BTreeSet::from(values.map(|v| [v; 3]));
+        // The colour itself is the lit end, so the lighter material is the lighter one on every lit face.
+        assert_eq!(tones(Some([0x21; 3])), greys([0, 20, 30]));
+        assert_eq!(tones(Some([0x33; 3])), greys([0, 31, 46]));
+        if palette == white {
+            assert_eq!(tones(None), greys([0, 47, 70]), "the theme ink stays clear");
+        }
+    }
+}
+
+#[test]
 fn the_lit_face_is_the_lighter_one_in_a_light_theme_too() {
-    let ink = Ink::from_lit(LIGHT.foreground);
+    let ink = Ink::from_theme(LIGHT.foreground);
     assert!(color::oklab(ink.lit)[0] > color::oklab(ink.shade)[0]);
 }
 
