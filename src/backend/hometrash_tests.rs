@@ -2,9 +2,11 @@
 use super::trashable;
 use crate::backend::collide::tests::{asked, chosen, refusing_trash, text, transfer, StandIn};
 use crate::backend::collide::TRASH_REFUSED;
-use crate::backend::testdir::TestDir;
+use crate::backend::hometrash::{info_name, percent_encode};
+use crate::backend::testdir::{only_item, TestDir};
 use crate::backend::trash;
 use crate::backend::undo::Journal;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
@@ -115,7 +117,7 @@ fn decode(s: &str) -> String {
 
 // Encodes a Trash file name the way the home Trash names its URIs, mirroring the product.
 fn encode(s: &str) -> String {
-    crate::backend::hometrash::percent_encode(s.as_bytes())
+    percent_encode(s.as_bytes())
 }
 
 // Points XDG_DATA_HOME at the sandbox and stands gio in for the whole transfer.
@@ -187,15 +189,16 @@ fn replace_on_a_location_with_no_trash_keeps_the_old_item_in_the_home_trash() {
     assert!(errors.is_empty(), "a Replace on a location with no Trash succeeds: {errors:?}");
     assert_eq!((ok, failed), (1, 0));
     assert_eq!(text(&there), "yours", "the new item landed on the GVFS-shaped path");
-    let kept = xdg.join("Trash/files/my photo.png");
+    let kept = only_item(&xdg.join("Trash/files"));
     assert_eq!(std::fs::read_to_string(&kept).unwrap(), "there", "the old item sits in the home Trash");
-    let info = std::fs::read_to_string(xdg.join("Trash/info/my photo.png.trashinfo")).unwrap();
+    let info = std::fs::read_to_string(xdg.join("Trash/info").join(info_name(kept.file_name().unwrap()))).unwrap();
     assert!(info.starts_with("[Trash Info]\n"), "the info file opens with the section header: {info}");
     let path_line = info.lines().find_map(|l| l.strip_prefix("Path=")).expect("the info file names the original path");
     assert_eq!(decode(path_line), there.to_string_lossy(), "the info Path decodes to the original GVFS path");
     assert!(info.lines().any(|l| l.starts_with("DeletionDate=")), "the info file stamps the deletion date: {info}");
     use crate::backend::undo::Step;
-    assert!(matches!(&entry.steps[..], [Step::Trashed(old), Step::Copied { .. }] if old.original == there && old.uri == "trash:///my%20photo.png"),
+    let uri = format!("trash:///{}", percent_encode(kept.file_name().unwrap().as_bytes()));
+    assert!(matches!(&entry.steps[..], [Step::Trashed(old), Step::Copied { .. }] if old.original == there && old.uri == uri),
         "the journal carries the home Trash URI, so undo restores it: {:?}", entry.steps);
 }
 
@@ -215,7 +218,7 @@ fn a_replaced_folder_on_a_location_with_no_trash_lands_whole_in_the_home_trash()
     assert!(errors.is_empty(), "a folder Replace on a location with no Trash succeeds: {errors:?}");
     assert_eq!((ok, failed), (1, 0));
     assert_eq!(std::fs::read_to_string(dest.join("album/new.txt")).unwrap(), "new");
-    assert_eq!(std::fs::read_to_string(xdg.join("Trash/files/album/old.txt")).unwrap(), "old");
+    assert_eq!(std::fs::read_to_string(only_item(&xdg.join("Trash/files")).join("old.txt")).unwrap(), "old");
 }
 
 #[test]
@@ -233,7 +236,7 @@ fn a_replaced_symlink_on_a_location_with_no_trash_stays_a_link_in_the_home_trash
     let (ok, failed, _, errors, _) = transfer(false, &[&photo], &dest, chosen("replace", asked(1, &[&photo], &dest), &dest));
     assert!(errors.is_empty(), "a symlink Replace on a location with no Trash succeeds: {errors:?}");
     assert_eq!((ok, failed), (1, 0));
-    let kept = xdg.join("Trash/files/photo.png");
+    let kept = only_item(&xdg.join("Trash/files"));
     assert_eq!(std::fs::read_link(&kept).unwrap(), target, "the trashed link still points at its target");
     assert_eq!(text(&there), "yours");
 }
@@ -371,7 +374,6 @@ fn a_full_home_trash_filesystem_has_its_own_refusal_sentence() {
 
 #[test]
 fn trash_file_names_encode_every_byte_outside_the_unreserved_set() {
-    use crate::backend::hometrash::percent_encode;
     assert_eq!(percent_encode("photo.png".as_bytes()), "photo.png");
     assert_eq!(percent_encode("my photo.png".as_bytes()), "my%20photo.png");
     assert_eq!(percent_encode("sftp:host=x/y".as_bytes()), "sftp%3Ahost%3Dx/y");

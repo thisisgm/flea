@@ -253,10 +253,8 @@ fn whole_disk_respects_sticky_admin_trash_fallback_and_home_disk() {
     .expect("held replace falls back to home Trash when disk Trash cannot be made");
     deferred.settle(&mut steps);
     drop(held_dir);
-    assert!(
-        home.join("files/b.txt").is_file(),
-        "fallback used home Trash"
-    );
+    let kept = crate::backend::testdir::only_item(&home.join("files"));
+    assert!(kept.is_file(), "fallback used home Trash");
 
     // Home filesystem stays with home Trash even if its mount is WholeLocal.
     test_set_other_filesystem(false);
