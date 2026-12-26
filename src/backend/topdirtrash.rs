@@ -12,11 +12,14 @@ use std::path::{Path, PathBuf};
 
 mod locations;
 mod records;
+mod remote_replace;
 mod remote_undo;
 mod restore_parent;
 mod restore_record;
 mod sshfs;
+mod sshfs_bound;
 mod sshfs_restore;
+mod sshfs_restore_entry;
 pub(crate) use records::{list, resolve, resolver, Record, PREFIX};
 pub(crate) use remote_undo::try_restore_remote_batch;
 pub(crate) use sshfs::{trash_sshfs_with_late, LatePublish};
@@ -35,6 +38,7 @@ pub(crate) struct Batch {
     canonical: std::collections::HashMap<PathBuf, bool>,
     durable: std::collections::HashMap<PathBuf, bool>,
     opted_out: std::collections::HashMap<PathBuf, bool>,
+    replace_locations: remote_replace::Locations,
 }
 
 impl Batch {
@@ -196,6 +200,18 @@ pub(crate) fn rename_to_replace_topdir(
     rename_in(batch, original, unsynced, true)
 }
 
+pub(crate) fn rename_for_replace(
+    batch: &mut Batch,
+    original: &Path,
+    unsynced: &mut std::collections::BTreeSet<PathBuf>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Option<Result<Entry, String>> {
+    if let Some(mount) = batch.remote_trash_mount(original) {
+        return remote_replace::rename(batch, original, mount, cancel);
+    }
+    rename_to_replace_topdir(batch, original, unsynced)
+}
+
 fn rename_in(
     batch: &mut Batch,
     original: &Path,
@@ -213,7 +229,7 @@ fn rename_in(
     for location in locations::at(&top, true) {
         let files = locations::fd_path(&location.files);
         let info = locations::fd_path(&location.info);
-        let Ok((candidate, info_path)) = reserve(&files, &info, relative, name, 1, confirm) else {
+        let Ok((candidate, info_path)) = reserve(Some(&files), &info, relative, name, 1, confirm, &|| {}) else {
             continue;
         };
         if let Err(error) =

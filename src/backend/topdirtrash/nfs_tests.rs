@@ -87,14 +87,15 @@ fn nfs4_twenty_files_trash_and_restore_without_gio_or_mount_probes() {
 
     let uid = crate::backend::manifestdir::current_uid();
     let trash_dir = mnt.join(format!(".Trash-{uid}"));
-    for i in 0..20 {
+    for (i, entry) in ok.iter().enumerate() {
         let name = format!("f{i:02}.txt");
+        let stored = resolve(&entry.uri).unwrap().path;
         assert_eq!(
-            std::fs::read_to_string(trash_dir.join("files").join(&name)).unwrap(),
+            std::fs::read_to_string(&stored).unwrap(),
             format!("payload-{i}")
         );
         let info =
-            std::fs::read_to_string(trash_dir.join("info").join(format!("{name}.trashinfo")))
+            std::fs::read_to_string(trash_dir.join("info").join(info_name(stored.file_name().unwrap())))
                 .unwrap();
         assert!(
             info.starts_with(&format!("[Trash Info]\nPath=sub/{name}\nDeletionDate=")),
@@ -176,7 +177,7 @@ fn nfs_classification_and_admin_sticky_trash_rules() {
     let (ok, failed, _) = trash_checked(std::slice::from_ref(&file), None).unwrap();
     assert_eq!((ok.len(), failed), (1, 0));
     let uid = crate::backend::manifestdir::current_uid();
-    assert!(mnt.join(format!(".Trash/{uid}/files/a.txt")).is_file());
+    assert_eq!(resolve(&ok[0].uri).unwrap().path.parent().unwrap(), mnt.join(format!(".Trash/{uid}/files")));
     assert!(
         !mnt.join(format!(".Trash-{uid}")).exists(),
         "must not create redundant .Trash-UID"
@@ -221,18 +222,13 @@ fn nfs_odd_names_folders_symlinks_collisions_and_missing_files() {
         (7, 1, "those items are already gone")
     );
 
-    let uid = crate::backend::manifestdir::current_uid();
-    let files_dir = mnt.join(format!(".Trash-{uid}/files"));
-    assert!(files_dir
-        .join("dangling_link")
-        .symlink_metadata()
-        .unwrap()
-        .file_type()
-        .is_symlink());
-    assert!(files_dir.join("dir_with_files/inside.txt").is_file());
-    assert!(files_dir.join("dup.txt").is_file());
-    assert!(files_dir.join("dup.2.txt").is_file());
-
+    let stored = |source: &Path| {
+        let entry = ok.iter().find(|entry| entry.original == source).unwrap();
+        resolve(&entry.uri).unwrap().path
+    };
+    assert!(stored(&dangling).symlink_metadata().unwrap().file_type().is_symlink());
+    assert!(stored(&folder).join("inside.txt").is_file());
+    assert_ne!(stored(&dup_a), stored(&dup_b));
     for entry in &ok {
         restore(entry).expect("restore edge item succeeds");
     }
