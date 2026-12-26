@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Sending with rclone now works with rclone releases older than 1.72, such as Debian's 1.60.1. Before, every send with them failed.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.

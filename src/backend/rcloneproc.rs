@@ -222,7 +222,9 @@ fn drive(
         if grace.is_none() && cancel.load(Ordering::Relaxed) {
             stdin = None;
             let _ = crate::procsignal::signal_group(child.id() as i32, SIGTERM);
-            grace = Some(Instant::now() + CANCEL_GRACE);
+            // Only a transfer runs without a limit, and only a transfer has a partial upload to remove.
+            let wait = if limit.is_some() { Duration::ZERO } else { CANCEL_GRACE };
+            grace = Some(Instant::now() + wait);
         }
         let cancelled = grace.is_some();
         let expired = limit.is_some_and(|limit| started.elapsed() >= limit);
@@ -342,13 +344,15 @@ mod tests {
         assert_eq!(count, 9000);
     }
 
+    const STUBBORN: &str = "trap '' TERM; echo ready; while :; do sleep 0.05; done";
+
     // Cancels once the script has said it is ready, and returns the answer with how long the cancel took.
-    fn cancel_when_ready(script: &str) -> (Result<Output, String>, Duration) {
+    fn cancel_when_ready(script: &str, limit: Option<Duration>) -> (Result<Output, String>, Duration) {
         let mut command = Command::new("sh");
         command.args(["-c", script]);
         let cancel = AtomicBool::new(false);
         let mut asked = None;
-        let result = drive(command, None, &cancel, Some(FLOOD_LIMIT), false, |line| {
+        let result = drive(command, None, &cancel, limit, false, |line| {
             if line == "ready" {
                 asked = Some(Instant::now());
                 cancel.store(true, Ordering::Relaxed);
@@ -365,7 +369,7 @@ mod tests {
             "trap 'sleep 0.3; unlink \"{0}\"; exit 1' TERM; echo ready; while :; do sleep 0.05; done",
             partial.display()
         );
-        let (result, took) = cancel_when_ready(&script);
+        let (result, took) = cancel_when_ready(&script, None);
         let left = partial.exists();
         assert_eq!(result.err().unwrap(), "Send cancelled.");
         assert!(!left, "the handler ran to its end");
@@ -374,9 +378,16 @@ mod tests {
 
     #[test]
     fn l8_an_rclone_that_ignores_the_cancel_is_killed_after_its_grace() {
-        let (result, took) = cancel_when_ready("trap '' TERM; echo ready; while :; do sleep 0.05; done");
+        let (result, took) = cancel_when_ready(STUBBORN, None);
         assert_eq!(result.err().unwrap(), "Send cancelled.");
         assert!(took >= CANCEL_GRACE, "{took:?}");
         assert!(took < CANCEL_GRACE * 2, "{took:?}");
+    }
+
+    #[test]
+    fn a_cancelled_question_is_killed_at_once() {
+        let (result, took) = cancel_when_ready(STUBBORN, Some(FLOOD_LIMIT));
+        assert_eq!(result.err().unwrap(), "Send cancelled.");
+        assert!(took < CANCEL_GRACE / 2, "{took:?}");
     }
 }
