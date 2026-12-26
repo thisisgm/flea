@@ -157,7 +157,7 @@ pub fn key(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
     } else if f.focus == 1 || f.focus == 2 {
         let copies = f.focus == 1;
         let value = if copies { &mut f.copies } else { &mut f.pages };
-        if key.name == "Backspace" {
+        if key.name == "Backspace" || key.is_ctrl_h() {
             value.pop();
             f.edit_fresh = false;
         } else if key.mods == "ctrl" && matches!(key.name.as_str(), "a" | "A" | "u" | "U") {

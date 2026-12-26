@@ -98,7 +98,7 @@ pub fn key(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             .max((f.choice + 1).saturating_sub(card.shown));
         f.error.clear();
     } else if f.kind == Kind::Pdf && f.focus == 1 {
-        if key.name == "Backspace" {
+        if key.name == "Backspace" || key.is_ctrl_h() {
             f.pages.pop();
             f.edit_fresh = false;
         } else if key.mods == "ctrl" && matches!(key.name.as_str(), "a" | "A" | "u" | "U") {

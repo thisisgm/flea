@@ -55,7 +55,7 @@ impl Key {
             std::borrow::Cow::Owned(key)
         } else { std::borrow::Cow::Borrowed(self) }
     }
-
+    pub fn is_ctrl_h(&self) -> bool { self.name == "H" && self.mods == "ctrl" }
 }
 // Capability controls and associated text have separate encoded-byte budgets.
 const CSI_CONTROL_LIMIT: usize = 128;
@@ -64,6 +64,7 @@ const REPLY_CAPTURE_LIMIT: usize = 512;
 #[derive(Default)]
 pub struct Decoder {
     pending: Vec<u8>,
+    erase: Option<u8>,
     string_kind: Option<u8>,
     reply: Vec<u8>,
     oversized: bool,
@@ -72,8 +73,8 @@ pub struct Decoder {
     paste: Option<Vec<u8>>,
 }
 impl Decoder {
-    pub fn new(negotiation: super::capabilities::Negotiation) -> Self {
-        Self { negotiation, ..Self::default() }
+    pub fn new(negotiation: super::capabilities::Negotiation, erase: Option<u8>) -> Self {
+        Self { negotiation, erase, ..Self::default() }
     }
     pub fn waiting(&self) -> bool {
         self.paste.is_none() && self.pending.as_slice() == [27]
@@ -204,6 +205,11 @@ impl Decoder {
                 }
                 self.pending.remove(0);
                 if self.pending[0] == 27 { out.push(Key::named("Escape", "")); continue; }
+                if self.pending[0] == b'\r' {
+                    self.pending.remove(0);
+                    out.push(Key::named("Return", "alt"));
+                    continue;
+                }
                 let width = utf8_width(self.pending[0]);
                 if self.pending.len() < width { self.pending.insert(0, 27); break; }
                 match std::str::from_utf8(&self.pending[..width]) {
@@ -214,7 +220,14 @@ impl Decoder {
             }
             let first = self.pending[0];
             // The PTY is raw: Return arrives as CR, and legacy Ctrl+J as LF.
-            let named = match first { 9 => Some("Tab"), 10 => Some("LineFeed"), 13 => Some("Return"), 127 | 8 => Some("Backspace"), _ => None };
+            let named = match first {
+                9 => Some("Tab"),
+                10 => Some("LineFeed"),
+                13 => Some("Return"),
+                8 if self.erase.is_none_or(|erase| erase == 8) => Some("Backspace"),
+                127 => Some("Backspace"),
+                _ => None,
+            };
             if let Some(name) = named {
                 self.pending.remove(0);
                 out.push(Key::named(name, ""));

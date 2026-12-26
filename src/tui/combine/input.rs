@@ -81,7 +81,7 @@ pub fn key(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             &mut f.columns
         };
         let mut edit = false;
-        if key.name == "Backspace" {
+        if key.name == "Backspace" || key.is_ctrl_h() {
             value.pop();
             edit = true;
         } else if key.mods == "ctrl" && matches!(key.name.as_str(), "a" | "A" | "u" | "U") {

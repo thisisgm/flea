@@ -1,6 +1,42 @@
 use super::*;
 
 #[test]
+fn legacy_alt_return_matches_properties_and_a_lone_escape_stays_separate() {
+    let mut decoder = Decoder::default();
+    let map = crate::tui::keymap::Map::load();
+    assert!(decoder.feed(b"\x1b", false).is_empty());
+    let keys = decoder.feed(b"\r", false);
+    assert_eq!(keys, [Key::named("Return", "alt")]);
+    assert_eq!(map.action(&keys[0], "windows"), "properties");
+
+    assert!(decoder.feed(b"\x1b", false).is_empty());
+    assert_eq!(decoder.feed(b"", true), [Key::named("Escape", "")]);
+    assert_eq!(decoder.feed(b"\r", false), [Key::named("Return", "")]);
+}
+
+#[test]
+fn legacy_ctrl_h_respects_terminal_erase_and_still_deletes_in_editors() {
+    let map = crate::tui::keymap::Map::load();
+    for (erase, ctrl_h) in [(Some(127), true), (Some(8), false), (None, false)] {
+        let mut decoder = Decoder { erase, ..Decoder::default() };
+        let keys = decoder.feed(b"ab\x08\x7f", false);
+        let backspace = Key::named("Backspace", "");
+        let expected = if ctrl_h { Key::character('H', "ctrl") } else { backspace.clone() };
+        assert_eq!(keys[2], expected);
+        assert_eq!(keys[3], backspace);
+        assert_eq!(
+            map.action(&keys[2], "windows"),
+            if ctrl_h { "toggleHidden".to_owned() } else { map.action(&backspace, "windows") },
+        );
+        let mut editor = crate::tui::editor::Editor::new("filter", String::new(), "/".into());
+        for key in &keys[..3] { editor.update(key); }
+        assert_eq!(editor.value, "a");
+        editor.update(&keys[3]);
+        assert!(editor.value.is_empty());
+    }
+}
+
+#[test]
 fn adv_d_r1_keypad_keys_keep_legacy_actions_and_filter_text() {
     let map = crate::tui::keymap::Map::load();
     let mut editor = crate::tui::editor::Editor::new("filter", String::new(), "/".into());
@@ -283,7 +319,7 @@ fn oversized_da1_is_rejected_whole_at_every_split_and_after_idle() {
     use crate::tui::{capabilities::{Negotiation, Protocol}, tmux::Transport};
     let encoded = format!("\x1b[?62;4;{}0cj", "0;".repeat(80));
     for split in 0..=encoded.len() {
-        let mut decoder = Decoder::new(Negotiation::begin(Transport::Direct, (31, 32), true, std::time::Instant::now()));
+        let mut decoder = Decoder::new(Negotiation::begin(Transport::Direct, (31, 32), true, std::time::Instant::now()), None);
         let mut keys = decoder.feed(&encoded.as_bytes()[..split], false);
         keys.extend(decoder.feed(&encoded.as_bytes()[split..], false));
         assert_eq!(keys, [Key::character('j', "")], "split {split}");
