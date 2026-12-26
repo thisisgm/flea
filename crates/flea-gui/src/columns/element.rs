@@ -185,7 +185,7 @@ impl Element for TrackElement {
         let width = f32::from(bounds.size.width);
         let active = view.slot == Slot::Active;
         let (shows_size, size_w) = if active {
-            paint.size_cell(width, lane, self.folder_size, &self.words, window)
+            paint.size_cell(width, lane, advance, self.folder_size, &self.words, window)
         } else {
             (false, super::geometry::SIZE_W)
         };

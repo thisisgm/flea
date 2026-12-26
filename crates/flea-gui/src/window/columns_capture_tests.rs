@@ -152,7 +152,17 @@ fn narrow_columns_give_the_name_and_rename_editor_the_size_cell() {
     use crate::window::startup::Settings;
     use gpui::px;
 
-    for (width, size_visible) in [(560., false), (640., false), (1280., true)] {
+    for (width, size_visible) in [
+        (560., false),
+        (640., false),
+        (820., true),
+        (1080., true),
+        (1091., true),
+        (1092., true),
+        (1100., true),
+        (1200., true),
+        (1280., true),
+    ] {
         for mode in ["size", "items"] {
             let mut cx = host::context();
             let (handle, _requests) = host::open_at(&mut cx, "/srv/a/b/c", width, 3);
