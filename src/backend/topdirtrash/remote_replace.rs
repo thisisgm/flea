@@ -7,7 +7,7 @@ use crate::backend::collide::{CANCELLED, TRASH_REFUSED};
 use crate::backend::{hometrash, trash::Entry};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -28,19 +28,25 @@ pub(super) fn pin_parent(path: &Path) -> std::io::Result<Option<File>> {
         .map(Some)
 }
 
+// The Trash at this path is still the open one, and a restore would accept it.
 fn still_live(location: &locations::Location, answered: &(dyn Fn() + Sync)) -> bool {
-    let matches = |name, pin| {
-        let pinned = crate::backend::statx::cached(&locations::fd_path(pin), true);
-        let live = location.root.join(name).symlink_metadata();
-        answered();
-        pinned.zip(live.ok()).is_some_and(|(old, now)| {
-            now.is_dir() && (old.dev, old.ino) == (now.dev(), now.ino())
-        })
+    let any = location.root.join("files/any");
+    let Ok(Some(live)) = locations::open_for_uri(&location.top, &any, answered) else {
+        return false;
     };
+    let id = |dir| crate::backend::statx::cached(&locations::fd_path(dir), true).map(|at| (at.dev, at.ino));
+    [(&live.files, &location.files), (&live.info, &location.info)]
+        .into_iter()
+        .all(|(now, open)| id(now).is_some_and(|now| id(open) == Some(now)))
+}
+
+// The last look before the move: nobody has the reserved name, and the Trash is still live.
+fn ready(location: &locations::Location, payload: &Path, answered: &(dyn Fn() + Sync)) -> bool {
     std::thread::scope(|scope| {
-        let info = scope.spawn(|| matches("info", &location.info));
-        let files = matches("files", &location.files);
-        files & info.join().unwrap_or(false)
+        let live = scope.spawn(|| still_live(location, answered));
+        let free = payload.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        answered();
+        live.join().unwrap_or(false) && free
     })
 }
 
@@ -110,9 +116,9 @@ pub(super) fn rename(
             &location,
             &path,
             &shown,
-            &Default::default(),
-            &AtomicBool::new(false),
+            (&Default::default(), &AtomicBool::new(false)),
             stop,
+            &|payload| ready(&location, payload, answered),
             answered,
         )
     });

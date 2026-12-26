@@ -139,3 +139,118 @@ fn r4_replace_parent_count_does_not_multiply_trash_descriptors() {
         assert_eq!(count(), held_after_first, "descriptors after parent {n}");
     }
 }
+
+fn step(location: &locations::Location, original: &Path) -> ItemOutcome {
+    move_one_reporting(
+        location,
+        original,
+        original,
+        (&Default::default(), &AtomicBool::default()),
+        &AtomicBool::default(),
+        &|payload| ready(location, payload, &|| {}),
+        &|| {},
+    )
+}
+
+fn count(dir: &Path) -> usize {
+    std::fs::read_dir(dir).unwrap().count()
+}
+
+fn chmod(path: &Path, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[test]
+fn r5_a_payload_under_the_reserved_name_is_kept() {
+    let d = TestDir::new("replace-name-taken");
+    let top = d.dir("mnt");
+    let original = d.file("mnt/item", "old item");
+    let loc = locations::at(&top, true).into_iter().next().unwrap();
+    let (files, info) = (loc.root.join("files"), loc.root.join("info"));
+    let (at, records) = (files.clone(), info.clone());
+    super::super::sshfs::test_before_rename(Some(Box::new(move || {
+        let record = std::fs::read_dir(records).unwrap().next().unwrap().unwrap().file_name();
+        let name = record.to_str().unwrap().strip_suffix(".trashinfo").unwrap().to_string();
+        std::fs::write(at.join(name), "competing payload").unwrap();
+    })));
+    assert!(matches!(step(&loc, &original), ItemOutcome::Fallback));
+    assert_eq!(std::fs::read_to_string(&original).unwrap(), "old item");
+    let kept = std::fs::read_dir(&files).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), "competing payload");
+    assert_eq!(count(&info), 0);
+}
+
+#[test]
+fn r5_a_trash_swapped_after_the_record_takes_nothing() {
+    for swapped in ["files", "info"] {
+        let d = TestDir::new("replace-trash-swapped");
+        let top = d.dir("mnt");
+        let original = d.file("mnt/item", "old item");
+        let loc = locations::at(&top, true).into_iter().next().unwrap();
+        let (at, retired) = (loc.root.join(swapped), loc.root.join("retired"));
+        let to = retired.clone();
+        super::super::sshfs::test_before_rename(Some(Box::new(move || {
+            std::fs::rename(&at, to).unwrap();
+            std::fs::create_dir(&at).unwrap();
+            chmod(&at, 0o700);
+        })));
+        assert!(matches!(step(&loc, &original), ItemOutcome::Fallback), "{swapped}");
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "old item");
+        for dir in ["files", "info", "retired"] {
+            assert_eq!(count(&loc.root.join(dir)), 0, "{swapped}: {dir}");
+        }
+    }
+}
+
+#[test]
+fn r5_a_trash_that_a_restore_refuses_takes_nothing() {
+    for opened in ["", "files", "info"] {
+        let d = TestDir::new("replace-trash-opened");
+        let top = d.dir("mnt");
+        let first = d.file("mnt/first", "first old item");
+        let second = d.file("mnt/second", "second old item");
+        let mut batch = Batch::default();
+        let cancel = AtomicBool::default();
+        rename(&mut batch, &first, top.clone(), &cancel).unwrap().unwrap();
+        let trash = top.join(format!(".Trash-{}", crate::backend::manifestdir::current_uid()));
+        let loc = locations::at(&top, true).into_iter().next().unwrap();
+        chmod(&trash.join(opened), 0o755);
+        assert!(matches!(step(&loc, &second), ItemOutcome::Fallback), "{opened}");
+        assert!(rename(&mut batch, &second, top, &cancel).is_none(), "{opened}");
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), "second old item");
+        assert_eq!((count(&trash.join("files")), count(&trash.join("info"))), (1, 1));
+    }
+}
+
+#[test]
+fn r5_a_shared_trash_that_lost_its_sticky_bit_takes_nothing() {
+    let d = TestDir::new("replace-trash-sticky");
+    let top = d.dir("mnt");
+    let original = d.file("mnt/item", "old item");
+    let shared = d.dir("mnt/.Trash");
+    chmod(&shared, 0o1777);
+    let loc = locations::at(&top, true).into_iter().next().unwrap();
+    assert!(loc.root.starts_with(&shared));
+    assert!(still_live(&loc, &|| {}));
+    chmod(&shared, 0o777);
+    assert!(matches!(step(&loc, &original), ItemOutcome::Fallback));
+    assert_eq!((count(&loc.root.join("files")), count(&loc.root.join("info"))), (0, 0));
+    assert!(original.exists());
+}
+
+#[test]
+fn r5_a_move_whose_answer_was_lost_keeps_its_record() {
+    let d = TestDir::new("replace-answer-lost");
+    let top = d.dir("mnt");
+    let original = d.file("mnt/item", "old item");
+    let loc = locations::at(&top, true).into_iter().next().unwrap();
+    let info = loc.root.join("info");
+    for (code, records) in [(libc::EPERM, 0), (libc::ETIMEDOUT, 1), (libc::EIO, 2)] {
+        locations::test_fail_at(&original, Some(code));
+        let outcome = step(&loc, &original);
+        locations::test_fail_at(&original, None);
+        assert_eq!(matches!(outcome, ItemOutcome::Transport(_)), records > 0, "{code}");
+        assert_eq!(count(&info), records, "{code}");
+        assert!(original.exists());
+    }
+}

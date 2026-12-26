@@ -153,16 +153,17 @@ pub(super) fn move_one(
     mount_refused: &AtomicBool,
     stop: &AtomicBool,
 ) -> ItemOutcome {
-    move_one_reporting(location, original, &destdir::spelled(original), refused_parents, mount_refused, stop, &|| {})
+    let refused = (refused_parents, mount_refused);
+    move_one_reporting(location, original, &destdir::spelled(original), refused, stop, &|_| true, &|| {})
 }
 
 pub(super) fn move_one_reporting(
     location: &locations::Location,
     original: &Path,
     shown: &Path,
-    refused_parents: &Mutex<HashSet<PathBuf>>,
-    mount_refused: &AtomicBool,
+    (refused_parents, mount_refused): (&Mutex<HashSet<PathBuf>>, &AtomicBool),
     stop: &AtomicBool,
+    ready: &dyn Fn(&Path) -> bool,
     answered: &dyn Fn(),
 ) -> ItemOutcome {
     if stop.load(Ordering::Acquire) {
@@ -224,16 +225,22 @@ pub(super) fn move_one_reporting(
     if let Some(hook) = BEFORE_RENAME.with(|slot| slot.borrow_mut().take()) {
         hook();
     }
-    if stop.load(Ordering::Acquire) {
-        let _ = std::fs::remove_file(&info_path);
-        return ItemOutcome::Cancelled;
-    }
     let payload = files.join(&candidate);
+    let ready = ready(&payload);
+    let stopped = stop.load(Ordering::Acquire);
+    if stopped || !ready {
+        let _ = std::fs::remove_file(&info_path);
+        return if stopped { ItemOutcome::Cancelled } else { ItemOutcome::Fallback };
+    }
     #[cfg(test)]
     if REPLAY_RENAME.with(|slot| slot.replace(false)) {
         std::fs::rename(original, &payload).unwrap();
     }
-    let renamed = std::fs::rename(original, &payload);
+    #[cfg(test)]
+    let forced = locations::forced_error(original);
+    #[cfg(not(test))]
+    let forced = None;
+    let renamed = forced.map_or_else(|| std::fs::rename(original, &payload), Err);
     answered();
     let failed = renamed.err().and_then(|error| {
         let landed = payload.symlink_metadata();
@@ -245,14 +252,12 @@ pub(super) fn move_one_reporting(
         }
     });
     if let Some(failed) = failed {
+        // The server may still finish a move whose answer was lost, so its record stays.
         let error = match failed {
-            Ok(error) => error,
-            Err(look) => return ItemOutcome::Transport(look),
+            Ok(error) if !is_transport_error(&error) => error,
+            Ok(error) | Err(error) => return ItemOutcome::Transport(error),
         };
         let _ = std::fs::remove_file(&info_path);
-        if is_transport_error(&error) {
-            return ItemOutcome::Transport(error);
-        }
         if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err() {
             return ItemOutcome::Missing;
         }
