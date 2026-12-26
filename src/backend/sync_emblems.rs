@@ -39,7 +39,7 @@ pub(super) fn served(base: &Path, l: &Listing, start: usize, metas: &[Meta]) -> 
         false => None,
     };
     let (rows, jobs): (Vec<_>, Vec<_>) = (metas.iter().enumerate())
-        .filter_map(|(row, m)| Some((row, (away(m)?, (l.path(base, start + row), m.dev)))))
+        .filter_map(|(row, m)| Some((row, (away(m)?, (l.path(base, start + row), m.dev), String::new()))))
         .unzip();
     let tagless = Mutex::new(Vec::new());
     let read = reach::read(base, reach::again(base, l), true, jobs, move |_, (path, dev): &(PathBuf, u64), _| {

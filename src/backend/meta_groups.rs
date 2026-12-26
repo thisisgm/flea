@@ -27,7 +27,7 @@ pub(crate) fn stat_btime_groups(groups: &[(&Path, &Listing)]) -> (Vec<Vec<BornTi
     read_groups(groups, None, |_| None, stat_btime_one)
 }
 
-fn read_groups<T: Clone + Default + Send + Sync + 'static>(
+fn read_groups<T: Clone + Default + PartialEq + Send + Sync + 'static>(
     groups: &[(&Path, &Listing)],
     empty: T,
     cached: impl Fn(&GioMeta) -> T + Sync,

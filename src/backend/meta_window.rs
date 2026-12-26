@@ -51,7 +51,7 @@ pub(in crate::backend) fn stat_window_rows_with(
     threaded: bool,
     stat: impl Fn(&WindowRow, &mut NameBuffer) -> Meta + Sync,
 ) -> (Vec<Meta>, f64) {
-    stat_pass(
+    viewport::stat_pass(
         0,
         rows.len(),
         slow_ms,

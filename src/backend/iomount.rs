@@ -174,8 +174,8 @@ pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Pat
     run_bounded(path, mount, remote, where_, CALL_DEADLINE, STUCK_TTL, |_: T| {}, f)
 }
 // A caller that names the mount and limits its own readers: the shared stuck mark neither refuses it nor learns from it.
-pub(crate) fn call_on_mount<T: Send + 'static>(mount: &Path, silence: Duration, f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static) -> Result<T, FleaError> {
-    run_paced(mount, Cow::Borrowed(mount), true, false, "window", silence, Duration::ZERO, None, None, |_: T| {}, f)
+pub(crate) fn call_on_mount<T: Send + 'static>(mount: &Path, silence: Duration, f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static, late: impl FnOnce(T) + Send + 'static) -> Result<T, FleaError> {
+    run_paced(mount, Cow::Borrowed(mount), true, false, "window", silence, Duration::ZERO, None, None, late, f)
 }
 // Counts silence like call_paced_in and also ends on stop; a cancel says nothing about the mount, so it is not marked stuck.
 pub(crate) fn call_paced_until<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, silence: Duration, stop: &dyn Fn() -> bool, f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static) -> Result<T, FleaError> {

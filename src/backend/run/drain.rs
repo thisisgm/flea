@@ -1,5 +1,24 @@
 use super::*;
 
+// A burst answers only its newest query, in its own place; a held burst collapses too, as the session a deferred searchopen opens is not visible yet.
+pub(super) fn collapse_burst(
+    rx: &Receiver<Event>,
+    event: Event,
+    buffered: &mut VecDeque<Event>,
+    session: bool,
+    held: bool,
+    jobs: &mut crate::backend::searchjobs::Gate,
+) -> Option<Event> {
+    match event {
+        Event::Request(line) if is_search_query_line(&line) && (session || held) => {
+            let (now, r#gen) = collapse_query_burst(rx, line, buffered);
+            jobs.supersede(r#gen);
+            now.map(Event::Request)
+        }
+        other => Some(other),
+    }
+}
+
 // Let the client go before waiting on a thread that may still hold the pipes on a dead mount.
 pub fn let_go_of_client() {
     use std::os::unix::io::AsRawFd;

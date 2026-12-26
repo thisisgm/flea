@@ -126,10 +126,9 @@ impl Ask {
         self.watch.raw_fd()
     }
 
-    fn mounts(&self) -> &MountTable {
+    fn mounts(&self) -> &Arc<MountTable> {
         self.mounts
             .get_or_init(|| super::mount_table().unwrap_or_else(|_| MountTable::empty()))
-            .as_ref()
     }
 }
 
@@ -245,7 +244,9 @@ pub(crate) fn scan_dir(
 fn scan_root(path: String, first: usize, line: &str, ask: &Arc<Ask>) -> Result<ListOut, ListErr> {
     let base = &ask.base;
     let mut out = scan_folder(path, base, ask)?;
-    crate::backend::outline::expand(&mut out, base, ask);
+    crate::backend::meta::reach::with_mounts(ask.mounts(), || {
+        crate::backend::outline::expand(&mut out, base, ask);
+    });
     // Trim the final listing after filtering and outline expansion.
     out.listing.trim();
     out.dev = if out.listing.base_dev != 0 || crate::backend::gvfslist::is_gvfs(base) {
@@ -255,8 +256,9 @@ fn scan_root(path: String, first: usize, line: &str, ask: &Arc<Ask>) -> Result<L
     };
     let select = crate::json::field_str(line, "select");
     out.first_start = out.listing.first_start(base, select.as_deref(), first);
-    (out.first_metas, out.first_ms) =
-        crate::backend::meta::stat_range(base, &out.listing, out.first_start, first);
+    (out.first_metas, out.first_ms) = crate::backend::meta::reach::with_mounts(ask.mounts(), || {
+        crate::backend::meta::stat_range(base, &out.listing, out.first_start, first)
+    });
     out.watch_mount = crate::backend::watch::live_mount_of(base);
     Ok(out)
 }
@@ -277,14 +279,16 @@ fn scan_folder(path: String, base: &Path, ask: &Ask) -> Result<ListOut, ListErr>
         filter.retain(&mut listing, &ask.mime);
     }
     let ordered = match &ask.order {
-        Ok(order) => ordering::request_known_prepared(
-            &mut listing,
-            base,
-            &ask.mime,
-            order,
-            &ask.known,
-            crate::backend::meta::PreStat::None,
-        ),
+        Ok(order) => crate::backend::meta::reach::with_mounts(ask.mounts(), || {
+            ordering::request_known_prepared(
+                &mut listing,
+                base,
+                &ask.mime,
+                order,
+                &ask.known,
+                crate::backend::meta::PreStat::None,
+            )
+        }),
         Err(msg) => Err(*msg),
     };
     let (pass_ms, sort_ms, sized) = ordered.map_err(|msg| {

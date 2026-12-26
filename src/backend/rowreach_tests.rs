@@ -1,27 +1,25 @@
 // A server under a local folder: the same rows while it answers, one short wait and a capped number of readers when it does not.
 use super::*;
 use crate::backend::contentsreq::away::stat_local_window;
-use crate::backend::events::channel;
+use super::reader::{servers, went_without, Reader, SILENT_WAIT};
+pub(super) use super::reader::wait_for_readers as returned;
+use crate::backend::events::{channel, Event};
+use crate::backend::iomount::CALL_DEADLINE;
 use crate::backend::iomount::{test_hold_body, STUCK_TTL};
 use crate::backend::meta::{stat_all, stat_all_btime, stat_range};
 use crate::backend::testdir::TestDir;
 use flea::ui_logic_file_search::ContentsMatch;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
+use std::time::Duration;
 
-fn with_server(mount: &Path) -> String {
+pub(super) fn with_server(mount: &Path) -> String {
     let disk = "1 0 8:1 / / rw - ext4 /dev/a rw";
     format!("{disk}\n30 1 0:45 / {} rw - fuse.sshfs h:/ rw\n", mount.display())
 }
 
-fn asked(mount: &Path) -> bool {
+pub(super) fn asked(mount: &Path) -> bool {
     servers().contains_key(mount)
-}
-
-fn returned(mount: &Path) {
-    while servers()[mount].readers > 0 {
-        std::thread::yield_now();
-    }
 }
 
 #[test]
@@ -96,8 +94,8 @@ fn hits_of_a_content_search_pass_a_silent_server() {
     let _body = test_hold_body(with_server(&share));
     let sizes = || stat_local_window(d.path(), &l, &hits, 0, 2).0.iter().map(|m| m.size).collect::<Vec<_>>();
     assert_eq!(sizes(), [6, 6]);
-    let hanging = [Reader::open(&share).unwrap(), Reader::open(&share).unwrap()];
-    went_without(&share, None);
+    let hanging = [Reader::open(&share, None).unwrap(), Reader::open(&share, None).unwrap()];
+    went_without(&share);
     assert_eq!(sizes(), [0, 6], "only the hit on the silent server goes without");
     drop(hanging);
     assert_eq!(sizes(), [6, 6]);
@@ -118,7 +116,7 @@ fn a_pool_or_a_disk_is_never_asked_through_a_reader() {
 #[test]
 fn a_silent_server_holds_two_reads_and_names_the_folder_once_when_it_answers() {
     let (events, told) = channel();
-    tell(events);
+    super::reader::TEST_NOTICES.with_borrow_mut(|slot| *slot = Some(events));
     let d = TestDir::new("rowreach-silent");
     let (mount, folder) = (d.dir("share"), d.path());
     let (reads, (release, held)) = (Arc::new(AtomicUsize::new(0)), mpsc::channel::<()>());
@@ -126,7 +124,7 @@ fn a_silent_server_holds_two_reads_and_names_the_folder_once_when_it_answers() {
     let ask = || {
         let (reads, held) = (Arc::clone(&reads), Arc::clone(&held));
         let jobs = vec![(mount.clone(), ())];
-        read(folder, Some(folder), false, jobs, move |_, (), _| {
+        read_default(folder, Some(folder), jobs, move |_, (), _| {
             reads.fetch_add(1, Ordering::SeqCst);
             // The channel closes when the server answers again.
             let _ = held.lock().map(|held| held.recv());
@@ -161,7 +159,7 @@ fn a_late_server_is_waited_for_after_one_miss_whatever_its_cache_answers() {
     let mount = d.path().to_path_buf();
     let ask = |late: Duration| {
         let jobs = vec![(mount.clone(), late)];
-        read(Path::new("/"), None, false, jobs, |_, late, _| {
+        read_default(Path::new("/"), None, jobs, |_, late, _| {
             std::thread::sleep(*late);
             7u8
         })
@@ -180,17 +178,21 @@ fn a_late_failure_is_no_answer_of_the_server() {
     let mount = d.path().join("gone");
     let ask = |fails_after: Duration| {
         let jobs = vec![(mount.clone(), fails_after)];
-        read(d.path(), Some(d.path()), false, jobs, |_, after, _| std::thread::sleep(*after))
+        let mount = mount.clone();
+        read_default(d.path(), Some(d.path()), jobs, move |_, after, _| {
+            std::thread::sleep(*after);
+            mount.is_dir()
+        })
     };
     assert_eq!(ask(FIRST_WAIT + Duration::from_millis(50)), [None]);
     returned(&mount);
-    assert!(servers()[&mount].missed.contains(d.path()), "the folder still waits for the server");
+    assert!(servers()[&mount].silent, "the folder still waits for the server");
     assert_eq!(ask(SILENT_WAIT * 3), [None], "a dead server gets the short wait, not the doubled one");
     returned(&mount);
     // It answers again.
     std::fs::create_dir(&mount).unwrap();
-    assert_eq!(ask(Duration::ZERO), [Some(())]);
-    assert!(servers()[&mount].missed.is_empty());
+    assert_eq!(ask(Duration::ZERO), [Some(true)]);
+    assert!(!servers()[&mount].silent);
 }
 
 #[test]
@@ -199,7 +201,7 @@ fn a_late_pass_is_judged_by_every_row_it_left_out() {
     let asked = Arc::new(Mutex::new([0, 0]));
     let counts = Arc::clone(&asked);
     let jobs = vec![(mount.to_path_buf(), 0), (mount.to_path_buf(), 1)];
-    let read = read(Path::new("/"), None, false, jobs, move |_, row: &usize, _| {
+    let read = read_default(Path::new("/"), None, jobs, move |_, row: &usize, _| {
         counts.lock().unwrap()[*row] += 1;
         // Only the second row is late, so the first one alone would speak for a server that misses again.
         std::thread::sleep(FIRST_WAIT * 2 * *row as u32);
@@ -227,26 +229,21 @@ fn an_idle_automount_is_a_server_and_a_disk_mounted_by_one_is_not() {
 }
 
 #[test]
-fn every_stall_notes_the_folder_whatever_the_wait_has_grown_to() {
-    let mount = Path::new("/rowreach-stalls");
-    let folder = Path::new("/rowreach-stalls-shown");
-    let waits = [500, 1000, 2000, 4000, 5000, 5000].map(Duration::from_millis);
-    for expected in waits {
-        let (reader, wait) = Reader::open(mount).unwrap();
-        went_without(mount, Some(folder));
-        assert!(wait == expected && servers()[mount].missed.contains(folder), "{wait:?}");
-        drop(reader);
-        assert!(servers()[mount].missed.is_empty());
-    }
-}
-
-#[test]
 fn a_cached_answer_beside_a_hanging_read_leaves_the_server_silent() {
     let mount = Path::new("/rowreach-cached");
-    let (hanging, _) = Reader::open(mount).unwrap();
-    went_without(mount, None);
-    drop(Reader::open(mount));
-    assert_eq!(Reader::open(mount).map(|(_, wait)| wait), Some(SILENT_WAIT));
+    let (hanging, _) = Reader::open(mount, None).unwrap();
+    went_without(mount);
+    drop(Reader::open(mount, None));
+    assert_eq!(Reader::open(mount, None).map(|(_, wait)| wait), Some(SILENT_WAIT));
     drop(hanging);
-    assert_ne!(Reader::open(mount).map(|(_, wait)| wait), Some(SILENT_WAIT));
+    assert_eq!(Reader::open(mount, None).map(|(_, wait)| wait), Some(SILENT_WAIT));
+}
+
+fn read_default<J: std::hash::Hash + Send + Sync + 'static, T: Default + PartialEq + Send + Sync + 'static>(
+    base: &Path,
+    folder: Option<&Path>,
+    jobs: Vec<(PathBuf, J)>,
+    one: impl Fn(&StatDirectory<'_>, &J, &mut NameBuffer) -> T + Send + Sync + 'static,
+) -> Vec<Option<T>> {
+    read(base, folder, false, jobs.into_iter().map(|(mount, job)| (mount, job, T::default())).collect(), one)
 }

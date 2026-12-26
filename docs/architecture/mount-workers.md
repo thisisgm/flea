@@ -73,11 +73,13 @@ so an answering server gives the bytes and the order an inline read gives. Only 
 (`netfs::is_network_fstype`) and idle automounts count, never a disk or a mergerfs pool. The wait of one pass is 500
 ms without a single answer, doubled after each miss up to 5 s and kept until a minute passes without a late answer;
 while the server is silent it is 50 ms. Past it the entry keeps zeroes, or a link its own facts. The shared stuck mark
-is neither set nor cleared, so a copy or an Undo keeps its 5 s. One mount holds at most two passes over all requests,
-each until it really returns. A pass that returns late reads its rows once more: if the server gives all of them
-within 5 s, `Event::PollChanged` goes out for every scanned folder that went without. A failure, or a longer read,
-leaves the folder noted until a later pass is answered in time, so nothing is read over and over. A quick answer
-beside a pass that is still out ends no silence, since it can come from a cache. The same reader serves size, date and
+is neither set nor cleared, so a copy or an Undo keeps its 5 s. One mount holds at most two row passes in a
+backend, each until it really returns. A late pass reads the rows again with a 5 s silence limit between
+answers, then verifies that the filesystem answers. An idle automount trigger inode provides no such proof.
+Recovery clears the silent mark, keeps a wait that can cover the observed gaps up to 5 s, and tells the
+open folder when the new facts differ from the ones it received.
+A read refused because both slots were occupied tries again on the next request. A quick answer beside a
+pass that is still out can come from a cache, so it leaves the silent mark in place. The same reader serves size, date and
 created sorts, tags and emblems. The walk of a folder with a server below it needs none: it asks for the mount point
 with `AT_STATX_DONT_SYNC`, which sends nothing. A search's link targets are left to its own probes there too, so a
 link on one server into a silent second one holds nobody. Search and Recents rows are read again with the next window.
