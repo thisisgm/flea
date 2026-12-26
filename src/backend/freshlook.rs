@@ -49,8 +49,6 @@ impl Share {
     // whether anything in it changed, so the next stat of every name there is a fresh one. A folder that cannot be read stays as it was.
     pub(crate) fn ask_folder(self, at: &Path) {
         if self == Share::Nfs {
-            #[cfg(test)]
-            fake::asked(at);
             drop(read_dir(at));
         }
     }

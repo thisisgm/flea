@@ -92,7 +92,11 @@ fn gone(at: &Path) -> io::Result<()> {
 }
 
 pub(super) fn read_dir(at: &Path) -> io::Result<fs::ReadDir> {
-    fs::read_dir(if has(&at.join("any"), Quirk::Cut) { Path::new("/") } else { at })
+    let entries = fs::read_dir(if has(&at.join("any"), Quirk::Cut) { Path::new("/") } else { at })?;
+    if at.file_name().is_some() {
+        asked(at);
+    }
+    Ok(entries)
 }
 
 pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
@@ -114,7 +118,8 @@ pub(super) fn symlink_metadata(at: &Path) -> io::Result<Metadata> {
 }
 
 fn same(first: &Metadata, meta: &Metadata) -> bool {
-    (first.ino(), first.len(), first.mtime_nsec()) == (meta.ino(), meta.len(), meta.mtime_nsec())
+    (first.ino(), first.len(), first.mtime(), first.mtime_nsec())
+        == (meta.ino(), meta.len(), meta.mtime(), meta.mtime_nsec())
 }
 
 fn before(name: &Path, meta: Metadata) -> Metadata {
@@ -187,4 +192,27 @@ pub(super) fn remove_file(at: &Path) -> io::Result<()> {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     fs::remove_file(at)
+}
+
+#[test]
+fn a_followed_target_edit_in_another_second_has_fresh_metadata() {
+    use crate::backend::testdir::TestDir;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let dir = TestDir::new("fresh-look-followed-mtime");
+    let target = dir.file("target", "old");
+    let link = dir.join("link");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let file = fs::OpenOptions::new().write(true).open(&target).unwrap();
+    let changed = |second| file.set_modified(UNIX_EPOCH + Duration::new(second, 123_456_789)).unwrap();
+    changed(100);
+    let _server = serve(dir.path(), Quirk::Follows);
+    let probe = dir.join(".flea-asked-edit");
+    assert_eq!(hard_link(link, &probe).unwrap_err().raw_os_error(), Some(libc::EIO));
+    assert!(probe.is_file());
+
+    fs::write(&target, "new").unwrap();
+    changed(110);
+    let metadata = symlink_metadata(&target).unwrap();
+    assert_eq!((metadata.len(), metadata.mtime(), metadata.mtime_nsec()), (3, 110, 123_456_789));
 }
