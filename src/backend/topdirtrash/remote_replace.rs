@@ -2,7 +2,7 @@ use super::sshfs::{
     move_one_reporting, prepare_mount, run_with_stop, InFlightGuard, ItemOutcome, SETUP_DEADLINE,
     STALL_DEADLINE,
 };
-use super::{destdir, locations, Batch};
+use super::{destdir, locations, restore_parent::walk_existing_parents, sshfs_restore::RestoreSignals, Batch};
 use crate::backend::collide::{CANCELLED, TRASH_REFUSED};
 use crate::backend::{hometrash, trash::Entry};
 use std::collections::HashMap;
@@ -16,16 +16,18 @@ use std::sync::{
 
 pub(super) type Locations = HashMap<PathBuf, Option<Arc<locations::Location>>>;
 
+// The held folder itself and how many folders below it the item is. Those can be swapped for a link, so the caller walks them.
 // A worker may outlive the transfer's descriptor when a server goes silent.
-pub(super) fn pin_parent(path: &Path) -> std::io::Result<Option<File>> {
-    if !destdir::is_held(path) {
+pub(super) fn pin_held(path: &Path) -> std::io::Result<Option<(File, usize)>> {
+    let Some(rest) = destdir::below_held(path) else {
         return Ok(None);
-    }
+    };
+    let below = rest.components().count().saturating_sub(1);
     OpenOptions::new()
         .read(true)
         .custom_flags(crate::oflags::O_PATH | crate::oflags::O_DIRECTORY)
-        .open(path.parent().ok_or(std::io::ErrorKind::InvalidInput)?)
-        .map(Some)
+        .open(path.ancestors().nth(below + 1).ok_or(std::io::ErrorKind::InvalidInput)?)
+        .map(|dir| Some((dir, below)))
 }
 
 // The Trash at this path is still the open one, and a restore would accept it.
@@ -102,7 +104,7 @@ pub(super) fn rename(
     batch.canonical.insert(parent, eligible);
     batch.replace_locations.insert(mount, location.clone());
     let location = location.filter(|_| eligible)?;
-    let Ok(pinned) = pin_parent(original) else {
+    let Ok(pinned) = pin_held(original) else {
         return Some(refuse());
     };
     let mut path = original.to_path_buf();
@@ -110,8 +112,17 @@ pub(super) fn rename(
         let Some(_guard) = InFlightGuard::try_enter(&shown) else {
             return ItemOutcome::Missing;
         };
-        if let Some(dir) = &pinned {
-            path = locations::fd_path(dir).join(path.file_name().unwrap_or_default());
+        let parent;
+        if let Some((dir, below)) = &pinned {
+            let mut names: Vec<_> = path.iter().rev().skip(1).take(*below).collect();
+            names.reverse();
+            let signals = RestoreSignals { answered, cancelled: stop, rename_started: &AtomicBool::new(false) };
+            parent = match walk_existing_parents(dir, &names, &signals) {
+                Ok((parent, _, reached)) if reached == names.len() => parent,
+                _ if stop.load(Ordering::Acquire) => return ItemOutcome::Cancelled,
+                _ => return ItemOutcome::Missing,
+            };
+            path = locations::fd_path(&parent).join(path.file_name().unwrap_or_default());
         }
         move_one_reporting(
             &location,
@@ -140,3 +151,7 @@ pub(super) fn rename(
 #[cfg(test)]
 #[path = "remote_replace_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "held_parent_tests.rs"]
+mod held_parent_tests;

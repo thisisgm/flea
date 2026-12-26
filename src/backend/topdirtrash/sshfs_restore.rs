@@ -68,14 +68,15 @@ pub(super) struct RestoreSignals<'a> {
 pub(super) enum TargetTrash<'a> {
     Ready(&'a locations::Location),
     Pending(&'a locations::PendingLocation),
-    Held(&'a locations::PendingLocation, &'a File),
+    // The held folder, and how many folders below it the item was in.
+    Held(&'a locations::PendingLocation, &'a File, usize),
 }
 
 impl<'a> TargetTrash<'a> {
     fn handles(&self) -> (&Path, &Path, &File, &File, &File) {
         match self {
             Self::Ready(l) => (&l.top, &l.root, &l.volume, &l.files, &l.info),
-            Self::Pending(p) | Self::Held(p, _) => (&p.top, &p.root, &p.volume, &p.files, &p.info),
+            Self::Pending(p) | Self::Held(p, ..) => (&p.top, &p.root, &p.volume, &p.files, &p.info),
         }
     }
 }
@@ -159,7 +160,7 @@ pub(super) fn restore_in(
     let (dev_res, payload_res, record_res, parent_res) = std::thread::scope(|scope| {
         let dev_task = scope.spawn(|| match trash {
             TargetTrash::Ready(loc) => Ok(loc.dev),
-            TargetTrash::Pending(p) | TargetTrash::Held(p, _) => match p.verify(signals.answered) {
+            TargetTrash::Pending(p) | TargetTrash::Held(p, ..) => match p.verify(signals.answered) {
                 Ok(Some(dev)) => Ok(dev),
                 Ok(None) => Err(VERIFY_FAILED.into()),
                 Err(e) if is_transport_error(&e) => Err(transport_message(&e, false)),
@@ -173,15 +174,17 @@ pub(super) fn restore_in(
             }
             res
         });
-        let parent_task = scope.spawn(|| {
-            if let TargetTrash::Held(_, dir) = &trash {
-                let dir = dir.try_clone().map_err(|e| e.to_string())?;
-                let dev = dir.metadata().map_err(|e| e.to_string())?.dev();
+        let parent_task = scope.spawn(|| match &trash {
+            // A mount below the held folder has fewer parents than that and is walked from its own top.
+            TargetTrash::Held(_, dir, below) if *below <= parents.len() => {
+                let held = dir.metadata().map_err(|e| e.to_string())?.dev();
                 (signals.answered)();
-                Ok((dir, vec![dev], parents.len()))
-            } else {
-                walk_existing_parents(volume, &parents, signals)
+                let above = parents.len() - below;
+                let (dir, mut devs, reached) = walk_existing_parents(dir, &parents[above..], signals)?;
+                devs.push(held);
+                Ok((dir, devs, above + reached))
             }
+            _ => walk_existing_parents(volume, &parents, signals),
         });
         let record_res = read_record(&info_path, root, signals.answered);
         (

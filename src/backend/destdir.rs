@@ -110,7 +110,12 @@ fn split(path: &Path) -> Option<(PathBuf, PathBuf)> {
 
 // Whether a path reaches its item through a held folder, which no child process and no later reader can follow.
 pub(crate) fn is_held(path: &Path) -> bool {
-    split(path).is_some()
+    below_held(path).is_some()
+}
+
+// Sample input: "/proc/self/fd/9/a/b" gives "a/b" while 9 is a held folder.
+pub(crate) fn below_held(path: &Path) -> Option<PathBuf> {
+    split(path).map(|(_, rest)| rest)
 }
 
 // The name a held path was shown under, for a rule that reads mounts or records by name; any other path is itself.

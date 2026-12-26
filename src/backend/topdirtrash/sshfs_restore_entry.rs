@@ -42,7 +42,7 @@ pub(super) fn restore_sshfs(entry: &Entry) -> Option<Result<(), String>> {
             "an item at that path is still moving to the Trash".into()
         ));
     }
-    let held = match super::remote_replace::pin_parent(&entry.original) {
+    let held = match super::remote_replace::pin_held(&entry.original) {
         Ok(held) => held,
         Err(_) => return Some(Err(VERIFY_FAILED.into())),
     };
@@ -76,7 +76,7 @@ fn restore_sshfs_bounded(
     uri_path: PathBuf,
     name: OsString,
     target: PathBuf,
-    held: Option<File>,
+    held: Option<(File, usize)>,
     silence: Duration,
 ) -> Result<(), String> {
     let rename_started = Arc::new(AtomicBool::new(false));
@@ -95,7 +95,7 @@ fn restore_sshfs_bounded(
         };
         restore_in(
             match &held {
-                Some(parent) => TargetTrash::Held(&pending, parent),
+                Some((folder, below)) => TargetTrash::Held(&pending, folder, *below),
                 None => TargetTrash::Pending(&pending),
             },
             &name,
