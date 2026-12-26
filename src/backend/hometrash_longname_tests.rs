@@ -356,3 +356,13 @@ fn an_ordinary_delete_keeps_the_end_of_a_long_name_that_is_taken() {
     let (entries, _, _) = trash::trash(std::slice::from_ref(&other));
     assert!(entries[0].uri.ends_with(&format!("/{}.2.txt", "x".repeat(127))));
 }
+
+// One name more than before is one more that another file can have, and an old Undo would then meet that file.
+#[test]
+fn a_counted_name_stops_below_a_thousand() {
+    let d = TestDir::new("counted-end");
+    let (files, info) = trash_dirs(&d.dir("Trash")).unwrap();
+    let take = || reserve(Some(&files), &info, Path::new("/a.txt"), OsStr::new("a.txt"), 1, false, &|| {});
+    let names: Vec<_> = std::iter::from_fn(|| take().ok()).map(|(name, _)| name).collect();
+    assert_eq!((names.len(), names.last().unwrap().to_str()), (999, Some("a.999.txt")));
+}

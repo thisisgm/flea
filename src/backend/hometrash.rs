@@ -141,7 +141,7 @@ pub(crate) fn trash_to_home(original: &Path, cancel: &AtomicBool) -> Result<Entr
     let (files, info) = trash_dirs(&root).map_err(|e| sentence_for_io(&e).to_string())?;
     let Some(name) = original.file_name() else { return Err(HOME_TRASH_FAILED.to_string()) };
     // gio restores this item, and it never finds a name again that it has restored once. So the suffix is random.
-    let random = (random_number() as u32 as usize).max(2);
+    let random = random_number() as u32 as usize + 2;
     let (candidate, info_path) = reserve(Some(&files), &info, original, name, random, true, &|| {})
         .map_err(|e| sentence_for_io(&e).to_string())?;
     let files_path = files.join(&candidate);
