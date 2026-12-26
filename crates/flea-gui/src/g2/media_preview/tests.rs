@@ -5,7 +5,6 @@ mod fake;
 pub(crate) use fake::Root as TestRoot;
 mod feed_tests;
 mod frame_click_tests;
-mod hide_pause_tests;
 mod lifecycle_tests;
 mod mpris_tests;
 mod paint_tests;

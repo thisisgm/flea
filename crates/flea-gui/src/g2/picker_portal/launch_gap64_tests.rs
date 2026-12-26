@@ -42,7 +42,7 @@ fn picker_open_applies_settings_during_window_build(cx: &mut TestAppContext) {
                 service,
                 locale,
                 settings,
-                server: None,
+                ipc_events: None,
             },
             Rc::clone(&failure),
             move |launch, locale, prepare, cx| {

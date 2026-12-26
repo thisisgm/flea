@@ -1,16 +1,6 @@
 #!/usr/bin/env bash
-# Drives tools/flea-portal over a real D-Bus round trip and asserts what the handler decoded.
-#
-# The defect this exists for looked correct in isolation. path_option() gated on
-# isinstance(value, bytes), and PyGObject 3.56.3 on Python 3.14 unpacks a D-Bus `ay` as a list of
-# ints, so every current_folder and current_file was dropped on the floor and every SaveFiles raised
-# an AttributeError inside on_call before invocation.return_value, leaving the caller to wait out its
-# own 600 s timeout. A synthetic GLib.Variant unpack proves the shape and nothing else; only a call
-# arriving over a bus proves the handler, which is why this suite exists rather than a unit test.
-#
-# No window opens: FLEA_BIN names a stub that records the request and writes the reply, which is the
-# seam tools/flea-portal already reads. The bus is a private one this suite starts and takes with it,
-# so the operator's own chooser routing is never touched and no D-Bus service file is written.
+# Drive the actual handler on a private bus with a stub picker. Synthetic unpacking missed
+# PyGObject 3.56.3 delivering D-Bus ay as an integer list, which left SaveFiles unanswered.
 set -u
 set -o pipefail
 
@@ -40,21 +30,45 @@ python3 tests/portal-labels.py || exit 1
 dir="$FIXTURE_ROOT/flea-portal-$$"
 # The one child this suite starts, so the one it may signal: the pid came from its own spawn.
 portal=0
+mounts=""
+as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
 cleanup() {
     if [ "$portal" != 0 ] && kill -0 "$portal" 2>/dev/null; then
         kill "$portal" 2>/dev/null
         wait "$portal" 2>/dev/null
     fi
+    for mounted in $mounts; do
+        as_root umount "$dir/mount-$mounted" || { printf 'portal.sh: %s stays mounted, so its sandbox stays too\n' "$mounted" >&2; return; }
+    done
     sandbox_remove "$dir"
 }
 trap cleanup EXIT HUP INT TERM
 sandbox_make "$dir"
-mkdir -p "$dir/run" "$dir/folder"
+mkdir -p "$dir/run" "$dir/folder" "$dir/stalled" "$dir/gate" "$dir/slow"
+
+# Each of these file systems has its own rule for which two names are one file. CI may not be allowed to mount them.
+mount_image() {
+    local name=$1 options=$2 point="$dir/mount-$1"
+    shift 2
+    mkdir "$point" && truncate -s 32M "$dir/$name.img" && "$@" "$dir/$name.img" >/dev/null 2>&1 \
+        && as_root mount -o "loop$options" "$dir/$name.img" "$point" 2>/dev/null \
+        || { printf 'skip %s: this machine cannot make or mount it\n' "$name"; return; }
+    mounts="$mounts $name"
+}
+own=",uid=$(id -u),gid=$(id -g)"
+mount_image casefold "" mkfs.ext4 -q -O casefold
+mount_image exfat "$own" mkfs.exfat
+mount_image vfat "$own,codepage=437,iocharset=iso8859-1" mkfs.vfat
+mount_image nonumtail "$own,nonumtail" mkfs.vfat
+mount_image utf8 "$own,codepage=437,utf8" mkfs.vfat
+# Only an empty folder can be made to ignore case, and the folders the driver makes in it inherit that.
+case "$mounts" in *casefold*)
+    as_root rmdir "$dir/mount-casefold/lost+found"
+    as_root chattr +F "$dir/mount-casefold"
+    as_root chown "$(id -u)" "$dir/mount-casefold" ;;
+esac
 
 capture="$dir/request.json"
-# The picker the backend spawns, standing in for the window: it records the request the backend
-# built and writes the reply the backend reads back. 1 is the user's own refusal, which carries no
-# URI, so every case here stays about the request and not about the answer.
 cat > "$dir/flea" <<'STUB'
 #!/bin/sh
 printf '%s' "$FLEA_PICKER" > "$FLEA_PORTAL_CAPTURE"
@@ -67,9 +81,47 @@ fi
 STUB
 chmod +x "$dir/flea"
 
-# XDG_RUNTIME_DIR is where the backend's own mkdtemp goes, so it is pointed inside the sandbox.
-env FLEA_BIN="$dir/flea" FLEA_PORTAL_CAPTURE="$capture" FLEA_PORTAL_ANSWER="$dir/answer.json" FLEA_PORTAL_LINGER="$dir/linger" XDG_RUNTIME_DIR="$dir/run" \
-    python3 "$backend" > "$dir/portal.log" 2>&1 &
+# Hold or fail the worker at a name of its request, and slow down each step on the slow- names.
+cat > "$dir/sitecustomize.py" <<'PY'
+import errno
+import fcntl
+import os
+import time
+
+real_open = os.open
+real_unlink = os.unlink
+gate = os.environ["FLEA_PORTAL_GATE"]
+
+
+def slow(path):
+    if isinstance(path, bytes) and path.startswith(b"slow-"):
+        time.sleep(.16)
+
+
+def hooked_open(path, *args, **kwargs):
+    slow(path)
+    if path == b"refused":
+        raise OSError(errno.ENOSPC, "No space left on device")
+    if path == b"blocked":
+        with open(gate + "/entered", "w"):
+            pass
+        with open(gate + "/lock") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+    return real_open(path, *args, **kwargs)
+
+
+def hooked_unlink(path, *args, **kwargs):
+    slow(path)
+    return real_unlink(path, *args, **kwargs)
+
+
+os.open = hooked_open
+os.unlink = hooked_unlink
+PY
+env PYTHONPATH="$dir" FLEA_PORTAL_GATE="$dir/gate" XDG_RUNTIME_DIR="$dir/run" \
+    FLEA_BIN="$dir/flea" FLEA_PORTAL_CAPTURE="$capture" FLEA_PORTAL_ANSWER="$dir/answer.json" FLEA_PORTAL_LINGER="$dir/linger" \
+    python3 -c 'import runpy, sys; p = runpy.run_path(sys.argv[1]); p["main"].__globals__["SAVE_LOOKUP_TIMEOUT_MS"] = 500; sys.exit(p["main"]())' \
+    "$backend" > "$dir/portal.log" 2>&1 &
 portal=$!
 
 fail=0
@@ -85,164 +137,8 @@ check() {
   fi
 }
 
-out=$(env FLEA_PORTAL_CAPTURE="$capture" FLEA_PORTAL_FOLDER="$dir/folder" python3 - <<'ASK'
-import json
-import os
-import sys
-import time
-
-import gi
-
-gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib
-
-BACKEND = "org.freedesktop.impl.portal.desktop.flea"
-OBJECT_PATH = "/org/freedesktop/portal/desktop"
-CHOOSER = "org.freedesktop.impl.portal.FileChooser"
-# A caller waits 600 s for a response; ten seconds is long enough to tell answered from never.
-CALL_TIMEOUT_MS = 10000
-READY_TIMEOUT_SEC = 15
-
-capture = os.environ["FLEA_PORTAL_CAPTURE"]
-folder = os.environ["FLEA_PORTAL_FOLDER"]
-fixture = os.path.dirname(folder)
-last_results = {}
-bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-
-
-def guard(path):
-    assert path and os.path.isabs(path)
-    assert os.path.isfile(os.path.join(fixture, ".flea-test-sandbox"))
-    assert os.path.commonpath([os.path.realpath(path), fixture]) == fixture and os.path.realpath(path) != fixture
-    return path
-
-
-def owns_the_name():
-    reply = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                          "ListNames", None, None, Gio.DBusCallFlags.NONE, 5000, None)
-    return BACKEND in reply.unpack()[0]
-
-
-# The suite spawned the backend a moment ago and there is no service file to activate it, so nothing
-# below may run before it owns its name.
-deadline = time.monotonic() + READY_TIMEOUT_SEC
-while not owns_the_name():
-    if time.monotonic() > deadline:
-        print("ready never")
-        sys.exit(1)
-    time.sleep(0.2)
-
-
-# One request: the capture is emptied first, so what is read back is this call's own and never the
-# one before it. Returns the response code, or "unanswered" for the reply that never arrived.
-def ask(method, options, token, answer=None, parent=""):
-    global last_results
-    guard(os.path.join(fixture, "run"))
-    with open(guard(os.path.join(fixture, "answer.json")), "w") as output:
-        json.dump({"response": 1} if answer is None else answer, output)
-    with open(guard(capture), "w"):
-        pass
-    handle = "%s/request/fleaportaltest/%s" % (OBJECT_PATH, token)
-    try:
-        reply = bus.call_sync(BACKEND, OBJECT_PATH, CHOOSER, method,
-                              GLib.Variant("(osssa{sv})", (handle, "portal.sh", parent, "portal.sh", options)),
-                              None, Gio.DBusCallFlags.NONE, CALL_TIMEOUT_MS, None)
-    except GLib.Error:
-        return "unanswered", {}
-    last_results = reply.unpack()[1]
-    try:
-        with open(capture, "r", encoding="utf-8") as handle_file:
-            return str(reply.unpack()[0]), json.load(handle_file)
-    except (OSError, ValueError):
-        return str(reply.unpack()[0]), {}
-
-
-def said(value):
-    return value if value else "(none)"
-
-
-def bytestring(text):
-    return GLib.Variant("ay", text.encode("utf-8") + b"\0")
-
-
-code, req = ask("OpenFile", {"current_folder": bytestring(folder)}, "open")
-print("open %s %s" % (code, said(req.get("folder", ""))))
-
-# Alternate optional visibility requests to verify boolean overrides and absence without retained state.
-for method in ("OpenFile", "SaveFile", "SaveFiles"):
-    for token, option in (("true", GLib.Variant("b", True)), ("absent", None),
-                          ("false", GLib.Variant("b", False)), ("again", None),
-                          ("string", GLib.Variant("s", "true")), ("number", GLib.Variant("i", 1))):
-        code, req = ask(method, {} if option is None else {"show_hidden": option}, method + token)
-        print("hidden%s%s %s %s" % (method, token, code, json.dumps(req.get("hidden", "absent"))))
-
-# Chromium's File System Access request names its window and modal, and no filters (issue #445).
-handle = "wayland:0f1c6c0a-6a0e-4b57-9d0e-3f5b8c1d2e4f"
-for method in ("OpenFile", "SaveFile", "SaveFiles"):
-    for token, parent, options in (("wayland", handle, {"modal": GLib.Variant("b", True)}),
-                                   ("modeless", handle, {"modal": GLib.Variant("b", False)}),
-                                   ("x11", "x11:2a00007", {}), ("control", "wayland:a\tb", {}), ("none", "", {})):
-        code, req = ask(method, options, "parent" + method + token, None, parent)
-        print("parent%s%s %s %s %s" % (method, token, code, said(req.get("parent_window")), req.get("modal")))
-
-uri = "file://" + folder + "/subt%C3%ADtulo%20uno.ooona"
-linger = guard(os.path.join(fixture, "linger"))
-with open(linger, "w") as output:
-    output.write("0.3")
-code, req = ask("OpenFile", {"current_folder": bytestring(folder), "modal": GLib.Variant("b", True)}, "access",
-                {"response": 0, "uris": [uri], "filter": -1}, handle)
-with open(linger) as output:
-    print("access %s %s %s" % (code, output.read(), last_results == {"uris": [uri]}))
-os.remove(linger)
-
-code, req = ask("SaveFile", {"current_folder": bytestring(folder),
-                             "current_file": bytestring(folder + "/notes.md")}, "save")
-print("save %s %s %s" % (code, said(req.get("folder", "")), said(req.get("file", ""))))
-
-code, req = ask("SaveFiles", {"current_folder": bytestring(folder),
-                              "files": GLib.Variant("aay", [b"one.txt\0", b"two.txt\0"])}, "savefiles")
-print("savefiles %s %s" % (code, said(",".join(req.get("files", [])))))
-
-# A shape that is neither bytes nor a list of them is refused rather than guessed at, so the picker
-# opens where it would have anyway instead of somewhere the caller never named.
-code, req = ask("OpenFile", {"current_folder": GLib.Variant("s", "/etc")}, "refused")
-print("refused %s %s" % (code, said(req.get("folder", ""))))
-
-filters = [("Same label", [(0, "*.png")]), ("Same label", [(1, "text/plain")])]
-options = {"filters": GLib.Variant("a(sa(us))", filters), "current_filter": GLib.Variant("(sa(us))", filters[1])}
-uri = "file://" + folder + "/name%20%23.txt"
-code, req = ask("OpenFile", options, "filters", {"response": 0, "uris": [uri], "filter": 1})
-print("filters %s %s %s %s" % (code, req.get("currentIndex"), last_results.get("uris") == [uri], last_results.get("current_filter") == filters[1]))
-code, req = ask("OpenFile", options, "allfiles", {"response": 0, "uris": [uri], "filter": -1})
-print("allfiles %s %s" % (code, last_results.get("current_filter") == ("All files", [(0, "*")])))
-code, req = ask("OpenFile", options, "cancel", {"response": 1, "uris": [uri]})
-print("cancel %s %s" % (code, last_results == {}))
-for token, answer in [
-    ("empty", {"response": 0, "uris": []}),
-    ("badcode", {"response": True, "uris": [uri]}),
-    ("missing", {}),
-    ("badfilter", {"response": 0, "uris": [uri], "filter": 8}),
-    ("remote", {"response": 0, "uris": ["file://remote/a"]}),
-    ("nul", {"response": 0, "uris": ["file:///a%00b"]}),
-    ("escape", {"response": 0, "uris": ["file:///a%xy"]}),
-    ("rawspace", {"response": 0, "uris": ["file:///a b"]}),
-]:
-    code, req = ask("OpenFile", {}, token, answer)
-    print("%s %s %s" % (token, code, last_results == {}))
-
-os.rename(guard(os.path.join(fixture, "flea")), guard(os.path.join(fixture, "flea-away")))
-try:
-    code, req = ask("OpenFile", {}, "launcher")
-    print("launcher %s %s" % (code, last_results == {}))
-finally:
-    os.rename(guard(os.path.join(fixture, "flea-away")), guard(os.path.join(fixture, "flea")))
-os.rename(guard(os.path.join(fixture, "run")), guard(os.path.join(fixture, "run-away")))
-try:
-    code, req = ask("OpenFile", {}, "runtime")
-    print("runtime %s %s" % (code, last_results == {}))
-finally:
-    os.rename(guard(os.path.join(fixture, "run-away")), guard(os.path.join(fixture, "run")))
-ASK
+out=$(env FLEA_PORTAL_CAPTURE="$capture" FLEA_PORTAL_FOLDER="$dir/folder" FLEA_PORTAL_PID="$portal" FLEA_PORTAL_MOUNTS="$mounts" \
+    python3 tests/portal-calls.py
 )
 ask_status=$?
 
@@ -270,6 +166,26 @@ done
 check "the answer follows the window's end and carries only its URI" "access 0 gone True" "$(line access)"
 check "SaveFile decodes current_folder and current_file" "save 1 $dir/folder $dir/folder/notes.md" "$(line save)"
 check "SaveFiles answers its caller and decodes files" "savefiles 1 one.txt,two.txt" "$(line savefiles)"
+for token in saveorder savecollisions saveduplicates savedistinct savelong; do
+    check "$token returns the expected file URIs and leaves no file" "$token 0 True True True" "$(line "$token")"
+done
+for token in savebadslash savebadabsolute savebadempty savebaddot savebaddotdot savebadnul savebadlong saveunterminated savebadtype savenonames savemissingnames; do
+    check "$token refuses before opening the picker" "$token 2 True True True" "$(line "$token")"
+done
+for name in $mounts; do
+    check "every app write survives on $name, and nothing else is left" "mount$name True" "$(line "mount$name")"
+done
+check "a name that cannot be made fails the request and leaves no file" "savefault 2 True True True" "$(line savefault)"
+check "SaveFiles times out, and the worker leaves no file" "savestall 2 True True True" "$(line savestall)"
+check "each chosen and removed name restarts the timeout" "saveprogress 0 True" "$(line saveprogress)"
+check "files that others save under chosen names survive a success" "saveforeign 0 True True True" "$(line saveforeign)"
+check "Close ends a live lookup, files of others survive, and the worker leaves no file" "closeworker 2 True True True" "$(line closeworker)"
+check "four stopped workers refuse SaveFiles before the picker, and only SaveFiles" "limit 2 2 2 2 2 {} 0 4" "$(line limit)"
+check "SaveFiles works again once they have ended, and nothing is left" "limitends True True" "$(line limitends)"
+check "Close retires the request" "closeagain True" "$(line closeagain)"
+check "SIGTERM ends an active lookup, and the worker leaves no file" "termworker unanswered True True True" "$(line termworker)"
+check "SIGTERM releases the bus" "termname False" "$(line termname)"
+check "SaveFiles cancellation yields no results" "savecancel 1 True True True" "$(line savecancel)"
 check "a current_folder that is not a bytestring is refused" "refused 1 (none)" "$(line refused)"
 check "filter identity and reviewed URI round-trip" "filters 0 1 True True" "$(line filters)"
 check "All files is explicit in callback" "allfiles 0 True" "$(line allfiles)"
@@ -284,6 +200,7 @@ if [ "$fail" = 0 ]; then
   echo "portal.sh: all checks passed"
 else
   echo "portal.sh: FAILED"
+  printf '%s\n' "$out" | sed -n '/^  expected .* got /p'
   echo "--- backend log ---"
   cat "$dir/portal.log"
 fi

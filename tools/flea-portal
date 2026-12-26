@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
 
-# The backend half of omarchy-file-select: this owns org.freedesktop.impl.portal.desktop.flea and
-# answers org.freedesktop.impl.portal.FileChooser with Flea's own picker window, so every portal
-# caller on the box gets the same chooser.
-#
-# Python and gi rather than Rust, alone in this tree with tools/flea-gio-auth: a portal backend is a
-# D-Bus service that must own a name, export objects, answer method calls out of order and stay
-# reachable while a window is open. glib is already a Flea dependency and python-gobject is already
-# on any Omarchy box, because omarchy-file-select, the client this serves, is written against it.
-# The alternative was a hand-rolled D-Bus marshaller inside a crate with no dependencies at all.
+# PyGObject provides the D-Bus object exports and concurrent replies without a handwritten marshaller.
+# omarchy-file-select already requires it.
 
 import json
 import os
 import shutil
+import signal
 import sys
 import tempfile
-from urllib.parse import unquote_to_bytes, urlsplit
 
 # Also support the service tests that load the script directly.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from flea_helper import import_gi, resolve_flea_binary
-from flea_portal_request import request_for
+from flea_portal_request import (
+    read_lookup_results, read_picker_reply, request_for, save_lookup_main, save_names, say, spawn_lookup, valid_uri,
+)
+
+SAVE_LOOKUP_COMMAND = "--save-files-worker"
+if __name__ == "__main__" and sys.argv[1:] == [SAVE_LOOKUP_COMMAND]:
+    sys.exit(save_lookup_main())
 
 gi = import_gi()
 
@@ -42,47 +41,30 @@ RESPONSE_OTHER = 2
 # next call. Long enough that a caller opening two choosers in a row does not pay activation twice.
 IDLE_EXIT_SEC = 30
 
-INTROSPECTION = """
+SAVE_LOOKUP_TIMEOUT_MS = 10_000
+CHOOSER_METHODS = ("OpenFile", "SaveFile", "SaveFiles")
+CHOOSER_METHOD = """    <method name='{method}'>
+      <arg type='o' name='handle' direction='in'/>
+      <arg type='s' name='app_id' direction='in'/>
+      <arg type='s' name='parent_window' direction='in'/>
+      <arg type='s' name='title' direction='in'/>
+      <arg type='a{sv}' name='options' direction='in'/>
+      <arg type='u' name='response' direction='out'/>
+      <arg type='a{sv}' name='results' direction='out'/>
+    </method>"""
+
+CHOOSER_XML = "\n".join(CHOOSER_METHOD.replace("{method}", method) for method in CHOOSER_METHODS)
+INTROSPECTION = f"""
 <node>
   <interface name='org.freedesktop.impl.portal.FileChooser'>
     <property name='version' type='u' access='read'/>
-    <method name='OpenFile'>
-      <arg type='o' name='handle' direction='in'/>
-      <arg type='s' name='app_id' direction='in'/>
-      <arg type='s' name='parent_window' direction='in'/>
-      <arg type='s' name='title' direction='in'/>
-      <arg type='a{sv}' name='options' direction='in'/>
-      <arg type='u' name='response' direction='out'/>
-      <arg type='a{sv}' name='results' direction='out'/>
-    </method>
-    <method name='SaveFile'>
-      <arg type='o' name='handle' direction='in'/>
-      <arg type='s' name='app_id' direction='in'/>
-      <arg type='s' name='parent_window' direction='in'/>
-      <arg type='s' name='title' direction='in'/>
-      <arg type='a{sv}' name='options' direction='in'/>
-      <arg type='u' name='response' direction='out'/>
-      <arg type='a{sv}' name='results' direction='out'/>
-    </method>
-    <method name='SaveFiles'>
-      <arg type='o' name='handle' direction='in'/>
-      <arg type='s' name='app_id' direction='in'/>
-      <arg type='s' name='parent_window' direction='in'/>
-      <arg type='s' name='title' direction='in'/>
-      <arg type='a{sv}' name='options' direction='in'/>
-      <arg type='u' name='response' direction='out'/>
-      <arg type='a{sv}' name='results' direction='out'/>
-    </method>
+{CHOOSER_XML}
   </interface>
   <interface name='org.freedesktop.impl.portal.Request'>
     <method name='Close'/>
   </interface>
 </node>
 """
-
-
-def say(message):
-    print("flea-portal: %s" % message, file=sys.stderr, flush=True)
 
 
 def flea_binary():
@@ -92,14 +74,19 @@ def flea_binary():
 class Pick:
     """One portal request: one picker window, one answer, one temporary directory."""
 
-    def __init__(self, service, handle, invocation, request):
+    def __init__(self, service, handle, invocation, request, names):
         self.service = service
         self.handle = handle
         self.invocation = invocation
         self.request = request
+        self.save_names = names
         self.answered = False
         self.closed = False
         self.child = None
+        self.lookup = False
+        self.lookup_pipe = None
+        self.lookup_reader = 0
+        self.lookup_timer = 0
         self.registration = 0
         self.dir = tempfile.mkdtemp(prefix="flea-picker-", dir=GLib.get_user_runtime_dir())
         self.reply = os.path.join(self.dir, "reply.json")
@@ -115,7 +102,7 @@ class Pick:
             return
         self.child.wait_async(None, self.on_child_exit)
 
-    # The window is gone, so whatever it left in the reply file is the whole answer.
+    # The window is gone, so the reply file holds its final selection.
     # PyGObject calls an async callback with user data only when it was given, so the third
     # parameter defaults rather than making the arity a guess.
     def on_child_exit(self, child, result, _data=None):
@@ -123,10 +110,11 @@ class Pick:
             child.wait_finish(result)
         except GLib.Error as error:
             say("the picker could not be waited on (%s)" % error.message)
+        self.child = None
         if self.closed:
             self.answer(RESPONSE_OTHER, [])
             return
-        answer = self.read_reply()
+        answer = read_picker_reply(self.reply)
         if answer is None:
             say("the picker exited without an answer, so the request is a fault and not a refusal")
             self.answer(RESPONSE_OTHER, [])
@@ -142,17 +130,76 @@ class Pick:
         if type(index) is not int or index < -1 or index >= len(self.request["filters"]):
             self.answer(RESPONSE_OTHER, [])
             return
-        self.answer(response, uris, index)
+        if response == RESPONSE_OK and self.save_names is not None:
+            self.start_save_lookup(uris, index)
+        else:
+            self.answer(response, uris, index)
 
-    def read_reply(self):
+    def start_save_lookup(self, uris, index):
+        if len(uris) != 1 or self.service.lookup_limit_reached():
+            self.answer(RESPONSE_OTHER, [])
+            return
+        self.lookup = True
+        pending = b""
+        destinations = []
+
+        def lookup_exited(child, result, _data=None):
+            if self.answered:
+                return
+            self.child = None
+            try:
+                child.wait_check_finish(result)
+            except GLib.Error:
+                self.answer(RESPONSE_OTHER, [])
+            else:
+                self.answer(RESPONSE_OK, destinations, index)
+
+        def read_results(_channel, _condition):
+            nonlocal pending
+            try:
+                batch, pending = read_lookup_results(fd, pending)
+                if batch is None:
+                    self.lookup_reader = 0
+                    if pending or len(destinations) != len(self.save_names):
+                        self.answer(RESPONSE_OTHER, [])
+                    else:
+                        self.child.wait_check_async(None, lookup_exited)
+                    return GLib.SOURCE_REMOVE
+                destinations.extend(batch)
+                if len(destinations) > len(self.save_names):
+                    raise ValueError("too many SaveFiles lookup results")
+                self.arm_lookup_timeout()
+            except BlockingIOError:
+                pass
+            except (OSError, ValueError) as error:
+                say(f"could not read SaveFiles lookup ({error})")
+                self.answer(RESPONSE_OTHER, [])
+                return GLib.SOURCE_REMOVE
+            return GLib.SOURCE_CONTINUE
+
         try:
-            with open(self.reply, "r", encoding="utf-8") as handle:
-                answer = json.load(handle)
-        except (OSError, ValueError):
-            return None
-        if not isinstance(answer, dict):
-            return None
-        return answer
+            launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDOUT_PIPE)
+            argv = [sys.executable, os.path.realpath(__file__), SAVE_LOOKUP_COMMAND]
+            self.child = spawn_lookup(launcher, argv, uris[0], self.save_names)
+            self.lookup_pipe = self.child.get_stdout_pipe()
+            fd = self.lookup_pipe.get_fd()
+            os.set_blocking(fd, False)
+            events = GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR
+            self.lookup_reader = GLib.io_add_watch(fd, GLib.PRIORITY_DEFAULT, events, read_results)
+            self.arm_lookup_timeout()
+        except Exception as error:
+            say(f"could not start SaveFiles lookup ({error})")
+            self.answer(RESPONSE_OTHER, [])
+
+    def arm_lookup_timeout(self):
+        if self.lookup_timer:
+            GLib.source_remove(self.lookup_timer)
+        self.lookup_timer = GLib.timeout_add(SAVE_LOOKUP_TIMEOUT_MS, self.lookup_expired)
+
+    def lookup_expired(self):
+        self.lookup_timer = 0
+        self.answer(RESPONSE_OTHER, [])
+        return GLib.SOURCE_REMOVE
 
     def answer(self, response, uris, filter_index=None):
         if self.answered:
@@ -167,38 +214,36 @@ class Pick:
                 chosen = filters[filter_index] if type(filter_index) is int and 0 <= filter_index < len(filters) else {"label": "All files", "globs": ["*"], "mimes": []}
                 rules = [(0, glob) for glob in chosen["globs"]] + [(1, mime) for mime in chosen["mimes"]]
                 results["current_filter"] = GLib.Variant("(sa(us))", (chosen["label"], rules))
-        self.invocation.return_value(GLib.Variant("(ua{sv})", (response, results)))
         self.service.finished(self)
+        self.invocation.return_value(GLib.Variant("(ua{sv})", (response, results)))
 
     # The application withdrew its own request, which is neither a pick nor the user's refusal.
     def close(self):
         self.closed = True
-        if self.child is not None:
+        if self.child is not None and not self.lookup:
             self.child.force_exit()
         else:
             self.answer(RESPONSE_OTHER, [])
 
     def clean(self):
+        if self.lookup_timer:
+            GLib.source_remove(self.lookup_timer)
+        if self.lookup_reader:
+            GLib.source_remove(self.lookup_reader)
+        if self.lookup_pipe is not None:
+            try:
+                self.lookup_pipe.close(None)
+            except GLib.Error as error:
+                say(f"could not close SaveFiles pipe ({error})")
+        if self.child is not None:
+            # A running lookup blocks SIGTERM: it ends at the closed pipe, after it removed its own folder.
+            self.child.send_signal(signal.SIGTERM if self.lookup else signal.SIGKILL)
+            if self.lookup:
+                self.service.track_stopped_lookup(self.child)
         try:
             shutil.rmtree(self.dir)
         except OSError as error:
             say("could not remove picker runtime directory %s (%s)" % (self.dir, error))
-
-
-def valid_uri(uri):
-    if not isinstance(uri, str) or any(ord(char) <= 32 or ord(char) == 127 for char in uri):
-        return False
-    try:
-        parsed = urlsplit(uri)
-    except ValueError:
-        return False
-    if parsed.scheme != "file" or parsed.netloc or not parsed.path.startswith("/") or parsed.query or parsed.fragment:
-        return False
-    # A literal percent is encoded by the picker; malformed escapes and encoded NUL cannot name its reviewed file.
-    for suffix in parsed.path.split("%")[1:]:
-        if len(suffix) < 2 or any(char not in "0123456789abcdefABCDEF" for char in suffix[:2]):
-            return False
-    return b"\0" not in unquote_to_bytes(parsed.path)
 
 
 class Service:
@@ -207,6 +252,7 @@ class Service:
         self.owner = 0
         self.connection = None
         self.picks = {}
+        self.stopped_lookups = set()
         self.idle_source = 0
         self.quit_source = 0
         self.retiring = False
@@ -249,17 +295,22 @@ class Service:
                 pick.close()
             invocation.return_value(None)
             return
-        if iface != CHOOSER_IFACE or method not in ("OpenFile", "SaveFile", "SaveFiles"):
+        if iface != CHOOSER_IFACE or method not in CHOOSER_METHODS:
             invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", "flea-portal answers FileChooser only")
             return
         handle, app_id, parent_window, title, options = params.unpack()
-        if handle in self.picks:
+        if handle in self.picks or (method == "SaveFiles" and self.lookup_limit_reached()):
             invocation.return_value(GLib.Variant("(ua{sv})", (RESPONSE_OTHER, {})))
             return
         try:
-            pick = Pick(self, handle, invocation, request_for(method, title, app_id, options, parent_window))
+            names = None
+            if method == "SaveFiles":
+                files = params.get_child_value(4).lookup_value("files", GLib.VariantType.new("aay"))
+                names = save_names(options.get("files") if files is not None else None)
+            request = request_for(method, title, app_id, options, parent_window)
+            pick = Pick(self, handle, invocation, request, names)
             pick.registration = connection.register_object(handle, self.request_info, self.on_call, None, None)
-        except (OSError, GLib.Error) as error:
+        except (OSError, ValueError, GLib.Error) as error:
             say("could not prepare picker request (%s)" % error)
             if "pick" in locals():
                 pick.clean()
@@ -269,6 +320,13 @@ class Service:
         # Exported before the window opens, because a caller can withdraw a request it just made.
         self.cancel_idle_exit()
         pick.start()
+
+    def track_stopped_lookup(self, child):
+        self.stopped_lookups.add(child)
+        child.wait_async(None, lambda worker, _result, _data=None: self.stopped_lookups.discard(worker))
+
+    def lookup_limit_reached(self):
+        return len(self.stopped_lookups) >= 4
 
     def finished(self, pick):
         if pick.registration:
@@ -318,6 +376,7 @@ class Service:
 def main():
     loop = GLib.MainLoop()
     service = Service(loop)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     service.owner = Gio.bus_own_name(
         Gio.BusType.SESSION,
         BUS_NAME,
@@ -331,6 +390,8 @@ def main():
     finally:
         if service.owner:
             Gio.bus_unown_name(service.owner)
+        for pick in service.picks.values():
+            pick.clean()
     return service.status
 
 

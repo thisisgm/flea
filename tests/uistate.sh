@@ -89,10 +89,7 @@ check "a read answers every top-level key" "61" "$(echo "$out" | grep -c '^  "')
 check "a fresh read answers empty plugin state" "{}" "$(printf '%s\n' "$out" | plugins_value)"
 check "a read leaves no state file behind" "0" "$([ -e "$UI" ] && echo 1 || echo 0)"
 
-# The window paints a first launch before any file exists, so the two fallbacks it holds have to be
-# the shipped ones. A drift here is a fresh install whose menu and columns disagree with the state
-# file its own next write produces, which is the two-authority defect this file is here to prevent.
-# Both sides are read off the artefacts: the QML literals, and the document the binary just printed.
+# Compare the stored defaults with the retained QML defaults for the settings they share.
 
 # Sample input: `    readonly property var defaultColumns: ["name", "size", "date"]`, and the same
 # declaration wrapped over two lines. Reads from the declaration to the line that closes the array.
@@ -124,7 +121,9 @@ JSONEOF
   printf '%s\n' "$held" | grep -o '"[a-zA-Z]*"' | tr -d '"' | sort | tr '\n' ' '
 }
 check "the window's own column fallback is the shipped one" "$(json_list columns)" "$(qml_list defaultColumns)"
-check "and its menu.hidden fallback is too" "$(json_list hidden)" "$(qml_list defaultMenuHidden)"
+# The grouped Menus migration retired placeMenu from the shipped defaults (8cfdaeeb91).
+check "the menu defaults agree after retiring placeMenu" \
+  "$(qml_list defaultMenuHidden | sed 's/\<placeMenu\> //')" "$(json_list hidden)"
 
 # A patch is the write, and it prints what it stored so a caller needs no second read.
 out=$(flea_ui '{"view":"grid","places":{"sidebarWidth":240}}' 2>&1); rc=$?

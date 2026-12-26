@@ -38,6 +38,7 @@ pub(super) enum Unit {
 pub(super) struct Context<'a, 'p> {
     pub send: &'a Send,
     pub destination: &'a str,
+    pub refused: &'a [&'static str],
     pub cancel: &'a AtomicBool,
     pub progress: &'a mut Progress<'p>,
     pub failed: &'a mut Vec<(PathBuf, ItemIdentity)>,
@@ -177,6 +178,7 @@ pub(super) fn copy(ctx: &mut Context<'_, '_>, dir: String, items: Vec<BatchItem>
         ctx.destination,
         false,
         ctx.send.selection.is_some(),
+        ctx.refused,
     );
     let mut log = Log::per_file();
     ctx.progress.sample(&first_name, 0, base_bytes);
@@ -254,7 +256,7 @@ pub(super) fn check(
     ctx.progress.sample(detail, 0, ctx.progress.bytes);
     ctx.progress.status("checking", check, "", 0, None);
     let input = list_input(&ready);
-    let args = batch_arguments("check", dir, ctx.destination, !hashes, false);
+    let args = batch_arguments("check", dir, ctx.destination, !hashes, false, ctx.refused);
     let mut log = Log::per_file();
     match rcloneproc::run_with_input(&args, Some(&input), ctx.cancel, None, false, |line| {
         log.line(line);
@@ -298,8 +300,9 @@ pub(super) fn batch_arguments(
     target: &str,
     sizes: bool,
     ignore_times: bool,
+    refused: &[&str],
 ) -> Vec<String> {
-    let mut args = arguments(op, dir, target, sizes);
+    let mut args = arguments(op, dir, target, sizes, refused);
     args.retain(|arg| arg != "--create-empty-src-dirs");
     if ignore_times && op == "copy" {
         args.insert(1, "--ignore-times".into());

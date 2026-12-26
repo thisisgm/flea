@@ -57,7 +57,10 @@ fn fifo_read_bounded_returns_immediately_and_probe_disconnect_clears_running() {
         let _ = tx.send(probe::read_bounded(&path));
     });
     assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "");
-    assert!(!probe::read_bounded(Path::new("/proc/self/mountinfo")).is_empty());
+    assert!(!probe::read_table(Path::new("/proc/self/mountinfo")).is_empty());
+    let fstab = dir.join("fstab");
+    std::fs::write(&fstab, b"nas:/data /mnt/caf\xe9 nfs x-gvfs-hide 0 0\n").unwrap();
+    assert_eq!(probe::read_table(&fstab), "nas:/data /mnt/caf\\351 nfs x-gvfs-hide 0 0\n");
 
     let (mut wire, reader) = wire::echo_wire();
     let mut m = basic_model(&mut wire);

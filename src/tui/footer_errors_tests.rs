@@ -88,3 +88,29 @@ fn preview_retraction_preserves_the_remaining_queue_projection() {
     assert_eq!(m.error, m.i18n.tr("pane.unavailable"));
     assert!(m.errors.is_empty());
 }
+
+// An Undo that left a file hidden says where. The footer has one row, so the whole text stands above it, on any width.
+#[test]
+fn an_error_with_a_path_is_readable_at_every_width() {
+    use crate::tui::{keymap::Map, render, theme::Theme};
+    let path = format!("/home/user/{}/.flea-bulk-28430-0-1", "a long folder name/".repeat(6));
+    let mut m = frame_tests::model();
+    m.fail(format!("undo: already exists\nfiles may remain under hidden names:\n{path}"));
+    let (theme, map) = (Theme::from_text(""), Map::load());
+    for (columns, lines) in [(80, 24), (40, 24), (240, 24)] {
+        let text = render::frame(&m, &theme, &map, columns, lines, Duration::ZERO);
+        let rows = frame_tests::grid(&text, columns, lines);
+        let first = rows.iter().position(|row| row.trim() == "undo: already exists").unwrap();
+        assert_eq!(rows[first + 1].trim(), "files may remain under hidden names:");
+        let shown: String = rows[first + 2..lines - 2].iter().map(|row| row[1..row.len() - 1].to_owned()).collect();
+        assert_eq!(shown.trim_end(), path, "{columns}");
+        assert!(!rows[lines - 1].contains("undo"), "{}", rows[lines - 1]);
+    }
+    // A window too low for all of it keeps the end, which is the name.
+    let text = render::frame(&m, &theme, &map, 40, 6, Duration::ZERO);
+    assert!(text.contains("28430-0-1"));
+    m.dismiss_error();
+    m.fail("Denied".into());
+    let text = render::frame(&m, &theme, &map, 80, 24, Duration::ZERO);
+    assert!(frame_tests::grid(&text, 80, 24)[23].contains("Denied"));
+}

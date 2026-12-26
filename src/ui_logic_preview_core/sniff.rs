@@ -33,34 +33,6 @@ impl Head {
     }
 }
 
-/// Sample input: `/mnt/My\040Drive` gives `/mnt/My Drive`.
-/// The mount table's octal escapes (space, tab, newline, backslash) decoded.
-fn unescape(field: &str) -> String {
-    let bytes = field.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let octal = bytes.get(at + 1..at + 4).filter(|digits| {
-            bytes[at] == b'\\' && digits.iter().all(|digit| (b'0'..=b'7').contains(digit))
-        });
-        match octal {
-            Some(digits) => {
-                out.push(
-                    digits
-                        .iter()
-                        .fold(0u8, |value, digit| value * 8 + (digit - b'0')),
-                );
-                at += 4;
-            }
-            None => {
-                out.push(bytes[at]);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// A filesystem that may answer slowly: network, FUSE, or an automount not yet triggered.
 fn slow(kind: &str) -> bool {
     crate::backend::netfs::can_wedge(kind) || kind == "autofs"
@@ -72,10 +44,10 @@ fn remote(table: &str, path: &Path) -> bool {
     table
         .lines()
         .filter_map(|line| {
-            let mut fields = line.split_whitespace();
+            let mut fields = line.split_ascii_whitespace();
             let (_, point, kind) = (fields.next()?, fields.next()?, fields.next()?);
-            let point = PathBuf::from(unescape(point));
-            path.starts_with(&point)
+            let point = crate::mount_fields::unescape_path(point);
+            path.starts_with(point.as_ref())
                 .then(|| (point.components().count(), kind.to_owned()))
         })
         .max_by_key(|(depth, _)| *depth)
@@ -142,8 +114,8 @@ fn descriptor_kind(fd: i32, mountinfo: &str) -> Option<String> {
 fn mount_kind(mountinfo: &str, id: &str) -> Option<String> {
     mountinfo.lines().find_map(|line| {
         let (head, tail) = line.split_once(" - ")?;
-        (head.split_whitespace().next()? == id)
-            .then(|| tail.split_whitespace().next().map(str::to_owned))
+        (head.split_ascii_whitespace().next()? == id)
+            .then(|| tail.split_ascii_whitespace().next().map(str::to_owned))
             .flatten()
     })
 }
@@ -153,7 +125,7 @@ pub fn read_head(path: &str) -> Option<Head> {
     if !path.starts_with('/') {
         return Some(Head::Binary);
     }
-    let table = std::fs::read_to_string("/proc/self/mounts").ok()?;
+    let table = crate::mount_table::read_path("/proc/self/mounts").ok()?;
     let path = resolve_local(&table, Path::new(path))?;
     // Only a regular file is opened: a device or tty row is refused before any open, which could have side effects.
     match std::fs::symlink_metadata(&path) {
@@ -176,7 +148,7 @@ pub fn read_head(path: &str) -> Option<Head> {
         return Some(Head::Binary);
     }
     // A directory swapped in above the file could have led the open onto a slow mount; the descriptor says which.
-    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let mountinfo = crate::mount_table::read().ok()?;
     if slow(&descriptor_kind(file.as_raw_fd(), &mountinfo)?) {
         return Some(Head::Binary);
     }

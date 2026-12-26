@@ -5,6 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+- Undo of a bulk rename that swaps names first checks that no file is missing or was replaced and that every name it needs is free, and otherwise changes nothing. If it still stops halfway, or on sshfs, mergerfs, rclone and other FUSE drives, where it works as it did, the message names the files that may be left under a hidden name.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.
@@ -16,8 +17,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Choosing many files on a server in the file chooser is much faster (50 files on an SMB share 40 ms away take 0.5 seconds instead of 28), and a server that stopped answering ends the choice with a message instead of blocking every later one.
 - Moving files on an NFS mount to the Trash is about 8x faster (10 files at 40 ms round trip: 14.5 s to 1.7 s), and Undo works again when that Trash holds hundreds of files.
 - Copying many small files to or from a server asks it less for each file: 50 files at 40 ms take 40 to 50 percent less time on desktop SMB shares, a third less from sshfs, and 6 to 20 percent less on NFS and desktop SFTP. On NFS a copied file closes before it takes its name, so the server keeps no hidden .nfs file for it.
-- Playing a video in Quick Look or the preview column stops decoding picture frames once the window is hidden on another workspace. The sound plays on and the picture returns with the window; a clip without sound, or whose sound has ended, waits at its place until then.
 - Dragging a large selection, more files than the few hundred rows Flea keeps in the window, now works: other programs get every file instead of refusing the drop, and folders, the sidebar and other Flea windows take it too.
+- On x86-64 a new window draws one practice drag picture in the background instead of six, which saves some processor time a second after it opens, and the helper program is about 400 KB smaller.
 - Quick Look opens large 3D printing models: `.3mf` and `.amf` files above about 660,000 triangles (`.amf` above about 150,000) failed with "XML structure exceeds its bound", and smaller ones now need about a quarter of the memory. A 3D file that needs more memory than its reader may use is now called too large, and its thumbnail is no longer tried again and again.
 - Printing or converting many files no longer pauses up to 20 ms after each tool ends, and a printer with a very long option list (over 64 KiB) works instead of failing with "the tool returned too much output".
 - Copying large files from an NFS server now reads up to the mount's block size (up to 4 MiB) instead of 256 KiB at a time, cutting a 64 MiB copy at 40 ms round trip from about 5.9 s to 1.7 s.
@@ -32,8 +33,9 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - New folders, new files and renames work elsewhere while a copy, archive or Trash batch runs, instead of being refused until it ends.
 - Folders open at once while Flea waits for the thumbnail of a linked picture on a server that stopped answering; before, everything waited up to 5 seconds.
 - A file created or deleted anywhere under an open file-name search no longer makes Flea rank and copy every match: with 300,000 matches the window follows the change in about 40 ms instead of 640 ms, and the pause shortly after a broad search is gone.
+- At startup, the sidebar sections below Devices wait up to 0.8 seconds for the first answers about drives, phones and network places, so an answer in that time no longer moves them under the pointer. A later answer still can.
 - Searching names with accents, brackets, or Cyrillic, Chinese and Japanese letters is as fast in large folders as a plain search.
-- Copying a file to or from an SFTP or SMB server that the desktop mounted is much faster when the link has a delay: 10 MiB to an SFTP server 40 ms away takes about 1.2 seconds instead of 15. A stopped upload no longer leaves a half-written file under its real name.
+- Uploads and large downloads on desktop-mounted SFTP shares, and copies both ways on desktop-mounted SMB shares, are much faster when the link has a delay. Uploading 10 MiB to an SFTP server 40 ms away takes about 1.2 seconds instead of 15. A stopped upload no longer leaves a half-written file under its real name.
 - A new folder, rename, tag, small copy, undo or redo after a large move no longer waits for the whole undo history to be parsed and rendered again: with a 27 MiB history a new folder answers in about 30 ms instead of about 500 ms.
 - Files with very long names (more than 245 bytes, about 80 Chinese or 120 Cyrillic letters) move to the Trash everywhere, and Undo and Restore bring the full name back. Before, it failed on some drives, and in the home folder Undo failed.
 - Multi-sheet `.xlsx` and `.ods` workbooks open much faster in the preview: sheet order is read from the workbook XML so LibreOffice runs once instead of once per sheet when sheet names match directly (legacy `.xls` workbooks and renamed sheets still fall back to per-sheet runs).
@@ -44,10 +46,12 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Adding, pinning, unpinning or dropping thousands of files on the shelf no longer slows with the square of their number: 10,000 files are added in about 25 ms instead of 590.
 - A large folder that another program keeps writing to no longer keeps the processor busy, and a hidden window waits until you see it again.
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
+- Sending with rclone now works with rclone releases older than 1.72, such as Debian's 1.60.1. Before, every send with them failed.
 - Quick Look adds an opt-in setting under Settings > Preview > Quick Look (`preview.nameBar`, off by default) to show the standard file name header bar over pictures, video, and audio while fitting the media cleanly below it (#523, @MDrueke).
 - The terminal has Fuzzy Jump: `;` or Ctrl+J moves the cursor to the best match for what you type while every row and mark stays in place, Up and Down step through the matches, Enter keeps the jump so `n` and `N` cycle, and Escape clears it (#984, @manish0467).
 - Info on thousands of selected files opens at once: 10,000 files take 14 ms instead of 450.
 - Scrolling through a code or JSON preview keeps the coloured part of the open file instead of colouring it again from line 1 at every step.
+- `flea ipc`, `flea --action` and the MCP bridge reach open windows again. Carry between two windows works again too, and a tab moved to another window no longer stays in the old one as well.
 - Sorting an outline listing by date, created or size reads small groups on one thread and shares one metadata pass across open folders, so many expanded folders no longer start threads per folder.
 - Permanent delete and Trash delete on sshfs and other mounts without `RENAME_NOREPLACE` now claim files into their private quarantine with flagless `renameat` instead of hard-link and unlink, so held handles and FUSE inodes stay intact instead of refusing every file as changed.
 - Tag search (`tag:...`) over sshfs and other remote mounts that do not support file tags now stops after the first refusal instead of probing every file and timing out, while keeping per-file reads intact on local and layered mounts. On remote mounts that support tags, reads run a few at a time, wait only on silence rather than total time, and mark the search partial when a mount stops answering or returns transport errors.
@@ -68,10 +72,12 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Replacing files on a second disk with a Linux filesystem such as ext4, XFS or Btrfs moves the old ones into the Trash of that disk. They were copied into the home Trash, which could fill the home disk, or moved one by one.
 - Restoring up to 15 files from the Trash on Btrfs, and any number on ext4, no longer waits for another program that writes to the same disk.
 - Fix a backend crash when sorting by extension with folders first off in a mixed folder; folders now sort before files ascending and after files descending.
+- Flea can be built with Nix again.
 - Name search in SMB, WebDAV and SFTP folders the desktop mounted reads several folders at once and shows results without asking the server for each one again.
 - Add the Commander keybinding preset beside Default, Vim, Mac, and Windows in Settings > Keys (Default plus `F5` Copy to other pane, `F6` Move to other pane, `F7` New folder, and `F8` Move to Trash, while keeping `F3` Dual pane, `F4` Autofit columns, `Space` Quick Look, and `Ctrl+R` Reload), along with bindable `copyToOther` and `moveToOther` actions that open the Copy To / Move To card pre-filled with the opposite pane's path in Dual Pane or the current folder otherwise (#532, @Woogy7).
 - Sending many files to a cloud or SFTP remote through rclone is much faster: 50 small files to a server at 40 ms take 11 seconds instead of 93. Progress, retry and error lines still name each file.
 - Sorting a large folder by kind or extension, grouping it by kind, or listing it with folders among the files is several times faster, with the same order as before.
+- Local folders still open when a server stops answering, even if another mount has a name that is not valid UTF-8.
 - Pasting or merging many files onto an sshfs, SFTP or SMB share checks the target folder once instead of asking the server about every file, and a server that stops answering no longer hangs the conflict check.
 - Show file and folder status emblem overlays from `user.sync.status` extended attributes and the new viewport-batched `emblems` plugin kind (`synced`, `syncing`, `partial`, `conflict`, `excluded`, `shared`, `error`, `locked`) across List, Grid, and Columns, with plugin-over-xattr precedence, live invalidation events, and Settings > View > Layout controls for badge corner placement (`emblemCorner`) and max badges per item (`emblemMaxCount`) (#275, @gameticharles, @javagaba).
 - Rename file tags inline from sidebar tag rows (context menu Rename or `F2`, clear to restore default) or in Settings > Places > Tag Names with reset-to-default support, storing optional display names in `tagNames` while keeping on-disk `user.xdg.tags` keys immutable (#340, @agworkgit).
@@ -83,6 +89,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Extracting a large .tar.xz archive uses all processor cores and is about 3x faster, and Quick Look lists .tar.xz and .txz archives that used to time out.
 - Compressing to .tar.xz and .tar.zst uses up to 8 processor cores: a 124 MB folder to .tar.xz takes 13 seconds instead of 53.
 - More than about 30 photos can go into one PDF again, and the pages are made side by side: 60 photos take about 4 seconds.
+- Apps can save several files through Flea's file chooser, which picks a free name when a name is already taken.
 - Thumbnails of SVG and PDF files appear faster: the thumbnail tools can use the system font cache instead of scanning every font for each file.
 - Moving many files to Trash on an sshfs folder is much faster and no longer stops after 10 seconds; a server that stops answering is reported instead of freezing the app.
 - Delete permanently from the menu is several times faster for 64 files or more: every 64 files now share the waits for the disk, where each file had six of its own.

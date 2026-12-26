@@ -178,7 +178,9 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                     || model.prompts.question.is_some()
                     || (model.printing.card.is_some()
                         || model.converting.card.is_some()
-                        || model.combining.card.is_some());
+                        || model.combining.card.is_some())
+                    // The rows of a long error cross the preview, and a picture there would cover a part of a file's path.
+                    || !model.error_rows(size.0.saturating_sub(2), model.height).is_empty();
                 if let Some(motion) = hover.follow(&model) {
                     print!("{motion}");
                     std::io::Write::flush(&mut std::io::stdout())?;
