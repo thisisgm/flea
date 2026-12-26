@@ -1,4 +1,5 @@
 // What a journal step remembers of an item, so a reversal touches only the item it made or moved.
+use crate::backend::mountinfo::fstype_for_dev;
 use crate::error::{from_io, FleaError};
 use std::os::unix::fs::MetadataExt;
 
@@ -121,6 +122,14 @@ impl ItemIdentity {
     pub(crate) fn same_content(&self, landed: &Self) -> bool {
         self.kind == landed.kind && self.len == landed.len && self.mtime == landed.mtime
     }
+    // sshfs makes inode numbers up. A match here may rename an item or remove an empty folder, never delete a file: an equal replacement looks the same.
+    pub(crate) fn renumbered(&self, now: &Self, mounts: &str) -> bool {
+        self.dev == now.dev && self.same_content(now) && self.on_sshfs(mounts)
+    }
+    // Asked of the device, since a path inside sshfs may go through a link to a local folder.
+    pub(crate) fn on_sshfs(&self, mounts: &str) -> bool {
+        fstype_for_dev(self.dev, mounts).as_deref() == Some("fuse.sshfs")
+    }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {
         self.kind == S_IFDIR
@@ -140,3 +149,7 @@ const S_IFDIR: u32 = 0o040000;
 pub(crate) fn born_differs(was: Option<(u64, u32)>, now: Option<(u64, u32)>) -> bool {
     matches!((was, now), (Some(was), Some(now)) if was != now)
 }
+
+#[cfg(test)]
+#[path = "undo_sshfs_tests.rs"]
+mod sshfs_tests;

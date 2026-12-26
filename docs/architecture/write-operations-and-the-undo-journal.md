@@ -232,7 +232,12 @@ cannot delete a file the operation did not put there once the step is journaled.
 whose step list is empty is not pushed at all, so a refused rename leaves nothing to undo. Steps reverse
 newest first, and a failing step stops the rest rather than half-reversing, except a `Mode` or `Tags` step whose
 file was replaced, rechmodded or retagged since: that step is skipped with a note while the rest restore, and redo
-skips the same way. A `Tags` step pins the file's dev and inode beside the attribute before and after, and
+skips the same way. sshfs makes inode numbers up and gives an untouched item a new one, so an item whose device is mounted as
+`fuse.sshfs` also counts as the same one with an equal kind, length and date (`undoidentity.rs` `renumbered`) for a rename back,
+the removal of an empty folder and the checks of a redo. The device is asked and not the path, which may go through a link to a
+local folder, and a link standing where a redo's parent folder was keeps its number (`redopreflight.rs` `renumber_folders`). An undo that
+deletes a file or a link still wants the number, so a redo that moved an item on such a match does not carry the item's new
+identity into older entries (`redo.rs` `land`). A `Tags` step pins the file's dev and inode beside the attribute before and after, and
 `tagsundo.rs` writes only onto that same file still holding the value it expects, `after` for undo and `before`
 for redo; a file replaced since undo fails redo's source check first (`redo.rs` `source`) and refuses the whole
 redo, as a replaced move source does. That check judges a `Tags` step by its dev and inode alone, since the tag
