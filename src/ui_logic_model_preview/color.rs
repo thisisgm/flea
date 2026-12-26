@@ -1,9 +1,9 @@
-//! Theme inks for a 3D view: the lit role, its darker shade in OKLCH, and the 10% tone steps between them.
+//! Theme inks for a 3D view: two OKLCH lightness levels and the 10% tone steps between them.
 
 /// One encoded sRGB colour, each channel 0 to 1.
 pub type Rgb = [f32; 3];
 
-// The dark shade is the same hue this much lower in OKLCH lightness, so it stays the darker in light themes too.
+// Both ends use the same hue with this spacing in OKLCH lightness.
 pub const SHADE_DROP: f32 = 0.30;
 // The G-code layers under the current one ease both shades halfway to the card ground.
 pub const DIM_MIX: f32 = 0.5;
@@ -16,9 +16,14 @@ pub struct Ink {
 }
 
 impl Ink {
-    /// The role or material colour as the lit end and its OKLCH shade as the dark end.
-    pub fn from_lit(lit: Rgb) -> Self {
-        Self { lit, shade: shade_of(lit) }
+    /// Use the role or material as the shade when it is too dark to shade further.
+    pub fn from_lit(color: Rgb) -> Self {
+        let [l, a, b] = oklab(color);
+        if l < SHADE_DROP {
+            Self { lit: from_oklab([l + SHADE_DROP, a, b]), shade: color }
+        } else {
+            Self { lit: color, shade: from_oklab([l - SHADE_DROP, a, b]) }
+        }
     }
 
     /// Both ends eased halfway to the ground, the dimmer pair the layers below a G-code cursor draw in.
@@ -51,13 +56,6 @@ pub fn tone_index(light: f32) -> Option<usize> {
 /// `color-mix(in srgb, a (1-t), b t)`: a straight mix of the encoded channels.
 pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-}
-
-/// The colour `SHADE_DROP` lower in OKLCH lightness, hue and chroma kept, clipped into sRGB.
-pub fn shade_of(color: Rgb) -> Rgb {
-    let [l, a, b] = oklab(color);
-    let lower = (l - SHADE_DROP).max(0.);
-    from_oklab([lower, a, b])
 }
 
 fn to_linear(c: f32) -> f32 {
@@ -126,4 +124,45 @@ impl Palette {
 
 fn luminance(c: Rgb) -> f32 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{Color, ratio};
+
+    #[test]
+    fn the_ink_ramp_separates_lit_and_shaded_faces_in_stock_themes_and_black_material() {
+        let fixtures = include_str!("../../tests/fixtures/theme-golden.tsv");
+        let foregrounds = fixtures.lines().filter_map(|line| {
+            let mut fields = line.split('\t');
+            let name = fields.next()?;
+            let stop = fields.next()?;
+            let key = fields.next()?;
+            let value = fields.next()?;
+            (stop == "14" && key == "input.colors.000007.foreground").then_some((name, value))
+        });
+        let mut count = 0;
+        for (name, value) in foregrounds.chain([("black material", "#000000")]) {
+            count += 1;
+            let fg = Color::parse(value).unwrap();
+            let base = [fg.r as f32, fg.g as f32, fg.b as f32];
+            let ink = Ink::from_lit(base);
+            // Measure the actual 8-bit endpoints written by the raster.
+            let color = |rgb| {
+                let [r, g, b] = to_bytes(rgb).map(|v| f64::from(v) / 255.);
+                Color::rgb(r, g, b)
+            };
+            let measured = ratio(color(ink.lit), color(ink.shade));
+            assert!(measured >= 1.5, "{name}: lit-to-shade ratio {measured}");
+            let [l, a, b] = oklab(base);
+            if l >= SHADE_DROP {
+                assert_eq!(ink.lit, base, "{name}");
+                assert_eq!(ink.shade, from_oklab([l - SHADE_DROP, a, b]), "{name}");
+            } else {
+                assert_eq!(ink.shade, base, "{name}");
+            }
+        }
+        assert!(count >= 24, "stock palette coverage shrank");
+    }
 }

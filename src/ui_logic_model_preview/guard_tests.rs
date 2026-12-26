@@ -1,7 +1,7 @@
 //! Untrusted sizes, coordinates, colours and indices: every frame and thumbnail finishes, and a bad scene is refused.
 use super::camera;
 use super::color::from_bytes;
-use super::raster::{Prepared, Raster, Style};
+use super::raster::{Prepared, Raster, Style, EXACT_INKS};
 use super::raster_tests::DARK;
 use super::render_thumbnail;
 use super::scene::{bed_from_metadata, decimate, Layer, Scene, Segment};
@@ -63,12 +63,17 @@ fn a_hundred_thousand_face_colours_prepare_in_bounded_time_and_each_face_keeps_i
     let prepared = within(20, move || Prepared::new(&s, DARK)).expect("prepared within 20 s");
     assert!(prepared.inks.len() <= 1 + 2 * 4096, "{} inks", prepared.inks.len());
     for (t, c) in colors.iter().enumerate() {
-        let lit = prepared.inks[prepared.ink_of[t] as usize].lit;
+        let ink = prepared.inks[prepared.ink_of[t] as usize];
         let want = from_bytes(c.unwrap());
-        assert!((0..3).all(|i| (lit[i] - want[i]).abs() <= 8.5 / 255.), "face {t}: {lit:?} for {want:?}");
+        let tolerance = if t < EXACT_INKS { 0. } else { 8.5 / 255. };
+        assert!(
+            [ink.lit, ink.shade].into_iter().any(|end| {
+                (0..3).all(|i| (end[i] - want[i]).abs() <= tolerance)
+            }),
+            "face {t}: {ink:?} for {want:?}"
+        );
     }
-    let exact = prepared.inks[prepared.ink_of[100] as usize].lit;
-    assert_eq!(exact, from_bytes(colors[100].unwrap()), "the first colours stay exact");
+    assert_eq!(prepared.inks[prepared.ink_of[0] as usize].shade, [0.; 3]);
 }
 
 #[test]
