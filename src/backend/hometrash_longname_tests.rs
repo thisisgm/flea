@@ -288,3 +288,80 @@ fn replace_copy_to_home_trash_handles_255_byte_name() {
         .expect("undo restores replaced 255-byte file");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "replaced");
 }
+
+// gio does not find a name in the Trash again once it has restored it, so the next item with that name needs another one.
+#[test]
+fn a_file_replaced_again_gets_a_new_name_in_the_home_trash() {
+    let d = TestDir::new("again-replace");
+    let trash_root = d.dir("xdg").join("Trash");
+    let (_g, _) = setup_no_gio(&trash_root);
+    let path = d.dir("src").join("a.txt");
+    let mut names = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        std::fs::write(&path, "replaced").unwrap();
+        let entry = trash_to_home(&path, &AtomicBool::new(false)).expect("trash_to_home succeeds");
+        assert_ne!(entry.uri, "trash:///a.txt");
+        assert!(entry.uri.ends_with(".txt") && names.insert(entry.uri.clone()), "{}", entry.uri);
+        let mut journal = Journal::new();
+        journal.push(UndoEntry { op: "replace".into(), steps: vec![Step::Trashed(entry)] });
+        journal.undo().expect("undo restores the file");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "replaced");
+    }
+}
+
+// Both names are cut to the same bytes, and nothing changes between the two.
+#[test]
+fn two_long_names_that_are_cut_alike_get_different_names_in_the_home_trash() {
+    let d = TestDir::new("alike-replace");
+    let trash_root = d.dir("xdg").join("Trash");
+    let (_g, _) = setup_no_gio(&trash_root);
+    let src = d.dir("src");
+    let [first, second] = ["A", "B"].map(|end| {
+        let path = src.join(format!("{}{end}.txt", "x".repeat(227)));
+        std::fs::write(&path, end).unwrap();
+        let entry = trash_to_home(&path, &AtomicBool::new(false)).expect("trash_to_home succeeds");
+        let uri = entry.uri.clone();
+        let mut journal = Journal::new();
+        journal.push(UndoEntry { op: "replace".into(), steps: vec![Step::Trashed(entry)] });
+        journal.undo().expect("undo restores the file");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), end);
+        uri
+    });
+    // A number from the clock would be close to the one before it, and the same when the clock stands still.
+    let number = |uri: &str| uri.rsplit('.').nth(1).unwrap().parse::<i64>().unwrap();
+    assert!((number(&first) - number(&second)).abs() > 1000, "{first} {second}");
+    // The record beside the item needs ".trashinfo" more, and eCryptfs takes no name over 143 bytes.
+    assert!(first.len() - "trash:///".len() + ".trashinfo".len() <= 143, "{first}");
+}
+
+// Counted names stay whole: a shorter cut gives different files the same names, and an old Undo then meets the wrong file.
+#[test]
+fn an_ordinary_delete_keeps_the_end_of_a_long_name_that_is_taken() {
+    let d = TestDir::new("counted-whole");
+    let (trash_root, work) = (d.dir("xdg").join("Trash"), d.dir("work"));
+    let (_g, _) = setup_no_gio(&trash_root);
+    let stem = format!("{}A", "x".repeat(140));
+    let paths = ["one", "two"].map(|folder| {
+        let path = d.dir(folder).join(format!("{stem}.txt"));
+        std::fs::write(&path, folder).unwrap();
+        path
+    });
+    let (entries, failed, _) = trash::trash(&paths);
+    assert_eq!((entries.len(), failed), (2, 0));
+    assert_eq!(entries[1].uri, format!("trash:///{stem}.2.txt"));
+    // The file that owns the shorter name still gets it.
+    let other = work.join(format!("{}.2.txt", "x".repeat(127)));
+    std::fs::write(&other, "other").unwrap();
+    let (entries, _, _) = trash::trash(std::slice::from_ref(&other));
+    assert!(entries[0].uri.ends_with(&format!("/{}.2.txt", "x".repeat(127))));
+}
+
+// One name more than before is one more that another file can have, and an old Undo would then meet that file.
+#[test]
+fn a_counted_name_stops_below_a_thousand() {
+    let d = TestDir::new("counted-end");
+    let (files, info) = trash_dirs(&d.dir("Trash")).unwrap();
+    let take = || reserve(&files, &info, Path::new("/a.txt"), OsStr::new("a.txt"), 1, false);
+    let names: Vec<_> = std::iter::from_fn(|| take().ok()).map(|(name, _)| name).collect();
+    assert_eq!((names.len(), names.last().unwrap().to_str()), (999, Some("a.999.txt")));
+}

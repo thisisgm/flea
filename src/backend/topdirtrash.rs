@@ -213,7 +213,7 @@ fn rename_in(
     for location in locations::at(&top, true) {
         let files = locations::fd_path(&location.files);
         let info = locations::fd_path(&location.info);
-        let Ok((candidate, info_path)) = reserve(&files, &info, relative, name, confirm) else {
+        let Ok((candidate, info_path)) = reserve(&files, &info, relative, name, 1, confirm) else {
             continue;
         };
         if let Err(error) =
