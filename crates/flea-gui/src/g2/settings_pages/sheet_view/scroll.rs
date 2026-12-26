@@ -88,6 +88,14 @@ impl SheetView {
         })
     }
 
+    pub(super) fn laid_out_palette(&mut self, layout: &super::palette_layout::Layout) {
+        if std::mem::take(&mut self.sheet.moved) {
+            self.sheet.reveal(layout.body, layout.row);
+        }
+        self.sheet.scroll = self.sheet.scroll.min(layout.scroll_limit);
+        self.probe.clear();
+    }
+
     /// Before a frame it reveals a moved key's row, clamps the scroll and returns what the last frame measured.
     pub(super) fn laid_out(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Measured {
         let viewport = self
@@ -113,9 +121,14 @@ impl SheetView {
         }
     }
 
-    fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let most = if self.sheet.is_palette() {
+            self.palette_layout(window).scroll_limit
+        } else {
+            self.most()
+        };
         self.sheet.hover = None;
-        self.sheet.scroll = (self.sheet.scroll + travel(event.delta)).clamp(0., self.most());
+        self.sheet.scroll = (self.sheet.scroll + travel(event.delta)).clamp(0., most);
         cx.notify();
     }
 }

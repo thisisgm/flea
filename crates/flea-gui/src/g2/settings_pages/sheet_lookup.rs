@@ -1,5 +1,5 @@
 //! The sheet's drawn keyboard state: held modifiers, looked-up chords, and the even column split beside a keyboard.
-use super::super::sheet_view::result_heading;
+use super::super::sheet_view::{palette_heading_height, result_heading};
 use super::Sheet;
 use crate::g2::context_menus::keycaps;
 use crate::locale_geometry::isolate_ltr;
@@ -245,11 +245,16 @@ impl Sheet {
     }
 
     /// The headings' height over the first `count` results.
-    pub(super) fn headed(&self, count: usize) -> f32 {
-        (0..count.min(self.ranked.len()))
-            .filter(|index| {
-                self.result_head(*index).is_some() || self.palette_head(*index).is_some()
-            })
+    pub(in crate::g2::settings_pages) fn headed(&self, count: usize) -> f32 {
+        let indices = 0..count.min(self.ranked.len());
+        if self.is_palette() {
+            return indices
+                .filter(|index| self.palette_head(*index).is_some())
+                .map(palette_heading_height)
+                .sum();
+        }
+        indices
+            .filter(|index| self.result_head(*index).is_some())
             .map(result_heading)
             .sum()
     }

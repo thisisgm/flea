@@ -4,11 +4,60 @@ use crate::controls::{secondary_plate, SegmentMetrics, SegmentedTrack, HIT_MIN};
 use crate::g2::settings_pages::sheet::Filter;
 use crate::palette::{color, on_ground};
 use flea::keys::{ALT, CONTROL, SHIFT, SUPER};
-use gpui::{div, prelude::*, px, Context, Div, SharedString, Stateful, Window};
+use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString, Stateful, Window};
 
 pub(super) const CONTROLS_H: f32 = 60.;
 
 impl SheetView {
+    pub(super) fn title_bar(
+        &self,
+        title: String,
+        height: f32,
+        palette: bool,
+        window: &Window,
+        ink: &Ink,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div()
+            .debug_selector(|| "sheet-title".into())
+            .h(px(height))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(super::STACK_GAP))
+            .text_size(px(if palette { height - 4. } else { 16. }))
+            .font_weight(FontWeight::BOLD)
+            .child(
+                div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .child(SharedString::from(title)),
+            )
+            .when(self.sheet.keyboard.is_some(), |line| {
+                let label = self.preset_label();
+                line.child(
+                    div()
+                        .font_weight(FontWeight::NORMAL)
+                        .pt(px(
+                            (16. - f32::from(self.typeface.caption)).max(0.) * 2. / 3.
+                        ))
+                        .text_size(self.typeface.caption)
+                        .text_color(ink.muted)
+                        .child(SharedString::from(label)),
+                )
+            })
+            .child(
+                div()
+                    .ml_auto()
+                    .font_weight(FontWeight::NORMAL)
+                    .text_size(self.typeface.caption)
+                    .text_color(ink.muted)
+                    .child(self.corner(window, ink, cx)),
+            )
+    }
+
     pub(super) fn sheet_ink(&self, mut ink: Ink) -> Ink {
         if self.sheet.keyboard.is_some() {
             ink.surface.a = 1.;

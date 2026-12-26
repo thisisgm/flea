@@ -303,9 +303,10 @@ impl Shell {
             }
             Decision::Menu { menu_action, leaf } | Decision::Confirm { menu_action, leaf } => {
                 let side = self.focus_side;
-                if self.panes[side]
-                    .as_ref()
-                    .is_some_and(|host| host.pane.busy())
+                if self.menu_launching(side)
+                    || self.panes[side]
+                        .as_ref()
+                        .is_some_and(|host| host.pane.busy())
                 {
                     let note = self.locale.catalog.tr("settings.sheet.loading");
                     self.status_note(&note, cx);

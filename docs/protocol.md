@@ -151,6 +151,10 @@ are returned for `validate`, and for `activate` when the action needs resolved p
 dispatch; other activations return an empty array. `taildrop:*` and `sharelink` return the captured
 cursor path instead.
 The client also rechecks its listing identity and current action eligibility before dispatch.
+A Taildrop or AirDrop menu send supplies the successful validation's id as `menuId`.
+That send takes the validated file identities before the menu is closed. Its worker
+refuses changed files or different paths before starting the provider helper.
+Direct sends such as a Taildrop drag to the rail can omit `menuId`.
 
 An optional `menuId` on `transfer`, `trash`, `duplicate`, `rename`, `archive`, or `convert`
 binds that operation to the captured selection. An expired selection, replacement object,

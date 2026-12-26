@@ -5,6 +5,9 @@ use std::time::Instant;
 #[path = "menu_notice_tests.rs"]
 mod notice_tests;
 
+#[path = "palette_targets_tests.rs"]
+mod palette_targets_tests;
+
 #[path = "menu_backend.rs"]
 mod backend;
 
@@ -39,6 +42,17 @@ pub(super) fn attach(
     example: &str,
     plugin: &Plugin,
 ) -> PathBuf {
+    attach_with(cx, fixture, root, example, plugin, |_| {})
+}
+
+fn attach_with(
+    cx: &mut TestAppContext,
+    fixture: &mut Fixture,
+    root: &Path,
+    example: &str,
+    plugin: &Plugin,
+    configure: impl FnOnce(&Path),
+) -> PathBuf {
     let folder = root.join("config/flea/plugins").join(&plugin.manifest.id);
     std::fs::create_dir_all(&folder).unwrap();
     let script = std::fs::read_to_string(root.join(example).join("plugin.py")).unwrap().replace(
@@ -57,6 +71,7 @@ pub(super) fn attach(
         .join(example)
         .join("manifest.json");
     std::fs::copy(source, folder.join("manifest.json")).unwrap();
+    configure(&folder);
     std::fs::create_dir_all(root.join("state/flea")).unwrap();
     std::fs::write(
         root.join("state/flea/ui.json"),

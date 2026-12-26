@@ -32,6 +32,7 @@ fn run_request(
     mut state: Snapshot,
     ctx: &WorkerCtx<'_>,
 ) -> (String, Option<Snapshot>, Cancellation) {
+    let publish = publishes(op) || selection::send_validation(op, &line).is_some();
     let remote_mounts =
         remote::mounts_for(op, &line, &paths, cursor.as_deref(), &state, mounts.as_ref());
     if remote_mounts.is_empty() {
@@ -50,7 +51,7 @@ fn run_request(
         if cancel.check().is_err() {
             reply.insert_str(reply.len() - 1, r#", "cancelled":true"#);
         }
-        return (reply, publishes(op).then_some(state), cancel);
+        return (reply, publish.then_some(state), cancel);
     }
     let deadline = remote::silence_limit(&remote_mounts);
     let remote_reg = ctx.registry.fork();
@@ -80,7 +81,7 @@ fn run_request(
             if cancel.check().is_err() {
                 reply.insert_str(reply.len() - 1, r#", "cancelled":true"#);
             }
-            (reply, publishes(op).then_some(new_state))
+            (reply, publish.then_some(new_state))
         }
         Outcome::Cancelled => (cancelled_reply(&line), None),
         Outcome::TimedOut(mount) | Outcome::Stuck(mount) => {

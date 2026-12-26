@@ -16,6 +16,7 @@ impl ProviderSend {
         wire: &dyn Wire,
         peer_id: &str,
         paths: &[String],
+        menu_id: u64,
         i18n: &I18n,
     ) -> Vec<Action> {
         if !self.row_on(Role::Tailscale) {
@@ -47,7 +48,7 @@ impl ProviderSend {
                 true,
             )];
         };
-        self.send_taildrop_direct(wire, &address, &label, paths, i18n)
+        self.send_taildrop_direct(wire, &address, &label, paths, menu_id, i18n)
     }
 
     // Direct Taildrop dispatch (used by context menu after validation and by rail drag-and-drop).
@@ -57,11 +58,12 @@ impl ProviderSend {
         address: &str,
         label: &str,
         paths: &[String],
+        menu_id: u64,
         i18n: &I18n,
     ) -> Vec<Action> {
         let id = self.request_id();
         let subject = share::taildrop_subject(i18n, paths);
-        if !wire.send(wire::taildrop_send_line(id, address, label, paths)) {
+        if !wire.send(wire::taildrop_send_line(id, address, label, paths, menu_id)) {
             return vec![Action::Say(
                 share::taildrop_failed(i18n, label, &subject),
                 true,
@@ -117,6 +119,7 @@ impl Shell {
                     &address,
                     &label,
                     &paths,
+                    0,
                     &catalog,
                 );
                 for action in actions {

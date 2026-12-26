@@ -144,11 +144,31 @@ fn report_total_bytes(
 pub(crate) fn request(
     out: &mut impl Write,
     ops: &mut Ops,
-    peer: String,
+    transport: SendTransport,
     name: String,
-    paths: Vec<String>,
     id: usize,
+    peer: String,
+    (paths, menu_id): (Vec<String>, usize),
 ) {
+    let selection = if menu_id == 0 {
+        None
+    } else {
+        let checked = ops.menuactions.as_ref()
+            .ok_or_else(|| crate::backend::menu_actions::SELECTION_CHANGED.to_owned())
+            .and_then(|menu| menu.take_send_selection(menu_id, transport));
+        match checked {
+            Ok(items) => Some(items),
+            Err(reason) => {
+                let line = if transport == SendTransport::AirDrop {
+                    super::airdropsend::sent_line(id, "stale", &reason)
+                } else {
+                    sent_line(id, false, false, &reason)
+                };
+                let _ = writeln!(out, "{line}");
+                return;
+            }
+        }
+    };
     let job = ops.claim_id();
     ops.jobs.submit(
         out,
@@ -163,8 +183,8 @@ pub(crate) fn request(
             name,
             paths,
             request: id,
-            selection: None,
-            transport: SendTransport::Taildrop,
+            selection,
+            transport,
         },
         &ops.detached,
         &ops.tx,

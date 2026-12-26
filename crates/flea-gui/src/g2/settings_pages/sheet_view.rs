@@ -11,13 +11,16 @@ use crate::list::Typeface;
 use flea::ui_logic_settings_pages::sheet::match_of;
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Div,
-    EventEmitter, FocusHandle, FontWeight, Render, SharedString, Stateful, Window,
+    EventEmitter, FocusHandle, Render, SharedString, Stateful, Window,
 };
 
 mod banner;
 mod controls;
 mod keyboard;
 mod palette;
+mod palette_input;
+mod palette_layout;
+pub(super) use palette_layout::heading_height as palette_heading_height;
 mod plan;
 mod record;
 mod results;
@@ -31,6 +34,9 @@ use scroll::{Measured, COLUMNS, LAST_ROWS};
 #[cfg(test)]
 #[path = "i18n_fit_tests.rs"]
 mod i18n_fit_tests;
+#[cfg(test)]
+#[path = "palette_layout_tests.rs"]
+mod palette_layout_tests;
 #[cfg(test)]
 #[path = "sheet_size_tests.rs"]
 mod sheet_size_tests;
@@ -266,8 +272,14 @@ impl Render for SheetView {
             self.edit_width = width("plugins.add.confirm").max(width("keys.edit.change"));
             self.reset_width = width("keys.edit.reset");
         }
-        let measured = self.laid_out(window, cx);
-        let (left, top, card_w, card_h) = self.card(window);
+        let palette = self.sheet.is_palette().then(|| self.palette_layout(window));
+        if let Some(layout) = &palette {
+            self.laid_out_palette(layout);
+        }
+        let (left, top, card_w, card_h) = palette
+            .as_ref()
+            .map_or_else(|| self.card(window), |layout| layout.card);
+        let title_h = palette.as_ref().map_or(TITLE_H, |layout| layout.title);
         let title = self.sheet_title();
         let mut card = div()
             .id("sheet-card")
@@ -281,75 +293,46 @@ impl Render for SheetView {
             .flex()
             .flex_col()
             .gap(px(STACK_GAP))
+            .when(palette.is_some(), |card| {
+                card.px(px(palette_layout::INSET))
+                    .pt(px(palette_layout::TOP_PAD))
+                    .pb(px(palette_layout::BOTTOM_PAD))
+                    .gap(px(palette_layout::STACK))
+            })
             .overflow_hidden()
             .bg(ink.surface)
             .border_1()
             .border_color(ink.muted_frame)
             .rounded(px(self.corner))
-            .child(
-                div()
-                    .h(px(TITLE_H))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(STACK_GAP))
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(
-                        div()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(SharedString::from(title)),
-                    )
-                    .when(self.sheet.keyboard.is_some(), |line| {
-                        let label = self.preset_label();
-                        line.child(
-                            div()
-                                .font_weight(FontWeight::NORMAL)
-                                .pt(px(
-                                    (16. - f32::from(self.typeface.caption)).max(0.) * 2. / 3.
-                                ))
-                                .text_size(self.typeface.caption)
-                                .text_color(ink.muted)
-                                .child(SharedString::from(label)),
-                        )
-                    })
-                    .child(
-                        div()
-                            .ml_auto()
-                            .font_weight(FontWeight::NORMAL)
-                            .text_size(self.typeface.caption)
-                            .text_color(ink.muted)
-                            .child(self.corner(window, &ink, cx)),
-                    ),
-            )
+            .child(self.title_bar(title, title_h, palette.is_some(), window, &ink, cx))
             .child(div().h(px(1.)).flex_none().bg(ink.rule))
             .children(self.keyboard_band(window, &ink, cx))
             .children(self.legend(window, &ink))
             .children(self.controls(window, &ink, cx));
-        card = if self.sheet.is_palette() {
-            card.child(self.palette_search_field(window, &ink, cx))
-                .child(self.palette_results(&measured, &ink, window, cx))
-        } else if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
-            card.child(held)
-        } else if self.sheet.keyboard.is_some() {
-            card.child(self.results(&measured, &ink, window, cx))
-        } else if searching {
-            card.child(self.search_field(window, &ink, cx))
-                .child(self.results(&measured, &ink, window, cx))
+        card = if let Some(layout) = palette {
+            card.child(self.palette_search_field(window, &ink, layout.field, cx))
+                .child(self.palette_results(&layout, &ink, window, cx))
         } else {
-            let input = Field::mount(cx.entity(), self, &self.typeface, false, window, None);
-            card.child(self.columns(&measured, &ink, cx)).child(
-                div()
-                    .absolute()
-                    .left(px(PAD + 32.))
-                    .right(px(PAD + 30.))
-                    .top(px(self.field_top(window)))
-                    .h(px(FIELD_H))
-                    .child(input),
-            )
+            let measured = self.laid_out(window, cx);
+            if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
+                card.child(held)
+            } else if self.sheet.keyboard.is_some() {
+                card.child(self.results(&measured, &ink, window, cx))
+            } else if searching {
+                card.child(self.search_field(window, &ink, cx))
+                    .child(self.results(&measured, &ink, window, cx))
+            } else {
+                let input = Field::mount(cx.entity(), self, &self.typeface, false, window, None);
+                card.child(self.columns(&measured, &ink, cx)).child(
+                    div()
+                        .absolute()
+                        .left(px(PAD + 32.))
+                        .right(px(PAD + 30.))
+                        .top(px(self.field_top(window)))
+                        .h(px(FIELD_H))
+                        .child(input),
+                )
+            }
         };
         let card = marks::card(card);
         marks::ground(

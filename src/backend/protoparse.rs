@@ -82,17 +82,13 @@ pub fn parse_request(line: &str) -> Request {
             paths: field_str_array(line, "paths"),
             id: field_usize(line, "id").unwrap_or(0),
         },
-        Some("airdrop") => Request::AirDrop {
+        Some(command @ ("airdrop" | "taildrop")) => Request::PeerSend {
+            transport: if command == "airdrop" { crate::backend::jobwork::SendTransport::AirDrop } else { crate::backend::jobwork::SendTransport::Taildrop },
             peer: field_str(line, "peer").unwrap_or_default(),
             name: field_str(line, "name").unwrap_or_default(),
             paths: field_str_array(line, "paths"),
             id: field_usize(line, "id").unwrap_or(0),
-        },
-        Some("taildrop") => Request::Taildrop {
-            peer: field_str(line, "peer").unwrap_or_default(),
-            name: field_str(line, "name").unwrap_or_default(),
-            paths: field_str_array(line, "paths"),
-            id: field_usize(line, "id").unwrap_or(0),
+            menu_id: field_usize(line, "menuId").unwrap_or(0),
         },
         Some("list") => Request::List {
             path: field_str(line, "path").unwrap_or_default(),

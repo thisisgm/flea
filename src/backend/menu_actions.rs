@@ -59,12 +59,6 @@ impl MenuActions {
         }
         Ok(None)
     }
-    pub(crate) fn selected_path(&self, id: usize, path: &Path) -> Result<Selected, String> {
-        let snapshot = self.snapshot.lock().map_err(|_| MENU_STOPPED)?;
-        if id == 0 || snapshot.id != id { return Err(SELECTION_CHANGED.into()); }
-        snapshot.items.iter().find(|item| item.path == path).cloned()
-            .ok_or_else(|| "That item is no longer selected; reopen the menu.".into())
-    }
     #[cfg(test)]
     pub fn request(&self, line: String, paths: Vec<String>, cursor: Option<String>) -> bool {
         self.request_listed(line, paths, cursor, Listed::default())
@@ -132,6 +126,7 @@ pub(super) struct Snapshot {
     pub(super) deletion: Option<Arc<super::menudelete::Review>>,
     pub(super) provider_destination: Option<Selected>,
     provider_transfer: bool,
+    validated_send: Option<(super::jobwork::SendTransport, Vec<Selected>)>,
 }
 
 // The lock must already be held when cancellation is checked, or close can be followed by a stale publication.
@@ -250,6 +245,9 @@ impl Snapshot {
     fn perform(&mut self, id: usize, op: &str, line: &str, registry: &Registry, cancel: &Cancellation) -> Result<String, String> {
         if id == 0 || id != self.id || self.items.is_empty() {
             return Err(SELECTION_CHANGED.into());
+        }
+        if let Some((action, transport)) = selection::send_validation(op, line) {
+            return self.validate_send(&action, transport, cancel);
         }
         if op == "checkDelete" {
             let token = field_usize(line, "token").unwrap_or(0);

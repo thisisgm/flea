@@ -90,8 +90,9 @@ impl Shell {
             ),
             cx,
         );
-        self.menu.launching.push((side, capture.id));
-        self.menu.captured = None;
+        if self.menu.captured.take().is_some() {
+            self.menu.launching.push((side, capture.id));
+        }
         self.retire_menu(window, cx);
         self.free_menu_gate(side, window, cx);
     }

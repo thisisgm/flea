@@ -57,11 +57,13 @@ pub(super) fn owner(side: usize, plugin: &str, request: &Json) -> Option<Owner> 
 }
 
 impl Shell {
-    // A closed owner answers nothing it was asked, so each side that waited is told once and every plugin can be asked again.
+    // A closed owner leaves drawn menus free to refresh when the plugin host returns.
     pub(super) fn plugin_owner_closed(&mut self, cx: &mut Context<Self>) {
         let runtime = &mut self.menu.plugin_runtime;
         runtime.target_pending.clear();
-        runtime.target_due.clear();
+        if !self.menu.from_sheet {
+            runtime.target_due.clear();
+        }
         runtime.attempts = Attempts::default();
         let sides: BTreeSet<usize> = runtime.pending.drain().map(|(_, side)| side).collect();
         for side in sides {

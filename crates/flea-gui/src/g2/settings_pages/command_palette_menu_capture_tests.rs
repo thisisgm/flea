@@ -267,3 +267,63 @@ fn a_late_look_into_a_zip_reaches_the_open_palette_and_no_drawn_menu(cx: &mut Te
         }
     }
 }
+
+#[gpui::test]
+fn palette_waits_for_open_with_to_finish_before_snapshotting(cx: &mut TestAppContext) {
+    let (shell, cx, mut sent) = fixture(&[("a.txt", FILE)], &[], cx);
+    shell.update_in(cx, |shell, window, cx| shell.menu_keyboard_open(window, cx));
+    let lines = settle(&shell, cx, &mut sent, "33188");
+    let id = id_of(asked(&lines, "snapshot")[0]);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.menu_outcome(
+            crate::g2::context_menus::menu::Outcome::Fire {
+                action: "openWith".into(),
+                leaf: "org.fixture.Editor".into(),
+            },
+            window,
+            cx,
+        );
+    });
+    let checks = sent();
+    let request = asked(&checks, "validate")[0];
+    let action = field_str(request, "action").unwrap();
+    receive(
+        &shell,
+        cx,
+        &format!(
+            r#"{{"t":"menuaction","op":"validate","id":{id},"action":"{action}","ok":true,"paths":["/files/a.txt"]}}"#
+        ),
+    );
+    let launched = sent();
+    assert_eq!(asked(&launched, "openWith").len(), 1);
+    open(cx);
+    let during = sent();
+    assert!(
+        asked(&during, "snapshot").is_empty(),
+        "palette interrupted the launch: {during:?}"
+    );
+    assert!(asked(&during, "close").is_empty(), "{during:?}");
+
+    let replies = shell.update_in(cx, |shell, window, cx| {
+        let host = shell.panes[0].as_mut().unwrap();
+        let backend = host.backend.as_ref().unwrap();
+        let replies = backend.replies.clone();
+        let output = backend.test_output();
+        host.reader = Some(Shell::backend_reader(0, host, replies, window, cx));
+        output
+    });
+    let reply = format!(r#"{{"t":"menuaction","op":"openWith","id":{id},"ok":true}}"#);
+    replies.try_send(Backend::test_reply_line(&reply)).unwrap();
+    cx.run_until_parked();
+    let after = sent();
+    let operations: Vec<_> = after
+        .iter()
+        .filter(|line| has(line, "c", "menuaction"))
+        .filter_map(|line| field_str(line, "op"))
+        .collect();
+    assert!(
+        operations.starts_with(&["close".into(), "snapshot".into()]),
+        "{after:?}"
+    );
+    assert_ne!(id_of(asked(&after, "snapshot")[0]), id);
+}

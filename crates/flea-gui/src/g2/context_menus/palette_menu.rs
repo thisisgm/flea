@@ -35,8 +35,11 @@ impl Shell {
         let Some(host) = &self.panes[side] else {
             return;
         };
-        // A menu snapshot would cancel a permanent delete's review before its card is answered.
-        if self.trash_covers(side, cx) || self.delete_review_out(side, cx) {
+        // Replacing the snapshot would cancel a review or launch that still owns it.
+        if self.trash_covers(side, cx)
+            || self.delete_review_out(side, cx)
+            || self.menu_launching(side)
+        {
             return;
         }
         let row = (host.pane.held.total > 0).then_some(host.pane.cursor);
@@ -45,6 +48,13 @@ impl Shell {
         if self.menu.sequence != asked {
             self.menu.palette_tried = target;
         }
+    }
+
+    pub(crate) fn menu_launching(&self, side: usize) -> bool {
+        self.menu
+            .launching
+            .iter()
+            .any(|&(launch_side, _)| launch_side == side)
     }
 
     fn delete_review_out(&self, side: usize, cx: &App) -> bool {

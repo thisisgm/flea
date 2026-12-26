@@ -1,165 +1,26 @@
 //! Command Palette view: search input, fuzzy-highlighted rows, categories, keycaps, and navigation.
 use super::super::marks::washed_runs;
-use super::results::{advance_slot, result_ink};
-use super::{
-    result_heading, Ink, Measured, Request, SettingsView, SheetView, EDIT_ROW, GAP, PAD, ROW_PAD,
-    SHEET_H,
-};
+use super::palette_layout::{heading_height, Layout, INSET};
+use super::results::result_ink;
+use super::{Ink, SheetView, GAP};
 use crate::g2::settings_pages::sheet::Hover;
-use crate::window::input::modifiers as mask;
-use flea::keys::{CONTROL, SHIFT};
-use gpui::{div, prelude::*, px, Context, Div, KeyDownEvent, Role, SharedString, Stateful, Window};
+use flea::ui_logic_settings_pages::sheet::Candidate;
+use gpui::{div, prelude::*, px, Context, Div, Role, SharedString, Stateful, Window};
 
-const PAGE_STEP: i64 = 8;
+fn row_key(row: &Candidate) -> String {
+    let target = match row.section {
+        0 => &row.action,
+        1 => &row.menu_action,
+        2 => row
+            .place
+            .as_ref()
+            .map_or("", |place| place.identity.as_str()),
+        _ => &row.path,
+    };
+    format!("palette:{}:{target}", row.section)
+}
 
 impl SheetView {
-    pub(super) fn sheet_title(&self) -> String {
-        let key = if self.sheet.is_palette() {
-            "palette.title"
-        } else {
-            "keys.action.keymapSheet"
-        };
-        self.sheet.catalog.tr(key)
-    }
-
-    /// Handles Command Palette navigation keys before text editing; returns true when consumed.
-    pub(in crate::g2::settings_pages) fn palette_key(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if !self.sheet.is_palette() {
-            return false;
-        }
-        let stroke = &event.keystroke;
-        let key = stroke.key.as_str();
-        let held = mask(window.modifiers()) | mask(stroke.modifiers);
-        let composing = self.editor.entry.marked.is_some();
-        if composing {
-            return false;
-        }
-        // Toggle close on Ctrl+Shift+P.
-        if held == (CONTROL | SHIFT) && key.eq_ignore_ascii_case("p") {
-            if !event.is_held {
-                self.sheet.requests.push(Request::Close);
-                self.flush(cx);
-            }
-            return true;
-        }
-        if key == "escape" {
-            self.sheet.requests.push(Request::Close);
-            self.flush(cx);
-            return true;
-        }
-        if held == CONTROL && key.eq_ignore_ascii_case("n") {
-            self.sheet.step_palette(1);
-            cx.notify();
-            return true;
-        }
-        if held == CONTROL && key.eq_ignore_ascii_case("p") {
-            self.sheet.step_palette(-1);
-            cx.notify();
-            return true;
-        }
-        if (held == 0 || held == SHIFT) && matches!(key, "tab" | "backtab") {
-            window.focus(&self.focus, cx);
-            cx.notify();
-            return true;
-        }
-        if held == 0 {
-            match key {
-                "down" => {
-                    self.sheet.step_palette(1);
-                    cx.notify();
-                    return true;
-                }
-                "up" => {
-                    self.sheet.step_palette(-1);
-                    cx.notify();
-                    return true;
-                }
-                "pagedown" => {
-                    self.sheet.page_palette(PAGE_STEP);
-                    cx.notify();
-                    return true;
-                }
-                "pageup" => {
-                    self.sheet.page_palette(-PAGE_STEP);
-                    cx.notify();
-                    return true;
-                }
-                "enter" | "return" | "kp_enter" => {
-                    if self.sheet.activate_palette() {
-                        self.flush(cx);
-                    }
-                    return true;
-                }
-                "backspace" if self.sheet.query.is_empty() => {
-                    return true;
-                }
-                _ => {}
-            }
-        }
-        false
-    }
-
-    pub(super) fn search_field(&self, window: &Window, ink: &Ink, cx: &Context<Self>) -> Div {
-        SettingsView::field(
-            (self, cx.entity()),
-            ink,
-            self.corner,
-            &self.typeface,
-            super::super::geometry::Scale::default(),
-            window,
-            super::super::input_host::clear_button(
-                div()
-                    .id("sheet-query-clear")
-                    .debug_selector(|| "sheet-query-clear".into()),
-                self,
-                cx,
-                |view, cx| {
-                    view.editor.clear();
-                    view.sheet.query_changed(String::new());
-                    cx.notify();
-                },
-            ),
-        )
-        .flex_none()
-    }
-
-    pub(super) fn palette_search_field(
-        &self,
-        window: &Window,
-        ink: &Ink,
-        cx: &Context<Self>,
-    ) -> Div {
-        let placeholder = self.sheet.catalog.tr("palette.placeholder");
-        let empty = self.sheet.query.is_empty() && self.editor.entry.text.is_empty();
-        let field = self.search_field(window, ink, cx);
-        div()
-            .relative()
-            .flex_none()
-            .child(field)
-            .when(empty, |wrap| {
-                wrap.child(
-                    div()
-                        .absolute()
-                        .left(px(34.))
-                        .right(px(32.))
-                        .top_0()
-                        .bottom_0()
-                        .flex()
-                        .items_center()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_size(self.typeface.body)
-                        .text_color(ink.muted)
-                        .child(SharedString::from(placeholder)),
-                )
-            })
-    }
-
     fn palette_keycaps(
         &self,
         keys: &str,
@@ -204,7 +65,7 @@ impl SheetView {
                 })
                 .collect();
             let chip = div()
-                .h(px(19.))
+                .h(px((f32::from(self.typeface.caption) + 7.).max(20.)))
                 .px(px(5.))
                 .flex()
                 .items_center()
@@ -223,45 +84,41 @@ impl SheetView {
     /// Renders fuzzy-ranked or grouped Command Palette rows with right-aligned live keycaps.
     pub(super) fn palette_results(
         &self,
-        measured: &Measured,
+        layout: &Layout,
         ink: &Ink,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let catalog = &self.sheet.catalog;
-        let row_height = EDIT_ROW;
+        let row_height = layout.row;
         let hover_on = crate::list::hover_wash::HoverWash::on(cx);
         let window_active = window.is_window_active();
         let [normal, preview, selected] = [0., 0.065, 0.15].map(|tint| result_ink(ink, tint));
-        let mut fade = 0.;
-        let mut cut = None;
         let mut top = 0.;
         let scroll = self.sheet.scroll;
         let mut list = div().flex().flex_col();
-        let mut count = 0usize;
 
-        let foot = scroll + measured.body;
+        let foot = scroll + layout.body;
         for (index, row) in self.sheet.ranked.iter().enumerate() {
             if let Some(head_key) = self.sheet.palette_head(index) {
-                advance_slot(
-                    &mut top,
-                    result_heading(index),
-                    scroll,
-                    foot,
-                    &mut cut,
-                    &mut fade,
-                );
+                let height = heading_height(index);
+                top += height;
                 list = list.child(
                     self.heading(head_key, ink)
-                        .h(px(result_heading(index)))
-                        .pb(px(6.))
-                        .px(px(ROW_PAD))
+                        .h(px(height))
+                        .pb(px(2.))
+                        .px(px(INSET))
+                        .when(cfg!(test) && index == 0, |head| {
+                            head.on_children_prepainted(
+                                self.probe.first_child("palette-heading-ink"),
+                            )
+                        })
                         .debug_selector(move || format!("palette-heading-{index}")),
                 );
             }
-            advance_slot(&mut top, row_height, scroll, foot, &mut cut, &mut fade);
-            count += 1;
-            if top < scroll || top > scroll + SHEET_H + row_height {
+            let hidden = top + row_height <= scroll || top >= foot;
+            top += row_height;
+            if hidden {
                 list = list.child(
                     div()
                         .id(("palette-spacer", index))
@@ -292,21 +149,27 @@ impl SheetView {
                 ..*base_ink
             };
             let mut wording = div()
+                .debug_selector(move || format!("palette-label-{index}"))
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
                 .flex()
                 .items_center()
+                .gap(px(4.))
                 .whitespace_nowrap()
+                .when(cfg!(test) && index == 0, |words| {
+                    words.on_children_prepainted(self.probe.first_child("palette-label-ink"))
+                })
                 .text_color(row_ink.foreground)
                 .child(washed_runs(&label, label_runs, lifted, row_ink.wash14));
             if !place.is_empty() {
                 wording = wording.child(div().text_color(row_ink.muted).child(SharedString::from(
-                    format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
+                    catalog.tr_args("settings.sheet.in", &[&place]),
                 )));
             }
+            let identity = row_key(row);
             let line = div()
-                .id(("palette-result", index))
+                .id(SharedString::from(identity.clone()))
                 .role(Role::ListItem)
                 .aria_label(label)
                 .aria_selected(lifted)
@@ -323,7 +186,7 @@ impl SheetView {
                 .flex()
                 .items_center()
                 .gap(px(GAP))
-                .px(px(ROW_PAD))
+                .px(px(INSET))
                 .whitespace_nowrap()
                 .text_color(row_ink.foreground);
             let line =
@@ -345,40 +208,64 @@ impl SheetView {
                     })
                     .when(!row.disabled, |line| {
                         line.on_click(cx.listener(move |view, _, _, cx| {
-                            view.sheet.click(index);
-                            view.flush(cx);
+                            if view
+                                .sheet
+                                .ranked
+                                .get(index)
+                                .is_some_and(|row| row_key(row) == identity)
+                            {
+                                view.sheet.click(index);
+                                view.flush(cx);
+                            }
                         }))
                     })
                     .child(wording)
                     .when(row.disabled && !reason.is_empty(), |line| {
                         line.child(
                             div()
-                                .flex_none()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .debug_selector(move || format!("palette-reason-{index}"))
                                 .text_color(disabled_ink)
                                 .child(SharedString::from(reason)),
                         )
                     })
-                    .children(self.palette_keycaps(keys, key_runs, lifted, row.disabled, &row_ink));
+                    .children(
+                        self.palette_keycaps(keys, key_runs, lifted, row.disabled, &row_ink)
+                            .map(|caps| {
+                                caps.debug_selector(move || format!("palette-keys-{index}"))
+                            }),
+                    );
             list = list.child(line);
         }
-        if count == 0 {
+        if self.sheet.ranked.is_empty() {
             let none = catalog.tr_args("search.nothing_matches", &[&self.sheet.query]);
             list = list.child(
                 div()
-                    .pt(px(19.))
-                    .h(px(44.))
-                    .px(px(ROW_PAD))
+                    .h(px(row_height))
+                    .flex_none()
+                    .px(px(INSET))
                     .flex()
                     .items_center()
                     .text_color(ink.muted)
-                    .child(SharedString::from(none)),
+                    .child(
+                        div()
+                            .debug_selector(|| "palette-empty".into())
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(SharedString::from(none)),
+                    ),
             );
         }
-        self.body_to(cut, list, cx)
-            .when(measured.most - scroll > 1. && fade > 0., |body| {
-                body.child(Self::fade(0, measured.body, fade, ink))
-            })
-            .mx(px(-PAD))
+        self.body(list, cx)
+            .when(
+                layout.scroll_limit - scroll > 1. && layout.body > 0.,
+                |body| body.child(Self::fade(0, layout.body, 16_f32.min(layout.body), ink)),
+            )
+            .mx(px(-INSET))
             .id("palette-results")
             .role(Role::List)
             .when(!self.sheet.ranked.is_empty(), |body| {

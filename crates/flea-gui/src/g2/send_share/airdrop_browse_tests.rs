@@ -1,4 +1,5 @@
 use super::*;
+use crate::g2::send_share::seams::Wire;
 
 // Radio up and a menu open: the browse it started, at time zero.
 fn browsing() -> (AirDrop, u64) {
@@ -112,11 +113,17 @@ fn two_phones_with_one_name_are_listed_by_their_awdl_address_and_the_chosen_one_
     let ids: Vec<_> = air.devices().into_iter().map(|(p, _)| p.id).collect();
     assert_eq!(ids, ["86:08:04:8a:2b:f4", "86:08:04:8a:2b:f5"]);
     let wire = Wired::default();
-    air.send(&wire, "86:08:04:8a:2b:f4", &["/a/b.png".to_string()], &i18n);
+    air.send(
+        &wire,
+        "86:08:04:8a:2b:f4",
+        &["/a/b.png".to_string()],
+        41,
+        &i18n,
+    );
     assert_eq!(
         wire.0.borrow().as_slice(),
         [
-            r#"{"c":"airdrop","op":"send","id":1,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/a/b.png"]}"#
+            r#"{"c":"airdrop","op":"send","id":1,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/a/b.png"],"menuId":41}"#
         ]
     );
 }

@@ -101,6 +101,43 @@ fn devices(id: u64, names: &[&str]) -> String {
 
 #[gpui::test]
 fn a_highlighted_device_that_leaves_never_hands_its_enter_to_the_next_one(cx: &mut TestAppContext) {
+    let (shell, cx, mut lines, _, second) = peers_in_palette(cx);
+    feed(&shell, cx, 0, &devices(second, &["Alice", "Caroline"]));
+    shell.read_with(cx, |shell, cx| {
+        assert!(offers(shell, "localsend", "ip:10.0.0.3", cx).is_none());
+        assert!(offers(shell, "localsend", "ip:10.0.0.5", cx).is_some());
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let sent = drain(&mut lines);
+    assert!(
+        with(&sent, "\"op\":\"validate\"").is_empty() && with(&sent, "\"op\":\"send\"").is_empty(),
+        "nothing goes to a device nobody chose: {sent:?}"
+    );
+    let next = shell.read_with(cx, |shell, cx| {
+        let view = shell.settings.sheet.as_ref().expect("the palette stays");
+        view.read(cx).sheet.ranked[view.read(cx).sheet.cursor]
+            .menu_action
+            .clone()
+    });
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    let sent = drain(&mut lines);
+    assert!(
+        sent.iter().any(|line| line.contains(&next)),
+        "Down highlights the row that took its place: {next} {sent:?}"
+    );
+}
+
+fn peers_in_palette(
+    cx: &mut TestAppContext,
+) -> (
+    gpui::Entity<Shell>,
+    &mut VisualTestContext,
+    impl FnMut() -> Option<String> + use<>,
+    u64,
+    u64,
+) {
     let (shell, cx, mut lines, _) = warm(cx);
     // An earlier menu found three devices; the palette opens after that look has aged, so it looks again.
     open(&shell, cx, 0, &mut lines);
@@ -131,29 +168,73 @@ fn a_highlighted_device_that_leaves_never_hands_its_enter_to_the_next_one(cx: &m
         let view = shell.settings.sheet.clone().unwrap();
         view.update(cx, |view, _| view.sheet.cursor = at);
     });
-    feed(&shell, cx, 0, &devices(second, &["Alice", "Caroline"]));
-    shell.read_with(cx, |shell, cx| {
-        assert!(offers(shell, "localsend", "ip:10.0.0.3", cx).is_none());
-        assert!(offers(shell, "localsend", "ip:10.0.0.5", cx).is_some());
-    });
-    cx.simulate_keystrokes("enter");
+    (shell, cx, lines, id, second)
+}
+
+fn pointer_release(cx: &mut TestAppContext, keep_bob: bool) {
+    let (shell, cx, mut lines, id, second) = peers_in_palette(cx);
+    let draw = |cx: &mut VisualTestContext| {
+        cx.update(|window, app| {
+            window.refresh();
+            window.draw(app).clear(app);
+        });
+        cx.run_until_parked();
+    };
+    let bob = "palette-action-localsend:ip:10.0.0.3";
+    let alice = "palette-action-localsend:ip:10.0.0.5";
+    draw(cx);
+    let pos = cx.debug_bounds(bob).expect("Bob's rendered row").center();
+    let mods = gpui::Modifiers::none();
+    cx.simulate_mouse_move(pos, None, mods);
+    cx.simulate_mouse_down(pos, gpui::MouseButton::Left, mods);
     cx.run_until_parked();
-    let sent = drain(&mut lines);
-    assert!(
-        with(&sent, "\"op\":\"validate\"").is_empty() && with(&sent, "\"op\":\"send\"").is_empty(),
-        "nothing goes to a device nobody chose: {sent:?}"
-    );
-    let next = shell.read_with(cx, |shell, cx| {
-        let view = shell.settings.sheet.as_ref().expect("the palette stays");
-        view.read(cx).sheet.ranked[view.read(cx).sheet.cursor]
-            .menu_action
-            .clone()
-    });
-    cx.simulate_keystrokes("down enter");
+    assert!(with(&drain(&mut lines), "\"op\":\"send\"").is_empty());
+
+    let names: &[_] = if keep_bob {
+        &["Bob", "Alice", "Caroline"]
+    } else {
+        &["Alice", "Caroline"]
+    };
+    feed(&shell, cx, 0, &devices(second, names));
+    draw(cx);
+    let under_pointer = if keep_bob { bob } else { alice };
+    assert!(cx.debug_bounds(under_pointer).unwrap().contains(&pos));
+    cx.simulate_mouse_up(pos, gpui::MouseButton::Left, mods);
     cx.run_until_parked();
+
     let sent = drain(&mut lines);
-    assert!(
-        sent.iter().any(|line| line.contains(&next)),
-        "Down highlights the row that took its place: {next} {sent:?}"
-    );
+    let validations = with(&sent, "\"op\":\"validate\"");
+    for line in &validations {
+        let action = flea::json::field_str(line, "action").unwrap();
+        feed(
+            &shell,
+            cx,
+            0,
+            &format!(
+                r#"{{"t":"menuaction","op":"validate","ok":true,"id":{id},"action":"{action}","paths":["/files/notes.txt"]}}"#
+            ),
+        );
+    }
+    let sent = drain(&mut lines);
+    let sends = with(&sent, "\"op\":\"send\"");
+    if keep_bob {
+        assert_eq!(sends.len(), 1, "{sent:?}");
+        assert!(sends[0].contains("10.0.0.3"), "{sent:?}");
+        assert_eq!(with(&sent, "\"op\":\"close\"").len(), 1, "{sent:?}");
+    } else {
+        assert!(
+            validations.is_empty() && sends.is_empty(),
+            "release redirected to Alice: {validations:?} {sends:?}"
+        );
+    }
+}
+
+#[gpui::test]
+fn palette_press_on_bob_sends_to_bob_if_he_stays(cx: &mut TestAppContext) {
+    pointer_release(cx, true);
+}
+
+#[gpui::test]
+fn palette_press_on_bob_cannot_send_to_alice_if_he_leaves(cx: &mut TestAppContext) {
+    pointer_release(cx, false);
 }

@@ -131,6 +131,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.menu.launching.retain(|&(owner, _)| owner != side);
         if let Some(footer) = &self.surfaces[0].footer {
             let line = footer.read_with(cx, |footer, _| footer.line.clone());
             line.update(cx, |line, cx| {

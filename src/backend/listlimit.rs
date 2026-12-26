@@ -131,8 +131,7 @@ fn classify(line: &str) -> Kind {
         | Request::Convert { .. }
         | Request::PrintConvert(_)
         | Request::LocalSend { .. }
-        | Request::AirDrop { .. }
-        | Request::Taildrop { .. }
+        | Request::PeerSend { .. }
         | Request::Jobs { .. } => Kind::Op,
         Request::Transfer { rows, .. }
         | Request::Collisions { rows, .. }

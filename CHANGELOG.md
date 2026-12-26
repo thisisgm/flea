@@ -27,6 +27,8 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Moving the pointer quickly across rows, flicking the scroll wheel or typing fast in the filter no longer redraws the still window at full refresh rate for an extra second afterwards.
 - In the terminal, Ctrl+J jumps in every key preset, previews stop drawing at exit, Trash and file-open failures explain what went wrong, and focused filenames stay readable. Folder size can show item counts, Go to folder sees newly added favourites, success clears the last operation error, and the delete warning wraps at word boundaries. Command-line help lists `flea mcp`. In the Windows terminal preset, Alt+Enter opens Properties and Ctrl+H shows hidden files when the terminal distinguishes it from Backspace. The other presets keep legacy Backspace navigation.
 - The command palette now offers Make Executable and Compare when they apply, and can send to Taildrop and AirDrop peers.
+- The command palette now sizes itself to its results and keeps the search field in place while you type.
+- Taildrop and AirDrop refuse replaced files from a stale menu. Opening the palette lets an Open With launch finish, and an idle palette asks each plugin for devices once.
 - Number keys switch tabs while Trash is open, and Ctrl+N opens a new window there.
 - Opening the right-click menu or the command palette no longer stops a permanent delete that is still running.
 - When the device highlighted in the command palette goes away, no row stays highlighted, so Enter cannot send the file to the next device.

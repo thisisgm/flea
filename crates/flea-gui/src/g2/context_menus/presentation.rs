@@ -68,6 +68,24 @@ impl Presentation {
 }
 
 impl Shell {
+    pub(super) fn present_listing_menu(
+        &mut self,
+        at: (f32, f32),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu.presentation.at = Some(at);
+        self.menu.pointer = Some((
+            window.mouse_position().x.into(),
+            window.mouse_position().y.into(),
+        ));
+        self.menu.resting = self.menu.pointer;
+        self.menu.pointer_armed = false;
+        self.keyboard.context = flea::keys::Context::Menu;
+        self.keyboard.disarm();
+        window.focus(&self.focus, cx);
+    }
+
     pub(crate) fn observe_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A host that builds its card before this call, as the rail's does, calls keycaps::watch itself first.
         super::keycaps::watch(cx);

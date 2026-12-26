@@ -1,8 +1,10 @@
 //! One window coordinates the bundled AirDrop CLI and its discovery and receive surfaces.
 use super::airdrop_shared::{Seen, Shared};
-use super::seams::Wire;
 use flea::i18n::I18n;
 use flea::ui_logic_send_share::airdrop::{self as cli, Adapter, Readiness};
+
+#[path = "airdrop_send.rs"]
+mod send;
 
 // A doctor answer is good this long; the card and the AirDrop daemon rarely change under an open window.
 const DOCTOR_FRESH_MS: u64 = 30_000;
@@ -341,43 +343,6 @@ impl AirDrop {
         }
         acts.extend(self.stop_ended(exited, i18n));
         acts
-    }
-
-    // A device leaf chosen: the backend runs the send as a job; nothing goes out while the radio is down.
-    pub fn send(&mut self, wire: &dyn Wire, peer: &str, paths: &[String], i18n: &I18n) -> Vec<Act> {
-        let stale = vec![Act::Say(i18n.tr("send.providers.menu_stale"), true)];
-        let Some(name) = self
-            .devices
-            .iter()
-            .find(|d| d.id == peer)
-            .map(|d| d.name.clone())
-        else {
-            return stale;
-        };
-        if !self.radio_up() || paths.is_empty() {
-            return stale;
-        }
-        self.next += 1;
-        // A pane whose backend is gone cannot run the job, so its menu is out of date.
-        if !wire.send(cli::send_line(self.next, peer, &name, paths)) {
-            return stale;
-        }
-        let said = cli::sending(i18n, &name, paths);
-        self.sends.push((self.next, name));
-        vec![Act::Say(said, false)]
-    }
-
-    // One backend line; only this window's own sends answer.
-    pub fn backend_line(&mut self, text: &str, i18n: &I18n) -> Vec<Act> {
-        let Some((id, code, reason)) = cli::sent(text) else {
-            return Vec::new();
-        };
-        let Some(at) = self.sends.iter().position(|(request, _)| *request == id) else {
-            return Vec::new();
-        };
-        let (_, peer) = self.sends.remove(at);
-        cli::sent_said(i18n, &peer, &code, &reason)
-            .map_or_else(Vec::new, |said| vec![Act::Say(said, code != "delivered")])
     }
 }
 

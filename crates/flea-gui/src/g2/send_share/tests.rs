@@ -13,6 +13,7 @@ mod link;
 mod localsend;
 mod plugins;
 mod taildrop;
+mod taildrop_status;
 
 #[derive(Default)]
 struct Fake {

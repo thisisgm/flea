@@ -104,9 +104,10 @@ pub fn send_line(id: u64, peer: &str, address: &str, paths: &[String]) -> String
     )
 }
 
-pub fn taildrop_send_line(id: u64, peer: &str, name: &str, paths: &[String]) -> String {
+pub fn taildrop_send_line(id: u64, peer: &str, name: &str, paths: &[String], menu_id: u64) -> String {
+    let menu = if menu_id == 0 { String::new() } else { format!(r#","menuId":{menu_id}"#) };
     format!(
-        r#"{{"c":"taildrop","op":"send","peer":"{}","name":"{}","paths":{},"id":{id}}}"#,
+        r#"{{"c":"taildrop","op":"send","peer":"{}","name":"{}","paths":{},"id":{id}{menu}}}"#,
         crate::json::escape(peer),
         crate::json::escape(name),
         crate::json::string_array(paths)
@@ -181,7 +182,8 @@ mod tests {
                 5,
                 "nas.ts.net",
                 "NAS",
-                &["/home/gm/a.txt".to_string(), "/home/gm/b.txt".to_string()]
+                &["/home/gm/a.txt".to_string(), "/home/gm/b.txt".to_string()],
+                0,
             ),
             r#"{"c":"taildrop","op":"send","peer":"nas.ts.net","name":"NAS","paths":["/home/gm/a.txt","/home/gm/b.txt"],"id":5}"#
         );
