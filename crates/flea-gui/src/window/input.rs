@@ -62,6 +62,9 @@ impl Shell {
     ) {
         // A later key takes the keyboard back from a cursor action still waiting on its rows.
         self.retire_cursor_waits(cx);
+        if !event.is_held {
+            self.retire_copy_other(cx);
+        }
         for host in self.panes.iter_mut().flatten() {
             host.filter.enter_after = None;
             host.search.enter_after = None;
