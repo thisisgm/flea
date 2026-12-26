@@ -156,7 +156,7 @@ fn said_no(msg: &str) -> bool {
 fn one_row(path: &Path) -> String {
     let breaks = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
     let shown = |c: char| if breaks(c) { c.escape_default().to_string() } else { c.to_string() };
-    path.to_string_lossy().chars().map(shown).collect()
+    path.display().to_string().chars().map(shown).collect()
 }
 
 // A failure after `done` steps can leave files under temporary names. The steps tell the names, because the drive may be gone by now.
