@@ -44,6 +44,16 @@ impl Share {
         let _ = plain(at);
         ask_nfs(at)
     }
+
+    // An NFS client remembers for seconds who has a name, and that a name is free. Opening the folder asks the server once
+    // whether anything in it changed, so the next stat of every name there is a fresh one. A folder that cannot be read stays as it was.
+    pub(crate) fn ask_folder(self, at: &Path) {
+        if self == Share::Nfs {
+            #[cfg(test)]
+            fake::asked(at);
+            drop(read_dir(at));
+        }
+    }
 }
 
 pub(crate) fn second_name(at: &Path) -> PathBuf {
