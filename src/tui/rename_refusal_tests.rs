@@ -99,7 +99,7 @@ fn a_refused_undo_leaves_another_rename_alone() {
             let editor = m.editor.as_ref().expect("the typed name stays");
             assert_eq!((editor.value.as_str(), editor.pending), ("x", sent_too), "{kind}");
             assert_eq!(m.error, format!("rename: {LOOK}"));
-            assert_eq!(sent(&mut w, "list"), 1);
+            assert_eq!(sent(&mut w, "list"), 0);
             wire::finish(w, reader);
         }
         let (mut w, reader) = wire::echo_wire();
@@ -115,6 +115,51 @@ fn a_refused_undo_leaves_another_rename_alone() {
         assert_eq!(sent(&mut w, "rename"), 2, "{kind}");
         wire::finish(w, reader);
     }
+}
+
+#[test]
+fn a_refused_undo_in_the_displayed_folder_refreshes_once() {
+    for kind in ["rename-stranded", "rename-kept"] {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = listing(&mut w, "default");
+        let path = m.path.join("file");
+        refuse(&mut m, &mut w, kind, &path);
+        assert_eq!(sent(&mut w, "list"), 1, "{kind}");
+        assert_eq!(m.error, format!("rename: {LOOK}"));
+        wire::finish(w, reader);
+    }
+}
+
+#[test]
+fn a_foreign_undo_refusal_preserves_navigation_and_selection() {
+    let outcomes = ["rename-stranded", "rename-kept"].map(|kind| {
+        let (mut w, reader) = wire::echo_wire();
+        let mut m = listing(&mut w, "default");
+        let foreign = TestDir::new("tui-foreign-undo-refused");
+        actions::act(&mut m, "undo", &mut w).unwrap();
+        actions::act(&mut m, "toggleSelect", &mut w).unwrap();
+        assert!(m.selected.contains(&0));
+
+        let changed = format!(r#"{{"t":"changed","path":"{}"}}"#, foreign.path().display());
+        let unrelated = foreign.file("unrelated", "one");
+        m.receive(jsondoc::parse(&changed).unwrap(), &mut w).unwrap();
+        assert_eq!(sent(&mut w, "list"), 0);
+        refuse(&mut m, &mut w, kind, &foreign.join("undone"));
+        std::fs::rename(unrelated, foreign.join("renamed")).unwrap();
+        m.receive(jsondoc::parse(&changed).unwrap(), &mut w).unwrap();
+
+        press(&mut m, &mut w, "Down");
+        let cursor = m.cursor;
+        let lists = sent(&mut w, "list");
+        if lists > 0 {
+            m.receive(jsondoc::parse(r#"{"t":"listed","n":2}"#).unwrap(), &mut w).unwrap();
+            m.receive(jsondoc::parse(r#"{"t":"rows","start":0,"rows":[{"n":"folder","d":true},{"n":"file"}]}"#).unwrap(), &mut w).unwrap();
+        }
+        assert_eq!(m.error, format!("rename: {LOOK}"));
+        wire::finish(w, reader);
+        (kind, lists, cursor, m.selected.contains(&0))
+    });
+    assert_eq!(outcomes, [("rename-stranded", 0, 1, true), ("rename-kept", 0, 1, true)]);
 }
 
 // The refusal as the backend really words it for a new spelling of one file with two names.

@@ -116,8 +116,14 @@ pub fn refused(m: &mut Model, kind: &str, path: &str, wire: &mut Wire) -> io::Re
         return m.next_rename(wire);
     }
     if !both { return Ok(()); }
-    m.editor = m.editor.take().filter(|editor| !(editor.kind == "rename" && editor.pending && asked(&editor.path, &editor.value)));
-    m.refresh(wire)
+    let matches_editor = m.editor.as_ref().is_some_and(|editor| editor.kind == "rename" && editor.pending && asked(&editor.path, &editor.value));
+    if matches_editor {
+        m.editor = None;
+    }
+    if matches_editor || flea::bytename::view(path).parent() == Some(m.path.as_path()) {
+        m.refresh(wire)?;
+    }
+    Ok(())
 }
 
 // The edited names read back, refused past what the selection could name: Linux filename components hold at most 255 bytes, plus one newline per name.
