@@ -1,4 +1,4 @@
-use super::super::{test_set_min_bytes, test_take_spawns, MIN_BYTES};
+use super::super::{test_set_min_bytes, test_take_spawns, MIN_BYTES, SFTP_DOWNLOAD_MIN_BYTES};
 use super::run_in_child;
 use crate::backend::copyfile::{copy_any, Progress};
 use crate::backend::copystage::PREFIX;
@@ -275,7 +275,7 @@ fn tree_copy_and_post_list_change_through_mount_work_both_ways() {
             );
 
             // Edit big.bin through the mounted path after listing/uploading, then download whole tree.
-            let updated = vec![0xCDu8; (MIN_BYTES as usize) + 123];
+            let updated = vec![0xCDu8; (SFTP_DOWNLOAD_MIN_BYTES as usize) + 123];
             fs::write(remote_tree.join("big.bin"), &updated).unwrap();
             let dl_tree = local_root.join("dl_tree");
             let mut p = Progress {
@@ -291,7 +291,7 @@ fn tree_copy_and_post_list_change_through_mount_work_both_ways() {
             assert_eq!(
                 test_take_spawns(),
                 1,
-                "only the >= 64 KiB file uses gio in a tree download"
+                "only the file above the SFTP download threshold uses gio"
             );
             assert_eq!(fs::read(dl_tree.join("big.bin")).unwrap(), updated);
             assert_eq!(fs::read(dl_tree.join("small.txt")).unwrap(), b"tiny");

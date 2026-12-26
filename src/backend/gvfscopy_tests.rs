@@ -1,5 +1,5 @@
 use super::super::gio::{clean_gio_error, parse_progress};
-use super::{test_take_spawns, MIN_BYTES};
+use super::{test_take_spawns, MIN_BYTES, SFTP_DOWNLOAD_MIN_BYTES};
 use crate::backend::copyfile::{copy_any, Progress};
 use crate::backend::copystage::PREFIX;
 use crate::backend::testdir::TestDir;
@@ -209,6 +209,25 @@ fn routes_sftp_and_smb_both_ways_and_keeps_dav_gvfs_and_archive_on_fuse() {
 }
 
 #[test]
+fn sftp_downloads_use_a_higher_gio_threshold() {
+    use super::super::mtp::GvfsRoute::{Download, Upload};
+    use super::route_for;
+
+    let uid = crate::backend::manifestdir::current_uid();
+    let root = PathBuf::from(format!("/run/user/{uid}/gvfs"));
+    let local = Path::new("/tmp/local.bin");
+    let sftp = root.join("sftp:host=server/file");
+    let smb = root.join("smb-share:server=server,share=docs/file");
+
+    assert_eq!(route_for(&sftp, local, 512 * 1024 - 1), None);
+    assert_eq!(route_for(&sftp, local, 768 * 1024 - 1), None);
+    assert_eq!(route_for(&sftp, local, 768 * 1024), Some(Download));
+    assert_eq!(route_for(local, &sftp, MIN_BYTES), Some(Upload));
+    assert_eq!(route_for(&smb, local, MIN_BYTES), Some(Download));
+    assert_eq!(route_for(local, &smb, MIN_BYTES), Some(Upload));
+}
+
+#[test]
 fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
     run_in_child(
         "small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways",
@@ -245,9 +264,9 @@ fn small_files_stay_on_fuse_and_large_files_use_staged_gio_both_ways() {
                 "files below 64 KiB must not spawn gio"
             );
 
-            // At threshold (64 KiB): upload stages via .flea-part- then gio move; download stages via .flea-part- then local rename.
+            // A file at the SFTP download threshold uses GIO in both directions.
             let big_src = local_dir.join("big.bin");
-            let payload = vec![0x5Au8; MIN_BYTES as usize];
+            let payload = vec![0x5Au8; SFTP_DOWNLOAD_MIN_BYTES as usize];
             fs::write(&big_src, &payload).unwrap();
             fs::set_permissions(&big_src, fs::Permissions::from_mode(0o751)).unwrap();
             let mtime = UNIX_EPOCH + Duration::from_secs(1_700_000_123);
