@@ -67,6 +67,17 @@ the recorded folder read time is plausible for a pipelined READDIR of the folder
 half the silence limit.
 `contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
+A copy, a move and the menu's Trash look at a source on a server through `sourcereads.rs`: one reader thread per mount
+over all jobs. The look of a copy or move waits until the server answers, or for Cancel or quit; the menu's Trash has
+no Cancel, so its look ends after 5 s. Neither goes by the shared stuck mark, which other requests also set on a server
+that is only slow. A look whose job has gone is dropped unread, so a silent server holds one thread however often a
+copy is tried, and a late answer only reads. The size pass beside a copy still reads by itself, at most four passes per
+mount; past that a copy shows no total. A server that goes silent in the middle of a file still holds that copy.
+A rename that a server held for a second or more, or that met a stuck mark, is journaled only when the item at the new
+name shows no difference from the one read before it (`renamelanded.rs`): kind, size, times, and the number where the
+server keeps numbers. The time counts the read after the rename too. On sshfs a link is compared as sshfs remembers it,
+since nothing makes sshfs ask again. A difference answers the `journal` error below `rename` in the protocol. The mark
+is cleared by that read's answer, never by the write.
 A Taildrop, LocalSend or AirDrop job looks at its files before its program starts (sizes, identities, the check of the
 selection and, for Taildrop and LocalSend, is it a folder) through `printtool::asked`: every look is a call of
 its own with the 5 s silence limit, and Cancel ends the wait without marking the mount stuck.

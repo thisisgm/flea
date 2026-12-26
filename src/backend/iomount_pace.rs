@@ -10,6 +10,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+type ReadLaunch<'a> = &'a mut dyn FnMut(Box<dyn FnOnce() + Send>) -> bool;
 // How often a waiting call looks at its cancel.
 const STOP_POLL: Duration = Duration::from_millis(25);
 // One delivery decided once: the worker claims DELIVERED before its send, the loop claims ABANDONED on its timeout.
@@ -221,7 +222,7 @@ pub(crate) fn call_paced_capped_in<T: Send + 'static>(
         cap,
         None,
         |_: T| {},
-        f,
+        f, None,
     )
 }
 
@@ -248,7 +249,7 @@ pub(super) fn run_bounded<T: Send + 'static>(
         None,
         None,
         late,
-        move |_| f(),
+        move |_| f(), None,
     )
 }
 
@@ -265,6 +266,7 @@ pub(super) fn run_paced<T: Send + 'static>(
     stop: Option<&dyn Fn() -> bool>,
     late: impl FnOnce(T) + Send + 'static,
     f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static,
+    launch: Option<ReadLaunch<'_>>,
 ) -> Result<T, FleaError> {
     #[cfg(test)]
     super::note_call();
@@ -307,7 +309,7 @@ pub(super) fn run_paced<T: Send + 'static>(
         sshfs,
         limit_ms: silence.as_secs_f64() * 1000.0,
     });
-    let spawned = std::thread::Builder::new().spawn(move || {
+    let work = move || {
         let value = f(&pace);
         drop(pace);
         if worker.worker_claim() {
@@ -315,8 +317,11 @@ pub(super) fn run_paced<T: Send + 'static>(
         } else {
             late(value);
         }
-    });
-    if spawned.is_err() {
+    };
+    if !match launch {
+        Some(launch) => launch(Box::new(work)),
+        None => std::thread::Builder::new().spawn(work).is_ok(),
+    } {
         return Err(internal_failure(where_, path));
     }
     let started = Instant::now();

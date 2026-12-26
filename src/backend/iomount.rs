@@ -19,6 +19,7 @@ fn stuck_table() -> &'static Mutex<HashMap<PathBuf, Instant>> {
         LazyLock::new(|| Mutex::new(HashMap::new()));
     &STUCK
 }
+pub(crate) fn any_stuck() -> bool { STUCK_COUNT.load(Ordering::Acquire) != 0 }
 // A mount marked stuck inside its TTL answers at once without a worker.
 pub(crate) fn is_stuck(mount: &Path, ttl: Duration) -> bool {
     #[cfg(test)]
@@ -177,7 +178,11 @@ pub(crate) fn call_classified<T: Send + 'static>(path: &Path, mount: Cow<'_, Pat
 pub(crate) fn call_paced_until<T: Send + 'static>(path: &Path, table: &MountTable, where_: &str, silence: Duration, stop: &dyn Fn() -> bool, f: impl FnOnce(&Arc<Pace>) -> T + Send + 'static) -> Result<T, FleaError> {
     let (mount, remote) = table.classify_io(path);
     let sshfs = remote && is_sshfs_in(path, table);
-    run_paced(path, mount, remote, sshfs, where_, silence, STUCK_TTL, None, Some(stop), |_: T| {}, f)
+    run_paced(path, mount, remote, sshfs, where_, silence, STUCK_TTL, None, Some(stop), |_: T| {}, f, None)
+}
+// One remote read on the thread launch picks, whatever the mount's stuck mark says. With a stop it waits for the server until then, else for the deadline; read learns whether its caller has already gone.
+pub(crate) fn read_remote_until<T: Send + 'static>(path: &Path, mount: &Path, where_: &str, stop: Option<&dyn Fn() -> bool>, mut launch: impl FnMut(Box<dyn FnOnce() + Send>) -> bool, read: impl FnOnce(bool) -> T + Send + 'static) -> Result<T, FleaError> {
+    run_paced(path, Cow::Borrowed(mount), true, false, where_, if stop.is_some() { Duration::MAX } else { CALL_DEADLINE }, Duration::ZERO, None, stop, |_: T| {}, move |pace| read(pace.stopped()), Some(&mut launch))
 }
 // A worker that died before answering is this machine's fault, never the mount's.
 pub(crate) fn internal_failure(where_: &str, path: &Path) -> FleaError {

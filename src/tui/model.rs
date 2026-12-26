@@ -1224,14 +1224,23 @@ impl Model {
             "trashbrowse" => super::trashview::receive(self, &value),
             "collisions" | "fatnames" => super::prompts::collided(self, &value, wire)?,
             "error" => {
-                let held = self.editor.as_mut().filter(|editor| editor.kind == text(&value, "where")).map(|editor| { editor.pending = false; editor.fail_said(text(&value, "msg"), &self.i18n); }).is_some();
+                // A journal error for the new path follows a rename that landed without an undo step. The look before a rename names the old one, in its lossy spelling, and nothing moved.
+                let renaming = self.editor.as_ref().filter(|editor| editor.kind == "rename" && editor.pending && text(&value, "where") == "journal");
+                let landed = renaming.map(|editor| editor.path.with_file_name(&editor.value)).filter(|path| *path == flea::bytename::exact(text(&value, "path")));
+                let stayed = landed.is_none() && renaming.is_some_and(|editor| flea::bytename::display(&editor.path.exact_text()) == flea::bytename::display(text(&value, "path")));
+                let held = self.editor.as_mut().filter(|editor| stayed || editor.kind == text(&value, "where")).map(|editor| { editor.pending = false; editor.fail_said(text(&value, "msg"), &self.i18n); }).is_some();
                 if !held {
                     if text(&value, "where") == "scan" && text(&value, "msg") == "permission denied" {
                         self.fail_key("pane.locked");
                     } else if text(&value, "where") == "scan" { self.fail(text(&value, "msg").into()); }
                     else { self.fail_text(super::words::Text::Joined(vec![format!("{}: ", text(&value, "where")).into(), super::words::Text::Cause(text(&value, "msg").into())])); }
                 }
-                if text(&value, "where") == "rename" && self.bulk.is_some() {
+                if landed.is_some() {
+                    self.restore_path = landed;
+                    self.editor = None;
+                    self.refresh(wire)?;
+                }
+                if matches!(text(&value, "where"), "rename" | "journal") && self.bulk.is_some() {
                     self.bulk.as_mut().unwrap().cancelled = true;
                     self.next_rename(wire)?;
                 }

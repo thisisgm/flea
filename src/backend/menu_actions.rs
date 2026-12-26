@@ -229,7 +229,7 @@ impl Selected {
 }
 
 pub(crate) fn validate_sources(items: Option<&[Selected]>, paths: &[PathBuf]) -> Result<(), String> { validate_with(items, paths, |item| item.current().map(|_| ())) }
-pub(crate) fn validate_with(items: Option<&[Selected]>, paths: &[PathBuf], check: impl Fn(&Selected) -> Result<(), String>) -> Result<(), String> {
+pub(crate) fn validate_with(items: Option<&[Selected]>, paths: &[PathBuf], mut check: impl FnMut(&Selected) -> Result<(), String>) -> Result<(), String> {
     let Some(items) = items else { return Ok(()); };
     let captured: HashSet<_> = items.iter().map(|item| item.path.as_path()).collect();
     let requested: HashSet<_> = paths.iter().map(|path| path.as_path()).collect();

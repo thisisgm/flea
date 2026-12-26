@@ -54,11 +54,13 @@ pub fn rename(path: &Path, to_name: &str) -> Result<(PathBuf, Vec<Step>), FleaEr
         // Renaming a file to its own name is not a failure and is not work, so it records nothing.
         return Ok((to, Vec::new()));
     }
+    let asked = std::time::Instant::now();
     let before = ItemIdentity::inspect(path)?;
     // A case-only rename on a case-insensitive filesystem stats as the source itself, so the no-clobber rename moves via a temp sibling.
     if let Ok(same) = ItemIdentity::inspect(&to)
         && same.same_item(&before) {
-            return case_only_rename(path, &to, before);
+            renamecompat::case_twin_move(path, &to)?;
+            return Ok((to.clone(), vec![landed::step(path, &to, before, asked)?]));
         }
     renamecompat::rename_path(path, &to)?;
     {
@@ -73,14 +75,10 @@ pub fn rename(path: &Path, to_name: &str) -> Result<(PathBuf, Vec<Step>), FleaEr
             }
         }
     }
-    Ok((to.clone(), vec![undo::moved(path, &to, before)?]))
+    Ok((to.clone(), vec![landed::step(path, &to, before, asked)?]))
 }
-
-// A rename whose destination is the source itself under another spelling runs the shared twin path.
-fn case_only_rename(path: &Path, to: &Path, before: ItemIdentity) -> Result<(PathBuf, Vec<Step>), FleaError> {
-    renamecompat::case_twin_move(path, to)?;
-    Ok((to.to_path_buf(), vec![undo::moved(path, to, before)?]))
-}
+#[path = "renamelanded.rs"]
+mod landed;
 
 // Cuts a byte slice on a UTF-8 boundary within limit, backing off over one character at most.
 fn utf8_cut(bytes: &[u8], limit: usize) -> usize {

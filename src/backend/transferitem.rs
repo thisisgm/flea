@@ -2,9 +2,10 @@
 use super::{OpMsg, Pace};
 use crate::backend::collide::{identity_in, Table};
 use crate::backend::copyfile::{copy_seen, move_any, Progress};
-use crate::backend::undo::{self, Step};
+use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::FleaError;
 use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::mpsc::Sender;
 
@@ -53,4 +54,24 @@ pub(super) fn one_item(
         }
     }
     outcome
+}
+
+// A full batch closes where it stands; what it landed joins the tallies.
+pub(super) fn close_open(batch: &mut crate::backend::movebatch::MoveBatch, id: usize, tx: &Sender<OpMsg>, steps: &mut Vec<Step>,
+    durability: &mut crate::backend::durable::Durability, tallies: [&mut usize; 3], retry: &mut Vec<(PathBuf, ItemIdentity)>) -> crate::backend::movebatch::CloseCounts {
+    let (closed, retried) = crate::backend::movebatch::close_normal(batch, id, tx, steps, durability);
+    let [ok, failed, skipped] = tallies;
+    *ok += closed.ok;
+    *failed += closed.failed;
+    *skipped += closed.skipped;
+    retry.extend(retried);
+    closed
+}
+
+// Deferred items join the merge counts only for the items the close reports ok.
+pub(super) fn close_merged(closed: &crate::backend::movebatch::CloseCounts, merging: bool, merged_total: &mut usize, kept_total: &mut usize) {
+    if merging {
+        *merged_total += closed.ok;
+        *kept_total += closed.kept_ok;
+    }
 }
