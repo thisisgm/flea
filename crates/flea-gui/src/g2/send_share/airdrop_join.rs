@@ -70,7 +70,7 @@ impl Shell {
             self.airdrop_look(window, cx, move |shell, seen, window, cx| {
                 let air = &mut shell.menu.providers.airdrop;
                 let acts = air.menu_looked(now_ms(), seen, menus);
-                if once {
+                if once && air.menus == menus {
                     air.listen_once();
                 }
                 shell.airdrop_acts(side, acts, window, cx);

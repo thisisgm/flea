@@ -25,6 +25,8 @@ pub(super) mod remote;
 mod selection;
 #[path = "menu_worker.rs"]
 mod worker;
+#[path = "menu_deleting.rs"]
+mod deleting;
 
 pub struct MenuActions {
     slot: Arc<MenuSlot>,
@@ -32,6 +34,8 @@ pub struct MenuActions {
     replies: Sender<OpMsg>,
     snapshot: Arc<Mutex<Snapshot>>,
     cancellation: Mutex<Cancellation>,
+    // The claimed delete's own menu id and cancellation, which another menu never moves.
+    deleting: Mutex<(usize, Cancellation)>,
     cancel_wake: remote::CancelWake,
     registry: Registry,
     catalogue_registry: Registry,
@@ -67,9 +71,11 @@ impl MenuActions {
     }
     pub(crate) fn request_listed(&self, line: String, paths: Vec<String>, cursor: Option<String>, listed: Listed) -> bool {
         let op = field_str(&line, "op").unwrap_or_default();
+        if op == "delete" { return self.start_delete(line); }
         let mut cancellation = self.cancellation.lock().unwrap();
         if op == "snapshot" || op == "close" {
             let id = field_usize(&line, "id").unwrap_or(0);
+            if op == "close" { self.cancel_delete(id); }
             if op == "close" && self.requested_id.load(Ordering::Relaxed) != id {
                 let _ = self.replies.send(OpMsg::Meta { line: response(&line, Ok(String::new())) });
                 return false;
@@ -108,6 +114,7 @@ impl MenuActions {
 impl Drop for MenuActions {
     fn drop(&mut self) {
         self.cancellation.lock().unwrap().next();
+        self.deleting.lock().unwrap().1.next();
         self.cancel_wake.notify();
         self.slot.close();
         self.catalogue.close();
@@ -243,14 +250,6 @@ impl Snapshot {
     fn perform(&mut self, id: usize, op: &str, line: &str, registry: &Registry, cancel: &Cancellation) -> Result<String, String> {
         if id == 0 || id != self.id || self.items.is_empty() {
             return Err(SELECTION_CHANGED.into());
-        }
-        if op == "delete" {
-            let review = self.take_deletion(field_usize(line, "token").unwrap_or(0))?;
-            let recovery = super::trashdelete::recovery_root()?;
-            return match review.delete(&recovery, cancel) {
-                Ok(result) => Ok(result),
-                Err(error) => Ok(format!(r#""stale":true,"error":"{}""#, escape(&error))),
-            }
         }
         if op == "checkDelete" {
             let token = field_usize(line, "token").unwrap_or(0);
@@ -417,6 +416,7 @@ mod tests {
             replies: tx,
             snapshot: Arc::new(Mutex::new(Snapshot::default())),
             cancellation: Mutex::new(Cancellation::default()),
+            deleting: Mutex::default(),
             cancel_wake: remote::CancelWake::default(),
             registry: Registry::default(),
             catalogue_registry: Registry::default(),

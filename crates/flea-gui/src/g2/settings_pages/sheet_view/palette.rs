@@ -270,7 +270,7 @@ impl SheetView {
                 );
                 continue;
             }
-            let lifted = index == self.sheet.cursor;
+            let lifted = index == self.sheet.cursor && self.sheet.browsed;
             let over = self.sheet.hover == Some(Hover::Result(index));
             let base_ink = if lifted {
                 &selected

@@ -81,3 +81,79 @@ fn a_taildrop_peer_chosen_in_the_palette_refreshes_then_validates(cx: &mut TestA
     );
     assert_eq!(flea::json::field_usize(&checks[0], "id"), Some(id as usize));
 }
+
+fn looked(sent: &[String]) -> u64 {
+    let asks = with(sent, "\"op\":\"peers\"");
+    flea::json::field_usize(asks.last().expect("a new look"), "id").unwrap() as u64
+}
+
+// Each device answers from the address its name's length gives.
+fn devices(id: u64, names: &[&str]) -> String {
+    let rows: Vec<_> = names
+        .iter()
+        .map(|name| format!(r#"{{"name":"{name}","address":"10.0.0.{}"}}"#, name.len()))
+        .collect();
+    format!(
+        r#"{{"t":"localsendpeers","id":{id},"peers":[{}],"reason":""}}"#,
+        rows.join(",")
+    )
+}
+
+#[gpui::test]
+fn a_highlighted_device_that_leaves_never_hands_its_enter_to_the_next_one(cx: &mut TestAppContext) {
+    let (shell, cx, mut lines, _) = warm(cx);
+    // An earlier menu found three devices; the palette opens after that look has aged, so it looks again.
+    open(&shell, cx, 0, &mut lines);
+    let first = looked(&drain(&mut lines));
+    let all = devices(first, &["Bob", "Alice", "Caroline"]);
+    feed(&shell, cx, 0, &all);
+    shell.update_in(cx, |shell, window, cx| {
+        shell.retire_menu(window, cx);
+        shell.menu.providers.sides[0].ls_asked_at_ms = Some(0);
+        shell.open_palette(window, cx);
+    });
+    cx.run_until_parked();
+    let id = shell.read_with(cx, |shell, _| {
+        shell.menu.captured.as_ref().expect("a capture").id
+    });
+    for (op, rest) in [
+        ("snapshot", r#""kinds":[32768]"#),
+        ("applications", r#""applications":[]"#),
+    ] {
+        let line = format!(r#"{{"t":"menuaction","id":{id},"op":"{op}","ok":true,{rest}}}"#);
+        feed(&shell, cx, 0, &line);
+    }
+    feed(&shell, cx, 0, &facts(id));
+    let second = looked(&drain(&mut lines));
+    cx.simulate_keystrokes("l o c a l s e n d");
+    shell.update(cx, |shell, cx| {
+        let at = offers(shell, "localsend", "ip:10.0.0.3", cx).expect("Bob is still listed");
+        let view = shell.settings.sheet.clone().unwrap();
+        view.update(cx, |view, _| view.sheet.cursor = at);
+    });
+    feed(&shell, cx, 0, &devices(second, &["Alice", "Caroline"]));
+    shell.read_with(cx, |shell, cx| {
+        assert!(offers(shell, "localsend", "ip:10.0.0.3", cx).is_none());
+        assert!(offers(shell, "localsend", "ip:10.0.0.5", cx).is_some());
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let sent = drain(&mut lines);
+    assert!(
+        with(&sent, "\"op\":\"validate\"").is_empty() && with(&sent, "\"op\":\"send\"").is_empty(),
+        "nothing goes to a device nobody chose: {sent:?}"
+    );
+    let next = shell.read_with(cx, |shell, cx| {
+        let view = shell.settings.sheet.as_ref().expect("the palette stays");
+        view.read(cx).sheet.ranked[view.read(cx).sheet.cursor]
+            .menu_action
+            .clone()
+    });
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    let sent = drain(&mut lines);
+    assert!(
+        sent.iter().any(|line| line.contains(&next)),
+        "Down highlights the row that took its place: {next} {sent:?}"
+    );
+}

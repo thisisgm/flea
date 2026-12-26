@@ -79,6 +79,7 @@ impl Sheet {
     ) -> Self {
         let mut sheet = Self::new_unranked(preset, catalog, sources);
         sheet.mode = SheetMode::Palette;
+        sheet.browsed = true;
         sheet.eligibility = eligibility;
         sheet
     }
@@ -235,6 +236,8 @@ impl Sheet {
             self.cursor = 0;
             return;
         }
+        // After a device left, the cursor already rests on the row below it.
+        let delta = delta - i64::from(!self.browsed && delta > 0);
         self.cursor = step_cursor(self.cursor as i64, delta, count) as usize;
         self.hover = None;
         self.moved = true;
@@ -259,7 +262,7 @@ impl Sheet {
         let Some(row) = self.ranked.get(self.cursor) else {
             return false;
         };
-        if row.disabled {
+        if !self.browsed || row.disabled {
             return false;
         }
         let decided = sheet::dispatch(row);

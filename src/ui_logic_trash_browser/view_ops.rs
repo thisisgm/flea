@@ -189,7 +189,7 @@ impl View {
         if repeat
             && matches!(
                 action,
-                "trashArm" | "trash" | "deletePermanently" | "escape"
+                "trashArm" | "trash" | "deletePermanently" | "escape" | "windowNew"
             )
         {
             return;

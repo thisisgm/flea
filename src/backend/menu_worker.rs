@@ -1,6 +1,6 @@
 //! Catalogue discovery has its own bounded slot, so a metadata query cannot hold a chosen menu operation.
 use super::*;
-use remote::{CancelWake, MountSnap, Outcome};
+use remote::{CancelWake, Outcome};
 
 fn publishes(op: &str) -> bool {
     matches!(
@@ -9,7 +9,6 @@ fn publishes(op: &str) -> bool {
             | "close"
             | "prepareDelete"
             | "refreshDelete"
-            | "delete"
             | "providerDestination"
             | "activate"
     )
@@ -110,8 +109,6 @@ impl MenuActions {
         let published = Arc::clone(&snapshot);
         let registry = Registry::default();
         let queries = registry.clone();
-        let restoration = Arc::new(Mutex::new((0, Vec::new())));
-        let completed = Arc::clone(&restoration);
         let cancel_wake = CancelWake::default();
         let slot_wake = cancel_wake.clone();
         let cat_wake = cancel_wake.clone();
@@ -149,15 +146,6 @@ impl MenuActions {
                         &cancel,
                         mounts.as_ref(),
                         &slot_wake,
-                    )),
-                    "delete" => Some(handle_delete(
-                        &line,
-                        state.clone(),
-                        &published,
-                        &completed,
-                        &output,
-                        &cancel,
-                        mounts.as_ref(),
                     )),
                     _ => None,
                 };
@@ -202,100 +190,14 @@ impl MenuActions {
             replies,
             snapshot,
             cancellation: Mutex::new(Cancellation::default()),
+            deleting: Mutex::default(),
             cancel_wake,
             registry,
             catalogue_registry,
             requested_id: AtomicUsize::new(0),
-            restoration,
+            restoration: Arc::default(),
         }
     }
-}
-
-// Remote deletes run off the menu slot so local menus stay free while ops.live stays held until completion.
-fn handle_delete(
-    line: &str,
-    mut state: Snapshot,
-    published: &Arc<Mutex<Snapshot>>,
-    completed: &Arc<Mutex<(usize, Vec<Selected>)>>,
-    output: &Sender<OpMsg>,
-    cancel: &Cancellation,
-    mounts: Option<&MountSnap>,
-) -> bool {
-    let remote_mounts = remote::mounts_for("delete", line, &[], None, &state, mounts);
-    if remote_mounts.is_empty() || cancel.check().is_err() {
-        let reply = if cancel.check().is_ok() {
-            state.handle_request_listed(
-                line,
-                Vec::new(),
-                None,
-                Listed::default(),
-                &Registry::default(),
-                cancel,
-            )
-        } else {
-            response(line, Err("Menu request cancelled.".into()))
-        };
-        let Ok(mut done) = completed.lock() else {
-            return false;
-        };
-        *done = (state.id, state.items.clone());
-        let Ok(guard) = published.lock() else {
-            return false;
-        };
-        publish_snapshot(guard, state, cancel);
-        return output.send(OpMsg::MenuDeleteDone { line: reply }).is_ok();
-    }
-    let token = field_usize(line, "token").unwrap_or(0);
-    let review = match state
-        .take_deletion(token)
-        .and_then(|review| Ok((review, super::super::trashdelete::recovery_root()?)))
-    {
-        Ok(pair) => pair,
-        Err(error) => {
-            let Ok(mut done) = completed.lock() else {
-                return false;
-            };
-            *done = (state.id, state.items.clone());
-            let Ok(guard) = published.lock() else {
-                return false;
-            };
-            publish_snapshot(guard, state, cancel);
-            return output
-                .send(OpMsg::MenuDeleteDone {
-                    line: response(line, Err(error)),
-                })
-                .is_ok();
-        }
-    };
-    let (id, items) = (state.id, state.items.clone());
-    let Ok(guard) = published.lock() else {
-        return false;
-    };
-    publish_snapshot(guard, state, cancel);
-    let (req_line, cancel, completed, output) = (
-        line.to_owned(),
-        cancel.clone(),
-        Arc::clone(completed),
-        output.clone(),
-    );
-    std::thread::spawn(move || {
-        let (review, recovery) = review;
-        let reply = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            review.delete(&recovery, &cancel)
-        })) {
-            Ok(Ok(result)) => response(&req_line, Ok(result)),
-            Ok(Err(error)) => response(
-                &req_line,
-                Ok(format!(r#""stale":true,"error":"{}""#, escape(&error))),
-            ),
-            Err(_) => response(&req_line, Err(remote::stopped_error())),
-        };
-        if let Ok(mut done) = completed.lock() {
-            *done = (id, items);
-        }
-        let _ = output.send(OpMsg::MenuDeleteDone { line: reply });
-    });
-    true
 }
 
 // Sample catalogue request: {"c":"menuaction","op":"applications","id":7}.

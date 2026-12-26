@@ -58,6 +58,35 @@ fn the_palette_listens_once_and_keeps_the_devices_it_found() {
     );
 }
 
+#[test]
+fn a_palette_beside_another_windows_radio_browses_once_under_the_watch() {
+    let dir = machine_dir("palette-watch");
+    let i18n = english();
+    let (mut owner, mut reader) = (window(Some(&dir)), window(Some(&dir)));
+    let radio = start(&on(&mut owner, &i18n), Proc::Radio).unwrap();
+    owner.line(Proc::Radio, radio, UP, 0, &i18n);
+    let browse = start(&opened(&mut reader, 0), Proc::Browse).expect("the reader browses");
+    reader.listen_once();
+    let whole = cli::BROWSE_SECS * 1_000;
+    assert!(reader
+        .ended(Proc::Browse, browse, 0, whole, &i18n)
+        .is_empty());
+    for second in 1..=3 {
+        let look = seen(&reader);
+        let (acts, watching) = reader.tick(whole + second * 1_000, &i18n, &look);
+        assert!(watching, "the reader still follows the owner");
+        assert!(
+            start(&acts, Proc::Browse).is_none(),
+            "the open palette starts a second browse: {acts:?}"
+        );
+    }
+    reader.menu_closed();
+    assert!(
+        start(&opened(&mut reader, whole + 4_000), Proc::Browse).is_some(),
+        "the next menu listens again"
+    );
+}
+
 #[derive(Default)]
 struct Wired(std::cell::RefCell<Vec<String>>);
 impl Wire for Wired {

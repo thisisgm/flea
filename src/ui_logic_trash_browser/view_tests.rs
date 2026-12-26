@@ -204,6 +204,8 @@ fn trash_view_keeps_listing_keys_and_forwards_window_keys() {
         let sent = view.signals().iter().any(|s| *s == Signal::Action(action.into()));
         assert_eq!(sent, forwarded, "{action}");
     }
+    view.press(Press::Action("windowNew"), true, 0, &i18n, Keys::default());
+    assert!(view.signals().is_empty(), "a held key opens one window");
     view.press(Press::Action("pageDown"), false, 0, &i18n, Keys::default());
     assert_eq!(view.cursor, 10, "a page is the window less two rows");
     assert!(view.scroll_y > 0., "and the view follows the cursor");

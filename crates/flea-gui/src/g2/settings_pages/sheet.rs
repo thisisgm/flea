@@ -72,6 +72,7 @@ pub struct Sheet {
     /// Over a keyboard, keys look themselves up until Ctrl+F opens the search; then they type, as without one.
     pub typing: bool,
     /// Up or Down moved the highlight since the query last changed, so an empty search lights its row's keys.
+    /// The palette always highlights a row, except after its device left the list until the next key or click.
     pub browsed: bool,
     /// The list row under the pointer, lit on the keyboard as a search lights its highlighted result.
     pub hover: Option<Hover>,
@@ -180,6 +181,7 @@ impl Sheet {
         self.bindings.width = None;
         let (cursor, scroll, browsed) = (self.cursor, self.scroll, self.browsed);
         let selected = self.ranked.get(cursor).cloned();
+        let device = (selected.as_ref()).is_some_and(|row| !row.parent_action.is_empty());
         self.requery();
         let kept = selected.and_then(|selected| {
             self.ranked.iter().position(|row| {
@@ -194,7 +196,7 @@ impl Sheet {
                             && row.rail_index == selected.rail_index))
             })
         });
-        self.browsed = browsed && kept.is_some();
+        self.browsed = browsed && (kept.is_some() || (self.is_palette() && !device));
         self.cursor = kept.unwrap_or_else(|| cursor.min(self.ranked.len().saturating_sub(1)));
         self.scroll = scroll;
     }

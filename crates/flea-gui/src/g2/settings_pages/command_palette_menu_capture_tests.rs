@@ -162,3 +162,108 @@ fn a_drawn_window_keeps_the_capture_under_the_palette(cx: &mut TestAppContext) {
         "the modal retires a drawn menu, never its own capture"
     );
 }
+
+/// Answers a menu delete's request `op` as the backend does.
+fn deletion(shell: &Entity<Shell>, cx: &mut VisualTestContext, id: usize, op: &str, rest: &str) {
+    let line = format!(r#"{{"t":"menuaction","id":{id},"op":"{op}","ok":true{rest}}}"#);
+    receive(shell, cx, &line);
+}
+
+const REVIEW: &str = r#","token":77,"count":1,"bytes":12"#;
+
+#[gpui::test]
+fn a_palette_opened_under_a_delete_review_takes_no_capture(cx: &mut TestAppContext) {
+    for stale in [false, true] {
+        let (shell, cx, mut sent) = fixture(&[("a.txt", FILE), ("b.txt", FILE)], &[], cx);
+        cx.simulate_keystrokes("shift-delete");
+        let id = id_of(asked(&sent(), "snapshot")[0]);
+        if stale {
+            deletion(&shell, cx, id, "snapshot", r#","kinds":[33188]"#);
+            deletion(&shell, cx, id, "prepareDelete", REVIEW);
+            cx.simulate_keystrokes("tab enter");
+            assert_eq!(asked(&sent(), "delete").len(), 1);
+            deletion(
+                &shell,
+                cx,
+                id,
+                "delete",
+                r#","stale":true,"error":"changed""#,
+            );
+            assert_eq!(asked(&sent(), "refreshDelete").len(), 1);
+        }
+        open(cx);
+        if !stale {
+            deletion(&shell, cx, id, "snapshot", r#","kinds":[33188]"#);
+        }
+        let lines = sent();
+        assert!(
+            asked(&lines, "snapshot").is_empty() && asked(&lines, "close").is_empty(),
+            "the review keeps its snapshot: {lines:?}"
+        );
+        let review = if stale {
+            "refreshDelete"
+        } else {
+            "prepareDelete"
+        };
+        deletion(&shell, cx, id, review, REVIEW);
+        let lines = sent();
+        assert!(
+            asked(&lines, "snapshot").is_empty() && asked(&lines, "close").is_empty(),
+            "and its card: {lines:?}"
+        );
+    }
+}
+
+#[gpui::test]
+fn a_palette_opened_over_a_running_delete_never_closes_that_deletes_menu(cx: &mut TestAppContext) {
+    let (shell, cx, mut sent) = fixture(&[("a.txt", FILE), ("b.txt", FILE)], &[], cx);
+    cx.simulate_keystrokes("shift-delete");
+    let id = id_of(asked(&sent(), "snapshot")[0]);
+    deletion(&shell, cx, id, "snapshot", r#","kinds":[33188]"#);
+    deletion(&shell, cx, id, "prepareDelete", REVIEW);
+    cx.simulate_keystrokes("tab enter");
+    assert_eq!(asked(&sent(), "delete").len(), 1);
+    open(cx);
+    let own = id_of(asked(&sent(), "snapshot")[0]);
+    assert_ne!(own, id);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let closed: Vec<_> = asked(&sent(), "close")
+        .iter()
+        .map(|line| id_of(line))
+        .collect();
+    assert_eq!(closed, [own]);
+}
+
+#[gpui::test]
+fn a_late_look_into_a_zip_reaches_the_open_palette_and_no_drawn_menu(cx: &mut TestAppContext) {
+    let look = r#"{"t":"flashimage","path":"/files/a.zip","kind":"zip","bytes":1024,"unpacked":4096,"known":true,"member":"a.iso"}"#;
+    for palette in [true, false] {
+        let (shell, cx, mut sent) = fixture(&[("a.zip", FILE)], &[], cx);
+        if palette {
+            open(cx);
+        } else {
+            shell.update_in(cx, |shell, window, cx| shell.menu_keyboard_open(window, cx));
+        }
+        settle(&shell, cx, &mut sent, "33188");
+        cx.executor().advance_clock(Duration::from_millis(500));
+        settle(&shell, cx, &mut sent, "33188");
+        let flash = |shell: &Entity<Shell>, cx: &mut VisualTestContext| {
+            if palette {
+                return offered(&rows(shell, cx), "flashDrive", "");
+            }
+            shell.read_with(cx, |shell, _| {
+                assert!(shell.menu_opened(), "the menu is drawn");
+                choices(&shell.menu_entries())
+                    .iter()
+                    .any(|(action, _)| action == "flashDrive")
+            })
+        };
+        assert!(!flash(&shell, cx), "the look is still out");
+        receive(&shell, cx, look);
+        assert_eq!(flash(&shell, cx), palette);
+        if !palette {
+            shell.update_in(cx, |shell, window, cx| shell.retire_menu(window, cx));
+        }
+    }
+}

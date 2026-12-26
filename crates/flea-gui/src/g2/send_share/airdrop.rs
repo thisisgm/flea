@@ -320,6 +320,7 @@ impl AirDrop {
                 let whole = now_ms.saturating_sub(self.browse_at_ms) >= cli::BROWSE_SECS * 1_000;
                 if exit_code == 0 && whole {
                     if self.listen == Listen::Once {
+                        self.listen = Listen::Shut;
                         return Vec::new();
                     }
                     self.browse(now_ms)

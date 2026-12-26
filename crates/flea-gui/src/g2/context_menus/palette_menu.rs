@@ -35,7 +35,8 @@ impl Shell {
         let Some(host) = &self.panes[side] else {
             return;
         };
-        if self.trash_covers(side, cx) {
+        // A menu snapshot would cancel a permanent delete's review before its card is answered.
+        if self.trash_covers(side, cx) || self.delete_review_out(side, cx) {
             return;
         }
         let row = (host.pane.held.total > 0).then_some(host.pane.cursor);
@@ -44,6 +45,14 @@ impl Shell {
         if self.menu.sequence != asked {
             self.menu.palette_tried = target;
         }
+    }
+
+    fn delete_review_out(&self, side: usize, cx: &App) -> bool {
+        self.operations.fileops.deleting[side].is_some()
+            || self
+                .overlay
+                .as_ref()
+                .is_some_and(|view| view.read(cx).model.menu_review_out())
     }
 
     /// The identity a capture taken now would carry.
@@ -76,6 +85,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.menu.palette_tried.clear();
         let chosen = matches!(
             decision,
             Some(Decision::Menu { .. } | Decision::Confirm { .. })
