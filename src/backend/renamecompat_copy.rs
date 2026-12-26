@@ -95,9 +95,8 @@ pub(super) fn remove_source(
     match crate::backend::copyfile::remove_moved(from, seen) {
         Ok(()) => Ok(()),
         // The job owns the stage and can clear or report it. Its landed copy stays the result.
-        // A failed look at an item on a share says nothing about who has files in the copy by now, so that stays too.
-        Err(Unremoved::Whole(error) | Unremoved::Part(error))
-            if source == Source::Stage || seen.is_some_and(|seen| seen.unsure.get()) =>
+        Err(Unremoved::Whole(error) | Unremoved::Unsure(error) | Unremoved::Part(error))
+            if source == Source::Stage =>
         {
             Err(kept_error(from, error))
         }
@@ -113,6 +112,8 @@ pub(super) fn after_failed_removal(
 ) -> FleaError {
     match unremoved {
         crate::backend::copyfile::Unremoved::Whole(error) => undo_the_copy(to, error),
+        // The window words KEPT as partly removed, and here nothing of the source went.
+        crate::backend::copyfile::Unremoved::Unsure(error) => rename_error(error),
         crate::backend::copyfile::Unremoved::Part(error) => kept_error(from, error),
     }
 }

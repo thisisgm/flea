@@ -50,7 +50,9 @@ fn a_move_off_a_share_that_stops_at_a_look_keeps_both_folders() {
                 false => move_off(magic, &from, &to),
             };
             crate::backend::fsinfo::test_magic(None);
-            let msg = stopped.unwrap_err().msg;
+            let crate::error::FleaError { where_, msg, .. } = stopped.unwrap_err();
+            // The window words "rename-kept" as a source that was partly removed.
+            assert_eq!(where_, if rename { "rename" } else { "move" }, "{fstype}");
             assert!(msg.ends_with("; both kept"), "{fstype} {rename}: {msg}");
             assert_eq!(text(&theirs), THEIRS, "{fstype} {rename}");
             assert_eq!(text(&to.join("a.txt")), "mine", "{fstype} {rename}");
@@ -75,6 +77,8 @@ pub(super) fn move_off(magic: i64, from: &Path, to: &Path) -> Result<(), crate::
     let moved = crate::backend::copyfile::move_any(from, to, &mut p);
     test_force_exdev(false);
     crate::backend::fsinfo::test_magic(None);
+    // Undo deletes what a move journals as a copy, and by then that can be somebody else's.
+    assert_eq!(p.partial, None, "{moved:?}");
     moved
 }
 

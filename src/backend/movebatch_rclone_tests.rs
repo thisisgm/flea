@@ -211,3 +211,36 @@ fn assert_file_move_stays_staged(src: &Path, dst: &Path) {
     assert_eq!(std::fs::read_to_string(dst).unwrap(), "body");
     assert!(matches!(steps.as_slice(), [Step::Moved { .. }]));
 }
+
+// The last look at a source on a share fails, and by then somebody else has the name of the copy: no Undo may take that away.
+#[test]
+fn a_batch_that_stops_at_a_look_leaves_undo_nothing_to_delete() {
+    use crate::backend::statx::fresh::fake::{serve, Quirk};
+    use crate::backend::{fsinfo, iomount, mountinfo};
+    let d = TestDir::new("batch-last-look");
+    let (share, out) = (d.dir("share"), d.dir("out"));
+    let (src, dst) = (d.file("share/note", "mine"), out.join("note"));
+    let dev = mountinfo::dev_majmin(src.metadata().unwrap().dev());
+    let _mount = iomount::test_hold_body(format!("1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 {dev} / {} rw - fuse.sshfs nas:/ rw\n", d.path().display()));
+    let _server = serve(&share, Quirk::Fails);
+    let (mut durability, mut batch, mut steps) = (Durability::begin(&out), MoveBatch::new(), Vec::new());
+    let (flag, settled) = (AtomicBool::new(false), AtomicU64::new(0));
+    let (tx, rx) = channel();
+    fsinfo::test_magic(Some(0x65735546));
+    let source = ItemIdentity::inspect(&src).unwrap();
+    let item = crate::backend::opsreq::TransferItem { id: 1, index: 0, name: "note", src: &src, dst: &dst, source };
+    let staged = stage_copy(item, &flag, &tx, &settled, &mut steps, &mut durability, &mut batch);
+    fsinfo::test_magic(None);
+    assert!(matches!(staged, MoveOutcome::Deferred));
+    std::fs::remove_file(&dst).unwrap();
+    std::fs::write(&dst, "only").unwrap();
+    close_normal(&mut batch, 1, &tx, &mut steps, &mut durability);
+    drop(tx);
+    let said = rx.iter().find_map(|msg| match msg {
+        OpMsg::Item { ok: false, err, .. } => Some(err),
+        _ => None,
+    });
+    assert!(said.as_ref().is_some_and(|said| said.ends_with("; both kept")), "{said:?}");
+    assert!(steps.is_empty(), "{steps:?}");
+    assert_eq!((std::fs::read_to_string(src).unwrap(), std::fs::read_to_string(dst).unwrap()), ("mine".into(), "only".into()));
+}

@@ -82,9 +82,11 @@ pub(crate) fn move_cross_device(src: &Path, dst: &Path, p: &mut Progress) -> Res
     Ok(())
 }
 
-// Where a move's removal of its source stopped: before anything went, or partway through a folder.
+// Where a move's removal of its source stopped: before anything went, at a failed look (nothing went, and the copy
+// stays), or partway through a folder.
 pub(crate) enum Unremoved {
     Whole(FleaError),
+    Unsure(FleaError),
     Part(FleaError),
 }
 
@@ -117,14 +119,9 @@ pub(crate) fn finish_move(
     }
     match remove_moved(src, seen) {
         Ok(()) => Ok(()),
-        Err(Unremoved::Part(error)) => Err(Unmoved {
+        Err(Unremoved::Unsure(error) | Unremoved::Part(error)) => Err(Unmoved {
             error,
             copy_to_undo: false,
-        }),
-        // A failed look at the source says nothing about who has files in the copy by now, so both stay here too.
-        Err(Unremoved::Whole(error)) if seen.is_some_and(|seen| seen.unsure.get()) => Err(Unmoved {
-            error,
-            copy_to_undo: true,
         }),
         Err(Unremoved::Whole(error)) => {
             let copy_to_undo = deep::remove_deep(dst, true).is_err();
@@ -169,7 +166,8 @@ pub(crate) fn remove_moved(src: &Path, seen: Option<&Stamps>) -> Result<(), Unre
         })
     });
     removed.map_err(|e| match (gone, src.symlink_metadata().is_ok()) {
-        (0, true) if seen.is_some_and(|seen| seen.unsure.get()) => Unremoved::Whole(FleaError {
+        // A failed look says nothing about who has files in the copy by now, so nobody takes it back, Undo neither.
+        (0, true) if seen.is_some_and(|seen| seen.unsure.get()) => Unremoved::Unsure(FleaError {
             msg: format!("{}; both kept", e.msg),
             ..e
         }),

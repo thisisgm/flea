@@ -281,6 +281,26 @@ fn undo_of_a_copied_folder_stops_at_the_first_second_name_that_stays() {
     }
 }
 
+// In one of the two rounds the edited file comes before the look that leaves a name.
+#[test]
+fn a_second_name_that_stays_is_named_before_anything_else_undo_kept() {
+    for (edited, stays) in [("one", "two"), ("two", "one")] {
+        let d = TestDir::new("undo-fresh-first");
+        let (from, to) = (d.dir("from"), d.join("to"));
+        for sub in ["one", "two"] {
+            d.dir(&format!("from/{sub}"));
+            d.file(&format!("from/{sub}/a.txt"), "mine");
+        }
+        let _mount = mounted(d.path(), "fuse.sshfs");
+        let mut journal = copied(&from, &to, true);
+        std::fs::write(to.join(edited).join("a.txt"), THEIRS).unwrap();
+        let _server = serve(&to.join(stays), Quirk::Keeps);
+        let refused = journal.undo().unwrap_err();
+        let left = names(&to.join(stays)).into_iter().find(|name| name.starts_with(".flea-asked-")).unwrap();
+        assert!(refused.msg.contains(&left), "{stays}: {}", refused.msg);
+    }
+}
+
 // sshfs -o follow_symlinks answers "not found" in both of these ways once another computer puts a broken link at a name.
 #[test]
 fn undo_of_a_copied_folder_keeps_a_name_that_the_server_cannot_explain() {
