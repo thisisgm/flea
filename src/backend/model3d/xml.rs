@@ -123,9 +123,27 @@ pub(in crate::backend) fn parse(source: &str) -> Result<Document> {
     parse_bounded(source, &mut Budget::unlimited())
 }
 
-// Sample input: <model><resources><object id='1'/></resources><build/></model>.
 pub(super) fn parse_bounded(source: &str, budget: &mut Budget) -> Result<Document> {
-    if source.len() > MAX_XML_BYTES {
+    parse_rows(source, budget, &[], &mut |_, _, _| ())
+}
+
+// Reads one closed row: the document so far, the node that holds the row, and the row itself.
+pub(super) type ReadRow<'a> = &'a mut dyn FnMut(&Document, usize, usize);
+
+// Rows are (holder, element) names; each is read when it closes and leaves no node and no charge behind.
+// Sample input: <model><resources><object id='1'/></resources><build/></model>.
+pub(super) fn parse_rows(
+    source: &str,
+    budget: &mut Budget,
+    rows: &[(&str, &str)],
+    read: ReadRow<'_>,
+) -> Result<Document> {
+    let bound = if rows.is_empty() {
+        MAX_XML_BYTES
+    } else {
+        super::MAX_EXPANDED
+    };
+    if source.len() > bound {
         return Err("XML exceeds its bound".into());
     }
     if source
@@ -134,12 +152,22 @@ pub(super) fn parse_bounded(source: &str, budget: &mut Budget) -> Result<Documen
     {
         return Err("XML contains control characters".into());
     }
-    let mut nodes: Vec<Node> = Vec::new();
+    let mut doc = Document {
+        nodes: Vec::new(),
+        root: 0,
+    };
     let mut stack: Vec<(usize, String)> = Vec::new();
-    let mut root = None;
+    // The open row, the node that holds it and the budget from before it.
+    let mut row: Option<(usize, usize, usize)> = None;
+    let mut close_row = |doc: &mut Document, holder, i, budget: &mut Budget, before| {
+        read(doc, holder, i);
+        doc.nodes.truncate(i);
+        budget.remaining = before;
+    };
     let mut at = usize::from(source.starts_with('\u{feff}')) * 3;
     while at < source.len() {
         let left = &source[at..];
+        let nodes = &mut doc.nodes;
         if !left.starts_with('<') {
             let end = left.find('<').unwrap_or(left.len());
             let value = decoded(&left[..end], budget)?;
@@ -193,10 +221,13 @@ pub(super) fn parse_bounded(source: &str, budget: &mut Budget) -> Result<Documen
         let tag = left[1..end].trim();
         at += end + 1;
         if let Some(close) = tag.strip_prefix('/') {
-            let (_, opened) = stack.pop().ok_or("unexpected XML closing tag")?;
+            let (i, opened) = stack.pop().ok_or("unexpected XML closing tag")?;
             budget.release_string(&opened);
             if close.trim() != opened {
                 return Err("mismatched XML closing tag".into());
+            }
+            if let Some((_, holder, before)) = row.take_if(|(open, ..)| *open == i) {
+                close_row(&mut doc, holder, i, budget, before)
             }
             continue;
         }
@@ -211,7 +242,8 @@ pub(super) fn parse_bounded(source: &str, budget: &mut Budget) -> Result<Documen
         if !name(tag_name) {
             return Err("invalid XML tag name".into());
         }
-        budget.node(&nodes)?;
+        let before = budget.remaining;
+        budget.node(nodes)?;
         let mut attrs: Vec<(String, String)> = Vec::new();
         let mut rest = tag[split..].trim_start();
         while !rest.is_empty() {
@@ -260,20 +292,27 @@ pub(super) fn parse_bounded(source: &str, budget: &mut Budget) -> Result<Documen
             children: Vec::new(),
         });
         if let Some(&(parent, _)) = stack.last() {
-            budget.child(&nodes[parent].children)?;
-            nodes[parent].children.push(i)
-        } else if root.replace(i).is_some() {
+            // A row inside a row belongs to the outer one.
+            if row.is_none() && rows.contains(&(&nodes[parent].name, &nodes[i].name)) {
+                row = Some((i, parent, before))
+            } else {
+                budget.child(&nodes[parent].children)?;
+                nodes[parent].children.push(i)
+            }
+        } else if i > 0 {
             return Err("multiple XML roots".into());
         }
         if !empty {
             stack.push((i, budget.string(tag_name)?))
+        } else if let Some((_, holder, before)) = row.take_if(|(open, ..)| *open == i) {
+            close_row(&mut doc, holder, i, budget, before)
         }
     }
     if !stack.is_empty() {
         return Err("truncated XML document".into());
     }
-    Ok(Document {
-        nodes,
-        root: root.ok_or("empty XML document")?,
-    })
+    if doc.nodes.is_empty() {
+        return Err("empty XML document".into());
+    }
+    Ok(doc)
 }
