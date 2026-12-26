@@ -87,10 +87,16 @@ pub(super) fn open(model: &mut Model, path: PathBuf) -> io::Result<()> {
             Ok(_) => Ok(None),
             Err(refusal) if refusal.key == crate::open::PROGRAM_REFUSAL_KEY => {
                 let name = path.file_name().unwrap_or(path.as_os_str()).exact_text();
-                Err(io::Error::other(super::words::args(
+                let reason = super::words::args(
                     refusal.key,
                     vec![flea::bytename::display(&name).into_owned().into()],
-                )))
+                );
+                // The reason is the run card's title and does not say that nothing opened.
+                Err(io::Error::other(super::words::Text::Joined(vec![
+                    super::words::Text::Key("tui.model.could_not_open_selected_file"),
+                    ": ".into(),
+                    reason,
+                ])))
             }
             Err(refusal) => Err(super::words::error(refusal.key)),
         }

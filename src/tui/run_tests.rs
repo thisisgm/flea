@@ -80,5 +80,6 @@ fn a_refused_program_open_reports_the_reason_in_the_french_footer() {
     );
     let rows = frame_tests::grid(&frame, 130, 31);
     let footer = rows.last().unwrap();
-    assert!(footer.contains("program.sh est un programme."), "{footer}");
+    let said = "Impossible d’ouvrir le fichier sélectionné: program.sh est un programme.";
+    assert!(footer.contains(said), "{footer}");
 }
