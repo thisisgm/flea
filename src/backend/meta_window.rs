@@ -35,7 +35,8 @@ pub fn window_rows(l: &Listing, start: usize, count: usize) -> Vec<WindowRow> {
         .collect()
 }
 // Stats only the rows handed over, serial then threaded past SLOW_PASS_MS, so many slow stats overlap while one hung stat still holds the window to the call's deadline.
-pub fn stat_window_rows(base: &Path, rows: &[WindowRow], threaded: bool) -> (Vec<Meta>, f64) {
+#[cfg(test)]
+pub(in crate::backend) fn stat_window_rows(base: &Path, rows: &[WindowRow], threaded: bool) -> (Vec<Meta>, f64) {
     let mut dir = StatDirectory::new(base);
     dir.defer_links = rows.first().is_some_and(|row| row.defer_links);
     stat_window_rows_with(rows, SLOW_PASS_MS, threaded, |row, buf| {
@@ -43,7 +44,8 @@ pub fn stat_window_rows(base: &Path, rows: &[WindowRow], threaded: bool) -> (Vec
     })
 }
 // slow_ms and the serial gate ride along, so vfat and exfat stay serial; tests pass 0 or infinity.
-pub(super) fn stat_window_rows_with(
+#[cfg(test)]
+pub(in crate::backend) fn stat_window_rows_with(
     rows: &[WindowRow],
     slow_ms: f64,
     threaded: bool,

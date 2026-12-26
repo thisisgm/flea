@@ -42,7 +42,7 @@ pub(super) fn served(base: &Path, l: &Listing, start: usize, metas: &[Meta]) -> 
         .filter_map(|(row, m)| Some((row, (away(m)?, (l.path(base, start + row), m.dev)))))
         .unzip();
     let tagless = Mutex::new(Vec::new());
-    let read = reach::read(base, reach::again(base, l), jobs, move |_, (path, dev): &(PathBuf, u64), _| {
+    let read = reach::read(base, reach::again(base, l), true, jobs, move |_, (path, dev): &(PathBuf, u64), _| {
         let mut out = String::new();
         let mut refused = tagless.lock().unwrap_or_else(PoisonError::into_inner).clone();
         append_marks(&mut out, path, *dev, &mut refused);

@@ -3,7 +3,7 @@ use super::{remote, statx, window, Listing, NameBuffer, StatDirectory, SLOW_PASS
 use crate::backend::events::{Event, Sender};
 use crate::backend::extclass::gvfs_class;
 use crate::backend::iomount::{self, CALL_DEADLINE};
-use crate::backend::mountinfo::{ByParent, MountTable};
+use crate::backend::mountinfo::{ByParent, MountRef, MountTable};
 use flea::bytename::{text_path, ExactText as _};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -130,9 +130,11 @@ pub(in crate::backend) fn again<'a>(base: &'a Path, l: &Listing) -> Option<&'a P
 }
 
 // One answer per job in order, None where its server stayed silent. The servers are asked side by side, so they share one wait.
+// `defer_links` as the rows' own listing has it: a search asks for link targets by itself, and one can be on another server.
 pub(in crate::backend) fn read<J: Send + Sync + 'static, T: Default + Send + 'static>(
     base: &Path,
     folder: Option<&Path>,
+    defer_links: bool,
     jobs: Vec<(PathBuf, J)>,
     one: impl Fn(&StatDirectory<'_>, &J, &mut NameBuffer) -> T + Send + Sync + 'static,
 ) -> Vec<Option<T>> {
@@ -152,14 +154,16 @@ pub(in crate::backend) fn read<J: Send + Sync + 'static, T: Default + Send + 'st
         let (one, owned, asked) = (Arc::clone(&one), base.to_path_buf(), Instant::now());
         let read = iomount::call_on_mount(&mount, wait, move |pace| {
             let mut reader = reader;
-            let dir = StatDirectory::new(&owned);
+            let mut dir = StatDirectory::new(&owned);
+            dir.defer_links = defer_links;
             let row = |k: usize, buf: &mut NameBuffer| one(&dir, &jobs[k], buf);
             let rows = remote::stat_pass_paced(0, jobs.len(), SLOW_PASS_MS, true, Some(pace), row);
-            // Too late: a server that is back reads its first row again at once. One that fails, or needs longer than the
-            // longest wait, would miss again, so its folder is not read over and over.
+            // Too late: a server that is back gives the same rows again at once. One that fails, or needs longer for them
+            // than the longest wait, would miss again, so its folder is not read over and over.
             reader.back = pace.stopped().then(|| {
                 let looked = Instant::now();
-                remote::stat_pass_paced(0, 1, SLOW_PASS_MS, false, None, row);
+                let again = |k: usize, buf: &mut NameBuffer| looked.elapsed() < CALL_DEADLINE && { row(k, buf); true };
+                remote::stat_pass_paced(0, jobs.len(), SLOW_PASS_MS, true, None, again);
                 statx::answers(&reader.mount) && looked.elapsed() < CALL_DEADLINE
             });
             rows.0
@@ -185,8 +189,13 @@ pub(in crate::backend) fn read<J: Send + Sync + 'static, T: Default + Send + 'st
     out
 }
 
+// An idle automount asks its server on the first look inside. The one of the kernel in /proc is on every machine.
+fn is_server(mount: &MountRef<'_>) -> bool {
+    mount.is_network() || mount.is_autofs() && !mount.mount().starts_with("/proc")
+}
+
 fn network(table: &MountTable) -> impl Iterator<Item = &Path> {
-    table.mounts().filter(|mount| mount.is_network()).map(|mount| mount.mount())
+    table.mounts().filter(is_server).map(|mount| mount.mount())
 }
 
 // The server a filesystem id belongs to, for reads that follow a row's stat.
@@ -284,7 +293,7 @@ impl<'a> Reach<'a> {
     // The network mount holding a resolved path; a pool or a disk behind FUSE is not one.
     fn mount(&self, resolved: &Path) -> Option<PathBuf> {
         let mount = self.table.classify_resolved(resolved).0;
-        let served = gvfs_class(&mount).is_some() || network(&self.table).any(|at| at == mount);
+        let served = gvfs_class(&mount).is_some() || self.table.enclosing_raw(&mount).as_ref().is_some_and(is_server);
         served.then(|| mount.into_owned())
     }
 
@@ -326,7 +335,8 @@ impl<'a> Reach<'a> {
                 Some((at, (away.get(name)?.clone(), name.to_string())))
             })
             .unzip();
-        let read = read(self.base, self.folder, jobs, move |dir, name: &String, buf| one(dir, name, buf));
+        let one = move |dir: &StatDirectory<'_>, name: &String, buf: &mut NameBuffer| one(dir, name, buf);
+        let read = read(self.base, self.folder, l.search_links, jobs, one);
         for (at, value) in ats.into_iter().zip(read) {
             if let Some(value) = value {
                 out[at] = value;
@@ -337,6 +347,11 @@ impl<'a> Reach<'a> {
 }
 
 type One<T> = fn(&StatDirectory<'_>, &str, &mut NameBuffer) -> T;
+
+// Whether a server answers for any of these rows.
+pub(in crate::backend) fn served(base: &Path, l: &Listing, rows: Range<usize>) -> bool {
+    Reach::of(base, l, rows).is_some_and(|reach| !reach.away.is_empty())
+}
 
 // One pass over a listing's rows: `run` reads the local ones, then the servers' are read with `one` into their places and the pass's cost.
 pub(super) fn pass<T: Default + Send + 'static>(

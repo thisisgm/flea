@@ -53,6 +53,21 @@ fn search_row_cache_stats_each_row_and_reuses_only_fresh_intersecting_tags() {
 }
 
 #[test]
+fn search_row_cache_reads_a_window_with_rows_of_a_server_in_one_pass() {
+    let d = TestDir::new("search-row-served");
+    let share = d.dir("share");
+    for name in ["share/a.txt", "share/b.txt", "local.txt"] { d.file(name, name); }
+    let l = listing(&["share/a.txt", "share/b.txt", "local.txt"]);
+    let body = format!("1 0 8:1 / / rw - ext4 /dev/a rw\n30 1 0:45 / {} rw - fuse.sshfs h:/ rw\n", share.display());
+    let _table = crate::backend::iomount::test_hold_body(body.clone());
+    let mut cache = Cache::default();
+    let (metas, _) = cache.window(d.path(), &l, 0, 3, &body);
+    assert!(metas.iter().all(|meta| meta.mode != 0) && cache.requested.is_empty(), "no row was read by itself");
+    cache.window(d.path(), &l, 2, 1, &body);
+    assert_eq!(cache.requested.len(), 1, "a window of local rows is kept as before");
+}
+
+#[test]
 fn search_row_cache_keeps_a_raw_named_row_under_its_own_path() {
     use flea::bytename::ExactText as _;
     use std::os::unix::ffi::OsStrExt;

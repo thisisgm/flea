@@ -66,20 +66,21 @@ waiting on the listing gate, `ReadCap` caps the active remote read's total runti
 an expired window or flat-folder sort refills the directory once via `drain_dir` when row 0 is slow and
 the recorded folder read time is plausible for a pipelined READDIR of the folder's entry count and under
 half the silence limit.
-A local listing can hold rows of a server: a mount point, a link to one, a Recent file, a search match. `rowreach.rs`
-takes those rows, by the mount table alone, out of the pass over the local ones and reads them with the pass's own
-function on a reader of its own per mount (more threads once a pass turns slow, as for any pass), so an answering
-server gives the bytes and the order an inline read gives. Only network kinds count (`netfs::is_network_fstype`),
-never a disk or a mergerfs pool. The wait of one pass is 500 ms without a single answer, doubled after each miss up to
-5 s and kept until a minute passes without a late answer; while the server is silent it is 50 ms. Past it the entry
-keeps zeroes, or a link its own facts. The shared stuck mark is neither set nor cleared, so a copy or an Undo keeps
-its 5 s. One mount holds at most two passes over all requests, each until it really returns. A pass that returns late
-reads its first row once more: if the server answers within 5 s, `Event::PollChanged` goes out for every scanned
-folder that went without. A failure, or a longer read, leaves the folder noted until a later pass is answered in time,
-so nothing is read over and over. A quick answer beside a pass that is still out ends no silence, since it can come
-from a cache. The same reader serves size, date and created sorts, tags and emblems. The walk of a folder with a
-server below it needs none: it asks for the mount point with `AT_STATX_DONT_SYNC`, which sends nothing. Search and
-Recents rows are read again with the next window.
+A local listing can hold rows of a server: a mount point, a link to one, a Recent file, a match of a name or content
+search. `rowreach.rs` takes those rows, by the mount table alone, out of the pass over the local ones and reads them
+with the pass's own function on a reader of its own per mount (more threads once a pass turns slow, as for any pass),
+so an answering server gives the bytes and the order an inline read gives. Only network kinds
+(`netfs::is_network_fstype`) and idle automounts count, never a disk or a mergerfs pool. The wait of one pass is 500
+ms without a single answer, doubled after each miss up to 5 s and kept until a minute passes without a late answer;
+while the server is silent it is 50 ms. Past it the entry keeps zeroes, or a link its own facts. The shared stuck mark
+is neither set nor cleared, so a copy or an Undo keeps its 5 s. One mount holds at most two passes over all requests,
+each until it really returns. A pass that returns late reads its rows once more: if the server gives all of them
+within 5 s, `Event::PollChanged` goes out for every scanned folder that went without. A failure, or a longer read,
+leaves the folder noted until a later pass is answered in time, so nothing is read over and over. A quick answer
+beside a pass that is still out ends no silence, since it can come from a cache. The same reader serves size, date and
+created sorts, tags and emblems. The walk of a folder with a server below it needs none: it asks for the mount point
+with `AT_STATX_DONT_SYNC`, which sends nothing. A search's link targets are left to its own probes there too, so a
+link on one server into a silent second one holds nobody. Search and Recents rows are read again with the next window.
 `contentsaway.rs` holds the requests behind a contents read, as the listing gate does for a folder, and
 a list or a new search lets the read go unless an action on unnumbered rows waits behind it.
 A Taildrop, LocalSend or AirDrop job looks at its files before its program starts (sizes, identities, the check of the

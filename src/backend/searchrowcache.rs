@@ -282,7 +282,8 @@ impl Cache {
         let start = start.min(listing.len());
         if count == 0 || start == listing.len() { self.clear(); return (Vec::new(), 0.0); }
         let end = start.saturating_add(count).min(listing.len());
-        if self.cold(listing, start, end) {
+        // Rows on a server are never kept, and one pass reads them together.
+        if self.cold(listing, start, end) || super::meta::reach::served(base, listing, start..end) {
             #[cfg(test)]
             { self.misses += end - start; self.counts.misses.fetch_add(end - start, std::sync::atomic::Ordering::Relaxed); }
             return (super::meta::stat_range(base, listing, start, end - start).0, begun.elapsed().as_secs_f64() * 1000.0);

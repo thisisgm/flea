@@ -1,9 +1,11 @@
 // A server under a local folder: the same rows while it answers, one short wait and a capped number of readers when it does not.
 use super::*;
+use crate::backend::contentsreq::away::stat_local_window;
 use crate::backend::events::channel;
 use crate::backend::iomount::{test_hold_body, STUCK_TTL};
 use crate::backend::meta::{stat_all, stat_all_btime, stat_range};
 use crate::backend::testdir::TestDir;
+use flea::ui_logic_file_search::ContentsMatch;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 
@@ -62,6 +64,46 @@ fn a_server_that_answers_gives_the_rows_a_disk_gives() {
 }
 
 #[test]
+fn a_search_does_not_follow_a_servers_link_into_another_server() {
+    let d = TestDir::new("rowreach-cross");
+    let share = d.dir("share");
+    std::os::unix::fs::symlink(d.path(), share.join("away")).unwrap();
+    let mut l = Listing::new();
+    l.push_entry("share/away", false, true);
+    let _body = test_hold_body(with_server(&share));
+    let link = |l: &Listing| {
+        let row = &stat_range(d.path(), l, 0, 1).0[0];
+        (row.mode & crate::backend::meta::S_IFMT, row.target_is_dir)
+    };
+    assert_eq!(link(&l), (crate::backend::meta::S_IFLNK, true));
+    l.search_links = true;
+    assert_eq!(link(&l), (crate::backend::meta::S_IFLNK, false), "its target is left to the search");
+    assert!(asked(&share));
+}
+
+#[test]
+fn hits_of_a_content_search_pass_a_silent_server() {
+    let d = TestDir::new("rowreach-contents");
+    let share = d.dir("share");
+    let mut l = Listing::new();
+    let mut hits = Vec::new();
+    for (row, path) in ["share/hit.txt", "hit.txt"].into_iter().enumerate() {
+        d.file(path, "needle");
+        l.push(path, false);
+        let (path, path_bytes, line) = (path.into(), path.into(), "needle".into());
+        hits.push(ContentsMatch { row, path, path_bytes, line_no: 1, line, operable: true });
+    }
+    let _body = test_hold_body(with_server(&share));
+    let sizes = || stat_local_window(d.path(), &l, &hits, 0, 2).0.iter().map(|m| m.size).collect::<Vec<_>>();
+    assert_eq!(sizes(), [6, 6]);
+    let hanging = [Reader::open(&share).unwrap(), Reader::open(&share).unwrap()];
+    went_without(&share, None);
+    assert_eq!(sizes(), [0, 6], "only the hit on the silent server goes without");
+    drop(hanging);
+    assert_eq!(sizes(), [6, 6]);
+}
+
+#[test]
 fn a_pool_or_a_disk_is_never_asked_through_a_reader() {
     let d = TestDir::new("rowreach-pool");
     let pool = d.dir("pool");
@@ -84,7 +126,7 @@ fn a_silent_server_holds_two_reads_and_names_the_folder_once_when_it_answers() {
     let ask = || {
         let (reads, held) = (Arc::clone(&reads), Arc::clone(&held));
         let jobs = vec![(mount.clone(), ())];
-        read(folder, Some(folder), jobs, move |_, (), _| {
+        read(folder, Some(folder), false, jobs, move |_, (), _| {
             reads.fetch_add(1, Ordering::SeqCst);
             // The channel closes when the server answers again.
             let _ = held.lock().map(|held| held.recv());
@@ -119,7 +161,7 @@ fn a_late_server_is_waited_for_after_one_miss_whatever_its_cache_answers() {
     let mount = d.path().to_path_buf();
     let ask = |late: Duration| {
         let jobs = vec![(mount.clone(), late)];
-        read(Path::new("/"), None, jobs, |_, late, _| {
+        read(Path::new("/"), None, false, jobs, |_, late, _| {
             std::thread::sleep(*late);
             7u8
         })
@@ -138,7 +180,7 @@ fn a_late_failure_is_no_answer_of_the_server() {
     let mount = d.path().join("gone");
     let ask = |fails_after: Duration| {
         let jobs = vec![(mount.clone(), fails_after)];
-        read(d.path(), Some(d.path()), jobs, |_, after, _| std::thread::sleep(*after))
+        read(d.path(), Some(d.path()), false, jobs, |_, after, _| std::thread::sleep(*after))
     };
     assert_eq!(ask(FIRST_WAIT + Duration::from_millis(50)), [None]);
     returned(&mount);
@@ -149,6 +191,39 @@ fn a_late_failure_is_no_answer_of_the_server() {
     std::fs::create_dir(&mount).unwrap();
     assert_eq!(ask(Duration::ZERO), [Some(())]);
     assert!(servers()[&mount].missed.is_empty());
+}
+
+#[test]
+fn a_late_pass_is_judged_by_every_row_it_left_out() {
+    let mount = Path::new("/rowreach-every");
+    let asked = Arc::new(Mutex::new([0, 0]));
+    let counts = Arc::clone(&asked);
+    let jobs = vec![(mount.to_path_buf(), 0), (mount.to_path_buf(), 1)];
+    let read = read(Path::new("/"), None, false, jobs, move |_, row: &usize, _| {
+        counts.lock().unwrap()[*row] += 1;
+        // Only the second row is late, so the first one alone would speak for a server that misses again.
+        std::thread::sleep(FIRST_WAIT * 2 * *row as u32);
+    });
+    assert_eq!(read, [None, None]);
+    returned(mount);
+    assert_eq!(*asked.lock().unwrap(), [2, 2]);
+}
+
+#[test]
+fn an_idle_automount_is_a_server_and_a_disk_mounted_by_one_is_not() {
+    let d = TestDir::new("rowreach-auto");
+    let auto = d.dir("auto");
+    let mut l = Listing::new();
+    l.push_entry("to-auto", false, true);
+    let leads = |body: String| {
+        let _body = test_hold_body(body);
+        Reach::of(d.path(), &l, 0..1).is_some_and(|reach| reach.leads_away("to-auto", "auto/docs"))
+    };
+    let idle = with_server(&auto).replace("fuse.sshfs", "autofs");
+    assert!(leads(idle.clone()));
+    assert!(leads(format!("{idle}31 30 0:46 / {} rw - nfs4 h:/ rw\n", auto.display())));
+    assert!(!leads(format!("{idle}31 30 8:2 / {} rw - vfat /dev/b rw\n", auto.display())));
+    assert!(!leads(with_server(Path::new("/proc/sys/fs/binfmt_misc")).replace("fuse.sshfs", "autofs")));
 }
 
 #[test]

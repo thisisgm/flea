@@ -292,11 +292,11 @@ pub(super) use remote::drain_dir;
 #[path = "meta_window.rs"]
 mod window;
 #[cfg(test)]
-use window::stat_window_rows_with;
+pub(super) use window::{stat_window_rows, stat_window_rows_with};
 pub(crate) use window::{
     lost_window, stat_window_rows_paced, stat_window_rows_remote, with_pace,
 };
-pub use window::{stat_window_rows, window_rows, CachedRow, WindowRow};
+pub use window::{window_rows, CachedRow, WindowRow};
 
 // What a sort by size or date reads for every row: the same lstat stat_range makes, without the
 // symlink's second stat, because an order needs no icon.
