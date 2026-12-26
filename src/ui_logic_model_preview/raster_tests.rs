@@ -51,6 +51,42 @@ fn a_box_is_flat_shaded_in_ten_percent_steps_of_the_foreground_on_the_ground() {
 }
 
 #[test]
+fn the_tetrahedron_has_three_distinct_faces_on_near_black_theme_inks() {
+    use crate::theme::{ratio, Color};
+    use std::collections::BTreeSet;
+
+    let scene = Scene {
+        positions: vec![[0.; 3], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+        triangles: vec![[0, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]],
+        ..Scene::default()
+    };
+    let (w, h) = (200, 160);
+    let view = home(&scene, w, h);
+    for (theme, foreground) in [
+        ("White", [0, 0, 0]),
+        ("Flexoki Light", [16, 15, 15]),
+        ("Lupine", [33, 33, 33]),
+    ] {
+        let palette = Palette { foreground: color::from_bytes(foreground), ..LIGHT };
+        let rgb = draw(&scene, &view, &style(palette), w, h, 1);
+        let ground = color::to_bytes(palette.ground);
+        let observed: BTreeSet<_> = rgb.as_chunks::<3>().0.iter().copied()
+            .filter(|p| *p != ground)
+            .collect();
+        let ink = Ink::from_lit(palette.foreground);
+        let expected = [0., 0.6, 0.9].map(|step| color::to_bytes(color::mix(ink.shade, ink.lit, step)));
+        assert_eq!(observed, BTreeSet::from(expected), "{theme}: different face tones");
+        let [dark, middle, bright] = expected.map(|rgb| {
+            let [r, g, b] = rgb.map(|v| f64::from(v) / 255.);
+            Color::rgb(r, g, b)
+        });
+        let span = ratio(dark, bright);
+        let edge = ratio(dark, middle).min(ratio(middle, bright));
+        assert!(span >= 2.2 && edge >= 1.35, "{theme}: span {span:.2}, weakest edge {edge:.2}");
+    }
+}
+
+#[test]
 fn the_lit_face_is_the_lighter_one_in_a_light_theme_too() {
     let ink = Ink::from_lit(LIGHT.foreground);
     assert!(color::oklab(ink.lit)[0] > color::oklab(ink.shade)[0]);

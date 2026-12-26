@@ -3,8 +3,11 @@
 /// One encoded sRGB colour, each channel 0 to 1.
 pub type Rgb = [f32; 3];
 
-// Both ends use the same hue with this spacing in OKLCH lightness.
+// The OKLCH lightness drop for ordinary inks.
 pub const SHADE_DROP: f32 = 0.30;
+// Join the ordinary ramp below the next stock foreground, Catppuccin Latte.
+const KNEE: f32 = 0.433;
+const BLACK_LIT: f32 = 0.425;
 // The G-code layers under the current one ease both shades halfway to the card ground.
 pub const DIM_MIX: f32 = 0.5;
 
@@ -16,11 +19,15 @@ pub struct Ink {
 }
 
 impl Ink {
-    /// Use the role or material as the shade when it is too dark to shade further.
+    /// The lit and shaded ends rise together through the low-lightness ramp.
     pub fn from_lit(color: Rgb) -> Self {
         let [l, a, b] = oklab(color);
-        if l < SHADE_DROP {
-            Self { lit: from_oklab([l + SHADE_DROP, a, b]), shade: color }
+        if l < KNEE {
+            let t = l / KNEE;
+            Self {
+                lit: from_oklab([BLACK_LIT + (KNEE - BLACK_LIT) * t, a, b]),
+                shade: from_oklab([(KNEE - SHADE_DROP) * t, a, b]),
+            }
         } else {
             Self { lit: color, shade: from_oklab([l - SHADE_DROP, a, b]) }
         }
@@ -129,40 +136,48 @@ fn luminance(c: Rgb) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{Color, ratio};
+    use crate::theme::Color;
 
     #[test]
-    fn the_ink_ramp_separates_lit_and_shaded_faces_in_stock_themes_and_black_material() {
+    fn the_low_lightness_ramp_preserves_material_order_across_all_greys() {
+        let mut previous = Ink::from_lit([0.; 3]);
+        for grey in 1..=255 {
+            let ink = Ink::from_lit(from_bytes([grey; 3]));
+            assert!(
+                luminance(ink.lit) >= luminance(previous.lit),
+                "the lit end fell at grey {grey}"
+            );
+            assert!(
+                luminance(ink.shade) >= luminance(previous.shade),
+                "the shade fell at grey {grey}"
+            );
+            previous = ink;
+        }
+    }
+
+    #[test]
+    fn the_twenty_other_stock_themes_keep_their_original_ramp() {
         let fixtures = include_str!("../../tests/fixtures/theme-golden.tsv");
-        let foregrounds = fixtures.lines().filter_map(|line| {
+        let mut unchanged = 0;
+        for line in fixtures.lines() {
             let mut fields = line.split('\t');
-            let name = fields.next()?;
-            let stop = fields.next()?;
-            let key = fields.next()?;
-            let value = fields.next()?;
-            (stop == "14" && key == "input.colors.000007.foreground").then_some((name, value))
-        });
-        let mut count = 0;
-        for (name, value) in foregrounds.chain([("black material", "#000000")]) {
-            count += 1;
+            let (Some(name), Some("14"), Some("input.colors.000007.foreground"), Some(value)) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
             let fg = Color::parse(value).unwrap();
             let base = [fg.r as f32, fg.g as f32, fg.b as f32];
-            let ink = Ink::from_lit(base);
-            // Measure the actual 8-bit endpoints written by the raster.
-            let color = |rgb| {
-                let [r, g, b] = to_bytes(rgb).map(|v| f64::from(v) / 255.);
-                Color::rgb(r, g, b)
-            };
-            let measured = ratio(color(ink.lit), color(ink.shade));
-            assert!(measured >= 1.5, "{name}: lit-to-shade ratio {measured}");
             let [l, a, b] = oklab(base);
-            if l >= SHADE_DROP {
+            let boosted = matches!(name, "white" | "flexoki-light" | "lupine");
+            assert_eq!(l < KNEE, boosted, "{name}");
+            if !boosted {
+                let ink = Ink::from_lit(base);
                 assert_eq!(ink.lit, base, "{name}");
                 assert_eq!(ink.shade, from_oklab([l - SHADE_DROP, a, b]), "{name}");
-            } else {
-                assert_eq!(ink.shade, base, "{name}");
+                unchanged += 1;
             }
         }
-        assert!(count >= 24, "stock palette coverage shrank");
+        assert_eq!(unchanged, 20);
     }
 }
