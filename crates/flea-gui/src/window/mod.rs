@@ -142,7 +142,15 @@ pub fn open(
     events: async_channel::Receiver<Event>,
     cx: &mut App,
 ) -> Task<Result<WindowHandle<Root>, String>> {
-    open_following(launch, Default::default(), locale, events, |_, _, _| {}, cx)
+    open_following(
+        launch,
+        Default::default(),
+        locale,
+        events,
+        Default::default(),
+        |_, _, _| {},
+        cx,
+    )
 }
 
 /// Opens the main window; `follow` subscribes the shell inside the build, before the first frame.
@@ -151,6 +159,7 @@ pub fn open_following(
     work: startup_work::StartupWork,
     locale: locale::Snapshot,
     events: async_channel::Receiver<Event>,
+    premap: glass_tag::Premap,
     follow: impl FnOnce(&mut Shell, &mut Window, &mut gpui::Context<Shell>) + 'static,
     cx: &mut App,
 ) -> Task<Result<WindowHandle<Root>, String>> {
@@ -179,7 +188,7 @@ pub fn open_following(
         sustain_high_rate_presents: false,
         ..Default::default()
     };
-    opening(options, cx, move |window, cx| {
+    let build = move |window: &mut Window, cx: &mut App| {
         glass::mount(window, appearance, cx);
         if std::env::var_os("FLEA_GUI_RENDER_DIAGNOSTICS").is_some()
             && let Some(specs) = window.gpu_specs()
@@ -210,7 +219,8 @@ pub fn open_following(
             .is_err()
         });
         cx.new(|_| Root { shell })
-    })
+    };
+    premap.before_open(cx, move |cx| opening(options, cx, build))
 }
 
 #[cfg(test)]
