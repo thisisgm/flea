@@ -72,6 +72,9 @@ pub(super) enum LinkSupport {
 pub(super) struct BatchLinks {
     support: AtomicU8,
     attempted: AtomicBool,
+    // Held from the link to the unlink of one file. A folder takes one change at a time, so with eight workers an unlink would wait
+    // behind the links of the others, and a newer file saved under the old name in that time would be deleted.
+    pair: std::sync::Mutex<()>,
 }
 
 impl BatchLinks {
@@ -173,6 +176,11 @@ pub(super) fn link_step(from: &Path, to: &Path, batch: Option<&BatchLinks>) -> R
     let from = batch::fake::source(from);
     #[cfg(test)]
     let from = from.as_ref();
+    #[cfg(test)]
+    let _asks = batch::fake::asks();
+    let _pair = batch.map(|batch| batch.pair.lock().unwrap_or_else(|e| e.into_inner()));
+    #[cfg(test)]
+    let _links = batch::fake::pair();
     let link = match hard_link(from, to) {
         Ok(()) => {
             if let Some(batch) = batch {
