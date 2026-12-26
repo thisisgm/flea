@@ -211,6 +211,9 @@ impl Editor {
             return KeyUse::Handled;
         }
         self.entry.end_composition();
+        if self.entry.control_erase(key, held) || self.entry.undo_key(key, held) {
+            return KeyUse::Handled;
+        }
         let at = self.entry.cursor();
         match key {
             "left" | "right" | "home" | "end" => {

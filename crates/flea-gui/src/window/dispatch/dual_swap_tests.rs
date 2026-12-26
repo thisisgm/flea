@@ -314,3 +314,25 @@ fn the_chord_is_free_of_every_other_action() {
     }
     assert!(keys::actions::builtin_ids().contains(&"swapPanes"));
 }
+
+#[gpui::test]
+fn held_swap_does_not_swap_the_panes_back(cx: &mut TestAppContext) {
+    let (shell, cx) = dual(cx, "default", ["/left", "/right"], 0);
+    cx.simulate_keystrokes(KEY);
+    assert_eq!(asked(&shell, cx), ["/right", "/right"]);
+    lands(&shell, cx, 0, "/right");
+    lands(&shell, cx, 1, "/left");
+    assert_eq!(asked(&shell, cx), ["/right", "/left"]);
+    let _ = listed();
+    shell.update_in(cx, |shell, window, cx| {
+        let event = gpui::KeyDownEvent {
+            keystroke: gpui::Keystroke::parse(KEY).unwrap(),
+            is_held: true,
+            prefer_character_input: false,
+        };
+        shell.key(&event, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(asked(&shell, cx), ["/right", "/left"]);
+    assert!(listed().is_empty());
+}

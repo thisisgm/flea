@@ -78,6 +78,7 @@ pub struct Model {
     pub disk_fs: String,
     pub disk_free: usize,
     pub disk_class: String,
+    pub(super) folder_items: bool,
     pub folder_sizes: BTreeMap<usize, (usize, bool)>,
     size_pending: BTreeSet<usize>,
     size_view: (PathBuf, usize, usize, String),
@@ -257,6 +258,7 @@ impl Model {
             disk_fs: String::new(),
             disk_free: 0,
             disk_class: String::new(),
+            folder_items: text(settings, "folderSize") == "items",
             folder_sizes: BTreeMap::new(),
             size_pending: BTreeSet::new(),
             size_view: (PathBuf::new(), 0, 0, String::new()),
@@ -485,6 +487,11 @@ impl Model {
         !self.force_text_marks && (self.font_marks || self.capabilities.graphics == super::capabilities::Protocol::Kitty)
     }
     pub fn row_size(&self, index: usize, row: &Row) -> String {
+        if row.directory && self.folder_items && self.prompts.trash.is_none() {
+            return self.folder_sizes.get(&index).map_or_else(String::new, |&(items, partial)| {
+                format!("{}{}", if partial { ">" } else { "" }, super::words::items(&self.i18n, items))
+            });
+        }
         let (bytes, partial) = self.folder_sizes.get(&index).copied().unwrap_or((row.size, row.directory));
         format!("{}{}", if partial { ">" } else { "" }, self.i18n.locale().format_size(bytes as u64))
     }
@@ -901,8 +908,9 @@ impl Model {
             }
             "dirsized" if self.pending.is_none() => {
                 let row = count(&value, "row");
-                if self.size_pending.remove(&row) && self.rows.get(&row).is_some_and(|entry| entry.directory) {
-                    self.folder_sizes.insert(row, (count(&value, "bytes"), flag(&value, "partial")));
+                let field = if self.folder_items { "items" } else { "bytes" };
+                if value.get(field).is_some() && self.size_pending.remove(&row) && self.rows.get(&row).is_some_and(|entry| entry.directory) {
+                    self.folder_sizes.insert(row, (count(&value, field), flag(&value, "partial")));
                 }
             }
             "thumbed" => {
@@ -1103,6 +1111,7 @@ impl Model {
                 }
                 if flag(&value, "ok") {
                     self.editor = None;
+                    if !self.error.is_empty() { self.dismiss_error(); }
                     super::prompts::record(self, "newfile", vec![flea::bytename::exact(text(&value, "path"))]);
                     self.say_text(super::prompts::undoable_text(self, super::words::Text::Key("receipt.fileCreated")));
                     self.restore_path = Some(flea::bytename::exact(text(&value, "path")));
@@ -1221,7 +1230,11 @@ impl Model {
                     super::render::cards::properties_reply(self, &value);
                 }
             }
-            "trashbrowse" => super::trashview::receive(self, &value),
+            "trashbrowse" => {
+                super::trashview::receive(self, &value);
+                // The list brings the first rows, and the cursor may stand further down.
+                if text(&value, "op") == "list" && self.prompts.trash.is_some() { super::trashview::window(self, wire)?; }
+            }
             "collisions" | "fatnames" => super::prompts::collided(self, &value, wire)?,
             "error" => {
                 let held = self.editor.as_mut().filter(|editor| editor.kind == text(&value, "where")).map(|editor| { editor.pending = false; editor.fail_said(text(&value, "msg"), &self.i18n); }).is_some();
