@@ -42,6 +42,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - Adding, pinning, unpinning or dropping thousands of files on the shelf no longer slows with the square of their number: 10,000 files are added in about 25 ms instead of 590.
 - A large folder that another program keeps writing to no longer keeps the processor busy, and a hidden window waits until you see it again.
 - Connect to Server can remember an SMB password in the system keyring (off by default), and a saved SMB login reconnects from the keyring without asking (#425, @chrisonline).
+- Sending with rclone now works with rclone releases older than 1.72, such as Debian's 1.60.1. Before, every send with them failed.
 - Quick Look adds an opt-in setting under Settings > Preview > Quick Look (`preview.nameBar`, off by default) to show the standard file name header bar over pictures, video, and audio while fitting the media cleanly below it (#523, @MDrueke).
 - The terminal has Fuzzy Jump: `;` or Ctrl+J moves the cursor to the best match for what you type while every row and mark stays in place, Up and Down step through the matches, Enter keeps the jump so `n` and `N` cycle, and Escape clears it (#984, @manish0467).
 - Info on thousands of selected files opens at once: 10,000 files take 14 ms instead of 450.
