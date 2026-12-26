@@ -1,14 +1,12 @@
 // A document staged for the file: a record nothing changed keeps its bytes, so a write renders only what is new.
 use super::undocodec::{decode_entry, decode_pairs, decode_redo, decode_replay_step, decode_step, entry, get, replay_step, step, stored_redo, VERSION};
-use super::undorebase::{distrust, rebase_step, RebaseMap};
+use super::undorebase::{rebase_step, RebaseMap};
 use super::undoshare::{Doc, StoredRedo};
 use crate::backend::redo::Replay;
 use crate::backend::undo::{Entry, Step};
 use crate::jsondoc::{parse, render_at, Json, INDENT};
-use std::collections::HashSet;
 use std::fmt::Write;
 use std::ops::Range;
-use std::path::PathBuf;
 
 #[path = "undoscan.rs"]
 mod undoscan;
@@ -177,15 +175,6 @@ impl Staged {
     pub(crate) fn push_redo(&mut self, stored: &StoredRedo, most: usize) {
         self.redo.push(redo_piece(stored));
         self.redo.drain(..self.redo.len().saturating_sub(most));
-    }
-
-    pub(crate) fn distrust(&mut self, names: &HashSet<PathBuf>) -> Result<(), ()> {
-        for index in 0..self.undo.len() {
-            let mut record = parse(self.body(&self.undo[index])).ok().and_then(|value| decode_entry(&value)).ok_or(())?;
-            distrust(&mut record.steps, names);
-            self.undo[index] = undo_piece(&record);
-        }
-        Ok(())
     }
 
     pub(crate) fn clear_redo(&mut self) {

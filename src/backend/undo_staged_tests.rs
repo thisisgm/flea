@@ -4,9 +4,6 @@ use crate::backend::renamecompat::{batch::fake, test_before_fallback_link, test_
 use crate::backend::testdir::TestDir;
 use std::path::PathBuf;
 
-#[path = "undo_staged_unsure_tests.rs"]
-mod unsure;
-
 type Act = Box<dyn FnOnce()>;
 
 thread_local! {
@@ -73,7 +70,7 @@ fn undo_with(entry: &Entry, at: usize, act: impl FnOnce()) -> (usize, FleaError)
         {
             act();
         }
-    }, &mut Unsure::default())
+    })
     .unwrap_err();
     (count, error)
 }
@@ -82,11 +79,16 @@ fn undo_with(entry: &Entry, at: usize, act: impl FnOnce()) -> (usize, FleaError)
 fn an_interrupted_rename_keeps_the_step_by_step_undo() {
     let dir = TestDir::new("undo-staged-partial");
     let mut entry = renamed(&dir, &["b", "a", "d", "c"]);
-    assert!(handles(&entry));
+    assert!(handles(&entry, ""));
+    let device = crate::backend::mountinfo::dev_majmin(std::os::unix::fs::MetadataExt::dev(&dir.path().metadata().unwrap()));
+    for (fstype, ours) in [("nfs4", true), ("fuse.sshfs", false)] {
+        let mounts = format!("1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 {device} / {} rw - {fstype} nas:/ rw\n", dir.path().display());
+        assert_eq!(handles(&entry, &mounts), ours, "{fstype}");
+    }
     entry.steps.truncate(4);
-    assert!(!handles(&entry), "four files are still under temporary names");
+    assert!(!handles(&entry, ""), "four files are still under temporary names");
     let plain = TestDir::new("undo-staged-plain");
-    assert!(!handles(&renamed(&plain, &["x", "y"])), "no temporary names");
+    assert!(!handles(&renamed(&plain, &["x", "y"]), ""), "no temporary names");
 }
 
 #[test]
@@ -144,7 +146,7 @@ fn a_put_back_leaves_a_file_that_somebody_else_put_there() {
     assert!(error.msg.contains(&places[1].display().to_string()), "{}", error.msg);
 }
 
-// sshfs can show the old item until the move, so somebody else's file may be what landed. It goes back to its own name.
+// A server can show the old item until the move, so somebody else's file may be what landed. It goes back to its own name.
 #[test]
 fn an_item_that_landed_as_another_one_goes_back() {
     let dir = TestDir::new("undo-staged-landed");
@@ -153,7 +155,7 @@ fn an_item_that_landed_as_another_one_goes_back() {
     let item = Parked { home: &shown, old: Some(&old), seen: Some(look(&place, "").unwrap()) };
     let parked = BTreeMap::from([(place.as_path(), item)]);
     let mut twins = Vec::new();
-    let left = show_all(&RenameBatch::keeping_old_names(), parked, &mut HashSet::new(), "", &mut twins, &mut |_, _| {});
+    let left = show_all(&RenameBatch::keeping_old_names(), parked, "", &mut twins, &mut |_, _| {});
     assert!(left.is_empty() && twins.is_empty() && !place.exists() && !old.exists());
     assert_eq!(text(&shown), "theirs");
 }
@@ -270,7 +272,7 @@ fn a_folder_with_a_new_number_for_each_name_is_still_the_same_folder() {
                 assert!(!error.msg.contains("was replaced"), "{names:?} {}", error.msg);
             } else {
                 let mut told = Vec::new();
-                run(&entry, "", &mut |_, now| told.push(now), &mut Unsure::default()).unwrap();
+                run(&entry, "", &mut |_, now| told.push(now)).unwrap();
                 assert_eq!(first.each_ref().map(|path| text(&path.join("in"))), ["a", "b", "c"]);
                 // Older steps in the Undo history learn the number of a folder that never had a hidden name.
                 if let Some(name) = straight {
@@ -362,7 +364,7 @@ fn the_way_back_leaves_the_hidden_name_as_a_second_one() {
     let places = staged(&entry);
     std::fs::write(&places[0], "in the way").unwrap();
     let mut told = Vec::new();
-    let error = run(&entry, "", &mut |_, now| told.push(now), &mut Unsure::default()).unwrap_err();
+    let error = run(&entry, "", &mut |_, now| told.push(now)).unwrap_err();
     // Older steps in the Undo history learn how the file looks with its second name.
     assert!(told.last().unwrap().unchanged_for_move(&look(&a, "").unwrap()));
     assert!(error.msg.contains(&places[0].display().to_string()), "{}", error.msg);
@@ -373,7 +375,7 @@ fn the_way_back_leaves_the_hidden_name_as_a_second_one() {
 
     // The names that are left are in nobody's way: the next swap and its Undo work.
     let next = bulk([&a, &b].map(|path| path.display().to_string()).to_vec(), &["b", "a"]);
-    run(&next, "", &mut |_, _| {}, &mut Unsure::default()).unwrap();
+    run(&next, "", &mut |_, _| {}).unwrap();
     drop(server);
     assert_eq!([&a, &b, &places[0], &places[1]].map(|path| text(path)), ["b", "a", "in the way", "b"]);
     assert_eq!(hidden(&dir), 2);

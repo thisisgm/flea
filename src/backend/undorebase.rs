@@ -1,7 +1,6 @@
 // A batch of moves applied to a stored document in one walk, by the identity each move replaced.
 use super::undo::{ItemIdentity, Step};
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::collections::HashMap;
 
 // Every identity field a step carries goes through one function, so no walk can miss a kind.
 pub(crate) fn rebase_step(step: &mut Step, change: &mut impl FnMut(&mut ItemIdentity)) {
@@ -23,17 +22,6 @@ pub(crate) fn rebase_step(step: &mut Step, change: &mut impl FnMut(&mut ItemIden
             }
         }
         _ => {}
-    }
-}
-
-// A move to one of these names, or into a folder with one, can meet another item there now, so its Undo refuses.
-pub(crate) fn distrust(steps: &mut [Step], names: &HashSet<PathBuf>) {
-    for step in steps {
-        if let Step::Moved { to, after, .. } = step
-            && to.ancestors().any(|name| names.contains(name))
-        {
-            after.match_nothing();
-        }
     }
 }
 

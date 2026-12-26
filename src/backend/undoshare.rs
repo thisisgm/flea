@@ -6,7 +6,6 @@ use crate::backend::redo::{Folders, Ran, Replay};
 use crate::backend::undo::{Entry, ItemIdentity, Step, DEPTH};
 use crate::error::FleaError;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 // A closed stderr pipe must never unwind publication or detach its journal history.
@@ -328,17 +327,6 @@ pub(crate) fn finish_undone(shared: &Shared, undone: Option<(Entry, Folders)>, c
     }
     store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     Ok(())
-}
-
-// After a failed Undo that left other items under these names; see undo_staged.rs.
-pub(crate) fn distrust(shared: &Shared, names: &HashSet<PathBuf>, redo: bool) -> Result<(), ()> {
-    let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
-    let mut staged = load(shared, &RebaseMap::unmoved())?;
-    staged.distrust(names)?;
-    if redo {
-        staged.clear_redo();
-    }
-    store(shared, &staged).map_err(|msg| diagnostic(format_args!("{}", msg)))
 }
 
 // One constructor for every redo refusal, so the two sentences stay byte-identical.

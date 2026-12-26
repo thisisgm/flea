@@ -130,10 +130,6 @@ impl ItemIdentity {
     pub(crate) fn on_sshfs(&self, mounts: &str) -> bool {
         fstype_for_dev(self.dev, mounts).as_deref() == Some("fuse.sshfs")
     }
-    // No drive has the number 0, so from here on this is no item at all.
-    pub(crate) fn match_nothing(&mut self) {
-        self.dev = 0;
-    }
     // The file-type bits a merge walk reads without another stat: a folder landing on a folder merges.
     pub(crate) fn is_dir(&self) -> bool {
         self.kind == S_IFDIR
