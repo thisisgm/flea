@@ -10,7 +10,6 @@ use crate::backend::mime::Db;
 use crate::backend::mountinfo;
 #[path = "sync_emblems.rs"]
 mod sync_emblems;
-use crate::backend::tags;
 use crate::backend::thumbspec::Thumbnailers;
 use crate::json::write_escaped;
 use std::cell::RefCell;
@@ -212,6 +211,7 @@ fn rows_line_body(
     // One buffer for every row's path, and the devices this answer already found to hold no tags.
     let mut path = base.to_path_buf();
     let mut tagless: Vec<u64> = Vec::new();
+    let served = if tag_ok { sync_emblems::served(base, l, start, &metas[..n]) } else { HashMap::new() };
     for (i, m) in metas[..n].iter().enumerate() {
         if i > 0 {
             s.push(',');
@@ -316,14 +316,11 @@ fn rows_line_body(
         if is_dir {
             let _ = write!(s, r#","v":{}"#, m.dev);
         }
-        if tag_ok && !tagless.contains(&m.dev) {
-            match tags::known_names(&path) {
-                Ok(names) => write_tags(&mut s, &names),
-                // One refusal speaks for the whole filesystem; device 0 is a row whose stat was lost.
-                Err(tags::ENOTSUP) if m.dev != 0 => tagless.push(m.dev),
-                Err(_) => {}
-            }
-            sync_emblems::append_row(&mut s, &path, m.dev, &mut tagless);
+        // A row whose stat was lost has no tag to read, and its server may not answer.
+        if let Some(marks) = served.get(&i) {
+            s.push_str(marks);
+        } else if tag_ok && m.mode != 0 {
+            sync_emblems::append_marks(&mut s, &path, m.dev, &mut tagless);
         }
         s.push_str(appimage);
         s.push_str(&super::outline::row_fields(l, start + i));
@@ -341,15 +338,6 @@ fn rows_line_body(
     write_quoted(&mut s, kind_list.words());
     let _ = write!(s, r#"],"ms":{ms:.3}}}"#);
     s
-}
-
-// Only a tagged row carries tg, its names in stored order and canonical case, the same conditional shape v and l use.
-fn write_tags(out: &mut String, names: &[&str]) {
-    if !names.is_empty() {
-        out.push_str(r#","tg":["#);
-        write_quoted(out, names);
-        out.push(']');
-    }
 }
 
 fn write_quoted(out: &mut String, words: &[impl AsRef<str>]) {

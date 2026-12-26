@@ -129,6 +129,7 @@ pub fn run() -> i32 {
             return 1;
         }
     };
+    super::meta::reach::tell(tx.clone());
     let mut st = State::new(super::dirsizeworker::Worker::new(tx.clone()));
     let (op_tx, op_rx) = channel::<OpMsg>();
     let mut ops = Ops::new_shared(op_tx.clone());
@@ -286,7 +287,9 @@ use dispatch::{dispatch, dispatch_inner};
 pub(crate) use drain::drain;
 use drain::drain_buffered;
 pub use drain::let_go_of_client;
+#[cfg(test)]
 pub(crate) use drain::search_root_info;
+pub(crate) use drain::SearchRoot;
 pub(crate) use landing::say;
 use landing::land;
 #[cfg(test)]

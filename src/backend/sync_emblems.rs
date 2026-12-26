@@ -1,7 +1,56 @@
 // Viewport-scoped file status emblems in `user.sync.status`, read per visible row and never swept.
+use crate::backend::listing::Listing;
+use crate::backend::meta::{reach, Meta};
+use crate::backend::tags;
 use flea::ui_logic_plugin_settings::emblems::{parse_xattr, EmblemPair};
+use std::collections::HashMap;
 use std::ffi::{CStr, CString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+// The tags and emblems of one row, as its fields.
+pub(super) fn append_marks(out: &mut String, path: &Path, dev: u64, tagless: &mut Vec<u64>) {
+    if tagless.contains(&dev) {
+        return;
+    }
+    match tags::known_names(path) {
+        Ok(names) => write_tags(out, &names),
+        // One refusal speaks for the whole filesystem; device 0 is a row whose stat was lost.
+        Err(tags::ENOTSUP) if dev != 0 => tagless.push(dev),
+        Err(_) => {}
+    }
+    append_row(out, path, dev, tagless);
+}
+
+// Only a tagged row carries tg, its names in stored order and canonical case, the same conditional shape v and l use.
+fn write_tags(out: &mut String, names: &[&str]) {
+    if !names.is_empty() {
+        out.push_str(r#","tg":["#);
+        super::write_quoted(out, names);
+        out.push(']');
+    }
+}
+
+// The same fields for the rows a server holds, read together before the window is written; a silent server leaves them empty.
+pub(super) fn served(base: &Path, l: &Listing, start: usize, metas: &[Meta]) -> HashMap<usize, String> {
+    let mut servers: HashMap<u64, Option<PathBuf>> = HashMap::new();
+    let mut away = |m: &Meta| match m.mode != 0 && m.dev != l.base_dev {
+        true => servers.entry(m.dev).or_insert_with(|| reach::server_of(m.dev)).clone(),
+        false => None,
+    };
+    let (rows, jobs): (Vec<_>, Vec<_>) = (metas.iter().enumerate())
+        .filter_map(|(row, m)| Some((row, (away(m)?, (l.path(base, start + row), m.dev)))))
+        .unzip();
+    let tagless = Mutex::new(Vec::new());
+    let read = reach::read(base, reach::again(base, l), jobs, move |_, (path, dev): &(PathBuf, u64), _| {
+        let mut out = String::new();
+        let mut refused = tagless.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        append_marks(&mut out, path, *dev, &mut refused);
+        *tagless.lock().unwrap_or_else(PoisonError::into_inner) = refused;
+        out
+    });
+    rows.into_iter().zip(read.into_iter().map(Option::unwrap_or_default)).collect()
+}
 
 /// Read `user.sync.status` for one row and append its `"em"` JSON field when present, recording
 /// `ENOTSUP` devices in `tagless` so subsequent rows on that mount skip the xattr syscall.

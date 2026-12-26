@@ -1,8 +1,7 @@
 //! Silence-paced and sshfs-refilled remote metadata passes shared by windows and sorts.
-use super::{zeroes, NameBuffer, NAME_BUF_BYTES, STAT_THREADS};
+use super::{NameBuffer, NAME_BUF_BYTES, STAT_THREADS};
 use crate::backend::iomount::Pace;
 use crate::backend::listing::Listing;
-use crate::backend::metarow::Meta;
 use std::path::Path;
 use std::time::Instant;
 
@@ -83,20 +82,20 @@ pub(super) fn should_refill(
 }
 
 // Remote window pass: same serial-then-parallel rule as stat_pass, with a silence beat per row and early stop.
-pub(super) fn stat_pass_paced(
+pub(super) fn stat_pass_paced<T: Default + Send>(
     start: usize,
     end: usize,
     slow_ms: f64,
     threaded: bool,
     pace: Option<&Pace>,
-    row: impl Fn(usize, &mut NameBuffer) -> Meta + Sync,
-) -> (Vec<Meta>, f64) {
+    row: impl Fn(usize, &mut NameBuffer) -> T + Sync,
+) -> (Vec<T>, f64) {
     let t = Instant::now();
     let mut out = Vec::with_capacity(end - start);
     let mut buf = [0; NAME_BUF_BYTES];
     for i in start..end {
         if pace.is_some_and(Pace::stopped) {
-            out.resize_with(end - start, zeroes);
+            out.resize_with(end - start, T::default);
             break;
         }
         out.push(row(i, &mut buf));
@@ -115,17 +114,17 @@ pub(super) fn stat_pass_paced(
     (out, t.elapsed().as_secs_f64() * 1000.0)
 }
 
-fn stat_parallel_paced(
+fn stat_parallel_paced<T: Default + Send>(
     start: usize,
     end: usize,
     pace: Option<&Pace>,
-    row: &(impl Fn(usize, &mut NameBuffer) -> Meta + Sync),
-) -> Vec<Meta> {
+    row: &(impl Fn(usize, &mut NameBuffer) -> T + Sync),
+) -> Vec<T> {
     let total = end - start;
     let threads = STAT_THREADS.min(total);
     let chunk = total.div_ceil(threads).max(1);
     let mut out = Vec::with_capacity(total);
-    out.resize_with(total, zeroes);
+    out.resize_with(total, T::default);
     std::thread::scope(|s| {
         for (k, slots) in out.chunks_mut(chunk).enumerate() {
             let base_i = start + k * chunk;

@@ -117,13 +117,62 @@ pub(super) fn drain_buffered(
 
 // The walk root's figures, statted through the bound so a dead server answers instead of hanging.
 pub(crate) fn search_root_info(base: &Path) -> Result<(u64, bool), FleaError> {
+    search_root_held(base, ())
+}
+
+// `held` stays with the read itself, so a permit outlives the deadline of a server that says nothing.
+fn search_root_held(
+    base: &Path,
+    held: impl Send + 'static,
+) -> Result<(u64, bool), FleaError> {
     let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let owned = base.to_path_buf();
     let key = owned.clone();
     crate::backend::iomount::call(&key, &body, "search", move || {
+        let _held = held;
         (
             crate::backend::fsinfo::dev_of(&owned),
             crate::backend::ops::dir_writable(&owned),
         )
     })
+}
+
+// A plain search whose root is known, or the error that starts no walk.
+pub(crate) struct SearchRoot {
+    path: String,
+    query: String,
+    hidden: bool,
+    info: Result<(u64, bool), FleaError>,
+}
+
+// A root on a server is read off the loop, as a window of it is, so a list of another folder passes it.
+pub(super) fn ask_search(
+    out: &mut impl Write,
+    st: &mut State,
+    gate: &mut Gate,
+    path: String,
+    query: String,
+    hidden: bool,
+) {
+    let base = st.base.clone();
+    let root = move |info| SearchRoot { path, query, hidden, info };
+    match crate::backend::iomount::remote_mount(&base) {
+        None => land_search(out, st, root(search_root_info(&base))),
+        Some(mount) => gate.read("search", base.clone(), mount, None, move |permit| {
+            listwork::Rows::Search(Box::new(root(search_root_held(&base, permit))))
+        }),
+    }
+}
+
+pub(super) fn land_search(out: &mut impl Write, st: &mut State, root: SearchRoot) {
+    match root.info {
+        // A root that answers nothing starts no walk, so no terminal line can strand it.
+        Err(e) => say(out, &error_line(&e)),
+        Ok((dev, writable)) => {
+            let base = flea::bytename::path_text(&st.base);
+            say(out, &listed_line(0, 0.0, 0.0, dev, &base, writable));
+            st.search = Some(Search::new(&root.path, &root.query, root.hidden));
+            st.search_reported = Instant::now();
+        }
+    }
 }
