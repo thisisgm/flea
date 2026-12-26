@@ -6,7 +6,7 @@ use crate::keys::{
 use crate::ui_logic_settings_pages::pages::{user_key_refusals, user_key_rows, UserKeyFacts};
 
 const CHECKSUMS: &str = "example.checksums:sha256";
-// Based on the v0.4.3 reader (971695d0), with the intentional Mac Properties chord move (B84).
+// Based on the v0.4.3 reader (971695d0), with the Mac Properties move and user keys kept over the new Jump and palette defaults.
 const GOLDEN: &str = include_str!("fixtures/user-v043/golden.txt");
 
 fn corpus() -> Vec<(String, String)> {

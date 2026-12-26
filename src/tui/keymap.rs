@@ -79,7 +79,7 @@ impl Map {
     }
     pub fn in_context(&self, key: &Key, preset: &str, context: &str) -> String {
         let builtin = self.builtin_in_context(key, preset, context);
-        if context == "listing" && let Some(binding) = self.upgraded(key, preset, &builtin) {
+        if matches!(context, "listing" | "jump") && let Some(binding) = self.upgraded(key, preset, &builtin) {
             return binding.action.clone();
         }
         builtin

@@ -18,8 +18,7 @@ impl Map {
         preset: &str,
         builtin: &str,
     ) -> Option<&user::UserBinding> {
-        if self.user.bindings.is_empty() || (!builtin.is_empty() && !user::upgrade_default(builtin))
-        {
+        if self.user.bindings.is_empty() {
             return None;
         }
         let modifiers = match key.mods.as_str() {
@@ -34,12 +33,18 @@ impl Map {
             text: &key.text,
             modifiers,
         };
-        // The palette chord is a new window default with no terminal counterpart.
+        // The GUI table identifies the chords introduced in the upgrade.
         let Match::Action(added) = keys::lookup(preset, Context::Listing, Frontend::Gui, input)
         else {
             return None;
         };
         if !user::upgrade_default(added) {
+            return None;
+        }
+        // Terminal N still defaults to New Folder outside Jump, but an existing N binding wins in both contexts.
+        if !builtin.is_empty() && !user::upgrade_default(builtin)
+            && (builtin, added) != ("newFolder", "prevJumpMatch")
+        {
             return None;
         }
         self.user.bindings.iter().find(|binding| {
@@ -85,11 +90,15 @@ fn upgraded_shortcuts_keep_their_actions_in_all_presets() {
         for (key, action) in [
             (Key::character('n', ""), "duplicate"),
             (Key::character('N', "shift"), "duplicate"),
+            (Key::character('N', ""), "duplicate"),
             (Key::character(';', ""), "newFolder"),
             (Key::named("J", "ctrl"), "duplicate"),
             (Key::named("P", "ctrlshift"), "newFolder"),
         ] {
             assert_eq!(map.action(&key, preset), action, "{preset} {key:?}");
+            if matches!(key.text.as_str(), "n" | "N") {
+                assert_eq!(map.in_context(&key, preset, "jump"), action, "active jump: {preset} {key:?}");
+            }
         }
     }
 }
