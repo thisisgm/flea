@@ -14,6 +14,7 @@ use std::io::Write;
 
 mod backend_log;
 mod fd_table;
+mod refusal;
 mod renderer;
 
 #[cfg(test)]
@@ -38,19 +39,19 @@ fn finish_opening<T>(result: Result<T, String>, notice: &DriverNotice) -> T {
                 eprintln!("flea-gui: compositor glass cleanup timed out during startup refusal");
                 let _ = std::io::stderr().flush();
             }
-            std::process::exit(renderer::UNAVAILABLE);
+            refusal::end(renderer::UNAVAILABLE);
         }
     }
 }
 
 fn locale_failed(error: std::io::Error) -> ! {
     eprintln!("flea-gui: {error}");
-    std::process::exit(2);
+    refusal::end(2);
 }
 
 fn startup_failed(locale: &Snapshot, key: &str, error: &str) -> ! {
     eprintln!("flea-gui: {}", locale.catalog.tr_args(key, &[error]));
-    std::process::exit(2);
+    refusal::end(2);
 }
 
 fn prepare_window(
@@ -155,6 +156,7 @@ fn main() {
     }
     flea::gvfs_paths::start_discovery();
     let paths = flea::i18n::Paths::default();
+    let _ending = refusal::EndOnPanic;
     if words.first().map(String::as_str) == Some("--pick") {
         prewarm_gpu();
         let (service, locale) = Service::launch(paths).unwrap_or_else(|error| locale_failed(error));
@@ -163,9 +165,11 @@ fn main() {
         } else {
             ""
         };
-        std::process::exit(flea_gui::g2::picker_portal::launch::main(
-            reply, service, locale,
-        ));
+        let status = flea_gui::g2::picker_portal::launch::main(reply, service, locale);
+        if status != 0 {
+            refusal::end(status);
+        }
+        std::process::exit(status);
     }
     let catalogs =
         Service::start_for_current_session(paths).unwrap_or_else(|error| locale_failed(error));
@@ -199,7 +203,7 @@ fn main() {
             let (_, locale) = match locale_ready {
                 Ok(worker) => worker
                     .join()
-                    .unwrap_or_else(|_| std::process::exit(2))
+                    .unwrap_or_else(|_| refusal::end(2))
                     .unwrap_or_else(|e| locale_failed(e)),
                 Err(e) => locale_failed(e),
             };
@@ -210,7 +214,7 @@ fn main() {
             if let Ok(worker) = locale_ready {
                 let _ = worker.join();
             }
-            std::process::exit(2);
+            refusal::end(2);
         }
     };
     let events = server.events.clone();
@@ -223,7 +227,7 @@ fn main() {
                 Err(_) => {
                     drop(work);
                     drop(server);
-                    std::process::exit(2);
+                    refusal::end(2);
                 }
             };
             cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
@@ -244,7 +248,7 @@ fn main() {
                     drop(server);
                     match failed {
                         Ok(Ok(Err(error))) | Err(error) => locale_failed(error),
-                        _ => std::process::exit(2),
+                        _ => refusal::end(2),
                     }
                 }
             };
