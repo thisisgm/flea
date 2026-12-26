@@ -247,3 +247,53 @@ fn older_entry_is_rebased_across_swapped_redo() {
     assert_eq!((read(&orig), read(&b)), ("aaa".into(), "bbb".into()));
     assert!(!a.exists());
 }
+
+#[test]
+fn bulk_undo_refuses_missing_or_replaced_source_before_moving_anything() {
+    for replace in [false, true] {
+        let dir = TestDir::new("undo-bulk-changed");
+        let a = dir.file("a", "aaa");
+        let b = dir.file("b", "bbb");
+        let mut journal = Journal::new();
+        bulk(&mut journal, &[a.clone(), b.clone()], &["b", "a"]);
+        if replace {
+            std::fs::rename(dir.file("foreign", "theirs"), &b).unwrap();
+        } else {
+            std::fs::remove_file(&b).unwrap();
+        }
+
+        let error = journal.undo().unwrap_err();
+        assert_eq!(error.path, b.to_string_lossy());
+        assert_eq!(read(&a), "bbb");
+        if replace {
+            assert_eq!(read(&b), "theirs");
+        } else {
+            assert!(!b.exists());
+        }
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), if replace { 3 } else { 2 });
+    }
+}
+
+#[test]
+fn bulk_undo_rolls_back_a_stage_when_the_next_temp_is_occupied() {
+    let dir = TestDir::new("undo-bulk-collision");
+    let a = dir.file("a", "aaa");
+    let b = dir.file("b", "bbb");
+    let (steps, result) = bulkrename::bulk_work_for_test(
+        [a.clone(), b.clone()].iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+        vec!["b".into(), "a".into()],
+    );
+    result.unwrap();
+    let Step::Moved { to: temp, .. } = &steps[0] else {
+        panic!("expected the first stage");
+    };
+    let temp = temp.clone();
+    std::fs::write(&temp, "theirs").unwrap();
+    let mut journal = Journal::new();
+    journal.push(Entry { op: "bulkrename".into(), steps });
+
+    let error = journal.undo().unwrap_err();
+    assert_eq!(error.path, temp.to_string_lossy());
+    assert_eq!((read(&a), read(&b), read(&temp)), ("bbb".into(), "aaa".into(), "theirs".into()));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
+}

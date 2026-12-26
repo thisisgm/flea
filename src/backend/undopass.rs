@@ -7,6 +7,9 @@ use crate::backend::movebatch::undo_batch::UndoBatch;
 use crate::backend::redo::Ran;
 use crate::error::FleaError;
 
+#[path = "undo_staged.rs"]
+mod staged;
+
 pub(crate) struct ClaimedUndo {
     pub(crate) entry: Entry,
     shared: Option<(crate::backend::undoshare::Shared, u64)>,
@@ -88,6 +91,9 @@ fn run_undo_pass(
     out.result = (|| -> Result<(), FleaError> {
         if let Some(done) = crate::backend::topdirtrash::try_restore_remote_batch(&entry.steps) {
             return done;
+        }
+        if staged::handles(entry) {
+            return staged::run(entry, mounts, &mut on_moved);
         }
         for step in entry.steps.iter().rev() {
             if skip_mode_tags && matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
