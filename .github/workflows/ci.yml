@@ -29,11 +29,11 @@ jobs:
     permissions:
       actions: read
       contents: read
-      pull-requests: read
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       packaging: ${{ steps.filter.outputs.packaging }}
       scripts: ${{ steps.filter.outputs.scripts }}
+      tree: ${{ steps.tree.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -41,34 +41,33 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+      - id: tree
+        if: github.event_name == 'pull_request'
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - id: tested
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           api() { gh api "repos/$GITHUB_REPOSITORY/$1" --jq "$2"; }
-          # True only when this exact tree passed every heavy job in its own pull request. Any doubt means a full run.
+          # True only when a pull request run passed every job on this exact tree. Any doubt means a full run.
           passed_in_pull_request() {
-            local changed head head_tree main_tree run jobs job
-            changed=$(api "compare/$BEFORE_SHA...$GITHUB_SHA" '.files[].filename') || return 1
+            local last changed status=0 tree run
+            # Only main saves the shared caches, so what fills them must not have changed since main last passed.
+            last=$(api 'actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1' '.workflow_runs[0].head_sha // empty') || return 1
+            [ -n "$last" ] || return 1
+            changed=$(api "compare/$last...$GITHUB_SHA" '.files[].filename') || return 1
             # The API lists at most 300 files, so a full page may be cut short.
             [ -n "$changed" ] && [ "$(wc -l <<< "$changed")" -lt 300 ] || return 1
-            # New dependencies must build here, because only main saves the shared caches.
-            ! grep -Eq '(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml)$|^\.github/' <<< "$changed" || return 1
-            head=$(api "commits/$GITHUB_SHA/pulls" ".[] | select(.merge_commit_sha == \"$GITHUB_SHA\") | .head.sha") || return 1
-            [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
-            head_tree=$(api "git/commits/$head" .tree.sha) || return 1
-            main_tree=$(api "git/commits/$GITHUB_SHA" .tree.sha) || return 1
-            [ -n "$main_tree" ] && [ "$head_tree" = "$main_tree" ] || return 1
-            run=$(api "actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha=$head&per_page=1" '.workflow_runs[0].id // empty') || return 1
+            grep -Eq '(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml|JetBrainsMono-Regular\.ttf)$|^\.github/|^packaging/flea-(ci-tools|release-build)$' <<< "$changed" || status=$?
+            [ "$status" -eq 1 ] || return 1
+            tree=$(api "git/commits/$GITHUB_SHA" .tree.sha) || return 1
+            [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || return 1
+            # ci-ok leaves this artifact. A fork can make one too, so only this repository's own count.
+            run=$(api "actions/artifacts?name=tested-$tree&per_page=100" '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id][0] // empty') || return 1
             [ -n "$run" ] || return 1
-            jobs=$(api "actions/runs/$run/jobs?per_page=100" '.jobs[] | select(.conclusion == "success") | .name') || return 1
-            for job in 'Fast checks' Clippy 'Build and test (x86_64)' 'Build and test (aarch64)' ci-ok; do
-              grep -Fxq "$job" <<< "$jobs" || return 1
-            done
-            echo "tree $main_tree already passed in run $run"
+            echo "tree $tree already passed in run $run"
           }
           if passed_in_pull_request; then tested=true; else tested=false; fi
           echo "tested=$tested" | tee -a "$GITHUB_OUTPUT"
@@ -454,7 +453,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - env:
+      - id: gate
+        env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           FAST_RESULT: ${{ needs.fast.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
@@ -470,3 +470,16 @@ jobs:
               exit 1
             fi
           done
+          touch passed
+          case " $RESULTS " in *' skipped '*) all=false ;; *) all=true ;; esac
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+
+      # Names the tree that passed every job, so that main need not test it again.
+      - if: github.event_name == 'pull_request' && steps.gate.outputs.all == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tested-${{ needs.changes.outputs.tree }}
+          path: passed
+          overwrite: true
+          retention-days: 14
