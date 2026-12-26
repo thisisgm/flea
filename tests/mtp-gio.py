@@ -332,7 +332,8 @@ def run(binary, root, runtime, case):
         until("collisions")
         done = transfer(source, collide="replace", collideId=43)
         assert done[-1]["ok"] == 1 and (storage / name).read_text() == "replacement", done
-        assert (runtime / "XDG_DATA_HOME/Trash/files" / name).read_text() == "source", done
+        trashed, = (runtime / "XDG_DATA_HOME/Trash/files").iterdir()
+        assert trashed.read_text() == "source", done
         assert calls()[-1][-1] == uri + ".txt", done
         source.write_text("source")
 
