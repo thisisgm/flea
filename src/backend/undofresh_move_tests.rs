@@ -43,6 +43,57 @@ fn a_moved_folder_of_links_keeps_what_another_computer_saved_at_one() {
     }
 }
 
+// Nobody else is on that share, so the second name of a link must not be taken for a change.
+#[test]
+fn links_come_off_a_server_that_follows_them() {
+    let d = TestDir::new("move-fresh-follows");
+    let _mount = mounted(d.path(), "fuse.sshfs");
+    let from = d.dir("from");
+    d.file("from/real.txt", "mine");
+    symlink("nowhere", from.join("broken")).unwrap();
+    symlink("real.txt", from.join("latest")).unwrap();
+    for manifest in [true, false] {
+        let copy = d.join("copy");
+        let mut journal = copied(&from, &copy, manifest);
+        let _server = serve(&copy, Quirk::Follows);
+        journal.undo().unwrap();
+        assert!(!copy.exists(), "{manifest}");
+    }
+    let _server = serve(&from, Quirk::Follows);
+    let to = d.join("to");
+    move_off(0x65735546, &from, &to).unwrap();
+    assert!(!from.exists());
+    assert_eq!((names(&to).len(), text(&to.join("latest"))), (3, "mine".into()));
+    // A newer file is still told from what the link leads to.
+    let theirs = to.join("latest");
+    let _server = serve(&to, Quirk::Follows);
+    saved_when_asked(&theirs);
+    move_off(0x65735546, &to, &d.join("again")).unwrap_err();
+    assert_eq!(text(&theirs), THEIRS);
+}
+
+// The copy does not hold the newer file, so the message must not send the user there.
+#[test]
+fn a_move_that_stops_at_a_newer_file_says_that_the_rest_stays() {
+    let d = TestDir::new("move-fresh-says");
+    let _mount = mounted(d.path(), "fuse.sshfs");
+    let from = d.dir("from");
+    let links = ["a", "b"].map(|name| from.join(name));
+    for (at, other) in [(0, 1), (1, 0)].map(|(at, other)| (links[at].clone(), links[other].clone())) {
+        symlink("nowhere", &at).unwrap();
+        after_check(&at.with_extension("asked"), 1, move || {
+            if other.symlink_metadata().is_err() {
+                std::fs::remove_file(&at).unwrap();
+                std::fs::write(&at, THEIRS).unwrap();
+            }
+        });
+    }
+    let _server = serve(&from, Quirk::NoLinkOfLinks);
+    let stopped = move_off(0x65735546, &from, &d.join("to")).unwrap_err();
+    assert_eq!(names(&from).len(), 1);
+    assert!(stopped.msg.ends_with("part of it was removed, and the rest stays where it was"), "{}", stopped.msg);
+}
+
 // The source is looked at again right before it goes. When that look fails, the copy may hold somebody else's files by now.
 #[test]
 fn a_move_off_a_share_that_stops_at_a_look_keeps_both_folders() {

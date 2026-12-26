@@ -16,6 +16,8 @@ pub(crate) enum Quirk {
     Fails,
     // Refuses one of a symlink, as fs.protected_hardlinks does for one of another owner.
     NoLinkOfLinks,
+    // Links what a symlink leads to, as macOS and FreeBSD do. Linux sees another kind of item there and answers EIO.
+    Follows,
     // Somebody else has the first second name that is tried.
     Taken,
     // Makes the second name and still answers "not found", or "permission denied" with Denies.
@@ -116,8 +118,13 @@ pub(super) fn hard_link(from: impl AsRef<Path>, to: &Path) -> io::Result<()> {
         QUIRKS.lock().unwrap().retain(|(at, quirk)| *quirk != Quirk::Taken || !mount.starts_with(at));
         fs::write(to, "somebody else's").unwrap();
     }
-    FIRST.set(fs::symlink_metadata(from).ok());
-    fs::hard_link(from, to)?;
+    let link = from.is_symlink();
+    let from = if has(to, Quirk::Follows) { fs::canonicalize(from)? } else { from.to_path_buf() };
+    FIRST.set(fs::symlink_metadata(&from).ok());
+    fs::hard_link(&from, to)?;
+    if has(to, Quirk::Follows) && link {
+        return Err(io::Error::from_raw_os_error(libc::EIO));
+    }
     if has(to, Quirk::Broken) {
         let denied = has(to, Quirk::Denies);
         return Err(if denied { io::ErrorKind::PermissionDenied } else { io::ErrorKind::NotFound }.into());

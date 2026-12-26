@@ -8,7 +8,7 @@ use std::{fmt, fs::Metadata, io};
 #[cfg(test)]
 use fake::{hard_link, remove_file, symlink_metadata};
 
-const TAKEN: &str = "another item took its name";
+pub(crate) const TAKEN: &str = "another item took its name";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) enum Share {
@@ -63,24 +63,39 @@ fn ask_sshfs(at: &Path) -> io::Result<(Metadata, u64)> {
     #[cfg(test)]
     fake::asked(at);
     let (first, ino) = plain(at)?;
+    let link = first.is_symlink();
     let second = at.with_file_name(format!(".flea-asked-{:x}", unguessable()));
+    let missing = || symlink_metadata(&second).is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
     match hard_link(at, &second).map_err(no_links) {
         Ok(()) => {
             let there = symlink_metadata(&second);
             take_away(second)?;
-            there.map(|meta| (meta, ino))
+            Ok((there?, ino))
         }
-        // Linux itself refuses a second name of another owner's symlink. A readlink fails once the server has a file there, but
-        // for 20 seconds after another program here has read the link, sshfs answers it from its cache.
-        Err(e) if e.kind() == io::ErrorKind::Unsupported && first.is_symlink() => match std::fs::read_link(at) {
-            Ok(target) if target.as_os_str().len() as u64 == first.len() => Ok((first, ino)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(e),
-            _ => Err(io::Error::other(TAKEN)),
-        },
+        // Linux itself refuses a second name of another owner's symlink, and such a server finds nothing behind a broken one.
+        Err(e) if link && (e.kind() == io::ErrorKind::Unsupported || e.kind() == io::ErrorKind::NotFound && missing()) => read_again(at, first, ino),
+        // A refusal comes for each file of another owner, so it costs one stat and no listing.
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied && missing() => Err(e),
         Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::AlreadyExists) || !listed(&second)? => Err(e),
-        // The name was made and still an error came: the server has an item of another kind there, or a broken link that
-        // sshfs hides with -o follow_symlinks.
-        Err(_) => take_away(second).and(Err(io::Error::other(TAKEN))),
+        // The name was made and still an error came: it is of another kind than the first one, or a broken link that sshfs
+        // hides with -o follow_symlinks. A macOS or FreeBSD server gives it to what a symlink leads to, so the link is read.
+        Err(_) => {
+            let target = |meta: &Metadata| (meta.is_file(), meta.len(), meta.mtime());
+            let same = |to: Metadata| symlink_metadata(&second).is_ok_and(|there| target(&to) == target(&there));
+            let led = link && std::fs::metadata(at).is_ok_and(same);
+            take_away(second)?;
+            if led { read_again(at, first, ino) } else { Err(io::Error::other(TAKEN)) }
+        }
+    }
+}
+
+// A readlink fails once the server has a file there, but for 20 seconds after another program here has read the link, sshfs
+// answers it from its cache.
+fn read_again(at: &Path, first: Metadata, ino: u64) -> io::Result<(Metadata, u64)> {
+    match std::fs::read_link(at) {
+        Ok(target) if target.as_os_str().len() as u64 == first.len() => Ok((first, ino)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(e),
+        _ => Err(io::Error::other(TAKEN)),
     }
 }
 

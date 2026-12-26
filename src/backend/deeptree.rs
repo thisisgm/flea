@@ -256,7 +256,7 @@ pub(crate) fn changed_since() -> io::Error {
 
 pub(crate) fn is_changed(e: &io::Error) -> bool {
     e.get_ref()
-        .is_some_and(|cause| cause.to_string() == CHANGED)
+        .is_some_and(|cause| [CHANGED, crate::backend::statx::fresh::TAKEN].contains(&cause.to_string().as_str()))
 }
 
 // Something already gone counts as removed; a refusal from the folder's own mode is fixed once when allowed.
