@@ -46,6 +46,12 @@ impl Tokens {
         !self.terms.is_empty()
     }
 
+    pub(crate) fn matches_path(&self, path: &[u8]) -> bool {
+        self.terms
+            .iter()
+            .all(|term| subsequence_reach(&term.needle, path, 0) == term.needle.len())
+    }
+
     pub(super) fn score(
         &self,
         matcher: &Matcher,

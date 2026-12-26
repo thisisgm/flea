@@ -189,6 +189,28 @@ impl super::Session {
         }
         Some((rows, gio))
     }
+
+    // Materializes exactly `take` rows from pending_rest in rank order to align a scrolled listing.
+    pub(crate) fn take_exact_rest(
+        &mut self,
+        take: usize,
+    ) -> Option<(Vec<SearchRow>, Vec<crate::backend::searchindex::GioRow>)> {
+        let held = self.pending_rest.as_ref()?.len();
+        if take == 0 || held < take {
+            return None;
+        }
+        let (rows, gio, spent) = {
+            let rest = self.pending_rest.as_mut()?;
+            let index = self.index.lock().unwrap();
+            rest.promote(take, &index, &mut self.score_scratch);
+            let (rows, gio) = rest.take_ranked(take, &index);
+            (rows, gio, rest.len() == 0)
+        };
+        if spent {
+            self.pending_rest = None;
+        }
+        Some((rows, gio))
+    }
 }
 
 #[cfg(test)]

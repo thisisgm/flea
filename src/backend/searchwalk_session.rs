@@ -133,6 +133,7 @@ impl Session {
             pending_rest: None,
             pending_patches: Default::default(),
             answer_debt: crate::backend::searchsession::AnswerDebt::Clean,
+            patch_impact: Default::default(),
             folder_n: 0,
             folder_listing: None,
             last_answered_gen: 0,

@@ -48,9 +48,19 @@ impl Snapshot {
 }
 
 #[derive(Default)]
+struct Shown {
+    stamp: u64,
+    total: usize,
+    walking: bool,
+    cancelled: bool,
+    partial: Option<&'static str>,
+}
+
+#[derive(Default)]
 pub(crate) struct Remap {
     r#gen: usize,
     scope: PathBuf,
+    shown: Shown,
     previous: Option<Snapshot>,
 }
 
@@ -69,6 +79,18 @@ impl Remap {
 
     pub(crate) fn extend(&mut self, session: &mut Session, end: usize) -> Option<Vec<SearchRow>> {
         self.previous.as_mut()?.extend(session, end)
+    }
+
+    pub(crate) fn matches_shown(&self, answer: &super::searchreq::Answer, generation: u64) -> bool {
+        self.r#gen > 0
+            && self.r#gen == answer.r#gen
+            && self.scope == answer.scope
+            && self.shown.stamp == generation
+            && !self.shown.walking
+            && !self.shown.cancelled
+            && !answer.walking
+            && self.shown.partial == answer.partial
+            && self.shown.total == answer.total
     }
 }
 
@@ -204,6 +226,38 @@ pub(crate) fn landing(st: &mut State, r#gen: usize, scope: &std::path::Path) {
     }
     st.search_remap.r#gen = r#gen;
     st.search_remap.scope = scope.to_owned();
+}
+
+pub(crate) fn record_shown(
+    st: &mut State,
+    stamp: u64,
+    total: usize,
+    walking: bool,
+    cancelled: bool,
+    partial: Option<&'static str>,
+) {
+    st.search_remap.shown = Shown { stamp, total, walking, cancelled, partial };
+}
+
+// Releases a speculative freeze when a watch delta is suppressed, keeping any older pending remap intact.
+pub(crate) fn finish_suppressed(st: &mut State) {
+    if st
+        .search_remap
+        .previous
+        .as_ref()
+        .is_some_and(|prev| prev.stamp == st.generation)
+    {
+        release(st);
+        return;
+    }
+    if let Some(prev) = st.search_remap.previous.as_mut()
+        && let RestSource::Promoted { rest, epoch, .. } = &mut prev.rest
+    {
+        prev.rest = RestSource::Owned {
+            rest: rest.take(),
+            epoch: *epoch,
+        };
+    }
 }
 
 // Each lookup reads a whole folder, so past this many missing paths ranking the remainder costs less.

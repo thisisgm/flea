@@ -34,6 +34,7 @@ struct Done {
     cancelled: Option<Cancelled>,
     empty: Option<(usize, usize, usize, f64)>,
     meta: Option<super::searchwatch::Delta>,
+    delta: Option<super::searchdelta::StructuralDelta>,
     failed: Option<FleaError>,
 }
 
@@ -62,6 +63,7 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
     let mut cancelled = None;
     let mut empty = None;
     let mut meta = None;
+    let mut delta = None;
     let ran = catch_unwind(AssertUnwindSafe(|| match work {
         Work::Query(query, r#gen, count, sizes) => {
             session.wish_sizes(sizes);
@@ -82,7 +84,8 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
         Work::Refresh => session.re_answer_now(),
         // A recursive watch delta is reconciled before its standing query is re-run, as on the loop before.
         Work::Delta(token) => match session.apply_watch_token_outcome(token) {
-            super::searchdelta::DeltaOutcome::Structural => {
+            super::searchdelta::DeltaOutcome::Structural(structural) => {
+                delta = Some(structural);
                 let answer = session.re_answer_now();
                 if answer.is_none() {
                     empty = session.landing_empty();
@@ -125,10 +128,11 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
             cancelled = None;
             empty = None;
             meta = None;
+            delta = None;
             (None, Some(error))
         }
     };
-    Done { session, answer, cancelled, empty, meta, failed }
+    Done { session, answer, cancelled, empty, meta, delta, failed }
 }
 
 struct Previous {
@@ -292,7 +296,11 @@ impl Gate {
                 super::searchremap::unfreeze_if_current(st);
             }
             if let Some(answer) = done.answer {
-                super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+                if let Some(delta) = done.delta {
+                    super::searchdelta::publish_delta_answer(out, st, tb, pool, &answer, &delta);
+                } else {
+                    super::searchreq::emit_session_answer(out, st, tb, pool, &answer);
+                }
             } else if let Some(delta) = done.meta {
                 super::searchdelta::apply_meta_delta(out, st, tb, pool, delta);
             }

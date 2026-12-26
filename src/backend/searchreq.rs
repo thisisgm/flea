@@ -230,6 +230,7 @@ pub fn emit_session_answer_cancelled(
     // A session answer is a result list and not a directory, the walk's own Held.
     st.held = Held::Walk;
     super::run::forget_rows(st, pool);
+    super::searchremap::record_shown(st, st.generation, answer.total, !cancelled && answer.walking, cancelled, if cancelled { Some("cancelled") } else { answer.partial });
     super::answersizes::fill(st, 0, answer.count);
     writeln!(
         out,
@@ -295,6 +296,7 @@ pub(crate) fn emit_session_refresh(
     let partial = session.partial_reason();
     super::searchremap::landing(st, r#gen, &scope);
     super::run::forget_rows(st, pool);
+    super::searchremap::record_shown(st, st.generation, total, walking, false, partial);
     super::answersizes::fill(st, 0, count);
     writeln!(
         out,

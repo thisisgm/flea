@@ -42,10 +42,12 @@ impl Session {
         self.sync_refreshed_body();
         let mut index = self.index.lock().unwrap();
         let watch = self.watch.as_ref().map(|watch| watch.core.as_ref());
-        let outcome = index.patch_watched_outcome(&self.scope, rel, self.hidden, &self.body, watch);
+        let mut impact = crate::backend::searchdelta::PatchImpact::default();
+        let outcome = index.patch_watched_impact(&self.scope, rel, self.hidden, &self.body, watch, &mut impact);
         if outcome != Patch::Changed {
             return outcome;
         }
+        self.patch_impact.merge(impact);
         // A finished tag pass follows its rows to their new ids and queues the added ones; an unfinished one starts over.
         let added = self.tags.carry(&index);
         index.release_patch();
