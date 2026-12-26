@@ -89,12 +89,12 @@ fn run_undo_pass(
         out.changes.push((old, new));
     };
     let mut done = 0;
+    let looked = staged::look_first(entry, mounts);
+    let ready = looked.is_ok();
     out.result = (|| -> Result<(), FleaError> {
+        looked?;
         if let Some(done) = crate::backend::topdirtrash::try_restore_remote_batch(&entry.steps) {
             return done;
-        }
-        if staged::handles(entry, mounts) {
-            staged::check(entry, mounts)?;
         }
         for step in entry.steps.iter().rev() {
             if skip_mode_tags && matches!(step, Step::Mode { .. } | Step::Tags { .. }) {
@@ -114,7 +114,8 @@ fn run_undo_pass(
         }
         batch.flush(mounts, &mut on_moved)
     })()
-    .map_err(|error| staged::name_hidden(entry, done, error));
+    // Nothing moved when the look failed, so nothing can be hidden.
+    .map_err(|error| if ready { staged::name_hidden(entry, done, error) } else { error });
     syncs.close();
     super::list::moved(out.changes.iter().map(|(old, new)| (old, new)));
     out

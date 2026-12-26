@@ -1,23 +1,37 @@
 // Undo of a bulk rename that went through temporary names: nothing moves before every item and every name was looked at, and a failure names what stays hidden.
 use super::{Entry, ItemIdentity, Step};
 use crate::backend::bulkrename::TEMP_PREFIX;
-use crate::backend::renamecompat::batch::{side_by_side, workers_for};
-use crate::backend::{iomount, mountinfo::ByParent};
+use crate::backend::renamecompat::batch::{first_alone, side_by_side, workers_for};
+use crate::backend::iomount;
+use crate::backend::mountinfo::{ByParent, MountTable};
 use crate::error::{from_io, io_message, FleaError};
+use flea::bytename::path_text;
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const REPLACED: &str = "the moved item was replaced, so undo left it in place";
 
+// The three numbers of bulkrename.rs too, because a person may give a file a name that starts the same way.
+// Sample input: ".flea-bulk-4711-0-1" is one, ".flea-bulk-notes" is not.
 fn temporary(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|name| name.as_encoded_bytes().starts_with(TEMP_PREFIX.as_bytes()))
+    let numbers = path.file_name().and_then(|name| name.to_str()).and_then(|name| name.strip_prefix(TEMP_PREFIX));
+    numbers.is_some_and(|numbers| {
+        let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+        numbers.split('-').count() == 3 && numbers.split('-').all(number)
+    })
+}
+
+// Nothing moves when this fails, so its error needs no word about hidden names.
+pub(super) fn look_first(entry: &Entry, mounts: &str) -> Result<(), FleaError> {
+    if handles(entry, mounts) { check(entry, mounts) } else { Ok(()) }
 }
 
 // Only a rename that finished. An interrupted one starts with hidden files, and the step by step Undo brings back every one it can.
 // Not where inode numbers can change with the name, on FUSE drives and on shares of one: after a refused Undo an older one could take the wrong item.
-pub(super) fn handles(entry: &Entry, mounts: &str) -> bool {
+fn handles(entry: &Entry, mounts: &str) -> bool {
     if entry.op != "bulkrename" || !moves(entry).any(|(source, ..)| temporary(source)) {
         return false;
     }
@@ -48,16 +62,24 @@ fn moves(entry: &Entry) -> impl Iterator<Item = (&Path, &Path, &ItemIdentity, &I
     })
 }
 
-fn look(path: &Path, mounts: &str, local: bool) -> Result<ItemIdentity, FleaError> {
-    if local {
-        let meta = path.symlink_metadata().map_err(|e| from_io("journal", &path.display().to_string(), &e))?;
-        return Ok(ItemIdentity::record(&meta));
+// A name to look at, with the drive it is on: another drive can be mounted right on it.
+struct Look<'a> {
+    path: &'a Path,
+    mount: PathBuf,
+    remote: bool,
+}
+
+impl Look<'_> {
+    // A drive that does not answer costs a few seconds, not the whole Undo.
+    fn item(&self) -> Result<ItemIdentity, FleaError> {
+        let path = self.path.to_path_buf();
+        let asked = iomount::call_classified(self.path, Cow::Borrowed(&*self.mount), self.remote, "journal", move || path.symlink_metadata());
+        asked?.map(|meta| ItemIdentity::record(&meta)).map_err(|error| from_io("journal", &path_text(self.path), &error))
     }
-    ItemIdentity::inspect_in(path, mounts)
 }
 
 // Every item is there and is the one that was renamed, and every other name this Undo needs is free. Otherwise nothing moves.
-pub(super) fn check(entry: &Entry, mounts: &str) -> Result<(), FleaError> {
+fn check(entry: &Entry, mounts: &str) -> Result<(), FleaError> {
     // For each name that a step gives: the item that will be there.
     let (mut given, mut ours) = (HashMap::new(), Vec::new());
     for (source, dest, after, _) in moves(entry) {
@@ -75,28 +97,29 @@ pub(super) fn check(entry: &Entry, mounts: &str) -> Result<(), FleaError> {
     for (source, _) in &ours {
         given.remove(source);
     }
-    let names: Vec<_> = given.into_keys().collect();
-    // One folder, so one answer tells whether it is a local disk and how many questions it takes at a time.
-    let Some((first, _)) = ours.first() else {
+    let Some((first, _)) = ours.first().copied() else {
         return Ok(());
     };
-    let class = iomount::cached_table_for(mounts).map(ByParent::new).map(|mut parents| parents.classify_nofollow(first));
-    let local = matches!(class, Some((_, false)));
-    let workers = first.parent().map_or(1, |folder| workers_for(folder, ours.len()));
-    let (_, wrong) = side_by_side(workers, &ours, |(source, after)| {
-        if after.same_item(&look(source, mounts, local)?) {
+    // Which drive each name is on, asked here because only this thread holds the mount table.
+    let mut drives = ByParent::new(iomount::cached_table_for(mounts).unwrap_or_else(|| Arc::new(MountTable::parse_shared(mounts.into()))));
+    let mut look = |path| {
+        let (mount, remote) = drives.classify_nofollow(path);
+        Look { path, mount, remote }
+    };
+    let items: Vec<_> = ours.iter().map(|(source, after)| (look(source), *after)).collect();
+    let names: Vec<_> = given.into_keys().map(look).collect();
+    let workers = first.parent().map_or(1, |folder| workers_for(folder, items.len()));
+    let (_, wrong) = first_alone(workers, &items, |(look, after)| {
+        if after.same_item(&look.item()?) {
             return Ok(());
         }
-        Err(refused(source, REPLACED))
+        Err(refused(look.path, REPLACED))
     });
     if let Some(error) = wrong {
         return Err(error);
     }
-    let known: HashSet<_> = ours.iter().map(|(_, after)| after.parts()).collect();
-    let (_, taken) = side_by_side(workers, &names, |name| match look(name, mounts, local) {
-        // On a drive that ignores case an old name can show the item itself.
-        Ok(there) if known.contains(&there.parts()) => Ok(()),
-        Ok(_) => Err(refused(name, &exists())),
+    let (_, taken) = side_by_side(workers, &names, |look| match look.item() {
+        Ok(_) => Err(refused(look.path, &exists())),
         Err(error) if error.msg == io_message(&ErrorKind::NotFound.into()) => Ok(()),
         Err(error) => Err(error),
     });
@@ -104,11 +127,16 @@ pub(super) fn check(entry: &Entry, mounts: &str) -> Result<(), FleaError> {
 }
 
 fn refused(path: &Path, msg: &str) -> FleaError {
-    FleaError { where_: "undo".into(), path: path.to_string_lossy().into(), msg: msg.into() }
+    FleaError { where_: "undo".into(), path: path_text(path).into(), msg: msg.into() }
 }
 
 fn exists() -> String {
     io_message(&ErrorKind::AlreadyExists.into())
+}
+
+// The answers of a drive that is there and did not move the item: EEXIST, EACCES, EROFS, ENOSPC and EDQUOT.
+fn said_no(msg: &str) -> bool {
+    [17, 13, 30, 28, 122].iter().any(|code| io_message(&std::io::Error::from_raw_os_error(*code)) == msg)
 }
 
 // A failure after `done` steps can leave files under temporary names. The steps tell the names, because the drive may be gone by now.
@@ -124,10 +152,10 @@ pub(super) fn name_hidden(entry: &Entry, done: usize, mut error: FleaError) -> F
             places.insert(to);
         }
     }
-    // An error about the name the failed step went to: the item may have moved before the answer was lost, unless the name was taken.
+    // An error about the name the failed step went to: the item may have moved before the answer was lost, unless the drive said no.
     if let Some(Step::Moved { from, .. }) = steps.last()
         && error.path == from.to_string_lossy()
-        && error.msg != exists()
+        && !said_no(&error.msg)
     {
         places.insert(from);
     }

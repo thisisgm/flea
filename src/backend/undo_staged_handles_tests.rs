@@ -38,7 +38,7 @@ fn an_interrupted_rename_keeps_the_step_by_step_undo() {
         assert_eq!(handles(&entry, &mounted(&dir, fstype)), ours, "{fstype}");
     }
     // One file was moved to a FUSE drive since, which changes only what the entry holds of it after the rename.
-    let [now, proc] = [dir.path().join("a"), "/proc".into()].map(|path| look(&path, "", true).unwrap());
+    let [now, proc] = [dir.path().join("a"), "/proc".into()].map(|path| seen_at(&path));
     entry.rebase(&now, &proc);
     assert!(handles(&entry, &format!("1 0 {} / / rw - fuse.sshfs nas:/ rw\n", crate::backend::mountinfo::dev_majmin(proc.parts().0))));
     entry.steps.truncate(4);
@@ -84,10 +84,10 @@ fn a_file_that_was_on_another_drive_since_leaves_nothing_hidden() {
             (*before, *after) = (seen(before.clone()), seen(after.clone()));
         }
         let [a, b, new] = ["a", "b", "new"].map(|name| dir.path().join(name));
-        let was = seen(look(&a, "", true).unwrap());
+        let was = seen(seen_at(&a));
         std::fs::copy(&a, &new).unwrap();
         std::fs::rename(&new, &a).unwrap();
-        entry.rebase(&was, &seen(look(&a, "", true).unwrap()));
+        entry.rebase(&was, &seen(seen_at(&a)));
         assert!(handles(&entry, &mounted(&dir, "nfs4")) && handles(&entry, &mounted(&dir, "xfs")));
         assert!(!gone || std::fs::rename(&b, dir.path().join("away")).is_ok());
         let (moves, result) = undo(&entry);
@@ -128,9 +128,11 @@ fn the_steps_tell_the_hidden_names() {
     for done in [0, 8] {
         assert_eq!(name_hidden(&entry, done, failed(Path::new("x"), "gone")).msg, "gone");
     }
-    // The first step failed at the name it went to: the file may be there already, unless the name was taken.
+    // The first step failed at the name it went to: the file may be there already, unless the drive said no.
     assert!(name_hidden(&entry, 0, failed(&places[3], "gone")).msg.ends_with(&places[3].display().to_string()));
-    assert_eq!(name_hidden(&entry, 0, failed(&places[3], &exists())).msg, exists());
+    for (msg, no) in [("already exists", true), ("permission denied", true), ("the drive is read-only", true), ("the drive is full", true), ("storage quota exceeded", true), ("the drive could not read or write the data", false), ("not connected", false)] {
+        assert_eq!(name_hidden(&entry, 0, failed(&places[3], msg)).msg == msg, no, "{msg}");
+    }
     entry.op = "move".into();
     assert_eq!(name_hidden(&entry, 3, failed(Path::new("x"), "gone")).msg, "gone");
 }

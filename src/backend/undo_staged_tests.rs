@@ -6,6 +6,12 @@ use std::path::PathBuf;
 
 #[path = "undo_staged_handles_tests.rs"]
 mod handles_tests;
+#[path = "undo_staged_names_tests.rs"]
+mod names_tests;
+
+fn seen_at(path: &Path) -> ItemIdentity {
+    ItemIdentity::inspect_in(path, "").unwrap()
+}
 
 fn text(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
@@ -90,6 +96,24 @@ fn a_late_failure_moves_nothing_back_and_names_the_hidden_file() {
     let place = &staged(&entry)[0];
     assert_eq!((texts(&dir, ["a", "b", "c"]), text(place)), (["a", "other", ""].map(String::from), "b".into()));
     assert_eq!((error.where_.as_str(), error.msg), ("undo", format!("already exists\nfiles may remain under hidden names:\n{}", place.display())));
+}
+
+// Nothing moves in a folder that takes no changes, so the message speaks of no hidden file.
+#[test]
+fn a_read_only_folder_leaves_nothing_hidden_and_the_message_says_nothing_else() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TestDir::new("undo-staged-readonly");
+    let entry = renamed(&dir, &["b", "a"]);
+    let mode = |bits| std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(bits)).unwrap();
+    mode(0o555);
+    // Root may write anywhere.
+    let refused = std::fs::write(dir.path().join("probe"), "").is_err();
+    let result = refused.then(|| undo(&entry).1);
+    mode(0o755);
+    if let Some(result) = result {
+        assert_eq!((result.unwrap_err().msg.as_str(), hidden(&dir)), ("permission denied", 0));
+        assert_eq!(texts(&dir, ["a", "b"]), ["b", "a"]);
+    }
 }
 
 #[test]
