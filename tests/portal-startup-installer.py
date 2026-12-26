@@ -101,7 +101,9 @@ try:
     (ROOT / "restart-status").write_text("1")
     status, text = run(env, ["--picker"], True)
     check("a refused restart is never probed or called successful", status == 0 and "file dialogs follow now" not in text and len((ROOT / "calls").read_text().splitlines()) == 1, text)
-    check("routing retains the gtk fallback", "org.freedesktop.impl.portal.FileChooser=flea;gtk" in (ROOT / "config/xdg-desktop-portal/portals.conf").read_text(), text)
+    # Where the desktop ships its own preference, as Hyprland does, the file carries the name of the desktop.
+    written = [path.read_text() for path in (ROOT / "config/xdg-desktop-portal").glob("*portals.conf")]
+    check("routing retains the gtk fallback", len(written) == 1 and "org.freedesktop.impl.portal.FileChooser=flea;gtk" in written[0], (text, written))
     print("portal-startup-installer: all checks passed", flush=True)
 finally:
     if not (ROOT.is_absolute() and ROOT.parent == SCRATCH.resolve() and ROOT != SCRATCH and MARKER.is_file()):
