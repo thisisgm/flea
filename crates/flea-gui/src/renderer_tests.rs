@@ -37,6 +37,7 @@ fn neither_renderer_exits_during_startup() {
             eprintln!("renderer regression: startup failure waited for the event loop");
             std::process::exit(77);
         });
+        crate::refusal::tests::report_exit_handlers();
         gpui_platform::application()
             .with_windowing(WindowingRequest::Headless)
             .run(|_| {
@@ -122,7 +123,7 @@ fn neither_renderer_exits_during_startup() {
         "{stderr}"
     );
     assert_eq!(generic_count, 1, "{stderr}");
-    assert!(!stderr.contains("renderer regression:"), "{stderr}");
+    assert!(!stderr.contains(" regression:"), "{stderr}");
     assert_eq!(
         cause_count, 1,
         "renderer startup cause missing or changed: {stderr}"
