@@ -260,10 +260,10 @@ fn one_failed_look_leaves_no_file_hidden_and_two_name_the_place() {
 
 // A share of a mergerfs folder says nfs4, but its numbers come from the path too.
 #[test]
-fn a_new_number_under_the_hidden_name_keeps_the_step_by_step_undo() {
+fn a_new_number_with_the_new_name_keeps_the_step_by_step_undo() {
     let dir = TestDir::new("undo-staged-numbers");
     let mut entry = renamed(&dir, &["b", "a"]);
-    let Step::Moved { after, .. } = &mut entry.steps[0] else { panic!("only moves") };
+    let Step::Moved { after, .. } = &mut entry.steps[1] else { panic!("only moves") };
     let (dev, ino, kind, len, mtime, ctime, born) = after.to_parts();
     *after = ItemIdentity::from_parts(dev, ino + 1, kind, len, mtime, ctime, born);
     assert!(!handles(&entry, ""));
