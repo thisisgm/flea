@@ -53,14 +53,16 @@ fn a_name_that_a_person_gave_is_not_a_hidden_one() {
 // A server mounted right on one of the names is asked with a time limit, also when the folder is a local disk.
 #[test]
 fn a_silent_drive_on_one_name_does_not_hold_the_undo() {
-    for name in ["b", "c", "a"] {
+    for index in 0..4 {
         let dir = TestDir::new("undo-staged-mount");
         let entry = renamed(&dir, &["b", "c"]);
-        let place = dir.path().join(name);
+        let hidden = staged(&entry).remove(0);
+        let place = [dir.path().join("b"), dir.path().join("c"), dir.path().join("a"), hidden][index].clone();
         let mounts = format!("1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 0:9 / {} rw - fuse.sshfs nas:/ rw\n", place.display());
         let _silent = iomount::test_hold_stuck(place.clone());
         let before = listing(&dir);
-        let error = check(&entry, &mounts).unwrap_err();
+        let out = super::super::super::run_undo_pass(&mut crate::backend::undo::Journal::new(), &entry, &mounts, false);
+        let error = out.result.unwrap_err();
         assert_eq!(error.msg, format!("{} is not responding.", place.display()));
         assert_eq!(listing(&dir), before);
     }
