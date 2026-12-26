@@ -106,11 +106,12 @@ impl UndoBatch {
         }
         let rebase = after.unchanged_for_move(&current);
         let (src_dev, _, kind) = current.parts();
+        // rename_path asks a server for both names itself, so they are compared here for a local item only.
         // Hard-linked files flush and use rename_path so unlinking one name never shifts a sibling's ctime in this batch.
         if kind != S_IFREG
             || nlink > 1
-            || is_same_item_for_move(to, from)
             || self.source_is_remote(to, src_dev, mounts)
+            || is_same_item_for_move(to, from)
         {
             self.flush(mounts, on_moved)?;
             rename_path(to, from)?;
