@@ -38,6 +38,8 @@ fn remote_batch_undo_partial_failure_reports_counts_preserves_files_and_consumes
     let (ok, failed, reason) = trash_checked(&files, None).expect("trash 10 files");
     assert_eq!((ok.len(), failed, reason.as_str()), (10, 0, ""));
 
+    let payloads: Vec<_> = ok.iter().map(|entry| resolve(&entry.uri).unwrap().path).collect();
+
     // Block one destination so batch Undo fails mid-batch.
     let blocked = &files[0];
     std::fs::write(blocked, "fresh-replacement").unwrap();
@@ -63,25 +65,20 @@ fn remote_batch_undo_partial_failure_reports_counts_preserves_files_and_consumes
     );
 
     let uid = crate::backend::manifestdir::current_uid();
-    let trash_files = mnt.join(format!(".Trash-{uid}/files"));
     let trash_info = mnt.join(format!(".Trash-{uid}/info"));
-    assert_eq!(
-        std::fs::read_to_string(trash_files.join("f00.txt")).unwrap(),
-        "orig-0"
-    );
-    assert!(trash_info.join("f00.txt.trashinfo").is_file());
 
     let mut restored = 0usize;
     let mut left_in_trash = 0usize;
     for (i, path) in files.iter().enumerate() {
-        let name = format!("f{i:02}.txt");
-        let in_trash = trash_files.join(&name).is_file();
-        let has_info = trash_info.join(format!("{name}.trashinfo")).is_file();
+        let stored = &payloads[i];
+        let in_trash = stored.is_file();
+        let has_info = trash_info.join(info_name(stored.file_name().unwrap())).is_file();
         if i == 0 {
             assert!(
                 in_trash && has_info,
                 "blocked item must remain intact in Trash"
             );
+            assert_eq!(std::fs::read_to_string(stored).unwrap(), "orig-0");
             left_in_trash += 1;
             continue;
         }
@@ -93,7 +90,7 @@ fn remote_batch_undo_partial_failure_reports_counts_preserves_files_and_consumes
             restored += 1;
         } else {
             assert_eq!(
-                std::fs::read_to_string(trash_files.join(&name)).unwrap(),
+                std::fs::read_to_string(stored).unwrap(),
                 format!("orig-{i}")
             );
             assert!(has_info, "unrestored item {i} must keep its .trashinfo");

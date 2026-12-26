@@ -8,21 +8,21 @@ const SUFFIX_LIMIT: usize = 1000;
 // Linux NAME_MAX minus ".trashinfo", so the info record beside every Trash entry fits on disk.
 const TRASH_NAME_MAX: usize = 255 - ".trashinfo".len();
 // Candidate Trash name for attempt n (1 = plain, 2.. = stem.N.ext), shortened on a UTF-8 boundary when needed.
-fn candidate_name(file_name: &OsStr, n: usize) -> Option<OsString> {
+fn candidate_name(file_name: &OsStr, n: usize, max: usize) -> Option<OsString> {
     if n == 1 && file_name.len() <= TRASH_NAME_MAX {
         return Some(file_name.to_os_string());
     }
-    let (suffix, max) = if n == 1 {
-        (String::new(), TRASH_NAME_MAX)
-    } else {
-        (format!(".{n}"), 143 - ".trashinfo".len())
-    };
+    let suffix = if n == 1 { String::new() } else { format!(".{n}") };
     crate::backend::ops::bounded_name(file_name, &suffix, max)
+}
+
+pub(crate) fn random_number() -> usize {
+    std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0) as usize >> 1
 }
 
 // Reserves the first free Trash name: its info file created exclusively and written, synced when asked, and no files entry of that name.
 pub(crate) fn reserve(
-    files: &Path,
+    files: Option<&Path>,
     info: &Path,
     original: &Path,
     name: &OsStr,
@@ -30,7 +30,8 @@ pub(crate) fn reserve(
     sync: bool,
     answered: &dyn Fn(),
 ) -> std::io::Result<(OsString, PathBuf)> {
-    for candidate in (first..first + SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n)) {
+    let max = if first == 1 { TRASH_NAME_MAX } else { 143 - ".trashinfo".len() };
+    for candidate in (first..first + SUFFIX_LIMIT).filter_map(|n| candidate_name(name, n, max)) {
         let info_path = info.join(info_name(&candidate));
         let opened = std::fs::OpenOptions::new()
             .write(true)
@@ -44,8 +45,11 @@ pub(crate) fn reserve(
             Err(e) => return Err(e),
         };
         // A files entry this call did not create is another item's, so its name is taken too.
-        let taken = files.join(&candidate).symlink_metadata().is_ok();
-        answered();
+        let taken = files.is_some_and(|files| {
+            let taken = files.join(&candidate).symlink_metadata().is_ok();
+            answered();
+            taken
+        });
         if taken {
             let _ = std::fs::remove_file(&info_path);
             answered();

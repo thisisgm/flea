@@ -2,7 +2,7 @@
 use super::{locations, records, Batch};
 #[path = "sshfs_workers.rs"]
 mod workers;
-use crate::backend::hometrash::{home_trash_root, reserve};
+use crate::backend::hometrash::{home_trash_root, random_number, reserve};
 use crate::backend::opsreq::destdir;
 use crate::backend::trash::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -102,7 +102,7 @@ pub(super) fn prepare_mount(
         .and_then(|root| root.ancestors().find_map(|at| at.metadata().ok()))
         .map(|meta| meta.dev());
     // A home Trash on this same device is refused before any folder is made there.
-    let location = match locations::at_checked_reporting(&top, true, home_dev, answered) {
+    let location = match locations::at_checked_reporting::<true>(&top, true, home_dev, answered) {
         Ok(locs) => locs.into_iter().next(),
         Err(error) if is_transport_error(&error) => {
             return MountSetup {
@@ -208,7 +208,7 @@ pub(super) fn move_one_reporting(
     let files = locations::fd_path(&location.files);
     let info = locations::fd_path(&location.info);
     // Synced, since a full or over-quota server refuses the bytes only when they are flushed, and the item must not move without its record.
-    let reserved = reserve(&files, &info, relative, name, 1, true, answered);
+    let reserved = reserve(None, &info, relative, name, random_number().max(2), true, answered);
     answered();
     let (candidate, info_path) = match reserved {
         Ok(pair) => pair,
@@ -228,14 +228,31 @@ pub(super) fn move_one_reporting(
         let _ = std::fs::remove_file(&info_path);
         return ItemOutcome::Cancelled;
     }
-    // Single atomic server-side rename after exclusive .trashinfo reserve so a read-only refusal or cut never leaves a hard link or orphan record.
-    let renamed = std::fs::rename(original, files.join(&candidate));
+    let payload = files.join(&candidate);
+    #[cfg(test)]
+    if REPLAY_RENAME.with(|slot| slot.replace(false)) {
+        std::fs::rename(original, &payload).unwrap();
+    }
+    let renamed = std::fs::rename(original, &payload);
     answered();
-    if let Err(error) = renamed {
+    let failed = renamed.err().and_then(|error| {
+        let landed = payload.symlink_metadata();
+        answered();
+        match landed {
+            Ok(_) => None,
+            Err(look) if look.kind() == std::io::ErrorKind::NotFound => Some(Ok(error)),
+            Err(look) => Some(Err(look)),
+        }
+    });
+    if let Some(failed) = failed {
+        let error = match failed {
+            Ok(error) => error,
+            Err(look) => return ItemOutcome::Transport(look),
+        };
+        let _ = std::fs::remove_file(&info_path);
         if is_transport_error(&error) {
             return ItemOutcome::Transport(error);
         }
-        let _ = std::fs::remove_file(&info_path);
         if error.kind() == std::io::ErrorKind::NotFound && original.symlink_metadata().is_err() {
             return ItemOutcome::Missing;
         }
@@ -347,3 +364,12 @@ thread_local! {
 pub(super) fn test_before_rename(hook: Option<Box<dyn FnOnce()>>) {
     BEFORE_RENAME.with(|slot| *slot.borrow_mut() = hook);
 }
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static REPLAY_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+#[path = "sshfs_reserve_tests.rs"]
+mod reserve_tests;

@@ -148,6 +148,11 @@ pub(crate) fn target(path: &Path) -> Option<Facts> {
     facts(path, 0)
 }
 
+pub(super) fn cached(path: &Path, follow: bool) -> Option<Facts> {
+    let nofollow = if follow { 0 } else { AT_SYMLINK_NOFOLLOW };
+    facts(path, AT_STATX_DONT_SYNC | nofollow)
+}
+
 // Flags 0 is AT_STATX_SYNC_AS_STAT, the sync std passes, so a network share answers as fresh as before.
 fn facts(path: &Path, flags: i32) -> Option<Facts> {
     let path = CString::new(path.as_os_str().as_bytes()).ok()?;

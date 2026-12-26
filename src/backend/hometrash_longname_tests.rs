@@ -242,6 +242,7 @@ fn colliding_245_and_255_byte_names_get_unique_bounded_names_and_restore_cleanly
         (e1.len(), f1, e2.len(), f2, *spawns.borrow()),
         (1, 0, 1, 0, 0)
     );
+    assert_eq!(e2[0].uri, format!("trash:///{}.2.txt", "q".repeat(239)));
     assert!(trash_root.join("files").join(&name245).is_file());
     assert!(trash_root
         .join("info")

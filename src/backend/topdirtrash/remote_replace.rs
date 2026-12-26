@@ -5,9 +5,9 @@ use super::sshfs::{
 use super::{destdir, locations, Batch};
 use crate::backend::collide::{CANCELLED, TRASH_REFUSED};
 use crate::backend::{hometrash, trash::Entry};
-use std::collections::{hash_map::Entry as Slot, HashMap};
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -28,6 +28,22 @@ pub(super) fn pin_parent(path: &Path) -> std::io::Result<Option<File>> {
         .map(Some)
 }
 
+fn still_live(location: &locations::Location, answered: &(dyn Fn() + Sync)) -> bool {
+    let matches = |name, pin| {
+        let pinned = crate::backend::statx::cached(&locations::fd_path(pin), true);
+        let live = location.root.join(name).symlink_metadata();
+        answered();
+        pinned.zip(live.ok()).is_some_and(|(old, now)| {
+            now.is_dir() && (old.dev, old.ino) == (now.dev(), now.ino())
+        })
+    };
+    std::thread::scope(|scope| {
+        let info = scope.spawn(|| matches("info", &location.info));
+        let files = matches("files", &location.files);
+        files & info.join().unwrap_or(false)
+    })
+}
+
 pub(super) fn rename(
     batch: &mut Batch,
     original: &Path,
@@ -40,23 +56,45 @@ pub(super) fn rename(
     }
     let shown = destdir::spelled(original).into_owned();
     let parent = shown.parent()?.to_path_buf();
-    if let Slot::Vacant(slot) = batch.replace_locations.entry(parent.clone()) {
-        let home = hometrash::home_trash_root();
-        let dir = parent.clone();
-        let Some(setup) = run_with_stop(SETUP_DEADLINE, Some(cancel), move |answered, _| {
-            prepare_mount(mount, vec![dir], home, answered)
-        }) else {
-            return Some(refuse());
-        };
-        if setup.transport.is_some() {
-            return Some(refuse());
-        }
-        let location = setup
-            .location
-            .filter(|_| setup.canonical.get(&parent) == Some(&Some(true)));
-        slot.insert(location.map(Arc::new));
+    let eligible = batch.canonical.get(&parent).copied();
+    if eligible == Some(false) {
+        return None;
     }
-    let location = batch.replace_locations.get(&parent)?.as_ref()?.clone();
+    let remembered = batch.replace_locations.remove(&mount);
+    let home = hometrash::home_trash_root();
+    let top = mount.clone();
+    let Some(Ok((location, (parent, eligible)))) = run_with_stop(SETUP_DEADLINE, Some(cancel), move |answered, _| {
+        let location = match remembered {
+            Some(Some(loc)) if still_live(&loc, answered) => Some(loc),
+            Some(None) => None,
+            _ => {
+                let setup = prepare_mount(top, Vec::new(), home, answered);
+                if let Some(error) = setup.transport {
+                    return Err(error);
+                }
+                setup.location.map(Arc::new)
+            }
+        };
+        let eligible = match (location.is_some(), eligible) {
+            (false, _) => false,
+            (true, Some(known)) => known,
+            (true, None) => {
+                let real = parent.canonicalize();
+                answered();
+                match real {
+                    Ok(real) => real == parent,
+                    Err(error) if super::sshfs::is_transport_error(&error) => return Err(error),
+                    Err(_) => false,
+                }
+            }
+        };
+        Ok((location, (parent, eligible)))
+    }) else {
+        return Some(refuse());
+    };
+    batch.canonical.insert(parent, eligible);
+    batch.replace_locations.insert(mount, location.clone());
+    let location = location.filter(|_| eligible)?;
     let Ok(pinned) = pin_parent(original) else {
         return Some(refuse());
     };
