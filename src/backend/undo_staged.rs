@@ -13,8 +13,7 @@ fn temporary(path: &Path) -> bool {
 }
 
 // Only a rename that finished. An interrupted one starts with hidden files, and the step by step Undo brings back every one it can.
-// Not on sshfs either: equal files look the same there, so after a refused Undo an older one could take a file from another one's name.
-// Not where a move changes the inode number (folders on mergerfs): there a number belongs to a name, and an older Undo could take the wrong folder.
+// Not where inode numbers can change with the name, on FUSE drives and on shares of one: after a refused Undo an older one could take the wrong item.
 pub(super) fn handles(entry: &Entry, mounts: &str) -> bool {
     if entry.op != "bulkrename" || !moves(entry).any(|(source, ..)| temporary(source)) {
         return false;
@@ -29,22 +28,19 @@ pub(super) fn handles(entry: &Entry, mounts: &str) -> bool {
     }
     let mut asked = None;
     !places.into_iter().any(temporary)
-        && moves(entry).all(|(_, _, after, before)| {
-            let drive = Some(after.parts().0);
-            before.same_item(after) && (std::mem::replace(&mut asked, drive) == drive || !after.on_sshfs(mounts))
+        && !moves(entry).any(|(source, _, after, before)| {
+            // Of `before`, because a later move to another drive rewrites `after`.
+            let drive = Some(before.parts().0);
+            // A file that was on another disk since has another number too, but also another birth time.
+            let renumbered = before.parts() != after.parts() && before.born() == after.born();
+            (renumbered && temporary(source)) || (std::mem::replace(&mut asked, drive) != drive && before.on_fuse(mounts))
         })
 }
 
 // Newest first: where the item is now, where it goes, and what was recorded of it under each of the two names.
 fn moves(entry: &Entry) -> impl Iterator<Item = (&Path, &Path, &ItemIdentity, &ItemIdentity)> {
     entry.steps.iter().rev().filter_map(|step| match step {
-        Step::Moved {
-            from,
-            to,
-            before,
-            after,
-            ..
-        } => Some((to.as_path(), from.as_path(), after, before)),
+        Step::Moved { from, to, before, after, .. } => Some((to.as_path(), from.as_path(), after, before)),
         _ => None,
     })
 }
@@ -242,6 +238,10 @@ pub(super) fn run(
     }
     if !twins.is_empty() {
         error.msg.push_str(&format!("; hidden second names of files that are back also remain, not copies: {}", twins.join(", ")));
+    }
+    // The window shows the message of this one in full, and a fixed sentence for the others.
+    if !left.is_empty() || !twins.is_empty() {
+        error.where_ = "undo".into();
     }
     Err(error)
 }

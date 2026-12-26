@@ -58,13 +58,12 @@ fn undo_with(entry: &Entry, at: usize, act: impl FnOnce()) -> (usize, FleaError)
     let (mut count, mut act) = (0, Some(act));
     let error = run(entry, "", &mut |_, _| {
         count += 1;
-        if count == at
-            && let Some(act) = act.take()
-        {
+        if count == at && let Some(act) = act.take() {
             act();
         }
     })
     .unwrap_err();
+    assert_eq!(error.where_ == "undo", error.msg.contains("remain") || error.msg.contains("was replaced"), "{}", error.msg);
     (count, error)
 }
 
@@ -74,14 +73,17 @@ fn an_interrupted_rename_keeps_the_step_by_step_undo() {
     let mut entry = renamed(&dir, &["b", "a", "d", "c"]);
     assert!(handles(&entry, ""));
     let device = crate::backend::mountinfo::dev_majmin(std::os::unix::fs::MetadataExt::dev(&dir.path().metadata().unwrap()));
-    for (fstype, ours) in [("nfs4", true), ("fuse.sshfs", false)] {
+    for (fstype, ours) in [("nfs4", true), ("fuseblk", true), ("fuse.sshfs", false), ("fuse.mergerfs", false), ("fuse.rclone", false)] {
         let mounts = format!("1 0 0:0 / / rw - ext4 /dev/a rw\n2 1 {device} / {} rw - {fstype} nas:/ rw\n", dir.path().display());
         assert_eq!(handles(&entry, &mounts), ours, "{fstype}");
     }
+    // One file was moved to a FUSE drive since, which changes only what the entry holds of it after the rename.
+    let [now, proc] = [dir.path().join("a"), "/proc".into()].map(|path| look(&path, "").unwrap());
+    entry.rebase(&now, &proc);
+    assert!(handles(&entry, &format!("1 0 {} / / rw - fuse.sshfs nas:/ rw\n", crate::backend::mountinfo::dev_majmin(proc.parts().0))));
     entry.steps.truncate(4);
     assert!(!handles(&entry, ""), "four files are still under temporary names");
-    let plain = TestDir::new("undo-staged-plain");
-    assert!(!handles(&renamed(&plain, &["x", "y"]), ""), "no temporary names");
+    assert!(!handles(&renamed(&TestDir::new("undo-staged-plain"), &["x", "y"]), ""), "no temporary names");
 }
 
 #[test]
@@ -256,19 +258,34 @@ fn one_failed_look_leaves_no_file_hidden_and_two_name_the_place() {
     }
 }
 
-// mergerfs makes the inode number of a folder from its path, so one such folder is enough for the step by step Undo.
+// A share of a mergerfs folder says nfs4, but its numbers come from the path too.
 #[test]
-fn a_folder_with_a_new_number_for_each_name_keeps_the_step_by_step_undo() {
+fn a_new_number_under_the_hidden_name_keeps_the_step_by_step_undo() {
     let dir = TestDir::new("undo-staged-numbers");
-    let first = ["a", "b"].map(|name| dir.dir(name).display().to_string());
-    let entry = bulk(first.to_vec(), &["b", "a"]);
-    assert!(handles(&entry, ""));
-    for changed in 0..entry.steps.len() {
-        let mut entry = Entry { op: entry.op.clone(), steps: entry.steps.clone() };
-        let Step::Moved { after, .. } = &mut entry.steps[changed] else { panic!("only moves") };
-        let (dev, ino, kind, len, mtime, ctime, born) = after.to_parts();
-        *after = ItemIdentity::from_parts(dev, ino + 1, kind, len, mtime, ctime, born);
-        assert!(!handles(&entry, ""), "step {changed}");
+    let mut entry = renamed(&dir, &["b", "a"]);
+    let Step::Moved { after, .. } = &mut entry.steps[0] else { panic!("only moves") };
+    let (dev, ino, kind, len, mtime, ctime, born) = after.to_parts();
+    *after = ItemIdentity::from_parts(dev, ino + 1, kind, len, mtime, ctime, born);
+    assert!(!handles(&entry, ""));
+}
+
+// The Undo of a move to another drive brings a file back as a new one and writes its number into the older steps that had it last.
+#[test]
+fn a_file_that_was_on_another_drive_since_leaves_nothing_hidden() {
+    for gone in [false, true] {
+        let dir = TestDir::new("undo-staged-returned");
+        let mut entry = renamed(&dir, &["b", "a"]);
+        let [a, b, new] = ["a", "b", "new"].map(|name| dir.path().join(name));
+        let was = look(&a, "").unwrap();
+        std::fs::copy(&a, &new).unwrap();
+        std::fs::rename(&new, &a).unwrap();
+        entry.rebase(&was, &look(&a, "").unwrap());
+        assert!(handles(&entry, "") && (!gone || std::fs::rename(&b, dir.path().join("away")).is_ok()));
+        run(&entry, "", &mut |_, _| {}).unwrap_err();
+        assert_eq!(hidden(&dir), 0, "{gone}");
+        let kept = ["a", "b", "away"].map(|name| std::fs::read_to_string(dir.path().join(name)).ok());
+        let want = if gone { [Some("b"), None, Some("a")] } else { [Some("a"), Some("b"), None] };
+        assert_eq!(kept.each_ref().map(Option::as_deref), want);
     }
 }
 

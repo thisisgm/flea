@@ -5,7 +5,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
-- Undo of a bulk rename that swaps names first checks that no file is missing or was replaced, and otherwise changes nothing. If something fails later, files under a temporary name get a visible name again, and if one has to stay there, the message says where it is. On sshfs, and for folders on mergerfs, it stays as it was.
+- Undo of a bulk rename that swaps names first checks that no file is missing or was replaced, and otherwise changes nothing. If something fails later, files under a temporary name get a visible name again, and if one has to stay there, the message says where it is. On sshfs, mergerfs, rclone and other FUSE drives it stays as it was.
 - Undo of a Replace on a server also works when a file with the same name was replaced and brought back before. Until now such an Undo stopped with "No such file or directory" and left the old file in the Trash.
 - Sending with AirDrop from a server that stopped answering now says that the server is not responding instead of asking you to reopen the menu, Cancel answers at once instead of after about 4 seconds, and Retry sends every file.
 - Undo and Redo of renames, moves, new folders and Trash work on sshfs after the system has forgotten the files, and Undo of a bulk rename that swaps names works there too. Before, they stopped with "the moved item was replaced" although nothing had changed.
